@@ -179,8 +179,8 @@ class TestAuth:
             assert "config token" not in error
         resp = client.post("/mcp", headers=HOST, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "write_page", "arguments": {"slug": "x", "content": "# X"}}})
-        assert resp.status_code == 403 and not (wiki_dir / "x.md").exists()
+            "params": {"name": "write_page", "arguments": {"slug": "main/x", "content": "# X"}}})
+        assert resp.status_code == 403 and not (wiki_dir / "main/x.md").exists()
 
     def test_token_required(self, client):
         assert client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
@@ -194,7 +194,7 @@ class TestAuth:
         monkeypatch.setattr(settings, "MCP_TOKEN", "")   # with users, the token is a user's
         assert rpc(client, "ping").status_code == 200
         # and the rest of the wiki still wants a login
-        assert client.get("/page/index", headers=HOST).status_code == 302
+        assert client.get("/page/main/index", headers=HOST).status_code == 302
 
     def test_get_also_needs_auth(self, client):
         assert client.get("/mcp", headers=HOST).status_code == 401
@@ -211,9 +211,9 @@ class TestAuth:
 
 @pytest.fixture()
 def pages(wiki_dir):
-    write_page(wiki_dir, "git-remote",
+    write_page(wiki_dir, "main/git-remote",
                "# Git remote\n\n## Setup\n\nSet ZONE_GIT_REMOTE in .env.\n\n## Pushing\n\nRun git push to back up.\n")
-    write_page(wiki_dir, "golf", "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n")
+    write_page(wiki_dir, "main/golf", "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n")
     return wiki_dir
 
 
@@ -223,15 +223,15 @@ class TestSearchWiki:
         assert not err
         first = text.split("\n\n---\n\n")[0]
         assert first.startswith("[1] Git remote › Pushing")
-        assert "slug: git-remote" in first
-        assert "url: http://localhost:5000/page/git-remote#pushing" in first
+        assert "slug: main/git-remote" in first
+        assert "url: http://localhost:5000/page/main/git-remote#pushing" in first
         assert first.endswith("Run git push to back up.")
 
     def test_a_nested_section_shows_and_is_found_by_its_parent_headings(self, client, pages):
-        write_page(pages, "rollout", "# Rollout\n\n## Problems\n\n### Windows\n\nCrashes at startup.\n")
+        write_page(pages, "main/rollout", "# Rollout\n\n## Problems\n\n### Windows\n\nCrashes at startup.\n")
         first = call(client, "search_wiki", query="rollout problems windows")[0].split("\n\n---\n\n")[0]
         assert first.startswith("[1] Rollout › Problems › Windows")
-        assert "url: http://localhost:5000/page/rollout#windows" in first
+        assert "url: http://localhost:5000/page/main/rollout#windows" in first
         assert first.endswith("Crashes at startup.")
 
     def test_queries_are_logged_only_when_asked(self, client, pages, monkeypatch):
@@ -240,17 +240,17 @@ class TestSearchWiki:
         assert not log.exists()
         monkeypatch.setattr(settings, "QUERY_LOG", True)
         call(client, "search_wiki", query="git push")
-        call(client, "search_wiki", query="Mechaniker", under="golf")
+        call(client, "search_wiki", query="Mechaniker", under="main/golf")
         first, second = [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines()]
         assert first["q"] == "git push" and "under" not in first
-        assert first["results"][0] == "git-remote#pushing"
-        assert second["under"] == "golf" and second["results"] == ["golf#werkstatt"]
+        assert first["results"][0] == "main/git-remote#pushing"
+        assert second["under"] == "main/golf" and second["results"] == ["main/golf#werkstatt"]
         assert first["at"][:2] == "20"
 
     def test_last_edit_date(self, client, pages):
-        os.utime(pages / "git-remote.md", (1_000_000_000, 1_000_000_000))
+        os.utime(pages / "main/git-remote.md", (1_000_000_000, 1_000_000_000))
         first = call(client, "search_wiki", query="git push")[0].split("\n\n---\n\n")[0]
-        assert "\nslug: git-remote\nedited: 2001-09-0" in first
+        assert "\nslug: main/git-remote\nedited: 2001-09-0" in first
 
     def test_several_sections_of_one_page(self, client, pages):
         text, _ = call(client, "search_wiki", query="git")
@@ -258,9 +258,9 @@ class TestSearchWiki:
 
     def test_at_most_three_sections_of_one_page(self, client, pages):
         # Five sections say it; the other page's one still gets its place.
-        write_page(pages, "stripes", "# Stripes\n\n" + "".join(
+        write_page(pages, "main/stripes", "# Stripes\n\n" + "".join(
             f"## Part {n}\n\nA zebra has stripes, a zebra runs, zebra {n}.\n\n" for n in range(1, 6)))
-        write_page(pages, "zoo", "# Zoo\n\nOne zebra lives here.\n")
+        write_page(pages, "main/zoo", "# Zoo\n\nOne zebra lives here.\n")
         text, _ = call(client, "search_wiki", query="zebra")
         assert text.count("Stripes › Part") == 3 and "[4] Zoo" in text and "[5]" not in text
 
@@ -269,33 +269,33 @@ class TestSearchWiki:
         assert "[1]" in text and "[2]" not in text
 
     def test_stopwords_dont_rank(self, client, pages):
-        write_page(pages, "filler", "# Filler\n\nThe the the is is to to the.\n")
+        write_page(pages, "main/filler", "# Filler\n\nThe the the is is to to the.\n")
         text, _ = call(client, "search_wiki", query="when is the git push")
         assert "Filler" not in text
 
     def test_query_syntax(self, client, pages):
         text, _ = call(client, "search_wiki", query='"git push" -remote')
         assert text.startswith("No matching")      # the git-remote page has "remote"
-        write_page(pages, "tagged", "---\ntags: ops\n---\n# Ops\n\nRun git push to back up.\n")
+        write_page(pages, "main/tagged", "---\ntags: ops\n---\n# Ops\n\nRun git push to back up.\n")
         task(client, title="git push the backup", tags=["ops"])
         text, _ = call(client, "search_wiki", query="git push #ops")
-        assert "slug: tagged" in text and "Task: git push the backup" in text
-        assert "slug: git-remote" not in text
+        assert "slug: main/tagged" in text and "Task: git push the backup" in text
+        assert "slug: main/git-remote" not in text
 
     def test_exact_phrase_ranks_first(self, client, pages):
-        write_page(pages, "prep", "# Zebra prep\n\nZebra, zebra, zebra. Then crossing, crossing.\n")
-        write_page(pages, "exact", "# Notes\n\nAt the zebra   crossing.\n")
-        assert call(client, "search_wiki", query="zebra crossing")[0].startswith("[1] Notes\nslug: exact")
+        write_page(pages, "main/prep", "# Zebra prep\n\nZebra, zebra, zebra. Then crossing, crossing.\n")
+        write_page(pages, "main/exact", "# Notes\n\nAt the zebra   crossing.\n")
+        assert call(client, "search_wiki", query="zebra crossing")[0].startswith("[1] Notes\nslug: main/exact")
 
     def test_date_filter(self, client, pages):
-        os.utime(pages / "golf.md", (1_000_000_000, 1_000_000_000))   # 2001-09-09
+        os.utime(pages / "main/golf.md", (1_000_000_000, 1_000_000_000))   # 2001-09-09
         text, _ = call(client, "search_wiki", query="werkstatt edited:2001")
-        assert "slug: golf" in text
+        assert "slug: main/golf" in text
         assert call(client, "search_wiki", query="werkstatt after:2002")[0].startswith("No matching")
 
     def test_found_by_file_name(self, client, pages):
-        write_page(pages, "messages/2026-06-18_update-alex-robin", "# Roof status\n\nRevised timeline.\n")
-        assert "slug: messages/2026-06-18_update-alex-robin" in call(client, "search_wiki", query="robin")[0]
+        write_page(pages, "main/messages/2026-06-18_update-alex-robin", "# Roof status\n\nRevised timeline.\n")
+        assert "slug: main/messages/2026-06-18_update-alex-robin" in call(client, "search_wiki", query="robin")[0]
 
     def test_no_match(self, client, pages):
         text, err = call(client, "search_wiki", query="xqzt")
@@ -308,7 +308,7 @@ class TestSearchWiki:
 
     def test_sees_edits(self, client, pages):
         call(client, "search_wiki", query="git")
-        path = pages / "golf.md"
+        path = pages / "main/golf.md"
         path.write_text("# Golf\n\nNow about git too.\n", encoding="utf-8")
         st = path.stat()
         os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
@@ -346,17 +346,17 @@ def entries(text):
 class TestFolders:
     @pytest.fixture()
     def tree(self, pages):
-        write_page(pages, "tickets/BUG-1_push", "# BUG-1\n\nThe git push failed on the server.\n")
-        write_page(pages, "tickets/old/BUG-0", "# BUG-0\n\nAn old git issue.\n")
-        write_page(pages, "ticketsarchive", "# Archive\n\nMore git notes.\n")
+        write_page(pages, "main/tickets/BUG-1_push", "# BUG-1\n\nThe git push failed on the server.\n")
+        write_page(pages, "main/tickets/old/BUG-0", "# BUG-0\n\nAn old git issue.\n")
+        write_page(pages, "main/ticketsarchive", "# Archive\n\nMore git notes.\n")
         return pages
 
     def test_search_under_a_folder(self, client, tree):
         task(client, title="git chores")
-        text, err = call(client, "search_wiki", query="git", under="tickets")
+        text, err = call(client, "search_wiki", query="git", under="main/tickets")
         assert not err
         slugs = [line[6:] for line in text.splitlines() if line.startswith("slug: ")]
-        assert set(slugs) == {"tickets/BUG-1_push", "tickets/old/BUG-0"}  # not ticketsarchive
+        assert set(slugs) == {"main/tickets/BUG-1_push", "main/tickets/old/BUG-0"}  # not ticketsarchive
         assert "Task:" not in text
 
     def test_a_query_is_a_few_words(self, client, tree):
@@ -368,21 +368,21 @@ class TestFolders:
             text, err = call(client, tool, query="git " * 120)
             assert not err, (tool, text)
 
-    @pytest.mark.parametrize("under", ["tickets/", "/page/tickets", "TICKETS", "tickets/old"])
+    @pytest.mark.parametrize("under", ["main/tickets/", "/page/main/tickets", "main/TICKETS", "main/tickets/old"])
     def test_folder_spellings(self, client, tree, under):
         text, err = call(client, "search_wiki", query="git", under=under)
-        assert not err and "slug: tickets/old/BUG-0" in text
+        assert not err and "slug: main/tickets/old/BUG-0" in text
 
     def test_unknown_folder_is_an_error(self, client, tree):
         text, err = call(client, "search_wiki", query="git", under="nope")
         assert err and "list_pages" in text
 
     def test_empty_under_means_everything(self, client, tree):
-        assert "slug: ticketsarchive" in call(client, "search_wiki", query="git", under="")[0]
+        assert "slug: main/ticketsarchive" in call(client, "search_wiki", query="git", under="")[0]
 
     def test_list_pages_under(self, client, tree):
-        text, _ = call(client, "list_pages", under="tickets")
-        assert text.splitlines()[0].startswith("Pages under tickets/, most recently edited first (all 2)")
+        text, _ = call(client, "list_pages", under="main/tickets")
+        assert text.splitlines()[0].startswith("Pages under main/tickets/, most recently edited first (all 2)")
         assert call(client, "list_pages", under="nope")[0] == 'No pages under "nope".'
 
     def test_bad_type(self, client, tree):
@@ -433,10 +433,10 @@ class TestTasksByMeaning:
         assert "Task: Book the Werkstatt" in call(client, "search_wiki", query="car repair")[0]
 
     def test_not_under_a_folder(self, client, semantic_on, pages):
-        write_page(pages, "tickets/car", "# Car\n\nMechaniker.\n")
+        write_page(pages, "main/tickets/car", "# Car\n\nMechaniker.\n")
         task(client, title="Book the Werkstatt")
         semantic_on.sync()
-        assert "Task:" not in call(client, "search_wiki", query="car repair", under="tickets")[0]
+        assert "Task:" not in call(client, "search_wiki", query="car repair", under="main/tickets")[0]
 
     def test_search_tasks_query_by_meaning_within_the_filter(self, client, semantic_on):
         task(client, title="Book the Werkstatt", tags=["home"])
@@ -451,9 +451,9 @@ class TestTasksByMeaning:
         # guesses for "golf": they follow what says the word.
         for n in "abc":
             task(client, title=f"Golf {n}, then the evening routine, bed when tired")
-            write_page(pages, f"sport-{n}", f"# Sport {n}\n\nGolf on Sundays, then an evening routine and early bed when tired.\n")
+            write_page(pages, f"main/sport-{n}", f"# Sport {n}\n\nGolf on Sundays, then an evening routine and early bed when tired.\n")
         task(client, title="Book the Werkstatt")
-        write_page(pages, "garage", "# Garage\n\nWerkstatt, Mechaniker, Bremsen, repair.\n")
+        write_page(pages, "main/garage", "# Garage\n\nWerkstatt, Mechaniker, Bremsen, repair.\n")
         semantic_on.sync()
         text, _ = call(client, "search_tasks", query="golf")
         assert "4 matching tasks" in text
@@ -580,8 +580,8 @@ class TestBaseUrl:
         monkeypatch.setattr(settings, "BASE_URL", "")
         resp = client.post("/mcp", headers={"Host": "host.containers.internal:5000", **AUTH}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "read_page", "arguments": {"slug": "golf"}}})
-        assert "url: http://host.containers.internal:5000/page/golf\n" in \
+            "params": {"name": "read_page", "arguments": {"slug": "main/golf"}}})
+        assert "url: http://host.containers.internal:5000/page/main/golf\n" in \
             resp.get_json()["result"]["content"][0]["text"]
 
     def test_links_are_https_behind_a_proxy_that_says_so(self, client, pages, monkeypatch):
@@ -591,14 +591,14 @@ class TestBaseUrl:
         monkeypatch.setattr(settings, "HOSTS", frozenset({"wiki.example.org"}))
         resp = client.post("/mcp", headers={"Host": "wiki.example.org", "X-Forwarded-Proto": "https", **AUTH}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "read_page", "arguments": {"slug": "golf"}}})
-        assert "url: https://wiki.example.org/page/golf\n" in \
+            "params": {"name": "read_page", "arguments": {"slug": "main/golf"}}})
+        assert "url: https://wiki.example.org/page/main/golf\n" in \
             resp.get_json()["result"]["content"][0]["text"]
 
     def test_base_url_wins(self, client, pages, monkeypatch):
         monkeypatch.setattr(settings, "BASE_URL", "http://wiki.example.org:5000")
-        assert "url: http://wiki.example.org:5000/page/golf\n" in call(client, "read_page", slug="golf")[0]
-        assert "url: http://wiki.example.org:5000/page/git-remote#pushing" in \
+        assert "url: http://wiki.example.org:5000/page/main/golf\n" in call(client, "read_page", slug="main/golf")[0]
+        assert "url: http://wiki.example.org:5000/page/main/git-remote#pushing" in \
             call(client, "search_wiki", query="git push")[0]
 
 
@@ -606,20 +606,20 @@ class TestHostFile:
     def test_wiki_path_without_host_data(self, client, pages, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_HOST_DATA", "")
         first = call(client, "search_wiki", query="git push")[0].split("\n\n---\n\n")[0]
-        assert f"#pushing\nfile: {pages.resolve()}/git-remote.md\n\nRun git push" in first
+        assert f"#pushing\nfile: {pages.resolve()}/main/git-remote.md\n\nRun git push" in first
 
     def test_host_data_wins(self, client, pages, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_HOST_DATA", "/home/me/leaf")
-        assert "\nfile: /home/me/leaf/git-remote.md\n" in call(client, "search_wiki", query="git push")[0]
-        assert "\nfile: /home/me/leaf/golf.md\n" in call(client, "read_page", slug="golf")[0]
+        assert "\nfile: /home/me/leaf/main/git-remote.md\n" in call(client, "search_wiki", query="git push")[0]
+        assert "\nfile: /home/me/leaf/main/golf.md\n" in call(client, "read_page", slug="main/golf")[0]
 
     def test_subfolder_and_odd_names_kept(self, client, pages, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_HOST_DATA", "/home/me/leaf")
-        write_page(pages, "notes/My Notes", "# My Notes\n\n## Part\n\nZebrafish facts.\n")
-        assert "\nfile: /home/me/leaf/notes/My Notes.md\n" in \
+        write_page(pages, "main/notes/My Notes", "# My Notes\n\n## Part\n\nZebrafish facts.\n")
+        assert "\nfile: /home/me/leaf/main/notes/My Notes.md\n" in \
             call(client, "search_wiki", query="zebrafish")[0]
-        assert "\nfile: /home/me/leaf/notes/My Notes.md\n" in \
-            call(client, "read_page", slug="notes/My Notes")[0]
+        assert "\nfile: /home/me/leaf/main/notes/My Notes.md\n" in \
+            call(client, "read_page", slug="main/notes/My Notes")[0]
 
     def test_tasks_have_no_file_line(self, client, pages):
         task(client, title="Buy zebrafish food")
@@ -628,64 +628,64 @@ class TestHostFile:
 
 
 class TestReadPage:
-    @pytest.mark.parametrize("slug", ["golf", "/page/golf", "http://localhost:5000/page/golf#werkstatt",
-                                      "golf.md", "Golf"])
+    @pytest.mark.parametrize("slug", ["main/golf", "/page/main/golf", "http://localhost:5000/page/main/golf#werkstatt",
+                                      "main/golf.md", "main/Golf"])
     def test_slug_forms(self, client, pages, slug):
         text, err = call(client, "read_page", slug=slug)
         assert not err
-        golf = (pages / "golf.md").read_text()
-        assert text.startswith("slug: golf\nurl: http://localhost:5000/page/golf\n"
-                               f"file: {pages.resolve()}/golf.md\nhash: {content_hash(golf)}\n\n# Golf\n")
+        golf = (pages / "main/golf.md").read_text()
+        assert text.startswith("slug: main/golf\nurl: http://localhost:5000/page/main/golf\n"
+                               f"file: {pages.resolve()}/main/golf.md\nhash: {content_hash(golf)}\n\n# Golf\n")
 
     def test_page_name_with_spaces(self, client, pages):
-        assert call(client, "read_page", slug="Git Remote")[0].startswith("slug: git-remote")
+        assert call(client, "read_page", slug="main/Git Remote")[0].startswith("slug: main/git-remote")
 
     def test_frontmatter_included(self, client, pages):
-        write_page(pages, "fm", "---\ntags: a\n---\n# FM\n\nBody.\n")
-        assert "tags: a" in call(client, "read_page", slug="fm")[0]
+        write_page(pages, "main/fm", "---\ntags: a\n---\n# FM\n\nBody.\n")
+        assert "tags: a" in call(client, "read_page", slug="main/fm")[0]
 
     def test_missing_page(self, client, pages):
-        text, err = call(client, "read_page", slug="nope")
+        text, err = call(client, "read_page", slug="main/nope")
         assert err and "search_wiki" in text
 
     def test_path_traversal_refused(self, client, pages):
         (pages.parent / "secret.md").write_text("top secret", encoding="utf-8")
-        text, err = call(client, "read_page", slug="../secret")
+        text, err = call(client, "read_page", slug="main/../secret")
         assert err and "top secret" not in text
 
 
 class TestListPages:
     def test_newest_first_with_titles(self, client, pages):
-        old = pages / "index.md"
+        old = pages / "main/index.md"
         os.utime(old, (1_000_000_000, 1_000_000_000))
         text, err = call(client, "list_pages")
         assert not err
         lines = text.splitlines()
         assert lines[0].startswith("Pages, most recently edited first (all 3)")
-        assert lines[-1].startswith("index | Home | edited 2001-09-")
-        assert any(line.startswith("golf | Golf | edited ") for line in lines)
+        assert lines[-1].startswith("main/index | Home | edited 2001-09-")
+        assert any(line.startswith("main/golf | Golf | edited ") for line in lines)
 
     def test_limit(self, client, pages):
         text, _ = call(client, "list_pages", limit=1)
         assert "(1 of 3)" in text and len(text.splitlines()) == 2
 
     def test_counts_pages_linking_to_each(self, client, pages):
-        write_page(pages, "a", "# A\n\n[[golf]] and [[Git Remote]].\n")
-        write_page(pages, "b", "# B\n\nSee [Golf](golf.md), and [[b]] itself.\n")
+        write_page(pages, "main/a", "# A\n\n[[golf]] and [[Git Remote]].\n")
+        write_page(pages, "main/b", "# B\n\nSee [Golf](golf.md), and [[b]] itself.\n")
         lines = call(client, "list_pages")[0].splitlines()
         assert lines[0].endswith("slug | title | last edit | pages linking to it:")
         rows = {line.split(" | ")[0]: line.rsplit(" | ", 1)[1] for line in lines[1:]}
-        assert rows == {"golf": "2", "git-remote": "1", "a": "0", "b": "0", "index": "0"}
+        assert rows == {"main/golf": "2", "main/git-remote": "1", "main/a": "0", "main/b": "0", "main/index": "0"}
 
     def test_orphans(self, client, pages):
-        write_page(pages, "a", "# A\n\n[[golf]]\n")
+        write_page(pages, "main/a", "# A\n\n[[golf]]\n")
         write_page(pages, layout.own(settings.TEST_USER, "2026-10-08_14-03-11_idea"), "# Idea\n")   # a note
-        write_page(pages, "tasks", "# Tasks\n\n[[tasks:]]\n")           # a page with a task list is a page like any other
+        write_page(pages, "main/tasks", "# Tasks\n\n[[tasks:]]\n")           # a page with a task list is a page like any other
         text, err = call(client, "list_pages", orphans=True)
         assert not err and text.startswith("Pages no other page links to")
-        assert sorted(line.split(" | ")[0] for line in text.splitlines()[1:]) == ["a", "git-remote", "tasks"]
-        assert call(client, "list_pages", orphans=True, under="golf")[0] == \
-            "Every page under golf/ is linked from another page."
+        assert sorted(line.split(" | ")[0] for line in text.splitlines()[1:]) == ["main/a", "main/git-remote", "main/tasks"]
+        assert call(client, "list_pages", orphans=True, under="main/golf")[0] == \
+            "Every page under main/golf/ is linked from another page."
         assert call(client, "list_pages", orphans="yes")[1]
 
 
@@ -703,7 +703,7 @@ class TestGuide:
         for needed in ("search_wiki", "zone_help", "read_guides", "offer to add it",
                        "Write only when the user agrees"):
             assert needed in text
-        write_page(wiki_dir, "wiki-guide", "# Wiki guide\n\n" + "x" * 5000)
+        write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n\n" + "x" * 5000)
         assert len(self.instructions(client).split("# Wiki guide")[0].encode()) < 1900
 
     def test_without_a_guide_a_nudge_to_start_one(self, client, wiki_dir):
@@ -714,17 +714,17 @@ class TestGuide:
 
     def test_the_guide_follows_the_instructions(self, client, wiki_dir):
         base = self.instructions(client).split("This wiki has no guide yet")[0]
-        write_page(wiki_dir, "wiki-guide", "# Wiki guide\n\n- Tickets go in tickets/<id>.\n")
+        write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n\n- Tickets go in tickets/<id>.\n")
         text = self.instructions(client)
         assert text.startswith(base)
         assert "The user's guide for this wiki (the page 'wiki-guide'; read_guides gives it too" in text
         assert text.endswith("\n\n# Wiki guide\n\n- Tickets go in tickets/<id>.")
         # Read when a client connects: an edit shows in the next session.
-        write_page(wiki_dir, "wiki-guide", "# Wiki guide\n\n- People notes stay private.\n")
+        write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n\n- People notes stay private.\n")
         assert self.instructions(client).endswith("- People notes stay private.")
 
     def test_not_an_orphan(self, client, wiki_dir):
-        write_page(wiki_dir, "wiki-guide", "# Wiki guide\n")
+        write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n")
         assert call(client, "list_pages", orphans=True)[0] == "Every page is linked from another page."
 
 
@@ -739,84 +739,84 @@ class TestFolderGuides:
 
     @pytest.fixture()
     def guided(self, wiki_dir):
-        write_page(wiki_dir, "tickets/CLAUDE", "# Tickets\n\nOne folder per ticket, summary.md in it.\n")
-        write_page(wiki_dir, "tickets/bug-1", "# BUG-1\n\nOld.\n")
+        write_page(wiki_dir, "main/tickets/CLAUDE", "# Tickets\n\nOne folder per ticket, summary.md in it.\n")
+        write_page(wiki_dir, "main/tickets/bug-1", "# BUG-1\n\nOld.\n")
         return wiki_dir
 
     def test_a_write_without_guides_is_refused_with_the_guide(self, client, guided):
-        text, err = call(client, "write_page", slug="tickets/bug-2", content="# BUG-2\n")
+        text, err = call(client, "write_page", slug="main/tickets/bug-2", content="# BUG-2\n")
         assert err
         assert text.startswith("Nothing was written.")
-        assert "=== guide tickets/CLAUDE (id tickets/CLAUDE:" in text
+        assert "=== guide main/tickets/CLAUDE (id main/tickets/CLAUDE:" in text
         assert "One folder per ticket, summary.md in it." in text
-        assert not (guided / "tickets" / "bug-2.md").exists()
+        assert not (guided / "main/tickets" / "bug-2.md").exists()
 
     def test_with_the_id_it_goes_through(self, client, guided):
-        ids = guide_ids(call(client, "write_page", slug="tickets/bug-2", content="# BUG-2\n")[0])
-        text, err = call(client, "write_page", slug="tickets/bug-2", content="# BUG-2\n", guides=ids)
-        assert not err and text.startswith("Created page tickets/bug-2.")
+        ids = guide_ids(call(client, "write_page", slug="main/tickets/bug-2", content="# BUG-2\n")[0])
+        text, err = call(client, "write_page", slug="main/tickets/bug-2", content="# BUG-2\n", guides=ids)
+        assert not err and text.startswith("Created page main/tickets/bug-2.")
         # Every page write is gated, and the same id keeps working.
-        for name, args in [("edit_page", {"slug": "tickets/bug-1", "old_string": "Old.", "new_string": "New."}),
-                           ("append_to_page", {"slug": "tickets/bug-1", "content": "More."}),
-                           ("rename_page", {"slug": "tickets/bug-2", "new_slug": "tickets/bug-3"}),
-                           ("delete_page", {"slug": "tickets/bug-3"})]:
+        for name, args in [("edit_page", {"slug": "main/tickets/bug-1", "old_string": "Old.", "new_string": "New."}),
+                           ("append_to_page", {"slug": "main/tickets/bug-1", "content": "More."}),
+                           ("rename_page", {"slug": "main/tickets/bug-2", "new_slug": "main/tickets/bug-3"}),
+                           ("delete_page", {"slug": "main/tickets/bug-3"})]:
             assert call(client, name, **args)[0].startswith("Nothing was written."), name
             text, err = call(client, name, **args, guides=ids)
             assert not err, (name, text)
 
     def test_ids_as_a_comma_separated_string(self, client, guided):
-        ids = guide_ids(call(client, "append_to_page", slug="tickets/bug-1", content="x")[0])
-        assert not call(client, "append_to_page", slug="tickets/bug-1", content="x", guides=", ".join(ids))[1]
-        assert call(client, "append_to_page", slug="tickets/bug-1", content="x", guides=5)[1]
+        ids = guide_ids(call(client, "append_to_page", slug="main/tickets/bug-1", content="x")[0])
+        assert not call(client, "append_to_page", slug="main/tickets/bug-1", content="x", guides=", ".join(ids))[1]
+        assert call(client, "append_to_page", slug="main/tickets/bug-1", content="x", guides=5)[1]
 
     def test_pages_elsewhere_are_not_gated(self, client, guided):
-        assert not call(client, "write_page", slug="notes", content="# Notes\n")[1]
-        assert not call(client, "write_page", slug="other/page", content="# Page\n")[1]
+        assert not call(client, "write_page", slug="main/notes", content="# Notes\n")[1]
+        assert not call(client, "write_page", slug="main/other/page", content="# Page\n")[1]
 
     def test_the_wiki_guide_and_parent_folders_apply(self, client, guided):
-        write_page(guided, "wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
-        write_page(guided, "tickets/bug-1/AGENTS", "# BUG-1\n\nOnly summary.md here.\n")
-        text = call(client, "write_page", slug="tickets/bug-1/summary", content="# BUG-1\n")[0]
+        write_page(guided, "main/wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
+        write_page(guided, "main/tickets/bug-1/AGENTS", "# BUG-1\n\nOnly summary.md here.\n")
+        text = call(client, "write_page", slug="main/tickets/bug-1/summary", content="# BUG-1\n")[0]
         ids = guide_ids(text)
-        assert [i.split(":")[0] for i in ids] == ["wiki-guide", "tickets/CLAUDE", "tickets/bug-1/AGENTS"]
+        assert [i.split(":")[0] for i in ids] == ["main/wiki-guide", "main/tickets/CLAUDE", "main/tickets/bug-1/AGENTS"]
         # The ids known so far are passed: only the missing guide is shown.
-        text, err = call(client, "write_page", slug="tickets/bug-1/summary", content="# BUG-1\n", guides=ids[:2])
+        text, err = call(client, "write_page", slug="main/tickets/bug-1/summary", content="# BUG-1\n", guides=ids[:2])
         assert err and guide_ids(text) == ids[2:] and "Tags in lowercase" not in text
-        assert not call(client, "write_page", slug="tickets/bug-1/summary", content="# BUG-1\n", guides=ids)[1]
+        assert not call(client, "write_page", slug="main/tickets/bug-1/summary", content="# BUG-1\n", guides=ids)[1]
         # The wiki's guide applies everywhere.
-        assert guide_ids(call(client, "write_page", slug="notes", content="# Notes\n")[0]) == ids[:1]
+        assert guide_ids(call(client, "write_page", slug="main/notes", content="# Notes\n")[0]) == ids[:1]
 
     def test_a_changed_guide_needs_its_new_id(self, client, guided):
-        ids = guide_ids(call(client, "append_to_page", slug="tickets/bug-1", content="x")[0])
-        write_page(guided, "tickets/CLAUDE", "# Tickets\n\nNew rule: a TL;DR first.\n")
-        text, err = call(client, "append_to_page", slug="tickets/bug-1", content="x", guides=ids)
+        ids = guide_ids(call(client, "append_to_page", slug="main/tickets/bug-1", content="x")[0])
+        write_page(guided, "main/tickets/CLAUDE", "# Tickets\n\nNew rule: a TL;DR first.\n")
+        text, err = call(client, "append_to_page", slug="main/tickets/bug-1", content="x", guides=ids)
         assert err and "New rule: a TL;DR first." in text and guide_ids(text) != ids
 
     def test_writing_a_guide_gives_its_new_id(self, client, guided):
-        ids = guide_ids(call(client, "append_to_page", slug="tickets/CLAUDE", content="x")[0])
-        text, err = call(client, "append_to_page", slug="tickets/CLAUDE", content="- A rule.", guides=ids)
+        ids = guide_ids(call(client, "append_to_page", slug="main/tickets/CLAUDE", content="x")[0])
+        text, err = call(client, "append_to_page", slug="main/tickets/CLAUDE", content="- A rule.", guides=ids)
         new = re.search(r"its id is now (\S+):", text).group(1)
         assert not err and new != ids[0]
-        assert not call(client, "append_to_page", slug="tickets/bug-1", content="x", guides=[new])[1]
+        assert not call(client, "append_to_page", slug="main/tickets/bug-1", content="x", guides=[new])[1]
 
     def test_imports_are_resolved_once(self, client, guided):
-        write_page(guided, "wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
-        write_page(guided, "CLAUDE", "@wiki-guide.md\n")       # only the import: no second guide
-        write_page(guided, "messages/shared", "# Shared\n\nSign as G.\n")
-        write_page(guided, "messages/CLAUDE", "# Messages\n\n@shared.md\n@../outside.md\n@missing.md\n")
-        text = call(client, "write_page", slug="messages/m1", content="# M1\n")[0]
-        assert [i.split(":")[0] for i in guide_ids(text)] == ["wiki-guide", "messages/CLAUDE"]
+        write_page(guided, "main/wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
+        write_page(guided, "main/CLAUDE", "@wiki-guide.md\n")       # only the import: no second guide
+        write_page(guided, "main/messages/shared", "# Shared\n\nSign as G.\n")
+        write_page(guided, "main/messages/CLAUDE", "# Messages\n\n@shared.md\n@../outside.md\n@missing.md\n")
+        text = call(client, "write_page", slug="main/messages/m1", content="# M1\n")[0]
+        assert [i.split(":")[0] for i in guide_ids(text)] == ["main/wiki-guide", "main/messages/CLAUDE"]
         assert "# Messages\n\n# Shared\n\nSign as G.\n@../outside.md\n@missing.md" in text
 
     def test_a_pulled_page_is_read_where_it_is_nearest(self, client, guided):
         # p is one step from the guide, and three by x and y, which come
         # first: its lines are read as the one step away, so q is in place.
-        write_page(guided, "messages/CLAUDE", "# Messages\n\n@x.md\n@p.md\n")
-        write_page(guided, "messages/x", "# X\n\n@y.md\n")
-        write_page(guided, "messages/y", "# Y\n\n@p.md\n")
-        write_page(guided, "messages/p", "# P\n\n@q.md\n")
-        write_page(guided, "messages/q", "# Q\n\nRule Q.\n")
-        text = call(client, "write_page", slug="messages/m1", content="# M1\n")[0]
+        write_page(guided, "main/messages/CLAUDE", "# Messages\n\n@x.md\n@p.md\n")
+        write_page(guided, "main/messages/x", "# X\n\n@y.md\n")
+        write_page(guided, "main/messages/y", "# Y\n\n@p.md\n")
+        write_page(guided, "main/messages/p", "# P\n\n@q.md\n")
+        write_page(guided, "main/messages/q", "# Q\n\nRule Q.\n")
+        text = call(client, "write_page", slug="main/messages/m1", content="# M1\n")[0]
         assert "Rule Q." in text and "@" not in text.split("messages/CLAUDE")[-1]
 
     def test_replace_in_pages_is_gated_on_writing_only(self, client, guided):
@@ -825,13 +825,13 @@ class TestFolderGuides:
         assert err and guide_ids(text)
         assert not call(client, "replace_in_pages", find="Old", replace="New", dry_run=False,
                         guides=guide_ids(text))[1]
-        assert "New." in (guided / "tickets" / "bug-1.md").read_text()
+        assert "New." in (guided / "main/tickets" / "bug-1.md").read_text()
 
     def test_moving_into_a_guided_folder(self, client, guided):
-        write_page(guided, "loose", "# Loose\n")
-        assert guide_ids(call(client, "rename_page", slug="loose", new_slug="tickets/loose")[0])
-        write_page(guided, "old/a", "# A\n")
-        assert guide_ids(call(client, "rename_page", slug="old/", new_slug="tickets/old")[0])
+        write_page(guided, "main/loose", "# Loose\n")
+        assert guide_ids(call(client, "rename_page", slug="main/loose", new_slug="main/tickets/loose")[0])
+        write_page(guided, "main/old/a", "# A\n")
+        assert guide_ids(call(client, "rename_page", slug="main/old/", new_slug="main/tickets/old")[0])
 
 class TestReadGuides:
     """read_guides: a page's or folder's guides before drafting, their ids
@@ -839,9 +839,9 @@ class TestReadGuides:
 
     @pytest.fixture()
     def guided(self, wiki_dir):
-        write_page(wiki_dir, "wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
-        write_page(wiki_dir, "messages/CLAUDE", "# Messages — Project Instructions\n\nSign as G.\n")
-        write_page(wiki_dir, "messages/old", "# Old\n")
+        write_page(wiki_dir, "main/wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
+        write_page(wiki_dir, "main/messages/CLAUDE", "# Messages — Project Instructions\n\nSign as G.\n")
+        write_page(wiki_dir, "main/messages/old", "# Old\n")
         return wiki_dir
 
     def tool_list(self, client):
@@ -849,63 +849,63 @@ class TestReadGuides:
         return {t["name"]: t for t in tools}
 
     def test_for_a_new_page(self, client, guided):
-        text, err = call(client, "read_guides", slug="messages/2026-10-11_reply")
+        text, err = call(client, "read_guides", slug="main/messages/2026-10-11_reply")
         assert not err
-        assert text.startswith("Guides for messages/2026-10-11_reply, the whole wiki's first.")
+        assert text.startswith("Guides for main/messages/2026-10-11_reply, the whole wiki's first.")
         assert text.index("Tags in lowercase.") < text.index("Sign as G.")
         ids = guide_ids(text)
-        assert [i.split(":")[0] for i in ids] == ["wiki-guide", "messages/CLAUDE"]
+        assert [i.split(":")[0] for i in ids] == ["main/wiki-guide", "main/messages/CLAUDE"]
         # Reading them is enough: the write goes through at once.
-        assert not call(client, "write_page", slug="messages/2026-10-11_reply", content="# R\n", guides=ids)[1]
+        assert not call(client, "write_page", slug="main/messages/2026-10-11_reply", content="# R\n", guides=ids)[1]
 
     def test_for_a_folder_an_existing_page_and_the_wiki(self, client, guided):
-        for slug in ("messages/", "messages", "/page/messages/old", "messages/old.md"):
+        for slug in ("main/messages/", "main/messages", "/page/main/messages/old", "main/messages/old.md"):
             assert len(guide_ids(call(client, "read_guides", slug=slug)[0])) == 2, slug
-        assert call(client, "read_guides", slug="messages")[0].startswith("Guides for messages/,")
-        assert [i.split(":")[0] for i in guide_ids(call(client, "read_guides")[0])] == ["wiki-guide"]
+        assert call(client, "read_guides", slug="main/messages")[0].startswith("Guides for main/messages/,")
+        assert [i.split(":")[0] for i in guide_ids(call(client, "read_guides")[0])] == ["main/wiki-guide"]
 
     def test_known_guides_are_named_not_repeated(self, client, guided):
         ids = guide_ids(call(client, "read_guides")[0])
-        text = call(client, "read_guides", slug="messages/", guides=ids)[0]
-        assert f"=== guide wiki-guide (id {ids[0]}): you have it ===" in text
+        text = call(client, "read_guides", slug="main/messages/", guides=ids)[0]
+        assert f"=== guide main/wiki-guide (id {ids[0]}): you have it ===" in text
         assert "Tags in lowercase." not in text and "Sign as G." in text
 
     def test_no_guides(self, client, wiki_dir):
-        assert call(client, "read_guides", slug="notes/x")[0] == \
-            "No guides apply to notes/x: write as the conversation and the wiki suggest."
+        assert call(client, "read_guides", slug="main/notes/x")[0] == \
+            "No guides apply to main/notes/x: write as the conversation and the wiki suggest."
 
     def test_the_description_lists_the_guided_folders(self, client, guided):
-        write_page(guided, "tickets/bug-1/AGENTS", "Only summary.md here.\n")
-        write_page(guided, "_tasks/CLAUDE", "# Not a page\n")
+        write_page(guided, "main/tickets/bug-1/AGENTS", "Only summary.md here.\n")
+        write_page(guided, "main/_tasks/CLAUDE", "# Not a page\n")
         desc = self.tool_list(client)["read_guides"]["description"]
         assert desc.endswith(" Guides in this wiki:\n- the whole wiki: Wiki guide\n"
-                             "- messages/: Messages — Project Instructions\n- tickets/bug-1/: tickets/bug-1/AGENTS")
+                             "- main/messages/: Messages — Project Instructions\n- main/tickets/bug-1/: main/tickets/bug-1/AGENTS")
         # Other tools as they are.
         defined = json.loads((settings.REPO / "go" / "internal" / "mcp" / "mcp_tools.json").read_text(encoding="utf-8"))
         assert self.tool_list(client)["read_page"] == next(t for t in defined if t["name"] == "read_page")
 
     def test_read_page_of_a_guide_gives_its_id(self, client, guided):
-        text = call(client, "read_page", slug="messages/CLAUDE")[0]
-        gid = re.search(r"guide id: (\S+) \(pass it as guides with writes under messages\)", text).group(1)
-        root = re.search(r"guide id: (\S+)", call(client, "read_page", slug="wiki-guide")[0]).group(1)
-        assert not call(client, "write_page", slug="messages/x", content="# X\n", guides=[root, gid])[1]
-        assert "\nguide" not in call(client, "read_page", slug="messages/old")[0].split("\n\n")[0]
+        text = call(client, "read_page", slug="main/messages/CLAUDE")[0]
+        gid = re.search(r"guide id: (\S+) \(pass it as guides with writes under main/messages\)", text).group(1)
+        root = re.search(r"guide id: (\S+)", call(client, "read_page", slug="main/wiki-guide")[0]).group(1)
+        assert not call(client, "write_page", slug="main/messages/x", content="# X\n", guides=[root, gid])[1]
+        assert "\nguide" not in call(client, "read_page", slug="main/messages/old")[0].split("\n\n")[0]
         # Through Zonewiki, which has the guides read anew at once (by hand,
         # what they pull in counts, and is shown, within a second).
-        assert not call(client, "edit_page", slug="messages/CLAUDE", old_string="Sign as G.", new_string="@old.md",
+        assert not call(client, "edit_page", slug="main/messages/CLAUDE", old_string="Sign as G.", new_string="@old.md",
                         guides=[root, gid])[1]
-        assert "guide: yes; it imports other pages" in call(client, "read_page", slug="messages/CLAUDE")[0]
+        assert "guide: yes; it imports other pages" in call(client, "read_page", slug="main/messages/CLAUDE")[0]
 
     def test_a_page_another_top_guide_pulls_in_nearer_is_given_with_what_it_pulls_in(self, client, guided):
         # p is three steps from wiki-guide and one from the root CLAUDE.md:
         # the write checks read p's lines, so q is the guide's, and the
         # assistant is given q's text, not a bare "@q.md".
-        write_page(guided, "wiki-guide", "# Wiki guide\n\n@a.md\n")
-        write_page(guided, "a", "# A\n\n@b.md\n")
-        write_page(guided, "b", "# B\n\n@p.md\n")
-        write_page(guided, "CLAUDE", "# Root\n\n@p.md\n")
-        write_page(guided, "p", "# P\n\n@q.md\n")
-        write_page(guided, "q", "# Q\n\nRule Q.\n")
+        write_page(guided, "main/wiki-guide", "# Wiki guide\n\n@a.md\n")
+        write_page(guided, "main/a", "# A\n\n@b.md\n")
+        write_page(guided, "main/b", "# B\n\n@p.md\n")
+        write_page(guided, "main/CLAUDE", "# Root\n\n@p.md\n")
+        write_page(guided, "main/p", "# P\n\n@q.md\n")
+        write_page(guided, "main/q", "# Q\n\nRule Q.\n")
         text = call(client, "read_guides")[0]
         assert "Rule Q." in text and "@q.md" not in text, text
 
@@ -913,12 +913,12 @@ class TestReadGuides:
 class TestReadSection:
     @pytest.fixture()
     def long(self, pages):
-        write_page(pages, "long", "# Long\n\nIntro.\n\n## Setup\n\nSteps.\n\n### Detail\n\nMore.\n"
+        write_page(pages, "main/long", "# Long\n\nIntro.\n\n## Setup\n\nSteps.\n\n### Detail\n\nMore.\n"
                                   "\n```\n## not a heading\n```\n\n## Usage\n\nUse [[Nowhere]].\n")
         return pages
 
     def test_one_section_with_its_subsections(self, client, long):
-        text, err = call(client, "read_page", slug="long", heading="setup")
+        text, err = call(client, "read_page", slug="main/long", heading="setup")
         assert not err
         head, _, rest = text.partition("\n\n")
         assert head.endswith("\nsection: lines 5–16 of 19")
@@ -926,20 +926,20 @@ class TestReadSection:
         assert "## Usage" not in rest and "Broken links" not in rest
 
     def test_heading_with_hashes_and_its_links(self, client, long):
-        text = call(client, "read_page", slug="long", heading="## Usage")[0]
+        text = call(client, "read_page", slug="main/long", heading="## Usage")[0]
         assert "\n\n## Usage\n\nUse [[Nowhere]].\n" in text
         assert text.endswith("Broken links (no such page): [[Nowhere]]")
 
     def test_missing_heading_lists_headings(self, client, long):
-        text, err = call(client, "read_page", slug="long", heading="Install")
+        text, err = call(client, "read_page", slug="main/long", heading="Install")
         assert err and '"Setup", "Detail", "Usage"' in text
 
 
 class TestListTags:
     def test_pages_and_tasks_most_used_first(self, client, pages):
-        write_page(pages, "a", "---\ntags: [Backend, infra]\n---\n# A\n")
-        write_page(pages, "b", "---\ntags: backend\n---\n# B\n")
-        list_page(client, pages, "shop", "# Shop\n\n[[tasks: list=shopping pin=1]]\n")
+        write_page(pages, "main/a", "---\ntags: [Backend, infra]\n---\n# A\n")
+        write_page(pages, "main/b", "---\ntags: backend\n---\n# B\n")
+        list_page(client, pages, "main/shop", "# Shop\n\n[[tasks: list=shopping pin=1]]\n")
         make_list(client, "work", private=True, headers=HOST)          # the user's own: one they may leave out of My tasks
         task(client, title="t1", tags=["backend"])
         close(client, task(client, title="t2", tags=["backend", "infra"])["id"], completed=True)
@@ -966,101 +966,101 @@ class TestRelatedByMeaning:
 
     @pytest.fixture()
     def semantic_on(self, pages, monkeypatch):
-        write_page(pages, "brakes", "# Brakes\n\nThe bremsen need the mechaniker.\n")
-        write_page(pages, "budget", "# Budget\n\nRent and savings.\n")
+        write_page(pages, "main/brakes", "# Brakes\n\nThe bremsen need the mechaniker.\n")
+        write_page(pages, "main/budget", "# Budget\n\nRent and savings.\n")
         idx = make_index()
         idx.sync()
         monkeypatch.setattr(settings, "SEMANTIC", idx)
         return idx
 
     def test_read_page_lists_related_not_linked(self, client, pages, semantic_on):
-        assert call(client, "read_page", slug="golf")[0].endswith(
-            "\nRelated, not linked (close in meaning): brakes")
-        write_page(pages, "golf", "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, [[brakes]].\n")
+        assert call(client, "read_page", slug="main/golf")[0].endswith(
+            "\nRelated, not linked (close in meaning): main/brakes")
+        write_page(pages, "main/golf", "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, [[brakes]].\n")
         semantic_on.sync()
-        assert "Related, not linked" not in call(client, "read_page", slug="golf")[0]
+        assert "Related, not linked" not in call(client, "read_page", slug="main/golf")[0]
 
     def test_new_page_names_pages_close_in_content(self, client, semantic_on):
-        text, err = call(client, "write_page", slug="car-trouble",
+        text, err = call(client, "write_page", slug="main/car-trouble",
                          content="# Car trouble\n\nThe car needs a repair, bremsen again.")
         assert not err
         # Both score the same (ties come in the wiki's order: the listing's, or A–Z in Go).
         note = re.search(r"\nNote: the pages closest to it in content: (.*?)\. If one already covers", text)
-        assert note and sorted(note.group(1).split(", ")) == ["brakes", "golf"]
+        assert note and sorted(note.group(1).split(", ")) == ["main/brakes", "main/golf"]
         assert "car-trouble" not in text.split("closest")[1]          # not itself
-        text = call(client, "write_page", slug="sleep", content="# Sleep\n\nTired every evening.")[0]
+        text = call(client, "write_page", slug="main/sleep", content="# Sleep\n\nTired every evening.")[0]
         assert "closest to it in content" not in text                 # nothing close enough
 
     def test_linked_pages_left_out(self, client, semantic_on):
-        text = call(client, "write_page", slug="car-trouble",
+        text = call(client, "write_page", slug="main/car-trouble",
                     content="# Car trouble\n\nThe car needs a repair, see [[golf]].")[0]
-        assert "closest to it in content: brakes." in text
+        assert "closest to it in content: main/brakes." in text
 
     def test_without_semantic_nothing(self, client, pages):
-        assert "Related" not in call(client, "read_page", slug="golf")[0]
-        assert "closest" not in call(client, "write_page", slug="x", content="# X\n\ncar repair")[0]
+        assert "Related" not in call(client, "read_page", slug="main/golf")[0]
+        assert "closest" not in call(client, "write_page", slug="main/x", content="# X\n\ncar repair")[0]
 
 
 class TestReadPageLinks:
     def test_linked_from_and_broken_links(self, client, pages):
-        write_page(pages, "a", "# A\n\n[[golf]], [[Nowhere]], [[golf#Werkstatt|the garage]]\n"
+        write_page(pages, "main/a", "# A\n\n[[golf]], [[Nowhere]], [[golf#Werkstatt|the garage]]\n"
                                "\n`[[In Code]]`\n\n[[tasks:]]\n")
-        write_page(pages, "b", "# B\n\n[Golf](golf.md)\n")
-        text = call(client, "read_page", slug="golf")[0]
-        assert text.endswith("\n\n---\nLinked from (2): a, b")
-        text = call(client, "read_page", slug="a")[0]
+        write_page(pages, "main/b", "# B\n\n[Golf](golf.md)\n")
+        text = call(client, "read_page", slug="main/golf")[0]
+        assert text.endswith("\n\n---\nLinked from (2): main/a, main/b")
+        text = call(client, "read_page", slug="main/a")[0]
         assert text.endswith("\n\n---\nLinked from (0): no other page\n"
                              "Broken links (no such page): [[Nowhere]]")
 
 class TestCheckLinks:
     def test_reports_broken_links_with_a_guess(self, client, pages):
-        write_page(pages, "a", "# A\n\n[[Golff]] and [[Nowhere At All]] and [[golf]]\n")
-        write_page(pages, "tickets/t", "# T\n\n[[Missing]]\n\n```\n[[In Code]]\n```\n")
+        write_page(pages, "main/a", "# A\n\n[[Golff]] and [[Nowhere At All]] and [[golf]]\n")
+        write_page(pages, "main/tickets/t", "# T\n\n[[Missing]]\n\n```\n[[In Code]]\n```\n")
         text, err = call(client, "check_links")
         assert not err
         assert text.splitlines() == [
             "3 links point to pages that don't exist, on 2 pages (fix the link, or create the page):",
-            "a: [[Golff]] (maybe [[golf]]?), [[Nowhere At All]]",
-            "tickets/t: [[Missing]]"]
-        assert call(client, "check_links", under="tickets")[0].endswith("\ntickets/t: [[Missing]]")
+            "main/a: [[Golff]] (maybe [[golf]]?), [[Nowhere At All]]",
+            "main/tickets/t: [[Missing]]"]
+        assert call(client, "check_links", under="main/tickets")[0].endswith("\nmain/tickets/t: [[Missing]]")
 
     def test_the_one_page_of_the_same_name_is_the_guess(self, client, pages):
         # A page moved into a folder: links to its old place find it by its last path part,
         # wikilinks and markdown links alike, though its slug is far from the link's.
-        write_page(pages, "journal/2026/standup-notes", "# Standup notes\n")
-        write_page(pages, "a", "# A\n\n[[Standup Notes]], [[old/standup-notes]], [s](meetings/Standup-Notes.md)\n")
+        write_page(pages, "main/journal/2026/standup-notes", "# Standup notes\n")
+        write_page(pages, "main/a", "# A\n\n[[Standup Notes]], [[old/standup-notes]], [s](meetings/Standup-Notes.md)\n")
         text, err = call(client, "check_links")
         assert not err
         assert text.splitlines()[1:] == [
-            "a: [[Standup Notes]] (maybe [[journal/2026/standup-notes]]?), "
+            "main/a: [[Standup Notes]] (maybe [[journal/2026/standup-notes]]?), "
             "[[old/standup-notes]] (maybe [[journal/2026/standup-notes]]?), "
             "[s](meetings/Standup-Notes.md) (maybe [[journal/2026/standup-notes]]?)"]
 
     def test_several_pages_of_the_same_name_fall_back_to_the_closest_slug(self, client, pages):
         # Two pages named golf: neither is the guess by its name; the slug close to the link's is.
-        write_page(pages, "cars/golf", "# Golf\n")
-        write_page(pages, "a", "# A\n\n[[car/golf]] and [[sports/golf]]\n")
+        write_page(pages, "main/cars/golf", "# Golf\n")
+        write_page(pages, "main/a", "# A\n\n[[car/golf]] and [[sports/golf]]\n")
         text, err = call(client, "check_links")
         assert not err
-        assert text.splitlines()[1:] == ["a: [[car/golf]] (maybe [[cars/golf]]?), [[sports/golf]]"]
+        assert text.splitlines()[1:] == ["main/a: [[car/golf]] (maybe [[cars/golf]]?), [[sports/golf]]"]
 
     def test_relative_markdown_links_are_checked_too(self, client, pages):
         # Relative to the page's folder, absolute /page/ links too; files, folders, anchors and external links are not pages.
-        write_page(pages, "notes/index", "# Notes\n")
-        write_page(pages, "knowledge/nginx/b", "# B\n")
-        write_page(pages, "knowledge/nginx/a", (
+        write_page(pages, "main/notes/index", "# Notes\n")
+        write_page(pages, "main/knowledge/nginx/b", "# B\n")
+        write_page(pages, "main/knowledge/nginx/a", (
             "# A\n\n[ok](b.md) [up](../../notes/index.md) [gone](../../notes/nope.md) [bare](b) "
-            "[gone2](/page/nowhere) [file](_assets/x.pdf) [folder](../../notes/) "
+            "[gone2](/page/main/nowhere) [file](_assets/x.pdf) [folder](../../notes/) "
             "[web](https://example.com/z.md) [anchor](#top) [raw](../../_raw/x.md) [daily](/page/_daily)\n"))
         text, err = call(client, "check_links")
         assert not err
         assert text.splitlines() == [
             "2 links point to pages that don't exist, on 1 pages (fix the link, or create the page):",
-            "knowledge/nginx/a: [gone2](/page/nowhere), [gone](../../notes/nope.md)"]
+            "main/knowledge/nginx/a: [gone2](/page/main/nowhere), [gone](../../notes/nope.md)"]
 
     def test_a_write_notes_the_new_broken_links(self, client, pages):
-        write_page(pages, "knowledge/nginx/b", "# B\n")
-        text, err = call(client, "write_page", slug="knowledge/nginx/c",
+        write_page(pages, "main/knowledge/nginx/b", "# B\n")
+        text, err = call(client, "write_page", slug="main/knowledge/nginx/c",
                          content="# C\n\n[b](b.md) [gone](../notes/nope.md)\n")
         assert not err
         assert text.endswith(
@@ -1068,27 +1068,27 @@ class TestCheckLinks:
 
     def test_none(self, client, pages):
         assert call(client, "check_links")[0] == "No broken links."
-        assert call(client, "check_links", under="golf")[0] == "No broken links under golf/."
+        assert call(client, "check_links", under="main/golf")[0] == "No broken links under main/golf/."
 
 
 class TestGrepWiki:
     @pytest.fixture()
     def notes(self, pages):
-        write_page(pages, "tickets/bug-1", "# BUG-1\n\nSee BUG-12345 and bug-777.\n- [ ] follow up\n")
-        write_page(pages, "log", "# Log\n\nBUG-99 is old, BUG-12345 again.\n")
-        write_page(pages, "_assets/notes", "BUG-55555 in an asset folder\n")
+        write_page(pages, "main/tickets/bug-1", "# BUG-1\n\nSee BUG-12345 and bug-777.\n- [ ] follow up\n")
+        write_page(pages, "main/log", "# Log\n\nBUG-99 is old, BUG-12345 again.\n")
+        write_page(pages, "main/_assets/notes", "BUG-55555 in an asset folder\n")
         return pages
 
     def test_regex_lines_by_page(self, client, notes):
         text, err = call(client, "grep_wiki", pattern=r"BUG-\d{4,}")
         assert not err
         assert text == ("2 matching lines on 2 pages:\n"
-                        "log\n  3: BUG-99 is old, BUG-12345 again.\n\n"
-                        "tickets/bug-1\n  3: See BUG-12345 and bug-777.")
+                        "main/log\n  3: BUG-99 is old, BUG-12345 again.\n\n"
+                        "main/tickets/bug-1\n  3: See BUG-12345 and bug-777.")
 
     def test_ignore_case_and_under(self, client, notes):
-        text = call(client, "grep_wiki", pattern=r"\bbug-\d+", ignore_case=True, under="tickets")[0]
-        assert text.startswith("2 matching lines on 1 pages under tickets/:")
+        text = call(client, "grep_wiki", pattern=r"\bbug-\d+", ignore_case=True, under="main/tickets")[0]
+        assert text.startswith("2 matching lines on 1 pages under main/tickets/:")
         assert "log" not in text
         assert call(client, "grep_wiki", pattern=r"^- \[ \]")[0].endswith("  4: - [ ] follow up")
 
@@ -1098,7 +1098,7 @@ class TestGrepWiki:
         assert len([line for line in text.splitlines() if line.startswith("  ")]) == 2
 
     def test_long_lines_are_cut(self, client, pages):
-        write_page(pages, "long", "x" * 500 + " needle\n")
+        write_page(pages, "main/long", "x" * 500 + " needle\n")
         assert call(client, "grep_wiki", pattern="x+")[0].endswith("x" * 300 + " …")
 
     def test_no_match_and_bad_pattern(self, client, notes):
@@ -1109,8 +1109,8 @@ class TestGrepWiki:
         assert call(client, "grep_wiki", pattern="a", ignore_case="no")[1]
 
     def test_finds_uncommitted_pages(self, client, git_wiki_dir):
-        write_page(git_wiki_dir, "fresh", "# Fresh\n\nnot committed yet\n")
-        assert "fresh\n  3: not committed yet" in call(client, "grep_wiki", pattern="committed")[0]
+        write_page(git_wiki_dir, "main/fresh", "# Fresh\n\nnot committed yet\n")
+        assert "main/fresh\n  3: not committed yet" in call(client, "grep_wiki", pattern="committed")[0]
 
     def test_without_git_go_regexp(self, client, notes, monkeypatch):
         monkeypatch.setattr(settings, "GIT_ENABLED", False)
@@ -1255,7 +1255,7 @@ class TestUploadTicket:
         bearer = {**HOST, "Authorization": f"Bearer {ticket}"}
         assert client.get(layout.upload_url(layout.MAIN, "a.txt"), headers=bearer).status_code == 401
         assert rpc(client, "tools/list", headers=bearer).status_code == 401
-        for method, path in (("GET", "/page/index"), ("POST", "/api/tasks"), ("POST", "/api/save/index")):
+        for method, path in (("GET", "/page/main/index"), ("POST", "/api/tasks"), ("POST", "/api/save/main/index")):
             resp = client.open(path, method=method, headers=bearer, json={"title": "x"} if method == "POST" else None)
             assert resp.status_code == 302 and "/login" in resp.headers["Location"], path
         # None of that spent it.
@@ -1303,7 +1303,7 @@ class TestReadFile:
         (wiki_dir / layout.uploads(layout.MAIN, ".hidden")).write_text("x")
         (wiki_dir / layout.uploads(layout.MAIN, "sub")).mkdir()
         (wiki_dir / layout.uploads(layout.MAIN, "sub/a.txt")).write_text("x")
-        for url in ("/_assets/missing.png", "/_assets/../index.md", "/_assets/..%2Findex.md", "/index.md", "/page/index",
+        for url in ("/_assets/missing.png", "/_assets/../index.md", "/_assets/..%2Findex.md", "/index.md", "/page/main/index",
                     "/_assets/.hidden", "/_assets/sub/a.txt", "/_assets/sub", "/_assets/", "/_tasks/tasks.json",
                     "/spaces/~x/_assets/a.txt"):
             text, err = call(client, "read_file", url=url)
@@ -1345,8 +1345,8 @@ class TestFileRoutesWithTheToken:
         assert not (wiki_dir / layout.uploads(layout.MAIN, "b.txt")).exists()
 
     def test_the_token_opens_nothing_else(self, client, wiki_dir):
-        for method, path in (("GET", "/page/index"), ("GET", "/api/tasks"), ("POST", "/api/tasks"),
-                             ("GET", "/edit/index"), ("POST", "/api/save/index"), ("GET", "/_tasks/tasks.json")):
+        for method, path in (("GET", "/page/main/index"), ("GET", "/api/tasks"), ("POST", "/api/tasks"),
+                             ("GET", "/edit/main/index"), ("POST", "/api/save/main/index"), ("GET", "/_tasks/tasks.json")):
             resp = client.open(path, method=method, headers={**HOST, **AUTH}, json={"title": "x"} if method == "POST" else None)
             assert resp.status_code == 302 and "/login" in resp.headers["Location"], path
 
@@ -1355,28 +1355,28 @@ class TestFileRoutesWithTheToken:
 
 class TestWritePage:
     def test_creates_a_page(self, client, wiki_dir):
-        text, err = call(client, "write_page", slug="Tickets/BUG 1234", content="# BUG-1234\n\nCrash on start.")
+        text, err = call(client, "write_page", slug="main/Tickets/BUG 1234", content="# BUG-1234\n\nCrash on start.")
         assert not err
-        assert text.startswith("Created page tickets/bug-1234.")
-        assert "url: http://localhost:5000/page/tickets/bug-1234" in text
-        assert f"file: {wiki_dir.resolve()}/tickets/bug-1234.md" in text
-        assert (wiki_dir / "tickets" / "bug-1234.md").read_text() == "# BUG-1234\n\nCrash on start.\n"
+        assert text.startswith("Created page main/tickets/bug-1234.")
+        assert "url: http://localhost:5000/page/main/tickets/bug-1234" in text
+        assert f"file: {wiki_dir.resolve()}/main/tickets/bug-1234.md" in text
+        assert (wiki_dir / "main/tickets" / "bug-1234.md").read_text() == "# BUG-1234\n\nCrash on start.\n"
 
     def test_refuses_an_existing_page_without_overwrite(self, client, pages):
-        text, err = call(client, "write_page", slug="golf", content="# Golf\n\nnew")
+        text, err = call(client, "write_page", slug="main/golf", content="# Golf\n\nnew")
         assert err and "already exists" in text and "edit_page" in text
-        assert "Werkstatt" in (pages / "golf.md").read_text()
+        assert "Werkstatt" in (pages / "main/golf.md").read_text()
 
     def test_overwrite_replaces_the_page(self, client, pages):
-        text, err = call(client, "write_page", slug="golf", content="# Golf\n\nnew", overwrite=True)
-        assert not err and text.startswith("Replaced page golf.")
-        assert (pages / "golf.md").read_text() == "# Golf\n\nnew\n"
+        text, err = call(client, "write_page", slug="main/golf", content="# Golf\n\nnew", overwrite=True)
+        assert not err and text.startswith("Replaced page main/golf.")
+        assert (pages / "main/golf.md").read_text() == "# Golf\n\nnew\n"
 
     PLANS = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
 
     def read_hash(self, client, wiki_dir):
-        write_page(wiki_dir, "plans", self.PLANS)
-        text, _ = call(client, "read_page", slug="plans")
+        write_page(wiki_dir, "main/plans", self.PLANS)
+        text, _ = call(client, "read_page", slug="main/plans")
         found = re.search(r"^hash: (\w+)$", text, re.M)
         assert found and found[1] == content_hash(self.PLANS)
         return found[1]
@@ -1385,159 +1385,159 @@ class TestWritePage:
         """The page changed since read_page (the user edited another line):
         the overwrite with base_hash keeps that change."""
         hash_ = self.read_hash(client, git_wiki_dir)
-        (git_wiki_dir / "plans.md").write_text(self.PLANS.replace("Second.", "Second, by the user."))
-        text, err = call(client, "write_page", slug="plans", overwrite=True, base_hash=hash_,
+        (git_wiki_dir / "main/plans.md").write_text(self.PLANS.replace("Second.", "Second, by the user."))
+        text, err = call(client, "write_page", slug="main/plans", overwrite=True, base_hash=hash_,
                          content=self.PLANS.replace("First.", "First, by the model."))
         assert not err and "were merged" in text
-        assert (git_wiki_dir / "plans.md").read_text() == \
+        assert (git_wiki_dir / "main/plans.md").read_text() == \
             self.PLANS.replace("First.", "First, by the model.").replace("Second.", "Second, by the user.")
 
     def test_overwrite_clashing_with_a_change_writes_nothing(self, client, git_wiki_dir):
         hash_ = self.read_hash(client, git_wiki_dir)
         theirs = self.PLANS.replace("First.", "First, by the user.")
-        (git_wiki_dir / "plans.md").write_text(theirs)
-        text, err = call(client, "write_page", slug="plans", overwrite=True, base_hash=hash_,
+        (git_wiki_dir / "main/plans.md").write_text(theirs)
+        text, err = call(client, "write_page", slug="main/plans", overwrite=True, base_hash=hash_,
                          content=self.PLANS.replace("First.", "First, by the model."))
         assert err and "Nothing written" in text
         assert "<<<<<<< yours\nFirst, by the model.\n=======\nFirst, by the user.\n>>>>>>> theirs" in text
         assert "## Two" not in text                    # only where they clash
-        assert (git_wiki_dir / "plans.md").read_text() == theirs
+        assert (git_wiki_dir / "main/plans.md").read_text() == theirs
 
     def test_overwrite_from_a_version_leaf_doesnt_have_writes_nothing(self, client, git_wiki_dir):
         self.read_hash(client, git_wiki_dir)
-        text, err = call(client, "write_page", slug="plans", overwrite=True, base_hash="0123456789abcdef",
+        text, err = call(client, "write_page", slug="main/plans", overwrite=True, base_hash="0123456789abcdef",
                          content="# Plans\n\nNew.\n")
         assert err and "no longer has that version" in text
-        assert (git_wiki_dir / "plans.md").read_text() == self.PLANS
+        assert (git_wiki_dir / "main/plans.md").read_text() == self.PLANS
 
     def test_overwrite_with_the_current_hash_just_writes(self, client, git_wiki_dir):
         hash_ = self.read_hash(client, git_wiki_dir)
-        text, err = call(client, "write_page", slug="plans", overwrite=True, base_hash=hash_, content="# Plans\n\nNew.")
-        assert not err and "merged" not in text and (git_wiki_dir / "plans.md").read_text() == "# Plans\n\nNew.\n"
+        text, err = call(client, "write_page", slug="main/plans", overwrite=True, base_hash=hash_, content="# Plans\n\nNew.")
+        assert not err and "merged" not in text and (git_wiki_dir / "main/plans.md").read_text() == "# Plans\n\nNew.\n"
 
     def test_names_pages_with_similar_names(self, client, pages):
-        text, err = call(client, "write_page", slug="notes/git-remotes", content="# Git Remotes\n")
+        text, err = call(client, "write_page", slug="main/notes/git-remotes", content="# Git Remotes\n")
         assert not err
-        assert "pages with similar names exist" in text and "- git-remote | Git remote" in text
-        text, _ = call(client, "write_page", slug="cooking", content="# Cooking\n")
+        assert "pages with similar names exist" in text and "- main/git-remote | Git remote" in text
+        text, _ = call(client, "write_page", slug="main/cooking", content="# Cooking\n")
         assert "similar names" not in text
 
     def test_warns_about_wikilinks_to_missing_pages(self, client, pages):
-        text, _ = call(client, "write_page", slug="hub",
+        text, _ = call(client, "write_page", slug="main/hub",
                        content="# Hub\n\n[[Golf]] [[Nowhere]] [[task:abcd1234]] `[[Code]]`")
         assert "point to pages that don't exist (yet): [[Nowhere]]" in text
         assert "[[Golf]]" not in text.split("Note:")[1] and "Code" not in text
 
     def test_refuses_folders_leaf_skips_and_stays_inside(self, client, wiki_dir):
-        for slug in ("_tasks/tasks", "_assets/x", "a/_b/c"):
+        for slug in ("main/_tasks/tasks", "main/_assets/x", "main/a/_b/c"):
             text, err = call(client, "write_page", slug=slug, content="# X")
             assert err and "folders starting with '_'" in text, slug
         assert not (wiki_dir / layout.tasks() / "tasks.md").exists()
         # A name Windows reads as a device is no page's, and the tool says why.
-        for slug in ("aux", "notes/NUL", "Com1"):
+        for slug in ("main/aux", "main/notes/NUL", "main/Com1"):
             text, err = call(client, "write_page", slug=slug, content="# X")
             assert err and "device's name" in text and "Pick another name" in text, slug
-        assert not (wiki_dir / "aux.md").exists()
+        assert not (wiki_dir / "main/aux.md").exists()
         # to_slug drops the dots: the page lands inside the wiki
-        text, err = call(client, "write_page", slug="../outside", content="# X")
-        assert not err and "Created page outside." in text
+        text, err = call(client, "write_page", slug="main/../outside", content="# X")
+        assert not err and "Created page main/outside." in text
         assert not (wiki_dir.parent / "outside.md").exists()
 
     def test_needs_content(self, client, wiki_dir):
-        text, err = call(client, "write_page", slug="empty", content="  ")
+        text, err = call(client, "write_page", slug="main/empty", content="  ")
         assert err and "content" in text
 
 
 class TestEditPage:
     def test_replaces_unique_text(self, client, pages):
-        text, err = call(client, "edit_page", slug="golf", old_string="Bremsen quietschen.",
+        text, err = call(client, "edit_page", slug="main/golf", old_string="Bremsen quietschen.",
                          new_string="Bremsen getauscht.")
-        assert not err and text.startswith("Edited page golf: replaced 1 occurrence.")
-        assert "Bremsen getauscht." in (pages / "golf.md").read_text()
+        assert not err and text.startswith("Edited page main/golf: replaced 1 occurrence.")
+        assert "Bremsen getauscht." in (pages / "main/golf.md").read_text()
 
     def test_not_found(self, client, pages):
-        text, err = call(client, "edit_page", slug="golf", old_string="Reifen", new_string="x")
+        text, err = call(client, "edit_page", slug="main/golf", old_string="Reifen", new_string="x")
         assert err and "not found" in text and "read_page" in text
 
     def test_ambiguous_needs_replace_all(self, client, pages):
-        write_page(pages, "twice", "# Twice\n\nfoo and foo\n")
-        text, err = call(client, "edit_page", slug="twice", old_string="foo", new_string="bar")
+        write_page(pages, "main/twice", "# Twice\n\nfoo and foo\n")
+        text, err = call(client, "edit_page", slug="main/twice", old_string="foo", new_string="bar")
         assert err and "occurs 2 times" in text
-        assert (pages / "twice.md").read_text() == "# Twice\n\nfoo and foo\n"
-        text, err = call(client, "edit_page", slug="twice", old_string="foo", new_string="bar",
+        assert (pages / "main/twice.md").read_text() == "# Twice\n\nfoo and foo\n"
+        text, err = call(client, "edit_page", slug="main/twice", old_string="foo", new_string="bar",
                          replace_all=True)
         assert not err and "replaced 2 occurrences" in text
-        assert (pages / "twice.md").read_text() == "# Twice\n\nbar and bar\n"
+        assert (pages / "main/twice.md").read_text() == "# Twice\n\nbar and bar\n"
 
     def test_empty_new_string_deletes(self, client, pages):
-        _, err = call(client, "edit_page", slug="git-remote", old_string="## Setup\n\nSet ZONE_GIT_REMOTE in .env.\n\n",
+        _, err = call(client, "edit_page", slug="main/git-remote", old_string="## Setup\n\nSet ZONE_GIT_REMOTE in .env.\n\n",
                       new_string="")
         assert not err
-        assert (pages / "git-remote.md").read_text() == "# Git remote\n\n## Pushing\n\nRun git push to back up.\n"
+        assert (pages / "main/git-remote.md").read_text() == "# Git remote\n\n## Pushing\n\nRun git push to back up.\n"
 
     def test_several_edits_all_or_nothing(self, client, pages):
-        text, err = call(client, "edit_page", slug="golf", edits=[
+        text, err = call(client, "edit_page", slug="main/golf", edits=[
             {"old_string": "Werkstatt", "new_string": "Garage"},
             {"old_string": "## Garage", "new_string": "## Garage (Mai)"},   # sees the edit before it
             {"old_string": "quietschen", "new_string": "neu"}])
-        assert not err and text.startswith("Edited page golf: applied 3 edits, 3 occurrences.")
-        assert (pages / "golf.md").read_text() == "# Golf\n\n## Garage (Mai)\n\nTermin beim Mechaniker, Bremsen neu.\n"
-        text, err = call(client, "edit_page", slug="golf", edits=[
+        assert not err and text.startswith("Edited page main/golf: applied 3 edits, 3 occurrences.")
+        assert (pages / "main/golf.md").read_text() == "# Golf\n\n## Garage (Mai)\n\nTermin beim Mechaniker, Bremsen neu.\n"
+        text, err = call(client, "edit_page", slug="main/golf", edits=[
             {"old_string": "Golf", "new_string": "Polo"}, {"old_string": "Reifen", "new_string": "x"}])
         assert err and text.startswith("Edit 2: old_string was not found")
-        assert "Polo" not in (pages / "golf.md").read_text()
+        assert "Polo" not in (pages / "main/golf.md").read_text()
 
     def test_edits_arguments(self, client, pages):
-        assert call(client, "edit_page", slug="golf", edits=[])[1]
-        assert call(client, "edit_page", slug="golf", edits=["x"])[1]
-        assert "not both" in call(client, "edit_page", slug="golf", old_string="Golf", new_string="x",
+        assert call(client, "edit_page", slug="main/golf", edits=[])[1]
+        assert call(client, "edit_page", slug="main/golf", edits=["x"])[1]
+        assert "not both" in call(client, "edit_page", slug="main/golf", old_string="Golf", new_string="x",
                                   edits=[{"old_string": "a", "new_string": "b"}])[0]
-        assert call(client, "edit_page", slug="golf")[1]
+        assert call(client, "edit_page", slug="main/golf")[1]
 
     def test_crlf_in_arguments_matches_lf_files(self, client, pages):
-        _, err = call(client, "edit_page", slug="git-remote", old_string="## Setup\r\n\r\nSet",
+        _, err = call(client, "edit_page", slug="main/git-remote", old_string="## Setup\r\n\r\nSet",
                       new_string="## Setup\r\n\r\nPut")
-        assert not err and "## Setup\n\nPut ZONE_GIT_REMOTE" in (pages / "git-remote.md").read_text()
+        assert not err and "## Setup\n\nPut ZONE_GIT_REMOTE" in (pages / "main/git-remote.md").read_text()
 
     def test_unknown_page_and_no_op(self, client, pages):
-        text, err = call(client, "edit_page", slug="nope", old_string="a", new_string="b")
-        assert err and 'No page "nope"' in text
-        text, err = call(client, "edit_page", slug="golf", old_string="Golf", new_string="Golf")
+        text, err = call(client, "edit_page", slug="main/nope", old_string="a", new_string="b")
+        assert err and 'No page "main/nope"' in text
+        text, err = call(client, "edit_page", slug="main/golf", old_string="Golf", new_string="Golf")
         assert err and "nothing to change" in text
 
     def test_only_new_broken_links_are_named(self, client, pages):
-        write_page(pages, "links", "# Links\n\n[[Old Missing]]\n")
-        text, _ = call(client, "edit_page", slug="links", old_string="# Links", new_string="# Links [[New Missing]]")
+        write_page(pages, "main/links", "# Links\n\n[[Old Missing]]\n")
+        text, _ = call(client, "edit_page", slug="main/links", old_string="# Links", new_string="# Links [[New Missing]]")
         assert "[[New Missing]]" in text and "Old Missing" not in text
 
 
 class TestAppendToPage:
     def test_appends_at_the_end(self, client, pages):
-        text, err = call(client, "append_to_page", slug="golf", content="## Reifen\n\nWinterreifen drauf.")
-        assert not err and text.startswith("Appended to page golf.")
-        assert (pages / "golf.md").read_text().endswith(
+        text, err = call(client, "append_to_page", slug="main/golf", content="## Reifen\n\nWinterreifen drauf.")
+        assert not err and text.startswith("Appended to page main/golf.")
+        assert (pages / "main/golf.md").read_text().endswith(
             "Bremsen quietschen.\n\n## Reifen\n\nWinterreifen drauf.\n")
 
     def test_under_heading_goes_to_the_end_of_that_section(self, client, pages):
-        _, err = call(client, "append_to_page", slug="git-remote", content="- also: git pull",
+        _, err = call(client, "append_to_page", slug="main/git-remote", content="- also: git pull",
                       under_heading="setup")
         assert not err
-        assert (pages / "git-remote.md").read_text() == (
+        assert (pages / "main/git-remote.md").read_text() == (
             "# Git remote\n\n## Setup\n\nSet ZONE_GIT_REMOTE in .env.\n\n- also: git pull\n\n"
             "## Pushing\n\nRun git push to back up.\n")
 
     def test_subsections_belong_to_the_section(self, client, wiki_dir):
-        write_page(wiki_dir, "log", "# Log\n\n## 2026\n\n### Oct\n\na\n\n```\n## not a heading\n```\n\n## 2025\n\nold\n")
-        call(client, "append_to_page", slug="log", content="b", under_heading="## 2026")
-        assert (wiki_dir / "log.md").read_text() == (
+        write_page(wiki_dir, "main/log", "# Log\n\n## 2026\n\n### Oct\n\na\n\n```\n## not a heading\n```\n\n## 2025\n\nold\n")
+        call(client, "append_to_page", slug="main/log", content="b", under_heading="## 2026")
+        assert (wiki_dir / "main/log.md").read_text() == (
             "# Log\n\n## 2026\n\n### Oct\n\na\n\n```\n## not a heading\n```\n\nb\n\n## 2025\n\nold\n")
 
     def test_last_section(self, client, pages):
-        call(client, "append_to_page", slug="git-remote", content="more", under_heading="Pushing")
-        assert (pages / "git-remote.md").read_text().endswith("Run git push to back up.\n\nmore\n")
+        call(client, "append_to_page", slug="main/git-remote", content="more", under_heading="Pushing")
+        assert (pages / "main/git-remote.md").read_text().endswith("Run git push to back up.\n\nmore\n")
 
     def test_missing_heading_lists_the_headings(self, client, pages):
-        text, err = call(client, "append_to_page", slug="git-remote", content="x", under_heading="Nope")
+        text, err = call(client, "append_to_page", slug="main/git-remote", content="x", under_heading="Nope")
         assert err and '"Setup", "Pushing"' in text
 
 
@@ -1545,15 +1545,17 @@ QUICKNOTE = "2026-10-15_09-30-00_alex-prep"
 MY_NOTE = layout.own(settings.TEST_USER, QUICKNOTE)   # the user's notes are in their own space
 
 
-def git(wiki, *args):
+def git(wiki, *args, space=layout.MAIN):
+    """git in a space's repository (main's unless named)."""
     import subprocess
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout
 
 
-def subjects(wiki):
+def subjects(wiki, space=layout.MAIN):
+    """The commit subjects of a space's repository, newest first."""
     import subprocess
-    return subprocess.run(["git", "log", "--format=%s"], cwd=wiki, capture_output=True,
+    return subprocess.run(["git", "log", "--format=%s"], cwd=wiki / space, capture_output=True,
                           text=True, check=True, env=settings.GIT_ENV).stdout.splitlines()
 
 
@@ -1566,11 +1568,11 @@ class TestQuicknoteNotes:
                          note=True, summary="for Friday")
         assert not err
         slug = re.search(r"Created note (\S+) ", text).group(1)
-        assert re.fullmatch(rf"spaces/~/{ME}/\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}}_alex-prep", slug)   # the user's own
+        assert re.fullmatch(rf"~/{ME}/home/\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}}_alex-prep", slug)   # the user's own
         assert "file_note" in text
         # No title in the content: the name becomes it.
         assert (git_wiki_dir / f"{slug}.md").read_text() == "# Alex prep\n\nAsk about the roadmap.\n"
-        assert subjects(git_wiki_dir)[0] == f"Create {slug}: for Friday (MCP)"
+        assert subjects(git_wiki_dir, layout.own(settings.TEST_USER))[0] == f"Create {slug}: for Friday (MCP)"
 
     def test_the_contents_title_names_it_and_frontmatter_stays_first(self, client, wiki_dir):
         text, _ = call(client, "write_page", slug="", content="# Idea: a/b test\n\nbody", note=True)
@@ -1596,52 +1598,52 @@ class TestQuicknoteNotes:
         note = layout.own(settings.TEST_USER, QUICKNOTE)                  # the user's notes are in their own space
         write_page(pages, note, "# Alex prep\n\nBremsen beim Golf ansprechen.\n")
         text, _ = call(client, "list_pages", notes=True)
-        assert text.startswith("Notes") and f"\n{note} | " in text and "golf |" not in text
+        assert text.startswith("Notes") and f"\n{note} | " in text and "main/golf |" not in text
         text, _ = call(client, "search_wiki", query="Bremsen", notes=True)
-        assert f"slug: {note}\n" in text and "slug: golf" not in text
-        assert f"slug: golf" in call(client, "search_wiki", query="Bremsen")[0]
+        assert f"slug: {note}\n" in text and "slug: main/golf" not in text
+        assert f"slug: main/golf" in call(client, "search_wiki", query="Bremsen")[0]
         (pages / f"{note}.md").unlink()
         assert call(client, "list_pages", notes=True)[0] == "No notes."
 
     def test_move_to_the_wiki(self, client, git_wiki_dir):
         write_page(git_wiki_dir, MY_NOTE, "# Alex prep\n\nnotes\n")
-        write_page(git_wiki_dir, "hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
-        args = {"slug": MY_NOTE, "name": "Alex Sam debrief", "folder": "conversations", "keep_date": True}
+        write_page(git_wiki_dir, "main/hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
+        args = {"slug": MY_NOTE, "name": "Alex Sam debrief", "folder": "main/conversations", "keep_date": True}
         text, err = call(client, "file_note", **args)
         assert err and (git_wiki_dir / f"{MY_NOTE}.md").exists()   # into the main space: asked first
         text, err = call(client, "file_note", **args, confirm=confirm_of(text))
-        assert not err
-        new = "conversations/2026-10-15_alex-sam-debrief"
+        assert not err, text
+        new = "main/conversations/2026-10-15_alex-sam-debrief"
         assert text.startswith(f"Moved note {MY_NOTE} into the wiki as {new};")
         assert (git_wiki_dir / f"{new}.md").exists() and not (git_wiki_dir / f"{MY_NOTE}.md").exists()
-        assert (git_wiki_dir / "hub.md").read_text() == f"# Hub\n\n[[{new}]]\n"
+        assert (git_wiki_dir / "main/hub.md").read_text() == f"# Hub\n\n[[{new.removeprefix('main/')}]]\n"
         assert subjects(git_wiki_dir)[0] == f"Promote {MY_NOTE} to {new} (MCP)"
 
     def test_append_to_a_page(self, client, git_wiki_dir):
         write_page(git_wiki_dir, MY_NOTE, "---\ntags: [people]\n---\n# Alex prep\n\n## Topics\n\nRoadmap\n")
-        write_page(git_wiki_dir, "people/alex", "# Alex\n\nLead.\n")
-        write_page(git_wiki_dir, "hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
-        text, err = call(client, "file_note", slug=MY_NOTE, page="people/alex", summary="1:1")
-        assert not err
+        write_page(git_wiki_dir, "main/people/alex", "# Alex\n\nLead.\n")
+        write_page(git_wiki_dir, "main/hub", f"# Hub\n\n[[{MY_NOTE}]]\n")
+        text, err = call(client, "file_note", slug=MY_NOTE, page="main/people/alex", summary="1:1")
+        assert not err, text
         assert "as the section “Alex prep (2026-10-15)”" in text
-        assert "url: http://localhost:5000/page/people/alex#alex-prep-2026-10-15" in text
-        page = (git_wiki_dir / "people" / "alex.md").read_text()
+        assert "url: http://localhost:5000/page/main/people/alex#alex-prep-2026-10-15" in text
+        page = (git_wiki_dir / "main/people" / "alex.md").read_text()
         assert page.startswith("---\ntags: people\n---\n# Alex\n")
         assert page.endswith("## Alex prep (2026-10-15)\n\n### Topics\n\nRoadmap\n")
         assert not (git_wiki_dir / f"{MY_NOTE}.md").exists()
-        assert "[[people/alex#Alex prep (2026-10-15)" in (git_wiki_dir / "hub.md").read_text()
-        assert subjects(git_wiki_dir)[0] == f"Append {MY_NOTE} to people/alex: 1:1 (MCP)"
+        assert "[[people/alex#Alex prep (2026-10-15)" in (git_wiki_dir / "main/hub.md").read_text()
+        assert subjects(git_wiki_dir)[0] == f"Append {MY_NOTE} to main/people/alex: 1:1 (MCP)"
 
     def test_file_refusals(self, client, pages):
         write_page(pages, MY_NOTE, "# Alex prep\n")
-        for args, words in [({"slug": "golf", "name": "x"}, "not a note"),
+        for args, words in [({"slug": "main/golf", "name": "x"}, "not a note"),
                             ({"slug": MY_NOTE}, "either name"),
-                            ({"slug": MY_NOTE, "name": "x", "page": "golf"}, "either name"),
-                            ({"slug": MY_NOTE, "page": "nowhere"}, 'No page "nowhere"'),
+                            ({"slug": MY_NOTE, "name": "x", "page": "main/golf"}, "either name"),
+                            ({"slug": MY_NOTE, "page": "main/nowhere"}, 'No page "main/nowhere"'),
                             ({"slug": MY_NOTE, "name": "golf"}, "already exists"),
                             ({"slug": MY_NOTE, "folder": layout.own(settings.TEST_USER), "name": "2026-01-01_10-00-00_x"},
                              "still be a note"),
-                            ({"slug": MY_NOTE, "page": "golf", "heading": "Werkstatt"}, "already has a section")]:
+                            ({"slug": MY_NOTE, "page": "main/golf", "heading": "Werkstatt"}, "already has a section")]:
             text, err = call(client, "file_note", **args)
             assert err and words in text, (args, text)
         assert (pages / f"{MY_NOTE}.md").exists()
@@ -1649,117 +1651,117 @@ class TestQuicknoteNotes:
 
 class TestRenamePage:
     def test_moves_the_page_and_its_links(self, client, pages):
-        write_page(pages, "hub", "# Hub\n\nSee [[golf]] and [car](golf).\n")
+        write_page(pages, "main/hub", "# Hub\n\nSee [[golf]] and [car](golf).\n")
         tid = client.post("/api/tasks", json={"title": "Fix [[golf]]"}, headers=HOST).get_json()["id"]
-        text, err = call(client, "rename_page", slug="golf", new_slug="cars/golf")
-        assert not err and text.startswith("Renamed page golf to cars/golf. Links to it were updated in 2 files.")
-        assert not (pages / "golf.md").exists() and (pages / "cars" / "golf.md").exists()
-        assert (pages / "hub.md").read_text() == "# Hub\n\nSee [[cars/golf]] and [car](cars/golf).\n"
+        text, err = call(client, "rename_page", slug="main/golf", new_slug="main/cars/golf")
+        assert not err and text.startswith("Renamed page main/golf to main/cars/golf. Links to it were updated in 2 files.")
+        assert not (pages / "main/golf.md").exists() and (pages / "main/cars" / "golf.md").exists()
+        assert (pages / "main/hub.md").read_text() == "# Hub\n\nSee [[cars/golf]] and [car](cars/golf).\n"
         assert call(client, "search_tasks", query="Fix")[0].count("[[cars/golf]]") == 1
         assert tid
 
     def test_a_moved_page_keeps_its_own_relative_links(self, client, pages):
-        write_page(pages, "golf", "# Golf\n\nSee [hub](hub.md), [bug](tickets/bug-1) and [[hub]].\n")
-        write_page(pages, "hub", "# Hub\n")
-        write_page(pages, "tickets/bug-1", "# Bug 1\n")
-        text, err = call(client, "rename_page", slug="golf", new_slug="cars/golf")
+        write_page(pages, "main/golf", "# Golf\n\nSee [hub](hub.md), [bug](tickets/bug-1) and [[hub]].\n")
+        write_page(pages, "main/hub", "# Hub\n")
+        write_page(pages, "main/tickets/bug-1", "# Bug 1\n")
+        text, err = call(client, "rename_page", slug="main/golf", new_slug="main/cars/golf")
         assert not err
-        assert (pages / "cars" / "golf.md").read_text() == (
+        assert (pages / "main/cars" / "golf.md").read_text() == (
             "# Golf\n\nSee [hub](../hub.md), [bug](../tickets/bug-1) and [[hub]].\n")
 
     def test_refusals(self, client, pages):
-        assert call(client, "rename_page", slug="index", new_slug="home")[1]
-        text, err = call(client, "rename_page", slug="golf", new_slug="git-remote")
+        assert call(client, "rename_page", slug="main/index", new_slug="main/home")[1]
+        text, err = call(client, "rename_page", slug="main/golf", new_slug="main/git-remote")
         assert err and "already exists" in text
-        assert call(client, "rename_page", slug="golf", new_slug="golf")[1]
+        assert call(client, "rename_page", slug="main/golf", new_slug="main/golf")[1]
 
 
 class TestRenameFolder:
     @pytest.fixture()
     def tree(self, wiki_dir):
-        write_page(wiki_dir, "tickets/bug-1", "# Bug 1\n\nSee [[tickets/sub/bug-2]].\n")
-        write_page(wiki_dir, "tickets/sub/bug-2", "# Bug 2\n")
-        write_page(wiki_dir, "tickets-old", "# Not in the folder\n")
-        write_page(wiki_dir, "hub", "# Hub\n\n[[tickets/bug-1]] and [two](/page/tickets/sub/bug-2)\n")
-        (wiki_dir / "tickets" / "shot.png").write_bytes(b"png")
+        write_page(wiki_dir, "main/tickets/bug-1", "# Bug 1\n\nSee [[tickets/sub/bug-2]].\n")
+        write_page(wiki_dir, "main/tickets/sub/bug-2", "# Bug 2\n")
+        write_page(wiki_dir, "main/tickets-old", "# Not in the folder\n")
+        write_page(wiki_dir, "main/hub", "# Hub\n\n[[tickets/bug-1]] and [two](/page/main/tickets/sub/bug-2)\n")
+        (wiki_dir / "main/tickets" / "shot.png").write_bytes(b"png")
         return wiki_dir
 
     def test_moves_every_page_and_their_links(self, client, tree):
         tid = client.post("/api/tasks", json={"title": "Fix [[tickets/bug-1]]"}, headers=HOST).get_json()["id"]
-        text, err = call(client, "rename_page", slug="tickets/", new_slug="work/tickets")
-        assert not err and text.startswith("Moved folder tickets/ to work/tickets/: 2 pages.")
-        assert "- tickets/sub/bug-2 → work/tickets/sub/bug-2" in text
-        assert (tree / "work/tickets/bug-1.md").read_text() == "# Bug 1\n\nSee [[work/tickets/sub/bug-2]].\n"
-        assert (tree / "work/tickets/sub/bug-2.md").exists()
-        assert (tree / "hub.md").read_text() == (
-            "# Hub\n\n[[work/tickets/bug-1]] and [two](/page/work/tickets/sub/bug-2)\n")
-        assert (tree / "tickets-old.md").exists()
+        text, err = call(client, "rename_page", slug="main/tickets/", new_slug="main/work/tickets")
+        assert not err and text.startswith("Moved folder main/tickets/ to main/work/tickets/: 2 pages.")
+        assert "- main/tickets/sub/bug-2 → main/work/tickets/sub/bug-2" in text
+        assert (tree / "main/work/tickets/bug-1.md").read_text() == "# Bug 1\n\nSee [[work/tickets/sub/bug-2]].\n"
+        assert (tree / "main/work/tickets/sub/bug-2.md").exists()
+        assert (tree / "main/hub.md").read_text() == (
+            "# Hub\n\n[[work/tickets/bug-1]] and [two](/page/main/work/tickets/sub/bug-2)\n")
+        assert (tree / "main/tickets-old.md").exists()
         assert call(client, "search_tasks", query="Fix")[0].count("[[work/tickets/bug-1]]") == 1 and tid
         # Other files stay, so the folder does; emptied subfolders go.
-        assert (tree / "tickets" / "shot.png").exists() and not (tree / "tickets" / "sub").exists()
+        assert (tree / "main/tickets" / "shot.png").exists() and not (tree / "main/tickets" / "sub").exists()
 
     def test_moved_pages_relative_links_still_reach_their_targets(self, client, tree):
-        write_page(tree, "tickets/bug-3", "# Bug 3\n\n[up](../hub.md) and [sib](sub/bug-2.md)\n")
-        text, err = call(client, "rename_page", slug="tickets/", new_slug="work/tickets")
+        write_page(tree, "main/tickets/bug-3", "# Bug 3\n\n[up](../hub.md) and [sib](sub/bug-2.md)\n")
+        text, err = call(client, "rename_page", slug="main/tickets/", new_slug="main/work/tickets")
         assert not err
-        assert (tree / "work/tickets/bug-3.md").read_text() == (
+        assert (tree / "main/work/tickets/bug-3.md").read_text() == (
             "# Bug 3\n\n[up](../../hub.md) and [sib](sub/bug-2.md)\n")
 
     def test_a_folder_without_the_slash_when_no_page_has_its_name(self, client, tree):
-        text, err = call(client, "rename_page", slug="tickets", new_slug="Archive/Tickets")
-        assert not err and "to archive/tickets/" in text
-        assert (tree / "archive/tickets/bug-1.md").exists()
+        text, err = call(client, "rename_page", slug="main/tickets", new_slug="main/Archive/Tickets")
+        assert not err and "to main/archive/tickets/" in text
+        assert (tree / "main/archive/tickets/bug-1.md").exists()
 
     def test_a_page_of_the_folders_name_wins_without_the_slash(self, client, tree):
-        write_page(tree, "tickets", "# Tickets\n")
-        text, err = call(client, "rename_page", slug="tickets", new_slug="ticket-list")
-        assert not err and text.startswith("Renamed page tickets to ticket-list.")
-        assert (tree / "tickets/bug-1.md").exists()
+        write_page(tree, "main/tickets", "# Tickets\n")
+        text, err = call(client, "rename_page", slug="main/tickets", new_slug="main/ticket-list")
+        assert not err and text.startswith("Renamed page main/tickets to main/ticket-list.")
+        assert (tree / "main/tickets/bug-1.md").exists()
 
     def test_refusals(self, client, tree):
-        write_page(tree, "done/bug-1", "# Taken\n")
-        text, err = call(client, "rename_page", slug="tickets/", new_slug="done")
-        assert err and "done/bug-1" in text and (tree / "tickets/sub/bug-2.md").exists()
-        assert not (tree / "done/sub").exists()
-        text, err = call(client, "rename_page", slug="tickets/", new_slug="tickets/inner")
+        write_page(tree, "main/done/bug-1", "# Taken\n")
+        text, err = call(client, "rename_page", slug="main/tickets/", new_slug="main/done")
+        assert err and "done/bug-1" in text and (tree / "main/tickets/sub/bug-2.md").exists()
+        assert not (tree / "main/done/sub").exists()
+        text, err = call(client, "rename_page", slug="main/tickets/", new_slug="main/tickets/inner")
         assert err and "inside itself" in text
-        assert call(client, "rename_page", slug="tickets/", new_slug="tickets")[1]
-        assert call(client, "rename_page", slug="tickets/", new_slug="_hidden")[1]
-        assert call(client, "rename_page", slug="nothing/", new_slug="x")[1]
+        assert call(client, "rename_page", slug="main/tickets/", new_slug="main/tickets")[1]
+        assert call(client, "rename_page", slug="main/tickets/", new_slug="main/_hidden")[1]
+        assert call(client, "rename_page", slug="main/nothing/", new_slug="main/x")[1]
 
 
 class TestReplaceInPages:
     @pytest.fixture()
     def notes(self, wiki_dir):
-        write_page(wiki_dir, "a", "# A\n\nBUG-12 and bug-13 here.\n\n```\nBUG-12 in a block\n```\n\nand `BUG-12` inline\n")
-        write_page(wiki_dir, "tickets/b", "# B\n\nFixed BUG-99.\n")
-        write_page(wiki_dir, "c", "# C\n\nnothing\n")
+        write_page(wiki_dir, "main/a", "# A\n\nBUG-12 and bug-13 here.\n\n```\nBUG-12 in a block\n```\n\nand `BUG-12` inline\n")
+        write_page(wiki_dir, "main/tickets/b", "# B\n\nFixed BUG-99.\n")
+        write_page(wiki_dir, "main/c", "# C\n\nnothing\n")
         return wiki_dir
 
     def test_dry_run_shows_and_writes_nothing(self, client, notes):
-        before = (notes / "a.md").read_text()
+        before = (notes / "main/a.md").read_text()
         text, err = call(client, "replace_in_pages", find="BUG-", replace="ONE-")
         assert not err and text.startswith("Dry run, nothing written: would replace 2 occurrences on 2 pages outside code.")
-        assert "\na\n  3: - BUG-12 and bug-13 here.\n  3: + ONE-12 and bug-13 here." in text
-        assert "tickets/b\n  3: - Fixed BUG-99." in text
-        assert (notes / "a.md").read_text() == before
+        assert "\nmain/a\n  3: - BUG-12 and bug-13 here.\n  3: + ONE-12 and bug-13 here." in text
+        assert "main/tickets/b\n  3: - Fixed BUG-99." in text
+        assert (notes / "main/a.md").read_text() == before
 
     def test_writes_outside_code(self, client, notes):
         text, err = call(client, "replace_in_pages", find="BUG-", replace="ONE-", ignore_case=True, dry_run=False)
-        assert not err and text.startswith("Replaced 3 occurrences on 2 pages outside code, in one commit: a, tickets/b")
-        assert (notes / "a.md").read_text() == (
+        assert not err and text.startswith("Replaced 3 occurrences on 2 pages outside code, in one commit: main/a, main/tickets/b")
+        assert (notes / "main/a.md").read_text() == (
             "# A\n\nONE-12 and ONE-13 here.\n\n```\nBUG-12 in a block\n```\n\nand `BUG-12` inline\n")
-        assert (notes / "tickets/b.md").read_text() == "# B\n\nFixed ONE-99.\n"
+        assert (notes / "main/tickets/b.md").read_text() == "# B\n\nFixed ONE-99.\n"
 
     def test_include_code(self, client, notes):
         call(client, "replace_in_pages", find="BUG-12", replace="X", include_code=True, dry_run=False)
-        assert (notes / "a.md").read_text().count("X") == 3
+        assert (notes / "main/a.md").read_text().count("X") == 3
 
     def test_regex_groups_and_under(self, client, notes):
         text, err = call(client, "replace_in_pages", find=r"BUG-(\d+)", replace=r"[[tickets/bug-\1]]",
-                         regex=True, under="tickets", dry_run=False)
-        assert not err and (notes / "tickets/b.md").read_text() == "# B\n\nFixed [[tickets/bug-99]].\n"
-        assert "BUG-12 and" in (notes / "a.md").read_text()
+                         regex=True, under="main/tickets", dry_run=False)
+        assert not err and (notes / "main/tickets/b.md").read_text() == "# B\n\nFixed [[tickets/bug-99]].\n"
+        assert "BUG-12 and" in (notes / "main/a.md").read_text()
         assert "don't exist (yet): [[tickets/bug-99]]" in text
 
     def test_max_pages_guards_the_write(self, client, notes):
@@ -1767,7 +1769,7 @@ class TestReplaceInPages:
         assert not err and "more pages than max_pages (1)" in text
         text, err = call(client, "replace_in_pages", find="BUG-", replace="X", max_pages=1, dry_run=False)
         assert err and "2 pages, more than max_pages (1)" in text
-        assert "BUG-99" in (notes / "tickets/b.md").read_text()
+        assert "BUG-99" in (notes / "main/tickets/b.md").read_text()
 
     def test_dry_run_limit(self, client, notes):
         text, _ = call(client, "replace_in_pages", find="#", replace="##", limit=1)
@@ -1787,60 +1789,60 @@ class TestReplaceInPages:
         for find in ("BUG(?=-12)", r"(BUG)-\1"):
             text, err = call(client, "replace_in_pages", find=find, replace="y", regex=True)
             assert err and "no lookarounds or backreferences" in text, text
-        assert "BUG-12" in (notes / "a.md").read_text()
+        assert "BUG-12" in (notes / "main/a.md").read_text()
 
     def test_literal_is_not_a_regex(self, client, notes):
-        write_page(notes, "d", "# D\n\ncost $5 (approx.)\n")
+        write_page(notes, "main/d", "# D\n\ncost $5 (approx.)\n")
         call(client, "replace_in_pages", find="$5 (approx.)", replace=r"\1 €5", dry_run=False)
-        assert (notes / "d.md").read_text() == "# D\n\ncost \\1 €5\n"
+        assert (notes / "main/d.md").read_text() == "# D\n\ncost \\1 €5\n"
 
 
 class TestDeletePage:
     def test_deletes_and_names_pages_still_linking(self, client, pages):
-        write_page(pages, "hub", "# Hub\n\n[[Golf]]\n")
-        text, err = call(client, "delete_page", slug="golf")
-        assert not err and text.startswith("Deleted page golf.")
-        assert "still link to it: hub" in text
-        assert not (pages / "golf.md").exists()
+        write_page(pages, "main/hub", "# Hub\n\n[[Golf]]\n")
+        text, err = call(client, "delete_page", slug="main/golf")
+        assert not err and text.startswith("Deleted page main/golf.")
+        assert "still link to it: main/hub" in text
+        assert not (pages / "main/golf.md").exists()
 
     def test_home_page_stays(self, client, pages):
-        text, err = call(client, "delete_page", slug="index")
-        assert err and (pages / "index.md").exists()
+        text, err = call(client, "delete_page", slug="main/index")
+        assert err and (pages / "main/index.md").exists()
 
 
 @pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 class TestWritesCommit:
     def test_each_write_is_a_commit_marked_mcp(self, client, git_wiki_dir, monkeypatch):
         import subprocess
-        def subjects():
-            return subprocess.run(["git", "log", "--format=%s"], cwd=git_wiki_dir, capture_output=True,
+        def subjects(space=layout.MAIN):
+            return subprocess.run(["git", "log", "--format=%s"], cwd=git_wiki_dir / space, capture_output=True,
                                   text=True, check=True, env=settings.GIT_ENV).stdout.splitlines()
 
-        call(client, "write_page", slug="mcp-notes", content="# MCP notes\n\nfirst", summary="start notes")
-        call(client, "append_to_page", slug="mcp-notes", content="second")
-        call(client, "edit_page", slug="mcp-notes", old_string="first", new_string="1st",
+        call(client, "write_page", slug="main/mcp-notes", content="# MCP notes\n\nfirst", summary="start notes")
+        call(client, "append_to_page", slug="main/mcp-notes", content="second")
+        call(client, "edit_page", slug="main/mcp-notes", old_string="first", new_string="1st",
              summary="  shorten\n wording ")
-        call(client, "rename_page", slug="mcp-notes", new_slug="notes/mcp")
+        call(client, "rename_page", slug="main/mcp-notes", new_slug="main/notes/mcp")
         tid = call(client, "create_task", title="Ship it", summary="from chat")[0]
         short = re.search(r"\nid: (\w+)", tid).group(1)
         call(client, "update_task", id=short, status="done")
         call(client, "replace_in_pages", find="1st", replace="first", dry_run=False, summary="spell out")
-        call(client, "rename_page", slug="notes/", new_slug="old-notes")
-        call(client, "delete_page", slug="old-notes/mcp")
-        assert subjects()[:9] == [
-            "Delete old-notes/mcp (MCP)",
-            "Move notes/ to old-notes/ (MCP)",
+        call(client, "rename_page", slug="main/notes/", new_slug="main/old-notes")
+        call(client, "delete_page", slug="main/old-notes/mcp")
+        assert subjects(layout.own(settings.TEST_USER))[:2] == ["Complete task (MCP)", "Create task: from chat (MCP)"]   # the user's own task
+        assert subjects()[:7] == [
+            "Delete main/old-notes/mcp (MCP)",
+            "Move main/notes/ to main/old-notes/ (MCP)",
             'Replace "1st": spell out (MCP)',
-            "Complete task (MCP)",
-            "Create task: from chat (MCP)",
-            "Rename mcp-notes to notes/mcp (MCP)",
-            "Update mcp-notes: shorten wording (MCP)",
-            "Append to mcp-notes (MCP)",
-            "Create mcp-notes: start notes (MCP)",
+            "Rename main/mcp-notes to main/notes/mcp (MCP)",
+            "Update main/mcp-notes: shorten wording (MCP)",
+            "Append to main/mcp-notes (MCP)",
+            "Create main/mcp-notes: start notes (MCP)",
         ]
-        status = subprocess.run(["git", "status", "--porcelain"], cwd=git_wiki_dir, capture_output=True,
-                                text=True, env=settings.GIT_ENV).stdout
-        assert status == ""
+        for space in (layout.MAIN, layout.own(settings.TEST_USER)):
+            status = subprocess.run(["git", "status", "--porcelain"], cwd=git_wiki_dir / space, capture_output=True,
+                                    text=True, env=settings.GIT_ENV).stdout
+            assert status == "", space
 
 
 @pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
@@ -1850,53 +1852,53 @@ class TestOpenInTheEditor:
 
     @pytest.fixture()
     def draft(self, client, git_wiki_dir):
-        call(client, "write_page", slug="p", content="# P\n\nline one")
-        resp = client.post("/api/save/p", data={"content": "# P\n\nline one\nMY DRAFT\n"}, headers=HOST)
+        call(client, "write_page", slug="main/p", content="# P\n\nline one")
+        resp = client.post("/api/save/main/p", data={"content": "# P\n\nline one\nMY DRAFT\n"}, headers=HOST)
         assert resp.status_code == 200
         return git_wiki_dir
 
     def log(self, wiki):
         import subprocess
-        return subprocess.run(["git", "log", "--format=%s"], cwd=wiki, capture_output=True, text=True,
+        return subprocess.run(["git", "log", "--format=%s"], cwd=wiki / layout.MAIN, capture_output=True, text=True,
                               env=settings.GIT_ENV).stdout.splitlines()
 
     def test_draft_committed_as_the_users_first(self, client, draft):
-        text, err = call(client, "edit_page", slug="p", old_string="line one", new_string="line ONE")
-        assert not err and 'committed first, as "Save p", and kept' in text
-        assert self.log(draft)[:2] == ["Update p (MCP)", "Save p"]
+        text, err = call(client, "edit_page", slug="main/p", old_string="line one", new_string="line ONE")
+        assert not err and 'committed first, as "Save main/p", and kept' in text
+        assert self.log(draft)[:2] == ["Update main/p (MCP)", "Save main/p"]
         diff = git(draft, "show", "--format=", "HEAD", "--", "p.md")
         assert "+line ONE" in diff and "+MY DRAFT" not in diff
 
     def test_overwrite_keeps_the_draft_in_history(self, client, draft):
-        call(client, "write_page", slug="p", content="# P\n\nreplaced", overwrite=True)
-        assert self.log(draft)[1] == "Save p"
+        call(client, "write_page", slug="main/p", content="# P\n\nreplaced", overwrite=True)
+        assert self.log(draft)[1] == "Save main/p"
         assert "MY DRAFT" in git(draft, "show", "HEAD~1:p.md")
 
     def test_delete_keeps_the_draft_in_history(self, client, draft):
-        call(client, "delete_page", slug="p")
-        assert self.log(draft)[:2] == ["Delete p (MCP)", "Save p"]
+        call(client, "delete_page", slug="main/p")
+        assert self.log(draft)[:2] == ["Delete main/p (MCP)", "Save main/p"]
 
     def test_editor_then_sees_a_conflict(self, client, draft):
         hash_before = content_hash("# P\n\nline one\nMY DRAFT\n")
-        call(client, "append_to_page", slug="p", content="from the model")
-        resp = client.post("/api/save/p", data={"content": "# P\n\nmine\n", "file_hash": hash_before},
+        call(client, "append_to_page", slug="main/p", content="from the model")
+        resp = client.post("/api/save/main/p", data={"content": "# P\n\nmine\n", "file_hash": hash_before},
                            headers=HOST)
         assert resp.status_code == 409          # the editor shows "File was modified" instead of overwriting
-        assert "from the model" in (draft / "p.md").read_text()
+        assert "from the model" in (draft / "main/p.md").read_text()
 
     def test_nothing_pending_no_note(self, client, git_wiki_dir):
-        call(client, "write_page", slug="q", content="# Q")
-        text, _ = call(client, "edit_page", slug="q", old_string="# Q", new_string="# Q2")
-        assert "Note" not in text and self.log(git_wiki_dir)[0] == "Update q (MCP)"
+        call(client, "write_page", slug="main/q", content="# Q")
+        text, _ = call(client, "edit_page", slug="main/q", old_string="# Q", new_string="# Q2")
+        assert "Note" not in text and self.log(git_wiki_dir)[0] == "Update main/q (MCP)"
 
 
 @pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 class TestHistory:
     @pytest.fixture()
     def versions(self, client, git_wiki_dir):
-        call(client, "write_page", slug="notes/p", content="# P\n\nv1", summary="first")
-        call(client, "edit_page", slug="notes/p", old_string="v1", new_string="v2")
-        call(client, "write_page", slug="other", content="# Other")
+        call(client, "write_page", slug="main/notes/p", content="# P\n\nv1", summary="first")
+        call(client, "edit_page", slug="main/notes/p", old_string="v1", new_string="v2")
+        call(client, "write_page", slug="main/other", content="# Other")
         call(client, "create_task", title="A task")
         return git_wiki_dir
 
@@ -1904,57 +1906,61 @@ class TestHistory:
         text, err = call(client, "history")
         assert not err
         rows = text.splitlines()
-        assert rows[0].startswith("Changes, newest first (")
-        assert re.fullmatch(rf"\d{{4}}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{{7}} \| Create task \(by {ME} through an assistant\) \| \"A task\" \(task [0-9a-f]{{8}}\)", rows[1])
-        assert rows[2].endswith(f"| Create other (by {settings.TEST_USER} through an assistant) | other")
-        assert rows[4].endswith(f"| Create notes/p: first (by {settings.TEST_USER} through an assistant) | notes/p")
-        assert call(client, "history", under="notes")[0].count("\n") == 2
+        assert rows[0].startswith("Changes, newest first ("), text
+        # Each space's commits name it; the task is the user's own, in their space.
+        own = re.escape(layout.own(settings.TEST_USER))
+        assert any(re.fullmatch(rf"\d{{4}}-\d\d-\d\d \d\d:\d\d \| [0-9a-f]{{7}}@{own} \| Create task \(by {ME} through an assistant\) \| \"A task\" \(task [0-9a-f]{{8}}\)", row)
+                   for row in rows[1:]), text
+        main = [row for row in rows[1:] if "@main | " in row]
+        assert main[0].endswith(f"| Create main/other (by {settings.TEST_USER} through an assistant) | main/other")
+        assert main[2].endswith(f"| Create main/notes/p: first (by {settings.TEST_USER} through an assistant) | main/notes/p")
+        assert call(client, "history", under="main/notes")[0].count("\n") == 2
         from datetime import date, timedelta
         tomorrow = (date.today() + timedelta(days=1)).isoformat()
         assert call(client, "history", since=tomorrow)[0] == f"No changes since {tomorrow}."
         assert call(client, "history", since="yesterday")[1]
 
     def test_lists_uncommitted(self, client, versions):
-        (versions / "other.md").write_text("# Other\n\nedited on disk\n")
+        (versions / "main/other.md").write_text("# Other\n\nedited on disk\n")
         text = call(client, "history")[0]
-        assert text.startswith("Not committed yet (edited in the browser or on disk): other (")
+        assert text.startswith("Not committed yet (edited in the browser or on disk): main/other (")
 
     def test_says_when_git_cant_tell_what_is_uncommitted(self, client, versions):
-        (versions / "other.md").write_text("# Other\n\nedited on disk\n")
-        (versions / ".git" / "index").write_bytes(b"not an index")
+        (versions / "main/other.md").write_text("# Other\n\nedited on disk\n")
+        (versions / "main/.git" / "index").write_bytes(b"not an index")
         text = call(client, "history")[0]
         assert text.startswith("Couldn't tell which files aren't committed yet (see Zonewiki's log).\n")
 
     def test_page_versions_and_a_diff(self, client, versions):
-        text, err = call(client, "history", slug="notes/p")
+        text, err = call(client, "history", slug="main/notes/p")
         assert not err
         rows = text.splitlines()
-        assert rows[0].startswith("Versions of notes/p, newest first (all 2)")
-        assert rows[1].endswith(f"| +1 -1 | Update notes/p (by {settings.TEST_USER} through an assistant)")
+        assert rows[0].startswith("Versions of main/notes/p, newest first (all 2)")
+        assert rows[1].endswith(f"| +1 -1 | Update main/notes/p (by {settings.TEST_USER} through an assistant)")
         sha = rows[2].split(" | ")[0]
-        diff = call(client, "history", slug="notes/p", version=sha)[0]
-        assert diff.startswith(f"notes/p, version {sha} of ") and "+v1" in diff
-        assert call(client, "history", slug="notes/p", version="deadbeef")[1]
+        diff = call(client, "history", slug="main/notes/p", version=sha)[0]
+        assert diff.startswith(f"main/notes/p, version {sha} of ") and "+v1" in diff
+        assert call(client, "history", slug="main/notes/p", version="deadbeef")[1]
         assert call(client, "history", version=sha)[1]
-        assert call(client, "history", slug="nope")[1]
+        assert call(client, "history", slug="main/nope")[1]
 
     def test_restore_a_version(self, client, versions):
-        sha = call(client, "history", slug="notes/p")[0].splitlines()[2].split(" | ")[0]
-        text, err = call(client, "restore_page", slug="notes/p", version=sha, summary="undo")
-        assert not err and text.startswith(f"Restored notes/p as of version {sha}")
-        assert (versions / "notes" / "p.md").read_text() == "# P\n\nv1\n"
-        assert self_log(versions)[0] == f"Restore notes/p to {sha}: undo (MCP)"
-        assert "already reads as" in call(client, "restore_page", slug="notes/p", version=sha)[0]
+        sha = call(client, "history", slug="main/notes/p")[0].splitlines()[2].split(" | ")[0]
+        text, err = call(client, "restore_page", slug="main/notes/p", version=sha, summary="undo")
+        assert not err and text.startswith(f"Restored main/notes/p as of version {sha}")
+        assert (versions / "main/notes" / "p.md").read_text() == "# P\n\nv1\n"
+        assert self_log(versions)[0] == f"Restore main/notes/p to {sha}: undo (MCP)"
+        assert "already reads as" in call(client, "restore_page", slug="main/notes/p", version=sha)[0]
 
     def test_bring_back_a_deleted_page(self, client, versions):
-        call(client, "delete_page", slug="other")
-        rows = call(client, "history", slug="other")[0].splitlines()
+        call(client, "delete_page", slug="main/other")
+        rows = call(client, "history", slug="main/other")[0].splitlines()
         assert "(deleted" in rows[0]
         deleted_sha, created_sha = rows[1].split(" | ")[0], rows[2].split(" | ")[0]
-        assert "pick the version before it" in call(client, "restore_page", slug="other", version=deleted_sha)[0]
-        text, err = call(client, "restore_page", slug="other", version=created_sha)
-        assert not err and text.startswith("Brought back the deleted page other")
-        assert (versions / "other.md").read_text() == "# Other\n"
+        assert "pick the version before it" in call(client, "restore_page", slug="main/other", version=deleted_sha)[0]
+        text, err = call(client, "restore_page", slug="main/other", version=created_sha)
+        assert not err and text.startswith("Brought back the deleted page main/other")
+        assert (versions / "main/other.md").read_text() == "# Other\n"
 
     def test_without_git(self, client, pages, monkeypatch):
         monkeypatch.setattr(settings, "GIT_ENABLED", False)
@@ -1962,13 +1968,19 @@ class TestHistory:
         assert "keeps no history" in text and "git" not in text
 
 
-def self_log(wiki):
+def self_log(wiki, space=layout.MAIN):
+    """The commit subjects of a space's repository (main's unless named), newest first."""
     import subprocess
-    return subprocess.run(["git", "log", "--format=%s"], cwd=wiki, capture_output=True, text=True,
+    return subprocess.run(["git", "log", "--format=%s"], cwd=wiki / space, capture_output=True, text=True,
                           env=settings.GIT_ENV).stdout.splitlines()
 
 
 # ── Writing tasks ────────────────────────────────────────────────────────────
+
+# The user's Inbox (tasks in no list) and My tasks' order are kept in their
+# own space, so their commits are in its repository.
+INBOX = layout.own(settings.TEST_USER)
+
 
 def _task_id(text: str) -> str:
     return re.search(r"\nid: (\w+)", text).group(1)
@@ -1989,7 +2001,7 @@ class TestCreateTask:
         assert "similar tasks" not in call(client, "create_task", title="Zebra crossing")[0]
 
     def test_names_tags_used_nowhere_else(self, client, wiki_dir):
-        write_page(wiki_dir, "notes", "---\ntags: [meetings]\n---\n# Notes\n")
+        write_page(wiki_dir, "main/notes", "---\ntags: [meetings]\n---\n# Notes\n")
         task(client, title="Standup", tags=["work"])
         text, _ = call(client, "create_task", title="Sync", tags=["meeting", "work"])
         assert "New tags, used nowhere else yet: #meeting." in text
@@ -2025,7 +2037,7 @@ class TestCreateTask:
     def test_a_new_task_goes_to_the_inbox_unless_it_names_a_list(self, client, wiki_dir):
         # No list takes a new task by being pinned first, nor gives it its tags:
         # without a list it is in the Inbox, in no list: the user's own, private.
-        list_page(client, wiki_dir, "my-tasks", "# My tasks\n\n[[tasks: list=task new=work view=today pin=1]]\n")
+        list_page(client, wiki_dir, "main/my-tasks", "# My tasks\n\n[[tasks: list=task new=work view=today pin=1]]\n")
         make_list(client, "groceries", headers=HOST)
         text = call(client, "create_task", title="Report")[0]
         assert "list:" not in text and "list=" not in text and "#work" not in text and "status: open · private · " in text
@@ -2195,7 +2207,7 @@ class TestTagTasks:
         b = _task_id(call(client, "create_task", title="Glue")[0])
         c = _task_id(call(client, "create_task", title="Saw")[0])
         call(client, "update_task", id=c, status="done")          # completed tasks too
-        before = len(self_log(git_wiki_dir))
+        before = len(self_log(git_wiki_dir, INBOX))
         text, err = call(client, "update_task", ids=[a, f"[[task:{b}]]", c],
                          add_tags=["#work", "diy"], remove_tags=["OLD"], summary="sort the shed")
         assert not err
@@ -2205,7 +2217,7 @@ class TestTagTasks:
         assert self._tasks(client)["Glue"]["tags"] == ["work", "diy"]
         done = client.get("/api/tasks/closed", headers=HOST).get_json()
         assert done[0]["tags"] == ["work", "diy"]
-        log = self_log(git_wiki_dir)
+        log = self_log(git_wiki_dir, INBOX)
         assert len(log) == before + 1 and log[0] == "Tag tasks: sort the shed (MCP)"
 
     def test_says_which_had_it_already(self, client, wiki_dir):
@@ -2283,7 +2295,7 @@ class TestTaskPosition:
         text, err = call(client, "update_task", id=ids["D"][:8], after=ids["A"][:8], summary="D next")
         assert not err, text
         assert text.startswith("Moved. In the manual order of the Inbox it comes after “A” and before “B”.\n\nTask: D")
-        assert self_log(git_wiki_dir)[0] == "Reorder tasks: D next (MCP)"
+        assert self_log(git_wiki_dir, INBOX)[0] == "Reorder tasks: D next (MCP)"
         # The number between its two that the browser's move gives it; no other task written.
         after = {t: v["sort_order"] for t, v in self._tasks(client).items()}
         assert after["D"] == 0.5 and {t for t in after if after[t] != before[t]} == {"D"}
@@ -2296,10 +2308,10 @@ class TestTaskPosition:
         assert "it comes first, before “D”." in text
         assert self._order(client) == ["C", "D", "A", "B"]
         # With fields, in their commit; with a comment, that one after.
-        n = len(self_log(git_wiki_dir))
+        n = len(self_log(git_wiki_dir, INBOX))
         text, err = call(client, "update_task", id=ids["B"], title="Bee", after=ids["C"], comment="first things first")
         assert not err and text.startswith("Updated, comment added. In the manual order of the Inbox it comes after “C” and before “D”.")
-        assert self_log(git_wiki_dir)[:2] == ["Comment on task (MCP)", "Update task (MCP)"] and len(self_log(git_wiki_dir)) == n + 2
+        assert self_log(git_wiki_dir, INBOX)[:2] == ["Comment on task (MCP)", "Update task (MCP)"] and len(self_log(git_wiki_dir, INBOX)) == n + 2
         assert self._order(client) == ["C", "Bee", "D", "A"]
         # Reopened by the same change, a task has its place again.
         call(client, "update_task", id=ids["A"], status="done")
@@ -2311,13 +2323,13 @@ class TestTaskPosition:
         one commit: a whole list ordered by one call."""
         titles = [f"Step {i}" for i in range(1, 7)]
         made = [_task_id(call(client, "create_task", title=t)[0]) for t in titles]
-        before = len(self_log(git_wiki_dir))
+        before = len(self_log(git_wiki_dir, INBOX))
         text, err = call(client, "update_task", ids=made + [made[0]], position="top", summary="in order")
         assert not err, text
         assert text == "Moved 6 tasks in the manual order, now in this order:\n" + \
             "\n".join(f"- {t} ({i})" for t, i in zip(titles, made))
         assert self._order(client) == titles
-        assert self_log(git_wiki_dir)[0] == "Reorder tasks: in order (MCP)" and len(self_log(git_wiki_dir)) == before + 1
+        assert self_log(git_wiki_dir, INBOX)[0] == "Reorder tasks: in order (MCP)" and len(self_log(git_wiki_dir, INBOX)) == before + 1
         # After one: between it and the next, in the order given.
         call(client, "update_task", ids=[made[5], made[4]], after=made[0])
         assert self._order(client) == ["Step 1", "Step 6", "Step 5", "Step 2", "Step 3", "Step 4"]
@@ -2328,7 +2340,7 @@ class TestTaskPosition:
         assert not err and text.startswith("Moved 2 tasks in the manual order, now in this order:\n- Step 4")
         assert "\n\nTags changed on 2 of 2 tasks." in text
         assert self._order(client)[-2:] == ["Step 4", "Step 5"] and self._tasks(client)["Step 4"]["tags"] == ["late"]
-        assert self_log(git_wiki_dir)[:2] == ["Tag tasks (MCP)", "Reorder tasks (MCP)"]
+        assert self_log(git_wiki_dir, INBOX)[:2] == ["Tag tasks (MCP)", "Reorder tasks (MCP)"]
 
     def test_my_tasks_own_order_stays_and_a_list_reads_back(self, client, wiki_dir):
         """A position is in the shared manual order, as a drop in a list's
@@ -2353,7 +2365,7 @@ class TestTaskPosition:
         text, err = call(client, "update_task", id=ids["D"][:8], position="top", mine=True, summary="D first")
         assert not err and text.startswith("Moved. In the user's own order of My tasks it comes first, before “A”.\n\nTask: D")
         assert mine() == ["D", "A", "B", "C"] and self._order(client) == ["D", "A", "B", "C"]
-        assert self_log(git_wiki_dir)[0] == "Reorder My tasks: D first (MCP)"
+        assert self_log(git_wiki_dir, INBOX)[0] == "Reorder My tasks: D first (MCP)"
         text, err = call(client, "update_task", id=ids["A"], after=ids["C"], mine=True)
         assert not err and "it comes last, after “C”." in text and mine() == ["D", "B", "C", "A"]
         text, err = call(client, "update_task", id=ids["A"], before=ids["B"], mine=True)
@@ -2365,7 +2377,7 @@ class TestTaskPosition:
         text, err = call(client, "update_task", id=ids["A"], title="Ay", position="top", mine=True)
         assert not err and text.startswith("Updated. In the user's own order of My tasks it comes first, before “C”.")
         assert mine() == ["A", "C", "B", "D"]
-        assert self_log(git_wiki_dir)[:2] == ["Reorder My tasks (MCP)", "Update task (MCP)"]
+        assert self_log(git_wiki_dir, INBOX)[:2] == ["Reorder My tasks (MCP)", "Update task (MCP)"]
         # The lists' order is as it was.
         assert {t: v["sort_order"] for t, v in self._tasks(client).items()} == {"Ay" if t == "A" else t: n for t, n in places.items()}
         assert self._order(client, "inbox") == ["Ay", "B", "C", "D"]
@@ -2375,7 +2387,7 @@ class TestTaskPosition:
         # Refused: mine without a position, and a task that is not in My tasks' order.
         done = task(client, title="Done")["id"]
         close(client, done, completed=True)
-        n = len(self_log(git_wiki_dir))
+        n = len(self_log(git_wiki_dir, INBOX))
         for args, why in (({"id": ids["B"], "mine": True}, "mine goes with a position"),
                           ({"id": ids["B"], "title": "Bee", "mine": True}, "mine goes with a position"),
                           ({"ids": [ids["B"]], "add_tags": ["x"], "mine": True}, "mine goes with a position"),
@@ -2383,14 +2395,14 @@ class TestTaskPosition:
                           ({"id": done, "position": "top", "mine": True}, "Only an open task that is in My tasks")):
             text, err = call(client, "update_task", **args)
             assert err and why in text, (args, text)
-        assert len(self_log(git_wiki_dir)) == n and mine() == ["A", "C", "B", "D"]
+        assert len(self_log(git_wiki_dir, INBOX)) == n and mine() == ["A", "C", "B", "D"]
 
     def test_what_is_refused_changes_nothing(self, client, git_wiki_dir):
         ids = self._ranked(client, "A", "B")
         loose = task(client, title="Loose")["id"]
         done = task(client, title="Done")["id"]
         close(client, done, completed=True)
-        state = lambda: ({t: v["sort_order"] for t, v in self._tasks(client).items()}, len(self_log(git_wiki_dir)))
+        state = lambda: ({t: v["sort_order"] for t, v in self._tasks(client).items()}, len(self_log(git_wiki_dir, INBOX)))
         before = state()
         for args, says in (
             ({"id": ids["A"], "after": ids["B"], "before": ids["B"]}, "Give one of position, after and before, not after and before"),
@@ -2416,7 +2428,7 @@ class TestCommentAndDeleteTask:
         text, err = call(client, "update_task", id=tid, comment="left a voicemail", summary="bob")
         assert not err and text.startswith("Comment added.")
         assert re.search(rf"Comments:\n- \d{{4}}-\d{{2}}-\d{{2}} \d{{2}}:\d{{2}} \({ME}\): left a voicemail", text)
-        assert self_log(git_wiki_dir)[0] == "Comment on task: bob (MCP)"
+        assert self_log(git_wiki_dir, INBOX)[0] == "Comment on task: bob (MCP)"
         assert call(client, "update_task", id=tid, comment=" ")[1]
 
     def test_comment_with_changes(self, client, git_wiki_dir):
@@ -2424,7 +2436,7 @@ class TestCommentAndDeleteTask:
         text, err = call(client, "update_task", id=tid, status="done", comment="reached him")
         assert not err and text.startswith("Updated, comment added.")
         assert "status: done" in text and "reached him" in text
-        assert self_log(git_wiki_dir)[:2] == ["Comment on task (MCP)", "Complete task (MCP)"]
+        assert self_log(git_wiki_dir, INBOX)[:2] == ["Comment on task (MCP)", "Complete task (MCP)"]
 
     def test_bad_comment_changes_nothing(self, client, wiki_dir):
         tid = _task_id(call(client, "create_task", title="Call Bob")[0])

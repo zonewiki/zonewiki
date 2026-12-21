@@ -573,14 +573,14 @@ class TestConnections:
         resp, code = allow(client, asking(client_id), "carol-pw")
         assert "may now read this wiki" in resp.data.decode() and "it changes nothing" in resp.data.decode()
         tokens = exchange(client, client_id, code).get_json()
-        assert mcp(client, tokens["access_token"], "read_page", slug="index")[0] == 200
-        _, text = mcp(client, tokens["access_token"], "write_page", slug="carols", content="Hers\n")
-        assert "you are a viewer" in text and not (wiki_dir / "carols.md").exists()
+        assert mcp(client, tokens["access_token"], "read_page", slug="main/index")[0] == 200
+        _, text = mcp(client, tokens["access_token"], "write_page", slug="main/carols", content="Hers\n")
+        assert "you are a viewer" in text and not (wiki_dir / "main/carols.md").exists()
         # What the question said holds: made an editor, she has an assistant that reads.
         assert grants(wiki_dir)[0]["read_only"] is True
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
-        _, text = mcp(client, tokens["access_token"], "write_page", slug="carols", content="Hers\n")
-        assert "This connection only reads" in text and not (wiki_dir / "carols.md").exists()
+        _, text = mcp(client, tokens["access_token"], "write_page", slug="main/carols", content="Hers\n")
+        assert "This connection only reads" in text and not (wiki_dir / "main/carols.md").exists()
         login(client, "carol")
         gid = grants(wiki_dir)[0]["id"]
         assert client.post(f"/assistant/connections/{gid}/revoke", headers=HOST).status_code == 303
@@ -659,11 +659,13 @@ def tool_names(client, access):
 
 
 def wiki_state(wiki):
-    """Every file of the wiki but its settings and state, and git's head."""
+    """Every file of the wiki but its settings and state, and each space's git head."""
     files = {str(p.relative_to(wiki)): p.read_bytes() for p in sorted(wiki.rglob("*"))
              if p.is_file() and ".git" not in p.parts and ".zone" not in p.parts}
-    head = (wiki / ".git/HEAD").read_text() + "".join(p.read_text() for p in sorted((wiki / ".git/refs").rglob("*")) if p.is_file())
-    return files, head
+    heads = {str(g.relative_to(wiki)): (g / "HEAD").read_text()
+             + "".join(p.read_text() for p in sorted((g / "refs").rglob("*")) if p.is_file())
+             for g in sorted(wiki.rglob(".git"))}
+    return files, heads
 
 
 class TestReadOnly:
@@ -679,12 +681,12 @@ class TestReadOnly:
         assert code is None and 'name="may" value="read" checked' in resp.data.decode()
 
     def test_it_reads_and_every_writing_tool_is_refused(self, bob, wiki_dir, git_wiki_dir):
-        (wiki_dir / "garden.md").write_text("# Garden\n\nBeds.\n")
+        (wiki_dir / "main/garden.md").write_text("# Garden\n\nBeds.\n")
         _, full = connect(bob, "bob-pw", name="Full")
         _, tokens = connect_to_read(bob, "bob-pw")
         access = tokens["access_token"]
         assert grants(wiki_dir)[-1]["read_only"] is True and grants(wiki_dir)[0]["read_only"] is False
-        text, refused = mcp_error(bob, access, "read_page", slug="garden")
+        text, refused = mcp_error(bob, access, "read_page", slug="main/garden")
         assert not refused and "Beds." in text
         assert not mcp_error(bob, access, "search_wiki", query="beds")[1]
         # It is shown the tools that read, and those alone.
@@ -695,14 +697,14 @@ class TestReadOnly:
         # Called all the same, each is refused before it looks at anything, and nothing changes.
         before = wiki_state(wiki_dir)
         for name in writing:
-            text, refused = mcp_error(bob, access, name, slug="garden", content="x", title="x", versions="abcdef1",
-                                      new_slug="yard", find="Beds", replace="x", dry_run=False, tag="a", new_tag="b",
+            text, refused = mcp_error(bob, access, name, slug="main/garden", content="x", title="x", versions="abcdef1",
+                                      new_slug="main/yard", find="Beds", replace="x", dry_run=False, tag="a", new_tag="b",
                                       name="x", list="x", new_name="y", id="x", version="abcdef1", filename="x.txt",
                                       content_base64="eA==", old_string="Beds", new_string="x")
             assert refused and text.startswith("This connection only reads"), (name, text)
         assert wiki_state(wiki_dir) == before
         # The same user's other connection writes.
-        assert not mcp_error(bob, full["access_token"], "append_to_page", slug="garden", content="Paths.")[1]
+        assert not mcp_error(bob, full["access_token"], "append_to_page", slug="main/garden", content="Paths.")[1]
 
     def test_no_upload_with_its_token(self, bob, wiki_dir):
         import io
@@ -716,7 +718,7 @@ class TestReadOnly:
     def test_it_stays_read_only_through_a_refresh(self, bob, wiki_dir):
         client_id, tokens = connect_to_read(bob, "bob-pw")
         fresh = token(bob, grant_type="refresh_token", refresh_token=tokens["refresh_token"], client_id=client_id).get_json()
-        assert mcp_error(bob, fresh["access_token"], "write_page", slug="x", content="x")[1]
+        assert mcp_error(bob, fresh["access_token"], "write_page", slug="main/x", content="x")[1]
         assert "write_page" not in tool_names(bob, fresh["access_token"])
 
     def test_the_page_says_what_each_may_do(self, bob, wiki_dir):
@@ -733,7 +735,7 @@ class TestReadOnly:
         for g in all:
             del g["read_only"]
         (wiki_dir / ".zone" / "grants").write_text(json.dumps(all))
-        assert not mcp_error(bob, tokens["access_token"], "write_page", slug="x", content="x")[1]
+        assert not mcp_error(bob, tokens["access_token"], "write_page", slug="main/x", content="x")[1]
 
 
 def change(client, gid, may="write", see=None, password=None):
@@ -787,13 +789,13 @@ class TestChange:
         assert "Changed what that assistant may do and see" in bob.get(resp.headers["Location"], headers=HOST).data.decode()
         assert reach(wiki_dir, gid) == (True, True, None)
         # The token it has is asked with what was chosen, from its next call.
-        text, refused = mcp_error(bob, access, "write_page", slug="x", content="x")
-        assert refused and "only reads" in text and not (wiki_dir / "x.md").exists()
+        text, refused = mcp_error(bob, access, "write_page", slug="main/x", content="x")
+        assert refused and "only reads" in text and not (wiki_dir / "main/x.md").exists()
         assert "quillwort" not in mcp(bob, access, "read_page", slug=layout.own("bob", "diary"))[1]
         assert "write_page" not in tool_names(bob, access)
         # And so is every refresh.
         fresh = token(bob, grant_type="refresh_token", refresh_token=tokens["refresh_token"], client_id=client_id).get_json()
-        assert mcp_error(bob, fresh["access_token"], "write_page", slug="x", content="x")[1]
+        assert mcp_error(bob, fresh["access_token"], "write_page", slug="main/x", content="x")[1]
         assert grants(wiki_dir)[0]["id"] == gid and len(grants(wiki_dir)) == 1
 
     def test_giving_more_takes_the_password(self, bob, wiki_dir):
@@ -808,11 +810,11 @@ class TestChange:
             # The form comes back open, as chosen, with why.
             assert '<details class="assistant-change" open>' in body and 'name="may" value="write" checked' in body
             assert reach(wiki_dir, gid) == (True, False, None)
-        assert mcp_error(bob, tokens["access_token"], "write_page", slug="x", content="x")[1]
+        assert mcp_error(bob, tokens["access_token"], "write_page", slug="main/x", content="x")[1]
         resp = change(bob, gid, may="write", see=["private", "space:main"], password="bob-pw")
         assert resp.status_code == 303 and reach(wiki_dir, gid) == (False, False, None)
-        text, refused = mcp_error(bob, tokens["access_token"], "write_page", slug="x", content="# X\n")
-        assert not refused and (wiki_dir / "x.md").exists(), text
+        text, refused = mcp_error(bob, tokens["access_token"], "write_page", slug="main/x", content="# X\n")
+        assert not refused and (wiki_dir / "main/x.md").exists(), text
 
     @pytest.mark.parametrize("how", ["read", "narrowed", "revoke", "expired", "oauth-off", "garbled", "gone"])
     def test_an_upload_ticket_handed_out_before_holds_what_came_after(self, bob, wiki_dir, monkeypatch, how):
@@ -928,7 +930,7 @@ class TestChange:
         assert change(client, gid, may="write", password="alice-pw").status_code == 404
         assert change(client, "nope", may="read").status_code == 404
         assert reach(wiki_dir, gid) == (False, False, None)
-        assert not mcp_error(client, tokens["access_token"], "write_page", slug="bobs", content="x")[1]
+        assert not mcp_error(client, tokens["access_token"], "write_page", slug="main/bobs", content="x")[1]
 
     def test_a_viewers_stays_read_only(self, client, users, wiki_dir, monkeypatch):
         login(client, "carol")
@@ -944,7 +946,7 @@ class TestChange:
         # Read and change, with her password: still only reads; the private place she may give back.
         assert change(client, gid, may="write", see=["private", "space:main"], password="carol-pw").status_code == 303
         assert reach(wiki_dir, gid) == (True, False, None)
-        assert mcp_error(client, tokens["access_token"], "write_page", slug="carols", content="x")[1]
+        assert mcp_error(client, tokens["access_token"], "write_page", slug="main/carols", content="x")[1]
         # Made an editor, she may give it more, with her password.
         monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
         login(client, "carol")
@@ -1006,7 +1008,7 @@ class TestOAuthLog:
         assert mcp(client, "alice-token")[0] == 200
         # A server-side call with an Origin is refused: the log shows it.
         assert client.post("/mcp", headers={**chatgpt, "Origin": "https://chatgpt.com"}, json=initialize).status_code == 403
-        assert client.get("/page/index", headers=HOST).status_code == 200   # no connect's: no line
+        assert client.get("/page/main/index", headers=HOST).status_code == 200   # no connect's: no line
 
         lines = oauth_log(client)
         assert [(l["method"], l["path"], l["status"]) for l in lines] == [
@@ -1071,10 +1073,10 @@ def test_no_way_in_of_a_removed_user_is_let_in(client, users, wiki_dir, monkeypa
     Zonewiki runs (/admin/users/.../remove also ends his connections
     itself). Let in, a request would be asked as bob, who is no user: an
     asker that sees what is labelled by his name alone, such as his old
-    tasks (OwnerPlace(UserOwner("bob"))), while his folder spaces/~/bob is
+    tasks (OwnerPlace(UserOwner("bob"))), while his folder ~/bob/home is
     no one's."""
     monkeypatch.setattr(settings, "USERS", {**USERS, "bob": ("bob-pw", "bob-token")})
-    (wiki_dir / "spaces/~/bob/_assets").mkdir(parents=True)
+    (wiki_dir / layout.uploads(layout.own("bob"))).mkdir(parents=True)
     (wiki_dir / layout.own("bob", "diary.md")).write_text(f"# Diary\n\n{REMOVED_WORD}\n")
     (wiki_dir / layout.uploads(layout.own("bob"), "note.txt")).write_text(REMOVED_WORD)
     page = login(client, "alice").post("/admin/users/bob/reset", headers=HOST).data.decode()
