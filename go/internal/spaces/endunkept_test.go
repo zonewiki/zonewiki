@@ -112,11 +112,10 @@ func endUnkeptUpFront(t *testing.T, admin bool, want string) {
 	}
 }
 
-// Make private, whose end deletes the space's uploads (_assets/), is
-// refused before anything moves where one isn't kept by git as it is
-// (not committed, or git off), in End's words: the page and the upload
-// stay, the space isn't ended. One kept by git goes with the folder, in
-// its history still. End by Delete or Move keeps the uploads closed with
+// Make private is refused before anything moves where an upload of the
+// space (_assets/) isn't kept by git as it is (not committed, or git
+// off), in End's words: the page and the upload stay, the space isn't
+// ended. One kept by git goes along with the folder and its history. End by Delete or Move keeps the uploads closed with
 // the space, so the same upload doesn't stop it.
 func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
@@ -125,6 +124,7 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 	}
 	want := msgSpaceEndUnkept.With(layouttest.Space("solo")).String()
 	upload := filepath.FromSlash(layouttest.Uploads(layouttest.Space("solo"), "a.png"))
+	along := filepath.FromSlash(layouttest.Uploads(layouttest.Private("alice", "solo"), "a.png"))
 	for _, c := range []struct{ git, kept bool }{{true, false}, {false, false}, {true, true}} {
 		wk := endUnkeptWiki(t, c.git, c.kept, "_assets/a.png")
 		err := makePrivateNow(t, wk, access.AsUser("alice"), "solo")
@@ -140,9 +140,11 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 		case c.kept && (err != nil || !sp.Ended || moved != nil || file == nil):
 			t.Errorf("kept: %v, ended %v, moved %v, upload left %v", err, sp.Ended, moved, file)
 		case c.kept:
-			out := storetest.GitIn(t, wk.Store, "solo", "log", "--format=%h", "--", "_assets/a.png")
-			if out.Code != 0 || len(strings.Fields(out.Stdout)) < 2 {
-				t.Errorf("the deleted upload's history: %q, %d", out.Stdout, out.Code)
+			if text, err := os.ReadFile(filepath.Join(wk.Cfg.Data, along)); err != nil || string(text) != "kept\n" {
+				t.Errorf("the upload in Private: %q, %v", text, err)
+			}
+			if log := spacesGitIn(t, wk, "~/alice/solo", "log", "--format=%s", "--", "_assets/a.png"); log != "Kept" {
+				t.Errorf("the upload's history: %q", log)
 			}
 		}
 	}
@@ -159,11 +161,13 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 	}
 }
 
-// Make private's end checks the uploads again once the pages moved, under
-// the space file's lock: one put there after the question stops the end,
-// nothing deleted, the space live, its page in Private; the answer is a
-// conflict saying the pages moved and that Make private again finishes
-// it, never that nothing was changed.
+// Make private again's end (solo without pages, her private space solo
+// there) checks solo's uploads again under the space file's lock: one put
+// there after the question stops the end, nothing deleted, the space
+// live; the answer is a conflict saying the pages are in Private and that
+// Make private again finishes it, never that nothing was changed. (Make
+// private of a space with its pages renames the folder whole, and
+// deletes nothing: TestMakePrivateTakesAnUploadPutThereAfterItsQuestion.)
 func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	if _, err := exec.LookPath("git"); err != nil {
@@ -171,6 +175,10 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 	}
 	for _, admin := range []bool{false, true} {
 		wk := endUnkeptWiki(t, true, true, "_assets/a.png")
+		spacesWriteSpace(t, wk, "~alice/solo", "title = Solo\n")
+		spacesPutFile(t, wk, layouttest.Private("alice", "solo", "a.md"), []byte("# P\n"))
+		spacesGoneByHand(t, wk, layouttest.Space("solo", "a.md"))
+		endFilesCommitted(t, wk)
 		alice := access.AsUser("alice")
 		want := msgMakePrivateUnkept.With(layouttest.Private("alice", "solo"), layouttest.Space("solo")).String()
 		if admin {
@@ -181,8 +189,8 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 		var err error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			mk, err = wk.planMakePrivate(alice, "solo", true)
-			if err != nil {
-				t.Fatal(err)
+			if err != nil || !mk.again || !mk.there {
+				t.Fatalf("not Make private again: %+v, %v", mk, err)
 			}
 			spacesPutFile(t, wk, layouttest.Uploads(layouttest.Space("solo"), "b.png"), []byte("not in git\n"))
 			err = wk.moveIntoPrivate(ph, alice, mk)
@@ -196,10 +204,33 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 			t.Errorf("admin %v: told %q, not %q", admin, re.Text(), want)
 		}
 		sp, _ := wk.Space("solo")
+		_, kept := os.Lstat(filepath.Join(wk.Cfg.Data, "solo", "_assets", "a.png"))
 		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "solo", "_assets", "b.png"))
-		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Private("alice", "solo", "a.md"))))
-		if file != nil || moved != nil || sp.Ended {
-			t.Errorf("admin %v: upload %v, moved %v, ended %v", admin, file, moved, sp.Ended)
+		if kept != nil || file != nil || sp.Ended {
+			t.Errorf("admin %v: uploads %v, %v, ended %v", admin, kept, file, sp.Ended)
+		}
+	}
+}
+
+// An upload put into the space after Make private's question was checked
+// goes along with the folder, as every file in it: nothing is deleted.
+func TestMakePrivateTakesAnUploadPutThereAfterItsQuestion(t *testing.T) {
+	spacesOnDiskOnly(t, "a space's folder renamed with its repository")
+	wk := endUnkeptWiki(t, true, true, "_assets/a.png")
+	alice := access.AsUser("alice")
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		mk, err := wk.planMakePrivate(alice, "solo", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spacesPutFile(t, wk, layouttest.Uploads(layouttest.Space("solo"), "b.png"), []byte("not in git\n"))
+		if err := wk.makePrivateStore(ph, alice, mk); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for name, want := range map[string]string{"a.png": "kept\n", "b.png": "not in git\n"} {
+		if got := spacesTextOf(t, wk, layouttest.Uploads(layouttest.Private("alice", "solo"), name)); got != want {
+			t.Errorf("%s: %q", name, got)
 		}
 	}
 }

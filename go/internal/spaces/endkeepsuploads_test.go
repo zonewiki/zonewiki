@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -251,7 +252,7 @@ func TestEndSaysItsFilesStayAndComeBack(t *testing.T) {
 	t.Parallel()
 	const (
 		deleteAsk = "Remove The shed and delete its 2 pages? Who loses them: %s. The space is kept, closed: its members still read its history and Deleted Pages, nothing in it changes, and its name stays taken."
-		moveAsk   = "Remove The shed and move its 2 pages to old-shed/ in Wiki, where %s them and the folder's name? Its name stays taken."
+		moveAsk   = "Remove The shed and move its 2 pages to main/old-shed/ in Wiki, where %s them and the folder's name? Its name stays taken."
 		filesAsk  = "Remove The shed? It holds no pages; its files stay closed with it: no one opens them while it is removed, and Restore brings them back. Its name stays taken."
 		stay      = " Its files stay closed with it: no one opens them while it is removed, and Restore brings them back."
 		alone     = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
@@ -333,4 +334,17 @@ func endFilesCommitted(t *testing.T, wk *spacesTestWiki) {
 		t.Skip("no git")
 	}
 	storetest.GitOn(t, wk.Store)
+	if store.OpenerInUse() != nil {
+		return // what it holds is in its history
+	}
+	repos, err := wk.Repositories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range repos { // a repository there already is left as it is by GitOn
+		spacesGitIn(t, wk, string(r.Key), "add", "-A")
+		if spacesGitIn(t, wk, string(r.Key), "status", "--porcelain") != "" {
+			spacesGitIn(t, wk, string(r.Key), "commit", "-q", "-m", "By hand")
+		}
+	}
 }
