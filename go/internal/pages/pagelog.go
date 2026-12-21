@@ -140,8 +140,9 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 
 // CommitSaid: what the commit v (of its store), its files split by what user sees of
 // them (split), and whose message is msg, says to user (What a commit
-// says to whom in docs/spec/rendering.md). Who sees every file of it
-// reads it as written, the names in it they may not see taken out all
+// says to whom in docs/spec/rendering.md). One made by hand, to who reads
+// its store whole, is as written, its Source too (split.AsWritten). Of any
+// other, who sees every file of it reads it as written, the names in it they may not see taken out all
 // the same (HideNames: with them those of unlisted, the files a list of
 // the watched pages leaves out; of its Source trailer, m.Source,
 // HideSourceNames). Anyone else, and anyone of a commit
@@ -164,6 +165,9 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // SequenceUnreadable, read from its message) is kept whatever is
 // cleared for the reader.
 func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
+	if split.AsWritten && !split.Told() {
+		return msg
+	}
 	mv := pg.movePartOf(shown, v, *m)
 	across := mv.acrossSeen(split.Seen)
 	rest, ownWords := commitwords.MovedAcrossRest(msg)
@@ -324,12 +328,22 @@ func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path str
 	}
 }
 
+// AsWritten: the reader of past reads the commit of the store key, by
+// author at email (as an entry of its log has them), as written: made by
+// hand, in a store they read whole (ReadsStore), not in sharing mode. Not
+// by hand is what Zonewiki made for a user or a visitor (WrittenFor), and
+// what has no author: Zonewiki's own, or one not read. The one place that
+// decides it, for a page's history, Changes and its filters.
+func AsWritten(past *access.PastSeer, sharing bool, key storage.StoreKey, author, email string) bool {
+	return !sharing && author != "" && !history.WrittenFor(author, author, email) && past.ReadsStore(key)
+}
+
 // SplitSeen: the commit sha's files (changes) as the door shows them to
 // its reader (shows: CanSeeInHistoryAt, or ShownAt in sharing mode), but
 // where known says already. No files at all: unknown, as no commit a
-// door lists changed none.
-func SplitSeen(shows func(sha, path string) bool, sha string, changes []history.FileChange, known map[string]bool) history.CommitSplit {
-	s := history.CommitSplit{Unknown: len(changes) == 0}
+// door lists changed none. asWritten: AsWritten of it.
+func SplitSeen(shows func(sha, path string) bool, sha string, changes []history.FileChange, known map[string]bool, asWritten bool) history.CommitSplit {
+	s := history.CommitSplit{Unknown: len(changes) == 0, AsWritten: asWritten}
 	for _, c := range changes {
 		sees, ok := known[c.Path]
 		if !ok {
@@ -482,7 +496,8 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, sharing bool, path string) (
 	rn := &Renames{got: map[storage.VersionAt]map[string]string{}}
 	shown := pg.ShownAt(past, sharing)
 	for i, v := range seen {
-		if splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
+		written := AsWritten(past, sharing, v.Sha.Store, v.Author, v.Email)
+		if splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}, written); splits[i].AsksRenames() && v.renames != nil {
 			rn.got[v.Sha] = v.renames
 		}
 	}

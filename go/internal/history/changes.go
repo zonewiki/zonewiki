@@ -467,15 +467,19 @@ func MayNameHidden(l place.StoreLayout, msg string) bool {
 
 // CommitSplit: a commit's files, those its reader sees and those they
 // don't (PastSeer.split); unknown: git gave none (a merge it wasn't asked of
-// right, a failed call), so it is seen whole by no one.
+// right, a failed call), so it is seen whole by no one. AsWritten: made by
+// hand, in a store its reader reads whole (pages.AsWritten): they read its
+// message and source untouched, whatever file of it no one is shown.
 type CommitSplit struct {
 	Seen, Hidden []FileChange
 	Unknown      bool
+	AsWritten    bool
 }
 
 // Told: the commit is told to its reader in Zonewiki's words (CommitSaid):
-// they don't see a file of it, or its files aren't known.
-func (s CommitSplit) Told() bool { return s.Unknown || len(s.Hidden) > 0 }
+// they don't see a file of it and it isn't theirs as written, or its files
+// aren't known.
+func (s CommitSplit) Told() bool { return s.Unknown || len(s.Hidden) > 0 && !s.AsWritten }
 
 // AsksRenames: partSaid asks what the commit renamed: it is told, and
 // added or deleted a file its reader sees.

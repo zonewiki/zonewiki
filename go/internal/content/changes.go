@@ -67,7 +67,7 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 	if err != nil {
 		return nil, err
 	}
-	splits, asks := changesSplits(past, entries, of.Watched)
+	splits, asks := changesSplits(past, entries, of)
 	rn := cn.renamesOf(asks)
 	for i := range entries {
 		e := &entries[i]
@@ -99,7 +99,7 @@ func watchedSee(w shared.Watched, shown func(sha, path string) bool) func(sha, p
 
 // changesSplits: each listed commit's files split by what the reader of
 // past sees, and the commits whose renames are asked (history.AsksRenames).
-func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bool) ([]history.CommitSplit, []storage.VersionAt) {
+func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history.ChangesOf) ([]history.CommitSplit, []storage.VersionAt) {
 	splits := make([]history.CommitSplit, len(entries))
 	var asks []storage.VersionAt
 	for i, e := range entries {
@@ -110,16 +110,23 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bo
 		for _, f := range e.Files {
 			known[f] = true
 		}
-		if !watched {
+		if !of.Watched {
 			for _, c := range e.HiddenChanges() {
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = pages.SplitSeen(seenAt(past), string(e.Sha.ID), allChanges(e), known); splits[i].AsksRenames() {
+		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
 	return splits, asks
+}
+
+// splitOf: the files of the listed commit e split by what the reader of
+// past sees (known: what is known already), and whether they read it as
+// written (sharing: in sharing mode).
+func splitOf(past *access.PastSeer, sharing bool, e history.LogEntry, known map[string]bool) history.CommitSplit {
+	return pages.SplitSeen(seenAt(past), string(e.Sha.ID), allChanges(e), known, pages.AsWritten(past, sharing, e.Sha.Store, e.Author, e.Email))
 }
 
 // allChanges: every file of e's commit, with what it did to each: those
@@ -161,20 +168,13 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, path string) bool) func(history.LogEntry) bool {
 	return func(e history.LogEntry) bool {
 		// Who made it through what, with whom and its source, as
-		// CommitSaid tells them: none of a commit they don't see all of.
-		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && !seesWhole(past, string(e.Sha.ID), allChanges(e)) {
+		// CommitSaid tells them: none of a commit told in Zonewiki's words.
+		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && splitOf(past, of.Sharing, e, nil).Told() {
 			e.CommitMark = history.CommitMark{}
 		}
 		return of.Takes(e.Author, e.CommitMark) &&
 			!(of.Sharing && (e.Hidden > 0 || slices.ContainsFunc(e.Outside, func(c history.FileChange) bool { return !shown(string(e.Sha.ID), c.Path) })))
 	}
-}
-
-// seesWhole: the reader of past reads the commit as written, who made it
-// through what and its source too (CommitSaid): they see every one of its
-// files (changes; none: not known, so not seen whole).
-func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) bool {
-	return !pages.SplitSeen(seenAt(past), sha, changes, nil).Told()
 }
 
 // renamesOf: renames of the commits shas (those partSaid asks of:

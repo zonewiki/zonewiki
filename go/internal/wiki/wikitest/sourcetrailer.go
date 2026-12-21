@@ -18,7 +18,8 @@ import (
 const SourceTrailerOutside = "https://en.wikipedia.org/wiki/Quill"
 
 // SourceTrailerCommit: a commit made by hand in the main space's store of
-// wk (a DoorsTwins wiki), adding the page by-hand, written by an
+// wk (a DoorsTwins wiki) by an author no user is (without one it would be
+// Zonewiki's, as the repository's config says), adding the page by-hand, written by an
 // assistant (its Assistant trailer) whose Source trailer names alice's
 // journal page and dev's (DoorsAims, in a URL of the wiki and alone) and
 // SourceTrailerOutside; its page's slug, and the two rels it names.
@@ -36,7 +37,7 @@ func SourceTrailerCommit(t *testing.T, wk *wiki.Wiki) (slug string, named []stri
 		t.Fatal(err)
 	}
 	msg := "add by hand\n\nAssistant: Claude\nSource: https://zone.example/" + journal + " and " + dev + " from " + SourceTrailerOutside
-	for _, args := range [][]string{{"add", "by-hand.md"}, {"commit", "-m", msg}} {
+	for _, args := range [][]string{{"add", "by-hand.md"}, {"commit", "--author", "Rosa Hand <rosa@example.com>", "-m", msg}} {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("git %s: %v: %s", args[0], err, out)
 		}

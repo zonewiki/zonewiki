@@ -727,6 +727,21 @@ func (ps *PastSeer) placeFinds(p place.Place) bool {
 	return finds
 }
 
+// ReadsStore: the reader reads the store key whole, its pages and its
+// tasks, so its history as a clone gives it: an account not disabled (no
+// visitor, no name the settings don't have) that finds the store's place
+// and sees its tasks (an ended space's are closed). The clone judge's
+// questions of the reader (clonesStore), without its host's setting. False
+// for a key no place's store has, for a wiki of one store, and for one kept
+// in another store: whatever can't be told reads as not whole.
+func (ps *PastSeer) ReadsStore(key storage.StoreKey) bool {
+	if store.OpenerInUse() != nil || !ps.Ac.hasAccount(ps.Seer) {
+		return false
+	}
+	p, ok := ps.Ac.storePlace(ps.Ac.SettingsUnder(ps.Seer), key)
+	return ok && ps.placeFinds(p) && ps.Ac.SeesTasksAt(ps.Seer, p)
+}
+
 // seesPathIn: CanSeePath's rule, of the place p the path rel is in (as
 // the history holds it: past, at the commit at, "" for every version);
 // finds: p.Finds of user (nil: asked of p).
@@ -1232,7 +1247,8 @@ func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
 
 // HideCommitNames: HideNames of the message of the commit v (its store's,
 // as the caller has it), whose registries as they were then tell which
-// list it named (listChangeHidden).
+// list it named (listChangeHidden). Not asked for a commit made by hand
+// that its reader reads as written (pages.AsWritten).
 func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string) string {
 	if ac.listChangeHidden(user, v, msg, hidden) {
 		return MsgListChangedHidden.With().String()

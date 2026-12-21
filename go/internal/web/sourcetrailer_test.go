@@ -10,11 +10,11 @@ import (
 
 // The Source trailer of a hand commit in main's store, naming alice's
 // journal page and dev's, is read per reader at Changes and at the page's
-// History (CommitSaid, HideSourceNames): alice reads it as written; bob,
-// a visitor and alice's connection given dev alone read no rel of either
-// (the connection may name dev's page, which it reads, in another row),
-// the part from outside kept where they see the row (bob); under OneStore
-// it is shown as written, as before the stores.
+// History (CommitSaid, HideSourceNames): alice and bob, who read main
+// whole, as written, as it was made by hand; a visitor and alice's
+// connection given dev alone read no rel of either (the connection may name
+// dev's page, which it reads, in another row); under OneStore it is shown
+// as written, as before the stores.
 func TestSourceTrailerHiddenPerReader(t *testing.T) {
 	spacedWk, twinWk, _ := wikitest.DoorsTwins(t)
 	spaced := spacedDoorsSideOf(t, spacedWk, place.SpaceStores)
@@ -31,15 +31,12 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 			}
 			body := gatesDo(t, spaced.h, "GET", "localhost", door, header, nil).Body.String()
 			for _, rel := range named {
-				if shown := strings.Contains(body, rel); shown != (who == "alice") && !(who == "conn" && rel == named[1]) {
+				if shown := strings.Contains(body, rel); shown != (who == "alice" || who == "bob") && !(who == "conn" && rel == named[1]) {
 					t.Errorf("%s at %s: %s shown %v: %.3000s", who, door, rel, shown, body)
 				}
 			}
 			if (who == "alice" || who == "bob") && !strings.Contains(body, "from https://") {
 				t.Errorf("%s at %s: no Source: %.3000s", who, door, body)
-			}
-			if who == "bob" && (!strings.Contains(body, wikitest.SourceTrailerOutside) || !strings.Contains(body, "a private page")) {
-				t.Errorf("bob at %s: the Source isn't kept where it names no place: %.3000s", door, body)
 			}
 		}
 	}

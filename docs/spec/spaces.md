@@ -471,7 +471,7 @@ Then the links elsewhere follow as a move's do (What a move does to links): only
 Watches of its pages and follows of its lists go with it for who still sees it there; anyone else's are let go.
 While the rename runs, a reader of the old place finds no page, never another's; a write in the space, or one that would make a store under either name, is refused, nothing written: "A space this change writes in is being shared or made private right now: nothing was written. Try again in a moment." (`pagefiles.SpaceMoving`).
 A stop after the intent is finished by the next start, before it serves anyone, from the step it reached (`FinishSpaceMove`): the rename and the spaces' files, then the space's own commit, then the links elsewhere; the intent is removed only once nothing was left, so a link it couldn't write (a file that can't be read, a landing refused) keeps it, and the next start tries again.
-Old commit messages that name the old place are shown as Zonewiki's words to whoever doesn't see it, as any commit's are, and a move's earlier pairing in `.zone/moves` that names it reads as no pair.
+Old commit messages that name the old place are shown as Zonewiki's words to whoever doesn't see it, the space's new members too, as any commit's are (one made by hand reads as written to its members), and a move's earlier pairing in `.zone/moves` that names it reads as no pair.
 
 ### What a move does to links
 
@@ -527,7 +527,7 @@ A page moved between two of your private spaces asks nothing: nobody gains or lo
 |------|------|
 | Uploads | kept in the space (`spaces/<name>/_assets/`, the main space's in `_assets/`) and served to who reads it; a browser asks for one again before it shows it from its cache (`private, no-cache`), so whoever signs in next on it is asked of too (`docs/spec/security.md`) |
 | Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` (every private space of yours), `in:private/<name>` and `in:main` filter; search by meaning and Related go by the same spaces |
-| History, Changes, Deleted Pages | only the files of your spaces; a commit is told as its author wrote it only to who sees every file of it, and to anyone else in Zonewiki's words for the part they see (a commit whose files git doesn't give too), never with its author's message (What a commit says to whom in `docs/spec/rendering.md`) |
+| History, Changes, Deleted Pages | only the files of your spaces; a commit is told as its author wrote it only to who sees every file of it (one made by hand, to who is in the space), and to anyone else in Zonewiki's words for the part they see (a commit whose files git doesn't give too), never with its author's message (What a commit says to whom in `docs/spec/rendering.md`) |
 | Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
 | Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links; a save of a page in a private or a group's space points its bare links to pages that aren't there into that space (A save keeps new links in the space) |
 | Backlinks, "not linked from anywhere" | count only links on pages the asker sees |
