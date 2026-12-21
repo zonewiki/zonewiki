@@ -312,6 +312,7 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
 	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
 	"formatswitch.go formatRun.abortMain":                     1, // --abort: whether a stage is there to remove
+	"formatswitch.go formatRun.checkStagedState":              2, // the staged state walked and each file read, to parse it before the switch
 	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
 	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed
 	"formatswitch.go formatRun.switchFromStage":               1, // the tombstone written (P6)

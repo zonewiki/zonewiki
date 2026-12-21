@@ -152,6 +152,23 @@ func stateFile(in StateIn, name string) ([]byte, bool, error) {
 // configName: the settings file in .zone (people.ConfigName's).
 var configName = path.Base(people.ConfigName())
 
+// StagedStateError: why the new .zone's file name (relative to it,
+// slash-separated), its bytes b, doesn't parse as its reader reads it:
+// the settings file (people.ParseConfig), the connections' file and
+// every .json file (JSON). Nil where it parses, or is of none of these.
+// The format asks it of each staged file before the switch, so a file
+// every command would fail on never moves in.
+func StagedStateError(name string, b []byte) error {
+	switch {
+	case name == configName:
+		_, err := people.ParseConfig(string(b))
+		return err
+	case name == grantsName || path.Ext(name) == ".json":
+		return json.Unmarshal(b, new(json.RawMessage))
+	}
+	return nil
+}
+
 // config: the settings file with its noshare folders moved (noshare) and
 // the imprint and privacy links that are a wiki path moved as a page's
 // link is (place.Convert from the top), each through the settings

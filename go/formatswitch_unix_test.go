@@ -671,3 +671,28 @@ func TestFormatStoppedSaysAStageLeft(t *testing.T) {
 		t.Errorf("exit %d: %s %s", code, out.String(), errs.String())
 	}
 }
+
+// A staged state file that doesn't parse (the settings file, a JSON
+// file) refuses the switch: the run stops before the tombstone (exit 4)
+// and the wiki is as it was, rather than move in a file every command
+// would then fail on.
+func TestFormatStagedStateParsesBeforeTheSwitch(t *testing.T) {
+	for _, c := range []struct{ name, text string }{
+		{"usage/counts.json", "{"},
+		{"config", "no-such-key-of-zonewiki = 1\n"},
+	} {
+		dir, getenv := formatSwitchWiki(t, false)
+		before := formatStageSnapshot(t, dir)
+		spoil := func(step string) error {
+			if step == "verified" {
+				return os.WriteFile(filepath.Join(dir, ".zone", store.FormatStageDirName, "state", filepath.FromSlash(c.name)), []byte(c.text), 0o600)
+			}
+			return nil
+		}
+		code, out, errs := formatStageRun(t, getenv, spoil, "--unserved")
+		if code != formatExitStaged || !strings.Contains(errs, c.name) {
+			t.Errorf("%s: exit %d: %s %s", c.name, code, out, errs)
+		}
+		formatFrameSame(t, before, formatStageSnapshot(t, dir))
+	}
+}

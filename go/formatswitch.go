@@ -114,7 +114,10 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	if r.maxTime > 0 && r.maxTime-time.Since(r.started) < time.Minute {
 		return r.stopped(formatStop("max-time", "less than a minute of --max-time %v is left, and the switch is never begun without one", r.maxTime))
 	}
-	err := r.syncStage()
+	err := r.checkStagedState()
+	if err == nil {
+		err = r.syncStage()
+	}
 	if err == nil {
 		j.Renames, err = r.switchRenames()
 	}
@@ -151,6 +154,27 @@ func (r *formatRun) stopped(err error) int {
 	fmt.Fprintf(r.stderr, "stopped: %v\n", err)
 	r.summary(formatSummary{Result: "stopped"}, "stopped before the switch: "+said+", "+r.asWas())
 	return formatExitStaged
+}
+
+// checkStagedState: each file of the stage's state/ parses as its reader
+// reads it (reformat.StagedStateError), before the switch: one that
+// doesn't stops the run (exit 4), the wiki as it was.
+func (r *formatRun) checkStagedState() error {
+	state := r.stageDir("state")
+	return filepath.WalkDir(state, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		rel, _ := filepath.Rel(state, p)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return formatStop("verify", "%s in the stage can't be read (%v): the switch isn't begun", filepath.ToSlash(rel), err)
+		}
+		if err := reformat.StagedStateError(filepath.ToSlash(rel), b); err != nil {
+			return formatStop("verify", "%s in the stage doesn't parse (%v): the switch isn't begun", filepath.ToSlash(rel), err)
+		}
+		return nil
+	})
 }
 
 // syncStage: every folder of the stage on disk (atomicfile.SyncDirs),

@@ -358,3 +358,24 @@ func TestReformatStateUnreadableRefuses(t *testing.T) {
 		t.Errorf("config that doesn't parse: error %v", err)
 	}
 }
+
+// StagedStateError reads the settings file, the connections' file and a
+// .json file as their readers do, and leaves every other file alone.
+func TestStagedStateErrorReadsEachKind(t *testing.T) {
+	for _, c := range []struct {
+		name, text string
+		bad        bool
+	}{
+		{"config", "[user alice]\nrole = admin\n", false},
+		{"config", "no-such-key-of-zonewiki = 1\n", true},
+		{"grants", "[]\n", false},
+		{"grants", "[", true},
+		{"usage/counts.json", "{}\n", false},
+		{"usage/counts.json", "{", true},
+		{"removed-lines.log", "{", false},
+	} {
+		if err := StagedStateError(c.name, []byte(c.text)); (err != nil) != c.bad {
+			t.Errorf("%s %q: %v", c.name, c.text, err)
+		}
+	}
+}
