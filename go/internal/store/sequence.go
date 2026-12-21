@@ -273,19 +273,22 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 
 // unnoted: landParts' answer where the note after parts[i] failed
 // (err), the parts after it not landed. Where a MayFail write failed
-// (stopped) the losses after it are left, Stopped. Otherwise each later
+// (stopped) and the intent reads back, Stopped: the start keeps the old
+// copies (it removes the intent where parts[i] is part 1, else leaves
+// parts[i], an upload of it missing: judgePart); where it doesn't read,
+// each later loss Unknown. Otherwise each later
 // part that loses is Pending where the intent reads back with it
 // pending (the start lands it), else Unknown: what the start does with
 // it can't be told (the intent gone or unreadable: the start can't
 // finish it). The change is made, its old copies taken away at the next
 // start, where every later part loses and is Pending; else made in part.
 func (s *SequenceLanded) unnoted(in *sequenceIntent, parts []seqPart, i int, stopped bool, err error) error {
-	if stopped {
+	var f intentFile
+	readErr := readJSON(filepath.Join(in.dir, "intent.json"), &f)
+	if stopped && readErr == nil {
 		s.Stopped = true
 		return pagefiles.MadeInPart("a change across stores made in part, a write beside it failed", err)
 	}
-	var f intentFile
-	readErr := readJSON(filepath.Join(in.dir, "intent.json"), &f)
 	gains := false
 	for j := i + 1; j < len(parts); j++ {
 		switch {

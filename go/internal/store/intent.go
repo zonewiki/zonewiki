@@ -93,10 +93,12 @@ type intentPart struct {
 // The reasons noted in an intentPart's Why: on a gain whose MayFail
 // write failed (landParts), and on the losses left after a gain that
 // didn't land whole (that one, or one left), as what they would take
-// away may be the only copy.
+// away may be the only copy; on a part the start leaves as an upload it
+// puts isn't there (judgePart).
 const (
 	whyWriteFailed = "a write of it failed: some of its files aren't there"
 	whyGainFailed  = "a part before it didn't land whole: its files may be the only copy, keep them"
+	whyUploadLost  = "an upload it puts isn't there, and its bytes can't be landed again"
 )
 
 // partFile: part-<n>.json, a part as it is landed.
@@ -357,7 +359,9 @@ func (p intentPart) placed() bool { return p.State == partLanded || p.State == p
 // where a part is pending, for the start, or left (refused as changed,
 // or a loss behind a gain that didn't land whole: never tried again,
 // its reason in Why), for an admin, with no pairing (the move
-// didn't complete): the start logs it each time (finishSequence); and
+// didn't complete): the start logs it each time (finishSequence), and
+// a loss left is noted in place once its old copies are removed by hand
+// (clearLeft), or an admin removes the intent's folder; and
 // kept where the pairing or the removal fails (its error).
 func (st *Store) closeSequence(in *sequenceIntent) error {
 	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() }) {
@@ -408,9 +412,10 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 // openLoss: a part of an open sequence (its intent, kept: FinishSequences)
 // that takes files away and isn't in place: pending, for the next start,
 // or left (refused as changed, or after a failed MayFail write), for an
-// admin. Until it is gone, the old copies it names (rels) are still in
-// its store, and nothing may take them elsewhere: the page would be in
-// two places for good.
+// admin, until its old copies are removed by hand (clearLeft) or an
+// admin removes the intent. Until it is gone, the old copies it names
+// (rels) are still in its store, and nothing may take them elsewhere:
+// the page would be in two places for good (sequenceWaits, landWaits).
 type openLoss struct {
 	id   string
 	key  storage.StoreKey
@@ -431,10 +436,12 @@ func (o openLoss) refusal() error {
 // openLosses: every openLoss of the open sequences, a part's rels the
 // writes of its part file that remove (no text, no From, no upload). An
 // error wrapping storage.ErrSequenceUnread where the open sequences, an
-// intent or a part file of theirs can't be read: never read as none. A
-// folder without intent.json is none (nothing landed). Page writes run
-// one at a time (the pages' lock), so an open sequence is one stopped or
-// kept, never one landing beside the caller.
+// intent or a part file of theirs can't be read or isn't as written
+// (readSequence: a format not known among them), or a part is of a
+// state not known: never read as none. A folder without intent.json is
+// none (nothing landed). Page writes run one at a time (the pages'
+// lock), so an open sequence is one stopped or kept, never one landing
+// beside the caller.
 func (st *Store) openLosses() ([]openLoss, error) {
 	top := st.StatePath(sequencesFolder)
 	es, err := os.ReadDir(top)
@@ -446,29 +453,21 @@ func (st *Store) openLosses() ([]openLoss, error) {
 	}
 	var losses []openLoss
 	for _, e := range es {
-		dir := filepath.Join(top, e.Name())
-		var f intentFile
-		switch err := readJSON(filepath.Join(dir, "intent.json"), &f); {
-		case errors.Is(err, os.ErrNotExist):
+		in, files, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
+		switch {
+		case errors.Is(err, errNoIntent):
 			continue
 		case err != nil:
 			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
 		}
-		for i, p := range f.Parts {
-			if p.State != partPending && p.State != partLeft {
+		for i, p := range in.f.Parts {
+			switch {
+			case p.placed():
 				continue
+			case p.State != partPending && p.State != partLeft:
+				return nil, fmt.Errorf("the open sequence %s has its part %d %q, not known: %w, refused, nothing written", e.Name(), i+1, p.State, storage.ErrSequenceUnread)
 			}
-			var pf partFile
-			if err := readJSON(filepath.Join(dir, fmt.Sprintf("part-%d.json", i+1)), &pf); err != nil {
-				return nil, fmt.Errorf("the open sequence %s, its part %d, can't be read: %w: %w, refused, nothing written", e.Name(), i+1, err, storage.ErrSequenceUnread)
-			}
-			o := openLoss{id: f.ID, key: p.Store, left: p.State == partLeft}
-			for _, w := range pf.Writes {
-				if w.Text == nil && w.From == "" && w.Upload == "" {
-					o.rels = append(o.rels, w.Rel)
-				}
-			}
-			if len(o.rels) > 0 {
+			if o := (openLoss{id: in.f.ID, key: p.Store, left: p.State == partLeft, rels: files[i].removals()}); len(o.rels) > 0 {
 				losses = append(losses, o)
 			}
 		}
@@ -478,15 +477,24 @@ func (st *Store) openLosses() ([]openLoss, error) {
 
 // sequenceWaits: a refusal before anything of a sequence is written
 // where a store one of its parts takes files from (SequencePart.Loses)
-// holds an openLoss: what it holds is not yet as it will be, so files
-// taken from it now could be the loss's old copies, moved too (a page
-// twice). Its refusal (openLoss.refusal), or storage.ErrSequenceUnread
-// (openLosses).
+// holds an openLoss pending: what it holds is not yet as it will be, so
+// files taken from it now could be the loss's old copies, moved too (a
+// page twice); or where any of its writes takes away, moves or puts one
+// of a left openLoss's old copies (the hazard is the page landing twice;
+// other files of that store go). Its refusal (openLoss.refusal), or
+// storage.ErrSequenceUnread (openLosses).
 func (st *Store) sequenceWaits(parts []seqPart) error {
 	var from []storage.StoreKey
+	var touched []string // every rel a write of the sequence takes away, moves or puts
 	for _, p := range parts {
 		if p.Loses() {
 			from = append(from, p.Key)
+		}
+		for _, w := range p.l.Writes {
+			touched = append(touched, w.Rel)
+			if w.From != "" {
+				touched = append(touched, w.From)
+			}
 		}
 	}
 	if len(from) == 0 {
@@ -497,7 +505,7 @@ func (st *Store) sequenceWaits(parts []seqPart) error {
 		return err
 	}
 	for _, o := range losses {
-		if slices.Contains(from, o.key) {
+		if o.left && slices.ContainsFunc(o.rels, func(rel string) bool { return slices.Contains(touched, rel) }) || !o.left && slices.Contains(from, o.key) {
 			return o.refusal()
 		}
 	}
@@ -550,7 +558,9 @@ var errLogged = errors.New("logged")
 // (Caps.History off) nothing is judged: "can't tell", the intent kept
 // as it is, nothing taken away (no part counts as in place without its
 // commit looked for). Each part in order: landed or written as noted,
-// or left (logged with its store and files, kept for an admin: toJudge),
+// or left (logged with its store and files, kept for an admin: toJudge;
+// a loss left judged again, and cleared once its old copies are gone:
+// clearLeft),
 // or judged by its files (judgePart): in place, noted landed with its
 // commit (placedVersion; a git error there is "can't tell": the walk
 // stops, nothing after it lands), or where it has none, with the one
@@ -596,6 +606,9 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 // (stopped before its first part), an error where the walk stops.
 func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) (bool, error) {
 	p, f := in.f.Parts[i], files[i]
+	if p.State == partLeft && f.loses() {
+		return false, clearLeft(ctx, pages, in, i, f)
+	}
 	if judge, err := toJudge(in.f.ID, p, f); !judge {
 		return false, err
 	}
@@ -621,7 +634,7 @@ func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent
 		oplog.Logf("A sequence %s stopped before its first part landed (%d of its %d files placed): nothing taken away", in.f.ID, j.placed, j.of)
 		return true, in.remove()
 	case i == 0 || j.expect == nil:
-		return false, in.leave(i, files, "")
+		return false, in.leave(i, files, j.why)
 	case f.loses():
 		return false, st.replayLoss(ctx, in, i, files, pages, j)
 	}
@@ -661,6 +674,27 @@ func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 		return err
 	}
 	return logLeft(in.f.ID, in.f.Parts[i], files[i], why)
+}
+
+// clearLeft: part i of in, a loss left (f its file), judged again at
+// each start: noted in place, without a version, where none of the old
+// copies it takes away is there any more (removed by hand since, so the
+// move is complete: the intent then closes as closeSequence says), its
+// line logged; else logged left again (logLeft). An error where one
+// can't be read: the walk stops.
+func clearLeft(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile) error {
+	p := in.f.Parts[i]
+	for _, rel := range f.removals() {
+		now, err := sequenceRead(ctx, pages, rel)
+		switch {
+		case err != nil:
+			return fmt.Errorf("its part in the store %q, left, can't be judged again: %w", p.Store, err)
+		case now.sum != "":
+			return logLeft(in.f.ID, p, f, p.Why)
+		}
+	}
+	oplog.Logf("A sequence %s has its part in the store %q, left before, cleared: its old copies are gone (%s)", in.f.ID, p.Store, strings.Join(f.removals(), ", "))
+	return in.note(i, partLanded, "", nil, "")
 }
 
 // placedVersion: the version of part i of in, judged in place by its
@@ -806,7 +840,7 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 		switch {
 		case j.done[w.Rel] && (w.From == "" || j.done[w.From]):
 			continue
-		case w.Upload != "":
+		case w.Upload != "": // judgePart leaves such a part: never landed as a removal
 			return fmt.Errorf("its part in the store %q holds an upload's bytes, which can't be landed again", f.Store)
 		}
 		l.Writes = append(l.Writes, storage.Write{Rel: w.Rel, Text: w.Text, From: w.From, Durable: w.Durable, MayFail: w.MayFail})
@@ -912,8 +946,17 @@ func (f partFile) texts() []string {
 
 // loses: f takes files away (as SequencePart.Loses: a part that
 // removes never also puts).
-func (f partFile) loses() bool {
-	return slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.Text == nil && w.Upload == "" && w.From == "" })
+func (f partFile) loses() bool { return len(f.removals()) > 0 }
+
+// removals: the rels f's writes take away (no text, no From, no upload).
+func (f partFile) removals() []string {
+	var rels []string
+	for _, w := range f.Writes {
+		if w.Text == nil && w.Upload == "" && w.From == "" {
+			rels = append(rels, w.Rel)
+		}
+	}
+	return rels
 }
 
 // endFile: what a part leaves at a rel: taken away, any file (a move's
@@ -939,6 +982,7 @@ type judged struct {
 	placed, of int              // how many of its rels hold what it leaves, of how many
 	expect     []storage.Expect // where not all: its expects still to hold, at the stamps read now; nil where a file is in neither state
 	done       map[string]bool  // the rels that hold what it leaves already
+	why        string           // where expect is nil for a reason of its own (whyUploadLost), that reason
 }
 
 // judgePart: how many of f's rels hold what it leaves, of how many
@@ -948,8 +992,9 @@ type judged struct {
 // already. Where not all, the expects of the rels not done, at the
 // stamps read now, where every one holds the sha256 recorded (as read);
 // nil where one doesn't (changed meanwhile), or a move's one side is
-// done and the other not (it can't be landed again). An error where a
-// file can't be read.
+// done and the other not (it can't be landed again), or an upload it
+// puts isn't there (its bytes can't be landed again: why says so). An
+// error where a file can't be read.
 func judgePart(ctx context.Context, pages Pages, f partFile) (judged, error) {
 	end, rels := partEnds(f)
 	j := judged{of: len(rels), done: map[string]bool{}}
@@ -964,6 +1009,10 @@ func judgePart(ctx context.Context, pages Pages, f partFile) (judged, error) {
 		}
 	}
 	if j.placed == j.of || slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.From != "" && j.done[w.Rel] != j.done[w.From] }) {
+		return j, nil
+	}
+	if slices.ContainsFunc(f.Writes, func(w partWrite) bool { return w.Upload != "" && !j.done[w.Rel] }) {
+		j.why = whyUploadLost
 		return j, nil
 	}
 	j.expect = []storage.Expect{}

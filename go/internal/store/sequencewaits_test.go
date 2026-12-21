@@ -122,10 +122,15 @@ func sequenceWaitsIntent(t *testing.T, st *Store, parts []intentPart, files []pa
 }
 
 // A loss left in main (refused as changed meanwhile: its copy kept, the
-// intent for an admin) refuses a move out of main as left, nothing
-// written, until an admin clears the intent.
-func TestSequenceWaitsForALeftLoss(t *testing.T) {
+// intent for an admin) refuses a move of its old copy out of main as
+// left, nothing written, while a move of another page out of main goes;
+// the start keeps it while the old copy is there and clears it (the
+// intent removed, logged) once that copy is removed by hand.
+func TestSequenceWaitsForALeftLossOfItsOwnCopies(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add other", Writes: []storage.Write{routedText("main/other.md", "# other\n")}}); err != nil {
+		t.Fatal(err)
+	}
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart {
 			st.Steps = nil
@@ -135,6 +140,90 @@ func TestSequenceWaitsForALeftLoss(t *testing.T) {
 	}
 	if s, _ := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays()); len(s.Left) != 1 {
 		t.Fatalf("%+v, want main's loss left", s)
+	}
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Commit the edit", Also: []string{filepath.Join(main.dir(), "index.md")}}); err != nil {
+		t.Fatal(err)
+	}
+	sequenceWaitsRefused(t, st, main, dev, storage.ErrSequenceLeft)
+	l, seq := sequenceWaitsMove(t, st, "other", "other")
+	if _, err := st.LandSequence(t.Context(), l, seq); err != nil || sequenceFile(dev, "dev/other.md") == "" {
+		t.Errorf("a move of another page out of main: %v", err)
+	}
+	if log := finishStderr(t, func() { finishStart(t, st) }); !strings.Contains(log, "left") {
+		t.Errorf("the start's log %q, want the loss still left", log)
+	}
+	sequenceIntentOf(t, st)
+	at := sequenceIntentStamp(t, st, "main/index.md")
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Delete", Writes: []storage.Write{{Rel: "main/index.md"}}, Expect: []storage.Expect{{Rel: "main/index.md", At: at}}}); err != nil {
+		t.Fatal(err)
+	}
+	if log := finishStderr(t, func() { finishStart(t, st) }); !strings.Contains(log, "cleared") {
+		t.Errorf("the start's log %q, want the left loss cleared", log)
+	}
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v after the old copy's removal and a start, want none", dirs)
+	}
+}
+
+// A loss pending in dev of two old copies (stopped before it), one of
+// them deleted before the start: the start counts that one placed and
+// takes the other away, the intent closed.
+func TestSequenceWaitsLossFinishedWithOneCopyDeleted(t *testing.T) {
+	st, _, dev, _ := routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add f", Writes: []storage.Write{routedText("dev/f/a.md", "# a\n"), routedText("dev/f/b.md", "# b\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	stamp := func(rel string) storage.Expect { return storage.Expect{Rel: rel, At: sequenceIntentStamp(t, st, rel)} }
+	l := Landing{User: "alice", Writes: []storage.Write{{Rel: "dev/f/a.md"}, {Rel: "dev/f/b.md"}, routedText("main/f/a.md", "# a\n"), routedText("main/f/b.md", "# b\n")},
+		Expect: []storage.Expect{stamp("dev/f/a.md"), stamp("dev/f/b.md"), {Rel: "main/f/a.md"}, {Rel: "main/f/b.md"}}}
+	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
+	if _, err := st.LandSequence(ctx, l, sequenceSays(SequenceMove)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the move answers %v, want dev's loss pending", err)
+	}
+	st.Steps = nil
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Delete a", Writes: []storage.Write{{Rel: "dev/f/a.md"}}, Expect: []storage.Expect{stamp("dev/f/a.md")}}); err != nil {
+		t.Fatal(err)
+	}
+	finishStart(t, st)
+	if sequenceFile(dev, "dev/f/b.md") != "" {
+		t.Error("the start left dev/f/b.md")
+	}
+	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
+		t.Errorf("intents %v, want none", dirs)
+	}
+}
+
+// An open intent of a format not known, or with a part of a state not
+// known, refuses a move out of a store as unread, never read as none.
+func TestSequenceWaitsUnknownIntentRefuses(t *testing.T) {
+	for name, f := range map[string]intentFile{
+		"format": {Format: intentFormat + 1, ID: "00000000000000aa", Parts: []intentPart{{Store: "main", State: partPending}}},
+		"state":  {Format: intentFormat, ID: "00000000000000aa", Parts: []intentPart{{Store: "main", State: "half"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			sequenceWaitsIntent(t, st, []intentPart{{Store: "main", State: partPending}}, []partFile{{Store: "main", Writes: []partWrite{{Rel: "main/gone.md"}}}})
+			if err := writeJSONDurable(st.StatePath(sequencesFolder, "00000000000000aa", "intent.json"), f); err != nil {
+				t.Fatal(err)
+			}
+			sequenceWaitsRefused(t, st, main, dev, storage.ErrSequenceUnread)
+		})
+	}
+}
+
+// A gain after part 1 whose upload isn't there (its bytes can't be
+// landed again) is left at the start with the loss after it, so a
+// move of that loss's old copy is refused as left, not as pending.
+func TestSequenceWaitsGainWithoutItsUploadLeft(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	text := "# n\n"
+	sum := strings.Repeat("ab", 32)
+	sequenceWaitsIntent(t, st, []intentPart{{Store: "dev", State: partLanded, Version: "v"}, {Store: "dev", State: partPending}, {Store: "main", State: partPending}},
+		[]partFile{{Store: "dev", Writes: []partWrite{{Rel: "dev/n.md", Text: &text}}}, {Store: "dev", Writes: []partWrite{{Rel: "dev/_uploads/p.png", Upload: sum}}},
+			{Store: "main", Writes: []partWrite{{Rel: "main/index.md"}}}})
+	finishStderr(t, func() { finishStart(t, st) })
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft, partLeft}) {
+		t.Errorf("states %v, want the gain and the loss after it left", sequenceIntentStates(f))
 	}
 	sequenceWaitsRefused(t, st, main, dev, storage.ErrSequenceLeft)
 }
@@ -183,7 +272,8 @@ func TestSequenceWaitsRefusesARenameOfAnOldCopy(t *testing.T) {
 // unnoted, the note after part 1 failed with main's loss not landed:
 // Pending where the intent reads back with it pending, the change made;
 // Unknown where it doesn't read (made in part); Stopped where a MayFail
-// write failed; with a gain after the note, the loss Pending all the
+// write failed and it reads back (the start keeps the old copy), else
+// Unknown; with a gain after the note, the loss Pending all the
 // same and the change made in part.
 func TestSequenceWaitsUnnotedReadsTheIntentBack(t *testing.T) {
 	gain, loss := seqPart{SequencePart: SequencePart{Key: "dev", Puts: true}}, seqPart{SequencePart: SequencePart{Key: "main", Removes: true}}
@@ -209,6 +299,7 @@ func TestSequenceWaitsUnnotedReadsTheIntentBack(t *testing.T) {
 		{"pending", in(pending), []seqPart{gain, loss}, false, SequenceLanded{Pending: []storage.StoreKey{"main"}}, true},
 		{"unread", in(nil), []seqPart{gain, loss}, false, SequenceLanded{Unknown: []storage.StoreKey{"main"}}, false},
 		{"stopped", in(pending), []seqPart{gain, loss}, true, SequenceLanded{Stopped: true}, false},
+		{"stopped unread", in(nil), []seqPart{gain, loss}, true, SequenceLanded{Unknown: []storage.StoreKey{"main"}}, false},
 		{"gain after", in(intentFile{Parts: append(pending.Parts, intentPart{Store: "main", State: partPending})}), []seqPart{gain, gain, loss}, false, SequenceLanded{Pending: []storage.StoreKey{"main"}}, false},
 	}
 	for _, c := range cases {
@@ -224,8 +315,8 @@ func TestSequenceWaitsUnnotedReadsTheIntentBack(t *testing.T) {
 }
 
 // A note that fails (intent.json made a folder) after a gain whose
-// MayFail write failed: the sequence Stopped, so the losses after it
-// are told left, never as nothing kept.
+// MayFail write failed: the intent doesn't read back, so the loss after
+// it is told Unknown (can't be told), never as nothing kept.
 func TestSequenceWaitsUnnotedAfterAFailedMayFail(t *testing.T) {
 	st, main, _, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
@@ -245,8 +336,8 @@ func TestSequenceWaitsUnnotedAfterAFailedMayFail(t *testing.T) {
 	}
 	put := storage.Write{Rel: to, Size: 3, MayFail: true, Body: func(w io.Writer) error { _, err := w.Write([]byte("png!")); return err }}
 	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, put, routedText("dev/n.md", "# n\n")}}, sequenceSays(SequenceMove))
-	if !pagefiles.WrittenAnyway(err) || !s.Stopped {
-		t.Errorf("%+v, %v, want stopped, made in part", s, err)
+	if !pagefiles.WrittenAnyway(err) || s.Stopped || !slices.Equal(s.Unknown, []storage.StoreKey{"main"}) {
+		t.Errorf("%+v, %v, want main's loss unknown, made in part", s, err)
 	}
 	if sequenceFile(main, from) != "png" {
 		t.Error("the upload must stay in main")

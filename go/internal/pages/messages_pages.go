@@ -111,10 +111,10 @@ const (
 	// start, or moves such a copy (storage.ErrSequencePending);
 	// msgMoveWaitsUnread: where that can't be read
 	// (storage.ErrSequenceUnread); msgMoveCopiesLeft: where an earlier
-	// move left old copies there, for an admin (storage.ErrSequenceLeft).
+	// move left an old copy the move would take (storage.ErrSequenceLeft).
 	msgMoveWaitsForStart message = "Nothing was moved: an earlier move out of there finishes at Zonewiki's next start. Do it again after that start."
 	msgMoveWaitsUnread   message = "Nothing was moved: whether an earlier move out of there is finished can't be told. Do it again after Zonewiki's next start."
-	msgMoveCopiesLeft    message = "Nothing was moved: an earlier move left old copies there, which an admin has to clear first."
+	msgMoveCopiesLeft    message = "Nothing was moved: it would move an old copy an earlier move left behind, so the page would be in two places. Remove that old copy (Zonewiki's next start then clears the earlier move), or ask an admin to clear the earlier move."
 )
 
 // Renaming a tag (CheckTagRename).

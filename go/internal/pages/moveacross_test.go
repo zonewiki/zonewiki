@@ -385,8 +385,9 @@ func TestMoveAcrossStoresWaitsRenameInsideTheStore(t *testing.T) {
 }
 
 // A move whose old copy was left (changed by hand between the parts:
-// kept, for an admin) holds back a move out of that store, in its own
-// words, nothing written.
+// kept, for an admin) holds back a move of that old copy out of its
+// store, in its own words, nothing written; another page of that store
+// moves.
 func TestMoveAcrossStoresWaitsForALeftCopy(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n"})
 	pg.Steps = func(step store.Step, _ store.Landing) error {
@@ -399,11 +400,15 @@ func TestMoveAcrossStoresWaitsForALeftCopy(t *testing.T) {
 	if _, err := Partly(movedAcrossWaitsRename(pg, "dev/a", "main/a")); err != nil {
 		t.Fatal(err)
 	}
-	heads := []string{movedAcrossHead(t, pg, "main"), movedAcrossHead(t, pg, "dev")}
-	if err := movedAcrossWaitsRename(pg, "dev/x", "main/x2"); !errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesLeft.With().String() {
-		t.Errorf("a move out of dev with a copy left answers %v, want %q", err, msgMoveCopiesLeft)
+	head := movedAcrossHead(t, pg, "main")
+	if err := movedAcrossWaitsRename(pg, "dev/a", "main/a2"); !errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesLeft.With().String() {
+		t.Errorf("a move of the old copy left in dev answers %v, want %q", err, msgMoveCopiesLeft)
 	}
-	if movedAcrossHead(t, pg, "main") != heads[0] || movedAcrossHead(t, pg, "dev") != heads[1] || storePage(pg, "main/x2.md") != "" {
-		t.Error("the refused move wrote something")
+	// dev/a's edit by hand is saved first, as before any rename; nothing moves
+	if movedAcrossHead(t, pg, "main") != head || storePage(pg, "main/a2.md") != "" || storePage(pg, "dev/a.md") != "# A by hand\n" {
+		t.Error("the refused move moved something")
+	}
+	if err := movedAcrossWaitsRename(pg, "dev/x", "main/x2"); err != nil || storePage(pg, "main/x2.md") == "" {
+		t.Errorf("a move of another page out of dev: %v", err)
 	}
 }
