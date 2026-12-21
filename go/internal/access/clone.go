@@ -51,13 +51,15 @@ type CloneAnswer struct {
 //     lets none through that was put under it off;
 //  1. the wiki is not on SpaceStores, or is kept in another store
 //     (store.OpenerInUse()): not there;
-//  2. key is not in the store's own table of repositories (Repositories;
-//     an empty table or a refused one holds none), or no place's store exactly as spelled
-//     (storePlace): not there;
-//  3. user can't sign in (a visitor, no account, a disabled one:
-//     AccountGone) or doesn't find the place (Finds; a connection not
-//     given it falls out in Member). A space whose file can't be read
-//     falls out here too: its list holds no one;
+//  2. key is no place's store exactly as spelled (storePlace), user
+//     can't sign in (a visitor, no account, a disabled one: AccountGone)
+//     or doesn't find the place (Finds; a connection not given it falls
+//     out in Member): not there. A space whose file can't be read falls
+//     out here too: its list holds no one. Judged by the settings alone,
+//     so the store isn't asked of a place user doesn't see, made, listed
+//     or absent (design 6e-probe, check F3);
+//  3. key is not in the store's own table of repositories (Repositories;
+//     an empty table or a refused one holds none): not there;
 //  4. user doesn't see the place's tasks (SeesTasksAt): an ended space is
 //     closed, in words that say so (said only to who is in it); anything
 //     else that stops here is not there;
@@ -69,11 +71,11 @@ type CloneAnswer struct {
 func (ac *Access) clonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 	s, now := ac.SettingsUnder(user), ac.Settings()
 	user.Under = s
-	if s == nil || !s.Clone || now == nil || !now.Clone || ac.Layout() != place.SpaceStores || store.OpenerInUse() != nil || !ac.storeListed(key) {
+	if s == nil || !s.Clone || now == nil || !now.Clone || ac.Layout() != place.SpaceStores || store.OpenerInUse() != nil {
 		return CloneAnswer{}
 	}
 	p, ok := ac.storePlace(s, key)
-	if !ok || AccountGone(s, user.Name) || !ac.Finds(p, user) {
+	if !ok || AccountGone(s, user.Name) || !ac.Finds(p, user) || !ac.storeListed(key) {
 		return CloneAnswer{}
 	}
 	if !ac.SeesTasksAt(user, p) {

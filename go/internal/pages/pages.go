@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -502,13 +503,16 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 	return slices.Sorted(maps.Keys(set))
 }
 
-// PageFromInput: the slug a page field names: a slug, /page/<slug> (an
-// #anchor dropped) or the page's name.
-func (pg *Pages) PageFromInput(raw string) string {
+// PageFromInput: the slug a page field names for user: a slug,
+// /page/<slug> (an #anchor dropped) or the page's name. The store is
+// asked whether the text as typed is a page only where user sees its
+// place (NameFor); elsewhere it is the name as the layout spells it, the
+// same whether the place is made, listed or absent.
+func (pg *Pages) PageFromInput(user access.Asker, raw string) string {
 	raw = strings.TrimPrefix(strings.TrimSpace(raw), "/page/")
 	raw, _, _ = strings.Cut(raw, "#")
 	raw = strings.Trim(raw, "/")
-	if raw != "" && pg.PageNamed(raw) {
+	if raw != "" && pg.NameFor(user, raw) == access.NameKept {
 		there, err := pg.PageInStore(context.Background(), raw)
 		if err != nil {
 			oplog.Logf("a page field's %q couldn't be looked up: %v", raw, err)

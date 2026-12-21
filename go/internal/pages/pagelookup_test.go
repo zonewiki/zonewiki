@@ -182,7 +182,7 @@ func TestPageFromInputTakesASlugAnAddressOrAName(t *testing.T) {
 		"":                         "",
 		"#only":                    "",
 	} {
-		if got := cn.PageFromInput(in); got != want {
+		if got := cn.PageFromInput(access.AsUser(""), in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}

@@ -52,7 +52,7 @@ func TestOnSQLiteNameGatesTakeAPagesName(t *testing.T) {
 	if !cn.WatchesFolder(alice, "notes") {
 		t.Error("notes/ can't be watched on SQLite")
 	}
-	if got := cn.PageFromInput("/page/notes/Ab#top"); got != "notes/Ab" {
+	if got := cn.PageFromInput(alice, "/page/notes/Ab#top"); got != "notes/Ab" {
 		t.Errorf("a page field naming notes/Ab on SQLite: %q", got)
 	}
 }

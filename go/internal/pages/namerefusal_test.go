@@ -60,7 +60,7 @@ func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 // probe's places, and alice's connection given the main space alone, each
 // write's target in a place of a triple (a page renamed or made there, a
 // folder moved there or from there, an import, a note; a home's door is
-// the wiki's TestAGroupHomeOfAnUnseenSpaceIsRefusedAlike) is refused
+// spaces' TestAGroupHomeOfAnUnseenSpaceIsRefusedAlike) is refused
 // in one kind and one text at the three states once the place's name is
 // swapped, the store not asked of any, and nothing appears at the listed
 // or absent places; alice, who reads zqread alone, is told why she

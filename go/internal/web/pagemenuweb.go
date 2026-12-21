@@ -226,7 +226,7 @@ func (sv *Server) linkFrom(user access.Asker, slug, raw string) (linkSlug string
 	if raw == "" {
 		return "", true
 	}
-	linkSlug = sv.wk.Pages.PageFromInput(raw)
+	linkSlug = sv.wk.Pages.PageFromInput(user, raw)
 	if linkSlug == "" || linkSlug == slug || !sv.wk.Access.CanWrite(user, linkSlug) {
 		return "", false
 	}
@@ -251,7 +251,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	// page view says it again from them (appendAsk), so no words of a
 	// request are shown in the dialog.
 	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
-	target := sv.wk.Pages.PageFromInput(raw)
+	target := sv.wk.Pages.PageFromInput(userOf(r), raw)
 	if sv.appendAsk(userOf(r), slug, raw, heading) != "" {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
@@ -272,7 +272,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // page typed (raw) under heading, said; "" when it can. The page typed is
 // in no sentence: it stays in its field.
 func (sv *Server) appendAsk(user access.Asker, slug, raw, heading string) string {
-	target := sv.wk.Pages.PageFromInput(raw)
+	target := sv.wk.Pages.PageFromInput(user, raw)
 	if target != "" && sv.wk.Access.ReadOnly(user, target) {
 		return sv.wk.Access.ReadOnlyWhy(user, target).String()
 	}

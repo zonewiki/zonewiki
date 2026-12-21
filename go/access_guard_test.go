@@ -1125,7 +1125,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageops.go RefuseNotWritable":        1, // after ReadOnly (CanSee) of the same name
 		"internal/pages/pageops.go WritablePage":             1, // after CanWrite of the same name
 		"internal/pages/pageops.go makeHomeIn":               1, // after SafeSlug; whose home and whether user may make it its callers ask (the start's is Zonewiki's own)
-		"internal/pages/pageopsedit.go RelinkOp":             1, // part A2 (check F3): PageNamed before the link's place is asked
 		"internal/pages/pageopsedit.go RestoreDeletedOp":     1, // after CanWrite of the same name
 		"internal/pages/pageopsedit.go RestorePageOp":        1, // after CanWrite of the same name
 		"internal/pages/pageopsedit.go pageToWrite":          1, // after nameRefusal and CanWrite of the same name
@@ -1134,12 +1133,10 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsrename.go CheckRename":        1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
 		"internal/pages/pageopsrename.go folderMoveTarget":   2, // after ReadOnly or CanWrite of the same name, the target folder gated by CheckFolderPages
 		"internal/pages/pageopsundo.go UndoFileRefusal":      1, // a file of the commit undone, from the history, not a typed name
-		"internal/pages/pages.go PageFromInput":              1, // part A2 (check F3): append's and promote's link-from
 		"internal/pages/pages.go noshareIn":                  1, // no asker: whether a name carries a noshare tag, shown by nothing alone
-		"internal/pages/quicknotes.go MoveQuicknote":         1, // part A2: a note promoted to a name its caller checked
+		"internal/pages/quicknotes.go MoveQuicknote":         1, // after CheckQuicknoteMove's CheckTarget (nameRefusal) let the new name pass
 		"internal/pages/quicknotes.go appendAsked":           1, // after CanWrite of the same name
 		"internal/pages/quicknotes.go freeNoteName":          1, // after CanWrite of the same name
-		"internal/spaces/spacemoves.go ShareTargets":         1, // part A2: PageNamed before CanWrite in one condition
 		"internal/spaces/spaceops.go MakeGroupHomeOp":        1, // after CanWrite of the same name
 		"internal/mcp/mcpargs.go Tools.hostFile":             2, // part C: the MCP doors
 		"internal/mcp/mcpargs.go Tools.mcpPageSlug":          1, // part C: PageNamed before CanSee

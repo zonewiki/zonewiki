@@ -451,9 +451,9 @@ Private is hidden inside Zonewiki, not encrypted: the files, the git history and
 
 ### A typed name is judged for its asker
 
-A name someone types (a page to read, write, rename into, a folder to move or import into, a home, a note, a watch) is judged by `NameFor(asker, name)` in `go/internal/access/pagepaths.go`, in this order: whether it is a safe name at all (`SafeSlug`), whether the asker sees its place (`CanSee`), and only then whether the store keeps a page by that name (`PageNamed`); a folder is asked as `<folder>/page`.
+A name someone types (a page to read, write, rename into, relink from, name in a page field, a folder to move or import into, a home, a note, a watch, a space's target of Move to space…) is judged by `NameFor(asker, name)` in `go/internal/access/pagepaths.go`, in this order: whether it is a safe name at all (`SafeSlug`), whether the asker sees its place (`CanSee`), and only then whether the store keeps a page by that name (`PageNamed`); a folder is asked as `<folder>/page`.
 Its answer is `NameRefused`, `NameUnseen`, `NameUnkept` or `NameKept`, and a door goes on only on `NameKept`.
-So the store isn't asked about a name in a place the asker doesn't see: whether that place is made, merely listed, or not there at all gives the same answer, word for word, and leaves no folder behind on disk (`TestAWriteToAnUnseenPlaceIsRefusedAlike`, `TestWatchKeyOfAnUnseenPlaceIsNone`, `TestWatchesFolderOfAnUnseenPlaceIsNone`; the store's test hook `Routed` fails a test that asks it).
+So the store isn't asked about a name in a place the asker doesn't see: whether that place is made, merely listed, or not there at all gives the same answer, word for word, and leaves no folder behind on disk (`TestAWriteToAnUnseenPlaceIsRefusedAlike`, `TestWatchKeyOfAnUnseenPlaceIsNone`, `TestWatchesFolderOfAnUnseenPlaceIsNone`, `TestARelinkToAnUnseenPlaceIsRefusedAlike`, `TestAPageFieldOfAnUnseenPlaceIsTheNameAlone`; the store's test hook `Routed` fails a test that asks it).
 A write into a folder in no space of the asker's says "that folder is in no space of yours", one sentence for a group's, another user's and a space not made.
 Pages turns the gate's answer into a write's refusal in `nameRefusal`; a watch kept from before can still be taken away (`UnwatchKey`), and nothing else is named for it.
 Outside the access layer the store is asked of a page's name only where `TestANameIsJudgedForItsAsker` lists the function, with why: no asker and nothing shown by the answer alone, or after `NameFor`, `CanSee` or `CanWrite` of the same name.
@@ -726,6 +726,10 @@ It goes only to stderr, where Zonewiki's other output goes, and no route serves 
 ### Off by default
 
 The setting `clone` (`docs/spec/users.md`) is off unless it is `yes`: a wiki that doesn't set it lets no one clone a space's history, and nothing under `/git/` answers.
+
+### Not there for who doesn't see it
+
+The judge of a clone (`clonesStore` in `go/internal/access/clone.go`) asks the store's table of repositories only once the settings say the asker finds the space: whether a space they don't see is made, merely listed, or not there at all, the clone is not there alike, and the store isn't asked (`TestACloneOfAnUnseenPlaceIsNotThere`).
 
 ## Host and Origin
 

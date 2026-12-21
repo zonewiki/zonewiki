@@ -617,7 +617,9 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 // RelinkOp: the missing page slug, opened from a link on the page on, was
 // meant to be target, a page of the same name user sees elsewhere
 // (SameNamePages: the editor's Did you mean). Every link to slug on that
-// page points at target from now (one commit).
+// page points at target from now (one commit). A slug in a place user
+// doesn't see is refused as one not looked for, made, listed or absent
+// alike, before the store is asked of it (NameFor).
 func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target string) error {
 	if err := pg.CheckHeld(ph, "RelinkOp"); err != nil {
 		return err
@@ -627,12 +629,12 @@ func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target 
 	if on == "" || slug == "" || !pg.CanSee(rq.User, on) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
-	if !pg.PageNamed(slug) || !slices.Contains(pg.SameNamePages(rq, slug, MaxSameName), target) {
+	if pg.NameFor(rq.User, slug) != access.NameKept || !slices.Contains(pg.SameNamePages(rq, slug, MaxSameName), target) {
 		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
 	// A page there, or one the store couldn't say isn't, is not what was
-	// looked for; the error only logged: slug may be a page the user
-	// doesn't see, which the refusal says nothing of.
+	// looked for; the error only logged, the refusal the same as for a
+	// page that is there.
 	if there, err := pg.PageInStore(rq.Context(), slug); there || err != nil {
 		if err != nil {
 			oplog.Logf("relink: %s couldn't be looked up: %v", slug, err)
