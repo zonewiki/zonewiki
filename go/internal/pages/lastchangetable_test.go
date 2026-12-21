@@ -168,27 +168,6 @@ func TestLastChangeVisitorToldNoMore(t *testing.T) {
 	}
 }
 
-// A wiki kept whole (OneStore) reads no table, whatever .zone holds: a
-// page whose last commit is its repository's first names no one, as
-// before the format existed.
-func TestLastChangeOneStoreUnchanged(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
-		t.Skip("no git, or the wiki kept in another store")
-	}
-	pg := testPages(t, map[string]string{"main/first": "# F\n"})
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	withGroups(t, pg, nil, "alice:main")
-	row := map[string]history.LastChange{"first.md": {Author: "alice", Email: history.AuthorEmail("alice"), At: 1600000000, Sha: "old"}}
-	root := lastChangeTableRoot(t, pg, "first.md")
-	lastChangeTableWrite(t, pg, "", root, row, "")
-	lastChangeTableWrite(t, pg, "main", root, row, "")
-	wantWho(t, "kept whole", whoFor(t, pg, access.AsUser("alice"), "first"), map[string]string{"first": ""})
-}
-
 // A table bound to another first commit than its store's repository has
 // (the repository made again since the format: its .git lost, a space
 // deleted and made again under the same key) names no one, as

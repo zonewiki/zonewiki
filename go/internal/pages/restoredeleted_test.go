@@ -127,33 +127,32 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	}
 }
 
-// A file whose versions the history gives no one (HistoryPlaceOf: ſpaces/,
-// a spelling of spaces/ no name check finds, though PlaceOf reads it as
-// dev's on disk): Deleted Pages' door neither reads nor restores its last
-// version for carol, who writes there now, as for a commit that took
-// nothing away; no door to the past reads more than the page's history.
-func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
+// A deleted page of a space carol isn't in: Deleted Pages' door neither
+// reads nor restores its last version for her, and answers as for a
+// commit that took nothing away; no door to the past reads more than the
+// page's history.
+func TestADeletedVersionOfAnotherSpaceStaysUnread(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	carol := access.AsUser("carol")
-	rel := "ſpaces/dev/p.md"
-	moveCommitText(t, cn, "alice", rel, "# P\n\nKept from everyone.\n", "Create p")
-	p := filepath.Join(cn.Cfg.Data, rel)
+	rel, slug := layouttest.Space("ops", "p.md"), layouttest.Space("ops", "p")
+	moveCommitText(t, cn, "alice", rel, "# P\n\nKept from carol.\n", "Create p")
+	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{rel: nil})
-	if !cn.CanWrite(carol, "ſpaces/dev/p") || cn.CanSeeInHistory(carol, rel) {
-		t.Fatal("the case isn't one of a page carol writes and whose past is no one's")
-	}
-	if _, text, ok := cn.DeletedVersion(carol, "ſpaces/dev/p", gone); ok {
+	if _, text, ok := cn.DeletedVersion(carol, slug, gone); ok {
 		t.Errorf("carol reads %q", text)
 	}
-	_, err := cn.RestoreDeletedOp(ph, carol, "ſpaces/dev/p", gone, "")
-	_, errNone := cn.RestoreDeletedOp(ph, carol, "ſpaces/dev/p", strings.Repeat("0", 40), "")
+	_, err := cn.RestoreDeletedOp(ph, carol, slug, gone, "")
+	_, errNone := cn.RestoreDeletedOp(ph, carol, slug, strings.Repeat("0", 40), "")
 	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", storeShort(gone, 7), 1) {
 		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
 	}
 	if pagefiles.Exists(p) || storeHas(cn, p) {
 		t.Errorf("carol restored %q", storeFile(t, cn, p))
+	}
+	if _, text, ok := cn.DeletedVersion(access.AsUser("bob"), slug, gone); !ok || !strings.Contains(text, "Kept from carol.") {
+		t.Errorf("bob, in the space, reads %q, %v: the test asks nothing", text, ok)
 	}
 }
 
@@ -194,35 +193,33 @@ func moveRenameAsked(t *testing.T, ph shared.PagesHeld, cn *Pages, user access.A
 	}
 }
 
-// A task's files are no pages: a task's .md file the main space's folder
-// kept before the upgrade (alice's private task's, moved to her space by
-// it), one deleted there since and one deleted in dev's folder are in no
-// Deleted Pages, offered by no prompt and read by no door of the list.
+// A task's files are no pages: a .md file deleted among the task files
+// of the main space, of dev and of alice's own space is in no Deleted
+// Pages, offered by no prompt and read by no door of the list.
 func TestATasksFilesAreNoDeletedPages(t *testing.T) {
-	storeOnDiskOnly(t, "task files of the earlier layout moved by an upgrade under git; no store holds a .md under _tasks")
+	storeOnDiskOnly(t, "a .md under _tasks/files, which no other store holds")
 	t.Parallel()
-	cn := pastContentTaskPastWiki(t)
-	rel := layouttest.Tasks(layouttest.Main, "files/t-alice/notes.md")
-	pastContentCommitFiles(t, cn, "Upload "+rel, map[string]string{rel: "# Hushed\n\nAlice's own.\n"})
-	if _, err := pastContentTaskPastMove(t, cn); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{layouttest.Tasks(layouttest.Main, "files/t-shared/plain.md"), layouttest.Tasks(layouttest.Space("dev"), "files/t-dev/spec.md")} {
-		pastContentCommitFiles(t, cn, "Upload "+f, map[string]string{f: "# File\n"})
+	cn := moveHistoryContent(t)
+	alice := access.AsUser("alice")
+	for _, folder := range []string{layouttest.Main, layouttest.Space("dev"), layouttest.Own("alice")} {
+		slug := layouttest.Tasks(folder, "files/t-one/notes")
+		f := slug + ".md"
+		moveCommitText(t, cn, "alice", f, "# Hushed\n", "Upload "+f)
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(f))
 		if err := os.Remove(p); err != nil {
 			t.Fatal(err)
 		}
-		if err := cn.GitCommit("alice", "Delete "+f, p); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, slug := range []string{layouttest.Tasks(layouttest.Main, "files/t-alice/notes"), layouttest.Tasks(layouttest.Main, "files/t-shared/plain"), layouttest.Tasks(layouttest.Space("dev"), "files/t-dev/spec")} {
+		storeCommitByStore(t, cn, "alice", "Delete "+f, p)
+		key, _, _ := place.StoreOf(place.SpaceStores, f)
+		gone := storetest.HeadSHA(t, cn.Store, key)
 		if sha := moveListedBy(cn, slug); sha != "" {
 			t.Errorf("Deleted Pages lists %s", slug)
 		}
-		if sha, _, _, ok := cn.LastDeletion(access.AsUser("alice"), slug); ok {
+		if sha, _, _, ok := cn.LastDeletion(alice, slug); ok {
 			t.Errorf("the prompt at %s offers %s", slug, sha)
+		}
+		if _, text, ok := cn.DeletedVersion(alice, slug, gone); ok {
+			t.Errorf("the list's door reads %s: %q", slug, text)
 		}
 	}
 }

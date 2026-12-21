@@ -1,5 +1,5 @@
-// LandFiles with FileWrites.Sequence (placelanding.go) in a wiki of one
-// store: the landing as without it, Say never asked, no intent made.
+// LandFiles with FileWrites.Sequence (placelanding.go) where the
+// files are one space's: the landing as without it, Say never asked, no intent made.
 
 package shared
 
@@ -13,19 +13,19 @@ import (
 	"zonewiki/internal/store"
 )
 
-// One store (OneStore): LandFiles with a Sequence lands what it lands
+// Files of one space: LandFiles with a Sequence lands what it lands
 // without one, byte for byte: the same files written, commit message
 // and tree as a twin's with a nil Sequence; Say is never asked, and no
 // .zone/sequences folder is made.
-func TestLandFilesWithSequenceOneStoreUnchanged(t *testing.T) {
+func TestLandFilesWithSequenceInOneSpace(t *testing.T) {
 	seq := &store.Sequence{Kind: store.SequenceMove, Say: func(store.SequencePart) string { t.Error("Say asked for one store"); return "x" }}
 	land := func(sh *Shared, seq *store.Sequence) []string {
 		var written []string
 		var err error
 		sh.WithPagesLocked(func(ph PagesHeld) {
 			written, _, err = sh.LandFiles(ph, access.Asker{}, []FileLand{
-				{Path: filepath.Join(sh.Cfg.Data, "a.md"), Text: storeText("# A\n")},
-				{Path: filepath.Join(sh.Cfg.Data, "notes", "b.md"), Text: storeText("# B\n")},
+				{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: storeText("# A\n")},
+				{Path: filepath.Join(sh.Cfg.Data, "main", "notes", "b.md"), Text: storeText("# B\n")},
 			}, FileWrites{Asked: true, Sequence: seq}, store.Landing{User: "alice", Message: "Add a and b"})
 		})
 		if err != nil {

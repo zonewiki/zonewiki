@@ -30,37 +30,36 @@ func renameLinksSplit(t *testing.T, cn *Pages) *Pages {
 	return cn
 }
 
-// renameLinksText: a text with a link of each kind to idea, written in
-// notes/p (OneStore), in code too.
-const renameLinksText = "[[idea]] [[Idea]] [[idea|w]] [[idea#s]] [[/idea]] [[ideas]] [[../idea]]\n" +
-	"[a](../idea.md) [b](../idea) [c](/page/idea#h) [d](../../idea.md) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
+// renameLinksText: a text with a link of each kind to main/idea, written
+// in main/notes/p, in code too.
+const renameLinksText = "[[idea]] [[Idea]] [[idea|w]] [[idea#s]] [[/main/idea]] [[ideas]] [[../idea]]\n" +
+	"[a](../idea.md) [b](../idea) [c](/page/main/idea#h) [d](../../idea.md) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
 	"`[[idea]]` [h](../idea.md \"t\")\n"
 
-// Under OneStore a rename writes what it wrote before: every kind of link
-// to the page, from the page's folder, keeping its form, its anchor and
-// "/"-led from the top; a link into a space not every reader of the
-// page sees keeps its words (keepWords, judged by the new rel, then
-// written: "/"-led where it was).
-func TestRenameLinksOneStoreAsBefore(t *testing.T) {
+// A rename re-points every kind of link to the page, from the page's
+// folder, keeping its form, its anchor, its title and "/"-led from the
+// wiki's top; code, a picture and an href that climbs out of
+// the space stay; a link into a space not every
+// reader of the page sees keeps its words (keepWords).
+func TestRenameLinksByKind(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
-	dev := layouttest.Space("dev", "idea")
 	for _, c := range []struct{ to, section, want string }{
-		{"ideas/new", "",
-			"[[ideas/new]] [[ideas/new]] [[ideas/new|w]] [[ideas/new#s]] [[/ideas/new]] [[ideas]] [[ideas/new]]\n" +
-				"[a](../ideas/new.md) [b](../ideas/new) [c](/page/ideas/new#h) [d](../ideas/new.md) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
+		{"main/ideas/new", "",
+			"[[ideas/new]] [[ideas/new]] [[ideas/new|w]] [[ideas/new#s]] [[/main/ideas/new]] [[ideas]] [[ideas/new]]\n" +
+				"[a](../ideas/new.md) [b](../ideas/new) [c](/page/main/ideas/new#h) [d](../../idea.md) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
 				"`[[idea]]` [h](../ideas/new.md \"t\")\n"},
-		{"ideas/new", "New Part",
-			"[[ideas/new#New Part]] [[ideas/new#New Part]] [[ideas/new#New Part|w]] [[ideas/new#s]] [[/ideas/new#New Part]] [[ideas]] [[ideas/new#New Part]]\n" +
-				"[a](../ideas/new.md#new-part) [b](../ideas/new#new-part) [c](/page/ideas/new#h) [d](../ideas/new.md#new-part) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
+		{"main/ideas/new", "New Part",
+			"[[ideas/new#New Part]] [[ideas/new#New Part]] [[ideas/new#New Part|w]] [[ideas/new#s]] [[/main/ideas/new#New Part]] [[ideas]] [[ideas/new#New Part]]\n" +
+				"[a](../ideas/new.md#new-part) [b](../ideas/new#new-part) [c](/page/main/ideas/new#h) [d](../../idea.md) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
 				"`[[idea]]` [h](../ideas/new.md#new-part \"t\")\n"},
-		{dev, "",
-			"[[" + dev + "|idea]] [[" + dev + "|Idea]] [[" + dev + "|w]] [[" + dev + "#s|idea › s]] [[/" + dev + "|/idea]] [[ideas]] [[" + dev + "|../idea]]\n" +
-				"[a](../" + dev + ".md) [b](../" + dev + ") [c](/page/" + dev + "#h) [d](../" + dev + ".md) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
-				"`[[idea]]` [h](../" + dev + ".md \"t\")\n"},
+		{layouttest.Space("dev", "idea"), "",
+			"[[/dev/idea|idea]] [[/dev/idea|Idea]] [[/dev/idea|w]] [[/dev/idea#s|idea › s]] [[/dev/idea|/main/idea]] [[ideas]] [[/dev/idea|../idea]]\n" +
+				"[a](/page/dev/idea) [b](/page/dev/idea) [c](/page/dev/idea#h) [d](../../idea.md) [e](idea.md) ![f](../idea.md) [g](../uploads/idea.png)\n" +
+				"`[[idea]]` [h](/page/dev/idea \"t\")\n"},
 	} {
-		if got := cn.RewritePageLinks(renameLinksText, "idea", c.to, "notes/p", c.section); got != c.want {
-			t.Errorf("idea → %s (%q):\n got %q\nwant %q", c.to, c.section, got, c.want)
+		if got := cn.RewritePageLinks(renameLinksText, "main/idea", c.to, "main/notes/p", c.section); got != c.want {
+			t.Errorf("main/idea → %s (%q):\n got %q\nwant %q", c.to, c.section, got, c.want)
 		}
 	}
 }

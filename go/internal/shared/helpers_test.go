@@ -103,10 +103,10 @@ func settleShared(sh *Shared) {
 
 func answersOf(cn *Shared, p place.Place, user access.Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
-		from: access.NewFrom(p), home: place.OneStore.Home(p), indexName: p.IndexName(), who: cn.PlaceWho(p).String(), opens: cn.WhoOpens(p),
+		from: access.NewFrom(p), home: place.SpaceStores.Home(p), indexName: p.IndexName(), who: cn.PlaceWho(p).String(), opens: cn.WhoOpens(p),
 		name: access.PlaceName(p), icon: access.PlaceIcon(p), label: cn.FolderLabel(p, dir), homeText: access.HomeText(p),
-		uploadRel: pagefiles.UploadRel(place.OneStore, p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
-	if folder, ok := place.OneStore.Uploads(p); ok {
+		uploadRel: pagefiles.UploadRel(place.SpaceStores, p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
+	if folder, ok := place.SpaceStores.Uploads(p); ok {
 		a.uploads = folder
 	}
 	a.mark[0], a.mark[1] = cn.PlaceMark(p)

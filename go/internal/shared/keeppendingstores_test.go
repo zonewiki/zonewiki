@@ -104,19 +104,19 @@ func TestKeepPendingPagesPerStoreOnTwoRoots(t *testing.T) {
 	}
 }
 
-// Under OneStore drafts by one author in two folders make one commit,
-// another author's another, as before the stores were asked.
-func TestKeepPendingPagesOneStoreUnchanged(t *testing.T) {
-	sh := keepPendingStoresWiki(t, false, map[string]string{"a": "# A\n", "notes/b": "# B\n", "c": "# C\n"})
-	writersLand(t, sh, "alice", "a.md", "# A\nalice's\n", true)
-	writersLand(t, sh, "alice", "notes/b.md", "# B\nalice's\n", true)
-	writersLand(t, sh, "bob", "c.md", "# C\nbob's\n", true)
-	if n, err := keepPendingStoresKeep(sh, "a.md", "c.md", "notes/b.md"); err != nil || n != 3 {
+// Drafts of one space by one author, in two folders, make one commit,
+// another author's another.
+func TestKeepPendingPagesOfOneSpaceByAuthor(t *testing.T) {
+	sh := keepPendingStoresWiki(t, true, map[string]string{"main/a": "# A\n", "main/notes/b": "# B\n", "main/c": "# C\n"})
+	writersLand(t, sh, "alice", "main/a.md", "# A\nalice's\n", true)
+	writersLand(t, sh, "alice", "main/notes/b.md", "# B\nalice's\n", true)
+	writersLand(t, sh, "bob", "main/c.md", "# C\nbob's\n", true)
+	if n, err := keepPendingStoresKeep(sh, "main/a.md", "main/c.md", "main/notes/b.md"); err != nil || n != 3 {
 		t.Fatalf("kept %d, %v", n, err)
 	}
-	_, a := keepPendingStoresLast(t, sh, "a.md")
-	_, b := keepPendingStoresLast(t, sh, "notes/b.md")
-	_, c := keepPendingStoresLast(t, sh, "c.md")
+	_, a := keepPendingStoresLast(t, sh, "main/a.md")
+	_, b := keepPendingStoresLast(t, sh, "main/notes/b.md")
+	_, c := keepPendingStoresLast(t, sh, "main/c.md")
 	if a.ID != b.ID || a.Author != "alice" || a.Message != b.Message || !strings.HasPrefix(a.Message, "Save many") {
 		t.Errorf("alice's drafts: %s %q, %s %q; want one version, alice's Save many", a.ID, a.Message, b.ID, b.Message)
 	}

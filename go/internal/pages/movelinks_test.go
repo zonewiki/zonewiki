@@ -7,16 +7,17 @@ import (
 )
 
 // moveLinksText: a page's text with a link of each kind, written in
-// notes/p (OneStore), in code too.
-const moveLinksText = "[[idea]] [[Idea|w]] [[/idea]] [[other]] [[../x]]\n" +
-	"[a](../idea.md) [b](sib.md) [c](/page/idea#h) [d](/page/other) [e](img.png) [f](../../up.md)\n" +
+// main/notes/p, in code too.
+const moveLinksText = "[[idea]] [[Idea|w]] [[/main/idea]] [[other]] [[../x]]\n" +
+	"[a](../idea.md) [b](sib.md) [c](/page/main/idea#h) [d](/page/main/other) [e](img.png) [f](../../up.md)\n" +
 	"`[[idea]]` `[g](sib.md)`\n"
 
-// Under OneStore a move rebases what it rebased before: a moved page's
-// wikilinks only where their target moved (written bare, "/"-led or not),
-// its relative hrefs from where it is now (a file's too, outside the
-// uploads), "/page/" ones where their page moved; code stays.
-func TestMoveLinksOneStoreAsBefore(t *testing.T) {
+// A move inside a space rebases what must still point where it did: a
+// moved page's wikilinks only where their target moved (written bare,
+// "/"-led or not), its relative hrefs from where it is now (a file's too),
+// "/page/" ones where their page moved; one that climbs out of the space
+// (up.md) still does, and names no page; code stays.
+func TestMoveLinksInOneSpaceByKind(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	for _, c := range []struct {
@@ -24,21 +25,21 @@ func TestMoveLinksOneStoreAsBefore(t *testing.T) {
 		moves map[string]string
 		want  string
 	}{
-		{"arch/deep/p", map[string]string{"notes/p": "arch/deep/p", "idea": "ideas/new"},
-			"[[ideas/new]] [[ideas/new|w]] [[ideas/new]] [[other]] [[../x]]\n" +
-				"[a](../../ideas/new.md) [b](../../notes/sib.md) [c](/page/ideas/new#h) [d](/page/other) [e](../../notes/img.png) [f](../../up.md)\n" +
+		{"main/arch/deep/p", map[string]string{"main/notes/p": "main/arch/deep/p", "main/idea": "main/ideas/new"},
+			"[[ideas/new]] [[ideas/new|w]] [[/main/ideas/new]] [[other]] [[../x]]\n" +
+				"[a](../../ideas/new.md) [b](../../notes/sib.md) [c](/page/main/ideas/new#h) [d](/page/main/other) [e](../../notes/img.png) [f](../../../up.md)\n" +
 				"`[[idea]]` `[g](sib.md)`\n"},
-		{"notes/p", map[string]string{"idea": "ideas/new"},
-			"[[ideas/new]] [[ideas/new|w]] [[ideas/new]] [[other]] [[../x]]\n" +
-				"[a](../ideas/new.md) [b](sib.md) [c](/page/ideas/new#h) [d](/page/other) [e](img.png) [f](../../up.md)\n" +
+		{"main/notes/p", map[string]string{"main/idea": "main/ideas/new"},
+			"[[ideas/new]] [[ideas/new|w]] [[/main/ideas/new]] [[other]] [[../x]]\n" +
+				"[a](../ideas/new.md) [b](sib.md) [c](/page/main/ideas/new#h) [d](/page/main/other) [e](img.png) [f](../../up.md)\n" +
 				"`[[idea]]` `[g](sib.md)`\n"},
-		{"top", map[string]string{"notes/p": "top"},
-			"[[idea]] [[Idea|w]] [[/idea]] [[other]] [[../x]]\n" +
-				"[a](idea.md) [b](notes/sib.md) [c](/page/idea#h) [d](/page/other) [e](notes/img.png) [f](up.md)\n" +
+		{"main/top", map[string]string{"main/notes/p": "main/top"},
+			"[[idea]] [[Idea|w]] [[/main/idea]] [[other]] [[../x]]\n" +
+				"[a](idea.md) [b](notes/sib.md) [c](/page/main/idea#h) [d](/page/main/other) [e](notes/img.png) [f](../../up.md)\n" +
 				"`[[idea]]` `[g](sib.md)`\n"},
 	} {
-		if got, _ := cn.RebaseLinks(moveLinksText, "notes/p", c.to, c.moves); got != c.want {
-			t.Errorf("notes/p → %s:\n got %q\nwant %q", c.to, got, c.want)
+		if got, _ := cn.RebaseLinks(moveLinksText, "main/notes/p", c.to, c.moves); got != c.want {
+			t.Errorf("main/notes/p → %s:\n got %q\nwant %q", c.to, got, c.want)
 		}
 	}
 }

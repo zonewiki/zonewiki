@@ -16,6 +16,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+	"zonewiki/internal/access"
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -167,10 +168,11 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 		"spaces/~/ghost/x.md", "spaces/x.md", "spaces/main/x.md"}
 	pl := reformatPlanOf(t, s, rels, renames)
 	var orphans []string
+	settings := wk.Access.Settings()
 	renamedSeen := map[string]bool{}
 	for _, old := range append(rels, "spaces/Dev/c.md", "Spaces/~/Alice/y.md") {
 		moved, ok := pl.Moved(old)
-		p := wk.Access.PlaceOf(old)
+		p := access.OneStorePlaceOf(settings, old)
 		if p.Kind == place.OfGuide {
 			p = place.Everyone() // the guide lies in the main space's folder
 		}

@@ -3,7 +3,7 @@ package pages
 import (
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/place"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
@@ -29,10 +29,13 @@ func TestAnImportIntoAFolderHoldingAPageIsRefusedOnEveryStore(t *testing.T) {
 // note nor a note in a folder below.
 func TestTheNotesAreListedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Pages) {
-		own := place.OneStore.UserFolder("alice")
+		own := layouttest.Own("alice")
 		storeByHand(t, cn, own+"/2026-12-01_10-00-00_idea.md", storeText("# Seed list\n"))
 		storeByHand(t, cn, own+"/diary.md", storeText("# Diary\n"))
 		storeByHand(t, cn, own+"/old/2026-11-01_10-00-00_gone.md", storeText("# Gone\n"))
+		if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // the store the notes by hand made
+			t.Fatal(err)
+		}
 		got := cn.ListQuicknote(&shared.Req{User: access.AsUser("alice")})
 		if len(got) != 1 || got[0].Slug != own+"/2026-12-01_10-00-00_idea" || got[0].Title != "Seed list" {
 			t.Errorf("alice's notes: %+v, want the one at her folder's top", got)

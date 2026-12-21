@@ -117,11 +117,11 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 		"an ended space": func(t *testing.T, wk *spacesTestWiki) {
 			spacesWriteSpace(t, wk, "garden2", "members = alice:owns\nended = yes\n")
 		},
-		"a top folder, in another case": func(t *testing.T, wk *spacesTestWiki) {
+		"a top folder": func(t *testing.T, wk *spacesTestWiki) {
 			spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
-			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Garden2", "_assets"), 0o777)
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "garden2", "_assets"), 0o777)
 		},
-		"only a history at the top, in another case": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "Garden2/old.md") },
+		"only a history at the top": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "garden2/old.md") },
 		"only a history at the top, where git can't read it": func(t *testing.T, wk *spacesTestWiki) {
 			committedAndGone(t, wk, "garden2/old.md")
 			corruptHeadOf(t, wk, "garden2")
@@ -169,11 +169,14 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			}
 		})
 	}
-	// What lies in groups/ or its history is read as any main-space path:
-	// it takes no space's name.
+	// What lies in groups/ or its history takes no other space's name, nor
+	// does a folder in another case, which is no store's (spacePlaceOnDisk).
 	free := map[string]func(t *testing.T, wk *spacesTestWiki){
 		"a folder in groups/": func(t *testing.T, wk *spacesTestWiki) {
 			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "garden2", layouttest.Tasks(layouttest.Main)), 0o777)
+		},
+		"a top folder in another case": func(t *testing.T, wk *spacesTestWiki) {
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Garden2", "_assets"), 0o777)
 		},
 		"the history under groups/": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "groups/garden2/old.md") },
 	}
@@ -1009,37 +1012,37 @@ func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 	}
 }
 
-// A folder in spaces/ that no space's file is of (an admin sees it on
-// Spaces) is given one by the host only when asked to take the folder:
-// then the space is made on it, its pages its members'. Never a folder
-// whose name is otherwise taken: a space's file (an ended one's too); a
-// folder of the name in groups/ is a main-space path, which takes nothing.
-func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
+// A folder at the top that no space's file is of (an admin sees it on
+// Spaces) is made no space by the host, unasked or asked to take it:
+// where git keeps a store per space none keeps that folder, so a space
+// made on it would have no repository (spaceFolderHolds). It stays no
+// one's. Nor is a space's folder, or one that isn't there, taken.
+func TestTheHostTakesNoLeftoverFolder(t *testing.T) {
 	t.Parallel()
+	spacesOnDiskOnly(t, "a folder no store keeps; a database keeps every folder's pages")
 	wk := spacesOpsWiki(t)
 	spacesWriteTestPage(t, wk, layouttest.Space("stray", "page.md"))
-	if noSpace, err := wk.FoldersNoSpace(); err != nil || !slices.Contains(noSpace, layouttest.Space("stray")) {
-		t.Fatalf("not listed as no space: %v %v", noSpace, err)
+	left := func(when string) {
+		t.Helper()
+		if noSpace, err := wk.FoldersNoSpace(); err != nil || !slices.Contains(noSpace, layouttest.Space("stray")) {
+			t.Errorf("%s: not listed as no space: %v %v", when, noSpace, err)
+		}
+		if _, ok := wk.Space("stray"); ok || wk.CanSee(access.AsUser("alice"), layouttest.Space("stray", "page")) {
+			t.Errorf("%s: stray is a space, or alice sees its page", when)
+		}
 	}
+	left("before")
 	if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("made on the folder unasked: %v", err)
 	}
-	if _, err := wk.MakeSpaceOnHost("nofolder", entries(t, wk, "alice:owns"), true); err == nil {
-		t.Error("a folder that isn't there taken")
+	for _, name := range []string{"stray", "nofolder", "garden"} {
+		if _, err := wk.MakeSpaceOnHost(name, entries(t, wk, "alice:owns"), true); err == nil || err.Error() != msgSpaceNoFolderToTake.With(name).String() {
+			t.Errorf("%s taken: %v", name, err)
+		}
 	}
-	if _, err := wk.MakeSpaceOnHost("garden", entries(t, wk, "frank:owns"), true); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("a space's folder taken: %v", err)
-	}
-	spacesWriteTestPage(t, wk, layouttest.Space("old2", "page.md"))
-	spacesWriteTestPage(t, wk, "groups/old2/page.md")
-	if name, err := wk.MakeSpaceOnHost("old2", entries(t, wk, "alice:owns"), true); err != nil || name != "old2" {
-		t.Errorf("a name with a folder in groups/ not taken: %q %v", name, err)
-	}
-	if name, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err != nil || name != "stray" {
-		t.Fatalf("%q: %v", name, err)
-	}
-	if noSpace, _ := wk.FoldersNoSpace(); slices.Contains(noSpace, layouttest.Space("stray")) || !wk.Sees(access.SpacePlace("stray"), access.AsUser("alice")) || wk.Sees(access.SpacePlace("stray"), access.AsUser("bob")) {
-		t.Errorf("the folder isn't alice's space: %v", noSpace)
+	left("after")
+	if sp, _ := wk.Space("garden"); !strings.Contains(SpaceEntriesText(sp.Entries), "bob") {
+		t.Errorf("garden's list: %q", SpaceEntriesText(sp.Entries))
 	}
 }
 

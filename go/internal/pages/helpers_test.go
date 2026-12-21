@@ -24,7 +24,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
@@ -38,7 +37,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskfiles"
 )
 
 // TestMain: a change of the settings file is read at once (no wait of
@@ -1015,26 +1013,6 @@ func pageWritesWiki(t *testing.T) (cn *Pages, fail *bool, inner *storage.Store) 
 	return cn, fail, inner
 }
 
-// pastContentCommitFiles writes each file (by its path in the wiki) and commits them
-// all, in alice's name.
-func pastContentCommitFiles(t *testing.T, cn *Pages, msg string, files map[string]string) {
-	t.Helper()
-	var paths []string
-	for rel, text := range files {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
-	}
-	if err := cn.GitCommit("alice", msg, paths...); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // pastContentGitWrites: helpers that change the test wiki's pages and commit each
 // change, as Zonewiki's page writes do (rel: a file's path in the wiki).
 type pastContentGitWrites struct{ t *testing.T }
@@ -1128,68 +1106,6 @@ func pastContentSyncedIn(synced []string, dir string) int {
 func pastContentSyncedWrite(synced []string, path string) bool {
 	dir, base := filepath.Split(path)
 	return slices.ContainsFunc(synced, func(s string) bool { return strings.HasPrefix(s, dir+"."+base+".tmp-") })
-}
-
-// pastContentTaskPastMove: what Zonewiki 0.8's move into spaces/ did to
-// pastContentTaskPastWiki, in one commit under its words: alice's and dev's tasks,
-// with their files, into their spaces' folders (the main task's and those
-// of the task deleted for good stay), and format 2; the format then, as
-// the move returned it.
-func pastContentTaskPastMove(t *testing.T, cn *Pages) (int, error) {
-	t.Helper()
-	for from, to := range map[string]string{
-		"private/alice/_tasks/tasks.json":                layouttest.TasksFile(layouttest.Own("alice")),
-		"groups/dev/_tasks/tasks.json":                   layouttest.TasksFile(layouttest.Space("dev")),
-		layouttest.TaskFiles(layouttest.Main, "t-alice"): layouttest.TaskFiles(layouttest.Own("alice"), "t-alice"),
-		layouttest.TaskFiles(layouttest.Main, "t-dev"):   layouttest.TaskFiles(layouttest.Space("dev"), "t-dev"),
-	} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		pastContentGitIn(t, cn, "mv", from, to)
-	}
-	pastContentWriteRel(t, cn, ".zone-format", "2\n")
-	pastContentGitIn(t, cn, "add", "-A")
-	pastContentGitIn(t, cn, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
-	return cn.CheckWikiFormat()
-}
-
-// pastContentTaskPastWiki: a wiki with git and users (alice in dev, bob) whose
-// history holds every task's files in the main space's folder, as an
-// earlier Zonewiki kept them: alice's private task's (t-alice), dev's
-// (t-dev), the main task's (t-shared) and those of a task deleted for
-// good (t-gone), each task in its owner's tasks file of the earlier
-// layout; written by hand, in the format before spaces (1).
-// pastContentTaskPastMove then moves them as Zonewiki 0.8's move did.
-func pastContentTaskPastWiki(t *testing.T) *Pages {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-	}
-	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", ""))
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	for rel, text := range map[string]string{
-		".zone-format": "1\n",
-		layouttest.TaskUpload(layouttest.Main, "t-alice", "scan.png"): "PNG",
-		layouttest.TaskUpload(layouttest.Main, "t-dev", "spec.txt"):   "spec",
-		layouttest.TaskUpload(layouttest.Main, "t-dev", "old.txt"):    "old",
-		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"):   "s",
-		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):     "g",
-	} {
-		pastContentWriteRel(t, cn, rel, text)
-	}
-	pastContentTaskPastTasks(t, cn, "private/alice/_tasks/tasks.json", "t-alice")
-	pastContentTaskPastTasks(t, cn, "groups/dev/_tasks/tasks.json", "t-dev")
-	pastContentTaskPastTasks(t, cn, layouttest.TasksFile(layouttest.Main), "t-shared")
-	pastContentGitIn(t, cn, "add", "-A")
-	pastContentGitIn(t, cn, "commit", "-q", "-m", "Tasks and their files in the earlier layout")
-	return cn
 }
 
 // The files of a vault: a picture with CR LF and NUL in it, which must
@@ -2217,35 +2133,6 @@ func (f pageWritesFailing) Close() error { return f.Store.(interface{ Close() er
 func pastContentCommitPage(t *testing.T, cn *Pages, rel, text, msg string) string {
 	t.Helper()
 	return storeLand(t, cn, "alice", msg, map[string]*string{rel: &text})
-}
-
-func pastContentGitIn(t *testing.T, cn *Pages, args ...string) string {
-	t.Helper()
-	r := storetest.GitIn(t, cn.Store, place.MainSpaceName, args...)
-	if r.Code != 0 {
-		t.Fatalf("git %v: %s", args, r.Stderr)
-	}
-	return strings.TrimSpace(r.Stdout)
-}
-
-// pastContentTaskPastTasks writes a tasks file at rel in cn holding the task id.
-func pastContentTaskPastTasks(t *testing.T, cn *Pages, rel, id string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := taskfiles.Write(p, []*access.Task{{ID: id, Title: "Task " + id, CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func pastContentWriteRel(t *testing.T, cn *Pages, rel, text string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte(text), 0o600) != nil {
-		t.Fatal("can't write", rel)
-	}
 }
 
 // storeBack: the version back versions before the wiki's last, following

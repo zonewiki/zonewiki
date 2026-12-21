@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -116,24 +117,25 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	})
 }
 
-// A deleted page whose versions the history gives no one (ſpaces/, a
-// spelling of spaces/ no name check finds): carol, in dev, finds it in no
-// Deleted Pages and no last deletion of it, though she writes the name
-// (web's TestADeletedPageTheHistoryGivesNoOneShowsNoTitle, at the door).
-func TestADeletedPageTheHistoryGivesNoOneIsListedToNoOne(t *testing.T) {
+// A deleted page of a space carol isn't in: she finds it in no Deleted
+// Pages and no last deletion of it, though she writes the name, and reads
+// no version of it; bob, in the space, does all three (web's
+// TestADeletedPageOfASpaceCarolIsntInShowsHerNoTitle, at the door).
+func TestADeletedPageOfAnotherSpaceIsListedToItsPeopleAlone(t *testing.T) {
 	cn := moveHistoryContent(t)
-	carol := access.AsUser("carol")
-	gone := deletedB6Gone(t, cn, "ſpaces/dev/p.md", "# Hushed\n")
-	if len(cn.ListDeletedPages()) != 1 {
-		t.Fatalf("not listed at all: %+v", cn.ListDeletedPages())
-	}
-	if got := cn.DeletedPagesFor(&shared.Req{User: carol}); len(got) != 0 {
-		t.Errorf("carol is listed %+v", got)
-	}
-	if sha, _, _, ok := cn.LastDeletion(carol, "ſpaces/dev/p"); ok {
-		t.Errorf("carol is given its deletion %s", sha)
-	}
-	if _, text, ok := cn.DeletedVersion(carol, "ſpaces/dev/p", gone); ok {
-		t.Errorf("carol reads %q", text)
+	rel, slug := layouttest.Space("ops", "p.md"), layouttest.Space("ops", "p")
+	deletedB6Gone(t, cn, rel, "# Hushed\n")
+	gone, _, _, _ := cn.LastDeletion(access.AsUser("alice"), slug)
+	for name, sees := range map[string]bool{"carol": false, "bob": true} {
+		who := access.AsUser(name)
+		if got := cn.DeletedPagesFor(&shared.Req{User: who}); (len(got) != 0) != sees {
+			t.Errorf("%s is listed %+v", name, got)
+		}
+		if sha, _, _, ok := cn.LastDeletion(who, slug); ok != sees {
+			t.Errorf("%s is given its deletion %q, %v", name, sha, ok)
+		}
+		if _, text, ok := cn.DeletedVersion(who, slug, gone); ok != sees {
+			t.Errorf("%s reads %q, %v", name, text, ok)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package spaces
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 )
 
@@ -45,5 +46,21 @@ func TestSignupSettings(t *testing.T) {
 	now, _ := people.LoadSettings(spacesMustParse(t, "[user a]\npassword = "+hash+"\n"))
 	if got := people.SettingsChange(old, now); got != "Change settings: approve a" {
 		t.Errorf("change: %q", got)
+	}
+}
+
+// A name whose folder lies under ~/ (a removed user's, whose space no
+// store of the settings is of) is no name to sign up under: whoever took
+// it would be handed the pages in it.
+func TestANameWhoseFolderIsLeftIsNoNewUsers(t *testing.T) {
+	t.Parallel()
+	spacesOnDiskOnly(t, "a folder no store keeps")
+	wk := spacesSpacesWiki(t)
+	spacesByHand(t, wk, layouttest.Own("gone", "diary.md"), "# Diary\n")
+	if !wk.userNameHasHistory("gone") {
+		t.Error("gone, whose personal space lies on disk, is free to sign up under")
+	}
+	if wk.userNameHasHistory("nobody") {
+		t.Error("a name nothing is of is taken: the test asks nothing")
 	}
 }

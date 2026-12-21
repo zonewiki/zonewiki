@@ -69,50 +69,52 @@ func TestAMadeSpaceNamedHomeIsNeverMadePrivate(t *testing.T) {
 	}
 }
 
-// privateNameHomeRemoved: alice had a private space home with the list
-// errands (one task, h1) and removed it, its question saying Only me
-// brings it back: the lists the Remove kept are its marker.
-func privateNameHomeRemoved(t *testing.T, ph shared.PagesHeld, wk *spacesTestWiki) {
+// privateNameRemoved: alice's private space papers, with the list errands
+// and its task, made and removed.
+func privateNameRemoved(t *testing.T, ph shared.PagesHeld, wk *spacesTestWiki) {
 	t.Helper()
-	alice, homeOwner := access.AsUser("alice"), taskmodel.PrivateSpaceOwner("alice", "home")
-	spacesWriteSpace(t, wk, "~alice/home", "title = Home\n")
-	if _, err := wk.CreateListOp(ph, alice, "errands", true, false, "home", ""); err != nil {
+	alice, owner := access.AsUser("alice"), taskmodel.PrivateSpaceOwner("alice", "papers")
+	spacesWriteSpace(t, wk, "~alice/papers", "title = Papers\n")
+	if _, err := wk.CreateListOp(ph, alice, "errands", true, false, "papers", ""); err != nil {
 		t.Fatal(err)
 	}
-	spacesWriteTasks(t, wk, homeOwner, &access.Task{ID: "h1", Title: "milk", List: "errands", Owner: homeOwner})
+	spacesWriteTasks(t, wk, owner, &access.Task{ID: "h1", Title: "milk", List: "errands", Owner: owner})
 	var ask *shared.AskError
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "home", ""); !errors.As(err, &ask) || !strings.Contains(ask.Error(), "Make the space home again") {
+	if err := wk.RemovePrivateSpaceOp(ph, alice, "papers", ""); !errors.As(err, &ask) || !strings.Contains(ask.Error(), "Make the space papers again") {
 		t.Fatalf("the question: %v", err)
 	}
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "home", ask.Digest()); err != nil {
+	if err := wk.RemovePrivateSpaceOp(ph, alice, "papers", ask.Digest()); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := wk.TaskLists(alice)["private/home/errands"]; ok {
+	if _, ok := wk.TaskLists(alice)["private/papers/errands"]; ok {
 		t.Fatal("errands still seen after the Remove")
 	}
 }
 
-// Only me brings back alice's private space home she removed, with its
-// list and task as they were, as Remove's question says it does. Her
-// folder home holding pages alone is no space she had: Only me home is
-// refused there, nothing written.
-func TestOnlyMeBringsBackAPrivateSpaceHomeAlone(t *testing.T) {
+// Only me brings back a private space alice removed, with its list and
+// task as they were, as Remove's question says it does. home is her
+// personal space's name, never a private space's: Only me home is refused,
+// nothing written.
+func TestOnlyMeBringsBackAPrivateSpaceSheRemoved(t *testing.T) {
 	alice := access.AsUser("alice")
 	t.Run("removed, with its lists", func(t *testing.T) {
 		wk := spacesSpacesWiki(t)
 		ph := sharedtest.HoldPages(t, wk)
-		privateNameHomeRemoved(t, ph, wk)
-		if _, err := wk.MakePrivateSpaceOp(ph, alice, "home", ""); err != nil {
+		privateNameRemoved(t, ph, wk)
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "papers", ""); err != nil {
 			t.Fatal(err)
 		}
-		homeOwner := taskmodel.PrivateSpaceOwner("alice", "home")
-		if _, ok := wk.TaskLists(alice)["private/home/errands"]; !ok || !wk.CanSeeTask(alice, &access.Task{Owner: homeOwner}) {
+		owner := taskmodel.PrivateSpaceOwner("alice", "papers")
+		if _, ok := wk.TaskLists(alice)["private/papers/errands"]; !ok || !wk.CanSeeTask(alice, &access.Task{Owner: owner}) {
 			t.Error("errands isn't back")
 		}
+		if got := wk.FindTasks(alice, "h1"); len(got) != 1 || got[0].Owner != owner || got[0].List != "errands" {
+			t.Errorf("its task: %+v", got)
+		}
 	})
-	t.Run("pages alone", func(t *testing.T) {
+	t.Run("home", func(t *testing.T) {
 		wk := spacesSpacesWiki(t)
-		spacesByHand(t, wk, layouttest.Own("alice", "home", "beds.md"), "# Beds\n")
+		spacesByHand(t, wk, layouttest.Own("alice", "beds.md"), "# Beds\n")
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			if _, err := wk.MakePrivateSpaceOp(ph, alice, "home", ""); err == nil || !strings.Contains(err.Error(), `"home" can't be`) {
 				t.Errorf("made: %v", err)
@@ -120,52 +122,4 @@ func TestOnlyMeBringsBackAPrivateSpaceHomeAlone(t *testing.T) {
 		})
 		privateNameHomeNone(t, wk, "home")
 	})
-}
-
-// A Make private of alice's made space home that stopped after its file
-// (before this name was refused: her private space home beside the empty
-// made space) is offered and finished by Make private again: the space
-// ends. Without that file her folder home holding pages tells no stop
-// from a folder of hers: neither offered nor done, the space as it was;
-// with the lists of a home she removed it says what is in the way, which
-// Only me home clears.
-func TestMakePrivateAgainFinishesAMadeSpaceHomeWithItsFile(t *testing.T) {
-	alice := access.AsUser("alice")
-	for name, c := range map[string]struct {
-		before  func(t *testing.T, ph shared.PagesHeld, wk *spacesTestWiki)
-		offered bool
-		refused string
-	}{
-		"after the file": {func(t *testing.T, _ shared.PagesHeld, wk *spacesTestWiki) {
-			spacesWriteSpace(t, wk, "~alice/home", "title = Mine\n")
-		}, true, ""},
-		"pages alone":        {func(*testing.T, shared.PagesHeld, *spacesTestWiki) {}, false, `"home" can't be`},
-		"lists of a removed": {privateNameHomeRemoved, true, "a private space home you removed"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			wk := spacesSpacesWiki(t)
-			wk.WithPagesLocked(func(ph shared.PagesHeld) { c.before(t, ph, wk) })
-			spacesWriteSpace(t, wk, "home", "title = Mine\nmembers = alice:owns\n")
-			spacesByHand(t, wk, layouttest.Own("alice", "home", "beds.md"), "# P\n")
-			if wk.OffersMakePrivate(alice, "home") != c.offered {
-				t.Errorf("offered %v", !c.offered)
-			}
-			err := makePrivateNow(t, wk, alice, "home")
-			sp, _ := wk.Space("home")
-			switch {
-			case c.refused == "" && (err != nil || !sp.Ended || !wk.ownPrivateSpace(alice, "home")):
-				t.Errorf("not finished: %v, ended %v", err, sp.Ended)
-			case c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused) || sp.Ended):
-				t.Errorf("not refused: %v, ended %v", err, sp.Ended)
-			}
-			if c.refused == "" {
-				return
-			}
-			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				if _, err := wk.MakePrivateSpaceOp(ph, alice, "home", ""); (err == nil) != (name == "lists of a removed") {
-					t.Errorf("Only me home: %v", err)
-				}
-			})
-		})
-	}
 }

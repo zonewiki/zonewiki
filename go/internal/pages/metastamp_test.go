@@ -46,7 +46,7 @@ func TestCachesByStampServeNothingWithoutAStamp(t *testing.T) {
 // or without.
 func TestSharingModeHidesAPageTheStoreWontRead(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/index": "# Notes\n"})
+	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
 	dir := filepath.Join(cn.Cfg.Data, "lost+found")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)

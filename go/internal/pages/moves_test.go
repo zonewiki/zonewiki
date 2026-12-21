@@ -219,30 +219,33 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 	}
 }
 
-// A folder whose pages land in different spaces (a main-space folder
-// holding dev/ and ops/, moved to spaces) is moveAsked once, naming each space
-// with its own pages and who loses them there; one yes moves them all.
-func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
+// A folder isn't moved to the one above alice's spaces (~/alice), where
+// its home/ and journal/ would land in two of them: refused, with a yes
+// too, and told nothing of who sees what, as it is no space.
+func TestAFolderIsMovedToNoFolderOfSeveralSpaces(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	storetest.GitOn(t, cn.Store) // a move between spaces needs history
-	movesPage(t, cn, "main/foo/dev/a.md")
-	movesPage(t, cn, "main/foo/dev/b.md")
-	movesPage(t, cn, "main/foo/ops/c.md")
-	alice := access.AsUser("alice")
-	_, err := cn.CheckFolderMove(alice, "main/foo", "spaces", "")
-	q, ok := moveAsked(err)
-	if !ok {
-		t.Fatalf("foo → spaces: %v, not asked", err)
+	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
+	movesPage(t, cn, layouttest.Private("alice", "journal", "d.md"))
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
+		t.Fatal(err)
 	}
-	for _, want := range []string{"bob, dana and erin will no longer see 2 pages (foo/dev/a …), moved out of the main space: in dev, @dev sees it.",
-		"carol, dana, erin and vera will no longer see “foo/ops/c”, moved out of the main space: in ops, @ops sees it."} {
-		if !strings.Contains(q, want) {
-			t.Errorf("foo → spaces: %q, not %q", q, want)
+	storetest.GitOn(t, cn.Store, "main", "~/alice/home", "~/alice/journal") // a move between spaces needs history
+	movesPage(t, cn, "main/foo/home/a.md")
+	movesPage(t, cn, "main/foo/home/b.md")
+	movesPage(t, cn, "main/foo/journal/c.md")
+	alice := access.AsUser("alice")
+	for _, yes := range []string{"", folderYes(cn, alice, "main/foo", "~/alice")} {
+		if _, err := cn.CheckFolderMove(alice, "main/foo", "~/alice", yes); err == nil {
+			t.Error("foo → ~/alice: let through, into two spaces")
+		} else if q, asked := moveAsked(err); asked {
+			t.Errorf("foo → ~/alice: asked %q", q)
 		}
 	}
-	if _, err := cn.CheckFolderMove(alice, "main/foo", "spaces", folderYes(cn, alice, "main/foo", "spaces")); err != nil {
-		t.Errorf("foo → spaces, asked: %v", err)
+	if _, err := cn.CheckFolderMove(alice, "main/foo/journal", layouttest.Private("alice", "journal", "foo"), ""); err == nil {
+		t.Error("foo/journal → alice's journal: unasked")
+	} else if _, asked := moveAsked(err); !asked {
+		t.Errorf("foo/journal → alice's journal: %v, the test asks nothing", err)
 	}
 }
 
@@ -349,25 +352,25 @@ func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
 }
 
 // A yes is to the question it answers: a page put into the folder after
-// it was moveAsked, landing in a space the question never named, makes the
-// old yes ask again, with the new question; its yes moves them all.
+// it was asked makes the old yes ask again, with the new question; its
+// yes moves them all.
 func TestAYesCoversOnlyTheFolderAsked(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	storetest.GitOn(t, cn.Store) // a move between spaces needs history
-	movesPage(t, cn, "main/foo/dev/a.md")
-	alice := access.AsUser("alice")
-	yes := folderYes(cn, alice, "main/foo", "spaces")
+	movesPage(t, cn, "main/foo/a.md")
+	alice, to := access.AsUser("alice"), layouttest.Space("ops", "foo")
+	yes := folderYes(cn, alice, "main/foo", to)
 	if yes == "" {
-		t.Fatal("foo → spaces: not asked")
+		t.Fatal("foo → ops: not asked")
 	}
-	movesPage(t, cn, "main/foo/ops/secret.md")
-	_, err := cn.CheckFolderMove(alice, "main/foo", "spaces", yes)
+	movesPage(t, cn, "main/foo/secret.md")
+	_, err := cn.CheckFolderMove(alice, "main/foo", to, yes)
 	q, ok := moveAsked(err)
-	if !ok || !strings.Contains(q, "“foo/ops/secret”") {
-		t.Fatalf("the old yes, a page added since: %v, not moveAsked again", err)
+	if !ok || !strings.Contains(q, "2 pages (main/foo/a …)") {
+		t.Fatalf("the old yes, a page added since: %v, not asked again of both", err)
 	}
-	if _, err := cn.CheckFolderMove(alice, "main/foo", "spaces", folderYes(cn, alice, "main/foo", "spaces")); err != nil {
+	if _, err := cn.CheckFolderMove(alice, "main/foo", to, folderYes(cn, alice, "main/foo", to)); err != nil {
 		t.Errorf("the yes to the new question: %v", err)
 	}
 }

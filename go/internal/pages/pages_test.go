@@ -162,16 +162,19 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	}
 }
 
-// Settings without users (every user removed) still keep spaces/ the
-// spaces' folder: a page refused there is refused with a space's words, and
-// spaces/ itself is offered as no page's folder.
-func TestSpacesStaysTheSpacesFolderOnceTheUsersAreGone(t *testing.T) {
-	cn := testPages(t, map[string]string{layouttest.Space("dev", "plan"): "# Plan\n", "notes/a": "# A\n"})
+// Settings without users (every user removed) still keep a space's folder
+// a space's: a page refused there is refused with a space's words, and it
+// is offered as no page's folder.
+func TestASpacesFolderStaysOneOnceTheUsersAreGone(t *testing.T) {
+	cn := testPages(t, nil)
+	withGroups(t, cn, nil, "alice:dev")
+	storeByHand(t, cn, layouttest.Space("dev", "docs/plan.md"), storeText("# Plan\n"))
+	storeByHand(t, cn, "main/notes/a.md", storeText("# A\n"))
 	cn.Settings().Users = nil
 	if got := cn.NotYoursFolder(layouttest.Space("dev", "x")).String(); got != "that folder is in no space of yours" {
-		t.Errorf("spaces/dev/x refused with %q", got)
+		t.Errorf("dev/x refused with %q", got)
 	}
-	if got := cn.pageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "notes") {
+	if got := cn.pageFolders(nil); slices.ContainsFunc(got, func(f string) bool { return strings.HasPrefix(f, "dev") }) || !slices.Contains(got, "main/notes") {
 		t.Errorf("the folders offered: %q", got)
 	}
 }

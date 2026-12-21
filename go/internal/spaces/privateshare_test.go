@@ -261,7 +261,7 @@ func linkedJournal(t *testing.T) *spacesTestWiki {
 	spacesWriteSpace(t, wk, "ro", "members = bob:owns, alice:reads\n")
 	for p, text := range map[string]string{
 		layouttest.Private("alice", "journal", "day.md"):   "# Day\n\n[[/~/alice/home/plans]] [p](/page/~/alice/home/plans) [o](other.md) [[/main/notes]]\n",
-		layouttest.Private("alice", "journal", "other.md"): "# Other\n\n[[/~/alice/journal/day]] [d](day.md) [a](/page/~/alice/journal/day)\n",
+		layouttest.Private("alice", "journal", "other.md"): "# Other\n\n[[/~/alice/journal/day]] [d](day.md) [a](/page/~/alice/journal/day) [[day]]\n",
 		layouttest.Own("alice", "plans.md"):                "# Plans\n\n[[/~/alice/journal/day]] [d](/page/~/alice/journal/day)\n",
 		layouttest.Space("team", "notes.md"):               "# Team\n\n[[/~/alice/journal/day]] [d](/page/~/alice/journal/day)\n",
 		layouttest.Space("main", "notes.md"):               "# Notes\n\n[[/~/alice/journal/day]]\n",
@@ -346,7 +346,7 @@ func TestSharePrivateRepointsTheLinksOfThoseWhoSeeTheSpace(t *testing.T) {
 	got := dataTexts(t, shared)
 	for p, want := range map[string]string{
 		layouttest.Space("journal", "day.md"):   "# Day\n\n[[/~/alice/home/plans]] [p](/page/~/alice/home/plans) [o](other.md) [[/main/notes]]\n",
-		layouttest.Space("journal", "other.md"): "# Other\n\n[[/journal/day]] [d](day.md) [a](/page/journal/day)\n",
+		layouttest.Space("journal", "other.md"): "# Other\n\n[[/journal/day]] [d](day.md) [a](/page/journal/day) [[day]]\n",
 		layouttest.Own("alice", "plans.md"):     "# Plans\n\n[[/journal/day]] [d](/page/journal/day)\n",
 		layouttest.Space("team", "notes.md"):    "# Team\n\n[[/journal/day]] [d](/page/journal/day)\n",
 		layouttest.Space("main", "notes.md"):    "# Notes\n\n[[/~/alice/journal/day]]\n",
