@@ -194,7 +194,7 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 func TestSpacesStaysTheSpacesFolderOnceTheUsersAreGone(t *testing.T) {
 	cn := testPages(t, map[string]string{layouttest.Space("dev", "plan"): "# Plan\n", "notes/a": "# A\n"})
 	cn.Settings().Users = nil
-	if got := cn.NotYoursFolder(layouttest.Space("dev", "x")).String(); got != "that folder is a space's you aren't in" {
+	if got := cn.NotYoursFolder(layouttest.Space("dev", "x")).String(); got != "that folder is in no space of yours" {
 		t.Errorf("spaces/dev/x refused with %q", got)
 	}
 	if got := cn.pageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "notes") {

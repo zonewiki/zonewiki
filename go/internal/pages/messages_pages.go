@@ -66,14 +66,15 @@ const (
 )
 
 // A folder that isn't the user's, the part after its name (NotYoursFolder):
-// a group's they aren't in, another user's; or what is no
-// one's by its name alone (KeptNowhere): the name of spaces/ itself, or
-// under SpaceStores a path in no space's folder.
+// one sentence for a place they aren't in, true whether it is a space's,
+// another user's, their own private space a connection wasn't given, or
+// no place at all (design 6e-probe); or what is no one's by its name alone
+// (KeptNowhere): the name of spaces/ itself, or under SpaceStores a path
+// in no space's folder.
 const (
-	msgFolderGroupNotYours message = "that folder is a space's you aren't in"
-	msgFolderUserNotYours  message = "that folder is another user's"
-	msgFolderSpacesItself  message = "%s/ holds only the users' and the groups' folders: nothing is kept in it itself, nor under its name"
-	msgFolderOfNoSpace     message = "that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/"
+	msgFolderNotYours     message = "that folder is in no space of yours"
+	msgFolderSpacesItself message = "%s/ holds only the users' and the groups' folders: nothing is kept in it itself, nor under its name"
+	msgFolderOfNoSpace    message = "that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/"
 )
 
 // Moving a folder (CheckFolderMove).

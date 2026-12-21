@@ -43,13 +43,15 @@ func (pg *Pages) CheckRename(user access.Asker, slug, newSlug, yes string) (path
 // move to another space the door hasn't asked about yet (checkReaders: an
 // AskError then).
 func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error {
+	notYours := refusal.Refuse(msgPageFolderNotYours, newSlug, pg.NotYoursFolder(newSlug))
+	if err := pg.nameRefusal(user, newSlug, newSlug, false, notYours); err != nil {
+		return err
+	}
 	switch {
-	case !pg.PageNamed(newSlug):
-		return pg.unsafeRefusal(user, newSlug)
 	case pg.ReadOnly(user, newSlug):
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, newSlug))
 	case !pg.CanWrite(user, newSlug):
-		return refusal.Refuse(msgPageFolderNotYours, newSlug, pg.NotYoursFolder(newSlug))
+		return notYours
 	}
 	if err := pg.pageTaken(newSlug); err != nil {
 		return err
@@ -150,10 +152,20 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgFolderAlreadyCalled, folder)
 	case strings.HasPrefix(newFolder, folder+"/"):
 		return nil, refusal.Refuse(msgFolderIntoItself, folder)
-	case !pg.PageNamed(newFolder + "/page"):
-		return nil, pg.UnsafeRefusal(user, newFolder+"/page", newFolder, true)
-	case !pg.PageNamed(folder + "/page"):
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as PageNamed
+	}
+	// The target through the gate: a name refused, or one the store gives
+	// no file, is said so; a folder of a place user doesn't see isn't
+	// refused here (spaces/ under OneStore holds places they write in), but
+	// each page's target is, by folderMoveTarget, which asks CanWrite
+	// before the store.
+	if err := pg.nameRefusal(user, newFolder+"/page", newFolder, true, nil); err != nil {
+		return nil, err
+	}
+	// The source through the gate too (check F1): a folder of a place user
+	// doesn't see isn't listed, so the store's answer can't tell them
+	// whether it is there; to them it is none, as a name with a line break.
+	if pg.NameFor(user, folder+"/page") != access.NameKept {
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	}
 	pages, listErr := pg.folderPages(context.Background(), folder)
 	if listErr != nil && !storage.OnlySkipped(listErr) {

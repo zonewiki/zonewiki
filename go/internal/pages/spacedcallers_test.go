@@ -371,7 +371,7 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 			t.Errorf("NoOnesFolder(%q) = %q, %v; want no one's, spaces/ not named", slug, why.String(), ok)
 		}
 	}
-	if got := pg.NotYoursFolder("dev/x").String(); got != "that folder is a space's you aren't in" {
+	if got := pg.NotYoursFolder("dev/x").String(); got != "that folder is in no space of yours" {
 		t.Errorf("NotYoursFolder(dev/x) = %q", got)
 	}
 	pg.SplitStores(place.OneStore, []storage.StoreKey{""})
@@ -380,7 +380,7 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 			t.Errorf("OneStore: NoOnesFolder(%q) = %q, %v", slug, why.String(), ok)
 		}
 	}
-	if got := pg.NotYoursFolder("Spaces/Dev/../dev/x").String(); got != "that folder is a space's you aren't in" {
+	if got := pg.NotYoursFolder("Spaces/Dev/../dev/x").String(); got != "that folder is in no space of yours" {
 		t.Errorf("OneStore: NotYoursFolder = %q", got)
 	}
 }

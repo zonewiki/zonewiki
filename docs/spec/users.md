@@ -1558,7 +1558,7 @@ So is a page named `spaces` at the top. `private/` and `groups/` there, the fold
 Sharing mode's "Hidden page" stays for pages `noshare` hides.
 
 **Changing another user's page** is refused the same way, 404 (`CanWrite`; `refuseWrite` in the routes): save and auto-save, new page, rename, delete, restore a version, toggle a checkbox; committing one of their files is a 400 "File is not uncommitted", as for a file with nothing to commit (`visibleUncommitted`).
-Renaming a page *into* another user's folder goes back to the dialog with an error ("that folder is another user's"), as does Move to wiki into one; Append to page and Move to wiki's "Link from" take only pages you may change ("There is no page …").
+Renaming a page *into* another user's folder goes back to the dialog with an error ("that folder is in no space of yours"), as does Move to wiki into one; Append to page and Move to wiki's "Link from" take only pages you may change ("There is no page …").
 Renaming a shared page to another shared place re-points the links on the pages and in the tasks of the main space, of every personal space and of each space whose members all see the main space, those of the main space you write in the rename's commit and the others in Zonewiki's right after it (Links in `docs/spec/editor.md`); renaming one into your private folder is a move to another space, asked first (Who may move a page to another space, below).
 
 **Everywhere else** another user's private pages are left out as sharing mode leaves out pages not for sharing (`HiddenPage(rq, slug)`, which checks both; see Sharing mode in `docs/spec/navigation.md`): search,
@@ -1649,7 +1649,7 @@ A visitor of a public wiki is in no made space.
 **To anyone else it isn't there**: opening or changing a page of the group (view, editor, history, a version, a diff, the preview, a save, a rename into or out of it, a delete, a restore) is a 404, as for no page at all, by every route and MCP tool.
 Its pages are left out of search, the page list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related, and a link to one renders as its words; a commit message that names one says "a group's page" (`HideNames`).
 What the history holds in `groups/<group>/` from before `spaces/` is read as any main-space path (History from before spaces/, in Private pages above).
-A rename or a new page aimed at a group you aren't in is refused with "that folder is a space's you aren't in", which says nothing of whether there is such a group.
+A rename or a new page aimed at a group you aren't in is refused with "that folder is in no space of yours", the words for every folder of a place you aren't in (another user's, a space's, one there is none of), which say nothing of whether there is such a group.
 
 **The folder is its space's whoever is in it**: `spaces/nobody/`, whose list takes in no one (no file, a file that can't be read, a group nobody is in), is seen by no one, and so is anything in `spaces/` outside a space's or a user's folder (a page in `spaces/` itself, a folder no space can be named as, `spaces/main/`, `spaces/private/`, `spaces/everyone/`, `spaces/admins/`).
 Zonewiki logs each such entry when it starts (`StraySpaces`; a user's folder of no user is `StrayPrivate`'s).
@@ -1954,7 +1954,7 @@ Whoever writes a page can delete it, and whoever reads it can copy it, so such a
 A viewer and a connection that only reads move nothing; a connection given only some of its user's spaces moves nothing between one it was given and one it wasn't.
 A guide keeps its rule through a move: a page goes to a guide's name, leaves one, or a folder holding one moves, only by who may write that guide (`adminsOnly` in `CanWrite`).
 
-To whoever doesn't write in a space the move reads as one to a space that isn't there ("“spaces/ops/plans”: that folder is a space's you aren't in", whether or not there is such a space), or of a page that isn't there: the refusal names nothing they don't see.
+To whoever doesn't write in a space the move reads as one to a space that isn't there ("“spaces/ops/plans”: that folder is in no space of yours", whether or not there is such a space), or of a page that isn't there: the refusal names nothing they don't see.
 A folder's move skips the pages its mover doesn't see, so a folder of a space they aren't in is no folder to them, and `spaces/` itself, which holds others' spaces too, is refused without saying what is in it.
 
 ### What the question says

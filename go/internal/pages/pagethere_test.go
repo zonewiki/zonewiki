@@ -96,9 +96,10 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 }
 
 // A folder's entry that couldn't be read is said only to who may move the
-// folder: to one who sees none of its pages it is no folder, and to one
-// who doesn't see them all it holds pages not theirs; so the refusal of
-// what couldn't be read tells no outsider that a folder is there (review
+// folder: to one who sees none of its pages it is no folder, nor to one
+// who doesn't see its place (spaces/~ itself, no one's: the name gate,
+// design 6e-probe, check F1, before it is listed); so the refusal of what
+// couldn't be read tells no outsider that a folder is there (review
 // B4.3a2 r1 M2).
 func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
@@ -110,7 +111,7 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	_, err := cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~")
 	_, err = cn.CheckFolderPages(access.AsUser("alice"), layouttest.Own("alice", "f"), "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
 }

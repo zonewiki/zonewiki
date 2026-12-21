@@ -115,19 +115,20 @@ func noteLanded(slug string, err error, tries int) (retry bool, _ error) {
 func (pg *Pages) freeNoteName(user access.Asker, folder, name, title string, at time.Time) (slug, path string, err error) {
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
-		if path = pg.PagePathKey(slug); path == "" {
-			if err := pg.pathUnjudged(user, slug, slug); err != nil {
-				return "", "", err
-			}
-			return "", "", refusal.Refuse(msgNoteNameInvalid, title)
-		}
 		// A note is a page in its user's folder, and made by who may write
 		// there: not a viewer, nor an asker that wasn't given the folder.
+		// Asked before the store is of the name (design 6e-probe).
 		if !pg.CanWrite(user, slug) {
 			if pg.LacksPrivate(user) {
 				return "", "", refusal.Refuse(msgNoPrivate)
 			}
 			return "", "", pg.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
+		}
+		if path = pg.PagePathKey(slug); path == "" {
+			if err := pg.pathUnjudged(user, slug, slug); err != nil {
+				return "", "", err
+			}
+			return "", "", refusal.Refuse(msgNoteNameInvalid, title)
 		}
 		if there, err := pg.PageInStore(context.Background(), slug); err != nil {
 			return "", "", err

@@ -203,10 +203,10 @@ func (pg *Pages) EnsureHomeOp(ph shared.PagesHeld, user access.Asker, slug, text
 // wiki's PageStore; another only in a test, to look otherwise); ensure:
 // EnsureHomeOp's.
 func (pg *Pages) makeHomeIn(ph shared.PagesHeld, user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
-	file := pg.PagePathKey(slug)
-	if file == "" {
-		return false, pg.unsafeRefusal(user, slug)
+	if err := pg.nameRefusal(user, slug, slug, false, pg.RefuseNotWritable(user, slug, msgPageFolderNotYours.With(slug, pg.NotYoursFolder(slug)))); err != nil {
+		return false, err
 	}
+	file := pg.PagePathKey(slug)
 	if there, err := storage.Exists(context.Background(), pages, path.Clean(slug)); err != nil || there {
 		return false, err
 	}

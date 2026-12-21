@@ -438,17 +438,14 @@ func (pg *Pages) NoOnesFolder(slug string) (why said, ok bool) {
 }
 
 // NotYoursFolder: what is said of a folder a page can't go to because its
-// place isn't the user's: another user's folder, or a group's they aren't in
-// (which says nothing of whether there is such a group); or what is no one's
-// by its name alone, whoever asks (NoOnesFolder).
+// place isn't the user's: one sentence whoever's it is, and whether or not
+// there is such a place (msgFolderNotYours); or what is no one's by its
+// name alone, whoever asks (NoOnesFolder).
 func (pg *Pages) NotYoursFolder(slug string) said {
 	if why, ok := pg.NoOnesFolder(slug); ok {
 		return why
 	}
-	if pg.Layout().InSpaceFolder(strings.ToLower(path.Clean(slug))) {
-		return msgFolderGroupNotYours.With()
-	}
-	return msgFolderUserNotYours.With()
+	return msgFolderNotYours.With()
 }
 
 // FolderChoices: PageFolders where the user may put a page (CanWrite: not

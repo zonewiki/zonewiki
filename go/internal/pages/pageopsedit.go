@@ -149,11 +149,25 @@ func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, 
 	return kept, err
 }
 
-// unsafeRefusal: why SafePath gave slug no file: the store's error where
-// it couldn't judge the path and user may write there (pathUnjudged),
-// else the name's refusal (pagefiles.UnsafeRefusal).
-func (pg *Pages) unsafeRefusal(user access.Asker, slug string) error {
-	return pg.UnsafeRefusal(user, slug, slug, false)
+// nameRefusal: the one place a typed name's answer from the name gate
+// (access.NameFor of probe, for user) becomes a write's refusal: nil for
+// a name kept (NameKept); the name's own words for one the rules refuse
+// (pagefiles.UnsafeRefusal of name, quoted or not: the same whoever asks);
+// unseen, the door's own refusal of a place the user isn't in, built by
+// the caller, for a place they don't see, made, listed or absent alike,
+// the store not asked; and UnsafeRefusal for one they see that the store
+// gives no file (design 6e-probe). Asked before any other check of the
+// target.
+func (pg *Pages) nameRefusal(user access.Asker, probe, name string, quoted bool, unseen error) error {
+	switch pg.NameFor(user, probe) {
+	case access.NameKept:
+		return nil
+	case access.NameRefused:
+		return pagefiles.UnsafeRefusal(pg.Layout(), name, quoted)
+	case access.NameUnseen:
+		return unseen
+	}
+	return pg.UnsafeRefusal(user, probe, name, quoted)
 }
 
 // UnsafeRefusal: why SafePath gave probe, a page's slug or a page's in
@@ -421,14 +435,14 @@ func (pg *Pages) pageToWrite(user access.Asker, p PageWrite) (shared.FileLand, e
 		}
 		return shared.FileLand{Path: file, At: at}, err
 	}
-	file := pg.PagePathKey(p.Slug)
-	switch {
-	case file == "":
-		return shared.FileLand{}, pg.unsafeRefusal(user, p.Slug)
-	case !pg.CanWrite(user, p.Slug):
-		return shared.FileLand{}, pg.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, pg.NotYoursFolder(p.Slug)))
+	notYours := pg.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, pg.NotYoursFolder(p.Slug)))
+	if err := pg.nameRefusal(user, p.Slug, p.Slug, false, notYours); err != nil {
+		return shared.FileLand{}, err
 	}
-	return shared.FileLand{Path: file}, pg.pageTaken(p.Slug)
+	if !pg.CanWrite(user, p.Slug) {
+		return shared.FileLand{}, notYours
+	}
+	return shared.FileLand{Path: pg.PagePathKey(p.Slug)}, pg.pageTaken(p.Slug)
 }
 
 // PageStamp: the stamp of the page slug's file as it is now (Pages.Stat):
