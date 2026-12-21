@@ -163,70 +163,132 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // nothing under any other layout, whose one store needs no scan. It runs once the settings are in effect, as the registry (the
 // spaces' files: StartSettings) is read with them, and again after
 // anything that makes or ends a store. A first scan that fails leaves
-// the table refusing, with its why; a later one leaves the table as it
-// was: never no stores. A table changed drops the pages opened on the
-// one before (a store become unopenable reads and lands no more); a
-// scan the folder was taken again during (gen) writes nothing.
+// the table refusing, with its why. A later one never leaves no stores:
+// a key the settings no longer list leaves the table all the same, a
+// listed one whose folder fails keeps what it had (none, if it was no
+// key), and where the registry itself can't be read the table is kept
+// as it was. A table changed drops the pages opened on the one before (a
+// store become unopenable reads and lands no more); a scan the folder
+// was taken again during (gen) writes nothing. One scan at a time
+// (scanMu), each reading the settings in effect once it runs, so the
+// table is that of the last settings change, never an older scan's put
+// over a newer one's. A store a later scan finds openable that wasn't
+// (its .git come back, or a space newly listed) is set up as GitSetup
+// sets up one it finds (foundSetUp): Zonewiki's committer, never the
+// host's.
 func (st *Store) scanStores() (noOnes []string, err error) {
-	gen, data := st.scanBegins()
-	if data == "" {
+	st.scanMu.Lock()
+	defer st.scanMu.Unlock()
+	at, ok := st.scanBegins()
+	if !ok {
 		return nil, nil
 	}
-	keys, unopenable, noOnes, err := st.storesOnDisk(data, st.Settings())
-	if err := st.scanPut(gen, keys, unopenable, err); err != nil {
+	read := storesOnDisk(at, st.Settings())
+	if scanReadHook != nil {
+		scanReadHook()
+	}
+	opened, err := st.scanPut(at, read)
+	for _, key := range opened {
+		st.repoOf(key).foundSetUp()
+	}
+	if err != nil {
 		return nil, err
 	}
-	return noOnes, nil
+	return read.noOnes, nil
 }
+
+// scanReadHook: a test's, called by scanStores between its read of the
+// folders and its put.
+var scanReadHook func()
 
 // rescanStores: the wiki's stores read again from its folders by the
 // settings now in effect (scanStores), after every change of them
 // (tookSettings: a command from outside, a hand edit, a space ended, a
-// user removed). A scan that fails is said in the log and the table
-// kept as it was (scanPut): never no stores.
+// user removed). A scan that fails is said in the log, with what became
+// of the table (scanStores' rules): never no stores.
 func (st *Store) rescanStores() {
 	if _, err := st.scanStores(); err != nil {
-		oplog.Logf("the wiki's stores can't be read again by the settings now in effect (%v): their table is kept as it was", err)
+		oplog.Logf("the wiki's stores can't all be read again by the settings now in effect (%v): a store whose "+
+			"folder fails keeps what it had, one no longer listed leaves the table; where the registry can't be "+
+			"read, the table is kept as it was", err)
 	}
 }
 
-// scanBegins: the table's gen and the folder a scan reads, together;
-// "" where the layout needs no scan (not SpaceStores).
-func (st *Store) scanBegins() (gen uint64, data string) {
+// scanStart: what a scan begins from, read together under the table's
+// lock: the table's gen, the folder it reads, whether git keeps a
+// history (Cfg.Caps.History), and the table before (keys, unopenable;
+// served: it refused nothing; none where it refused).
+type scanStart struct {
+	gen        uint64
+	data       string
+	history    bool
+	served     bool
+	keys       []storage.StoreKey
+	unopenable map[storage.StoreKey]error
+}
+
+// scanRead: what a scan read (storesOnDisk): the table's keys, why each
+// that can't be opened can't, the folders no one's; why it failed
+// (failed: each folder's that failed, its key kept as it was in keys),
+// and whole where nothing was read (the registry can't judge).
+type scanRead struct {
+	keys       []storage.StoreKey
+	unopenable map[storage.StoreKey]error
+	noOnes     []string
+	failed     error
+	whole      bool
+}
+
+// scanBegins: where a scan begins (scanStart); false where the layout
+// needs no scan (not SpaceStores).
+func (st *Store) scanBegins() (scanStart, bool) {
 	st.repos.Lock()
 	defer st.repos.Unlock()
 	if st.repos.layout != place.SpaceStores {
-		return 0, ""
+		return scanStart{}, false
 	}
-	return st.repos.gen, st.Cfg.Data
+	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil}
+	if at.served {
+		at.keys, at.unopenable = slices.Clone(st.repos.keys), maps.Clone(st.repos.unopenable)
+	}
+	return at, true
 }
 
-// scanPut: what a scan begun at gen read (keys, unopenable; or its
-// error, failed) put in the table, by scanStores' rules: nothing where
-// the table changed since (gen); a failure kept as the why of a table
-// that refuses, any other left as it was; the scan's error, or why it
-// put nothing.
-func (st *Store) scanPut(gen uint64, keys []storage.StoreKey, unopenable map[storage.StoreKey]error, failed error) error {
-	err := failed
+// scanPut: what a scan begun at at read put in the table, by
+// scanStores' rules: nothing where the table changed since (gen); a
+// first scan's failure kept as the why of a table that refuses, a later
+// one's that read nothing (whole) leaving it as it was, any other put,
+// gen bumped. The keys a later scan made openable (opened), and the
+// scan's error, or why it put nothing.
+func (st *Store) scanPut(at scanStart, read scanRead) (opened []storage.StoreKey, err error) {
+	err = read.failed
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
 	st.repos.Lock()
 	changed := false
 	switch {
-	case st.repos.gen != gen:
+	case st.repos.gen != at.gen:
 		err = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
 			"or a store found without its repository): what was read is put nowhere")
-	case err != nil && st.repos.refused != nil:
-		st.repos.refused = err
-	case err == nil:
-		changed = st.repos.refused != nil || !slices.Equal(keys, st.repos.keys) || !sameKeys(unopenable, st.repos.unopenable)
-		st.repos.keys, st.repos.unopenable, st.repos.refused = keys, unopenable, nil
+	case err != nil && (read.whole || !at.served):
+		if st.repos.refused != nil {
+			st.repos.refused = err
+		}
+	default:
+		changed = st.repos.refused != nil || !slices.Equal(read.keys, st.repos.keys) || !sameKeys(read.unopenable, st.repos.unopenable)
+		st.repos.keys, st.repos.unopenable, st.repos.refused = read.keys, read.unopenable, nil
+		st.repos.gen++
+		for _, k := range read.keys {
+			if at.served && at.history && read.unopenable[k] == nil && (!slices.Contains(at.keys, k) || at.unopenable[k] != nil) {
+				opened = append(opened, k)
+			}
+		}
 	}
 	st.repos.Unlock()
 	if changed {
 		st.dropPagesLocked()
 	}
-	return err
+	return opened, err
 }
 
 // sameKeys: a and b name the same keys.
@@ -234,45 +296,88 @@ func sameKeys(a, b map[storage.StoreKey]error) bool {
 	return maps.EqualFunc(a, b, func(x, y error) bool { return (x == nil) == (y == nil) })
 }
 
-// storesOnDisk: the stores whose folders lie at the wiki's top, in ~/
-// and in each ~/<user>/ (one listing each), as section 3 of design-6e
-// judges them: a folder listed in s (storeListed) is a key; one listed
-// without a repository, git installed, a key that can't be opened (its
-// why in unopenable); a repository no one's is logged, its folder in
-// noOnes; anything else is no key. An error where a folder can't be listed or looked at, or the
-// registry can't be read (registryError): never fewer stores.
-func (st *Store) storesOnDisk(data string, s *Settings) (keys []storage.StoreKey, unopenable map[storage.StoreKey]error, noOnes []string, err error) {
+// storesOnDisk: the stores whose folders lie at the wiki's top (at's
+// folder), in ~/ and in each ~/<user>/ (one listing each), as section 3
+// of design-6e judges them: a folder listed in s (storeListed) is a key;
+// one listed without a repository, git installed, a key that can't be
+// opened (its why in unopenable); a repository no one's is logged, its
+// folder in noOnes; anything else is no key. Never fewer stores where
+// something can't be told: a folder that can't be looked at keeps its
+// key as at had it (keptAsBefore), a listing that fails keeps every key
+// of at that s still lists (keptListed), and a registry that can't be
+// read fails it whole (registryError); each failure in failed.
+func storesOnDisk(at scanStart, s *Settings) scanRead {
 	if err := registryError(s); err != nil {
-		return nil, nil, nil, err
+		return scanRead{failed: err, whole: true}
 	}
-	found, err := storeFolders(data)
+	found, err := storeFolders(at.data)
 	if err != nil {
-		return nil, nil, nil, err
+		return keptListed(at, s, err)
 	}
-	unopenable = map[storage.StoreKey]error{}
+	read := scanRead{unopenable: map[storage.StoreKey]error{}}
+	var failed []error
 	for _, f := range found {
-		dir := filepath.Join(data, filepath.FromSlash(place.StoreFolder(f.key)))
+		dir := filepath.Join(at.data, filepath.FromSlash(place.StoreFolder(f.key)))
 		if f.userNoFolder {
-			keys = append(keys, userNoFolder(s, f, dir, unopenable)...)
+			read.keys = append(read.keys, userNoFolder(s, f, dir, read.unopenable)...)
 			continue
 		}
-		key, noOne, err := st.storeOnDisk(s, f, dir, unopenable)
+		key, noOne, err := storeOnDisk(s, f, dir, at.history, read.unopenable)
 		switch {
 		case err != nil:
-			return nil, nil, nil, err
+			failed = append(failed, err)
+			keptAsBefore(at, storage.StoreKey(f.key), &read)
 		case key:
-			keys = append(keys, storage.StoreKey(f.key))
+			read.keys = append(read.keys, storage.StoreKey(f.key))
 		case noOne:
-			noOnes = append(noOnes, f.key)
+			read.noOnes = append(read.noOnes, f.key)
 		}
 	}
-	return keys, unopenable, noOnes, nil
+	read.failed = errors.Join(failed...)
+	return read
+}
+
+// keptAsBefore: the key, whose folder failed, in read as at had it: a
+// key (unopenable where it was), or none where it was none.
+func keptAsBefore(at scanStart, key storage.StoreKey, read *scanRead) {
+	if !slices.Contains(at.keys, key) {
+		return
+	}
+	read.keys = append(read.keys, key)
+	if why := at.unopenable[key]; why != nil {
+		read.unopenable[key] = why
+	}
+}
+
+// keptListed: what a scan whose folders couldn't be listed (failed)
+// reads: the keys of at that s still lists, or can't say it doesn't
+// (storeListed), as at had them.
+func keptListed(at scanStart, s *Settings, failed error) scanRead {
+	read := scanRead{unopenable: map[storage.StoreKey]error{}, failed: failed}
+	for _, k := range at.keys {
+		if listed, err := storeListed(s, keyFolder(k)); listed || err != nil {
+			keptAsBefore(at, k, &read)
+		}
+	}
+	return read
+}
+
+// keyFolder: the store key as storeFolders lists its folder (a folder):
+// at the wiki's top, or a user's in ~/<user>/.
+func keyFolder(key storage.StoreKey) storeFolder {
+	users, _ := place.SpaceStores.UsersFolder()
+	rest, ok := strings.CutPrefix(string(key), users+"/")
+	if !ok {
+		return storeFolder{key: string(key), dir: true}
+	}
+	user, name, _ := strings.Cut(rest, "/")
+	return storeFolder{key: string(key), dir: true, user: user, name: name}
 }
 
 // storeOnDisk: f, at dir, is a key (storesOnDisk's rules), its why in
-// unopenable where it can't be opened, or a repository no one's (noOne);
-// an error where it can't be told.
-func (st *Store) storeOnDisk(s *Settings, f storeFolder, dir string, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
+// unopenable where it can't be opened (git keeping a history: keeps),
+// or a repository no one's (noOne); an error where it can't be told.
+func storeOnDisk(s *Settings, f storeFolder, dir string, keeps bool, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
 	listed, err := storeListed(s, f)
 	switch {
 	case err != nil:
@@ -286,7 +391,7 @@ func (st *Store) storeOnDisk(s *Settings, f storeFolder, dir string, unopenable 
 	switch {
 	case err != nil:
 		return false, false, err
-	case listed && !git && st.Cfg.Caps.History:
+	case listed && !git && keeps:
 		unopenable[storage.StoreKey(f.key)] = noRepositoryErr(storage.StoreKey(f.key), dir)
 		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
 	case !listed && git:

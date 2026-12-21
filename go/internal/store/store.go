@@ -68,6 +68,10 @@ type Store struct {
 		by           map[storage.StoreKey]*repo
 	}
 
+	// scanMu: one scan of the stores at a time (scanStores), from its
+	// read of the table through its put; held before pageStore and repos.
+	scanMu sync.Mutex
+
 	// moves: the moves' pairings read (MovePairingOf), by file; its own
 	// lock.
 	moves movePairings

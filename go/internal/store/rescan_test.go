@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
@@ -75,8 +77,9 @@ func TestRescanAfterSpaceEnded(t *testing.T) {
 	}
 }
 
-// A rescan that fails while the wiki serves keeps the table it had and
-// says why in the log: never no stores.
+// A rescan where a listed store's folder fails (dev's, now a file) while
+// the wiki serves keeps that store as it was, adds no store newly listed
+// without a folder (ops), and says why in the log: never no stores.
 func TestRescanFailureKeepsTable(t *testing.T) {
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	if err := takeFolderScan(t, st); err != nil {
@@ -113,16 +116,16 @@ func TestRescanBegunBeforeMarkLeavesIt(t *testing.T) {
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
 	}
-	gen, data := st.scanBegins()
-	keys, unopenable, _, err := st.storesOnDisk(data, st.Settings())
-	if err != nil {
-		t.Fatal(err)
+	at, _ := st.scanBegins()
+	read := storesOnDisk(at, st.Settings())
+	if read.failed != nil {
+		t.Fatal(read.failed)
 	}
 	dir := filepath.Join(st.Cfg.Data, "plans")
 	if why := st.unopenableInPlace("plans", dir); why == nil {
 		t.Fatal("no mark")
 	}
-	if err := st.scanPut(gen, keys, unopenable, nil); err == nil {
+	if _, err := st.scanPut(at, read); err == nil {
 		t.Error("a scan begun before the mark put its table: nil error")
 	}
 	if err := st.unopenableErr("plans"); err == nil {
@@ -147,10 +150,13 @@ func TestRescanFindsGitAgainReopens(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", plans).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
-	for _, kv := range [][2]string{{"user.name", "Zonewiki"}, {"user.email", "zonewiki@localhost"}} {
-		if out, err := exec.Command("git", "-C", plans, "config", kv[0], kv[1]).CombinedOutput(); err != nil {
-			t.Fatalf("git config: %v %s", err, out)
-		}
+	rescanNoGitIdentity(t)
+	lock := filepath.Join(plans, ".git", "index.lock") // a stopped git's, stale
+	if err := os.WriteFile(lock, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(lock, time.Now().Add(-2*time.Minute), time.Now().Add(-2*time.Minute)); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := st.scanStores(); err != nil {
 		t.Fatal(err)
@@ -162,31 +168,143 @@ func TestRescanFindsGitAgainReopens(t *testing.T) {
 		Writes: []storage.Write{routedText("plans/q.md", "x\n")}}); err != nil {
 		t.Fatalf("write after .git came back: %v", err)
 	}
-	out, err := exec.Command("git", "-C", plans, "log", "--format=%s", "--", "q.md").CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "Write") {
-		t.Errorf("q.md not committed in plans: %v %s", err, out)
+	out, err := exec.Command("git", "-C", plans, "log", "--format=%s|%cn <%ce>", "--", "q.md").CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "Write|Zonewiki <zonewiki@localhost>") {
+		t.Errorf("q.md not committed in plans by Zonewiki: %v %s", err, out)
 	}
 }
 
-// Pages opened before the start (their router) answer that they are
-// closed once the start finds a store's .git gone: never the page, nor
-// "not there".
-func TestRescanRouterHeldFromBeforeStartRefused(t *testing.T) {
+// rescanNoGitIdentity: git run by the test and the store finds no
+// identity of the host's or the test run's: no global or system config,
+// no committer in the environment.
+func rescanNoGitIdentity(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	empty := filepath.Join(home, "gitconfig")
+	if err := os.WriteFile(empty, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"HOME": home, "XDG_CONFIG_HOME": home, "GIT_CONFIG_GLOBAL": empty,
+		"GIT_CONFIG_NOSYSTEM": "1"} {
+		t.Setenv(k, v)
+	}
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"} {
+		t.Setenv(k, "")
+		os.Unsetenv(k)
+	}
+}
+
+// Two rescans side by side, the older (read by the settings before a
+// user was removed) finishing last: the table is the newer one's, and
+// the removed user's stores don't come back.
+func TestRescanOlderFinishingLastLeavesNewer(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "~/carol/home/.git")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(takeFolderKeys(st), "~/carol/home") {
+		t.Fatalf("carol's store no key before: %v", takeFolderKeys(st))
+	}
+	reached, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	scanReadHook = func() {
+		if calls.Add(1) == 1 {
+			close(reached)
+			<-release
+		}
+	}
+	t.Cleanup(func() { scanReadHook = nil })
+	older := make(chan struct{})
+	go func() { defer close(older); _, _ = st.scanStores() }()
+	<-reached
+	newer := make(chan struct{})
+	go func() {
+		defer close(newer)
+		st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}}))
+	}()
+	select {
+	case <-newer:
+	case <-time.After(300 * time.Millisecond): // one scan at a time: the newer waits for the older
+	}
+	close(release)
+	<-older
+	<-newer
+	if keys := takeFolderKeys(st); slices.Contains(keys, "~/carol/home") || !slices.Contains(keys, "main") {
+		t.Errorf("keys after both rescans %v, want main and none of carol's (removed)", keys)
+	}
+}
+
+// A rescan where one listed folder fails (dev's, now a file) and a space
+// ended (plans) in the same change: plans' store leaves the table, dev's
+// keeps what it had, main is served, and the log says which failed.
+func TestRescanFailedFolderStillDropsEnded(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git", "plans/.git")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	dev := filepath.Join(st.Cfg.Data, "dev")
+	if err := os.RemoveAll(dev); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dev, []byte("x"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("plans")))); err != nil {
+		t.Fatal(err)
+	}
+	log := rescanSpacesChanged(t, st)
+	if keys := takeFolderKeys(st); !slices.Equal(keys, []storage.StoreKey{"dev", "main"}) {
+		t.Errorf("keys after the rescan %v, want [dev main]: plans ended, dev kept", keys)
+	}
+	if err := st.tableErr(); err != nil {
+		t.Errorf("the table refuses after a rescan with one folder failing: %v", err)
+	}
+	if !strings.Contains(log, "is no folder") {
+		t.Errorf("log %q, want dev's folder said to fail", log)
+	}
+}
+
+// A rescan where a user's folder can't be listed and another user was
+// removed: the removed user's stores leave the table, those of the user
+// whose folder fails stay as they were.
+func TestRescanUnlistableFolderStillDropsRemoved(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "~/alice/home/.git", "~/carol/home/.git")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	alice := filepath.Join(st.Cfg.Data, "~", "alice")
+	if err := os.Chmod(alice, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(alice, 0o777) })
+	if _, err := os.ReadDir(alice); err == nil {
+		t.Skip("a folder without permissions is read here (root with CAP_DAC_OVERRIDE)")
+	}
+	finishStderr(t, func() { st.BetweenRequests(st.Settings().WithUsers(map[string]*User{"alice": {Name: "alice"}})) })
+	if keys := takeFolderKeys(st); !slices.Equal(keys, []storage.StoreKey{"main", "~/alice/home"}) {
+		t.Errorf("keys after the rescan %v, want [main ~/alice/home]: carol removed, alice's kept", keys)
+	}
+}
+
+// Pages opened before a rescan that ends a space (their router) answer
+// that they are closed: never the ended space's page from the table
+// before.
+func TestRescanRouterHeldFromBeforeRescanClosed(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st := takeFolderStore(t, "4\n", true, "plans/.git")
-	writePage(t, st, "plans/p.md")
+	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
+	writePage(t, st, "dev/p.md")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
 	}
 	held := st.OpenPages(rescanRules)
-	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "plans", ".git")); err != nil {
+	if err := os.Remove(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("dev")))); err != nil {
 		t.Fatal(err)
 	}
-	atStartStores(t, st)
-	if _, _, err := held.Read(context.Background(), "plans/p"); !errors.Is(err, router.ErrClosed) {
-		t.Errorf("Read on pages held from before the start: %v, want router.ErrClosed", err)
+	rescanSpacesChanged(t, st)
+	if _, _, err := held.Read(context.Background(), "dev/p"); !errors.Is(err, router.ErrClosed) {
+		t.Errorf("Read on pages held from before the rescan: %v, want router.ErrClosed", err)
 	}
 }
 

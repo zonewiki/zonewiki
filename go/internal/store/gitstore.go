@@ -189,12 +189,7 @@ func (r *repo) gitSetup() (bool, error) {
 		return false, err
 	}
 	if there {
-		oplog.Logf("found a git repository in %s: the wiki's history goes on from it", dir)
-		r.noteSetUp()
-		r.removeStaleIndexLock()
-		if strings.TrimSpace(r.RunGit("config", "user.name").Stdout) == "" {
-			r.setCommitter()
-		}
+		r.foundSetUp()
 		return true, nil
 	}
 	if why := r.st.unopenableInPlace(r.key, dir); why != nil {
@@ -230,6 +225,21 @@ func (r *repo) gitSetup() (bool, error) {
 		oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", dir)
 	}
 	return true, nil
+}
+
+// foundSetUp: the repository found in its folder set up to keep the
+// wiki's history on (GitSetup at the start, a later scan where a store
+// became openable: scanStores): said in the log, noted (noteSetUp), its
+// stale index lock removed, and Zonewiki's committer given where it has
+// none, so no commit takes the host's identity. No hooks: git runs with
+// none (RunGit).
+func (r *repo) foundSetUp() {
+	oplog.Logf("found a git repository in %s: the wiki's history goes on from it", r.dir())
+	r.noteSetUp()
+	r.removeStaleIndexLock()
+	if strings.TrimSpace(r.RunGit("config", "user.name").Stdout) == "" {
+		r.setCommitter()
+	}
 }
 
 // spacesReposError: why no repository is made at the wiki's root (the
