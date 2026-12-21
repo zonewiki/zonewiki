@@ -230,7 +230,7 @@ func (r *formatRun) writeJournalStep(j *formatJournal, step string) error {
 func (r *formatRun) switchOver(j formatJournal, staged *formatStaged) int {
 	err := r.switchSteps(&j)
 	if err != nil {
-		fmt.Fprintf(r.stderr, "stopped: switch: %v\nzonewiki format: stopped in the switch: no release serves the folder; run zonewiki format --unserved again, which takes it on\n", err)
+		fmt.Fprintf(r.stderr, "stopped: switch: %v\nzonewiki format: stopped in the switch: no Zonewiki serves the folder until the switch ends; run zonewiki format again, which takes it on\n", err)
 		r.summary(formatSummary{Result: "stopped"}, "stopped in the switch: run zonewiki format again")
 		return formatExitSwitch
 	}
@@ -376,7 +376,7 @@ func (r *formatRun) abortMain(wk *wiki.Wiki, lockErr error) int {
 	case err != nil:
 		r.refuse("format", "%v", err)
 	case p.Format >= store.ReposFormat || p.Journal == store.FormatJournalSwitch || p.Journal == store.FormatJournalDone:
-		r.refuse("format", "the format is in its switch (format %d, journal %s), from which the command has no way back: run zonewiki format --unserved again to finish it, or restore the snapshot taken before", p.Format, p.Journal)
+		r.refuse("format", "the format is in its switch (format %d, journal %s), from which the command has no way back: run zonewiki format again to finish it, or restore the snapshot taken before", p.Format, p.Journal)
 	}
 	if len(r.refused) > 0 {
 		return r.sayRefused()

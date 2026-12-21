@@ -167,12 +167,13 @@ type Store struct {
 	// "waiting for a running format" (commands.go). Set before the first
 	// take, never changed after.
 	FormatHeld func()
-	// FormatRefusal: what LockSettings and ShareSettings ask of the
-	// wiki's folder once they hold the lock (nil: nothing): an error
-	// where its format isn't served (FormatRefusalIn: cut off in its
-	// switch, format 3 or older), which a command refuses on, the lock
-	// let go; the format holds the lock throughout and takes it again
-	// to resume, so no window opens between the check and the write
+	// FormatRefusal: what TakeFolder asks of the wiki's folder, and
+	// LockSettings and ShareSettings once they hold the lock (nil:
+	// nothing; zonewiki format and import leave it so): an error where
+	// its format isn't served (FormatRefusalIn: cut off in its switch,
+	// format 3 or older), which a command refuses on, the lock let go;
+	// the format holds the lock throughout and takes it again to
+	// resume, so no window opens between the check and the write
 	// (commands.go). Set before the first take, never changed after.
 	FormatRefusal func(dir string) error
 	// The wait for the requests running (BeginRequest, EndRequest,

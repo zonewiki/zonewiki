@@ -156,7 +156,7 @@ func TestFormatSwitchLaysOutTheWiki(t *testing.T) {
 	if err := os.Chmod(filepath.Join(dir, ".zone"), 0o751); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errs := formatStageRun(t, getenv, nil, "--unserved", "--json")
+	code, out, errs := formatStageRun(t, getenv, nil, "--json")
 	if code != 0 || !strings.Contains(out, `"result":"formatted"`) {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
@@ -207,7 +207,7 @@ func formatSwitchLastChange(t *testing.T, dir string) {
 func TestFormatNothingDeletedArchiveByHash(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
 	before := formatStageSnapshot(t, dir)
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
 	for p, was := range before {
@@ -239,7 +239,7 @@ func TestFormatArchiveGitFsck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
 	gitDir := filepath.Join(dir, formatSwitchArchive, "git")
@@ -260,11 +260,11 @@ func TestFormatArchiveGitFsck(t *testing.T) {
 func TestFormatTombstoneBeforeJournalSwitch(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
 	before := formatStageSnapshot(t, dir)
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone"), "--unserved"); code != formatExitStaged {
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone")); code != formatExitStaged {
 		t.Fatalf("at the tombstone: exit %d: %s", code, errs)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
-	code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("journal switch"), "--unserved")
+	code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("journal switch"))
 	if code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format") {
 		t.Fatalf("before the journal's switch: exit %d: %s", code, errs)
 	}
@@ -276,7 +276,7 @@ func TestFormatTombstoneBeforeJournalSwitch(t *testing.T) {
 	if code, out, _ := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch {
 		t.Errorf("--status: exit %d: %s", code, out)
 	}
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved", "--json"); code != 0 || !strings.Contains(out, `"result":"formatted"`) {
+	if code, out, errs := formatStageRun(t, getenv, nil, "--json"); code != 0 || !strings.Contains(out, `"result":"formatted"`) {
 		t.Fatalf("resume: exit %d: %s %s", code, out, errs)
 	}
 	formatSwitchFormatted(t, dir)
@@ -289,27 +289,27 @@ func TestFormatTombstoneBeforeJournalSwitch(t *testing.T) {
 // target is no item of the journal's: a folder someone made at a key.
 func TestFormatResumeBothThereStopsOnlyOnForeign(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("about"), "--unserved"); code != formatExitSwitch {
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("about")); code != formatExitSwitch {
 		t.Fatalf("at about: exit %d: %s", code, errs)
 	}
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("resume after every rename: exit %d: %s %s", code, out, errs)
 	}
 	formatSwitchFormatted(t, dir)
 
 	dir, getenv = formatSwitchWiki(t, false)
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/format/new/dev"), "--unserved"); code != formatExitSwitch {
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/format/new/dev")); code != formatExitSwitch {
 		t.Fatalf("at dev: exit %d: %s", code, errs)
 	}
 	formatFrameWrite(t, dir, "dev/x.md", "someone's\n")
-	code, _, errs := formatStageRun(t, getenv, nil, "--unserved")
+	code, _, errs := formatStageRun(t, getenv, nil)
 	if code != formatExitSwitch || !strings.Contains(errs, "both there") || !strings.Contains(errs, filepath.Join(dir, "dev")) {
 		t.Fatalf("a foreign dev: exit %d: %s", code, errs)
 	}
 	if err := os.RemoveAll(filepath.Join(dir, "dev")); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("resume: exit %d: %s %s", code, out, errs)
 	}
 	formatSwitchFormatted(t, dir)
@@ -322,7 +322,7 @@ func TestFormatResumeBothThereStopsOnlyOnForeign(t *testing.T) {
 func TestFormatKillInsideP10EveryPair(t *testing.T) {
 	template, _ := formatSwitchWiki(t, true)
 	ref, getenv := formatSwitchCopy(t, template)
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
 	want := formatSwitchSnapshot(t, ref)
@@ -338,10 +338,10 @@ func TestFormatKillInsideP10EveryPair(t *testing.T) {
 		}
 		pairs++
 		dir, getenv := formatSwitchCopy(t, template)
-		if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename "+rn.From), "--unserved"); code != formatExitSwitch {
+		if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename "+rn.From)); code != formatExitSwitch {
 			t.Fatalf("at %s: exit %d: %s", rn.From, code, errs)
 		}
-		if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+		if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 			t.Fatalf("after %s: exit %d: %s %s", rn.From, code, out, errs)
 		}
 		got := formatSwitchSnapshot(t, dir)
@@ -370,7 +370,7 @@ func TestFormatAbortRefusedAfterSwitch(t *testing.T) {
 	if code, _, errs := formatFrameRun(t, getenv, nil, "--abort", "--dry-run"); code != formatExitUsage {
 		t.Errorf("--abort --dry-run: exit %d: %s", code, errs)
 	}
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .git"), "--unserved"); code != formatExitSwitch {
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .git")); code != formatExitSwitch {
 		t.Fatalf("at .git: exit %d: %s", code, errs)
 	}
 	cut := formatStageSnapshot(t, dir)
@@ -385,7 +385,7 @@ func TestFormatAbortRefusedAfterSwitch(t *testing.T) {
 func TestFormatSwitchNeedsAMinute(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
 	before := formatStageSnapshot(t, dir)
-	if code, _, errs := formatStageRun(t, getenv, nil, "--unserved", "--max-time", "50s"); code != formatExitStaged || !strings.Contains(errs, "stopped: max-time:") {
+	if code, _, errs := formatStageRun(t, getenv, nil, "--max-time", "50s"); code != formatExitStaged || !strings.Contains(errs, "stopped: max-time:") {
 		t.Errorf("exit %d: %s", code, errs)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
@@ -407,7 +407,7 @@ func TestFormatSignalInSwitchFinishes(t *testing.T) {
 			}
 			return ""
 		}
-		r, _ := formatOptions([]string{"--unserved"}, io.Discard, os.Stderr)
+		r, _ := formatOptions(nil, io.Discard, os.Stderr)
 		r.atStep = func(s string) error {
 			if s == step {
 				fmt.Println("at", s)
@@ -453,7 +453,7 @@ func TestFormatThreeAfterSwitchRefused(t *testing.T) {
 		dir, getenv := formatFrameWiki(t)
 		formatFrameWrite(t, dir, c.rel, c.text)
 		before := formatSwitchSnapshot(t, dir)
-		if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != formatExitRefused || !strings.Contains(out+errs, "refused: format:") {
+		if code, out, errs := formatStageRun(t, getenv, nil); code != formatExitRefused || !strings.Contains(out+errs, "refused: format:") {
 			t.Errorf("%s %s: exit %d: %s %s", c.rel, c.text, code, out, errs)
 		}
 		if after := formatSwitchSnapshot(t, dir); !maps.Equal(before, after) {
@@ -487,7 +487,7 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	if code := userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, io.Discard); code != 0 {
 		t.Fatal("user add bob")
 	}
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config")); code != formatExitSwitch {
 		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
 	}
 	cut := formatStageSnapshot(t, dir)
@@ -516,7 +516,7 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 		t.Errorf("space add, the journal lost: exit %d: %s", code, errs.String())
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, lost))
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("resume: exit %d: %s %s", code, out, errs)
 	}
 	formatSwitchFormatted(t, dir)
@@ -529,7 +529,7 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 // it refused (exit 3). Nothing is changed by any of them.
 func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, true)
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config")); code != formatExitSwitch {
 		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
 	}
 	cut := formatStageSnapshot(t, dir)
@@ -546,7 +546,7 @@ func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := formatStageSnapshot(t, lost)
-		code, out, errs := formatStageRun(t, getenv, nil, "--unserved")
+		code, out, errs := formatStageRun(t, getenv, nil)
 		if code != formatExitRefused || !strings.Contains(errs, c.says) || strings.Contains(errs, "start Zonewiki") {
 			t.Errorf("%s lost: exit %d: %s %s", c.lost, code, out, errs)
 		}
@@ -590,7 +590,7 @@ func TestFormatResumeRefusesABadJournal(t *testing.T) {
 			return template
 		}
 		return ""
-	}, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
+	}, formatSwitchStopAt("rename .zone/config")); code != formatExitSwitch {
 		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
 	}
 	b, err := os.ReadFile(filepath.Join(template, ".zone/format.json"))
@@ -612,7 +612,7 @@ func TestFormatResumeRefusesABadJournal(t *testing.T) {
 		dir, getenv := formatSwitchCopy(t, template)
 		formatFrameWrite(t, dir, ".zone/format.json", c.journal)
 		before := formatStageSnapshot(t, dir)
-		if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != formatExitSwitch || !strings.Contains(errs, "can't be taken on") {
+		if code, out, errs := formatStageRun(t, getenv, nil); code != formatExitSwitch || !strings.Contains(errs, "can't be taken on") {
 			t.Errorf("%s: exit %d: %s %s", c.name, code, out, errs)
 		}
 		formatFrameSame(t, before, formatStageSnapshot(t, dir))
@@ -659,7 +659,7 @@ func TestFormatSummarySaysNoshareAndDrafts(t *testing.T) {
 func TestFormatStoppedSaysAStageLeft(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	var out, errs bytes.Buffer
-	r, code := formatOptions([]string{"--unserved"}, &out, &errs)
+	r, code := formatOptions(nil, &out, &errs)
 	if r == nil {
 		t.Fatalf("exit %d: %s", code, errs.String())
 	}
@@ -694,7 +694,7 @@ func TestFormatStagedStateParsesBeforeTheSwitch(t *testing.T) {
 			}
 			return nil
 		}
-		code, out, errs := formatStageRun(t, getenv, spoil, "--unserved")
+		code, out, errs := formatStageRun(t, getenv, spoil)
 		if code != formatExitStaged || !strings.Contains(errs, c.name) {
 			t.Errorf("%s: exit %d: %s %s", c.name, code, out, errs)
 		}

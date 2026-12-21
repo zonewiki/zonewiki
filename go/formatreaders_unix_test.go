@@ -90,13 +90,13 @@ func TestFormatDryRunReportsReaders(t *testing.T) {
 // told stops too; a faithful one formats.
 func TestFormatRealRunStopsOnReaders(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
-	code, out, errs := formatReadersRun(t, getenv, "title = Dev\n", "--unserved", "--json")
+	code, out, errs := formatReadersRun(t, getenv, "title = Dev\n", "--json")
 	s := formatReadersSummary(t, out)
 	if code != formatExitStaged || s.Result != "stopped" || s.Readers != formatReadersChanged || len(s.ReadersChanged) != 1 ||
 		!strings.Contains(errs, "stopped: readers: 1 files would change readers") {
 		t.Errorf("exit %d, %s (%s); want 4, readers changed", code, out, errs)
 	}
-	code, out, errs = formatReadersRun(t, getenv, "nonsense = 1\n", "--unserved")
+	code, out, errs = formatReadersRun(t, getenv, "nonsense = 1\n")
 	if code != formatExitStaged || !strings.Contains(errs, "stopped: readers: who would read the files after the switch can't be told") {
 		t.Errorf("readers that can't be told: exit %d, %s (%s); want 4", code, out, errs)
 	}
@@ -108,7 +108,7 @@ func TestFormatRealRunStopsOnReaders(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, store.FormatFileName)); string(b) != "3\n" {
 		t.Errorf("format file %q, want 3 as it was", b)
 	}
-	if code, out, errs := formatReadersRun(t, getenv, "", "--unserved", "--json"); code != 0 || formatReadersSummary(t, out).Readers != formatReadersSame {
+	if code, out, errs := formatReadersRun(t, getenv, "", "--json"); code != 0 || formatReadersSummary(t, out).Readers != formatReadersSame {
 		t.Errorf("a faithful run: exit %d, %s (%s); want 0, readers same", code, out, errs)
 	}
 }

@@ -241,3 +241,49 @@ func TestWikiBeforeFormatFileUnreadable(t *testing.T) {
 		t.Errorf("wikiBeforeFormatFile = %v, %v; want an error", old, err)
 	}
 }
+
+// One check of the format for the start and the commands: on each row of
+// design-6e's S3, a command's store (FormatRefusal set, as the commands
+// set it) refuses when it takes the folder and again under the settings
+// lock with exactly the words of FormatRefusalIn, which the start asks;
+// where that passes (format 4, a new wiki), neither refuses.
+func TestFormatCutOffOneCheck(t *testing.T) {
+	for _, c := range []struct {
+		name, format, journal string
+		key                   bool
+	}{
+		{"format 4", "4\n", "", false},
+		{"new wiki", "", "", false},
+		{"format 3", "3\n", "", false},
+		{"format 2", "2\n", "", false},
+		{"served before the file", "", "", true},
+		{"imported before the file", "", ImportedName, false},
+		{"newer", "5\n", "", false},
+		{"cut off", "4\n", "done", false},
+		{"format file unreadable", "four\n", "", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := formatRefusalWiki(t, c.format, c.journal, c.key)
+			want := FormatRefusalIn(dir)
+			st := testStore(t, nil)
+			st.FormatRefusal = FormatRefusalIn
+			cfg := *st.Cfg
+			cfg.Data = dir
+			if err := st.TakeFolder(&cfg); !formatRefusalSame(err, want) {
+				t.Errorf("TakeFolder = %v, want %v", err, want)
+			}
+			h, err := st.LockSettings()
+			if err == nil {
+				h.Unlock()
+			}
+			if !formatRefusalSame(err, want) {
+				t.Errorf("LockSettings = %v, want %v", err, want)
+			}
+		})
+	}
+}
+
+// formatRefusalSame: both nil, or both errors saying the same.
+func formatRefusalSame(a, b error) bool {
+	return a == nil && b == nil || a != nil && b != nil && a.Error() == b.Error()
+}

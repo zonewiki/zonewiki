@@ -73,13 +73,24 @@ A password and an MCP token are a user's: zonewiki user add NAME, user passwd NA
 // (FormatHeld). Held by another command or Zonewiki, for a write, they
 // wait without a word.
 //
-// And once they hold it, they refuse where a format was cut off in its
-// switch (store.FormatCutOffIn), whose resume would move a settings or
-// space's file written now into the archive, before they write anything.
+// And they refuse where the wiki's format isn't served
+// (refuseFormatNotServed): a format cut off in its switch, whose resume
+// would move a settings or space's file written now into the archive,
+// or format 3 and older.
 func sayFormatWait(wk *wiki.Wiki, stderr io.Writer) {
 	var once sync.Once
 	wk.Store.FormatHeld = func() { once.Do(func() { fmt.Fprintln(stderr, "waiting for a running format") }) }
-	wk.Store.FormatRefusal = store.FormatCutOffIn
+	refuseFormatNotServed(wk)
+}
+
+// refuseFormatNotServed: the commands but format, import and those that
+// read no wiki (version, help, health, licenses) refuse on a wiki whose
+// format this Zonewiki doesn't serve (store.FormatRefusalIn: a format
+// cut off in its switch, format 3 and older) with the start's words:
+// when they take the folder (TakeFolder) and, the settings commands,
+// again under the settings lock before they write.
+func refuseFormatNotServed(wk *wiki.Wiki) {
+	wk.Store.FormatRefusal = store.FormatRefusalIn
 }
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none),

@@ -216,9 +216,9 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 }
 
 // openWiki: the wiki in ZONE_DATA, which an export needs git and a
-// repository for, and no format cut off in its switch
-// (store.FormatCutOffIn: a half-switched folder, which only zonewiki
-// format may open). The wiki's folder is taken here (TakeFolder, as the
+// repository for, in a format this Zonewiki serves
+// (refuseFormatNotServed: no format cut off in its switch, which only
+// zonewiki format may open, nor format 3 and older). The wiki's folder is taken here (TakeFolder, as the
 // start: the other store's wiki refused, the layout its format file
 // says) and its stores read (takeStores), so a command run twice (the
 // tests) works on the folder it was given the second time.
@@ -227,9 +227,7 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	if err := store.FormatCutOffIn(c.Data); err != nil {
-		return err
-	}
+	refuseFormatNotServed(wk)
 	if err := wk.Store.TakeFolder(c); err != nil {
 		return err
 	}

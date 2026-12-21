@@ -49,13 +49,14 @@ type question struct {
 
 // evalConfig: the wiki's config and settings, set on wk, the folder
 // taken as the start takes it (TakeFolder: the other store's wiki there
-// refused, before anything reads it), its stores read by the settings
-// (StartStores).
+// and a format not served refused, refuseFormatNotServed, before
+// anything reads it), its stores read by the settings (StartStores).
 func evalConfig(wk *wiki.Wiki) error {
 	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
 		return err
 	}
+	refuseFormatNotServed(wk)
 	if err := wk.Store.TakeFolder(c); err != nil {
 		return err
 	}

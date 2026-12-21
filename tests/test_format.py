@@ -186,7 +186,7 @@ def format_cut_off(pristine, exe, monkeypatch, tmp_path_factory, cut):
         copy = tmp_path_factory.mktemp("cut") / "wiki"
         shutil.copytree(pristine, copy, symlinks=True)
         monkeypatch.setattr(settings, "ZONE_DATA", copy)
-        code, out, err = format_cmd("--unserved", *RENAME, exe=exe, env={"ZONE_FAULT": f"format:{n}:kill"})
+        code, out, err = format_cmd(*RENAME, exe=exe, env={"ZONE_FAULT": f"format:{n}:kill"})
         at = re.search(r'fault point format \d+ \("(.*)"\): kill', err)
         assert at and code == -9, f"point {n}: exit {code}, never cut where asked: {out} {err}"
         if cut(copy, at.group(1)):
@@ -220,7 +220,7 @@ def test_format_whole_wiki(wiki):
     state = {rel: b for rel, b in format_files(wiki).items()
              if rel.startswith(".zone/") and not rel.startswith((".zone/index/", ".zone/tmp/"))}
     head = format_git(wiki, "rev-parse", "HEAD")
-    code, out, err = format_cmd("--unserved", "--json", *RENAME)
+    code, out, err = format_cmd("--json", *RENAME)
     assert code == 0 and json.loads(out)["result"] == "formatted", (out, err)
     assert format_is(wiki) == "4\n" and not (wiki / ".git").exists() and not (wiki / "spaces").exists()
     for old, (was, new) in PAGES.items():   # each link opens what it opened, each upload link shows what it showed
@@ -282,10 +282,10 @@ def test_format_killed_then_resumed(wiki, format_faultpoints, monkeypatch, tmp_p
     assert code == 3 and "refused: format:" in err and format_files(cut) == before, (out, err)
     code, out, err = format_cmd("--status")
     assert code == 5 and "format 4" in out, (out, err)
-    code, out, err = format_cmd("--unserved", *RENAME)
+    code, out, err = format_cmd(*RENAME)
     assert code == 0, (out, err)
     monkeypatch.setattr(settings, "ZONE_DATA", wiki)
-    code, out, err = format_cmd("--unserved", *RENAME)
+    code, out, err = format_cmd(*RENAME)
     assert code == 0, (out, err)
     assert format_snapshot(cut) == format_snapshot(wiki)
 
@@ -321,7 +321,7 @@ def test_previous_release_refuses_formatted_wiki(wiki, format_faultpoints, monke
     code, out, err = format_start()
     assert code != 0 and CUT_OFF in err and "run zonewiki format again" in err, err
     monkeypatch.setattr(settings, "ZONE_DATA", wiki)
-    assert format_cmd("--unserved", *RENAME)[0] == 0
+    assert format_cmd(*RENAME)[0] == 0
     code, out, err = format_start()
     assert code != 0 and "a format this release" in err and "doesn't serve" in err, err
     assert "snapshot taken before" in err and "Going back" in err, err

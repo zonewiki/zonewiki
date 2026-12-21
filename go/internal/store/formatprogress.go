@@ -122,8 +122,7 @@ func FormatRefusalIn(dir string) error {
 	case err != nil:
 		return fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it back from a backup", FormatFileName, err)
 	case n > ReposFormat:
-		return fmt.Errorf("the wiki's files are in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows format %d and would misread them. Start the newer Zonewiki",
-			n, FormatFileName, Version, ReposFormat)
+		return newerFormat(n)
 	case n == ReposFormat:
 		return nil
 	case n == TabsFormat:
@@ -156,6 +155,13 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// newerFormat: why a wiki in format n, above ReposFormat, isn't opened:
+// a newer Zonewiki wrote it (FormatRefusalIn, and TakeFolder's
+// folderLayout for every command).
+func newerFormat(n int) error {
+	return newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), ReposFormat)
 }
 
 // formatTooOld: FormatRefusalIn's words for a wiki in format n, below

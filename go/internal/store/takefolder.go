@@ -73,7 +73,9 @@ var errTaking = errors.New("the wiki's folder is being taken: its stores aren't 
 // read; a format cut off in its switch, or format 3 beside the switch's
 // archive (FormatCutOffIn), next, so no command takes such a folder and
 // its words come before any check that would speak of the .git the
-// switch moved away; then its format file: SpaceStores in ReposFormat (refused by a
+// switch moved away; a command's FormatRefusal (a format not served:
+// format 3 and older), so it refuses before it reads anything; then its
+// format file: SpaceStores in ReposFormat (refused by a
 // build whose store keeps a wiki whole), OneStore in an older format or
 // none (a new wiki) where the folder shows no store per space
 // (splitWikiError); a format file that can't be read, or a newer
@@ -85,13 +87,18 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 	if err := FormatCutOffIn(st.Cfg.Data); err != nil {
 		return place.OneStore, err
 	}
+	if st.FormatRefusal != nil {
+		if err := st.FormatRefusal(st.Cfg.Data); err != nil {
+			return place.OneStore, err
+		}
+	}
 	n, err := st.ReadWikiFormat()
 	switch {
 	case err != nil:
 		return place.OneStore, fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it "+
 			"back from the history or a backup", FormatFileName, err)
 	case n > ReposFormat:
-		return place.OneStore, newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), ReposFormat)
+		return place.OneStore, newerFormat(n)
 	case n == ReposFormat && openStore != nil:
 		return place.OneStore, fmt.Errorf("the wiki in %s is in format %d, a repository per space, which this build's "+
 			"store doesn't keep (it keeps a wiki whole): start the build with the git store on it", st.Cfg.Data, n)

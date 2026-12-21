@@ -220,7 +220,7 @@ func TestFormatVerifyAgainstLsFiles(t *testing.T) {
 		}
 		return nil
 	}
-	code, _, errs := formatStageRun(t, getenv, at, "--unserved")
+	code, _, errs := formatStageRun(t, getenv, at)
 	if code != formatExitStaged || !strings.Contains(errs, "stopped: verify:") || !strings.Contains(errs, "1 missing (dev/b.md)") {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
@@ -242,7 +242,7 @@ func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 			}
 			return nil
 		}
-		code, out, errs := formatStageRun(t, getenv, at, "--unserved", "--json")
+		code, out, errs := formatStageRun(t, getenv, at, "--json")
 		if code != formatExitStaged || !strings.Contains(errs, "stopped: signal: stopped at "+step) || !strings.Contains(out, `"result":"stopped"`) {
 			t.Errorf("%s: exit %d: %s %s", step, code, out, errs)
 		}
@@ -250,7 +250,7 @@ func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 	}
 	dir, getenv := formatFrameWiki(t)
 	before := formatStageSnapshot(t, dir)
-	if code, _, errs := formatStageRun(t, getenv, nil, "--unserved", "--max-time", "1ns"); code != formatExitStaged || !strings.Contains(errs, "stopped: max-time:") {
+	if code, _, errs := formatStageRun(t, getenv, nil, "--max-time", "1ns"); code != formatExitStaged || !strings.Contains(errs, "stopped: max-time:") {
 		t.Errorf("max-time: exit %d: %s", code, errs)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
@@ -262,7 +262,7 @@ func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 		}
 		return nil
 	}
-	if code, out, errs := formatStageRun(t, getenv, atFiles, "--unserved"); code != formatExitStaged || !strings.Contains(out+errs, "plus one commit of the files left uncommitted") {
+	if code, out, errs := formatStageRun(t, getenv, atFiles); code != formatExitStaged || !strings.Contains(out+errs, "plus one commit of the files left uncommitted") {
 		t.Errorf("leftovers: exit %d: %s %s", code, out, errs)
 	}
 	after := formatStageSnapshot(t, dir)
@@ -280,7 +280,7 @@ func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 	}
 	formatFrameWrite(t, dir, ".zone/watch/alice.json", "{not json")
 	before = formatStageSnapshot(t, dir)
-	if code, _, errs := formatStageRun(t, getenv, nil, "--unserved"); code != formatExitStaged || !strings.Contains(errs, "stopped: state:") || !strings.Contains(errs, "watch/alice.json") {
+	if code, _, errs := formatStageRun(t, getenv, nil); code != formatExitStaged || !strings.Contains(errs, "stopped: state:") || !strings.Contains(errs, "watch/alice.json") {
 		t.Errorf("a watch file not carried: exit %d: %s", code, errs)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
@@ -318,7 +318,7 @@ func TestFormatDryRunStagesAndRemoves(t *testing.T) {
 		t.Errorf("staged %q", staged)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
-	code, out, errs = formatStageRun(t, getenv, nil, "--unserved")
+	code, out, errs = formatStageRun(t, getenv, nil)
 	if code != 0 || !strings.Contains(out, "formatted:") {
 		t.Errorf("real run: exit %d: %s %s", code, out, errs)
 	}
@@ -359,7 +359,7 @@ func TestFormatTwoFilesToOnePathStop(t *testing.T) {
 		formatFrameWrite(t, filepath.Join(dir, ".zone", "format", "new"), "dev/b.md", "# Another B\n")
 		return nil
 	}
-	code, _, errs := formatStageRun(t, getenv, at, "--unserved")
+	code, _, errs := formatStageRun(t, getenv, at)
 	if code != formatExitStaged || !strings.Contains(errs, "stopped: stage: spaces/dev/b.md can't be staged") {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
@@ -374,7 +374,7 @@ func TestFormatLeftoversKeepStateOut(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	formatFrameWrite(t, dir, ".gitignore", "")
 	formatFrameWrite(t, dir, ".git/info/exclude", "")
-	code, _, errs := formatStageRun(t, getenv, nil, "--unserved")
+	code, _, errs := formatStageRun(t, getenv, nil)
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
@@ -406,7 +406,7 @@ func TestFormatLeftoversStateRefused(t *testing.T) {
 		return string(out)
 	}
 	was := head()
-	for _, args := range [][]string{{"--unserved", "--dry-run"}, {"--unserved"}} {
+	for _, args := range [][]string{{"--dry-run"}, nil} {
 		code, _, errs := formatStageRun(t, getenv, nil, args...)
 		if code != formatExitStaged || !strings.Contains(errs, "stopped: state:") || !strings.Contains(errs, ".zone/") {
 			t.Errorf("%v: exit %d: %s", args, code, errs)
@@ -440,7 +440,7 @@ func TestFormatSignalBeforeSwitchLeavesWikiAsWas(t *testing.T) {
 			}
 			return ""
 		}
-		r, _ := formatOptions([]string{"--unserved"}, io.Discard, os.Stderr) // the signal's words where the test reads them
+		r, _ := formatOptions(nil, io.Discard, os.Stderr) // the signal's words where the test reads them
 		r.atStep = func(s string) error {
 			if s == step {
 				fmt.Println("at", s)

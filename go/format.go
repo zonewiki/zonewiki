@@ -33,7 +33,7 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-const formatUsage = `Usage: zonewiki format [--dry-run] [--rename OLD=NEW]... [--max-time DURATION] [--json] [--unserved]
+const formatUsage = `Usage: zonewiki format [--dry-run] [--rename OLD=NEW]... [--max-time DURATION] [--json]
        zonewiki format --status [--json]
        zonewiki format --abort
   make the stopped wiki in ZONE_DATA one git repository per space (format 4). Before it writes
@@ -84,11 +84,11 @@ func formatOS() formatSystem {
 // says things, and what its checks found. Made by formatOptions, it lives
 // as long as the command.
 type formatRun struct {
-	dryRun, json, status, unserved, abort bool
-	renames                               map[string]string // --rename, a space's name (~user/name: a private one's) to its new one
-	maxTime                               time.Duration     // --max-time; 0: none (the stage stops, exit 4, once it is up)
-	stdout, stderr                        io.Writer
-	sys                                   formatSystem
+	dryRun, json, status, abort bool
+	renames                     map[string]string // --rename, a space's name (~user/name: a private one's) to its new one
+	maxTime                     time.Duration     // --max-time; 0: none (the stage stops, exit 4, once it is up)
+	stdout, stderr              io.Writer
+	sys                         formatSystem
 
 	data    string
 	started time.Time
@@ -124,8 +124,8 @@ func formatMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout
 }
 
 // formatOptions: the run its flags ask for, or nil and the exit code when
-// the command ends here: its usage asked for (0), flags it doesn't take or
-// a real run without --unserved (2).
+// the command ends here: its usage asked for (0), flags it doesn't take
+// or don't go together (2).
 func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
 	if store.IsHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, formatUsage)
@@ -138,7 +138,6 @@ func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
 	fl.BoolVar(&r.json, "json", false, "say the summary (or --status) as one JSON object")
 	fl.BoolVar(&r.status, "status", false, "say the wiki's format and how far a format got: exit 0, 4 (cut off before the switch) or 5 (in it, or anything else a start refuses)")
 	fl.BoolVar(&r.abort, "abort", false, "remove a format cut off before its switch: its stage and journal")
-	fl.BoolVar(&r.unserved, "unserved", false, "run though no released Zonewiki serves a wiki in format 4 yet")
 	fl.DurationVar(&r.maxTime, "max-time", 0, "stop before the switch (exit 4) where the run would take longer than `duration`")
 	fl.Func("rename", "give the space `OLD` (~user/name: a private space) the name NEW: OLD=NEW, once a space", func(v string) error {
 		old, to, ok := strings.Cut(v, "=")
@@ -168,7 +167,7 @@ func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
 
 // usageError: what is wrong with the flags together, "" where nothing is.
 func (r *formatRun) usageError() string {
-	run := r.dryRun || r.unserved || r.maxTime != 0 || len(r.renames) > 0 // a run's flags
+	run := r.dryRun || r.maxTime != 0 || len(r.renames) > 0 // a run's flags
 	switch {
 	case r.status && (run || r.abort):
 		return "--status takes no other flag but --json"
@@ -176,8 +175,6 @@ func (r *formatRun) usageError() string {
 		return "--abort takes no other flag"
 	case r.maxTime < 0:
 		return "--max-time is a time to run, not a negative one"
-	case !r.status && !r.abort && !r.dryRun && !r.unserved:
-		return "no released Zonewiki serves a wiki in format 4 yet: a real run needs --unserved; --dry-run shows what it would do"
 	}
 	return ""
 }
@@ -320,13 +317,13 @@ func (r *formatRun) checkFormat() bool {
 		r.checkCutOff()
 		return true
 	case p.Format == store.ReposFormat && r.dryRun:
-		r.refuse("format", "a format was cut off in its switch (its journal says %s): run zonewiki format --unserved again to finish it", p.Journal)
+		r.refuse("format", "a format was cut off in its switch (its journal says %s): run zonewiki format again to finish it", p.Journal)
 	case p.Format == store.ReposFormat:
 		r.resuming = true
 	case p.Format > store.ReposFormat:
 		r.refuse("format", formatNewerWords, p.Format)
 	case p.Journal == store.FormatJournalSwitch || p.Journal == store.FormatJournalDone || (p.Format < store.TabsFormat && p.Journal != store.FormatJournalNone):
-		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format --unserved again, which finishes the switch; else check the wiki, then remove %s by hand",
+		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format again, which finishes the switch; else check the wiki, then remove %s by hand",
 			p.Journal, store.FormatFileName, p.Format, store.ReposFormat, store.ReposFormat, r.journalPath())
 	case p.Format < store.TabsFormat:
 		if r.checkCutOff() {

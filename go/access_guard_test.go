@@ -2341,7 +2341,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/store/firstwrite.go Store.placeStore": 1, // a store's repository made on its first write put in place: a new folder, never over an entry there, no page
 		"transfer.go importRun.moveIntoPlace":           2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file
 		"transfer.go writeArchiveFile":                  1, // zonewiki export on the host: the archive, outside the wiki
-		"renamepairs.go takeRenamePair":                 1, // zonewiki format on the host, unserved: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)
+		"renamepairs.go takeRenamePair":                 1, // zonewiki format on the host, the wiki stopped: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)
 	}
 	s := readSource(t)
 	writeText := s.pagefiles.Scope().Lookup("WriteText")
@@ -2500,7 +2500,7 @@ var layerMembersToday = map[string]bool{
 	". Store.LockSettingsForFormat":              true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
 	". Store.ShareSettings":                      true, // zonewiki user invite, reset and remove write the links, the removed users' names and the grants under the settings lock, shared, so they wait for a format and refuse one cut off (userCommand.shareSettings): a lock, no access
 	". Store.FormatHeld":                         true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
-	". Store.FormatRefusal":                      true, // the commands refuse, under the settings lock, where the wiki's format isn't served (store.FormatRefusalIn): a refusal, no access
+	". Store.FormatRefusal":                      true, // the commands refuse, at TakeFolder and under the settings lock, where the wiki's format isn't served (store.FormatRefusalIn, refuseFormatNotServed): a refusal, no access
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,
 	". Store.StartSettings":                      true,

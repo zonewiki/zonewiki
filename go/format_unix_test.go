@@ -576,7 +576,7 @@ func TestFormatStatusJSON(t *testing.T) {
 func TestFormatAlreadyFourExitsZero(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	formatFrameWrite(t, dir, store.FormatFileName, "4\n")
-	code, out, errs := formatFrameRun(t, getenv, nil, "--unserved", "--json")
+	code, out, errs := formatFrameRun(t, getenv, nil, "--json")
 	if code != 0 || !strings.Contains(out, `"result":"already"`) {
 		t.Errorf("exit %d, %s %s", code, out, errs)
 	}
@@ -587,8 +587,8 @@ func TestFormatAlreadyFourExitsZero(t *testing.T) {
 }
 
 // The usage: help exit 0; flags it doesn't take, a --rename that isn't
-// OLD=NEW or names a space twice, --status with other flags and a real run
-// without --unserved, --abort with another flag exit 2; none changes
+// OLD=NEW or names a space twice, --status with other flags, --abort with
+// another flag exit 2; none changes
 // anything. A real run that nothing refuses formats (exit 0), after which
 // --status says format 4, exit 0.
 func TestFormatUsage(t *testing.T) {
@@ -604,8 +604,7 @@ func TestFormatUsage(t *testing.T) {
 		{[]string{"--dry-run", "--rename", "dev=a", "--rename", "dev=b"}, formatExitUsage},
 		{[]string{"--status", "--dry-run"}, formatExitUsage},
 		{[]string{"--dry-run", "--max-time", "-1m"}, formatExitUsage},
-		{nil, formatExitUsage},
-		{[]string{"--abort", "--unserved"}, formatExitUsage},
+		{[]string{"--abort", "--dry-run"}, formatExitUsage},
 	} {
 		before := formatStageSnapshot(t, dir)
 		if code, out, errs := formatFrameRun(t, getenv, nil, c.args...); code != c.code {
@@ -613,8 +612,8 @@ func TestFormatUsage(t *testing.T) {
 		}
 		formatFrameSame(t, before, formatStageSnapshot(t, dir))
 	}
-	if code, out, errs := formatFrameRun(t, getenv, nil, "--unserved", "--max-time", "10m"); code != 0 || !strings.Contains(out, "formatted:") {
-		t.Errorf("--unserved --max-time 10m: exit %d, want 0: %s %s", code, out, errs)
+	if code, out, errs := formatFrameRun(t, getenv, nil, "--max-time", "10m"); code != 0 || !strings.Contains(out, "formatted:") {
+		t.Errorf("--max-time 10m: exit %d, want 0: %s %s", code, out, errs)
 	}
 	if code := formatMain(wiki.NewWiki(), []string{"--status"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Errorf("formatMain --status: exit %d", code)

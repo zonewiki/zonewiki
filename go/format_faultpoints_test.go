@@ -24,7 +24,7 @@ const formatFaultEnv = "ZONE_FORMAT_FAULT_DIR"
 // modes, repositories (heads, status, config) and archive. The loop ends at the first n the run passes unkilled.
 func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	if dir := os.Getenv(formatFaultEnv); dir != "" {
-		os.Exit(formatSwitchMainIn(dir, "--unserved"))
+		os.Exit(formatSwitchMainIn(dir))
 	}
 	template, _ := formatSwitchWiki(t, true)
 	// A main space's folder ~ and alice's private page: the rename of ~
@@ -36,7 +36,7 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	}
 	formatFrameCommit(t, template)
 	ref, getenv := formatSwitchCopy(t, template)
-	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("unkilled: exit %d: %s %s", code, out, errs)
 	}
 	want := formatSwitchSnapshot(t, ref)
@@ -64,7 +64,7 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 			t.Fatalf("point %d: not killed: %v: %s", n, err, errs.String())
 		}
 		formatFaultKillAgain(t, dir, n)
-		if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+		if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 			t.Fatalf("killed at point %d, the next run: exit %d: %s %s", n, code, out, errs)
 		}
 		formatFrameSame(t, want, formatSwitchSnapshot(t, dir))

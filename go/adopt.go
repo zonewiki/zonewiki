@@ -249,7 +249,7 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 	case p.Format != store.ReposFormat:
 		r.refuse("format", "the wiki is in format %d: adopt makes a space a repository of its own, which needs format %d (zonewiki format)", p.Format, store.ReposFormat)
 	case p.Journal != store.FormatJournalNone:
-		r.refuse("format", "a format's journal is there (it says %s): run zonewiki format --unserved again to finish it", p.Journal)
+		r.refuse("format", "a format's journal is there (it says %s): run zonewiki format again to finish it", p.Journal)
 	default:
 		if err := store.FormatCutOffIn(r.data); err != nil {
 			r.refuse("format", "%v", err)

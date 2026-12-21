@@ -310,7 +310,7 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.checkFormat":                         1, // the format and its journal (store.ReadFormatProgress)
 	"format.go formatRun.checkOlderStep":                      1, // 0.8's journal looked for
 	"format.go formatRun.checkCutOff":                         1, // a format cut off in its switch (store.FormatCutOffIn): the stage left with the journal lost, or the archive with the tombstone lost
-	"commands.go sayFormatWait":                               1, // the wiki's format not served (store.FormatRefusalIn: the format file, the journal, the stage, the session key), which the settings commands refuse
+	"commands.go refuseFormatNotServed":                       1, // the wiki's format not served (store.FormatRefusalIn: the format file, the journal, the stage, the session key), which the settings commands refuse
 	"format.go formatRun.checkGit":                            2, // .git and git's own marks of a merge or a rebase
 	"format.go formatRun.checkAside":                          1,
 	"format.go formatRun.checkDevice":                         2, // the root and .zone, what they link to (the listings: formatSystem.readDir)
@@ -511,7 +511,7 @@ var storageReadsToday = map[string]int{
 	"transfer.go exportRun.addSettings":                       2,
 	"transfer.go exportRun.cloneWiki":                         1,
 	"transfer.go exportRun.destination":                       1,
-	"transfer.go exportRun.openWiki":                          5, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start; a format cut off in its switch (store.FormatCutOffIn), as the start
+	"transfer.go exportRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go exportRun.writeArchive":                      1,
 	"transfer.go importRun.makeStage":                         1,
 	"transfer.go importRun.moveIntoPlace":                     3, // and the settings lock, and the stage's .zone listed to move its entries in
