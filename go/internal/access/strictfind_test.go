@@ -17,7 +17,7 @@ import (
 func TestAClaimIsRefusedWhileATaskFileCantBeRead(t *testing.T) {
 	accessOnDiskOnly(t, "a task file that can't be read (chmod) only a disk has")
 	t.Parallel()
-	ac := opsAccess(t)
+	ac := strictFindOps(t)
 	alice := AsUser("alice")
 	const held, free = "0a1b2c3d-0000-4000-8000-00000000aaaa", "0a1b2c3d-0000-4000-8000-00000000bbbb"
 	path := ac.TaskFiles.OpenPath(taskmodel.SpaceOwner("garden"))
@@ -44,7 +44,7 @@ func TestAClaimIsRefusedWhileATaskFileCantBeRead(t *testing.T) {
 func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
 	accessOnDiskOnly(t, "a task file that can't be read (chmod) only a disk has")
 	t.Parallel()
-	ac := opsAccess(t)
+	ac := strictFindOps(t)
 	alice := AsUser("alice")
 	const id = "0a1b2c3d-0000-4000-8000-00000000cccc"
 	if !ac.ClaimUnsaved(alice, id) {
@@ -64,6 +64,18 @@ func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
 	}
 }
 
+// strictFindOps: opsAccess with the space garden's store read: its
+// folder, made by hand with its page after the stores were read, is a
+// store once they are read again.
+func strictFindOps(t *testing.T) *Access {
+	t.Helper()
+	ac := opsAccess(t)
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	return ac
+}
+
 // strictFindRel: path relative to ac's data folder.
 func strictFindRel(t *testing.T, ac *Access, path string) string {
 	t.Helper()
@@ -81,7 +93,7 @@ func strictFindRel(t *testing.T, ac *Access, path string) string {
 func TestTheSpacesListNamesArentKeptPastARegistryThatCantBeLookedAt(t *testing.T) {
 	accessOnDiskOnly(t, "a registry's folder that can't be looked at (chmod) only a disk has")
 	t.Parallel()
-	ac := opsAccess(t)
+	ac := strictFindOps(t)
 	if _, ok := ac.spaceListNames(); !ok {
 		t.Fatal("the names aren't read")
 	}
@@ -100,7 +112,7 @@ func TestTheSpacesListNamesArentKeptPastARegistryThatCantBeLookedAt(t *testing.T
 func TestTheSpacesListNamesAreReadAgainWhenARegistryIsReplaced(t *testing.T) {
 	accessOnDiskOnly(t, "a registry replaced by hand at the same size and time (os.Rename, os.Chtimes) only a disk has")
 	t.Parallel()
-	ac := opsAccess(t)
+	ac := strictFindOps(t)
 	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("garden"))
 	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists":[{"name":"beds"}]}`)
 	if names, ok := ac.spaceListNames(); !ok || names["beds"] == nil {
@@ -143,14 +155,17 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 		}, true},
 		{"a user's", func(t *testing.T, ac *Access) {
 			putTestFile(t, ac, "~/alice/home/_tasks/files/"+id+"/_assets/a.png", "png")
+			if _, err := ac.StartStores(ac.Settings()); err != nil { // alice's store, its folder made by hand
+				t.Fatal(err)
+			}
 		}, true},
 		{"through a link", func(t *testing.T, ac *Access) {
 			accessOnDiskOnly(t, "a task's folder behind a link only a disk has")
 			away := t.TempDir()
 			mustDo(t, os.MkdirAll(filepath.Join(away, "_assets"), 0o755))
 			mustDo(t, os.WriteFile(filepath.Join(away, "_assets", "a.png"), nil, 0o644))
-			mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "_tasks/files"), 0o755))
-			mustDo(t, os.Symlink(away, filepath.Join(ac.Cfg.Data, "_tasks/files", id)))
+			mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "main/_tasks/files"), 0o755))
+			mustDo(t, os.Symlink(away, filepath.Join(ac.Cfg.Data, "main/_tasks/files", id)))
 		}, true},
 		{"a folder it can't look into", func(t *testing.T, ac *Access) {
 			accessOnDiskOnly(t, "a folder that can't be looked into (chmod) only a disk has")
@@ -159,7 +174,7 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 		}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			ac := opsAccess(t)
+			ac := strictFindOps(t)
 			c.put(t, ac)
 			if got := ac.TaskFolderAnywhere(id); got != c.want {
 				t.Errorf("TaskFolderAnywhere = %v", got)
@@ -178,18 +193,18 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 	t.Parallel()
 	const id = "0a1b2c3d-0000-4000-8000-00000000eeee"
 	for _, rel := range []string{
-		"_tasks/files/" + id + "/notes.txt",
-		"_tasks/files/" + id + "/_assets/sub/x.png",
-		"_tasks/files/" + id + "/_assets/.up.png.tmp-1",
+		"main/_tasks/files/" + id + "/notes.txt",
+		"main/_tasks/files/" + id + "/_assets/sub/x.png",
+		"main/_tasks/files/" + id + "/_assets/.up.png.tmp-1",
 		"garden/_tasks/files/" + id + "/notes.txt",
-		"_tasks/files/" + id + "/inner/.git/HEAD",
-		"_tasks/files/" + id + "/.zone/x",
+		"main/_tasks/files/" + id + "/inner/.git/HEAD",
+		"main/_tasks/files/" + id + "/.zone/x",
 	} {
 		t.Run(rel, func(t *testing.T) {
 			if strings.Contains(rel, "/.git/") || strings.Contains(rel, "/.zone/") {
 				accessOnDiskOnly(t, "a file by a name the store's rules refuse only a disk has")
 			}
-			ac := opsAccess(t)
+			ac := strictFindOps(t)
 			putTestFile(t, ac, rel, "kept")
 			if !ac.TaskFolderAnywhere(id) {
 				t.Errorf("TaskFolderAnywhere = false")
@@ -206,7 +221,7 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 // Unlock, the names read after are the file's again (M5).
 func TestTheSpacesListNamesNeverKeepAPendingRegistry(t *testing.T) {
 	t.Parallel()
-	ac := opsAccess(t)
+	ac := strictFindOps(t)
 	garden := taskmodel.SpaceOwner("garden")
 	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.ListsPath(garden)), `{"lists":[{"name":"beds"}]}`)
 	ac.TaskFiles.Lock()

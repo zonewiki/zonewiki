@@ -15,7 +15,8 @@ func TestUploadFilesLeaveLinksOutAndNameWhatCantBeRead(t *testing.T) {
 	accessOnDiskOnly(t, "links and an unreadable folder (chmod) in _assets only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"garden/beds": "# Beds\n"})
-	dir := filepath.Join(ac.Cfg.Data, "spaces", "garden", "_assets")
+	writeSpace(t, ac, "garden", "title = The garden\n")
+	dir := filepath.Join(ac.Cfg.Data, "garden", "_assets")
 	if got := ac.UploadFiles("garden"); got != nil || ac.UploadsKept("garden") {
 		t.Fatalf("no uploads folder: %q", got)
 	}
@@ -59,7 +60,8 @@ func TestUploadFilesNameWhatLiesAtTheName(t *testing.T) {
 	accessOnDiskOnly(t, "a file or link at _assets' name only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"garden/beds": "# Beds\n"})
-	at := filepath.Join(ac.Cfg.Data, "spaces", "garden", "_assets")
+	writeSpace(t, ac, "garden", "title = The garden\n")
+	at := filepath.Join(ac.Cfg.Data, "garden", "_assets")
 	if err := os.WriteFile(at, []byte("hand, untracked"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,7 @@ func TestUploadFilesNameWhatLiesAtTheName(t *testing.T) {
 	if got := ac.UploadFiles("garden"); got != nil || !ac.UploadsKept("garden") {
 		t.Errorf("a link at _assets: %q, kept %v", got, ac.UploadsKept("garden"))
 	}
-	tasks := filepath.Join(ac.Cfg.Data, "spaces", "garden", "_tasks")
+	tasks := filepath.Join(ac.Cfg.Data, "garden", "_tasks")
 	if err := os.WriteFile(tasks, []byte("hand"), 0o644); err != nil {
 		t.Fatal(err)
 	}

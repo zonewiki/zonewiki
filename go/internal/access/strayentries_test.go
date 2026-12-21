@@ -12,7 +12,18 @@ import (
 // stray".
 func TestStrayFoldersCantBeListedIsAnError(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"nobody/x": "# X\n", "~/carol/home/c": "# C\n"})
+	ac := testAccess(t, nil)
+	// No space's or user's stores: stray folders on disk, where the strays
+	// are read from whichever store keeps the pages.
+	for _, rel := range []string{"nobody/x.md", "~/carol/home/c.md"} {
+		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("# X\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if got, err := ac.StraySpaces(); err != nil || len(got) != 1 {
 		t.Fatalf("StraySpaces before: %v %v", got, err)
 	}

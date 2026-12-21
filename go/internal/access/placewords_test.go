@@ -46,17 +46,17 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 // space's and a private space's, each in the words a form takes; any
 // other page of them, and the wiki's own home, is none.
 func TestHomeForNamesASpaceByItsHomeOnly(t *testing.T) {
-	ac := testAccess(t, map[string]string{"index": "# Home\n"})
+	ac := testAccess(t, map[string]string{"main/index": "# Home\n"})
 	withGroups(t, ac, nil, "alice:dev")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	for slug, want := range map[string]string{
-		"dev/index":                  "group:dev",
-		"~/alice/home/index":         "private",
-		"~/alice/home/journal/index": "private:journal",
-		"index":                      "",
-		"dev/notes":                  "",
-		"dev/notes/index":            "",
-		"~/alice/home/journal/day":   "",
+		"dev/index":             "group:dev",
+		"~/alice/home/index":    "private",
+		"~/alice/journal/index": "private:journal",
+		"main/index":            "",
+		"dev/notes":             "",
+		"dev/notes/index":       "",
+		"~/alice/journal/day":   "",
 	} {
 		got, p := ac.HomeFor(slug)
 		if got != want {

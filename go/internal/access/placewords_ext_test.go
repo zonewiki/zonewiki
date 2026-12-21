@@ -12,11 +12,11 @@ import (
 func TestWhoSeesAPageInWords(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	slugs := []string{"notes/x", "index", "~/alice/home/x", "~/alice/home/index", "Spaces/~/Alice/x", "~/bob/home/../alice/x",
-		"~/bob/home/x", "~/zed/home/x", "~/x/home", "private", "dev/x", "dev/index", "Spaces/Dev/x",
-		"ops/../dev/x", "ops/x", "nobody/x", "spaces/Not_A_Group/x", "x", "groups", "alice/x",
-		"private/alice/x", "groups/dev/x",
-		"_tasks/files/t1/_assets/a.png"}
+	slugs := []string{"main/notes/x", "main/index", "~/alice/home/x", "~/alice/home/index", "~/Alice/Home/x", "~/bob/home/../alice/x",
+		"~/bob/home/x", "~/zed/home/x", "~/x", "main/private", "dev/x", "dev/index", "Dev/x",
+		"ops/../dev/x", "ops/x", "nobody/x", "Not_A_Group/x", "x", "main/groups", "alice/x",
+		"main/private/alice/x", "main/groups/dev/x",
+		"main/_tasks/files/t1/_assets/a.png"}
 	// Not named yet, a space's folder is said as one, whom no one is in.
 	if title := ac.PageMark("dev/x", AsUser("alice")).Title; title != "dev: nobody sees this page" {
 		t.Errorf("not named yet: %q", title)
@@ -27,10 +27,10 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 		"\nseen by: the space dev (@dev: alice and carol; its folder is dev/). Not for a page or task outside the space"
 	const devTitle = "dev: alice and carol see this page"
 	want := map[string][2]string{
-		"~/alice/home/x": {alices, ""}, "~/alice/home/index": {alices, ""}, "Spaces/~/Alice/x": {alices, ""},
+		"~/alice/home/x": {alices, ""}, "~/alice/home/index": {alices, ""}, "~/Alice/Home/x": {alices, ""},
 		"~/bob/home/../alice/x": {alices, ""},
 		"~/bob/home/x":          {"\nseen by: only bob (a private page, in ~/bob/home/)", ""},
-		"dev/x":                 {devs, devTitle}, "dev/index": {devs, devTitle}, "Spaces/Dev/x": {devs, devTitle},
+		"dev/x":                 {devs, devTitle}, "dev/index": {devs, devTitle}, "Dev/x": {devs, devTitle},
 		"ops/../dev/x": {devs, devTitle},
 		"ops/x": {"\nseen by: the space ops (@ops: bob; its folder is ops/). Not for a page or task outside the space",
 			"ops: bob sees this page"},
