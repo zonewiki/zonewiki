@@ -361,10 +361,16 @@ func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error)
 // A word of no place the settings name ("client/server", a trailer's
 // "claude/web") lands as written. Where the settings can't tell the
 // places (registryError) and a word needs judging, an error: nothing
-// lands raw. Under OneStore message as it is.
+// lands raw. Under OneStore, and on a store that keeps every space
+// (StoreOf's place.KeptWholeOf: SQLite, format 1-3's contract), message
+// as it is: there is no other store, and the doors hide per reader what
+// it names (pages.CommitSaid).
 func (st *Store) otherStoresNamed(message string, key router.Key) (string, error) {
 	if err := st.otherStoresRefused(message, key); err != nil {
 		return "", err
+	}
+	if openStore != nil {
+		return message, nil
 	}
 	st.repos.Lock()
 	layout := st.repos.layout

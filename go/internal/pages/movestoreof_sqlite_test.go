@@ -59,10 +59,10 @@ func TestOnSQLiteAMoveToNoSpaceIsRefusedFirst(t *testing.T) {
 
 // On SQLite a page renamed from main to dev is one commit in the one
 // store (format 1-3's contract), its words naming both spaces as the
-// move says them; the store lands them with every space's name taken out
-// (its write rule, otherStoresNamed), and bob, who reads main alone,
-// reads no word of dev in it as the doors show it (PageLog, CommitSaid),
-// at the old name or the new.
+// move says them, stored as written (the store keeps every space: no
+// other store's names to take out); alice, who reads both, reads them
+// so, and bob, who reads main alone, reads no word of dev in it as the
+// doors show it (PageLog, CommitSaid), at the old name or the new.
 func TestOnSQLiteAMoveBetweenSpacesHidesTheOtherAtTheDoor(t *testing.T) {
 	cn := writersOnSQLite(t)
 	if err := cn.StartFolder(cn.Settings()); err != nil {
@@ -78,8 +78,12 @@ func TestOnSQLiteAMoveBetweenSpacesHidesTheOtherAtTheDoor(t *testing.T) {
 	if err != nil || len(log) == 0 {
 		t.Fatalf("dev/a's history: %v, %d rows", err, len(log))
 	}
-	if stored := movedAcrossHeadOf(t, cn, "", log[0].Sha); strings.Contains(stored, "main/") || strings.Contains(stored, "dev/") {
-		t.Errorf("the move's commit says %q, want no space's name (the store's write rule)", stored)
+	const said = "Rename main/a to dev/a"
+	if stored := movedAcrossHeadOf(t, cn, "", log[0].Sha); stored != said {
+		t.Errorf("the move's commit says %q, want %q as written", stored, said)
+	}
+	if msg, _ := moveRowsNewest(t, cn, "alice", "dev/a.md"); msg != said {
+		t.Errorf("alice reads dev/a's newest row %q, want %q", msg, said)
 	}
 	for _, path := range []string{"main/a.md", "dev/a.md"} {
 		if msg, label := moveRowsNewest(t, cn, "bob", path); strings.Contains(msg, "dev/") || strings.Contains(label, "dev/") {
