@@ -31,11 +31,13 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	taskspkg "zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
@@ -76,7 +78,12 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	var sps *Spaces
 	var nw *news.News
 	var cn *content.Content
-	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space", rel)
+		}
+	}
+	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
 				cn.Tasks.NoteTaskCommit(c.Changed, c.Sha)
@@ -97,9 +104,23 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	nw = news.New(cn)
 	sps = New(cn, nw)
 	t.Cleanup(func() { settleSpaces(cn) })
+	if err := cn.StartFolder(cn.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
+	storetest.PagesInStores(t, cn.Store, pages)
+	for rel, text := range pages {
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storetest.GitOn(t, cn.Store)
 	return &spacesTestWiki{Content: cn, News: nw, Spaces: sps}
 }
 
@@ -165,9 +186,8 @@ func spacesImportOpWiki(t *testing.T) *spacesTestWiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := spacesConfig(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "index.md"), "# Home\n\nWelcome.\n", 0o666)
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
+	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "main/index.md"), "# Home\n\nWelcome.\n", 0o666)
+	storetest.GitOn(t, wk.Store)
 	return wk
 }
 
@@ -472,6 +492,10 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 		t.Fatal(err)
 	}
 	wk.Access.TakeSpacesNow()
+	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil { // the space's own store
+		t.Fatal(err)
+	}
+	storetest.GitOn(t, wk.Store, storage.StoreKey(name))
 }
 
 // spacesStderrOf: what f writes on standard error, Zonewiki's log among

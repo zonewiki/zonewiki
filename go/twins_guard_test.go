@@ -268,7 +268,6 @@ var spacesHelperTwins = map[string]string{
 	"spacesTeamList":    "teamList",
 	"spacesWithGroups":  "withGroups",
 	"spacesWithUsers":   "withUsers",
-	"spacesWriteSpace":  "writeSpace",
 	"spacesYesTo":       "yesTo",
 }
 
@@ -294,6 +293,7 @@ var spacesOwnHelpers = map[string]string{
 	"spacesSpaceMembersYes": "asks spaces' unexported membersAsked; no test of the wiki's needs it",
 	"spacesHookBody":        "TestTestSpacesWiresNewWikisHooks' reading of a hook's body: no twin",
 	"spacesReadOnly":        "a user's connection that only reads: the wiki's tests have no copy since its one user went to tasks (newGeneralReadOnly)",
+	"spacesWriteSpace":      "the wiki's writeSpace, which also starts the space's store and makes it a repository (storetest.GitOn): the wiki's tests are not converted yet",
 	"spacesByHand":          "wikitest.ByHand for spaces' wiki, which is no wiki.Wiki: a file on disk on git, landed in the store on SQLite",
 	"spacesThere":           "a page or file there, on disk on git, in the store on SQLite; the wiki's tests ask the store through wikitest",
 	"spacesTextOf":          "a page's or file's text, on disk on git, in the store on SQLite; the wiki's tests ask the store through wikitest",
