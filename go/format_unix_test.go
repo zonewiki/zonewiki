@@ -342,6 +342,29 @@ func TestFormatRefusesAnyLockError(t *testing.T) {
 	}
 }
 
+// The disk check counts all the stage writes: room for the files and a
+// tenth more, enough before, refuses, since the first commits' objects
+// and .zone's copy come on top; the refusal names each part.
+func TestFormatDiskNeedCountsTheStage(t *testing.T) {
+	_, getenv := formatFrameWiki(t)
+	code, out, errs := formatFrameRun(t, getenv, nil, "--dry-run", "--json")
+	var s formatSummary
+	if err := json.Unmarshal([]byte(out), &s); code != 0 || err != nil || s.Bytes == 0 {
+		t.Fatalf("exit %d, %v: %s %s", code, err, out, errs)
+	}
+	filesOnly := uint64(s.Bytes) + uint64(s.Bytes)/10
+	room := func(sys *formatSystem) { sys.free = func(string) (uint64, error) { return filesOnly, nil } }
+	code, _, errs = formatFrameRun(t, getenv, room, "--dry-run")
+	if code != formatExitRefused || !strings.Contains(errs, "refused: disk: ") {
+		t.Fatalf("exit %d, want 3, disk: %s", code, errs)
+	}
+	for _, part := range []string{"the files", "their first commits", ".zone's files", "a tenth more"} {
+		if !strings.Contains(errs, part) {
+			t.Errorf("the refusal doesn't name %q: %s", part, errs)
+		}
+	}
+}
+
 // .zone on another file system than the wiki's root refuses: the switch
 // moves between them by renames (EXDEV). Where no other file system can
 // be written to, the system says .zone is on one.

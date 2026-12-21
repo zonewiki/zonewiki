@@ -271,7 +271,7 @@ var zoneFileElsewhere = map[string]struct {
 	"formatstage.go formatRun.journalPath":             {1, "the format's own journal (format.json), as store.ReadFormatProgress reads it"},
 	"formatswitch.go formatRun.zonePath":               {1, "the format's switch on a stopped wiki, no Wiki made: the old .zone listed, its entries moved to the archive, the staged ones into it"},
 	"formatstage.go formatRun.stage":                   {1, "the old .zone handed whole to reformat.State, which carries its files into the stage"},
-	"formatstage.go formatRun.copyState":               {1, "the old .zone's files the format keeps byte for byte, copied into the stage"},
+	"formatstage.go formatRun.walkKeptState":           {1, "the old .zone's files the format keeps, walked to copy them into the stage and to size them for the disk check"},
 	"formatstage.go formatRun.dropEmptied":             {1, "the old .zone's folder beside each one the stage left empty, which stays where it was empty too"},
 	"format.go formatRun.checkSpaceFiles":              {1, "the spaces' files (people's) listed in a stopped wiki, each a file, before the settings read them (SettingsIn), no Wiki made"},
 	"commands.go openConfig":                           {1, "the settings file read by a command (user, space) as the store's format, people.ReadConfigFile"},

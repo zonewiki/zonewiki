@@ -588,10 +588,32 @@ func (r *formatRun) dropEmptied() error {
 }
 
 // copyState: each file of the old .zone that State neither writes nor
-// archives, and that the stage keeps (reformat.StateKept), copied into
-// the stage's state/, and each folder made there (state/ for .zone
-// itself); anything there but a file or a folder an error.
+// archives, and that the stage keeps (walkKeptState), copied into the
+// stage's state/, and each folder made there (state/ for .zone itself);
+// anything there but a file or a folder an error.
 func (r *formatRun) copyState(out reformat.StateOut) error {
+	return r.walkKeptState(func(p, name string, d fs.DirEntry) error {
+		switch {
+		case formatArchived(name, out.Archive):
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		case name != "." && !d.IsDir() && !d.Type().IsRegular():
+			return fmt.Errorf("%s is no file", p)
+		}
+		if _, written := out.Write[name]; written {
+			return nil
+		}
+		return r.writing(func() error { return copyStateEntry(p, r.stageDir("state", filepath.FromSlash(name)), d, r.sync) })
+	})
+}
+
+// walkKeptState: see called for .zone itself (name ".") and each entry
+// of the old .zone the stage keeps (reformat.StateKept), its path and
+// its slashed name within .zone; a folder not kept skipped whole. The
+// walk the stage's copy (copyState) and the disk check (stageNeed) share.
+func (r *formatRun) walkKeptState(see func(p, name string, d fs.DirEntry) error) error {
 	old := store.StateDirIn(r.data)
 	return filepath.WalkDir(old, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -602,21 +624,13 @@ func (r *formatRun) copyState(out reformat.StateOut) error {
 			return err
 		}
 		name := filepath.ToSlash(rel)
-		switch {
-		case rel == ".":
-		case !reformat.StateKept(name, d.IsDir()) || formatArchived(name, out.Archive):
+		if rel != "." && !reformat.StateKept(name, d.IsDir()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
-		case d.IsDir():
-		case !d.Type().IsRegular():
-			return fmt.Errorf("%s is no file", p)
 		}
-		if _, written := out.Write[name]; written {
-			return nil
-		}
-		return r.writing(func() error { return copyStateEntry(p, r.stageDir("state", rel), d, r.sync) })
+		return see(p, name, d)
 	})
 }
 

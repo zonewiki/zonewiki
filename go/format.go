@@ -533,17 +533,51 @@ func (r *formatRun) refuseFiles(word, why string, names []string) {
 	}
 }
 
-// checkDisk: room for the stage, a copy of the wiki's files: their size
-// and a tenth more.
+// checkDisk: room for what the stage writes (stageNeed), its parts said
+// in the refusal.
 func (r *formatRun) checkDisk() {
-	need := uint64(r.bytes) + uint64(r.bytes)/10
+	n, err := r.stageNeed()
+	if err != nil {
+		r.refuse("disk", "what the stage copies of .zone can't be sized (%v)", err)
+		return
+	}
 	free, err := r.sys.free(r.data)
 	switch {
 	case err != nil:
 		r.refuse("disk", "the free space of %s can't be told (%v)", r.data, err)
-	case free < need:
-		r.refuse("disk", "the format copies the wiki's files first and needs %d bytes free, but %s has %d", need, r.data, free)
+	case free < n.total():
+		r.refuse("disk", "the stage needs %d bytes free, but %s has %d: the files (%d), the objects of their first commits (%d, as much again: git's compression and reflinks can't be known ahead), .zone's files kept (%d) and a tenth more (%d)",
+			n.total(), r.data, free, n.files, n.objects, n.state, n.margin)
 	}
+}
+
+// formatNeed: the bytes the stage writes, by part: the wiki's files, the
+// git objects of each space's first commit (counted as the files' size
+// again), the copy of .zone's kept entries (copyState), and a tenth of
+// these more.
+type formatNeed struct{ files, objects, state, margin uint64 }
+
+func (n formatNeed) total() uint64 { return n.files + n.objects + n.state + n.margin }
+
+// stageNeed: what the stage writes (formatNeed): the files' size from
+// checkFiles, the files of .zone the stage keeps (walkKeptState) summed,
+// those State sends to the archive alone too (the plan isn't made yet,
+// and more is the safe side). An entry that can't be looked at is an
+// error.
+func (r *formatRun) stageNeed() (formatNeed, error) {
+	n := formatNeed{files: uint64(r.bytes), objects: uint64(r.bytes)}
+	err := r.walkKeptState(func(_, _ string, d fs.DirEntry) error {
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		st, err := d.Info()
+		if err == nil {
+			n.state += uint64(st.Size())
+		}
+		return err
+	})
+	n.margin = (n.files + n.objects + n.state) / 10
+	return n, err
 }
 
 // makePlan: the plan (reformat.NewPlan) from the wiki's settings and
