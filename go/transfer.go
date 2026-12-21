@@ -1022,21 +1022,7 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 	if err != nil {
 		return err
 	}
-	// The format file first: an import run again over what a failure here
-	// left takes the folder by it (TakeFolder), and repositories a space
-	// without it are a folder refused. The top's repository last.
-	names, last := []string{}, []string{}
-	for _, e := range moved {
-		switch e.Name() {
-		case store.FormatFileName:
-			names = append([]string{e.Name()}, names...)
-		case ".git":
-			last = append(last, e.Name())
-		default:
-			names = append(names, e.Name())
-		}
-	}
-	for _, name := range append(names, last...) {
+	for _, name := range moveOrder(moved) {
 		from, to := filepath.Join(r.wiki, name), filepath.Join(wk.Store.Cfg.Data, name)
 		if name == people.StateDirName { // there already, the lock's file in it: its entries moved in
 			es, err := os.ReadDir(from)
@@ -1058,6 +1044,25 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 		return fmt.Errorf("%v. Run the import again.", err)
 	}
 	return nil
+}
+
+// moveOrder: the order the stage's entries are moved into place in. The
+// format file first: an import run again over what a failure while
+// moving left takes the folder by it (TakeFolder), where repositories a
+// space without it are a folder refused. The top's repository last.
+func moveOrder(entries []os.DirEntry) []string {
+	names, last := []string{}, []string{}
+	for _, e := range entries {
+		switch e.Name() {
+		case store.FormatFileName:
+			names = append([]string{e.Name()}, names...)
+		case ".git":
+			last = append(last, e.Name())
+		default:
+			names = append(names, e.Name())
+		}
+	}
+	return append(names, last...)
 }
 
 // writtenBeside: what the folder holds besides the stage and the lock

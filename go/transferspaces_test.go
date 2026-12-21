@@ -269,3 +269,36 @@ func TestImportRefusesKeyOutsideStorePlace(t *testing.T) {
 		}
 	}
 }
+
+// The stage is moved into place with the format file first and the
+// top's repository last: a move cut off leaves a folder an import run
+// again takes by its format (TakeFolder), never repositories a space
+// without it, and a wiki kept whole without its repository until the end.
+func TestImportMovesTheFormatFileFirst(t *testing.T) {
+	dir := t.TempDir()
+	transferSpacesWrite(t, dir, map[string]string{".git/HEAD": "", "dev/b.md": "", "main/a.md": "", store.FormatFileName: "4\n", ".zone/x": ""})
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := moveOrder(entries), []string{store.FormatFileName, ".zone", "dev", "main", ".git"}; !slices.Equal(got, want) {
+		t.Errorf("moved in the order %q, want %q", got, want)
+	}
+}
+
+// An import run again over a move a failure cut off (the stage, the
+// format file and main's repository in place) starts over: the folder
+// is taken by its format file, not refused as repositories a space
+// without it.
+func TestImportAgainOverAMoveCutOff(t *testing.T) {
+	file := transferSpacesExport(t, transferSpacesWiki(t, nil))
+	to := t.TempDir()
+	transferSpacesWrite(t, to, map[string]string{store.ImportDirName + "/wiki/dev/b.md": "", store.FormatFileName: "4\n", "main/home.md": ""})
+	transferSpacesGit(t, filepath.Join(to, "main"), "init", "-q")
+	if err := transferSpacesImport(t, file, to); err != nil {
+		t.Fatalf("an import again over a move cut off: %v", err)
+	}
+	if names := folderNames(t, to); !slices.Equal(names, []string{".zone", store.FormatFileName, "dev", "main", "~"}) {
+		t.Errorf("the folder holds %q", names)
+	}
+}
