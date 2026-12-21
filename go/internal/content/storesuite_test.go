@@ -115,7 +115,8 @@ func storeFile(t *testing.T, cn *Content, path string) string {
 	return storePage(cn, storeRel(cn, path))
 }
 
-// storeHead: the version the wiki's history holds last.
+// storeHead: the version the wiki's history holds last (r5History: the
+// main space's on a wiki kept in a repository per space).
 func storeHead(t testing.TB, cn *Content) string {
 	t.Helper()
 	v, err := cn.r5History().Head(context.Background())

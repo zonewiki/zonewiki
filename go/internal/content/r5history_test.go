@@ -4,21 +4,28 @@ import (
 	"context"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
-// r5History: the history of the store "" the test's wiki is kept whole
-// in; a test on a wiki kept in several stores asks HistoryIn itself.
+// r5History: the history of the main space's store on a wiki kept in a
+// repository per space (place.SpaceStores), of the store "" on one kept
+// whole; a test of another store's asks HistoryIn itself. storeHead,
+// storeHeadFiles and storeBack read it.
 func (cn *Content) r5History() storage.History {
-	h, err := cn.HistoryIn("")
+	key := storage.StoreKey("")
+	if cn.Layout() == place.SpaceStores {
+		key = place.MainSpaceName
+	}
+	h, err := cn.HistoryIn(key)
 	if err != nil {
 		panic(err)
 	}
 	return h
 }
 
-// r5ChangesOf: the history's Changes of the versions ids (of the store
-// ""), by id, moves found or not, as store's CommitsChanges and
+// r5ChangesOf: the history's Changes of the versions ids (of
+// r5History's store), by id, moves found or not, as store's CommitsChanges and
 // CommitsRenames read them before R5; fails the test where the history
 // couldn't say.
 func (cn *Content) r5ChangesOf(t *testing.T, ids []string, moves bool) map[string]storage.Change {
