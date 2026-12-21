@@ -14,8 +14,8 @@ import (
 // on the way), never "nothing there".
 func TestFolderUseSaysWhatTheStoreHoldsAtAFolder(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"index": "# Home\n", "full/deep/page": "# P\n"})
-	data := ac.Cfg.Data
+	ac := testAccess(t, map[string]string{"main/index": "# Home\n", "main/full/deep/page": "# P\n"})
+	data := filepath.Join(ac.Cfg.Data, "main")
 	disk := store.OpenerInUse() == nil                       // a file or link at a folder's name only a disk has
 	for _, p := range []string{"empty/inner", "linked-to"} { // on another store an empty folder is none
 		if err := os.MkdirAll(filepath.Join(data, p), 0o755); err != nil {
@@ -35,15 +35,15 @@ func TestFolderUseSaysWhatTheStoreHoldsAtAFolder(t *testing.T) {
 		held, notFolder bool
 		fails           bool
 	}{
-		{rel: "full", held: true},
-		{rel: "full/deep", held: true},
-		{rel: "empty"},
-		{rel: "gone"},
-		{rel: "plain", held: true, notFolder: true},
-		{rel: "link", held: true, notFolder: true},
-		{rel: "link/below", fails: true},
+		{rel: "main/full", held: true},
+		{rel: "main/full/deep", held: true},
+		{rel: "main/empty"},
+		{rel: "main/gone"},
+		{rel: "main/plain", held: true, notFolder: true},
+		{rel: "main/link", held: true, notFolder: true},
+		{rel: "main/link/below", fails: true},
 	} {
-		if !disk && (c.rel == "plain" || strings.HasPrefix(c.rel, "link")) {
+		if !disk && (c.rel == "main/plain" || strings.HasPrefix(c.rel, "main/link")) {
 			continue
 		}
 		held, notFolder, err := ac.FolderUse(c.rel)

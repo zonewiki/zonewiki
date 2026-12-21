@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // cloneReadersKeys: the stores of cloneReadersAccess, each a repository
@@ -38,11 +39,10 @@ func cloneReadersAccess(t *testing.T) *Access {
 	writeSpace(t, ac, "broken", "title = \"broken\n[\n")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	ac.SplitStores(place.SpaceStores, cloneReadersKeys)
-	ac.Cfg.Caps.History = true
 	for _, key := range cloneReadersKeys {
 		cloneReadersFiles(t, ac, key, "old.md", "_tasks/open.md", "_tasks/files/t1/scan.png")
 	}
-	mustDo(t, ac.GitSetup())
+	storetest.GitOn(t, ac.Store, cloneReadersKeys...)
 	for _, key := range cloneReadersKeys {
 		dir := cloneReadersFiles(t, ac, key, "new.md")
 		mustDo(t, os.Remove(filepath.Join(dir, "old.md")))
@@ -196,7 +196,7 @@ func cloneReadersAskers() map[string]Asker {
 func TestClonesStoreMatchesHistoryReaders(t *testing.T) {
 	ac := cloneReadersAccess(t)
 	cloneReadersCheck(t, ac, cloneReadersKeys, nil)
-	for _, key := range []storage.StoreKey{"Dev", "~/Alice/home", "spaces/dev", "dev.git", "dev/", "ops/x"} {
+	for _, key := range []storage.StoreKey{"Dev", "~/Alice/home", "dev", "dev.git", "dev/", "ops/x"} {
 		for who, user := range cloneReadersAskers() {
 			if got := ac.clonesStore(user, key); got.Verdict == Clones {
 				t.Errorf("%s clones %q, no store", who, key)

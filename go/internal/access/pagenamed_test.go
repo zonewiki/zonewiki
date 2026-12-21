@@ -37,23 +37,23 @@ func pageNamedOnSQLite(t *testing.T, pages map[string]string) *Access {
 }
 
 // pageNamedBad: names no page may have, on any store.
-var pageNamedBad = []string{"", "/notes", "../notes", "_assets/x", ".git/config", "a/_tasks/x", "a\\b", "\"notes", "x\ny"}
+var pageNamedBad = []string{"", "/notes", "../notes", "main/_assets/x", "main/.git/config", "main/a/_tasks/x", "main/a\\b", "\"notes", "x\ny"}
 
 // On git, PageNamed answers as SafePath does: a page there or not yet is
 // a page's name; a bad name, and a slug through a link (another place's
 // page under this one's name), is not.
 func TestOnGitPageNamedAnswersAsSafePath(t *testing.T) {
 	accessOnDiskOnly(t, "SafePath and links: git's files")
-	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
+	ac := testAccess(t, map[string]string{"main/notes": "# Notes\n"})
 	outside := t.TempDir()
 	mustDo(t, os.WriteFile(filepath.Join(outside, "x.md"), []byte("# X\n"), 0o644))
-	mustDo(t, os.Symlink(outside, filepath.Join(ac.Cfg.Data, "linked")))
-	for _, slug := range []string{"notes", "not-yet", "a/b/c"} {
+	mustDo(t, os.Symlink(outside, filepath.Join(ac.Cfg.Data, "main", "linked")))
+	for _, slug := range []string{"main/notes", "main/not-yet", "main/a/b/c"} {
 		if !ac.PageNamed(slug) || ac.SafePath(slug) == "" {
 			t.Errorf("%q: PageNamed %v, SafePath %q", slug, ac.PageNamed(slug), ac.SafePath(slug))
 		}
 	}
-	for _, slug := range append([]string{"linked/x", "linked/new"}, pageNamedBad...) {
+	for _, slug := range append([]string{"main/linked/x", "main/linked/new"}, pageNamedBad...) {
 		if ac.PageNamed(slug) || ac.SafePath(slug) != "" {
 			t.Errorf("%q: PageNamed %v, SafePath %q", slug, ac.PageNamed(slug), ac.SafePath(slug))
 		}
@@ -85,14 +85,14 @@ func TestOnSQLitePageNamedTakesAPagesName(t *testing.T) {
 // closed rather than opened on a store that said nothing. Not parallel:
 // store.OpenerInUse() is the process's.
 func TestPageNamedOnAStoreNotOpenedIsNoPagesName(t *testing.T) {
-	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
+	ac := testAccess(t, map[string]string{"main/notes": "# Notes\n"})
 	before := store.OpenerInUse()
 	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("no database")
 	}})
 	t.Cleanup(func() { store.UseStore(before) })
 	ac.Cfg.Data = t.TempDir() // the store opened again, on the folder: refused
-	for _, slug := range []string{"notes", "not-yet", "a/b/c"} {
+	for _, slug := range []string{"main/notes", "main/not-yet", "main/a/b/c"} {
 		if ac.PageNamed(slug) {
 			t.Errorf("%q taken as a page's name on a store not opened", slug)
 		}
@@ -103,9 +103,9 @@ func TestPageNamedOnAStoreNotOpenedIsNoPagesName(t *testing.T) {
 // "" where SafePath gives none.
 func TestOnGitPagePathKeyIsSafePath(t *testing.T) {
 	accessOnDiskOnly(t, "SafePath and links: git's files")
-	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
-	mustDo(t, os.Symlink(t.TempDir(), filepath.Join(ac.Cfg.Data, "linked")))
-	for _, slug := range append([]string{"notes", "not-yet", "a/b/c", "linked/x"}, pageNamedBad...) {
+	ac := testAccess(t, map[string]string{"main/notes": "# Notes\n"})
+	mustDo(t, os.Symlink(t.TempDir(), filepath.Join(ac.Cfg.Data, "main", "linked")))
+	for _, slug := range append([]string{"main/notes", "main/not-yet", "main/a/b/c", "main/linked/x"}, pageNamedBad...) {
 		if got, want := ac.PagePathKey(slug), ac.SafePath(slug); got != want {
 			t.Errorf("%q: key %q, SafePath %q", slug, got, want)
 		}
@@ -117,7 +117,7 @@ func TestOnGitPagePathKeyIsSafePath(t *testing.T) {
 // name no page may have.
 func TestOnSQLitePagePathKeyIsInTheWikisRoot(t *testing.T) {
 	ac := pageNamedOnSQLite(t, map[string]string{"notes": "# Notes\n"})
-	for _, slug := range []string{"notes", "spaces/dev/not-yet"} {
+	for _, slug := range []string{"main/notes", "dev/not-yet"} {
 		if got, want := ac.PagePathKey(slug), filepath.Join(ac.WikiRoot(), filepath.FromSlash(slug+".md")); got != want {
 			t.Errorf("%q: key %q, want %q", slug, got, want)
 		}
@@ -133,13 +133,13 @@ func TestOnSQLitePagePathKeyIsInTheWikisRoot(t *testing.T) {
 // asked from, and a place's folder moves: neither refused for the pages
 // having no file.
 func TestOnSQLiteANewPageIsOfferedAndAFolderMoves(t *testing.T) {
-	ac := pageNamedOnSQLite(t, map[string]string{"spaces/dev/a": "# A\n"})
+	ac := pageNamedOnSQLite(t, map[string]string{"dev/a": "# A\n"})
 	configAccessTake(t, ac, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	if target, _ := ac.SharedNewOffer(AsUser("alice"), "ideas", "private"); target != "spaces/~/alice/ideas" {
+	if target, _ := ac.SharedNewOffer(AsUser("alice"), "ideas", "private"); target != "~/alice/home/ideas" {
 		t.Errorf("offered %q", target)
 	}
-	if err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops"); err != nil {
+	if err := ac.FolderMoveRefused(AsUser("alice"), "dev", "ops"); err != nil {
 		t.Errorf("the folder's move: %v", err)
 	}
 }
@@ -149,16 +149,16 @@ func TestOnSQLiteANewPageIsOfferedAndAFolderMoves(t *testing.T) {
 // but not its guides: refused as read-only (GuidePage by the page's key),
 // not as a name no page may have.
 func TestOnSQLiteAFolderDoesntMoveIntoAGuidesPull(t *testing.T) {
-	ac := pageNamedOnSQLite(t, map[string]string{"spaces/dev/a": "# A\n", "spaces/ops/AGENTS": "# Guide\n\n@a.md\n"})
+	ac := pageNamedOnSQLite(t, map[string]string{"dev/a": "# A\n", "ops/AGENTS": "# Guide\n\n@a.md\n"})
 	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	writeSpace(t, ac, "ops", "members = carol:owns, alice:writes\n")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "spaces/ops/AGENTS.md")})
-	err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops")
+	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "ops/AGENTS.md")})
+	err := ac.FolderMoveRefused(AsUser("alice"), "dev", "ops")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedReadOnly {
 		t.Errorf("alice's move into the guide's pull: %v; want refused as read-only", err)
 	}
-	if err := ac.FolderMoveRefused(AsUser("carol"), "spaces/dev", "spaces/ops"); err != nil {
+	if err := ac.FolderMoveRefused(AsUser("carol"), "dev", "ops"); err != nil {
 		t.Errorf("carol, who owns ops: %v", err)
 	}
 }
@@ -169,15 +169,15 @@ func TestOnSQLiteAFolderDoesntMoveIntoAGuidesPull(t *testing.T) {
 // guide pulls in.
 func TestOnSQLiteAMoveIntoTheGuidesPullsIsRefused(t *testing.T) {
 	ac := pageNamedOnSQLite(t, map[string]string{
-		"wiki-guide": "# Guide\n\n@notes/x.md\n", "spaces/ops/p": "# P\n\n@../diary.md\n", "diary": "# Diary\n\nsecret\n",
+		"wiki-guide": "# Guide\n\n@notes/x.md\n", "ops/p": "# P\n\n@../diary.md\n", "diary": "# Diary\n\nsecret\n",
 	})
 	configAccessTake(t, ac, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	writeSpace(t, ac, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, ac, "ops", "members = dana:owns\n")
-	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"spaces/ops/p": "notes/x"}); err == nil {
+	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "notes/x"}); err == nil {
 		t.Error("dana's move into the guide's pulls: not refused")
 	}
-	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"spaces/ops/p": "spaces/ops/q"}); err != nil {
+	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "ops/q"}); err != nil {
 		t.Errorf("dana's move in her space: %v", err)
 	}
 }

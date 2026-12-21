@@ -151,7 +151,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 				t.Errorf("%s is in %q, want %q", name, got, want)
 			}
 		}
-		if p := ac.PlaceOf("spaces/~/alice/diary"); p.Kind != place.OfNoOne || ac.Member(p, AsUser("alice")).In() || ac.Member(SpacePlace("dev"), Asker{}).In() {
+		if p := ac.PlaceOf("~/alice/home/diary"); p.Kind != place.OfNoOne || ac.Member(p, AsUser("alice")).In() || ac.Member(SpacePlace("dev"), Asker{}).In() {
 			t.Error("a path in spaces/ not named yet: not no one's, or someone in it")
 		}
 	})
@@ -225,7 +225,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 		t.Error("given dev alone: the wiki's guide read by its name, and found in no list, as by who isn't in the main space")
 	}
 	none := Less{Spaces: &[]string{}}.Asker("alice")
-	if ac.Sees(place.Everyone(), none) || len(ac.SpacePlaces(none)) > 0 || ac.Sees(ac.PlaceOf("spaces/~/alice/x"), none) != true {
+	if ac.Sees(place.Everyone(), none) || len(ac.SpacePlaces(none)) > 0 || ac.Sees(ac.PlaceOf("~/alice/home/x"), none) != true {
 		t.Error("given no space: no space of the wiki's, her own still (it is limited apart)")
 	}
 	if ac.TaskFiles.Owners(none)[0] != taskmodel.UserOwner("alice") || len(ac.TaskFiles.Owners(none)) != 1 {
@@ -237,7 +237,7 @@ func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 	all := Less{}.Asker("alice")
 	writeSpace(t, ac, "garden", "members = alice:writes\n")
 	switch {
-	case !ac.Sees(place.Everyone(), onlyMain), ac.Sees(SpacePlace("garden"), onlyMain), ac.Sees(ac.PlaceOf("spaces/~/alice/x"), onlyMain):
+	case !ac.Sees(place.Everyone(), onlyMain), ac.Sees(SpacePlace("garden"), onlyMain), ac.Sees(ac.PlaceOf("~/alice/home/x"), onlyMain):
 		t.Error("given the main space alone: it alone")
 	case !ac.Sees(SpacePlace("garden"), all):
 		t.Error("given everything: a space joined later")

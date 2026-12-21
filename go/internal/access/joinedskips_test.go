@@ -86,7 +86,7 @@ func TestIterPagesStrictReadsAWrappedSkip(t *testing.T) {
 		{&storage.Skipped{Entries: []string{"dev/d: denied"}, Folders: []string{"dev/d"}}, true},
 	} {
 		t.Run(c.skipped.Entries[0], func(t *testing.T) {
-			ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
+			ac := testAccess(t, map[string]string{"main/notes": "# Notes\n"})
 			joinedSkipsOn(t, ac, c.skipped)
 			got, err := ac.IterPagesStrict()
 			if c.fails != (err != nil) || !c.fails && !slices.ContainsFunc(got, func(p pagefiles.PageFile) bool { return p.Slug == "notes" }) {
@@ -101,9 +101,9 @@ func TestIterPagesStrictReadsAWrappedSkip(t *testing.T) {
 func TestGuideReadingKeepsAWrappedSkip(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, "garden", "members = carol:owns\n")
-	garden := ac.PlaceOf("spaces/garden/x")
-	bobs := ac.PlaceOf("spaces/~/bob/x")
-	joinedSkipsOn(t, ac, &storage.Skipped{Entries: []string{"spaces/~/bob: denied"}, Folders: []string{"spaces/~/bob"}})
+	garden := ac.PlaceOf("garden/x")
+	bobs := ac.PlaceOf("~/bob/home/x")
+	joinedSkipsOn(t, ac, &storage.Skipped{Entries: []string{"~/bob/home: denied"}, Folders: []string{"~/bob/home"}})
 	g := ac.spaceGuidesReading()
 	if !g.unread(bobs) || g.unread(garden) {
 		t.Errorf("a wrapped skip of bob's folder: bob's unread %v, garden's unread %v", g.unread(bobs), g.unread(garden))

@@ -45,9 +45,9 @@ func TestNoOnesPlaceAtEveryLookup(t *testing.T) {
 			}
 		}
 	}
-	for _, rel := range []string{"spaces/~/ghost/x", "spaces/~/ghost/x.md", "spaces/~/ghost/_assets/photo.png", "spaces/~/ghost/AGENTS.md",
-		"spaces/~/Ghost/x", "SPACES/~/ghost/x", "spaces/~ghost/x", "spaces/x_y/z", "spaces/x_y/_assets/photo.png", "spaces/X_Y/z",
-		"spaces/x_y/AGENTS.md", "spaces", "spaces/~", "spaces/~/x"} {
+	for _, rel := range []string{"~/ghost/home/x", "~/ghost/home/x.md", "~/ghost/home/_assets/photo.png", "~/ghost/home/AGENTS.md",
+		"spaces/~/Ghost/x", "SPACES/~/ghost/x", "spaces/~ghost/x", "x_y/z", "x_y/_assets/photo.png", "spaces/X_Y/z",
+		"x_y/AGENTS.md", "spaces", "spaces/~", "~/x/home"} {
 		noOne("PlaceOf("+rel+")", ac.PlaceOf(rel))
 		noOne("HistoryPlaceOf("+rel+")", ac.HistoryPlaceOf(rel))
 		for _, a := range noOnesAskers {
@@ -59,7 +59,7 @@ func TestNoOnesPlaceAtEveryLookup(t *testing.T) {
 			t.Errorf("KeptFolder of %s's place: %q", rel, f)
 		}
 	}
-	for _, folder := range []string{"spaces/~ghost", "spaces/~ghost/journal", "spaces/x_y", "spaces/~", "spaces", "x_y", "spaces/~/ghost"} {
+	for _, folder := range []string{"spaces/~ghost", "spaces/~ghost/journal", "x_y", "spaces/~", "spaces", "x_y", "~/ghost/home"} {
 		p, ok := ac.AddressedPlace(folder)
 		if ok {
 			t.Errorf("AddressedPlace(%q): a place's address", folder)
@@ -92,12 +92,12 @@ func TestASpaceNoOneIsInIsSeenByNoOne(t *testing.T) {
 	t.Parallel()
 	ac := noOnesWiki(t)
 	askers := append([]Asker{AsUser("lost")}, noOnesAskers...)
-	for _, rel := range []string{"spaces/lost/x", "spaces/lost/_assets/photo.png", "spaces/lost/AGENTS.md", "spaces/Lost/x"} {
+	for _, rel := range []string{"lost/x", "lost/_assets/photo.png", "lost/AGENTS.md", "spaces/Lost/x"} {
 		p := ac.PlaceOf(rel)
 		if p.Kind != place.OfSpace || p.Name != "lost" {
 			t.Errorf("PlaceOf(%q): %+v, not the space lost's", rel, p)
 		}
-		if f, ok := ac.KeptFolder(p); !ok || f != "spaces/lost/_assets" {
+		if f, ok := ac.KeptFolder(p); !ok || f != "lost/_assets" {
 			t.Errorf("KeptFolder of %s's place: %q %v", rel, f, ok)
 		}
 		for _, a := range askers {
@@ -123,7 +123,7 @@ func TestNoSettingsMakeEveryPathNoOnes(t *testing.T) {
 	if ac.Settings() != nil {
 		t.Fatal("a store with settings")
 	}
-	for _, rel := range []string{"index", "plans.md", "handbook/x", "_assets/photo.png", "spaces/dev/x", "spaces/~/alice/x"} {
+	for _, rel := range []string{"index", "plans.md", "handbook/x", "_assets/photo.png", "dev/x", "~/alice/home/x"} {
 		if p := ac.PlaceOf(rel); p.Kind != place.OfNoOne {
 			t.Errorf("PlaceOf(%q): %+v", rel, p)
 		}

@@ -101,7 +101,7 @@ func TestClonesStoreTable(t *testing.T) {
 		{"a made space before its first write", alice, "ops", cloneNo},
 		{"the wiki's folder", alice, "", cloneNo},
 		{"a path into a store", alice, "dev/x", cloneNo},
-		{"the main space's file name", alice, "spaces/dev", cloneNo},
+		{"the main space's file name", alice, "dev", cloneNo},
 	})
 	// TODO(6e E1c): the private space's own row, alice cloning
 	// ~/alice/journal, on E1c's layouttest.Private; the join fills it in.

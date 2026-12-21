@@ -31,9 +31,9 @@ func TestCarriedWithTakesATasksFileOnlyAlongWithItsTask(t *testing.T) {
 	t.Parallel()
 	ac := decisionsAccess(t)
 	writeTasks(t, ac, taskmodel.SpaceOwner("garden"), &Task{ID: "t-water", Title: "Water"})
-	rel := "spaces/garden/_tasks/files/t-water/plan.png"
-	withTasks := []history.FileChange{{Path: rel}, {Path: "spaces/garden/_tasks/tasks.json"}}
-	pageOnly := []history.FileChange{{Path: rel}, {Path: "spaces/garden/beds.md"}}
+	rel := "garden/_tasks/files/t-water/plan.png"
+	withTasks := []history.FileChange{{Path: rel}, {Path: "garden/_tasks/tasks.json"}}
+	pageOnly := []history.FileChange{{Path: rel}, {Path: "garden/beds.md"}}
 	if !ac.CarriedWith(AsUser("alice"), rel, withTasks) {
 		t.Error("alice, who sees the task: not carried")
 	}
@@ -43,7 +43,7 @@ func TestCarriedWithTakesATasksFileOnlyAlongWithItsTask(t *testing.T) {
 	if ac.CarriedWith(AsUser("alice"), rel, pageOnly) {
 		t.Error("a commit that changed no task file: carried")
 	}
-	if ac.CarriedWith(AsUser("alice"), "spaces/garden/beds.md", withTasks) {
+	if ac.CarriedWith(AsUser("alice"), "garden/beds.md", withTasks) {
 		t.Error("a page: carried")
 	}
 }
@@ -55,12 +55,12 @@ func TestAGuideAtNoOnesPlaceIsRefusedToEveryone(t *testing.T) {
 	t.Parallel()
 	ac := decisionsAccess(t)
 	dana := AsUser("dana") // an admin
-	for _, slug := range []string{"spaces/~/ghost/CLAUDE", "spaces/x_y/AGENTS"} {
+	for _, slug := range []string{"~/ghost/home/CLAUDE", "x_y/AGENTS"} {
 		if !ac.GuidePage(slug) || !ac.GuideRefused(dana, slug) || !ac.GuideRefused(AsUser("alice"), slug) {
 			t.Errorf("%s: a guide %v, written", slug, ac.GuidePage(slug))
 		}
 	}
-	if ac.GuideRefused(AsUser("alice"), "spaces/~/alice/CLAUDE") {
+	if ac.GuideRefused(AsUser("alice"), "~/alice/home/CLAUDE") {
 		t.Error("alice's own guide refused to her")
 	}
 }
@@ -173,7 +173,7 @@ func TestRoleChangesLowersAndRaises(t *testing.T) {
 // at the top in any case.
 func TestKeptNowhereBeforeAndWithSettings(t *testing.T) {
 	ac := testAccess(t, nil)
-	if !ac.KeptNowhere("Spaces.md") || ac.KeptNowhere("spaces/x") {
+	if !ac.KeptNowhere("Spaces.md") || ac.KeptNowhere("x") {
 		t.Error("with settings")
 	}
 	s := ac.Store.Current.Load()
@@ -188,7 +188,7 @@ func TestKeptNowhereBeforeAndWithSettings(t *testing.T) {
 // folder counts as there: never "nothing there" from a list that failed.
 func TestATaskFolderIsAnywhereWhereTheFoldersCantBeListed(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"spaces/garden/x": "# X\n"})
+	ac := testAccess(t, map[string]string{"garden/x": "# X\n"})
 	if ac.TaskFolderAnywhere("t-none") {
 		t.Fatal("an id of no task's files is somewhere")
 	}
@@ -217,7 +217,7 @@ func accessRestOtherStore(t *testing.T, ac *Access) {
 // user's folder of no user, a loose file, a space of no one's; where it
 // can't be opened, each is the error, never "none".
 func TestStrayAndMadeSpacesInAnotherStore(t *testing.T) {
-	ac := testAccess(t, map[string]string{"spaces/~/carol/c": "# C\n", "spaces/garden/x": "# X\n", "spaces/~/alice/a": "# A\n"})
+	ac := testAccess(t, map[string]string{"~/carol/home/c": "# C\n", "garden/x": "# X\n", "~/alice/home/a": "# A\n"})
 	withUsers(t, ac, "alice")
 	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, "spaces", "loose.md"), []byte("# Loose\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -226,10 +226,10 @@ func TestStrayAndMadeSpacesInAnotherStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	accessRestOtherStore(t, ac)
-	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"spaces/~/carol"}) {
+	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/carol/home"}) {
 		t.Errorf("StrayPrivate: %v, %v", got, err)
 	}
-	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"spaces/garden", "spaces/loose.md"}) {
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"garden", "loose.md"}) {
 		t.Errorf("StraySpaces: %v, %v", got, err)
 	}
 	if got, err := ac.madeSpaces(); err != nil || !slices.Equal(got, []string{"garden"}) {

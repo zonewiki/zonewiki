@@ -67,13 +67,13 @@ func decisionsCheck(t *testing.T, what string, want map[string]bool, ask func(As
 func TestCanFindGoesByWhoIsInThePlace(t *testing.T) {
 	t.Parallel()
 	ac := decisionsAccess(t)
-	writePages(t, ac, "plans", "spaces/~/bob/mine")
+	writePages(t, ac, "main/plans", "~/bob/home/mine")
 	decisionsCheck(t, "garden's page", map[string]bool{"alice": true, "bob": true, "frank": true, "vera": true,
-		"gus": false, "carol": false, "dana": false, "visitor": false}, func(u Asker) bool { return ac.CanFind(u, "spaces/garden/beds") })
+		"gus": false, "carol": false, "dana": false, "visitor": false}, func(u Asker) bool { return ac.CanFind(u, "garden/beds") })
 	decisionsCheck(t, "the main space's page", map[string]bool{"alice": true, "gus": true, "vera": true, "dana": true,
-		"visitor": true, "carol": false}, func(u Asker) bool { return ac.CanFind(u, "plans") })
+		"visitor": true, "carol": false}, func(u Asker) bool { return ac.CanFind(u, "main/plans") })
 	decisionsCheck(t, "bob's private page", map[string]bool{"bob": true, "alice": false, "dana": false, "visitor": false},
-		func(u Asker) bool { return ac.CanFind(u, "spaces/~/bob/mine") })
+		func(u Asker) bool { return ac.CanFind(u, "~/bob/home/mine") })
 }
 
 // Who manages a list of the garden: its space's owners and who the list
@@ -108,12 +108,12 @@ func TestCanSeeInHistoryAtAndThePastSeerAgree(t *testing.T) {
 	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes, carol:writes\n")
 	ac.Settings().Users["gus"] = &people.User{Name: "gus"}
 	mine := "# Mine\n"
-	accessLandTexts(t, ac, "bob", "Save", map[string]*string{"spaces/~/bob/x.md": &mine})
+	accessLandTexts(t, ac, "bob", "Save", map[string]*string{"~/bob/home/x.md": &mine})
 	sha := movedHeadSHA(t, ac)
 	for rel, want := range map[string]map[string]bool{
-		"spaces/garden/beds.md": {"alice": true, "bob": true, "frank": true, "vera": true, "gus": false, "carol": false, "visitor": false},
-		"spaces/~/bob/x.md":     {"bob": true, "alice": false, "dana": false, "gus": false, "visitor": false},
-		".zone/config":          {"alice": false, "dana": false},
+		"garden/beds.md":  {"alice": true, "bob": true, "frank": true, "vera": true, "gus": false, "carol": false, "visitor": false},
+		"~/bob/home/x.md": {"bob": true, "alice": false, "dana": false, "gus": false, "visitor": false},
+		".zone/config":    {"alice": false, "dana": false},
 	} {
 		if rel == ".zone/config" {
 			want["bob"] = false // no row allowed: no one reads the settings file in the past
@@ -142,11 +142,11 @@ func TestMayMakePageInAFolder(t *testing.T) {
 	t.Parallel()
 	ac := decisionsAccess(t)
 	decisionsCheck(t, "the garden", map[string]bool{"alice": true, "bob": true, "frank": false, "vera": false,
-		"gus": false, "carol": false, "visitor": false}, func(u Asker) bool { return ac.MayMakePageIn(u, "spaces/garden") })
-	decisionsCheck(t, "the wiki's top", map[string]bool{"alice": true, "gus": true, "dana": true, "vera": false,
-		"carol": false, "visitor": false}, func(u Asker) bool { return ac.MayMakePageIn(u, "") })
+		"gus": false, "carol": false, "visitor": false}, func(u Asker) bool { return ac.MayMakePageIn(u, "garden") })
+	decisionsCheck(t, "the main space's folder", map[string]bool{"alice": true, "gus": true, "dana": true, "vera": false,
+		"carol": false, "visitor": false}, func(u Asker) bool { return ac.MayMakePageIn(u, "main") })
 	decisionsCheck(t, "bob's own folder", map[string]bool{"bob": true, "alice": false, "dana": false},
-		func(u Asker) bool { return ac.MayMakePageIn(u, "spaces/~/bob") })
+		func(u Asker) bool { return ac.MayMakePageIn(u, "~/bob/home") })
 }
 
 // Who may put a list or a task at a place: who sees its tasks and writes
@@ -232,7 +232,7 @@ func TestTheZeroOwnerIsNoOnesToAccess(t *testing.T) {
 func TestSeesFileByItsPath(t *testing.T) {
 	t.Parallel()
 	ac := decisionsAccess(t)
-	beds := filepath.Join(ac.Cfg.Data, "spaces", "garden", "beds.md")
+	beds := filepath.Join(ac.Cfg.Data, "garden", "beds.md")
 	decisionsCheck(t, "the garden's page", map[string]bool{"alice": true, "frank": true, "gus": false, "carol": false,
 		"visitor": false}, func(u Asker) bool { return ac.SeesFile(u, beds) })
 	for _, path := range []string{ac.ConfigPath(), filepath.Dir(ac.Cfg.Data) + "/other.md", "/etc/passwd"} {
@@ -242,17 +242,14 @@ func TestSeesFileByItsPath(t *testing.T) {
 	}
 }
 
-// Who sees into a folder: a space's to who is in it; spaces/ and spaces/~
-// to who has a place there, never a visitor.
+// Who sees into a folder: a space's to who is in it, a user's folder to its user.
 func TestSeesInAFolder(t *testing.T) {
 	t.Parallel()
 	ac := decisionsAccess(t)
 	decisionsCheck(t, "the garden's folder", map[string]bool{"alice": true, "frank": true, "vera": true, "gus": false,
-		"carol": false, "visitor": false}, func(u Asker) bool { return ac.SeesIn(u, "spaces/garden") })
-	decisionsCheck(t, "spaces/", map[string]bool{"gus": true, "alice": true, "visitor": false},
-		func(u Asker) bool { return ac.SeesIn(u, "spaces") })
+		"carol": false, "visitor": false}, func(u Asker) bool { return ac.SeesIn(u, "garden") })
 	decisionsCheck(t, "bob's folder", map[string]bool{"bob": true, "alice": false, "dana": false, "visitor": false},
-		func(u Asker) bool { return ac.SeesIn(u, "spaces/~/bob") })
+		func(u Asker) bool { return ac.SeesIn(u, "~/bob/home") })
 }
 
 // Who sees a task's files: who sees the task; a disabled user, a visitor

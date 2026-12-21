@@ -35,8 +35,8 @@ func movedGuideAccess(t *testing.T) *Access {
 	ac := movedNarrowedMain(t)
 	writeSpace(t, ac, "devs", "members = @dev, frank:owns\n")
 	for rel, text := range map[string]string{
-		"wiki-guide.md": "# Guide\n\n@notes/style.md\n@spaces/devs/x.md\n", "AGENTS.md": "# Top\n",
-		"notes/style.md": "# Style\n", "notes/AGENTS.md": "# Notes\n", "notes/x.md": "# X\n", "spaces/devs/x.md": "# Devs\n",
+		"main/wiki-guide.md": "# Guide\n\n@notes/style.md\n@../devs/x.md\n", "main/AGENTS.md": "# Top\n",
+		"main/notes/style.md": "# Style\n", "main/notes/AGENTS.md": "# Notes\n", "main/notes/x.md": "# X\n", "devs/x.md": "# Devs\n",
 	} {
 		accessByHand(t, ac, rel, &text)
 	}
@@ -100,7 +100,7 @@ func TestTheMainSpaceTakesInWhomItsFileNames(t *testing.T) {
 func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
-	writePages(t, ac, "plans", "notes/x")
+	writePages(t, ac, "main/plans", "main/notes/x")
 	for name, text := range map[string]string{"missing": "", "unreadable": "members = everyone\nowner = dana\n"} {
 		_ = os.Remove(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 		if text != "" {
@@ -111,7 +111,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 			t.Errorf("%s: %q in it", name, got)
 		}
 		for who, user := range spaceAskers() {
-			if ac.CanSee(user, "plans") || ac.CanWrite(user, "notes/x") || ac.CanSeePath(user, "notes/x.md") || ac.CanSeePath(user, "_assets/a.png") {
+			if ac.CanSee(user, "main/plans") || ac.CanWrite(user, "main/notes/x") || ac.CanSeePath(user, "main/notes/x.md") || ac.CanSeePath(user, "main/_assets/a.png") {
 				t.Errorf("%s: %s sees the main space", name, who)
 			}
 		}
@@ -122,7 +122,7 @@ func TestAMainSpaceWithoutAFileIsNoOnes(t *testing.T) {
 	bare := testAccess(t, nil)
 	_ = os.Remove(bare.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	bare.TakeSpacesNow()
-	if bare.CanWrite(AsUser(""), "plans") || bare.CanSee(AsUser(""), "plans") || bare.CanSee(AsUser(store.Visitor), "plans") {
+	if bare.CanWrite(AsUser(""), "main/plans") || bare.CanSee(AsUser(""), "main/plans") || bare.CanSee(AsUser(store.Visitor), "main/plans") {
 		t.Error("not named yet, the main space without a file is someone's")
 	}
 }
@@ -193,18 +193,18 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 	if got := ac.WhoOpens(place.Everyone()); !strings.Contains(got, "only who is in it") {
 		t.Errorf("WhoOpens: %q", got)
 	}
-	if got := ac.PageSeenBy("plans"); !strings.Contains(got, "seen by: the space Wiki only") || !strings.Contains(got, "alice and dana") {
+	if got := ac.PageSeenBy("main/plans"); !strings.Contains(got, "seen by: the space Wiki only") || !strings.Contains(got, "alice and dana") {
 		t.Errorf("PageSeenBy: %q", got)
 	}
-	msg := "Rename notes/idea-b to notes/idea-c"
-	if got := ac.HideNames(AsUser("bob"), msg, []string{"notes/idea-b.md", "notes/idea-c.md"}); strings.Contains(got, "notes/") {
+	msg := "Rename main/notes/idea-b to main/notes/idea-c"
+	if got := ac.HideNames(AsUser("bob"), msg, []string{"main/notes/idea-b.md", "main/notes/idea-c.md"}); strings.Contains(got, "main/notes/") {
 		t.Errorf("bob reads %q", got)
 	}
 	if got := ac.HideNames(AsUser("alice"), msg, nil); got != msg {
 		t.Errorf("alice reads %q", got)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	if ac.PlaceWho(place.Everyone()).String() != "everyone who uses this wiki" || ac.PageSeenBy("plans") != "" {
+	if ac.PlaceWho(place.Everyone()).String() != "everyone who uses this wiki" || ac.PageSeenBy("main/plans") != "" {
 		t.Error("a main space everyone is in isn't said as everyone's")
 	}
 }
@@ -219,43 +219,43 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	t.Parallel()
 	ac := movedGuideAccess(t)
-	for slug, want := range map[string]bool{"wiki-guide": true, "Wiki-Guide": true, "AGENTS": true, "claude": true,
-		"notes/style": true, "notes/AGENTS": false, "notes/x": false, "spaces/devs/x": false} {
+	for slug, want := range map[string]bool{"main/wiki-guide": true, "main/Wiki-Guide": true, "main/AGENTS": true, "main/claude": true,
+		"main/notes/style": true, "main/notes/AGENTS": false, "main/notes/x": false, "devs/x": false} {
 		if got := ac.PlaceOf(slug).WikiGuide(); got != want {
 			t.Errorf("%s is the wiki's guide: %v", slug, got)
 		}
 	}
-	if !ac.PlaceOf("spaces/devs/x").ForMembers() {
+	if !ac.PlaceOf("devs/x").ForMembers() {
 		t.Error("a page of a made space the wiki's guide names left its space")
 	}
 	bob, dana, alice := AsUser("bob"), AsUser("dana"), AsUser("alice")
 	for _, user := range []Asker{bob, alice, dana, {Name: "bob", NoPrivate: true, ReadOnly: true}, bob.WithSpaces([]string{"main"})} {
-		if !ac.CanSee(user, "wiki-guide") || !ac.CanSee(user, "notes/style") || !ac.CanSee(user, "AGENTS") {
+		if !ac.CanSee(user, "main/wiki-guide") || !ac.CanSee(user, "main/notes/style") || !ac.CanSee(user, "main/AGENTS") {
 			t.Errorf("%+v doesn't read the wiki's guide", user)
 		}
 	}
-	if ac.CanFind(bob, "wiki-guide") || ac.CanSeePath(bob, "wiki-guide.md") || ac.CanSeeInHistory(bob, "notes/style.md") ||
-		slices.ContainsFunc(ac.VisiblePages(bob), func(p pagefiles.PageFile) bool { return p.Slug == "wiki-guide" }) {
+	if ac.CanFind(bob, "main/wiki-guide") || ac.CanSeePath(bob, "main/wiki-guide.md") || ac.CanSeeInHistory(bob, "main/notes/style.md") ||
+		slices.ContainsFunc(ac.VisiblePages(bob), func(p pagefiles.PageFile) bool { return p.Slug == "main/wiki-guide" }) {
 		t.Error("bob, outside the main space, finds the wiki's guide in a list or the history")
 	}
-	if !ac.CanFind(alice, "wiki-guide") || !ac.CanSeePath(alice, "wiki-guide.md") {
+	if !ac.CanFind(alice, "main/wiki-guide") || !ac.CanSeePath(alice, "main/wiki-guide.md") {
 		t.Error("alice, in the main space, doesn't find the wiki's guide")
 	}
-	if ac.CanWrite(alice, "wiki-guide") || ac.CanWrite(alice, "notes/style") || !ac.CanWrite(dana, "wiki-guide") || !ac.CanWrite(dana, "notes/style") {
+	if ac.CanWrite(alice, "main/wiki-guide") || ac.CanWrite(alice, "main/notes/style") || !ac.CanWrite(dana, "main/wiki-guide") || !ac.CanWrite(dana, "main/notes/style") {
 		t.Error("the wiki's guide is written by others than the admins")
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = frank:owns\n") // off: dana, an admin, is outside it now
-	if !ac.CanWrite(dana, "wiki-guide") || !ac.CanSee(bob, "wiki-guide") || ac.CanFind(dana, "wiki-guide") {
+	if !ac.CanWrite(dana, "main/wiki-guide") || !ac.CanSee(bob, "main/wiki-guide") || ac.CanFind(dana, "main/wiki-guide") {
 		t.Error("the wiki's guide with the main space off")
 	}
 	disabled := AsUser("carol")
 	for _, user := range []Asker{AsUser(store.Visitor), {}, disabled} {
-		if ac.CanSee(user, "wiki-guide") {
+		if ac.CanSee(user, "main/wiki-guide") {
 			t.Errorf("%+v reads the wiki's guide, outside the main space", user)
 		}
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone, admins:owns\n")
-	if !ac.CanSee(AsUser(store.Visitor), "wiki-guide") || ac.CanSee(disabled, "wiki-guide") {
+	if !ac.CanSee(AsUser(store.Visitor), "main/wiki-guide") || ac.CanSee(disabled, "main/wiki-guide") {
 		t.Error("a visitor doesn't read the wiki's guide in a main space everyone is in, or a disabled user does")
 	}
 }
@@ -269,25 +269,25 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 	t.Parallel()
 	ac := movedGuideAccess(t)
-	if ac.GuidePage("notes/x") || ac.PlaceOf("notes/x").WikiGuide() { // both looked up now
-		t.Fatal("notes/x is the guide's before a line pulls it in")
+	if ac.GuidePage("main/notes/x") || ac.PlaceOf("main/notes/x").WikiGuide() { // both looked up now
+		t.Fatal("main/notes/x is the guide's before a line pulls it in")
 	}
-	accessByHand(t, ac, "wiki-guide.md", ptr("# Guide\n\n@notes/style.md\n@notes/x.md\n"))
+	accessByHand(t, ac, "main/wiki-guide.md", ptr("# Guide\n\n@notes/style.md\n@notes/x.md\n"))
 	ac.GuidePulls.Lock()
 	ac.GuidePulls.Slugs = nil // the guide's pulls read anew, what the guides pull in not yet
 	ac.GuidePulls.Unlock()
-	if !ac.PlaceOf("notes/x").WikiGuide() {
-		t.Fatal("notes/x isn't the guide's once a line pulls it in")
+	if !ac.PlaceOf("main/notes/x").WikiGuide() {
+		t.Fatal("main/notes/x isn't the guide's once a line pulls it in")
 	}
 	for who, want := range map[string]bool{"alice": false, "bob": false, "dana": true} {
-		if got := ac.CanWrite(AsUser(who), "notes/x"); got != want {
+		if got := ac.CanWrite(AsUser(who), "main/notes/x"); got != want {
 			t.Errorf("%s writes notes/x: %v, want %v", who, got, want)
 		}
 		if got := ac.Writes((place.Place{Kind: place.OfGuide}), AsUser(who)); got != want {
 			t.Errorf("%s writes in the guide's place: %v, want %v", who, got, want)
 		}
 	}
-	if got := ac.ReadOnlyWhy(AsUser("alice"), "notes/x").String(); got != MsgGuide.With().String() {
+	if got := ac.ReadOnlyWhy(AsUser("alice"), "main/notes/x").String(); got != MsgGuide.With().String() {
 		t.Errorf("why alice can't write it: %q", got)
 	}
 }
@@ -300,25 +300,25 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 func TestASpacesGuideIsItsOwners(t *testing.T) {
 	t.Parallel()
 	ac := movedGuideAccess(t)
-	accessByHand(t, ac, "notes/AGENTS.md", ptr("# Notes\n\n@x.md\n"))
+	accessByHand(t, ac, "main/notes/AGENTS.md", ptr("# Notes\n\n@x.md\n"))
 	writeSpace(t, ac, "devs", "members = @dev, frank:owns, dana\n")
-	accessByHand(t, ac, "spaces/devs/AGENTS.md", ptr("# Devs\n"))
+	accessByHand(t, ac, "devs/AGENTS.md", ptr("# Devs\n"))
 	for _, c := range []struct {
 		who, slug string
 		want      bool
 	}{
-		{"dana", "notes/AGENTS", true}, {"dana", "notes/x", true}, {"alice", "notes/AGENTS", false}, {"alice", "notes/x", false},
-		{"alice", "notes/other", true}, {"frank", "spaces/devs/AGENTS", true}, {"dana", "spaces/devs/AGENTS", false},
-		{"alice", "spaces/devs/AGENTS", false}, {"alice", "spaces/devs/x", true},
+		{"dana", "main/notes/AGENTS", true}, {"dana", "main/notes/x", true}, {"alice", "main/notes/AGENTS", false}, {"alice", "main/notes/x", false},
+		{"alice", "main/notes/other", true}, {"frank", "devs/AGENTS", true}, {"dana", "devs/AGENTS", false},
+		{"alice", "devs/AGENTS", false}, {"alice", "devs/x", true},
 	} {
 		if got := ac.CanWrite(AsUser(c.who), c.slug); got != c.want {
 			t.Errorf("%s writes %s: %v, want %v", c.who, c.slug, got, c.want)
 		}
 	}
-	if got := ac.GuideWhose("spaces/devs/AGENTS"); got != "the guide of the space devs, written by its owners" {
+	if got := ac.GuideWhose("devs/AGENTS"); got != "the guide of the space devs, written by its owners" {
 		t.Errorf("whose: %q", got)
 	}
-	if ac.GuideWhose("wiki-guide") != "" || ac.ReadOnlyWhy(AsUser("alice"), "notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {
+	if ac.GuideWhose("main/wiki-guide") != "" || ac.ReadOnlyWhy(AsUser("alice"), "main/notes/AGENTS").String() != MsgSpaceGuide.With("Wiki").String() {
 		t.Error("the wiki's guide is said as a space's, or the main space's guide as the wiki's")
 	}
 }
@@ -334,30 +334,30 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 	writeSpace(t, ac, "ops", "members = bob\n")
 	stderrOf(t, func() { writeSpace(t, ac, "lost", "members alice\n") })
 	for slug, want := range map[string]Mark{
-		"plans":          {Label: "Wiki", Href: "/", Title: "Wiki: alice and dana see this page"},
-		"spaces/dev/x":   {Label: "Dev team", Href: "/groups/dev", Title: "Dev team: alice and dana see this page"},
-		"spaces/ops/x":   {Label: "ops", Href: "/groups/ops", Title: "ops: bob sees this page"},
-		"spaces/lost/x":  {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
-		"spaces/~/bob/x": {},
-		"wiki-guide":     {},
+		"main/plans":      {Label: "Wiki", Href: "/", Title: "Wiki: alice and dana see this page"},
+		"dev/x":           {Label: "Dev team", Href: "/groups/dev", Title: "Dev team: alice and dana see this page"},
+		"ops/x":           {Label: "ops", Href: "/groups/ops", Title: "ops: bob sees this page"},
+		"lost/x":          {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
+		"~/bob/home/x":    {},
+		"main/wiki-guide": {},
 	} {
 		if got := ac.PageMark(slug, AsUser("alice")); got != want {
 			t.Errorf("%s: %+v, want %+v", slug, got, want)
 		}
 	}
-	if c, _ := ac.PlaceCrumb(ac.PlaceOf("spaces/dev/x"), AsUser("alice")); c.Label != "👥 Dev team" {
+	if c, _ := ac.PlaceCrumb(ac.PlaceOf("dev/x"), AsUser("alice")); c.Label != "👥 Dev team" {
 		t.Errorf("the crumb: %+v", c)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "title = Home\nmembers = everyone:reads, alice:owns\n")
-	if got := ac.PageMark("plans", AsUser("alice")); got != (Mark{}) {
+	if got := ac.PageMark("main/plans", AsUser("alice")); got != (Mark{}) {
 		t.Errorf("a main space everyone is in: %+v", got)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "title = Home\nmembers = dana:reads, alice:owns\n")
-	if got, want := ac.PageMark("plans", AsUser("alice")), (Mark{Label: "Home", Href: "/", Title: "Home: dana reads, alice writes"}); got != want {
+	if got, want := ac.PageMark("main/plans", AsUser("alice")), (Mark{Label: "Home", Href: "/", Title: "Home: dana reads, alice writes"}); got != want {
 		t.Errorf("a titled main space: %+v, want %+v", got, want)
 	}
 	stderrOf(t, func() { writeSpace(t, ac, place.MainSpaceFile, "members alice\n") })
-	if got := ac.PageMark("plans", AsUser("alice")); got.Title != "Wiki: nobody sees this page" {
+	if got := ac.PageMark("main/plans", AsUser("alice")); got.Title != "Wiki: nobody sees this page" {
 		t.Errorf("a main space whose file can't be read: %+v", got)
 	}
 }
@@ -374,11 +374,11 @@ func TestTheMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 	writeSpace(t, ac, "fake", "title = Wiki\nmembers = bob\n")
 	writeSpace(t, ac, "solo", "title = Solo\nmembers = bob\n")
 	for _, c := range []struct{ user, slug, want string }{
-		{"alice", "spaces/dev/x", "Team (dev)"},
-		{"alice", "spaces/ops/x", "team (ops)"},
-		{"bob", "spaces/ops/x", "team"}, // bob isn't in dev
-		{"bob", "spaces/fake/x", "Wiki (fake)"},
-		{"bob", "spaces/solo/x", "Solo"},
+		{"alice", "dev/x", "Team (dev)"},
+		{"alice", "ops/x", "team (ops)"},
+		{"bob", "ops/x", "team"}, // bob isn't in dev
+		{"bob", "fake/x", "Wiki (fake)"},
+		{"bob", "solo/x", "Solo"},
 	} {
 		got := ac.PageMark(c.slug, AsUser(c.user))
 		if got.Label != c.want {

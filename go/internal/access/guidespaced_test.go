@@ -24,8 +24,8 @@ var guideSpacedLayouts = []struct {
 	out    string // a page of dev, outside the main space's folder
 	guide  string // wiki-guide's text
 }{
-	{"OneStore", place.OneStore, "", "spaces/dev/x",
-		"# Guide\n\n@notes/style.md\n@spaces/dev/x.md\n@_tasks/x.md\n"},
+	{"OneStore", place.OneStore, "", "dev/x",
+		"# Guide\n\n@notes/style.md\n@dev/x.md\n@_tasks/x.md\n"},
 	{"SpaceStores", place.SpaceStores, "main/", "dev/x",
 		"# Guide\n\n@notes/style.md\n@../dev/x.md\n@../main/notes/back.md\n@_tasks/x.md\n"},
 }

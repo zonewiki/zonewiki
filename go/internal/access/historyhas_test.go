@@ -12,16 +12,14 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // historyHasAccess: an Access whose wiki GitSetup made a repository in.
 func historyHasAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := testAccess(t, nil)
-	ac.Cfg.Caps.History = true
-	if err := ac.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, ac.Store)
 	return ac
 }
 
@@ -67,7 +65,7 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 	for _, c := range []struct {
 		folders []string
 		want    bool
-	}{{[]string{"Spaces/DEV"}, true}, {[]string{"spaces/*"}, false}, {[]string{"spaces/ops", "spaces/dev"}, true}, {[]string{"spaces/de"}, false}} {
+	}{{[]string{"Spaces/DEV"}, true}, {[]string{"spaces/*"}, false}, {[]string{"ops", "dev"}, true}, {[]string{"de"}, false}} {
 		if got := ac.FolderHasHistory(c.folders...); got != c.want {
 			t.Errorf("FolderHasHistory(%q) = %v", c.folders, got)
 		}
@@ -90,7 +88,11 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 	t.Parallel()
 	ac := historyHasAccess(t)
-	accessLandTexts(t, ac, "alice", "Save x", map[string]*string{"spaces/dev/x.md": ptr("# X\n")})
+	writeSpace(t, ac, "dev", "members = alice:owns\n")
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	accessLandTexts(t, ac, "alice", "Save x", map[string]*string{"dev/x.md": ptr("# X\n")})
 	for user, want := range map[string]bool{"alice": true, "bob": false} {
 		if got := historyHasAuthor(ac, user); got != want {
 			t.Errorf("by %s: %v", user, got)
@@ -99,7 +101,7 @@ func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 	for _, c := range []struct {
 		folders []string
 		want    bool
-	}{{[]string{"Spaces/DEV"}, true}, {[]string{"spaces/*"}, false}, {[]string{"spaces/ops", "spaces/dev"}, true}, {[]string{"spaces/de"}, false}} {
+	}{{[]string{"DEV"}, true}, {[]string{"d*"}, false}, {[]string{"ops", "dev"}, true}, {[]string{"de"}, false}} {
 		if got := ac.FolderHasHistory(c.folders...); got != c.want {
 			t.Errorf("FolderHasHistory(%q) = %v", c.folders, got)
 		}
@@ -137,17 +139,17 @@ func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	ac.Cfg.Caps.History = true
-	if ac.FolderHasHistory("spaces/dev") || historyHasAuthor(ac, "alice") {
+	if ac.FolderHasHistory("dev") || historyHasAuthor(ac, "alice") {
 		t.Error("no repository, none set up: a past")
 	}
 	dotGit := filepath.Join(ac.Cfg.Data, ".git")
 	mustDo(t, os.Symlink(".git", dotGit))
-	if !ac.FolderHasHistory("spaces/dev") {
+	if !ac.FolderHasHistory("dev") {
 		t.Error("a .git that can't be looked at, none set up: no past")
 	}
 	mustDo(t, os.Remove(dotGit))
 	mustDo(t, ac.GitSetup())
-	if ac.FolderHasHistory("spaces/dev") || historyHasAuthor(ac, "alice") {
+	if ac.FolderHasHistory("dev") || historyHasAuthor(ac, "alice") {
 		t.Fatal("a history that names neither: a past")
 	}
 	mustDo(t, os.Rename(dotGit, dotGit+"-away"))
@@ -155,7 +157,7 @@ func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 		if link != "" {
 			mustDo(t, os.Symlink(link, dotGit))
 		}
-		if !ac.FolderHasHistory("spaces/dev") || !historyHasAuthor(ac, "alice") {
+		if !ac.FolderHasHistory("dev") || !historyHasAuthor(ac, "alice") {
 			t.Errorf(".git %s: no past", name)
 		}
 		if link != "" {
@@ -163,7 +165,7 @@ func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 		}
 	}
 	ac.Cfg.Caps.History = false
-	if ac.FolderHasHistory("spaces/dev") {
+	if ac.FolderHasHistory("dev") {
 		t.Error("without git: a past")
 	}
 }
@@ -178,7 +180,7 @@ func TestHistoryHasAPastWhereTheLogFails(t *testing.T) {
 	obj := filepath.Join(ac.Cfg.Data, ".git", "objects", head[:2], head[2:])
 	_ = os.Chmod(obj, 0o644)
 	mustDo(t, os.WriteFile(obj, []byte("junk"), 0o644))
-	if !ac.FolderHasHistory("spaces/dev") || !historyHasAuthor(ac, "alice") {
+	if !ac.FolderHasHistory("dev") || !historyHasAuthor(ac, "alice") {
 		t.Error("a log the history couldn't give: no past")
 	}
 }
@@ -194,7 +196,7 @@ func TestHistoryHasAPastWhereTheStoreCouldntBeOpened(t *testing.T) {
 	mustDo(t, os.Mkdir(ac.Cfg.Data, 0o777))
 	mustDo(t, ac.GitSetup())
 	mustDo(t, os.Rename(ac.Cfg.Data, ac.Cfg.Data+"-away"))
-	if !ac.FolderHasHistory("spaces/dev") || !historyHasAuthor(ac, "alice") {
+	if !ac.FolderHasHistory("dev") || !historyHasAuthor(ac, "alice") {
 		t.Error("a store that couldn't be opened: no past")
 	}
 }

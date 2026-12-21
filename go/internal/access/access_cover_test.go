@@ -51,7 +51,7 @@ func TestGuidePullRefusesOwnFolders(t *testing.T) {
 	for rel, want := range map[string]bool{
 		"notes/a.md":      true,
 		"a.md":            true,
-		"spaces/dev/a.md": false,
+		"dev/a.md":        false,
 		"Private/a.md":    true, // where 0.7 kept a user's pages: the main space's folder now
 		"groups/a.md":     true,
 		"_tasks/a.md":     false,
@@ -79,7 +79,7 @@ func TestKeptNowhereWithoutUsers(t *testing.T) {
 	if !ac.KeptNowhere("Spaces.md") || !ac.KeptNowhere("spaces") {
 		t.Error("spaces.md is somewhere")
 	}
-	for _, rel := range []string{"notes/x.md", "Private/x.md", "private.md", "groups/dev/x.md", "spaces/~/alice/x.md"} {
+	for _, rel := range []string{"notes/x.md", "Private/x.md", "private.md", "groups/dev/x.md", "~/alice/home/x.md"} {
 		if ac.KeptNowhere(rel) {
 			t.Errorf("%s is nowhere", rel)
 		}
@@ -120,8 +120,8 @@ func TestSeesInHoldingFolder(t *testing.T) {
 		{"bob", "spaces/~", true},
 		{store.Visitor, "spaces", false},
 		{store.Visitor, "spaces/~", false},
-		{"alice", "spaces/dev", true},
-		{"bob", "spaces/dev", false},
+		{"alice", "dev", true},
+		{"bob", "dev", false},
 	} {
 		if got := ac.SeesIn(AsUser(c.user), c.folder); got != c.want {
 			t.Errorf("SeesIn(%s, %s) = %v", c.user, c.folder, got)
@@ -151,7 +151,7 @@ func TestAddressedPlaceOutsideSpaces(t *testing.T) {
 	if p, ok := ac.AddressedPlace(""); !ok || p != place.Everyone() {
 		t.Errorf("the main space's: %+v %v", p, ok)
 	}
-	if p, ok := ac.AddressedPlace("spaces/dev"); !ok || p.Name != "dev" {
+	if p, ok := ac.AddressedPlace("dev"); !ok || p.Name != "dev" {
 		t.Errorf("dev's: %+v %v", p, ok)
 	}
 }

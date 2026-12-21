@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // historyByRelAccess: an Access whose wiki is on two roots, the stores
@@ -24,8 +25,7 @@ func historyByRelAccess(t *testing.T) (ac *Access, devHead string) {
 	ac = testAccess(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
 	withUsers(t, ac, "alice", "bob")
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	ac.Cfg.Caps.History = true
-	mustDo(t, ac.GitSetup())
+	storetest.GitOn(t, ac.Store)
 	ac.HistoryKeys() // the pages opened: a landing asks them
 	text := "# B\nmore\n"
 	landed, err := ac.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Edit b",

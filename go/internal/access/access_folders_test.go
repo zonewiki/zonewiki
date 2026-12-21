@@ -16,13 +16,13 @@ func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 	ac := testAccess(t, nil)
 	withUsers(t, ac, "alice")
 	for slug, want := range map[string]bool{
-		"2026-03-01_10-00-00_idea":                  false, // a main-space page
-		"2026-03-01_10-00-00_idea/x":                false,
-		"spaces/~/alice/2026-03-01_10-00-00_idea":   true,
-		"spaces/~/carol/2026-03-01_10-00-00_idea":   false, // no user's folder
-		"Spaces/~/alice/2026-03-01_10-00-00_idea":   false, // the pattern is in lower case
-		"spaces/~/alice/x/2026-03-01_10-00-00_idea": false,
-		"notes/2026-03-01_10-00-00_idea":            false,
+		"2026-03-01_10-00-00_idea":                false, // a main-space page
+		"2026-03-01_10-00-00_idea/x":              false,
+		"~/alice/home/2026-03-01_10-00-00_idea":   true,
+		"~/carol/home/2026-03-01_10-00-00_idea":   false, // no user's folder
+		"Spaces/~/alice/2026-03-01_10-00-00_idea": false, // the pattern is in lower case
+		"~/alice/home/x/2026-03-01_10-00-00_idea": false,
+		"notes/2026-03-01_10-00-00_idea":          false,
 	} {
 		if got := ac.IsQuicknote(slug); got != want {
 			t.Errorf("%s: %v", slug, got)
@@ -60,7 +60,7 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 			return "", true
 		case len(dir) == 4 && dir[3] == "_tasks" && dir[0] == "spaces" && dir[1] == "~" && dir[2] != "" && dir[2][0] != '@':
 			return dir[2], true
-		case len(dir) == 5 && dir[4] == "_tasks" && strings.Join(dir[:4], "/") == "spaces/~/alice/sub":
+		case len(dir) == 5 && dir[4] == "_tasks" && strings.Join(dir[:4], "/") == "~/alice/home/sub":
 			return "alice/sub", true // the one change: a private space's folder is that space's (FolderOwner)
 		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "spaces" && dir[1] != "" && dir[1][0] != '~':
 			return "@" + dir[1], true
@@ -70,9 +70,9 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 	owners := []string{"", "alice", "carol", "Alice", "@dev", "@ops", "@", "@@dev", "@Not_A_Group", "@dev/../alice",
 		"a/../../x", "../x", "x y", "@ſ", "private", "groups", "alice/", "@dev/"}
 	var rels []string
-	for _, folder := range []string{"", "spaces/~/alice", "spaces/~/carol", "spaces/~/@dev", "spaces/~", "spaces/~alice", "spaces/", "spaces", "spaces/dev",
-		"spaces/Not_A_Group", "spaces/alice", "Spaces/~/alice", "SPACES/dev", "spaceſ/dev", "notes/x", "spaces/~/alice/sub",
-		"spaces/dev/sub", "x/spaces/~/alice", "notes", "private/alice", "groups/dev"} {
+	for _, folder := range []string{"", "~/alice/home", "~/carol/home", "spaces/~/@dev", "spaces/~", "spaces/~alice", "spaces/", "spaces", "dev",
+		"spaces/Not_A_Group", "alice", "Spaces/~/alice", "SPACES/dev", "spaceſ/dev", "notes/x", "~/alice/home/sub",
+		"dev/sub", "x/~/alice/home", "notes", "private/alice", "groups/dev"} {
 		for _, file := range []string{"_tasks/tasks.json", "_tasks/closed.json", "_tasks/lists/l/tasks.json",
 			"_tasks/lists/diary/closed-2025-01.json"} {
 			rels = append(rels, strings.TrimPrefix(folder+"/"+file, "/"))

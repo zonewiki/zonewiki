@@ -15,10 +15,10 @@ import (
 func TestFolderLiesTakesWhatTheStoreCantTell(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/~/Alice/p": "# P\n"})
-	if !ac.FolderLies("spaces/~/alice") || ac.FolderLies("spaces/~/bob") {
+	if !ac.FolderLies("~/alice/home") || ac.FolderLies("~/bob/home") {
 		t.Fatal("a listed folder doesn't answer as it holds")
 	}
-	if !ac.FolderLies("spaces/~/bob", "spaces/.git") {
+	if !ac.FolderLies("~/bob/home", "spaces/.git") {
 		t.Error("a name the store holds none by reads as free")
 	}
 }
@@ -30,7 +30,7 @@ func TestStrayFoldersCantBeListed(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
-	ac := testAccess(t, map[string]string{"spaces/~/carol/c": "# C\n", "spaces/loose": "# L\n"})
+	ac := testAccess(t, map[string]string{"~/carol/home/c": "# C\n", "loose": "# L\n"})
 	users := filepath.Join(ac.Cfg.Data, "spaces", "~")
 	if err := os.Chmod(users, 0); err != nil {
 		t.Fatal(err)

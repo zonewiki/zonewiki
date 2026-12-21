@@ -4,8 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
+
+	"zonewiki/internal/place"
 )
 
 // openSequencesWrite: an intent left in ac's .zone/sequences: from's
@@ -14,8 +15,8 @@ import (
 func openSequencesWrite(t *testing.T, ac *Access, from, to string) {
 	t.Helper()
 	key := func(rel string) string {
-		k, _, ok := strings.Cut(rel, "/")
-		return map[bool]string{true: k}[ok && !strings.HasPrefix(rel, "spaces/")]
+		k, _, _ := place.StoreOf(place.SpaceStores, rel)
+		return k
 	}
 	dir := ac.StatePath("sequences", "0123456789abcdef")
 	files := map[string]string{
@@ -56,18 +57,18 @@ func TestOpenSequencesSeenNarrowsToReadStores(t *testing.T) {
 	}
 }
 
-// In the one store "", which the admin dana reads (its home), alice's
+// In the main store, which the admin dana reads, and alice's home, alice's
 // private page is counted, never named: each file is asked too, not
 // only its store.
 func TestOpenSequencesSeenAsksEachFile(t *testing.T) {
 	ac := membersWiki(t)
-	openSequencesWrite(t, ac, "spaces/~/alice/diary.md", "plan.md")
+	openSequencesWrite(t, ac, "~/alice/home/diary.md", "main/plan.md")
 	open, err := ac.OpenSequencesSeen(AsUser("dana"))
 	if err != nil || len(open) != 1 || len(open[0].Parts) != 2 {
 		t.Fatalf("%+v, %v, want the one move", open, err)
 	}
 	gain, loss := open[0].Parts[0], open[0].Parts[1]
-	if gain.Store != "" || !slices.Equal(gain.Rels, []string{"plan.md"}) || loss.Store != "" || loss.Rels != nil || loss.Unseen != 1 {
+	if gain.Store != "main" || !slices.Equal(gain.Rels, []string{"main/plan.md"}) || loss.Store != "~/alice/home" || loss.Rels != nil || loss.Unseen != 1 {
 		t.Errorf("%+v, %+v, want plan.md named, alice's diary counted", gain, loss)
 	}
 }

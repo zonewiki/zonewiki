@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -23,10 +24,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Access {
 	t.Helper()
 	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	if git {
-		ac.Cfg.Caps.History = true
-		if err := ac.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, ac.Store)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, ac, "ops", "members = dana:owns\n")
@@ -151,22 +149,22 @@ func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "dev", "members = alice:owns, bob:writes\n")
 	for rel, text := range map[string]string{
-		"spaces/dev/AGENTS.md":   "# Guide\n\n@p.md\n",
-		"spaces/dev/p.md":        "# P\n\n@q.md\n",
-		"spaces/dev/q.md":        "# Q\n",
-		"spaces/dev/A/AGENTS.md": "# Guide of A\n\n@x.md\n",
-		"spaces/dev/A/x.md":      "# X\n\n@y.md\n",
-		"spaces/dev/A/y.md":      "# Y\n\n@../p.md\n",
+		"dev/AGENTS.md":   "# Guide\n\n@p.md\n",
+		"dev/p.md":        "# P\n\n@q.md\n",
+		"dev/q.md":        "# Q\n",
+		"dev/A/AGENTS.md": "# Guide of A\n\n@x.md\n",
+		"dev/A/x.md":      "# X\n\n@y.md\n",
+		"dev/A/y.md":      "# Y\n\n@../p.md\n",
 	} {
 		accessByHand(t, ac, rel, &text)
 	}
 	bob := AsUser("bob")
-	for _, slug := range []string{"spaces/dev/p", "spaces/dev/q", "spaces/dev/A/x", "spaces/dev/A/y"} {
+	for _, slug := range []string{"dev/p", "dev/q", "dev/A/x", "dev/A/y"} {
 		if !ac.GuideRefused(bob, slug) {
 			t.Errorf("bob writes %s, which the space's guide pulls in", slug)
 		}
 	}
-	if ac.GuideRefused(bob, "spaces/dev/z") {
+	if ac.GuideRefused(bob, "dev/z") {
 		t.Error("a page no guide pulls in is a guide's")
 	}
 }
@@ -220,7 +218,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 					if store.OpenerInUse() == nil {
 						_ = os.Remove(file(name))
 					} else if there[name] {
-						byHand["spaces/dev/"+name], there[name] = nil, false
+						byHand["dev/"+name], there[name] = nil, false
 					}
 					continue
 				}
@@ -229,7 +227,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 				}
 				text := strings.Join(lines, "\n") + "\n"
 				if store.OpenerInUse() != nil {
-					byHand["spaces/dev/"+name], there[name] = &text, true
+					byHand["dev/"+name], there[name] = &text, true
 					continue
 				}
 				_ = os.MkdirAll(filepath.Dir(file(name)), 0o777)
@@ -286,7 +284,7 @@ func guideReadingOf(r guideReader) GuideReading { return r.reading(nil, nil, nil
 func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, "garden", "members = carol:owns\n")
-	garden := ac.PlaceOf("spaces/garden/x")
+	garden := ac.PlaceOf("garden/x")
 	bobs := place.Place{Kind: place.OfUser, Name: "bob", Space: "proj"}
 	bobbys := place.Place{Kind: place.OfUser, Name: "bobby", Space: "proj"}
 
@@ -294,7 +292,7 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 	r := guideReader{ac: ac, placeOf: ac.PlaceOf}
 	r.keep(&storage.Skipped{Entries: []string{"spaces/~/Bob: denied"}, Folders: []string{"spaces/~/Bob"}}, noGuide)
 	g := guideReadingOf(r)
-	for _, p := range []place.Place{bobs, ac.PlaceOf("spaces/~/bob/x")} {
+	for _, p := range []place.Place{bobs, ac.PlaceOf("~/bob/home/x")} {
 		if !g.unread(p) {
 			t.Errorf("%+v, below the skipped folder, read", p)
 		}

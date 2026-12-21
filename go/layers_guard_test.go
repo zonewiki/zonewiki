@@ -1009,8 +1009,9 @@ var accessImports = map[string]string{
 // besides accessImports, each with why: only packages below the wiki that
 // don't import access, never the wiki or a layer above it.
 var accessTestImports = map[string]string{
-	"zonewiki/internal/probetest": "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
-	"zonewiki/internal/modetest":  "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/store/storetest": "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
+	"zonewiki/internal/probetest":       "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
+	"zonewiki/internal/modetest":        "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // sharedImports: the packages of Zonewiki what pages and tasks both rest
@@ -1369,6 +1370,7 @@ var wikiTestImports = map[string]string{
 	"zonewiki/internal/layouttest":      "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/wiki":            "the wiki itself, which they test (external tests) or make for a test (wikitest)",
 	"zonewiki/internal/wiki/wikitest":   "a test's wiki and the helpers the tests of both packages share (external tests only)",
+	"zonewiki/internal/probetest":       "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 	"zonewiki/internal/modetest":        "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 	"zonewiki/internal/probetest":       "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 }

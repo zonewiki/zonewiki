@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -28,8 +30,8 @@ func TestMain(m *testing.M) {
 }
 
 // testAccess gives the test an access layer of its own: a store of a
-// fresh folder with these pages (slug → text; pages under secret/ are not
-// for sharing) and the settings testWiki writes (store.NewIn), the access
+// fresh folder with these pages (wiki rel → text, as the wiki's testWiki takes them: main/x, dev/x; pages
+// under main/secret/ are not for sharing) and the settings testWiki writes (store.NewIn), the access
 // layer on it with the task store's two hooks from above doing nothing (no
 // pages to catch up with or carry into), and the main space's first list
 // written, as testWiki does. Of the store's hooks, a change of the
@@ -40,8 +42,13 @@ func TestMain(m *testing.M) {
 // go.
 func testAccess(t testing.TB, pages map[string]string) *Access {
 	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
 	var ac *Access
-	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(store.Commit) {},
 		func() {},
 		func(old, s *people.Settings) { ac.EndGoneUsersGrants(old, s) })
@@ -50,8 +57,31 @@ func testAccess(t testing.TB, pages map[string]string) *Access {
 	}
 	ac = NewAccess(st, func([]string) error { return nil }, func([]taskfiles.Moved) ([]storage.Write, []storage.Expect, error) { return nil, nil, nil })
 	t.Cleanup(func() { settleAccess(ac) })
+	if err := st.StartFolder(st.Settings()); err != nil { // without git: a test's GitOn commits the pages
+		t.Fatal(err)
+	}
 	if err := ac.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
+	}
+	storetest.PagesInStores(t, st, pages)
+	if store.OpenerInUse() != nil {
+		texts := map[string]*string{}
+		for rel, text := range pages {
+			texts[rel+".md"] = &text
+		}
+		if len(texts) > 0 {
+			accessByHandAll(t, ac, texts)
+		}
+		return ac
+	}
+	for rel, text := range pages {
+		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return ac
 }
@@ -106,6 +136,9 @@ func withUsers(t *testing.T, ac *Access, names ...string) {
 	for _, n := range names {
 		ac.Settings().Users[n] = &people.User{Name: n}
 	}
+	if _, err := ac.StartStores(ac.Settings()); err != nil { // each user's personal store
+		t.Fatal(err)
+	}
 }
 
 // configAccess: a test wiki with this settings file, Zonewiki started on it,
@@ -138,6 +171,9 @@ func configAccessTake(t *testing.T, ac *Access, text string) string {
 		t.Fatal(err)
 	}
 	ac.StartSettings(s)
+	if _, err := ac.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
 	return path
 }
 
@@ -163,6 +199,9 @@ func withGroups(t *testing.T, ac *Access, includes map[string][]string, users ..
 	}
 	s.JoinGroups()
 	if err := ac.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ac.StartStores(s); err != nil { // each user's and group's store
 		t.Fatal(err)
 	}
 }
@@ -197,7 +236,7 @@ func opsAccess(t *testing.T) *Access {
 	ac := membersWiki(t)
 	ac.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
-	writeTestPage(t, ac, "spaces/garden/beds.md")
+	writeTestPage(t, ac, "garden/beds.md")
 	return ac
 }
 

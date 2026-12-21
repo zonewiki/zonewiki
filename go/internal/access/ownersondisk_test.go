@@ -36,11 +36,11 @@ func TestOwnersOnDiskAreEveryFolderOfAnOwner(t *testing.T) {
 		t.Errorf("an empty wiki's: %q", got)
 	}
 	for _, rel := range []string{
-		"spaces/garden/a.md",
-		"spaces/~/alice/a.md",
-		"spaces/~/alice/journal/a.md",
-		"spaces/~/alice/journal/deeper/a.md",
-		"spaces/~/carol/_tasks/lists.json",
+		"garden/a.md",
+		"~/alice/home/a.md",
+		"~/alice/home/journal/a.md",
+		"~/alice/home/journal/deeper/a.md",
+		"~/carol/home/_tasks/lists.json",
 		"plans.md",
 	} {
 		putTestFile(t, ac, rel, "x")
@@ -65,10 +65,10 @@ func TestOwnersOnDiskPassOverFoldersOfNoOwner(t *testing.T) {
 	ac := testAccess(t, nil)
 	for _, rel := range []string{
 		"spaces/~bob/a.md",
-		"spaces/~/alice/Journal/a.md",
-		"spaces/~/alice/_x/a.md",
-		"spaces/~/a.md",
-		"spaces/garden/a.md",
+		"~/alice/home/Journal/a.md",
+		"~/alice/home/_x/a.md",
+		"~/a.md/home",
+		"garden/a.md",
 	} {
 		putTestFile(t, ac, rel, "x")
 	}
@@ -88,13 +88,13 @@ func TestOwnersOnDiskPassOverFoldersOfNoOwner(t *testing.T) {
 func TestOwnersOnDiskFailWhereAFolderCantBeListed(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (chmod) only a disk has")
 	t.Parallel()
-	for _, dir := range []string{"spaces", "spaces/~", "spaces/~/alice", "spaces/~/alice/journal"} {
+	for _, dir := range []string{"spaces", "spaces/~", "~/alice/home", "~/alice/home/journal"} {
 		t.Run(dir, func(t *testing.T) {
 			t.Parallel()
 			ac := testAccess(t, nil)
-			putTestFile(t, ac, "spaces/~/alice/a.md", "x")
-			putTestFile(t, ac, "spaces/~/alice/journal/a.md", "x")
-			putTestFile(t, ac, "spaces/garden/a.md", "x")
+			putTestFile(t, ac, "~/alice/home/a.md", "x")
+			putTestFile(t, ac, "~/alice/home/journal/a.md", "x")
+			putTestFile(t, ac, "garden/a.md", "x")
 			modetest.Unreadable(t, filepath.Join(ac.Cfg.Data, dir))
 			owners, err := ac.OwnersOnDisk()
 			if err == nil || !strings.Contains(err.Error(), "can't be listed") || owners != nil {
