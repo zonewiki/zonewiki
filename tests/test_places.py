@@ -370,6 +370,7 @@ def test_every_tool_is_covered():
 # Routes that show or change no page: nothing of alice's to leak.
 EXEMPT = {
     "/mcp",                         # its tools: MCP_READS
+    "GET /git/{repo...}", "POST /git/{repo...}",   # a space's clone, with a token: its judge's tests (go/internal/access/clone_test.go, web/gitweb_test.go)
     "GET /{$}", "GET /login", "POST /login", "POST /logout", "GET /public/{path...}", "GET /api/version",
     "GET /api/health",              # ok, or the settings file's error
     "POST /api/notes",              # makes bob's own note

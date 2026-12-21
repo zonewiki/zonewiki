@@ -46,14 +46,15 @@ EDITS = {
     "GET /new", "POST /new", "POST /api/preview", "POST /api/toggle-checkbox/{slug...}",
 }
 # What needs no login in any wiki (authExempt): the login's own pages, the
-# browser code, the healthcheck, /mcp and OAuth's calls, which want a token.
+# browser code, the healthcheck, /mcp, OAuth's calls and /git/ (a space's
+# clone), which want a token.
 NO_LOGIN = {
     "GET /login", "POST /login", "POST /logout", "GET /setup", "POST /setup", "GET /signup", "POST /signup",
     "GET /password/forgot", "POST /password/forgot",
     "GET /welcome/{token}", "POST /welcome/{token}", "GET /api/health", "GET /public/{path...}", "/mcp",
     "GET /.well-known/oauth-protected-resource", "GET /.well-known/oauth-protected-resource/mcp",
     "GET /.well-known/oauth-authorization-server", "POST /oauth/register", "POST /oauth/token",
-    "POST /oauth/revoke",
+    "POST /oauth/revoke", "GET /git/{repo...}", "POST /git/{repo...}",
 }
 
 

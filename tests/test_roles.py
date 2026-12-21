@@ -267,6 +267,7 @@ WRITES = [
 # Writes that change nothing shared, or are someone else's to check.
 EXEMPT = {
     "/mcp",                                             # its tools: MCP_WRITES
+    "POST /git/{repo...}",                              # a clone's pack request, a read with a token (go/internal/web/gitweb_test.go)
     "POST /login", "POST /logout", "POST /welcome/{token}",
     "POST /setup",                                      # only before the wiki is named (test_setup.py)
     "POST /signup",                                     # signed out only: a viewer is sent home (test_signup.py)
