@@ -226,10 +226,18 @@ func TestSpacedCallersImportInto(t *testing.T) {
 
 // A start takes away the temp files cut-off uploads left in the uploads'
 // folders of the layout: dev/_assets and ~/alice/home/_assets under
-// SpaceStores, spaces/dev/_assets under OneStore.
+// SpaceStores (each store with its repository, which says what it
+// tracks), spaces/dev/_assets under OneStore.
 func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git, or the wiki kept in another store")
+	}
 	one := testPages(t, map[string]string{"spaces/dev/roadmap": "# Roadmap\n"})
 	pg := spacedCallersFoldersPages(t)
+	pg.Cfg.Caps.History = true
+	if err := pg.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
 	for _, c := range []struct {
 		name  string
 		pg    *Pages

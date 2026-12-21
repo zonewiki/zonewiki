@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
@@ -28,12 +29,17 @@ import (
 // before (the process's start: a write running now is newer) and one git
 // doesn't track (untracked: a history git can't be asked about leaves
 // them all), nor in a repository of a person's own inside the wiki
-// (cutTempsInnerRepo), is taken away; and the packs a stopped git left in
-// the repository (cutPacks). A folder that can't be read is said in the
+// (cutTempsInnerRepo: a store's folder is the wiki's own), is taken
+// away; and the packs a stopped git left in each of the wiki's
+// repositories (store.Repositories, cutPacks). A folder that can't be read is said in the
 // log and left. First .zone/aside is cleared (sweepAsides), but the
 // folders failed take-backs kept.
 func (pg *Pages) SweepAtStart(before time.Time) []string {
 	sweepAsides(pg.Cfg.Data)
+	var stores []string
+	for _, r := range pg.Store.Repositories() {
+		stores = append(stores, r.Dir)
+	}
 	marks, temps := pg.StartWalk()
 	for _, glob := range pg.Layout().UploadFolderGlobs() {
 		dirs, _ := filepath.Glob(filepath.Join(pg.Cfg.Data, filepath.FromSlash(glob)))
@@ -50,7 +56,7 @@ func (pg *Pages) SweepAtStart(before time.Time) []string {
 	}
 	var old []string
 	for _, f := range temps {
-		if st, err := os.Lstat(f); err == nil && st.Mode().IsRegular() && st.ModTime().Before(before) && !cutTempsInnerRepo(pg.Cfg.Data, f) {
+		if st, err := os.Lstat(f); err == nil && st.Mode().IsRegular() && st.ModTime().Before(before) && !cutTempsInnerRepo(pg.Cfg.Data, stores, f) {
 			old = append(old, f)
 		}
 	}
@@ -59,7 +65,9 @@ func (pg *Pages) SweepAtStart(before time.Time) []string {
 			oplog.Logf("took away %s, the temp file of a write cut off", f)
 		}
 	}
-	cutPacks(pg.Cfg.Data, before)
+	for _, dir := range stores {
+		cutPacks(pg.Cfg.Data, dir, before)
+	}
 	return marks
 }
 
@@ -96,14 +104,15 @@ func sweepAsides(data string) {
 }
 
 // cutPacks: the packs a git add or repack stopped while it wrote them left
-// in the wiki's repository (tmp_pack_* in .git/objects/pack: a kill, a
+// in the wiki's repository at repo, a folder in data or data itself
+// (tmp_pack_* in .git/objects/pack: a kill, a
 // host's crash), as large as they got, which git never takes away: each
 // regular one last changed before before (a git of this process is newer)
 // taken away, said in the log, as is a removal that fails. Never in a
 // packs' folder reached through a link (a .git that is a gitdir file has
 // none here); one that can't be read is said in the log and left.
-func cutPacks(data string, before time.Time) {
-	dir := filepath.Join(data, gitFolder, "objects", "pack")
+func cutPacks(data, repo string, before time.Time) {
+	dir := filepath.Join(repo, gitFolder, "objects", "pack")
 	if !cutTempsRealFolder(data, dir) {
 		return
 	}
@@ -125,14 +134,16 @@ func cutPacks(data string, before time.Time) {
 	}
 }
 
-// gitFolder: the wiki's repository's folder.
+// gitFolder: a repository's folder, the wiki's or a person's.
 const gitFolder = ".git"
 
 // cutTempsInnerRepo: f is in a repository of its own inside the wiki (a
 // .git, of any kind, or one that can't be looked at, in a folder between
-// data and f): the wiki's git calls its files untracked, so they are left.
-func cutTempsInnerRepo(data, f string) bool {
-	for dir := filepath.Dir(f); dir != data && len(dir) > len(data); dir = filepath.Dir(dir) {
+// data and f, below the nearest of stores, the wiki's repositories'
+// folders, whose own .git is the wiki's): the wiki's git calls its files
+// untracked, so they are left.
+func cutTempsInnerRepo(data string, stores []string, f string) bool {
+	for dir := filepath.Dir(f); dir != data && len(dir) > len(data) && !slices.Contains(stores, dir); dir = filepath.Dir(dir) {
 		if _, err := os.Lstat(filepath.Join(dir, gitFolder)); !os.IsNotExist(err) {
 			return true
 		}

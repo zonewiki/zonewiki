@@ -766,14 +766,30 @@ func (pg *Pages) DropStagedCopies() {
 // untracked: those of paths (in the wiki's folder) its history never
 // took in (storage.UntrackedOf: git's index doesn't have them), asked of
 // the store; all of them where the wiki has no history (no .git, folder
-// or gitdir file: history.HasGitDir), none where it has one that can't
-// be asked (git not on PATH, an error), said in the log (SweepAtStart).
+// or gitdir file: history.HasGitDir), which only a wiki kept whole
+// (place.OneStore) can; none where it has one that can't be asked (git
+// not on PATH, an error, a store's folder without its repository: never
+// "nothing tracked"), said in the log (SweepAtStart).
 func (pg *Pages) untracked(paths []string) []string {
 	if len(paths) == 0 {
 		return paths
 	}
-	has, err := history.HasGitDir(pg.Cfg.Data)
-	if err == nil && !has {
+	none, err := pg.Store.Layout() == place.OneStore, error(nil)
+	for _, r := range pg.Store.Repositories() {
+		has, hasErr := history.HasGitDir(r.Dir)
+		switch {
+		case hasErr != nil:
+			err = hasErr
+		case has:
+			none = false
+		case !none:
+			err = fmt.Errorf("the store %s has no repository to ask", r.Folder)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if err == nil && none {
 		return paths
 	}
 	if err == nil && !pg.Cfg.Caps.History {

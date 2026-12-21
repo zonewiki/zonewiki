@@ -31,7 +31,7 @@ var gitDirToday = map[string]int{
 	"transfer.go":                               3, // export and import: the archive is a repository by nature
 	"format.go":                                 2, // the format: whether a stopped wiki has its history, and a merge or rebase under way in it, before it writes
 	"formatswitch.go":                           2, // the format's switch: the old .git moved whole to the archive, and left out of the tree's renames
-	"internal/pages/cuttemps.go":                1, // the start's sweep stops at a folder that is a repository of its own, and takes away the packs a stopped git left (cutPacks)
+	"internal/pages/cuttemps.go":                1, // the start's sweep stops at a folder that is a person's repository (not a store's), and takes away the packs a stopped git left in each store's .git (cutPacks)
 	"internal/mdimport/convert.go":              1, // an import leaves a repository's folder out
 	"internal/wiki/imports.go":                  1, // an import leaves a repository's folder out
 	"internal/store/clone.go":                   1, // a clone: the git folder upload-pack is named, checked to hold its own objects (step 9)
