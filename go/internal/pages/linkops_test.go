@@ -22,8 +22,8 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, bob, vera := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("vera")
-	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "plan")
-	dev := moveLinkPage(t, cn, layouttest.Space("dev", "notes"), "plan")
+	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "/main/plan")
+	dev := moveLinkPage(t, cn, layouttest.Space("dev", "notes"), "/main/plan")
 	main := moveLinkPage(t, cn, "main/notes", "plan")
 	writeTestPage(t, cn, layouttest.Own("alice", "there.md"))
 	moveLinkPage(t, cn, layouttest.Own("alice", "other"), "there")
@@ -60,7 +60,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), own},
 		{alice, layouttest.Space("dev", "notes"), layouttest.Space("dev", "plan"), dev},
 	} {
-		target, err := cn.LinkNewOp(ph, c.who, c.on, "plan")
+		target, err := cn.LinkNewOp(ph, c.who, c.on, "main/plan")
 		if err != nil || target != c.want {
 			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.on, target, err, c.want)
 		}
