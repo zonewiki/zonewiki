@@ -193,10 +193,12 @@ func TestAdoptStageConfigOnlyZonewiki(t *testing.T) {
 }
 
 // TestAdoptStageNeverRunsFolderConfig: the folder's hooks (.git/hooks
-// and a core.hooksPath), fsmonitor, a filter and an include, and the
-// host's init.templateDir with hooks, each writing a marker: a stage
-// (run past A1, whose config row would refuse the folder's keys) leaves
-// no marker. And no git opens the folder's repository at all: its
+// and a core.hooksPath), fsmonitor, a filter and an include, each
+// writing a marker: a stage (run past A1, whose config row would refuse
+// the folder's keys) leaves no marker. (The host's init.templateDir
+// can't be set here: gitrepo copies the environment when the package
+// starts. TestAdoptStageConfigOnlyZonewiki guards Init's --template=:
+// no hooks folder.) And no git opens the folder's repository at all: its
 // config names an extension no git knows, so any git that opens it
 // fails and the stage stops. A hook named by config
 // (hook.<name>.command) is 8a2's.
@@ -214,10 +216,7 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 		formatFrameWrite(t, dir, rel, text)
 	}
 	for rel, text := range map[string]string{
-		"hooks/pre-commit": hook("pre-commit-host"), "templates/hooks/post-commit": hook("template-post-commit"),
-		"templates/hooks/pre-commit": hook("template-pre-commit"), "templates/hooks/post-checkout": hook("template-post-checkout"),
-		"fsmonitor": hook("fsmonitor"), "clean": hook("clean"),
-		"gitconfig": "[init]\n\ttemplateDir = " + filepath.Join(host, "templates") + "\n",
+		"hooks/pre-commit": hook("pre-commit-host"), "fsmonitor": hook("fsmonitor"), "clean": hook("clean"),
 	} {
 		formatFrameWrite(t, host, rel, text)
 	}
@@ -226,7 +225,7 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, p := range []string{"hooks/pre-commit", "templates/hooks/post-commit", "templates/hooks/pre-commit", "templates/hooks/post-checkout", "fsmonitor", "clean"} {
+	for _, p := range []string{"hooks/pre-commit", "fsmonitor", "clean"} {
 		if err := os.Chmod(filepath.Join(host, p), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -234,7 +233,6 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 	formatFrameWrite(t, dir, "dev/.git/config", "[core]\n\trepositoryformatversion = 1\n\tbare = false\n\thooksPath = "+filepath.Join(host, "hooks")+
 		"\n\tfsmonitor = "+filepath.Join(host, "fsmonitor")+"\n[filter \"x\"]\n\tclean = "+filepath.Join(host, "clean")+"\n\tsmudge = "+filepath.Join(host, "clean")+
 		"\n[include]\n\tpath = extra.config\n[extensions]\n\tzonewikiNever = true\n")
-	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(host, "gitconfig"))
 	var out, errs bytes.Buffer
 	r, _ := adoptOptions([]string{"dev", "--dry-run"}, &out, &errs)
 	r.started, r.data = time.Now(), getenv("ZONE_DATA")

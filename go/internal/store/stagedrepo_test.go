@@ -101,20 +101,36 @@ func TestZoneAuthorsIn(t *testing.T) {
 
 // TestStagedRepoEmptyHeadAndHostFormat: a head whose tree is empty lists
 // no entries (no error), and a host whose git makes SHA-256
-// repositories by default still stages a SHA-1 history.
+// repositories by default still stages a SHA-1 history. The host's
+// default is set in a child process before it starts: gitrepo copies
+// the environment once, when the package starts, so a t.Setenv never
+// reaches the staged repository's git.
 func TestStagedRepoEmptyHeadAndHostFormat(t *testing.T) {
+	if src := os.Getenv("STAGED_REPO_FORMAT_SRC"); src != "" {
+		stagedRepoFormatStage(t, src)
+		return
+	}
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	src := t.TempDir()
-	stagedRepoGit(t, src, "init", "-q", "-b", "main")
+	stagedRepoGit(t, src, "init", "-q", "-b", "main", "--object-format=sha1")
 	stagedRepoGit(t, src, "commit", "-q", "--allow-empty", "-m", "empty")
+	stagedRepoFormatStage(t, src)
 	host := filepath.Join(t.TempDir(), "gitconfig")
 	if err := os.WriteFile(host, []byte("[init]\n\tdefaultObjectFormat = sha256\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GIT_CONFIG_GLOBAL", host)
-	t.Setenv("GIT_DEFAULT_HASH", "sha256")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestStagedRepoEmptyHeadAndHostFormat$", "-test.count=1")
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+host, "GIT_DEFAULT_HASH=sha256", "STAGED_REPO_FORMAT_SRC="+src)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("on a SHA-256 host: %v\n%s", err, out)
+	}
+}
+
+// stagedRepoFormatStage: a repository staged from src's main is SHA-1
+// and lists src's empty head as no entries.
+func stagedRepoFormatStage(t *testing.T, src string) {
 	s := StagedRepo{Dir: t.TempDir(), Ctx: context.Background()}
 	if err := s.Init(); err != nil {
 		t.Fatal(err)
@@ -123,7 +139,7 @@ func TestStagedRepoEmptyHeadAndHostFormat(t *testing.T) {
 		t.Errorf("staged in %s", format)
 	}
 	if err := s.FetchSkeleton(filepath.Join(src, ".git"), "main"); err != nil {
-		t.Fatalf("a SHA-1 history on a SHA-256 host: %v", err)
+		t.Fatalf("a SHA-1 history: %v", err)
 	}
 	if entries, err := s.ListHead(); len(entries) != 0 || err != nil {
 		t.Errorf("an empty head: %v %v", entries, err)
