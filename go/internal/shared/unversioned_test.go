@@ -14,7 +14,7 @@ import (
 func TestUncommittedDiffOfAPage(t *testing.T) {
 	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
-	path, ctx := filepath.Join(cn.Cfg.Data, "main", "main/a.md"), t.Context()
+	path, ctx := filepath.Join(cn.Cfg.Data, "main/a.md"), t.Context()
 	versionsTestWrite(t, cn, "main/a.md", "# A\nnew\n", "")
 	if d, err := cn.UncommittedDiff(ctx, path); err != nil || !strings.Contains(d, "+# A\n+new") {
 		t.Errorf("never committed: %q %v", d, err)
@@ -42,7 +42,7 @@ func TestUncommittedDiffOfAPage(t *testing.T) {
 func TestPageChangeOfAPage(t *testing.T) {
 	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status and log failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
-	path := filepath.Join(cn.Cfg.Data, "main", "main/a.md")
+	path := filepath.Join(cn.Cfg.Data, "main/a.md")
 	versionsTestWrite(t, cn, "main/a.md", "# A\n", "")
 	if dirty, at, ok := cn.PageChange("main/a.md", path); !dirty || !at.IsZero() || !ok {
 		t.Errorf("never committed: %v %v %v", dirty, at, ok)
@@ -51,7 +51,7 @@ func TestPageChangeOfAPage(t *testing.T) {
 	if dirty, at, ok := cn.PageChange("main/a.md", path); dirty || at.IsZero() || !ok {
 		t.Errorf("committed: %v %v %v", dirty, at, ok)
 	}
-	if dirty, at, ok := cn.PageChange("main/b.md", filepath.Join(cn.Cfg.Data, "main", "main/b.md")); dirty || !at.IsZero() || !ok {
+	if dirty, at, ok := cn.PageChange("main/b.md", filepath.Join(cn.Cfg.Data, "main/b.md")); dirty || !at.IsZero() || !ok {
 		t.Errorf("no such file: %v %v %v", dirty, at, ok)
 	}
 	versionsTestWrite(t, cn, "main/a.md", "# A\nmore\n", "")
