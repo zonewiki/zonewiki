@@ -83,10 +83,11 @@ var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence", "repla
 
 // subjectSayers: functions that return a said subject; subjectPassers:
 // those whose result is said when their argument at the index is (a
-// message with the trailers or the suffix put on).
+// message with the trailers or the suffix put on, or another store's
+// paths in it replaced as the read side shows them).
 var (
 	subjectSayers  = []string{"CommitMessage", "StatusMessage", "MovedMessage", "PageCreatedMessage", "Message", "MessageIn", "undoMessage", "arrivedOnTop", "repointedSaid", "linkToSaid", "movedPartSaid"}
-	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0}
+	subjectPassers = map[string]int{"WithTrailers": 0, "commitMsg": 0, "otherStoresNamed": 0}
 	subjectFields  = []string{"message", "lossMessage", "gainMessage"}
 )
 
@@ -582,7 +583,7 @@ func (cn *Content) save(slug string, p undoPlan) {
 var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
 	"PageCreatedMessage": ".", "Message": "../pages", "MessageIn": "../pages", "undoMessage": "../pages", "arrivedOnTop": "../web", "repointedSaid": "../pages", "linkToSaid": "../pages", "movedPartSaid": "../pages",
-	"WithTrailers": "../history", "commitMsg": "../mcp",
+	"WithTrailers": "../history", "commitMsg": "../mcp", "otherStoresNamed": "../store",
 	"GitCommit": "../store", "Landing": "../store", "Sequence": "../store", "PagesWrite": "../pages",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",

@@ -162,11 +162,10 @@ func (st *Store) landWrites(ctx context.Context, l Landing) (d storage.Landed, e
 		return storage.Landed{}, err
 	}
 	l.also = also
-	key, landed, err := st.landingStore(l.storage())
+	key, err := st.landingStore(&l, l.storage())
 	if err != nil {
 		return storage.Landed{}, err
 	}
-	l.Message = landed
 	if !l.AsksNoRoom {
 		if err := st.CheckRoom(addedBytes(l)); err != nil {
 			return storage.Landed{}, err
@@ -332,15 +331,19 @@ func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
 	return key, pagefiles.AcrossStores(err)
 }
 
-// landingStore: the store l lands in (storeFor), and l's message as it
-// lands there (otherStoresNamed).
-func (st *Store) landingStore(l storage.Landing) (router.Key, string, error) {
-	key, err := st.storeFor(l)
+// landingStore: the store a lands in (storeFor), l's message set as it
+// lands there (otherStoresNamed); l is a's Landing, a its files told.
+func (st *Store) landingStore(l *Landing, a storage.Landing) (router.Key, error) {
+	key, err := st.storeFor(a)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	message, err := st.otherStoresNamed(l.Message, key)
-	return key, message, err
+	if err != nil {
+		return "", err
+	}
+	l.Message = message
+	return key, nil
 }
 
 // otherStoresNamed: the write rule (design-4 4.1, design-9 open point
@@ -415,7 +418,7 @@ func (st *Store) landPaths(l Landing) (storage.Landed, error) {
 	}
 	key := router.Key("")
 	if len(rels) > 0 {
-		if key, l.Message, err = st.landingStore(storage.Landing{Message: l.Message, Also: rels}); err != nil {
+		if key, err = st.landingStore(&l, storage.Landing{Message: l.Message, Also: rels}); err != nil {
 			return storage.Landed{}, err
 		}
 	}
