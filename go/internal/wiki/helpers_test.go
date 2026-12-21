@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
@@ -27,9 +28,13 @@ import (
 
 func withUsers(t *testing.T, wk *Wiki, names ...string) {
 	t.Helper()
-	wk.Store.Settings().Users = map[string]*User{}
+	s := wk.Store.Settings()
+	s.Users = map[string]*User{}
 	for _, n := range names {
-		wk.Store.Settings().Users[n] = &User{Name: n, Role: people.RoleEditor}
+		s.Users[n] = &User{Name: n, Role: people.RoleEditor}
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -58,29 +63,7 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 // and a space's file for each group it names (WriteGroupSpaces).
 func configWiki(t *testing.T, text string) (*Wiki, string) {
 	t.Helper()
-	wk := testWiki(t, nil)
-	path := wk.Store.ConfigPath()
-	if text != "" {
-		if err := settingsfile.Write(path, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.Access.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
-	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
-		set(t, &people.ReloadEvery, 0)
-	}
-	wk.Store.StartSettings(s)
-	return wk, path
+	return configWikiOn(t, testWiki(t, nil), text)
 }
 
 func mustParse(t *testing.T, text string) *settingsfile.File {
@@ -114,7 +97,7 @@ func importOpWiki(t *testing.T) *Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, place.MainSpaceName, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	wk.Store.Cfg.Caps.History = true
@@ -136,15 +119,20 @@ func set[T any](t *testing.T, v *T, to T) {
 // When the test ends, what that wiki still had running has ended (Settle).
 func testWiki(t testing.TB, pages map[string]string) *Wiki {
 	t.Helper()
-	wk, err := NewWikiIn(t.TempDir(), pages, "noshare = #noshare, secret/\n")
-	if err != nil {
-		t.Fatal(err)
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
 	}
-	t.Cleanup(wk.Settle)
-	// The main space's first list, as a wiki made with users has it: asked
-	// nothing until the test gives the wiki users.
-	if err := wk.Access.WriteMainSpace(""); err != nil {
-		t.Fatal(err)
+	wk := newIn(t, nil, true)
+	for rel, text := range pages {
+		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return wk
 }
@@ -272,4 +260,54 @@ func failingGit(t *testing.T, sub string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// newIn: testWiki's wiki of the folder dir (wikitest's newIn).
+func newIn(t testing.TB, pages map[string]string, spaced bool) *Wiki {
+	t.Helper()
+	wk, err := NewWikiIn(t.TempDir(), pages, "noshare = #noshare, secret/\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(wk.Settle)
+	if spaced {
+		if err := wk.Store.StartFolder(wk.Store.Settings()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The main space's first list, as a wiki made with users has it: asked
+	// nothing until the test gives the wiki users.
+	if err := wk.Access.WriteMainSpace(""); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
+// configWikiOn: configWiki's settings file text put on wk (wikitest's configWikiOn).
+func configWikiOn(t *testing.T, wk *Wiki, text string) (*Wiki, string) {
+	t.Helper()
+	path := wk.Store.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		set(t, &people.ReloadEvery, 0)
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
+	return wk, path
 }

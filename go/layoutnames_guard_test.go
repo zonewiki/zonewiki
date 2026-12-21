@@ -131,6 +131,7 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/web/views.go", "funcs"}:                          "the templates' folder words: templates are 6e's (design-R7 section 5)",
 	{"internal/wiki/wikitest/wikitest.go", "OldLayout"}:         "the upgrade from 0.7's folders into today's, for the tests",
 	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}:  "the tests' split of a wiki among stores (store.Store.SplitStores)",
+	{"internal/wiki/wikitest/wikitest.go", "New"}:               "a test's pages named by wiki rels of today's layout, one in no store's folder refused (place.StoreOf)",
 }
 
 // layoutNamesFiles: every Go file go build takes, but tests, relative to

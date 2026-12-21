@@ -54,9 +54,13 @@ func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, us
 // newsWithUsers: these users and no groups (the wiki's withUsers).
 func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
 	t.Helper()
-	wk.Store.Settings().Users = map[string]*people.User{}
+	s := wk.Store.Settings()
+	s.Users = map[string]*people.User{}
 	for _, n := range names {
-		wk.Store.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
+		s.Users[n] = &people.User{Name: n, Role: people.RoleEditor}
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
 	}
 }
 

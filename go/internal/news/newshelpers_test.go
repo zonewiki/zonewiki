@@ -187,29 +187,7 @@ func settleNews(cn *content.Content) {
 // wiki's configWiki.
 func newsConfig(t *testing.T, text string) (*newsWiki, string) {
 	t.Helper()
-	wk := testNews(t, nil)
-	path := wk.Store.ConfigPath()
-	if text != "" {
-		if err := settingsfile.Write(path, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.Access.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
-	if people.ReloadEvery != 0 { // the package's TestMain sets it once, for tests that run at once
-		newsSet(t, &people.ReloadEvery, 0)
-	}
-	wk.Store.StartSettings(s)
-	return wk, path
+	return newsConfigOn(t, testNews(t, nil), text)
 }
 
 // newsSet changes a variable for one test.
@@ -346,4 +324,33 @@ func newsOnDiskOnly(t testing.TB, why string) {
 	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
+}
+
+// newsConfigOn: newsConfig's settings file text put on wk, as the wiki's configWikiOn.
+func newsConfigOn(t *testing.T, wk *newsWiki, text string) (*newsWiki, string) {
+	t.Helper()
+	path := wk.Store.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		newsSet(t, &people.ReloadEvery, 0)
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
+	return wk, path
 }

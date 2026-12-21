@@ -37,17 +37,54 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// New gives the test a wiki of its own: a fresh folder with these pages
-// (slug → text; pages under secret/ are not for sharing), and a new Wiki
-// with its config pointed at it and its settings, which it returns.
-// When the test ends, what that wiki still had running has ended.
+// New gives the test a wiki of its own, kept in a repository per space
+// (place.SpaceStores): a fresh folder made a wiki as a start makes a new
+// one (StartFolder: main/ made and listed, the format file written, the
+// folder taken and its stores read by its settings), then these pages
+// put in it by hand (wiki rel without .md → text: main/x, dev/x,
+// ~/alice/home/x; pages under secret/ are not for sharing), and a new
+// Wiki with its config pointed at it and its settings, which it returns.
+// A rel in no store's folder (a bare slug, a file at the top, spaces/…)
+// fails the test: no test passes on a page that is no one's. Whether a
+// space other than main is a store is the settings' (WithGroups,
+// ConfigWikiSpaces, WithUsers read the stores again). When the test
+// ends, what that wiki still had running has ended.
 func New(t testing.TB, pages map[string]string) *wiki.Wiki {
+	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
+	wk := newIn(t, nil, true)
+	for rel, text := range pages {
+		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return wk
+}
+
+// newIn: a test's wiki of a fresh folder with these pages (slug → text),
+// made a new wiki of a repository per space as a start makes it where
+// spaced (StartFolder), else left on one store (OneStore: no format
+// file), with the main space's first list.
+func newIn(t testing.TB, pages map[string]string, spaced bool) *wiki.Wiki {
 	t.Helper()
 	wk, err := wiki.NewWikiIn(t.TempDir(), pages, "noshare = #noshare, secret/\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
+	if spaced {
+		if err := wk.Store.StartFolder(wk.Store.Settings()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// The main space's first list, as a wiki made with users has it: asked
 	// nothing until the test gives the wiki users.
 	if err := wk.Access.WriteMainSpace(""); err != nil {
@@ -56,14 +93,27 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 	return wk
 }
 
+// oneStoreWiki: a wiki of the layout before a repository per space
+// (place.OneStore, no format file), for the helpers whose subject is
+// that layout (OldLayout, DoorsTwins' twin): pages by their slug.
+func oneStoreWiki(t testing.TB, pages map[string]string) *wiki.Wiki {
+	t.Helper()
+	return newIn(t, pages, false)
+}
+
 // WithUsers: the wiki's users are these names alone, without groups, each
 // an editor, as a settings file with a [user …] section each would give
-// them (a role unset is editor there).
+// them (a role unset is editor there); the stores read again by them, so
+// each user's personal space is a store.
 func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 	t.Helper()
-	wk.Store.Settings().Users = map[string]*wiki.User{}
+	s := wk.Store.Settings()
+	s.Users = map[string]*wiki.User{}
 	for _, n := range names {
-		wk.Store.Settings().Users[n] = &wiki.User{Name: n, Role: people.RoleEditor}
+		s.Users[n] = &wiki.User{Name: n, Role: people.RoleEditor}
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -88,11 +138,17 @@ func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users
 	}
 }
 
-// ConfigWiki: a test wiki with this settings file, Zonewiki started on it,
-// and a space's file for each group it names (WriteGroupSpaces).
+// ConfigWiki: a test wiki with this settings file, Zonewiki started on it
+// (its stores read by it: StartStores), and a space's file for each group
+// it names (WriteGroupSpaces).
 func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
 	t.Helper()
-	wk := New(t, nil)
+	return configWikiOn(t, New(t, nil), text)
+}
+
+// configWikiOn: ConfigWiki's settings file text put on wk.
+func configWikiOn(t *testing.T, wk *wiki.Wiki, text string) (*wiki.Wiki, string) {
+	t.Helper()
 	path := wk.Store.ConfigPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
@@ -113,7 +169,9 @@ func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		Set(t, &people.ReloadEvery, 0)
 	}
-	wk.Store.StartSettings(s)
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
 	return wk, path
 }
 
@@ -131,7 +189,9 @@ func ConfigWikiSpaces(t *testing.T, text string, spaceFiles map[string]string) (
 			t.Fatal(err)
 		}
 	}
-	wk.Store.StartSettings(wk.Store.Settings())
+	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	return wk, path
 }
 
@@ -155,12 +215,12 @@ func MustParse(t *testing.T, text string) *settingsfile.File {
 	return f
 }
 
-// EvalWiki: a wiki of two pages for zonewiki eval's tests, golf (in
-// German, with two sections) and git-remote.
+// EvalWiki: a wiki of two pages for zonewiki eval's tests, main/golf (in
+// German, with two sections) and main/git-remote.
 func EvalWiki(t *testing.T) *wiki.Wiki {
 	wk := New(t, map[string]string{
-		"golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
-		"git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
+		"main/golf":       "# Golf\n\n## Werkstatt\n\nTermin beim Mechaniker, Bremsen quietschen.\n\n## Reifen\n\nWinterreifen im Keller.\n",
+		"main/git-remote": "# Git remote\n\nSet ZONE_GIT_REMOTE, then push to copy every commit.\n",
 	})
 	return wk
 }
@@ -263,7 +323,7 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := ConfigWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, place.MainSpaceName, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	wk.Store.Cfg.Caps.History = true
@@ -271,7 +331,8 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 	return wk
 }
 
-// OldLayout: a wiki with git and users (alice in dev and artemis, bob,
+// OldLayout: a wiki of the layout before a repository per space
+// (oneStoreWiki) with git and users (alice in dev and artemis, bob,
 // carol an admin in neither, vera a viewer in dev; artemis went by apollo)
 // whose history was written in the folders a user's and a group's pages
 // were kept in before spaces/ (private/<user>/, groups/<group>/), then
@@ -290,7 +351,7 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
-	wk, _ := ConfigWiki(t, user("alice", "groups = dev, artemis\n")+user("bob", "")+user("carol", "role = admin\n")+
+	wk, _ := configWikiOn(t, oneStoreWiki(t, nil), user("alice", "groups = dev, artemis\n")+user("bob", "")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")
 	wk.Store.Cfg.Caps.History = true
 	wk.Store.GitSetup()

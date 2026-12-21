@@ -4,16 +4,18 @@
 // changes a function there rather than every test that reads or writes a
 // file.
 //
-// A place's folder: Own(user) for a personal space, Space(name) for a made
-// one, Main ("") for the main space, which is the wiki's top. The functions
-// for what a place keeps take that folder first. Use it in a test that
-// needs a path under spaces/, _tasks/, _assets/ or .zone/spaces/ as a
-// fixture or an expectation; a test whose subject is the layout itself (a
-// probe table, an upgrade's before and after) spells its paths out.
+// The layout is a repository per space (place.SpaceStores), each space's
+// folder its store's: Own(user) for a personal space (~/alice/home),
+// Private(user, name) for a private one (~/alice/journal), Space(name) for
+// a made one (dev), Main (main) for the main space. The functions for what
+// a place keeps take that folder first. Use it in a test that needs a
+// path in a space's folder (its pages, _tasks/, _assets/) or under
+// .zone/spaces/ as a fixture or an expectation; a test whose subject is
+// the layout itself (a probe table, an upgrade's before and after, the
+// layout before a repository per space) spells its paths out.
 //
-// What has no function here: the folder of all places is place.SpacesDir
-// (spaces), of the users' places place.UsersDir (spaces/~). A URL path is
-// "/" before the folder's path: "/"+Uploads(Space("dev"), "a.png").
+// A URL path is "/" before the folder's path:
+// "/"+Uploads(Space("dev"), "a.png").
 //
 // Only the tests of packages layouttest doesn't import may use it, or they
 // would cycle: not asker, atomicfile, jsonobj, oplog, storage, mdtext,
@@ -29,8 +31,8 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
-// Main: the main space's folder, the wiki's top.
-const Main = ""
+// Main: the main space's folder (place.SpaceStores.MainFolder()).
+const Main = place.MainSpaceName
 
 // assetsDir: a place's uploads' folder (place has it only inside Uploads).
 const assetsDir = "_assets"
@@ -52,24 +54,38 @@ func join(parts ...string) string {
 }
 
 // Own: a personal space's folder, or a path in it: Own("alice", "diary") is
-// spaces/~/alice/diary.
+// ~/alice/home/diary.
 func Own(user string, rest ...string) string {
-	return join(append([]string{place.OneStore.UserFolder(user)}, rest...)...)
+	return join(append([]string{place.SpaceStores.UserFolder(user)}, rest...)...)
+}
+
+// Private: a user's private space's folder, or a path in it:
+// Private("alice", "journal", "x") is ~/alice/journal/x. A name that is no
+// private space's store (home, "", one with a "/") is a test's mistake.
+func Private(user, name string, rest ...string) string {
+	folder, ok := place.SpaceStores.PrivateSpaceFolder(user, name)
+	if !ok || name == "" {
+		panic("layouttest: no private space's folder: " + user + ", " + name)
+	}
+	return join(append([]string{folder}, rest...)...)
 }
 
 // Addressed: the folder of the space an address names (place's
-// AddressedFolder under today's layout): Addressed("~alice") is
-// spaces/~/alice, Addressed("~alice/journal") spaces/~/alice/journal,
-// Addressed("dev") spaces/dev.
+// AddressedFolder): Addressed("~alice") is ~/alice/home,
+// Addressed("~alice/journal") ~/alice/journal, Addressed("dev") dev. An
+// address of no space's store (main, "~alice/home") is a test's mistake.
 func Addressed(name string) string {
-	folder, _ := place.OneStore.AddressedFolder(name) // never false under OneStore
+	folder, ok := place.SpaceStores.AddressedFolder(name)
+	if !ok {
+		panic("layouttest: no space's address: " + name)
+	}
 	return folder
 }
 
 // Space: a made space's folder, or a path in it: Space("dev", "plans") is
-// spaces/dev/plans.
+// dev/plans.
 func Space(name string, rest ...string) string {
-	return join(append([]string{place.OneStore.SpaceFolder(name)}, rest...)...)
+	return join(append([]string{place.SpaceStores.SpaceFolder(name)}, rest...)...)
 }
 
 // Uploads: a place's uploads' folder, or one of them (name).

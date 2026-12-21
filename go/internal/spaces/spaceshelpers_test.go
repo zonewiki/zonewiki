@@ -122,9 +122,13 @@ func settleSpaces(cn *content.Content) {
 
 func spacesWithUsers(t *testing.T, wk *spacesTestWiki, names ...string) {
 	t.Helper()
-	wk.Store.Settings().Users = map[string]*people.User{}
+	s := wk.Store.Settings()
+	s.Users = map[string]*people.User{}
 	for _, n := range names {
-		wk.Store.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
+		s.Users[n] = &people.User{Name: n, Role: people.RoleEditor}
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -133,29 +137,7 @@ func spacesWithUsers(t *testing.T, wk *spacesTestWiki, names ...string) {
 // the wiki's configWiki.
 func spacesConfig(t *testing.T, text string) (*spacesTestWiki, string) {
 	t.Helper()
-	wk := testSpaces(t, nil)
-	path := wk.Store.ConfigPath()
-	if text != "" {
-		if err := settingsfile.Write(path, text); err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.Access.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
-	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
-		spacesSet(t, &people.ReloadEvery, 0)
-	}
-	wk.Store.StartSettings(s)
-	return wk, path
+	return spacesConfigOn(t, testSpaces(t, nil), text)
 }
 
 func spacesMustParse(t *testing.T, text string) *settingsfile.File {
@@ -818,4 +800,33 @@ func spacesHookBody(t *testing.T, fset *token.FileSet, typ *ast.FuncType, body *
 		out = append(out, strings.Join(strings.Fields(b.String()), " "))
 	}
 	return regexp.MustCompile(`\b(wk\.(Content|News|Spaces)|wk|cn|nw|sps)\.`).ReplaceAllString(strings.Join(out, "\n"), "x.")
+}
+
+// spacesConfigOn: spacesConfig's settings file text put on wk, as the wiki's configWikiOn.
+func spacesConfigOn(t *testing.T, wk *spacesTestWiki, text string) (*spacesTestWiki, string) {
+	t.Helper()
+	path := wk.Store.ConfigPath()
+	if text != "" {
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := people.ReadConfigFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
+		t.Fatal(err)
+	}
+	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
+		spacesSet(t, &people.ReloadEvery, 0)
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
+	return wk, path
 }

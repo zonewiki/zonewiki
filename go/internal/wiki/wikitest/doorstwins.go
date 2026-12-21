@@ -115,7 +115,7 @@ func DoorsTwins(t *testing.T) (spaced, twin, bare *wiki.Wiki) {
 // files of no one's places where noOnes.
 func doorsWiki(t *testing.T, spaced, noOnes bool) *wiki.Wiki {
 	t.Helper()
-	wk := New(t, nil)
+	wk := oneStoreWiki(t, nil)
 	// alice's private space journal, by its file (as MakePrivateSpaceOp
 	// writes it), written before the groups' spaces, whose writing takes
 	// up the spaces' files at once: a tool called outside a request (the

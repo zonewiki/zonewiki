@@ -29,6 +29,7 @@ import (
 var wikiHelperTwins = map[string]string{
 	"clock":         "Clock",
 	"configWiki":    "ConfigWiki",
+	"configWikiOn":  "configWikiOn",
 	"askDigest":     "AskDigest",
 	"failingGit":    "FailingGit",
 	"fileText":      "FileText",
@@ -36,6 +37,7 @@ var wikiHelperTwins = map[string]string{
 	"must":          "Must",
 	"mustList":      "MustList",
 	"mustParse":     "MustParse",
+	"newIn":         "newIn",
 	"newTestTask":   "NewTask",
 	"openByID":      "OpenByID",
 	"ownList":       "OwnList",
@@ -188,6 +190,7 @@ func helperTokensOut(decl string, rename map[string]string, out ...string) []str
 var newsHelperTwins = map[string]string{
 	"newsWiki":          "", // the type only: mapped to Wiki, not compared
 	"newsConfig":        "configWiki",
+	"newsConfigOn":      "configWikiOn",
 	"newsSet":           "set",
 	"newsCommitPage":    "commitPage",
 	"newsZoneSettings":  "zoneSettings",
@@ -242,6 +245,7 @@ var spacesHelperTwins = map[string]string{
 	"spacesChangesSay":  "changesSay",
 	"spacesClock":       "clock",
 	"spacesConfig":      "configWiki",
+	"spacesConfigOn":    "configWikiOn",
 	"spacesDigestOf":    "digestOf",
 	"spacesEntriesUser": "entriesUser",
 	"spacesFailingGit":  "failingGit",

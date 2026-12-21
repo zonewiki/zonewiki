@@ -2496,81 +2496,82 @@ var reachedThroughLayer = []struct {
 // request's bookkeeping. None of the names exported for the move (GitBlob,
 // HistoryOf, ReloadMu …) is among them.
 var layerMembersToday = map[string]bool{
-	". Store.BuildOf":                            true,
-	". Store.Cfg":                                true,
-	". Store.ConfigPath":                         true,
-	". Store.Current":                            true,
-	". Store.GitSetup":                           true,
-	". Store.LoadConfig":                         true,
-	". Store.LoadWiki":                           true,
-	". Store.OwnerError":                         true, // export and import check the folder's owner as the start does (WikiFolderError)
-	". Store.TakeFolder":                         true, // export and import take the wiki's folder as the start does (design-6e section 3): the layout its files say, a check, no access
-	". Store.StartStores":                        true, // export puts a wiki's settings in effect and reads its stores per space from its folders as the start does, to clone each: folders, no access
-	". Store.OtherStoreError":                    true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
-	". Store.Layout":                             true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
-	". Store.ReadWikiFormat":                     true, // zonewiki export says the format of the wiki's files in its archive (design-6e E7): a number, no access
-	". Store.Repositories":                       true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
-	". Store.NoRepository":                       true, // export refuses a store without its repository, by the store's own rule: a check, no access
-	". Store.StartKind":                          true,
-	". Store.LockSettings":                       true, // zonewiki import moves .zone in under the settings lock, as every writer of the settings and spaces' files takes it: a lock, no access
-	". Store.LogKeptWhole":                       true, // the format's one pass over the old history for the last-change table (6c5): a read of versions on a stopped wiki, no access
-	". Store.LockSettingsForFormat":              true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
-	". Store.ShareSettings":                      true, // zonewiki user invite, reset and remove write the links, the removed users' names and the grants under the settings lock, shared, so they wait for a format and refuse one cut off (userCommand.shareSettings): a lock, no access
-	". Store.FormatHeld":                         true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
-	". Store.FormatRefusal":                      true, // the commands refuse, at TakeFolder and under the settings lock, where the wiki's format isn't served (store.FormatRefusalIn, refuseFormatNotServed): a refusal, no access
-	". Store.Settings":                           true,
-	". Store.SettingsError":                      true,
-	". Store.StartSettings":                      true,
-	". Store.StartUsage":                         true,
-	". Store.StatePath":                          true,
-	"internal/mcp Store.Cfg":                     true,
-	"internal/mcp Store.CountUsage":              true,
-	"internal/mcp Store.GitSetup":                true,
-	"internal/mcp Store.Layout":                  true, // the wiki's layout of stores, by which a refusal names a space's folder, the main space's folder holds the wiki's guide (design-R7) and a task's links resolve from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
-	"internal/mcp Store.Settings":                true,
-	"internal/mcp Store.UsageActive":             true,
-	"internal/mcp Store.Zone":                    true,
-	"internal/web Store.BeginRequest":            true,
-	"internal/web Store.Cfg":                     true,
-	"internal/web Store.CheckRoom":               true,
-	"internal/web Store.Clock":                   true,
-	"internal/web Store.CountUsage":              true,
-	"internal/web Store.Current":                 true,
-	"internal/web Store.EndRequest":              true,
-	"internal/web Store.FlightMu":                true,
-	"internal/web Store.FlushUsage":              true,
-	"internal/web Store.FlushUsageSoon":          true,
-	"internal/web Store.GitSetup":                true,
-	"internal/web Store.InFlight":                true,
-	"internal/web Store.LatestSettings":          true,
-	"internal/web Store.Layout":                  true, // the wiki's layout of stores, by which a render resolves links and a link is written (design-6b, Settled: Layout): no access given
-	"internal/web Store.LoadUsage":               true,
-	"internal/web Store.LoadWiki":                true,
-	"internal/web Store.NeedsEmail":              true,
-	"internal/web Store.Now":                     true,
-	"internal/web Store.Packing":                 true,
-	"internal/web Store.RelativeTime":            true,
-	"internal/web Store.SendMail":                true,
-	"internal/web Store.Settings":                true,
-	"internal/web Store.SettingsError":           true,
-	"internal/web Store.StatePath":               true,
-	"internal/web Store.UsageActive":             true,
-	"internal/web Store.UsageFirstDay":           true,
-	"internal/web Store.UsageStats":              true,
-	"internal/web Store.WarnRequireEmailIdle":    true,
-	"internal/web Store.WikiRel":                 true,
-	"internal/web Store.Zone":                    true,
-	"internal/wiki/wikitest Store.Cfg":           true,
-	"internal/wiki/wikitest Store.Clock":         true,
-	"internal/wiki/wikitest Store.ConfigPath":    true,
-	"internal/wiki/wikitest Store.GitSetup":      true,
-	"internal/wiki/wikitest Store.Layout":        true, // DoorsTwins: where the doors' probe puts each place's files, as the wiki's layout keeps them; no access given
-	"internal/wiki/wikitest Store.Land":          true,
-	"internal/wiki/wikitest Store.RunGit":        true,
-	"internal/wiki/wikitest Store.Settings":      true,
-	"internal/wiki/wikitest Store.SplitStores":   true, // OnSpaceStores: a test's wiki on sibling stores, a door's test too; tests only (TestOnlyTestsSplitStores)
-	"internal/wiki/wikitest Store.StartSettings": true,
-	"internal/wiki/wikitest Store.Steps":         true, // AtCommitOf: a test's hand edit at a commit step, no access given
+	". Store.BuildOf":                          true,
+	". Store.Cfg":                              true,
+	". Store.ConfigPath":                       true,
+	". Store.Current":                          true,
+	". Store.GitSetup":                         true,
+	". Store.LoadConfig":                       true,
+	". Store.LoadWiki":                         true,
+	". Store.OwnerError":                       true, // export and import check the folder's owner as the start does (WikiFolderError)
+	". Store.TakeFolder":                       true, // export and import take the wiki's folder as the start does (design-6e section 3): the layout its files say, a check, no access
+	". Store.StartStores":                      true, // export puts a wiki's settings in effect and reads its stores per space from its folders as the start does, to clone each: folders, no access
+	". Store.OtherStoreError":                  true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
+	". Store.Layout":                           true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
+	". Store.ReadWikiFormat":                   true, // zonewiki export says the format of the wiki's files in its archive (design-6e E7): a number, no access
+	". Store.Repositories":                     true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
+	". Store.NoRepository":                     true, // export refuses a store without its repository, by the store's own rule: a check, no access
+	". Store.StartKind":                        true,
+	". Store.LockSettings":                     true, // zonewiki import moves .zone in under the settings lock, as every writer of the settings and spaces' files takes it: a lock, no access
+	". Store.LogKeptWhole":                     true, // the format's one pass over the old history for the last-change table (6c5): a read of versions on a stopped wiki, no access
+	". Store.LockSettingsForFormat":            true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
+	". Store.ShareSettings":                    true, // zonewiki user invite, reset and remove write the links, the removed users' names and the grants under the settings lock, shared, so they wait for a format and refuse one cut off (userCommand.shareSettings): a lock, no access
+	". Store.FormatHeld":                       true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
+	". Store.FormatRefusal":                    true, // the commands refuse, at TakeFolder and under the settings lock, where the wiki's format isn't served (store.FormatRefusalIn, refuseFormatNotServed): a refusal, no access
+	". Store.Settings":                         true,
+	". Store.SettingsError":                    true,
+	". Store.StartSettings":                    true,
+	". Store.StartUsage":                       true,
+	". Store.StatePath":                        true,
+	"internal/mcp Store.Cfg":                   true,
+	"internal/mcp Store.CountUsage":            true,
+	"internal/mcp Store.GitSetup":              true,
+	"internal/mcp Store.Layout":                true, // the wiki's layout of stores, by which a refusal names a space's folder, the main space's folder holds the wiki's guide (design-R7) and a task's links resolve from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
+	"internal/mcp Store.Settings":              true,
+	"internal/mcp Store.UsageActive":           true,
+	"internal/mcp Store.Zone":                  true,
+	"internal/web Store.BeginRequest":          true,
+	"internal/web Store.Cfg":                   true,
+	"internal/web Store.CheckRoom":             true,
+	"internal/web Store.Clock":                 true,
+	"internal/web Store.CountUsage":            true,
+	"internal/web Store.Current":               true,
+	"internal/web Store.EndRequest":            true,
+	"internal/web Store.FlightMu":              true,
+	"internal/web Store.FlushUsage":            true,
+	"internal/web Store.FlushUsageSoon":        true,
+	"internal/web Store.GitSetup":              true,
+	"internal/web Store.InFlight":              true,
+	"internal/web Store.LatestSettings":        true,
+	"internal/web Store.Layout":                true, // the wiki's layout of stores, by which a render resolves links and a link is written (design-6b, Settled: Layout): no access given
+	"internal/web Store.LoadUsage":             true,
+	"internal/web Store.LoadWiki":              true,
+	"internal/web Store.NeedsEmail":            true,
+	"internal/web Store.Now":                   true,
+	"internal/web Store.Packing":               true,
+	"internal/web Store.RelativeTime":          true,
+	"internal/web Store.SendMail":              true,
+	"internal/web Store.Settings":              true,
+	"internal/web Store.SettingsError":         true,
+	"internal/web Store.StatePath":             true,
+	"internal/web Store.UsageActive":           true,
+	"internal/web Store.UsageFirstDay":         true,
+	"internal/web Store.UsageStats":            true,
+	"internal/web Store.WarnRequireEmailIdle":  true,
+	"internal/web Store.WikiRel":               true,
+	"internal/web Store.Zone":                  true,
+	"internal/wiki/wikitest Store.Cfg":         true,
+	"internal/wiki/wikitest Store.Clock":       true,
+	"internal/wiki/wikitest Store.ConfigPath":  true,
+	"internal/wiki/wikitest Store.GitSetup":    true,
+	"internal/wiki/wikitest Store.Layout":      true, // DoorsTwins: where the doors' probe puts each place's files, as the wiki's layout keeps them; no access given
+	"internal/wiki/wikitest Store.Land":        true,
+	"internal/wiki/wikitest Store.RunGit":      true,
+	"internal/wiki/wikitest Store.Settings":    true,
+	"internal/wiki/wikitest Store.SplitStores": true, // OnSpaceStores: a test's wiki on sibling stores, a door's test too; tests only (TestOnlyTestsSplitStores)
+	"internal/wiki/wikitest Store.StartFolder": true, // New: a fresh folder made a new wiki as a start makes it; no access given
+	"internal/wiki/wikitest Store.StartStores": true, // New, WithUsers: the stores read by the settings, as a start reads them; no access given
+	"internal/wiki/wikitest Store.Steps":       true, // AtCommitOf: a test's hand edit at a commit step, no access given
 }
 
 // TestTheStoreIsReachedThroughTheWiki: outside the folders reachedThroughLayer
