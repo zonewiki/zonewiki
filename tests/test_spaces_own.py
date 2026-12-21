@@ -348,7 +348,7 @@ def test_a_space_removed_deletes_its_pages_and_keeps_its_name(client, wiki):
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', text).group(1)
     resp = client.post("/spaces/garden/end", data={"pages": "delete", "confirmed": confirmed}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=ended"
-    assert not (wiki / layout.space("garden", "index.md")).exists() and "ended = yes" in space_file(wiki, "garden")
+    assert not any((wiki / layout.space("garden")).rglob("*.md")) and "ended = yes" in space_file(wiki, "garden")
     assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 404)
     assert page(client).count('data-space="garden"') == 1 and '<h2 id="ended-spaces">' in page(client)
     assert make(client, "garden").status_code == 409
@@ -384,10 +384,10 @@ def test_a_space_removed_moves_its_pages_where_its_owner_writes(client, wiki):
     assert resp.status_code == 400 and "Say the folder its pages go into" in body(resp)
     data = {"pages": "move", "to": "main", "folder": "beds"}
     resp = client.post("/spaces/garden/end", data=data, headers=HOST)
-    assert "move its 1 page to beds/ in Wiki" in body(resp)
+    assert "move its 1 page to main/beds/ in Wiki" in body(resp)
     confirmed = re.search(r'name="confirmed" value="([^"]*)"', body(resp)).group(1)
     assert client.post("/spaces/garden/end", data={**data, "confirmed": confirmed}, headers=HOST).status_code == 303
-    assert (wiki / layout.page(layout.MAIN, "beds/index.md")).exists() and not (wiki / layout.space("garden", "index.md")).exists()
+    assert (wiki / layout.page(layout.MAIN, "beds/index.md")).exists() and not any((wiki / layout.space("garden")).rglob("*.md"))
 
 
 def test_an_ended_spaces_pages_are_offered_only_where_its_owner_writes(client, wiki):
