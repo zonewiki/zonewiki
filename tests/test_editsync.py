@@ -136,7 +136,7 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
       submitChecked: () => ui.went.push('submitChecked'),
     },
     page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll, user,
-            editPath: '/edit/p', viewPath: '/page/p' },
+            editPath: '/edit/main/p', viewPath: '/page/main/p' },
   });
   return { s, surf, swap, clock, sent, answers, ui };
 }
@@ -146,7 +146,7 @@ const editsyncUnchanged = (content = '# A\n\nalice\n') => answer(200, { file_has
 // Done's post sent on to the editor's ?conflict=1 (a page the browser
 // fetched there: its HTML).
 const editsyncConflictRedirect = () =>
-  answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/edit/p?conflict=1' });
+  answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/edit/main/p?conflict=1' });
 // An editor whose unsaved text is kept (editcopy.js) in a fake storage
 // (throws: the calls that throw), as user, at the clock's ms (now): e.storage
 // the storage, e.store the store, e.copies() what is kept, each as
@@ -918,7 +918,7 @@ def test_done_a_link_and_the_banners_choices_take_only_the_saves_answer():
       const login = () => answer(200, '<html>Sign in</html>', 'text/html',
                                  { redirected: true, url: 'http://wiki/login?next=%2Fedit%2Fp' });
       const proxy = () => answer(200, '<html>Proxy</html>', 'text/html');
-      const toPage = () => answer(200, '<html>Page</html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const toPage = () => answer(200, '<html>Page</html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' });
       for (const [name, a] of [['doneLogin', login()], ['doneProxy', proxy()], ['doneSaved', toPage()]]) {
         const e = editsyncEditor();
         e.surf.type('alice\\n');
@@ -931,7 +931,7 @@ def test_done_a_link_and_the_banners_choices_take_only_the_saves_answer():
         const e = editsyncEditor();
         e.surf.type('alice\\n');
         e.answers.push(a);
-        await e.s.follow('/page/other');
+        await e.s.follow('/page/main/other');
         out[name] = { went: e.ui.went, failed: e.ui.failed, leaving: e.s.isLeaving() };
       }
       const html = () => answer(200, '<html>Sign in</html>', 'text/html');
@@ -953,9 +953,9 @@ def test_done_a_link_and_the_banners_choices_take_only_the_saves_answer():
     stayed = {"went": [], "failed": [200], "leaving": False}
     assert got["doneLogin"] == {**stayed, "failed": [[200, "signedOut"]], "conflicts": 0}
     assert got["doneProxy"] == {**stayed, "conflicts": 0}
-    assert got["doneSaved"] == {"went": ["http://wiki/page/p"], "failed": [], "leaving": True, "conflicts": 0}
+    assert got["doneSaved"] == {"went": ["http://wiki/page/main/p"], "failed": [], "leaving": True, "conflicts": 0}
     assert got["followLogin"] == {**stayed, "failed": [[200, "signedOut"]]} and got["followProxy"] == stayed
-    assert got["followSaved"] == {"went": ["/page/other"], "failed": [], "leaving": True}
+    assert got["followSaved"] == {"went": ["/page/main/other"], "failed": [], "leaving": True}
     assert got["reload"] == {"went": [], "said": ["setAside"], "removed": 0, "leaving": False}
     # The banner still up: the auto-save after sends nothing.
     assert got["keep"] == {"went": [], "failed": [200], "removed": 0, "saved": False, "saves": 1}
@@ -1208,7 +1208,7 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     without the hash; Done ends a hand merge."""
     got = editsync_run("""
       const out = {};
-      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' });
       const nw = editsyncEditor({ hash: '' });
       nw.surf.type('x\\n');
       out.noHash = { got: nw.s.done(), leaving: nw.s.isLeaving(), timers: nw.clock.pending(), sent: nw.sent.length };
@@ -1242,7 +1242,7 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
         const x = editsyncEditor();
         x.surf.type('x\\n');
         x.answers.push(...answers);
-        await x.s.follow('/page/q');
+        await x.s.follow('/page/main/q');
         await settle();
         return { went: x.ui.went, failed: x.ui.failed, conflicts: x.ui.conflicts, timers: x.clock.pending() };
       };
@@ -1280,14 +1280,14 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     """)
     assert got["noHash"] == {"got": None, "leaving": True, "timers": [], "sent": 0}
     assert got["queued"] == 1
-    assert got["posted"] == {"text": "alice more\n", "went": ["http://wiki/page/p"], "leaving": True}
+    assert got["posted"] == {"text": "alice more\n", "went": ["http://wiki/page/main/p"], "leaving": True}
     assert got["refused"] == {"went": [], "failed": [500], "leaving": False, "sent": 1}
     assert got["threw"] == {"went": [], "failed": [[None, "unreachable"]], "leaving": False, "sent": 1}
     assert got["unwritable"] == {"went": [], "failed": [None], "leaving": False, "sent": 0}
-    assert got["followSaved"] == {"went": ["/page/q"], "failed": [], "conflicts": [], "timers": []}
+    assert got["followSaved"] == {"went": ["/page/main/q"], "failed": [], "conflicts": [], "timers": []}
     assert got["followClash"]["conflicts"] == [{"error": "file_changed", "by": "bob"}]
     assert got["followClash"]["went"] == []
-    assert got["followClean"]["went"] == ["/page/q"] and got["followClean"]["conflicts"] == []
+    assert got["followClean"]["went"] == ["/page/main/q"] and got["followClean"]["conflicts"] == []
     assert got["followThrew"] == {"went": [], "failed": [[None, "unreachable"]], "conflicts": [], "timers": [2000]}
     assert got["timerAfterKey"] == [2000]
     assert got["clash"] == {"conflicts": [{"error": "file_changed", "by": "bob"}], "saves": 1, "query": {}}
@@ -1448,7 +1448,7 @@ def test_a_save_whose_answer_was_lost_is_no_clash_with_itself():
       await d.s.done();
       d.surf.type(lostText + 'x\\n');
       d.s.cancelTimer();
-      d.answers.push(pageNow(lostText), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+      d.answers.push(pageNow(lostText), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' }));
       await d.s.done();
       await settle(); await settle();
       out.done = { conflicts: d.ui.conflicts.length, went: d.ui.went, hash: d.ui.hash };
@@ -1458,7 +1458,7 @@ def test_a_save_whose_answer_was_lost_is_no_clash_with_itself():
                                "gone": 1, "timers": []}
     assert got["theirs"] == {"conflicts": 1, "hash": "h1"}
     assert got["poll"] == {"hash": "h2", "dot": False, "notes": [], "saved": True, "timers": [2000]}
-    assert got["done"] == {"conflicts": 0, "went": ["http://wiki/page/p"], "hash": "h2"}
+    assert got["done"] == {"conflicts": 0, "went": ["http://wiki/page/main/p"], "hash": "h2"}
 
 
 def test_a_lost_save_merged_with_another_change_is_no_clash_with_itself():
@@ -1570,7 +1570,7 @@ def test_done_that_fails_or_hangs_stays_and_leaving_meanwhile_saves():
     answered (saved), nothing."""
     got = editsync_run("""
       const out = {};
-      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' });
       const h = editsyncEditor();
       h.surf.type('alice\\n');
       const done = h.s.done();
@@ -1585,7 +1585,7 @@ def test_done_that_fails_or_hangs_stays_and_leaving_meanwhile_saves():
       out.hung = { failed: h.ui.failed, leaving: h.s.isLeaving(), went: h.ui.went, text: h.surf.text };
       const f = editsyncEditor();
       f.surf.type('alice\\n');
-      const following = f.s.follow('/page/q');
+      const following = f.s.follow('/page/main/q');
       await settle();
       f.clock.fire(30000);
       await following;
@@ -1612,7 +1612,7 @@ def test_the_field_is_read_only_while_dones_post_is_out():
     again."""
     got = editsync_run("""
       const out = {};
-      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' });
       const e = editsyncEditor();
       e.surf.type('alice\\n');
       const d = later();
@@ -1629,7 +1629,7 @@ def test_the_field_is_read_only_while_dones_post_is_out():
       f.surf.type('alice\\n');
       const l = later();
       f.answers.push(l.promise);
-      const following = f.s.follow('/page/q');
+      const following = f.s.follow('/page/main/q');
       await settle();
       out.linkOut = f.surf.ro;
       l.resolve(answer(502, 'bad gateway', 'text/plain'));
@@ -1735,7 +1735,7 @@ def test_done_waits_for_a_banners_choice_and_never_posts_twice():
     choice while one is out is that one."""
     got = editsync_run("""
       const out = {};
-      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' });
       const e = editsyncEditor();
       e.surf.type('alice\\n');
       e.answers.push(editsyncConflictRedirect(), answer(409, { error: 'file_changed', by: 'bob' }));
@@ -1768,7 +1768,7 @@ def test_done_waits_for_a_banners_choice_and_never_posts_twice():
     """)
     assert got["fromDone"] == {"kinds": ["post", "save", "save"], "went": ["submitChecked"], "same": True}
     assert got["waits"] == 1
-    assert got["leftDraft"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/p"], "hash": "h6"}
+    assert got["leftDraft"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/main/p"], "hash": "h6"}
 
 
 def test_the_not_saved_notice_follows_the_reason_now():
@@ -1877,7 +1877,7 @@ def test_no_retry_is_sent_once_done_has_saved():
       e.surf.type('alice\\n');
       e.s.cancelTimer();
       const d = later();
-      e.answers.push(d.promise, editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+      e.answers.push(d.promise, editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' }));
       const saving = e.s.autoSave();
       await settle();
       const done = e.s.done();
@@ -1887,7 +1887,7 @@ def test_no_retry_is_sent_once_done_has_saved():
       await settle(); await settle();
       return { sent: e.sent.map(x => Object.keys(x)[0]), went: e.ui.went };
     """)
-    assert got == {"sent": ["save", "hash", "post"], "went": ["http://wiki/page/p"]}
+    assert got == {"sent": ["save", "hash", "post"], "went": ["http://wiki/page/main/p"]}
 
 
 # Where the others are (docs/spec/editor.md, Who else is editing): a
@@ -2182,12 +2182,12 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
         await f.s.reloadTheirs();
       });
       await run('done', async f => {
-        f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+        f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' }));
         await f.s.done();
       });
       await run('follow', async f => {
-        f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
-        await f.s.follow('/page/q');
+        f.answers.push(editsyncUnchanged(), answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' }));
+        await f.s.follow('/page/main/q');
       });
       // Theirs taken over the typing, then the tab closed (no leave): the
       // typing is in no save, so the copy stays.
@@ -2774,9 +2774,9 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       const logout = () => { const ev = { defaultPrevented: false, target: form,
                                           preventDefault() { this.defaultPrevented = true; } }; h.submit(ev); return ev.defaultPrevented; };
       const out = {};
-      put('caf%C3%A9', 'b', 20, 'second');
-      put('p', 'a', 10, 'first');
-      put('q', 'c', 30, 'third');
+      put('main/caf%C3%A9', 'b', 20, 'second');
+      put('main/p', 'a', 10, 'first');
+      put('main/q', 'c', 30, 'third');
       // Every post hangs: all three are out before any limit fires, under
       // one limit for all, not one per copy in turn.
       replies.push('hang', 'hang', 'hang');
@@ -2800,7 +2800,7 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
       // A second press while the copies are out signs out at once, once.
       submitted.length = 0;
       h.pageshow({ persisted: true });
-      put('p', 'd', 40, 'fourth');
+      put('main/p', 'd', 40, 'fourth');
       replies.push('hang');
       out.second = [logout(), logout(), submitted.slice()];
       timers.filter(t => t.fn).forEach(t => t.fn());
@@ -2813,8 +2813,8 @@ def test_signing_out_posts_the_copies_first_then_removes_them_all():
     assert got["busy"] == ["Signing out…", "true"]
     assert got["restored"] == ["Sign out", None]
     assert got["second"] == [True, True, [["zone-copy-signedout|alice"]]] and got["secondAfter"] == 1
-    assert got["posts"] == [["/api/save/p", "first", True, "alice"], ["/api/save/caf%C3%A9", "second", True, "alice"],
-                            ["/api/save/q", "third", True, "alice"]]
+    assert got["posts"] == [["/api/save/main/p", "first", True, "alice"], ["/api/save/main/caf%C3%A9", "second", True, "alice"],
+                            ["/api/save/main/q", "third", True, "alice"]]
     assert got["submitted"] == [["zone-copy-signedout|alice"]]
     assert got["empty"] is False and got["emptySubmitted"] == 0
 
@@ -2977,7 +2977,7 @@ def test_a_new_pages_done_without_a_hash_saves_first_and_a_refusal_keeps_the_cop
       const s = editsyncEditor({ text: '', hash: '', isNew: true });
       s.surf.type('# New\\n\\nmine\\n');
       s.answers.push(answer(200, { file_hash: 'h2' }),
-                     answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' }));
+                     answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' }));
       await s.s.done(); await settle(); await settle();
       out.saved = { kinds: s.sent.map(x => Object.keys(x)[0]), went: s.ui.went };
       const u = editsyncEditor({ text: '# New\\n', hash: '', isNew: true });
@@ -2987,7 +2987,7 @@ def test_a_new_pages_done_without_a_hash_saves_first_and_a_refusal_keeps_the_cop
     """)
     assert got["refused"] == {"promise": True, "kinds": ["save"], "went": [], "failed": [403], "leaving": False,
                               "copies": ["# New\n\nmine\n"], "timers": []}
-    assert got["saved"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/p"]}
+    assert got["saved"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/main/p"]}
     assert got["unchanged"] == {"sent": 0, "went": ["submitChecked"]}
 
 
@@ -2999,7 +2999,7 @@ def test_close_warn_asks_while_the_text_isnt_confirmed_saved():
     quiet."""
     got = editsync_run("""
       const out = {};
-      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' });
       const a = editsyncEditor();
       out.opened = a.s.unconfirmed();
       a.surf.type('alice\\n');
@@ -3027,7 +3027,7 @@ def test_close_warn_asks_while_the_text_isnt_confirmed_saved():
         d.surf.type('alice\\n');
         const answered = later();
         d.answers.push(answered.promise);
-        const going = how === 'done' ? d.s.done() : d.s.follow('/page/q');
+        const going = how === 'done' ? d.s.done() : d.s.follow('/page/main/q');
         await settle();
         const whileOut = d.s.unconfirmed();
         answered.resolve(toPage());
