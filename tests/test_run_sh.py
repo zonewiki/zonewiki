@@ -568,6 +568,25 @@ def test_quick_checks_the_sqlite_store_apart_with_its_tag(sandbox):
     assert "go test -tags sqlitestore" in run and "go vet -tags sqlitestore $QUICK_TAGGED" in run
 
 
+def test_quick_on_a_changed_go_mod_runs_every_sqlite_run_too(sandbox):
+    # A changed go.mod checks ./..., which is each of the packages tested
+    # on SQLite too: their tagged runs come with it, as ./run.sh test has them.
+    repo, env, log = sandbox
+    _git(repo, "branch", "-M", "main")
+    (repo / "go/go.mod").parent.mkdir(parents=True, exist_ok=True)
+    (repo / "go/go.mod").write_text("module zonewiki\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "main")
+    _git(repo, "switch", "-q", "-c", "piece")
+    (repo / "go/go.mod").write_text("module zonewiki\n\ngo 1.25\n")
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    assert "-e QUICK_TAGGED=./internal/news ./internal/search ./internal/sqlitestore ./internal/taskfiles ./internal/wiki/wikitest " in run
+    assert "-e QUICK_TAGSQLITE=. ./internal/access ./internal/content ./internal/mcp ./internal/pages ./internal/shared ./internal/spaces ./internal/store ./internal/tasks ./internal/web " in run
+    assert "-e QUICK_TAGEVERY=./internal/pages ./internal/shared ./internal/spaces ./internal/tasks " in run
+
+
 def test_quick_with_nothing_changed_runs_nothing(sandbox):
     repo, env, log = sandbox
     _git(repo, "branch", "-M", "main")

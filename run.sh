@@ -635,7 +635,12 @@ case "${1:-up}" in
     # taskfiles', search's, news's and wikitest's whole under the tag
     # (tagged); the SQLite tests of the others (tagsqlite, -run SQLite),
     # and the sqlite case of the OnEveryStore tests of four (tagevery);
-    # with -run, its pattern instead of either.
+    # with -run, its pattern instead of either. ./... (a changed go.mod or
+    # go.sum) is each of them too, so it gets all of those runs.
+    if printf '%s\n' "${pkgs[@]}" | grep -qxF ./...; then
+      pkgs+=(./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest
+        ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks . ./internal/store ./internal/access ./internal/content ./internal/mcp ./internal/web)
+    fi
     list=$(printf '%s\n' "${pkgs[@]}" | sort -u) pkgs=() tagged= tagsqlite= tagevery=
     while IFS= read -r a; do
       case "${a%/}" in
