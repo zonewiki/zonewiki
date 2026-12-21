@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
 )
 
 // openMoves4g3IDs: the ids of tasks, in their order.
@@ -163,5 +165,158 @@ func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
 		if want := strings.HasPrefix(body, `[{"id":"a"`); want != (len(closed) == 1) {
 			t.Errorf("%s: closed %v, want closed %v", body, closed, want)
 		}
+	}
+}
+
+// openMovesBackStore: alice's x moved to her file from the shared one,
+// beside a, by the open move s1, its loss (the shared file) left, or
+// pending for the start; GiveBack noted in *calls ("s1 x given") and
+// failing for the move named fail, a move given x back no longer naming
+// it (its intent); CloseMove noted in *closed.
+func openMovesBackStore(t *testing.T, pending bool, fail string) (f *fixture, calls, closed *[]string) {
+	f = newStore(t, "alice")
+	f.put(t, "_tasks/tasks.json", `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
+	f.put(t, "spaces/~/alice/_tasks/tasks.json", `[{"id":"x","title":"X"}]`)
+	m := OpenMove{ID: "s1", Placed: []string{"spaces/~/alice/_tasks/tasks.json"}, Open: []string{"_tasks/tasks.json"}, Moved: []string{"x"}}
+	if pending {
+		m.Pending = m.Open
+	}
+	moves := []OpenMove{m}
+	f.OpenMoves = func() ([]OpenMove, error) { return slices.Clone(moves), nil }
+	calls, closed = new([]string), new([]string)
+	f.GiveBack = func(id string, ids []string, given bool) error {
+		*calls = append(*calls, fmt.Sprintf("%s %s %v", id, strings.Join(ids, " "), given))
+		if id == fail {
+			return errors.New("the intent can't be written")
+		}
+		for i := range moves {
+			if moves[i].ID == id && given {
+				moves[i].Moved = slices.DeleteFunc(slices.Clone(moves[i].Moved), func(m string) bool { return slices.Contains(ids, m) })
+			}
+		}
+		return nil
+	}
+	f.CloseMove = func(id string) error { *closed = append(*closed, id); return nil }
+	return f, calls, closed
+}
+
+// openMovesBackWrite: alice files x back under the shared owner, beside a.
+func openMovesBackWrite(f *fixture) error {
+	return durableMovesWrite(f, []*Task{task("a", taskmodel.SharedOwner(), ""), task("x", taskmodel.SharedOwner(), "")}, nil)
+}
+
+// A task moved back into the file an open move took it from is given
+// back in the move's intent as the write lands (its copy put back no
+// longer hidden), and the move, left nothing to do, is closed: the
+// shared file holds x again, read once, the shared owner's.
+func TestOpenMovesATaskMovedBackIsGivenBackAndItsMoveClosed(t *testing.T) {
+	f, calls, closed := openMovesBackStore(t, false, "")
+	if err := openMovesBackWrite(f); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(*calls, []string{"s1 x true"}) || !slices.Equal(*closed, []string{"s1"}) {
+		t.Errorf("given back %v, closed %v; want s1 x given and s1 closed", *calls, *closed)
+	}
+	if got := f.ids(t, "_tasks/tasks.json"); !slices.Equal(got, []string{"a", "x"}) {
+		t.Errorf("the shared file holds %v, want a x", got)
+	}
+	if tk := f.Find("x"); tk == nil || tk.Owner != taskmodel.SharedOwner() {
+		t.Errorf("x found as %v, want the shared owner's", tk)
+	}
+}
+
+// A task moved back into a file whose old copy the start may still take
+// away (Pending) is refused (ErrMoveUnfinished) before anything is
+// noted or landed.
+func TestOpenMovesAMoveBackWaitsForAPendingStart(t *testing.T) {
+	f, calls, closed := openMovesBackStore(t, true, "")
+	landings := landingCaught(f)
+	if err := openMovesBackWrite(f); !errors.Is(err, ErrMoveUnfinished) {
+		t.Errorf("moved back over a pending loss: %v, want ErrMoveUnfinished", err)
+	}
+	if len(*calls)+len(*closed)+len(*landings) > 0 {
+		t.Errorf("given back %v, closed %v, %d landings; want none", *calls, *closed, len(*landings))
+	}
+}
+
+// A move back whose landing is refused whole is no longer given back
+// (the old copy hidden again); one that can't be noted in its move's
+// intent refuses the write, those noted before it taken back, nothing
+// landed; with no one to note it, refused too.
+func TestOpenMovesAMoveBackRefusedIsTakenBack(t *testing.T) {
+	f, calls, closed := openMovesBackStore(t, false, "")
+	f.Land = func(string, string, Touches, storage.Landing) (storage.Landed, error) {
+		return storage.Landed{}, errors.New("the disk is full")
+	}
+	if err := openMovesBackWrite(f); err == nil {
+		t.Error("a refused landing answered saved")
+	}
+	if !slices.Equal(*calls, []string{"s1 x true", "s1 x false"}) || len(*closed) > 0 {
+		t.Errorf("refused whole: given back %v, closed %v; want s1 given, then not", *calls, *closed)
+	}
+
+	f, calls, _ = openMovesBackStore(t, false, "s2")
+	landings := landingCaught(f)
+	if err := f.giveBack(map[string][]string{"s1": {"x"}, "s2": {"y"}}, true); err == nil || !strings.Contains(err.Error(), "can't be noted") {
+		t.Errorf("s2 not noted: %v", err)
+	}
+	if !slices.Equal(*calls, []string{"s1 x true", "s2 y true", "s1 x false"}) || len(*landings) > 0 {
+		t.Errorf("s2 not noted: %v, %d landings; want s1 taken back", *calls, len(*landings))
+	}
+
+	f, _, _ = openMovesBackStore(t, false, "")
+	f.GiveBack = nil
+	landings = landingCaught(f)
+	if err := openMovesBackWrite(f); err == nil || len(*landings) > 0 {
+		t.Errorf("no one to note it: %v, %d landings; want refused", err, len(*landings))
+	}
+}
+
+// OldCopyAt: a file of an open move's part not in place holds an old
+// copy, pending where the start may still take it; a file in place, or
+// of no move, none; where the moves can't be told, the error.
+func TestOpenMovesOldCopyAt(t *testing.T) {
+	f := newStore(t, "alice")
+	var fail error
+	f.OpenMoves = func() ([]OpenMove, error) {
+		return []OpenMove{
+			{ID: "s1", Placed: []string{"new"}, Open: []string{"left", "pending"}, Pending: []string{"pending"}},
+			{ID: "s2", Placed: []string{"both"}, Open: []string{"both"}},
+		}, fail
+	}
+	for rel, want := range map[string][2]bool{"left": {true, false}, "pending": {true, true}, "new": {}, "both": {}, "none": {}} {
+		open, pending, err := f.OldCopyAt(rel)
+		if err != nil || [2]bool{open, pending} != want {
+			t.Errorf("%s: open %v, pending %v, %v; want %v", rel, open, pending, err, want)
+		}
+	}
+	fail = errors.New("the sequences can't be listed")
+	if open, _, err := f.OldCopyAt("left"); err == nil || open {
+		t.Errorf("not told: open %v, %v; want the error", open, err)
+	}
+}
+
+// MovesWord changes where the open moves do: "" for none (or one store),
+// a word of its own where they can't be told.
+func TestOpenMovesWord(t *testing.T) {
+	f := newStore(t, "alice")
+	if w := f.MovesWord(); w != "" {
+		t.Errorf("one store: %q", w)
+	}
+	var moves []OpenMove
+	var fail error
+	f.OpenMoves = func() ([]OpenMove, error) { return moves, fail }
+	if w := f.MovesWord(); w != "" {
+		t.Errorf("no open move: %q", w)
+	}
+	moves = []OpenMove{{ID: "s1", Open: []string{"_tasks/tasks.json"}, Moved: []string{"x"}}}
+	one := f.MovesWord()
+	moves[0].Moved = []string{"x", "y"}
+	if two := f.MovesWord(); one == "" || two == "" || one == two {
+		t.Errorf("two moves' words %q and %q, want two words", one, two)
+	}
+	fail = errors.New("the sequences can't be listed")
+	if w := f.MovesWord(); w != "unknown" || w == one {
+		t.Errorf("not told: %q", w)
 	}
 }

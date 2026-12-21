@@ -1,0 +1,213 @@
+package taskfiles
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
+)
+
+// madeInPartErr: a landing across stores whose first part landed and
+// whose rest answered err (as pagefiles.WrittenAnyway says it: Written).
+type madeInPartErr struct{ err error }
+
+func (e madeInPartErr) Error() string { return "made in part: " + e.err.Error() }
+func (e madeInPartErr) Unwrap() error { return e.err }
+func (e madeInPartErr) Written() bool { return true }
+
+const (
+	madeInPartShared = "_tasks/tasks.json"
+	madeInPartAlice  = "spaces/~/alice/_tasks/tasks.json"
+)
+
+// madeInPartStore: a store whose shared file holds a and x and alice's
+// x (x moved from the shared file to alice's, its loss not in place),
+// its open moves those *moves says, or *fail.
+func madeInPartStore(t *testing.T) (f *fixture, moves *[]OpenMove, fail *error) {
+	f = newStore(t, "alice")
+	f.put(t, madeInPartShared, `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
+	f.put(t, madeInPartAlice, `[{"id":"x","title":"X"}]`)
+	moves, fail = new([]OpenMove), new(error)
+	f.OpenMoves = func() ([]OpenMove, error) { return *moves, *fail }
+	return f, moves, fail
+}
+
+// madeInPartMove: the open move of x from the shared file to alice's,
+// its loss left; moved: the ids its intent names.
+func madeInPartMove(moved ...string) []OpenMove {
+	return []OpenMove{{ID: "s1", Placed: []string{madeInPartAlice}, Open: []string{madeInPartShared}, Moved: moved}}
+}
+
+// A landing across stores made in part is a whole move only where every
+// file that gains is in place, none of them is written again as a loss,
+// and each loss not in place has the tasks the gains hold superseded
+// (its intent names them); a move whose open moves can't be told isn't.
+func TestMadeInPartMovedWholeOnlyWithEveryGainPlacedAndTheOldCopyHidden(t *testing.T) {
+	gainLoss := []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}
+	for _, c := range []struct {
+		name    string
+		writes  []storage.Write
+		gains   int
+		written []string
+		moves   []OpenMove
+		fail    error
+		want    bool
+	}{
+		{"the loss left, x superseded", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, true},
+		{"the loss in place", gainLoss, 1, []string{madeInPartAlice}, nil, nil, true},
+		{"gains counted past the writes", gainLoss[:1], 5, []string{madeInPartAlice}, nil, nil, true},
+		{"a gain not in place", gainLoss, 1, nil, madeInPartMove("x"), nil, false},
+		{"the intent doesn't name x", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("a"), nil, false},
+		{"a file that gains and loses", append(slices.Clone(gainLoss), storage.Write{Rel: madeInPartAlice}), 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, false},
+		{"the moves can't be told", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), errors.New("the sequences can't be listed"), false},
+	} {
+		f, moves, fail := madeInPartStore(t)
+		*moves, *fail = c.moves, c.fail
+		tl := &taskLanding{writes: c.writes, gains: c.gains}
+		if got := f.movedWhole(tl, storage.Landed{Written: c.written}); got != c.want {
+			t.Errorf("%s: moved whole %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// The open losses are the files of the open moves' parts not in place:
+// a file one move placed and left open isn't, unless another move left
+// it; asked again each time (a write's kept answer forgotten), their
+// error answered.
+func TestMadeInPartOpenLossesAreTheFilesNotInPlace(t *testing.T) {
+	f, moves, fail := madeInPartStore(t)
+	*moves = []OpenMove{{ID: "s1", Placed: []string{"A"}, Open: []string{"A", "B"}}}
+	f.Lock()
+	defer f.Unlock()
+	got, err := f.openLosses()
+	if err != nil || got["A"] || !got["B"] {
+		t.Errorf("one move: %v, %v; want B alone", got, err)
+	}
+	*moves = append(*moves, OpenMove{ID: "s2", Open: []string{"A"}})
+	if got, err = f.openLosses(); err != nil || !got["A"] || !got["B"] {
+		t.Errorf("A left by a second move: %v, %v; want A and B", got, err)
+	}
+	*fail = errors.New("the sequences can't be listed")
+	if got, err = f.openLosses(); err == nil || got != nil {
+		t.Errorf("not told: %v, %v; want the error", got, err)
+	}
+}
+
+// A landing not committed has left a sequence's file out of place only
+// where the open moves now name one of its files as not in place; never
+// where a write couldn't be taken back, nor where the moves can't be
+// told.
+func TestMadeInPartSequenceLeftOnlyWhereAnOpenMoveSaysSo(t *testing.T) {
+	notCommitted := madeInPartErr{storage.ErrNotCommitted}
+	for _, c := range []struct {
+		name  string
+		moves []OpenMove
+		fail  error
+		err   error
+		want  bool
+	}{
+		{"its loss open", madeInPartMove("x"), nil, notCommitted, true},
+		{"no open move", nil, nil, notCommitted, false},
+		{"another file open", []OpenMove{{ID: "s1", Open: []string{"_tasks/other.json"}}}, nil, notCommitted, false},
+		{"not taken back", madeInPartMove("x"), nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrTakeBack)}, false},
+		{"the moves can't be told", madeInPartMove("x"), errors.New("the sequences can't be listed"), notCommitted, false},
+	} {
+		f, moves, fail := madeInPartStore(t)
+		*moves, *fail = c.moves, c.fail
+		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1}
+		if got := f.sequenceLeft(tl, c.err); got != c.want {
+			t.Errorf("%s: sequence left %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A landing made in part answers saved (its version) where the move is
+// whole, with ErrNotCommitted where that is what its rest said, and
+// ErrChanged, no version, where it isn't. A registry the write wrote,
+// still pending, lands alone where the rest was refused as changed (it
+// never lands again) and stays pending where the rest is the start's.
+func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		moved     string
+		err       error
+		want      string
+		wantErr   error
+		landsRegs bool
+	}{
+		{"whole, the rest changed", "x", storage.ErrChanged, "v1", nil, true},
+		{"whole, the rest not committed", "x", storage.ErrNotCommitted, "v1", storage.ErrNotCommitted, false},
+		{"not whole", "a", storage.ErrChanged, "", ErrChanged, true},
+	} {
+		f, moves, _ := madeInPartStore(t)
+		*moves = madeInPartMove(c.moved)
+		f.Lock()
+		paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		commits := len(f.commits)
+		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1}
+		d := storage.Landed{Written: []string{madeInPartAlice}, Version: "v1"}
+		got, err := f.madeInPartAnswer(asker.User("alice"), "Move x", tl, []string{f.relIn(paths[0])}, d, madeInPartErr{c.err})
+		if got != c.want || !errors.Is(err, c.wantErr) || (c.wantErr == nil) != (err == nil) {
+			t.Errorf("%s: answered %q, %v; want %q, %v", c.name, got, err, c.want, c.wantErr)
+		}
+		landed := len(f.commits) > commits && strings.HasSuffix(f.commits[len(f.commits)-1], "|_tasks/lists.json")
+		if landed != c.landsRegs || f.Pending(paths...) == c.landsRegs {
+			t.Errorf("%s: the registry landed alone %v (pending %v), want landed %v", c.name, landed, f.Pending(paths...), c.landsRegs)
+		}
+		f.Unlock()
+	}
+}
+
+// A write that moves x from the shared file to alice's, landed across
+// stores in part (alice's file placed, the shared file's part left), is
+// saved where the sequence's intent hides x's old copy: every reader
+// reads x once, alice's, though the shared file still holds it; where
+// the intent doesn't name x, the write answers ErrChanged.
+func TestMadeInPartWriteAcrossStoresSavedWhereTheOldCopyIsHidden(t *testing.T) {
+	for _, moved := range []string{"x", "a"} {
+		f := newStore(t, "alice")
+		f.write(t, "alice", []*Task{task("x", taskmodel.SharedOwner(), "")}, nil, "Make")
+		var moves []OpenMove
+		f.OpenMoves = func() ([]OpenMove, error) { return moves, nil }
+		land := f.Land
+		f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
+			gains := slices.DeleteFunc(slices.Clone(l.Writes), func(w storage.Write) bool { return !strings.HasPrefix(w.Rel, "spaces/~/alice/") })
+			left := slices.DeleteFunc(landedRels(l), func(rel string) bool { return strings.HasPrefix(rel, "spaces/~/alice/") })
+			l.Writes = gains
+			d, err := land(user, message, tasks, l)
+			if err != nil {
+				return d, err
+			}
+			moves = []OpenMove{{ID: "s1", Placed: d.Written, Open: left, Moved: []string{moved}}}
+			return storage.Landed{Written: d.Written, Version: "v1"}, madeInPartErr{storage.ErrChanged}
+		}
+		err := durableMovesWrite(f, []*Task{task("x", taskmodel.UserOwner("alice"), "")}, nil)
+		if moved == "a" {
+			if !errors.Is(err, ErrChanged) {
+				t.Errorf("x's old copy not hidden: %v, want ErrChanged", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("x's old copy hidden: %v", err)
+		}
+		if got := f.ids(t, madeInPartShared); !slices.Equal(got, []string{"x"}) {
+			t.Errorf("the shared file holds %v, want x's old copy left", got)
+		}
+		var owners []string
+		for _, tk := range f.Every() {
+			if tk.ID == "x" {
+				owners = append(owners, tk.Owner.String())
+			}
+		}
+		if want := taskmodel.UserOwner("alice").String(); !slices.Equal(owners, []string{want}) {
+			t.Errorf("x read as %v, want once, %s's", owners, want)
+		}
+	}
+}
