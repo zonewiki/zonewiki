@@ -70,7 +70,7 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.HistoryAcrossRefused(slug, newSlug); err != nil {
 		return err
 	}
-	return pg.checkReaders(map[string]string{slug: newSlug}, yes)
+	return pg.checkReaders(user, map[string]string{slug: newSlug}, yes)
 }
 
 // HistoryAcrossRefused: the refusal of a move of old (a page's slug, a
@@ -117,7 +117,7 @@ func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newS
 		return err
 	}
 	across := pg.movedAcross(false, slug, newSlug, suffix)
-	changed, err = pg.MovePage(ph, user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep, across)
+	changed, err = pg.MovePage(ph, user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep, across, yes)
 	return pg.SeenFiles(user, changed), kept, err
 }
 
@@ -222,7 +222,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	if err := pg.HistoryAcrossRefused(folder, newFolder); err != nil {
 		return nil, err
 	}
-	if err := pg.checkReaders(moved, yes); err != nil {
+	if err := pg.checkReaders(user, moved, yes); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
 			return nil, refusal.Refuse(msgFolderNothingMoved, pe)
 		}
@@ -273,23 +273,24 @@ func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, ne
 		return nil, nil, 0, err
 	}
 	across := pg.movedAcross(true, folder, newFolder, suffix)
-	return pg.moveFolderPages(ph, user, folder, newFolder, suffix, paths, across)
+	return pg.moveFolderPages(ph, user, folder, newFolder, suffix, yes, paths, across)
 }
 
 // MoveFolderPages: MoveFolderOp of the pages' files (paths) its check
 // gave, refused where the folder and the new one lie in different
 // stores (Share… and Make private, whose steps after it aren't landed
-// across stores yet: they'd be left half done).
-func (pg *Pages) MoveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
+// across stores yet: they'd be left half done). yes: the digest of the
+// move's question (MoveWithLinks).
+func (pg *Pages) MoveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix, yes string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
 	if err := pg.CheckHeld(ph, "MoveFolderPages"); err != nil {
 		return nil, nil, 0, err
 	}
-	return pg.moveFolderPages(ph, user, folder, newFolder, suffix, paths, nil)
+	return pg.moveFolderPages(ph, user, folder, newFolder, suffix, yes, paths, nil)
 }
 
 // moveFolderPages: MoveFolderPages, across saying its parts where the
 // folder and the new one lie in different stores (MoveFolder).
-func (pg *Pages) moveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix string, paths []string, across *movedAcross) (moves [][2]string, changed []string, kept int, err error) {
+func (pg *Pages) moveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix, yes string, paths []string, across *movedAcross) (moves [][2]string, changed []string, kept int, err error) {
 	if err := pg.CheckHeld(ph, "moveFolderPages"); err != nil {
 		return nil, nil, 0, err
 	}
@@ -298,6 +299,6 @@ func (pg *Pages) moveFolderPages(ph shared.PagesHeld, user access.Asker, folder,
 		kept, err = pg.KeepPendingPages(ph, paths, folder+"/")
 		return err
 	}
-	moves, changed, err = pg.moveFolder(ph, user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep, across)
+	moves, changed, err = pg.moveFolder(ph, user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, yes, keep, across)
 	return moves, pg.SeenFiles(user, changed), kept, err
 }

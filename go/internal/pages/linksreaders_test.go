@@ -28,10 +28,10 @@ func linksReadersWiki(t *testing.T) *Pages {
 
 // A page moved to another space, its links rebased under the readers
 // rule with who sees which place asked (design-6b, Moves; 6b5): under
-// SpaceStores a bare wikilink names its old space ("/dev/plan") and
-// keeps the words it showed where not everyone who sees the new space
-// sees the old one (ops: bob; main: everyone), and has no label added
-// where they all do (alice's home); a relative href into the old space
+// SpaceStores a bare wikilink names its old space ("/dev/plan") where
+// everyone who sees the new space sees the old one (alice's home), and
+// is its words alone where not (ops: bob; main: everyone), naming no
+// space (rebaseLinks); a relative href into the old space
 // is "/page/" where its readers see that space, and stays as written
 // where they don't (it names nothing there, as render shows it), so its
 // text names no page to who can't see it. Within its space only the
@@ -49,8 +49,8 @@ func TestLinksReadersMoveRebasesByWhoSees(t *testing.T) {
 		cn                   *Pages
 		text, from, to, want string
 	}{
-		{ss, spaced, "dev/notes/p", "ops/p", "[[/dev/plan|plan]] [[/dev/Plan|Plan]] [[/dev/plan|w]] [i](../plan.md) [j](../../plan.md) [k](/page/dev/plan) [[/main/x]]"},
-		{ss, spaced, "dev/notes/p", "main/p", "[[/dev/plan|plan]] [[/dev/Plan|Plan]] [[/dev/plan|w]] [i](../plan.md) [j](../../plan.md) [k](/page/dev/plan) [[/main/x]]"},
+		{ss, spaced, "dev/notes/p", "ops/p", "plan Plan w [i](../plan.md) [j](../../plan.md) [k](/page/dev/plan) [[/main/x]]"},
+		{ss, spaced, "dev/notes/p", "main/p", "plan Plan w [i](../plan.md) [j](../../plan.md) [k](/page/dev/plan) [[/main/x]]"},
 		{ss, spaced, "dev/notes/p", "~/alice/home/p", "[[/dev/plan]] [[/dev/Plan]] [[/dev/plan|w]] [i](/page/dev/plan) [j](../../plan.md) [k](/page/dev/plan) [[/main/x]]"},
 		{ss, spaced, "dev/notes/p", "dev/q", "[[plan]] [[Plan]] [[plan|w]] [i](plan.md) [j](../../plan.md) [k](/page/dev/plan) [[/main/x]]"},
 		{ss, "[[x]] [y](x.md) [z](n/x.md)", "main/p", "dev/p", "[[/main/x]] [y](/page/main/x) [z](/page/main/n/x)"},
@@ -59,7 +59,7 @@ func TestLinksReadersMoveRebasesByWhoSees(t *testing.T) {
 		{one, oneText, "spaces/dev/notes/p", "spaces/~/alice/p", "[[spaces/dev/plan]] [[spaces/dev/plan|w]] [i](../../dev/plan.md) [k](/page/spaces/dev/plan) [[x]]"},
 		{one, oneText, "spaces/dev/notes/p", "spaces/dev/q", "[[spaces/dev/plan]] [[spaces/dev/plan|w]] [i](plan.md) [k](/page/spaces/dev/plan) [[x]]"},
 	} {
-		if got := c.cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
+		if got, _ := c.cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
 			t.Errorf("%s → %s (%v):\n got %q\nwant %q", c.from, c.to, c.cn.Layout(), got, c.want)
 		}
 	}

@@ -138,7 +138,8 @@ func TestGolden(t *testing.T) {
 		check("md_link_misses", text, pages.MdLinkMisses(text, from, func(string) bool { return true }, func(rel string) bool { return rel == "folder/a" || rel == "x" }), c["md_link_misses"])
 		check("rewrite_page_links", text, wk.Pages.RewritePageLinks(text, "folder/a", "other/b", slug, ""), c["rewrite_page_links"])
 		check("rewrite_to_section", text, wk.Pages.RewritePageLinks(text, "x", "y", slug, "New Heading"), c["rewrite_to_section"])
-		check("rebase_links", text, wk.Pages.RebaseLinks(text, slug, "moved/page", map[string]string{"folder/a": "z/a"}), c["rebase_links"])
+		rebased, _ := wk.Pages.RebaseLinks(text, slug, "moved/page", map[string]string{"folder/a": "z/a"})
+		check("rebase_links", text, rebased, c["rebase_links"])
 		check("add_frontmatter_tags", text, mdtext.AddFrontmatterTags(text, []string{"new", "A"}), c["add_frontmatter_tags"])
 		section, tags := mdtext.NoteAsSection(text, "Heading")
 		if tags == nil {

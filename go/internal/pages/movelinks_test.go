@@ -1,7 +1,6 @@
 package pages
 
 import (
-	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
@@ -38,7 +37,7 @@ func TestMoveLinksOneStoreAsBefore(t *testing.T) {
 				"[a](idea.md) [b](notes/sib.md) [c](/page/idea#h) [d](/page/other) [e](notes/img.png) [f](up.md)\n" +
 				"`[[idea]]` `[g](sib.md)`\n"},
 	} {
-		if got := cn.RebaseLinks(moveLinksText, "notes/p", c.to, c.moves); got != c.want {
+		if got, _ := cn.RebaseLinks(moveLinksText, "notes/p", c.to, c.moves); got != c.want {
 			t.Errorf("notes/p → %s:\n got %q\nwant %q", c.to, got, c.want)
 		}
 	}
@@ -76,20 +75,20 @@ func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 	moves := map[string]string{"dev/idea": "dev/ideas/new"}
 	for _, c := range []struct{ to, text, want string }{
 		{"ops/p", moveLinksDevWiki + moveLinksDevAbs,
-			"[[/dev/plan|a]] [[/dev/Meeting Notes|b]] [[/dev/Some Idea|c]] [[/dev/ideas/new|d]] [[/ops/x|e]] [[/dev/plan|f]] [[/dev/plan|g]] [[/main/x|h]]\n" +
+			"a b c d [[/ops/x|e]] [[/dev/plan|f]] g [[/main/x|h]]\n" +
 				"[k](/page/dev/plan) [l](/page/dev/ideas/new) [m](../../x.md)"},
 		{"dev/a/b/p", moveLinksDevWiki + moveLinksDevAbs + moveLinksDevRel,
 			"[[plan|a]] [[Meeting Notes|b]] [[Some Idea|c]] [[ideas/new|d]] [[/ops/x|e]] [[/dev/plan|f]] [[ ../plan |g]] [[/main/x|h]]\n" +
 				"[k](/page/dev/plan) [l](/page/dev/ideas/new) [m](../../../x.md) [i](../../plan.md) [j](../../ideas/new.md) [n](../../notes/plan)"},
 	} {
-		if got := cn.RebaseLinks(c.text, "dev/notes/p", c.to, moves); got != c.want {
+		if got, _ := cn.RebaseLinks(c.text, "dev/notes/p", c.to, moves); got != c.want {
 			t.Errorf("dev/notes/p → %s:\n got %q\nwant %q", c.to, got, c.want)
 		}
 	}
 	// Into the space a "/"-led link names, it stays "/"-led (its writer's
-	// words); a bare one names the space it came from.
-	if got, want := cn.RebaseLinks("[[/dev/plan|a]] [[plan|b]]", "ops/p", "dev/q", nil), "[[/dev/plan|a]] [[/ops/plan|b]]"; got != want {
-		t.Errorf("ops/p → dev/q: %q, want %q", got, want)
+	// words); a bare one is its words, as dev's readers don't all see ops.
+	if got, _ := cn.RebaseLinks("[[/dev/plan|a]] [[plan|b]]", "ops/p", "dev/q", nil); got != "[[/dev/plan|a]] b" {
+		t.Errorf("ops/p → dev/q: %q", got)
 	}
 	// To or from no one's page (FromPage refuses it), or a page moved to
 	// a rel no space's (no link can name it): nothing is rebased.
@@ -102,7 +101,7 @@ func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 		{"spaces/dev/p", "ops/p", nil},
 		{"dev/p", "dev/q", map[string]string{"dev/plan": "spaces/dev/plan"}},
 	} {
-		if got := cn.RebaseLinks(text, c.from, c.to, c.moves); got != text {
+		if got, _ := cn.RebaseLinks(text, c.from, c.to, c.moves); got != text {
 			t.Errorf("%s → %s: %q", c.from, c.to, got)
 		}
 	}
@@ -110,13 +109,14 @@ func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 
 // A bare wikilink is written from its words alone, the same whether or
 // not its written name's page is there: no store is asked, so the form
-// tells no reader of the new space what the old one holds.
+// tells no reader of the new space what the old one holds (to ops, where
+// not all see dev, its label alone either way).
 func TestMoveLinksSpaceStoresAskNoStore(t *testing.T) {
 	t.Parallel()
 	const text = "[[Meeting Notes|b]] [[Other Notes|c]]"
-	const want = "[[/dev/Meeting Notes|b]] [[/dev/Other Notes|c]]"
+	const want = "b c"
 	for _, pages := range []map[string]string{nil, {"dev/Meeting Notes": "# Meeting Notes\n"}} {
-		if got := moveLinksSplit(t, pages).RebaseLinks(text, "dev/notes/p", "ops/p", nil); got != want {
+		if got, _ := moveLinksSplit(t, pages).RebaseLinks(text, "dev/notes/p", "ops/p", nil); got != want {
 			t.Errorf("pages %v: %q, want %q", pages, got, want)
 		}
 	}
@@ -136,7 +136,7 @@ func TestMoveLinksSpaceStoresRefusedHrefStaysRefused(t *testing.T) {
 		{"ops/p", text},
 		{"dev/notes/q", text},
 	} {
-		if got := cn.RebaseLinks(text, "dev/notes/p", c.to, nil); got != c.want {
+		if got, _ := cn.RebaseLinks(text, "dev/notes/p", c.to, nil); got != c.want {
 			t.Errorf("dev/notes/p → %s: %q, want %q", c.to, got, c.want)
 		}
 	}
@@ -144,14 +144,15 @@ func TestMoveLinksSpaceStoresRefusedHrefStaysRefused(t *testing.T) {
 
 // A note appended to a page under SpaceStores has its links rebased from
 // the note's space (its writer's home) to the page's (noteLinksFiled):
-// a bare wikilink names the home, a "/"-led one stays.
+// a bare wikilink is its words where not every reader of the page sees
+// the home, listed; a "/"-led one stays.
 func TestMoveLinksNoteFiledRebasesFromItsSpace(t *testing.T) {
 	t.Parallel()
 	cn := moveLinksSplit(t, nil)
 	const note = "~/alice/home/2026-01-02_10-00-00_idea"
-	got := cn.noteLinksFiled(access.AsUser("alice"), note, "dev/x", "## Idea\n\n[[plan|a]] [[/dev/y|b]] `[[plan]]`\n")
-	if want := "## Idea\n\n[[/~/alice/home/plan|a]] [[/dev/y|b]] `[[plan]]`\n"; got != want {
-		t.Errorf("got %q, want %q", got, want)
+	got, plain := cn.noteLinksFiled(access.AsUser("alice"), note, "dev/x", "## Idea\n\n[[plan|a]] [[/dev/y|b]] `[[plan]]`\n")
+	if want := "## Idea\n\na [[/dev/y|b]] `[[plan]]`\n"; got != want || len(plain) != 1 || plain[0] != "[[plan|a]]" {
+		t.Errorf("got %q %q, want %q", got, plain, want)
 	}
 }
 
@@ -172,12 +173,12 @@ func TestMoveLinksSpaceStoresLeaveTaskEmbeds(t *testing.T) {
 		{"dev/notes/a", "ops/notes/a", map[string]string{"dev/notes/a": "ops/notes/a", "dev/notes/b": "ops/notes/b"}},
 		{"~/alice/home/mine", "main/mine", nil},
 	} {
-		if got := cn.RebaseLinks(embeds+" [[plan|p]]", c.from, c.to, c.moves); !strings.HasPrefix(got, embeds+" [[/") {
+		if got, _ := cn.RebaseLinks(embeds+" [[plan|p]]", c.from, c.to, c.moves); got != embeds+" p" { // none of the new readers sees the old space
 			t.Errorf("%s → %s: %q", c.from, c.to, got)
 		}
 	}
 	const note = "~/alice/home/2026-01-02_10-00-00_idea"
-	if got := cn.noteLinksFiled(access.AsUser("alice"), note, "main/pantry", "## Jam\n\n"+embeds+"\n"); got != "## Jam\n\n"+embeds+"\n" {
+	if got, _ := cn.noteLinksFiled(access.AsUser("alice"), note, "main/pantry", "## Jam\n\n"+embeds+"\n"); got != "## Jam\n\n"+embeds+"\n" {
 		t.Errorf("a note filed: %q", got)
 	}
 }

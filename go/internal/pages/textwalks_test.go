@@ -47,7 +47,7 @@ func textWalksRebaseBefore(pg *Pages, s *people.Settings, text, source, newSourc
 		return l.String()
 	})
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
-		if href, ok := pg.rebasedHref(s, from, to, source, newSource, m.href, moves); ok {
+		if href, ok, _ := pg.rebasedHref(s, from, to, source, newSource, m.href, moves); ok {
 			return m.prefix + href + m.rest
 		}
 		return text[m.start:m.end]
@@ -175,7 +175,7 @@ func TestWalkLinksOneStoreBothSidesSameAsRebase(t *testing.T) {
 		for _, newSource := range []string{source, "arch/deep/p", "top", "spaces/dev/q", "spaces/~/alice/deep/p", source + "-2"} {
 			for _, moves := range []map[string]string{nil, {source: newSource, "idea": "ideas/new", "dev/idea": "spaces/ops/idea", "spaces/dev/idea": "x/y"}} {
 				want := textWalksRebaseBefore(cn, s, text.String(), source, newSource, moves)
-				if got := cn.rebaseLinks(s, text.String(), source, newSource, moves); got != want {
+				if got, _ := cn.rebaseLinks(s, text.String(), source, newSource, moves); got != want {
 					t.Errorf("%s → %s (moves %v):\n got %q\nwant %q", source, newSource, moves, got, want)
 				}
 				if want != text.String() {

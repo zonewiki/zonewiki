@@ -54,13 +54,17 @@ import (
 // its new in another), across says each store's part (store.Sequence's
 // Say: movedAcross) and the mover's landing is a sequence (landMove);
 // across nil: refused across stores, nothing written, as before.
+// yes: the digest of the move's question (moveAsked) as the door put it;
+// the question is put again of what movedFiles read, the links its pages
+// make plain with it, and where it is another (a link, a file, a list
+// changed since), it is the error, nothing written.
 // changed: every file whose links changed; linkErr: what failed of those (linkErrors, a place's landing that failed
 // where user sees it), and an old name a move across stores left
 // (oldCopiesKept), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were, an old copy kept then
 // still told to OldCopiesKept (madeKeepingOld).
-func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
+func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
 		return nil, nil, err
 	}
@@ -73,6 +77,13 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	}
 	into, to := pg.linksInto(user, moves), pg.placesOf(slices.Collect(maps.Values(moves))...)
 	m, errs, err := pg.movedFiles(user, pairs, moves, paths, into, to, plan)
+	if err != nil {
+		return nil, nil, err
+	}
+	ask, err := pg.moveAsked(moves, plan.copied(), m.plain)
+	if err == nil {
+		err = pg.LeavesAsked(ask, yes) // asked of what these reads write: a link put since asks again
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -298,8 +309,11 @@ func movesChained(pairs [][2]string, paths map[string]string) error {
 // taken away, the re-pointed pages the mover writes beside where the
 // pages went, MayFail); and the re-pointed pages of the other places
 // (theirs), written after it; dests: every moved page's new file, each
-// expected absent (its zero stamp), never at a stamp of at.
+// expected absent (its zero stamp), never at a stamp of at; plain: the
+// links each moved page's text makes plain (rebaseLinks), by its slug,
+// which the move's question lists (moveAsked).
 type moveFiles struct {
+	plain         map[string][]string
 	kept          [][2]string
 	keptText      map[string]*string // a page moved as it is: its text as read, by its new file
 	texts, theirs []pagefiles.FileWrite
@@ -339,13 +353,16 @@ func (m moveFiles) written() []string {
 // known. Another page that can't be read keeps its links (errs:
 // linkErrors).
 func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths map[string]string, into func(place.Place) bool, to []place.Place, plan UploadPlan) (moveFiles, []error, error) {
-	m := moveFiles{at: map[string]storage.Stamp{}, dests: map[string]bool{}, keptText: map[string]*string{}}
+	m := moveFiles{at: map[string]storage.Stamp{}, dests: map[string]bool{}, keptText: map[string]*string{}, plain: map[string][]string{}}
 	texts := map[string]pagefiles.FileWrite{} // a moved page's new text by its new file
 	var repointed []pagefiles.FileWrite
 	pages, errs := pg.relinkPages()
 	for _, p := range pages {
-		f, at, ok, err := pg.movedText(user, p, moves, paths, into, plan)
+		f, at, ok, plain, err := pg.movedText(user, p, moves, paths, into, plan)
 		_, moving := moves[p.Slug]
+		if len(plain) > 0 {
+			m.plain[p.Slug] = plain
+		}
 		switch {
 		case err != nil && moving:
 			return m, nil, err
@@ -669,8 +686,8 @@ func repointedSaid(l place.StoreLayout, rel, to string) string {
 // listsKept) and its links to the uploads it shows re-pointed for where
 // it goes, at the copies it takes along (plan, TakenText); a moved page
 // is read always (its stamp, which its move expects). ok false: it stays
-// as it is.
-func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (pagefiles.FileWrite, storage.Stamp, bool, error) {
+// as it is. plain: the links its text makes plain (rebaseLinks).
+func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (_ pagefiles.FileWrite, _ storage.Stamp, _ bool, plain []string, _ error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
 	if moving {
@@ -678,22 +695,22 @@ func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths
 	}
 	rebase := into(pg.PlaceOf(newSlug)) && (moving || !pg.GuideRefused(user, p.Slug))
 	if !rebase && !moving {
-		return pagefiles.FileWrite{}, storage.Stamp{}, false, nil
+		return pagefiles.FileWrite{}, storage.Stamp{}, false, nil, nil
 	}
 	content, at, err := pg.PageStore().Read(context.Background(), p.Slug)
 	if err != nil {
-		return pagefiles.FileWrite{}, at, false, &pagefiles.FileErr{Path: p.Path, Err: err}
+		return pagefiles.FileWrite{}, at, false, nil, &pagefiles.FileErr{Path: p.Path, Err: err}
 	}
 	text := content
 	if rebase {
-		text = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
+		text, plain = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	if moving {
 		from, to := pg.PlaceOf(p.Slug), pg.PlaceOf(newSlug)
 		text, err = TakenText(plan, p.Slug, newSlug, from, to, pg.SettingsUnder(user).WithinIn(to, uploadsPlace(from)), pg.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
 		if err != nil {
-			return pagefiles.FileWrite{}, at, false, &pagefiles.FileErr{Path: p.Path, Err: err}
+			return pagefiles.FileWrite{}, at, false, nil, &pagefiles.FileErr{Path: p.Path, Err: err}
 		}
 	}
-	return pagefiles.FileWrite{Path: path, Text: &text, MayFail: !moving}, at, text != content, nil
+	return pagefiles.FileWrite{Path: path, Text: &text, MayFail: !moving}, at, text != content, plain, nil
 }

@@ -515,7 +515,9 @@ func (sps *Spaces) shareMove(ph shared.PagesHeld, user access.Asker, folder, to 
 	}
 	user.Under = sps.LatestSettings()
 	paths, _, _ := sps.FolderHolds(folder)
-	_, _, _, err := sps.MoveFolderPages(ph, user, folder, to, "", paths)
+	// The yes to the move's question as Share… stands for it: none to a
+	// link it would write plain, which Share…'s question doesn't list yet.
+	_, _, _, err := sps.MoveFolderPages(ph, user, folder, to, "", sps.moveYes(moves), paths)
 	_, err = pagespkg.Partly(err)
 	return err
 }

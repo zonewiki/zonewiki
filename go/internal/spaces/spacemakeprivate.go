@@ -423,7 +423,10 @@ func (sps *Spaces) privateMoveYes(mk makePrivate) (string, error) {
 }
 
 // moveYes: the yes to the folder move's own question (MoveAsk) of
-// the pages moved, each to its new name; "" where it asks none.
+// the pages moved, each to its new name; "" where it asks none. It
+// stands for no link the move would write plain (MoveWithLinks puts its
+// question again with them), so such a move is refused until Share… and
+// Make private list them in their own questions.
 func (sps *Spaces) moveYes(moved map[string]string) string {
 	if ask, err := sps.MoveAsk(moved); err == nil && ask != nil {
 		return ask.Digest()
@@ -460,7 +463,7 @@ func (sps *Spaces) moveIntoPrivate(ph shared.PagesHeld, user access.Asker, mk ma
 		if err != nil {
 			return err
 		}
-		_, _, _, err = sps.MoveFolderPages(ph, user, mk.from, mk.to, "", paths)
+		_, _, _, err = sps.MoveFolderPages(ph, user, mk.from, mk.to, "", yes, paths)
 		if _, linksOnly := err.(*pages.LinksLeft); err != nil && !linksOnly && !pagefiles.WrittenAnyway(err) {
 			return err
 		}

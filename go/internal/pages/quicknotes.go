@@ -182,7 +182,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 		return err
 	}
 	across := pg.movedAcross(false, slug, newSlug, suffix)
-	_, err = pg.MovePage(ph, user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep, across)
+	_, err = pg.MovePage(ph, user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep, across, yes)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -314,7 +314,12 @@ func (pg *Pages) appendSection(user access.Asker, slug, target, heading string, 
 	// The note's links, filed into a space, pointed there (noteLinksFiled);
 	// the page's own stay as its writer left them (a section starts a block
 	// of its own).
-	section = pg.noteLinksFiled(user, slug, target, section)
+	section, plain := pg.noteLinksFiled(user, slug, target, section)
+	if len(plain) > 0 {
+		// Its links' words written plain want a yes to a question that
+		// lists them, which an append doesn't ask yet: nothing written.
+		return "", nil, noteAt, refusal.Refuse(msgNoteLinksPlain, slug, target)
+	}
 	if from, to := pg.PlaceOf(slug), pg.PlaceOf(target); from != to {
 		section, err = TakenText(uploads, slug, target, from, to, pg.SettingsUnder(user).WithinIn(to, uploadsPlace(from)), section)
 	}

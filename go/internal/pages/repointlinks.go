@@ -532,17 +532,19 @@ func Partly(err error) (note string, _ error) {
 // Links resolve from source and are written from newSource (LinksFrom:
 // place.ResolveHref, place.LinkCandidates; place.HrefFor, place.LinkFor).
 // Every link still reaches the same page or file from where the page is
-// now, but one of a moved page to a page or file of a space not
-// everyone who sees where it is now sees (its old space's; the main
-// space's path names none), which keeps the words
-// it had and leads to no page there, so its text names no space its
-// readers may not see; wikilinks name pages from their space's top, so
-// only their targets change, and under SpaceStores a bare one of a page
-// moved to another space names its old space ("/dev/x"), its words kept
-// where not every reader sees it (keepWords). Relative links to uploads
+// now where every reader of where it is now sees the target's place
+// (seenFrom); wikilinks name pages from their space's top, so only their
+// targets change, and under SpaceStores a bare one of a page moved to
+// another space names its old space ("/dev/x"). Where they don't all see
+// it, a page that crosses writes no space's name (under SpaceStores; under
+// OneStore a wikilink keeps its words, keepWords, as before): a wikilink becomes its
+// words (plainLabel), a relative href leads to no page there (refusedAt),
+// both listed in plain, as written, in the order of the text, which the
+// move's question names and its yes is to (moveAsk, MoveWithLinks); a
+// page that stays keeps such a link as written. Relative links to uploads
 // stay as written: a moved page's are re-pointed by TakenText in the same
 // pass (uploadHrefLeft).
-func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]string) string {
+func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]string) (string, []string) {
 	return pg.rebaseLinks(pg.Settings(), text, source, newSource, moves)
 }
 
@@ -553,13 +555,14 @@ func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]st
 // there, left), so none keeps a relative href that names another page
 // from the new folder; under OneStore only inline links, as before
 // (WalkLinks).
-func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
+func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) (string, []string) {
 	from, to := pg.LinksFrom(source), pg.LinksFrom(newSource)
 	readers := pg.PlaceOf(newSource)
+	var plain []string
 	link := func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
-		if mdtext.TaskEmbed(page) { // the kinds' rewrite (movedText) keeps its lists
+		if mdtext.TaskEmbed(page) { // the kinds' rewrite (movedText, noteLinksFiled's caller) keeps its lists
 			return m
 		}
 		rel, ok := rebasedRel(from, to, page, moves)
@@ -571,23 +574,72 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 			written = strings.TrimPrefix(page, "/") // written bare, as before: from the top either way there
 		}
 		link := place.LinkFor(to, written, rel)
-		if link == "" {
+		switch {
+		case link == "":
 			return m
+		case to.Layout() != place.SpaceStores: // as before: its words kept where not all see it
+			l.Page = rel
+			l = pg.keepWords(s, l, m, readers)
+		case !seenFrom(s, readers, pg.PlaceOf(rel)) && source == newSource:
+			return m // a page that stays: its old name kept
+		case !seenFrom(s, readers, pg.PlaceOf(rel)):
+			plain = append(plain, m)
+			_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
+			return plainLabel(words)
 		}
-		l.Page = rel
-		l = pg.keepWords(s, l, m, readers) // judged by the rel, then written
 		l.Page = link
 		return l.String()
 	}
 	href := func(href string) (string, bool) {
-		return pg.rebasedHref(s, from, to, source, newSource, href, moves)
+		out, ok, unseen := pg.rebasedHref(s, from, to, source, newSource, href, moves)
+		if unseen {
+			plain = append(plain, href)
+		}
+		return out, ok
 	}
 	if pg.Layout() != place.SpaceStores {
-		return WalkLinks(text, link, href)
+		return WalkLinks(text, link, href), plain
 	}
 	// An HTML attribute's href AttrHref can't write stays as written: a
 	// page's path with "../" or "/page/" before it always can be.
-	return WalkFormatLinks(text, link, href, func(string) {})
+	return WalkFormatLinks(text, link, href, func(string) {}), plain
+}
+
+// seenFrom: whether every reader of readers (where a link is written)
+// sees there (its target's place), asked under s: the same place, or one
+// whose list takes in all of readers' (WithinIn). Not where it can't be
+// known or nobody reads there: no settings, an ended space or one whose
+// file can't be read (TasksClosed), a place without a list.
+func seenFrom(s *people.Settings, readers, there place.Place) bool {
+	if there == readers {
+		return true
+	}
+	if s == nil || s.TasksClosed(there) || s.TasksClosed(readers) {
+		return false
+	}
+	return s.WithinIn(readers, there)
+}
+
+// plainLabelEscapes: what a wikilink's label shows as text and the page's
+// own markdown would read otherwise: HTML (renderLabel escapes it) and a
+// table's bar.
+var plainLabelEscapes = strings.NewReplacer("<", `\<`, "&", `\&`, "|", `\|`)
+
+// plainLabelBlock: a label's start that, at a line's start, would open a
+// block (a heading, a quote, a list item, a setext underline).
+var plainLabelBlock = regexp.MustCompile(`^([#>+=-]|\d+[.)])`)
+
+// plainLabel: a wikilink's words written as the page's text, so they
+// render as its label did (render.renderLabel: inline markdown, its own
+// HTML as text): HTML and a bar escaped, a start that would open a block
+// escaped too, as the link may start a line. The "!" a wikilink may have
+// before it is text to the render (wikilinkParser), and stays so.
+func plainLabel(words string) string {
+	words = plainLabelEscapes.Replace(words)
+	if m := plainLabelBlock.FindString(words); m != "" {
+		words = m[:len(m)-1] + `\` + m[len(m)-1:] + words[len(m):]
+	}
+	return words
 }
 
 // WalkLinks: text with its links outside code re-pointed, the walk of
@@ -740,10 +792,10 @@ func refusedAt(to place.From, newSource, href string) (string, bool) {
 // before (pointIntoSpace); under SpaceStores, where a bare link is its
 // space's, rebased from the note's space to target's (rebaseLinks: no
 // page moves; who sees which place asked under user's settings).
-func (pg *Pages) noteLinksFiled(user access.Asker, note, target, section string) string {
+func (pg *Pages) noteLinksFiled(user access.Asker, note, target, section string) (string, []string) {
 	if pg.Store.Layout() != place.SpaceStores {
 		section, _ = pg.pointIntoSpace(target, section)
-		return section
+		return section, nil
 	}
 	return pg.rebaseLinks(pg.SettingsUnder(user), section, note, target, nil)
 }
@@ -777,43 +829,49 @@ func rebasedRel(from, to place.From, page string, moves map[string]string) (stri
 // space), one refused from source kept refused (keptRefused); false where
 // it stays as written: no page's (ResolveHref), an
 // upload's (uploadHrefLeft), one that names the same, or one that would
-// name a space not all newSource's readers see (asked under s), which is
-// written refused instead where as written it names a page from
-// newSource (refusedAt).
-func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, newSource, href string, moves map[string]string) (string, bool) {
+// name a place not all newSource's readers see (seenFrom, asked under s;
+// under SpaceStores the main space's and the guide's as any), which is written refused
+// instead where as written it names a page from newSource (refusedAt):
+// unseen then, which the move's question lists.
+func (pg *Pages) rebasedHref(s *people.Settings, from, to place.From, source, newSource, href string, moves map[string]string) (out string, ok, unseen bool) {
 	target, form, ok := place.ResolveHref(from, href)
 	if !ok {
-		return keptRefused(from, to, source, newSource, href)
+		out, ok = keptRefused(from, to, source, newSource, href)
+		return out, ok, false
 	}
 	newTarget, moved := moves[target]
 	if form == place.Abs { // names its page from anywhere: only a move changes it
 		if !moved {
-			return "", false
+			return "", false, false
 		}
 		out := place.HrefFor(to, newTarget, place.Abs)
-		return out, out != ""
+		return out, out != "", false
 	}
 	if uploadHrefLeft(pg.Layout(), pg.PlaceOf(source), source, href, target) {
-		return "", false // an upload's: TakenText's, in the move's same pass
+		return "", false, false // an upload's: TakenText's, in the move's same pass
 	}
 	if !moved {
 		newTarget = target
 	}
 	if newSource == source && !moved {
-		return "", false
+		return "", false, false
 	}
-	if readers, there := pg.PlaceOf(newSource), pg.PlaceOf(newTarget); pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") &&
-		!there.Shared() && !there.WikiGuide() && !s.WithinIn(readers, there) {
+	readers, there := pg.PlaceOf(newSource), pg.PlaceOf(newTarget)
+	seen := seenFrom(s, readers, there)
+	if to.Layout() != place.SpaceStores { // as before: a main page's path, or the guide's, names no space there
+		seen = there.Shared() || there.WikiGuide() || s.WithinIn(readers, there)
+	}
+	if pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") && !seen {
 		// Moved to another place (not the upgrade's move to spaces/,
 		// which keeps a page in its place), re-based it would name a
-		// space not all its new readers see (../ops/sib): it keeps its
-		// words, a link to no page there. A main-space page's path
-		// (or the guide's) names no space: re-based, it leads there
-		// for who sees it, as a wikilink does. Where as written it
-		// would name a page from the new folder (../plan.md, moved no
+		// place not all its new readers see (../ops/sib, a main page's
+		// path where the main space isn't everyone's): it keeps its
+		// words, a link to no page there. Where as written it would
+		// name a page from the new folder (../plan.md, moved no
 		// higher), it is written refused there (refusedAt).
-		return refusedAt(to, newSource, href)
+		out, ok = refusedAt(to, newSource, href)
+		return out, ok, true
 	}
-	out := place.HrefFor(to, newTarget, form)
-	return out, out != ""
+	out = place.HrefFor(to, newTarget, form)
+	return out, out != "", false
 }

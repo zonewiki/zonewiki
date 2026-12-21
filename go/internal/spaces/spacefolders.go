@@ -69,7 +69,13 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			_, err := sps.KeepPendingPages(ph, paths, from+"/")
 			return err
 		}
-		if _, _, err := sps.MoveFolderSaid(ph, user, from, folder, moved, out, keep); err != nil {
+		moves, err := sps.folderMoves(from, folder)
+		if err != nil {
+			return nil, err
+		}
+		// The yes to the move's question as the space's end stands for
+		// it: none to a link it would write plain, which it doesn't list.
+		if _, _, err := sps.MoveFolderSaid(ph, user, from, folder, moved, out, sps.moveYes(moves), keep); err != nil {
 			if _, linksOnly := err.(*pages.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}

@@ -19,7 +19,7 @@ func TestRebasedHrefSameDepthIntoPartlyUnseenSpaceKeptRefused(t *testing.T) {
 		{"[i](../plan.md)", "dev/notes/p", "ops/p", "[i](../plan.md)"},
 		{"[i](../plan.md)", "dev/notes/p", "~/alice/home/notes/p", "[i](/page/dev/plan)"},
 	} {
-		if got := cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
+		if got, _ := cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
 			t.Errorf("%s → %s:\n got %q\nwant %q", c.from, c.to, got, c.want)
 		}
 	}
@@ -52,7 +52,7 @@ func TestRebasedHrefEveryDestinationUnderSpaceStores(t *testing.T) {
 		{one, oneText, "spaces/dev/notes/p", "spaces/~/alice/p", "[n](../../dev/plan.md) [r]\n\n[r]: ../plan.md\n\n<a href=\"../plan.md\">h</a>\n"},
 		{one, "[i](<../plan.md>)", "spaces/dev/notes/p", "spaces/~/alice/p", "[i](../../dev/notes/<../plan.md>)"},
 	} {
-		if got := c.cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
+		if got, _ := c.cn.RebaseLinks(c.text, c.from, c.to, nil); got != c.want {
 			t.Errorf("%s → %s (%v):\n got %q\nwant %q", c.from, c.to, c.cn.Layout(), got, c.want)
 		}
 	}

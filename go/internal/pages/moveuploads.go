@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -106,6 +107,66 @@ func (pg *Pages) MoveAsk(moves map[string]string) (*shared.AskError, error) {
 	return pg.MoveQuestion(moves, plan.copied()), nil
 }
 
+// moveAsk: MoveAsk of user's moves, with the links the moving pages' texts
+// make plain (movedPlain): the question checkReaders puts, which
+// MoveWithLinks puts again of its own reads (moveAsked).
+func (pg *Pages) moveAsk(user access.Asker, moves map[string]string) (*shared.AskError, error) {
+	plan, err := pg.PlanUploads(moves)
+	if err != nil {
+		return nil, err
+	}
+	plain, err := pg.movedPlain(user, moves)
+	if err != nil {
+		return nil, err
+	}
+	return pg.moveAsked(moves, plan.copied(), plain)
+}
+
+// moveAsked: the moves' question (MoveQuestion, of the copies), its facts
+// with every link made plain, by the moving page's slug (A–Z), in the
+// order of its text, so a yes is to them; refused where links are made
+// plain and the moves ask nothing else, which no question says yet.
+func (pg *Pages) moveAsked(moves map[string]string, copied map[place.Place]map[string]string, plain map[string][]string) (*shared.AskError, error) {
+	ask := pg.MoveQuestion(moves, copied)
+	if len(plain) == 0 {
+		return ask, nil
+	}
+	if ask == nil {
+		return nil, refusal.Refuse(msgMoveLinksPlainUnasked)
+	}
+	var b strings.Builder
+	for _, slug := range slices.Sorted(maps.Keys(plain)) {
+		for _, l := range plain[slug] {
+			fmt.Fprintf(&b, "plain %q %q\n", slug, l)
+		}
+	}
+	ask.Facts += b.String()
+	return ask, nil
+}
+
+// movedPlain: the links each moving page's text makes plain where the
+// move rebases it (movedText: where its new place follows, linksInto),
+// by its slug; a page that can't be read is the error (as movedFiles),
+// one not there makes none.
+func (pg *Pages) movedPlain(user access.Asker, moves map[string]string) (map[string][]string, error) {
+	into, out := pg.linksInto(user, moves), map[string][]string{}
+	for _, slug := range slices.Sorted(maps.Keys(moves)) {
+		if !into(pg.PlaceOf(moves[slug])) {
+			continue
+		}
+		text, err := pg.ReadPage(context.Background(), slug)
+		if errors.Is(err, storage.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		if _, plain := pg.rebaseLinks(pg.SettingsUnder(user), text, slug, moves[slug], moves); len(plain) > 0 {
+			out[slug] = plain
+		}
+	}
+	return out, nil
+}
+
 // copied: the files the plan's copies write, by the place each goes to,
 // each copy's rel to the rel of the file it is copied from; none that is
 // there already with the same bytes, which shows no one anything new
@@ -139,8 +200,8 @@ func (plan UploadPlan) copied() map[place.Place]map[string]string {
 // people, an admin's too. So the question names nothing the asker doesn't
 // see. One rule for a rename, a folder's move, Move to space…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
-func (pg *Pages) checkReaders(moves map[string]string, yes string) error {
-	ask, err := pg.MoveAsk(moves)
+func (pg *Pages) checkReaders(user access.Asker, moves map[string]string, yes string) error {
+	ask, err := pg.moveAsk(user, moves)
 	if err != nil {
 		return err
 	}
