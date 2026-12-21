@@ -1188,7 +1188,7 @@ class TestApiPreview:
     def test_preview_renders_wikilinks(self, client, wiki_dir):
         write_page(wiki_dir, "main/linked", "# Linked\n")
         resp = client.post(
-            "/api/preview",
+            "/api/preview?page=main/linked",   # a bare link is in its page's space
             data="[[linked]]",
             headers={**HOST, "Content-Type": "text/plain"},
         )
@@ -1404,12 +1404,12 @@ class TestSearch:
         client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
         meta = {r["title"]: r["meta"] for r in client.get("/api/search?q=quokka", headers=HOST).get_json()}
         assert meta["Alex Debrief"] == "main/conversations/2026-07-08_alex · edited 2001-09-09"
-        assert meta["Quokka"].startswith("edited 20")
+        assert meta["Quokka"].startswith("main · edited 20")
         assert meta["[Task] quokka open"] == "🔒 Tasks · open"   # tester's Inbox, private
         assert re.fullmatch(r"Tasks › zoo · done \d{4}-\d\d-\d\d", meta["[Task] quokka done"])
         assert open_["id"]
         page = client.get("/search?q=quokka", headers=HOST).get_data(as_text=True)
-        assert '<span class="result-meta">conversations/2026-07-08_alex · edited 2001-09-09</span>' in page
+        assert '<span class="result-meta">main/conversations/2026-07-08_alex · edited 2001-09-09</span>' in page
 
     def test_tag_pill_lists_exactly_the_tagged(self, client, wiki_dir):
         # Regression: a pill searched the tag as a word, so it listed every
@@ -1787,7 +1787,7 @@ class TestApiUpload:
         resp = client.post("/api/upload", data=data, content_type="multipart/form-data", headers=HOST)
         assert resp.status_code == 200
         url = resp.get_json()["url"]
-        assert url.startswith("/_assets/")
+        assert url.startswith("_assets/")   # a link from main/index, relative
         assert (wiki_dir / layout.uploads() / "test.png").exists()
 
     def test_a_name_with_spaces_gets_a_url_a_link_can_hold(self, client, wiki_dir):
@@ -1795,17 +1795,19 @@ class TestApiUpload:
         # is no link in markdown: a space ends its target.
         from io import BytesIO
         name = "My Deck (v2) für Jörg.pdf"
-        resp = client.post("/api/upload", data={"file": (BytesIO(b"%PDF-1.4"), name), "page": "main/index"},
+        page = "main/tel/promotions/journey"
+        resp = client.post("/api/upload", data={"file": (BytesIO(b"%PDF-1.4"), name), "page": page},
                            content_type="multipart/form-data", headers=HOST)
-        url = resp.get_json()["url"]
-        assert url == "/_assets/My%20Deck%20%28v2%29%20f%C3%BCr%20J%C3%B6rg.pdf"
+        url = resp.get_json()["url"]   # relative from the page's file
+        enc = "My%20Deck%20%28v2%29%20f%C3%BCr%20J%C3%B6rg.pdf"
+        assert url == f"../../_assets/{enc}"
         assert (wiki_dir / layout.uploads() / name).read_bytes() == b"%PDF-1.4"      # the file keeps its name
-        got = client.get(url, headers=HOST)
-        assert got.status_code == 200 and got.get_data() == b"%PDF-1.4"
         # As the editor writes it, it is a link that opens the file.
-        write_page(wiki_dir, "main/tel/promotions/journey", f"# Journey\n\n[the deck]({url})\n")
-        body = client.get("/page/main/tel/promotions/journey", headers=HOST).get_data(as_text=True)
-        assert f'<a href="{url}">the deck</a>' in body
+        write_page(wiki_dir, page, f"# Journey\n\n[the deck]({url})\n")
+        body = client.get(f"/page/{page}", headers=HOST).get_data(as_text=True)
+        assert f'<a href="/uploads/main/{enc}">the deck</a>' in body
+        got = client.get(f"/uploads/main/{enc}", headers=HOST)
+        assert got.status_code == 200 and got.get_data() == b"%PDF-1.4"
 
     def test_links_written_with_the_spaces_in_them_work_too(self, client, wiki_dir):
         # What the editor wrote before: such pages needn't be edited.
@@ -2934,8 +2936,8 @@ class TestVersion:
                                            env=settings.GIT_ENV)
         assert git(other, "config", "--local", "user.name").stdout == ""
         assert git(other, "rev-list", "--all", "--count").stdout.strip() in ("", "0")
-        assert git(home / "zonewiki", "config", "--local", "user.name").stdout.strip() == "Zonewiki"
-        assert int(git(home / "zonewiki", "rev-list", "--all", "--count").stdout) >= 1
+        assert git(home / "zonewiki" / layout.MAIN, "config", "--local", "user.name").stdout.strip() == "Zonewiki"
+        assert int(git(home / "zonewiki" / layout.MAIN, "rev-list", "--all", "--count").stdout) >= 1
 
     def test_says_when_there_is_no_git(self, tmp_path):
         # Without git on PATH the wiki runs with no history: the log says so.
@@ -3081,14 +3083,14 @@ class TestVersion:
         # the folder holds no files of its own yet.
         (tmp_path / ".zone").mkdir()
         (tmp_path / ".zone" / "config").write_text("", encoding="utf-8")
-        (tmp_path / layout.uploads()).mkdir()
+        (tmp_path / layout.uploads()).mkdir(parents=True)
         r = self._start(tmp_path, home=tmp_path)
         assert r.returncode == 0, r.stderr
 
     def test_starts_with_an_empty_wiki_folder(self, tmp_path):
         r = self._start(tmp_path)
         assert r.returncode == 0, r.stderr
-        assert (tmp_path / "index.md").exists() and (tmp_path / layout.uploads()).is_dir()
+        assert (tmp_path / layout.MAIN / "index.md").exists() and (tmp_path / layout.uploads()).is_dir()
 
 
 class TestUsage:
@@ -3235,7 +3237,7 @@ class TestNoshare:
     @pytest.fixture(autouse=True)
     def _config(self, monkeypatch):
         monkeypatch.setattr(settings, "NOSHARE_TAGS", frozenset({"noshare", "people"}))
-        monkeypatch.setattr(settings, "NOSHARE_FOLDERS", ("personal/",))
+        monkeypatch.setattr(settings, "NOSHARE_FOLDERS", ("main/personal/",))
 
     def _wiki(self, wiki_dir):
         write_page(wiki_dir, "main/home2", "# Home2\n\n[[Bob]], [[personal/diary|my diary]] and [[Garden]].\n")
@@ -3246,7 +3248,7 @@ class TestNoshare:
     def test_off_everything_shows(self, client, wiki_dir):
         self._wiki(wiki_dir)
         assert "Bob Secret" in client.get("/page/main/bob", headers=HOST).get_data(as_text=True)
-        assert any(r["slug"] == "bob" for r in client.get("/api/search?q=about", headers=HOST).get_json())
+        assert any(r["slug"] == "main/bob" for r in client.get("/api/search?q=about", headers=HOST).get_json())
 
     def test_pages_hidden_in_sharing_mode(self, client, wiki_dir):
         self._wiki(wiki_dir)
@@ -3261,11 +3263,11 @@ class TestNoshare:
         self._wiki(wiki_dir)
         client.set_cookie("zone-sharing", "1")
         slugs = {r["slug"] for r in client.get("/api/search?q=garden", headers=HOST).get_json()}
-        assert slugs == {"garden", "home2"}
+        assert slugs == {"main/garden", "main/home2"}
         assert "Secret" not in client.get("/search?q=secret", headers=HOST).get_data(as_text=True)
-        assert set(client.get("/api/pages", headers=HOST).get_json()) >= {"garden", "home2"}
-        assert not {"bob", "personal/diary"} & set(client.get("/api/pages", headers=HOST).get_json())
-        assert not {"bob", "personal/diary"} & {p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()}
+        assert set(client.get("/api/pages", headers=HOST).get_json()) >= {"main/garden", "main/home2"}
+        assert not {"main/bob", "main/personal/diary"} & set(client.get("/api/pages", headers=HOST).get_json())
+        assert not {"main/bob", "main/personal/diary"} & {p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()}
 
     def test_links_to_them_become_plain_text(self, client, wiki_dir):
         self._wiki(wiki_dir)
@@ -3306,7 +3308,7 @@ class TestPromotePage:
         # can be kept; existing folders are suggested.
         assert 'id="promote-name" value="Meeting with Alex"' in dialog
         assert 'value="2026-10-08"> Keep the date (2026-10-08)' in dialog
-        assert '<option value="conversations/">' in dialog
+        assert '<option value="main/conversations/">' in dialog
         # An ordinary page has no such item.
         write_page(wiki_dir, "main/garden", "# Garden\n")
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
@@ -3314,8 +3316,8 @@ class TestPromotePage:
 
     def test_promote_moves_the_note_and_its_links(self, client, wiki_dir):
         write_page(wiki_dir, QUICKNOTE, "# Meeting with Alex\n\nnotes\n")
-        ref = write_page(wiki_dir, "main/ref", f"# Ref\n\nSee [[{QUICKNOTE}]] and [x](/page/{QUICKNOTE}#a).\n")
-        form = {"folder": "conversations", "name": "Alex sync", "keep_date": "1"}   # into the main space: asked first
+        ref = write_page(wiki_dir, "main/ref", f"# Ref\n\nSee [[/{QUICKNOTE}]] and [x](/page/{QUICKNOTE}#a).\n")
+        form = {"folder": "main/conversations", "name": "Alex sync", "keep_date": "1"}   # into the main space: asked first
         resp = client.post(f"/promote/{QUICKNOTE}", headers=HOST, data={**form, "confirmed": promote_yes(client, QUICKNOTE, **form)})
         assert resp.headers["Location"] == "/page/main/conversations/2026-10-08_alex-sync"
         assert not (wiki_dir / f"{QUICKNOTE}.md").exists()
@@ -3331,7 +3333,7 @@ class TestPromotePage:
     def test_promote_refuses_and_says_why(self, client, wiki_dir):
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
         write_page(wiki_dir, "main/taken", "# Taken\n")
-        for data, error in [({"name": "Taken"}, "already exists"),
+        for data, error in [({"folder": layout.MAIN, "name": "Taken"}, "already exists"),
                             ({"name": " "}, "Give the page a name"),
                             ({"folder": layout.own(settings.TEST_USER), "name": "2026-01-01_10-00-00_x"}, "still be a note")]:
             resp = client.post(f"/promote/{QUICKNOTE}", data=data, headers=HOST)
@@ -3347,20 +3349,20 @@ class TestPromotePage:
         index = write_page(wiki_dir, "main/conversations/index", "# Conversations\n\n- [[conversations/old]]\n")
         body = client.get(f"/page/{QUICKNOTE}", headers=HOST).get_data(as_text=True)
         assert 'id="promote-link-from" list="wiki-pages"' in body
-        assert '<option value="conversations/index">Conversations</option>' in body
-        form = {"folder": "conversations", "name": "Alex sync", "link_from": "/page/main/conversations/index", "copied": "1"}
+        assert '<option value="main/conversations/index">Conversations</option>' in body
+        form = {"folder": "main/conversations", "name": "Alex sync", "link_from": "/page/main/conversations/index", "copied": "1"}
         resp = client.post(f"/promote/{QUICKNOTE}", headers=HOST, data={**form, "confirmed": promote_yes(client, QUICKNOTE, **form)})
         # The editor opens on that page, the link to paste; the page itself
         # is left as it was.
         loc = resp.headers["Location"]
-        assert loc == "/edit/main/conversations/index?paste=conversations/alex-sync&copied=1"
+        assert loc == "/edit/main/conversations/index?paste=main/conversations/alex-sync&copied=1"
         assert index.read_text(encoding="utf-8") == "# Conversations\n\n- [[conversations/old]]\n"
         body = client.get(loc, headers=HOST).get_data(as_text=True)
         hint = body.split('<div class="paste-hint"', 1)[1].split("</div>", 1)[0]
         assert 'data-link="[[conversations/alex-sync|Alex sync]]"' in hint
         assert "Link copied." in hint
         # Without the clipboard (copied missing) the hint says to copy it.
-        body = client.get("/edit/main/conversations/index?paste=conversations/alex-sync",
+        body = client.get("/edit/main/conversations/index?paste=main/conversations/alex-sync",
                           headers=HOST).get_data(as_text=True)
         assert "Copy its link and paste it where it belongs." in body and ">Copy link</button>" in body
         # Nothing for an unknown page.
@@ -3371,8 +3373,8 @@ class TestPromotePage:
         # The page linked to the note, so it links to the new page now:
         # nothing to paste.
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
-        hub = write_page(wiki_dir, "main/hub", f"# Hub\n\nSee [[{QUICKNOTE}]].\n")
-        form = {"name": "Notes", "link_from": "hub"}
+        hub = write_page(wiki_dir, "main/hub", f"# Hub\n\nSee [[/{QUICKNOTE}]].\n")
+        form = {"name": "Notes", "folder": layout.MAIN, "link_from": "main/hub"}
         resp = client.post(f"/promote/{QUICKNOTE}", data={**form, "confirmed": promote_yes(client, QUICKNOTE, **form)}, headers=HOST)
         assert resp.headers["Location"] == "/page/main/notes"
         assert hub.read_text(encoding="utf-8") == "# Hub\n\nSee [[notes]].\n"
@@ -3406,7 +3408,7 @@ class TestAppendToPage:
         assert "Append to page…" in re.findall(r'role="menuitem"[^>]*>([^<]+)', menu)
         dialog = body.split('<dialog id="page-append-dialog"', 1)[1].split("</dialog>", 1)[0]
         pages = body.split('<datalist id="wiki-pages">', 1)[1].split("</datalist>", 1)[0]
-        assert '<option value="people/alex">Alex Morgan</option>' in pages
+        assert '<option value="main/people/alex">Alex Morgan</option>' in pages
         assert QUICKNOTE not in pages                                 # no notes offered
         assert 'list="wiki-pages"' in dialog
         assert 'id="append-heading" value="Alex 1:1 (2026-10-08)"' in dialog
@@ -3414,7 +3416,7 @@ class TestAppendToPage:
     def test_append_moves_note_into_the_page(self, client, wiki_dir):
         write_page(wiki_dir, QUICKNOTE, "---\ntags: sync\n---\n# Alex 1:1\n\nnotes\n\n## Next\n\nsteps\n")
         page = write_page(wiki_dir, "main/people/alex", "# Alex\n\nAbout Alex.\n")
-        ref = write_page(wiki_dir, "main/ref", f"See [[{QUICKNOTE}]], [[{QUICKNOTE}#Next|next]] "
+        ref = write_page(wiki_dir, "main/ref", f"See [[/{QUICKNOTE}]], [[/{QUICKNOTE}#Next|next]] "
                                           f"and [it](/page/{QUICKNOTE}).\n")
         resp = client.post(f"/append/{QUICKNOTE}", headers=HOST,
                            data={"page": "/page/main/people/alex", "heading": "Alex 1:1 (2026-10-08)"})
@@ -3433,11 +3435,11 @@ class TestAppendToPage:
     def test_append_refuses_and_says_why(self, client, wiki_dir):
         write_page(wiki_dir, QUICKNOTE, "# Notes\n\nx\n")
         write_page(wiki_dir, "main/garden", "# Garden\n\n## Notes (2026-10-08)\n")
-        for data, error in [({"page": "nowhere", "heading": "H"}, "There is no page"),
+        for data, error in [({"page": "main/nowhere", "heading": "H"}, "There is no page"),
                             ({"page": "", "heading": "H"}, "Choose a page"),
                             ({"page": QUICKNOTE, "heading": "H"}, "another page than this note"),
-                            ({"page": "garden", "heading": " | "}, "Give the section a heading"),
-                            ({"page": "garden", "heading": "Notes (2026-10-08)"}, "already has a section")]:
+                            ({"page": "main/garden", "heading": " | "}, "Give the section a heading"),
+                            ({"page": "main/garden", "heading": "Notes (2026-10-08)"}, "already has a section")]:
             loc = client.post(f"/append/{QUICKNOTE}", data=data, headers=HOST).headers["Location"]
             assert loc.startswith(f"/page/{QUICKNOTE}?append_page=") and "append_error" not in loc
             body = client.get(loc, headers=HOST).get_data(as_text=True)
@@ -3461,14 +3463,14 @@ class TestAppendToPage:
         dialog = body.split('<dialog id="page-append-dialog"', 1)[1].split("</dialog>", 1)[0]
         assert 'class="rename-error">There is no page of that name<' in dialog and f'value="{fake}"' in dialog
         assert dialog.count(fake) == 1
-        loc = client.post(f"/append/{QUICKNOTE}", data={"page": "garden", "heading": "Notes (2026-10-08)"}, headers=HOST).headers["Location"]
+        loc = client.post(f"/append/{QUICKNOTE}", data={"page": "main/garden", "heading": "Notes (2026-10-08)"}, headers=HOST).headers["Location"]
         assert "already has a section" in client.get(loc, headers=HOST).get_data(as_text=True)
 
     def test_append_refuses_a_heading_with_code_it_has(self, client, wiki_dir):
         # The page's heading counts with its code as written, not masked.
         write_page(wiki_dir, QUICKNOTE, "# Notes\n\nx\n")
         write_page(wiki_dir, "main/garden", "# Garden\n\n## Run `make` now\n")
-        loc = client.post(f"/append/{QUICKNOTE}", data={"page": "garden", "heading": "Run `make` now"},
+        loc = client.post(f"/append/{QUICKNOTE}", data={"page": "main/garden", "heading": "Run `make` now"},
                           headers=HOST).headers["Location"]
         assert "already has a section" in client.get(loc, headers=HOST).get_data(as_text=True)
         assert (wiki_dir / "main/garden.md").read_text(encoding="utf-8") == "# Garden\n\n## Run `make` now\n"
@@ -3476,16 +3478,16 @@ class TestAppendToPage:
     def test_append_only_quicknotes(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
         write_page(wiki_dir, "main/other", "# Other\n")
-        assert client.post("/append/main/garden", data={"page": "other", "heading": "H"},
+        assert client.post("/append/main/garden", data={"page": "main/other", "heading": "H"},
                            headers=HOST).status_code == 400
 
     def test_append_points_tasks_links_at_the_section(self, client, wiki_dir):
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
         write_page(wiki_dir, "main/garden", "# Garden\n")
-        client.post("/api/tasks", json={"title": f"Follow up [[{QUICKNOTE}]]"}, headers=HOST)
-        client.post(f"/append/{QUICKNOTE}", data={"page": "garden", "heading": "Notes"}, headers=HOST)
+        client.post("/api/tasks", json={"title": f"Follow up [[/{QUICKNOTE}]]"}, headers=HOST)
+        client.post(f"/append/{QUICKNOTE}", data={"page": "main/garden", "heading": "Notes"}, headers=HOST)
         titles = [t["title"] for t in client.get("/api/tasks", headers=HOST).get_json()]
-        assert titles == ["Follow up [[garden#Notes]]"]
+        assert titles == ["Follow up [[/main/garden#Notes]]"]
 
 
 # ===========================================================================
