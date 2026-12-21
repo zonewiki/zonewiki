@@ -460,7 +460,7 @@ type seqPart struct {
 // their store's first part. User, Quiet, AsksNoRoom and Placing go to
 // every part (each part places under storage's contract: Placing is
 // never held across two). A part with a Body (an upload's bytes) is
-// moved first (bodyFirst). Refused, nothing written: a write moved From
+// moved first, of a later round's its bytes alone (bodyFirst). Refused, nothing written: a write moved From
 // another store (ErrAcrossStores: the caller hands its text), what
 // roundParts and bodyFirst refuse, a part that loses landing before one
 // that puts (a removal ahead of a later round's gains), an Expect, Path
