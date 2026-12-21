@@ -6,6 +6,7 @@
 package web
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"time"
@@ -30,21 +31,44 @@ func noStalls(next http.Handler) http.Handler {
 			// From now, not from the first read: a body a route never
 			// reads (a refused request) is read by the server after it.
 			_ = rc.SetReadDeadline(time.Now().Add(stallTime))
-			r.Body = &steadyBody{ReadCloser: r.Body, rc: rc}
+			b := &steadyBody{ReadCloser: r.Body, rc: rc}
+			r.Body = b
+			r = r.WithContext(context.WithValue(r.Context(), steadyKey{}, b))
 		}
 		next.ServeHTTP(&steadyWriter{ResponseWriter: w, rc: rc}, r)
 	})
 }
 
 // steadyBody: a request's body, each read with its own deadline (Read,
-// an io.Reader's).
+// an io.Reader's), none past until when it is set (readWithin).
 type steadyBody struct {
 	io.ReadCloser
-	rc *http.ResponseController
+	rc    *http.ResponseController
+	until time.Time
+}
+
+// steadyKey: the request's context's key of its steadyBody (readWithin
+// finds it there: a route may have wrapped r.Body since).
+type steadyKey struct{}
+
+// readWithin: r's body, from now, read in all within d: a read past it
+// fails as a stalled one does. For a route that holds something scarce
+// while the body comes (the git door's slots), where a body sent a byte
+// now and then, never standing still for stallTime, would hold it for as
+// long as the client likes. A request not behind noStalls is left as it
+// is.
+func readWithin(r *http.Request, d time.Duration) {
+	if b, ok := r.Context().Value(steadyKey{}).(*steadyBody); ok {
+		b.until = time.Now().Add(d)
+	}
 }
 
 func (b *steadyBody) Read(p []byte) (int, error) {
-	_ = b.rc.SetReadDeadline(time.Now().Add(stallTime))
+	deadline := time.Now().Add(stallTime)
+	if !b.until.IsZero() && b.until.Before(deadline) {
+		deadline = b.until
+	}
+	_ = b.rc.SetReadDeadline(deadline)
 	n, err := b.ReadCloser.Read(p)
 	if err == io.EOF {
 		// All read: from here the server only watches the connection

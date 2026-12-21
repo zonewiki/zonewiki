@@ -44,6 +44,14 @@ const (
 	gitSlotsRetry = 30 * time.Second
 )
 
+// gitBodyWait: how long a pack's request's body may take in all, from
+// when the door starts reading it; a read past it fails (readWithin). The slot is
+// taken before the body is read, and a body sent a byte now and then
+// (never standing still for stallTime) would hold it without end. Git
+// sends its wants and haves at once, a few KiB, gzipped when long; a
+// minute is plenty over a slow line. A var for the tests.
+var gitBodyWait = 60 * time.Second
+
 // gitSlots: the packs being sent now, in all and by user, counted in
 // memory only: nothing of it is stored, a start begins with none.
 type gitSlots struct {
@@ -102,6 +110,7 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 	}
 	var body io.Reader // nil: the advertisement
 	if pack {
+		readWithin(r, gitBodyWait)
 		if body, ok = gitBody(w, r); !ok {
 			return
 		}
@@ -118,7 +127,7 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 	ans, n, err := sv.wk.Access.Clone(r.Context(), userOf(r), key, body, out)
 	switch ans.Verdict {
 	case access.Clones:
-		if pack || err != nil {
+		if (pack || err != nil) && !errors.Is(err, errGitBodyBroken) {
 			gitLogged(r, key, n, sv.wk.Store.Now().Sub(start), err)
 		}
 		gitEnded(w, out, n, err)
@@ -132,23 +141,49 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 // gitBody: the body of r, a pack's request, as git sent it: as it came,
 // or gzip unpacked (git gzips a long list of haves) and read at most
 // bodyMax unpacked (past it the read fails as one past the body limit
-// does: 413, gitEnded). Another encoding is 415, a gzip body that isn't
-// one 400, before any lookup, the same for every path. ok false:
-// answered.
+// does: 413, gitEnded). A read the connection fails is errGitBodyGone, a
+// gzip stream broken past its header errGitBodyBroken (gitRead). Another
+// encoding is 415, a gzip header that isn't one 400, before any lookup,
+// the same for every path. ok false: answered.
 func gitBody(w http.ResponseWriter, r *http.Request) (io.Reader, bool) {
+	sent := gitRead{r.Body, errGitBodyGone}
 	switch r.Header.Get("Content-Encoding") {
 	case "":
-		return r.Body, true
+		return sent, true
 	case "gzip":
-		z, err := gzip.NewReader(r.Body)
+		z, err := gzip.NewReader(sent)
 		if err != nil {
 			http.Error(w, "Bad Request", http.StatusBadRequest)
 			return nil, false
 		}
-		return http.MaxBytesReader(w, z, bodyMax), true
+		return http.MaxBytesReader(w, io.NopCloser(gitRead{z, errGitBodyBroken}), bodyMax), true
 	}
 	http.Error(w, "Unsupported Media Type", http.StatusUnsupportedMediaType)
 	return nil, false
+}
+
+// The errors of a pack's request's body read (gitRead): the connection
+// failed (the client gone, stalled or past gitBodyWait), or the gzip
+// stream is broken past its header.
+var (
+	errGitBodyGone   = errors.New("the request's body didn't come whole: the client stopped, was slow or is gone")
+	errGitBodyBroken = errors.New("the request's body is broken gzip")
+)
+
+// gitRead: a body's reader whose errors are as, but the end (io.EOF),
+// one past a body limit (413) and errGitBodyGone, passed on as they are.
+// The net's own error names the client's address, and goes to the log.
+type gitRead struct {
+	io.Reader
+	as error
+}
+
+func (g gitRead) Read(p []byte) (int, error) {
+	n, err := g.Reader.Read(p)
+	if err != nil && err != io.EOF && !tooLarge(err) && !errors.Is(err, errGitBodyGone) {
+		err = g.as
+	}
+	return n, err
 }
 
 // gitLogged: the log's line of a pack, or of a run that failed: who (the
@@ -174,8 +209,9 @@ func gitLogged(r *http.Request, key storage.StoreKey, n int64, took time.Duratio
 // a refusal after it would only be garbage in the pack. Before that, a
 // store that has no such repository is the not-there twin; a pack's
 // request past bodyMax (as sent or unpacked) is 413; one asking what
-// isn't served is told so; any other failure (a repository that can't
-// be served, a body that can't be read, git failing or giving nothing)
+// isn't served is told so; broken gzip is 400; any other failure (a
+// repository that can't be served, a body that didn't come whole, git
+// failing or giving nothing)
 // refuses in git's words, the cause in the log (gitLogged).
 func gitEnded(w http.ResponseWriter, out *gitFlusher, n int64, err error) {
 	switch {
@@ -186,6 +222,8 @@ func gitEnded(w http.ResponseWriter, out *gitFlusher, n int64, err error) {
 		tooLargeError(w, bodyMax) // the wants and haves, past bodyMax
 	case errors.Is(err, store.ErrCloneNotServed):
 		gitRefused(w, out.pack, store.MsgCloneNotServed.With().String())
+	case errors.Is(err, errGitBodyBroken):
+		http.Error(w, "Bad Request", http.StatusBadRequest) // as a broken gzip header (gitBody)
 	default:
 		gitRefused(w, out.pack, store.MsgCloneNotNow.With().String())
 	}

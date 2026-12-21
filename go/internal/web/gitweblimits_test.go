@@ -1,16 +1,21 @@
 package web
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/store"
 )
@@ -85,7 +90,8 @@ func gitLimitsPacked(t *testing.T, what string, w *httptest.ResponseRecorder) {
 // Two packs at once in the whole wiki, one per user: a second of
 // alice's (with her read token too) waits with 429 and Retry-After, an
 // advertisement takes no slot, vera's pack takes the second, and while
-// both are taken bob gets the 429 too, whatever he asks for. A pack
+// both are taken bob gets the 429 too, whatever he asks for (byte for
+// byte the same for a space that isn't there). A pack
 // that ended gives its slot back.
 func TestGitDoorSlots(t *testing.T) {
 	d := gitDoorWiki(t)
@@ -103,7 +109,9 @@ func TestGitDoorSlots(t *testing.T) {
 		t.Errorf("alice's advertisement beside her pack: %d %q", w.Code, w.Body)
 	}
 	vera := gitLimitsHeld(t, d, "dev", "vera-token")
-	waits("bob's pack with both slots taken", d.do("POST", "/git/dev/git-upload-pack", "bob-token", gitDoorPackType, body))
+	bobs := d.do("POST", "/git/dev/git-upload-pack", "bob-token", gitDoorPackType, body)
+	waits("bob's pack with both slots taken", bobs)
+	gitDoorSame(t, "bob's 429 for a space that isn't there", d.do("POST", "/git/nope/git-upload-pack", "bob-token", gitDoorPackType, body), bobs)
 	gitLimitsPacked(t, "alice's held pack", alice())
 	gitLimitsPacked(t, "alice's pack after hers ended", d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, body))
 	if w := d.do("POST", "/git/dev/git-upload-pack", "bob-token", gitDoorPackType, body); w.Code != http.StatusNotFound {
@@ -165,6 +173,28 @@ func TestGitDoorGzipBody(t *testing.T) {
 			t.Errorf("%s: %d %q, want %d", enc, dev.Code, dev.Body, code)
 		}
 		gitDoorSame(t, enc+" to a space that isn't there", d.do("POST", "/git/nope/git-upload-pack", "alice-token", h, body), dev)
+	}
+}
+
+// A gzip stream broken past its header (cut short, a wrong checksum) is
+// a bad request, as a broken header is, and writes no log line: nothing
+// ran.
+func TestGitDoorGzipBroken(t *testing.T) {
+	d := gitDoorWiki(t)
+	body, _ := gitLimitsWant(t, d, "dev")
+	gz := gitLimitsGzip(t, []byte(body))
+	badSum := []byte(gz)
+	badSum[len(badSum)-8] ^= 0xff // the CRC-32 of the trailer
+	h := http.Header{"Content-Type": {gitPackRequest}, "Content-Encoding": {"gzip"}}
+	logged := serverStateStderr(t, func() {
+		for what, b := range map[string]string{"cut short": gz[:len(gz)-12], "wrong checksum": string(badSum)} {
+			if w := d.do("POST", "/git/dev/git-upload-pack", "alice-token", h, b); w.Code != http.StatusBadRequest {
+				t.Errorf("%s: %d %q, want 400", what, w.Code, w.Body)
+			}
+		}
+	})
+	if lines := gitLimitsLines(logged); len(lines) != 0 {
+		t.Errorf("broken gzip logged:\n%s", logged)
 	}
 }
 
@@ -272,4 +302,46 @@ func TestGitDoorClientGoneStopsGit(t *testing.T) {
 		t.Errorf("the gone client's pack logged:\n%s", logged)
 	}
 	gitLimitsPacked(t, "the next pack", d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, body))
+}
+
+// A pack's request whose body stops coming after its first bytes, over a
+// real connection, holds its slot only gitBodyWait (here short), not as
+// long as the connection lives: it is refused, its log line names no
+// address, and alice's next pack gets the slot.
+func TestGitDoorBodyWait(t *testing.T) {
+	d := gitDoorWiki(t)
+	old := gitBodyWait
+	gitBodyWait = 200 * time.Millisecond
+	t.Cleanup(func() { gitBodyWait = old })
+	body, _ := gitLimitsWant(t, d, "dev")
+	srv := httptest.NewServer(d.h)
+	t.Cleanup(srv.Close)
+	logged := serverStateStderr(t, func() { gitLimitsStalled(t, srv.Listener.Addr().String(), body) })
+	if lines := gitLimitsLines(logged); len(lines) != 1 || !strings.Contains(lines[0], errGitBodyGone.Error()) || strings.Contains(logged, "127.0.0.1") {
+		t.Errorf("the stalled body logged:\n%s", logged)
+	}
+	gitLimitsPacked(t, "alice's pack after the stalled one", d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, body))
+}
+
+// gitLimitsStalled: alice's pack's request of body to the server at
+// addr, sent up to its first 4 bytes, then nothing; its answer must come
+// within 20 gitBodyWait, and be no pack.
+func gitLimitsStalled(t *testing.T, addr, body string) {
+	t.Helper()
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_, _ = fmt.Fprintf(c, "POST /git/dev/git-upload-pack HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic %s\r\n"+
+		"Content-Type: %s\r\nContent-Length: %d\r\n\r\n%s",
+		base64.StdEncoding.EncodeToString([]byte("git:alice-token")), gitPackRequest, len(body), body[:4])
+	_ = c.SetReadDeadline(time.Now().Add(20 * gitBodyWait))
+	w, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("no answer to the stalled body within %v: %v", 20*gitBodyWait, err)
+	}
+	if got, _ := io.ReadAll(w.Body); strings.Contains(string(got), "NAK") {
+		t.Errorf("the stalled body's answer: %d %q", w.StatusCode, got)
+	}
 }
