@@ -11,7 +11,8 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import create_task, git_setup, own_tasks_file, list_page, make_list, preview, tabs_of_labels
+from tests.conftest import (create_task, git_setup, own_tasks_file, list_page, make_list, make_space_repo, preview,
+                             tabs_of_labels, write_page)
 
 
 # ---------- CRUD Basics ----------
@@ -369,8 +370,8 @@ class TestDueCount:
 class TestTasksPage:
     def test_tasks_embed_in_wiki_page(self, client, wiki_dir):
         """A wiki page with [[tasks:]] renders the full task app."""
-        (wiki_dir / "tasks.md").write_text("# Tasks\n\n[[tasks:]]\n", encoding="utf-8")
-        resp = client.get("/page/tasks")
+        (wiki_dir / layout.MAIN / "tasks.md").write_text("# Tasks\n\n[[tasks:]]\n", encoding="utf-8")
+        resp = client.get("/page/main/tasks")
         assert resp.status_code == 200
         body = resp.get_data(as_text=True)
         assert "tasks-app" in body
@@ -714,7 +715,8 @@ class TestBatchUpdate:
     def test_one_commit(self, client, git_wiki_dir):
         a = create_task(client, title="A").get_json()
         b = create_task(client, title="B").get_json()
-        log = lambda: subprocess.run(["git", "log", "--format=%s"], cwd=git_wiki_dir, capture_output=True,
+        own = git_wiki_dir / layout.own(settings.TEST_USER)   # the tasks' space's repository
+        log = lambda: subprocess.run(["git", "log", "--format=%s"], cwd=own, capture_output=True,
                                      text=True, env=settings.GIT_ENV).stdout.splitlines()
         before = len(log())
         client.post("/api/tasks/batch-update", json={"tasks": [
@@ -951,7 +953,7 @@ class TestRestore:
     def test_restore_takes_ids_and_times_only_as_zone_writes_them(self, client):
         # The browser builds the cards from them: an id that could be
         # markup gets a new one, a time that is none is now.
-        evil = 'x"><form method=post action=/delete/index><button>ok</button></form>'
+        evil = 'x"><form method=post action=/delete/main/index><button>ok</button></form>'
         resp = client.post("/api/tasks/restore", json={"tasks": [
             {"title": "Open", "id": evil, "created_at": "<b>", "spawned_from": evil,
              "history": [{"at": "2026-01-02T10:00", "event": "created", "by": "<i>"}],
@@ -1051,8 +1053,8 @@ class TestSkipOccurrence:
 
 class TestLimitParam:
     def _embed(self, client, wiki_dir, directive):
-        (wiki_dir / "board.md").write_text(f"# Board\n\n{directive}\n", encoding="utf-8")
-        return client.get("/page/board").get_data(as_text=True)
+        (wiki_dir / layout.MAIN / "board.md").write_text(f"# Board\n\n{directive}\n", encoding="utf-8")
+        return client.get("/page/main/board").get_data(as_text=True)
 
     def test_no_limit_by_default(self, client, wiki_dir):
         assert 'data-init-limit=""' in self._embed(client, wiki_dir, "[[tasks:]]")
@@ -1069,11 +1071,11 @@ class TestLimitParam:
         registry.parent.mkdir(parents=True, exist_ok=True)
         registry.write_text(json.dumps({**old, "all_tabs": [{"name": "Open", "open": "1", "limit": "7"}]}))
         assert 'data-init-limit="7"' in self._embed(client, wiki_dir, "[[tasks: tag=work]]")
-        list_page(client, wiki_dir, "board", "# Board\n\n[[tasks: list=work limit=4]]\n")
-        board = client.get("/page/board").get_data(as_text=True)
+        list_page(client, wiki_dir, "main/board", "# Board\n\n[[tasks: list=work limit=4]]\n")
+        board = client.get("/page/main/board").get_data(as_text=True)
         assert 'data-tab-limit="4"' in board and 'data-init-limit=""' in board
         # A page can't set them in its embed.
-        assert client.post("/api/tasks/settings", json={"page": "board", "index": 0, "was": "list=work limit=4", "set": {"limit": "2"}}).status_code == 400
+        assert client.post("/api/tasks/settings", json={"page": "main/board", "index": 0, "was": "list=work limit=4", "set": {"limit": "2"}}).status_code == 400
 
     def test_capacity_is_not_a_limit(self, client, wiki_dir):
         assert 'data-init-limit=""' in self._embed(client, wiki_dir, "[[tasks: capacity=4]]")
@@ -1085,8 +1087,8 @@ class TestLimitParam:
         # The embed carries no script of its own: zonewiki.js, an ES module on
         # every page, imports tasks.js, which imports tasks-core.js. What the
         # page brings for its lists is data (TestInitialTasks in test_tasks_embed.py).
-        (wiki_dir / "board.md").write_text("# Board\n\n[[tasks:]]\n[[tasks:]]\n", encoding="utf-8")
-        html_out = client.get("/page/board").get_data(as_text=True)
+        (wiki_dir / layout.MAIN / "board.md").write_text("# Board\n\n[[tasks:]]\n[[tasks:]]\n", encoding="utf-8")
+        html_out = client.get("/page/main/board").get_data(as_text=True)
         assert html_out.count("<script") == 3   # highlight.js, zonewiki.js and the tasks' data block
         assert html_out.count('<script type="application/json"') == 1
         assert '<script type="module" src="/public/zonewiki.js"></script>' in html_out
@@ -1105,14 +1107,17 @@ class TestFileFormat:
             "sort_order": 1.0, "recurrence": None, "blocked_by": ["x"], "spawned_from": None}]
 
     def log(self, wiki):
-        return subprocess.run(["git", "log", "--format=%s"], cwd=wiki, capture_output=True, text=True,
+        return subprocess.run(["git", "log", "--format=%s"], cwd=wiki / layout.own(settings.TEST_USER),
+                              capture_output=True, text=True,
                               env=settings.GIT_ENV).stdout.splitlines()
 
     def test_rewritten_once_at_start(self, git_wiki_dir, tmp_path_factory):
+        own = layout.own(settings.TEST_USER)
+        make_space_repo(git_wiki_dir, own)
         tasks = own_tasks_file(git_wiki_dir)
         tasks.write_text(json.dumps(self.OLD, indent=2), encoding="utf-8")
-        subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir, env=settings.GIT_ENV, check=True)
-        subprocess.run(["git", "commit", "-qm", "old"], cwd=git_wiki_dir, env=settings.GIT_ENV, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir / own, env=settings.GIT_ENV, check=True)
+        subprocess.run(["git", "commit", "-qm", "old"], cwd=git_wiki_dir / own, env=settings.GIT_ENV, check=True)
         git_setup(tmp_path_factory)   # a start
         assert self.log(git_wiki_dir)[0] == "Write the task files in Zonewiki's format"
         task = json.loads(tasks.read_text(encoding="utf-8"))[0]
@@ -1160,7 +1165,8 @@ def write_closed(wiki_dir, name, tasks):
 
 
 def wiki_git(wiki_dir, *args):
-    return subprocess.run(["git", *args], cwd=wiki_dir, capture_output=True, text=True, check=True,
+    """git in the signed-in user's own space, which keeps their tasks."""
+    return subprocess.run(["git", *args], cwd=wiki_dir / layout.own(settings.TEST_USER), capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout
 
 
@@ -1517,7 +1523,8 @@ class TestClosedByMonth:
         whose month has ended under its month, in its own commit; the next
         write of an open task commits the open tasks alone."""
         wiki, year = git_wiki_dir, date.today().year
-        inbox = layout.tasks(layout.own(settings.TEST_USER))
+        inbox = layout.tasks("")   # in the own space's repository
+        make_space_repo(wiki, layout.own(settings.TEST_USER))
         self._seed(wiki)
         wiki_git(wiki, "add", "-A")
         wiki_git(wiki, "commit", "-q", "-m", "A wiki a month ago")
@@ -1648,7 +1655,7 @@ class TestLists:
 
     @pytest.fixture()
     def shop(self, client, wiki_dir):
-        list_page(client, wiki_dir, "shop", "# Shop\n\n[[tasks: list=Groceries keep=1 labels=Catalogue,Shopping]]\n")
+        list_page(client, wiki_dir, "main/shop", "# Shop\n\n[[tasks: list=Groceries keep=1 labels=Catalogue,Shopping]]\n")
 
     def test_tag_without_a_page_is_no_list(self, client):
         today = date.today().isoformat()
@@ -1714,7 +1721,7 @@ class TestLists:
         assert '"list"' not in own_tasks_file(settings.ZONE_DATA).read_text()
 
     def test_embed_carries_list_and_the_lists(self, client, wiki_dir, shop):
-        body = client.get("/page/shop").get_data(as_text=True)
+        body = client.get("/page/main/shop").get_data(as_text=True)
         assert 'data-init-list="groceries"' in body
         # The lists there are, for the dialog's List field and the cards' chips.
         assert 'data-lists="[{&#34;ref&#34;:&#34;groceries&#34;,&#34;name&#34;:&#34;groceries&#34;,&#34;private&#34;:false,&#34;space&#34;:&#34;main&#34;,' in body
@@ -1725,14 +1732,14 @@ class TestLists:
         body = client.get("/tasks?list=groceries").get_data(as_text=True)
         assert 'data-init-list="groceries"' in body and 'data-init-keep="1"' in body
         assert ">Catalogue</button>" in body and ">Shopping</button>" in body
-        assert 'href="/page/shop">Shop</a>' in body     # its Backlinks: the page that shows it
+        assert 'href="/page/main/shop">Shop</a>' in body     # its Backlinks: the page that shows it
 
     def test_an_embed_says_only_how_the_page_looks_at_the_list(self, client, wiki_dir, shop):
         """Its tab and a filter are the page's; what the list is (keep, the
         tab names, the limit) is the list's, whatever the embed says."""
-        (wiki_dir / "kitchen.md").write_text(
+        (wiki_dir / layout.MAIN / "kitchen.md").write_text(
             "# Kitchen\n\n[[tasks: list=groceries view=open tag=weekly keep=0 labels=A,B limit=3]]\n", encoding="utf-8")
-        body = client.get("/page/kitchen").get_data(as_text=True)
+        body = client.get("/page/main/kitchen").get_data(as_text=True)
         assert 'data-init-tag="weekly"' in body and 'data-init-view="open"' in body
         assert 'data-init-keep="1"' in body and ">Catalogue</button>" in body and 'data-init-limit=""' in body
 
@@ -1742,12 +1749,12 @@ class TestLists:
         assert 'href="/tasks?tag=books"' in body      # the tasks tagged so
 
     def test_an_embed_of_no_list_says_so_and_offers_to_make_it(self, client, wiki_dir):
-        (wiki_dir / "shop.md").write_text("# Shop\n\n[[tasks: list=Groceries]]\n\n[[tasks:]]\n", encoding="utf-8")
-        body = client.get("/page/shop").get_data(as_text=True)
+        (wiki_dir / layout.MAIN / "shop.md").write_text("# Shop\n\n[[tasks: list=Groceries]]\n\n[[tasks:]]\n", encoding="utf-8")
+        body = client.get("/page/main/shop").get_data(as_text=True)
         assert "There is no list <code>#groceries</code>" in body and body.count('class="tasks-app"') == 1
         made = client.post("/tasks/new-list", data={"name": "groceries"})
         assert made.headers["Location"] == "/tasks?list=groceries"
-        assert 'data-init-list="groceries"' in client.get("/page/shop").get_data(as_text=True)
+        assert 'data-init-list="groceries"' in client.get("/page/main/shop").get_data(as_text=True)
 
     def test_search_links_to_list(self, client, shop):
         tid = create_task(client, title="Buy oat milk", list="groceries").get_json()["id"]
@@ -1762,8 +1769,8 @@ class TestLists:
         """A list is no page's: editing its embed away changes nothing of it.
         Deleting it is asked for, and its tasks stay."""
         tid = create_task(client, title="Buy oat milk", list="groceries").get_json()["id"]
-        (wiki_dir / "shop.md").write_text("# Shop\n\nNothing.\n", encoding="utf-8")
-        os.utime(wiki_dir / "shop.md", (1, 1))   # a new mtime even within the same tick
+        (wiki_dir / layout.MAIN / "shop.md").write_text("# Shop\n\nNothing.\n", encoding="utf-8")
+        os.utime(wiki_dir / layout.MAIN / "shop.md", (1, 1))   # a new mtime even within the same tick
         hit = lambda: next(r for r in client.get("/api/search?q=oat").get_json() if r.get("task_id") == tid)  # noqa: E731
         assert hit()["href"] == f"/tasks?task={tid}&view=open&list=groceries"
         assert client.post("/tasks/delete-list", data={"list": "groceries", "to": ""}).headers["Location"] == "/tasks"
@@ -1903,21 +1910,21 @@ class TestKeep:
         assert client.put(f"/api/tasks/{tid}", json={"last_done": "soon"}).status_code == 400
 
     def test_embed_keep_param(self, client, wiki_dir):
-        list_page(client, wiki_dir, "shop", "# Shop\n\n[[tasks: list=groceries keep=1]]\n")
-        body = client.get("/page/shop").get_data(as_text=True)
+        list_page(client, wiki_dir, "main/shop", "# Shop\n\n[[tasks: list=groceries keep=1]]\n")
+        body = client.get("/page/main/shop").get_data(as_text=True)
         assert 'data-init-keep="1"' in body
         assert 'id="task-edit-keep"' in body
         # An embed of no list can't: keep is a list's.
-        (wiki_dir / "staples.md").write_text("# Staples\n\n[[tasks: tag=staple keep=1]]\n", encoding="utf-8")
-        assert 'data-init-keep=""' in client.get("/page/staples").get_data(as_text=True)
-        (wiki_dir / "plain.md").write_text("# Plain\n\n[[tasks:]]\n", encoding="utf-8")
-        assert 'data-init-keep=""' in client.get("/page/plain").get_data(as_text=True)
+        (wiki_dir / layout.MAIN / "staples.md").write_text("# Staples\n\n[[tasks: tag=staple keep=1]]\n", encoding="utf-8")
+        assert 'data-init-keep=""' in client.get("/page/main/staples").get_data(as_text=True)
+        (wiki_dir / layout.MAIN / "plain.md").write_text("# Plain\n\n[[tasks:]]\n", encoding="utf-8")
+        assert 'data-init-keep=""' in client.get("/page/main/plain").get_data(as_text=True)
 
 
 class TestEmbedLabels:
     def _tabs(self, client, wiki_dir, directive):
-        (wiki_dir / "shop.md").write_text(f"# Shop\n\n{directive}\n", encoding="utf-8")
-        body = client.get("/page/shop").get_data(as_text=True)
+        (wiki_dir / layout.MAIN / "shop.md").write_text(f"# Shop\n\n{directive}\n", encoding="utf-8")
+        body = client.get("/page/main/shop").get_data(as_text=True)
         tabs = re.findall(r'role="tab" data-(?:view="(\w+)"|tab="(\d+)")[^>]*>([^<]*)</button>', body)
         return [(view or f"tab:{tab}", name) for view, tab, name in tabs]
 
@@ -2175,8 +2182,11 @@ class TestComments:
 
 class TestNotes:
     def test_render_notes_as_a_page_renders(self, client, wiki_dir):
-        (wiki_dir / "garden.md").write_text("# Garden\n", encoding="utf-8")
-        resp = client.post("/api/render-notes", json={
+        # A note's links resolve from its task's owner's space (a text of no task, from none).
+        own = layout.own(settings.TEST_USER)
+        write_page(wiki_dir, layout.page(own, "garden"), "# Garden\n")
+        tid = create_task(client, title="Dig").get_json()["id"]
+        resp = client.post("/api/render-notes", json={"note_tasks": [tid], "comment_tasks": [tid],
             "notes": ["## Plan\nfirst\nsecond\n\n- [ ] dig <!--d:2026-10-01T10:00:00-->\n\n"
                       "| a | b |\n|---|---|\n| 1 | 2 |\n\n```py\nx = 1\n```\n\nSee [[Garden]] and [[Nowhere]], _soon_."],
             "comments": ["**done**, see [[Garden]]"],
@@ -2188,10 +2198,11 @@ class TestNotes:
         assert 'class="task-list-item-checkbox"' in note
         assert '<span class="task-date task-date-done" title="Done 2026-10-01T10:00:00">2026-10-01</span>' in note
         assert "<table>" in note and '<code class="language-py">' in note
-        assert '<a href="/page/garden" class="wikilink">Garden</a>' in note
+        link = f'<a href="/page/{layout.page(own, "garden")}" class="wikilink">Garden</a>'
+        assert link in note
         assert "wikilink-missing" in note and "<em>soon</em>" in note
         # A comment renders as the notes do: a line is a paragraph.
-        assert comment.strip() == '<p><strong>done</strong>, see <a href="/page/garden" class="wikilink">Garden</a></p>'
+        assert comment.strip() == f'<p><strong>done</strong>, see {link}</p>'
 
     def test_render_notes_task_chips_and_no_page_directives(self, client):
         tid = create_task(client, title="Order seeds").get_json()["id"]
