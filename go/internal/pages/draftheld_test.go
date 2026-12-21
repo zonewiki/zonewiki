@@ -16,7 +16,7 @@ func TestDraftsRefuseAnotherWikisLock(t *testing.T) {
 	cn, other := testPages(t, nil), testPages(t, nil)
 	ph := sharedtest.HoldPages(t, cn)
 	withUsers(t, cn, "alice")
-	path, kept := "notes/p", "# P\n\nalice's unsaved words\n"
+	path, kept := "main/notes/p", "# P\n\nalice's unsaved words\n"
 	if err := cn.LeaveDraft(ph, "alice", path, kept, "# P\n"); err != nil {
 		t.Fatal(err)
 	}

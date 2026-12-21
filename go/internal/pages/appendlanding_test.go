@@ -92,7 +92,7 @@ func TestAnAppendToAPageNamedThroughDotDotLands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/ops/../dev/x", "Idea", "", noteAcrossAppendYes(cn, alice, note, "spaces/ops/../dev/x", "Idea")); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "ops/../dev/x", "Idea", "", noteAcrossAppendYes(cn, alice, note, "ops/../dev/x", "Idea")); err != nil {
 		t.Fatalf("append through ..: %v", err)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "x.md"))); !strings.Contains(got, "## Idea") || (storePage(cn, note+".md") != "") {
@@ -158,7 +158,7 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	cn, note := appendNamesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "spaces/dev/bob-is-fired/../../../y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "spaces/dev/bob-is-fired/../../../y", "Idea")); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/bob-is-fired/../../../y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "dev/bob-is-fired/../../../y", "Idea")); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{layouttest.Space("far", "l.md"), layouttest.Space("dev", "l.md"), layouttest.Own("alice", "l.md")} {
@@ -168,7 +168,7 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	}
 	var out string
 	for v, n := storage.Version(storeHead(t, cn)), 0; v != "" && n < 3; n++ {
-		c, err := cn.r5History().Change(context.Background(), v)
+		c, err := storeHistory(t, cn).Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

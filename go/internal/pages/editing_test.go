@@ -21,13 +21,13 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	cn := importOpContent(t)
 	at := time.Unix(1_000_000, 0)
 	alice, bob, vera := editingReq("alice"), editingReq("bob"), editingReq("vera")
-	cn.SeenEditing(bob, "a", editingPage, "## Setup ##", true, "", "", at)
-	cn.SeenEditing(alice, "a", editingPage, "", false, "", "", at)
-	cn.SeenEditing(vera, "a", editingPage, "", false, "", "", at) // a viewer: may not write
-	cn.SeenEditing(editingReq(store.Visitor), "a", editingPage, "", false, "", "", at)
-	cn.SeenEditing(&shared.Req{User: access.AsUser("carol"), Sharing: true}, "a", editingPage, "", false, "", "", at)
-	cn.SeenEditing(&shared.Req{}, "a", editingPage, "", false, "", "", at)
-	cn.SeenEditing(nil, "a", editingPage, "", false, "", "", at)
+	cn.SeenEditing(bob, "main/a", editingPage, "## Setup ##", true, "", "", at)
+	cn.SeenEditing(alice, "main/a", editingPage, "", false, "", "", at)
+	cn.SeenEditing(vera, "main/a", editingPage, "", false, "", "", at) // a viewer: may not write
+	cn.SeenEditing(editingReq(store.Visitor), "main/a", editingPage, "", false, "", "", at)
+	cn.SeenEditing(&shared.Req{User: access.AsUser("carol"), Sharing: true}, "main/a", editingPage, "", false, "", "", at)
+	cn.SeenEditing(&shared.Req{}, "main/a", editingPage, "", false, "", "", at)
+	cn.SeenEditing(nil, "main/a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(alice, layouttest.Own("alice", "mine"), editingPage, "## C#", true, "", "", at)
 	cn.SeenEditing(bob, layouttest.Own("alice", "mine"), editingPage, "", false, "", "", at) // not his to write
 	for _, c := range []struct {
@@ -36,13 +36,13 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 		slug string
 		want []EditingUser
 	}{
-		{"to alice", alice, "a", []EditingUser{{Name: "bob", Section: "Setup"}}},
-		{"to bob", bob, "a", []EditingUser{{Name: "alice"}}},
-		{"to a viewer", vera, "a", []EditingUser{{Name: "alice"}, {Name: "bob", Section: "Setup"}}},
-		{"to a visitor", editingReq(store.Visitor), "a", nil},
-		{"in sharing mode", &shared.Req{User: access.AsUser("vera"), Sharing: true}, "a", nil},
-		{"to no user", &shared.Req{}, "a", nil},
-		{"to no request", nil, "a", nil},
+		{"to alice", alice, "main/a", []EditingUser{{Name: "bob", Section: "Setup"}}},
+		{"to bob", bob, "main/a", []EditingUser{{Name: "alice"}}},
+		{"to a viewer", vera, "main/a", []EditingUser{{Name: "alice"}, {Name: "bob", Section: "Setup"}}},
+		{"to a visitor", editingReq(store.Visitor), "main/a", nil},
+		{"in sharing mode", &shared.Req{User: access.AsUser("vera"), Sharing: true}, "main/a", nil},
+		{"to no user", &shared.Req{}, "main/a", nil},
+		{"to no request", nil, "main/a", nil},
 		{"a page bob doesn't see", bob, layouttest.Own("alice", "mine"), nil},
 		{"one's own page, alone on it", alice, layouttest.Own("alice", "mine"), nil},
 	} {
@@ -50,11 +50,11 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	if !cn.IsEditingNow(alice, "a", "bob", at) || cn.IsEditingNow(bob, "a", "bob", at) || cn.IsEditingNow(editingReq(store.Visitor), "a", "bob", at) {
+	if !cn.IsEditingNow(alice, "main/a", "bob", at) || cn.IsEditingNow(bob, "main/a", "bob", at) || cn.IsEditingNow(editingReq(store.Visitor), "main/a", "bob", at) {
 		t.Error("IsEditingNow doesn't follow editingNow")
 	}
-	cn.SeenEditing(alice, "a", editingPage, "## C#", true, "", "", at)
-	if got := cn.editingNow(bob, "a", at); !reflect.DeepEqual(got, []EditingUser{{Name: "alice", Section: "C#"}}) {
+	cn.SeenEditing(alice, "main/a", editingPage, "## C#", true, "", "", at)
+	if got := cn.editingNow(bob, "main/a", at); !reflect.DeepEqual(got, []EditingUser{{Name: "alice", Section: "C#"}}) {
 		t.Errorf("alice's section: %v", got)
 	}
 }
@@ -66,28 +66,28 @@ func TestEditingNowForgetsEditorsGone(t *testing.T) {
 	cn := importOpContent(t)
 	at := time.Unix(1_000_000, 0)
 	alice, bob := editingReq("alice"), editingReq("bob")
-	cn.SeenEditing(bob, "a", editingPage, "", false, "", "", at)
-	if got := cn.editingNow(alice, "a", at.Add(editingFor)); len(got) != 1 {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, "", "", at)
+	if got := cn.editingNow(alice, "main/a", at.Add(editingFor)); len(got) != 1 {
 		t.Errorf("seen 30 s ago: %v", got)
 	}
-	if got := cn.editingNow(alice, "a", at.Add(editingFor+time.Second)); got != nil {
+	if got := cn.editingNow(alice, "main/a", at.Add(editingFor+time.Second)); got != nil {
 		t.Errorf("seen 31 s ago: %v", got)
 	}
 	if len(cn.editing.by) != 0 {
 		t.Errorf("an old note kept: %v", cn.editing.by)
 	}
-	cn.SeenEditing(bob, "a", editingPage, "", false, "", "", at)
-	if got := cn.editingNow(alice, "a", at.Add(-time.Second)); got != nil {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, "", "", at)
+	if got := cn.editingNow(alice, "main/a", at.Add(-time.Second)); got != nil {
 		t.Errorf("the clock set back: %v", got)
 	}
-	cn.SeenEditing(bob, "a", editingPage, "", false, "", "", at)
-	cn.LeftEditing(alice, "a") // not hers to drop
-	cn.LeftEditing(nil, "a")
-	if got := cn.editingNow(alice, "a", at); len(got) != 1 {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, "", "", at)
+	cn.LeftEditing(alice, "main/a") // not hers to drop
+	cn.LeftEditing(nil, "main/a")
+	if got := cn.editingNow(alice, "main/a", at); len(got) != 1 {
 		t.Errorf("dropped by another: %v", got)
 	}
-	cn.LeftEditing(bob, "a")
-	if got := cn.editingNow(alice, "a", at); got != nil {
+	cn.LeftEditing(bob, "main/a")
+	if got := cn.editingNow(alice, "main/a", at); got != nil {
 		t.Errorf("after bob left: %v", got)
 	}
 	for i := range editingCap {
@@ -119,8 +119,8 @@ func TestEditingSectionIsItsHeadingsText(t *testing.T) {
 	}
 	cn := importOpContent(t)
 	long := "## " + fmt.Sprintf("%0200d", 0)
-	cn.SeenEditing(editingReq("bob"), "a", "# A\n\n"+long+"\n", long, true, "", "", time.Unix(1, 0))
-	if got := cn.editingNow(editingReq("alice"), "a", time.Unix(1, 0)); len(got) != 1 || len([]rune(got[0].Section)) != editingSectionMax {
+	cn.SeenEditing(editingReq("bob"), "main/a", "# A\n\n"+long+"\n", long, true, "", "", time.Unix(1, 0))
+	if got := cn.editingNow(editingReq("alice"), "main/a", time.Unix(1, 0)); len(got) != 1 || len([]rune(got[0].Section)) != editingSectionMax {
 		t.Errorf("a long heading: %v", got)
 	}
 }
@@ -177,9 +177,9 @@ func TestAnEditorsPlaceIsALineOfThePage(t *testing.T) {
 		{"", held, "0x1", map[string]int{"": -1}},
 		{"", held, "٣", map[string]int{"": -1}},
 	} {
-		cn.SeenEditing(bob, "a", editingPage, c.h, c.h != "", c.held, c.at, at)
+		cn.SeenEditing(bob, "main/a", editingPage, c.h, c.h != "", c.held, c.at, at)
 		for h, want := range c.want {
-			if got := editingLinesTold(cn, alice, "a", editingPage, h, at); !reflect.DeepEqual(got, map[string]int{"bob": want}) {
+			if got := editingLinesTold(cn, alice, "main/a", editingPage, h, at); !reflect.DeepEqual(got, map[string]int{"bob": want}) {
 				t.Errorf("bob at %q of %q (%.8s), to alice on %q: %v, want %d", c.at, c.h, c.held, h, got, want)
 			}
 		}
@@ -205,12 +205,12 @@ func TestAnEditorsPlaceIsALineOfThePage(t *testing.T) {
 	}
 	// A section's editor whose heading line was blanked sends h empty: a
 	// section found nowhere, never the whole page, as it holds a section.
-	cn.SeenEditing(bob, "a", editingPage, "", true, held, "2", at)
-	if got := editingLinesTold(cn, alice, "a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
+	cn.SeenEditing(bob, "main/a", editingPage, "", true, held, "2", at)
+	if got := editingLinesTold(cn, alice, "main/a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
 		t.Errorf("bob in a section with an empty h, to alice on the page: %v", got)
 	}
-	cn.SeenEditing(bob, "a", editingPage, "", false, held, "2", at)
-	if got := cn.EditingAt(alice, "a", editingPage, "", true, at); len(got) != 1 || got[0].Line != nil {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, held, "2", at)
+	if got := cn.EditingAt(alice, "main/a", editingPage, "", true, at); len(got) != 1 || got[0].Line != nil {
 		t.Errorf("bob on the page's line 2, to alice in a section with an empty h: %v", got)
 	}
 }
@@ -224,42 +224,42 @@ func TestAnEditorsPlaceIsToldToEditorsAtItsHash(t *testing.T) {
 	cn := importOpContent(t)
 	at, held := time.Unix(1_000_000, 0), mdtext.ContentHash(editingPage)
 	alice, bob, vera := editingReq("alice"), editingReq("bob"), editingReq("vera")
-	cn.SeenEditing(bob, "a", editingPage, "", false, held, "2", at)
-	if got := editingLinesTold(cn, alice, "a", editingPage, "", at); got["bob"] != 2 {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, held, "2", at)
+	if got := editingLinesTold(cn, alice, "main/a", editingPage, "", at); got["bob"] != 2 {
 		t.Fatalf("to alice: %v", got)
 	}
-	if got := cn.editingNow(alice, "a", at); len(got) != 1 || got[0].Line != nil {
+	if got := cn.editingNow(alice, "main/a", at); len(got) != 1 || got[0].Line != nil {
 		t.Errorf("editingNow: %v", got)
 	}
-	if got := editingLinesTold(cn, vera, "a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
+	if got := editingLinesTold(cn, vera, "main/a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
 		t.Errorf("to a viewer: %v", got)
 	}
 	for name, rq := range map[string]*shared.Req{"a visitor": editingReq(store.Visitor), "sharing mode": {User: access.AsUser("alice"), Sharing: true}, "no user": {}, "no request": nil} {
-		if got := cn.EditingAt(rq, "a", editingPage, "", false, at); got != nil {
+		if got := cn.EditingAt(rq, "main/a", editingPage, "", false, at); got != nil {
 			t.Errorf("to %s: %v", name, got)
 		}
 	}
 	saved := editingPage + "\nalice's\n"
-	if got := editingLinesTold(cn, alice, "a", saved, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
+	if got := editingLinesTold(cn, alice, "main/a", saved, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
 		t.Errorf("after a save: %v", got)
 	}
-	cn.SeenEditing(bob, "a", editingPage, "", false, held, "", at)
-	if got := editingLinesTold(cn, alice, "a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, held, "", at)
+	if got := editingLinesTold(cn, alice, "main/a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
 		t.Errorf("after a poll without a line: %v", got)
 	}
-	cn.SeenEditing(bob, "a", editingPage, "", false, held, "2", at)
-	cn.LeftEditing(bob, "a")
-	cn.SeenEditing(bob, "a", editingPage, "", false, "", "", at)
-	if got := editingLinesTold(cn, alice, "a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, held, "2", at)
+	cn.LeftEditing(bob, "main/a")
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, "", "", at)
+	if got := editingLinesTold(cn, alice, "main/a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
 		t.Errorf("after bob left and came back: %v", got)
 	}
-	cn.SeenEditing(bob, "a", editingPage, "", false, held, "2", at)
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, held, "2", at)
 	later := at.Add(editingFor + time.Second)
-	if got := editingLinesTold(cn, alice, "a", editingPage, "", later); len(got) != 0 {
+	if got := editingLinesTold(cn, alice, "main/a", editingPage, "", later); len(got) != 0 {
 		t.Errorf("31 s on: %v", got)
 	}
-	cn.SeenEditing(bob, "a", editingPage, "", false, "", "", later)
-	if got := editingLinesTold(cn, alice, "a", editingPage, "", later); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
+	cn.SeenEditing(bob, "main/a", editingPage, "", false, "", "", later)
+	if got := editingLinesTold(cn, alice, "main/a", editingPage, "", later); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
 		t.Errorf("31 s on, back: %v", got)
 	}
 }

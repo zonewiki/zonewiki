@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // historyByRelPages: test pages on two roots, the stores main and dev
@@ -25,12 +26,12 @@ func historyByRelPages(t *testing.T) (pg *Pages, mainHead, devHead string) {
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	pg = testPages(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n", "top": "# Top\n"})
-	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
+	pg = testPages(t, map[string]string{"main/a": "# A\n", "dev/b": "- [ ] b\n"})
+	if err := os.WriteFile(filepath.Join(pg.Cfg.Data, "top.md"), []byte("# Top\n"), 0o666); err != nil { // in no store
 		t.Fatal(err)
 	}
+	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	storetest.GitOn(t, pg.Store)
 	if keys := pg.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) { // the pages opened: a landing asks them
 		t.Fatalf("HistoryKeys: %q", keys)
 	}

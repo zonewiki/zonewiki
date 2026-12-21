@@ -16,16 +16,16 @@ import (
 // commas.
 func draftWriterTold(t *testing.T, cn *Pages) {
 	t.Helper()
-	for _, rel := range []string{"a.md", "v.md", "h.md", "s.md", "w.md", layouttest.Own("alice", "mine.md")} {
+	for _, rel := range []string{"main/a.md", "main/v.md", "main/h.md", "main/s.md", "main/w.md", layouttest.Own("alice", "mine.md")} {
 		versionsTestWrite(t, cn, rel, "# Page\n", "Create "+rel)
 	}
-	x1LandDraft(t, cn, "a.md", "bob", "# Page\n\nbob typed\n")
-	x1LandDraft(t, cn, "v.md", store.Visitor, "# Page\n\na visitor typed\n")
-	x1LandDraft(t, cn, "h.md", "", "# Page\n\nnamed by no one\n")
-	x1LandDraft(t, cn, "s.md", "alice", "# Page\n\nalice typed\n")
-	x1LandDraft(t, cn, "s.md", "bob", "# Page\n\nalice typed\n\nbob typed\n")
-	x1LandDraft(t, cn, "w.md", store.Visitor, "# Page\n\na visitor typed\n")
-	x1LandDraft(t, cn, "w.md", "bob", "# Page\n\na visitor typed\n\nbob typed\n")
+	x1LandDraft(t, cn, "main/a.md", "bob", "# Page\n\nbob typed\n")
+	x1LandDraft(t, cn, "main/v.md", store.Visitor, "# Page\n\na visitor typed\n")
+	x1LandDraft(t, cn, "main/h.md", "", "# Page\n\nnamed by no one\n")
+	x1LandDraft(t, cn, "main/s.md", "alice", "# Page\n\nalice typed\n")
+	x1LandDraft(t, cn, "main/s.md", "bob", "# Page\n\nalice typed\n\nbob typed\n")
+	x1LandDraft(t, cn, "main/w.md", store.Visitor, "# Page\n\na visitor typed\n")
+	x1LandDraft(t, cn, "main/w.md", "bob", "# Page\n\na visitor typed\n\nbob typed\n")
 	x1LandDraft(t, cn, layouttest.Own("alice", "mine.md"), "alice", "# Page\n\nalice typed\n")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	for _, c := range []struct {
@@ -34,19 +34,19 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 		slug string
 		want string
 	}{
-		{"another's", &shared.Req{User: alice}, "a", "bob"},
-		{"one's own", &shared.Req{User: bob}, "a", "bob"},
-		{"a visitor's", &shared.Req{User: alice}, "v", store.Visitor},
+		{"another's", &shared.Req{User: alice}, "main/a", "bob"},
+		{"one's own", &shared.Req{User: bob}, "main/a", "bob"},
+		{"a visitor's", &shared.Req{User: alice}, "main/v", store.Visitor},
 		{"no writer noted", &shared.Req{User: alice}, "h", ""},
-		{"two writers, to one of them", &shared.Req{User: alice}, "s", "alice,bob"},
-		{"two writers, to another", &shared.Req{User: access.AsUser("carol")}, "s", "alice,bob"},
-		{"a visitor and a user", &shared.Req{User: alice}, "w", store.Visitor + ",bob"},
-		{"a visitor reading a visitor's and a user's", &shared.Req{User: access.AsUser(store.Visitor)}, "w", ""},
-		{"sharing mode, two writers", &shared.Req{User: alice, Sharing: true}, "s", ""},
-		{"a visitor reading", &shared.Req{User: access.AsUser(store.Visitor)}, "a", ""},
-		{"sharing mode", &shared.Req{User: alice, Sharing: true}, "a", ""},
-		{"no user", &shared.Req{}, "a", ""},
-		{"no request", nil, "a", ""},
+		{"two writers, to one of them", &shared.Req{User: alice}, "main/s", "alice,bob"},
+		{"two writers, to another", &shared.Req{User: access.AsUser("carol")}, "main/s", "alice,bob"},
+		{"a visitor and a user", &shared.Req{User: alice}, "main/w", store.Visitor + ",bob"},
+		{"a visitor reading a visitor's and a user's", &shared.Req{User: access.AsUser(store.Visitor)}, "main/w", ""},
+		{"sharing mode, two writers", &shared.Req{User: alice, Sharing: true}, "main/s", ""},
+		{"a visitor reading", &shared.Req{User: access.AsUser(store.Visitor)}, "main/a", ""},
+		{"sharing mode", &shared.Req{User: alice, Sharing: true}, "main/a", ""},
+		{"no user", &shared.Req{}, "main/a", ""},
+		{"no request", nil, "main/a", ""},
 		{"a page the reader doesn't see", &shared.Req{User: bob}, layouttest.Own("alice", "mine"), ""},
 		{"one's private page", &shared.Req{User: alice}, layouttest.Own("alice", "mine"), "alice"},
 	} {

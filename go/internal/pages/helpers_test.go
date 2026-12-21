@@ -36,6 +36,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -60,8 +61,13 @@ func TestMain(m *testing.M) {
 // hooks do. When the test ends, what it still had running has ended.
 func testPages(t testing.TB, pages map[string]string) *Pages {
 	t.Helper()
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
 	var pg *Pages
-	st, err := store.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(store.Commit) {},
 		func() { pg.ForgetSettingsCaches() },
 		func(old, s *people.Settings) { pg.EndGoneUsersGrants(old, s) })
@@ -74,8 +80,21 @@ func testPages(t testing.TB, pages map[string]string) *Pages {
 	})
 	pg = New(sh, embeds.Of())
 	t.Cleanup(func() { settlePages(pg) })
+	if err := st.StartFolder(st.Settings()); err != nil { // without git: storetest.GitOn commits the pages
+		t.Fatal(err)
+	}
 	if err := pg.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
+	}
+	storetest.PagesInStores(t, st, pages)
+	for rel, text := range pages {
+		p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return pg
 }
@@ -327,7 +346,7 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Pages)) {
 				store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
 				t.Cleanup(func() { store.UseStore(before) })
 			}
-			cn := testPages(t, map[string]string{"index": "# Home\n"})
+			cn := testPages(t, map[string]string{"main/index": "# Home\n"})
 			withUsers(t, cn, "alice")
 			cn.PageStore() // opened before the first look
 			run(t, cn)
@@ -386,9 +405,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 		storeLand(t, cn, "alice", "The links", texts)
 		return cn, files
 	}
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	writeTestPage(t, cn, "y.md")
 	files := placeLinks(t, cn, "x", places...)
 	if err := storeCommit(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
@@ -415,7 +432,7 @@ func (s guidedFoldersSkipping) Close() error { return s.Store.(interface{ Close(
 
 func headSHA(t *testing.T, cn *Pages) string {
 	t.Helper()
-	return strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
+	return storetest.HeadSHA(t, cn.Store, place.MainSpaceName)
 }
 
 // importOpContent: a content with git and users: alice in the group dev,
@@ -429,12 +446,11 @@ func importOpContent(t *testing.T) *Pages {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	storeMirror(t, cn, "index.md") // the home in the store too, where it isn't git's files
+	storetest.GitOn(t, cn.Store)
+	storeMirror(t, cn, "main/index.md") // the home in the store too, where it isn't git's files
 	return cn
 }
 
@@ -588,9 +604,7 @@ func moveGitOpsContent(t *testing.T) *Pages {
 		return cn
 	}
 	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
@@ -785,10 +799,11 @@ func ownChangeCommit(t *testing.T, cn *Pages, rel, name, email, msg string) {
 		return
 	}
 	writePageSaying(t, cn, rel, msg+" "+email)
-	if r := cn.RunGit("add", "--", rel); r.Code != 0 {
+	key, in, _ := place.StoreOf(place.SpaceStores, rel)
+	if r := storetest.GitIn(t, cn.Store, key, "add", "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if r := cn.RunGit("commit", "-q", "--author", name+" <"+email+">", "-m", msg, "--", rel); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, key, "commit", "-q", "--author", name+" <"+email+">", "-m", msg, "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 }
@@ -1190,15 +1205,12 @@ func pullsDiary(cn *Pages) bool {
 func pullsWiki(t *testing.T, git bool, files map[string]string) *Pages {
 	t.Helper()
 	cn, _ := configContent(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
-	if git {
-		cn.Cfg.Caps.History = true
-		if err := cn.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
-	}
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, cn, "ops", "members = dana:owns\n")
-	files["diary.md"] = "# Diary\n\nsecret\n"
+	if git {
+		storetest.GitOn(t, cn.Store, "ops")
+	}
+	files["main/diary.md"] = "# Diary\n\nsecret\n"
 	rels := make([]string, 0, len(files))
 	for rel, text := range files {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -1210,11 +1222,13 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Pages {
 	}
 	storeMirror(t, cn, rels...) // and in the store, where it isn't git
 	if git {
-		if r := cn.RunGit("add", "-A"); r.Code != 0 {
-			t.Fatal(r.Stderr)
-		}
-		if r := cn.RunGit("commit", "-q", "-m", "The wiki's files"); r.Code != 0 {
-			t.Fatal(r.Stderr)
+		for _, key := range []string{place.MainSpaceName, "ops"} {
+			if r := storetest.GitIn(t, cn.Store, key, "add", "-A"); r.Code != 0 {
+				t.Fatal(r.Stderr)
+			}
+			if r := storetest.GitIn(t, cn.Store, key, "commit", "-q", "--allow-empty", "-m", "The wiki's files"); r.Code != 0 {
+				t.Fatal(r.Stderr)
+			}
 		}
 	}
 	return cn
@@ -1380,10 +1394,25 @@ func storeHas(cn *Pages, path string) bool {
 	return ok
 }
 
-// storeHead: the version the wiki's history holds last.
+// storeHistory: the main space's history where the wiki is kept in a
+// repository per space, else the one store's.
+func storeHistory(t testing.TB, cn *Pages) storage.History {
+	t.Helper()
+	key := storage.StoreKey("")
+	if cn.Layout() == place.SpaceStores {
+		key = place.MainSpaceName
+	}
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// storeHead: the version storeHistory holds last.
 func storeHead(t testing.TB, cn *Pages) string {
 	t.Helper()
-	v, err := cn.r5History().Head(context.Background())
+	v, err := storeHistory(t, cn).Head(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1773,11 +1802,11 @@ func x1Draft(t *testing.T, cn *Pages, rel, user string) {
 func x2Log(t *testing.T, cn *Pages) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit("log", "--format=%an %s").Stdout
+		return storetest.GitIn(t, cn.Store, place.MainSpaceName, "log", "--format=%an %s").Stdout
 	}
 	var out strings.Builder
 	for v := storage.Version(storeHead(t, cn)); v != ""; {
-		c, err := cn.r5History().Change(context.Background(), v)
+		c, err := storeHistory(t, cn).Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1967,7 +1996,7 @@ func x3RefuseCommits(t *testing.T, cn *Pages, refuse func(store.Landing) bool) {
 func x3Subjects(t testing.TB, cn *Pages) []string {
 	t.Helper()
 	var out []string
-	err := cn.r5History().Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+	err := storeHistory(t, cn).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		out = append(out, c.Author+" "+subject)
 		return true
@@ -1981,7 +2010,7 @@ func x3Subjects(t testing.TB, cn *Pages) []string {
 // x3Version: the version v of the wiki's history, read through its store.
 func x3Version(t testing.TB, cn *Pages, v string) storage.Change {
 	t.Helper()
-	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
+	c, err := storeHistory(t, cn).Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2115,7 +2144,7 @@ func membersWiki(t *testing.T) *Pages {
 	return cn
 }
 
-const moveLinkText = "# Links\n\nSee [[spaces/dev/x]], [x](/page/spaces/dev/x) and [[spaces/dev/f/a]].\n"
+const moveLinkText = "# Links\n\nSee [[dev/x]], [x](/page/dev/x) and [[dev/f/a]].\n"
 
 // pageWritesFailing: a store whose Stat fails while *fail is set.
 type pageWritesFailing struct {
@@ -2142,7 +2171,7 @@ func pastContentCommitPage(t *testing.T, cn *Pages, rel, text, msg string) strin
 
 func pastContentGitIn(t *testing.T, cn *Pages, args ...string) string {
 	t.Helper()
-	r := cn.RunGit(args...)
+	r := storetest.GitIn(t, cn.Store, place.MainSpaceName, args...)
 	if r.Code != 0 {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}
@@ -2176,7 +2205,7 @@ func storeBack(t testing.TB, cn *Pages, back int) string {
 	t.Helper()
 	v := storage.Version(storeHead(t, cn))
 	for n := 0; n != back; n++ {
-		c, err := cn.r5History().Change(context.Background(), v)
+		c, err := storeHistory(t, cn).Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}

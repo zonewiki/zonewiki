@@ -18,19 +18,19 @@ import (
 func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{
-		"ivo-petrenko": "# Ivo Petrenko\n", "signals": "# Signals\n", "people/ivo": "# Ivo\n", "golf": "# Golf\n",
-		"state": "# State\n\n## Team\n\n- Kim\n  - [Ivo](ivo-petrenko)\n    - [ ] task\n[[Signals]]\n" +
+		"main/ivo-petrenko": "# Ivo Petrenko\n", "main/signals": "# Signals\n", "main/people/ivo": "# Ivo\n", "main/golf": "# Golf\n",
+		"main/state": "# State\n\n## Team\n\n- Kim\n  - [Ivo](ivo-petrenko)\n    - [ ] task\n[[Signals]]\n" +
 			"[Ivo](/page/people/ivo#role \"Ivo\") and [x](/page/)\n[Ghost](nonexistent-page)\n[l](https://example.com/golf)\n",
-		"a": "# A\n\n[Golf](golf.md#werkstatt)\n",
-		"b": "# B\n\n[Golf](golf \"the car\")\n",
+		"main/a": "# A\n\n[Golf](golf.md#werkstatt)\n",
+		"main/b": "# B\n\n[Golf](golf \"the car\")\n",
 	})
-	targets := pagefiles.PageLinkTargets(pageText(t, cn, "state"), cn.LinksFrom("state"), cn.Kinds)
-	for _, want := range []string{"ivo-petrenko", "signals", "people/ivo"} {
+	targets := pagefiles.PageLinkTargets(pageText(t, cn, "main/state"), cn.LinksFrom("main/state"), cn.Kinds)
+	for _, want := range []string{"main/ivo-petrenko", "main/signals", "main/people/ivo"} {
 		if !targets[want] {
 			t.Errorf("%s not a target of state: %v", want, targets)
 		}
 	}
-	if targets["golf"] {
+	if targets["main/golf"] {
 		t.Error("an external URL is a target of state")
 	}
 	backlinks := func(slug string) []string {
@@ -40,13 +40,13 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 		}
 		return out
 	}
-	if got := backlinks("ivo-petrenko"); !reflect.DeepEqual(got, []string{"state"}) {
+	if got := backlinks("main/ivo-petrenko"); !reflect.DeepEqual(got, []string{"main/state"}) {
 		t.Errorf("backlinks of ivo-petrenko %q", got)
 	}
-	if got := backlinks("people/ivo"); !reflect.DeepEqual(got, []string{"state"}) || cn.AllBacklinkCounts(nil)["people/ivo"] != 1 {
+	if got := backlinks("main/people/ivo"); !reflect.DeepEqual(got, []string{"main/state"}) || cn.AllBacklinkCounts(nil)["main/people/ivo"] != 1 {
 		t.Errorf("backlinks of people/ivo %q", got)
 	}
-	if got := backlinks("golf"); !reflect.DeepEqual(got, []string{"a", "b"}) {
+	if got := backlinks("main/golf"); !reflect.DeepEqual(got, []string{"main/a", "main/b"}) {
 		t.Errorf("backlinks of golf %q", got)
 	}
 }

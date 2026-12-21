@@ -17,11 +17,11 @@ import (
 func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
 	storeOnDiskOnly(t, "git failing")
 	cn := lastCommitsWiki(t)
-	deletedB6Gone(t, cn, "one.md", "# One\n")
-	if got := deletedB6Slugs(cn); !reflect.DeepEqual(got, []string{"one"}) {
+	deletedB6Gone(t, cn, "main/one.md", "# One\n")
+	if got := deletedB6Slugs(cn); !reflect.DeepEqual(got, []string{"main/one"}) {
 		t.Fatalf("first look: %q", got)
 	}
-	deletedB6Gone(t, cn, "two.md", "# Two\n")
+	deletedB6Gone(t, cn, "main/two.md", "# Two\n")
 	for _, fails := range []string{"--diff-filter=DR", "HEAD^{commit}"} {
 		t.Run(fails, func(t *testing.T) {
 			failingGit(t, fails)
@@ -30,7 +30,7 @@ func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
 			}
 		})
 	}
-	if got := deletedB6Slugs(cn); !reflect.DeepEqual(got, []string{"two", "one"}) {
+	if got := deletedB6Slugs(cn); !reflect.DeepEqual(got, []string{"main/two", "main/one"}) {
 		t.Errorf("once git answers again: %q", got)
 	}
 }
@@ -43,17 +43,17 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	gone := deletedB6Gone(t, cn, "p.md", "# P\n\nlast\n")
-	if _, text, ok := cn.DeletedVersion(alice, "p", gone); !ok || text != "# P\n\nlast\n" {
+	gone := deletedB6Gone(t, cn, "main/p.md", "# P\n\nlast\n")
+	if _, text, ok := cn.DeletedVersion(alice, "main/p", gone); !ok || text != "# P\n\nlast\n" {
 		t.Fatalf("before: %q %v", text, ok)
 	}
 	for _, fails := range []string{"ls-tree", "--no-walk", "--date-order"} {
 		t.Run(fails, func(t *testing.T) {
 			failingGit(t, fails)
-			if version, text, ok := cn.DeletedVersion(alice, "p", gone); ok {
+			if version, text, ok := cn.DeletedVersion(alice, "main/p", gone); ok {
 				t.Errorf("given %s: %q", version, text)
 			}
-			if _, err := cn.RestoreDeletedOp(ph, alice, "p", gone, ""); err == nil {
+			if _, err := cn.RestoreDeletedOp(ph, alice, "main/p", gone, ""); err == nil {
 				t.Error("restored")
 			}
 		})
@@ -82,10 +82,10 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	} else {
 		cn = lastCommitsWiki(t)
 	}
-	deletedB6Gone(t, cn, "v1/p.md", "# Dotted\n")
-	deletedB6Gone(t, cn, "top.md", "# Top\n")
-	deletedB6Gone(t, cn, "v1/_assets/a.bin", "binary")
-	h, _ := deletedB6History(cn, "top.md")
+	deletedB6Gone(t, cn, "main/v1/p.md", "# Dotted\n")
+	deletedB6Gone(t, cn, "main/top.md", "# Top\n")
+	deletedB6Gone(t, cn, "main/v1/_assets/a.bin", "binary")
+	h, _ := deletedB6History(cn, "main/top.md")
 	read := func() map[string]string {
 		_, rs, err := deletedRemovals(context.Background(), place.OneStore, h, "")
 		if err != nil {
@@ -100,7 +100,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 		return got
 	}
 	unread := "unread: " + errDeletedTextUnread.Error()
-	want := map[string]string{"v1/p.md": "# Dotted\n", "top.md": "# Top\n", "v1/_assets/a.bin": unread}
+	want := map[string]string{"main/v1/p.md": "# Dotted\n", "main/top.md": "# Top\n", "main/v1/_assets/a.bin": unread}
 	if got := read(); !reflect.DeepEqual(got, want) {
 		t.Errorf("texts: %q", got)
 	}
@@ -109,7 +109,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 			failingGit(t, "--batch")
 		}
 		defer func() { *fail = "" }()
-		want := map[string]string{"v1/p.md": unread, "top.md": unread, "v1/_assets/a.bin": unread}
+		want := map[string]string{"main/v1/p.md": unread, "main/top.md": unread, "main/v1/_assets/a.bin": unread}
 		if got := read(); !reflect.DeepEqual(got, want) {
 			t.Errorf("texts: %q", got)
 		}

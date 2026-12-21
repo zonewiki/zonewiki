@@ -10,9 +10,11 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // lastCommitsWiki: a wiki with users (alice, bob) in git, and LastCommits
@@ -23,8 +25,7 @@ func lastCommitsWiki(t *testing.T) *Pages {
 		t.Skip("no git")
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	return cn
 }
 
@@ -60,10 +61,11 @@ func commitPage(t *testing.T, cn *Pages, rel, user, msg string) string {
 func byHand(t *testing.T, cn *Pages, rel, author string) {
 	t.Helper()
 	writePageSaying(t, cn, rel, "by hand, "+author)
-	if r := cn.RunGit("add", "--", rel); r.Code != 0 {
+	key, in, _ := place.StoreOf(place.SpaceStores, rel)
+	if r := storetest.GitIn(t, cn.Store, key, "add", "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if r := cn.RunGit("commit", "-q", "--author", author+" <"+author+"@example.com>", "-m", "by hand", "--", rel); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, key, "commit", "-q", "--author", author+" <"+author+"@example.com>", "-m", "by hand", "--", in); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 }
@@ -103,37 +105,37 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 func TestWhoChangedAPage(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "p.md", "alice", "Update p")
-	commitPage(t, cn, "q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
-	commitPage(t, cn, "r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
-	commitPage(t, cn, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
-	commitPage(t, cn, "z.md", "", "Update z")
-	commitPage(t, cn, "y.md", "", "Update y (MCP)"+history.CommitTrailers("Claude", "")) // from before users
-	x3ByHand(t, cn, "notes/h.md", "carol")
-	commitPage(t, cn, "v.md", store.Visitor, "Update v")
-	commitPage(t, cn, "c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
-	commitPage(t, cn, "d.md", "bob", "Update d (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol"))
-	x3Draft(t, cn, "new.md", "# New\n")
-	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "c", "d", "new"}
+	commitPage(t, cn, "main/p.md", "alice", "Update p")
+	commitPage(t, cn, "main/q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
+	commitPage(t, cn, "main/r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
+	commitPage(t, cn, "main/s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
+	commitPage(t, cn, "main/z.md", "", "Update z")
+	commitPage(t, cn, "main/y.md", "", "Update y (MCP)"+history.CommitTrailers("Claude", "")) // from before users
+	x3ByHand(t, cn, "main/notes/h.md", "carol")
+	commitPage(t, cn, "main/v.md", store.Visitor, "Update v")
+	commitPage(t, cn, "main/c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
+	commitPage(t, cn, "main/d.md", "bob", "Update d (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("carol"))
+	x3Draft(t, cn, "main/new.md", "# New\n")
+	slugs := []string{"main/p", "main/q", "main/r", "main/s (MCP)", "main/z", "main/y", "main/notes/h", "main/v", "main/c", "main/d", "main/new"}
 	toAlice := map[string]string{
-		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "by carol", "v": "by anonymous", "c": "by bob through Claude and carol", "d": "by bob through Claude and carol", "new": "",
+		"main/p": "by alice", "main/q": "by bob through Claude", "main/r": "by alice's assistant", "main/s (MCP)": "by alice", "main/z": "", "main/y": "by an assistant through Claude",
+		"main/notes/h": "by carol", "main/v": "by anonymous", "main/c": "by bob through Claude and carol", "main/d": "by bob through Claude and carol", "main/new": "",
 	}
 	toVisitor := map[string]string{
-		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "", "v": "by anonymous", "c": "by an assistant through Claude", "d": "by an assistant through Claude", "new": "",
+		"main/p": "", "main/q": "by an assistant through Claude", "main/r": "by an assistant", "main/s (MCP)": "", "main/z": "", "main/y": "by an assistant through Claude",
+		"main/notes/h": "", "main/v": "by anonymous", "main/c": "by an assistant through Claude", "main/d": "by an assistant through Claude", "main/new": "",
 	}
 	// A file changed on disk since its commit (by its mtime) is git's
 	// alone: whose that change is isn't known.
 	if store.OpenerInUse() == nil {
-		later := commitPage(t, cn, "later.md", "alice", "Update later")
-		writePageSaying(t, cn, "later.md", "Changed on disk")
+		later := commitPage(t, cn, "main/later.md", "alice", "Update later")
+		writePageSaying(t, cn, "main/later.md", "Changed on disk")
 		soon := time.Now().Add(5 * time.Second)
 		if err := os.Chtimes(later, soon, soon); err != nil {
 			t.Fatal(err)
 		}
-		slugs = append(slugs, "later")
-		toAlice["later"], toVisitor["later"] = "", ""
+		slugs = append(slugs, "main/later")
+		toAlice["main/later"], toVisitor["main/later"] = "", ""
 	}
 	wantWho(t, "alice", whoFor(t, cn, access.AsUser("alice"), slugs...), toAlice)
 	wantWho(t, "a visitor", whoFor(t, cn, access.AsUser(store.Visitor), slugs...), toVisitor)
@@ -146,12 +148,12 @@ func TestWhoChangedAPage(t *testing.T) {
 func TestWhoChangedNamesNoLessOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "p.md", "", "Update p")
-	commitPage(t, cn, "q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
-	x3ByHand(t, cn, "h.md", "carol")
+	commitPage(t, cn, "main/p.md", "", "Update p")
+	commitPage(t, cn, "main/q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
+	x3ByHand(t, cn, "main/h.md", "carol")
 	cn.Settings().Users = nil
-	wantWho(t, "no users", whoFor(t, cn, access.AsUser("alice"), "p", "q", "h"), map[string]string{
-		"p": "", "q": "by an assistant through Claude", "h": "by carol",
+	wantWho(t, "no users", whoFor(t, cn, access.AsUser("alice"), "main/p", "main/q", "h"), map[string]string{
+		"main/p": "", "main/q": "by an assistant through Claude", "h": "by carol",
 	})
 }
 
@@ -163,19 +165,19 @@ func TestWhoChangedNamesNoLessOnceTheUsersAreGone(t *testing.T) {
 func TestLastCommitsFollowTheRepository(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
-	a, b := writePageSaying(t, cn, "a.md", "a"), writePageSaying(t, cn, "b.md", "b")
+	a, b := writePageSaying(t, cn, "main/a.md", "main/a"), writePageSaying(t, cn, "main/b.md", "main/b")
 	if err := storeCommit(t, cn, "bob", "Make a and b", a, b); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		commitPage(t, cn, "other.md", "bob", "Update other "+store.Itoa(i))
+		commitPage(t, cn, "main/other.md", "bob", "Update other "+store.Itoa(i))
 	}
-	commitPage(t, cn, "a.md", "alice", "Update a")
-	commitPage(t, cn, "b.md", "alice", "Update b")
-	x3Delete(t, cn, "bob", "Delete other", "other.md")
+	commitPage(t, cn, "main/a.md", "alice", "Update a")
+	commitPage(t, cn, "main/b.md", "alice", "Update b")
+	x3Delete(t, cn, "bob", "Delete other", "main/other.md")
 	before, scanned := cn.lastCommitGits.Load(), cn.scannedCommits.Load()
 	alice := access.AsUser("alice")
-	wantWho(t, "scanned", whoFor(t, cn, alice, "a", "b"), map[string]string{"a": "by alice", "b": "by alice"})
+	wantWho(t, "scanned", whoFor(t, cn, alice, "main/a", "main/b"), map[string]string{"main/a": "by alice", "main/b": "by alice"})
 	if n := cn.scannedCommits.Load() - scanned; n != 3 {
 		t.Errorf("the scan read %d commits, want 3 (the deletion, b, a)", n)
 	}
@@ -192,13 +194,13 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("nothing moved: git asked %d times", n)
 	}
-	commitPage(t, cn, "a.md", "bob", "Update a (MCP)"+history.CommitTrailers("Claude", ""))
-	x3ByHand(t, cn, "b.md", "carol")
-	commitPage(t, cn, "c.md", "alice", "Update c")
-	x3Delete(t, cn, "bob", "Delete b", "b.md")
-	x3Draft(t, cn, "b.md", "# B\n") // there again, never committed
-	wantWho(t, "moved", whoFor(t, cn, alice, "a", "b", "c"), map[string]string{
-		"a": "by bob through Claude", "b": "", "c": "by alice",
+	commitPage(t, cn, "main/a.md", "bob", "Update a (MCP)"+history.CommitTrailers("Claude", ""))
+	x3ByHand(t, cn, "main/b.md", "carol")
+	commitPage(t, cn, "main/c.md", "alice", "Update c")
+	x3Delete(t, cn, "bob", "Delete b", "main/b.md")
+	x3Draft(t, cn, "main/b.md", "# B\n") // there again, never committed
+	wantWho(t, "moved", whoFor(t, cn, alice, "main/a", "main/b", "main/c"), map[string]string{
+		"main/a": "by bob through Claude", "main/b": "", "main/c": "by alice",
 	})
 	if n := asked(); n != 0 {
 		t.Errorf("seen the moves: git asked %d times", n)
@@ -206,13 +208,13 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		return // a reset of the history, and a file's time on disk: git's alone
 	}
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "b.md")); err != nil {
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main/b.md")); err != nil {
 		t.Fatal(err)
 	}
 	// Back three commits (to bob's assistant's change of a): c is not in
 	// git any more, b is alice's again (its file as old as her commit: a
 	// checkout makes it newer, and then whose it is isn't said).
-	if r := cn.RunGit("reset", "-q", "--hard", "HEAD~3"); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, place.MainSpaceName, "reset", "-q", "--hard", "HEAD~3"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	past := time.Now().Add(-time.Hour)
@@ -220,7 +222,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanned = cn.scannedCommits.Load()
-	wantWho(t, "reset", whoFor(t, cn, alice, "a", "b"), map[string]string{"a": "by bob through Claude", "b": "by alice"})
+	wantWho(t, "reset", whoFor(t, cn, alice, "main/a", "main/b"), map[string]string{"main/a": "by bob through Claude", "main/b": "by alice"})
 	if cn.scannedCommits.Load() == scanned {
 		t.Error("a reset didn't read the history again")
 	}

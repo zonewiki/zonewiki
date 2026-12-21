@@ -25,12 +25,12 @@ func pastContentSlugsOf(l pagefiles.FolderList) []string {
 func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{
-		"recipes/index":                    "# Recipes\n\nWhat we cook.\n",
-		"recipes/bread":                    "# Bread\n\n- Flour, water and salt.\n",
-		"recipes/apple-pie":                "---\ntldr: Grandma's.\n---\n# Apple Pie\n\nLong text.\n",
-		"recipes/cakes/sponge":             "# Sponge\n",
-		"recipes/cakes/tarts/lime":         "# Lime\n",
-		"recipes/hidden/x":                 "---\ntags: noshare\n---\n# X\n",
+		"main/recipes/index":               "# Recipes\n\nWhat we cook.\n",
+		"main/recipes/bread":               "# Bread\n\n- Flour, water and salt.\n",
+		"main/recipes/apple-pie":           "---\ntldr: Grandma's.\n---\n# Apple Pie\n\nLong text.\n",
+		"main/recipes/cakes/sponge":        "# Sponge\n",
+		"main/recipes/cakes/tarts/lime":    "# Lime\n",
+		"main/recipes/hidden/x":            "---\ntags: noshare\n---\n# X\n",
 		layouttest.Own("alice", "diary"):   "# Diary\n",
 		layouttest.Own("bob", "plans/x"):   "# X\n",
 		layouttest.Space("dev", "roadmap"): "# Roadmap\n",
@@ -89,7 +89,7 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 	if own, ok := cn.ListFolder(alice, layouttest.Own("alice"), pagefiles.FolderAsk{}); !ok || !reflect.DeepEqual(pastContentSlugsOf(own), []string{layouttest.Own("alice", "diary")}) {
 		t.Errorf("her own: %v", pastContentSlugsOf(own))
 	}
-	for _, folder := range []string{layouttest.Own("bob"), layouttest.Own("bob", "plans"), layouttest.Space("dev"), "spaces", "spaces/~", "nothing", "recipes/", "Recipes", "recipes/../recipes"} {
+	for _, folder := range []string{layouttest.Own("bob"), layouttest.Own("bob", "plans"), layouttest.Space("dev"), "spaces", "~", "nothing", "recipes/", "Recipes", "recipes/../recipes"} {
 		if l, ok := cn.ListFolder(alice, folder, pagefiles.FolderAsk{}); ok || len(l.Pages)+len(l.Folders) > 0 {
 			t.Errorf("%s: %+v", folder, l)
 		}
@@ -100,7 +100,7 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 // mtime) shows the new one, not the one worked out before it.
 func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/a": "# A\n\nFirst.\n", "notes/b": "# B\n\nBee.\n"})
+	cn := testPages(t, map[string]string{"main/notes/a": "# A\n\nFirst.\n", "main/notes/b": "# B\n\nBee.\n"})
 	summaries := func() []string {
 		l, _ := cn.ListFolder(&shared.Req{}, "notes", pagefiles.FolderAsk{})
 		var out []string
@@ -129,7 +129,7 @@ func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 // page, however deep below it the page is; none in the wiki's top, unless
 // the top itself is asked for.
 func TestFoundFolderIsTheDeepestThatHoldsAPage(t *testing.T) {
-	cn := testPages(t, map[string]string{"index": "# Home\n", "recipes/deep/more/soup": "# Soup\n"})
+	cn := testPages(t, map[string]string{"main/index": "# Home\n", "main/recipes/deep/more/soup": "# Soup\n"})
 	for dir, want := range map[string]string{"recipes/deep/new": "recipes/deep", "recipes/deep": "recipes/deep",
 		"recipes/other/x": "recipes", "nowhere/x": ""} {
 		if got, _ := cn.FoundFolder(&shared.Req{}, dir); got != want {
@@ -146,24 +146,30 @@ func TestFoundFolderIsTheDeepestThatHoldsAPage(t *testing.T) {
 
 // No one's pages are listed nowhere by place alone, with no request whose
 // asker HiddenPage would hide them from: the main space's top counts no
-// page of spaces/ (spaces/~/ghost/x, spaces/x_y/z, spaces/stray), and a
+// page in no store (~/ghost/home/x, x_y/z, stray at the top), and a
 // folder of no one's lists nothing, not even its own pages.
 func TestNoOnesPagesAreListedNowhere(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{
-		"index":            "# Home\n",
-		"docs/a":           "# A\n",
-		"spaces/~/ghost/x": "# Secret\n",
-		"spaces/x_y/z":     "# Secret\n",
-		"spaces/stray":     "# Secret\n",
+		"main/index":  "# Home\n",
+		"main/docs/a": "# A\n",
 	})
+	for _, rel := range []string{"~/ghost/home/x", "x_y/z", "stray"} { // in no store: no user ghost, no space x_y
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("# Secret\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
 	withUsers(t, cn, "alice")
 	l, ok := cn.ListFolder(nil, "", pagefiles.FolderAsk{Deep: true})
 	if !ok || !reflect.DeepEqual(pastContentSlugsOf(l), []string{"index", "docs/a"}) ||
 		!reflect.DeepEqual(l.Folders, []pagefiles.Subfolder{{Name: "docs", Path: "docs", Pages: 1}}) {
 		t.Errorf("the top: %v %v %+v", ok, pastContentSlugsOf(l), l.Folders)
 	}
-	for _, folder := range []string{"spaces", "spaces/~/ghost", "spaces/x_y"} {
+	for _, folder := range []string{"spaces", "~/ghost/home", "~/ghost", "x_y"} {
 		if l, ok := cn.ListFolder(nil, folder, pagefiles.FolderAsk{Deep: true}); ok || len(l.Pages)+len(l.Folders) > 0 {
 			t.Errorf("%s lists %v %+v", folder, pastContentSlugsOf(l), l.Folders)
 		}

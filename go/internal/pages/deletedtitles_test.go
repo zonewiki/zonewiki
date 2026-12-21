@@ -11,7 +11,7 @@ import (
 func TestDeletedTitlesAreNotKeptFromAFailedRead(t *testing.T) {
 	storeOnDiskOnly(t, "git cat-file failing")
 	cn := lastCommitsWiki(t)
-	path := commitPage(t, cn, "notes/plan.md", "alice", "first")
+	path := commitPage(t, cn, "main/notes/plan.md", "alice", "first")
 	if err := os.WriteFile(path, []byte("# Fancy Title\n\ntext\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}

@@ -14,11 +14,11 @@ import (
 func TestAnImportIntoAFolderHoldingAPageIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Pages) {
 		alice := access.AsUser("alice")
-		storeByHand(t, cn, "vault/deep/a.md", storeText("# A\n"))
-		if _, err := cn.checkImportFolder(alice, "vault"); !foldersRefused(err, refusal.RefusedExists) {
+		storeByHand(t, cn, "main/vault/deep/a.md", storeText("# A\n"))
+		if _, err := cn.checkImportFolder(alice, "main/vault"); !foldersRefused(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)
 		}
-		if _, err := cn.checkImportFolder(alice, "fresh"); err != nil {
+		if _, err := cn.checkImportFolder(alice, "main/fresh"); err != nil {
 			t.Errorf("into a new folder: %v", err)
 		}
 	})

@@ -40,13 +40,13 @@ func TestADraftWhoseSyncFailsIsWrittenAsTheWritersDraft(t *testing.T) {
 				return nil
 			}
 			text := "# Home\n\nalice's line\n"
-			if err := save(ph, cn, draftSaveRead(cn, "index"), text); err != nil {
+			if err := save(ph, cn, draftSaveRead(cn, "main/index"), text); err != nil {
 				t.Errorf("%v: want the save answered as written", err)
 			}
-			if got := draftWrittenText(cn, "index.md"); got != text {
+			if got := draftWrittenText(cn, "main/index.md"); got != text {
 				t.Errorf("the page holds %q, want %q", got, text)
 			}
-			if got := draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "index.md")); got != "alice" {
+			if got := draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "main/index.md")); got != "alice" {
 				t.Errorf("the draft is %q's, want alice's", got)
 			}
 		})
@@ -61,7 +61,7 @@ func TestADraftNotPlacedBehindAnothersFailedCommitFails(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	bobs := "# Home\n\nbob's line\n"
-	if err := cn.WriteDraft(ph, access.AsUser("bob"), draftSaveRead(cn, "index"), bobs, false); err != nil {
+	if err := cn.WriteDraft(ph, access.AsUser("bob"), draftSaveRead(cn, "main/index"), bobs, false); err != nil {
 		t.Fatal(err)
 	}
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -70,10 +70,10 @@ func TestADraftNotPlacedBehindAnothersFailedCommitFails(t *testing.T) {
 		}
 		return nil
 	}
-	if err := cn.WriteDraft(ph, access.AsUser("alice"), draftSaveRead(cn, "index"), bobs+"\nalice's line\n", false); err == nil {
+	if err := cn.WriteDraft(ph, access.AsUser("alice"), draftSaveRead(cn, "main/index"), bobs+"\nalice's line\n", false); err == nil {
 		t.Error("alice's save answered as written, though nothing of hers was placed")
 	}
-	if got := draftWrittenText(cn, "index.md"); got != bobs {
+	if got := draftWrittenText(cn, "main/index.md"); got != bobs {
 		t.Errorf("the page holds %q, want bob's text %q", got, bobs)
 	}
 }
@@ -86,16 +86,16 @@ func TestAnUnchangedAutoSaveNotesItsWriterAgain(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	alice, path := access.AsUser("alice"), filepath.Join(cn.Cfg.Data, "index.md")
+	alice, path := access.AsUser("alice"), filepath.Join(cn.Cfg.Data, "main/index.md")
 	text := "# Home\n\nalice's line\n"
-	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, "index"), text, false); err != nil {
+	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, "main/index"), text, false); err != nil {
 		t.Fatal(err)
 	}
 	drafts, _ := cn.Writers()
 	for rel := range drafts {
 		cn.ForgetDrafts(rel)
 	}
-	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, "index"), text, false); err != nil {
+	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, "main/index"), text, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := draftWriterOf(cn, path); got != "alice" {

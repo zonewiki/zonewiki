@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // So is a write to one page: its commit would take what the page holds
@@ -14,15 +15,12 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	storeOnDiskOnly(t, "git status failing: only git has it")
 	cn := testPages(t, nil)
 	ph := sharedtest.HoldPages(t, cn)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(cn.Cfg.Data, "p.md")
-	writeTestPage(t, cn, "p.md")
+	storetest.GitOn(t, cn.Store)
+	path := filepath.Join(cn.Cfg.Data, "main/p.md")
+	writeTestPage(t, cn, "main/p.md")
 	failingGit(t, "status")
 	var err error
-	said := stderrOf(t, func() { _, err = cn.KeepPending(ph, path, "p") })
+	said := stderrOf(t, func() { _, err = cn.KeepPending(ph, path, "main/p") })
 	if err == nil || strings.Contains(err.Error(), "purpose") || !strings.Contains(said, "purpose") {
 		t.Errorf("told %v, logged %q", err, said)
 	}
@@ -34,16 +32,13 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	cn := testPages(t, nil)
 	ph := sharedtest.HoldPages(t, cn)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	withUsers(t, cn, "alice", "bob")
-	path := filepath.Join(cn.Cfg.Data, "p.md")
-	writeTestPage(t, cn, "p.md")
+	storetest.GitOn(t, cn.Store)
+	path := filepath.Join(cn.Cfg.Data, "main/p.md")
+	writeTestPage(t, cn, "main/p.md")
 	cn.NoteDraft(path, "bob")
 	failingGit(t, "status")
-	if err := cn.CommitOthersDraft(ph, access.AsUser("alice"), "p", path); err == nil {
+	if err := cn.CommitOthersDraft(ph, access.AsUser("alice"), "main/p", path); err == nil {
 		t.Error("a draft git couldn't say is pending: written on")
 	}
 	cn.NoteDraft(path, "alice")
@@ -59,13 +54,10 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing: only git has it")
 	cn := testPages(t, nil)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	withUsers(t, cn, "alice", "bob")
-	path := filepath.Join(cn.Cfg.Data, "p.md")
-	writeTestPage(t, cn, "p.md")
+	storetest.GitOn(t, cn.Store)
+	path := filepath.Join(cn.Cfg.Data, "main/p.md")
+	writeTestPage(t, cn, "main/p.md")
 	storeCommit(t, cn, "bob", "Add p", path)
 	failingGit(t, "log")
 	var author string

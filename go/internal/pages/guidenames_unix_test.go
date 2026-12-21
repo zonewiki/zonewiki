@@ -20,7 +20,7 @@ import (
 // couldn't go into, could hide a guide: the guides couldn't be read.
 func TestGuidesInPastASkippedEntry(t *testing.T) {
 	storeOnDiskOnly(t, "pipes in the folder: the SQLite store keeps no entry it can't read")
-	cn := testPages(t, map[string]string{"CLAUDE": "# Top\n", "a/CLAUDE": "# A\n", "b/AGENTS": "# B\n"})
+	cn := testPages(t, map[string]string{"main/CLAUDE": "# Top\n", "main/a/CLAUDE": "# A\n", "main/b/AGENTS": "# B\n"})
 	fifo := func(rel string) {
 		t.Helper()
 		if err := syscall.Mkfifo(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0o600); err != nil {

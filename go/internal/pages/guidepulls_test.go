@@ -19,7 +19,7 @@ func TestAPagesRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	cn := pullsWiki(t, true, map[string]string{layouttest.Space("ops", "a.md"): "# A\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
-	line := "@[x](spaces/ops/a.md)/../../../../diary.md"
+	line := "@[x](ops/a.md)/../../../../diary.md"
 	if err := cn.CreatePageOp(ph, dana, "wiki-guide", "# Guide\n\n"+line+"\n", ""); err != nil {
 		t.Fatalf("dana writes the guide's line: %v", err)
 	}
@@ -36,7 +36,7 @@ func TestAFoldersMoveMakesTheGuidePullNothingNew(t *testing.T) {
 	cn := pullsWiki(t, true, map[string]string{layouttest.Space("ops", "x/a.md"): "# A\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
-	line := "@[x](spaces/ops/x/a.md)/../../../../../diary.md"
+	line := "@[x](ops/x/a.md)/../../../../../diary.md"
 	if err := cn.CreatePageOp(ph, dana, "wiki-guide", "# Guide\n\n"+line+"\n", ""); err != nil {
 		t.Fatalf("dana writes the guide's line: %v", err)
 	}

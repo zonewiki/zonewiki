@@ -6,6 +6,7 @@ package pages
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ import (
 )
 
 func TestGrepTimeout(t *testing.T) {
-	cn := testPages(t, map[string]string{"a": "# A\n"})
+	cn := testPages(t, map[string]string{"main/a": "# A\n"})
 	cn.Cfg.Caps.History = true
 	set(t, &storage.GrepTimeout, time.Nanosecond)
 	if _, err := cn.GrepPages(access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
@@ -28,15 +29,15 @@ func TestGrepTimeout(t *testing.T) {
 // itself, and what is below Zonewiki's own folders (_…, .…) isn't searched.
 func TestGrepFoldersAreThemselves(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
-		"notes/.old/z": "needle", "notes/n": "needle"})
+	cn := testPages(t, map[string]string{"main/top": "needle", "main/a[1]*?/x": "needle", "main/a1/x": "hay", "main/notes/_drafts/y": "needle",
+		"main/notes/.old/z": "needle", "main/notes/n": "needle"})
 	cn.Cfg.Caps.History = true
 	hits, err := cn.GrepPages(access.Asker{}, "needle", false)
 	var slugs []string
 	for _, h := range hits {
 		slugs = append(slugs, h.Slug)
 	}
-	if sort.Strings(slugs); err != nil || strings.Join(slugs, " ") != "a[1]*?/x notes/n top" {
+	if sort.Strings(slugs); err != nil || strings.Join(slugs, " ") != "main/a[1]*?/x main/notes/n main/top" {
 		t.Errorf("%v %v", slugs, err)
 	}
 }
@@ -51,9 +52,9 @@ func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
 		return
 	}
 	t.Parallel()
-	cn := testPages(t, map[string]string{"top": "needle", "notes/n": "needle"})
+	cn := testPages(t, map[string]string{"main/top": "needle", "main/notes/n": "needle"})
 	cn.Cfg.Caps.History = true
-	r, err := os.OpenRoot(cn.Cfg.Data)
+	r, err := os.OpenRoot(filepath.Join(cn.Cfg.Data, "main"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,10 +85,10 @@ func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
 // that says why.
 func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"b": "a.b", "a": "# A\naxb\n", "c": "ab"})
+	cn := testPages(t, map[string]string{"main/b": "a.b", "main/a": "# A\naxb\n", "main/c": "ab"})
 	cn.Cfg.Caps.History = false
 	hits, err := cn.GrepPages(access.Asker{}, "a.b", false)
-	if fmt.Sprint(hits) != "[{a 2 axb} {b 1 a.b}]" || err != nil {
+	if fmt.Sprint(hits) != "[{main/a 2 axb} {main/b 1 a.b}]" || err != nil {
 		t.Errorf("%v %v", hits, err)
 	}
 	if hits, err := cn.GrepPages(access.Asker{}, "a(?=b)", false); hits != nil || err == nil || !strings.Contains(err.Error(), "(?=") {

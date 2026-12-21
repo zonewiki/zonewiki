@@ -51,7 +51,7 @@ func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 // there, and a folder where its file would be (no page's file), are no
 // page, never an error.
 func TestAGuidesPageIsReadAndAFolderInItsPlaceIsNone(t *testing.T) {
-	cn := testPages(t, map[string]string{"garden/notes": "# Notes\n"})
+	cn := testPages(t, map[string]string{"main/garden/notes": "# Notes\n"})
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "garden", "sub.md"), 0o755); err != nil {
 		t.Fatal(err)
 	}

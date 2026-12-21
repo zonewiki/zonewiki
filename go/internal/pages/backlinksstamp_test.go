@@ -31,11 +31,11 @@ func backlinksStampSlugs(t *testing.T, cn *Pages, slug string) []string {
 // itself is none of its own.
 func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n\n[[b]]\n", "c": "# C\n"})
-	if got := backlinksStampSlugs(t, cn, "b"); !slices.Equal(got, []string{"a"}) {
+	cn := testPages(t, map[string]string{"main/a": "# A\n\n[[b]]\n", "main/b": "# B\n\n[[b]]\n", "main/c": "# C\n"})
+	if got := backlinksStampSlugs(t, cn, "main/b"); !slices.Equal(got, []string{"main/a"}) {
 		t.Fatalf("backlinks of b: %q", got)
 	}
-	texts := map[string]string{"c.md": "# C\n\nnow [[b]], at more length\n", "a.md": "# A\n\nnone now, at more length\n"}
+	texts := map[string]string{"main/c.md": "# C\n\nnow [[b]], at more length\n", "main/a.md": "# A\n\nnone now, at more length\n"}
 	if store.OpenerInUse() != nil {
 		var writes []storage.Write
 		for rel, text := range texts {
@@ -49,7 +49,7 @@ func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 			}
 		}
 	}
-	if got := backlinksStampSlugs(t, cn, "b"); !slices.Equal(got, []string{"c"}) {
+	if got := backlinksStampSlugs(t, cn, "main/b"); !slices.Equal(got, []string{"main/c"}) {
 		t.Errorf("backlinks of b after a and c changed by hand: %q", got)
 	}
 }
@@ -58,10 +58,10 @@ func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 // listing's error for Backlinks, never "no page links here".
 func TestReqBacklinksSayAFailedListing(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n"})
+	cn := testPages(t, map[string]string{"main/a": "# A\n\n[[b]]\n", "main/b": "# B\n"})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if refs, err := cn.Backlinks(&shared.Req{Ctx: ctx}, "b"); err == nil {
+	if refs, err := cn.Backlinks(&shared.Req{Ctx: ctx}, "main/b"); err == nil {
 		t.Errorf("a failed listing gave backlinks %v and no error", refs)
 	}
 }
