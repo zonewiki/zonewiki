@@ -1058,9 +1058,13 @@ func (r *importRun) writeState() error {
 	if err := r.spaces.write(r.wiki); err != nil {
 		return err
 	}
+	layout := place.OneStore
+	if r.perSpace() {
+		layout = place.SpaceStores
+	}
 	for _, folder := range r.found.Repos {
 		history.ExcludeState(r.repoDir(folder))
-		history.NoDeltaForUploads(r.repoDir(folder))
+		history.NoDeltaForUploadsIn(r.repoDir(folder), layout, folder)
 	}
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", store.Version, time.Now().UTC().Format(time.RFC3339))
 	if err := os.MkdirAll(filepath.Join(r.wiki, people.StateDirName), 0o777); err != nil {

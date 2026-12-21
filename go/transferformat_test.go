@@ -250,3 +250,21 @@ func TestImportChecksOwnersBeforeFetch(t *testing.T) {
 	transferFormatRefusedEarly(t, "a space without its file", transferFormatArchive(t, noSpace, folders, store.ReposFormat, ""),
 		"dev is of the space dev")
 }
+
+// An import of a wiki kept in a store per space gives each space's
+// repository the uploads' globs as they lie inside it
+// (history.NoDeltaForUploadsIn under place.SpaceStores), not the globs of
+// a wiki kept whole.
+func TestImportPerSpaceWritesNoDeltaPerRepo(t *testing.T) {
+	to := filepath.Join(t.TempDir(), "w")
+	if err := transferSpacesImport(t, transferSpacesExport(t, transferSpacesWiki(t, nil)), to); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	want := "_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"
+	for _, folder := range []string{"main", "dev", "~/alice/home"} {
+		path := filepath.Join(to, filepath.FromSlash(folder), ".git", "info", "attributes")
+		if b, err := os.ReadFile(path); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v, want %q", folder, b, err, want)
+		}
+	}
+}

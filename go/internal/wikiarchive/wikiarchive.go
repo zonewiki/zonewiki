@@ -54,9 +54,13 @@ const ConfigMax = 4 << 20
 
 // Format: the format Write writes. ListName: the file of wiki/.zone/ that
 // lists an archive's repositories (format 2 on; one of format 1 has none);
-// ListMax: the biggest it may be. An older Zonewiki refuses an archive
-// of a format above its own, so one that can't read what the wiki's
-// format says (the list's Wiki) never takes it.
+// ListMax: the biggest it may be. A build that reads the list refuses
+// one of a format above its own, so one that can't read what the
+// wiki's format says (the list's Wiki) never takes it; that closes only
+// builds between list format 2 and this one, none released. A release
+// that reads no list (v0.8) refuses an archive from this build by other
+// routes: a whole wiki's because its .zone-format says a format above
+// its own, one kept per space because it has no repository at wiki/.git.
 const (
 	Format   = 3
 	ListName = "archive.json"

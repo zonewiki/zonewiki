@@ -122,6 +122,7 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/access/place.go", "inMainFolder"}:                "OneStore's main folder, called from guidePullable's OneStore arm alone",
 	{"transfer.go", "countPages"}:                               "an import's tree as the archive's layout keeps it on disk (design-R7, R7h's list)",
 	{"transfer.go", "importRun.checkRepoOwners"}:                "an archive's repositories in users' and spaces' folders, which only a wiki kept per space has (no wiki's Store yet)",
+	{"transfer.go", "importRun.writeState"}:                     "an import's repositories given the uploads' globs of the archive's layout, read from its list (no wiki's Store yet)",
 	{"internal/history/gitstore.go", "NoDeltaForUploads"}:       "the uploads' globs of the one repository at Data/.git (design-R7 section 5, F11)",
 	{"internal/pagefiles/pages.go", "LinkTarget"}:               "6b's, until it is handed a From (design-R7, R7h's list)",
 	{"internal/pagefiles/pages.go", "RelHref"}:                  "6b's, until it is handed a From (design-R7, R7h's list)",
