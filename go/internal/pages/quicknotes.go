@@ -200,11 +200,16 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 // of the dialog's folder and name; "" for no name), if not: no name, a name
 // that is still a note's, any reason a rename gives (CheckTarget, yes as
 // for CheckRename). The page view puts Move to wiki's refusal and question
-// again from it, of the name alone.
+// again from it, of the name alone. A name the gate doesn't keep for user
+// (NameFor) gets CheckTarget's refusal before it is asked whether it is a
+// note's: whose home a note's name is in would tell a user that is there
+// from one that isn't.
 func (pg *Pages) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes string) error {
 	switch {
 	case newSlug == "":
 		return refusal.Refuse(msgNotePageNameMissing)
+	case pg.NameFor(user, newSlug) != access.NameKept:
+		return pg.CheckTarget(user, slug, newSlug, yes)
 	case pg.IsQuicknote(newSlug):
 		return refusal.Refuse(msgNoteNameStillNote)
 	}

@@ -729,7 +729,7 @@ The setting `clone` (`docs/spec/users.md`) is off unless it is `yes`: a wiki tha
 
 ### Not there for who doesn't see it
 
-The judge of a clone (`clonesStore` in `go/internal/access/clone.go`) asks the store's table of repositories only once the settings say the asker finds the space: whether a space they don't see is made, merely listed, or not there at all, the clone is not there alike, and the store isn't asked (`TestACloneOfAnUnseenPlaceIsNotThere`).
+The judge of a clone (`clonesStore` in `go/internal/access/clone.go`) asks the store's table of repositories only once the settings say the asker finds the space, so the store isn't asked for a space they don't see. Whether that space is made, merely listed, or not there at all, the clone is not there alike (`TestACloneOfAnUnseenPlaceIsNotThere` pins these answers; the order is by the code, which no test observes).
 
 ## Host and Origin
 

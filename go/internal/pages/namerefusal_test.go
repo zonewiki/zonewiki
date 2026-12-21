@@ -105,6 +105,9 @@ func nameRefusalAlike(t *testing.T, pages func(*testing.T) (*Pages, *probetest.P
 			_, _, err := pg.freeNoteName(who, f+"/", "n", "N", at)
 			return err
 		},
+		"move a note there by a note's name": func(who access.Asker, f string) error {
+			return pg.CheckQuicknoteMove(who, "main/sub/p", f+"/2026-01-01_00-00-00_x", "")
+		},
 	}
 	for what, write := range writes {
 		for _, who := range []access.Asker{probetest.Bob, probetest.Narrowed} {
