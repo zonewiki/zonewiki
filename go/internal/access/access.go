@@ -454,7 +454,9 @@ func (ac *Access) CanSeeTask(user Asker, t *Task) bool {
 // (a removed space's tasks are no one's); nor anyone where they are closed
 // (an ended space's: TasksClosed), its members neither. What CanSeeTask and
 // CanSeeList ask, search of a place's tasks all at once, and the history
-// of its task files.
+// of its task files. An Asker "" is Zonewiki itself and passes on purpose
+// (its start and list renames read main's tasks); doors hand only
+// accounts or the visitor.
 func (ac *Access) SeesTasksAt(user Asker, p place.Place) bool {
 	settings := ac.SettingsUnder(user)
 	return user.Name != store.Visitor && !settings.SpaceGoneIn(p) && ac.Sees(p, user) && !settings.TasksClosed(p)

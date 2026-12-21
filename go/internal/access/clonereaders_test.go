@@ -246,13 +246,18 @@ func cloneReadersCheck(t *testing.T, ac *Access, keys []storage.StoreKey, known 
 // a name with an account that isn't disabled: not by a visitor, a name
 // with none, or Zonewiki's own "" (a door never asks for those; one that
 // did would be told nothing), though the pages beside them are main's to
-// every reader. alice, with her account, reads them all.
+// every reader. alice, with her account, reads them all. carol's is
+// disabled (Member refuses her everywhere, main too, before hasAccount
+// is asked: its Disabled half can't be pinned from here).
 func TestHistoryTasksNeedAnAccount(t *testing.T) {
 	ac := cloneReadersAccess(t)
+	if u := ac.Settings().Users["carol"]; u == nil || !u.Disabled {
+		t.Fatalf("carol isn't disabled: %+v", u)
+	}
 	sha := cloneReadersGit(t, filepath.Join(ac.Cfg.Data, "main"), "", "rev-parse", "HEAD")
 	for _, user := range []Asker{AsUser(store.Visitor), AsUser("stranger"), {}, AsUser("carol")} {
 		for _, rel := range []string{"main/_tasks/open.md", "main/_tasks/files/t1/scan.png"} {
-			if ac.CanSeeInHistoryAt(user, rel, sha) || ac.CanSeeInHistory(user, rel) || ac.CanSeePath(user, rel) {
+			if ac.CanSeeInHistoryAt(user, rel, sha) || ac.CanSeeInHistory(user, rel) || ac.CanSeePath(user, rel) || ac.PastSeer(user).At(rel, sha) {
 				t.Errorf("%q sees %s", user.Name, rel)
 			}
 		}
