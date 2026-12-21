@@ -10,6 +10,8 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -25,7 +27,7 @@ const tabStepTextPage = "# Plans\n\n[[tasks: mine=1]]\n\n[[tasks: list=shop view
 func tabStepTextWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn, _ := tabStepWiki(t)
-	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", tabStepTextPage,
+	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Main+"/plans.md", tabStepTextPage,
 		layouttest.Own("alice", "mine.md"), "[[tasks: mine=1 limit=2]]\n")
 	path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")
 	storeTasksByHand(t, cn, path, &access.Task{ID: "0a1b2c3d-0000-4000-8000-0000000000a1", Title: "Shop", List: "shop",
@@ -53,7 +55,7 @@ func TestTabStepRewritesPagesAndTasksOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "# Plans\n\n[[tasks: list=mine]]\n\n[[tasks: list=shop view=Now]]\n\n[[tasks: view=Today]]\n\n`[[tasks: mine=1]]`\n"
-	if got := tabStepTextOf(t, cn, "plans.md"); got != want {
+	if got := tabStepTextOf(t, cn, layouttest.Main+"/plans.md"); got != want {
 		t.Errorf("plans.md:\n%s\nwant\n%s", got, want)
 	}
 	if got := tabStepTextOf(t, cn, layouttest.Own("alice", "mine.md")); got != "[[tasks: list=mine]]\n" {
@@ -63,12 +65,12 @@ func TestTabStepRewritesPagesAndTasksOnce(t *testing.T) {
 	if !strings.Contains(tasks, "See [[tasks: list=shop view=Now]].") {
 		t.Errorf("the task file:\n%s", tasks)
 	}
-	subjects := x3Subjects(t, cn)
+	subjects := tabStepSubjects(t, cn)
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
-	if got := x3Subjects(t, cn); len(got) != len(subjects) {
-		t.Errorf("a second run committed: %q", got[:len(got)-len(subjects)])
+	if got := tabStepSubjects(t, cn); len(got) != len(subjects) {
+		t.Errorf("a second run committed: %q, before it %q", got, subjects)
 	}
 }
 
@@ -81,21 +83,21 @@ func TestTabStepTextCutOffDoesTheRest(t *testing.T) {
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
-	plans := tabStepTextOf(t, cn, "plans.md")
+	plans := tabStepTextOf(t, cn, layouttest.Main+"/plans.md")
 	tabStepWrite(t, cn, taskmodel.UserOwner("alice"), oldReg) // her place's landing not made
 	listsContentWriteWikiFiles(t, cn, "By hand", layouttest.Own("alice", "mine.md"), "[[tasks: mine=1 limit=2]]\n")
-	subjects := x3Subjects(t, cn)
+	subjects := tabStepSubjects(t, cn)
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
 	if got := tabStepTextOf(t, cn, layouttest.Own("alice", "mine.md")); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page after the rest: %q", got)
 	}
-	if got := tabStepTextOf(t, cn, "plans.md"); got != plans {
+	if got := tabStepTextOf(t, cn, layouttest.Main+"/plans.md"); got != plans {
 		t.Errorf("plans.md changed again:\n%s", got)
 	}
-	if got := x3Subjects(t, cn); len(got) != len(subjects)+1 {
-		t.Errorf("the rest's commits: %q", got[:len(got)-len(subjects)])
+	if got := tabStepSubjects(t, cn); len(got) != len(subjects)+1 {
+		t.Errorf("the rest's commits: %q, before it %q", got, subjects)
 	}
 }
 
@@ -104,7 +106,7 @@ func TestTabStepTextCutOffDoesTheRest(t *testing.T) {
 func TestTabStepSkipsAPageItCantRead(t *testing.T) {
 	storeOnDiskOnly(t, "a page its mode makes unreadable")
 	cn := tabStepTextWiki(t)
-	path := filepath.Join(cn.Cfg.Data, "plans.md")
+	path := filepath.Join(cn.Cfg.Data, layouttest.Main, "plans.md")
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -120,10 +122,10 @@ func TestTabStepSkipsAPageItCantRead(t *testing.T) {
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logged, "plans: can't be read") {
+	if !strings.Contains(logged, "main/plans: can't be read") {
 		t.Errorf("not logged: %q", logged)
 	}
-	if got := tabStepTextOf(t, cn, "plans.md"); got != tabStepTextPage {
+	if got := tabStepTextOf(t, cn, layouttest.Main+"/plans.md"); got != tabStepTextPage {
 		t.Errorf("plans.md changed:\n%s", got)
 	}
 	if got := tabStepTextOf(t, cn, layouttest.Own("alice", "mine.md")); got != "[[tasks: list=mine]]\n" {
@@ -145,6 +147,22 @@ func TestTabStepTextStepsWhatAPageRenders(t *testing.T) {
 	}
 }
 
+// tabStepVersionFiles: x1VersionFiles of the main space's history and, on
+// git, of alice's too, her home's repository its own (the SQLite store
+// keeps one history of both).
+func tabStepVersionFiles(t *testing.T, cn *Tasks, prefix string) [][]string {
+	t.Helper()
+	out := x1VersionFiles(t, cn, prefix)
+	if store.OpenerInUse() != nil {
+		return out
+	}
+	home := layouttest.Own("alice")
+	for _, sha := range strings.Fields(storetest.GitIn(t, cn.Store, home, "log", "--format=%H", "--grep=^"+prefix).Stdout) {
+		out = append(out, strings.Fields(storeKeyRels(home, storetest.GitIn(t, cn.Store, home, "show", "--name-only", "--format=", sha).Stdout)))
+	}
+	return out
+}
+
 // Each place's pages land in its own commit: alice's private page with
 // her registry, the main space's with its own and the task file.
 func TestTabStepLandsEachPageInItsPlace(t *testing.T) {
@@ -153,17 +171,17 @@ func TestTabStepLandsEachPageInItsPlace(t *testing.T) {
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
-	versions := x1VersionFiles(t, cn, commitwords.ViewsTabsGiven.Say())
-	found := 0
+	versions := tabStepVersionFiles(t, cn, commitwords.ViewsTabsGiven.Say())
+	found, hers := 0, layouttest.Own("alice")+"/"
 	for _, files := range versions {
-		private := slices.ContainsFunc(files, func(f string) bool { return strings.HasPrefix(f, "spaces/~/alice/") })
+		private := slices.ContainsFunc(files, func(f string) bool { return strings.HasPrefix(f, hers) })
 		for _, f := range files {
-			if strings.HasPrefix(f, "spaces/~/alice/") != private {
+			if strings.HasPrefix(f, hers) != private {
 				t.Errorf("a commit of two places: %q", files)
 				break
 			}
 		}
-		if slices.Contains(files, layouttest.Own("alice", "mine.md")) || slices.Contains(files, "plans.md") {
+		if slices.Contains(files, layouttest.Own("alice", "mine.md")) || slices.Contains(files, layouttest.Main+"/plans.md") {
 			found++
 		}
 	}
@@ -216,10 +234,10 @@ func TestTabStepSkipsATaskFileItCantRead(t *testing.T) {
 func TestTabStepStopsWhereAListingFails(t *testing.T) {
 	storeOnDiskOnly(t, "a folder its mode makes unlistable")
 	t.Parallel()
-	for _, folder := range []string{"notes", layouttest.ListDir(layouttest.Main, "shop")} {
+	for _, folder := range []string{layouttest.Main + "/notes", layouttest.ListDir(layouttest.Main, "shop")} {
 		cn := tabStepTextWiki(t)
 		tabStepWrite(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
-		listsContentWriteWikiFiles(t, cn, "Pages", "notes/a.md", "A\n")
+		listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Main+"/notes/a.md", "A\n")
 		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder))
 		listsContentUnreadable(t, dir)
 		if err := tabStepRun(t, cn); err == nil || !strings.Contains(err.Error(), "can't be listed") {
@@ -228,7 +246,7 @@ func TestTabStepStopsWhereAListingFails(t *testing.T) {
 		if err := os.Chmod(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if got := tabStepTextOf(t, cn, "plans.md"); got != tabStepTextPage {
+		if got := tabStepTextOf(t, cn, layouttest.Main+"/plans.md"); got != tabStepTextPage {
 			t.Errorf("%s unlistable: plans.md changed:\n%s", folder, got)
 		}
 	}

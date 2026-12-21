@@ -9,7 +9,9 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -21,6 +23,7 @@ import (
 func tabStepWiki(t *testing.T) (*Tasks, *[]store.Commit) {
 	t.Helper()
 	cn, heard := mineSeedWiki(t)
+	storetest.GitOn(t, cn.Store, "~/alice/home", "~/bob/home") // their registries are committed by hand
 	tabStepWrite(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "all"}, {"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
 	tabStepWrite(t, cn, taskmodel.UserOwner("alice"), `{"lists": [], "mine": {"labels": "Mine,Now", "view": "open"}}`)
 	*heard = nil
@@ -43,6 +46,14 @@ func tabStepText(cn *Tasks, owner taskmodel.Owner) string {
 	return text
 }
 
+// tabStepSubjects: the first lines of the versions of the main space's
+// store and of alice's, each newest first (x3Subjects, storeSubjectsOf):
+// each place lands in its own store's history.
+func tabStepSubjects(t *testing.T, cn *Tasks) []string {
+	t.Helper()
+	return append(x3Subjects(t, cn), storeSubjectsOf(t, cn, storage.StoreKey(layouttest.Own("alice")))...)
+}
+
 // tabStepRun: the step to format 3, full, as a start takes it.
 func tabStepRun(t *testing.T, cn *Tasks) error {
 	t.Helper()
@@ -57,7 +68,6 @@ func tabStepRun(t *testing.T, cn *Tasks) error {
 func TestTabStepTakesTheWikiOverOnce(t *testing.T) {
 	t.Parallel()
 	cn, heard := tabStepWiki(t)
-	before := len(x3Subjects(t, cn))
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
@@ -75,15 +85,15 @@ func TestTabStepTakesTheWikiOverOnce(t *testing.T) {
 	if !strings.Contains(alice, `"mine": {"view": "open"}`) || !strings.Contains(alice, `{"name": "Mine", "open": "1"}`) {
 		t.Errorf("alice's registry:\n%s", alice)
 	}
-	subjects := x3Subjects(t, cn)
+	subjects := tabStepSubjects(t, cn)
 	given := 0
-	for _, s := range subjects[:len(subjects)-before] {
+	for _, s := range subjects {
 		if s == "Zonewiki Give every task view its tabs" {
 			given++
 		}
 	}
 	if given != 2 {
-		t.Errorf("the commits: %q", subjects[:len(subjects)-before])
+		t.Errorf("the commits: %q", subjects)
 	}
 	for _, c := range (*heard)[max(0, len(*heard)-2):] { // the landings, after the rename's own
 		if c.Tells || c.User != "" {
@@ -93,8 +103,8 @@ func TestTabStepTakesTheWikiOverOnce(t *testing.T) {
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
-	if len(x3Subjects(t, cn)) != len(subjects) {
-		t.Errorf("a second run committed: %q", x3Subjects(t, cn)[:len(x3Subjects(t, cn))-len(subjects)])
+	if got := tabStepSubjects(t, cn); len(got) != len(subjects) {
+		t.Errorf("a second run committed: %q, before it %q", got, subjects)
 	}
 }
 
@@ -109,7 +119,7 @@ func TestTabStepCutOffDoesTheRest(t *testing.T) {
 	}
 	main, done := tabStepText(cn, taskmodel.SharedOwner()), tabStepText(cn, taskmodel.UserOwner("alice"))
 	tabStepWrite(t, cn, taskmodel.UserOwner("alice"), old) // her place's landing not made
-	subjects := x3Subjects(t, cn)
+	subjects := tabStepSubjects(t, cn)
 	if err := tabStepRun(t, cn); err != nil {
 		t.Fatal(err)
 	}
@@ -119,8 +129,8 @@ func TestTabStepCutOffDoesTheRest(t *testing.T) {
 	if got := tabStepText(cn, taskmodel.SharedOwner()); got != main {
 		t.Errorf("the shared registry changed again:\n%s", got)
 	}
-	if got := x3Subjects(t, cn); len(got) != len(subjects)+1 {
-		t.Errorf("the rest's commits: %q", got[:len(got)-len(subjects)])
+	if got := tabStepSubjects(t, cn); len(got) != len(subjects)+1 {
+		t.Errorf("the rest's commits: %q, before it %q", got, subjects)
 	}
 }
 
@@ -205,7 +215,7 @@ func TestTabStepGoesOnPastARefusedRename(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a registry edited on disk during a landing")
 	cn, _ := tabStepWiki(t)
-	pastContentWriteRel(t, cn, "plans.md", "# P\n\n[[tasks: list=all]]\n") // uncommitted: kept first
+	pastContentWriteRel(t, cn, layouttest.Main+"/plans.md", "# P\n\n[[tasks: list=all]]\n") // uncommitted: kept first
 	reg := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	edited := `{"lists": [{"name": "all"},  {"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -226,57 +236,36 @@ func TestTabStepGoesOnPastARefusedRename(t *testing.T) {
 	}
 }
 
-// The step takes every registry on disk, not only those of the owners
-// the settings name: a former user's, a private space's of theirs and an
-// unlisted group's are stepped; one of them that can't be read stops it.
-func TestTabStepTakesRegistriesOfOwnersNotListed(t *testing.T) {
+// The step takes the registries of the wiki's stores alone. A folder the
+// settings list as no space's (a former user's, a removed space's) is no
+// store, served by no door: its registry is left as it is, a kept name in
+// it too, and one that can't be read doesn't stop the step.
+func TestTabStepLeavesRegistriesOfNoStore(t *testing.T) {
 	t.Parallel()
-	unlisted := []taskmodel.Owner{taskmodel.UserOwner("carol"), taskmodel.PrivateSpaceOwner("carol", "journal"), taskmodel.SpaceOwner("old")}
+	storeOnDiskOnly(t, "a folder of no store beside the stores")
 	cn, _ := tabStepWiki(t)
-	for _, o := range unlisted {
-		tabStepWrite(t, cn, o, `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
+	left := map[string]string{
+		cn.TaskFiles.ListsPath(taskmodel.UserOwner("carol")): `{"lists": [{"name": "mine"}, {"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`,
+		cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("old")):  "{\"lists\": [\n",
 	}
-	if err := tabStepRun(t, cn); err != nil {
-		t.Fatal(err)
-	}
-	for _, o := range unlisted {
-		if got := tabStepText(cn, o); strings.Contains(got, "labels") || !strings.Contains(got, `{"name": "Buy", "open": "1", "limit": "3"}`) {
-			t.Errorf("%v's registry not stepped:\n%s", o, got)
+	for path, text := range left {
+		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
-	cn, heard := tabStepWiki(t)
-	tabStepWrite(t, cn, taskmodel.SpaceOwner("old"), "{\"lists\": [\n")
-	*heard = nil
-	if err := tabStepRun(t, cn); err == nil || len(*heard) != 0 {
-		t.Errorf("the step went on past an unlisted registry it can't read: %v, %+v", err, *heard)
-	}
-}
-
-// A list called by a kept name in the registry of an owner the settings
-// don't name (a former user's, an unlisted group's) is renamed as a listed
-// one's is (<name>-list), and a second run writes nothing.
-func TestTabStepRenamesKeptNamesOfOwnersNotListed(t *testing.T) {
-	t.Parallel()
-	cn, _ := tabStepWiki(t)
-	carol, old := taskmodel.UserOwner("carol"), taskmodel.SpaceOwner("old")
-	tabStepWrite(t, cn, carol, `{"lists": [{"name": "mine"}, {"name": "mine-list"}]}`)
-	tabStepWrite(t, cn, old, `{"lists": [{"name": "all", "labels": "Buy,Now"}]}`)
 	if err := tabStepRun(t, cn); err != nil {
-		t.Fatal(err)
+		t.Fatalf("the step stopped at a folder of no store: %v", err)
 	}
-	for o, want := range map[taskmodel.Owner]string{carol: `"name": "mine-list-2"`, old: `"name": "all-list"`} {
-		got := tabStepText(cn, o)
-		if !strings.Contains(got, want) || strings.Contains(got, `"name": "mine",`) || strings.Contains(got, `"name": "all",`) ||
-			strings.Contains(got, `"name": "mine"}`) || strings.Contains(got, `"name": "all"}`) || strings.Contains(got, "labels") {
-			t.Errorf("%v's registry, no %s:\n%s", o, want, got)
+	if main := tabStepText(cn, taskmodel.SharedOwner()); !strings.Contains(main, `"name": "all-list"`) {
+		t.Errorf("the shared registry not stepped:\n%s", main)
+	}
+	for path, text := range left {
+		if got, err := os.ReadFile(path); err != nil || string(got) != text {
+			t.Errorf("%s: %q, %v, want it as it was", path, got, err)
 		}
-	}
-	subjects := len(x3Subjects(t, cn))
-	if err := tabStepRun(t, cn); err != nil {
-		t.Fatal(err)
-	}
-	if len(x3Subjects(t, cn)) != subjects {
-		t.Errorf("a second run committed: %q", x3Subjects(t, cn)[:len(x3Subjects(t, cn))-subjects])
 	}
 }
 
