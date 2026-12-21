@@ -369,3 +369,33 @@ func TestUndoAcrossStoresLeftPartNamedNotUndone(t *testing.T) {
 		t.Errorf("UndoneSays: %q; want main/a named as not undone", says)
 	}
 }
+
+// Changes' "Undone:" of an undo in two stores (UndoneSaid, of the parts
+// the web's undoneOnTop groups by their Step) says the parts its reader
+// sees whole and may undo, and drops one they don't (a part Changes only
+// tells them of, CommitSaid's told row, which keeps its Step): the
+// sentence of the rest stays, never lost for the whole undo, and never
+// names what is in the part dropped.
+func TestUndoneSaidDropsAPartItsReaderMayNotUndo(t *testing.T) {
+	cn, devHead := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
+	alice := access.AsUser("alice")
+	if _, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), alice, []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	parts := []string{
+		storage.VersionAt{Store: "dev", ID: versionsPrintedHead(t, cn, "dev")}.String(),
+		storage.VersionAt{Store: "main", ID: versionsPrintedHead(t, cn, "main")}.String(),
+	}
+	if said := cn.UndoneSaid(alice, "", parts...); !strings.Contains(said, "dev/b") || !strings.Contains(said, "main/a") {
+		t.Fatalf("UndoneSaid of both parts: %q; want both named", said)
+	}
+	withGroups(t, cn, nil, "alice:main")
+	if said := cn.UndoneSaid(alice, "", parts...); !strings.Contains(said, "main/a") || strings.Contains(said, "dev/b") {
+		t.Errorf("UndoneSaid with dev's part no longer alice's to undo: %q; want main/a alone", said)
+	}
+	if said := cn.UndoneSaid(alice, "", parts[0]); said != "" {
+		t.Errorf("UndoneSaid of dev's part alone: %q; want nothing", said)
+	}
+}

@@ -427,9 +427,12 @@ func (cn *Content) commitNamed(sha string) (storage.VersionAt, string, bool) {
 // parts, of an undo in several stores), UndoneSays of what they put back
 // and took away, read again from each commit, which user sees all of and
 // may undo in turn (undoAsked), and of what became of its other parts
-// (rest, fixed words); "" where one of them is no undo, or isn't so. An
-// undo goes back to Changes with its shas alone, so no words of a link
-// are said there.
+// (rest, fixed words). A part user doesn't see all of or may not undo
+// (one Changes only tells them of, which keeps its Step and so is among
+// the shas undoneOnTop groups) is left out, the rest said all the same;
+// "" where one of them is no undo, or nothing is left to say. An undo
+// goes back to Changes with its shas alone, so no words of a link are
+// said there.
 func (cn *Content) UndoneSaid(user access.Asker, rest history.UndoRest, shas ...string) string {
 	u := &history.Undone{Rest: rest}
 	for _, sha := range shas {
@@ -444,8 +447,9 @@ func (cn *Content) UndoneSaid(user access.Asker, rest history.UndoRest, shas ...
 }
 
 // undoneIn: what the undo the commit sha made put back and took away,
-// added to u (UndoneSaid); false for a commit that is no undo, or that
-// user doesn't see all of or may not undo in turn.
+// added to u (UndoneSaid), nothing where user doesn't see all of it or
+// may not undo it in turn; false for a commit that is no undo, or whose
+// tasks can't be read.
 func (cn *Content) undoneIn(user access.Asker, sha string, u *history.Undone) bool {
 	v, what, ok := cn.commitNamed(sha)
 	if !ok || !commitwords.ChangeUndone.StartsLike(what) {
@@ -454,7 +458,7 @@ func (cn *Content) undoneIn(user access.Asker, sha string, u *history.Undone) bo
 	full := string(v.ID)
 	a, err := cn.UndoAsked(user, []storage.VersionAt{v})
 	if err != nil {
-		return false
+		return true
 	}
 	for _, rel := range a.Files {
 		took := a.How[rel][full] == 'D' // what the undo took away its changes had made
