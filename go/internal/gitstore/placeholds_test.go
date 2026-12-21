@@ -26,15 +26,15 @@ func TestGitstoreFoldersLookIntoUnderscoreFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, err := st.Folders(ctx, "spaces"); err != nil || !slices.Equal(got, []string{layouttest.Space("up"), "spaces/~"}) {
-		t.Errorf("Folders(spaces): %q, %v", got, err)
+	if got, err := st.Folders(ctx, ""); err != nil || !slices.Equal(got, []string{layouttest.Space("up"), "~"}) {
+		t.Errorf("Folders(top): %q, %v", got, err)
 	}
-	if got, err := st.Folders(ctx, "spaces/~"); err != nil || !slices.Equal(got, []string{layouttest.Own("carol")}) {
-		t.Errorf("Folders(spaces/~): %q, %v", got, err)
+	if got, err := st.Folders(ctx, "~"); err != nil || !slices.Equal(got, []string{"~/carol"}) {
+		t.Errorf("Folders(~): %q, %v", got, err)
 	}
 	gitstoreLocked(t, st, layouttest.Uploads(layouttest.Space("empty"), "sub"))
-	if got, err := st.Folders(ctx, "spaces"); err == nil {
-		t.Errorf("Folders(spaces) over an _assets it can't list: %q", got)
+	if got, err := st.Folders(ctx, ""); err == nil {
+		t.Errorf("Folders(top) over an _assets it can't list: %q", got)
 	}
 }
 
@@ -43,13 +43,13 @@ func TestGitstoreFoldersLookIntoUnderscoreFolders(t *testing.T) {
 // the B6.2 design): what the link reaches isn't read, and isn't nothing.
 func TestGitstoreEntriesRefuseALinkOnTheWay(t *testing.T) {
 	t.Parallel()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"away/x/a.md": "# A\n", "notes/b.md": "# B\n"})
-	for link, to := range map[string]string{"spaces": "away", "notes/here": "away/x"} {
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"away/x/a.md": "# A\n", "main/notes/b.md": "# B\n"})
+	for link, to := range map[string]string{layouttest.Space("x"): "away/x", "main/notes/here": "away/x"} {
 		if err := os.Symlink(filepath.Join(st.root, to), filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, in := range []storage.Scope{storage.Under(layouttest.Space("x")), storage.Under("notes/here"), storage.In(layouttest.Space("x"))} {
+	for _, in := range []storage.Scope{storage.Under(layouttest.Space("x")), storage.Under("main/notes/here"), storage.In(layouttest.Space("x"))} {
 		n := 0
 		err := st.Files().Entries(context.Background(), in, func(storage.Entry) bool { n++; return true })
 		if err == nil || n != 0 {
@@ -64,10 +64,10 @@ func TestGitstoreEntriesRefuseALinkOnTheWay(t *testing.T) {
 // folder removed but for it).
 func TestGitstoreEntriesNameAnInnerRepository(t *testing.T) {
 	t.Parallel()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"notes/inner/.git/HEAD": "ref", "notes/.zone/x": "x", "notes/a.md": "# A\n"})
-	err := st.Files().Entries(context.Background(), storage.Under("notes"), func(storage.Entry) bool { return true })
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/notes/inner/.git/HEAD": "ref", "main/notes/.zone/x": "x", "main/notes/a.md": "# A\n"})
+	err := st.Files().Entries(context.Background(), storage.Under("main/notes"), func(storage.Entry) bool { return true })
 	var sk *storage.Skipped
-	if !errors.As(err, &sk) || !slices.Equal(slices.Sorted(slices.Values(sk.Folders)), []string{"notes/.zone", "notes/inner/.git"}) {
+	if !errors.As(err, &sk) || !slices.Equal(slices.Sorted(slices.Values(sk.Folders)), []string{"main/notes/.zone", "main/notes/inner/.git"}) {
 		t.Errorf("err %v; want a Skipped naming both", err)
 	}
 }

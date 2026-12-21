@@ -57,7 +57,7 @@ func TestGitstoreLogParseOfOddOutput(t *testing.T) {
 			t.Errorf("%s: read as %+v, no error", name, got)
 		}
 	}
-	merge := historyOddRecord("m1", "p1 p2", "1", "M", "a.md", "A", "b.md") + historyOddRecord("m1", "p1 p2", "1", "M", "a.md", "A", "c.md")
+	merge := historyOddRecord("m1", "p1 p2", "1", "M", "main/a.md", "A", "main/b.md") + historyOddRecord("m1", "p1 p2", "1", "M", "main/a.md", "A", "main/c.md")
 	got, err := historyOddParse(merge)
 	if err != nil || len(got) != 1 || len(got[0].Files) != 3 || len(got[0].Parents) != 2 {
 		t.Fatalf("a merge once a parent: %+v %v", got, err)
@@ -66,7 +66,7 @@ func TestGitstoreLogParseOfOddOutput(t *testing.T) {
 	for _, f := range got[0].Files {
 		rels = append(rels, f.Rel)
 	}
-	if !slices.Equal(rels, []string{"a.md", "b.md", "c.md"}) {
+	if !slices.Equal(rels, []string{"main/a.md", "main/b.md", "main/c.md"}) {
 		t.Errorf("the merge's files: %v", rels)
 	}
 }

@@ -20,7 +20,7 @@ func TestGitstoreLogCutShortWithinTheLastCommitFails(t *testing.T) {
 		t.Skip("no git")
 	}
 	dir, h := historyMovedRepo(t, "alice", "old.md")
-	historyGitWrite(t, dir, "a.md", "# A\n")
+	historyGitWrite(t, dir, "main/a.md", "# A\n")
 	historyGitWrite(t, dir, "secret/b.md", "# B\n")
 	historyGitRun(t, dir, "alice", time.Now(), "add", "-A")
 	historyGitRun(t, dir, "alice", time.Now(), "commit", "-q", "-m", "Update both")

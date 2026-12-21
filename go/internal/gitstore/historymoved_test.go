@@ -41,7 +41,7 @@ func historyMovedRepo(t *testing.T, user string, files ...string) (string, stora
 // a commit git can't find.
 func TestGitstoreHeadWhereHEADNamesNoCommitBesideOthers(t *testing.T) {
 	t.Parallel()
-	dir, h := historyMovedRepo(t, "alice", "a.md")
+	dir, h := historyMovedRepo(t, "alice", "main/a.md")
 	historyGitRun(t, dir, "x", time.Now(), "symbolic-ref", "HEAD", "refs/heads/unborn")
 	if v, err := h.Head(t.Context()); err == nil {
 		t.Errorf("on a branch with no commit beside one with commits: %q", v)
@@ -60,7 +60,7 @@ func TestGitstoreHeadWhereHEADNamesNoCommitBesideOthers(t *testing.T) {
 // made by hand with another address.
 func TestGitstoreLogFoldsFoldersLiterallyAndTakesLeafAuthors(t *testing.T) {
 	t.Parallel()
-	dir, h := historyMovedRepo(t, "alice", layouttest.Space("dev", "x.md"))
+	dir, h := historyMovedRepo(t, "alice", layouttest.Space("dev", "main/x.md"))
 	for _, author := range []string{"carol <carol@leaf>", "dave <dave@example.org>"} {
 		historyGitWrite(t, dir, author[:4]+".md", "# "+author+"\n")
 		historyGitRun(t, dir, "x", time.Now(), "add", "-A")
@@ -78,7 +78,7 @@ func TestGitstoreLogFoldsFoldersLiterallyAndTakesLeafAuthors(t *testing.T) {
 	for _, c := range []struct {
 		in   storage.Scope
 		want bool
-	}{{storage.Under("Spaces/DEV"), true}, {storage.Under("spaces/*"), false}, {storage.Under("spaces/ops", "spaces/dev"), true}, {storage.Under("spaces/de"), false}} {
+	}{{storage.Under("DEV"), true}, {storage.Under("*"), false}, {storage.Under("ops", "dev"), true}, {storage.Under("de"), false}} {
 		if got := found(storage.LogAsk{In: c.in}); got != c.want {
 			t.Errorf("%v: %v, want %v", c.in.Prefixes(), got, c.want)
 		}
@@ -95,8 +95,8 @@ func TestGitstoreLogFoldsFoldersLiterallyAndTakesLeafAuthors(t *testing.T) {
 // error, never the move read as a removal.
 func TestGitstoreDeletedOfAFileWhereItsMoveCantBeRead(t *testing.T) {
 	t.Parallel()
-	dir, h := historyMovedRepo(t, "alice", "p.md", "d/x.md")
-	historyGitRun(t, dir, "x", time.Now(), "mv", "p.md", "q.md")
+	dir, h := historyMovedRepo(t, "alice", "main/p.md", "d/x.md")
+	historyGitRun(t, dir, "x", time.Now(), "mv", "main/p.md", "q.md")
 	historyGitWrite(t, dir, "d/y.md", "# Y\n")
 	historyGitRun(t, dir, "x", time.Now(), "add", "-A")
 	historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Move p, add d/y")
@@ -104,7 +104,7 @@ func TestGitstoreDeletedOfAFileWhereItsMoveCantBeRead(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Deleted(t.Context(), storage.DeletedAsk{Rel: "p.md"}, func(rm storage.Removal) bool {
+	if err := h.Deleted(t.Context(), storage.DeletedAsk{Rel: "main/p.md"}, func(rm storage.Removal) bool {
 		t.Errorf("handed out %+v", rm)
 		return true
 	}); err == nil {
@@ -118,10 +118,10 @@ func TestGitstoreDeletedOfAFileWhereItsMoveCantBeRead(t *testing.T) {
 func TestGitstoreDeletedOfAFileStopsAtTheOneTaken(t *testing.T) {
 	dir, h := historyMovedRepo(t, "alice")
 	for i := range 3 {
-		historyGitWrite(t, dir, "p.md", "# P "+strconv.Itoa(i)+"\n")
+		historyGitWrite(t, dir, "main/p.md", "# P "+strconv.Itoa(i)+"\n")
 		historyGitRun(t, dir, "x", time.Now(), "add", "-A")
 		historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Save p")
-		historyGitRun(t, dir, "x", time.Now(), "rm", "-q", "p.md")
+		historyGitRun(t, dir, "x", time.Now(), "rm", "-q", "main/p.md")
 		historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Delete p")
 	}
 	real, err := exec.LookPath("git")
@@ -138,7 +138,7 @@ func TestGitstoreDeletedOfAFileStopsAtTheOneTaken(t *testing.T) {
 		t.Helper()
 		os.Remove(runs)
 		n := 0
-		if err := h.Deleted(t.Context(), storage.DeletedAsk{Rel: "p.md"}, func(storage.Removal) bool { n++; return n < want }); err != nil || n != want {
+		if err := h.Deleted(t.Context(), storage.DeletedAsk{Rel: "main/p.md"}, func(storage.Removal) bool { n++; return n < want }); err != nil || n != want {
 			t.Fatalf("Deleted: %d handed out, %v; want %d", n, err, want)
 		}
 		b, _ := os.ReadFile(runs)

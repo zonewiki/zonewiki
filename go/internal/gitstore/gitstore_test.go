@@ -198,10 +198,10 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n", "notes/deep/b.md": "# B\n",
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/index.md": "# Home\n", "main/notes/a.md": "# A\n", "main/notes/deep/b.md": "# B\n",
 		layouttest.Space("ops", "plans/p.md"): "# P\n"})
-	links := map[string]string{"linked": outside, "notes/l.md": filepath.Join(outside, "x.md"), "notes/broken.md": filepath.Join(outside, "none.md"),
-		layouttest.Space("dev"): filepath.Join(st.root, "notes"), "notes/inner": outside, layouttest.Space("other"): filepath.Join(st.root, "spaces", "ops")}
+	links := map[string]string{"main/linked": outside, "main/notes/l.md": filepath.Join(outside, "x.md"), "main/notes/broken.md": filepath.Join(outside, "none.md"),
+		layouttest.Space("dev"): filepath.Join(st.root, "main/notes"), "main/notes/inner": outside, layouttest.Space("other"): filepath.Join(st.root, "ops")}
 	for at, to := range links {
 		p := filepath.Join(st.root, filepath.FromSlash(at))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -212,7 +212,7 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	for _, slug := range []string{"linked/x", "linked/sub/y", "notes/l", "notes/broken", "notes/inner/sub/y", layouttest.Space("dev", "a"), layouttest.Space("dev", "deep/b"), layouttest.Space("other", "plans/p")} {
+	for _, slug := range []string{"main/linked/x", "main/linked/sub/y", "main/notes/l", "main/notes/broken", "main/notes/inner/sub/y", layouttest.Space("dev", "a"), layouttest.Space("dev", "deep/b"), layouttest.Space("other", "plans/p")} {
 		if _, _, err := st.Read(ctx, slug); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Read(%q): %v", slug, err)
 		}
@@ -225,11 +225,11 @@ func TestGitstoreReachesNoPageThroughALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(got)
-	if want := []string{"index", "notes/a", "notes/deep/b", layouttest.Space("ops", "plans/p")}; !slices.Equal(got, want) {
+	if want := []string{"main/index", "main/notes/a", "main/notes/deep/b", layouttest.Space("ops", "plans/p")}; !slices.Equal(got, want) {
 		t.Errorf("Names: %q, want %q", got, want)
 	}
-	for under, want := range map[string][]string{"": {"notes", "spaces"}, "notes": {"notes/deep"}, "spaces": {layouttest.Space("ops")},
-		"linked": nil, "linked/sub": nil, "notes/inner": nil, "notes/inner/sub": nil, layouttest.Space("dev"): nil, layouttest.Space("other"): nil} {
+	for under, want := range map[string][]string{"": {"main", "ops"}, "main/notes": {"main/notes/deep"}, "ops": {layouttest.Space("ops", "plans")},
+		"main/linked": nil, "main/linked/sub": nil, "main/notes/inner": nil, "main/notes/inner/sub": nil, layouttest.Space("dev"): nil, layouttest.Space("other"): nil} {
 		if got, err := st.Folders(ctx, under); err != nil || !slices.Equal(got, want) {
 			t.Errorf("Folders(%q): %q, %v; want %q", under, got, err, want)
 		}

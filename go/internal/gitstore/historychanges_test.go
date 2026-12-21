@@ -78,7 +78,7 @@ func TestGitstoreLogWhoseMergeCantBeReadFails(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, files := range []bool{false, true} {
 		var seen []storage.Change
-		err = h.Log(t.Context(), storage.LogAsk{In: storage.In(""), Files: files}, func(c storage.Change) bool { seen = append(seen, c); return true })
+		err = h.Log(t.Context(), storage.LogAsk{In: storage.In("main"), Files: files}, func(c storage.Change) bool { seen = append(seen, c); return true })
 		if err == nil || len(seen) > 0 && seen[0].ID == v[len(v)-1] {
 			t.Errorf("Files %v: %v; handed out %+v", files, err, seen)
 		}

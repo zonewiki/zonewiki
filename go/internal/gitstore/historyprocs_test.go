@@ -52,10 +52,10 @@ func TestGitstoreHistoryReadRunsOneGit(t *testing.T) {
 	reads := map[string]func() error{
 		"Change of a full id": func() error { _, err := h.Change(t.Context(), v); return err },
 		"Log of a file, Max 1": func() error {
-			return h.Log(t.Context(), storage.LogAsk{Rel: "b.md", Max: 1}, func(storage.Change) bool { return true })
+			return h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md", Max: 1}, func(storage.Change) bool { return true })
 		},
 		"Log of a file upto a full id": func() error {
-			return h.Log(t.Context(), storage.LogAsk{Rel: "b.md", Upto: v}, func(storage.Change) bool { return true })
+			return h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md", Upto: v}, func(storage.Change) bool { return true })
 		},
 	}
 	for name, read := range reads {
@@ -77,16 +77,16 @@ func TestGitstoreHistoryReadWhoseLogFailsIsNoMissingVersion(t *testing.T) {
 	reads := map[string]func() error{
 		"Change": func() error { _, err := h.Change(t.Context(), v); return err },
 		"Log of a file": func() error {
-			return h.Log(t.Context(), storage.LogAsk{Rel: "b.md"}, func(storage.Change) bool { return true })
+			return h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md"}, func(storage.Change) bool { return true })
 		},
 		"Log of the wiki": func() error {
 			return h.Log(t.Context(), storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { return true })
 		},
 		"Log upto": func() error {
-			return h.Log(t.Context(), storage.LogAsk{Rel: "b.md", Upto: v}, func(storage.Change) bool { return true })
+			return h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md", Upto: v}, func(storage.Change) bool { return true })
 		},
 		"Log after": func() error {
-			return h.Log(t.Context(), storage.LogAsk{Rel: "b.md", After: v}, func(storage.Change) bool { return true })
+			return h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md", After: v}, func(storage.Change) bool { return true })
 		},
 	}
 	for name, read := range reads {
@@ -105,8 +105,8 @@ func TestGitstoreHistoryReadOfANonCommitIdIsNoVersion(t *testing.T) {
 	for _, of := range []string{"^{tree}", ":b.md"} {
 		id := storage.Version(historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(v)+of))
 		for _, ask := range []storage.LogAsk{
-			{Rel: "b.md", Upto: id},
-			{Rel: "b.md", Upto: id, Max: 1, Lines: true},
+			{Rel: "main/b.md", Upto: id},
+			{Rel: "main/b.md", Upto: id, Max: 1, Lines: true},
 			{In: storage.Whole(), Upto: id},
 			{In: storage.Whole(), Before: id},
 			{In: storage.Whole(), After: id},

@@ -61,7 +61,7 @@ func TestGitstoreBulkLandingPacksItsBlobs(t *testing.T) {
 		sync      bool
 		wantPacks int
 	}{{"bulk", packMin + 8, true, 1}, {"few", packMin - 1, true, 0}, {"unsynced", packMin + 8, false, 0}} {
-		st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+		st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/index.md": "# Home\n"})
 		st.opts.Sync = c.sync
 		looseBefore, _ := bulkPackObjects(t, st)
 		d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: bulkPackWrites(c.n)})
@@ -85,7 +85,7 @@ func TestGitstoreBulkLandingPacksItsBlobs(t *testing.T) {
 // could keep the commit and lose the pack's name.
 func TestGitstoreBulkLandingSyncsThePacksFolderBeforeItCommits(t *testing.T) {
 	t.Parallel()
-	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/index.md": "# Home\n"})
 	st.opts.Sync = true
 	packDir := filepath.Join(st.root, ".git", "objects", "pack")
 	head := st.opts.Git.RunGit("rev-parse", "HEAD").Stdout
@@ -115,7 +115,7 @@ func TestGitstoreBulkLandingSyncsThePacksFolderBeforeItCommits(t *testing.T) {
 // It fails, or it commits them whole.
 func TestGitstoreBulkLandingNeverCommitsALostPacksBlobs(t *testing.T) {
 	t.Parallel()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/index.md": "# Home\n"})
 	st.opts.Sync = true
 	writes := bulkPackWrites(packMin)
 	o := st.opts

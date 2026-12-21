@@ -17,7 +17,7 @@ import (
 // ones named in fail; what it noted.
 func gitBarrierStore(t *testing.T, fail ...string) (*Store, *[]string) {
 	t.Helper()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "t\n", "b.md": "\n"})
+	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "t\n", "main/b.md": "\n"})
 	var asked []string
 	st.failAt = func(what, path string) error {
 		step := what + " " + filepath.Base(path)
@@ -38,7 +38,7 @@ func gitBarrierStore(t *testing.T, fail ...string) (*Store, *[]string) {
 func gitBarrierOpen(t *testing.T, dir string) *Store {
 	t.Helper()
 	if dir == "" {
-		return gitstoreWith(t, storagetest.Rules(), map[string]string{"a.md": "t\n", "b.md": "\n"})
+		return gitstoreWith(t, storagetest.Rules(), map[string]string{"main/a.md": "t\n", "main/b.md": "\n"})
 	}
 	st, err := Open(dir, storagetest.Rules(), Options{NoHistory: true})
 	if err != nil {
@@ -51,7 +51,7 @@ func gitBarrierOpen(t *testing.T, dir string) *Store {
 func gitBarrierTexts(t *testing.T, st *Store) [2]string {
 	t.Helper()
 	var out [2]string
-	for i, name := range []string{"a.md", "b.md"} {
+	for i, name := range []string{"main/a.md", "main/b.md"} {
 		b, err := os.ReadFile(filepath.Join(st.root, name))
 		switch {
 		case errors.Is(err, os.ErrNotExist):
@@ -69,7 +69,7 @@ func gitBarrierTexts(t *testing.T, st *Store) [2]string {
 // barrier, then a.md's loss and the writes after.
 func gitBarrierMove(after ...storage.Write) storage.Landing {
 	return storage.Landing{User: "alice", Message: "Move t", Writes: append([]storage.Write{
-		{Rel: "b.md", Text: storagetest.Text("t\n"), Durable: true}, {Rel: "a.md", Text: storagetest.Text("\n")},
+		{Rel: "main/b.md", Text: storagetest.Text("t\n"), Durable: true}, {Rel: "main/a.md", Text: storagetest.Text("\n")},
 	}, after...)}
 }
 
@@ -80,12 +80,12 @@ func gitBarrierMove(after ...storage.Write) storage.Landing {
 func TestGitstoreLandSyncsAtItsBarrier(t *testing.T) {
 	t.Parallel()
 	st, asked := gitBarrierStore(t)
-	if _, err := st.Land(context.Background(), gitBarrierMove(storage.Write{Rel: "c.md", From: "a.md"})); err == nil {
+	if _, err := st.Land(context.Background(), gitBarrierMove(storage.Write{Rel: "main/c.md", From: "main/a.md"})); err == nil {
 		t.Fatal("a.md written and moved in one segment landed") // NamedTwice
 	}
 	*asked = nil
 	l := gitBarrierMove()
-	l.Writes = append(l.Writes[:1], storage.Write{Rel: "c.md", From: "a.md", Text: storagetest.Text("\n")})
+	l.Writes = append(l.Writes[:1], storage.Write{Rel: "main/c.md", From: "main/a.md", Text: storagetest.Text("\n")})
 	if _, err := st.Land(context.Background(), l); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestGitstoreLandFailsWhereItsBarrierCantSync(t *testing.T) {
 	t.Parallel()
 	st, _ := gitBarrierStore(t, "sync")
 	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "a.md", Durable: true}, {Rel: "b.md", Text: storagetest.Text("t\n")},
+		{Rel: "main/a.md", Durable: true}, {Rel: "main/b.md", Text: storagetest.Text("t\n")},
 	}})
 	if err == nil || errors.Is(err, storage.ErrNotCommitted) || len(d.Written) != 0 || d.Version != "" {
 		t.Errorf("%+v, %v; want the sync's error, nothing written", d, err)
@@ -117,18 +117,18 @@ func TestGitstoreLandFailsWhereItsBarrierCantSync(t *testing.T) {
 func TestGitstoreLandsTakeBackStopsAtItsFirstFailure(t *testing.T) {
 	t.Parallel()
 	st, _ := gitBarrierStore(t, "write c.md", "back a.md")
-	d, err := st.Land(context.Background(), gitBarrierMove(storage.Write{Rel: "c.md", Text: storagetest.Text("c")}))
-	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"b.md", "a.md"}) {
+	d, err := st.Land(context.Background(), gitBarrierMove(storage.Write{Rel: "main/c.md", Text: storagetest.Text("c")}))
+	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"main/b.md", "main/a.md"}) {
 		t.Errorf("%+v, %v; want ErrTakeBack, a.md and b.md left", d, err)
 	}
 	if got := gitBarrierTexts(t, st); got != [2]string{"\n", "t\n"} {
 		t.Errorf("left %q; want the task in b.md", got)
 	}
 	st, _ = gitBarrierStore(t, "write c.md", "back a.md")
-	l := gitBarrierMove(storage.Write{Rel: "c.md", Text: storagetest.Text("c")})
+	l := gitBarrierMove(storage.Write{Rel: "main/c.md", Text: storagetest.Text("c")})
 	l.Writes[0].Durable = false
 	d, err = st.Land(context.Background(), l)
-	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"a.md"}) {
+	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"main/a.md"}) {
 		t.Errorf("no barrier: %+v, %v; want ErrTakeBack, a.md left", d, err)
 	}
 	if got := gitBarrierTexts(t, st); got != [2]string{"\n", "\n"} {
@@ -145,13 +145,13 @@ func TestGitstoreLandsTakeBackSyncsBeforeCrossingABarrier(t *testing.T) {
 	t.Parallel()
 	swap := func() storage.Landing { // a.md: t → u, b.md: u → t, each file named once per segment
 		return storage.Landing{User: "alice", Writes: []storage.Write{
-			{Rel: "a.md", Text: storagetest.Text("t u\n")}, {Rel: "b.md", Text: storagetest.Text("t u\n"), Durable: true},
-			{Rel: "a.md", Text: storagetest.Text("u\n")}, {Rel: "b.md", Text: storagetest.Text("t\n")}, {Rel: "c.md", Text: storagetest.Text("c")},
+			{Rel: "main/a.md", Text: storagetest.Text("t u\n")}, {Rel: "main/b.md", Text: storagetest.Text("t u\n"), Durable: true},
+			{Rel: "main/a.md", Text: storagetest.Text("u\n")}, {Rel: "main/b.md", Text: storagetest.Text("t\n")}, {Rel: "main/c.md", Text: storagetest.Text("c")},
 		}}
 	}
 	st, asked := gitBarrierStore(t, "write c.md", "backsync")
 	d, err := st.Land(context.Background(), swap())
-	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"a.md", "b.md"}) {
+	if !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"main/a.md", "main/b.md"}) {
 		t.Errorf("%+v, %v; want ErrTakeBack, a.md and b.md left", d, err)
 	}
 	if got := gitBarrierTexts(t, st); got != [2]string{"t u\n", "t u\n"} {

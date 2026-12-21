@@ -54,7 +54,10 @@ func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
 	}
 	for link, to := range map[string]string{layouttest.Uploads(layouttest.Own("dave")): filepath.Join(st.root, layouttest.Uploads(layouttest.Own("erin"))),
 		layouttest.Space("dev"): "/nonexistent-outside", layouttest.Own("tofile"): outsideFile, layouttest.Own("throughfile"): filepath.Join(outsideFile, "x"),
-		layouttest.Own("chain"): "tofile", layouttest.Own("bob", "tofile"): filepath.Join(st.root, "notes", "x.pdf")} {
+		layouttest.Own("chain"): "../tofile/home", layouttest.Own("bob", "tofile"): filepath.Join(st.root, "notes", "x.pdf")} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(st.root, filepath.FromSlash(link))), 0o777); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
 			t.Fatal(err)
 		}
@@ -118,6 +121,9 @@ func TestGitstoreFilesListNoLinkOnWay(t *testing.T) {
 	st, ctx := gitFilesWiki(t), context.Background()
 	for link, to := range map[string]string{layouttest.Own("carol"): filepath.Join(st.root, "~", "alice", "home"),
 		layouttest.Space("dev"): filepath.Join(st.root, "notes", "x.pdf"), layouttest.Space("ops"): "/nonexistent-outside"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(st.root, filepath.FromSlash(link))), 0o777); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
 			t.Fatal(err)
 		}
