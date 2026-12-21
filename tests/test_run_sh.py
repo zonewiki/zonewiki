@@ -517,7 +517,10 @@ def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
     assert "Another test run" not in r.stderr and "./run.sh test is the full check" in r.stderr
     run = _quick_run(log)
     assert "-v zt-gocache:/root/.cache/go-build " in run
-    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_TAGGED= -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
+    # With -run, a package also tested on SQLite (the root's guards here)
+    # runs the pattern under the tag too, in place of its -run SQLite run.
+    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_TAGGED=. -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_TAGSQLITE= -e QUICK_TAGEVERY= " in run
     assert "go test -race" not in run and "go vet $QUICK_PKGS" in run
     assert run.rstrip().endswith("-- tests/test_routes.py -k Auth")
 
@@ -585,6 +588,65 @@ def test_quick_on_a_changed_go_mod_runs_every_sqlite_run_too(sandbox):
     assert "-e QUICK_TAGGED=./internal/news ./internal/search ./internal/sqlitestore ./internal/taskfiles ./internal/wiki/wikitest " in run
     assert "-e QUICK_TAGSQLITE=. ./internal/access ./internal/content ./internal/mcp ./internal/pages ./internal/shared ./internal/spaces ./internal/store ./internal/tasks ./internal/web " in run
     assert "-e QUICK_TAGEVERY=./internal/pages ./internal/shared ./internal/spaces ./internal/tasks " in run
+
+
+# An engine whose run runs the command in the image's place, with its -e
+# variables, on stub tools (go fails where its arguments match $GO_FAILS)
+# that log each call.
+RUNNING_ENGINE = """#!/bin/bash
+echo "$*" >> "$FAKE_LOG"
+case "$1" in
+  build) while [ "$1" != --iidfile ]; do shift; done; echo fake-image > "$2"; exit 0 ;;
+  image) exit 1 ;;
+  run) ;;
+  *) exit 0 ;;
+esac
+envs=()
+while [ "$1" != fake-image ]; do
+  if [ "$1" = -e ]; then envs+=("$2"); shift; fi
+  shift
+done
+shift
+exec env "${envs[@]}" PATH="$STUBS:$PATH" "$@"
+"""
+
+STUB_GO = """#!/bin/sh
+echo "go $*" >> "$STUB_LOG"
+case " $* " in *"$GO_FAILS"*) exit 1 ;; esac
+exit 0
+"""
+
+
+def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
+    # A failing run stops none after it: the SQLite runs and the guards
+    # still run, and quick ends failed, naming each failed run.
+    repo, env, log = sandbox
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for name, text in {"go": STUB_GO, "gofmt": "#!/bin/sh\nexit 0\n",
+                       "setpriv": '#!/bin/sh\nshift\nexec "$@"\n',
+                       "python3": '#!/bin/sh\necho "pytest $*" >> "$STUB_LOG"\nexit 0\n'}.items():
+        (stubs / name).write_text(text)
+        (stubs / name).chmod(0o755)
+    (tmp_path / "bin" / "podman").write_text(RUNNING_ENGINE)
+    (repo / "go").mkdir()
+    stub_log = tmp_path / "stub.log"
+    env = {**env, "STUBS": str(stubs), "STUB_LOG": str(stub_log), "GO_FAILS": " test ./internal/pages ./internal/wiki "}
+    r = subprocess.run(["./run.sh", "quick", "go/internal/pages", "go/internal/wiki", "tests/test_x.py"], cwd=repo,
+                       env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1, r.stderr
+    tests = [l for l in stub_log.read_text().splitlines() if l.startswith(("go test", "pytest"))]
+    assert tests == ["go test ./internal/pages ./internal/wiki",
+                     "go test -tags sqlitestore -run SQLite ./internal/pages",
+                     "go test -tags sqlitestore -run OnEveryStore/^sqlite$ ./internal/pages",
+                     "go test .", "pytest -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto tests/test_x.py"], tests
+    assert "==> failed:\n  go test ./internal/pages ./internal/wiki\n" in r.stderr
+    assert r.stderr.count("\n  go test") == 1
+    # All green: quick passes.
+    stub_log.unlink()
+    env["GO_FAILS"] = "nothing fails"
+    r = subprocess.run(["./run.sh", "quick", "go/internal/pages"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and "==> failed" not in r.stderr, r.stderr
 
 
 def test_quick_with_nothing_changed_runs_nothing(sandbox):

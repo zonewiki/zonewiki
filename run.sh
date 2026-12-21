@@ -637,20 +637,25 @@ case "${1:-up}" in
     # and the sqlite case of the OnEveryStore tests of four (tagevery);
     # with -run, its pattern instead of either. ./... (a changed go.mod or
     # go.sum) is each of them too, so it gets all of those runs.
+    # One list of each kind, read by both (a package on one list alone
+    # would lose its SQLite run on a go.mod change).
+    sqlite_whole=" ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest "
+    sqlite_every=" ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks "
+    sqlite_tests=" . ./internal/store ./internal/access ./internal/content ./internal/mcp ./internal/web "
     if printf '%s\n' "${pkgs[@]}" | grep -qxF ./...; then
-      pkgs+=(./internal/sqlitestore ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest
-        ./internal/spaces ./internal/shared ./internal/pages ./internal/tasks . ./internal/store ./internal/access ./internal/content ./internal/mcp ./internal/web)
+      # shellcheck disable=SC2206 # the lists split on their spaces
+      pkgs+=(./internal/sqlitestore $sqlite_whole $sqlite_every $sqlite_tests)
     fi
     list=$(printf '%s\n' "${pkgs[@]}" | sort -u) pkgs=() tagged= tagsqlite= tagevery=
     while IFS= read -r a; do
-      case "${a%/}" in
-        '') ;;
-        ./internal/sqlitestore) tagged+=" ./internal/sqlitestore" ;;
-        ./internal/taskfiles|./internal/search|./internal/news|./internal/wiki/wikitest) pkgs+=("$a") tagged+=" ${a%/}" ;;
-        ./internal/spaces|./internal/shared|./internal/pages|./internal/tasks) pkgs+=("$a") tagsqlite+=" ${a%/}" tagevery+=" ${a%/}" ;;
-        .|./internal/store|./internal/access|./internal/content|./internal/mcp|./internal/web) pkgs+=("$a") tagsqlite+=" ${a%/}" ;;
-        *) pkgs+=("$a") ;;
-      esac
+      a=${a%/}
+      if [[ -z $a ]]; then continue
+      elif [[ $a == ./internal/sqlitestore ]]; then tagged+=" $a"
+      elif [[ $sqlite_whole == *" $a "* ]]; then pkgs+=("$a") tagged+=" $a"
+      elif [[ $sqlite_every == *" $a "* ]]; then pkgs+=("$a") tagsqlite+=" $a" tagevery+=" $a"
+      elif [[ $sqlite_tests == *" $a "* ]]; then pkgs+=("$a") tagsqlite+=" $a"
+      else pkgs+=("$a")
+      fi
     done <<<"$list"
     if [[ -n $gorun ]]; then tagged+=$tagsqlite tagsqlite= tagevery=; fi
     tagged=${tagged# } tagsqlite=${tagsqlite# } tagevery=${tagevery# }
@@ -676,31 +681,44 @@ case "${1:-up}" in
       -e "QUICK_TAGSQLITE=$tagsqlite" -e "QUICK_TAGEVERY=$tagevery" \
       -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
       -e "QUICK_GUARDS=$guards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh scripts/gocache.sh sh -c \
-      'if [ -n "$QUICK_PKGS" ]; then
+      'failed=
+       # Every planned run runs, a failed one noted: the SQLite runs are
+       # never left out behind a known red; the exit 1 at the end.
+       note() { failed="$failed
+  $1"; }
+       if [ -n "$QUICK_PKGS" ]; then
          echo "==> gofmt, go vet, go test $QUICK_PKGS (without -race)" >&2
          (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
            go vet $QUICK_PKGS &&
-           setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || exit 1
+           setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_PKGS) || note "go test $QUICK_PKGS"
        fi
        if [ -n "$QUICK_TAGGED" ]; then
          echo "==> gofmt, go vet, go test -tags sqlitestore $QUICK_TAGGED (without -race)" >&2
          (cd go && f=$(gofmt -l .) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
            go vet -tags sqlitestore $QUICK_TAGGED &&
-           setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGGED) || exit 1
+           setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGGED) || note "go test -tags sqlitestore $QUICK_TAGGED"
        fi
        if [ -n "$QUICK_TAGSQLITE" ]; then
-         echo "==> go test -tags sqlitestore -run SQLite $QUICK_TAGSQLITE${QUICK_TAGEVERY:+, -run OnEveryStore/^sqlite\$ $QUICK_TAGEVERY} (without -race)" >&2
+         echo "==> go test -tags sqlitestore -run SQLite $QUICK_TAGSQLITE (without -race)" >&2
          (cd go && go vet -tags sqlitestore $QUICK_TAGSQLITE &&
-           setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore -run SQLite ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGSQLITE &&
-           { [ -z "$QUICK_TAGEVERY" ] || setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore -run "OnEveryStore/^sqlite\$" ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGEVERY; }) || exit 1
+           setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore -run SQLite ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGSQLITE) || note "go test -tags sqlitestore -run SQLite $QUICK_TAGSQLITE"
+       fi
+       if [ -n "$QUICK_TAGEVERY" ]; then
+         echo "==> go test -tags sqlitestore -run OnEveryStore/^sqlite\$ $QUICK_TAGEVERY (without -race)" >&2
+         (cd go && setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore -run "OnEveryStore/^sqlite\$" ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGEVERY) || note "go test -tags sqlitestore -run OnEveryStore/^sqlite\$ $QUICK_TAGEVERY"
        fi
        if [ -n "$QUICK_GUARDS" ]; then
          echo "==> go test . (the guards, whole)" >&2
-         (cd go && setpriv --bounding-set=-dac_override,-dac_read_search go test .) || exit 1
+         (cd go && setpriv --bounding-set=-dac_override,-dac_read_search go test .) || note "go test . (the guards)"
        fi
-       [ -z "$QUICK_PYTEST" ] || {
-         '"$API_TESTS"'
-       }' -- "${pyargs[@]}"
+       if [ -n "$QUICK_PYTEST" ]; then
+         { '"$API_TESTS"'
+         } || note "pytest"
+       fi
+       if [ -n "$failed" ]; then
+         echo "==> failed:$failed" >&2
+         exit 1
+       fi' -- "${pyargs[@]}"
     ;;
   owncoverage)
     needs_checkout owncoverage
