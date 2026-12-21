@@ -288,7 +288,9 @@ func (ac *Access) TaskFolderAnywhere(id string) bool {
 // spaces/~/<user>/_tasks/files; under SpaceStores <key>/_tasks/files of
 // each store's folder (main, dev, ~/alice/home, ~/alice/journal), none at
 // the top. With an error where those can't be listed (those found so far
-// then).
+// then). Under SpaceStores listed from the router (foldersOnDisk): a
+// store a rescan dropped from the table (a space without its file, a user
+// removed) is not among them, nor its task files.
 func (ac *Access) TaskFilesFolders() ([]string, error) {
 	var out []string
 	if ac.Layout() == place.OneStore {
@@ -308,7 +310,9 @@ func (ac *Access) TaskFilesFolders() ([]string, error) {
 // spaces/~/alice), not spaces/~ itself; under SpaceStores the stores'
 // folders (spacedStoreFolders). An error where one of the folders listed
 // is there and can't be listed: never "none". A layout that is neither:
-// none, and the error.
+// none, and the error. Under SpaceStores listed from the router, not the
+// disk (StrayPrivate's StoreFoldersOnDisk): a store a rescan dropped from
+// the table is not seen, and could not be read through the router anyway.
 func (ac *Access) foldersOnDisk() ([]string, error) {
 	switch ac.Layout() {
 	case place.OneStore:
@@ -337,7 +341,9 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 // foldersOnDisk's, and of the folders in each user's, a private space's),
 // whoever's the settings say they are or not: where a registry may lie
 // that no owner listed has (the step to format 3 takes those too). An
-// error where one of those folders can't be listed: never "none".
+// error where one of those folders can't be listed: never "none". Under
+// SpaceStores listed by the router (foldersOnDisk): an unlisted store's
+// owner is not among them.
 func (ac *Access) OwnersOnDisk() ([]Owner, error) {
 	folders, err := ac.foldersOnDisk()
 	if err != nil {
