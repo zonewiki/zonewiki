@@ -219,11 +219,12 @@ func (st *Store) initMainState(main string, top []string) (string, error) {
 // initForeignMain: the refusal of a main/.git that isn't on .zone/repos:
 // --init takes no history on, not even one begun by Zonewiki (a first
 // commit anyone can write, or a stop before this run listed its own),
-// and says how to go on: without the history, or with it adopted.
+// and says how to go on: without the history, or with it adopted. Moved
+// out, never removed: it may be the person's own.
 func (st *Store) initForeignMain(main string) error {
 	return fmt.Errorf("%s has a history (.git) that isn't on .zone/%s, the list of the repositories Zonewiki made, "+
-		"so --init doesn't take it on: remove %s/.git (the files stay, and --init makes them main's first commit), "+
-		"or move %s out of the folder and adopt it after as a made space (zonewiki space adopt), "+
+		"so --init doesn't take it on: move %s/.git out of the wiki's folder (the files stay, and --init makes them "+
+		"main's first commit), or move %s out of the folder and adopt it after as a made space (zonewiki space adopt), "+
 		"then start again with --init", main, ReposListName, main, main)
 }
 
@@ -313,15 +314,23 @@ func initLinked(from, to string) bool {
 // a folder of many files), and put on .zone/repos by its first commit as
 // a new wiki's start puts it, under the settings lock taken for both
 // (ListRepos: the one way a history becomes ours, so only one this run
-// made is listed), then the test's stop asked (stepInitMade). A stop
-// between the two leaves a history not listed: refused by the next
-// --init (initForeignMain).
+// made is listed), then the test's stop asked (stepInitMade). Under the
+// lock, right before git runs, main/ is looked at again: a .git there now
+// (made while the question waited) is refused (initForeignMain), never
+// taken over by git init and listed. A stop between making and listing
+// leaves a history not listed: refused by the next --init too.
 func (st *Store) initMakeMain(main string) error {
 	unlock, err := st.ShareSettings()
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	switch git, err := history.HasGitDir(main); {
+	case err != nil:
+		return err
+	case git:
+		return st.initForeignMain(main)
+	}
 	run := SpaceRepoRun{}
 	if st.Cfg.Caps.History {
 		run.Git = func(env []string, args ...string) GitResult { return st.initGitEnv(main, env, args...) }

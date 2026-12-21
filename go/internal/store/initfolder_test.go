@@ -253,6 +253,9 @@ func TestInitRefusesAMainHistoryItDidntList(t *testing.T) {
 			!strings.Contains(err.Error(), "zonewiki space adopt") {
 			t.Errorf("forged %v: %v", forged, err)
 		}
+		if err != nil && (strings.Contains(err.Error(), "remove") || !strings.Contains(err.Error(), "main/.git out of the wiki's folder")) {
+			t.Errorf("forged %v: the history may be the person's own, so it is moved out, never removed: %v", forged, err)
+		}
 		if got := initFolderRepos(t, st); got != before {
 			t.Errorf("forged %v: .zone/repos %q, was %q", forged, got, before)
 		}
@@ -263,6 +266,73 @@ func TestInitRefusesAMainHistoryItDidntList(t *testing.T) {
 			t.Errorf("forged %v: main/.git gone (%v)", forged, err)
 		}
 	}
+}
+
+// A main/.git made while --init waits for its answer (by something else
+// beside it) is never taken over: refused before git runs in it, and
+// neither committed into nor listed.
+func TestInitTakesNoMainHistoryMadeAfterTheQuestion(t *testing.T) {
+	st := initFolderStore(t, "x.md")
+	err := st.InitFolder(func(string) (bool, bool) {
+		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "main"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		initFolderGit(t, st, "main", "init", "-q")
+		return true, true
+	})
+	if err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") {
+		t.Errorf("not refused: %v", err)
+	}
+	if got := initFolderRepos(t, st); strings.Contains(got, "main\t") {
+		t.Errorf("listed: %q", got)
+	}
+	if res := st.initGit(filepath.Join(st.Cfg.Data, "main"), "rev-parse", "--verify", "-q", "HEAD"); res.Code == 0 {
+		t.Errorf("committed into: %s", res.Stdout)
+	}
+}
+
+// Where main/ can't be put on .zone/repos (a list no line of which can be
+// read), --init refuses, naming the list, with main/.git made and no
+// format file; the next --init refuses so too, never taking the history
+// on, while the list stays as it is, then main/.git unlisted; once the
+// list is mended and that main/.git removed, as the refusal said, it
+// finishes the wiki.
+func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
+	st := initFolderStore(t, "x.md")
+	list := reposListPath(st.Cfg.Data)
+	if err := os.WriteFile(list, []byte("no line\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	err := st.InitFolder(initFolderAsk(new(string)))
+	if err == nil || !strings.Contains(err.Error(), "can't be put on .zone/repos") {
+		t.Fatalf("not refused: %v", err)
+	}
+	main := filepath.Join(st.Cfg.Data, "main")
+	if ok, _ := history.HasGitDir(main); !ok {
+		t.Error("no main/.git made")
+	}
+	if _, err := os.Lstat(st.FormatPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the format file: %v", err)
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || !strings.Contains(err.Error(), "mend it") {
+		t.Errorf("the list still damaged: %v", err)
+	}
+	if err := os.Remove(list); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") {
+		t.Errorf("main/.git unlisted: %v", err)
+	}
+	if _, err := os.Lstat(st.FormatPath()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the format file: %v", err)
+	}
+	if err := os.RemoveAll(filepath.Join(main, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+		t.Fatal(err)
+	}
+	initFolderMade(t, st, "1", "x.md")
 }
 
 // A name main/ gets after the question (made by something else while the
