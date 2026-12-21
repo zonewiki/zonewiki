@@ -213,7 +213,7 @@ WRITES = [
     ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": "new-id-1", "title": "Restored"}]}}),
     # Her own things, from when she was an editor, and new ones: refused too.
     ("POST /api/notes", "POST", "/api/notes", {"data": {"title": "New note"}}),
-    ("POST /new", "POST", "/new", {"data": {"slug": "diary", "private": "1", "in": layout.MAIN}}),
+    ("POST /new", "POST", "/new", {"data": {"slug": "diary", "private": "1"}}),
     ("POST /api/save/{slug...}", "POST", "/api/save/{note}", {"data": {"content": "# Mine\n"}}),
     ("POST /delete/{slug...}", "POST", "/delete/{note}", {}),
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Mine too", "list": "private/carols-own"}}),
@@ -295,11 +295,11 @@ EXEMPT = {
                          [pytest.param(*w, id=f"{w[1]} {w[2]} {i}") for i, w in enumerate(WRITES)])
 def test_a_viewer_changes_nothing_shared(client, wiki, route, method, path, kwargs):
     kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
-    before, head = shared_state(wiki), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
+    before, heads = shared_state(wiki), roles_heads(wiki)
     resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
     assert resp.status_code in (403, 404), resp.data.decode()[:300]
     assert shared_state(wiki) == before, resp.data.decode()[:300]
-    assert git(wiki / layout.MAIN, "rev-parse", "HEAD").strip() == head
+    assert roles_heads(wiki) == heads
 
 
 MCP_WRITES = [
@@ -363,10 +363,25 @@ def not_hers(state):
     return {path: data for path, data in state.items() if not path.startswith(layout.own("carol", ""))}
 
 
-def shared_commits(wiki, head):
-    """The files outside carol's own folder that commits since head touched."""
-    changed = git(wiki / layout.MAIN, "diff", "--name-only", head, "HEAD").split()
-    return [path for path in changed if not path.startswith(layout.own("carol", ""))]
+def roles_heads(wiki, but=None):
+    """Every space's repository but the folder but, with its HEAD (None
+    while it has no commit): where a write lands, in whichever space."""
+    heads = {}
+    for dot in wiki.rglob(".git"):
+        repo = dot.parent
+        rel = repo.relative_to(wiki).as_posix()
+        if repo == wiki or rel == but:
+            continue
+        done = subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=repo, capture_output=True,
+                              text=True, env=settings.GIT_ENV)
+        heads[rel] = done.stdout.strip() or None
+    return heads
+
+
+def shared_commits(wiki, heads):
+    """The repositories but carol's own whose HEAD moved since heads, or that
+    are new: a commit outside her own folder, in any space."""
+    return sorted(rel for rel, head in roles_heads(wiki, layout.own("carol")).items() if heads.get(rel, "new") != head)
 
 
 @pytest.mark.parametrize("member", ["reads"], indirect=True)
@@ -378,21 +393,21 @@ def test_who_reads_the_main_space_changes_nothing_of_it(client, member, route, m
     nothing there is committed (what is hers alone she still writes)."""
     wiki = member
     kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
-    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
+    before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
     resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
     assert resp.status_code < 500, resp.data.decode()[:300]
     assert not_hers(shared_state(wiki)) == before, resp.data.decode()[:300]
-    assert shared_commits(wiki, head) == []
+    assert shared_commits(wiki, heads) == []
 
 
 @pytest.mark.parametrize("member", ["reads"], indirect=True)
 @pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
 def test_the_assistant_of_who_reads_the_main_space_changes_nothing_of_it(client, member, tool, args):
     wiki = member
-    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
+    before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
     text = mcp(client, tool, **fill(args, wiki))
     assert not_hers(shared_state(wiki)) == before, text
-    assert shared_commits(wiki, head) == [], text
+    assert shared_commits(wiki, heads) == [], text
 
 
 @pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
@@ -433,13 +448,13 @@ def test_who_reads_the_main_space_follows_pins_watches_and_is_told(client, membe
     a page or mentioned on one, with pins in her own folder; none of it
     changes the space's files."""
     wiki = member
-    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
+    before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
     assert client.post("/tasks/follow-list", data={"list": "team", "follow": "1"}, headers=HOST).status_code < 400
     assert client.post("/tasks/pin-list", data={"list": "team", "pin": "1"}, headers=HOST).status_code == 302
     assert client.post("/watch", data={"page": "main/plans", "on": "1", "back": ""}, headers=HOST).status_code < 400
     kept = json.loads((wiki / ".zone/watch/carol.json").read_text())
     assert "team" in json.dumps(kept.get("lists")) and "plans" in json.dumps(kept.get("watch")), kept
-    assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, head) == []
+    assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, heads) == []
     login(client, "alice")
     assert client.post("/tell/main/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/main/plans?told=carol"
     client.post("/edit/main/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
@@ -765,12 +780,12 @@ def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, memb
     login(client, "alice")
     added = client.post("/api/tasks", json={"title": "Added", "list": "team"}, headers=HOST).get_json()
     login(client, "carol")
-    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
+    before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
     resp = client.put(f"/api/tasks/{added['id']}", json={"seen": True}, headers=HOST)
     assert resp.status_code == 200, resp.data
     assert added["id"] in json.loads((wiki / ".zone/seen/carol.json").read_text())
     assert any(e["event"] == "seen" and e["by"] == "carol" for e in resp.get_json()["history"])
-    assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, head) == []
+    assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, heads) == []
 
 
 @pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)

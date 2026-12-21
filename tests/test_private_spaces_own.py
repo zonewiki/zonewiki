@@ -74,11 +74,12 @@ def test_only_you_lists_them_with_manage_and_an_admin_sees_none(client, wiki):
 
 
 def test_title_and_remove_are_hers_alone_and_remove_keeps_the_pages(client, wiki):
-    (wiki / layout.private("alice", "journal")).mkdir(parents=True)
-    (wiki / layout.private("alice", "journal", "day.md")).write_text("# Day\n\nWrote it down.\n")
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
+    # Her page, written in the space once it is made (a folder written before is in no repository).
+    day = layout.private("alice", "journal", "day")
+    assert client.post(f"/api/save/{day}", data={"content": "# Day\n\nWrote it down.\n"}, headers=HOST).status_code == 200
     sign_in(client, "bob")
     for action, data in (("title", {"title": "Bob's"}), ("remove", {})):
         hers = client.post(f"/spaces/private/journal/{action}", data=data, headers=HOST)

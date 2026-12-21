@@ -22,6 +22,11 @@ def journal(client, wiki):
     """alice's journal: day showing an upload of the space and linking a
     personal page of hers; her personal plans linking day."""
     shed = layout.private("alice", "journal")
+    sign_in(client, "alice")
+    make(client, "journal", TITLE)
+    assert until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
+    # rule 7: a made space has no repository until its first write, and
+    # a save there answers 400; its repository made by hand, after the make.
     make_space_repo(wiki, shed)
     make_space_repo(wiki, layout.own("alice"))
     (wiki / layout.uploads(shed)).mkdir(parents=True)
@@ -30,9 +35,6 @@ def journal(client, wiki):
         "# Day\n\n![p](/spaces/~alice/journal/_assets/p.png)\n\n[[~/alice/home/secret]]\n")
     (wiki / layout.own("alice", "secret.md")).write_text("# Secret\n")
     (wiki / layout.own("alice", "plans.md")).write_text("# Plans\n\n[[~/alice/journal/day]]\n")
-    sign_in(client, "alice")
-    make(client, "journal", TITLE)
-    assert until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
 
 
 def share(client, data):

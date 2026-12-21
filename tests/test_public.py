@@ -175,9 +175,15 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
     def state():
         # A task file as what it holds: Zonewiki writes it in its own layout when it starts.
         return {p.relative_to(wiki).as_posix(): json.loads(p.read_bytes()) if p.suffix == ".json" else p.read_bytes()
-                for p in wiki.rglob("*") if p.is_file() and not p.relative_to(wiki).as_posix().startswith((".git/", ".zone/"))}
+                for p in wiki.rglob("*") if p.is_file() and ".git" not in p.relative_to(wiki).parts
+                and not p.relative_to(wiki).as_posix().startswith(".zone/")}
+
+    def heads():
+        # Every space's repository with its HEAD: a visitor's commit in any space shows.
+        return {dot.parent.relative_to(wiki).as_posix(): git(dot.parent, "rev-parse", "HEAD")
+                for dot in wiki.rglob(".git") if dot.parent != wiki}
     client.get("/page/main/index", headers=HOST)
-    before, head = state(), git(wiki / layout.MAIN, "rev-parse", "HEAD")
+    before, head = state(), heads()
     for route in sorted(routes() - NO_LOGIN):
         method, path = request_for(route, wiki)
         if method == "GET":
@@ -185,7 +191,7 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
         for kwargs in ({"data": {"content": "# Changed\n", "slug": "made", "name": "made", "new_name": "moved", "idx": "0"}},
                        {"json": {"title": "Made", "ids": [TASK_ID], "text": "x", "completed": True}}):
             client.open(path, method=method, headers=HOST, **kwargs)
-    assert state() == before and git(wiki / layout.MAIN, "rev-parse", "HEAD") == head
+    assert state() == before and heads() == head
 
 
 # ── What a visitor reads ─────────────────────────────────────────────────────
@@ -290,7 +296,7 @@ def test_what_a_visitor_never_writes(client, wiki, edit):
     assert client.post(f"/api/page-hash/{layout.own("alice", "diary")}", headers=HOST).status_code == 404
     assert client.post(f"/api/save/{layout.own("_visitor", "x")}", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
     # A new page asked for as private is a shared one: a visitor has no private folder.
-    assert client.post("/new", data={"slug": "x", "private": "1", "in": "main"}, headers=HOST).headers["Location"] == "/edit/main/x"
+    assert client.post("/new", data={"slug": "main/x", "private": "1"}, headers=HOST).headers["Location"] == "/edit/main/x"
     assert (wiki / "main/x.md").exists() and not (wiki / layout.own("_visitor")).exists()
     assert SECRET in (wiki / layout.own("alice", "diary.md")).read_text()
     head = git(wiki / layout.MAIN, "rev-parse", "HEAD")
