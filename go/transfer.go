@@ -259,7 +259,8 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 // its folders, judged by its settings put in effect (Store.StartStores;
 // the registry: which folders are its spaces). Settings that can't be
 // read refuse, as a scan that fails does, and so do folders holding a
-// repository no space or user in the settings has, which the archive
+// repository no space or user in the settings has, or that isn't on
+// the list of those Zonewiki made (.zone/repos), which the archive
 // would leave out: never a wiki of fewer stores than it has. A wiki kept
 // whole needs neither.
 func takeStores(wk *wiki.Wiki) error {
@@ -275,9 +276,11 @@ func takeStores(wk *wiki.Wiki) error {
 		return err
 	}
 	if len(noOnes) > 0 {
-		return fmt.Errorf("%s in %s: a git repository of no space or user listed in the wiki's settings, which the archive "+
-			"would leave out. Put back the settings or space files that list it, or move it out of the wiki's folder, "+
-			"then export again", strings.Join(noOnes, ", "), wk.Store.Cfg.Data)
+		return fmt.Errorf("%s in %s: a git repository of no space or user listed in the wiki's settings, or one Zonewiki "+
+			"didn't make (not in %s/%s), which the archive would leave out. Put back the settings or space files that "+
+			"list it, take a space's history in with zonewiki space adopt KEY, or move it out of the wiki's folder, "+
+			"then export again (the log names which)", strings.Join(noOnes, ", "), wk.Store.Cfg.Data, people.StateDirName,
+			store.ReposListName)
 	}
 	return nil
 }

@@ -1,7 +1,9 @@
 package store
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -277,10 +279,88 @@ func TestReposImportListsOnlyListed(t *testing.T) {
 	if got, err := readReposList(data); err != nil || len(got) != 2 || got["dev"].How != RepoByImport || got["main"].How != RepoByImport {
 		t.Errorf("list %v (%v), want main and dev by import, no ops", got, err)
 	}
+	if _, err := os.Lstat(reposListPath(data) + ".lock"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the list's lock file left in the imported wiki: %v", err)
+	}
 	if err := os.WriteFile(filepath.Join(data, ".zone/config"), []byte("[user alice\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := ListImported(data, []string{"main"}); err == nil {
 		t.Error("an unreadable settings file listed")
+	}
+}
+
+// A first write lists its repository only once it is in place: at the
+// sync step (after the rename) the folder holds the .git and the list
+// doesn't name it yet, so a scan then sees a repository off the list.
+func TestReposFirstWriteListsOncePlaced(t *testing.T) {
+	st := firstWriteStore(t, true)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepSyncStore {
+			if _, listed := reposListOf(t, st)["plans"]; listed {
+				t.Error("plans listed before its repository was in place")
+			}
+			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", ".git")); err != nil {
+				t.Errorf("plans/.git not in place at the sync step: %v", err)
+			}
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
+		t.Errorf("plans listed %+v, want by write", got)
+	}
+}
+
+// reposCutBeforeListing: st left as a stop between a first write's rename
+// into place and its listing leaves it: plans/.git there, off the list,
+// its temp folder in .zone/tmp empty. A scan then gives no key.
+func reposCutBeforeListing(t *testing.T) *Store {
+	t.Helper()
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ListRepos(st.Cfg.Data, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(st.StatePath("tmp"), storeTempName(repoByWrite, "plans")+"1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st.rescanStores()
+	if slices.Contains(takeFolderKeys(st), "plans") {
+		t.Fatal("plans a key while off the list")
+	}
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	return st
+}
+
+// What such a stop left, the next first write of the key finishes: listed
+// (how it came), its temp folder gone, the write landed.
+func TestReposCutBeforeListingFirstWriteFinishes(t *testing.T) {
+	st := reposCutBeforeListing(t)
+	if _, err := firstWriteLand(t, st, "plans/q.md", "y\n"); err != nil {
+		t.Fatalf("the next write: %v", err)
+	}
+	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
+		t.Errorf("plans listed %+v, want by write", got)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// And the next start finishes it: listed, its temp folder gone, a key.
+func TestReposCutBeforeListingStartFinishes(t *testing.T) {
+	st := reposCutBeforeListing(t)
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
+		t.Errorf("plans listed %+v, want by write", got)
+	}
+	firstWriteTmpEmpty(t, st)
+	if !slices.Contains(takeFolderKeys(st), "plans") {
+		t.Errorf("keys %q, want plans", takeFolderKeys(st))
 	}
 }

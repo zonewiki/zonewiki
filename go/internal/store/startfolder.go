@@ -59,8 +59,9 @@ func (st *Store) rootRepoError() error {
 }
 
 // StartFolder: the start's stores, after the folder's lock and its
-// checks (the format's, StartFolderError): the temp folders of stores a
-// stop cut off on their first write cleared (dropStoreTemps); for a new
+// checks (the format's, StartFolderError): the stores a stop cut off on
+// their first write once in place listed (listPlacedStores), their temp
+// folders and those of stores never in place cleared (dropStoreTemps); for a new
 // wiki (no format file: the format's check let it through as new) main's
 // repository made as a first write makes a store (newWikiMain), then the
 // format file written last (ReposFormat, durable) and the folder taken
@@ -72,6 +73,9 @@ func (st *Store) rootRepoError() error {
 // that the next start finishes; never the file without main/. Its error
 // stops the start.
 func (st *Store) StartFolder(s *Settings) error {
+	if err := st.listPlacedStores(""); err != nil {
+		return err
+	}
 	if err := st.dropStoreTemps(); err != nil {
 		return err
 	}
@@ -106,8 +110,8 @@ func (st *Store) StartFolder(s *Settings) error {
 }
 
 // newWikiMain: a new wiki's main/ made the main space's repository in
-// .zone/tmp, as a first write makes a store (storeMadeIn), and renamed
-// into place (placeStore); kept where a stop left it made
+// .zone/tmp, as a first write makes a store (storeMadeIn), renamed into
+// place (placeStore) and listed (listMade); kept where a stop left it made
 // (newWikiMainLeft), refused where it holds more.
 func (st *Store) newWikiMain() error {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
@@ -125,14 +129,11 @@ func (st *Store) newWikiMain() error {
 		return err
 	}
 	l := Landing{Message: "Make the main space's store of a new wiki"}
-	tmp, made, sha, err := st.storeMadeIn(mainStore, l)
-	if err == nil {
-		err = st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha})
-	}
+	tmp, made, sha, err := st.storeMadeIn(mainStore, repoByStart, l)
 	if err == nil {
 		var placed bool
-		if placed, err = st.placeStore(mainStore, made, main, l); !placed {
-			st.unlistMade(mainStore)
+		if placed, err = st.placeStore(mainStore, made, main, l); placed {
+			err = errors.Join(err, st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}))
 		}
 	}
 	os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the next start's to clear (dropStoreTemps)

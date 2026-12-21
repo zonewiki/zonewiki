@@ -69,13 +69,18 @@ func readReposList(data string) (map[string]RepoMade, error) {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) != 3 || !repoKeyOK(f[0]) || !slices.Contains([]string{RepoByFormat, repoByStart, repoByWrite, RepoByAdopt, RepoByImport}, f[1]) {
+		if len(f) != 3 || !repoKeyOK(f[0]) || !repoHowOK(f[1]) {
 			return nil, fmt.Errorf("%s/%s, line %d, is no line of the list (key, how, first commit; tabs between), so which "+
 				"repositories Zonewiki made can't be told: mend it", people.StateDirName, ReposListName, i+1)
 		}
 		list[f[0]] = RepoMade{Key: f[0], How: f[1], Sha: f[2]}
 	}
 	return list, nil
+}
+
+// repoHowOK: how is one of the list's (RepoBy…).
+func repoHowOK(how string) bool {
+	return slices.Contains([]string{RepoByFormat, repoByStart, repoByWrite, RepoByAdopt, RepoByImport}, how)
 }
 
 // repoKeyOK: key names a store under SpaceStores.
@@ -102,7 +107,9 @@ func ListRepos(data string, whole bool, made ...RepoMade) error {
 // together, made whole of the repositories it brought (keys: at their
 // folders) that the settings written there list (storeListed, as the
 // start judges them), by RepoByImport; one they don't list stays off.
-// Settings that can't be read, or can't judge the stores, refuse.
+// Settings that can't be read, or can't judge the stores, refuse. The
+// list's lock file, made in the import's stage (no one else's), is taken
+// away again: the wiki it becomes isn't handed one.
 func ListImported(data string, keys []string) error {
 	s, err := SettingsIn(data)
 	if err != nil {
@@ -121,13 +128,13 @@ func ListImported(data string, keys []string) error {
 			made = append(made, RepoMade{Key: key, How: RepoByImport})
 		}
 	}
-	return ListRepos(data, true, made...)
-}
-
-// unlistRepo: key taken off the list of data (a first write that listed
-// it and then put no repository in place).
-func unlistRepo(data, key string) error {
-	return editReposList(data, func(list map[string]RepoMade) { delete(list, key) })
+	if err := ListRepos(data, true, made...); err != nil {
+		return err
+	}
+	if err := os.Remove(reposListPath(data) + ".lock"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // editReposList: the list of data read, changed by edit and written

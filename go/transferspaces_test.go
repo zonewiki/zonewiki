@@ -158,13 +158,15 @@ func TestExportFormat4UnreadSettingsRefuse(t *testing.T) {
 // hold a repository but are no store its settings list: its spaces'
 // files gone (dev), a user the settings don't have (~/alice/home). The
 // archive would leave them out, and a user keeping it as the backup
-// would lose them.
+// would lose them. So does one whose repository isn't on .zone/repos
+// (Zonewiki didn't make it), naming the adopt that takes it in.
 func TestExportFormat4RefusesRepositoriesNoStoreListed(t *testing.T) {
 	for name, tc := range map[string]struct {
 		gone   string
 		config string
 		want   []string
 	}{
+		"not on the list":  {gone: ".zone/repos", want: []string{"dev", "main", "~/alice/home", "zonewiki space adopt"}},
 		"no spaces' files": {gone: ".zone/spaces", want: []string{"dev"}},
 		"no space file":    {gone: people.SpaceFileName("dev"), want: []string{"dev"}},
 		"user not listed":  {config: "[user carol]\npassword = " + people.HashPassword("carol-pw") + "\n", want: []string{"~/alice/home"}},
