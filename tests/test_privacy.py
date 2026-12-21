@@ -19,15 +19,18 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, confirm_of, content_hash, git_setup, move_yes, promote_yes, put_yes
+from tests.conftest import (HOST, confirm_of, content_hash, git_setup, make_space_repo, move_yes, promote_yes, put_yes,
+                            write_page)
+
 
 # In alice's private pages only: no response to bob may contain it. The
 # requests search for QUERY, which a response may echo.
 SECRET = "quokkaflute"
 QUERY = "zebracorn"
 DIARY = layout.own("alice", "diary")
-SNEAK = "spaces/~/bob/../alice/diary"   # the diary, by way of bob's own folder
+SNEAK = "~/bob/home/../../alice/home/diary"   # the diary, by way of bob's own folder
 NOTE = layout.own("alice", "2026-10-27_09-00-00_idea")   # her note
+HERS = layout.own("alice")   # her space's folder, a repository of its own
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")}
 
@@ -50,7 +53,7 @@ def names_year(text, year):
 
 
 def private_task(id, title, closed_at=None):
-    return {"id": id, "title": f"{title} {SECRET} {QUERY}", "description": f"{QUERY} {SECRET} for [[plans]]\n\n- [ ] Step",
+    return {"id": id, "title": f"{title} {SECRET} {QUERY}", "description": f"{QUERY} {SECRET} for [[/main/plans]]\n\n- [ ] Step",
             "tags": [f"{QUERY}-{SECRET}", "secretlist"], "list": "secretlist", "start_date": None, "due_date": "2026-01-01",
             "created_at": "2026-01-01T10:00:00", "closed_at": closed_at, "wont_do": False, "keep": False,
             "last_done": None, "sort_order": None, "recurrence": {"type": "weekly", "interval": 1, "from": "due"},
@@ -69,10 +72,10 @@ def make_wiki(git_wiki_dir, monkeypatch):
     which links back."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     w = git_wiki_dir
-    (w / layout.own("alice")).mkdir(parents=True)
+    make_space_repo(w, HERS)
     (w / layout.uploads(layout.own("alice"))).mkdir(parents=True)
     (w / f"{DIARY}.md").write_text(
-        f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[plans]].\n\n- [ ] Call\n")
+        f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[/main/plans]].\n\n- [ ] Call\n")
     (w / layout.own("alice", "old.md")).write_text(f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
     (w / f"{NOTE}.md").write_text(f"# Idea {SECRET}\n\n{QUERY} {SECRET}\n")
     (w / layout.uploads(layout.own("alice"), "photo.png")).write_bytes(SECRET.encode())
@@ -81,7 +84,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
     # folder, and Changes showed it to everyone.
     (w / layout.uploads(layout.own("alice"), f"{SECRET} März.pdf")).write_bytes(b"%PDF-1.4\n")
     (w / layout.own("alice", f"{SECRET}-geständnis.md")).write_text(f"# Geständnis {SECRET}\n")
-    (w / "plans.md").write_text(f"# Plans\n\nSee [[{DIARY}]] and [[{DIARY}|my diary]].\n\n- [[task:{TASK_ID[:8]}]]\n")
+    (w / layout.page(layout.MAIN, "plans.md")).write_text(f"# Plans\n\nSee [[/{DIARY}]] and [[/{DIARY}|my diary]].\n\n- [[task:{TASK_ID[:8]}]]\n")
     # Her tasks: a private list of hers, pinned, a page that shows it and
     # one of her tags, her tasks in that list, and one in her Inbox (in no
     # list). A shared list, team, for the tasks everyone sees. The registries
@@ -112,14 +115,16 @@ def make_wiki(git_wiki_dir, monkeypatch):
     # who sees the task.
     (w / layout.task_upload(layout.own("alice"), TASK_ID)).mkdir(parents=True)
     (w / layout.task_upload(layout.own("alice"), TASK_ID, "photo.png")).write_bytes(SECRET.encode())
-    git(w, "add", "-A")
-    git(w, "commit", "-q", "-m", "Alice's pages")
-    git(w, "rm", "-q", layout.own("alice", "old.md"), layout.own("alice", f"{SECRET}-geständnis.md"))
-    git(w, "commit", "-q", "-m", "Delete spaces/~/alice/old")
+    git(w / layout.MAIN, "add", "-A")
+    git(w / layout.MAIN, "commit", "-q", "-m", "Plans")
+    git(w / HERS, "add", "-A")
+    git(w / HERS, "commit", "-q", "-m", "Alice's pages")
+    git(w / HERS, "rm", "-q", "old.md", f"{SECRET}-geständnis.md")
+    git(w / HERS, "commit", "-q", "-m", "Delete ~/alice/home/old")
     (w / layout.own("alice", "draft.md")).write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
     # Changes she left on the shared page in conflict (the editor's save on leaving).
-    (w / ".zone/drafts/alice").mkdir(parents=True)
-    (w / ".zone/drafts/alice/plans.json").write_text(json.dumps(
+    (w / ".zone/drafts/alice/main").mkdir(parents=True)
+    (w / ".zone/drafts/alice/main/plans.json").write_text(json.dumps(
         {"content": f"# Plans {SECRET}\n", "base": "# Plans\n", "at": datetime.datetime.now().isoformat() + "Z"}))
     return w
 
@@ -164,7 +169,7 @@ def her_tasks(wiki):
 
 
 def sha(wiki):
-    return git(wiki, "log", "-n1", "--format=%H", "--", f"{DIARY}.md")
+    return git(wiki / HERS, "log", "-n1", "--format=%H", "--", "diary.md")
 
 
 def test_a_link_in_the_wiki_is_no_page(bob, client, wiki):
@@ -172,11 +177,11 @@ def test_a_link_in_the_wiki_is_no_page(bob, client, wiki):
     name that links to alice's diary, a folder that links to her folder and
     a link to Zonewiki's settings file lead to nothing by any door, search
     reads none of them, and nothing is written through them."""
-    (wiki / "leak.md").symlink_to(wiki / f"{DIARY}.md")
-    (wiki / "peek").symlink_to(wiki / layout.own("alice"))
-    (wiki / "settings.md").symlink_to(wiki / ".zone/config")
-    for path in ("/page/leak", "/page/peek/diary", "/page/settings", "/edit/leak", "/edit/peek/diary",
-                 "/history/leak", "/api/page-preview/leak", "/api/page-preview/peek/diary"):
+    (wiki / layout.MAIN / "leak.md").symlink_to(wiki / f"{DIARY}.md")
+    (wiki / layout.MAIN / "peek").symlink_to(wiki / layout.own("alice"))
+    (wiki / layout.MAIN / "settings.md").symlink_to(wiki / ".zone/config")
+    for path in ("/page/main/leak", "/page/main/peek/diary", "/page/main/settings", "/edit/main/leak", "/edit/main/peek/diary",
+                 "/history/main/leak", "/api/page-preview/main/leak", "/api/page-preview/main/peek/diary"):
         resp = bob.get(path, headers=HOST)
         body = resp.get_data(as_text=True)
         assert resp.status_code in (400, 404) and SECRET not in body and "[user " not in body, (path, resp.status_code)
@@ -186,12 +191,12 @@ def test_a_link_in_the_wiki_is_no_page(bob, client, wiki):
         assert SECRET not in body and "leak" not in body and "peek" not in body, path
     # The links are files git doesn't have yet, listed by their own names, not by what they lead to.
     assert SECRET not in bob.get("/uncommitted", headers=HOST).get_data(as_text=True)
-    for tool, args in (("read_page", {"slug": "leak"}), ("read_page", {"slug": "peek/diary"}),
+    for tool, args in (("read_page", {"slug": "main/leak"}), ("read_page", {"slug": "main/peek/diary"}),
                        ("search_wiki", {"query": QUERY}), ("list_pages", {})):
         text = mcp(client, tool, **args)
         assert SECRET not in text and "peek/diary" not in text.replace(args.get("slug", "\0"), ""), (tool, text)
     diary = (wiki / f"{DIARY}.md").read_text()
-    for slug in ("leak", "peek/diary", "peek/new"):
+    for slug in ("main/leak", "main/peek/diary", "main/peek/new"):
         assert bob.post(f"/api/save/{slug}", data={"content": "# Planted\n"}, headers=HOST).status_code == 400, slug
     assert (wiki / f"{DIARY}.md").read_text() == diary and not (wiki / layout.own("alice", "new.md")).exists()
 
@@ -206,24 +211,25 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     write(layout.closed_file(layout.own("alice"), "1999-03"), [private_task(hers, "Long ago", "1999-03-05T10:00:00")])
     write(layout.closed_file(month="1998-07"), [{"id": "5ba4ed00-0000-4000-8000-000000001998", "title": "Shared long ago", "list": "team",
                                        "closed_at": "1998-07-05T10:00:00"}])
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Archives outside their lists' folders")
+    for space in (layout.MAIN, HERS):
+        git(wiki / space, "add", "-A")
+        git(wiki / space, "commit", "-q", "-m", "Archives outside their lists' folders")
     client.live.stop()     # the fixture's server, which started before these files were there
     git_setup(tmp_path_factory)
     assert not (wiki / layout.closed_file(layout.own("alice"), "1999-03")).exists() and not (wiki / layout.closed_file(layout.MAIN, "1998-07")).exists()
     assert hers in (wiki / layout.closed_file(layout.own("alice"), "1999-03", "secretlist")).read_text()
     assert "Shared long ago" in (wiki / layout.closed_file(layout.MAIN, "1998-07", "team")).read_text()
     assert hers not in "".join(p.read_text() for p in (wiki / layout.tasks()).rglob("*.json")), "her task in the shared files"
-    assert git(wiki, "log", "-n1", "--format=%s") == "Archive closed tasks"   # into her list's archive
-    files = git(wiki, "show", "--no-renames", "--name-only", "--format=", "HEAD").split()
-    assert sorted(files) == [layout.closed_file(month="1998-07"), layout.closed_file(month="1998-07", list="team"),          # one commit has both
-                             layout.closed_file(layout.own("alice"), "1999-03"), layout.closed_file(layout.own("alice"), "1999-03", "secretlist")]
+    for space, month, list in ((layout.MAIN, "1998-07", "team"), (HERS, "1999-03", "secretlist")):   # a commit in each space
+        assert git(wiki / space, "log", "-n1", "--format=%s") == "Archive closed tasks", space   # into the list's archive
+        files = git(wiki / space, "show", "--no-renames", "--name-only", "--format=", "HEAD").split()
+        assert sorted(files) == [layout.closed_file("", month), layout.closed_file("", month, list)], space
     sign_in(client, "bob")
     assert client.get("/api/tasks/closed-years", headers=HOST).get_json()["years"][1:] == ["1998"]
     assert client.get("/api/tasks/closed?year=1999", headers=HOST).get_json() == []
     assert [t["title"] for t in client.get("/api/tasks/closed?year=1998", headers=HOST).get_json()] == ["Shared long ago"]
     for path in ("/api/tasks/export", "/api/tasks/closed?year=2001", "/api/search?q=long+ago", "/uncommitted", "/api/uncommitted",
-                 "/page/_deleted", "/history/index", "/tasks?view=closed&year=1999"):
+                 "/page/_deleted", "/history/main/index", "/tasks?view=closed&year=1999"):
         body = client.get(path, headers=HOST).get_data(as_text=True)
         assert hers not in body and "Long ago" not in body and layout.own("alice") not in body and not names_year(body, "1999"), path
     for text in (mcp(client, "history"), mcp(client, "history", limit=50), mcp(client, "search_tasks", status="closed"),
@@ -233,12 +239,13 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     # task of hers in closed.json whose month has ended waits for her.
     older = hers[:-4] + "1997"
     (wiki / layout.closed_file(layout.own("alice"))).write_text(json.dumps([private_task(older, "Older", "1997-03-05T10:00:00")]))
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "An unfiled task of hers")
+    git(wiki / HERS, "add", "-A")
+    git(wiki / HERS, "commit", "-q", "-m", "An unfiled task of hers")
+    hers_head = git(wiki / HERS, "rev-parse", "HEAD")
     made = client.post("/api/tasks", json={"title": "Bob's", "list": "team"}, headers=HOST).get_json()
     assert client.put(f"/api/tasks/{made['id']}", json={"completed": True}, headers=HOST).status_code == 200
     assert "1997" in (wiki / layout.closed_file(layout.own("alice"))).read_text()
-    assert layout.own("alice") not in git(wiki, "show", "--stat", "--format=", "HEAD")
+    assert git(wiki / HERS, "rev-parse", "HEAD") == hers_head
     assert "1997" not in client.get("/api/tasks/closed-years", headers=HOST).get_data(as_text=True)
     # Hers: both years, her task, and her own write files her unfiled task.
     sign_in(client, "alice")
@@ -249,39 +256,38 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     hers_dir = wiki / layout.list_dir(layout.own("alice"), "secretlist")
     assert (hers_dir / "closed-1997-03.json").exists() and "1997" not in (wiki / layout.closed_file(layout.own("alice"))).read_text()
     assert "Long ago, edited" in (hers_dir / "closed-1999-03.json").read_text()
-    files = git(wiki, "show", "--no-renames", "--name-only", "--format=%an", "HEAD").split()
+    files = git(wiki / HERS, "show", "--no-renames", "--name-only", "--format=%an", "HEAD").split()
     assert files[0] == "alice" and sorted(files[1:]) == [
-        layout.closed_file(layout.own("alice")), layout.closed_file(layout.own("alice"), "1997-03", "secretlist"),
-        layout.closed_file(layout.own("alice"), "1999-03", "secretlist")]
+        layout.closed_file(""), layout.closed_file("", "1997-03", "secretlist"), layout.closed_file("", "1999-03", "secretlist")]
     sign_in(client, "bob")
     told = mcp(client, "history")
     assert layout.own("alice") not in told and older not in told and not names_year(told, "1997")
 
 def test_changes_name_only_the_tasks_bob_sees(client, wiki):
-    """A commit that changed a shared task and one of alice's own names both
-    (its Task trailers), and bob sees the commit for the shared one: Changes
-    and the tool history give him that task's title, and nothing of hers,
-    not her title, her id, nor that there was one more. He doesn't see her
-    task file, so the commit is told him in Zonewiki's words."""
+    """A change of a shared task and one of alice's own is a commit in
+    each space, each naming its task (its Task trailer), and bob sees the
+    commit for the shared one: Changes and the tool history give him that
+    task's title, and nothing of hers, not her title, her id, nor that
+    there was one more."""
     sign_in(client, "alice")
     shared = client.post("/api/tasks", json={"title": "Order chairs", "list": "team"}, headers=HOST).get_json()
     resp = client.post("/api/tasks/batch-tag", json={"ids": [shared["id"], TASK_ID], "add": ["both"]}, headers=HOST)
     assert resp.status_code == 200
-    message = git(wiki, "log", "-n1", "--format=%B")
-    assert f"Task: {TASK_ID}" in message and f"Task: {shared['id']}" in message
+    assert f"Task: {TASK_ID}" in git(wiki / HERS, "log", "-n1", "--format=%B")
+    assert f"Task: {shared['id']}" in git(wiki / layout.MAIN, "log", "-n1", "--format=%B")
     assert "Order chairs" in client.get("/changes", headers=HOST).get_data(as_text=True)
     assert SECRET in client.get("/changes", headers=HOST).get_data(as_text=True)          # hers, to her
     sign_in(client, "bob")
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     row = re.findall(r'<li class="hist-row changes-row">(.*?)</li>', body, re.S)[0]
-    assert say.CHANGE_TASKS in row and f"task={shared['id']}" in row and "Order chairs" in row
+    assert f"task={shared['id']}" in row and "Order chairs" in row
     assert SECRET not in body and TASK_ID not in body and "other tasks" not in row and ">Tasks<" not in row
     text = mcp(client, "history")
     assert '"Order chairs" (task ' in text and SECRET not in text and TASK_ID[:8] not in text and "other tasks" not in text
 
 
 def test_alice_is_offered_the_changes_she_left(alice, wiki):
-    body = alice.get("/edit/plans", headers=HOST).get_data(as_text=True)
+    body = alice.get("/edit/main/plans", headers=HOST).get_data(as_text=True)
     assert 'id="left-draft"' in body and SECRET in body
 
 
@@ -289,7 +295,7 @@ def test_alice_sees_her_own(client, wiki):
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     assert SECRET in client.get(f"/page/{DIARY}", headers=HOST).data.decode()
     assert SECRET in client.get("/api/search", query_string={"q": QUERY}, headers=HOST).data.decode()
-    plans = client.get("/page/plans", headers=HOST).data.decode()
+    plans = client.get("/page/main/plans", headers=HOST).data.decode()
     assert f'href="/page/{layout.own("alice", "diary")}"' in plans
     assert f"Task {SECRET}" in plans                                 # the [[task:…]] chip
     tasks = client.get("/api/tasks", headers=HOST).get_json()
@@ -301,7 +307,7 @@ def test_alice_sees_her_own(client, wiki):
     # browser session: /tasks above made it come back there), which has
     # her pinned private list's task.
     client.delete_cookie("zone-tasks-place")
-    assert 'href="/tasks?list=mine"' in client.get("/page/index", headers=HOST).data.decode()
+    assert 'href="/tasks?list=mine"' in client.get("/page/main/index", headers=HOST).data.decode()
     mine = client.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]
     assert {TASK_ID, INBOX_ID} <= {t["id"] for t in mine}
     # Her Inbox is hers: its view and its export have its task, private.
@@ -346,18 +352,21 @@ def test_bobs_inbox_is_his_own(bob, wiki):
 
 
 def test_a_private_page_of_no_one_is_seen_by_no_one(client, wiki):
-    (wiki / layout.own("carol")).mkdir()
+    (wiki / layout.own("carol")).mkdir(parents=True)
     (wiki / layout.own("carol", "x.md")).write_text(f"# X {SECRET}\n")
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-    assert client.get(f"/page/{layout.own("carol", "x")}", headers=HOST).status_code == 404
+    # Answered as a page of a space no one has: the folder there tells nothing.
+    resp = client.get(f"/page/{layout.own("carol", "x")}", headers=HOST)
+    assert resp.status_code in (400, 404) and SECRET.encode() not in resp.data
+    assert resp.status_code == client.get(f"/page/{layout.own("nobody", "x")}", headers=HOST).status_code
     assert SECRET not in client.get("/api/search", query_string={"q": "X"}, headers=HOST).data.decode()
 
 
 def test_stray_private_content_is_logged(client, wiki):
-    (wiki / layout.own("carol")).mkdir()
+    (wiki / layout.own("carol")).mkdir(parents=True)
     client.live.stop()
-    client.get("/page/index", headers=HOST)   # starts the server again
-    assert "spaces/~/carol is in spaces/ but no user's folder there" in client.live.log.read_text()
+    client.get("/page/main/index", headers=HOST)   # starts the server again
+    assert "~/carol is in ~/ but no user's folder there" in client.live.log.read_text()
 
 
 def test_stray_private_content_before_naming_is_logged(no_users, client, wiki_dir):
@@ -373,10 +382,10 @@ def test_stray_private_content_before_naming_is_logged(no_users, client, wiki_di
 
 
 def test_a_tilde_where_no_name_may_hold_one_is_logged(client, wiki):
-    (wiki / "notes").mkdir(exist_ok=True)
-    (wiki / "notes/a~b.md").write_text(f"# A {SECRET}\n")
+    (wiki / layout.MAIN / "notes").mkdir(exist_ok=True)
+    (wiki / layout.MAIN / "notes/a~b.md").write_text(f"# A {SECRET}\n")
     client.live.stop()
-    client.get("/page/index", headers=HOST)   # starts the server again
+    client.get("/page/main/index", headers=HOST)   # starts the server again
     log = client.live.log.read_text()
     assert "notes/a~b.md" in log and 'Rename each without the "~"' in log and SECRET not in log
 
@@ -502,11 +511,10 @@ def test_a_page_or_folder_named_as_a_users_folder_was_before_is_told_where_hers_
 
 
 def test_a_group_named_as_a_user_has_its_own_folder(client, wiki, monkeypatch):
-    """spaces/alice/ is the folder of the group alice, which bob is in, and
-    spaces/~/alice/ the user alice's: each sees their own, not the other's."""
+    """alice/ is the folder of the group alice, which bob is in, and
+    ~/alice/home/ the user alice's: each sees their own, not the other's."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"groups": "alice"}})
-    (wiki / layout.space("alice")).mkdir()
-    (wiki / layout.space("alice", "plan.md")).write_text("# Plan wombatique\n")
+    write_page(wiki, layout.page(layout.space("alice"), "plan"), "# Plan wombatique\n")
     sign_in(client, "bob")
     assert client.get(f"/page/{layout.space("alice", "plan")}", headers=HOST).status_code == 200
     resp = client.get(f"/page/{DIARY}", headers=HOST)
@@ -537,52 +545,53 @@ def quicknote_titles(client):
 
 
 def test_quicknotes_are_private(alice, wiki):
-    (wiki / "2026-01-01_10-00-00_shared.md").write_text("# Shared\n")   # from before users: a shared page, in no one's Notes
+    (wiki / layout.MAIN / "2026-01-01_10-00-00_shared.md").write_text("# Shared\n")   # from before users: a shared page, in no one's Notes
     slug = alice.post("/api/notes", data={"title": "Mine"}, headers=HOST).get_json()["slug"]
-    assert re.fullmatch(r"spaces/~/alice/\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_mine", slug)
+    assert re.fullmatch(r"~/alice/home/\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_mine", slug)
     assert (wiki / f"{slug}.md").exists()
     notes = quicknote_titles(alice)
-    assert slug in notes and NOTE in notes and "2026-01-01_10-00-00_shared" not in notes
+    assert slug in notes and NOTE in notes and not [n for n in notes if "2026-01-01_10-00-00_shared" in n]
     assert 'aria-label="Private">🔒</span></h1>' in alice.get("/notes", headers=HOST).data.decode()
     sign_in(alice, "bob")
     bob = alice
     assert quicknote_titles(bob) == []
-    assert alice.get("/page/2026-01-01_10-00-00_shared", headers=HOST).status_code == 200   # still a page
+    assert alice.get("/page/main/2026-01-01_10-00-00_shared", headers=HOST).status_code == 200   # still a page
 
 
 def test_move_to_wiki_makes_a_private_note_shared(alice, wiki):
-    resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea"}, headers=HOST)
-    assert "promote_to=ideas" in resp.headers["Location"] and (wiki / f"{NOTE}.md").exists()     # asked first
+    resp = alice.post(f"/promote/{NOTE}", data={"folder": "main/ideas", "name": "Idea"}, headers=HOST)
+    assert "promote_to=main%2Fideas" in resp.headers["Location"] and (wiki / f"{NOTE}.md").exists()     # asked first
     assert "Yes, move it" in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    yes = promote_yes(alice, NOTE, folder="ideas", name="Idea")
-    resp = alice.post(f"/promote/{NOTE}", data={"folder": "ideas", "name": "Idea", "confirmed": yes}, headers=HOST)
-    assert resp.headers["Location"] == "/page/ideas/idea"
-    assert (wiki / "ideas/idea.md").exists() and not (wiki / f"{NOTE}.md").exists()
+    yes = promote_yes(alice, NOTE, folder="main/ideas", name="Idea")
+    resp = alice.post(f"/promote/{NOTE}", data={"folder": "main/ideas", "name": "Idea", "confirmed": yes}, headers=HOST)
+    assert resp.headers["Location"] == "/page/main/ideas/idea"
+    assert (wiki / "main/ideas/idea.md").exists() and not (wiki / f"{NOTE}.md").exists()
 
 
 def test_an_old_shared_note_goes_into_private_only_once_asked(alice, wiki):
     """A note from before users is a shared page, in the main space, and
-    no note: no Move to wiki or Append for it. Renamed into spaces/~/alice
+    no note: no Move to wiki or Append for it. Renamed into ~/alice/home
     it is taken from everyone else, so that asks first, naming them, and
     nothing moves until the yes."""
-    note = "2026-01-01_10-00-00_old"
+    name = "2026-01-01_10-00-00_old"
+    note = layout.page(layout.MAIN, name)
     (wiki / f"{note}.md").write_text("# Old\n")
-    (wiki / "log.md").write_text(f"# Log\n\nSee [[{note}]].\n")
-    assert alice.post(f"/promote/{note}", data={"folder": "notes", "name": "old"}, headers=HOST).status_code == 400
-    assert alice.post(f"/append/{note}", data={"page": "log", "heading": "Old"}, headers=HOST).status_code == 400
+    (wiki / "main/log.md").write_text(f"# Log\n\nSee [[{name}]].\n")
+    assert alice.post(f"/promote/{note}", data={"folder": "main/notes", "name": "old"}, headers=HOST).status_code == 400
+    assert alice.post(f"/append/{note}", data={"page": "main/log", "heading": "Old"}, headers=HOST).status_code == 400
     resp = alice.post(f"/rename/{note}", data={"new_name": layout.own("alice", "old")}, headers=HOST)
     assert "rename_name=" in resp.headers["Location"]
     assert say.loses("bob") in alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert (wiki / f"{note}.md").exists() and f"[[{note}]]" in (wiki / "log.md").read_text()
+    assert (wiki / f"{note}.md").exists() and f"[[{name}]]" in (wiki / "main/log.md").read_text()
     # Into a shared folder it goes unasked, links following: the same space.
-    alice.post(f"/rename/{note}", data={"new_name": "notes/old"}, headers=HOST)
-    assert (wiki / "notes/old.md").exists() and "[[notes/old]]" in (wiki / "log.md").read_text()
+    alice.post(f"/rename/{note}", data={"new_name": "main/notes/old"}, headers=HOST)
+    assert (wiki / "main/notes/old.md").exists() and "[[notes/old]]" in (wiki / "main/log.md").read_text()
 
 
 def test_append_moves_a_private_note_out(alice, wiki):
-    resp = alice.post(f"/append/{NOTE}", data={"page": "plans", "heading": "Idea"}, headers=HOST)
-    assert resp.headers["Location"] == "/page/plans#idea"
-    assert SECRET in (wiki / "plans.md").read_text() and not (wiki / f"{NOTE}.md").exists()
+    resp = alice.post(f"/append/{NOTE}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
+    assert resp.headers["Location"] == "/page/main/plans#idea"
+    assert SECRET in (wiki / "main/plans.md").read_text() and not (wiki / f"{NOTE}.md").exists()
 
 
 def upload(client, page="", name="pic.png", **extra):
@@ -595,18 +604,18 @@ def test_an_upload_for_a_private_page_is_private(alice, wiki):
     assert resp.get_json()["url"] == "_assets/pic.png"   # relative from her page (design 6a)
     assert (wiki / layout.uploads(layout.own("alice"), "pic.png")).read_bytes() == b"\x89PNG"
     assert upload(alice, DIARY).status_code == 409                      # the same name there again
-    assert upload(alice, "plans").get_json()["url"] == "_assets/pic.png"   # a shared page's: shared
-    assert upload(alice, "notes/plan", "deep.png").get_json()["url"] == "../_assets/deep.png"   # one folder down
+    assert upload(alice, "main/plans").get_json()["url"] == "_assets/pic.png"   # a shared page's: shared
+    assert upload(alice, "main/notes/plan", "deep.png").get_json()["url"] == "../_assets/deep.png"   # one folder down
     assert upload(alice, layout.own("alice", "notes/plan"), "deep.png").get_json()["url"] == "../_assets/deep.png"
     assert alice.get("/spaces/~alice/_assets/pic.png", headers=HOST).status_code == 200
-    assert "Upload spaces/~/alice/_assets/pic.png" in git(wiki, "log", "--format=%s")
+    assert "Upload ~/alice/home/_assets/pic.png" in git(wiki / HERS, "log", "--format=%s")
     sign_in(alice, "bob")
     bob = alice
     assert bob.get("/spaces/~alice/_assets/pic.png", headers=HOST).status_code == 404
     assert bob.get("/_assets/pic.png", headers=HOST).status_code == 200
     # Not into alice's folder, nor with everyone's, which his file for her page didn't mean.
     resp = upload(bob, DIARY, "b.png")
-    assert resp.status_code == 404 and "only your own folder spaces/~/bob/" in resp.get_data(as_text=True)
+    assert resp.status_code == 404 and "only your own folder ~/bob/home/" in resp.get_data(as_text=True)
     assert not (wiki / layout.uploads(layout.MAIN, "b.png")).exists() and not (wiki / layout.uploads(layout.own("alice"), "b.png")).exists()
     # The same for a page of hers that isn't there: the place alone decides.
     none = upload(bob, layout.own("alice", "none"), "c.png")
@@ -674,12 +683,12 @@ def test_files_name_only_the_uploads_the_reader_may_open(alice, wiki):
     is; a symlink among the uploads to nobody."""
     (wiki / layout.uploads(layout.MAIN, "map.png")).write_bytes(b"map")
     (wiki / layout.uploads(layout.MAIN, "leak.png")).symlink_to(wiki / layout.uploads(layout.own("alice"), "photo.png"))
-    (wiki / "shelf.md").write_text(
+    (wiki / "main/shelf.md").write_text(
         "# Shelf\n\n![](/_assets/map.png) ![](/spaces/~alice/_assets/photo.png) "
         f"[file](/_tasks/files/{TASK_ID}/_assets/photo.png) ![](/_assets/leak.png) ![](/spaces/~alice/_assets/none.png)\n")
 
     def files(client):
-        body = client.get("/page/shelf", headers=HOST).get_data(as_text=True)
+        body = client.get("/page/main/shelf", headers=HOST).get_data(as_text=True)
         foot = body.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
         return re.findall(r'<li><a href="([^"]+)">', foot.split('id="files"', 1)[1]) if 'id="files"' in foot else []
 
@@ -698,20 +707,21 @@ def test_new_private_page(alice, wiki):
 
 
 def test_rename_into_another_users_folder_is_refused(bob, wiki):
-    resp = bob.post("/rename/plans", data={"new_name": layout.own("alice", "plans")}, headers=HOST)
+    resp = bob.post("/rename/main/plans", data={"new_name": layout.own("alice", "plans")}, headers=HOST)
     assert 'class="rename-error"' in bob.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert (wiki / "plans.md").exists() and not (wiki / layout.own("alice", "plans.md")).exists()
+    assert (wiki / "main/plans.md").exists() and not (wiki / layout.own("alice", "plans.md")).exists()
 
 
 def test_history_leaves_out_versions_from_before_a_page_was_shared(alice, wiki):
-    alice.post(f"/rename/{DIARY}", data={"new_name": "diary", "confirmed": move_yes(alice, DIARY, "diary")}, headers=HOST)
-    shas = git(wiki, "log", "--follow", "--format=%h", "--", "diary.md").split()
-    assert len(shas) == 2   # the rename, and alice's commit before it
+    before = sha(wiki)[:7]   # alice's commit before the move, in her space's history
+    alice.post(f"/rename/{DIARY}", data={"new_name": "main/diary", "confirmed": move_yes(alice, DIARY, "main/diary")}, headers=HOST)
+    shas = git(wiki / layout.MAIN, "log", "--follow", "--format=%h", "--", "diary.md").split()
+    assert len(shas) == 1   # the move into the main space
     sign_in(alice, "bob")
     bob = alice
-    body = bob.get("/history/diary", headers=HOST).data.decode()
-    assert shas[0] in body and shas[1] not in body
-    assert bob.get(f"/revision/diary/{shas[1]}", headers=HOST).status_code == 404
+    body = bob.get("/history/main/diary", headers=HOST).data.decode()
+    assert shas[0] in body and before not in body
+    assert bob.get(f"/revision/main/diary/{before}", headers=HOST).status_code == 404
 
 
 # Names git would read as patterns (its pathspecs: wildcards, ":(magic)")
@@ -724,44 +734,44 @@ def test_a_page_named_like_a_pattern_is_only_itself(bob, wiki, name):
     # A page may be called anything, "*" too: its history, versions and
     # changes are that file's, not those of every file the name matches.
     diary = sha(wiki)
-    for path in (f"/diff/{name}/{diary}", f"/revision/{name}/{diary}", f"/history/{name}", f"/page/{name}",
-                 f"/diff-uncommitted/{name}"):
+    for path in (f"/diff/main/{name}/{diary}", f"/revision/main/{name}/{diary}", f"/history/main/{name}", f"/page/main/{name}",
+                 f"/diff-uncommitted/main/{name}"):
         body = bob.get(path, headers=HOST).get_data(as_text=True)
         assert SECRET not in body and layout.own("alice") not in unquote(body).replace(unquote(name), ""), path
-    assert SECRET not in mcp(bob, "history", slug=name, version=diary[:7])
+    assert SECRET not in mcp(bob, "history", slug=f"main/{name}", version=diary[:7])
 
 
 def test_a_page_named_star_shows_no_one_elses_uncommitted_text(bob, wiki):
     # bob's page "*", committed; alice's diary edited since its commit.
-    (wiki / "*.md").write_text("# Star\n")
-    git(wiki, "add", "--", "*.md")
-    git(wiki, "commit", "-q", "-m", "Create *", "--", "*.md")
+    (wiki / "main/*.md").write_text("# Star\n")
+    git(wiki / layout.MAIN, "add", "--", "*.md")
+    git(wiki / layout.MAIN, "commit", "-q", "-m", "Create main/*", "--", "*.md")
     (wiki / f"{DIARY}.md").write_text(f"# Diary\n\nnot committed: {SECRET}\n")
-    resp = bob.get("/diff-uncommitted/*", headers=HOST)
+    resp = bob.get("/diff-uncommitted/main/*", headers=HOST)
     assert resp.status_code == 200 and SECRET not in resp.get_data(as_text=True)
     assert "no changes" in resp.get_data(as_text=True)
     # The page itself still has its history and its changes.
-    assert "Created" in bob.get("/history/*", headers=HOST).get_data(as_text=True)
-    (wiki / "*.md").write_text("# Star\n\nbob's own line\n")
-    assert "bob&#39;s own line" in bob.get("/diff-uncommitted/*", headers=HOST).get_data(as_text=True)
+    assert "Created" in bob.get("/history/main/*", headers=HOST).get_data(as_text=True)
+    (wiki / "main/*.md").write_text("# Star\n\nbob's own line\n")
+    assert "bob&#39;s own line" in bob.get("/diff-uncommitted/main/*", headers=HOST).get_data(as_text=True)
 
 
 def test_a_pattern_tells_nothing_of_a_deleted_private_page(bob, wiki):
-    # spaces/~/alice/old was deleted: a name matching it is a page that
+    # ~/alice/home/old was deleted: a name matching it is a page that
     # isn't there (the editor for a new one), not a deleted page to restore.
-    resp = bob.get("/page/s*/*alice/ol*", headers=HOST)
+    resp = bob.get("/page/main/s*/*alice/ol*", headers=HOST)
     assert resp.status_code == 302 and "/edit/" in resp.headers["Location"]
     # Git's own pattern syntax has a ':', which no page's name has: refused
     # for the name alone, the same whatever was deleted.
-    resp = bob.get("/page/:(glob)spaces/~/alice/*", headers=HOST)
+    resp = bob.get("/page/main/:(glob)spaces/~/alice/*", headers=HOST)
     assert resp.status_code == 400 and "':'" in resp.get_data(as_text=True)
-    assert resp.get_data(as_text=True) == bob.get("/page/:(glob)spaces/~/nobody/*", headers=HOST).get_data(as_text=True)
+    assert resp.get_data(as_text=True) == bob.get("/page/main/:(glob)spaces/~/nobody/*", headers=HOST).get_data(as_text=True)
 
 
 def test_commit_all_commits_only_what_you_see(bob, wiki):
-    (wiki / "notes.md").write_text("# Bob's\n")
-    assert bob.post("/api/commit-all", headers=HOST).get_json()["files"] == ["notes.md"]
-    assert layout.own("alice", "draft.md") in git(wiki, "status", "--porcelain")
+    (wiki / "main/notes.md").write_text("# Bob's\n")
+    assert bob.post("/api/commit-all", headers=HOST).get_json()["files"] == ["main/notes.md"]
+    assert "draft.md" in git(wiki / HERS, "status", "--porcelain")
     sign_in(bob, "alice")
     assert bob.post("/api/commit-all", headers=HOST).get_json()["files"] == [layout.own("alice", "draft.md")]
 
@@ -769,10 +779,10 @@ def test_commit_all_commits_only_what_you_see(bob, wiki):
 def test_links_from_invisible_pages_dont_count(alice, wiki):
     def links(client):
         return {p["slug"]: p["links"] for p in client.get("/api/pages-list", headers=HOST).get_json()}
-    assert links(alice)["plans"] == 1   # her diary links there
+    assert links(alice)["main/plans"] == 1   # her diary links there
     sign_in(alice, "bob")
     bob = alice
-    assert links(bob)["plans"] == 0
+    assert links(bob)["main/plans"] == 0
 
 
 def test_a_new_task_goes_to_her_inbox(alice, wiki):
@@ -782,7 +792,7 @@ def test_a_new_task_goes_to_her_inbox(alice, wiki):
     marked. Bob has no such list."""
     html = __import__("html")
     assert 'data-init-list="private/secretlist"' in alice.get(f"/page/{layout.own("alice", "deck")}", headers=HOST).data.decode()
-    index = alice.get("/page/index", headers=HOST).data.decode()
+    index = alice.get("/page/main/index", headers=HOST).data.decode()
     assert "data-tasks-list" not in index           # nothing on the page says where a new task goes
     tasks = html.unescape(alice.get("/tasks", headers=HOST).data.decode())
     assert 'id="task-edit-list"' in tasks and "task-edit-private" not in tasks
@@ -822,10 +832,12 @@ def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
     moved = put_yes(alice, task['id'], {"list": "team"}).get_json()
     assert moved["private"] is False and moved["list"] == "team"
     assert task["id"] in shared_tasks(wiki) and task["id"] not in mine.read_text()
-    # One commit, both files, in her name (and, the main space's first
+    # A commit in each space, in her name (and, the main space's first
     # tasks, its empty file of the tasks in no list).
-    assert git(wiki, "show", "--name-only", "--format=%an", "HEAD").split() == [
-        "alice", "_tasks/lists/team/tasks.json", "_tasks/tasks.json", layout.tasks_file(layout.own("alice"))]
+    assert git(wiki / layout.MAIN, "show", "--name-only", "--format=%an", "HEAD").split() == [
+        "alice", "_tasks/lists/team/tasks.json", "_tasks/tasks.json"]
+    assert git(wiki / HERS, "show", "--name-only", "--format=%an", "HEAD").split() == ["alice", "_tasks/tasks.json"]
+
     sign_in(alice, "bob")
     assert task["id"] in [t["id"] for t in alice.get("/api/tasks", headers=HOST).get_json()]
 
@@ -995,7 +1007,7 @@ def test_alices_assistant_sees_her_own(client, wiki):
     assert DIARY in mcp(client, "list_pages", token="alice-token")
     assert DIARY in mcp(client, "search_wiki", token="alice-token", query=QUERY)
     assert DIARY in mcp(client, "grep_wiki", token="alice-token", pattern=QUERY)
-    assert "Delete spaces/~/alice/old" in mcp(client, "history", token="alice-token")
+    assert "Delete ~/alice/home/old" in mcp(client, "history", token="alice-token")
     assert f"Task {SECRET}" in mcp(client, "search_tasks", token="alice-token", query=QUERY)
     assert "private" in mcp(client, "search_tasks", token="alice-token", query=QUERY).split("\n")[3]
 
@@ -1022,12 +1034,12 @@ def test_grep_wiki_reads_no_file_he_may_not_see(client, wiki):
     of them."""
     (wiki / layout.uploads(layout.own("alice"), "keys.md")).write_text(f"{SECRET}upload{LONG}")
     (wiki / layout.task_upload(layout.own("alice"), TASK_ID, "keys.md")).write_text(f"{SECRET}taskfile{LONG}")
-    (wiki / "Spaces/~/Alice").mkdir(parents=True)
-    (wiki / "Spaces/~/Alice/by-hand.md").write_text(f"{SECRET}byhand{LONG}")
+    (wiki / layout.own("alice", "Hand/Made")).mkdir(parents=True)
+    (wiki / layout.own("alice", "Hand/Made/by-hand.md")).write_text(f"{SECRET}byhand{LONG}")
     (wiki / ".zone/drafts/alice/left.md").write_text(f"{SECRET}draft{LONG}")
     (wiki / layout.own("alice", "long.md")).write_text(f"{SECRET}page{LONG}")
-    (wiki / "notes").mkdir()
-    (wiki / "notes/shared.md").write_text(f"bobseesthis{LONG}")
+    (wiki / "main/notes").mkdir()
+    (wiki / "main/notes/shared.md").write_text(f"bobseesthis{LONG}")
     assert grep_fails(client, "bobseesthis"), "the pattern gives up where it reads the word"
     for word in ("page", "upload", "taskfile", "byhand", "draft"):
         assert not grep_fails(client, SECRET + word), word
@@ -1055,7 +1067,7 @@ def test_read_guides_tells_no_folder_he_may_not_see(client, wiki):
     assert "is no page or folder of this wiki" in mcp(client, "read_guides", slug="_tasks")
     # Hers to her, as a folder.
     (wiki / layout.own("alice", "jobsearch/AGENTS.md")).write_text("# How I keep my job search\n")
-    assert "guide spaces/~/alice/jobsearch/AGENTS" in mcp(client, "read_guides", token="alice-token",
+    assert "guide ~/alice/home/jobsearch/AGENTS" in mcp(client, "read_guides", token="alice-token",
                                                           slug=layout.own("alice", "jobsearch"))
 
 
@@ -1063,25 +1075,26 @@ def test_his_writes_count_none_of_her_files(client, wiki):
     """A rename re-points the links on her pages and in her tasks too, a
     replace changes his own private pages with shared ones: what bob is told,
     and what the history says to her and anyone, counts only what each sees."""
-    text = mcp(client, "rename_page", slug="plans", new_slug="plans-2")
-    assert "Renamed page plans to plans-2." in text and "updated in" not in text
-    assert "[[plans-2]]" in (wiki / f"{DIARY}.md").read_text()    # hers follow all the same
-    (wiki / "notes.md").write_text("# Notes\n\n[[plans-2]]\n")
-    assert "Links to it were updated in 1 file." in mcp(client, "rename_page", slug="plans-2", new_slug="plans")
-    (wiki / "projects").mkdir()
-    (wiki / "projects/roadmap.md").write_text("# Roadmap\n")
-    (wiki / f"{DIARY}.md").write_text((wiki / f"{DIARY}.md").read_text() + "\n[[projects/roadmap]]\n")
-    text = mcp(client, "rename_page", slug="projects/", new_slug="work")
-    assert "Moved folder projects/ to work/: 1 page." in text and "updated in" not in text
-    assert "[[work/roadmap]]" in (wiki / f"{DIARY}.md").read_text()
+    text = mcp(client, "rename_page", slug="main/plans", new_slug="main/plans-2")
+    assert "Renamed page main/plans to main/plans-2." in text and "updated in" not in text
+    assert "[[/main/plans-2]]" in (wiki / f"{DIARY}.md").read_text()    # hers follow all the same
+    (wiki / "main/notes.md").write_text("# Notes\n\n[[plans-2]]\n")
+    assert "Links to it were updated in 1 file." in mcp(client, "rename_page", slug="main/plans-2", new_slug="main/plans")
+    (wiki / "main/projects").mkdir()
+    (wiki / "main/projects/roadmap.md").write_text("# Roadmap\n")
+    (wiki / f"{DIARY}.md").write_text((wiki / f"{DIARY}.md").read_text() + "\n[[/main/projects/roadmap]]\n")
+    text = mcp(client, "rename_page", slug="main/projects/", new_slug="main/work")
+    assert "Moved folder main/projects/ to main/work/: 1 page." in text and "updated in" not in text
+    assert "[[/main/work/roadmap]]" in (wiki / f"{DIARY}.md").read_text()
     # His replace over his private pages and a shared one, not in git yet:
     # neither commit says a count.
     (wiki / layout.own("bob")).mkdir(parents=True, exist_ok=True)   # a start gave him My tasks' tabs there
-    for slug in (layout.own("bob", "a"), layout.own("bob", "b"), "shed"):
+    for slug in (layout.own("bob", "a"), layout.own("bob", "b"), "main/shed"):
         (wiki / f"{slug}.md").write_text("# X\n\nfoobarbaz\n")
     assert "on 3 pages" in mcp(client, "replace_in_pages", find="foobarbaz", replace="quux", dry_run=False)
-    assert git(wiki, "log", "-2", "--format=%s").splitlines() == [
-        'Replace "foobarbaz" (MCP)', 'Save pages before replacing "foobarbaz"']
+    for space in (layout.MAIN, layout.own("bob")):
+        assert git(wiki / space, "log", "-2", "--format=%s").splitlines() == [
+            'Replace "foobarbaz" (MCP)', 'Save pages before replacing "foobarbaz"'], space
     assert "3 pages" not in mcp(client, "history", token="alice-token")
 
 
@@ -1091,19 +1104,19 @@ def test_guides_in_private_folders_stay_private(client, wiki):
     not the diary's text either, as a guide pulls in only pages of its own
     place: the line stays as written."""
     (wiki / layout.own("alice", "CLAUDE.md")).write_text(f"# Alice's rules {SECRET}\n")
-    (wiki / "notes").mkdir()
-    (wiki / "notes/AGENTS.md").write_text(f"# Notes guide\n\n@../{DIARY}.md\n")
+    (wiki / "main/notes").mkdir()
+    (wiki / "main/notes/AGENTS.md").write_text(f"# Notes guide\n\n@../../{DIARY}.md\n")
     tools = rpc(client, "tools/list", {})["tools"]
     guides = next(t for t in tools if t["name"] == "read_guides")["description"]
-    assert "notes/" in guides and layout.own("alice") not in guides
-    text = mcp(client, "read_guides", slug="notes/")
+    assert "main/notes/" in guides and layout.own("alice") not in guides
+    text = mcp(client, "read_guides", slug="main/notes/")
     assert "Notes guide" in text and SECRET not in text
-    refusal = mcp(client, "write_page", slug="notes/x", content="# X\n")
+    refusal = mcp(client, "write_page", slug="main/notes/x", content="# X\n")
     assert "Notes guide" in refusal and SECRET not in refusal
     alices = rpc(client, "tools/list", {}, token="alice-token")["tools"]
-    assert "spaces/~/alice/" in next(t for t in alices if t["name"] == "read_guides")["description"]
-    text = mcp(client, "read_guides", token="alice-token", slug="notes/")
-    assert SECRET not in text and f"@../{DIARY}.md" in text
+    assert "~/alice/home/" in next(t for t in alices if t["name"] == "read_guides")["description"]
+    text = mcp(client, "read_guides", token="alice-token", slug="main/notes/")
+    assert SECRET not in text and f"@../../{DIARY}.md" in text
 
 
 def test_history_names_no_private_page(client, wiki):
@@ -1112,9 +1125,10 @@ def test_history_names_no_private_page(client, wiki):
     Changes and in the page's history, which starts with the move, it says
     it in Zonewiki's words, which name no kind of place."""
     alice = "alice-token"
-    mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", confirm=confirm_of(mcp(client, "file_note", token=alice, slug=NOTE, name="Idea")))
-    assert NOTE in mcp(client, "history", token=alice, slug="idea")
-    text = mcp(client, "history", slug="idea")
+    mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", folder=layout.MAIN,
+        confirm=confirm_of(mcp(client, "file_note", token=alice, slug=NOTE, name="Idea", folder=layout.MAIN)))
+    assert NOTE in mcp(client, "history", token=alice, slug="main/idea")
+    text = mcp(client, "history", slug="main/idea")
     assert say.MOVED_IN in text and "private" not in text and layout.own("alice") not in text
     text = mcp(client, "history")
     assert say.MOVED_IN in text and "Promote" not in text and layout.own("alice") not in text
@@ -1123,17 +1137,17 @@ def test_history_names_no_private_page(client, wiki):
 def test_recent_changes_fill_the_limit_with_visible_commits(client, wiki):
     for i in range(3):
         (wiki / layout.own("alice", f"p{i}.md")).write_text("# P\n")
-        git(wiki, "add", "-A")
-        git(wiki, "commit", "-q", "-m", f"Create spaces/~/alice/p{i}")
+        git(wiki / HERS, "add", "-A")
+        git(wiki / HERS, "commit", "-q", "-m", f"Create ~/alice/home/p{i}")
     text = mcp(client, "history", limit=2)
     assert "(2, the limit)" in text and layout.own("alice") not in text
 
 
 def test_bobs_assistant_writes_quicknotes_in_his_folder(client, wiki):
     text = mcp(client, "write_page", note=True, slug="Thought", content="Hm\n")
-    assert "Created note spaces/~/bob/" in text
-    assert "spaces/~/bob/" in mcp(client, "list_pages", notes=True)
-    assert "spaces/~/bob/" not in mcp(client, "list_pages", token="alice-token", notes=True)
+    assert "Created note ~/bob/home/" in text
+    assert "~/bob/home/" in mcp(client, "list_pages", notes=True)
+    assert "~/bob/home/" not in mcp(client, "list_pages", token="alice-token", notes=True)
 
 
 def test_a_private_new_list_is_its_makers_alone(alice, client, wiki):
@@ -1174,9 +1188,9 @@ def _alices_files(wiki):
     """alice's private files, and whether a shared tasks file holds one of
     her task ids (a restore of a snapshot with her id)."""
     files = {p.relative_to(wiki).as_posix(): p.read_bytes()
-             for folder in ("spaces",)
-             for p in (wiki / folder).rglob("*") if p.is_file()
-             and "spaces/~/bob/" not in p.relative_to(wiki).as_posix() + "/"}   # bob's own, bob may change
+             for p in (wiki / "~").rglob("*") if p.is_file() and ".git" not in p.relative_to(wiki).parts
+             and "~/bob/" not in p.relative_to(wiki).as_posix() + "/"}   # bob's own, bob may change
+
     shared = "".join(p.read_text() for p in (wiki / layout.tasks()).rglob("*.json"))
     files["shared tasks has her ids"] = str(any(id in shared for id in HER_TASKS))
     return files
@@ -1221,14 +1235,15 @@ def test_a_name_she_uses_is_not_taken_for_bob(bob, wiki):
 
 
 def test_a_path_through_his_own_folder_stays_in_it(bob, wiki):
-    """spaces/~/bob/../alice/… is judged as it is opened, alice's: what bob
+    """~/bob/home/../../alice/home/… is judged as it is opened, alice's: what bob
     writes by such a name lands in his own folder, if anywhere."""
     def hers():
-        return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / layout.own("alice")).rglob("*") if p.is_file()}
+        return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / layout.own("alice")).rglob("*")
+                if p.is_file() and ".git" not in p.relative_to(wiki).parts}
     before = hers()
     mcp(bob, "write_page", slug=SNEAK, content="# Bob was here\n", overwrite=True)
     note = bob.post("/api/notes", data={"title": "Bobs"}, headers=HOST).get_json()["slug"]
-    bob.post(f"/promote/{note}", data={"folder": "spaces/~/bob/../alice", "name": "x"}, headers=HOST)
+    bob.post(f"/promote/{note}", data={"folder": "~/bob/home/../../alice/home", "name": "x"}, headers=HOST)
     assert hers() == before
 
 
@@ -1236,29 +1251,29 @@ def test_an_assistant_makes_a_shared_page_private_only_once_asked(alice, wiki):
     """Renaming a shared page, or a folder of shared pages, into alice's
     folder takes it from the others: it is asked first, naming them, and
     nothing moves until the user's yes comes back as confirm."""
-    (wiki / "toy.md").write_text("# Toy\n")
-    (wiki / "games.md").write_text("# Games\n\nSee [[toy]].\n")
-    out = mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug=layout.own("alice", "toy"))
+    (wiki / "main/toy.md").write_text("# Toy\n")
+    (wiki / "main/games.md").write_text("# Games\n\nSee [[toy]].\n")
+    out = mcp(alice, "rename_page", token="alice-token", slug="main/toy", new_slug=layout.own("alice", "toy"))
     toy = confirm_of(out)
-    assert say.NOT_MOVED in out and say.loses("bob", say.quoted("toy")) in out and toy.startswith(layout.own("alice", "toy#")), out
-    assert (wiki / "toy.md").exists() and "[[toy]]" in (wiki / "games.md").read_text()
-    (wiki / "stuff").mkdir()
-    (wiki / "stuff/a.md").write_text("# A\n")
-    out = mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug=layout.own("alice", "stuff"))
-    assert say.NOT_MOVED in out and (wiki / "stuff/a.md").exists()
-    assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug="toy", new_slug=layout.own("alice", "toy"), confirm=toy)
-    assert "Moved folder" in mcp(alice, "rename_page", token="alice-token", slug="stuff/", new_slug=layout.own("alice", "stuff"), confirm=confirm_of(out))
+    assert say.NOT_MOVED in out and say.loses("bob", say.quoted("main/toy")) in out and toy.startswith(layout.own("alice", "toy#")), out
+    assert (wiki / "main/toy.md").exists() and "[[toy]]" in (wiki / "main/games.md").read_text()
+    (wiki / "main/stuff").mkdir()
+    (wiki / "main/stuff/a.md").write_text("# A\n")
+    out = mcp(alice, "rename_page", token="alice-token", slug="main/stuff/", new_slug=layout.own("alice", "stuff"))
+    assert say.NOT_MOVED in out and (wiki / "main/stuff/a.md").exists()
+    assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug="main/toy", new_slug=layout.own("alice", "toy"), confirm=toy)
+    assert "Moved folder" in mcp(alice, "rename_page", token="alice-token", slug="main/stuff/", new_slug=layout.own("alice", "stuff"), confirm=confirm_of(out))
     # Inside her folder nothing is asked.
     assert "Renamed page" in mcp(alice, "rename_page", token="alice-token", slug=DIARY, new_slug=layout.own("alice", "journal"))
 
 
 def test_moving_the_private_folder_is_refused(client, wiki):
-    """With a note of bob's in spaces/, spaces/ is a folder he sees, but
-    it holds alice's too: nothing moves."""
+    """With a note of bob's in ~/, ~/ is a folder he sees, but it holds
+    alice's too: nothing moves."""
     mcp(client, "write_page", note=True, slug="Bobs", content="Bob's\n")
     before = _alices_files(wiki)
-    assert "Nothing was moved" in mcp(client, "rename_page", slug="spaces/", new_slug="stolen")
-    assert _alices_files(wiki) == before and not (wiki / "stolen").exists()
+    assert "Nothing was moved" in mcp(client, "rename_page", slug="~/", new_slug="main/stolen")
+    assert _alices_files(wiki) == before and not (wiki / "main/stolen").exists()
 
 
 def test_a_position_by_her_task_is_told_as_by_no_task(bob, wiki):
@@ -1277,58 +1292,62 @@ def test_a_position_by_her_task_is_told_as_by_no_task(bob, wiki):
 def test_link_warnings_dont_tell_which_private_pages_exist(client, wiki):
     """A link into alice's folder is never reported broken, whether or not the page is
     there (else "no such page" would tell bob which exist); his own folder still is."""
-    links = f"[[{DIARY}]] [[spaces/~/alice/nonexistent]] [[spaces/~/bob/nope]] [[nope-shared]]"
+    links = f"[[/{DIARY}]] [[/~/alice/home/nonexistent]] [[/~/bob/home/nope]] [[nope-shared]]"
     for out in (
-        mcp(client, "write_page", slug="probe", content=f"# Probe\n\n{links}\n"),
-        mcp(client, "read_page", slug="probe"),
+        mcp(client, "write_page", slug="main/probe", content=f"# Probe\n\n{links}\n"),
+        mcp(client, "read_page", slug="main/probe"),
         mcp(client, "check_links"),
     ):
         assert layout.own("alice") not in out.split("\n---\n")[-1].replace(DIARY, "")
         assert layout.own("bob", "nope") in out and "nope-shared" in out
-    assert "alice" not in mcp(client, "edit_page", slug="probe", old="nope-shared", new=layout.own("alice", "zzz"))
+    assert "alice" not in mcp(client, "edit_page", slug="main/probe", old="nope-shared", new=layout.own("alice", "zzz"))
 
 
 def test_link_guesses_are_only_pages_the_asker_sees(client, wiki):
     """check_links guesses the one page with a broken link's last path part: never alice's
     diary for bob's [[diary]], and her diary doesn't make his shared one of that name one of
     several (which would tell him hers exists)."""
-    (wiki / "probe.md").write_text("# Probe\n\n[[diary]]\n")
+    (wiki / "main/probe.md").write_text("# Probe\n\n[[diary]]\n")
     out = mcp(client, "check_links")
     assert "[[diary]]" in out and "maybe" not in out and "alice" not in out
-    (wiki / "journal").mkdir()
-    (wiki / "journal/diary.md").write_text("# Diary\n")
+    (wiki / "main/journal").mkdir()
+    (wiki / "main/journal/diary.md").write_text("# Diary\n")
     out = mcp(client, "check_links")
-    assert "probe: [[diary]] (maybe [[journal/diary]]?)" in out and "alice" not in out
+    assert "main/probe: [[diary]] (maybe [[journal/diary]]?)" in out and "alice" not in out
     # alice sees both: for her, the name is no longer one page's.
-    assert "\nprobe: [[diary]]\n" in mcp(client, "check_links", token="alice-token") + "\n"
+    assert "\nmain/probe: [[diary]]\n" in mcp(client, "check_links", token="alice-token") + "\n"
 
 
 def test_search_statistics_ignore_private_pages(client, wiki):
     """Fuzzy matching only runs for a word no page has. If alice's pages counted,
     bob's typo "quokkaflutte" would stop finding his page the moment her
     "quokkaflute" exists, which tells him her pages have that word."""
-    (wiki / "bobs.md").write_text("# Bobs\n\nquokkaflutte is how he spells it\n")
+    (wiki / "main/bobs.md").write_text("# Bobs\n\nquokkaflutte is how he spells it\n")
     assert "bobs" in mcp(client, "search_wiki", query=SECRET)
 
 
 # ── A shared rename rewrites links on private pages: not her draft too ─────────
 
-def _authors(wiki):
-    out = git(wiki, "log", "--format=%an|%s").splitlines()
+def _authors(repo):
+    out = git(repo, "log", "--format=%an|%s").splitlines()
     return [tuple(line.split("|", 1)) for line in out]
 
 
-def _added(wiki):
+def _added(repo):
     """The lines the newest commit adds."""
-    return [l for l in git(wiki, "show", "HEAD", "--format=").splitlines() if l.startswith("+") and not l.startswith("+++")]
+    return [l for l in git(repo, "show", "HEAD", "--format=").splitlines() if l.startswith("+") and not l.startswith("+++")]
 
 
 def _rename_as_bob(bob, wiki):
-    assert bob.post("/rename/plans", data={"new_name": "plans-2"}, headers=HOST).status_code in (200, 302)
-    return _authors(wiki), git(wiki, "show", "HEAD", "--format=", "--stat")
+    """bob renames plans, in the main space's repository (its commit, his,
+    touches nothing of hers): her space's log and its newest commit's stat."""
+    assert bob.post("/rename/main/plans", data={"new_name": "main/plans-2"}, headers=HOST).status_code in (200, 302)
+    assert _authors(wiki / layout.MAIN)[0][0] == "bob" and "Rename" in _authors(wiki / layout.MAIN)[0][1]
+    assert "diary" not in git(wiki / layout.MAIN, "show", "HEAD", "--format=", "--stat")
+    return _authors(wiki / HERS), git(wiki / HERS, "show", "HEAD", "--format=", "--stat")
 
 
-DRAFT = f"# Diary {SECRET}\n\n{QUERY} {SECRET} with [[plans]].\n\nA line alice wrote and has not committed.\n"
+DRAFT = f"# Diary {SECRET}\n\n{QUERY} {SECRET} with [[/main/plans]].\n\nA line alice wrote and has not committed.\n"
 
 
 def test_a_rename_leaves_her_saved_draft_to_her(client, wiki):
@@ -1342,13 +1361,12 @@ def test_a_rename_leaves_her_saved_draft_to_her(client, wiki):
     client.post("/logout", headers=HOST)
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     log, stat = _rename_as_bob(client, wiki)
-    assert log[0] == ("Zonewiki", say.repoint_links("plans-2")) and DIARY in stat
-    assert log[1][0] == "bob" and "Rename" in log[1][1]
-    assert DIARY not in git(wiki, "show", "HEAD~1", "--format=", "--stat")
-    assert not any("has not committed" in l for l in _added(wiki))
-    assert any(a == "alice" and s.startswith("Save ") for a, s in log)   # her files, in her name
-    assert "has not committed" in git(wiki, "show", f"HEAD~1:{DIARY}.md")
-    assert "[[plans-2]]" in (wiki / f"{DIARY}.md").read_text()
+    # The links pointed in her space to a page in another: its name isn't said there.
+    assert log[0] == ("Zonewiki", "Re-point the links to a moved page") and "diary.md" in stat
+    assert not any("has not committed" in l for l in _added(wiki / HERS))
+    assert log[1][0] == "alice" and log[1][1].startswith("Save ")   # her files, in her name
+    assert "has not committed" in git(wiki / HERS, "show", "HEAD~1:diary.md")
+    assert "[[/main/plans-2]]" in (wiki / f"{DIARY}.md").read_text()
 
 
 def test_a_rename_leaves_a_draft_leaf_doesnt_know_to_its_owner(bob, wiki):
@@ -1356,20 +1374,20 @@ def test_a_rename_leaves_a_draft_leaf_doesnt_know_to_its_owner(bob, wiki):
     restart): in a private folder the owner is known from the path."""
     (wiki / f"{DIARY}.md").write_text(DRAFT)
     log, stat = _rename_as_bob(bob, wiki)
-    assert [a for a, s in log[:2]] == ["Zonewiki", "bob"]
-    assert not any("has not committed" in l for l in _added(wiki))
-    assert any(a == "alice" and s.startswith("Save ") for a, s in log)   # her files, in her name
-    assert "has not committed" in git(wiki, "show", f"HEAD~1:{DIARY}.md")
+    assert [a for a, s in log[:2]] == ["Zonewiki", "alice"]
+    assert not any("has not committed" in l for l in _added(wiki / HERS))
+    assert log[1][1].startswith("Save ")   # her files, in her name
+    assert "has not committed" in git(wiki / HERS, "show", "HEAD~1:diary.md")
 
 
 def test_many_unsaved_private_files_are_one_commit_of_theirs(bob, wiki):
     for i in range(5):
-        (wiki / layout.own("alice", f"wip-{i}.md")).write_text(f"# Wip {i}\n\n[[plans]]\n")
-    before = len(_authors(wiki))
+        (wiki / layout.own("alice", f"wip-{i}.md")).write_text(f"# Wip {i}\n\n[[/main/plans]]\n")
+    before = len(_authors(wiki / HERS))
     log, stat = _rename_as_bob(bob, wiki)
-    assert [a for a, s in log[:3]] == ["Zonewiki", "bob", "alice"] and len(log) == before + 3
-    assert log[2][1].startswith("Save ") and "files in spaces/~/alice" in log[2][1]
-    assert git(wiki, "status", "--porcelain", "--", layout.own("alice", "wip-0.md")) == ""
+    assert [a for a, s in log[:2]] == ["Zonewiki", "alice"] and len(log) == before + 2
+    assert log[1][1].startswith("Save ") and "files in ~/alice/home" in log[1][1]
+    assert git(wiki / HERS, "status", "--porcelain", "--", "wip-0.md") == ""
 
 
 def test_an_exported_private_task_stays_private_when_imported(alice, wiki):
@@ -1401,20 +1419,21 @@ def test_a_new_task_that_names_no_list_goes_to_its_makers_inbox(bob, wiki, named
     seeded = _tasks_seed_only(wiki, "bob")
     # Nothing on a page says where c t puts a task; the task app is told
     # that no list means private.
-    body = bob.get("/page/plans", headers=HOST).get_data(as_text=True)
+    body = bob.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert "data-tasks-list" not in body
     app = bob.get("/tasks", headers=HOST).get_data(as_text=True)
     assert 'data-inbox-private="1"' in app and "data-default-list" not in app
     choices = json.loads(re.search(r'data-lists="([^"]*)"', app).group(1).replace("&#34;", '"'))
-    assert choices == [{"ref": "team", "name": "team", "private": False, "space": "main", "space_title": "Wiki"}]
+    assert choices == [{"ref": "team", "name": "team", "private": False, "space": "main", "space_title": "Wiki", "store": "main"}]
     assert _tasks_seed_only(wiki, "bob") == seeded      # looking makes nothing
     made = bob.post("/api/tasks", json={"title": "Call the bank", **named}, headers=HOST)
     assert made.status_code == 201 and made.get_json()["private"] is True and "list" not in made.get_json()
     assert "Call the bank" in (wiki / layout.tasks_file(layout.own("bob"))).read_text()
     assert "Call the bank" not in shared_tasks(wiki)
     assert (wiki / layout.lists_file(layout.own("bob"))).read_text() == seeded      # no list "private" is made any more
-    changed = git(wiki, "show", "--name-only", "--format=", "HEAD").split()
-    assert layout.tasks_file(layout.own("bob")) in changed and not any(f.endswith("lists.json") for f in changed)
+    changed = git(wiki / layout.own("bob"), "show", "--name-only", "--format=", "HEAD").split()
+    assert layout.tasks_file("") in changed and not any(f.endswith("lists.json") for f in changed)
+
     # An assistant's create_task goes there too.
     text = mcp(bob, "create_task", title="Renew the passport", **{k: v for k, v in named.items() if v is not None})
     assert "· private" in text and "list:" not in text
