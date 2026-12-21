@@ -7,6 +7,7 @@ package web
 import (
 	"fmt"
 	"net/url"
+	"zonewiki/internal/access"
 
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
@@ -33,7 +34,7 @@ func oldCopyQuery(err error) string {
 // sharing mode); "" for any other old_copy.
 func (sv *Server) oldCopyNote(rq *shared.Req, q url.Values) string {
 	at := q.Get("old_at")
-	if at == "" || rq.Sharing || !sv.wk.Access.PageNamed(at) || !sv.wk.Access.CanSee(rq.Who(), at) || !sv.wk.Access.CanSee(rq.Who(), at+"/x") {
+	if at == "" || rq.Sharing || sv.wk.Access.NameFor(rq.Who(), at) != access.NameKept || !sv.wk.Access.CanSee(rq.Who(), at+"/x") {
 		at = ""
 	}
 	switch q.Get("old_copy") {

@@ -385,8 +385,11 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 		http.NotFound(w, r)
 		return "", "", false
 	}
+	if sv.refuseNamed(w, r, slug) { // before the store's history is asked of it
+		return "", "", false
+	}
 	id, isVersion := sv.wk.Shared.PageVersion(slug, sha)
-	if !isVersion || !sv.wk.Access.PageNamed(slug) {
+	if !isVersion {
 		badRequestPage(w)
 		return "", "", false
 	}

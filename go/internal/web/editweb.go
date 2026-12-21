@@ -177,8 +177,7 @@ type editAsked struct {
 // error).
 func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *shared.Req) (*editAsked, bool) {
 	a := &editAsked{slug: r.PathValue("slug")}
-	if !sv.wk.Access.PageNamed(a.slug) {
-		sv.badPageName(w, a.slug)
+	if sv.refuseNamed(w, r, a.slug) {
 		return nil, false
 	}
 	if sv.refusePage(w, r, rq, a.slug) || sv.refuseWrite(w, r, a.slug) {
@@ -395,8 +394,7 @@ const saveNoContent = "No text came with this save, so nothing was saved: reload
 // error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
 	slug := r.PathValue("slug")
-	if !sv.wk.Access.PageNamed(slug) {
-		sv.badPageName(w, slug)
+	if sv.refuseNamed(w, r, slug) {
 		return nil, false
 	}
 	if refuseOtherUsersSave(w, r) || sv.refuseWrite(w, r, slug) {
@@ -695,8 +693,7 @@ func (sv *Server) keepPostedBase(r *http.Request, s *pages.EditorSave) {
 // another site notes no one.
 func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if !sv.wk.Access.PageNamed(slug) {
-		sv.badPageName(w, slug)
+	if sv.refuseNamed(w, r, slug) {
 		return
 	}
 	if sv.refusePage(w, r, rq, slug) || sv.refuseWrite(w, r, slug) {

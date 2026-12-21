@@ -191,7 +191,7 @@ type notesView struct {
 // embeds are left out.
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if !sv.wk.Access.PageNamed(slug) || sv.wk.Pages.HiddenPage(rq, slug) {
+	if sv.wk.Access.NameFor(rq.User, slug) != access.NameKept || sv.wk.Pages.HiddenPage(rq, slug) {
 		http.NotFound(w, r)
 		return
 	}
@@ -213,8 +213,7 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := strings.TrimSuffix(r.PathValue("slug"), ".md")
-	if !sv.wk.Access.PageNamed(slug) {
-		sv.badPageName(w, slug)
+	if sv.refuseNamed(w, r, slug) {
 		return
 	}
 	path := sv.wk.Access.PagePathKey(slug) // the history's name for it, a file or not
@@ -638,7 +637,7 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 // where not (404, a name no page may have too) or where the store couldn't
 // tell (500).
 func (sv *Server) tickedThere(w http.ResponseWriter, r *http.Request, slug string) bool {
-	if !sv.wk.Access.PageNamed(slug) {
+	if sv.wk.Access.NameFor(userOf(r), slug) != access.NameKept {
 		http.NotFound(w, r)
 		return false
 	}
@@ -691,7 +690,7 @@ func (sv *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	// (a private folder, or shared); only pages the user may see count.
 	rq := sv.newReq(r)
 	page, rel := r.URL.Query().Get("page"), ""
-	if !sv.wk.Access.PageNamed(page) || !sv.wk.Access.CanSee(rq.Who(), page) {
+	if sv.wk.Access.NameFor(rq.Who(), page) != access.NameKept {
 		page = ""
 	} else {
 		rel = page + ".md" // its relative upload links resolve as on the page

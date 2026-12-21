@@ -514,13 +514,17 @@ func (sv *Server) currentModule(rq *shared.Req) string {
 	if rq.Who().Name == store.Visitor {
 		return "wiki" // a public wiki's visitor has the pages alone
 	}
-	if m != nil && sv.wk.Access.IsQuicknote(m[1]) {
+	// A place the asker doesn't see is told by nothing, its module neither:
+	// another's notes, a space made or not, are the wiki's alike.
+	if m == nil || !sv.wk.Access.CanSee(rq.Who(), m[1]) {
+		return "wiki"
+	}
+	switch place := sv.wk.Access.PlaceOf(m[1]); {
+	case sv.wk.Access.IsQuicknote(m[1]):
 		return "notes"
-	}
-	if m != nil && slices.Contains(sv.wk.Access.PrivatePlaces(rq.Who()), sv.wk.Access.PlaceOf(m[1])) {
+	case slices.Contains(sv.wk.Access.PrivatePlaces(rq.Who()), place):
 		return "private"
-	}
-	if m != nil && sv.wk.Access.PlaceOf(m[1]).ForMembers() && sv.wk.Access.CanSee(rq.Who(), m[1]) {
+	case place.ForMembers():
 		return "spaces"
 	}
 	return "wiki"
@@ -1121,7 +1125,7 @@ func (sv *Server) pasteHint(rq *shared.Req, slug string, copied bool) *pasteHint
 	if slug == "" {
 		return nil
 	}
-	if !sv.wk.Access.PageNamed(slug) || sv.wk.Pages.HiddenPage(rq, slug) {
+	if sv.wk.Access.NameFor(rq.User, slug) != access.NameKept || sv.wk.Pages.HiddenPage(rq, slug) {
 		return nil
 	}
 	text, err := sv.wk.Pages.PageText(rq, slug) // not there, or not read: no hint

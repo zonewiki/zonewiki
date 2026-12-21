@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/news"
 )
@@ -23,7 +24,7 @@ import (
 func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
-	if !sv.wk.Access.PageNamed(slug) || rq.Sharing || !sv.wk.Shared.MayWatch(rq.Who()) || !sv.wk.Access.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
+	if sv.wk.Access.NameFor(rq.Who(), slug) != access.NameKept || rq.Sharing || !sv.wk.Shared.MayWatch(rq.Who()) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}

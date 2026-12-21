@@ -155,7 +155,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
 	slug := r.URL.Query().Get("page")
 	names := []string{}
-	if !sharingOn(r) && (slug == "" || sv.wk.Access.PageNamed(slug)) {
+	if !sharingOn(r) && (slug == "" || sv.wk.Access.NameFor(userOf(r), slug) == access.NameKept) {
 		names = append(names, sv.wk.News.MentionableOn(userOf(r), slug, false)...)
 	}
 	writeJSON(w, http.StatusOK, M{"names": names})

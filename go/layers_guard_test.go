@@ -1451,6 +1451,7 @@ var webImports = map[string]string{
 // webTestImports: what of Zonewiki the web's tests may import besides
 // webImports, each with why.
 var webTestImports = map[string]string{
+	"zonewiki/internal/probetest":         "the probe of a place its asker can't see (design 6e-probe): its places, users and Swap, for the doors' test",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that waits on a door while a write holds it (HoldPages)",
 	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",

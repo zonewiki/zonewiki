@@ -6,6 +6,7 @@ package web
 
 import (
 	"net/http"
+	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 )
 
@@ -35,6 +36,24 @@ func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *shared.
 		return true
 	}
 	return false
+}
+
+// refuseNamed: the name gate (access.NameFor) for a door that answers a
+// page by its name, asked of the asker before the store is: 404 for a
+// name whose place they don't see, as refusePage's for no page at all, so
+// a made place, a listed one not made and none answer alike; badPageName
+// for a name its rules or the store refuse. False: the name is kept, go
+// ahead (its path may be taken now).
+func (sv *Server) refuseNamed(w http.ResponseWriter, r *http.Request, slug string) bool {
+	switch sv.wk.Access.NameFor(userOf(r), slug) {
+	case access.NameKept:
+		return false
+	case access.NameUnseen:
+		http.NotFound(w, r)
+	default:
+		sv.badPageName(w, slug)
+	}
+	return true
 }
 
 // refuseWrite answers a change to a page the user may not change: 404, as

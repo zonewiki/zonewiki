@@ -1105,8 +1105,9 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 }
 
 // A typed name is judged for its asker (design 6e-probe): outside the
-// access layer, the store is asked of a page's name (Access.PageNamed,
-// SafePath, PagePathKey) only where no asker is at hand and nothing is
+// access layer, the store is asked of a page's or folder's name
+// (Access.PageNamed, SafePath, PagePathKey, FolderUse; Pages.PageThere,
+// PageLog; Shared.PageVersion, PageInStore; storage.Exists) only where no asker is at hand and nothing is
 // shown by the answer alone (a listing, Changes, an idle draft, a hidden
 // page), or after the name gate (NameFor) or CanSee/CanWrite of the name
 // said the asker sees it, in the same function. Today's other callers are
@@ -1115,58 +1116,76 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 // here with why it may skip it.
 func TestANameIsJudgedForItsAsker(t *testing.T) {
 	today := map[string]int{
-		"internal/content/changes.go ChangeItems":            1, // no asker: a file of a commit Changes lists, shown only to who sees it
-		"internal/content/idledrafts.go commitIfIdle":        1, // no asker: an idle draft's own rel, committed for its writer
-		"internal/news/watch.go changesSince":                1, // a watched page's row: the caller lists only what the user sees (WatchedItems, CanSee)
-		"internal/pages/merge.go mayCommit":                  1, // an uncommitted file's rel from the store's own list, not a typed name
-		"internal/pages/merge.go EditorRead":                 1, // the editor's page, which its door judged (part B)
-		"internal/pages/merge.go savesItsPage":               1, // compares the path EditorRead took: nothing newly asked
-		"internal/pages/pageops.go EnsurePrivateHome":        1, // the user's own home, its name made from theirs
-		"internal/pages/pageops.go RefuseNotWritable":        1, // after ReadOnly (CanSee) of the same name
-		"internal/pages/pageops.go WritablePage":             1, // after CanWrite of the same name
-		"internal/pages/pageops.go makeHomeIn":               1, // after SafeSlug; whose home and whether user may make it its callers ask (the start's is Zonewiki's own)
-		"internal/pages/pageopsedit.go RestoreDeletedOp":     1, // after CanWrite of the same name
-		"internal/pages/pageopsedit.go RestorePageOp":        1, // after CanWrite of the same name
-		"internal/pages/pageopsedit.go pageToWrite":          1, // after nameRefusal and CanWrite of the same name
-		"internal/pages/pageopsedit.go pointIntoSpaceIn":     1, // a link on a moved page, after PlaceOf(link).Shared(): the main space, which every reader sees
-		"internal/pages/pageopsimport.go importHome":         1, // the home of a folder checkImportFolder judged (nameRefusal)
-		"internal/pages/pageopsrename.go CheckRename":        1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
-		"internal/pages/pageopsrename.go folderMoveTarget":   2, // after ReadOnly or CanWrite of the same name, the target folder gated by CheckFolderPages
-		"internal/pages/pageopsundo.go UndoFileRefusal":      1, // a file of the commit undone, from the history, not a typed name
-		"internal/pages/pages.go noshareIn":                  1, // no asker: whether a name carries a noshare tag, shown by nothing alone
-		"internal/pages/quicknotes.go MoveQuicknote":         1, // after CheckQuicknoteMove's CheckTarget (nameRefusal) let the new name pass
-		"internal/pages/quicknotes.go appendAsked":           1, // after CanWrite of the same name
-		"internal/pages/quicknotes.go freeNoteName":          1, // after CanWrite of the same name
-		"internal/spaces/spaceops.go MakeGroupHomeOp":        1, // after CanWrite of the same name
-		"internal/mcp/mcpargs.go Tools.hostFile":             2, // part C: the MCP doors
-		"internal/mcp/mcpargs.go Tools.mcpPageSlug":          1, // part C: PageNamed before CanSee
-		"internal/mcp/mcpargs.go Tools.pageName":             1, // part C: pageName takes the gate first
-		"internal/mcp/mcpguides.go Tools.checkGuides":        1, // after ReadOnly (CanSee) of the same name
-		"internal/mcp/mcpguides.go Tools.guidePage":          1, // part C: PageNamed before CanSee
-		"internal/mcp/mcpguides.go Tools.readGuides":         1, // part C: a folder's guides
-		"internal/mcp/mcptools.go Tools.history":             1, // part C: the MCP doors
-		"internal/mcp/mcptools.go Tools.mcpPageLinks":        1, // part C: the MCP doors
-		"internal/mcp/mcpwrite.go Tools.restorePage":         1, // part C: the MCP doors
-		"internal/mcp/mcpwrite.go Tools.writePage":           1, // part C: the MCP doors
-		"internal/web/changesweb.go Server.changesWatchView": 1, // part B: asks WatchesFolder (design 6e-probe, section 3)
-		"internal/web/editweb.go Server.apiPageHash":         2, // part B: the web doors
-		"internal/web/editweb.go Server.frameEditor":         1, // part B: the web doors
-		"internal/web/editweb.go Server.readEditAsked":       1, // part B: the web doors
-		"internal/web/editweb.go Server.readEditorSave":      1, // part B: the web doors
-		"internal/web/history.go Server.diffUncommitted":     1, // part B: the web doors
-		"internal/web/history.go Server.historyView":         1, // part B: the web doors
-		"internal/web/history.go Server.mayCommit":           1, // an uncommitted file's rel from the store's own list, as pages' mayCommit
-		"internal/web/history.go Server.restoreArg":          1, // part B: the web doors
-		"internal/web/history.go Server.versionArg":          1, // part B: the web doors
-		"internal/web/oldcopyweb.go Server.oldCopyNote":      1, // part B: PageNamed before CanSee
-		"internal/web/routes.go Server.apiPagePreview":       1, // part B: the web doors
-		"internal/web/routes.go Server.apiPreview":           1, // part B: PageNamed before CanSee
-		"internal/web/routes.go Server.tickedThere":          1, // part B: the web doors
-		"internal/web/routes.go Server.viewPage":             2, // part B: the web doors
-		"internal/web/tellweb.go Server.tellRoute":           1, // part B: PageNamed before CanSee
-		"internal/web/updates.go Server.mentionableRoute":    1, // part B: the web doors
-		"internal/web/views.go Server.outlinks":              1, // the view's Links to: targets of a page the user reads, each shown only where they see it
-		"internal/web/views.go Server.pasteHint":             1, // part B: the web doors
+		"internal/content/changes.go ChangeItems":                 1, // no asker: a file of a commit Changes lists, shown only to who sees it
+		"internal/content/idledrafts.go commitIfIdle":             1, // no asker: an idle draft's own rel, committed for its writer
+		"internal/news/watch.go changesSince":                     1, // a watched page's row: the caller lists only what the user sees (WatchedItems, CanSee)
+		"internal/pages/merge.go mayCommit":                       1, // an uncommitted file's rel from the store's own list, not a typed name
+		"internal/pages/merge.go EditorRead":                      1, // the editor's page, which its door judged (part B)
+		"internal/pages/merge.go savesItsPage":                    1, // compares the path EditorRead took: nothing newly asked
+		"internal/pages/pageops.go EnsurePrivateHome":             1, // the user's own home, its name made from theirs
+		"internal/pages/pageops.go RefuseNotWritable":             1, // after ReadOnly (CanSee) of the same name
+		"internal/pages/pageops.go WritablePage":                  2, // after CanWrite of the same name
+		"internal/pages/pageops.go makeHomeIn":                    2, // after SafeSlug; whose home and whether user may make it its callers ask (the start's is Zonewiki's own)
+		"internal/pages/pageopsedit.go RestoreDeletedOp":          1, // after CanWrite of the same name
+		"internal/pages/pageopsedit.go RestorePageOp":             2, // after CanWrite of the same name
+		"internal/pages/pageopsedit.go pageToWrite":               1, // after nameRefusal and CanWrite of the same name
+		"internal/pages/pageopsedit.go pointIntoSpaceIn":          2, // a link on a moved page, after PlaceOf(link).Shared(): the main space, which every reader sees
+		"internal/pages/pageopsimport.go importHome":              1, // the home of a folder checkImportFolder judged (nameRefusal)
+		"internal/pages/pageopsrename.go CheckRename":             1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
+		"internal/pages/pageopsrename.go folderMoveTarget":        3, // after ReadOnly or CanWrite of the same name, the target folder gated by CheckFolderPages
+		"internal/pages/pageopsundo.go UndoFileRefusal":           1, // a file of the commit undone, from the history, not a typed name
+		"internal/pages/pages.go noshareIn":                       1, // no asker: whether a name carries a noshare tag, shown by nothing alone
+		"internal/pages/quicknotes.go MoveQuicknote":              1, // after CheckQuicknoteMove's CheckTarget (nameRefusal) let the new name pass
+		"internal/pages/quicknotes.go appendAsked":                2, // after CanWrite of the same name
+		"internal/pages/quicknotes.go freeNoteName":               2, // after CanWrite of the same name
+		"internal/spaces/spaceops.go MakeGroupHomeOp":             1, // after CanWrite of the same name
+		"internal/mcp/mcpargs.go Tools.hostFile":                  2, // part C: the MCP doors
+		"internal/mcp/mcpargs.go Tools.mcpPageSlug":               2, // part C: PageNamed before CanSee
+		"internal/mcp/mcpargs.go Tools.pageName":                  1, // part C: pageName takes the gate first
+		"internal/mcp/mcpguides.go Tools.checkGuides":             1, // after ReadOnly (CanSee) of the same name
+		"internal/mcp/mcpguides.go Tools.guidePage":               1, // part C: PageNamed before CanSee
+		"internal/mcp/mcpguides.go Tools.readGuides":              1, // part C: a folder's guides
+		"internal/mcp/mcptools.go Tools.history":                  2, // part C: the MCP doors
+		"internal/mcp/mcptools.go Tools.mcpPageLinks":             1, // part C: the MCP doors
+		"internal/mcp/mcpwrite.go Tools.restorePage":              2, // part C: the MCP doors
+		"internal/mcp/mcpwrite.go Tools.writePage":                1, // part C: the MCP doors
+		"internal/web/editweb.go Server.apiPageHash":              1, // its editor read (OtherAuthor), after refuseNamed and refusePage of the same name
+		"internal/web/editweb.go Server.frameEditor":              1, // the editor readEditAsked opened, after its refuseNamed
+		"internal/web/history.go Server.diffUncommitted":          1, // after refuseFound (CanSee) of the same name
+		"internal/web/history.go Server.historyView":              1, // after refusePast (CanSee) of the same name
+		"internal/web/history.go Server.mayCommit":                1, // an uncommitted file's rel from the store's own list, as pages' mayCommit
+		"internal/web/history.go Server.versionArg":               3, // after refusePast (CanSee) of the same name
+		"internal/web/routes.go Server.viewPage":                  1, // after refuseNamed (NameFor) of the same name
+		"internal/web/views.go Server.outlinks":                   2, // the view's Links to: targets of a page the user reads, each shown only where they see it
+		"internal/mcp/mcpfiles.go Tools.uploadTaskRef":            1, // part C: the MCP doors
+		"internal/mcp/mcptools.go Tools.pageLog":                  1, // part C: the MCP doors
+		"internal/mcp/mcptools.go Tools.versionOf":                1, // part C: the MCP doors
+		"internal/news/mentions.go MentionsFor":                   1, // after CanSee of the same name
+		"internal/news/watch.go WatchKey":                         1, // after NameFor of the same name
+		"internal/pages/deletedpages.go DeletedVersion":           1, // its callers judged the name first (RestoreDeletedOp: CanWrite; the web's revision: versionArg's refusePast)
+		"internal/pages/pageops.go KeepPending":                   1, // a path a write's step took after its own gate, not a typed name
+		"internal/pages/pageopsedit.go LinkNewTarget":             1, // the page linked from, after CanSee of the same name
+		"internal/pages/pageopsedit.go RelinkOp":                  1, // after NameFor of the same name
+		"internal/pages/pageopsedit.go pageTaken":                 1, // a write's target its callers judged first (CheckRename's nameRefusal, RestoreDeletedOp's CanWrite, the import's and move's checks)
+		"internal/pages/pageopsimport.go checkImportFolder":       1, // after nameRefusal and CanWrite of the same folder
+		"internal/pages/pages.go PageFromInput":                   1, // after NameFor of the same name
+		"internal/shared/pagereads.go PageInStore":                1, // the store's own ask, which this guard counts at its callers
+		"internal/spaces/spacefolders.go moveFolderInto":          1, // after NameFor of the same folder
+		"internal/spaces/spacemakeprivate.go folderInTheWay":      1, // the asker's own private space's folder, its name made from theirs
+		"internal/spaces/spacemakeprivate.go makePrivateAgain":    1, // the asker's own private space's folder, its name made from theirs
+		"internal/spaces/spacemoves.go pageThere":                 1, // ShareTargets' targets, after NameFor and CanWrite
+		"internal/spaces/spaceops.go guidePulledPages":            1, // no asker: the guide's own pages, shown by nothing alone
+		"internal/spaces/spaceops.go spaceFolderHolds":            1, // a new space's name: names are the wiki's, unique whoever asks (making one named as another is refused)
+		"internal/web/gettingstartedweb.go Server.gettingStarted": 1, // the examples' index, a page of the main space every reader sees
+		"internal/web/history.go Server.diffView":                 1, // after versionArg (refusePast) of the same page
+		"internal/web/history.go Server.historyOf":                1, // its callers' page, after their refusePast
+		"internal/web/history.go Server.pageThere":                1, // its callers' page, after their gate (refuseNamed, refusePage, CanWrite)
+		"internal/web/history.go Server.restoreArg":               1, // after refuseNamed of the same name
+		"internal/web/pagemenuweb.go Server.appendAsk":            1, // after CanWrite of the same name
+		"internal/web/pagemenuweb.go Server.linkFrom":             1, // after CanWrite of the same name
+		"internal/web/privateweb.go Server.groupRoute":            1, // a group's home, after Sees of its place
+		"internal/web/privateweb.go Server.privateRoute":          1, // the asker's own home, after Writes of its place
+		"internal/web/views.go Server.buildBreadcrumb":            1, // the page shown, after its door's gate
 	}
 	s := readSource(t)
 	var inAccess []string
@@ -1175,19 +1194,24 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 			inAccess = append(inAccess, name)
 		}
 	}
+	asks := map[string][]string{ // every store ask of a name the probe sees, by the package that has it
+		"zonewiki/internal/access":  {"PageNamed", "SafePath", "PagePathKey", "FolderUse"},
+		"zonewiki/internal/pages":   {"PageThere", "PageLog"},
+		"zonewiki/internal/shared":  {"PageVersion", "PageInStore"},
+		"zonewiki/internal/storage": {"Exists"},
+	}
 	found := s.outside(inAccess, func(n ast.Node) bool {
 		x, ok := n.(*ast.SelectorExpr)
-		if !ok || !slices.Contains([]string{"PageNamed", "SafePath", "PagePathKey"}, x.Sel.Name) {
+		if !ok {
 			return false
 		}
-		sel := s.info.Selections[x]
-		if sel == nil || sel.Kind() != types.MethodVal {
+		fn, _ := s.info.Uses[x.Sel].(*types.Func)
+		if sel := s.info.Selections[x]; sel != nil && sel.Kind() != types.MethodVal {
 			return false
 		}
-		fn, _ := sel.Obj().(*types.Func)
-		return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "zonewiki/internal/access"
+		return fn != nil && fn.Pkg() != nil && slices.Contains(asks[fn.Pkg().Path()], x.Sel.Name)
 	})
-	holdTo(t, inAccess[:0], found, today, "the store asked of a typed name (PageNamed, SafePath, PagePathKey)",
+	holdTo(t, inAccess[:0], found, today, "the store asked of a typed name (PageNamed, SafePath, PagePathKey, FolderUse, PageThere, PageLog, PageVersion, PageInStore, storage.Exists)",
 		"Ask access.NameFor(user, slug) first and go on only on NameKept (pages: nameRefusal turns its answer into a write's refusal); "+
 			"a caller with no asker that shows nothing by the answer alone is listed in today with why.")
 }
