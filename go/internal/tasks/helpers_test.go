@@ -347,6 +347,7 @@ func importOpContent(t *testing.T) *Tasks {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
+	_ = os.MkdirAll(filepath.Join(cn.Cfg.Data, "main"), 0o777) // a store other than files on disk has made no folder
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
