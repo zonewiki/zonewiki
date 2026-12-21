@@ -326,7 +326,7 @@ func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, n
 	if err := cn.CatchUpTaskFiles(tasks); err != nil {
 		return nil, err
 	}
-	err = cn.landTagRename(ph, user, plan, tasks, cn.tagTasksOfRels(all, byOwner, tasks.Touched), suffix, done)
+	err = cn.landTagRename(ph, user, plan, tasks, cn.tagTasksOfRels(all, byOwner, tasks.Touched.IDs()), suffix, done)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}

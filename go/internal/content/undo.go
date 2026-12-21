@@ -297,7 +297,7 @@ func (cn *Content) undoPartTasks(tasks taskfiles.TaskLanding, undo []*tasklogic.
 			if !ok {
 				continue
 			}
-			for _, id := range tasks.Touched {
+			for _, id := range tasks.Touched.IDs() {
 				if slices.Contains(owners[id], o) && !slices.Contains(ids, id) {
 					ids = append(ids, id)
 				}
