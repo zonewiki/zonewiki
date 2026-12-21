@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 )
 
@@ -34,6 +35,7 @@ func ProbeWiki(t *testing.T) (*wiki.Wiki, *probetest.Probe) {
 		t.Skip("the stores of format 4 are folders on disk")
 	}
 	wk := New(t, nil)
+	storetest.GitOn(t, wk.Store) // main's repository, before the places are listed
 	s := wk.Store.Settings()
 	s.Users = map[string]*wiki.User{}
 	for _, name := range probetest.Users() {
@@ -45,8 +47,6 @@ func ProbeWiki(t *testing.T) (*wiki.Wiki, *probetest.Probe) {
 		doorsPut(t, filepath.Join(cfgDir, people.SpaceFilesDir, filepath.FromSlash(name)), text)
 	}
 	wk.Store.StartSettings(s)
-	wk.Store.Cfg.Caps.History = true
-	doorsPut(t, filepath.Join(wk.Store.Cfg.Data, store.FormatFileName), "4\n")
 	if err := wk.Store.TakeFolder(wk.Store.Cfg); err != nil {
 		t.Fatal(err)
 	}
