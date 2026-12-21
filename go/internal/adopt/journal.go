@@ -15,7 +15,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
@@ -135,7 +134,7 @@ func (j Journal) switchComplete() error {
 	switch {
 	case switching && (j.Head == "" || j.Adopted == ""):
 		return fmt.Errorf("the journal switches without its head or commit")
-	case j.Head != "" && !fullSha(j.Head) || j.Adopted != "" && !fullSha(j.Adopted):
+	case j.Head != "" && !objectID(j.Head) || j.Adopted != "" && !objectID(j.Adopted):
 		return fmt.Errorf("the journal's head or commit is no sha (%q, %q)", j.Head, j.Adopted)
 	case switching && path.Dir(j.Archive) != archiveDir || j.Archive != "" && !fs.ValidPath(j.Archive):
 		return fmt.Errorf("the journal's archive is not in %s (%q)", archiveDir, j.Archive)
@@ -152,13 +151,4 @@ const archiveDir = people.StateDirName + "/archive/adopted"
 func storeKey(key string) bool {
 	k, inner, ok := place.StoreOf(place.SpaceStores, key+"/x")
 	return ok && k == key && inner == "x"
-}
-
-// fullSha: whether s is a full commit id, SHA-1's or SHA-256's, as git
-// writes it.
-func fullSha(s string) bool {
-	if len(s) != 40 && len(s) != 64 {
-		return false
-	}
-	return strings.Trim(s, "0123456789abcdef") == ""
 }

@@ -132,6 +132,20 @@ func TestAdoptFolderRefusals(t *testing.T) {
 	}
 	seam := func(set func(t *testing.T)) step { return func(t *testing.T, _ adoptFolder) { set(t) } }
 	noGitBrk, noGitMend := moved(".git", ".git-away")
+	// onBranch: HEAD on name, whose ref holds the commit: refused by the
+	// name alone (a name git's check-ref-format refuses).
+	onBranch := func(name string) (step, step) {
+		return func(t *testing.T, f adoptFolder) {
+				f.write(t, ".git/refs/heads/"+name, adoptCommit+"\n")
+				f.write(t, ".git/HEAD", "ref: refs/heads/"+name+"\n")
+			}, func(t *testing.T, f adoptFolder) {
+				f.remove(t, ".git/refs/heads/"+name)
+				f.write(t, ".git/HEAD", "ref: refs/heads/main\n")
+			}
+	}
+	dotsBrk, dotsMend := onBranch("a..b")
+	endDotBrk, endDotMend := onBranch("main.")
+	tabBrk, tabMend := onBranch("ma\tin")
 	cases := []struct {
 		name, word string // word: the words refused, A-Z, space-separated
 		brk, mend  step
@@ -181,6 +195,9 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"worktrees", "gitdir", dir(".git/worktrees/other"), del(".git/worktrees/other")},
 		{"reftable", "gitdir", dir(".git/reftable"), del(".git/reftable")},
 		{"detached", "head", put(".git/HEAD", adoptCommit+"\n"), put(".git/HEAD", "ref: refs/heads/main\n")},
+		{"branch with ..", "head", dotsBrk, dotsMend},
+		{"branch ending in .", "head", endDotBrk, endDotMend},
+		{"branch with a tab", "head", tabBrk, tabMend},
 		{"another namespace", "head", put(".git/HEAD", "ref: refs/remotes/origin/main\n"), put(".git/HEAD", "ref: refs/heads/main\n")},
 		{"branch no commit", "head", del(".git/refs/heads/main"), put(".git/refs/heads/main", adoptCommit+"\n")},
 		{"symbolic branch", "head", put(".git/refs/heads/main", "ref: refs/heads/other\n"), put(".git/refs/heads/main", adoptCommit+"\n")},

@@ -330,20 +330,26 @@ func objectID(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
 }
 
-// branchName: name is a branch git could have made (after refs/heads/):
-// clean slash parts, none led by a dot or ending in .lock, none of the
-// characters git refuses in a ref.
+// branchName: whether name, below refs/heads/, is a branch git's
+// check-ref-format allows and Zonewiki reads as a path: no space or
+// control character, none of ~^:?*[\, no "..", "@{", "//", no part
+// starting with "." or ending in ".lock", not ending in "/" or ".".
 func branchName(name string) bool {
-	if name == "" || path.Clean(name) != name || strings.HasPrefix(name, "/") || strings.Contains(name, "@{") ||
-		strings.ContainsAny(name, " ~^:?*[\\\x7f") {
+	if !fs.ValidPath(name) || name == "." || strings.HasSuffix(name, ".") ||
+		strings.ContainsAny(name, "~^:?*[\\") || strings.Contains(name, "..") || strings.Contains(name, "@{") {
 		return false
+	}
+	for _, c := range []byte(name) {
+		if c <= ' ' || c == 0x7f {
+			return false
+		}
 	}
 	for part := range strings.SplitSeq(name, "/") {
 		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
 			return false
 		}
 	}
-	return !strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 })
+	return true
 }
 
 // readPlain: the file rel (a slash path) below the folder dir, read only

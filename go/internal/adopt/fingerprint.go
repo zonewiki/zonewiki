@@ -112,25 +112,3 @@ func stampHead(w io.Writer, gitDir fs.FS) error {
 	}
 	return nil
 }
-
-// branchName: whether name, below refs/heads/, is a branch git's
-// check-ref-format allows and Zonewiki reads as a path: no space or
-// control character, none of ~^:?*[\, no "..", "@{", "//", no part
-// starting with "." or ending in ".lock", not ending in "/" or ".".
-func branchName(name string) bool {
-	if !fs.ValidPath(name) || name == "." || strings.HasSuffix(name, ".") ||
-		strings.ContainsAny(name, "~^:?*[\\") || strings.Contains(name, "..") || strings.Contains(name, "@{") {
-		return false
-	}
-	for _, c := range []byte(name) {
-		if c <= ' ' || c == 0x7f {
-			return false
-		}
-	}
-	for part := range strings.SplitSeq(name, "/") {
-		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
-			return false
-		}
-	}
-	return true
-}
