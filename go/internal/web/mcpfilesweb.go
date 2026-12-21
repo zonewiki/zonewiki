@@ -44,7 +44,7 @@ func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) 
 }
 
 // ticketAsker: who the way in t was handed out under lets in now, as
-// mcpAuthorized would: its connection as changed since, while it is
+// tokenAsker would: its connection as changed since, while it is
 // there and OAuth on (a list of connections that can't be read gives
 // none), or its user's MCP token while it is still the same one. The
 // upload then asks what that asker may (apiUpload), as any call does.

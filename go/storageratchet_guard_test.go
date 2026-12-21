@@ -430,6 +430,8 @@ var storageReadsToday = map[string]int{
 	"internal/taskfiles/fileio.go writeTasksFile":             4,
 	"internal/web/email.go Server.countMail":                  3,
 	"internal/web/email.go Server.mailConfirm":                1,
+	"internal/web/gitweb.go Server.gitDoor":                   1, // a clone's advertisement, git reading the space's repository (store's CloneRefs), after the judge
+	"internal/web/gitweb.go Server.gitPack":                   1, // a clone's pack, the same (ClonePack)
 	"internal/web/help.go Server.ManualMain":                  2,
 	"internal/web/help.go specDocs":                           1,
 	"internal/web/importsweb.go Server.importApply":           1,

@@ -1410,7 +1410,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",
 	"zonewiki/internal/spaces":       "spaces' types, constants and pure functions of the settings, which the wiki forwarded as wiki.X before it held its Spaces as a field: only those on spacesForDoors (TestOnlyTheWikiMakes/Spaces)",
 	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",
-	"zonewiki/internal/storage":      "a landing's errors, which a task write's answer tells apart (ErrTakeBack, ErrNotCommitted)",
+	"zonewiki/internal/storage":      "a landing's errors, which a task write's answer tells apart (ErrTakeBack, ErrNotCommitted), and a store's key, which the /git/ door asks to clone (StoreKey)",
 	"zonewiki/internal/taskmodel":    "a task's owner, tags and assignee as the task store keeps them",
 	"zonewiki/internal/tasksyntax":   "the task syntax: an embed's parameters and settings, list names, scopes and addresses, the links of the Tasks page",
 	"zonewiki/internal/tasklogic":    "the task logic: a write's fields read and checked, a position in an order, a task's counts and news",

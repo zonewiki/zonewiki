@@ -504,6 +504,8 @@ func (sv *Server) NewHandler() http.Handler {
 	mux.HandleFunc("GET /uploads/main/{file}", sv.serveUpload)
 	mux.HandleFunc("GET /uploads/{path...}", sv.serveUpload)
 	mux.HandleFunc("/mcp", sv.mcpEndpoint)
+	mux.HandleFunc("GET /git/{repo...}", sv.gitDoor) // a space's history cloned (gitweb.go)
+	mux.HandleFunc("POST /git/{repo...}", sv.gitDoor)
 	sv.pageRoutes(mux)
 	sv.helpRoutes(mux)
 	sv.historyRoutes(mux)
@@ -830,10 +832,15 @@ func dotSegments(p string) bool {
 // MCP client can't log in), a welcome link its own token; the browser code and the home-screen app's
 // files may be fetched without the session cookie, and the healthcheck
 // asks without one. So do an MCP client's OAuth calls (oauthOpen), but not
-// /oauth/authorize, where its user allows it.
+// /oauth/authorize, where its user allows it. /git/ takes a token alone
+// (gitAsker), never a session; not counted either (BeginRequest), so a
+// clone of minutes doesn't hold a settings change back: it is judged
+// under the settings it read at its start.
 func authExempt(r *http.Request) bool {
 	switch p := r.URL.Path; {
 	case p == "/login", p == "/logout", p == "/mcp", p == "/api/health", p == "/setup", p == "/signup", p == "/password/forgot":
+		return true
+	case strings.HasPrefix(p, "/git/"):
 		return true
 	case strings.HasPrefix(p, "/welcome/"):
 		return true // an invite or reset link: the person has no password yet (spaces' links.go)

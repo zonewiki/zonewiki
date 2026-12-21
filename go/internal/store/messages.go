@@ -23,3 +23,9 @@ const msgSequenceNoHistory said.Message = "This change reaches two spaces kept a
 // msgSequenceNoStore: a change across stores reaching a place that is in
 // none of the wiki's stores (SequenceHistoryRefused): nothing was written.
 const msgSequenceNoStore said.Message = "This change reaches a place that none of the wiki's spaces keeps: nothing was written."
+
+// MsgCloneNotNow: what a clone of a space's history is told, to one who
+// is in the space, where its repository can't be served now
+// (ErrCloneRefused: HEAD on no branch with a commit, borrowed objects,
+// git failing before its first byte): the /git/ door's CloneRefused words.
+const MsgCloneNotNow said.Message = "this space's history can't be cloned now"

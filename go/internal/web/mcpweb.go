@@ -62,28 +62,39 @@ type handedKey struct{}
 // token (configfile.go), or a connection's: the tools act as that user.
 // The tools write (pages, tasks), so /mcp is off until a token is set:
 // open, it would let anything that reaches the port change the wiki,
-// password or not. user: who asks with the token: its user, with what
-// the connection it is of was given less (an MCP token is of none: the
-// user with all they may; their token that only reads, mcp-read-token:
-// the user, read-only as a connection told to only read is); never no
+// password or not. What the token gives is tokenAsker's.
+func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, by shared.Handed, ok bool) {
+	given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return asker.Asker{}, "", shared.Handed{}, false
+	}
+	return sv.tokenAsker(strings.TrimSpace(given))
+}
+
+// tokenAsker: who asks with the token given, however the request carried
+// it (a bearer token at /mcp and the file routes, Basic auth's password at
+// /git/). user: its user, with what the connection it is of was given
+// less (an MCP token is of none: the user with all they may; their token
+// that only reads, mcp-read-token: the user, read-only as a connection
+// told to only read is); a disabled user's token is no one's; never no
 // user (""): what an assistant writes always names one. via: that
 // connection's name, for what it writes (CommitTrailers). by: the token
 // or connection itself, for an upload ticket the call hands out
-// (ticketAsker). The one place a token becomes an asker.
-func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, by shared.Handed, ok bool) {
-	if user, via, by, ok = sv.tokenUser(r); !ok || user.Name == "" {
+// (ticketAsker). An upload ticket is never taken here (it reads nothing:
+// tokenRequest takes it for its one upload). The one place a token
+// becomes an asker.
+func (sv *Server) tokenAsker(given string) (user asker.Asker, via string, by shared.Handed, ok bool) {
+	if user, via, by, ok = sv.tokenUser(given); !ok || user.Name == "" {
 		return asker.Asker{}, "", shared.Handed{}, false
 	}
 	return user, via, by, true
 }
 
-// tokenUser: whose token the request carries, for mcpAuthorized.
-func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by shared.Handed, ok bool) {
-	auth := r.Header.Get("Authorization")
-	if !strings.HasPrefix(auth, "Bearer ") {
+// tokenUser: whose token given is, for tokenAsker.
+func (sv *Server) tokenUser(given string) (user asker.Asker, via string, by shared.Handed, ok bool) {
+	if given == "" {
 		return asker.Asker{}, "", shared.Handed{}, false
 	}
-	given := strings.TrimSpace(auth[len("Bearer "):])
 	s := sv.wk.Store.Settings()
 	for _, u := range s.Users {
 		if u.Disabled {

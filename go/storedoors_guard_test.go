@@ -31,8 +31,9 @@ var storeForDoors = []string{
 	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatJournalName", "FormatStageDirName", "FormatArchiveDirName",
 	"FormatJournalNone", "FormatJournalStage", "FormatJournalSwitch", "FormatJournalDone",
 	// The /git/ door's (step 9): the refusal it writes, and the errors of
-	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is).
-	"CloneRefused", "ErrCloneNotThere", "ErrCloneRefused",
+	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is),
+	// and the words of a refusal by the store (a catalog key).
+	"CloneRefused", "ErrCloneNotThere", "ErrCloneRefused", "MsgCloneNotNow",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,

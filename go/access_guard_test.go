@@ -2512,6 +2512,8 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.Cfg":                     true,
 	"internal/web Store.CheckRoom":               true,
 	"internal/web Store.Clock":                   true,
+	"internal/web Store.ClonePack":               true, // the /git/ door's pack, asked only after access's ClonesStore said Clones for the same asker and key (gitDoor): no access given
+	"internal/web Store.CloneRefs":               true, // the /git/ door's advertisement, the same
 	"internal/web Store.CountUsage":              true,
 	"internal/web Store.Current":                 true,
 	"internal/web Store.EndRequest":              true,

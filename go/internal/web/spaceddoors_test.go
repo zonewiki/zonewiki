@@ -245,6 +245,8 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 // task of the wiki's places, or its own tests ask it of them.
 var spacedDoorsExempt = map[string]string{
 	"/mcp":                                      "its tools: spacedtools_test.go in internal/mcp",
+	"GET /git/{repo...}":                        "a store's clone, by token alone: gitweb_test.go here, the judge's table in internal/access",
+	"POST /git/{repo...}":                       "the same",
 	"GET /public/{path...}":                     "the program's own files",
 	"GET /api/version":                          "the program's version",
 	"GET /api/health":                           "ok, or the settings file's error",
