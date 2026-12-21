@@ -215,14 +215,14 @@ func openStoreMust(t *testing.T, err error) {
 
 // openStoreReads: a store other than git's for the store's own reads
 // (openedStore): its Log hands authors (or fails with logErr), its
-// Folders answers folders (or fails with foldersErr); closed counts its
-// Close calls.
+// Folders answers folders (or fails with foldersErr, and with topErr for
+// its top alone); closed counts its Close calls.
 type openStoreReads struct {
 	storage.Store
-	authors            []string
-	folders            []string
-	logErr, foldersErr error
-	closed             int
+	authors                    []string
+	folders                    []string
+	logErr, foldersErr, topErr error
+	closed                     int
 }
 
 // Log: each of authors, or logErr.
@@ -235,8 +235,11 @@ func (f *openStoreReads) Log(_ context.Context, _ storage.LogAsk, see func(stora
 	return f.logErr
 }
 
-// Folders: folders, or foldersErr.
-func (f *openStoreReads) Folders(context.Context, string) ([]string, error) {
+// Folders: folders, or foldersErr; topErr for the top ("").
+func (f *openStoreReads) Folders(_ context.Context, dir string) ([]string, error) {
+	if dir == "" && f.topErr != nil {
+		return nil, f.topErr
+	}
 	return f.folders, f.foldersErr
 }
 
@@ -297,6 +300,28 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 		t.Fatalf("history: %T, %v; want the store OpenPages opened", h, err)
 	}
 	cancel()
+}
+
+// A wiki in format 0 on another store (SQLite) whose top can't be listed,
+// spaces/, private/ and groups/ empty, is refused by StartKind with the
+// database named and why it was read (topFolder), never left never
+// named.
+func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
+	fake := &openStoreReads{topErr: io.ErrUnexpectedEOF}
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
+		Open: func(string, storage.NameRules, bool) (storage.Store, error) { return fake, nil }})
+	st := testStore(t, nil)
+	st.Cfg.Caps = openStore.Caps
+	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666))
+	kind, err := st.StartKind()
+	if err == nil || kind != NotNamed {
+		t.Fatalf("the top that can't be listed: %v, %v; want refused", kind, err)
+	}
+	for _, says := range []string{". in " + DBName + " can't be read", "a user's or a space's pages", io.ErrUnexpectedEOF.Error()} {
+		if !strings.Contains(err.Error(), says) {
+			t.Errorf("the refusal %q doesn't say %q", err, says)
+		}
+	}
 }
 
 // openStoreShut: an openStoreFake that counts its Close calls, each

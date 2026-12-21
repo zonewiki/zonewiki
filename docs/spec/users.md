@@ -277,17 +277,17 @@ Back up `.zone/config` too where the git remote is the only copy, or add the use
 #### Settings that name no user
 
 Zonewiki doesn't start on settings that name no user (an old `password` or `no-login` line doesn't count) where the wiki is named or had users (`Store.StartKind`, `go/internal/store/startkind.go`).
-In a named wiki (format 2 or later) that is always so, no git asked: it says to restore the file from a backup, or add a user (`zonewiki user add NAME`).
-In format 0 or 1 it is so where the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/` (a made space's or a user's), `private/` or `groups/`, or, on format 4's paths of a copy that lost `.zone/format` too, a folder at its top holding a file other than `main/` (the main space's, as `--init` makes it), `.zone/` and `_assets/`: `~/` or a made space's):
-the start names one of them,
-and says to restore the file from a backup,
-or add the users again with Zonewiki 0.8 and start it once with 0.8, which takes them on (this release's `zonewiki user add` refuses a wiki in format 0 or 1 that had users, as its naming does).
-It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, an old `password` or `no-login`: its first-run page could only name it, and that naming is refused for the same history (`HadUsersBefore`).
-Settings with users ask no git here (their naming asks it).
-A new wiki has no such commits and starts, not named yet, with or without a settings file.
-Without a history, that refusal says to copy the wiki again with its hidden files (`.git`, `.zone/`, an older wiki's `.zone-format`) or restore the settings file, or, where it really is a new wiki, to move its pages into `main/` and rename or remove the other folders: a wiki never named that is run without git and keeps pages in a folder of `spaces/` or at its top outside `main/` is refused too, as it can't be told from such a copy.
-On the SQLite store (`ZONE_STORE=sqlite`) the history is its versions: a user's or a visitor's version (`anonymous`, only a named wiki has visitors, as on git) refuses, and so does a page or file in a folder of `spaces/`, `private/` or `groups/`, or in a folder at its top other than `main/` (`~/`, a made space's), as the store lists them (its `Folders`: a page or a file at any depth below), whatever the history holds, as a database loaded from a wiki's files may have no user's version; the refusal says to copy `wiki.db` with `.zone/` and `.zone-format`, or restore the settings file. A history or a listing it can't read refuses too.
-A history git can't read (an object lost, a git that can't start) refuses the start too, with git's error: it can't say that no user made a commit.
+A start asks it after the folder's checks and `Store.StartFolder`, so the wiki it judges is in format 4: those checks refuse formats 1 to 3, a wiki from before the format file, and a copy that lost `.zone/format`, and a new wiki is given format 4 first (The start's refusals in `docs/spec/deployment.md`).
+In format 4 settings that name no user are refused where the users' folder (`~/`) or a made space's is there (on the SQLite store a folder its store lists at its top other than `main/`, or a user's version): "the users' file is lost", restore `.zone/config` from a backup, or add a user (`zonewiki user add NAME`).
+With `main/` alone the wiki is new, not named yet, and starts, with or without a settings file.
+It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, an old `password` or `no-login`.
+Settings with users ask no git here.
+A copy made without its dot-files is refused before that, in the words of the check that stops it:
+with git, a space's repository or `~/` there says to write `4` into `.zone/format` rather than start the wiki as one store, and a folder holding files says the folder "holds files (…) but isn't a wiki yet", naming `--init` and Zonewiki 0.9 (`FormatRefusalIn`);
+on the SQLite store `wiki.db` alone passes the checks as a new wiki's file, and the start refuses it where the database holds anything but the main space's pages by Zonewiki: it "holds `~` (in `wiki.db`) but has no `.zone/format`, so it isn't a new wiki", put the format file back and the settings with it (`storeNewWikiError`).
+`StartKind` still answers formats 0 to 3 (a user's commit in the history, or without one a folder in `spaces/`, `private/`, `groups/` or at the top other than `main/`, `.zone/` and `_assets/`), a second guard a start doesn't reach.
+Every naming (the first-run page, a reload that brings the first users, `zonewiki user add` in format 0 or 1) is refused where the history has a user's commit, or `private/` or `groups/` hold a folder (`HadUsersBefore`).
+A history git can't read (an object lost, a git that can't start) refuses that naming too, with git's error: it can't say that no user made a commit.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
 A `.git` symlink to nothing (its repository's volume unmounted) stops every start, with or without the settings file, and no new repository is made in its place.

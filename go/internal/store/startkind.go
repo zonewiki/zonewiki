@@ -102,6 +102,15 @@ const (
 // groups/), an old wiki password beside or not: its naming would be refused
 // too (HadUsersBefore). First, whatever the format, a pack of the
 // repository that lost its index is indexed again (mendPackIndex).
+//
+// A start asks it after the folder's checks (FormatRefusalIn,
+// StartFolderError) and StartFolder, so it finds ReposFormat or the start
+// stopped before: formats 1 to 3 and a copy without its format file are
+// refused there (a SQLite wiki.db alone by storeNewWikiError), and a new
+// wiki is given ReposFormat. Its answers for formats 0 to 3 (lostUsers,
+// NameNow, the refusal of 2 and 3) are a second guard a real start
+// doesn't reach; they stay, as the naming doors and the wiki's naming
+// tests still take formats 0 and 1 (HadUsersBefore, NameNow).
 func (st *Store) StartKind() (StartKind, error) {
 	if err := st.mendPackIndex(); err != nil {
 		return NotNamed, err
