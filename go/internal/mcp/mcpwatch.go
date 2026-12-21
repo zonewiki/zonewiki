@@ -51,13 +51,16 @@ func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) 
 	if list, isList := strings.CutPrefix(raw, "#"); isList {
 		return tl.followListTool(user, list, on)
 	}
-	key := ""
+	key, keyOf := "", tl.wk.News.WatchKey
+	if !on {
+		keyOf = tl.wk.News.UnwatchKey
+	}
 	if strings.HasSuffix(raw, "/") {
-		key = tl.wk.News.WatchKey(user, "", raw)
+		key = keyOf(user, "", raw)
 	} else if slug, err := tl.mcpPageSlug(raw, user); err != nil {
 		return "", err
 	} else if slug != "" {
-		key = tl.wk.News.WatchKey(user, slug, "")
+		key = keyOf(user, slug, "")
 	}
 	if key == "" {
 		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")

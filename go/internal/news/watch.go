@@ -382,11 +382,12 @@ func (nw *News) UnreadWatched(rq *shared.Req, slugs ...string) {
 }
 
 // WatchKey: the watch a request names: its page (a page the user sees,
-// which is there) or its folder (one they may name: WatchesFolder). ""
-// for neither.
+// NameFor's NameKept, which is there) or its folder (one they may name:
+// WatchesFolder). "" for neither; the store isn't asked of a page in a
+// place the user doesn't see.
 func (nw *News) WatchKey(user access.Asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
-		if !nw.PageNamed(page) || !nw.CanSee(user, page) {
+		if nw.NameFor(user, page) != access.NameKept {
 			return ""
 		}
 		// One that can't be looked at is no page to watch (logged).
@@ -403,6 +404,27 @@ func (nw *News) WatchKey(user access.Asker, page, folder string) string {
 		return shared.FolderKey(folder)
 	}
 	return ""
+}
+
+// UnwatchKey: the watch a request to watch no longer names: a key
+// already in the user's own watch file, spelled as WatchKey spells it,
+// whether or not they may name it today (taking it away only shrinks what
+// they get, and the key is theirs: it tells nothing of a place); else
+// WatchKey's. So a watch kept from before, of a folder no one's or a place
+// they no longer see, can still be taken away. A connection given less
+// than its user sees (Narrowed) is held to WatchKey: whether its user
+// watches a place it wasn't given isn't its to learn.
+func (nw *News) UnwatchKey(user access.Asker, page, folder string) string {
+	if !user.Narrowed() {
+		key := strings.TrimSuffix(strings.TrimSpace(page), ".md")
+		if f := pagefiles.CleanFolder(folder); key == "" && f != "" {
+			key = shared.FolderKey(f)
+		}
+		if _, held := nw.WatchesOf(user.Name).Watch[key]; key != "" && held {
+			return key
+		}
+	}
+	return nw.WatchKey(user, page, folder)
 }
 
 // WatchedHref: Changes with only what the user watches.

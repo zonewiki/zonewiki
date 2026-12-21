@@ -1253,6 +1253,7 @@ var newsTestImports = map[string]string{
 	"zonewiki/internal/settingsfile":    "a test's settings file written (newshelpers_test.go)",
 	"zonewiki/internal/storage":         "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
 	"zonewiki/internal/taskmodel":       "a test task's or list's owner, made by its constructors (tellwho_test.go, watchmoves_test.go)",
+	"zonewiki/internal/probetest":    "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 }
 
 // spacesImports: the packages of Zonewiki spaces (go/internal/spaces:
@@ -1292,6 +1293,7 @@ var spacesImports = map[string]string{
 // the wiki that don't import spaces. Not search: spaces' tests call none
 // of its methods.
 var spacesTestImports = map[string]string{
+	"zonewiki/internal/probetest":         "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/jsonobj":           "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",

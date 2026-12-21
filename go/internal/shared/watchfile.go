@@ -582,23 +582,20 @@ func moveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 	return changed
 }
 
-// WatchesFolder: user may name the folder to watch, or to watch no longer:
-// a path pages can be in; whether there are any, and whose, the answer
-// doesn't say.
-//
-// A connection that was given less than its user sees (Narrowed: not their
-// private place, or only some spaces, whichever those are) names only a
-// folder it reaches: what a user watches is theirs, one file for all their
-// connections and their browser, so a watch of a place it wasn't given, set
-// or taken away, would be a change to what it wasn't let into. Every folder
-// it doesn't reach is none, whether its user is in that group or not and
-// whether there is such a group or user: the answer tells it nothing of
-// its user's other places. That there is a limit is all that is read here;
-// which places it reaches is CanSee's (member). Not compared with the
-// spaces its user is in today: a connection given exactly those would be
-// told, by a folder taken or refused, whether they are in another.
+// WatchesFolder: user may name the folder to watch: a folder of a place
+// they see (access.NameFor of its probe page is NameKept); whether there
+// are pages in it, the answer doesn't say. One rule for every asker,
+// CanSee's: a folder of a place they don't see, made, listed but not made
+// or no place at all, is none, and the store isn't asked of it, so the
+// answer can't tell those apart (design 6e-probe). A connection given
+// less than its user sees (Narrowed) names only a folder it reaches: what
+// a user watches is theirs, one file for all their connections, so a watch
+// of a place it wasn't given would be a change to what it wasn't let into.
+// A folder no one's (spaces, spaces/~ under OneStore) is no folder to
+// watch; one kept from before is still listed, and taken away by
+// news.UnwatchKey.
 func (sh *Shared) WatchesFolder(user access.Asker, folder string) bool {
-	return folder != "" && sh.PageNamed(folder+"/page") && (!user.Narrowed() || sh.CanSee(user, folder+"/page"))
+	return folder != "" && sh.NameFor(user, folder+"/page") == access.NameKept
 }
 
 // PageMention: a mention of a user on a page, in their watch file by the

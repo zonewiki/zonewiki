@@ -11,6 +11,8 @@
 package probetest
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -71,6 +73,28 @@ func SpaceFiles() map[string]string {
 // each holding Page: the main space's, the made places' and ReadOnly's.
 func Stores() []string {
 	return []string{"main", Spaces.Made, ReadOnly, Homes.Made, Private.Made}
+}
+
+// Lay: the probe's files put in a test's wiki: each space's file handed
+// to space (which writes and takes it up), and Page written in each of
+// Stores below data, the wiki's folder. The stores' keys back, for the
+// test's SplitStores: a layer's test wiki holds them its own way
+// (wikitest.ProbeWiki for the doors).
+func Lay(t testing.TB, data string, space func(name, text string)) []string {
+	t.Helper()
+	for name, text := range SpaceFiles() {
+		space(name, text)
+	}
+	for _, k := range Stores() {
+		p := filepath.Join(data, filepath.FromSlash(k), Page+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("# Quillon\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return Stores()
 }
 
 // Probe: the look of one test (New).

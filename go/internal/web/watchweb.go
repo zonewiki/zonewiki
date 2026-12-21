@@ -20,12 +20,16 @@ func (sv *Server) watchRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	key := sv.wk.News.WatchKey(user, r.PostFormValue("page"), r.PostFormValue("folder"))
+	on, keyOf := r.PostFormValue("on") != "0", sv.wk.News.WatchKey
+	if !on {
+		keyOf = sv.wk.News.UnwatchKey
+	}
+	key := keyOf(user, r.PostFormValue("page"), r.PostFormValue("folder"))
 	if key == "" {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.News.SetWatch(user, key, r.PostFormValue("on") != "0")
+	sv.wk.News.SetWatch(user, key, on)
 	http.Redirect(w, r, watchBack(r, key), http.StatusSeeOther)
 }
 

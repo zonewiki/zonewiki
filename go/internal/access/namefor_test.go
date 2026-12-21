@@ -6,7 +6,6 @@ package access
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -30,14 +29,8 @@ func nameForProbe(t *testing.T) (*Access, *probetest.Probe) {
 		s.Users[name] = &people.User{Name: name, Role: people.RoleEditor}
 	}
 	s.JoinGroups()
-	for name, text := range probetest.SpaceFiles() {
-		writeSpace(t, ac, name, text)
-	}
 	var keys []storage.StoreKey
-	for _, k := range probetest.Stores() {
-		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(k), probetest.Page+".md")
-		mustDo(t, os.MkdirAll(filepath.Dir(p), 0o777))
-		mustDo(t, os.WriteFile(p, []byte("# Quillon\n"), 0o666))
+	for _, k := range probetest.Lay(t, ac.Cfg.Data, func(name, text string) { writeSpace(t, ac, name, text) }) {
 		keys = append(keys, storage.StoreKey(k))
 	}
 	ac.SplitStores(place.SpaceStores, keys)

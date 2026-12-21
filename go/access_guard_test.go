@@ -1062,15 +1062,14 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 // Asker.Spaces, which says nothing without OnlySpaces, a limit read in
 // go/internal/ (the asker's own package), and code that decides by a
 // function that asks here (LacksPrivate, HasPrivate). One read asks only
-// whether there is a limit, not what it reaches: WatchesFolder, where a person
-// names any folder to watch and a connection given less only one it sees
-// (CanSee, so member decides which), asked for a watch set or ended
-// and for one a folder's move would carry.
+// whether there is a limit, not what it reaches: UnwatchKey, where a person
+// takes away any watch already in their own watch file and a connection
+// given less only one it may name (NameFor, so member decides which).
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go limitReaches":   2, // the one place they decide (for Member and AdminAt): HasPrivate for a user's place, HasSpace for the main space's and a made one's
 		"internal/access/membership.go EveryReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
-		"internal/shared/watchfile.go WatchesFolder":   1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
+		"internal/news/watch.go UnwatchKey":            1, // Narrowed: that there is a limit at all, then WatchKey (NameFor) for what it reaches; for ending a watch alone
 		"internal/access/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
 	}
 	s := readSource(t)

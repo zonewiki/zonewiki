@@ -32,14 +32,12 @@ func ProbeWiki(t *testing.T) (*wiki.Wiki, *probetest.Probe) {
 		s.Users[name] = &wiki.User{Name: name, Role: people.RoleEditor}
 	}
 	s.JoinGroups()
-	for name, text := range probetest.SpaceFiles() {
-		doorsPut(t, filepath.Join(filepath.Dir(wk.Store.ConfigPath()), people.SpaceFilesDir, filepath.FromSlash(name)), text)
-	}
+	cfgDir := filepath.Dir(wk.Store.ConfigPath())
+	keys := probetest.Lay(t, wk.Store.Cfg.Data, func(name, text string) {
+		doorsPut(t, filepath.Join(cfgDir, people.SpaceFilesDir, filepath.FromSlash(name)), text)
+	})
 	wk.Store.StartSettings(s)
-	OnSpaceStores(t, wk, probetest.Stores()...)
-	for _, k := range probetest.Stores() {
-		doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(k), probetest.Page+".md"), "# Quillon\n")
-	}
+	OnSpaceStores(t, wk, keys...)
 	wk.Store.Cfg.Caps.History = true
 	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)

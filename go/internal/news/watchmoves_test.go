@@ -216,11 +216,11 @@ func TestAMentionFollowsAMove(t *testing.T) {
 	}
 }
 
-// A folder moved to spaces/ itself carries its watch along to spaces/,
-// which is no one's place and tells no one anything (what a watch of it
-// lists is what its user sees below it); a watch of a folder inside it
-// follows only for who sees where it went: alice's of z/dev/ to
-// spaces/dev/; bob's (not in dev) is dropped.
+// A folder moved to spaces/ itself leaves its watch where it was:
+// spaces/ is no one's place, so no one may name it to watch
+// (WatchesFolder, design 6e-probe); a watch of a folder inside it follows
+// only for who sees where it went: alice's of z/dev/ to spaces/dev/; bob's
+// (not in dev) is dropped.
 func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 	t.Parallel()
 	wk := newsMoveWiki(t)
@@ -230,10 +230,10 @@ func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 		wk.SetWatch(u, "z/dev/", true)
 	}
 	wk.WatchesMoved(alice, map[string]string{"z/dev/roadmap": layouttest.Space("dev", "roadmap")}, "z", "spaces", false)
-	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("alice").Watch)), " "); got != "spaces/ dev/" {
+	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("alice").Watch)), " "); got != "dev/ z/" {
 		t.Errorf("alice's watches: %s", got)
 	}
-	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("bob").Watch)), " "); got != "spaces/" {
+	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("bob").Watch)), " "); got != "z/" {
 		t.Errorf("bob's watches: %s", got)
 	}
 }
@@ -283,16 +283,17 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	if !wk.Access.LacksPrivate(narrowed) || wk.Access.LacksPrivate(alice) || wk.Access.Own(wk.Access.PlaceOf(layouttest.Own("alice", "diary")), narrowed) {
 		t.Error("the private place of an asker that wasn't given it")
 	}
-	// A folder's watch (WatchKey): who was given less than its user sees
-	// names only a folder it reaches, whichever groups it was given (also
-	// all its user is in, or where they are in none); anyone else any folder.
+	// A folder's watch (WatchKey): every asker names only a folder it sees
+	// (NameFor, design 6e-probe), one given less than its user sees only
+	// one it reaches, whichever groups it was given (also all its user is
+	// in, or where they are in none).
 	for _, c := range []struct {
 		user    access.Asker
 		folders string // of the six below, those it names
 	}{
-		{alice, "main/plans ~/alice/home dev ops hr ~/bob/home"},
-		{access.AsUser("bob"), "main/plans ~/alice/home dev ops hr ~/bob/home"},
-		{access.Asker{Name: "alice", ReadOnly: true}, "main/plans ~/alice/home dev ops hr ~/bob/home"},
+		{alice, "main/plans ~/alice/home dev ops"},
+		{access.AsUser("bob"), "main/plans ~/bob/home"},
+		{access.Asker{Name: "alice", ReadOnly: true}, "main/plans ~/alice/home dev ops"},
 		{access.Asker{Name: "alice", NoPrivate: true}, "main/plans dev ops"},
 		{alice.WithSpaces([]string{"main", "dev"}), "main/plans ~/alice/home dev"},
 		{alice.WithSpaces([]string{"main", "ops", "dev"}), "main/plans ~/alice/home dev ops"},
