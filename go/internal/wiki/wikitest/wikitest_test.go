@@ -133,3 +133,25 @@ func TestSourceTrailerCommitCommitsItsPage(t *testing.T) {
 		}
 	}
 }
+
+// AfterSequenceGain runs its do once, at the first part's landing step
+// alone, and answers do's error there; AtSequenceIntent runs its do
+// once, at the intent's step alone. Each takes itself off after.
+func TestSequenceStepHelpersRunOnceAtTheirStep(t *testing.T) {
+	wk := New(t, nil)
+	calls := 0
+	AfterSequenceGain(wk, func() error { calls++; return os.ErrClosed })
+	if err := wk.Store.Steps(store.StepIntent, store.Landing{}); err != nil || calls != 0 {
+		t.Fatalf("AfterSequenceGain at the intent's step: %v, %d calls", err, calls)
+	}
+	if err := wk.Store.Steps(store.StepPart, store.Landing{}); err != os.ErrClosed || calls != 1 || wk.Store.Steps != nil {
+		t.Fatalf("AfterSequenceGain at a part's step: %v, %d calls, still set %v", err, calls, wk.Store.Steps != nil)
+	}
+	AtSequenceIntent(wk, func() { calls++ })
+	if err := wk.Store.Steps(store.StepPart, store.Landing{}); err != nil || calls != 1 {
+		t.Fatalf("AtSequenceIntent at a part's step: %v, %d calls", err, calls)
+	}
+	if err := wk.Store.Steps(store.StepIntent, store.Landing{}); err != nil || calls != 2 || wk.Store.Steps != nil {
+		t.Fatalf("AtSequenceIntent at the intent's step: %v, %d calls, still set %v", err, calls, wk.Store.Steps != nil)
+	}
+}
