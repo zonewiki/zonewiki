@@ -141,8 +141,19 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := pastContentChangesSay(cn, "bob")
+	closedFile := filepath.Join(filepath.Dir(team), "closed.json")
+	closed, mainHead := storeFile(t, cn, closedFile), ""
+	if store.OpenerInUse() == nil { // main's repository; one history holds all elsewhere, which the mover's version is read from below
+		mainHead = storetest.HeadSHA(t, cn.Store, "main")
+	}
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); err != nil {
 		t.Fatal(err)
+	}
+	if mainHead != "" && storetest.HeadSHA(t, cn.Store, "main") != mainHead {
+		t.Errorf("the move in dev landed in main:\n%s", moveLandingShow(t, cn, "main", 0))
+	}
+	if got := storeFile(t, cn, closedFile); got != closed {
+		t.Errorf("main's closed task was moved:\n%s", got)
 	}
 	if got := moveLandingShow(t, cn, "dev", 0); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "dev/_tasks/") {
 		t.Errorf("the mover's version:\n%s", got)
