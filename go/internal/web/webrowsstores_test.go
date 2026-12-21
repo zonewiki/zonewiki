@@ -144,14 +144,14 @@ func TestOnBothStoresAPagesViewHasItsLinksAndChange(t *testing.T) {
 // Example pages there already are not offered again, and Add example
 // pages opens them as they are.
 func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
-	webRowsOnBoth(t, map[string]string{"index": "# Home\n", wiki.ExamplesIndex: "# Tour\n\nMine now.\n"}, func(t *testing.T, wk *wiki.Wiki) {
+	webRowsOnBoth(t, map[string]string{"index": "# Home\n", "tour/index": "# Tour\n\nMine now.\n"}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
 		rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/index", nil), "alice"))
 		if v := sv.gettingStarted(rq, "index", "# Home\n"); v == nil || v.Examples {
 			t.Errorf("getting started: %+v", v)
 		}
 		w := webRowsPost(sv, underPagesLock(sv, sv.examplePagesRoute), "/examples", "", url.Values{})
-		if got, err := wk.Pages.PageText(nil, wiki.ExamplesIndex); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
+		if got, err := wk.Pages.PageText(nil, wk.ExamplesIndex()); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
 			t.Errorf("add examples: %d %.300s; the index %q, %v", w.Code, w.Body.String(), got, err)
 		}
 	})

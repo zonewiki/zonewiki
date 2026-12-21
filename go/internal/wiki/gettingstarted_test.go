@@ -48,7 +48,7 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	if got, _ := os.ReadFile(home); string(got) != typed {
 		t.Errorf("index.md holds %q", got)
 	}
-	pages, err := examplePages()
+	pages, err := examplePages(".")
 	if err != nil || len(pages) == 0 {
 		t.Fatalf("example pages %v %v", pages, err)
 	}
@@ -67,7 +67,7 @@ func TestExamplePagesRefuseAnotherWikisLock(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "ExamplePagesOp: ") {
 		t.Errorf("written under another wiki's lock, or not refused by its own first check: %v", err)
 	}
-	pages, perr := examplePages()
+	pages, perr := examplePages(".")
 	if perr != nil || len(pages) == 0 {
 		t.Fatalf("example pages %v %v", pages, perr)
 	}

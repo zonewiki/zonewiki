@@ -33,14 +33,24 @@ var examplesFS embed.FS
 // examplesFolder: where Add example pages puts them.
 const examplesFolder = "tour"
 
-// ExamplesIndex: the index of the example pages, which the home page's
-// line (examplesLine) links and Getting started looks for.
-var ExamplesIndex = place.IndexOf(examplesFolder)
+// examplesLine: the home page's line to the example pages' index, a
+// wikilink from the home's folder (its space's top in format 4).
+var examplesLine = "- [[" + place.IndexOf(examplesFolder) + "|A tour of Zonewiki]]"
 
-var examplesLine = "- [[" + ExamplesIndex + "|A tour of Zonewiki]]"
+// homePage: the wiki's home as its layout keeps it (index, or main/index
+// with a repository per space).
+func (wk *Wiki) homePage() string { return wk.Store.Layout().Home(place.Everyone()) }
 
-// examplePages: the example pages by slug, as examples/tour/ holds them.
-func examplePages() ([]pagespkg.PageWrite, error) {
+// ExamplesIndex: the index of the example pages, beside the wiki's home
+// (homePage), which the home page's line (examplesLine) links and
+// Getting started looks for.
+func (wk *Wiki) ExamplesIndex() string {
+	return path.Join(path.Dir(wk.homePage()), place.IndexOf(examplesFolder))
+}
+
+// examplePages: the example pages by slug in the folder (the home's,
+// "." in one repository), as examples/tour/ holds them.
+func examplePages(folder string) ([]pagespkg.PageWrite, error) {
 	var pages []pagespkg.PageWrite
 	err := fs.WalkDir(examplesFS, "examples", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -50,7 +60,7 @@ func examplePages() ([]pagespkg.PageWrite, error) {
 		if err != nil {
 			return err
 		}
-		slug := strings.TrimSuffix(strings.TrimPrefix(p, "examples/"), path.Ext(p))
+		slug := path.Join(folder, strings.TrimSuffix(strings.TrimPrefix(p, "examples/"), path.Ext(p)))
 		pages = append(pages, pagespkg.PageWrite{Slug: slug, Text: string(text), IsNew: true})
 		return nil
 	})
@@ -73,21 +83,22 @@ func (wk *Wiki) ExamplePagesOp(ph shared.PagesHeld, user access.Asker) error {
 // wiki's PageStore; another only in a test, to change the page after
 // the read).
 func (wk *Wiki) examplePagesIn(ph shared.PagesHeld, user access.Asker, home storage.Pages) error {
-	pages, err := examplePages()
+	homePage := wk.homePage()
+	pages, err := examplePages(path.Dir(homePage))
 	if err != nil {
 		return err
 	}
-	if _, err := wk.Pages.WritablePage(user, place.IndexPage); err != nil {
+	if _, err := wk.Pages.WritablePage(user, homePage); err != nil {
 		return err
 	}
-	text, at, err := home.Read(context.Background(), place.IndexPage)
+	text, at, err := home.Read(context.Background(), homePage)
 	if errors.Is(err, storage.ErrNotExist) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHome)
 	}
 	if err != nil {
 		return err
 	}
-	pages = append(pages, pagespkg.PageWrite{Slug: place.IndexPage, Text: pagespkg.WithLineAdded(text, examplesLine), At: at})
+	pages = append(pages, pagespkg.PageWrite{Slug: homePage, Text: pagespkg.WithLineAdded(text, examplesLine), At: at})
 	_, err = wk.Pages.WritePagesOp(ph, user, pagespkg.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
 	return err
 }

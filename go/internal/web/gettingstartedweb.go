@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
-	"zonewiki/internal/wiki"
 )
 
 func (sv *Server) gettingStartedRoutes(mux *http.ServeMux) {
@@ -31,7 +30,7 @@ type gettingStartedView struct {
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
 func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingStartedView {
-	if slug != place.IndexPage || rq.Sharing || rq.User.Name == store.Visitor || !sv.wk.Access.CanWrite(rq.User, slug) {
+	if slug != sv.wk.Store.Layout().Home(place.Everyone()) || rq.Sharing || rq.User.Name == store.Visitor || !sv.wk.Access.CanWrite(rq.User, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {
@@ -40,9 +39,9 @@ func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingS
 	s := sv.wk.Store.Settings()
 	// Offered where the store says the examples' index isn't there; not
 	// where it couldn't tell (a second set would go over the first).
-	there, err := sv.wk.Pages.PageThere(rq, wiki.ExamplesIndex)
+	there, err := sv.wk.Pages.PageThere(rq, sv.wk.ExamplesIndex())
 	return &gettingStartedView{
-		Examples: err == nil && !there && sv.wk.Access.CanWrite(rq.User, wiki.ExamplesIndex),
+		Examples: err == nil && !there && sv.wk.Access.CanWrite(rq.User, sv.wk.ExamplesIndex()),
 		Invite:   s.IsAdmin(rq.User.Name),
 	}
 }
@@ -50,7 +49,7 @@ func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingS
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
 func (sv *Server) examplePagesRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	there, ok := sv.pageThere(w, r, nil, wiki.ExamplesIndex)
+	there, ok := sv.pageThere(w, r, nil, sv.wk.ExamplesIndex())
 	if !ok {
 		return
 	}
@@ -60,5 +59,5 @@ func (sv *Server) examplePagesRoute(ph shared.PagesHeld, w http.ResponseWriter, 
 			return
 		}
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", wiki.ExamplesIndex), http.StatusSeeOther)
+	http.Redirect(w, r, mdtext.PathURL("page", sv.wk.ExamplesIndex()), http.StatusSeeOther)
 }
