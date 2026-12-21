@@ -370,36 +370,36 @@ func spaceMoveBeside(t *testing.T, wk *spacesTestWiki, beside func(i int) error)
 	}
 }
 
-// A reload of the spaces' files running beside the move, each time with
-// a space's file changed past Zonewiki (so the reload puts settings in
-// effect, its SettingsTaken under the task lock), neither hangs nor is
-// lost: the move takes ReloadMu above the task lock, as the reload does.
+// A reload of the settings running beside the move, each time with the
+// settings file changed past Zonewiki (so the reload puts settings in
+// effect, and its SettingsTaken seeds tabs under the task lock), neither
+// hangs nor is lost: the move takes ReloadMu above the task lock, as the
+// reload does.
 func TestSpaceMoveBesideAReload(t *testing.T) {
 	wk := spaceMoveWiki(t)
-	other := wk.StatePath(people.SpaceFilesDir, "other")
+	config := wk.Store.ConfigPath()
+	text, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
 	spaceMoveBeside(t, wk, func(i int) error {
-		if err := os.WriteFile(other, []byte(fmt.Sprintf("title = Other %d\nmembers = bob:owns\n", i)), 0o600); err != nil {
+		if err := os.WriteFile(config, fmt.Appendf(slices.Clip(text), "\n# %d\n", i), 0o600); err != nil {
 			return err
 		}
-		wk.TakeSpacesNow()
+		wk.ReloadSettings()
 		return nil
 	})
 }
 
-// A task write that makes bob's store (his first task, its store made
-// on its first write under the task lock, CommitMu and the settings
-// lock) beside the move neither hangs nor fails (design N1's order).
+// Task writes, the first making bob's store (his first task, its store
+// made on its first write, under the task lock and CommitMu), beside the
+// move neither hang nor fail (design N1's order), and the store is made.
 func TestSpaceMoveBesideAStoreMade(t *testing.T) {
 	wk := spaceMoveWiki(t)
 	before := spaceMoveListed(t, wk)
-	written := false
-	spaceMoveBeside(t, wk, func(int) error {
-		if written {
-			return nil
-		}
-		written = true
+	spaceMoveBeside(t, wk, func(i int) error {
 		data := jsonobj.Obj{}
-		data.Set("title", "oil")
+		data.Set("title", fmt.Sprintf("oil %d", i))
 		_, err := wk.Tasks.CreateTask(access.AsUser("bob"), data, commitwords.TaskCreated.Say())
 		return err
 	})
