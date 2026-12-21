@@ -235,16 +235,20 @@ func TestSpaceIntentMakesNoStore(t *testing.T) {
 }
 
 // A write in the key a space's intent moves to is refused before the
-// stage "renamed" and lands from it on (the space's own commit, step 4).
+// stage "renamed" (at "start" and "files", the spaces' files written but
+// not yet taken up) and lands from it on (the space's own commit, step 4).
 func TestSpaceIntentHoldsTheNewKeyUntilRenamed(t *testing.T) {
 	st, _, dev, _ := routedStore(t)
 	si := spaceIntentWrite(t, st, "~/alice/journal", "dev")
 	before := routedRepoState(t, dev)
-	if err := spaceIntentLand(t, st, "dev/p.md"); !errors.Is(err, storage.ErrSpaceMoving) {
-		t.Errorf("a write in dev before renamed answers %v, want refused", err)
-	}
-	if routedRepoState(t, dev) != before {
-		t.Error("the refused write wrote in dev")
+	for _, stage := range []string{SpaceStageStart, SpaceStageFiles} {
+		spaceIntentStagedTo(t, st, si.ID, stage)
+		if err := spaceIntentLand(t, st, "dev/p.md"); !errors.Is(err, storage.ErrSpaceMoving) {
+			t.Errorf("a write in dev at the stage %q answers %v, want refused", stage, err)
+		}
+		if routedRepoState(t, dev) != before {
+			t.Errorf("the refused write at the stage %q wrote in dev", stage)
+		}
 	}
 	spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
 	if err := spaceIntentLand(t, st, "dev/p.md"); err != nil {
