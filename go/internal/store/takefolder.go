@@ -232,11 +232,13 @@ type scanRead struct {
 }
 
 // scanBegins: where a scan begins (scanStart); false where the layout
-// needs no scan (not SpaceStores).
+// needs no scan (not SpaceStores) or the table is a test's, set by hand
+// (SplitStores: not found in the wiki's folders, repos.found), which no
+// scan replaces.
 func (st *Store) scanBegins() (scanStart, bool) {
 	st.repos.Lock()
 	defer st.repos.Unlock()
-	if st.repos.layout != place.SpaceStores {
+	if st.repos.layout != place.SpaceStores || !st.repos.found {
 		return scanStart{}, false
 	}
 	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil}
