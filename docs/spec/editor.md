@@ -485,7 +485,7 @@ A folder's move, a note's Move to wiki and Append to page (links to the note, at
 - Markdown links in the forms backlinks recognise: relative (`old`, `../dir/old`, `old.md`) and absolute (`/page/old`).
   Each keeps its style, `#anchor` and title; relative hrefs are recomputed from the linking page's directory.
   Images are never touched.
-- Links inside fenced code and inline code are left alone (`mdtext.MaskCode`).
+- Links inside fenced code and inline code are left alone (`mdtext.MaskCode`), and so is a task embed (`[[tasks: …]]`, `[[task:…]]`: `mdtext.TaskEmbed`), which names no page, though its words make the old name (`TestRenameLinksLeaveTaskEmbeds`).
 - A page or a task file that can't be read or written keeps its links, and doesn't stop the others: the rename is done and committed all the same
   (`LinksLeft`, `linkErrors`; the browser goes on to the new page, Zonewiki's log names the file and why).
   The mover is told only of such a file in a place they see (the MCP tools add a note that names no file; `check_links` finds what is left), never of one in a place they don't, where being told would say that a page or a task there linked.

@@ -356,11 +356,14 @@ var anyMdLinkRE = regexp.MustCompile(`\[(?:[^\]]*)\]\((` + NotSpace + `+)[^)]*\)
 // entry keeps with the page's own stamp (PageMetaEntry): a wikilink is
 // listed under each of its rels (place.TargetRels), a markdown link under
 // the one its href leads to (place.ResolveHref, "/page/rel" as written).
+// A task embed names no page and lists none (mdtext.TaskEmbed). The
+// entries are kept in memory alone (MetaCache), none on disk: what this
+// lists holds from a start on.
 func PageLinkTargets(content string, f place.From) map[string]bool {
 	content, _ = mdtext.MaskCode(content)
 	targets := map[string]bool{}
 	for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(content, -1) {
-		if page, _, _ := mdtext.SplitWikilink(m[1]); page != "" {
+		if page, _, _ := mdtext.SplitWikilink(m[1]); page != "" && !mdtext.TaskEmbed(strings.TrimSpace(page)) {
 			for _, rel := range place.TargetRels(f, page) {
 				targets[rel] = true
 			}

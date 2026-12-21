@@ -160,13 +160,14 @@ func (pg *Pages) RewritePageLinks(text, oldSlug, newSlug, source, section string
 // asked under s (a move's: its mover's, SettingsUnder). A wikilink is
 // re-pointed where any rel it may name (place.LinkCandidates, no page
 // asked) is oldSlug; a link f can't write newSlug for stays as written,
-// and so does every link from the zero From.
+// and so does every link from the zero From and a task embed, which
+// names no page (mdtext.TaskEmbed).
 func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug string, f place.From, section string, readers place.Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
-		if !slices.Contains(place.LinkCandidates(f, page), oldSlug) {
+		if mdtext.TaskEmbed(page) || !slices.Contains(place.LinkCandidates(f, page), oldSlug) {
 			return m
 		}
 		link := place.LinkFor(f, page, newSlug) // "/"-led where page was (mdtext.TopLink)
