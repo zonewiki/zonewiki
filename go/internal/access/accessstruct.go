@@ -168,7 +168,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 // where the files are in place, a sequence's made in part
 // (pagefiles.WrittenAnyway: the task in its new file, its old copy left
 // or taken away at the next start), any other where nothing is.
-func (ac *Access) commitTasks(user, message string, in func(storage.StoreKey) string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+func (ac *Access) commitTasks(user, message string, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 	also := make([]string, len(l.Also))
 	for i, rel := range l.Also {
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))

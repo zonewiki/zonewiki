@@ -1233,10 +1233,10 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 // that place (a private list's tasks moved into the main space): the
 // way listMoveSequence words its parts per store. A place whose store
 // can't be told names the list in no part.
-func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg, suffix string) func(storage.StoreKey) string {
-	own, _, ok := place.StoreOf(tk.Layout(), tk.registryRel(owner))
+func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg, suffix string) taskfiles.PartWords {
+	own, _, ok := tk.StoreOf(tk.registryRel(owner))
 	return func(key storage.StoreKey) string {
-		if ok && string(key) == own {
+		if ok && key == own {
 			return msg
 		}
 		return commitwords.TasksChanged.Say() + suffix

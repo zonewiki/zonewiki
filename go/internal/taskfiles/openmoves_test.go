@@ -221,7 +221,7 @@ func TestOpenMovesAMoveBackWaitsForAPendingStart(t *testing.T) {
 // landed; with no one to note it, refused too.
 func TestOpenMovesAMoveBackRefusedIsTakenBack(t *testing.T) {
 	f, calls, closed := openMovesBackStore(t, false, "")
-	f.Land = func(string, string, func(storage.StoreKey) string, Touches, storage.Landing) (storage.Landed, error) {
+	f.Land = func(string, string, PartWords, Touches, storage.Landing) (storage.Landed, error) {
 		return storage.Landed{}, errors.New("the disk is full")
 	}
 	if err := openMovesBackWrite(f); err == nil {

@@ -82,3 +82,20 @@ func TestListDeletePrivateIntoMainNamesNoPrivateList(t *testing.T) {
 	listDelStoresDelete(t, ph, tk, "private/hideout", "board")
 	listDelStoresSaid(t, tk, home, "main", "hideout", "alice")
 }
+
+// A list's move whose old store can't be told (its registry's rel is no
+// store's) says the move's words in the new store's part alone; every
+// other part, the old store's among them, says "Change tasks", naming
+// neither the list nor its new place.
+func TestListMoveFromAStoreThatCantBeToldSaysTheMoveOnlyWhereItGoes(t *testing.T) {
+	storeOf := func(rel string) (storage.StoreKey, string, bool) {
+		key, inner, ok := place.StoreOf(place.SpaceStores, rel)
+		return storage.StoreKey(key), inner, ok
+	}
+	say := listMoveSays(storeOf, "_tasks/lists.json", "dev/_tasks/lists.json", "board", "Move list #board to the space dev", " (via x)")
+	for key, want := range map[storage.StoreKey]string{"dev": "Move list #board to the space dev (via x)", "main": "Change tasks (via x)", "ops": "Change tasks (via x)"} {
+		if got := say(store.SequencePart{Key: key}); got != want {
+			t.Errorf("%s's part says %q, want %q", key, got, want)
+		}
+	}
+}

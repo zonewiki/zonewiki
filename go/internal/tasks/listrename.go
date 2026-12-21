@@ -636,11 +636,26 @@ func (tk *Tasks) registryRel(owner access.Owner) string {
 // it as one, with the landing's own message.
 func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message, suffix string) *store.Sequence {
 	from, to := tk.registryRel(plan.l.Owner), tk.registryRel(plan.to)
-	away, _, _ := tk.StoreOf(from)
-	return &store.Sequence{Kind: store.SequenceMove, Pairs: [][2]string{{from, to}}, Say: func(p store.SequencePart) string {
-		if p.Key == away {
-			return commitwords.ListMovedAway.Say(plan.l.Name) + suffix
+	return &store.Sequence{Kind: store.SequenceMove, Pairs: [][2]string{{from, to}}, Say: listMoveSays(tk.StoreOf, from, to, plan.l.Name, message, suffix)}
+}
+
+// listMoveSays: the words of each part of a list's move (listMoveSequence)
+// from the registry rel from to the registry rel to, kept where storeOf
+// says (Store.StoreOf): the old store's part ListMovedAway, every other
+// message. Fail closed: where the old store can't be told, message in
+// the new store's part alone,
+// TasksChanged in every other (the old store's readers may not see the
+// new place), and TasksChanged in every part where neither can.
+func listMoveSays(storeOf func(string) (storage.StoreKey, string, bool), from, to, name, message, suffix string) func(store.SequencePart) string {
+	away, _, awayOK := storeOf(from)
+	there, _, thereOK := storeOf(to)
+	return func(p store.SequencePart) string {
+		switch {
+		case awayOK && p.Key == away:
+			return commitwords.ListMovedAway.Say(name) + suffix
+		case awayOK, thereOK && p.Key == there:
+			return message + suffix
 		}
-		return message + suffix
-	}}
+		return commitwords.TasksChanged.Say() + suffix
+	}
 }

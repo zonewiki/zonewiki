@@ -285,7 +285,7 @@ func TestTaskMovePendingPartLandsItsRegistryAtTheStart(t *testing.T) {
 		return nil
 	}
 	land := ac.TaskFiles.Land
-	ac.TaskFiles.Land = func(user, message string, in func(storage.StoreKey) string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+	ac.TaskFiles.Land = func(user, message string, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 		if blocked != "" {
 			mustDo(t, os.Chmod(blocked, 0o755)) // only the part fails: a landing of its registry alone would land
 		}

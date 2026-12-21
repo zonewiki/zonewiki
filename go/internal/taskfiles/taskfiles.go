@@ -52,6 +52,11 @@ const DirName = "_tasks"
 var ErrCorrupt = errors.New("task storage temporarily unavailable, please retry")
 
 // Store is a wiki's task files. Its fields are set once, before use.
+// PartWords: what each store's part of a write landed across stores
+// says, by the part's store (Land's in): the words that store's readers
+// may read; nil: the write's message in every part.
+type PartWords func(storage.StoreKey) string
+
 type Store struct {
 	// Root: the wiki's folder, where the store writes (until its writes
 	// land through the store: the storage plan's B6.3b2a).
@@ -109,7 +114,7 @@ type Store struct {
 	// its own): storage.Lander's Land, whose errors it answers with.
 	// Across stores each store's part says in(its store), the words its
 	// readers may read; nil: message in every part.
-	Land func(user, message string, in func(storage.StoreKey) string, tasks Touches, l storage.Landing) (storage.Landed, error)
+	Land func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error)
 	// CatchUp commits on its own what of the files paths an earlier write
 	// left uncommitted (its commit failed), before a write that changes
 	// them writes them, as well as it can: the write goes on where that

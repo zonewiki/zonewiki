@@ -256,7 +256,7 @@ type taskLanding struct {
 	back   map[string][]string // the tasks it puts back where an open move took them from (givenBack)
 	// in: what each store's part says where its files lie in several
 	// stores (Land's in); nil: the message in every part.
-	in func(storage.StoreKey) string
+	in PartWords
 }
 
 // with: tl's writes and expects with what goes along with its tasks
@@ -957,7 +957,7 @@ func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, messag
 // stores each store's part said in in's words for its store (Land's
 // in), also the registries committed alone where the tasks' write is
 // refused; nil: message in every part.
-func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, message string, in func(storage.StoreKey) string, also ...string) error {
+func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, message string, in PartWords, also ...string) error {
 	if err := s.mayWrite(user); err != nil {
 		return err
 	}
@@ -970,7 +970,7 @@ func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, me
 // alone, committed as they are (written before the plan was refused:
 // a registry), and err; each store's part said in in's words (Land's
 // in; nil: message).
-func (s *Store) landOrAlso(user asker.Asker, message string, in func(storage.StoreKey) string, tl *taskLanding, err error, also []string) (string, error) {
+func (s *Store) landOrAlso(user asker.Asker, message string, in PartWords, tl *taskLanding, err error, also []string) (string, error) {
 	if err == nil {
 		tl.in = in
 		return s.landTasks(user, message, tl, also)
@@ -983,7 +983,7 @@ func (s *Store) landOrAlso(user asker.Asker, message string, in func(storage.Sto
 // landAlso: also, files written above the store before a task write
 // that was refused, committed alone as they are (none: nothing), what
 // fails logged; each store's part said in in's words (nil: message).
-func (s *Store) landAlso(user asker.Asker, message string, in func(storage.StoreKey) string, also []string) {
+func (s *Store) landAlso(user asker.Asker, message string, in PartWords, also []string) {
 	if _, err := s.landTasks(user, message, &taskLanding{in: in}, also); err != nil {
 		oplog.Logf("%s: the files written before it not committed: %v", message, err)
 	}
