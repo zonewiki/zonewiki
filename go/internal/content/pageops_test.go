@@ -141,7 +141,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	storeLand(t, cn, "alice", "Change the home, make a page", map[string]string{storeRel(cn, home): "# Home\n\nChanged.\n", storeRel(cn, made): "# Made\n"})
 	sha := storeHead(t, cn)
 
-	versions, err := cn.UndoVersions([]string{sha + "@main", " " + strings.ToUpper(sha[:min(12, len(sha))]) + "@main"}) // the door takes spaces and case off
+	versions, err := cn.UndoVersions([]string{versionAtText(t, cn, "main/index.md", sha), " " + versionAtText(t, cn, "main/index.md", strings.ToUpper(sha[:min(12, len(sha))]))}) // the door takes spaces and case off
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -140,10 +141,14 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	}
 	// each store's side of the move: main's in two versions, the task file
 	// (pageopsundo's movedPartRefusal) and the registry, dev's in one; and
-	// alice's re-pointing
+	// alice's re-pointing; on another store main's and dev's are one version
 	away := "Move list #board out to another space\n\n"
+	left := away + "_tasks/lists/board/tasks.json\n" + away + "_tasks/lists.json\n"
+	if store.OpenerInUse() != nil {
+		left = "Move list #board to the space dev\n\n_tasks/lists.json\n_tasks/lists/board/tasks.json\n"
+	}
 	for key, want := range map[string]string{
-		"main":         away + "_tasks/lists/board/tasks.json\n" + away + "_tasks/lists.json\n",
+		"main":         left,
 		"dev":          "Move list #board to the space dev\n\n_tasks/lists.json\n_tasks/lists/board/tasks.json\nplans.md\n",
 		"~/alice/home": "Re-point links and pins to a moved list\n\n_tasks/lists.json\nmine.md\n",
 	} {

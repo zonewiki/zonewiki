@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // cutTempsMainRepo: the folder (a rel of the wiki, "" its top) of the
@@ -95,8 +97,12 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 		t.Skip("root reads and writes any folder")
 	}
 	putFile(t, cn, ".zone/aside/x2/0", []byte("a private file"))
-	putFile(t, cn, "main/notes/.n.md.tmp-3", []byte("cut"))
-	cutTempsOld(t, cn, "main/notes/.n.md.tmp-3")
+	cut, other := "main/notes/.n.md.tmp-3", store.OpenerInUse() != nil
+	if other { // no page lies in a folder there, an uploads folder alone is looked at
+		cut = layouttest.Uploads(layouttest.Main, ".n.png.tmp-3")
+	}
+	putFile(t, cn, cut, []byte("cut"))
+	cutTempsOld(t, cn, cut)
 	stuck := filepath.Join(aside, "x2")
 	if err := os.Chmod(stuck, 0o555); err != nil {
 		t.Fatal(err)
@@ -106,7 +112,11 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	if want := "can't take away " + stuck; !strings.Contains(logged, want) {
 		t.Errorf("the log says %q, want %q", logged, want)
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "main", "notes", ".n.md.tmp-3")) {
+	if other { // no repository there can say whether it is kept: left, and the log says so
+		if !strings.Contains(logged, "temp-like files") {
+			t.Errorf("the start stopped at the aside it couldn't clear: the log says %q", logged)
+		}
+	} else if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(cut))) {
 		t.Error("the start stopped at the aside it couldn't clear: a temp file left")
 	}
 }

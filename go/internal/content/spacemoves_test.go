@@ -32,6 +32,10 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if err := moveTask(cn, "alice", task.ID, "dev/devboard", yes); err != nil {
 		t.Fatal(err)
 	}
+	refused := "moved a task"
+	if store.OpenerInUse() != nil { // one version holds both sides: refused by what its task files say
+		refused = "was in another space: move it back instead"
+	}
 	offered := func(sha string) bool {
 		entries := must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
 		return string(cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[versionAtMain(t, cn, sha)[0]].Undo.ID) != ""
@@ -39,7 +43,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err == nil || !strings.Contains(err.Error(), "moved a task") {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err == nil || !strings.Contains(err.Error(), refused) {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "devboard" {
@@ -61,7 +65,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	}
 	back := versionAtMain(t, cn, storeHead(t, cn))
 	for _, vs := range [][]storage.VersionAt{back, append(edit, back...)} {
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), vs, "", nil); err == nil || !strings.Contains(err.Error(), "moved a task") {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), vs, "", nil); err == nil || !strings.Contains(err.Error(), refused) {
 			t.Errorf("%d undone: %v", len(vs), err)
 		}
 		if got := openByID(cn, "alice")[task.ID]; got.List != "board" || got.Title != "Sow in dev" {

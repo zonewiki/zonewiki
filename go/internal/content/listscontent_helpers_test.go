@@ -153,6 +153,25 @@ func listsContentJournalList(t *testing.T, cn *Content, name string) {
 	listsContentWriteTasks(t, cn, listsContentJournalOwner, &access.Task{ID: "j-" + name, Title: "day", List: name, Owner: listsContentJournalOwner})
 }
 
+// listsContentStoreHead: the id of the last version of the store key; on
+// another store, whose one history holds every space, the last that
+// changed a file of key's.
+func listsContentStoreHead(t *testing.T, cn *Content, key string) string {
+	t.Helper()
+	if store.OpenerInUse() == nil {
+		return storetest.HeadSHA(t, cn.Store, key)
+	}
+	for _, c := range x1Versions(t, cn, "") {
+		for _, f := range c.Files {
+			if k, _, ok := place.StoreOf(cn.Layout(), f.Rel); ok && k == key {
+				return string(c.ID)
+			}
+		}
+	}
+	t.Fatalf("no version changed a file of %s", key)
+	return ""
+}
+
 // listsContentStoreLog: the last n versions of the store key ("main",
 // "dev", "~/alice/home"), each its subject, a blank line and the names
 // it changed inside the store, one per line, as git log --name-only

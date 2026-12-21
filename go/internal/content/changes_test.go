@@ -281,7 +281,7 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 			t.Errorf("the pin's commit:\n%s", r)
 		}
 		for _, key := range []string{"main", "~/alice/home"} {
-			v := storetest.HeadSHA(t, cn.Store, key) + "@" + key
+			v := versionAtText(t, cn, key+"/x.md", listsContentStoreHead(t, cn, key))
 			if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, v), "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
 				t.Errorf("the undo of %s's version in %s: %v, want refused as a registry's", op, key, err)
 			}

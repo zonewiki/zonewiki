@@ -57,11 +57,12 @@ func versionAtText(t testing.TB, cn *Content, rel, sha string) string {
 }
 
 // versionAtHead: the last version of the store that keeps rel, a bare id
-// (storeHead of main's store, git's HEAD in any other).
+// (storeHead of main's store and of one that keeps the wiki whole, git's
+// HEAD in any other).
 func versionAtHead(t testing.TB, cn *Content, rel string) string {
 	t.Helper()
 	key, _ := r5StoreOf(t, cn, rel)
-	if cn.Layout() != place.SpaceStores || key == place.MainSpaceName {
+	if key == place.MainSpaceName || !slices.Contains(cn.HistoryKeys(), place.MainSpaceName) {
 		return storeHead(t, cn)
 	}
 	r := r5GitIn(t, cn, key, "rev-parse", "HEAD")
