@@ -32,16 +32,16 @@ func TestMoveAskCopiesSaysEachSpacesFiles(t *testing.T) {
 	one := map[string]string{layouttest.Space("dev", "y"): layouttest.Space("ops", "y")}
 	toOps := map[place.Place]map[string]string{ops: moveAskCopiesFiles(layouttest.Space("ops"),
 		map[string]string{"a.png": "a.png", "b-2.png": "b.png", "b c, d.png": "b c, d.png"})}
-	ask := cn.MoveQuestion(one, toOps)
+	ask := cn.MoveQuestion(one, toOps, nil)
 	want := " The files it shows are copied to " + opsTitle + ": “a.png”, “b c, d.png”, “b.png” as “b-2.png”."
 	if ask == nil || !strings.HasSuffix(ask.Text(), want) {
 		t.Fatalf("one page: %v, want it to end %q", ask, want)
 	}
-	if none := cn.MoveQuestion(one, nil); none == nil || strings.Contains(none.Text(), "copied") || none.Digest() == ask.Digest() {
+	if none := cn.MoveQuestion(one, nil, nil); none == nil || strings.Contains(none.Text(), "copied") || none.Digest() == ask.Digest() {
 		t.Errorf("no copies: %v, digest %s beside %s", none, none.Digest(), ask.Digest())
 	}
 	more := moveAskCopiesFiles(layouttest.Space("ops"), map[string]string{"a.png": "a.png", "b-2.png": "b.png", "b c, d.png": "b c, d.png", "late.png": "late.png"})
-	if cn.MoveQuestion(one, map[place.Place]map[string]string{ops: more}).Digest() == ask.Digest() {
+	if cn.MoveQuestion(one, map[place.Place]map[string]string{ops: more}, nil).Digest() == ask.Digest() {
 		t.Error("a file more: the same digest")
 	}
 	folder := map[string]string{layouttest.Space("dev", "f/a"): layouttest.Space("ops", "f/a"), layouttest.Space("dev", "f/b"): layouttest.Space("ops", "f/b"),
@@ -50,7 +50,7 @@ func TestMoveAskCopiesSaysEachSpacesFiles(t *testing.T) {
 		ops:  moveAskCopiesFiles(layouttest.Space("ops"), map[string]string{"a.png": "a.png"}),
 		main: {"_assets/a.png": layouttest.Uploads(layouttest.Space("dev"), "a.png")},
 	}
-	text := cn.MoveQuestion(folder, both).Text()
+	text := cn.MoveQuestion(folder, both, nil).Text()
 	for _, w := range []string{" The files they show are copied to " + opsTitle + ": “a.png”.", " The files it shows are copied to " + mainTitle + ": “a.png”."} {
 		if strings.Count(text, w) != 1 {
 			t.Errorf("two spaces: %q, want %q once", text, w)

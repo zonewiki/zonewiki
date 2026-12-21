@@ -189,27 +189,16 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 	}
 }
 
-// Links a move would write as their words, where the move asks nothing
-// else (it stays with the same people, MoveQuestion nil), are refused:
-// no question lists them, so no yes can be to them.
-func TestPlainLinksUnaskedMoveRefused(t *testing.T) {
-	t.Parallel()
-	cn := linksReadersWiki(t)
-	ask, err := cn.moveAsked(map[string]string{"~/alice/home/p": "~/alice/home/q"}, nil, map[string][]string{"~/alice/home/p": {"[[plan]]"}})
-	if ask != nil || err == nil || err.Error() != msgMoveLinksPlainUnasked.With().String() {
-		t.Fatalf("plain links unasked: %v %v", ask, err)
-	}
-	if ask, err := cn.moveAsked(map[string]string{"~/alice/home/p": "~/alice/home/q"}, nil, nil); ask != nil || err != nil {
-		t.Fatalf("no plain links: %v %v", ask, err)
-	}
-}
-
 // A note appended to a page whose readers don't all see what its links
-// point to is refused, nothing written: the append asks no question that
-// lists them yet. Alice's home's page isn't seen by carol, in dev.
-func TestPlainLinksAppendRefused(t *testing.T) {
+// point to asks first, its question listing them (Alice's home's page
+// isn't seen by carol, in dev): without a yes nothing is written; a yes
+// to a question asked before a link was added asks again, nothing
+// written; the yes to the question of the note as it is writes the links
+// as their words.
+func TestPlainLinksAppendAsked(t *testing.T) {
 	t.Parallel()
 	const note = "~/alice/home/2026-12-01_10-00-00_idea"
+	alice := access.AsUser("alice")
 	pg := linksReadersWiki(t)
 	pg.Cfg.Caps.History = true
 	if err := pg.GitSetup(); err != nil {
@@ -219,12 +208,29 @@ func TestPlainLinksAppendRefused(t *testing.T) {
 	putFile(t, pg, "~/alice/home/plan.md", []byte("# Plan\n"))
 	putFile(t, pg, "dev/d.md", []byte("# D\n"))
 	ph := sharedtest.HoldPages(t, pg)
-	noteText := storePage(pg, note+".md")
-	_, _, _, err := pg.AppendQuicknote(ph, access.AsUser("alice"), note, "dev/d", "Idea", "")
-	if err == nil || !strings.Contains(err.Error(), "nothing was appended") {
-		t.Fatalf("appended with links made plain: %v", err)
+	unchanged := func(what string) {
+		t.Helper()
+		if got := storePage(pg, "dev/d.md"); got != "# D\n" {
+			t.Errorf("%s: written: %q", what, got)
+		}
 	}
-	if storePage(pg, "dev/d.md") != "# D\n" || storePage(pg, note+".md") != noteText || noteText == "" {
-		t.Error("written although refused")
+	var ask *shared.AskError
+	_, _, _, err := pg.AppendQuicknote(ph, alice, note, "dev/d", "Idea", "", "")
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "plain text: [[plan]].") || !strings.Contains(ask.Facts, `plain "`+note+`" "[[plan]]"`) {
+		t.Fatalf("no yes: %v", err)
+	}
+	unchanged("no yes")
+	old := ask.Digest()
+	putFile(t, pg, note+".md", []byte("# Idea\n\n[[plan]] [[late]]\n"))
+	_, _, _, err = pg.AppendQuicknote(ph, alice, note, "dev/d", "Idea", "", old)
+	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "plain text: [[plan]], [[late]].") {
+		t.Fatalf("a link added since the yes: %v", err)
+	}
+	unchanged("a link added since the yes")
+	if _, _, _, err := pg.AppendQuicknote(ph, alice, note, "dev/d", "Idea", "", noteAcrossAppendYes(pg, alice, note, "dev/d", "Idea")); err != nil {
+		t.Fatal(err)
+	}
+	if got := storePage(pg, "dev/d.md"); !strings.HasSuffix(got, "## Idea\n\nplan late\n") {
+		t.Errorf("appended: %q", got)
 	}
 }

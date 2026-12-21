@@ -107,10 +107,6 @@ const (
 	// failed landing of an empty move).
 	msgMoveNotWrittenNoPage message = "nothing was moved: the move couldn't be written"
 	msgMoveChangedMeanwhile message = "Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."
-	// msgMoveLinksPlainUnasked: the move would write links as their
-	// words (rebaseLinks) and asks nothing else, so no question lists
-	// them (moveAsked).
-	msgMoveLinksPlainUnasked message = "Nothing was moved: links on the pages would lead to pages not everyone where they go sees. Take those links out first."
 	// msgMoveWaitsForStart: the move takes pages from a store an earlier
 	// move, stopped or kept, still takes old copies from at the next
 	// start, or moves such a copy (storage.ErrSequencePending);

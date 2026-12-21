@@ -28,8 +28,4 @@ const (
 	msgNoteTargetIsNote   message = "Choose another page than this note"
 	msgNoteHeadingMissing message = "Give the section a heading"
 	msgNoteSectionExists  message = "“%s” already has a section “%s”"
-	// msgNoteLinksPlain: the note's links to pages its readers there
-	// don't all see would be written as their words (noteLinksFiled),
-	// which wants a yes to a question that lists them.
-	msgNoteLinksPlain message = "“%s” links to pages not everyone who reads “%s” sees, so nothing was appended. Take those links out of the note first."
 )

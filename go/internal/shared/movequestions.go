@@ -212,8 +212,13 @@ func ConfirmedDigest(confirm, to string) string {
 // into the uploads of each place its pages enter, each copy's rel to the
 // rel of the file it is copied from (Pages.MoveAsk): after the crossings,
 // a sentence for each place they go to names them (copiedSaid), and its
-// facts hold them, so a file uploaded since is asked of again.
-func (sh *Shared) MoveQuestion(moves map[string]string, copied map[place.Place]map[string]string) *AskError {
+// facts hold them, so a file uploaded since is asked of again. plain:
+// the links each moving page's text writes plain where it goes (by its
+// slug, as written, in the order of its text; Pages.rebaseLinks): last,
+// a sentence for each place they go to names them (plainSaid), and the
+// facts hold each (plainFacts), so a yes is to them; a move that stays
+// with the same people asks of them alone.
+func (sh *Shared) MoveQuestion(moves map[string]string, copied map[place.Place]map[string]string, plain map[string][]string) *AskError {
 	var all []*crossing
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		from, to := sh.PlaceOf(o), sh.PlaceOf(moves[o])
@@ -227,15 +232,91 @@ func (sh *Shared) MoveQuestion(moves map[string]string, copied map[place.Place]m
 		}
 		all[i].pages = append(all[i].pages, o)
 	}
-	if len(all) == 0 {
+	if len(all) == 0 && plainFacts(plain) == "" {
 		return nil
 	}
-	ask := sh.crossingQuestion(all[0].from, all[0].to, all[0].pages)
-	for _, c := range all[1:] {
-		ask = msgMoveAskThen.With(ask, sh.crossingQuestion(c.from, c.to, c.pages))
+	var ask said
+	for _, c := range all {
+		ask = askThen(ask, sh.crossingQuestion(c.from, c.to, c.pages))
 	}
-	ask = sh.copiedSaid(ask, all, copied)
-	return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied)}
+	ask = sh.plainSaid(sh.copiedSaid(ask, all, copied), moves, plain)
+	return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied) + plainFacts(plain)}
+}
+
+// askThen: next after ask, a sentence of a question, or next alone where
+// ask is none yet (the zero said, which says nothing).
+func askThen(ask, next said) said {
+	if ask.String() == "" {
+		return next
+	}
+	return msgMoveAskThen.With(ask, next)
+}
+
+// plainSaid: ask with a sentence after it for each place the moves take
+// pages to whose texts write links plain (plain, MoveQuestion), in the
+// order of the pages A–Z: the links on it (one page) or on them, as
+// written, each cut at 60 characters, the first eight then how many more,
+// to pages not everyone in that space (by its title, SpaceWords) sees.
+func (sh *Shared) plainSaid(ask said, moves map[string]string, plain map[string][]string) said {
+	var order []place.Place
+	links, pages := map[place.Place][]string{}, map[place.Place]int{}
+	for _, slug := range tasksyntax.SortedKeys(plain) {
+		to := sh.PlaceOf(moves[slug])
+		if len(plain[slug]) == 0 {
+			continue
+		}
+		if pages[to] == 0 {
+			order = append(order, to)
+		}
+		pages[to]++
+		for _, l := range plain[slug] {
+			if !slices.Contains(links[to], l) {
+				links[to] = append(links[to], l)
+			}
+		}
+	}
+	for _, to := range order {
+		title, _, _ := sh.SpaceWords(to)
+		if pages[to] > 1 {
+			ask = askThen(ask, msgMoveAskPlainMany.With(title, plainNamed(links[to])))
+		} else {
+			ask = askThen(ask, msgMoveAskPlain.With(title, plainNamed(links[to])))
+		}
+	}
+	return ask
+}
+
+// plainNamed: links in a row, each cut at 60 characters (…), more than
+// eight the first eight and how many more.
+func plainNamed(links []string) string {
+	shown := links
+	if len(links) > 8 {
+		shown = links[:8]
+	}
+	var cut []string
+	for _, l := range shown {
+		if r := []rune(l); len(r) > 60 {
+			l = string(r[:60]) + "…"
+		}
+		cut = append(cut, l)
+	}
+	if len(shown) < len(links) {
+		return msgMoveAskPlainMore.With(strings.Join(cut, ", "), len(links)-len(shown)).String()
+	}
+	return strings.Join(cut, ", ")
+}
+
+// plainFacts: the links a move writes plain (plain, MoveQuestion), a line
+// each (the moving page's slug, the link as written), by slug A–Z, each
+// page's in the order of its text: of a move's facts.
+func plainFacts(plain map[string][]string) string {
+	var b strings.Builder
+	for _, slug := range tasksyntax.SortedKeys(plain) {
+		for _, l := range plain[slug] {
+			fmt.Fprintf(&b, "plain %q %q\n", slug, l)
+		}
+	}
+	return b.String()
 }
 
 // copiedSaid: ask, a move's question of its crossings (all), with a

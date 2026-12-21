@@ -208,3 +208,30 @@ func TestNoteAcrossWebAppendYesForAnotherPageAsksAgain(t *testing.T) {
 		t.Errorf("ops/y holds %q", got)
 	}
 }
+
+// Append to page of a note linking into alice's home, to ops' page, puts
+// the links it writes plain in the dialog's question, as text (a tag in
+// a link's words shows as written); the yes writes them as their words.
+func TestNoteAcrossWebAppendListsPlainLinks(t *testing.T) {
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n\n[[plan|<i>p</i>]]\n", "ops/x": "# X\n"})
+	d.wk.Store.Cfg.Caps.History = true
+	if err := d.wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	note, target := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "x")
+	form := url.Values{"page": {target}, "heading": {"Idea"}}
+	w := d.do("alice", "POST", "/append/"+note, form)
+	body := d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String()
+	m := regexp.MustCompile(`name="confirmed" value="([^"]*)"`).FindStringSubmatch(body)
+	if m == nil || !strings.Contains(body, "become plain text: [[plan|&lt;i&gt;p&lt;/i&gt;]].") || strings.Contains(body, "<i>p</i>") {
+		t.Fatalf("the dialog doesn't list the link as text: %.900s", body)
+	}
+	form.Set("confirmed", html.UnescapeString(m[1]))
+	if w = d.do("alice", "POST", "/append/"+note, form); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/page/"+target) {
+		t.Fatalf("the append with its yes: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	got, err := os.ReadFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(target)+".md"))
+	if err != nil || !strings.Contains(string(got), "## Idea") || strings.Contains(string(got), "[[") {
+		t.Errorf("ops/x reads %q, %v", got, err)
+	}
+}

@@ -237,8 +237,10 @@ type appendPlan struct {
 // where it can't be: no page user may change of that name, the note
 // itself, no heading, one the page has, or a text a guide's pull refuses
 // (GuidePullRefused). Into another place it is the note's move there
-// (appendMoveAsked: asked first, yes as for CheckRename), the uploads
-// the section shows copied as Move to wiki's are (TakenText).
+// (appendUploads; asked first, yes as for CheckRename, the question
+// naming the copies and the links the section writes plain, of the very
+// text written), the uploads the section shows copied as Move to wiki's
+// are (TakenText).
 func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, yes string) (appendPlan, error) {
 	if err := headingRefused(heading); err != nil {
 		return appendPlan{}, err
@@ -273,11 +275,7 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, 
 	if hasSection(pageText, heading) {
 		return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
 	}
-	uploads, err := pg.appendMoveAsked(slug, target, yes)
-	if err != nil {
-		return appendPlan{}, err
-	}
-	section, tags, noteAt, err := pg.appendSection(user, slug, target, heading, uploads)
+	section, tags, noteAt, uploads, err := pg.appendSectionAsked(user, slug, target, heading, yes)
 	if err != nil {
 		return appendPlan{}, err
 	}
@@ -288,49 +286,57 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, 
 	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt, uploads: uploads}, nil
 }
 
+// appendSectionAsked: appendSection of the uploads appendUploads plans,
+// once yes is the digest of the move's question of the section as it is
+// written (shared.MoveQuestion: who sees it, the copies, the links it
+// writes plain; none within one place), else that question, nothing
+// written: a link put into the note since asks again. With the plan.
+func (pg *Pages) appendSectionAsked(user access.Asker, slug, target, heading, yes string) (section string, tags []string, noteAt storage.Stamp, uploads UploadPlan, err error) {
+	if uploads, err = pg.appendUploads(slug, target); err != nil {
+		return "", nil, noteAt, uploads, err
+	}
+	section, plain, tags, noteAt, err := pg.appendSection(user, slug, target, heading, uploads)
+	if err == nil {
+		err = pg.LeavesAsked(pg.MoveQuestion(map[string]string{slug: target}, uploads.copied(), map[string][]string{slug: plain}), yes)
+	}
+	return section, tags, noteAt, uploads, err
+}
+
 // appendSection: the note slug as the section heading of the page
-// target, its tags and the note's version read; its lists, links and
-// links to uploads (into another place, at uploads' copies, as Move to
-// wiki's; within one, as written) read where the page is.
-func (pg *Pages) appendSection(user access.Asker, slug, target, heading string, uploads UploadPlan) (string, []string, storage.Stamp, error) {
+// target, the links it writes plain (noteLinksFiled), its tags and the
+// note's version read; its lists, links and links to uploads (into
+// another place, at uploads' copies, as Move to wiki's; within one, as
+// written) read where the page is.
+func (pg *Pages) appendSection(user access.Asker, slug, target, heading string, uploads UploadPlan) (section string, plain, tags []string, noteAt storage.Stamp, err error) {
 	note, noteAt, err := pg.PageStore().Read(context.Background(), slug)
 	if err != nil {
-		return "", nil, noteAt, err
+		return "", nil, nil, noteAt, err
 	}
-	section, tags := mdtext.NoteAsSection(note, heading)
+	section, tags = mdtext.NoteAsSection(note, heading)
 	section = pg.Kinds.Rewrite(section, embeds.Move{Slug: slug, NewSlug: target}) // read where the page is, it shows the note's lists
 	// The note's links, filed into a space, pointed there (noteLinksFiled);
 	// the page's own stay as its writer left them (a section starts a block
 	// of its own).
-	section, plain := pg.noteLinksFiled(user, slug, target, section)
-	if len(plain) > 0 {
-		// Its links' words written plain want a yes to a question that
-		// lists them, which an append doesn't ask yet: nothing written.
-		return "", nil, noteAt, refusal.Refuse(msgNoteLinksPlain, slug, target)
-	}
+	section, plain = pg.noteLinksFiled(user, slug, target, section)
 	if from, to := pg.PlaceOf(slug), pg.PlaceOf(target); from != to {
 		section, err = TakenText(uploads, slug, target, from, to, pg.SettingsUnder(user).WithinIn(to, uploadsPlace(from)), section)
 	}
-	return section, tags, noteAt, err
+	return section, plain, tags, noteAt, err
 }
 
-// appendMoveAsked: the note slug's append to the page target as the
-// note's move there, asked as CheckTarget asks a move of it (the checks
-// of a target's name left to appendAsked, the page being there): the
-// copies of the uploads it shows can't be planned (UploadsRefused), a
-// store without history at either end (HistoryAcrossRefused), and the
-// move's question until yes is its digest (checkReaders); nothing within
-// one place. The plan of those copies.
-func (pg *Pages) appendMoveAsked(slug, target, yes string) (UploadPlan, error) {
-	moves := map[string]string{slug: target}
-	plan, err := pg.PlanUploads(moves)
+// appendUploads: the note slug's append to the page target as the note's
+// move there, refused as CheckTarget refuses a move of it (the checks of
+// a target's name left to appendAsked, the page being there): the copies
+// of the uploads it shows can't be planned (UploadsRefused), or a store
+// without history at either end (HistoryAcrossRefused). The plan of those
+// copies, which the move's question names (appendAsked asks it, with the
+// links the section writes plain, as checkReaders asks a move's).
+func (pg *Pages) appendUploads(slug, target string) (UploadPlan, error) {
+	plan, err := pg.PlanUploads(map[string]string{slug: target})
 	if err != nil {
 		return UploadPlan{}, err
 	}
-	if err := pg.HistoryAcrossRefused(slug, target); err != nil {
-		return UploadPlan{}, err
-	}
-	return plan, pg.LeavesAsked(pg.MoveQuestion(moves, plan.copied()), yes)
+	return plan, pg.HistoryAcrossRefused(slug, target)
 }
 
 // hasSection: whether text has a heading outside code whose anchor is

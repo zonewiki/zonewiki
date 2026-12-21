@@ -54,7 +54,7 @@ import (
 // its new in another), across says each store's part (store.Sequence's
 // Say: movedAcross) and the mover's landing is a sequence (landMove);
 // across nil: refused across stores, nothing written, as before.
-// yes: the digest of the move's question (moveAsked) as the door put it;
+// yes: the digest of the move's question (moveAsk) as the door put it;
 // the question is put again of what movedFiles read, the links its pages
 // make plain with it, and where it is another (a link, a file, a list
 // changed since), it is the error, nothing written.
@@ -80,11 +80,8 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	if err != nil {
 		return nil, nil, err
 	}
-	ask, err := pg.moveAsked(moves, plan.copied(), m.plain)
-	if err == nil {
-		err = pg.LeavesAsked(ask, yes) // asked of what these reads write: a link put since asks again
-	}
-	if err != nil {
+	// Asked of what these reads write: a link put since asks again.
+	if err := pg.LeavesAsked(pg.MoveQuestion(moves, plan.copied(), m.plain), yes); err != nil {
 		return nil, nil, err
 	}
 	rewrite := pg.taskRewrite(user, moves, into)
@@ -311,7 +308,7 @@ func movesChained(pairs [][2]string, paths map[string]string) error {
 // (theirs), written after it; dests: every moved page's new file, each
 // expected absent (its zero stamp), never at a stamp of at; plain: the
 // links each moved page's text makes plain (rebaseLinks), by its slug,
-// which the move's question lists (moveAsked).
+// which the move's question lists (shared.MoveQuestion).
 type moveFiles struct {
 	plain         map[string][]string
 	kept          [][2]string

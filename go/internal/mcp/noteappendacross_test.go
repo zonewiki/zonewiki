@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
@@ -22,6 +23,13 @@ import (
 // none).
 func fileNoteAcrossWiki(t *testing.T) (*wiki.Wiki, string, func(page, confirm string) (string, error)) {
 	t.Helper()
+	return fileNoteAcrossWikiWith(t, nil)
+}
+
+// fileNoteAcrossWikiWith: fileNoteAcrossWiki, the note's text content
+// (nil: its title alone).
+func fileNoteAcrossWikiWith(t *testing.T, content *string) (*wiki.Wiki, string, func(page, confirm string) (string, error)) {
+	t.Helper()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	tl, alice := toolsFor(wk), access.AsUser("alice")
@@ -33,7 +41,7 @@ func fileNoteAcrossWiki(t *testing.T) (*wiki.Wiki, string, func(page, confirm st
 			}
 		}
 		var err error
-		if note, err = wk.Pages.CreateQuicknote(ph, alice, "idea", nil, ""); err != nil {
+		if note, err = wk.Pages.CreateQuicknote(ph, alice, "idea", content, ""); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -90,5 +98,27 @@ func TestFileNoteAppendConfirmForAnotherPageAsksAgain(t *testing.T) {
 	}
 	if _, serr := wk.Access.PageStore().Stat(context.Background(), note); serr != nil {
 		t.Errorf("the append asked again took the note: %v", serr)
+	}
+}
+
+// file_note appending a note whose link points into alice's own space,
+// which bob in dev doesn't see, names the link in its question; sent with
+// the confirm its hint names it appends at once, the link written as its
+// words.
+func TestFileNoteAppendNamesTheLinksWrittenPlain(t *testing.T) {
+	text := "# Idea\n\nSee [[plan|the plan]].\n"
+	wk, _, call := fileNoteAcrossWikiWith(t, &text)
+	target := layouttest.Space("dev", "x")
+	got, err := call(target, "")
+	yes := fileNoteAcrossConfirm(err)
+	if yes == "" || !strings.Contains(fmt.Sprint(err), "plain text: [[plan|the plan]].") {
+		t.Fatalf("an append into dev without confirm: %q, %v; want the question naming the link", got, err)
+	}
+	if got, err := call(target, yes); err != nil {
+		t.Fatalf("the append with its confirm: %q, %v", got, err)
+	}
+	page, _, err := wk.Access.PageStore().Read(context.Background(), target)
+	if err != nil || !strings.Contains(page, "See the plan.") || strings.Contains(page, "[[") {
+		t.Errorf("dev/x reads %q, %v", page, err)
 	}
 }

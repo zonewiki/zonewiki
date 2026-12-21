@@ -71,6 +71,13 @@ const (
 	msgMoveAskCopies     message = "%s The files it shows are copied to %s: %s."
 	msgMoveAskCopiesMany message = "%s The files they show are copied to %s: %s."
 	msgMoveCopyAs        message = "%s as %s"
+	// The links a moving page's text writes as plain text where it goes,
+	// their targets not seen by everyone there (plainSaid): by the space's
+	// title, the links as written (one page's, several), more than eight
+	// the first eight and how many more.
+	msgMoveAskPlain     message = "Links on it to pages not everyone in %s sees become plain text: %s."
+	msgMoveAskPlainMany message = "Links on them to pages not everyone in %s sees become plain text: %s."
+	msgMoveAskPlainMore message = "%s and %d more"
 )
 
 // A task or a list moving to another space, asked first (spaceMoveQuestion),
