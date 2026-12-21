@@ -17,7 +17,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, notes_zip
+from tests.conftest import HOST, notes_zip, write_page
 
 REPO = Path(__file__).resolve().parent.parent
 USERS = {"alice": ("alice-pw", "alice-token"), "carol": ("carol-pw", "carol-token")}
@@ -77,11 +77,10 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     if main:
         (wiki / layout.member_list("main")).parent.mkdir(parents=True, exist_ok=True)
         (wiki / layout.member_list("main")).write_text(main)
-    (wiki / "plans.md").write_text("# Plans\n\n- [ ] one\n\nshared words\n")
-    (wiki / "folder").mkdir()
-    (wiki / "folder" / "a.md").write_text("# A\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Plans")
+    write_page(wiki, "main/plans", "# Plans\n\n- [ ] one\n\nshared words\n")
+    write_page(wiki, "main/folder/a", "# A\n")
+    git(wiki / layout.MAIN, "add", "-A")
+    git(wiki / layout.MAIN, "commit", "-qm", "Plans")
     login(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
     task = client.post("/api/tasks", json={"title": "Shared task", "list": "team", "tags": ["work"]}, headers=HOST).get_json()
@@ -99,7 +98,7 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     assert inbox["private"] is True and "list" not in inbox
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}, **carol})
     login(client, "carol")
-    (wiki / "plans.md").write_text("# Plans\n\n- [ ] one\n\nshared words, uncommitted\n")
+    write_page(wiki, "main/plans", "# Plans\n\n- [ ] one\n\nshared words, uncommitted\n")
     IDS.clear()
     IDS.update({"task": task["id"], "done": done["id"], "comment": comment, "note": note, "mine": mine["id"],
                 "inbox": inbox["id"]})
@@ -109,7 +108,7 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
 def shared_state(wiki):
     """Every file of the wiki, hers too, but Zonewiki's state and git's."""
     return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
-            if p.is_file() and not p.relative_to(wiki).as_posix().startswith((".git/", ".zone/"))}
+            if p.is_file() and ".git" not in p.relative_to(wiki).parts and not p.relative_to(wiki).as_posix().startswith(".zone/")}
 
 
 def fill(value, wiki):
@@ -142,24 +141,24 @@ WRITES = [
     # Notes who edits the page (in memory, told to its other editors), or drops that note (leaving=1).
     ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/main/plans", {}),
     ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/main/plans?leaving=1", {}),
-    ("POST /new", "POST", "/new", {"data": {"slug": "carols-shared"}}),
-    ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": "plans"}}),
-    ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": "plans", "target": "x/garden"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "renamed"}}),
+    ("POST /new", "POST", "/new", {"data": {"slug": "main/carols-shared"}}),
+    ("POST /link-new", "POST", "/link-new", {"data": {"slug": "main/garden", "on": "main/plans"}}),
+    ("POST /relink", "POST", "/relink", {"data": {"slug": "main/garden", "on": "main/plans", "target": "main/x/garden"}}),
+    ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "main/renamed"}}),
     ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": layout.own("carol", "plans")}}),
-    ("POST /move-folder/{path...}", "POST", "/move-folder/folder", {"data": {"space": "", "path": "carols"}}),
-    ("POST /move-folder/{path...}", "POST", "/move-folder/folder", {"data": {"space": layout.own("carol"), "path": "folder"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/main/folder", {"data": {"space": layout.MAIN, "path": "carols"}}),
+    ("POST /move-folder/{path...}", "POST", "/move-folder/main/folder", {"data": {"space": layout.own("carol"), "path": "folder"}}),
     ("POST /delete/{slug...}", "POST", "/delete/main/plans", {}),
     ("POST /restore/{rest...}", "POST", "/restore/main/plans/HEAD", {}),
     ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/main/plans/HEAD", {}),
     ("POST /changes/undo", "POST", "/changes/undo?sha=abcdef1", {}),
-    ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "", "name": "carols"}}),
-    ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "folder", "name": "carols"}}),
-    ("POST /append/{slug...}", "POST", "/append/{note}", {"data": {"page": "plans", "heading": "Carol's"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": layout.MAIN, "name": "carols"}}),
+    ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "main/folder", "name": "carols"}}),
+    ("POST /append/{slug...}", "POST", "/append/{note}", {"data": {"page": "main/plans", "heading": "Carol's"}}),
     ("POST /api/toggle-checkbox/{slug...}", "POST", "/api/toggle-checkbox/main/plans", {"data": {"idx": "0"}}),
-    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "plans.md"}}),
+    ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "main/plans.md"}}),
     ("POST /api/commit-all", "POST", "/api/commit-all", {}),
-    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png"), "page": "plans"}}),
+    ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png"), "page": "main/plans"}}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png")}}),
     ("POST /tasks/rename", "POST", "/tasks/rename", {"data": {"tag": "work", "new_name": "job"}}),
     ("POST /tasks/new-list", "POST", "/tasks/new-list", {"data": {"name": "carols"}}),
@@ -178,7 +177,7 @@ WRITES = [
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "team", "follow": "1"}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"keep": "1"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was": "", "set": {"view": "open"}}}),
-    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"page": "plans", "index": 0, "was": "", "set": {"view": "open"}}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"page": "main/plans", "index": 0, "was": "", "set": {"view": "open"}}}),
     # A set of tabs: My tasks', the Inbox's (and its settings), her own of All tasks, everyone's of All tasks (TAB_BODIES), a list's shared set, her own of it.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"mine": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"inbox": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
@@ -214,7 +213,7 @@ WRITES = [
     ("POST /api/tasks/restore", "POST", "/api/tasks/restore", {"json": {"tasks": [{"id": "new-id-1", "title": "Restored"}]}}),
     # Her own things, from when she was an editor, and new ones: refused too.
     ("POST /api/notes", "POST", "/api/notes", {"data": {"title": "New note"}}),
-    ("POST /new", "POST", "/new", {"data": {"slug": "diary", "private": "1"}}),
+    ("POST /new", "POST", "/new", {"data": {"slug": "diary", "private": "1", "in": layout.MAIN}}),
     ("POST /api/save/{slug...}", "POST", "/api/save/{note}", {"data": {"content": "# Mine\n"}}),
     ("POST /delete/{slug...}", "POST", "/delete/{note}", {}),
     ("POST /api/tasks", "POST", "/api/tasks", {"json": {"title": "Mine too", "list": "private/carols-own"}}),
@@ -296,26 +295,26 @@ EXEMPT = {
                          [pytest.param(*w, id=f"{w[1]} {w[2]} {i}") for i, w in enumerate(WRITES)])
 def test_a_viewer_changes_nothing_shared(client, wiki, route, method, path, kwargs):
     kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
-    before, head = shared_state(wiki), git(wiki, "rev-parse", "HEAD").strip()
+    before, head = shared_state(wiki), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
     resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
     assert resp.status_code in (403, 404), resp.data.decode()[:300]
     assert shared_state(wiki) == before, resp.data.decode()[:300]
-    assert git(wiki, "rev-parse", "HEAD").strip() == head
+    assert git(wiki / layout.MAIN, "rev-parse", "HEAD").strip() == head
 
 
 MCP_WRITES = [
-    ("write_page", {"slug": "plans", "content": "# Carol\n", "overwrite": True}),
-    ("write_page", {"slug": "carols-shared", "content": "# Carol\n"}),
-    ("edit_page", {"slug": "plans", "old_string": "shared words", "new_string": "carol"}),
-    ("append_to_page", {"slug": "plans", "content": "Carol was here"}),
+    ("write_page", {"slug": "main/plans", "content": "# Carol\n", "overwrite": True}),
+    ("write_page", {"slug": "main/carols-shared", "content": "# Carol\n"}),
+    ("edit_page", {"slug": "main/plans", "old_string": "shared words", "new_string": "carol"}),
+    ("append_to_page", {"slug": "main/plans", "content": "Carol was here"}),
     ("replace_in_pages", {"find": "shared", "replace": "carol", "dry_run": False}),
-    ("rename_page", {"slug": "plans", "new_slug": "renamed"}),
-    ("rename_page", {"slug": "folder/", "new_slug": "moved"}),
-    ("delete_page", {"slug": "plans"}),
-    ("restore_page", {"slug": "plans", "version": "HEAD"}),
+    ("rename_page", {"slug": "main/plans", "new_slug": "main/renamed"}),
+    ("rename_page", {"slug": "main/folder/", "new_slug": "main/moved"}),
+    ("delete_page", {"slug": "main/plans"}),
+    ("restore_page", {"slug": "main/plans", "version": "HEAD"}),
     ("undo_changes", {"versions": "abcdef1"}),
     ("file_note", {"slug": "{note}", "name": "carols"}),
-    ("file_note", {"slug": "{note}", "page": "plans"}),
+    ("file_note", {"slug": "{note}", "page": "main/plans"}),
     ("rename_task_tag", {"tag": "work", "new_tag": "job"}),
     ("create_task", {"title": "Carol's", "list": "team"}),
     ("create_task_list", {"name": "carols"}),
@@ -342,8 +341,8 @@ MCP_WRITES = [
     ("update_task", {"id": "{inbox}", "title": "Carol was here"}),
     ("update_task", {"id": "{inbox}", "list": "team", "confirm": "team#0"}),
     ("upload_file", {"filename": "carols.txt", "text": "Carol was here"}),
-    ("watch_page", {"slug": "plans"}),      # nothing of the wiki, but a connection that changes nothing doesn't change this either
-    ("tell", {"slug": "plans", "to": ["alice"]}),   # nor tells anyone
+    ("watch_page", {"slug": "main/plans"}),      # nothing of the wiki, but a connection that changes nothing doesn't change this either
+    ("tell", {"slug": "main/plans", "to": ["alice"]}),   # nor tells anyone
 ]
 
 
@@ -366,7 +365,7 @@ def not_hers(state):
 
 def shared_commits(wiki, head):
     """The files outside carol's own folder that commits since head touched."""
-    changed = git(wiki, "diff", "--name-only", head, "HEAD").split()
+    changed = git(wiki / layout.MAIN, "diff", "--name-only", head, "HEAD").split()
     return [path for path in changed if not path.startswith(layout.own("carol", ""))]
 
 
@@ -379,7 +378,7 @@ def test_who_reads_the_main_space_changes_nothing_of_it(client, member, route, m
     nothing there is committed (what is hers alone she still writes)."""
     wiki = member
     kwargs = {k: (v() if callable(v) else fill(v, wiki)) for k, v in kwargs.items()}
-    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
     resp = client.open(fill(path, wiki), method=method, headers=HOST, **kwargs)
     assert resp.status_code < 500, resp.data.decode()[:300]
     assert not_hers(shared_state(wiki)) == before, resp.data.decode()[:300]
@@ -390,7 +389,7 @@ def test_who_reads_the_main_space_changes_nothing_of_it(client, member, route, m
 @pytest.mark.parametrize("tool,args", [pytest.param(t, a, id=f"{t} {i}") for i, (t, a) in enumerate(MCP_WRITES)])
 def test_the_assistant_of_who_reads_the_main_space_changes_nothing_of_it(client, member, tool, args):
     wiki = member
-    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
     text = mcp(client, tool, **fill(args, wiki))
     assert not_hers(shared_state(wiki)) == before, text
     assert shared_commits(wiki, head) == [], text
@@ -434,17 +433,17 @@ def test_who_reads_the_main_space_follows_pins_watches_and_is_told(client, membe
     a page or mentioned on one, with pins in her own folder; none of it
     changes the space's files."""
     wiki = member
-    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
     assert client.post("/tasks/follow-list", data={"list": "team", "follow": "1"}, headers=HOST).status_code < 400
     assert client.post("/tasks/pin-list", data={"list": "team", "pin": "1"}, headers=HOST).status_code == 302
-    assert client.post("/watch", data={"page": "plans", "on": "1", "back": ""}, headers=HOST).status_code < 400
+    assert client.post("/watch", data={"page": "main/plans", "on": "1", "back": ""}, headers=HOST).status_code < 400
     kept = json.loads((wiki / ".zone/watch/carol.json").read_text())
     assert "team" in json.dumps(kept.get("lists")) and "plans" in json.dumps(kept.get("watch")), kept
     assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, head) == []
     login(client, "alice")
-    assert client.post("/tell/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/main/plans?told=carol"
+    assert client.post("/tell/main/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/main/plans?told=carol"
     client.post("/edit/main/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
-    assert set(json.loads((wiki / ".zone/watch/carol.json").read_text())["mentions"]) == {"plans", "handbook"}
+    assert set(json.loads((wiki / ".zone/watch/carol.json").read_text())["mentions"]) == {"main/plans", "main/handbook"}
 
 
 @pytest.mark.parametrize("member", ["reads", "reads-and-writes"], indirect=True)
@@ -476,7 +475,7 @@ def test_who_also_writes_through_a_group_writes(client, member):
     assert client.post("/api/save/main/plans", data={"content": "# Carol\n"}, headers=HOST).status_code == 200
     assert "Carol was here" in client.put(f"/api/tasks/{IDS['task']}", json={"title": "Carol was here"}, headers=HOST).get_data(as_text=True)
     mcp(client, "append_to_page", slug="main/plans", content="Carol again")
-    assert (member / "plans.md").read_text() == "# Carol\n\nCarol again\n"
+    assert (member / "main/plans.md").read_text() == "# Carol\n\nCarol again\n"
 
 
 @pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
@@ -557,11 +556,11 @@ class TestWhatTheyAreTold:
     def test_her_assistant_reads_a_deleted_pages_history(self, client, wiki):
         """Reading a page's history, or the guides for a page not yet
         written, asks only that she sees it, not that she may write it."""
-        git(wiki, "rm", "-q", "folder/a.md")
-        git(wiki, "commit", "-qm", "Delete folder/a")
+        git(wiki / layout.MAIN, "rm", "-q", "folder/a.md")
+        git(wiki / layout.MAIN, "commit", "-qm", "Delete main/folder/a")
         text = mcp(client, "history", slug="main/folder/a")
-        assert "Versions of folder/a (deleted" in text and "Delete folder/a" in text
-        assert mcp(client, "read_guides", slug="main/folder/new-page").startswith("No guides apply to folder/new-page")
+        assert "Versions of main/folder/a (deleted" in text and "Delete main/folder/a" in text
+        assert mcp(client, "read_guides", slug="main/folder/new-page").startswith("No guides apply to main/folder/new-page")
         assert "only your own folder" in mcp(client, "history", slug=layout.own("alice", "x"))
 
     def test_she_has_no_inbox_to_fill(self, client, wiki):
@@ -630,7 +629,7 @@ class TestTheInterface:
         for writes in ('id="list-new-btn"', 'id="list-pin-btn"', 'id="list-unpin-btn"', "data-reorder", 'data-writes="1"',
                        'id="task-import-modal"', "data-settings-"):
             assert writes not in html, writes
-        (wiki / "team-page.md").write_text("# Team\n\n[[tasks: list=team]]\n")
+        write_page(wiki, "main/team-page", "# Team\n\n[[tasks: list=team]]\n")
         html = client.get("/page/main/team-page", headers=HOST).data.decode()
         assert 'id="task-more-btn"' in html and 'data-writes="1"' not in html and "task-import" not in html
         out = client.get("/api/tasks/export?list=team", headers=HOST)
@@ -653,9 +652,9 @@ MAIN_OWNERS = "Only an owner of the space Wiki can change this page"   # a guide
 def refused_as(slug):
     """What a change to the guide slug is refused with: the wiki's guide is
     an admin's, a folder's guide in the main space its owners' (admins:owns)."""
-    return ADMINS_ONLY if slug == "wiki-guide" else MAIN_OWNERS
+    return ADMINS_ONLY if slug == "main/wiki-guide" else MAIN_OWNERS
 GUIDE_USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")}
-GUIDES = ["wiki-guide", "tickets/AGENTS", "tickets/style", "tickets/deep/claude"]
+GUIDES = ["main/wiki-guide", "main/tickets/AGENTS", "main/tickets/style", "main/tickets/deep/claude"]
 
 
 @pytest.fixture()
@@ -666,14 +665,15 @@ def guides(client, git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", dict(GUIDE_USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     wiki = git_wiki_dir
-    for slug, text in {"wiki-guide": "# Guide\n\nkeep it short\n", "plans": "# Plans\n\nkeep it short\n",
-                       "tickets/AGENTS": "# Tickets\n\n@style.md\n@later.md\n\nkeep it short\n",
-                       "tickets/style": "# Style\n\nkeep it short\n", "tickets/t1": "# T1\n\nkeep it short\n",
-                       "tickets/deep/claude": "# Deep\n", layout.own("bob", "AGENTS"): "# Bob's own\n"}.items():
-        (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
-        (wiki / f"{slug}.md").write_text(text)
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Guides")
+    for slug, text in {"main/wiki-guide": "# Guide\n\nkeep it short\n", "main/plans": "# Plans\n\nkeep it short\n",
+                       "main/tickets/AGENTS": "# Tickets\n\n@style.md\n@later.md\n\nkeep it short\n",
+                       "main/tickets/style": "# Style\n\nkeep it short\n", "main/tickets/t1": "# T1\n\nkeep it short\n",
+                       "main/tickets/deep/claude": "# Deep\n", layout.own("bob", "AGENTS"): "# Bob's own\n"}.items():
+        write_page(wiki, slug, text)
+    git(wiki / layout.MAIN, "add", "-A")
+    git(wiki / layout.MAIN, "commit", "-qm", "Guides")
+    git(wiki / layout.own("bob"), "add", "-A")
+    git(wiki / layout.own("bob"), "commit", "-qm", "Guides")
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     return wiki
 
@@ -688,7 +688,7 @@ class TestGuidesAreAnAdmins:
     def test_an_editor_changes_no_guide(self, client, guides, slug):
         before = shared_state(guides)
         for path, data in [(f"/api/save/{slug}", {"content": "# Mine\n"}), (f"/edit/{slug}", {"content": "# Mine\n"}),
-                           (f"/delete/{slug}", {}), (f"/rename/{slug}", {"new_name": "elsewhere"}),
+                           (f"/delete/{slug}", {}), (f"/rename/{slug}", {"new_name": "main/elsewhere"}),
                            (f"/api/toggle-checkbox/{slug}", {"idx": "0"})]:
             resp = client.post(path, data=data, headers=HOST)
             assert resp.status_code == 403 and refused_as(slug) in resp.data.decode(), path
@@ -698,21 +698,21 @@ class TestGuidesAreAnAdmins:
         for tool, args in [("write_page", {"slug": slug, "content": "# Mine\n", "overwrite": True}),
                            ("edit_page", {"slug": slug, "old_text": "keep it short", "new_text": "mine"}),
                            ("append_to_page", {"slug": slug, "content": "mine"}), ("delete_page", {"slug": slug}),
-                           ("rename_page", {"slug": slug, "new_slug": "elsewhere"})]:
+                           ("rename_page", {"slug": slug, "new_slug": "main/elsewhere"})]:
             assert refused_as(slug) in mcp(client, tool, token="bob-token", **args), tool
         assert shared_state(guides) == before
 
     def test_an_editor_makes_no_guide(self, client, guides):
         before = shared_state(guides)
-        for slug in ("notes/AGENTS", "notes/claude", "tickets/later"):   # later: a guide pulls it in
+        for slug in ("main/notes/AGENTS", "main/notes/claude", "main/tickets/later"):   # later: a guide pulls it in
             assert client.post(f"/api/save/{slug}", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
             assert client.get(f"/edit/{slug}", headers=HOST).status_code == 403
             assert MAIN_OWNERS in mcp(client, "write_page", token="bob-token", slug=slug, content="# Mine\n")
-        resp = client.post("/rename/main/plans", data={"new_name": "notes/agents"}, headers=HOST)
-        assert resp.status_code == 403 and (guides / "plans.md").exists()
-        assert MAIN_OWNERS in mcp(client, "rename_page", token="bob-token", slug="main/tickets/t1", new_slug="tickets/claude")
+        resp = client.post("/rename/main/plans", data={"new_name": "main/notes/agents"}, headers=HOST)
+        assert resp.status_code == 403 and (guides / "main/plans.md").exists()
+        assert MAIN_OWNERS in mcp(client, "rename_page", token="bob-token", slug="main/tickets/t1", new_slug="main/tickets/claude")
         # A folder with a guide in it moves with an admin only.
-        mcp(client, "rename_page", token="bob-token", slug="main/tickets/", new_slug="issues/")
+        mcp(client, "rename_page", token="bob-token", slug="main/tickets/", new_slug="main/issues/")
         assert shared_state(guides) == before
 
     def test_a_replace_across_pages_leaves_the_guides(self, client, guides):
@@ -723,7 +723,7 @@ class TestGuidesAreAnAdmins:
         assert "plans" in out and "tickets/t1" in out
         for slug in GUIDES[:3]:
             assert "keep it short" in (guides / f"{slug}.md").read_text(), slug
-        assert "write a lot" in (guides / "plans.md").read_text()
+        assert "write a lot" in (guides / "main/plans.md").read_text()
 
     def test_an_editor_writes_the_other_pages_and_their_own_guide(self, client, guides):
         assert client.post("/api/save/main/tickets/t1", data={"content": "# T1\n\nmine\n"}, headers=HOST).status_code == 200
@@ -733,16 +733,16 @@ class TestGuidesAreAnAdmins:
     def test_an_editor_commits_no_guide(self, client, guides):
         """A commit puts a page's text in the history under a name: a guide
         changed on disk is an admin's to commit, by Commit and by Commit all."""
-        (guides / "wiki-guide.md").write_text("# Guide\n\nchanged by hand\n")
-        (guides / "tickets/t1.md").write_text("# T1\n\nchanged by hand too\n")
-        resp = client.post("/api/commit-file", json={"filepath": "wiki-guide.md"}, headers=HOST)
+        (guides / "main/wiki-guide.md").write_text("# Guide\n\nchanged by hand\n")
+        (guides / "main/tickets/t1.md").write_text("# T1\n\nchanged by hand too\n")
+        resp = client.post("/api/commit-file", json={"filepath": "main/wiki-guide.md"}, headers=HOST)
         assert resp.status_code == 403 and "admin" in resp.get_json()["error"]
-        assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["tickets/t1.md"]
-        assert "wiki-guide.md" in git(guides, "status", "--porcelain")
+        assert client.post("/api/commit-all", headers=HOST).get_json()["files"] == ["main/tickets/t1.md"]
+        assert "wiki-guide.md" in git(guides / layout.MAIN, "status", "--porcelain")
         client.post("/logout", headers=HOST)
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-        assert client.post("/api/commit-file", json={"filepath": "wiki-guide.md"}, headers=HOST).status_code == 200
-        assert git(guides, "status", "--porcelain") == ""
+        assert client.post("/api/commit-file", json={"filepath": "main/wiki-guide.md"}, headers=HOST).status_code == 200
+        assert git(guides / layout.MAIN, "status", "--porcelain") == ""
 
     def test_an_admin_writes_them(self, client, guides):
         login_as = lambda name: client.post("/login", data={"username": name, "password": f"{name}-pw"}, headers=HOST)
@@ -765,7 +765,7 @@ def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, memb
     login(client, "alice")
     added = client.post("/api/tasks", json={"title": "Added", "list": "team"}, headers=HOST).get_json()
     login(client, "carol")
-    before, head = not_hers(shared_state(wiki)), git(wiki, "rev-parse", "HEAD").strip()
+    before, head = not_hers(shared_state(wiki)), git(wiki / layout.MAIN, "rev-parse", "HEAD").strip()
     resp = client.put(f"/api/tasks/{added['id']}", json={"seen": True}, headers=HOST)
     assert resp.status_code == 200, resp.data
     assert added["id"] in json.loads((wiki / ".zone/seen/carol.json").read_text())
@@ -816,7 +816,7 @@ def test_own_tabs_of_a_list_never_replace_a_hand_edited_list_tabs(client, wiki):
     assert registry["list_tabs"] == {"team": TABS[1:]}
     registry["list_tabs"] = "x"
     path.write_text(json.dumps(registry))
-    before, head = path.read_text(), git(wiki, "rev-parse", "HEAD")
+    before, head = path.read_text(), git(wiki / layout.own("alice"), "rev-parse", "HEAD")
     resp = client.post("/api/tasks/settings", json={**body, "was_tabs": TABS[1:], "tabs": []}, headers=HOST)
     assert resp.status_code == 500, resp.get_json()
-    assert path.read_text() == before and git(wiki, "rev-parse", "HEAD") == head
+    assert path.read_text() == before and git(wiki / layout.own("alice"), "rev-parse", "HEAD") == head
