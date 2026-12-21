@@ -79,8 +79,12 @@ func tagChange(t *access.Task, old, name string) (changed bool) {
 // what the rename does. A tag only user sees stays theirs: another user's
 // private tag of that name is another tag. A tag user doesn't see at all
 // is refused as one that doesn't exist, and what user is told counts only
-// what they see. A listing of the pages that fails, or a page or tasks
-// file that can't be read, refuses it.
+// what they see. Only what user sees is read: the task files of the
+// owners whose tasks they see (SeesTasksAt) and the pages they may read
+// (CanSee, listed over SeenScope alone); a listing of those that fails,
+// or one of those pages or task files that can't be read, refuses it,
+// nothing written in any store. A file of a place they don't see is never
+// read, so whether it can be changes nothing, and is never named.
 func (cn *Content) CheckTagRename(user access.Asker, tag, newName string, merge bool) (*tagPlan, error) {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
@@ -96,19 +100,19 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 		return nil, err
 	}
 	notFound := refusal.RefuseAs(refusal.RefusedNotFound, pagespkg.MsgTagRenameNoTag)
-	files, err := cn.readTagFiles()
+	files, err := cn.readTagFiles(user)
 	if err != nil {
 		return nil, err
 	}
-	seen, shared, taken := cn.tagSeenInTasks(user, files, old, name)
+	seen, shared, taken := tagSeenInTasks(files, old, name)
 	// A listing of the pages that fails refuses the rename, never read as
 	// no page naming the tag: the tasks renamed, the pages left with it.
-	pages, err := cn.IterPagesStrict()
+	pages, err := cn.SeenPagesStrict(user)
 	if err != nil {
 		oplog.Logf("rename of tag #%s: %v", old, err)
 		return nil, refusal.Refuse(sharedpkg.MsgRenamePagesUnlisted)
 	}
-	texts, pageSeen, pageShared, err := cn.tagSeenInPages(user, pages, old)
+	texts, pageSeen, pageShared, err := cn.tagSeenInPages(pages, old)
 	if err != nil {
 		return nil, err
 	}
@@ -154,10 +158,11 @@ type tagFileTasks struct {
 	tasks []*access.Task
 }
 
-// readTagFiles: every owner's tasks, strictly read, for a tag's rename.
-func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
+// readTagFiles: the tasks of every owner whose tasks user sees
+// (tagSeenOwners), strictly read, for a tag's rename.
+func (cn *Content) readTagFiles(user access.Asker) ([]tagFileTasks, error) {
 	var files []tagFileTasks
-	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
+	all, err := cn.TaskFiles.Files(cn.tagSeenOwners(user, cn.TaskFiles.EveryOwner()))
 	if err != nil {
 		return nil, taskspkg.UnlistedTaskFiles(err)
 	}
@@ -171,27 +176,35 @@ func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
 	return files, nil
 }
 
-// tagSeenInTasks: whether user sees the tag old on a task (seen), on a task
-// not of a personal owner (shared), and the new name on one (taken).
-func (cn *Content) tagSeenInTasks(user access.Asker, files []tagFileTasks, old, name string) (seen, shared, taken bool) {
+// tagSeenOwners: of owners, those whose tasks user sees (SeesTasksAt, by
+// the place of their files: an ended space's are seen by no one).
+func (cn *Content) tagSeenOwners(user access.Asker, owners []access.Owner) []access.Owner {
+	return slices.DeleteFunc(slices.Clone(owners), func(o access.Owner) bool {
+		return !cn.SeesTasksAt(user, cn.OwnerPlace(o))
+	})
+}
+
+// tagSeenInTasks: whether the tag old is on a task of files (those the
+// asker sees, readTagFiles: seen), on one not of a personal owner
+// (shared), and the new name on one (taken).
+func tagSeenInTasks(files []tagFileTasks, old, name string) (seen, shared, taken bool) {
 	for _, f := range files {
 		for _, t := range f.tasks {
-			// By the file's owner (a task read from its file doesn't say whose
-			// it is); an ended space's tasks are seen by no one (SeesTasksAt).
-			tags, visible := tasksyntax.TaskTagsLower(t), cn.SeesTasksAt(user, cn.OwnerPlace(f.owner))
-			seen = seen || visible && tags[old]
-			shared = shared || visible && !f.owner.Personal() && tags[old]
-			taken = taken || visible && tags[strings.ToLower(name)]
+			tags := tasksyntax.TaskTagsLower(t)
+			seen = seen || tags[old]
+			shared = shared || !f.owner.Personal() && tags[old]
+			taken = taken || tags[strings.ToLower(name)]
 		}
 	}
 	return seen, shared, taken
 }
 
-// tagSeenInPages: the pages' texts, each with the stamp of its read, and
-// whether user sees an embed of the tag old on one (seen), on one not
-// their own (shared). A page that can't be read refuses the rename,
-// never read as one without the tag.
-func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile, old string) (texts []tagPage, seen, shared bool, err error) {
+// tagSeenInPages: the pages' texts (those the asker sees,
+// SeenPagesStrict), each with the stamp of its read, and whether an embed
+// of the tag old is on one (seen), on one not their own (shared). A page
+// that can't be read refuses the rename, never read as one without the
+// tag.
+func (cn *Content) tagSeenInPages(pages []pagefiles.PageFile, old string) (texts []tagPage, seen, shared bool, err error) {
 	texts = make([]tagPage, len(pages))
 	for i, p := range pages {
 		text, at, err := cn.PageStore().Read(context.Background(), path.Clean(p.Slug))
@@ -205,7 +218,7 @@ func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile,
 		where := cn.PlaceOf(p.Slug)
 		private := !where.Shared() && !where.ForMembers()
 		for _, params := range pagefiles.PageTasksEmbeds(text) {
-			if tasksyntax.EmbedUsesTag(params, old) && cn.CanSee(user, p.Slug) {
+			if tasksyntax.EmbedUsesTag(params, old) {
 				seen, shared = true, shared || !private
 			}
 		}
@@ -213,7 +226,9 @@ func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile,
 	return texts, seen, shared, nil
 }
 
-// tagOwners: whose tasks a rename of a tag user sees writes.
+// TagOwners: whose tasks a rename of a tag user sees writes: never an
+// owner whose tasks user doesn't see (tagSeenOwners), so that what the
+// rename writes is read by the same test as what it reads.
 func (cn *Content) TagOwners(user access.Asker, shared bool) []access.Owner {
 	owners := []access.Owner{taskmodel.SharedOwner()}
 	if cn.PrivateFolder(user) != "" {
@@ -227,7 +242,7 @@ func (cn *Content) TagOwners(user access.Asker, shared bool) []access.Owner {
 	if shared {
 		owners = cn.OwnersWritten(user)
 	}
-	return owners
+	return cn.tagSeenOwners(user, owners)
 }
 
 // tagPlanChanges: the plan's pages and its owners' tasks with the tag

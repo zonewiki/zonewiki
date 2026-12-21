@@ -580,6 +580,7 @@ To whoever doesn't write in both it is refused as a move to a place that isn't t
 `RenameTagOp`, as Rename tag… on `/tasks?tag=` (Renaming a tag in `docs/spec/tasks.md`): a task tag on all tasks, done ones too, and in embeds and `/tasks` links on pages, in one commit (where its files are kept in several stores, one per store, and the result says how many; made in some of them only, it says so: `pages.TagRenamedInPartSaid`).
 A `new_tag` in use is refused unless `merge` is true.
 Says how many tasks and which pages it changed, of those the user sees.
+Reads and writes only the places the connection was given and the user sees: a broken file elsewhere refuses nothing and is never named (Renaming a tag).
 Not pages' frontmatter tags.
 
 #### `undo_changes`
