@@ -240,11 +240,12 @@ func New(committed func(c Commit), settingsSwapped func(), settingsTaken func(ol
 // the store's own (testStore), so each is made the same way. Where a
 // build keeps the wiki in another store (openStore: a test file under
 // the tag sqlitestore sets it), the pages are landed in that store's
-// database instead (pagesInStore), and the store's Caps are kept.
+// database instead (pagesInStore), and the store's Caps are kept. The
+// folder is taken (TakeFolder) before the pages are put, as a fresh
+// folder: a test's pages laid out as stores per space (~/alice/home/x)
+// are a test's, its table set by SplitStores, never read as a wiki
+// whose format file went away.
 func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsSwapped func(), settingsTaken func(old, s *Settings)) (*Store, error) {
-	if err := pagesInStore(dir, pages); err != nil {
-		return nil, err
-	}
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), settings); err != nil {
 		return nil, err
 	}
@@ -257,6 +258,9 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 		c.Caps = gitCaps(false)
 	}
 	if err := st.TakeFolder(c); err != nil {
+		return nil, err
+	}
+	if err := pagesInStore(dir, pages); err != nil {
 		return nil, err
 	}
 	st.Current.Store(s)
