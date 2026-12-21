@@ -199,6 +199,15 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 	if d := desc(); !strings.HasSuffix(d, " Guides in this wiki:\n- main/a/: A\n- … and 1 more folders") {
 		t.Errorf("description: %q", d)
 	}
+	// The main space's own guides are the whole wiki's, named so and first.
+	wk = wikitest.New(t, map[string]string{"main/wiki-guide": "# Ours\n", "main/a/CLAUDE": "# A\n", "dev/CLAUDE": "# Dev\n"})
+	wikitest.WithGroups(t, wk, nil, "alice:dev")
+	wikitest.Set(t, &guidedShown, 3)
+	for _, tool := range toolsFor(wk).toolList(access.AsUser("alice")) {
+		if d, _ := tool["description"].(string); tool["name"] == "read_guides" && !strings.HasSuffix(d, " Guides in this wiki:\n- the whole wiki: Ours\n- dev/: Dev\n- main/a/: A") {
+			t.Errorf("description: %q", d)
+		}
+	}
 }
 
 func TestLinkedFromIsCut(t *testing.T) {

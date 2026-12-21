@@ -275,7 +275,7 @@ func guideFolder(g string) string {
 }
 
 // guidedFolders: the folders with a guide of their own, as (folder, the
-// guide's title), the root ("") first, the others in the order of a walk
+// guide's title), the main space's own (the whole wiki's) first, the others in the order of a walk
 // of the folders; those user may see. Found in the store (GuidedFolders);
 // those it found where it skipped a folder it couldn't read (a list shown
 // keeps what it was handed), none where the listing failed otherwise, as
@@ -321,9 +321,9 @@ func (tl *Tools) toolList(user asker.Asker) []map[string]any {
 	}
 	var lines []string
 	for _, f := range folders[:min(len(folders), guidedShown)] {
-		where := "the whole wiki"
-		if f[0] != "" {
-			where = f[0] + "/"
+		where := f[0] + "/"
+		if f[0] == tl.wk.Store.Layout().MainFolder() {
+			where = "the whole wiki"
 		}
 		lines = append(lines, "- "+where+": "+f[1])
 	}

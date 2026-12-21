@@ -75,8 +75,8 @@ func guidesSkipped(l place.StoreLayout, folder string, err error) bool {
 }
 
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the
-// top ("") first, the others in the order a walk of the folders meets
-// them. An error where the store couldn't list every page, with what it
+// main space's own (StoreLayout.MainFolder: the whole wiki's guides)
+// first, the others in the order a walk of the folders meets them. An error where the store couldn't list every page, with what it
 // found where it is a storage.Skipped (a folder it couldn't read: a list
 // shown keeps what it was handed), none with any other.
 func (pg *Pages) GuidedFolders() ([]string, error) {
@@ -94,9 +94,14 @@ func (pg *Pages) GuidedFolders() ([]string, error) {
 	if err != nil && !storage.OnlySkipped(err) {
 		return nil, err
 	}
-	return slices.SortedFunc(maps.Keys(seen), func(a, b string) int {
+	folders, top := []string{}, l.MainFolder()
+	if seen[top] {
+		folders = append(folders, top)
+		delete(seen, top)
+	}
+	return slices.AppendSeq(folders, slices.Values(slices.SortedFunc(maps.Keys(seen), func(a, b string) int {
 		return slices.Compare(strings.Split(a, "/"), strings.Split(b, "/"))
-	}), err
+	}))), err
 }
 
 // GuideFile: the name the guide readings (access.GuideReading) give the
