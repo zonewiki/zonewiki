@@ -91,7 +91,6 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 
 	ended := gitOpsWiki(t)
 	writeSpace(t, ended, "shed", "members = alice:owns\n")
-	storetest.GitOn(t, ended.Store, "shed") // its folder, which a move into it needs made
 	commitText(t, ended, "alice", layouttest.Space("garden", "beds.md"), "# Beds\n\nmore\n", "Update garden/beds")
 	if _, err := endIt(t, ended, access.AsUser("alice"), "garden", spaces.SpacePagesMove, "shed", "old-garden"); err != nil {
 		t.Fatal(err)

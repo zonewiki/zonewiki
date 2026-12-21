@@ -83,7 +83,10 @@ func TestMakeReadyFinishesBeforeLeftTaskFiles(t *testing.T) {
 // removes) stays as it was.
 func TestMakeReadyOneStoreLeavesSequencesAlone(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	storetest.GitOn(t, wk.Store)
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
 	dir := wk.Store.StatePath("sequences", "0123456789abcdef")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
