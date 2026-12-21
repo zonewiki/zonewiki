@@ -18,7 +18,7 @@ import (
 // uses, "used nowhere else yet").
 func TestTheSearchToolsSayThePagesCouldntBeListed(t *testing.T) {
 	wikitest.OnDiskOnly(t, "the wiki's folder moved away under the files it lists")
-	wk := wikitest.New(t, map[string]string{"a": "---\ntags: [rosecare]\n---\n# A\n\nalpha roses\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "---\ntags: [rosecare]\n---\n# A\n\nalpha roses\n"})
 	var task *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		list := wikitest.TeamList(ph, t, wk, "")

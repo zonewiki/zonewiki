@@ -3,8 +3,6 @@ package mcp
 import (
 	"encoding/json"
 	"maps"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -14,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -114,11 +113,7 @@ func spacedToolsAims(t *testing.T, wk *wiki.Wiki) map[string]spacedToolsAim {
 		if !ok {
 			key = "main"
 		}
-		head, err := exec.Command("git", "-C", filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(key)), "rev-parse", "HEAD").Output()
-		if err != nil {
-			t.Fatalf("git rev-parse in %q: %v", key, err)
-		}
-		h := strings.TrimSpace(string(head))
+		h := storetest.HeadSHA(t, wk.Store, string(key))
 		at := h // form D: <hash>@<store>, the bare hash in OneStore's one store ""
 		if key != "" {
 			at += "@" + key

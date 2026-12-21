@@ -16,7 +16,6 @@ import (
 func TestNotYoursSpacedNamesTheLayoutsFolders(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev, ops\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	wikitest.OnSpaceStores(t, wk, "main", "dev", "ops", "~/alice/home", "~/bob/home")
 	tl := For(wk)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	onlyDev := func() asker.Asker {

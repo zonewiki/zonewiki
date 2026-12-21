@@ -1372,7 +1372,6 @@ var wikiTestImports = map[string]string{
 	"zonewiki/internal/wiki/wikitest":   "a test's wiki and the helpers the tests of both packages share (external tests only)",
 	"zonewiki/internal/probetest":       "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 	"zonewiki/internal/modetest":        "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
-	"zonewiki/internal/probetest":       "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 }
 
 // mcpImports: the packages of Zonewiki the assistants' tools
@@ -1409,12 +1408,13 @@ var mcpImports = map[string]string{
 // mcpTestImports: what of Zonewiki the tools' tests may import besides
 // mcpImports, each with why.
 var mcpTestImports = map[string]string{
-	"zonewiki/internal/layouttest":    "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
-	"zonewiki/internal/people":        "a user's role, which a test gives the users of its wiki",
-	"zonewiki/internal/probetest":     "the probe of a place its asker can't see (design 6e-probe): its places, askers and look at the store, which ProbeWiki's tests aim the tools at",
-	"zonewiki/internal/spaces":        "a space's members as its file spells them (ParseSpaceEntries), which a test gives a space it makes; only spacesForDoors' names (TestOnlyTheWikiMakes/Spaces)",
-	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
-	"zonewiki/internal/tasks":         "a task's repetition, which a test gives a task it writes, as the wiki forwarded it as wiki.X before it held its Tasks as a field: only those on tasksForDoors (TestOnlyTheWikiMakes/Tasks)",
+	"zonewiki/internal/layouttest":      "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/people":          "a user's role, which a test gives the users of its wiki",
+	"zonewiki/internal/probetest":         "the probe of a place its asker can't see (design 6e-probe): its places, askers and look at the store, which ProbeWiki's tests aim the tools at",
+	"zonewiki/internal/spaces":          "a space's members as its file spells them (ParseSpaceEntries), which a test gives a space it makes; only spacesForDoors' names (TestOnlyTheWikiMakes/Spaces)",
+	"zonewiki/internal/wiki/wikitest":   "a test's wiki and the helpers the tests of every package share",
+	"zonewiki/internal/tasks":           "a task's repetition, which a test gives a task it writes, as the wiki forwarded it as wiki.X before it held its Tasks as a field: only those on tasksForDoors (TestOnlyTheWikiMakes/Tasks)",
+	"zonewiki/internal/store/storetest": "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
 }
 
 // webImports: the packages of Zonewiki the web (go/internal/web) imports,

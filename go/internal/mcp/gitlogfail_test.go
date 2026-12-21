@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -16,12 +17,9 @@ import (
 func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing")
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	wikitest.WritePage(t, wk, "p.md")
-	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "p.md"))
+	storetest.GitOn(t, wk.Store)
+	wikitest.WritePage(t, wk, "main/p.md")
+	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "main", "p.md"))
 	sha := wikitest.HeadSHA(t, wk, "main")
 	tl := toolsFor(wk)
 	arg := func(kv ...string) jsonobj.Obj {
@@ -33,10 +31,10 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	}
 	wikitest.FailingGit(t, "")
 	for name, call := range map[string]func() (string, error){
-		"history": func() (string, error) { return tl.history(arg("slug", "p"), "", access.AsUser("")) },
+		"history": func() (string, error) { return tl.history(arg("slug", "main/p"), "", access.AsUser("")) },
 		"changes": func() (string, error) { return tl.history(arg(), "", access.AsUser("")) },
 		"restore_page": func() (string, error) {
-			return writeHeld(tl, (*Tools).restorePage, arg("slug", "p", "version", sha), "", access.AsUser(""))
+			return writeHeld(tl, (*Tools).restorePage, arg("slug", "main/p", "version", sha), "", access.AsUser(""))
 		},
 	} {
 		got, err := call()
@@ -53,11 +51,8 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 // the instructions, which say no write can be undone; a delete names no
 // git.
 func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	wk := wikitest.New(t, map[string]string{"main/p": "# P\n"})
+	storetest.GitOn(t, wk.Store)
 	wk.Store.Cfg.Caps.History = false
 	tl := toolsFor(wk)
 	arg := func(kv ...string) jsonobj.Obj {
@@ -68,9 +63,9 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 		return o
 	}
 	for name, call := range map[string]func() (string, error){
-		"history": func() (string, error) { return tl.history(arg("slug", "p"), "", access.AsUser("")) },
+		"history": func() (string, error) { return tl.history(arg("slug", "main/p"), "", access.AsUser("")) },
 		"restore_page": func() (string, error) {
-			return writeHeld(tl, (*Tools).restorePage, arg("slug", "p", "version", "abc1234"), "", access.AsUser(""))
+			return writeHeld(tl, (*Tools).restorePage, arg("slug", "main/p", "version", "abc1234"), "", access.AsUser(""))
 		},
 	} {
 		got, err := call()
@@ -90,7 +85,7 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 	if got := tl.instructionsWithGuide(access.AsUser("")); !strings.Contains(got, mcpUndoSentence) {
 		t.Errorf("the instructions with a history: %q", got)
 	}
-	if got, err := writeHeld(tl, (*Tools).deletePageTool, arg("slug", "p"), "", access.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
+	if got, err := writeHeld(tl, (*Tools).deletePageTool, arg("slug", "main/p"), "", access.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
 		t.Errorf("delete_page: %q, %v", got, err)
 	}
 }

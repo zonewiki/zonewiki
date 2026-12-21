@@ -30,7 +30,7 @@ func TestTheGuidesGivenAreThoseTheCheckCounts(t *testing.T) {
 		files      []string // by their slugs, the guides first
 		guides     int
 	}{
-		{"the wiki's", "zz", []string{"wiki-guide", "CLAUDE", "AGENTS", "a", "b", "c", "d", "e", "sub/f"}, 3},
+		{"the wiki's", "main/zz", []string{"main/wiki-guide", "main/CLAUDE", "main/AGENTS", "main/a", "main/b", "main/c", "main/d", "main/e", "main/sub/f"}, 3},
 		{"a space's", layouttest.Space("dev", "sub/zz"), []string{layouttest.Space("dev", "CLAUDE"), layouttest.Space("dev", "sub/AGENTS"), layouttest.Space("dev", "a"), layouttest.Space("dev", "b"), layouttest.Space("dev", "c"), layouttest.Space("dev", "sub/d"), layouttest.Space("dev", "sub/e")}, 2},
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -79,11 +79,11 @@ func relSpec(from, to string) string {
 // line "@q.md".
 func TestAPageAnotherTopGuidePullsInNearerIsGivenWhole(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"wiki-guide": "# G\n\n@a.md\n", "a": "# A\n\n@b.md\n", "b": "# B\n\n@p.md\n",
-		"CLAUDE": "# Root\n\n@p.md\n", "p": "# P\n\n@q.md\n", "q": "# Q\n\nRule Q.\n",
+		"main/wiki-guide": "# G\n\n@a.md\n", "main/a": "# A\n\n@b.md\n", "main/b": "# B\n\n@p.md\n",
+		"main/CLAUDE": "# Root\n\n@p.md\n", "main/p": "# P\n\n@q.md\n", "main/q": "# Q\n\nRule Q.\n",
 	})
 	var text strings.Builder
-	for _, g := range toolsFor(wk).folderGuides("zz", asker.Asker{}) {
+	for _, g := range toolsFor(wk).folderGuides("main/zz", asker.Asker{}) {
 		text.WriteString(g.text + "\n")
 	}
 	if !strings.Contains(text.String(), "Rule Q.") || strings.Contains(text.String(), "@q.md") {
@@ -94,15 +94,15 @@ func TestAPageAnotherTopGuidePullsInNearerIsGivenWhole(t *testing.T) {
 // A page named wiki-guide in another case at the top is given as the
 // wiki's guide, with what it pulls in, as the write check reads it.
 func TestTheWikisGuideInAnotherCaseIsGiven(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"Wiki-Guide": "# G\n\n@style.md\n", "style": "# Style\n\nRule S.\n"})
+	wk := wikitest.New(t, map[string]string{"main/Wiki-Guide": "# G\n\n@style.md\n", "main/style": "# Style\n\nRule S.\n"})
 	var text strings.Builder
-	for _, g := range toolsFor(wk).folderGuides("zz", asker.Asker{}) {
+	for _, g := range toolsFor(wk).folderGuides("main/zz", asker.Asker{}) {
 		text.WriteString(g.slug + ": " + g.text + "\n")
 	}
-	if !strings.Contains(text.String(), "Wiki-Guide: # G\n\n# Style\n\nRule S.") {
+	if !strings.Contains(text.String(), "main/Wiki-Guide: # G\n\n# Style\n\nRule S.") {
 		t.Errorf("given:\n%s", text.String())
 	}
-	if folders := toolsFor(wk).guidedFolders(asker.Asker{}); len(folders) != 1 || folders[0][0] != "" {
+	if folders := toolsFor(wk).guidedFolders(asker.Asker{}); len(folders) != 1 || folders[0][0] != "main" {
 		t.Errorf("guided folders: %v", folders)
 	}
 }
@@ -113,7 +113,7 @@ func TestTheWikisGuideInAnotherCaseIsGiven(t *testing.T) {
 // once.
 func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
 	for _, c := range []struct{ name, guide, y, page string }{
-		{"the wiki's", "wiki-guide", "y", "zz"},
+		{"the wiki's", "main/wiki-guide", "main/y", "main/zz"},
 		{"a space's", layouttest.Space("dev", "CLAUDE"), layouttest.Space("dev", "y"), layouttest.Space("dev", "zz")},
 	} {
 		wk := wikitest.New(t, map[string]string{
@@ -136,22 +136,22 @@ func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
 // A guide written through Zonewiki counts what it pulls in at once, for
 // the check and for what an assistant is given.
 func TestAGuideWrittenCountsWhatItPullsInAtOnce(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"wiki-guide": "# G\n\nRule G.\n", "y": "# Y\n\nRule-Y-end\n", "zz": "# P\n"})
+	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# G\n\nRule G.\n", "main/y": "# Y\n\nRule-Y-end\n", "main/zz": "# P\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "root")
 	wk.Store.Settings().Users["root"].Role = people.RoleAdmin
 	alice := access.AsUser("alice")
-	if wk.Access.ReadOnly(alice, "y") {
+	if wk.Access.ReadOnly(alice, "main/y") {
 		t.Fatal("y counted before")
 	}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, _, _, err := wk.Pages.ChangePageOp(ph, access.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
+		if _, _, _, err := wk.Pages.ChangePageOp(ph, access.AsUser("root"), "main/wiki-guide", "edit", "", func(old string) (string, error) {
 			return old + "\n@y.md\n", nil
 		}); err != nil {
 			t.Fatal(err)
 		}
 	})
-	if !wk.Access.ReadOnly(alice, "y") || !strings.Contains(guidesText(wk, "zz", alice), "Rule-Y-end") {
-		t.Errorf("y counted %v; given:\n%s", wk.Access.ReadOnly(alice, "y"), guidesText(wk, "zz", alice))
+	if !wk.Access.ReadOnly(alice, "main/y") || !strings.Contains(guidesText(wk, "main/zz", alice), "Rule-Y-end") {
+		t.Errorf("y counted %v; given:\n%s", wk.Access.ReadOnly(alice, "main/y"), guidesText(wk, "main/zz", alice))
 	}
 }
 
@@ -173,16 +173,16 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 	tl := toolsFor(wk)
 	mcpGuidesGiven(t, tl)
 	wikitest.OnDiskOnly(t, "a guide's file whose mode refuses its reading")
-	p := filepath.Join(wk.Store.Cfg.Data, "garden", "AGENTS.md")
+	p := filepath.Join(wk.Store.Cfg.Data, "main", "garden", "AGENTS.md")
 	if err := os.Chmod(p, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(p, 0o644) })
 	alice := access.AsUser("alice")
-	if err := tl.checkGuides(storeReadsArgs(), []string{"garden/beds"}, alice); err == nil || !strings.Contains(err.Error(), "couldn't all be read") {
+	if err := tl.checkGuides(storeReadsArgs(), []string{"main/garden/beds"}, alice); err == nil || !strings.Contains(err.Error(), "couldn't all be read") {
 		t.Errorf("a write under an unreadable guide: %v, want refused", err)
 	}
-	if out, err := tl.readGuides(storeReadsArgs("slug", "garden"), "", alice); err == nil {
+	if out, err := tl.readGuides(storeReadsArgs("slug", "main/garden"), "", alice); err == nil {
 		t.Errorf("read_guides of an unreadable guide: %.200q, want refused", out)
 	}
 }
@@ -191,11 +191,11 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 // a folder) stays as written, on git and on SQLite: never read as a guide
 // that couldn't be read, which would refuse every write under garden/.
 func TestAGuideLineOnNoPageFileStaysAsWritten(t *testing.T) {
-	pages := map[string]string{"garden/sub.md/x": "# X\n"}
+	pages := map[string]string{"main/garden/sub.md/x": "# X\n"}
 	for k, v := range mcpGuidesPages {
 		pages[k] = v
 	}
-	pages["garden/AGENTS"] = "# Garden rules\n\nName the bed.\n@sub.md\n"
+	pages["main/garden/AGENTS"] = "# Garden rules\n\nName the bed.\n@sub.md\n"
 	t.Run("git", func(t *testing.T) {
 		wk := wikitest.New(t, pages)
 		wikitest.WithUsers(t, wk, "alice", "bob")
@@ -212,11 +212,11 @@ func TestAGuideLineOnNoPageFileStaysAsWritten(t *testing.T) {
 func mcpGuidesNoPageFileKept(t *testing.T, tl *Tools) {
 	t.Helper()
 	alice := access.AsUser("alice")
-	err := tl.checkGuides(storeReadsArgs(), []string{"garden/beds"}, alice)
+	err := tl.checkGuides(storeReadsArgs(), []string{"main/garden/beds"}, alice)
 	if err == nil || !strings.Contains(err.Error(), "Name the bed.") {
 		t.Errorf("a write under a guide pulling in no page's file: %v, want its guides asked", err)
 	}
-	out, err := tl.readGuides(storeReadsArgs("slug", "garden"), "", alice)
+	out, err := tl.readGuides(storeReadsArgs("slug", "main/garden"), "", alice)
 	for _, want := range []string{"Name the bed.", "@sub.md"} {
 		mcpSQLiteSays(t, "read_guides", out, err, want)
 	}

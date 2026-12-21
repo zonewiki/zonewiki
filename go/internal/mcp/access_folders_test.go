@@ -23,23 +23,23 @@ func TestTheKeptFoldersInWords(t *testing.T) {
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n[user carol]\npassword = "+people.HashPassword("carol-pw")+"\ngroups = ops\n")
 	note, _, _ := strings.Cut(For(wk).GroupsNote(access.AsUser("alice")), " the people")
 	for _, c := range []struct{ got, want string }{
-		{For(wk).NotYours("spaces/x/y", access.AsUser("alice")), `"spaces/x/y": of spaces/, only the folders of the spaces you are in are yours to read or write (spaces/dev/, spaces/ops/)`},
-		{For(wk).NotYours("Spaces/x", access.AsUser("carol")), `"Spaces/x": of spaces/, only the folders of the spaces you are in are yours to read or write (spaces/ops/)`},
-		{For(wk).NotYours("spaces/x/y", access.AsUser("bob")), `"spaces/x/y": spaces/ holds the spaces' folders, which only a space's members see, and you are in no space`},
-		{For(wk).NotYours("spaceſ/x/y", access.AsUser("bob")), `"spaceſ/x/y": of spaces/, only your own folder spaces/~/bob/ is yours to read or write`}, // ToLower keeps ſ
-		{For(wk).NotYours("spaces/~/carol/x", access.AsUser("bob")), `"spaces/~/carol/x": of spaces/, only your own folder spaces/~/bob/ is yours to read or write`},
-		{wk.Pages.NotYoursFolder("spaces/dev/x").String(), "that folder is in no space of yours"},
-		{wk.Pages.NotYoursFolder("SPACES/dev").String(), "that folder is in no space of yours"},
-		{wk.Pages.NotYoursFolder("spaces/~/carol/x").String(), "that folder is in no space of yours"},
-		{wk.Access.GroupHomeSlug("dev"), "spaces/dev/index"},
-		{note, "\n\nWhere a page is kept is who sees it: spaces/~/alice/ only this user, spaces/dev/, spaces/ops/"},
+		{For(wk).NotYours("x/y", access.AsUser("alice")), `"x/y": of the wiki's top, only the folders of the spaces you are in are yours to read or write (dev/, ops/)`},
+		{For(wk).NotYours("Spaces/x", access.AsUser("carol")), `"Spaces/x": that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/`},
+		{For(wk).NotYours("x/y", access.AsUser("bob")), `"x/y": the wiki's top holds the spaces' folders, which only a space's members see, and you are in no space`},
+		{For(wk).NotYours("spaceſ/x/y", access.AsUser("bob")), `"spaceſ/x/y": that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/`}, // spaces/ is no folder of the wiki now
+		{For(wk).NotYours("~/carol/home/x", access.AsUser("bob")), `"~/carol/home/x": of ~/, only your own folder ~/bob/home/ is yours to read or write`},
+		{wk.Pages.NotYoursFolder("dev/x").String(), "that folder is in no space of yours"},
+		{wk.Pages.NotYoursFolder("DEV/x").String(), "that folder is in no space's: pages are kept in main/, a space's folder or a user's under ~/"}, // a store's key as written
+		{wk.Pages.NotYoursFolder("~/carol/home/x").String(), "that folder is in no space of yours"},
+		{wk.Access.GroupHomeSlug("dev"), "dev/index"},
+		{note, "\n\nWhere a page is kept is who sees it: ~/alice/home/ only this user, dev/, ops/"},
 		{For(wk).GroupsNote(access.AsUser("bob")), ""},
-		{For(wk).NotYours("spaces/~/carol/x", asker.Asker{Name: "bob", NoPrivate: true}), `"spaces/~/carol/x": spaces/ holds the users' private folders, and this connection wasn't given yours`},
-		{For(wk).NotYours("spaces/~/carol/x", access.AsUser("")), `"spaces/~/carol/x": spaces/ holds the users' private folders, which only their users see`},
+		{For(wk).NotYours("~/carol/home/x", asker.Asker{Name: "bob", NoPrivate: true}), `"~/carol/home/x": ~/ holds the users' private folders, and this connection wasn't given yours`},
+		{For(wk).NotYours("~/carol/home/x", access.AsUser("")), `"~/carol/home/x": ~/ holds the users' private folders, which only their users see`},
 		{access.GroupHomeURL("dev"), "/groups/dev"},
 		{place.OneStore.SpaceFolder("dev"), "spaces/dev"},
 		{place.OneStore.UserFolder("carol"), "spaces/~/carol"},
-		{wk.Access.PrivateFolder(access.AsUser("carol")), "spaces/~/carol"},
+		{wk.Access.PrivateFolder(access.AsUser("carol")), "~/carol/home"},
 	} {
 		if c.got != c.want {
 			t.Errorf("%q, want %q", c.got, c.want)

@@ -16,7 +16,7 @@ import (
 func TestAnUnreadableFolderHidesNoOtherGuidedFolder(t *testing.T) {
 	wk := wikitest.New(t, mcpGuidesPages)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	shut := filepath.Join(wk.Store.Cfg.Data, "shut")
+	shut := filepath.Join(wk.Store.Cfg.Data, "main", "shut")
 	if err := os.MkdirAll(shut, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestAnUnreadableFolderHidesNoOtherGuidedFolder(t *testing.T) {
 	for _, f := range toolsFor(wk).guidedFolders(access.AsUser("alice")) {
 		folders = append(folders, f[0])
 	}
-	if !slices.Equal(folders, []string{"", "garden"}) {
-		t.Errorf("guided folders beside an unreadable one: %q, want the top and garden", folders)
+	if !slices.Equal(folders, []string{"main", "main/garden"}) {
+		t.Errorf("guided folders beside an unreadable one: %q, want main and its garden", folders)
 	}
 }

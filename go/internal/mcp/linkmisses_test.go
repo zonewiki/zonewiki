@@ -105,17 +105,17 @@ func TestLinkSuggestionKeepsTheSpacesKey(t *testing.T) {
 // folder is never reported, whether or not the page is there; its owner
 // is told of the missing one alone.
 func TestMissingLinksLeaveAnotherUsersPagesOut(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"index": "# Home\n", "spaces/~/bob/diary": "# Diary\n"})
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "~/bob/home/diary": "# Diary\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "bob")
-	text := "[[spaces/~/bob/diary]] [[spaces/~/bob/plans]] [d](/page/spaces/~/bob/diary) [p](/page/spaces/~/bob/plans) [[Nowhere]]\n"
+	text := "[[/~/bob/home/diary]] [[/~/bob/home/plans]] [d](/page/~/bob/home/diary) [p](/page/~/bob/home/plans) [[Nowhere]]\n"
 	missing := func(who string) map[string]string {
-		return toolsFor(wk).missingLinks(text, wk.Shared.SlugSet(), "notes/x", access.AsUser(who))
+		return toolsFor(wk).missingLinks(text, wk.Shared.SlugSet(), "main/notes/x", access.AsUser(who))
 	}
-	if got, want := missing("alice"), map[string]string{"[[Nowhere]]": "nowhere"}; !reflect.DeepEqual(got, want) {
+	if got, want := missing("alice"), map[string]string{"[[Nowhere]]": "main/nowhere"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("alice: %v; want %v", got, want)
 	}
-	want := map[string]string{"[[Nowhere]]": "nowhere", "[[spaces/~/bob/plans]]": "spaces/~/bob/plans",
-		"[p](/page/spaces/~/bob/plans)": "spaces/~/bob/plans"}
+	want := map[string]string{"[[Nowhere]]": "main/nowhere", "[[/~/bob/home/plans]]": "~/bob/home/plans",
+		"[p](/page/~/bob/home/plans)": "~/bob/home/plans"}
 	if got := missing("bob"); !reflect.DeepEqual(got, want) {
 		t.Errorf("bob: %v; want %v", got, want)
 	}
@@ -133,10 +133,10 @@ func TestCloseInContentLeavesItsLinksOut(t *testing.T) {
 	t.Cleanup(func() { wk.Search.Semantic = nil })
 	tl := toolsFor(wk)
 	text := "# Car\n\nBremsen beim Mechaniker, Werkstatt.\n"
-	if got := tl.closeInContent("cars/new", text, map[string]bool{}, access.AsUser("alice")); !strings.Contains(got, "golf") {
+	if got := tl.closeInContent("main/cars/new", text, map[string]bool{}, access.AsUser("alice")); !strings.Contains(got, "golf") {
 		t.Fatalf("without a link golf should be close: %q", got)
 	}
-	if got := tl.closeInContent("cars/new", text+"[g](../golf.md)\n", map[string]bool{}, access.AsUser("alice")); strings.Contains(got, "golf") {
+	if got := tl.closeInContent("main/cars/new", text+"[g](../golf.md)\n", map[string]bool{}, access.AsUser("alice")); strings.Contains(got, "golf") {
 		t.Errorf("a page linked to is named as close: %q", got)
 	}
 }

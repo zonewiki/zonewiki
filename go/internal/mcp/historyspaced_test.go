@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -20,13 +21,10 @@ func historySpacedWiki(t *testing.T) (*wiki.Wiki, *Tools, string) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
+	wikitest.OnDiskOnly(t, "dev's repository, its page edited on disk")
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	storetest.GitOn(t, wk.Store)
 	p := filepath.Join(wk.Store.Cfg.Data, "dev", "b.md")
 	if err := os.WriteFile(p, []byte("# B\n\nalice in dev\n"), 0o666); err != nil {
 		t.Fatal(err)
@@ -34,11 +32,7 @@ func historySpacedWiki(t *testing.T) (*wiki.Wiki, *Tools, string) {
 	if err := wikitest.LandFiles(wk, "alice", "Edit b", p); err != nil {
 		t.Fatal(err)
 	}
-	head, err := exec.Command("git", "-C", filepath.Join(wk.Store.Cfg.Data, "dev"), "rev-parse", "HEAD").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return wk, toolsFor(wk), strings.TrimSpace(string(head))
+	return wk, toolsFor(wk), storetest.HeadSHA(t, wk.Store, "dev")
 }
 
 // On two roots MCP's history shows alice dev's change, in the whole

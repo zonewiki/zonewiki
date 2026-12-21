@@ -29,20 +29,20 @@ func storeReadsArgs(kv ...string) jsonobj.Obj {
 func TestAPageThatCantBeLookedAtIsNoMissingPage(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
-	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
-	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "b.md"), 0o777); err != nil {
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n"})
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main", "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	tl, user := toolsFor(wk), access.AsUser("")
-	_, err := tl.readPage(storeReadsArgs("slug", "b"), "", user)
+	_, err := tl.readPage(storeReadsArgs("slug", "main/b"), "", user)
 	if te := (*toolError)(nil); err == nil || errors.As(err, &te) {
 		t.Errorf("read_page of a page that can't be looked at: %v", err)
 	}
-	_, err = writeHeld(tl, (*Tools).writePage, storeReadsArgs("slug", "b", "content", "# B\n"), "", user)
+	_, err = writeHeld(tl, (*Tools).writePage, storeReadsArgs("slug", "main/b", "content", "# B\n"), "", user)
 	if err == nil || !strings.Contains(err.Error(), "couldn't be told") {
 		t.Errorf("write_page over a page that can't be looked at: %v", err)
 	}
-	if got, err := tl.readPage(storeReadsArgs("slug", "a"), "", user); err != nil || !strings.Contains(got, "# A") {
+	if got, err := tl.readPage(storeReadsArgs("slug", "main/a"), "", user); err != nil || !strings.Contains(got, "# A") {
 		t.Errorf("read_page a: %q, %v", got, err)
 	}
 }
@@ -52,7 +52,7 @@ func TestAPageThatCantBeLookedAtIsNoMissingPage(t *testing.T) {
 func TestListPagesSaysThePagesCouldntBeListed(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "the wiki's folder moved away under the files it lists")
-	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n"})
 	tl, user := toolsFor(wk), access.AsUser("")
 	if got, err := tl.listPages(jsonobj.Obj{}, "", user); err != nil || !strings.Contains(got, "a") {
 		t.Fatalf("list_pages before: %q, %v", got, err)
@@ -135,7 +135,7 @@ func TestReadFileSaysAFailedRead(t *testing.T) {
 func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
-	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
+	wk := wikitest.OldLayout(t) // on one store, where a page may have a short id's name
 	var task *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		task = wikitest.NewTask(ph, t, wk, "", "water the roses", false, "list", wikitest.TeamList(ph, t, wk, ""))

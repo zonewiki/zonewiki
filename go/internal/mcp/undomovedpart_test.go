@@ -8,13 +8,13 @@ package mcp
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/store/storetest"
 )
 
 // undoMovedPartVersions: undo_changes' arguments naming versions.
@@ -35,17 +35,11 @@ func TestUndoChangesRefusesAMovePartWithAnEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"add", "c.md"}, {"commit", "-q", "-m", "Move the page dev/c in from another space", "-m", "Zone-Move: 0123456789abcdef"}} {
-		cmd := exec.Command("git", append([]string{"-C", dev}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=alice", "GIT_COMMITTER_EMAIL=alice@zone")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
+		if r := storetest.GitIn(t, wk.Store, "dev", append([]string{"-c", "user.name=alice", "-c", "user.email=alice@zone"}, args...)...); r.Code != 0 {
+			t.Fatalf("git %v: exit %d\n%s", args, r.Code, r.Stderr)
 		}
 	}
-	head, err := exec.Command("git", "-C", dev, "rev-parse", "HEAD").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	part := strings.TrimSpace(string(head))
+	part := storetest.HeadSHA(t, wk.Store, "dev")
 	want := "Change " + part[:7] + "@dev moved a page: rename it back instead." // pages.MsgUndoMovedPage
 	for _, asked := range [][]string{{part + "@dev"}, {edit + "@dev", part + "@dev"}} {
 		out, err := writeHeld(tl, (*Tools).undoChangesTool, undoMovedPartVersions(asked...), "", access.AsUser("alice"))

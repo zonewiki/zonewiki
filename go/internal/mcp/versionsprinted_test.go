@@ -18,24 +18,20 @@ func TestVersionsPrintedByTheToolsOnOneStoreAreTodays(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	wk := wikitest.OldLayout(t) // the one store, with git
 	p := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
 	if err := wikitest.LandFiles(wk, "", "Add p", p); err != nil {
 		t.Fatal(err)
 	}
-	first := wikitest.HeadSHA(t, wk, "main")
+	first := wikitest.HeadSHA(t, wk, "")
 	if err := os.WriteFile(p, []byte("# P\n\nmore\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if err := wikitest.LandFiles(wk, "", "Edit p", p); err != nil {
 		t.Fatal(err)
 	}
-	head := wikitest.HeadSHA(t, wk, "main")
+	head := wikitest.HeadSHA(t, wk, "")
 	tl, anyone := toolsFor(wk), access.AsUser("")
 	page, err := tl.history(storeReadsArgs("slug", "p"), "", anyone)
 	if err != nil {

@@ -13,7 +13,7 @@ import (
 // user does: not that the wiki has no users.
 func TestOnlyAUserWatchesOrTells(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
+	wk := wikitest.New(t, map[string]string{"main/p": "# P\n"})
 	args := jsonobj.Obj{"slug": []byte(`"p"`)}
 	_, watchErr := toolsFor(wk).watchPageTool(args, "", asker.Asker{})
 	_, tellErr := toolsFor(wk).tellTool(args, "", asker.Asker{})

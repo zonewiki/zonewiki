@@ -31,11 +31,11 @@ func TestUploadFileLinksRelativeFromItsPage(t *testing.T) {
 	tl := uploadHrefsWiki(t)
 	alice := access.AsUser("alice")
 	for _, c := range []struct{ page, file, want string }{
-		{"notes/plan", "a.txt", "[a.txt](../_assets/a.txt)"},
-		{"plans", "My Deck.txt", "[My Deck.txt](_assets/My%20Deck.txt)"},
-		{"spaces/dev/recipes/soup", "d.txt", "[d.txt](../_assets/d.txt)"},
-		{"spaces/~/alice/notes/x", "o.txt", "[o.txt](../_assets/o.txt)"},
-		{"spaces/~/alice/journal/day", "p.png", "![p.png](_assets/p.png)"},
+		{"main/notes/plan", "a.txt", "[a.txt](../_assets/a.txt)"},
+		{"main/plans", "My Deck.txt", "[My Deck.txt](_assets/My%20Deck.txt)"},
+		{"dev/recipes/soup", "d.txt", "[d.txt](../_assets/d.txt)"},
+		{"~/alice/home/notes/x", "o.txt", "[o.txt](../_assets/o.txt)"},
+		{"~/alice/journal/day", "p.png", "![p.png](_assets/p.png)"},
 		{"", "n.txt", "[n.txt](/_assets/n.txt)"},
 	} {
 		got, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", c.file, "text", "x", "page", c.page), "", alice)
@@ -53,7 +53,7 @@ func TestReadFileReadsALinkRelativeToItsPage(t *testing.T) {
 	t.Parallel()
 	tl := uploadHrefsWiki(t)
 	alice := access.AsUser("alice")
-	for page, file := range map[string]string{"plans": "m.txt", "spaces/dev/x": "d.txt", "spaces/~/alice/x": "o.txt", "spaces/~/alice/journal/x": "j.txt"} {
+	for page, file := range map[string]string{"main/plans": "m.txt", "dev/x": "d.txt", "~/alice/home/x": "o.txt", "~/alice/journal/x": "j.txt"} {
 		if _, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", file, "text", "text of "+file, "page", page), "", alice); err != nil {
 			t.Fatal(err)
 		}
@@ -62,26 +62,26 @@ func TestReadFileReadsALinkRelativeToItsPage(t *testing.T) {
 		who            asker.Asker
 		page, url, got string
 	}{
-		{alice, "recipes/soup", "../_assets/m.txt", "text of m.txt"},
-		{alice, "plans.md", "_assets/m.txt?v=1", "text of m.txt"},
-		{alice, "spaces/dev/a/b/c", "../../_assets/d.txt", "text of d.txt"},
-		{alice, "spaces/~/alice/notes/x", "../_assets/o.txt", "text of o.txt"},
-		{alice, "spaces/~/alice/journal/x", "_assets/j.txt", "text of j.txt"},
-		{alice, "spaces/dev/x", "/spaces/dev/_assets/d.txt", "text of d.txt"}, // an address, page or not
-		{access.AsUser("bob"), "plans", "_assets/m.txt", "text of m.txt"},
-		{access.AsUser("bob"), "wiki-guide", "_assets/m.txt", "text of m.txt"}, // the guide's are the main space's
+		{alice, "main/recipes/soup", "../_assets/m.txt", "text of m.txt"},
+		{alice, "main/plans.md", "_assets/m.txt?v=1", "text of m.txt"},
+		{alice, "dev/a/b/c", "../../_assets/d.txt", "text of d.txt"},
+		{alice, "~/alice/home/notes/x", "../_assets/o.txt", "text of o.txt"},
+		{alice, "~/alice/journal/x", "_assets/j.txt", "text of j.txt"},
+		{alice, "dev/x", "/uploads/dev/d.txt", "text of d.txt"}, // an address, page or not
+		{access.AsUser("bob"), "main/plans", "_assets/m.txt", "text of m.txt"},
+		{access.AsUser("bob"), "main/wiki-guide", "_assets/m.txt", "text of m.txt"}, // the guide's are the main space's
 		// No file: past the page's space, another's place, or not the connection's.
-		{alice, "plans", "spaces/dev/_assets/d.txt", ""},
-		{alice, "a/b", "../../spaces/dev/_assets/d.txt", ""},
-		{alice, "spaces/dev/x", "../../_assets/m.txt", ""},
-		{alice, "spaces/~/alice/x", "journal/_assets/j.txt", ""},
-		{alice, "spaces/~/alice/notes/x", "../journal/_assets/j.txt", ""},
-		{alice, "spaces/~/alice/journal/x", "../_assets/o.txt", ""},
-		{alice, "spaces/dev/x", "_assets/%2E%2E/d.txt", ""},
-		{access.AsUser("bob"), "spaces/dev/x", "_assets/d.txt", ""},
-		{access.AsUser("bob"), "spaces/~/alice/x", "_assets/o.txt", ""},
-		{asker.Asker{Name: "alice", OnlySpaces: true}, "spaces/dev/x", "_assets/d.txt", ""},
-		{asker.Asker{Name: "alice", NoPrivate: true}, "spaces/~/alice/journal/x", "_assets/j.txt", ""},
+		{alice, "main/plans", "dev/_assets/d.txt", ""},
+		{alice, "main/a/b", "../../dev/_assets/d.txt", ""},
+		{alice, "dev/x", "../main/_assets/m.txt", ""},
+		{alice, "~/alice/home/x", "journal/_assets/j.txt", ""},
+		{alice, "~/alice/home/notes/x", "../journal/_assets/j.txt", ""},
+		{alice, "~/alice/journal/x", "../_assets/o.txt", ""},
+		{alice, "dev/x", "_assets/%2E%2E/d.txt", ""},
+		{access.AsUser("bob"), "dev/x", "_assets/d.txt", ""},
+		{access.AsUser("bob"), "~/alice/home/x", "_assets/o.txt", ""},
+		{asker.Asker{Name: "alice", OnlySpaces: true}, "dev/x", "_assets/d.txt", ""},
+		{asker.Asker{Name: "alice", NoPrivate: true}, "~/alice/journal/x", "_assets/j.txt", ""},
 		{alice, "", "_assets/m.txt", ""},
 	} {
 		got, err := tl.readFileTool(storeReadsArgs("url", c.url, "page", c.page), "", c.who)

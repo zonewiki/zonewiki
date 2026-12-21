@@ -18,7 +18,6 @@ func TestGuidesSpacedMainAgentsPullsAsTheWikisGuide(t *testing.T) {
 		"main/AGENTS": "# Top\n\n@style.md\n", "main/style": "# Style\n\nRule S.\n", "main/zz": "# Z\n",
 		"dev/AGENTS": "# Dev\n\n@rules.md\n", "dev/rules": "# Rules\n\nRule D.\n", "dev/zz": "# DZ\n",
 	})
-	wikitest.OnSpaceStores(t, wk, "main", "dev")
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
 	alice := access.AsUser("alice")
 	for page, want := range map[string]string{"main/zz": "Rule S.", "dev/zz": "Rule D."} {

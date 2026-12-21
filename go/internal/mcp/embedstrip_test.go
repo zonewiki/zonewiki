@@ -12,10 +12,10 @@ import (
 // [[task:…]] are no page's name; a wikilink to no page is reported (→ the
 // rel it resolves to), one in code is not.
 func TestMissingLinksLeaveTheEmbedsAlone(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	text := "[[tasks: list=todo]] [[Tasks:view=open]] [[task:abcd1234]] [[index]] [[Nowhere]] `[[Code]]`\n"
-	got := toolsFor(wk).missingLinks(text, wk.Shared.SlugSet(), "notes/x", access.AsUser("alice"))
-	if want := map[string]string{"[[Nowhere]]": "nowhere"}; !reflect.DeepEqual(got, want) {
+	got := toolsFor(wk).missingLinks(text, wk.Shared.SlugSet(), "main/notes/x", access.AsUser("alice"))
+	if want := map[string]string{"[[Nowhere]]": "main/nowhere"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("missing: %v, want %v", got, want)
 	}
 }

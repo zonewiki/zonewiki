@@ -168,15 +168,15 @@ func TestMCPToolDefinitions(t *testing.T) {
 }
 
 func TestLongGuidesAreCut(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
-		"tickets/CLAUDE": "# Tickets\n\nOne folder per ticket.\n", "tickets/bug-1": "# Bug\n"})
+	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# Wiki guide\n\n" + strings.Repeat("x", 100),
+		"main/tickets/CLAUDE": "# Tickets\n\nOne folder per ticket.\n", "main/tickets/bug-1": "# Bug\n"})
 	wikitest.Set(t, &guideChars, 20)
-	if got := toolsFor(wk).instructionsWithGuide(asker.Asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"wiki-guide\" for the rest]") {
+	if got := toolsFor(wk).instructionsWithGuide(asker.Asker{}); !strings.HasSuffix(got, "\n\n# Wiki guide\n\nxxxxxx\n\n[… cut here: read_page \"main/wiki-guide\" for the rest]") {
 		t.Errorf("instructions: %q", got[len(got)-100:])
 	}
 	wikitest.Set(t, &folderGuideChars, 10)
-	err := toolsFor(wk).checkGuides(jsonobj.Obj{}, []string{"tickets/bug-1"}, asker.Asker{})
-	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"tickets/CLAUDE\" for the rest]") {
+	err := toolsFor(wk).checkGuides(jsonobj.Obj{}, []string{"main/tickets/bug-1"}, asker.Asker{})
+	if err == nil || !strings.Contains(err.Error(), "# Tickets\n\n\n[… cut here: read_page \"main/tickets/CLAUDE\" for the rest]") {
 		t.Errorf("refusal: %v", err)
 	}
 }
@@ -194,17 +194,17 @@ func TestToolListNamesGuidedFolders(t *testing.T) {
 	if strings.Contains(desc(), "Guides in this wiki") {
 		t.Error("guides named without any")
 	}
-	wk = wikitest.New(t, map[string]string{"a/CLAUDE": "# A\n", "b/CLAUDE": "# B\n"})
+	wk = wikitest.New(t, map[string]string{"main/a/CLAUDE": "# A\n", "main/b/CLAUDE": "# B\n"})
 	wikitest.Set(t, &guidedShown, 1)
-	if d := desc(); !strings.HasSuffix(d, " Guides in this wiki:\n- a/: A\n- … and 1 more folders") {
+	if d := desc(); !strings.HasSuffix(d, " Guides in this wiki:\n- main/a/: A\n- … and 1 more folders") {
 		t.Errorf("description: %q", d)
 	}
 }
 
 func TestLinkedFromIsCut(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"golf": "# Golf\n", "c": "[[golf]]\n", "d": "[[golf]]\n", "e": "[[golf]]\n"})
+	wk := wikitest.New(t, map[string]string{"main/golf": "# Golf\n", "main/c": "[[golf]]\n", "main/d": "[[golf]]\n", "main/e": "[[golf]]\n"})
 	wikitest.Set(t, &backlinksShown, 2)
-	if got := toolsFor(wk).mcpPageLinks("golf", "# Golf\n", asker.Asker{}); !strings.HasSuffix(got, "Linked from (3): c, d, … and 1 more") {
+	if got := toolsFor(wk).mcpPageLinks("main/golf", "# Golf\n", asker.Asker{}); !strings.HasSuffix(got, "Linked from (3): main/c, main/d, … and 1 more") {
 		t.Errorf("got %q", got)
 	}
 }
@@ -212,7 +212,7 @@ func TestLinkedFromIsCut(t *testing.T) {
 // A pattern that backtracks for ages in Python (Python ran it in a process
 // of its own, killed after a timeout) is linear in RE2.
 func TestCatastrophicRegexIsFast(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
+	wk := wikitest.New(t, map[string]string{"main/slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
 	start := time.Now()
 	args, _ := jsonobj.Parse([]byte(`{"find": "(a+)+$", "replace": "x", "regex": true, "dry_run": false}`))
 	out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{})
@@ -453,7 +453,7 @@ func TestSectionLinesGoByTheParser(t *testing.T) {
 // from that read) is not overwritten: the write, one commit of all the
 // pages, is refused as that page changed meanwhile, and none is written.
 func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"a": "# A\n\nBUG-1\n", "b": "# B\n\nBUG-2\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nBUG-1\n", "main/b": "# B\n\nBUG-2\n"})
 	args, _ := jsonobj.Parse([]byte(`{"find": "BUG", "replace": "ISSUE", "dry_run": false}`))
 	tl := toolsFor(wk)
 	spec, err := tl.replaceArgs(args, asker.Asker{})
@@ -461,18 +461,18 @@ func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	hits, _, err := spec.hits(wk, asker.Asker{})
-	if err != nil || len(hits) != 2 || hits[1].Slug != "b" {
+	if err != nil || len(hits) != 2 || hits[1].Slug != "main/b" {
 		t.Fatalf("hits %v %v", hits, err)
 	}
 	byHand := "# B\n\nBUG-2, typed by hand meanwhile.\n"
-	wikitest.ByHand(t, wk, "b.md", &byHand)
+	wikitest.ByHand(t, wk, "main/b.md", &byHand)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		_, err = wk.Pages.ReplacePagesOp(ph, asker.Asker{}, replaceWrites(hits), "Replace", "pages before replacing")
 	})
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "“b” was changed meanwhile. Read it again and call again.") {
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "“main/b” was changed meanwhile. Read it again and call again.") {
 		t.Errorf("%v: want b refused as changed meanwhile, the assistant told to call again", err)
 	}
-	for slug, want := range map[string]string{"a": "# A\n\nBUG-1\n", "b": byHand} {
+	for slug, want := range map[string]string{"main/a": "# A\n\nBUG-1\n", "main/b": byHand} {
 		if got, _, _ := wk.Access.PageStore().Read(context.Background(), slug); got != want {
 			t.Errorf("%s holds %q, want %q", slug, got, want)
 		}

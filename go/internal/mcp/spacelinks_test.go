@@ -13,7 +13,7 @@ func TestPointedNoteNamesThePagesPointedAt(t *testing.T) {
 	if got := pointedNote(nil); got != "" {
 		t.Errorf("none: %q", got)
 	}
-	want := "\nLinks to missing pages now point into their page's space: spaces/dev/a, spaces/dev/b (write [[/name]] for a page of the shared wiki)."
+	want := "\nLinks to missing pages now point into their page's space: dev/a, dev/b (write [[/name]] for a page of the shared wiki)."
 	if got := pointedNote([]string{layouttest.Space("dev", "a"), layouttest.Space("dev", "b")}); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
