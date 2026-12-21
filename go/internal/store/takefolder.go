@@ -184,11 +184,24 @@ func storeRepoIn(data, except string) (string, error) {
 }
 
 // formatMissing: splitWikiErrorIn's words for the folder data whose entry
-// at says it keeps a store per space (or couldn't be looked at: err).
+// at says it keeps a store per space (or couldn't be looked at: err): a
+// store's history not on .zone/repos (none there too) is told what is
+// said of it anywhere (foreignRepoErr: for main/ initForeignMain's, the
+// person's own repository never served as main's); a list that can't be
+// read is said so; any other is told to write the format file.
 func formatMissing(data, at string, err error) error {
 	if err != nil {
 		return fmt.Errorf("%s has no %s, and %s in it can't be looked at (%v), so whether it is a wiki kept in a "+
 			"repository per space can't be told: make it readable", data, FormatFileName, at, err)
+	}
+	if repoKeyOK(at) {
+		list, err := readReposList(data)
+		if err != nil {
+			return err
+		}
+		if _, listed := list[at]; !listed {
+			return foreignRepoErr(at, filepath.Join(data, filepath.FromSlash(at)))
+		}
 	}
 	return fmt.Errorf("%s has no %s, but %s in it is a store of a wiki kept in a repository per space: write %d into %s "+
 		"rather than start the wiki as one store", data, FormatFileName, at, ReposFormat, FormatFileName)

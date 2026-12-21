@@ -218,7 +218,7 @@ func (st *Store) initMainState(main string, top []string) (string, error) {
 		return "", err
 	}
 	if _, listed := list[string(mainStore)]; !listed {
-		return "", st.initForeignMain(main)
+		return "", initForeignMain(main)
 	}
 	if len(top) > 0 {
 		return "", fmt.Errorf("%s holds %s at its top beside main/'s history, which Zonewiki made: move them into "+
@@ -232,7 +232,7 @@ func (st *Store) initMainState(main string, top []string) (string, error) {
 // commit anyone can write, or a stop before this run listed its own),
 // and says how to go on: without the history, or with it adopted. Moved
 // out, never removed: it may be the person's own.
-func (st *Store) initForeignMain(main string) error {
+func initForeignMain(main string) error {
 	return fmt.Errorf("%s has a history (.git) that isn't on .zone/%s, the list of the repositories Zonewiki made, "+
 		"so --init doesn't take it on: move %s/.git out of the wiki's folder (the files stay, and --init makes them "+
 		"main's first commit), or move %s out of the folder and adopt it after as a made space (zonewiki space adopt), "+
@@ -340,7 +340,7 @@ func (st *Store) initMakeMain(main string) error {
 	case err != nil:
 		return err
 	case git:
-		return st.initForeignMain(main)
+		return initForeignMain(main)
 	}
 	run := SpaceRepoRun{}
 	if st.Cfg.Caps.History {

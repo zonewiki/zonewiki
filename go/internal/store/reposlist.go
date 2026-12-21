@@ -164,8 +164,12 @@ func editReposList(data string, edit func(map[string]RepoMade)) error {
 }
 
 // foreignRepoErr: why the store key's folder dir, holding a repository
-// that isn't on the list, is no key and is never written to.
+// that isn't on the list, is no key and is never written to; for main/
+// initForeignMain's words, as adopt takes no repository in as main.
 func foreignRepoErr(key, dir string) error {
+	if key == string(mainStore) {
+		return initForeignMain(dir)
+	}
 	return fmt.Errorf("%s holds a repository Zonewiki didn't make (not in %s/%s), so the store %q isn't opened and nothing "+
 		"runs there: take its history in with zonewiki space adopt %s, or move the folder away", dir, people.StateDirName,
 		ReposListName, key, key)
