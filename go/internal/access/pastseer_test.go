@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -268,45 +269,30 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 }
 
 // The made spaces' list names, kept as read, take in a space that comes
-// after they were read (here by hand) whatever spaces/ itself looks like
-// then: a folder made within one tick of the file system's clock, or
-// while the names were read, leaves spaces/ with the time it had, and here
-// with its size too (one folder gone, one of a name as long come), and
-// its lists' names would be shown to everyone for good.
+// after they were read: the made spaces are the store table's (the
+// router's stores at the top), so a space whose store is listed after the
+// names were kept has its lists hidden from an outsider, on every store,
+// and already before the table is read again (its folder and registry
+// made, the stores not started yet): else its lists' names would be shown
+// to everyone in that while.
 func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
-	accessOnDiskOnly(t, "spaces/ kept at its time and size by hand (os.Chtimes) only a disk has; the store's made spaces: TestAMadeSpacesListNameIsHiddenFromAnOutsider")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", ""))
-	folder := filepath.Join(ac.Cfg.Data, place.SpacesDir)
-	for _, dir := range []string{"lone", "temp"} {
-		if err := os.MkdirAll(filepath.Join(folder, dir), 0o777); err != nil {
-			t.Fatal(err)
-		}
-	}
-	writeSpace(t, ac, "frsh", "members = owner:owns\n")
 	msg := "Rename #newplan to x"
-	if got := ac.HideNames(AsUser("outsider"), msg, nil); got != msg { // the names read now
+	if got := ac.HideNames(AsUser("outsider"), msg, nil); got != msg { // the names read now, no frsh
 		t.Fatalf("a list no space has is hidden: %q", got)
 	}
-	st, err := os.Stat(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(filepath.Join(folder, "temp")); err != nil {
-		t.Fatal(err)
-	}
+	writeSpace(t, ac, "frsh", "members = owner:owns\n")
 	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("frsh"))
-	if err := os.MkdirAll(filepath.Dir(reg), 0o777); err != nil {
+	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists": [{"name": "newplan"}]}`+"\n")
+	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
+		t.Errorf("before the stores are read again, the new space's list is named to an outsider: %q", got)
+	}
+	if _, err := ac.StartStores(ac.Settings()); err != nil { // frsh's store in the table
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(reg, []byte(`{"lists": [{"name": "newplan"}]}`+"\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(folder, st.ModTime(), st.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-	if now, err := os.Stat(folder); err != nil || now.Size() != st.Size() || !now.ModTime().Equal(st.ModTime()) {
-		t.Skipf("spaces/ doesn't look as it did here: %v", err)
+	if spaces, err := ac.madeSpaces(); err != nil || !slices.Contains(spaces, "frsh") {
+		t.Fatalf("the made spaces: %v, %v; want frsh among them", spaces, err)
 	}
 	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
 		t.Errorf("the new space's list is named to an outsider: %q", got)
