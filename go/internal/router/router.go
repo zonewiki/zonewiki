@@ -524,11 +524,8 @@ func (r *Router) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepH
 		if _, ok := storage.GrepperOf(e.Raw); !ok {
 			return errNoGrep
 		}
-		g, ok := storage.GrepperOf(e.Store)
-		if !ok {
-			return errNoGrep
-		}
-		found, err := g.Grep(ctx, ask)
+		// Store: Raw itself (the store "") or renamed over it, a Grepper.
+		found, err := e.Store.(storage.Grepper).Grep(ctx, ask)
 		hits = append(hits, found...)
 		return err
 	})
