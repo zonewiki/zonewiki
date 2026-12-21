@@ -33,7 +33,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 	byStore := map[storage.StoreKey][]Owner{}
 	var failed error
 	for _, o := range owners {
-		key, err := s.storeOf(o)
+		key, err := s.OwnerStore(o)
 		if err != nil {
 			failed = errors.Join(failed, err)
 			continue
@@ -46,9 +46,9 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 	return failed
 }
 
-// storeOf: the store owner's task files lie in (StoreOf; "" for all
-// where it is nil).
-func (s *Store) storeOf(owner Owner) (storage.StoreKey, error) {
+// OwnerStore: the store owner's task files lie in (StoreOf; "" for all
+// where it is nil, one store), what callers ask rather than the door.
+func (s *Store) OwnerStore(owner Owner) (storage.StoreKey, error) {
 	if s.StoreOf == nil {
 		return "", nil
 	}

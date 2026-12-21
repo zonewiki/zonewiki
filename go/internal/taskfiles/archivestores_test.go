@@ -12,9 +12,10 @@ import (
 // archiveStoresFixture: a store whose owners' task files lie in stores
 // of their own (StoreOf): the shared tasks in main, alice's in
 // ~/alice/home, bob's in none (an error); each owner with a task closed
-// in an earlier month (2026-02) and one of this one in closed.json. The
-// open moves each write reads are counted in asked.
-func archiveStoresFixture(t *testing.T) (f *fixture, asked *int) {
+// in an earlier month (2026-02) and one of this one in closed.json. Each
+// read of the open moves (a write's first, kept to its end: Lock) and
+// each landing go into events, as "moves" and "land", in their order.
+func archiveStoresFixture(t *testing.T) (f *fixture, events *[]string) {
 	t.Helper()
 	f = newStore(t, "alice", "bob")
 	f.StoreOf = func(o Owner) (storage.StoreKey, error) {
@@ -26,15 +27,20 @@ func archiveStoresFixture(t *testing.T) (f *fixture, asked *int) {
 		}
 		return "", errors.New("no store: " + o.String())
 	}
-	asked = new(int)
+	events = &[]string{}
 	f.OpenMoves = func() ([]OpenMove, error) {
-		*asked++
+		*events = append(*events, "moves")
 		return nil, nil
+	}
+	land := f.Land
+	f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		*events = append(*events, "land")
+		return land(user, message, tasks, l)
 	}
 	for owner, id := range map[Owner]string{taskmodel.SharedOwner(): "s", taskmodel.UserOwner("alice"): "a", taskmodel.UserOwner("bob"): "b"} {
 		f.putTasks(t, f.ClosedPath(owner), []*Task{task(id+"-spring", owner, "2026-02-03T10:00:00"), task(id+"-new", owner, "2026-06-01T08:00:00")})
 	}
-	return f, asked
+	return f, events
 }
 
 // archiveStoresOf: the owners shared and alice, as EveryOwner gives
@@ -45,10 +51,11 @@ func archiveStoresOf(f *fixture) []Owner {
 
 // Owners of two stores in one call: two landings, main's then
 // ~/alice/home's (the keys' order), each a whole write of its own: the
-// second names none of the first's files or tasks, and reads the open
-// moves anew (what the first kept is forgotten at its end).
+// second names none of the first's files or tasks, and its write begins
+// after the first one's landing, reading the open moves anew (what a
+// write keeps from Lock to Unlock, so nothing of the first's is carried).
 func TestArchiveStoresOneLandingPerStore(t *testing.T) {
-	f, asked := archiveStoresFixture(t)
+	f, events := archiveStoresFixture(t)
 	if err := f.ArchiveOldClosed(archiveStoresOf(f), rewrittenWords, archivedWords); err != nil {
 		t.Fatal(err)
 	}
@@ -62,8 +69,8 @@ func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 	if len(f.touched) != 2 || slices.ContainsFunc(f.touched[1], func(id string) bool { return !strings.HasPrefix(id, "a-") }) {
 		t.Errorf("the tasks each landing names: %q", f.touched)
 	}
-	if *asked != 2 {
-		t.Errorf("the open moves read %d times, want once per landing", *asked)
+	if want := []string{"moves", "land", "moves", "land"}; !slices.Equal(*events, want) {
+		t.Errorf("the writes' reads and landings %q, want %q: a write of its own per landing", *events, want)
 	}
 	for rel, want := range map[string][]string{"_tasks/closed-2026-02.json": {"s-spring"}, "spaces/~/alice/_tasks/closed-2026-02.json": {"a-spring"}} {
 		if got := f.ids(t, rel); !slices.Equal(got, want) {
@@ -113,5 +120,37 @@ func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
 	}
 	if slices.Contains(f.names(t), "spaces/~/bob/_tasks/closed-2026-02.json") {
 		t.Error("bob's archive written")
+	}
+}
+
+// The first store's files unreadable: the stores after it still land
+// (alice's archived), the first is left as it was, and the call's error
+// says so.
+func TestArchiveStoresFirstUnreadable(t *testing.T) {
+	f, _ := archiveStoresFixture(t)
+	f.put(t, "_tasks/closed.json", "[{not json")
+	err := f.ArchiveOldClosed(archiveStoresOf(f), rewrittenWords, archivedWords)
+	if err == nil {
+		t.Error("no error for the unreadable store")
+	}
+	if want := []string{"|Archive closed tasks|spaces/~/alice/_tasks/closed-2026-02.json spaces/~/alice/_tasks/closed.json"}; !slices.Equal(f.commits, want) {
+		t.Errorf("landings %q, want %q", f.commits, want)
+	}
+	if got := f.ids(t, "spaces/~/alice/_tasks/closed-2026-02.json"); !slices.Equal(got, []string{"a-spring"}) {
+		t.Errorf("alice's archive: %v", got)
+	}
+	if got, _ := f.read("_tasks/closed.json"); got != "[{not json" {
+		t.Errorf("main's file: %q", got)
+	}
+}
+
+// OwnerStore without a StoreOf: every owner's store is the one store "",
+// no error (a caller that asks it never fails on a nil door).
+func TestArchiveStoresOwnerStoreWithoutDoor(t *testing.T) {
+	f := newStore(t, "alice")
+	for _, o := range f.EveryOwner() {
+		if key, err := f.OwnerStore(o); key != "" || err != nil {
+			t.Errorf("%s: %q, %v", o, key, err)
+		}
 	}
 }

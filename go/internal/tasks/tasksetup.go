@@ -125,7 +125,7 @@ func (tk *Tasks) ownersIn(owners []access.Owner, unchecked map[storage.StoreKey]
 	}
 	var out []access.Owner
 	for _, o := range owners {
-		if key, err := tk.TaskFiles.StoreOf(o); err != nil || unchecked[key] {
+		if key, err := tk.TaskFiles.OwnerStore(o); err != nil || unchecked[key] {
 			out = append(out, o)
 		}
 	}
