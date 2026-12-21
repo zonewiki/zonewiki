@@ -84,7 +84,8 @@ func readFormatJournal(dir string) (string, error) {
 // root a repository over the spaces' own). Each says what to do. An
 // error too where the format file or the journal can't be read, or the
 // stage or the archive can't be looked for: never read as "no format
-// there". Nil where none was cut off.
+// there". A format above 4 is a newer Zonewiki's, its journal too, and
+// refused as such (newerFormat). Nil where none was cut off.
 func FormatCutOffIn(dir string) error {
 	p, err := ReadFormatProgress(dir)
 	return formatCutOff(dir, p, err)
@@ -96,6 +97,8 @@ func formatCutOff(dir string, p FormatProgress, err error) error {
 	switch {
 	case err != nil:
 		return fmt.Errorf("how far a format of the wiki got can't be read (%w)", err)
+	case p.Format > ReposFormat: // a newer Zonewiki's, its journal too: never this release's switch to finish
+		return newerFormat(p.Format)
 	case p.Journal == FormatJournalSwitch || p.Journal == FormatJournalDone || (p.Format >= ReposFormat && p.Journal != FormatJournalNone):
 		return fmt.Errorf("a format of the wiki was cut off in its switch (format %d, its journal says %s): run zonewiki format again to finish it", p.Format, p.Journal)
 	case p.Format < ReposFormat:
