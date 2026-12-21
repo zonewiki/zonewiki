@@ -436,3 +436,71 @@ func TestFirstWriteSyncFailsAfterRename(t *testing.T) {
 		t.Fatalf("the next write: %v", err)
 	}
 }
+
+// A first write of a key an adopt's journal names in its switch is
+// refused, and one beside a journal that can't be read too (design-8
+// F2: its folder may lie in the archive): nothing is made. A journal of
+// another key, or in its stage, makes no difference.
+func TestFirstWriteAdoptSwitchKeyRefused(t *testing.T) {
+	for _, c := range []struct{ journal, want string }{
+		{`{"key":"~/alice/journal","step":"switch"}`, "cut off in its switch"},
+		{"{", "can't be read"},
+		{`{"key":"plans","step":"switch"}`, ""},
+		{`{"key":"~/alice/journal","step":"stage"}`, ""},
+	} {
+		st := firstWriteStore(t, true)
+		firstWriteFile(t, st, ".zone/"+AdoptJournalName, c.journal)
+		_, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# p\n")
+		if c.want == "" {
+			if err != nil {
+				t.Errorf("beside %s: %v, want landed", c.journal, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("beside %s: %v, want refused as %q", c.journal, err, c.want)
+		}
+		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "alice", "journal")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("beside %s: the folder is there: %v", c.journal, err)
+		}
+		firstWriteTmpEmpty(t, st)
+	}
+}
+
+// A first write waits with its check and rename while the settings lock
+// is held exclusively (adopt from A7 to A13, design-8 S6): a folder put
+// at the key's place meanwhile, as adopt's switch puts its repository,
+// is never renamed over and refuses the write once the lock is let go.
+func TestFirstWriteAdoptWaitsForSettingsLock(t *testing.T) {
+	st := firstWriteStore(t, true)
+	h, err := st.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := make(chan struct{})
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepMakeStore {
+			close(made)
+		}
+		return nil
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := firstWriteLand(t, st, "plans/p.md", "x\n")
+		done <- err
+	}()
+	<-made
+	time.Sleep(200 * time.Millisecond)
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans")); !errors.Is(err, fs.ErrNotExist) {
+		h.Unlock()
+		t.Fatalf("plans is there while the settings lock is held: %v", err)
+	}
+	firstWriteFile(t, st, "plans/adopted.md", "adopted\n")
+	h.Unlock()
+	if err := <-done; err == nil || !strings.Contains(err.Error(), "came while it was made") {
+		t.Errorf("err %v, want refused as come meanwhile", err)
+	}
+	if es, err := os.ReadDir(filepath.Join(st.Cfg.Data, "plans")); err != nil || len(es) != 1 {
+		t.Errorf("plans holds %v, %v; want adopted.md alone", es, err)
+	}
+}

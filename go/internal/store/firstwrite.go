@@ -339,9 +339,9 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 // repository's making lock (one make of a key at a time; another's done
 // meanwhile is kept): a folder at its place judged as the scan judges it
 // (storeThere), never renamed over; else its repository made in a temp
-// folder (storeMadeIn), listed still (storeUnlisted), put in place
-// (placeStore), then put on the list of those Zonewiki made, how it came
-// by how (listMade), and the key into the table (keyMade). In place
+// folder (storeMadeIn), then under the settings lock shared asked again
+// and put in place and on the list of those Zonewiki made, how it came by
+// how (placeListed), and the key into the table (keyMade). In place
 // before it is listed, so a scan in between sees a repository off the
 // list (no key); a stop in between, or a listing that fails, leaves its
 // temp folder, which the next start finishes (listPlacedStores).
@@ -362,17 +362,9 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 		return err
 	}
 	tmp, made, sha, err := st.storeMadeIn(key, how, l)
-	if err == nil {
-		err = st.storeUnlisted(key)
-	}
 	unlisted := false
 	if err == nil {
-		var placed bool
-		if placed, err = st.placeStore(key, made, dir, l); placed {
-			if lerr := st.listMade(RepoMade{Key: string(key), How: how, Sha: sha}); lerr != nil {
-				unlisted, err = true, errors.Join(err, lerr)
-			}
-		}
+		unlisted, err = st.placeListed(RepoMade{Key: string(key), How: how, Sha: sha}, made, dir, l)
 	}
 	if err == nil {
 		err = st.keyMade(key, nil)
@@ -435,6 +427,40 @@ func (st *Store) listMade(m RepoMade) error {
 	}
 	defer unlock()
 	return ListRepos(st.Cfg.Data, false, m)
+}
+
+// placeListed: the store m.Key's made repository put in place (placeStore)
+// and put on the list of the repositories Zonewiki made (ListRepos),
+// under the settings lock shared (ShareSettings: a settings command, a
+// format or an adopt holds it exclusively meanwhile) and the list's own,
+// once asked under it whether the key is listed still (storeUnlisted),
+// no adopt's switch holds it (AdoptSwitchKey: its folder may lie in the
+// archive, its repository not yet in place) and its place is free
+// (placeStore), as every maker of a space asks (design-8 S6, F2);
+// unlisted where it was put in place but the list failed.
+func (st *Store) placeListed(m RepoMade, made, dir string, l Landing) (unlisted bool, err error) {
+	unlock, err := st.ShareSettings()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	if err := st.storeUnlisted(storage.StoreKey(m.Key)); err != nil {
+		return false, err
+	}
+	switch cut, err := st.AdoptSwitchKey(); {
+	case err != nil:
+		return false, err
+	case cut == m.Key:
+		return false, fmt.Errorf("the store %q can't be made: an adopt of it was cut off in its switch (zonewiki space adopt %s finishes it)", m.Key, m.Key)
+	}
+	placed, err := st.placeStore(storage.StoreKey(m.Key), made, dir, l)
+	if !placed {
+		return false, err
+	}
+	if lerr := ListRepos(st.Cfg.Data, false, m); lerr != nil {
+		return true, errors.Join(err, lerr)
+	}
+	return false, err
 }
 
 // storeTempName: the start of the name of the temp folder in .zone/tmp
