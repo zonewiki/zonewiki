@@ -2318,13 +2318,15 @@ func receiver(t ast.Expr) string {
 // a rename or a folder's move, an embed by a tag's or a list's rename, a
 // note's append) is asked as the page the operation is for, and a door
 // added later is asked as the others are. Counted: WriteText, which writes
-// a page, os.Rename and atomicfile.Rename, which move one's file, and
-// atomicfile.Remove, which takes one away, wherever else they are called;
+// a page, os.Rename, unix.Renameat2 (and Renameat), store's renameNew and
+// atomicfile.Rename, which move one's file, and atomicfile.Remove, which takes one away, wherever else they are called;
 // the list says for each why it may. WriteText and atomicfile's two are
 // found by what they are (any import name, a call or a value handed on),
 // in package main and every package it imports, pagefiles' own files too
 // (not a package nothing imports yet, wikitest, or another main under
-// cmd/); os.Rename in the held folders. Not seen: a page taken away by
+// cmd/), and renameNew too, so each caller is counted; os.Rename and
+// unix's in the held folders (renamenew_other.go, built off Linux, isn't
+// read on Linux). Not seen: a page taken away by
 // os.Remove (called on many files that are no pages: a delete can only
 // make the guide pull in less, as its pulls are read nearest first) or
 // written another way (os.WriteFile, atomicfile's writers). atomicfile's
@@ -2340,6 +2342,8 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/search/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
 		"internal/store/spool.go Store.SpoolMail":       1, // a mail into the spool: no page
 		"internal/store/firstwrite.go Store.placeStore": 1, // a store's repository made on its first write put in place: a new folder, never over an entry there, no page
+		"internal/store/initfolder.go initMoveOne":      1, // --init before the start, under the folder's lock: a folder at the top moved into main/ once asked, never over an entry there (P3 b)
+		"internal/store/renamenew_linux.go renameNew":   1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
 		"transfer.go importRun.moveIntoPlace":           2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file
 		"transfer.go writeArchiveFile":                  1, // zonewiki export on the host: the archive, outside the wiki
 		"renamepairs.go takeRenamePair":                 1, // zonewiki format on the host, the wiki stopped: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)
@@ -2364,6 +2368,17 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	if len(moves) == 0 {
 		t.Fatal("package atomicfile wasn't read: the guard would pass whatever the source says")
 	}
+	// store's renameNew, a folder moved to a name nothing holds: every
+	// use is counted, as the os.Rename it replaced was.
+	if p := typedSource.im.pkgs["zonewiki/internal/store"]; p != nil {
+		renameNew := p.Scope().Lookup("renameNew")
+		if _, ok := renameNew.(*types.Func); !ok {
+			t.Fatal("package store has no function renameNew: the guard would pass whatever the source says. Name what moves a folder now.")
+		}
+		moves = append(moves, renameNew)
+	} else {
+		t.Fatal("package store wasn't read: the guard would pass whatever the source says")
+	}
 	// WriteText and atomicfile's in main and every package it imports, as
 	// both are leaves any of them may import; os.Rename in the held
 	// folders, as before.
@@ -2381,11 +2396,12 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 			return false
 		}
 		fn, ok := s.info.Uses[sel.Sel].(*types.Func)
-		return ok && fn.Pkg() != nil && fn.Pkg().Path() == "os" && fn.Name() == "Rename"
+		return ok && fn.Pkg() != nil && (fn.Pkg().Path() == "os" && fn.Name() == "Rename" ||
+			fn.Pkg().Path() == "golang.org/x/sys/unix" && (fn.Name() == "Renameat2" || fn.Name() == "Renameat"))
 	}) {
 		found[where] = append(found[where], at...)
 	}
-	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
+	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, unix.Renameat2, renameNew, atomicfile.Rename) or taken away (atomicfile.Remove)",
 		"Write a page through LandFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 	stagingHeld(t, typed)
