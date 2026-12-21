@@ -100,7 +100,7 @@ var basePairs = append([]configPair{
 // that turns every event off, so each is named, the ones no command of
 // Zonewiki's runs today as well: a call added later opens no hole. With no
 // hook enabled hook.jobs and hook.<name>.parallel have nothing to run. A
-// git older than config-based hooks (2.54; the tools image's is 2.43)
+// git before config-based hooks (before 2.54; the tools image's is 2.43)
 // ignores the keys, as it does any it doesn't know; 2.54 itself, which has
 // them but not the key, is refused (CheckHooks). A newer git's new event
 // would run: TestHookEventsGuard fails on a git newer than hookEventsGit.

@@ -93,7 +93,8 @@ func TestLoadWikiRefusesGit254(t *testing.T) {
 		}
 		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		_, err := st.LoadWiki(env)
-		if refused := err != nil && strings.Contains(err.Error(), "git 2.54 runs hooks Zonewiki can't turn off"); refused != (version == "2.54.1") {
+		refused := err != nil && strings.Contains(err.Error(), "git 2.54 runs hooks Zonewiki can't turn off")
+		if version == "2.54.1" && !refused || version != "2.54.1" && err != nil {
 			t.Errorf("git %s: %v", version, err)
 		}
 	}
