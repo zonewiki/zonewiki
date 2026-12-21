@@ -170,9 +170,9 @@ func (st *Store) unmadePath(key storage.StoreKey) (string, error) {
 
 // unmadeWay: the folder of the store key below the wiki's folder (its
 // links resolved, as a made git store's root is: gitstore.Open), each
-// part of the way judged by an lstat: the folder where a part isn't
-// there; an error where a part is a link or a file, the last part is
-// there already (a folder Zonewiki didn't make, or a make a stop cut
+// part of the way judged by an lstat (walkWay): the folder where a part
+// isn't there; an error where a part is a link or a file, the last part
+// is there already (a folder Zonewiki didn't make, or a make a stop cut
 // off, which the start's scan finishes), or a part can't be looked at.
 func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 	data, err := filepath.Abs(st.dataDir())
@@ -183,25 +183,63 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 		// %v, not %w: a folder gone is no "nothing there" (unmadeRead).
 		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %v", key, err)
 	}
-	parts := strings.Split(place.StoreFolder(string(key)), "/")
+	folder := filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(key))))
+	there, blocked, err := walkWay(data, key)
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
+	case blocked != "":
+		return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a link or a file: "+
+			"move it away", key, blocked)
+	case there:
+		return "", fmt.Errorf("the store %q isn't made, but %s is there: move it away, or start Zonewiki "+
+			"again where a first write was cut off", key, folder)
+	}
+	return folder, nil
+}
+
+// storeWay: nil where the way to the store key's folder below the wiki's
+// folder (Cfg.Data, a link itself or not) has no link or file on it, its
+// parts there or not (one not there is unmadeWay's question, or the
+// store's open's); an error where one has (no store is read through a
+// link: the way a git store judges below its root, judged above it), or
+// a part can't be looked at; never storage.ErrNotExist. nil for "", a
+// wiki kept whole (Data itself is resolved: config). It follows nothing.
+func (st *Store) storeWay(key storage.StoreKey) error {
+	if key == "" {
+		return nil
+	}
+	_, blocked, err := walkWay(st.dataDir(), key)
+	switch {
+	case err != nil:
+		// %v, not %w: a part that can't be looked at is no "nothing there".
+		return fmt.Errorf("the way to the store %q can't be looked at: %v", key, err)
+	case blocked != "":
+		return fmt.Errorf("%s is a link or a file, no folder: Zonewiki reads no store through a link", blocked)
+	}
+	return nil
+}
+
+// walkWay: each part of the store key's folder below data judged by an
+// lstat, from the top (~, ~/alice, ~/alice/home): there, whether every
+// part is; blocked, the first that is a link or a file; err, an lstat's
+// error other than not there. A part not there ends the walk (nothing
+// below it can be). It follows no link but data itself.
+func walkWay(data string, key storage.StoreKey) (there bool, blocked string, err error) {
 	p := data
-	for i, part := range parts {
+	for _, part := range strings.Split(place.StoreFolder(string(key)), "/") {
 		p = filepath.Join(p, part)
 		fi, err := os.Lstat(p)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			return filepath.Join(append([]string{p}, parts[i+1:]...)...), nil
+			return false, "", nil
 		case err != nil:
-			return "", fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
+			return false, "", err
 		case fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir():
-			return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a link or a file: "+
-				"move it away", key, p)
-		case i == len(parts)-1:
-			return "", fmt.Errorf("the store %q isn't made, but %s is there: move it away, or start Zonewiki "+
-				"again where a first write was cut off", key, p)
+			return false, p, nil
 		}
 	}
-	return "", fmt.Errorf("the store %q has no folder", key)
+	return true, "", nil
 }
 
 // unmadeSaid: err, why unmadePath refused the store key, logged where it

@@ -56,6 +56,9 @@ type Router struct {
 	// unmade: the folder of a store the wiki lists that isn't made yet
 	// (WithUnmade); nil: such a key is no one's, as any not among keys.
 	unmade Unmade
+	// way: the way to a store's folder judged before every call handed
+	// to it (WithWay); nil: no way to judge (a test's stores).
+	way Way
 
 	mu     sync.Mutex
 	opened map[Key]Entry
@@ -156,6 +159,19 @@ func (r *Router) WithUnmade(unmade Unmade) *Router {
 	return r
 }
 
+// Way: nil where the way to the store key's folder may be taken now; an
+// error where it can't (a link on it: no store is reached through one),
+// never storage.ErrNotExist. It follows and changes nothing.
+type Way func(key Key) error
+
+// WithWay: r, its Store judging the way to a store's folder by way
+// before every call, a store opened earlier too; set before r is handed
+// out.
+func (r *Router) WithWay(way Way) *Router {
+	r.way = way
+	return r
+}
+
 // Keys: the stores the wiki is kept in, as keys names them now.
 func (r *Router) Keys() []Key { return r.keys() }
 
@@ -164,10 +180,18 @@ func (r *Router) Keys() []Key { return r.keys() }
 func (r *Router) Rules() storage.NameRules { return r.rules }
 
 // Store: the store of key, opened now if it wasn't; an error naming key
-// where it can't be, or isn't one of the wiki's; ErrClosed after Close.
+// where it can't be, or isn't one of the wiki's, or where the way to its
+// folder is refused (Way, asked each call without r.mu, before an opened
+// store answers, which stays opened: the way may be put right again);
+// ErrClosed after Close.
 func (r *Router) Store(key Key) (Entry, error) {
 	if !slices.Contains(r.keys(), key) {
 		return Entry{}, fmt.Errorf("%q is none of the wiki's stores: %w", key, storage.ErrNotExist)
+	}
+	if r.way != nil {
+		if err := r.way(key); err != nil {
+			return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %w", key, reachable(err))
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

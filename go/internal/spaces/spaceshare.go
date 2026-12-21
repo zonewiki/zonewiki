@@ -84,13 +84,7 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if err != nil {
 		return "", err
 	}
-	var plain map[string][]string // the folder renamed whole writes no link plain
-	if !stores {
-		if plain, err = sps.sharePlain(user, sp, moves); err != nil {
-			return "", err
-		}
-	}
-	ask, err := sps.shareAsk(user, sps.PlaceOf(folder+"/x"), sp, moves, held, plain)
+	ask, plain, err := sps.shareQuestion(user, sps.PlaceOf(folder+"/x"), sp, moves, held, stores)
 	if err != nil {
 		return "", err
 	}
@@ -433,6 +427,21 @@ func (sps *Spaces) shareRefused(user access.Asker, folder, to string, moves map[
 		return err
 	}
 	return sps.UploadsRefused(moves)
+}
+
+// shareQuestion: shareAsk's question and the links it lists as written
+// plain (sharePlain); none where the folder is renamed whole (whole:
+// SpaceStores), which writes no link plain.
+func (sps *Spaces) shareQuestion(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks, whole bool) (*shared.AskError, map[string][]string, error) {
+	var plain map[string][]string
+	if !whole {
+		var err error
+		if plain, err = sps.sharePlain(user, sp, moves); err != nil {
+			return nil, nil, err
+		}
+	}
+	ask, err := sps.shareAsk(user, from, sp, moves, held, plain)
+	return ask, plain, err
 }
 
 // shareAsk: what Share… asks before the made space sp is written: a move's

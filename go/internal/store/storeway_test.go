@@ -1,0 +1,120 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/storage"
+)
+
+// storeWayLinked: the folder at rel in st's wiki moved out of it and a
+// link put at its place to where it went; the folder it links to.
+func storeWayLinked(t *testing.T, st *Store, rel string) string {
+	t.Helper()
+	at := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+	to := filepath.Join(t.TempDir(), "moved")
+	if err := os.Rename(at, to); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(to, at); err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
+// storeWayRefused: err is a refusal of the way, never "not there".
+func storeWayRefused(t *testing.T, what string, err error) {
+	t.Helper()
+	if err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, os.ErrNotExist) {
+		t.Errorf("%s: %v; want refused, not not there", what, err)
+	}
+}
+
+// A store opened earlier whose folder, or a folder on its way (~/alice,
+// ~), is now a link is never reached through it: its read, its listing
+// and a landing that deletes in it are refused, never "not there", and
+// the file linked to is still there; storeWay names the link and
+// follows nothing.
+func TestStoreWayRefusesALinkedStore(t *testing.T) {
+	for _, c := range []struct{ name, key, link string }{
+		{"at the store's folder", "dev", "dev"},
+		{"at the user's folder", "~/alice/journal", "~/alice"},
+		{"at the users' folder", "~/alice/journal", "~"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := firstWriteStore(t, true)
+			rel := c.key + "/p.md"
+			if _, err := firstWriteLand(t, st, rel, "# kept\n"); err != nil {
+				t.Fatal(err)
+			}
+			pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+			if text, _, err := pages.Read(t.Context(), c.key+"/p"); err != nil || text != "# kept\n" {
+				t.Fatalf("read before the link: %q, %v", text, err)
+			}
+			to := storeWayLinked(t, st, c.link)
+			err := st.storeWay(storage.StoreKey(c.key))
+			storeWayRefused(t, "storeWay", err)
+			if err != nil && !strings.Contains(err.Error(), "is a link") {
+				t.Errorf("storeWay: %v; want the link named", err)
+			}
+			_, _, err = pages.Read(t.Context(), c.key+"/p")
+			storeWayRefused(t, "read", err)
+			err = pages.Names(context.Background(), storage.Whole(), func(string) bool { return true })
+			storeWayRefused(t, "listing", err)
+			_, err = st.LandWrites(t.Context(), Landing{User: "alice", Message: "Delete", AsksNoRoom: true,
+				Writes: []storage.Write{{Rel: rel}}})
+			storeWayRefused(t, "landing a delete", err)
+			linked := filepath.Join(to, filepath.FromSlash(strings.TrimPrefix(rel, c.link+"/")))
+			if b, err := os.ReadFile(linked); err != nil || string(b) != "# kept\n" {
+				t.Errorf("the file linked to: %q, %v", b, err)
+			}
+		})
+	}
+}
+
+// A part of the way not there is nil (not made is the first write's
+// question), as is the store "", a wiki kept whole.
+func TestStoreWayMissingPartIsNil(t *testing.T) {
+	st := firstWriteStore(t, true)
+	for _, key := range []storage.StoreKey{"", "plans", "~/alice/journal", "~/bob/home"} {
+		if err := st.storeWay(key); err != nil {
+			t.Errorf("%q: %v; want nil", key, err)
+		}
+	}
+}
+
+// A start over a listed store whose folder is a link: a scan again
+// refuses it, the store kept in the table and refused at its way; a
+// fresh start's first scan refuses, its pages refusing with why (never
+// "not there"); nothing in the folder linked to is read or changed.
+func TestStoreWayAStartOverALinkedStore(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "dev/p.md", "# kept\n"); err != nil {
+		t.Fatal(err)
+	}
+	to := storeWayLinked(t, st, "dev")
+	if _, err := st.scanStores(); err == nil || !strings.Contains(err.Error(), "is no folder") {
+		t.Errorf("a scan again: %v; want dev no folder", err)
+	}
+	rules := storage.NameRules{Page: func(string) bool { return true }}
+	_, _, err := st.OpenPages(rules).Read(t.Context(), "dev/p")
+	storeWayRefused(t, "read after a scan again", err)
+
+	fresh, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func() {}, func(old, s *Settings) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { settleStore(fresh) })
+	fresh.Cfg.Caps.History = true
+	if err := takeFolderScan(t, fresh); err == nil || !strings.Contains(err.Error(), "is no folder") {
+		t.Errorf("a fresh start's scan: %v; want dev no folder", err)
+	}
+	_, _, err = fresh.OpenPages(rules).Read(t.Context(), "dev/p")
+	storeWayRefused(t, "read after a fresh start", err)
+	if b, err := os.ReadFile(filepath.Join(to, "p.md")); err != nil || string(b) != "# kept\n" {
+		t.Errorf("the file linked to: %q, %v", b, err)
+	}
+}
