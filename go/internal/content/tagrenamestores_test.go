@@ -11,15 +11,15 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 )
 
-// tagRenameStoresWiki: content on the stores main and dev (place.SpaceStores,
-// each its own repository holding its first commit), each with a page
+// tagRenameStoresWiki: content on the stores main and dev (each its own
+// repository holding its first commit), each with a page
 // showing the tag #old and a task of its space's tagged old (t-main,
 // t-dev); alice in dev. Skipped on another store, which is never
 // split.
@@ -40,18 +40,8 @@ func tagRenameStoresWiki(t *testing.T) *Content {
 			t.Fatal(err)
 		}
 	}
-	keys := []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"} // alice's own files are read too
-	for _, k := range keys[2:] {
-		if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, filepath.FromSlash(string(k))), 0o777); err != nil {
-			t.Fatal(err)
-		}
-	}
-	cn.SplitStores(place.SpaceStores, keys)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	withGroups(t, cn, nil, "alice:dev")
+	withGroups(t, cn, nil, "alice:dev") // alice's own space a store too: her files are read
+	storetest.GitOn(t, cn.Store)
 	return cn
 }
 

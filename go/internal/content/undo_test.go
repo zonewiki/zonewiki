@@ -120,7 +120,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 		entries := must(cn.WikiChanges(user, history.ChangesOf{}, history.UndoWindow+50))
 		offers := cn.UndoOffers(user, entries, cn.TasksOfChanges(user, entries, false))
 		for row, sha := range rows {
-			offered, err := string(offers[storage.VersionAt{ID: storage.Version(sha)}].Undo.ID) != "", cn.CheckUndo(user, undoVersionsAt(t, sha))
+			offered, err := string(offers[storage.VersionAt{ID: storage.Version(sha)}].Undo.ID) != "", cn.CheckUndo(user, versionAtMain(t, cn, sha))
 			if offered != (err == nil) {
 				t.Errorf("%s, %s: offered %v, asked directly: %v", row, name, offered, err)
 			}
@@ -128,7 +128,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 				t.Errorf("%s, %s: undone %v, want %v (%v)", row, name, err == nil, want, err)
 			}
 			missing := strings.Repeat("ab", 20)
-			if none := cn.CheckUndo(user, undoVersionsAt(t, missing)); slices.Contains(unseen[row], name) &&
+			if none := cn.CheckUndo(user, versionAtMain(t, cn, missing)); slices.Contains(unseen[row], name) &&
 				(err == nil || err.Error() != strings.Replace(none.Error(), missing, sha, 1)) {
 				t.Errorf("%s, %s: refused as %v, not as a change that isn't there", row, name, err)
 			}
@@ -137,14 +137,14 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	// A move out of groups/ is a move in the main space, whose members see
 	// it and are told to rename the page back.
 	for _, user := range []access.Asker{alice, bob} {
-		if err := cn.CheckUndo(user, undoVersionsAt(t, rows["the upgrade's move (from an old folder)"])); err == nil || !strings.Contains(err.Error(), "rename it back") {
+		if err := cn.CheckUndo(user, versionAtMain(t, cn, rows["the upgrade's move (from an old folder)"])); err == nil || !strings.Contains(err.Error(), "rename it back") {
 			t.Errorf("%s: the undo of a move out of groups/: %v", user.Name, err)
 		}
 	}
-	if err := cn.CheckUndo(alice, undoVersionsAt(t, rows["past the 1,000"])); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {
+	if err := cn.CheckUndo(alice, versionAtMain(t, cn, rows["past the 1,000"])); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {
 		t.Errorf("an undo of a change past the 1,000: %v", err)
 	}
-	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, rows["a task file changed by hand"]), "", nil); err != nil || !strings.Contains(fileText(t, at(team)), `"Mow"`) {
+	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, rows["a task file changed by hand"]), "", nil); err != nil || !strings.Contains(fileText(t, at(team)), `"Mow"`) {
 		t.Errorf("the undo of the task file changed by hand: %v", err)
 	}
 }

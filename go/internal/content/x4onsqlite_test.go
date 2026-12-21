@@ -31,7 +31,7 @@ func TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails(t *testing.T) {
 	cn, sha := undoLandPages(t)
 	*fault = x4Failing("Land")
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the landing's error, nothing written", err)
 	}
 	*fault = nil
@@ -63,7 +63,7 @@ func TestOnSQLiteATaskWriteWhoseLandingFailsLosesNoTask(t *testing.T) {
 	if task != nil && openByID(cn, "alice")[task.ID] != nil {
 		t.Error("the task is there")
 	}
-	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, head), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, head), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("the undo: %v; want its landing's error, not written", err)
 	}
 	*fault = nil
@@ -175,8 +175,8 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 	t.Run("latest log", func(t *testing.T) {
 		*fault = nil
 		cn := importOpContent(t)
-		undoHistoryCommit(t, cn, "Create", map[string]string{"p.md": "# P\n"})
-		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"p.md": "# P\n\ntwo\n"})
+		undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n"})
+		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
 		*fault = x4FailingOn("Log", "")
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md")
@@ -184,8 +184,8 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 	t.Run("page log", func(t *testing.T) {
 		*fault = nil
 		cn := importOpContent(t)
-		undoHistoryCommit(t, cn, "Create", map[string]string{"p.md": "# P\n"})
-		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"p.md": "# P\n\ntwo\n"})
+		undoHistoryCommit(t, cn, "Create", map[string]string{"main/p.md": "# P\n"})
+		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"main/p.md": "# P\n\ntwo\n"})
 		*fault = x4FailingOn("Log", "p.md")
 		ph := sharedtest.HoldPages(t, cn)
 		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md")

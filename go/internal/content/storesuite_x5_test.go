@@ -30,7 +30,7 @@ func x5Moves(t testing.TB, cn *Content, user, message string, rels []string, to 
 func x5Back(t testing.TB, cn *Content, back int) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return strings.TrimSpace(cn.RunGit("rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
+		return strings.TrimSpace(r5Git(t, cn, "rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
 	return storeBack(t, cn, back)
 }
@@ -42,7 +42,7 @@ func x5Back(t testing.TB, cn *Content, back int) string {
 func x5Show(t testing.TB, cn *Content, back int) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit("show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
+		return r5Git(t, cn, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
 	}
 	v := x5Back(t, cn, back)
 	c, err := cn.r5History().Change(context.Background(), storage.Version(v))
@@ -58,7 +58,7 @@ func x5Show(t testing.TB, cn *Content, back int) string {
 func x5Unversioned(t testing.TB, cn *Content) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		r := cn.RunGit("status", "--porcelain")
+		r := r5Git(t, cn, "status", "--porcelain")
 		if r.Code != 0 {
 			t.Fatalf("git status: %s", r.Stderr)
 		}

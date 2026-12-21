@@ -96,7 +96,7 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	}
 	bob := access.AsUser("bob")
 	ph := sharedtest.HoldPages(t, cn)
-	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "p.md")); err != nil {
+	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "main", "p.md")); err != nil {
 		t.Fatal(err)
 	}
 	if got := writersLastAuthor(t, cn, "p.md"); got != "alice" {
@@ -119,7 +119,7 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	}
 	writersLand(t, cn, "alice", "p.md", "# P\n\nalice's again\n", true)
 	cn.Side().(interface{ Close() error }).Close()
-	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "p.md")); err == nil {
+	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "main", "p.md")); err == nil {
 		t.Error("bob's write went on where alice's draft's writer couldn't be read")
 	}
 	if err := cn.CommitDrafts(ph); err == nil {

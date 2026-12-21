@@ -56,7 +56,7 @@ func x2Before(t *testing.T, cn *Content) string {
 func x2Log(t *testing.T, cn *Content) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit("log", "--format=%an %s").Stdout
+		return r5Git(t, cn, "log", "--format=%an %s").Stdout
 	}
 	var out strings.Builder
 	for v := storage.Version(storeHead(t, cn)); v != ""; {

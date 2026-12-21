@@ -30,15 +30,21 @@ func x1Draft(t *testing.T, cn *Content, rel, user string) {
 	x1LandDraft(t, cn, rel, user, "# P\n")
 }
 
-// x1Last: "author: subject" of the last version that changed rel (git
-// log -1 --format=%an: %s on git; the store's history elsewhere).
+// x1Last: "author: subject" of the last version that changed the wiki
+// rel (git log -1 --format=%an: %s in its store's repository on git; its
+// store's history elsewhere).
 func x1Last(t *testing.T, cn *Content, rel string) string {
 	t.Helper()
+	key, inner := r5StoreOf(t, cn, rel)
 	if store.OpenerInUse() == nil {
-		return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", rel).Stdout)
+		return strings.TrimSpace(r5GitIn(t, cn, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
+	}
+	h, err := cn.HistoryIn(storage.StoreKey(key))
+	if err != nil {
+		t.Fatal(err)
 	}
 	var got string
-	err := cn.r5History().Log(context.Background(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool {
+	err = h.Log(context.Background(), storage.LogAsk{Rel: inner, Max: 1}, func(c storage.Change) bool {
 		subject, _, _ := strings.Cut(c.Message, "\n")
 		got = c.Author + ": " + subject
 		return false
@@ -116,12 +122,13 @@ func x1Versions(t *testing.T, cn *Content, prefix string) []storage.Change {
 	return out
 }
 
-// x1LogNames: the last n versions as git log -n --name-only --format=%s
-// says them: each one's subject, a blank line, its files a line each.
+// x1LogNames: the last n versions of the main space's store (r5History)
+// as git log -n --name-only --format=%s says them: each one's subject, a
+// blank line, its files a line each.
 func x1LogNames(t *testing.T, cn *Content, n int) string {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		return cn.RunGit("log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
+		return r5Git(t, cn, "log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
 	}
 	var b strings.Builder
 	for i, c := range x1Versions(t, cn, "") {

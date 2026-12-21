@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // spaceLinksFile: the text of the page slug in cn's wiki.
@@ -27,8 +28,7 @@ func spaceLinksFile(t *testing.T, cn *Content, slug string) string {
 func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	typed := "start\n[[idea]]\n"
 	ph := sharedtest.HoldPages(t, cn)
@@ -47,7 +47,7 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	if err := cn.WriteDraft(ph, carol, draftSaveRead(cn, layouttest.Space("dev", "saved")), typed+"carol\n", true); err != nil {
 		t.Errorf("carol's Done over alice's draft: %v", err)
 	}
-	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "saved")), "start\n[[spaces/dev/idea|idea]]\ncarol\n"; got != want {
+	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "saved")), "start\n[[dev/idea|idea]]\ncarol\n"; got != want {
 		t.Errorf("carol's Done: %q, want %q", got, want)
 	}
 	cn.CommitDrafts(ph)
@@ -62,7 +62,7 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	if err := cn.WriteDraft(ph, alice, s, typed, true); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "left")), "start\n[[spaces/dev/idea|idea]]\n"; got != want {
+	if got, want := spaceLinksFile(t, cn, layouttest.Space("dev", "left")), "start\n[[dev/idea|idea]]\n"; got != want {
 		t.Errorf("alice's Done: %q, want %q", got, want)
 	}
 }

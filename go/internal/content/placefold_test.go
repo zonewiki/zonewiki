@@ -13,14 +13,14 @@ import (
 func TestWatchesUnderTakesEverySpellingPlaceOfReadsAsTheFolder(t *testing.T) {
 	cn := testContent(t, nil)
 	for text, under := range map[string]bool{
-		`{"watch":{"spaces/ſhed/plan":1}}`:    true,
-		`{"watch":{"ſpaces/shed":1}}`:         true,
-		`{"seen":{"spaces/SHED/a":{"at":1}}}`: true,
-		`{"watch":{"spaces/ſheds/plan":1}}`:   false,
-		`{"watch":{"spaces/shİd/plan":1}}`:    false,
+		`{"watch":{"ſhed/plan":1}}`:    true,
+		`{"watch":{"ſhed":1}}`:         true,
+		`{"seen":{"SHED/a":{"at":1}}}`: true,
+		`{"watch":{"ſheds/plan":1}}`:   false,
+		`{"watch":{"shİd/plan":1}}`:    false,
 	} {
 		nameHistoryWriteText(t, filepath.Join(cn.WatchDir(), "bob.json"), text)
-		if got := cn.WatchesUnder("spaces/shed", "shed#"); got != under {
+		if got := cn.WatchesUnder("shed", "shed#"); got != under {
 			t.Errorf("%s: %v, want %v", text, got, under)
 		}
 	}

@@ -10,22 +10,34 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
 
-// refuseCommits: the wiki's git refuses every commit from here on, until
-// allowCommits (branchlocktest).
+// refuseCommits: the main space's git refuses every commit from here on,
+// until allowCommits (branchlocktest).
 func refuseCommits(t *testing.T, cn *Content) {
 	t.Helper()
 	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
-	branchlocktest.Lock(t, cn.Cfg.Data)
+	branchlocktest.Lock(t, refuseCommitsRepo(cn))
 }
 
-// allowCommits: the wiki's git commits again (refuseCommits' lock gone).
+// allowCommits: the main space's git commits again (refuseCommits' lock
+// gone).
 func allowCommits(t *testing.T, cn *Content) {
 	t.Helper()
-	branchlocktest.Unlock(t, cn.Cfg.Data)
+	branchlocktest.Unlock(t, refuseCommitsRepo(cn))
+}
+
+// refuseCommitsRepo: the folder of the repository refuseCommits locks:
+// the main space's on a wiki kept in a repository per space, the wiki's
+// own on one kept whole.
+func refuseCommitsRepo(cn *Content) string {
+	if cn.Layout() == place.SpaceStores {
+		return filepath.Join(cn.Cfg.Data, place.MainSpaceName)
+	}
+	return cn.Cfg.Data
 }
 
 // An undo of a task write whose commit git refuses says so too.
@@ -36,7 +48,7 @@ func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 	task := newTestTask(t, ph, cn, "alice", "first", false)
 	head := headSHA(t, cn)
 	refuseCommits(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, head), "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, head), "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the undo: %v", err)
 	}
 	if openByID(cn, "alice")[task.ID] != nil || headSHA(t, cn) != head {
@@ -67,8 +79,9 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Content) (*access.Ta
 }
 
 // catchUpCommit: the commit rev's author, subject and Task trailers, one a line.
-func catchUpCommit(cn *Content, rev string) string {
-	return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an%n%s%n%(trailers:key=Task,valueonly)", rev).Stdout)
+func catchUpCommit(t *testing.T, cn *Content, rev string) string {
+	t.Helper()
+	return strings.TrimSpace(r5Git(t, cn, "log", "-1", "--format=%an%n%s%n%(trailers:key=Task,valueonly)", rev).Stdout)
 }
 
 // A leftover that completes or deletes a task: the catch-up names that task,
@@ -101,11 +114,11 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 		if err := complete(cn, "bob", first.ID); err != nil {
 			t.Fatalf("%s: bob's write: %v", kind, err)
 		}
-		if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+		if got, want := catchUpCommit(t, cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
 			t.Errorf("%s: the catch-up %q, want %q", kind, got, want)
 		}
-		sha := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD~1").Stdout)
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err != nil {
+		sha := strings.TrimSpace(r5Git(t, cn, "rev-parse", "HEAD~1").Stdout)
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err != nil {
 			t.Fatalf("%s: undo: %v", kind, err)
 		}
 		if open := openByID(cn, "alice"); open[second.ID] == nil || open[first.ID] != nil {
@@ -124,8 +137,8 @@ func TestUndoOfACatchUpOrTheNextWriteTakesOutItsOwnTask(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		second, _ := catchUpLeftover(t, ph, cn)
 		third := newTestTask(t, ph, cn, "bob", "third", false)
-		sha := strings.TrimSpace(cn.RunGit("rev-parse", rev).Stdout)
-		if _, err := cn.UndoChangesOp(ph, access.AsUser(user), undoVersionsAt(t, sha), "", nil); err != nil {
+		sha := strings.TrimSpace(r5Git(t, cn, "rev-parse", rev).Stdout)
+		if _, err := cn.UndoChangesOp(ph, access.AsUser(user), versionAtMain(t, cn, sha), "", nil); err != nil {
 			t.Fatalf("undo of %s: %v", rev, err)
 		}
 		open := openByID(cn, "alice")
@@ -147,11 +160,11 @@ func TestATagRenameCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	if _, err := cn.RenameTagOp(ph, access.AsUser("bob"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+	if got, want := catchUpCommit(t, cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
 		t.Errorf("the catch-up commit: %q, want %q", got, want)
 	}
-	if author := strings.Split(catchUpCommit(cn, "HEAD"), "\n")[0]; author != "bob" || strings.Contains(cn.RunGit("show", "HEAD").Stdout, "second") {
-		t.Errorf("bob's rename (by %s) took alice's leftover in:\n%s", author, cn.RunGit("show", "HEAD").Stdout)
+	if author := strings.Split(catchUpCommit(t, cn, "HEAD"), "\n")[0]; author != "bob" || strings.Contains(r5Git(t, cn, "show", "HEAD").Stdout, "second") {
+		t.Errorf("bob's rename (by %s) took alice's leftover in:\n%s", author, r5Git(t, cn, "show", "HEAD").Stdout)
 	}
 }
 
@@ -165,7 +178,7 @@ func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Water", false)
 	tagged := newTestTask(t, ph, cn, "alice", "Sow #later", false, "tags", "later")
-	storeByHand(t, cn, "notes.md", storeText("# Notes\n\n[[tasks: tag=old]]\n"))
+	storeByHand(t, cn, "main/notes.md", storeText("# Notes\n\n[[tasks: tag=old]]\n"))
 	var asked [][]string
 	cn.TaskFiles.CatchUp = func(paths []string) error {
 		asked = append(asked, paths)

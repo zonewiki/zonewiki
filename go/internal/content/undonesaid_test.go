@@ -29,10 +29,10 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nfirst\n", "Create spaces/~/alice/diary")
-	edit := pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nsecond\n", "Save spaces/~/alice/diary")
+	pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nfirst\n", "Create ~/alice/home/diary")
+	edit := pastContentCommitPage(t, cn, layouttest.Own("alice", "diary.md"), "# Diary\n\nsecond\n", "Save ~/alice/home/diary")
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, edit), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undo := storeHead(t, cn)
@@ -63,7 +63,7 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 	storeOnDiskOnly(t, "files on disk git hasn't committed, one a symlink")
 	t.Parallel()
 	cn := importOpContent(t)
-	pastContentCommitPage(t, cn, "secret.md", "# Secret plans\n", "Create secret")
+	pastContentCommitPage(t, cn, "main/secret.md", "# Secret plans\n", "Create secret")
 	writeFile := func(rel, text string) {
 		t.Helper()
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -71,9 +71,9 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 			t.Fatal("can't write", rel)
 		}
 	}
-	writeFile("notes/p.md", "# Real Title\n\nunsaved\n")
+	writeFile("main/notes/p.md", "# Real Title\n\nunsaved\n")
 	writeFile(layouttest.Uploads(layouttest.Main, "x.png"), "png")
-	if err := os.Symlink("secret.md", filepath.Join(cn.Cfg.Data, "link.md")); err != nil {
+	if err := os.Symlink("secret.md", filepath.Join(cn.Cfg.Data, "main", "link.md")); err != nil {
 		t.Fatal(err)
 	}
 	got := map[string][2]string{}
@@ -85,16 +85,16 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 		got[f.Filepath] = [2]string{f.Slug, f.Title}
 	}
 	want := map[string][2]string{
-		"notes/p.md": {"notes/p", "Real Title"},
+		"main/notes/p.md": {"main/notes/p", "Real Title"},
 		layouttest.Uploads(layouttest.Main, "x.png"): {"", layouttest.Uploads(layouttest.Main, "x.png")},
-		"link.md": {"link", mdtext.SlugDisplayName("link")},
+		"main/link.md": {"main/link", mdtext.SlugDisplayName("link")},
 	}
 	for path, w := range want {
 		if g, ok := got[path]; !ok || g != w {
 			t.Errorf("%s: %q (listed %v), want %q", path, g, ok, w)
 		}
 	}
-	if strings.Contains(got["link.md"][1], "Secret") {
+	if strings.Contains(got["main/link.md"][1], "Secret") {
 		t.Error("the link is named by the page it leads to")
 	}
 }
@@ -105,8 +105,8 @@ func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
 	storeOnDiskOnly(t, "a broken .git/index; SQLite's case: TestOnSQLiteUnversionedFailedIsNeverAllCommitted")
 	t.Parallel()
 	cn := importOpContent(t)
-	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "p.md"), []byte("# P\n\nunsaved\n"), 0o666); err != nil {
+	pastContentCommitPage(t, cn, "main/p.md", "# P\n", "Create p")
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "p.md"), []byte("# P\n\nunsaved\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
@@ -122,7 +122,7 @@ func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
 func undoneSaidUndo(t *testing.T, ph shared.PagesHeld, cn *Content, sha string) string {
 	t.Helper()
 	alice := access.AsUser("alice")
-	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, sha), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", nil); err != nil {
 		t.Fatalf("the undo of %s: %v", sha, err)
 	}
 	return cn.UndoneSaid(alice, "", storeHead(t, cn))

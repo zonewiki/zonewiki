@@ -17,7 +17,7 @@ func undoLandPages(t *testing.T) (*Content, string) {
 	t.Helper()
 	cn := importOpContent(t)
 	texts := func(text string) map[string]*string {
-		return map[string]*string{"a/one.md": &text, "b/two.md": &text, "c/three.md": &text}
+		return map[string]*string{"main/a/one.md": &text, "main/b/two.md": &text, "main/c/three.md": &text}
 	}
 	storeLand(t, cn, "alice", "Create three", texts("# N\n"))
 	return cn, storeLand(t, cn, "alice", "Change three", texts("# N\n\nChanged.\n"))
@@ -40,7 +40,7 @@ func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a folder whose mode refuses a write; SQLite's case: TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails")
 	cn, sha := undoLandPages(t)
-	locked := filepath.Join(cn.Cfg.Data, "b")
+	locked := filepath.Join(cn.Cfg.Data, "main", "b")
 	if err := os.Chmod(locked, 0o555); err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +50,10 @@ func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 		t.Skip("the folder's mode keeps nobody out here (root?)")
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, sha), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the write's error, nothing written", err)
 	}
-	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "b/two.md", "c/three.md")
+	undoLandHolds(t, cn, "# N\n\nChanged.\n", "main/a/one.md", "main/b/two.md", "main/c/three.md")
 	if storeHead(t, cn) != sha {
 		t.Error("a commit made")
 	}
@@ -66,7 +66,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 	t.Parallel()
 	cn, sha := undoLandPages(t)
 	alice := access.AsUser("alice")
-	ask, err := cn.UndoAsked(alice, undoVersionsAt(t, sha))
+	ask, err := cn.UndoAsked(alice, versionAtMain(t, cn, sha))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# N\n\nTyped by hand meanwhile.\n"
-	storeByHand(t, cn, "b/two.md", storeText(hand))
+	storeByHand(t, cn, "main/b/two.md", storeText(hand))
 	sha = storeHead(t, cn) // the hand edit's, where the store keeps it as a version
 	ph := sharedtest.HoldPages(t, cn)
 	_, err = cn.ApplyUndo(ph, alice, plan, "")
@@ -83,7 +83,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 		t.Errorf("%v: want %q", err, pages.MsgUndoChangedSince.With("b/two"))
 	}
 	undoLandHolds(t, cn, hand, "b/two.md")
-	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "c/three.md")
+	undoLandHolds(t, cn, "# N\n\nChanged.\n", "main/a/one.md", "main/c/three.md")
 	if storeHead(t, cn) != sha {
 		t.Error("a commit made")
 	}
@@ -95,7 +95,7 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	storeLand(t, cn, "alice", "Create gone", map[string]*string{"gone.md": storeText("# Gone\n\nA page that was deleted.\n")})
+	storeLand(t, cn, "alice", "Create gone", map[string]*string{"main/gone.md": storeText("# Gone\n\nA page that was deleted.\n")})
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.DeletePageOp(ph, access.AsUser("alice"), "gone", ""); err != nil {
 		t.Fatal(err)
@@ -103,8 +103,8 @@ func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err != nil {
 		t.Errorf("the undo in a full wiki: %v", err)
 	}
-	undoLandHolds(t, cn, "# Gone\n\nA page that was deleted.\n", "gone.md")
+	undoLandHolds(t, cn, "# Gone\n\nA page that was deleted.\n", "main/gone.md")
 }

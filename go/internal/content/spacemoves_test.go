@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // An undo that would put a task back into another space is refused: a
@@ -35,7 +36,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)), "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)), "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "devboard" {
@@ -56,7 +57,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		t.Error("Changes offers to undo the move back, which is refused")
 	}
 	for _, shas := range [][]string{{storeHead(t, cn)}, {edit, storeHead(t, cn)}} {
-		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, shas...), "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtMain(t, cn, shas...), "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 			t.Errorf("%d undone: %v", len(shas), err)
 		}
 		if got := openByID(cn, "alice")[task.ID]; got.List != "board" || got.Title != "Sow in dev" {
@@ -75,13 +76,12 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := taskMoveWiki(t)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	subject := func() string {
 		if store.OpenerInUse() != nil {
 			return movesNewest(t, cn, "alice").Msg
 		}
-		return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout)
+		return strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%s").Stdout)
 	}
 	moved := func(task *access.Task) int {
 		n := 0

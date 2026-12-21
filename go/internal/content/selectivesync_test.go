@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pastContentSelectiveSyncs: atomicfile.SyncFile swapped, till the test ends, for one
@@ -62,8 +63,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 		t.Error("a test's wiki has ZONE_SYNC on")
 	}
 	withUsers(t, cn, "alice")
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		teamList(t, ph, cn, "alice")
 		newTestTask(t, ph, cn, "alice", "First", false)
@@ -82,9 +82,9 @@ func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
 	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	for _, on := range []bool{true, false} {
 		cn, synced := pastContentSyncWiki(t, on)
-		page := filepath.Join(cn.Cfg.Data, "plan.md")
+		page := filepath.Join(cn.Cfg.Data, "main", "plan.md")
 		ph := sharedtest.HoldPages(t, cn)
-		if err := cn.CreatePageOp(ph, access.AsUser("alice"), "plan", "# Plan\n", ""); err != nil {
+		if err := cn.CreatePageOp(ph, access.AsUser("alice"), "main/plan", "# Plan\n", ""); err != nil {
 			t.Fatal(err)
 		}
 		saved := synced()
@@ -98,10 +98,10 @@ func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
 			t.Errorf("ZONE_SYNC off: synced %q", synced())
 		}
 		want := map[bool]string{true: "all", false: ""}[on]
-		if got := strings.TrimSpace(cn.RunGit("config", "--get", "core.fsync").Stdout); got != want {
+		if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "config", "--get", "core.fsync").Stdout); got != want {
 			t.Errorf("ZONE_SYNC %v: git's core.fsync is %q, want %q", on, got, want)
 		}
-		if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, ".git", "config")); err != nil || strings.Contains(string(b), "fsync") {
+		if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, "main", ".git", "config")); err != nil || strings.Contains(string(b), "fsync") {
 			t.Errorf(".git/config: %v, %q", err, b)
 		}
 	}
@@ -124,11 +124,11 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 		return nil
 	}
 	committed := func(slug string) bool {
-		return cn.RunGit("log", "--oneline", "--", slug+".md").Stdout != ""
+		return storetest.GitIn(t, cn.Store, "main", "log", "--oneline", "--", slug+".md").Stdout != ""
 	}
-	page := filepath.Join(cn.Cfg.Data, "plan.md")
+	page := filepath.Join(cn.Cfg.Data, "main", "plan.md")
 	ph := sharedtest.HoldPages(t, cn)
-	err := cn.CreatePageOp(ph, access.AsUser("alice"), "plan", "# Plan\n", "")
+	err := cn.CreatePageOp(ph, access.AsUser("alice"), "main/plan", "# Plan\n", "")
 	if !pagefiles.WrittenAnyway(err) || committed("plan") || draftWriterOf(cn, page) != "alice" {
 		t.Errorf("stopped before git: %v, committed %v, draft of %q", err, committed("plan"), draftWriterOf(cn, page))
 	}
@@ -145,8 +145,8 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 		})
 		steps = nil
 		slug := fmt.Sprintf("note%d", i)
-		err := cn.CreatePageOp(ph, access.AsUser("alice"), slug, "# Note\n", "")
-		path := filepath.Join(cn.Cfg.Data, slug+".md")
+		err := cn.CreatePageOp(ph, access.AsUser("alice"), "main/"+slug, "# Note\n", "")
+		path := filepath.Join(cn.Cfg.Data, "main", slug+".md")
 		if refused == syscall.EIO && (!pagefiles.WrittenAnyway(err) || !errors.Is(err, syscall.EIO) ||
 			slices.Contains(steps, store.StepCommit) || committed(slug) || draftWriterOf(cn, path) != "alice") {
 			t.Errorf("EIO: %v, steps %q, committed %v, draft of %q", err, steps, committed(slug), draftWriterOf(cn, path))

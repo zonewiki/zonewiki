@@ -23,10 +23,10 @@ func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 		newTestTask(t, ph, cn, "alice", "Do it #old", false, "tags", "old")
 	})
 	storeLand(t, cn, "alice", "The pages", map[string]*string{
-		"a.md": storeText("# A\n\n[[tasks: tag=old]]\n"),
-		"b.md": storeText("# B\n\n[[tasks: tag=old]]\n"),
+		"main/a.md": storeText("# A\n\n[[tasks: tag=old]]\n"),
+		"main/b.md": storeText("# B\n\n[[tasks: tag=old]]\n"),
 	})
-	return cn, filepath.Join(cn.Cfg.Data, "a.md"), filepath.Join(cn.Cfg.Data, "b.md")
+	return cn, filepath.Join(cn.Cfg.Data, "main", "a.md"), filepath.Join(cn.Cfg.Data, "main", "b.md")
 }
 
 // A page edited by hand after a tag's rename read it is not written
@@ -97,14 +97,14 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
-	_, err = cn.UndoChangesOp(ph, alice, undoVersionsAt(t, sha), "", func([]string) error {
-		storeByHand(t, cn, "b.md", storeText(hand))
+	_, err = cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", func([]string) error {
+		storeByHand(t, cn, "main/b.md", storeText(hand))
 		return nil
 	})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("the undo: %v", err)
 	}
-	if got, _ := storeRead(cn, "b.md"); got != hand {
+	if got, _ := storeRead(cn, "main/b.md"); got != hand {
 		t.Errorf("the undo wrote over the hand edit: %q", got)
 	}
 	for _, f := range c.Files {

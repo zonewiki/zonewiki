@@ -15,18 +15,20 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
-// unversionedWiki: a wiki with git holding p, q, notes/r, notes/gone,
-// and bob's private x, committed; then alice's draft of p, bob's of q,
-// notes/r edited by hand, notes/gone removed by hand, new.md and bob's
-// new.md never committed, added.md added but not committed, "a b.md" and
-// "ü.md" edited, and sub/ a repository of its own.
+// unversionedWiki: a wiki with git holding main's p, q, notes/r,
+// notes/gone, and bob's private x, committed; then alice's draft of p,
+// bob's of q, notes/r edited by hand, notes/gone removed by hand, main's
+// new.md and bob's new.md never committed, main's added.md added but not
+// committed, "a b.md" and "ü.md" edited, and main/sub/ a repository of
+// its own.
 func unversionedWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := importOpContent(t)
-	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "notes/gone.md", layouttest.Own("bob", "x.md"), "a b.md", "ü.md"} {
+	t.Cleanup(func() { cn.ForgetDrafts("main/p.md", "main/q.md") })
+	for _, rel := range []string{"main/p.md", "main/q.md", "main/notes/r.md", "main/notes/gone.md", layouttest.Own("bob", "x.md"), "main/a b.md", "main/ü.md"} {
 		pastContentCommitPage(t, cn, rel, "# "+rel+"\n", "Create "+rel)
 	}
 	write := func(rel, text string) {
@@ -36,18 +38,18 @@ func unversionedWiki(t *testing.T) *Content {
 			t.Fatal("can't write", rel)
 		}
 	}
-	for _, rel := range []string{"p.md", "q.md", "notes/r.md", "new.md", layouttest.Own("bob", "new.md"), "added.md", "a b.md", "ü.md", "sub/s.md"} {
+	for _, rel := range []string{"main/p.md", "main/q.md", "main/notes/r.md", "main/new.md", layouttest.Own("bob", "new.md"), "main/added.md", "main/a b.md", "main/ü.md", "main/sub/s.md"} {
 		write(rel, "# "+rel+"\nchanged\n")
 	}
-	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "p.md"), "alice")
-	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "q.md"), "bob")
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "notes", "gone.md")); err != nil {
+	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "main", "p.md"), "alice")
+	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "main", "q.md"), "bob")
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "notes", "gone.md")); err != nil {
 		t.Fatal(err)
 	}
-	if r := cn.RunGit("add", "--", "added.md"); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, "main", "add", "--", "added.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if out, err := exec.Command("git", "-C", filepath.Join(cn.Cfg.Data, "sub"), "init", "-q").CombinedOutput(); err != nil {
+	if out, err := exec.Command("git", "-C", filepath.Join(cn.Cfg.Data, "main", "sub"), "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init sub: %v %s", err, out)
 	}
 	return cn
@@ -71,23 +73,26 @@ func unversionedRels(us []storage.Unversioned) []string {
 	return rels
 }
 
-// The history's Unversioned gives every reader what git status gave it:
-// the same files in the same order, the whole wiki's and the spaces',
-// each file held or not alike, the History page's list alike.
+// The history's Unversioned gives every reader what git status in each
+// space's repository gave it: the same files in the same order, the
+// whole wiki's and the users' spaces', each file held or not alike, the
+// History page's list alike.
 func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	storeOnDiskOnly(t, "files on disk git hasn't committed, as git status lists them")
 	t.Parallel()
 	cn := unversionedWiki(t)
-	old := func(under ...string) []string {
+	old := func(under string) []string {
 		t.Helper()
-		r := cn.RunGit(append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--"}, under...)...)
-		if r.Code != 0 {
-			t.Fatal(r.Stderr)
-		}
 		var rels []string
-		for _, entry := range strings.Split(r.Stdout, "\x00") {
-			if len(entry) > 3 && !strings.HasSuffix(entry, "/") {
-				rels = append(rels, entry[3:])
+		for _, key := range []string{"main", layouttest.Own("bob")} {
+			r := storetest.GitIn(t, cn.Store, key, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+			if r.Code != 0 {
+				t.Fatal(r.Stderr)
+			}
+			for _, entry := range strings.Split(r.Stdout, "\x00") {
+				if rel := key + "/" + entry[min(3, len(entry)):]; len(entry) > 3 && !strings.HasSuffix(entry, "/") && strings.HasPrefix(rel, under) {
+					rels = append(rels, rel)
+				}
 			}
 		}
 		return rels
@@ -100,17 +105,17 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 		}
 		return unversionedRels(us)
 	}
-	whole := old()
+	whole := old("")
 	if len(whole) != 9 {
 		t.Fatalf("git status lists %q: the wiki isn't as made", whole)
 	}
 	if got := now(storage.UnversionedAsk{In: storage.Whole()}); !slices.Equal(got, whole) {
 		t.Errorf("the wiki's: %q, git status said %q", got, whole)
 	}
-	if got, want := now(storage.UnversionedAsk{In: storage.Under("spaces")}), old("spaces"); !slices.Equal(got, want) || len(want) != 1 {
-		t.Errorf("the spaces': %q, git status said %q", got, want)
+	if got, want := now(storage.UnversionedAsk{In: storage.Under("~")}), old("~/"); !slices.Equal(got, want) || len(want) != 1 {
+		t.Errorf("the users' spaces': %q, git status said %q", got, want)
 	}
-	for _, rel := range append(whole, "notes/x.md", "index.md", layouttest.Own("bob", "x.md"), "sub/s.md") {
+	for _, rel := range append(whole, "main/notes/x.md", "main/index.md", layouttest.Own("bob", "x.md"), "main/sub/s.md") {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		was := slices.Contains(whole, rel)
 		is, err := cn.IsUncommitted(path)
@@ -144,18 +149,18 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	alice := access.AsUser("alice")
 	for name, read := range map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error){
 		"CommitOthersDraft": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			return "", cn.CommitOthersDraft(ph, alice, "q", at(cn, "q.md"))
+			return "", cn.CommitOthersDraft(ph, alice, "main/q", at(cn, "main/q.md"))
 		},
 		"CommitOthersDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			cn.ForgetDrafts("q.md")
+			cn.ForgetDrafts("main/q.md")
 			return "", cn.CommitOthersDrafts(ph, alice, nil)
 		},
 		"KeepPending": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.KeepPending(ph, at(cn, "p.md"), "p")
+			_, err := cn.KeepPending(ph, at(cn, "main/p.md"), "main/p")
 			return "", err
 		},
 		"KeepPendingPages": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := cn.KeepPendingPages(ph, []string{at(cn, "p.md")}, "p")
+			_, err := cn.KeepPendingPages(ph, []string{at(cn, "main/p.md")}, "main/p")
 			return "", err
 		},
 		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
@@ -163,13 +168,13 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			return "", err
 		},
 		"undo's file": func(ph shared.PagesHeld, cn *Content) (string, error) {
-			_, err := pages.Uncommitted(nil).Has(cn.Pages, "p.md", at(cn, "p.md"))
+			_, err := pages.Uncommitted(nil).Has(cn.Pages, "main/p.md", at(cn, "main/p.md"))
 			return "", err
 		},
 		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			var err error
 			said := stderrOf(t, func() { err = cn.CommitDrafts(ph) })
-			if !strings.Contains(said, "alice's draft of p.md") {
+			if !strings.Contains(said, "alice's draft of main/p.md") {
 				return said, nil
 			}
 			return said, err
@@ -177,7 +182,7 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := unversionedWiki(t)
-			if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
+			if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", ".git", "index"), []byte("not an index"), 0o666); err != nil {
 				t.Fatal(err)
 			}
 			ph := sharedtest.HoldPages(t, cn)

@@ -4,35 +4,34 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // versionsPrintedSplit: content on two roots, the stores main and dev
-// (Data/main, Data/dev under place.SpaceStores, each its own repository
-// holding its first commit), dev/b then edited by alice; dev's newest
-// version, that edit. Skipped without git, or on another store.
+// (Data/main, Data/dev, each its own repository holding its first
+// commit; alice in dev and main, bob in main), dev/b then edited by
+// alice; dev's newest version, that edit. Skipped without git, or on
+// another store.
 func versionsPrintedSplit(t *testing.T) (cn *Content, head storage.Version) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
 	cn = testContent(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	if keys := cn.HistoryKeys(); len(keys) != 2 { // the pages opened: a landing asks them
+	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
+	storetest.GitOn(t, cn.Store)
+	if keys := cn.HistoryKeys(); !slices.Contains(keys, "main") || !slices.Contains(keys, "dev") { // the pages opened: a landing asks them
 		t.Fatalf("HistoryKeys: %q", keys)
 	}
 	text := "# B\n\nmore\n"
@@ -67,7 +66,6 @@ func versionsPrintedHead(t *testing.T, cn *Content, key storage.StoreKey) storag
 // by its bare hash.
 func TestVersionsPrintedOnTwoRootsCarryTheStore(t *testing.T) {
 	cn, head := versionsPrintedSplit(t)
-	withGroups(t, cn, nil, "alice:dev,main", "bob:main")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	ph := sharedtest.HoldPages(t, cn)
 	short := storage.ShortVersion(head) + "@dev"
@@ -142,10 +140,10 @@ func TestVersionsPrintedUndoMessageHoldsTheHashAlone(t *testing.T) {
 	storeOnDiskOnly(t, "git commit ids")
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
-	edit := pastContentCommitPage(t, cn, "p.md", "# P\n\nsecond\n", "Save p")
+	pastContentCommitPage(t, cn, "main/p.md", "# P\n\nfirst\n", "Create p")
+	edit := pastContentCommitPage(t, cn, "main/p.md", "# P\n\nsecond\n", "Save p")
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, edit), "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if subject := moveGitIn(t, cn, "log", "-1", "--format=%s"); subject != commitwords.ChangeUndone.Say(edit[:7], "Save p") {

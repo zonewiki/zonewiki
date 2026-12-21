@@ -61,13 +61,13 @@ func TestAMoveRefusesAFileItCantLookAt(t *testing.T) {
 	cn := moveWiki(t)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("b"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/main/_assets/a.png)\n"))
 	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png")))
-	if _, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")}); !uploadReadsRefused(err, refusal.RefusedConflict) {
+	if _, err := cn.PlanUploads(map[string]string{"main/x": layouttest.Space("dev", "x")}); !uploadReadsRefused(err, refusal.RefusedConflict) {
 		t.Errorf("a copy that can't be compared with what is there: %v; want refused", err)
 	}
 	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main)))
-	if plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")}); !uploadReadsRefused(err, refusal.RefusedConflict) {
+	if plan, err := cn.PlanUploads(map[string]string{"main/x": layouttest.Space("dev", "x")}); !uploadReadsRefused(err, refusal.RefusedConflict) {
 		t.Errorf("a file of the space that can't be looked at: %q, %v; want refused", copiesSaid(plan), err)
 	}
 }
