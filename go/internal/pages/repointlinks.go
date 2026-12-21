@@ -559,15 +559,16 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 	from, to := pg.LinksFrom(source), pg.LinksFrom(newSource)
 	readers := pg.PlaceOf(newSource)
 	var plain []string
-	link := func(m string) string {
+	// link: the wikilink m rebased, and whether written as its label.
+	link := func(m string) (string, bool) {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
 		if mdtext.TaskEmbed(page) { // the kinds' rewrite (movedText, noteLinksFiled's caller) keeps its lists
-			return m
+			return m, false
 		}
 		rel, ok := rebasedRel(from, to, page, moves)
 		if !ok {
-			return m
+			return m, false
 		}
 		written := page
 		if to.Layout() == place.OneStore {
@@ -576,19 +577,19 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 		link := place.LinkFor(to, written, rel)
 		switch {
 		case link == "":
-			return m
+			return m, false
 		case to.Layout() != place.SpaceStores: // as before: its words kept where not all see it
 			l.Page = rel
 			l = pg.keepWords(s, l, m, readers)
 		case !seenFrom(s, readers, pg.PlaceOf(rel)) && source == newSource:
-			return m // a page that stays: its old name kept
+			return m, false // a page that stays: its old name kept
 		case !seenFrom(s, readers, pg.PlaceOf(rel)):
 			plain = append(plain, m)
 			_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
-			return plainLabel(words)
+			return plainLabel(words), true
 		}
 		l.Page = link
-		return l.String()
+		return l.String(), false
 	}
 	href := func(href string) (string, bool) {
 		out, ok, unseen := pg.rebasedHref(s, from, to, source, newSource, href, moves)
@@ -598,11 +599,19 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 		return out, ok
 	}
 	if pg.Layout() != place.SpaceStores {
-		return WalkLinks(text, link, href), plain
+		return WalkLinks(text, func(m string) string { out, _ := link(m); return out }, href), plain
 	}
 	// An HTML attribute's href AttrHref can't write stays as written: a
-	// page's path with "../" or "/page/" before it always can be.
-	return WalkFormatLinks(text, link, href, func(string) {}), plain
+	// page's path with "../" or "/page/" before it always can be. An
+	// embed written as its label loses its "!" (its label, as any link's).
+	embedded := func(m string, embed bool) string {
+		out, asLabel := link(m)
+		if embed && !asLabel {
+			return "!" + out
+		}
+		return out
+	}
+	return walkFormatLinks(text, embedded, href, func(string) {}), plain
 }
 
 // seenFrom: whether every reader of readers (where a link is written)
@@ -620,26 +629,28 @@ func seenFrom(s *people.Settings, readers, there place.Place) bool {
 	return s.WithinIn(readers, there)
 }
 
-// plainLabelEscapes: what a wikilink's label shows as text and the page's
-// own markdown would read otherwise: HTML (renderLabel escapes it) and a
-// table's bar.
-var plainLabelEscapes = strings.NewReplacer("<", `\<`, "&", `\&`, "|", `\|`)
+// plainLabelMarks: the ASCII punctuation that may open or close what the
+// render reads; the rest (,;?'"/%() opens nothing in a label's words.
+const plainLabelMarks = "\\!#$&)*+-.:<=>@[]^_`{|}~"
 
-// plainLabelBlock: a label's start that, at a line's start, would open a
-// block (a heading, a quote, a list item, a setext underline).
-var plainLabelBlock = regexp.MustCompile(`^([#>+=-]|\d+[.)])`)
-
-// plainLabel: a wikilink's words written as the page's text, so they
-// render as its label did (render.renderLabel: inline markdown, its own
-// HTML as text): HTML and a bar escaped, a start that would open a block
-// escaped too, as the link may start a line. The "!" a wikilink may have
-// before it is text to the render (wikilinkParser), and stays so.
+// plainLabel: a wikilink's words written as the page's text, so they show
+// as its characters wherever the link was (render.renderLabel showed its
+// HTML as text): each mark of plainLabelMarks backslash-escaped, the
+// backslash too, which CommonMark renders as the mark itself. So nothing
+// in them opens a block where the link started a line (a fence, a list
+// item, a rule, a heading, a quote, a definition), raw HTML or an entity,
+// a span that reaches past them (code, emphasis, math, a table's bar), or
+// a link (a URL, a mail address, a mention). The label's own inline
+// markdown shows as written, not as formatting.
 func plainLabel(words string) string {
-	words = plainLabelEscapes.Replace(words)
-	if m := plainLabelBlock.FindString(words); m != "" {
-		words = m[:len(m)-1] + `\` + m[len(m)-1:] + words[len(m):]
+	var b strings.Builder
+	for _, r := range words {
+		if strings.ContainsRune(plainLabelMarks, r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
 	}
-	return words
+	return b.String()
 }
 
 // WalkLinks: text with its links outside code re-pointed, the walk of
@@ -675,16 +686,34 @@ func WalkLinks(text string, link func(wikilink string) string, href func(href st
 // handed to unwritten, as href had it, where it can't be. A move's walk
 // is WalkLinks, as before.
 func WalkFormatLinks(text string, link func(wikilink string) string, href func(href string) (string, bool), unwritten func(href string)) string {
+	return walkFormatLinks(text, func(m string, embed bool) string {
+		if embed {
+			return "!" + link(m)
+		}
+		return link(m)
+	}, href, unwritten)
+}
+
+// walkFormatLinks: WalkFormatLinks, its link told whether an embed's "!"
+// (one not itself escaped) is just before the wikilink; what it returns
+// replaces that "!" too.
+func walkFormatLinks(text string, link func(wikilink string, embed bool) string, href func(href string) (string, bool), unwritten func(href string)) string {
 	text, stash := mdtext.MaskCode(text)
 	var b strings.Builder
 	last := 0
 	for _, ix := range mdtext.WikilinkRE.FindAllStringIndex(text, -1) {
-		b.WriteString(text[last:ix[0]])
 		if escapedAt(text, ix[0]) {
-			b.WriteString(text[ix[0]:ix[1]])
-		} else {
-			b.WriteString(link(text[ix[0]:ix[1]]))
+			b.WriteString(text[last:ix[1]])
+			last = ix[1]
+			continue
 		}
+		start := ix[0]
+		embed := start > last && text[start-1] == '!' && !escapedAt(text, start-1)
+		if embed {
+			start--
+		}
+		b.WriteString(text[last:start])
+		b.WriteString(link(text[ix[0]:ix[1]], embed))
 		last = ix[1]
 	}
 	b.WriteString(text[last:])

@@ -2,6 +2,7 @@ package pages
 
 import (
 	"errors"
+	"html"
 	"slices"
 	"strings"
 	"testing"
@@ -41,8 +42,8 @@ func plainLinksCheck(t *testing.T, cn *Pages, noSettings bool, cases []plainLink
 // A moved page's bare wikilink is rebased where every reader of its new
 // place sees the target's (alice's home: alice is in dev; main's, which
 // everyone sees); written as its words where not (ops: bob isn't in
-// dev), "|w" as w, the "!" before one left as the text it was, its
-// label's HTML and table bar kept as text; and listed, as written, in
+// dev), "|w" as w, an embed (one "!" before it, not escaped) as its
+// label too, its label's HTML and table bar kept as text; and listed, as written, in
 // the order of the text. A page that stays keeps a link to a moved page
 // as written where its readers don't see where it went, and lists
 // nothing; nor does a move within one space.
@@ -52,9 +53,10 @@ func TestPlainLinksByWhoSeesTheTarget(t *testing.T) {
 	const text = "[[plan]] [[plan|w]] ![[img]] [[/main/x]] [[plan|<b>x</b> & y|z]] [[plan|# h]]"
 	plainLinksCheck(t, cn, false, []plainLinksCase{
 		{text: text, from: "dev/notes/p", to: "ops/p",
-			want:  `plan w !img [[/main/x]] \<b>x\</b> \& y\|z \# h`,
+			want:  `plan w img [[/main/x]] \<b\>x\</b\> \& y\|z \# h`,
 			plain: []string{"[[plan]]", "[[plan|w]]", "[[img]]", "[[plan|<b>x</b> & y|z]]", "[[plan|# h]]"}},
-		{text: "[[plan]] [[plan|w]]", from: "dev/notes/p", to: "~/alice/home/p", want: "[[/dev/plan]] [[/dev/plan|w]]"},
+		{text: "[[plan]] [[plan|w]] ![[plan]]", from: "dev/notes/p", to: "~/alice/home/p", want: "[[/dev/plan]] [[/dev/plan|w]] ![[/dev/plan]]"},
+		{text: `\![[plan]] !![[plan]]`, from: "dev/notes/p", to: "ops/p", want: `\!plan !plan`, plain: []string{"[[plan]]", "[[plan]]"}},
 		{text: "[[x]]", from: "main/p", to: "dev/p", want: "[[/main/x]]"},
 		{text: "[[/dev/plan]]", from: "main/q", to: "main/q", moves: map[string]string{"dev/plan": "ops/plan"}, want: "[[/dev/plan]]"},
 		{text: "[[/dev/plan]]", from: "~/alice/home/q", to: "~/alice/home/q", moves: map[string]string{"dev/plan": "ops/plan"}, want: "[[/ops/plan]]"},
@@ -62,8 +64,27 @@ func TestPlainLinksByWhoSeesTheTarget(t *testing.T) {
 		{text: "[[b]] [[c]]", from: "dev/a", to: "ops/a", moves: map[string]string{"dev/a": "ops/a", "dev/b": "ops/b", "dev/c": "main/c"}, want: "[[b]] [[/main/c]]"},
 	})
 	// The label renders as the link's words did: its HTML as text.
-	if got := render.Markdown(`\<b>x\</b> \& y`, &render.Env{}, true); !strings.Contains(got, "&lt;b&gt;x&lt;/b&gt; &amp; y") {
+	if got := render.Markdown(`\<b\>x\</b\> \& y`, &render.Env{}, true); !strings.Contains(got, "&lt;b&gt;x&lt;/b&gt; &amp; y") {
 		t.Errorf("the plain label renders %q", got)
+	}
+}
+
+// A plain label renders as its characters wherever on the page it lands,
+// a line's start included: nothing in it opens a block (a fence, a list,
+// a rule, a heading, a definition), raw HTML, a span that reaches past it
+// (code, emphasis, math), a link (a URL, a mention), and the text after
+// it renders as before.
+func TestPlainLinksLabelRendersAsText(t *testing.T) {
+	t.Parallel()
+	cn := linksReadersWiki(t)
+	for _, label := range []string{"```", "~~~", "* a", "***", "___", "- a", "1) a", "2. a", ": d", "# h", "> q", "=",
+		`x\<b>`, `x\<img src=x onerror=alert(1)>`, "<b>x</b>", "`a", "*a", "_a", "~~a", "$a", "&amp;",
+		"https://x.org/a", "www.x.org", "a@x.org", "@bob", "a | b", `a\`, "(a), b; c? d/e 5%"} {
+		got, _ := cn.rebaseLinks(cn.Settings(), "[[plan|"+label+"]] after*b$\n", "dev/notes/p", "ops/p", nil)
+		want := "<p>" + html.EscapeString(label) + " after*b$</p>"
+		if out := strings.TrimSpace(render.Markdown(got, &render.Env{}, false)); out != want {
+			t.Errorf("label %q, written %q, renders\n%s\nwant\n%s", label, got, out, want)
+		}
 	}
 }
 
