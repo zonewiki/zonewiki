@@ -2,6 +2,7 @@ package content
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
@@ -42,33 +44,55 @@ func moveLandingPageAs(ph shared.PagesHeld, cn *Content, user, slug, newSlug str
 	return err
 }
 
+// moveLandingShow: the subject and files (wiki rels, a line each) of the
+// version back before the newest of the store key: git's show in key's
+// repository; on a store that keeps the wiki whole (SQLite) its one
+// history's, x5Show.
+func moveLandingShow(t *testing.T, cn *Content, key string, back int) string {
+	t.Helper()
+	if store.OpenerInUse() != nil {
+		return x5Show(t, cn, back)
+	}
+	lines := strings.Split(storetest.GitIn(t, cn.Store, key, "show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout, "\n")
+	for i, l := range lines[1:] {
+		if l != "" {
+			lines[i+1] = key + "/" + l
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // The task files whose links a move re-points beside where the page went
 // are in the mover's own commit with the page, nothing left uncommitted;
 // those of a place the mover doesn't write in a commit of Zonewiki's.
 func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	newTestTask(t, ph, cn, "alice", "See [[x]]", false)
-	newTestTask(t, ph, cn, "alice", "Mine, see [[x]]", true)
-	if err := moveLandingPage(ph, cn, "x", "x2", func() {}); err != nil {
+	newTestTask(t, ph, cn, "alice", "See [[/main/x]]", false)
+	newTestTask(t, ph, cn, "alice", "Mine, see [[/main/x]]", true)
+	if err := moveLandingPage(ph, cn, "main/x", "main/x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := x5Show(t, cn, 1); !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, layouttest.TasksFile(layouttest.Main, "team")) || strings.Contains(got, layouttest.Own("alice")) {
+	mover, zonewiki := moveLandingShow(t, cn, "main", 0), moveLandingShow(t, cn, "~/alice/home", 0) // each its space's newest
+	if store.OpenerInUse() != nil {
+		mover, zonewiki = x5Show(t, cn, 1), x5Show(t, cn, 0)
+	}
+	if got := mover; !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, layouttest.TasksFile(layouttest.Main, "team")) || strings.Contains(got, layouttest.Own("alice")) {
 		t.Errorf("the mover's commit: %s", got)
 	}
-	if got := x5Show(t, cn, 0); !strings.HasPrefix(got, "Re-point links to x2\n") || !strings.Contains(got, layouttest.TasksFile(layouttest.Own("alice"), "own")) {
+	if got := zonewiki; !strings.HasPrefix(got, "Re-point the links to a moved page\n") || !strings.Contains(got, layouttest.TasksFile(layouttest.Own("alice"), "own")) {
 		t.Errorf("Zonewiki's commit: %s", got)
 	}
-	if !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")), "[[x2]]") || !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Own("alice"), "own")), "[[x2]]") {
+	if !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")), "[[/main/x2]]") || !strings.Contains(moveLandingFile(cn, layouttest.TasksFile(layouttest.Own("alice"), "own")), "[[/main/x2]]") {
 		t.Error("a task's link isn't re-pointed")
 	}
-	if st := x5Unversioned(t, cn); st != "" {
-		t.Errorf("left uncommitted: %s", st)
+	if left := must(cn.UncommittedFiles()); len(left) != 0 {
+		t.Errorf("left uncommitted: %+v", left)
 	}
 }
 
 // moveLandingDevTask: a dev list of alice's with a task linking the page
-// spaces/dev/x, and a task "Other" in the main space's team list, all
+// dev/x, and a task "Other" in the main space's team list, all
 // committed; the team list's open file.
 func moveLandingDevTask(t *testing.T, ph shared.PagesHeld, cn *Content) string {
 	t.Helper()
@@ -77,7 +101,7 @@ func moveLandingDevTask(t *testing.T, ph shared.PagesHeld, cn *Content) string {
 		t.Fatal(err)
 	}
 	data := jsonobj.Obj{}
-	data.Set("title", "See [[dev/x]]")
+	data.Set("title", "See [[/dev/x]]")
 	data.Set("list", ref)
 	if _, err := cn.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
 		t.Fatal(err)
@@ -112,25 +136,20 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 		b, _ := json.MarshalIndent(v, "", "  ")
 		storeByHandAt(t, cn, f, string(b)+"\n")
 	}
-	if err := storeCommit(t, cn, "carol", "Hand edit", cn.Cfg.Data); err != nil {
+	if err := storeCommit(t, cn, "carol", "Hand edit", filepath.Dir(team)); err != nil {
 		t.Fatal(err)
 	}
 	before := pastContentChangesSay(cn, "bob")
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(storeHeadFiles(t, cn, ""), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "dev/_tasks/") {
+	if got := moveLandingShow(t, cn, "dev", 0); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "dev/_tasks/") {
 		t.Errorf("the mover's version:\n%s", got)
-	}
-	if store.OpenerInUse() == nil {
-		if got := gitOf(t, cn, "show", "--format=%s", "--name-only", "HEAD"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "dev/_tasks/") {
-			t.Errorf("the mover's commit:\n%s", got)
-		}
 	}
 	if after := pastContentChangesSay(cn, "bob"); after != before {
 		t.Errorf("bob, outside dev, is told:\n%s", strings.TrimPrefix(after, before))
 	}
-	if !strings.Contains(moveLandingDevList(t, cn), "[[dev/x9]]") {
+	if !strings.Contains(moveLandingDevList(t, cn), "[[/dev/x9]]") {
 		t.Error("dev's task link isn't re-pointed")
 	}
 }
@@ -157,7 +176,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	team := moveLandingDevTask(t, ph, cn)
 	storeByHandAt(t, cn, team, "{not json\n")
-	if err := storeCommit(t, cn, "carol", "Break", cn.Cfg.Data); err != nil {
+	if err := storeCommit(t, cn, "carol", "Break", team); err != nil {
 		t.Fatal(err)
 	}
 	// The bad file's own links can't be looked at: said (linkErrors), the
@@ -165,7 +184,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x"), layouttest.Space("dev", "x9"), func() {}); moveLandingFile(cn, layouttest.Space("dev", "x9.md")) == "" || (err != nil && !strings.Contains(err.Error(), "re-pointed")) {
 		t.Fatalf("moved past another place's bad file: %v", err)
 	}
-	if got := moveLandingDevList(t, cn); !strings.Contains(got, "[[dev/x9]]") {
+	if got := moveLandingDevList(t, cn); !strings.Contains(got, "[[/dev/x9]]") {
 		t.Errorf("dev's task link isn't re-pointed: %s", got)
 	}
 	if moveLandingFile(cn, layouttest.TasksFile(layouttest.Main, "team")) != "{not json\n" {
@@ -176,7 +195,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 		t.Fatalf("dev's files: %v", devs)
 	}
 	storeByHandAt(t, cn, devs[0], "{not json\n")
-	if err := storeCommit(t, cn, "carol", "Break dev", cn.Cfg.Data); err != nil {
+	if err := storeCommit(t, cn, "carol", "Break dev", devs[0]); err != nil {
 		t.Fatal(err)
 	}
 	if err := moveLandingPage(ph, cn, layouttest.Space("dev", "x9"), layouttest.Space("dev", "x8"), func() {}); err == nil || moveLandingFile(cn, layouttest.Space("dev", "x8.md")) == "" {
@@ -220,7 +239,7 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 		_, err := cn.CreateTask(alice, data, "Create task")
 		return err
 	}
-	if err := create("See [[x]]"); err != nil {
+	if err := create("See [[/main/x]]"); err != nil {
 		t.Fatal(err)
 	}
 	refuseCommits(t, cn)
@@ -228,13 +247,13 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 		t.Fatalf("alice's refused write: %v", err)
 	}
 	allowCommits(t, cn)
-	if err := moveLandingPage(ph, cn, "x", "x9", func() {}); err != nil {
+	if err := moveLandingPage(ph, cn, "main/x", "main/x9", func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(gitOf(t, cn, "log", "--format=%an", "-S", "Leftover of alice")); got != "alice" {
+	if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "dev", "log", "--format=%an", "-S", "Leftover of alice").Stdout); got != "alice" {
 		t.Errorf("alice's leftover committed by %q, want alice alone", got)
 	}
-	if !strings.Contains(moveLandingDevList(t, cn), "[[x9]]") {
+	if !strings.Contains(moveLandingDevList(t, cn), "[[/main/x9]]") {
 		t.Error("dev's task link isn't re-pointed")
 	}
 }

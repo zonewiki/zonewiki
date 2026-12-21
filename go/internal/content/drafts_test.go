@@ -27,28 +27,28 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md", "r.md") })
+	t.Cleanup(func() { cn.ForgetDrafts("main/p.md", "main/q.md", "main/r.md") })
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, rel) }
-	for _, rel := range []string{"p.md", "q.md", "r.md"} {
+	for _, rel := range []string{"main/p.md", "main/q.md", "main/r.md"} {
 		x1Draft(t, cn, rel, "bob")
 	}
 	last := func(rel string) string { return x1Last(t, cn, rel) }
 	alice := access.AsUser("alice")
-	if got := cn.OtherAuthor(at("p.md"), "alice"); got != "bob" {
+	if got := cn.OtherAuthor(at("main/p.md"), "alice"); got != "bob" {
 		t.Errorf("the other author: %q", got)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if got, err := cn.CommitAuthorOf(ph, at("p.md"), "alice"); got != "bob" || err != nil {
+	if got, err := cn.CommitAuthorOf(ph, at("main/p.md"), "alice"); got != "bob" || err != nil {
 		t.Errorf("a commit of p names %q, %v", got, err)
 	}
-	if err := cn.CommitOthersDraft(ph, alice, "p", at("p.md")); err != nil || last("p.md") != "bob: Save p" {
-		t.Errorf("bob's draft of p before alice's write: %v, %q", err, last("p.md"))
+	if err := cn.CommitOthersDraft(ph, alice, "main/p", at("main/p.md")); err != nil || last("main/p.md") != "bob: Save main/p" {
+		t.Errorf("bob's draft of p before alice's write: %v, %q", err, last("main/p.md"))
 	}
-	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return rel == "q.md" }); err != nil || last("q.md") != "bob: Save q" {
-		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("q.md"))
+	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return rel == "main/q.md" }); err != nil || last("main/q.md") != "bob: Save q" {
+		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("main/q.md"))
 	}
 	cn.CommitDrafts(ph)
-	if got := last("r.md"); got != "bob: Save r" {
+	if got := last("main/r.md"); got != "bob: Save r" {
 		t.Errorf("bob's draft of r before the exit: %q", got)
 	}
 	for _, c := range []struct {

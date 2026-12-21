@@ -327,8 +327,8 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "git log and rev-parse failing")
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
-	edit := pastContentCommitPage(t, cn, "p.md", "# P\n\nsecond\n", "Save p")
+	pastContentCommitPage(t, cn, "main/p.md", "# P\n\nfirst\n", "Create p")
+	edit := pastContentCommitPage(t, cn, "main/p.md", "# P\n\nsecond\n", "Save p")
 	listed := must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
 	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[storage.VersionAt{ID: storage.Version(edit)}]; !offered {
 		t.Fatalf("no undo offered of %s: %+v", edit, listed)
@@ -381,7 +381,7 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")
+	pastContentCommitPage(t, cn, "main/p.md", "# P\n", "Create p")
 	changesLogGit(t, cn, "commit", "-q", "--allow-empty", "-m", "Nothing")
 	empty := headSHA(t, cn)
 	if latest := cn.RecentCommits(cn.HistoryKeys()); latest.Has(storage.VersionAt{ID: storage.Version(empty)}) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {

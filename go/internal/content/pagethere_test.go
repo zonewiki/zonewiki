@@ -23,7 +23,7 @@ import (
 // not there, B4.4a's throughAFile.)
 func pageThereUnsayable(t *testing.T, cn *Content, how string) {
 	t.Helper()
-	d := filepath.Join(cn.Cfg.Data, "d")
+	d := filepath.Join(cn.Cfg.Data, "main", "d")
 	switch how {
 	case "no permission":
 		if !modetest.FolderModeHolds(t) {
@@ -71,20 +71,20 @@ func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
 			moveCommitText(t, cn, "alice", "main/d/memo.md", "# Memo\n", "Create memo")
 			moveCommitText(t, cn, "alice", "main/draft.md", "# Draft\n", "Create draft")
 			ph := sharedtest.HoldPages(t, cn)
-			if _, err := cn.DeletePageOp(ph, alice, "d/memo", ""); err != nil {
+			if _, err := cn.DeletePageOp(ph, alice, "main/d/memo", ""); err != nil {
 				t.Fatal(err)
 			}
 			gone := storeHead(t, cn)
-			_ = os.Remove(filepath.Join(cn.Cfg.Data, "d"))
+			_ = os.Remove(filepath.Join(cn.Cfg.Data, "main", "d"))
 			pageThereUnsayable(t, cn, how)
-			_, err := cn.RestoreDeletedOp(ph, alice, "d/memo", gone, "")
+			_, err := cn.RestoreDeletedOp(ph, alice, "main/d/memo", gone, "")
 			pageThereRefused(t, "restore", err)
-			_, err = cn.WritePagesOp(ph, alice, pages.PagesWrite{Pages: []pages.PageWrite{{Slug: "d/memo", Text: "# New\n", IsNew: true}}, Message: "Create memo"})
+			_, err = cn.WritePagesOp(ph, alice, pages.PagesWrite{Pages: []pages.PageWrite{{Slug: "main/d/memo", Text: "# New\n", IsNew: true}}, Message: "Create memo"})
 			pageThereRefused(t, "create", err)
-			pageThereRefused(t, "rename onto it", cn.CheckTarget(alice, "draft", "d/memo", ""))
-			_, err = cn.KeepPending(ph, filepath.Join(cn.Cfg.Data, "d", "memo.md"), "d/memo")
+			pageThereRefused(t, "rename onto it", cn.CheckTarget(alice, "main/draft", "main/d/memo", ""))
+			_, err = cn.KeepPending(ph, filepath.Join(cn.Cfg.Data, "main", "d", "memo.md"), "main/d/memo")
 			pageThereRefused(t, "keep pending", err)
-			_, err = cn.WritablePage(alice, "d/memo") // the store's error: a 500, no "no page" (r1 L3)
+			_, err = cn.WritablePage(alice, "main/d/memo") // the store's error: a 500, no "no page" (r1 L3)
 			pageThereRefused(t, "writable", err)
 		})
 	}

@@ -43,9 +43,9 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commit("notes (MCP).md", "Update notes (MCP)")
-	commit("p.md", "Update p (MCP)"+history.CommitTrailers("", ""))
-	commit("p.md", "Append to p: from the mail (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"))
+	commit("main/notes (MCP).md", "Update notes (MCP)")
+	commit("main/p.md", "Update p (MCP)"+history.CommitTrailers("", ""))
+	commit("main/p.md", "Append to p: from the mail (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"))
 	commit(layouttest.TasksFile(layouttest.Main), history.WithTrailers("Update task", []string{"Task: 1"}))
 	type seen struct {
 		what, assistant, via, source string
@@ -71,11 +71,11 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Errorf("the tasks named: %q, %q", entries[0].Tasks, entries[1].Tasks)
 	}
 	// A page's own log reads it the same way, and so does CommitOf.
-	versions := must(cn.GitLog(filepath.Join(cn.Cfg.Data, "notes (MCP).md"), 0))
+	versions := must(cn.GitLog(filepath.Join(cn.Cfg.Data, "main/notes (MCP).md"), 0))
 	if len(versions) != 1 || versions[0].ByAssistant() || history.VersionLabel(versions[0], versions) != "Update notes (MCP)" {
 		t.Errorf("the page named so: %+v", versions)
 	}
-	versions = must(cn.GitLog(filepath.Join(cn.Cfg.Data, "p.md"), 0))
+	versions = must(cn.GitLog(filepath.Join(cn.Cfg.Data, "main/p.md"), 0))
 	if len(versions) != 2 || !versions[1].ByAssistant() || history.VersionLabel(versions[1], versions) != "Edited" {
 		t.Errorf("the token's edit: %+v", versions)
 	}
@@ -640,7 +640,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 		t.Skip("no git")
 	}
 	var paths []string
-	for _, rel := range []string{"p.md", layouttest.Own("alice", "x.md")} {
+	for _, rel := range []string{"main/p.md", layouttest.Own("alice", "x.md")} {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := os.WriteFile(p, []byte("# "+rel+"\n"), 0o666); err != nil {
@@ -653,7 +653,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 	}
 	cn.Settings().Users = nil
 	for _, a := range []access.Asker{{}, access.AsUser("bob")} {
-		log := must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, "p.md")))
+		log := must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, "main/p.md")))
 		if len(log) == 0 {
 			t.Errorf("%q is told no history of p: the test asks nothing", a.Name)
 		}

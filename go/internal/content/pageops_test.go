@@ -14,16 +14,19 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
-// moveHeadCommit: the newest commit's subject and the files it changed.
+// moveHeadCommit: the newest commit's subject and the files it changed
+// (wiki rels): git's of the main space's repository, or the store's
+// history as alice's Changes list it.
 func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 	t.Helper()
 	if store.OpenerInUse() != nil {
 		e := movesNewest(t, cn, "alice")
 		return e.Msg, e.Files
 	}
-	r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD")
+	r := storetest.GitIn(t, cn.Store, "main", "show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -31,7 +34,7 @@ func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 	var files []string
 	for _, l := range lines[1:] {
 		if l != "" {
-			files = append(files, l)
+			files = append(files, "main/"+l)
 		}
 	}
 	slices.Sort(files)
@@ -56,9 +59,9 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	kept, err := cn.WritePagesOp(ph, access.AsUser("alice"), pagespkg.PagesWrite{
 		Pages: []pagespkg.PageWrite{
-			{Slug: "a", Text: "# A\n\nnew a\n"},
-			{Slug: "new", Text: "# New\n", IsNew: true},
-			{Slug: "b", Text: "# B\n\nnew b\n"},
+			{Slug: "main/a", Text: "# A\n\nnew a\n"},
+			{Slug: "main/new", Text: "# New\n", IsNew: true},
+			{Slug: "main/b", Text: "# B\n\nnew b\n"},
 			{Slug: layouttest.Own("alice", "deep/mine"), Text: "# Mine\n", IsNew: true},
 		},
 		Message: "Import pages (MCP)",
@@ -75,14 +78,14 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 		}
 	}
 	msg, files := moveHeadCommit(t, cn)
-	if want := []string{"a.md", "b.md", "new.md", layouttest.Own("alice", "deep/mine.md")}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
+	if want := []string{"main/a.md", "main/b.md", "main/new.md", layouttest.Own("alice", "deep/mine.md")}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
 	if store.OpenerInUse() == nil { // text kept first: only git has text outside its versions
-		if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
+		if r := storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
 			t.Errorf("text kept first: %q", r.Stdout)
 		}
-		if r := cn.RunGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
+		if r := storetest.GitIn(t, cn.Store, "main", "show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
 			t.Errorf("the kept text: %q", r.Stdout)
 		}
 	}
@@ -104,11 +107,11 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		storeLand(t, cn, "", "Initial import", map[string]string{"main/index.md": "# Home\n\nWelcome.\n"})
 	}
 	alice := access.AsUser("alice")
-	home, made := filepath.Join(cn.Cfg.Data, "index.md"), filepath.Join(cn.Cfg.Data, "made.md")
+	home, made := filepath.Join(cn.Cfg.Data, "main", "index.md"), filepath.Join(cn.Cfg.Data, "main", "made.md")
 	storeLand(t, cn, "alice", "Change the home, make a page", map[string]string{storeRel(cn, home): "# Home\n\nChanged.\n", storeRel(cn, made): "# Made\n"})
 	sha := storeHead(t, cn)
 
-	versions, err := cn.UndoVersions([]string{sha, " " + strings.ToUpper(sha[:min(12, len(sha))])}) // the door takes spaces and case off
+	versions, err := cn.UndoVersions([]string{sha + "@main", " " + strings.ToUpper(sha[:min(12, len(sha))]) + "@main"}) // the door takes spaces and case off
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,8 +120,8 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(asked.Files)
-	if len(asked.Commits) != 1 || !slices.Equal(asked.Files, []string{"index.md", "made.md"}) ||
-		asked.How["index.md"][sha] != 'M' || asked.How["made.md"][sha] != 'A' || len(asked.Tasks) != 0 {
+	if len(asked.Commits) != 1 || !slices.Equal(asked.Files, []string{"main/index.md", "main/made.md"}) ||
+		asked.How["main/index.md"][sha] != 'M' || asked.How["main/made.md"][sha] != 'A' || len(asked.Tasks) != 0 {
 		t.Fatalf("asked: %+v", asked)
 	}
 	plan, err := cn.PlanUndo(asked)
@@ -130,23 +133,23 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	}
 	for _, s := range plan.Steps {
 		switch {
-		case s.Slug == "made" && s.Path == made && s.Text == nil:
-		case s.Slug == "index" && s.Path == home && s.Text != nil && *s.Text == "# Home\n\nWelcome.\n":
+		case s.Slug == "main/made" && s.Path == made && s.Text == nil:
+		case s.Slug == "main/index" && s.Path == home && s.Text != nil && *s.Text == "# Home\n\nWelcome.\n":
 		default:
 			t.Errorf("a step: %+v", s)
 		}
 	}
-	if !slices.Equal(plan.Done.Back, []string{"index"}) || !slices.Equal(plan.Done.Gone, []string{"made"}) {
+	if !slices.Equal(plan.Done.Back, []string{"main/index"}) || !slices.Equal(plan.Done.Gone, []string{"main/made"}) {
 		t.Errorf("what it will say: %+v", plan.Done)
 	}
 	if want := "Undo " + sha[:min(7, len(sha))] + ": Change the home, make a page"; plan.Message() != want {
 		t.Errorf("message %q, want %q", plan.Message(), want)
 	}
 	// Nothing is written yet.
-	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nChanged.\n" {
+	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nChanged.\n" {
 		t.Errorf("the home after planning: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "made.md"); !there || storeHead(t, cn) != sha || must(cn.IsUncommitted(home)) {
+	if _, there := moveDataFile(t, cn, "main/made.md"); !there || storeHead(t, cn) != sha || must(cn.IsUncommitted(home)) {
 		t.Error("planning wrote something")
 	}
 
@@ -158,18 +161,18 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if done != plan.Done {
 		t.Error("the undo says something else than its plan")
 	}
-	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nWelcome.\n" {
+	if got, _ := moveDataFile(t, cn, "main/index.md"); got != "# Home\n\nWelcome.\n" {
 		t.Errorf("the home after the undo: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "made.md"); there {
+	if _, there := moveDataFile(t, cn, "main/made.md"); there {
 		t.Error("the page the change made is still there")
 	}
-	if subject, files := moveHeadCommit(t, cn); subject != plan.Message()+" (test)" || !slices.Equal(files, []string{"index.md", "made.md"}) {
+	if subject, files := moveHeadCommit(t, cn); subject != plan.Message()+" (test)" || !slices.Equal(files, []string{"main/index.md", "main/made.md"}) {
 		t.Errorf("the undo's commit: %q %v", subject, files)
 	}
 	// Asked again, the change is still the user's to undo, and has no plan:
 	// its pages were changed since.
-	asked, err = cn.UndoAsked(alice, undoVersionsAt(t, sha))
+	asked, err = cn.UndoAsked(alice, versionAtMain(t, cn, sha))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +180,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Errorf("a plan for what was changed again: %v", err)
 	}
 	// What isn't the user's to undo is refused when asked, before any plan.
-	if _, err := cn.UndoAsked(access.AsUser("vera"), undoVersionsAt(t, sha)); !moveRefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := cn.UndoAsked(access.AsUser("vera"), versionAtMain(t, cn, sha)); !moveRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer asked: %v", err)
 	}
 }
@@ -193,7 +196,7 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 		cn := importOpContent(t)
 		var paths []string
 		for i := range n {
-			p := filepath.Join(cn.Cfg.Data, fmt.Sprintf("p%d.md", i))
+			p := filepath.Join(cn.Cfg.Data, "main", fmt.Sprintf("p%d.md", i))
 			if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
 				t.Fatal(err)
 			}
@@ -202,14 +205,14 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 		if err := cn.GitCommit("alice", "Make pages", paths...); err != nil {
 			t.Fatal(err)
 		}
-		asked, err := cn.UndoAsked(access.AsUser("alice"), undoVersionsAt(t, storeHead(t, cn)))
+		asked, err := cn.UndoAsked(access.AsUser("alice"), versionAtMain(t, cn, storeHead(t, cn)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(paths[0], []byte("# P\n\nunsaved\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
+		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", ".git", "index"), []byte("not an index"), 0o666); err != nil {
 			t.Fatal(err)
 		}
 		if plan, err := cn.PlanUndo(asked); err == nil {
@@ -238,7 +241,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	asked, err := cn.UndoAsked(alice, undoVersionsAt(t, storeHead(t, cn)))
+	asked, err := cn.UndoAsked(alice, versionAtMain(t, cn, storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +249,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 	if err != nil || len(plan.Steps) != 1 || plan.Steps[0].Upload == "" {
 		t.Fatalf("the plan: %+v %v", plan, err)
 	}
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", ".git", "index"), []byte("not an index"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	ph := sharedtest.HoldPages(t, cn)

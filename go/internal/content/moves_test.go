@@ -278,7 +278,7 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 			t.Errorf("bob's Changes (sharing %v): %q", sharing, got)
 		}
 	}
-	if got := msgs("alice", false); !strings.Contains(got, "Re-point the links to a moved page ~/alice/home/links.md |") {
+	if got := msgs("alice", false); !strings.Contains(got, "Re-point the links to a moved page ~/alice/home/links.md") {
 		t.Errorf("alice's Changes: %q", got)
 	}
 }

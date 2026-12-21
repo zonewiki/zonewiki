@@ -149,14 +149,14 @@ func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
 	ref := mustList(t, ph, cn, "alice", "jam", false)
 	var files []string
 	for name, text := range metaEntryTexts {
-		files = append(files, name+".md", text)
+		files = append(files, "main/"+name+".md", text)
 	}
 	moveWriteFiles(t, cn, "Pages", files...)
 	var got []string
 	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {
 		got = append(got, p.Slug)
 	}
-	if want := []string{"both", "inline", "lists"}; !slices.Equal(got, want) {
+	if want := []string{"main/both", "main/inline", "main/lists"}; !slices.Equal(got, want) {
 		t.Errorf("the pages of %s: %q, want %q", ref, got, want)
 	}
 }
@@ -173,7 +173,7 @@ func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
 	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {
 		got = append(got, p.Slug)
 	}
-	if want := []string{"two"}; !slices.Equal(got, want) {
+	if want := []string{"main/two"}; !slices.Equal(got, want) {
 		t.Errorf("the pages of %s: %q, want %q", ref, got, want)
 	}
 }

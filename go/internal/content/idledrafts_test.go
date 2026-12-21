@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // idleDraftsWiki: a content with git (on the tag sqlitestore, its SQLite
@@ -57,39 +58,39 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	t.Parallel()
 	cn := idleDraftsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	since := idleDraftsDraft(t, cn, "alice", "p.md", "# P\n\n- [ ] one\n\nalice's line\n")
-	if due, err := cn.IdleDrafts(since.Add(idleTicksAfter)); err != nil || len(due) != 1 || due[0].Rel != "p.md" || due[0].Writer() != "alice" || !due[0].Since.Equal(since) {
+	since := idleDraftsDraft(t, cn, "alice", "main/p.md", "# P\n\n- [ ] one\n\nalice's line\n")
+	if due, err := cn.IdleDrafts(since.Add(idleTicksAfter)); err != nil || len(due) != 1 || due[0].Rel != "main/p.md" || due[0].Writer() != "alice" || !due[0].Since.Equal(since) {
 		t.Errorf("due at 2 minutes: %v, %v; want p", due, err)
 	}
-	idleDraftsSave(t, ph, cn, "p.md", since.Add(idleDraftAfter-time.Second))
-	if got := x1Last(t, cn, "p.md"); got != "carol: Make" {
+	idleDraftsSave(t, ph, cn, "main/p.md", since.Add(idleDraftAfter-time.Second))
+	if got := x1Last(t, cn, "main/p.md"); got != "carol: Make" {
 		t.Errorf("a typed draft saved before 10 minutes: %q", got)
 	}
-	idleDraftsSave(t, ph, cn, "p.md", since.Add(idleDraftAfter))
-	if got := x1Last(t, cn, "p.md"); got != "alice: Save p" {
+	idleDraftsSave(t, ph, cn, "main/p.md", since.Add(idleDraftAfter))
+	if got := x1Last(t, cn, "main/p.md"); got != "alice: Save main/p" {
 		t.Errorf("the idle draft's version: %q; want alice's Save p", got)
 	}
-	if d, err := cn.Draft("p.md"); err != nil || d.Writer() != "" {
+	if d, err := cn.Draft("main/p.md"); err != nil || d.Writer() != "" {
 		t.Errorf("p's draft after its save: %+v, %v", d, err)
 	}
 
-	ticked := idleDraftsDraft(t, cn, "bob", "t.md", "# T\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
-	idleDraftsSave(t, ph, cn, "t.md", ticked.Add(idleTicksAfter))
-	if got := x1Last(t, cn, "t.md"); got != "bob: Save t" {
+	ticked := idleDraftsDraft(t, cn, "bob", "main/t.md", "# T\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
+	idleDraftsSave(t, ph, cn, "main/t.md", ticked.Add(idleTicksAfter))
+	if got := x1Last(t, cn, "main/t.md"); got != "bob: Save main/t" {
 		t.Errorf("the tick's version after 2 minutes: %q; want bob's Save t", got)
 	}
 
-	first := idleDraftsDraft(t, cn, "alice", "h.md", "# H\n\nfirst\n")
+	first := idleDraftsDraft(t, cn, "alice", "main/h.md", "# H\n\nfirst\n")
 	time.Sleep(5 * time.Millisecond)
-	idleDraftsDraft(t, cn, "alice", "h.md", "# H\n\nsecond\n")
-	idleDraftsSave(t, ph, cn, "h.md", first.Add(idleDraftAfter))
-	if got := x1Last(t, cn, "h.md"); got != "carol: Make" {
+	idleDraftsDraft(t, cn, "alice", "main/h.md", "# H\n\nsecond\n")
+	idleDraftsSave(t, ph, cn, "main/h.md", first.Add(idleDraftAfter))
+	if got := x1Last(t, cn, "main/h.md"); got != "carol: Make" {
 		t.Errorf("a draft saved again just before the step was saved by it: %q", got)
 	}
 
 	head := storeHead(t, cn)
-	writersLand(t, cn, "", "p.md", "# P\n\nZonewiki's own\n", true)
-	idleDraftsSave(t, ph, cn, "p.md", time.Now().Add(time.Hour))
+	writersLand(t, cn, "", "main/p.md", "# P\n\nZonewiki's own\n", true)
+	idleDraftsSave(t, ph, cn, "main/p.md", time.Now().Add(time.Hour))
 	if store.OpenerInUse() == nil {
 		writeTestPage(t, cn, "main/x.md") // by hand: no writer noted
 		cn.NoteDraft(cn.Cfg.Data+"/"+layouttest.Uploads(layouttest.Main, "x.png"), "alice")
@@ -99,7 +100,7 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	if storeHead(t, cn) != head {
 		t.Error("a text without a writer, or what isn't a page, was saved")
 	}
-	if due, err := cn.IdleDrafts(time.Now().Add(time.Hour)); err != nil || len(due) != 1 || due[0].Rel != "h.md" {
+	if due, err := cn.IdleDrafts(time.Now().Add(time.Hour)); err != nil || len(due) != 1 || due[0].Rel != "main/h.md" {
 		t.Errorf("due later: %v, %v; want h alone", due, err)
 	}
 }
@@ -122,18 +123,18 @@ func TestAnEditorGoesOnAfterAnIdleSaveOnGitAndSQLite(t *testing.T) {
 		}
 	}
 	write("# P\n\nalice's\n")
-	d, err := cn.Draft("p.md")
+	d, err := cn.Draft("main/p.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.CommitIdleDraft(ph, "p.md", d.Since.Add(idleDraftAfter)); err != nil || x1Last(t, cn, "p.md") != "alice: Save p" {
-		t.Fatalf("the idle save: %v, %q", err, x1Last(t, cn, "p.md"))
+	if err := cn.CommitIdleDraft(ph, "main/p.md", d.Since.Add(idleDraftAfter)); err != nil || x1Last(t, cn, "main/p.md") != "alice: Save main/p" {
+		t.Fatalf("the idle save: %v, %q", err, x1Last(t, cn, "main/p.md"))
 	}
 	if text, err := x1PageText(cn, "main/p"); err != nil || text != "# P\n\nalice's\n" {
 		t.Errorf("the page after the idle save: %q, %v", text, err)
 	}
 	write("# P\n\nalice's, more\n")
-	if d, err := cn.Draft("p.md"); err != nil || d.Writer() != "alice" {
+	if d, err := cn.Draft("main/p.md"); err != nil || d.Writer() != "alice" {
 		t.Errorf("the next save: %+v, %v; want alice's draft", d, err)
 	}
 }
@@ -146,13 +147,13 @@ func TestAnIdleDraftTypedBackIsForgotten(t *testing.T) {
 	cn := idleDraftsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	head := storeHead(t, cn)
-	idleDraftsDraft(t, cn, "alice", "h.md", "# H\n\ntyped\n")
-	since := idleDraftsDraft(t, cn, "alice", "h.md", "# H\n")
-	idleDraftsSave(t, ph, cn, "h.md", since.Add(idleDraftAfter))
+	idleDraftsDraft(t, cn, "alice", "main/h.md", "# H\n\ntyped\n")
+	since := idleDraftsDraft(t, cn, "alice", "main/h.md", "# H\n")
+	idleDraftsSave(t, ph, cn, "main/h.md", since.Add(idleDraftAfter))
 	if storeHead(t, cn) != head {
 		t.Error("a version made of a draft typed back")
 	}
-	if d, err := cn.Draft("h.md"); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
+	if d, err := cn.Draft("main/h.md"); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
 		t.Errorf("the note of the draft typed back: %+v, %v; want none", d, err)
 	}
 }
@@ -167,26 +168,26 @@ func TestAnIdleSaveTakesNoHandEditUnderAStaleNote(t *testing.T) {
 	storeOnDiskOnly(t, "git's notes in memory, a commit and an edit made by hand")
 	cn := idleDraftsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	idleDraftsDraft(t, cn, "alice", "p.md", "# P\n\nalice's\n")
-	if r := cn.RunGit("commit", "-q", "-m", "by hand", "--author", "Owner <o@x>", "--", "p.md"); r.Code != 0 {
+	idleDraftsDraft(t, cn, "alice", "main/p.md", "# P\n\nalice's\n")
+	if r := storetest.GitIn(t, cn.Store, "main", "commit", "-q", "-m", "by hand", "--author", "Owner <o@x>", "--", "p.md"); r.Code != 0 {
 		t.Fatalf("git commit: %+v", r)
 	}
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "p.md"), []byte("# P\n\nthe owner's hand edit\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", "p.md"), []byte("# P\n\nthe owner's hand edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	idleDraftsDraft(t, cn, "bob", "h.md", "# H\n\nbob's\n")
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "h.md")); err != nil {
+	idleDraftsDraft(t, cn, "bob", "main/h.md", "# H\n\nbob's\n")
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "h.md")); err != nil {
 		t.Fatal(err)
 	}
 	head := storeHead(t, cn)
-	for _, rel := range []string{"p.md", "h.md"} {
+	for _, rel := range []string{"main/p.md", "main/h.md"} {
 		idleDraftsSave(t, ph, cn, rel, time.Now().Add(time.Hour))
 		if d, err := cn.Draft(rel); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
 			t.Errorf("%s's stale note: %+v, %v; want none", rel, d, err)
 		}
 	}
 	if storeHead(t, cn) != head {
-		t.Errorf("a hand edit or removal saved under a stale note: %q, %q", x1Last(t, cn, "p.md"), x1Last(t, cn, "h.md"))
+		t.Errorf("a hand edit or removal saved under a stale note: %q, %q", x1Last(t, cn, "main/p.md"), x1Last(t, cn, "main/h.md"))
 	}
 	if ds, err := cn.Drafts(); err != nil || len(ds) != 0 {
 		t.Errorf("drafts left: %v, %v", ds, err)
