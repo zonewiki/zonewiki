@@ -37,7 +37,7 @@ import (
 // the leaves whose names all say what they are (asker, place, refusal …).
 // Every other folder of go/internal/ is in docFoldersNot, with why.
 var docFolders = []string{"internal/wiki", "internal/reformat", "internal/adopt", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/render", "internal/semantic", "internal/tasksyntax",
-	"internal/tasklogic", "internal/mdtext", "internal/pagefiles", "internal/embeds", "internal/wiki/wikitest", "internal/modetest", "internal/layouttest", "internal/shared/sharedtest", "internal/history",
+	"internal/tasklogic", "internal/mdtext", "internal/pagefiles", "internal/embeds", "internal/wiki/wikitest", "internal/modetest", "internal/branchlocktest", "internal/layouttest", "internal/shared/sharedtest", "internal/history",
 	"internal/asker", "internal/atomicfile", "internal/commitwords", "internal/gitrepo", "internal/mdimport", "internal/oplog", "internal/place", "internal/refusal", "internal/said", "internal/settingsfile",
 	"internal/storage", "internal/storage/storagetest", "internal/gitstore", "internal/sqlitestore", "internal/router", "internal/router/routertest", "internal/textdiff", "internal/textmerge"}
 

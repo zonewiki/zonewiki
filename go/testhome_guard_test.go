@@ -128,7 +128,6 @@ var testHomeToday = map[string]string{
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                          "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
 	"internal/content TestTheMetaEntrySaysWhatItSaidOfTheEmbeds":                     "names pages' code only, and reads what the tasks' kinds find in a page, which content.New hands to the pages (testPages gives them none)",
 	"internal/content TestAMainSpaceRenameRepointsHerPrivateLink":                    pagesAndTasksInContent,
-	"internal/content TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover":        pagesAndTasksInContent,
 	"internal/content TestAMoveRepointsTheMoversOwnLinks":                            pagesAndTasksInContent,
 	"internal/content TestAMovedPageAndANoteKeepTheirListsThroughTheKinds":           pagesAndTasksInContent,
 	"internal/content TestAMovedPageKeepsItsLists":                                   pagesAndTasksInContent,

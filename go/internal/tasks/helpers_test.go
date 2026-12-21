@@ -23,6 +23,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
@@ -857,34 +858,17 @@ func putFile(t *testing.T, cn *Tasks, rel string, data []byte) {
 }
 
 // refuseCommits: the wiki's git refuses every commit from here on, until
-// allowCommits (branchLock).
+// allowCommits (branchlocktest).
 func refuseCommits(t *testing.T, cn *Tasks) {
 	t.Helper()
 	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
-	if err := os.WriteFile(branchLock(t, cn.Cfg.Data), nil, 0o666); err != nil {
-		t.Fatal(err)
-	}
+	branchlocktest.Lock(t, cn.Cfg.Data)
 }
 
 // allowCommits: the wiki's git commits again (refuseCommits' lock gone).
 func allowCommits(t *testing.T, cn *Tasks) {
 	t.Helper()
-	if err := os.Remove(branchLock(t, cn.Cfg.Data)); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// branchLock: the lock of the branch dir's repository is on. While it is
-// there git refuses every commit, which can't move the branch: as a
-// pre-commit hook that fails did before Zonewiki's git ran no hook.
-func branchLock(t *testing.T, dir string) string {
-	t.Helper()
-	head, err := os.ReadFile(filepath.Join(dir, ".git", "HEAD"))
-	ref, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: ")
-	if err != nil || !ok {
-		t.Fatalf("HEAD: %v %q", err, head)
-	}
-	return filepath.Join(dir, ".git", filepath.FromSlash(ref)+".lock")
+	branchlocktest.Unlock(t, cn.Cfg.Data)
 }
 
 // registryFailopenContent: alice's list secretboard, made in dev with a task,

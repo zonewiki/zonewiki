@@ -291,6 +291,7 @@ var importFoldersNot = map[string]string{
 	"internal/mdtext":            "a leaf: markdown source text; imports nothing of Zonewiki",
 	"internal/layouttest":        "a test's helper: the layout's paths from place and taskfiles; imported by tests alone (TestTestOnlyLeavesAreForTestsAlone)",
 	"internal/modetest":          "a test's helper, which testOnlyLeaves names and TestTestOnlyLeavesAreForTestsAlone holds",
+	"internal/branchlocktest":    "a test's helper, which testOnlyLeaves names and TestTestOnlyLeavesAreForTestsAlone holds",
 	"internal/oplog":             "a leaf: Zonewiki's log; imports nothing of Zonewiki",
 	"internal/said":              "a leaf: the types of the catalog's texts; imports nothing of Zonewiki",
 	"internal/settingsfile":      "a leaf: the settings file's format; imports atomicfile alone",
@@ -824,15 +825,17 @@ func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
 // below the wiki (ones the wiki imports itself), never the wiki or a layer
 // above it.
 var storeTestImports = map[string]string{
-	"zonewiki/internal/layouttest": "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
-	"zonewiki/internal/modetest":   "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/branchlocktest": "a repository that refuses every commit, its branch locked (Lock), for the tests of a commit git refuses",
+	"zonewiki/internal/layouttest":     "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/modetest":       "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // testOnlyLeaves: the packages made for tests alone that the tests of a
 // layer below the wiki may import though the wiki doesn't (it imports no
 // test's helper), each with why: they import nothing of Zonewiki.
 var testOnlyLeaves = map[string]string{
-	"zonewiki/internal/modetest": "a test's probe of a file's mode; imports nothing of Zonewiki",
+	"zonewiki/internal/modetest":       "a test's probe of a file's mode; imports nothing of Zonewiki",
+	"zonewiki/internal/branchlocktest": "a test's lock of a repository's branch, so git refuses a commit; imports nothing of Zonewiki",
 }
 
 // testOnlyHelpers: the packages made for tests alone that import of
@@ -1033,8 +1036,9 @@ var sharedImports = map[string]string{
 // besides sharedImports, each with why: only packages below the wiki that
 // don't import shared.
 var sharedTestImports = map[string]string{
-	"zonewiki/internal/layouttest":   "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
-	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
+	"zonewiki/internal/branchlocktest": "a repository that refuses every commit, its branch locked (Lock), for the tests of a commit git refuses",
+	"zonewiki/internal/layouttest":     "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/settingsfile":   "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 }
 
 // tasksImports: the packages of Zonewiki the tasks (go/internal/tasks:
@@ -1073,6 +1077,7 @@ var tasksImports = map[string]string{
 // import besides tasksImports, each with why: only packages below the wiki
 // that don't import tasks.
 var tasksTestImports = map[string]string{
+	"zonewiki/internal/branchlocktest":    "a repository that refuses every commit, its branch locked (Lock), for the tests of a commit git refuses",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
@@ -1158,6 +1163,7 @@ var contentImports = map[string]string{
 // files) may import besides contentImports, each with why: only packages
 // below the wiki that don't import content.
 var contentTestImports = map[string]string{
+	"zonewiki/internal/branchlocktest":    "a repository that refuses every commit, its branch locked (Lock), for the tests of a commit git refuses",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings)",

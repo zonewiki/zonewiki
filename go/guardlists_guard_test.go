@@ -50,6 +50,7 @@ var heldFoldersNot = map[string]string{
 	"internal/wiki/wikitest":     "the tests' wiki and helpers, not the server's code",
 	"internal/layouttest":        "the tests' spelling of where the layout keeps things, not the server's code; it imports of Zonewiki only place and taskfiles",
 	"internal/modetest":          "the tests' probe of a file's mode, not the server's code; it imports nothing of Zonewiki",
+	"internal/branchlocktest":    "the tests' lock of a repository's branch, so git refuses a commit, not the server's code; it imports nothing of Zonewiki",
 	"internal/shared/sharedtest": "the tests' hold of the page writes' lock, not the server's code; it imports of Zonewiki only shared",
 	"internal/wikiarchive":       "the file a whole wiki moves in, read and written whole by the commands",
 

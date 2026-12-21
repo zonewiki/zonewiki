@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -99,15 +100,7 @@ func tasksInPart4g2Land(t *testing.T, kind string) {
 // committed, never ErrTasksMadeInPart.
 func TestLandFilesTasksAcrossStoresNotCommittedWrittenAnyway(t *testing.T) {
 	sh := tasksInPart4g2Shared(t)
-	dev := filepath.Join(sh.Cfg.Data, "dev", ".git")
-	head, err := os.ReadFile(filepath.Join(dev, "HEAD"))
-	ref, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: ")
-	if err != nil || !ok {
-		t.Fatalf("dev's HEAD: %v %q", err, head)
-	}
-	if err := os.WriteFile(filepath.Join(dev, filepath.FromSlash(ref)+".lock"), nil, 0o666); err != nil {
-		t.Fatal(err)
-	}
+	branchlocktest.Lock(t, filepath.Join(sh.Cfg.Data, "dev"))
 	sh.TaskFiles.Lock()
 	tl, err := sh.TaskFiles.PlanLocked(access.AsUser("alice"), []taskmodel.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")}, func(t *access.Task) bool {
 		if t.ID != "m1" {

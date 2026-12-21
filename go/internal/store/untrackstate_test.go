@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 )
@@ -152,19 +153,14 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 	t.Parallel()
 	st := trackedStateStore(t)
-	lock := filepath.Join(st.Cfg.Data, ".git", gitIn(t, st, "symbolic-ref", "HEAD")+".lock")
-	if err := os.WriteFile(lock, nil, 0o666); err != nil {
-		t.Fatal(err)
-	}
+	branchlocktest.Lock(t, st.Cfg.Data)
 	head, status := gitIn(t, st, "rev-parse", "HEAD"), gitIn(t, st, "status", "--porcelain")
 	st.UntrackState()
 	if gitIn(t, st, "rev-parse", "HEAD") != head || gitIn(t, st, "status", "--porcelain") != status ||
 		gitIn(t, st, "ls-files", "--", ".zone/") != ".zone/config\n.zone/secret_key" {
 		t.Fatalf("a refused commit changed something: %s", gitIn(t, st, "status", "--porcelain"))
 	}
-	if err := os.Remove(lock); err != nil {
-		t.Fatal(err)
-	}
+	branchlocktest.Unlock(t, st.Cfg.Data)
 	st.UntrackState()
 	if gitIn(t, st, "ls-files", "--", ".zone/") != "" || gitIn(t, st, "log", "-1", "--format=%s") != history.UntrackMessage {
 		t.Errorf("not taken out at the next start")
