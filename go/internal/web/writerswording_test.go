@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -20,14 +21,11 @@ func TestWritersWordingPutsTheAssistantAfterTheAuthor(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	storetest.GitOn(t, wk.Store)
 	p := "# P\n"
-	wikitest.LandTexts(t, wk, "alice", "Update p (MCP)"+history.CommitTrailers("Claude", "")+"\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("alice"), map[string]*string{"p.md": &p})
-	hist := html.UnescapeString(team15aGet(t, wk, "alice", "/history/p").Body.String())
+	wikitest.LandTexts(t, wk, "alice", "Update p (MCP)"+history.CommitTrailers("Claude", "")+"\n"+storage.CoWriterTrailer("bob")+"\n"+storage.CoWriterTrailer("alice"), map[string]*string{"main/p.md": &p})
+	hist := html.UnescapeString(team15aGet(t, wk, "alice", "/history/main/p").Body.String())
 	if !strings.Contains(hist, `<span class="hist-by"> · alice through Claude and bob</span>`) {
 		t.Errorf("history row: %s", writersWordingAround(hist, "hist-by"))
 	}
@@ -47,13 +45,10 @@ func TestChangesRowOfNoAuthorPutsAndBeforeTheCoWriters(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
+	storetest.GitOn(t, wk.Store)
 	p := "# P\n"
-	wikitest.LandTexts(t, wk, "", "Update p (MCP)"+history.CommitTrailers("Claude", "")+"\n"+storage.CoWriterTrailer("bob"), map[string]*string{"p.md": &p})
+	wikitest.LandTexts(t, wk, "", "Update p (MCP)"+history.CommitTrailers("Claude", "")+"\n"+storage.CoWriterTrailer("bob"), map[string]*string{"main/p.md": &p})
 	row := writersWordingAround(html.UnescapeString(team15aGet(t, wk, "alice", "/changes").Body.String()), "changes-who")
 	if want := `>through Claude</span><span class="hist-by"> and bob</span>`; !strings.Contains(row, want) {
 		t.Errorf("Changes row lacks %q: %s", want, row)

@@ -9,30 +9,31 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// On the one store "" every version a page door or a list door prints is
-// today's bytes: page links bare and whole, Changes' Undo field the
-// whole id, the address an undo comes back to with the whole id
-// (undone) or the first 12 of what was asked (undo_refused). No "@"
-// anywhere.
-func TestVersionsPrintedOnOneStoreAreTodays(t *testing.T) {
+// On a space's store every version a page door prints is bare, the
+// space in the page's address beside it: page links bare and whole, no
+// "@" on the history, a diff or a revision. A list door names the store:
+// Changes' Undo field the whole id with "@main", the address an undo
+// comes back to with the whole id (undone) or the first 12 of what was
+// asked (undo_refused), each with the store.
+func TestVersionsPrintedOnASpacesStore(t *testing.T) {
 	wk, first, head := versionDoorsWiki(t)
 	h := gateSignedIn(t, wk)
-	_, hist := versionDoorsGet(h, "/history/p")
-	for _, want := range []string{`href="/revision/p/` + first + `"`, `href="/diff/p/` + head + `"`, `href="/diff/p/` + first + `"`} {
+	_, hist := versionDoorsGet(h, "/history/main/p")
+	for _, want := range []string{`href="/revision/main/p/` + first + `"`, `href="/diff/main/p/` + head + `"`, `href="/diff/main/p/` + first + `"`} {
 		if !strings.Contains(hist, want) {
 			t.Errorf("the history lacks %s", want)
 		}
 	}
-	_, diff := versionDoorsGet(h, "/diff/p/"+head)
-	_, rev := versionDoorsGet(h, "/revision/p/"+first[:7])
+	_, diff := versionDoorsGet(h, "/diff/main/p/"+head)
+	_, rev := versionDoorsGet(h, "/revision/main/p/"+first[:7])
 	_, changes := versionDoorsGet(h, "/changes")
-	if !strings.Contains(diff, `href="/diff/p/`+first+`" class="btn">← Older</a>`) {
+	if !strings.Contains(diff, `href="/diff/main/p/`+first+`" class="btn">← Older</a>`) {
 		t.Errorf("the diff's Older link isn't %s's: %.2000s", first, diff)
 	}
-	if !strings.Contains(changes, `<input type="hidden" name="sha" value="`+head+`">`) {
+	if !strings.Contains(changes, `<input type="hidden" name="sha" value="`+head+`@main">`) {
 		t.Errorf("Changes' Undo field isn't the whole id %s", head)
 	}
-	for name, body := range map[string]string{"history": hist, "diff": diff, "revision": rev, "changes": changes} {
+	for name, body := range map[string]string{"history": hist, "diff": diff, "revision": rev} {
 		if strings.Contains(body, head+"@") || strings.Contains(body, first+"@") || strings.Contains(body, first[:7]+"@") || strings.Contains(body, head[:7]+"@") {
 			t.Errorf("the %s page prints a version with a store", name)
 		}
@@ -41,14 +42,14 @@ func TestVersionsPrintedOnOneStoreAreTodays(t *testing.T) {
 	undo := func(v ...string) *http.Response {
 		return saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": v}, underPagesLock(sv, sv.undoChangesRoute)).Result()
 	}
-	refused := undo(first) // p changed again since: not undone
-	if loc := refused.Header.Get("Location"); refused.StatusCode != http.StatusSeeOther || loc != "/changes?undo_refused="+first[:12] {
-		t.Errorf("a refused undo comes back to %d %q; want undo_refused=%s", refused.StatusCode, loc, first[:12])
+	refused := undo(first + "@main") // p changed again since: not undone
+	if loc := refused.Header.Get("Location"); refused.StatusCode != http.StatusSeeOther || loc != "/changes?undo_refused="+first[:12]+"%40main" {
+		t.Errorf("a refused undo comes back to %d %q; want undo_refused=%s@main", refused.StatusCode, loc, first[:12])
 	}
-	done := undo(head)
+	done := undo(head + "@main")
 	if loc := done.Header.Get("Location"); done.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, "/changes?undone=") ||
-		len(strings.TrimPrefix(loc, "/changes?undone=")) != len(head) || strings.Contains(loc, "%40") {
-		t.Errorf("an undo comes back to %d %q; want undone= a whole id", done.StatusCode, loc)
+		len(strings.TrimPrefix(loc, "/changes?undone=")) != len(head+"%40main") || !strings.HasSuffix(loc, "%40main") {
+		t.Errorf("an undo comes back to %d %q; want undone= a whole id @main", done.StatusCode, loc)
 	}
 }
 
