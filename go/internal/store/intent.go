@@ -188,7 +188,9 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 // or the start set up no repository for it (GitSetup: its git init
 // failed, or never ran), as the store holds it, no disk read; one
 // (RefusedInvalid) in its own words where key is none of the wiki's
-// stores (storeKeys), for which no repository is made.
+// stores (storeKeys), for which no repository is made, unless the
+// registry lists it (madeOnFirstWrite): its first write makes it, with
+// history where the wiki keeps it, so it is judged so, nothing made.
 // A sequence needs it: its start tells what landed by the commits after
 // each store's head. Nil where it keeps one. Asked again by the checks of a
 // move across stores (pages' HistoryAcrossRefused), so its dialog says it.
@@ -197,14 +199,20 @@ func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(keys, key) {
+	set := false
+	if slices.Contains(keys, key) {
+		r := st.repoOf(key)
+		r.setUp.Lock()
+		set = r.setUp.dir != "" && r.setUp.dir == r.dir()
+		r.setUp.Unlock()
+	} else if made, err := st.madeOnFirstWrite(key); err != nil {
+		return err
+	} else if !made {
 		oplog.Logf("a sequence refused: %q is none of the wiki's stores", key)
 		return refusal.Refuse(MsgSequenceNoStore)
+	} else {
+		set = true // made by its first write (makeStore), set up then
 	}
-	r := st.repoOf(key)
-	r.setUp.Lock()
-	set := r.setUp.dir != "" && r.setUp.dir == r.dir()
-	r.setUp.Unlock()
 	if st.Cfg.Caps.History && set {
 		return nil
 	}

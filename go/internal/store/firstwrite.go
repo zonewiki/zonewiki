@@ -116,6 +116,24 @@ func (st *Store) storesMadeFor(l Landing, sl storage.Landing, one bool) error {
 	return nil
 }
 
+// madeOnFirstWrite: the store key, which the table lacks, is one a
+// landing's first write in it makes (storesMadeFor): the table the
+// wiki's folders give, and the registry lists it. An error where the
+// registry can't judge.
+func (st *Store) madeOnFirstWrite(key storage.StoreKey) (bool, error) {
+	st.repos.Lock()
+	table := st.repos.refused == nil && st.repos.found && st.repos.layout == place.SpaceStores
+	st.repos.Unlock()
+	if !table {
+		return false, nil
+	}
+	s := st.Settings()
+	if err := registryError(s); err != nil {
+		return false, err
+	}
+	return storeListed(s, storeFolderOf(key, true))
+}
+
 // storesMissing: the stores the rels of sl lie in that the table lacks,
 // under a table the wiki's folders give (TakeFolder: SpaceStores, found);
 // none where a rel lies in no store's folder, or, one, where the rels lie
