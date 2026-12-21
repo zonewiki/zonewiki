@@ -98,3 +98,60 @@ func TestFormatArchiveLeft(t *testing.T) {
 		})
 	}
 }
+
+// FormatCutOffIn, in store's own tests: every state a start refuses
+// (a journal past the stage whatever the format, the tombstone beside a
+// journal, format 4 with the stage left and no journal, a format below 4
+// beside the archive, a progress that can't be read) refused in its
+// words, and the states a start goes ahead in (format 4 done, format 3
+// staging, no format yet) nil.
+func TestFormatCutOffIn(t *testing.T) {
+	for _, c := range []struct {
+		name, format, journal string
+		stage, archive        bool
+		want                  string // "" where nothing is refused
+	}{
+		{"format 4, done", "4\n", "", false, false, ""},
+		{"format 3, staging", "3\n", "stage", true, false, ""},
+		{"no format", "", "", false, false, ""},
+		{"journal says switch", "3\n", "switch", false, false, "cut off in its switch (format 3, its journal says switch)"},
+		{"journal says done", "4\n", "done", false, false, "its journal says done"},
+		{"tombstone beside a stage journal", "4\n", "stage", true, false, "its journal says stage"},
+		{"stage left, journal lost", "4\n", "", true, false, "without it the switch can't be finished"},
+		{"archive below format 4", "3\n", "", false, true, "write 4 into " + FormatFileName},
+		{"journal unreadable", "4\n", "{", false, false, "how far a format of the wiki got can't be read"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			zone := filepath.Join(dir, ".zone")
+			for _, d := range []struct {
+				on   bool
+				path string
+			}{{true, zone}, {c.stage, filepath.Join(zone, FormatStageDirName)}, {c.archive, filepath.Join(zone, filepath.FromSlash(FormatArchiveDirName))}} {
+				if d.on {
+					if err := os.MkdirAll(d.path, 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if c.format != "" {
+				if err := os.WriteFile(filepath.Join(dir, FormatFileName), []byte(c.format), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.journal != "" {
+				body := c.journal
+				if body != "{" {
+					body = `{"step":"` + body + `"}`
+				}
+				if err := os.WriteFile(filepath.Join(zone, FormatJournalName), []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := FormatCutOffIn(dir)
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("FormatCutOffIn = %v, want %q", err, c.want)
+			}
+		})
+	}
+}
