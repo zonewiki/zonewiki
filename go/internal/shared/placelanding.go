@@ -472,79 +472,47 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 	if err := sh.CheckHeld(ph, "KeepPendingPages"); err != nil {
 		return 0, err
 	}
-	commits, n, err := sh.pendingCommits(ph, paths)
-	if err != nil {
-		return 0, err
-	}
-	for _, c := range commits {
-		if err := sh.CommitThere(ph, c.author, commitwords.PageSaved.Say(what), c.paths...); err != nil {
-			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
-		}
-	}
-	return n, nil
-}
-
-// PendingPagesKnown: nil where git can say which of paths are pending
-// and who wrote each (KeepPendingPages' first asks), PendingUnknown
-// otherwise; commits nothing. What a write that lands in several
-// stores (ReplacePagesOp) asks of all its pages before the first lands.
-func (sh *Shared) PendingPagesKnown(ph PagesHeld, paths []string) error {
-	if err := sh.CheckHeld(ph, "PendingPagesKnown"); err != nil {
-		return err
-	}
-	_, _, err := sh.pendingCommits(ph, paths)
-	return err
-}
-
-// pendingCommit: one commit KeepPendingPages makes: its author and the
-// pending pages it holds.
-type pendingCommit struct {
-	author string
-	paths  []string
-}
-
-// pendingCommits: the commits KeepPendingPages makes of the pending
-// pages among paths, one per store, author and co-writers (the same
-// writers in another order, the same last, make one), in the order they
-// first come, and how many pages they hold; PendingUnknown where git
-// can't say which are pending or who wrote them.
-func (sh *Shared) pendingCommits(ph PagesHeld, paths []string) ([]pendingCommit, int, error) {
 	files, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
-		return nil, 0, PendingUnknown(err)
+		return 0, PendingUnknown(err)
 	}
 	pending := map[string]bool{}
 	for _, f := range files {
 		pending[filepath.Join(sh.Cfg.Data, f.Rel)] = true
 	}
-	var commits []pendingCommit
-	byKey := map[string]int{}
+	// One commit per store, author and co-writers (the same writers in
+	// another order, the same last, make one), in the order they first
+	// come.
+	var keys, authors []string
+	byKey := map[string][]string{}
 	n := 0
 	for _, p := range paths {
-		if !pending[p] {
-			continue
-		}
-		var d storage.Unversioned
-		var store storage.StoreKey
-		if rel, ok := sh.WikiRel(p); ok {
-			if d, err = sh.DraftHeld(ph, rel); err != nil {
-				return nil, 0, PendingUnknown(err)
+		if pending[p] {
+			var d storage.Unversioned
+			var store storage.StoreKey
+			if rel, ok := sh.WikiRel(p); ok {
+				if d, err = sh.DraftHeld(ph, rel); err != nil {
+					return 0, PendingUnknown(err)
+				}
+				// A rel in no store is never pending, so its empty key joins no store's group.
+				store, _, _ = sh.StoreOf(rel)
 			}
-			// A rel in no store is never pending, so its empty key joins no store's group.
-			store, _, _ = sh.StoreOf(rel)
+			author := d.Writer()
+			others := slices.Sorted(slices.Values(d.Writers[:max(len(d.Writers)-1, 0)]))
+			key := strings.Join(append([]string{string(store), author}, others...), "\n") // neither a name nor a store's key holds a line break (place.UserNameRE)
+			if byKey[key] == nil {
+				keys, authors = append(keys, key), append(authors, author)
+			}
+			byKey[key] = append(byKey[key], p)
+			n++
 		}
-		author := d.Writer()
-		others := slices.Sorted(slices.Values(d.Writers[:max(len(d.Writers)-1, 0)]))
-		key := strings.Join(append([]string{string(store), author}, others...), "\n") // neither a name nor a store's key holds a line break (place.UserNameRE)
-		i, seen := byKey[key]
-		if !seen {
-			i, byKey[key] = len(commits), len(commits)
-			commits = append(commits, pendingCommit{author: author})
-		}
-		commits[i].paths = append(commits[i].paths, p)
-		n++
 	}
-	return commits, n, nil
+	for i, key := range keys {
+		if err := sh.CommitThere(ph, authors[i], commitwords.PageSaved.Say(what), byKey[key]...); err != nil {
+			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
+		}
+	}
+	return n, nil
 }
 
 // CommitThere: what the files at paths hold uncommitted (a draft, an

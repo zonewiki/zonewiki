@@ -43,9 +43,9 @@ type PagesReplaced struct {
 // first lands, every store's pages are checked under ph as each landing
 // checks its own (replaceChecks): a refusal of any refuses the whole,
 // none written. A landing refused after k stores landed leaves those
-// landed and says so (replacedInPart): every page is whole either way,
-// and the same call again replaces what is left. what names the pages
-// in the note about text kept first (KeepPendingPages).
+// landed and says so (replacedInPart): every page is whole either way.
+// what names the pages in the note about text kept first
+// (KeepPendingPages).
 func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []PageNewText, message, what string) (r PagesReplaced, err error) {
 	if err := pg.CheckHeld(ph, "ReplacePagesOp"); err != nil {
 		return r, err
@@ -111,10 +111,10 @@ func (pg *Pages) replaceStores(w PagesWrite) ([]storage.StoreKey, map[storage.St
 // user's to write and there (WritablePage), named once, as it was read
 // (its stamp now At's: else changedRefusal), its text pulling in no
 // page a guide's reader doesn't see (GuidePullsRefused, which the
-// landings then don't ask again), and git able to say which hold text
-// not in a version (PendingPagesKnown, KeepPendingPages' asks). Each
-// landing still checks its own again (WritePagesOp): a page changed
-// between is that landing's refusal.
+// landings then don't ask again). Each landing still checks its own
+// again (WritePagesOp): a page changed between is that landing's
+// refusal, and git failing there (its pending pages, its commit) that
+// landing's failure, said by replacedInPart.
 func (pg *Pages) replaceChecks(ph shared.PagesHeld, user access.Asker, w PagesWrite) error {
 	files := make([]shared.FileLand, len(w.Pages))
 	paths := make([]string, len(w.Pages))
@@ -134,10 +134,7 @@ func (pg *Pages) replaceChecks(ph shared.PagesHeld, user access.Asker, w PagesWr
 			return pg.changedRefusal(w.Pages, files, w.door)
 		}
 	}
-	if err := pg.GuidePullsRefused(user, over); err != nil {
-		return err
-	}
-	return pg.PendingPagesKnown(ph, paths)
+	return pg.GuidePullsRefused(user, over)
 }
 
 // replacedInPart: ReplacePagesOp's answer where the landing of the store
@@ -145,7 +142,9 @@ func (pg *Pages) replaceChecks(ph shared.PagesHeld, user access.Asker, w PagesWr
 // where none did. A refusal (nothing written in left[0]) is refused
 // again naming the spaces done and those not written, with its own
 // words; any other failure is MadeInPart's, saying the same (and, where
-// left[0]'s pages are written all the same, what err says of them).
+// left[0]'s pages are written all the same, what err says of them: not
+// committed, they are the asker's drafts, which the asker's next save of
+// them commits; a call again finds nothing to replace in them).
 func replacedInPart(done, left []storage.StoreKey, err error) error {
 	if len(done) == 0 {
 		return err
@@ -157,12 +156,15 @@ func replacedInPart(done, left []storage.StoreKey, err error) error {
 	var we *pagefiles.WriteError
 	if errors.As(err, &we) && we.Written() {
 		msg += fmt.Sprintf("; in %s %s", left[0], we.Said())
+		if errors.Is(err, storage.ErrNotCommitted) {
+			msg += ": those pages are kept as your drafts, committed by your next save of them"
+		}
 		left = left[1:]
 	}
 	if len(left) > 0 {
-		msg += fmt.Sprintf("; in %s nothing was written", storeNames(left))
+		msg += fmt.Sprintf("; in %s nothing was written, and the same call again replaces there", storeNames(left))
 	}
-	return pagefiles.MadeInPart(msg+"; the same call again replaces what is left", err)
+	return pagefiles.MadeInPart(msg, err)
 }
 
 // storeNames: the stores' keys (each a space's folder as written) as a

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
@@ -147,7 +148,8 @@ func TestReplaceAcrossStoresChecksEveryStoreFirst(t *testing.T) {
 
 // A landing failing after the first store landed (main's git can't
 // commit) leaves dev's landed and says so: the spaces done, and that
-// the rest was not committed.
+// main's pages are written, not committed, kept as the asker's drafts
+// (a call again would find nothing to replace in them).
 func TestReplaceAcrossStoresSecondFailingSaysFirstLanded(t *testing.T) {
 	pg := replaceStoresWiki(t)
 	before := replaceStoresLogs(t, pg)
@@ -162,10 +164,76 @@ func TestReplaceAcrossStoresSecondFailingSaysFirstLanded(t *testing.T) {
 	if msg := err.Error(); !strings.Contains(msg, "eplaced in dev and committed there") || !strings.Contains(msg, "in main") {
 		t.Errorf("told %q, want dev's replace said done and main's not", msg)
 	}
+	if msg := err.Error(); !strings.Contains(msg, "in main the change is written but not committed: those pages are kept as your drafts, committed by your next save of them") || strings.Contains(msg, "same call again") {
+		t.Errorf("told %q, want main's pages said kept as alice's drafts, no call again", msg)
+	}
 	if head := movedAcrossHead(t, pg, "dev"); head != replaceStoresMessage {
 		t.Errorf("dev's last commit says %q, want the replace landed", head)
 	}
 	if log := movedLinksSaidLog(t, pg, "main"); log != before["main"] {
 		t.Errorf("main got a commit:\n%s", log)
 	}
+}
+
+// A replace over several stores (dana, admin outside main, owning ops)
+// whose text would make main's wiki guide pull in main/diary, a page
+// dana doesn't see, is refused before any store lands: the landings
+// don't ask the guide's pull again, so the check before them is the only
+// one (replaceChecks).
+func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
+	pg, _ := configContent(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
+	for rel, text := range map[string]string{"main/wiki-guide.md": "# Guide\n\nfoo\n", "main/diary.md": "# Diary\n\nsecret\n", "ops/p.md": "# P\n\nfoo\n"} {
+		p := filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "ops"})
+	pg.Cfg.Caps.History = true
+	if err := pg.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	writeSpace(t, pg, place.MainSpaceFile, "members = owner:owns\n")
+	writeSpace(t, pg, "ops", "members = dana:owns\n")
+	before := map[storage.StoreKey]string{}
+	for _, key := range []storage.StoreKey{"main", "ops"} {
+		before[key] = movedAcrossHead(t, pg, key)
+	}
+	var writes []PageNewText
+	for _, slug := range []string{"main/wiki-guide", "ops/p"} {
+		at, err := pg.PageStamp(slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writes = append(writes, PageNewText{Slug: slug, Text: strings.ReplaceAll(storePage(pg, slug+".md"), "foo", "@diary.md"), At: at})
+	}
+	r, err := pg.ReplacePagesOp(sharedtest.HoldPages(t, pg), access.AsUser("dana"), writes, replaceStoresMessage, "pages before replacing foo")
+	if err == nil || r.Stores != 0 {
+		t.Errorf("landed in %d stores, told %v: the guide pulls in main/diary for dana", r.Stores, err)
+	}
+	for _, key := range []storage.StoreKey{"main", "ops"} {
+		if head := movedAcrossHead(t, pg, key); head != before[key] {
+			t.Errorf("%s got a commit: %q", key, head)
+		}
+	}
+	for _, rel := range []string{"main/wiki-guide.md", "ops/p.md"} {
+		if got := storePage(pg, rel); strings.Contains(got, "@diary.md") {
+			t.Errorf("%s was written: %q", rel, got)
+		}
+	}
+}
+
+// A page named twice in a store after the first (main/a) refuses the
+// whole before dev lands, nothing written anywhere.
+func TestReplaceAcrossStoresRefusesAPageNamedTwice(t *testing.T) {
+	pg := replaceStoresWiki(t)
+	before := replaceStoresLogs(t, pg)
+	_, err := replaceStoresOp(t, pg, "alice", "dev/b", "main/a", "main/a")
+	if err == nil || !strings.Contains(err.Error(), "named twice") {
+		t.Errorf("told %v, want main/a named twice", err)
+	}
+	replaceStoresUnchanged(t, pg, before, "dev/b", "main/a")
 }
