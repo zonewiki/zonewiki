@@ -882,7 +882,7 @@ That is what a folder of Markdown notes wants once, and what a mistyped `ZONE_DA
 `--init` (or `ZONE_INIT=1`) lists the files at the top and says it will move them into `main/`.
 On a terminal it asks, y or yes to go on, anything else (Enter too) is no, and nothing moves.
 Without a terminal (a container, a service) no one is asked: it refuses, naming the files, so nothing moves unasked; move the files into `main/` yourself and start again.
-Then it moves each entry at the top but `.zone/` and `main/` into `main/` (a rename, never over anything: where `main/` holds the name already it refuses before it moves any), makes `main/` a repository (one commit holding the files as they were), and writes the format file last.
+Then it moves each entry at the top but `.zone/` and `main/` into `main/` (a rename, never over anything: where `main/` holds the name already it refuses before it moves any), makes `main/` a repository (one commit holding the files as they were), puts it on `.zone/repos` as a new wiki's start does, and writes the format file last.
 A start cut off in the move is finished by the next one with `--init`, which asks again for the rest.
 It refuses, with its reason, a folder with a `.git` at its top or inside an entry it would move (a history is not moved), one that keeps users' pages as an older wiki does (`private/`, `groups/`, `spaces/`, `~/`: run `zonewiki format`), a `main/` that is a file, or a `main/.git` Zonewiki didn't begin.
 After the first start the folder is a wiki, so `ZONE_INIT` may stay set.

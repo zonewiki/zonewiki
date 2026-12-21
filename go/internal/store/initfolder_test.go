@@ -54,7 +54,7 @@ func initFolderGit(t *testing.T, st *Store, dir string, args ...string) string {
 }
 
 // initFolderMade: st's folder is a wiki in format 4 with main/ its one
-// repository: Zonewiki's first commit holding the files (rels in main/),
+// repository, on .zone/repos: Zonewiki's first commit holding the files (rels in main/),
 // as many commits as want, nothing else at the top, taken as a store per
 // space.
 func initFolderMade(t *testing.T, st *Store, commits string, files ...string) {
@@ -73,6 +73,10 @@ func initFolderMade(t *testing.T, st *Store, commits string, files ...string) {
 		if !slices.Contains(tracked, f) {
 			t.Errorf("%s not in main's first commit: %v", f, tracked)
 		}
+	}
+	first := initFolderGit(t, st, "main", "rev-list", "--max-parents=0", "HEAD")
+	if got := reposListOf(t, st)["main"]; got != (RepoMade{Key: "main", How: repoByStart, Sha: first}) {
+		t.Errorf("main listed %+v, want by start at %s: a store off .zone/repos is never opened", got, first)
 	}
 	if err := st.TakeFolder(st.Cfg); err != nil || st.Layout() != place.SpaceStores {
 		t.Errorf("taken: %v, layout %v", err, st.Layout())

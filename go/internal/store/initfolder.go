@@ -80,6 +80,9 @@ func (st *Store) InitFolder(ask InitAsk) error {
 			return err
 		}
 	}
+	if err := st.initListMain(main); err != nil {
+		return err
+	}
 	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
 	}
@@ -316,6 +319,25 @@ func (st *Store) initMakeMain(main string) error {
 		return fmt.Errorf("main/'s first commit can't be made (%v): mend that and start again with --init, which makes it again", err)
 	}
 	return st.landStep(stepInitMade, Landing{})
+}
+
+// initListMain: main/'s repository put on .zone/repos (listMade) as a
+// new wiki's start puts it, by its first commit ("" without git), before
+// the format file, so a stop between the two leaves it listed again by
+// the next --init, never a wiki whose main space isn't opened.
+func (st *Store) initListMain(main string) error {
+	sha := ""
+	if st.Cfg.Caps.History {
+		r := st.initGit(main, "rev-list", "--max-parents=0", "HEAD")
+		sha = strings.TrimSpace(r.Stdout)
+		if r.Code != 0 || sha == "" {
+			return fmt.Errorf("main/'s first commit can't be read (git exit %d: %s): mend that and start again with --init", r.Code, strings.TrimSpace(r.Stderr))
+		}
+	}
+	if err := st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}); err != nil {
+		return fmt.Errorf("main/ can't be put on .zone/%s (%v): mend that and start again with --init", ReposListName, err)
+	}
+	return nil
 }
 
 // initGit: git run in dir for InitFolder.
