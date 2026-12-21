@@ -177,7 +177,7 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 						t.Fatal(err)
 					}
 				} else {
-					gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
+					gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
 				}
 				err := moveLandingPageAs(ph, cn, mover, "x", "x2", func() {})
 				l := (*LinksLeft)(nil)

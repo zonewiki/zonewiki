@@ -94,16 +94,18 @@ func tasksInPart4g2Land(t *testing.T, kind string) {
 }
 
 // LandFiles with task files moved across stores whose every part landed
-// but dev's commit was refused (a pre-commit hook): the move is made
+// but dev's commit was refused (its branch locked): the move is made
 // whole, so it is answered as one store answers it, written but not
 // committed, never ErrTasksMadeInPart.
 func TestLandFilesTasksAcrossStoresNotCommittedWrittenAnyway(t *testing.T) {
 	sh := tasksInPart4g2Shared(t)
-	hook := filepath.Join(sh.Cfg.Data, "dev", ".git", "hooks", "pre-commit")
-	if err := os.MkdirAll(filepath.Dir(hook), 0o777); err != nil {
-		t.Fatal(err)
+	dev := filepath.Join(sh.Cfg.Data, "dev", ".git")
+	head, err := os.ReadFile(filepath.Join(dev, "HEAD"))
+	ref, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: ")
+	if err != nil || !ok {
+		t.Fatalf("dev's HEAD: %v %q", err, head)
 	}
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dev, filepath.FromSlash(ref)+".lock"), nil, 0o666); err != nil {
 		t.Fatal(err)
 	}
 	sh.TaskFiles.Lock()

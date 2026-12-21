@@ -14,18 +14,35 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 )
 
-// refuseCommits: the wiki's git refuses every commit from here on, as a
-// pre-commit hook that fails does.
+// refuseCommits: the wiki's git refuses every commit from here on, until
+// allowCommits (branchLock).
 func refuseCommits(t *testing.T, cn *Content) {
 	t.Helper()
 	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
-	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
-	if err := os.MkdirAll(filepath.Dir(hook), 0o777); err != nil {
+	if err := os.WriteFile(branchLock(t, cn.Cfg.Data), nil, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho refused by the hook >&2\nexit 1\n"), 0o755); err != nil {
+}
+
+// allowCommits: the wiki's git commits again (refuseCommits' lock gone).
+func allowCommits(t *testing.T, cn *Content) {
+	t.Helper()
+	if err := os.Remove(branchLock(t, cn.Cfg.Data)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// branchLock: the lock of the branch dir's repository is on. While it is
+// there git refuses every commit, which can't move the branch: as a
+// pre-commit hook that fails did before Zonewiki's git ran no hook.
+func branchLock(t *testing.T, dir string) string {
+	t.Helper()
+	head, err := os.ReadFile(filepath.Join(dir, ".git", "HEAD"))
+	ref, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: ")
+	if err != nil || !ok {
+		t.Fatalf("HEAD: %v %q", err, head)
+	}
+	return filepath.Join(dir, ".git", filepath.FromSlash(ref)+".lock")
 }
 
 // An undo of a task write whose commit git refuses says so too.
@@ -58,9 +75,7 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Content) (*access.Ta
 	if err == nil || !pagefiles.WrittenAnyway(err) || second == nil {
 		t.Fatalf("the refused write: %v", err)
 	}
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
-		t.Fatal(err)
-	}
+	allowCommits(t, cn)
 	files := must(cn.UncommittedFiles())
 	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
@@ -99,9 +114,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 		if !pagefiles.WrittenAnyway(err) {
 			t.Fatalf("%s: %v", kind, err)
 		}
-		if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
-			t.Fatal(err)
-		}
+		allowCommits(t, cn)
 		if err := complete(cn, "bob", first.ID); err != nil {
 			t.Fatalf("%s: bob's write: %v", kind, err)
 		}

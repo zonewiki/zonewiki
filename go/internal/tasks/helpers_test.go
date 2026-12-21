@@ -171,9 +171,7 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Tasks) (*access.Task
 	if err == nil || !pagefiles.WrittenAnyway(err) || second == nil {
 		t.Fatalf("the refused write: %v", err)
 	}
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
-		t.Fatal(err)
-	}
+	allowCommits(t, cn)
 	files := must(cn.UncommittedFiles())
 	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
@@ -288,14 +286,22 @@ func freshUsage(t *testing.T, cn *Tasks) {
 	t.Cleanup(cn.ForgetUsage)
 }
 
-// gitHook: the wiki's git hook name refuses a commit when script says so.
-func gitHook(t *testing.T, cn *Tasks, name, script string) {
+// gitRefuses: on git's store, the wiki's git refuses a landing's commit
+// when refuse says so, as a commit hook did before Zonewiki's git ran no
+// hook: stopped at the commit step (cn.Steps), its files placed and left
+// uncommitted. Nothing on another store.
+func gitRefuses(t *testing.T, cn *Tasks, refuse func(store.Landing) bool) {
 	t.Helper()
-	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", name)
-	_ = os.MkdirAll(filepath.Dir(hook), 0o777)
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\n"+script+"\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
+	if store.OpenerInUse() != nil {
+		return
 	}
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && refuse(l) {
+			return errors.New("refused by the commit step")
+		}
+		return nil
+	}
+	t.Cleanup(func() { cn.Steps = nil })
 }
 
 func headSHA(t *testing.T, cn *Tasks) string {
@@ -850,18 +856,35 @@ func putFile(t *testing.T, cn *Tasks, rel string, data []byte) {
 	storeMirror(t, cn, rel) // and in the store, where it isn't git
 }
 
-// refuseCommits: the wiki's git refuses every commit from here on, as a
-// pre-commit hook that fails does.
+// refuseCommits: the wiki's git refuses every commit from here on, until
+// allowCommits (branchLock).
 func refuseCommits(t *testing.T, cn *Tasks) {
 	t.Helper()
 	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
-	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
-	if err := os.MkdirAll(filepath.Dir(hook), 0o777); err != nil {
+	if err := os.WriteFile(branchLock(t, cn.Cfg.Data), nil, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho refused by the hook >&2\nexit 1\n"), 0o755); err != nil {
+}
+
+// allowCommits: the wiki's git commits again (refuseCommits' lock gone).
+func allowCommits(t *testing.T, cn *Tasks) {
+	t.Helper()
+	if err := os.Remove(branchLock(t, cn.Cfg.Data)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// branchLock: the lock of the branch dir's repository is on. While it is
+// there git refuses every commit, which can't move the branch: as a
+// pre-commit hook that fails did before Zonewiki's git ran no hook.
+func branchLock(t *testing.T, dir string) string {
+	t.Helper()
+	head, err := os.ReadFile(filepath.Join(dir, ".git", "HEAD"))
+	ref, ok := strings.CutPrefix(strings.TrimSpace(string(head)), "ref: ")
+	if err != nil || !ok {
+		t.Fatalf("HEAD: %v %q", err, head)
+	}
+	return filepath.Join(dir, ".git", filepath.FromSlash(ref)+".lock")
 }
 
 // registryFailopenContent: alice's list secretboard, made in dev with a task,

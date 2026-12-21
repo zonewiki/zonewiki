@@ -151,7 +151,7 @@ func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	t.Parallel()
 	cn := listMoveLandingWiki(t)
-	gitHook(t, cn, "commit-msg", `grep -q "^Unpin" "$1" && exit 1`)
+	gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Unpin") })
 	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed
 	registry := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 	before := storeFile(t, cn, registry)

@@ -3,7 +3,6 @@ package pages
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -696,11 +695,7 @@ func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
 		storeByHand(t, cn, storeRel(cn, files["dev"]), storeText("Secret plan, see [[x]].\n"))
 		cn.NoteDraft(files["dev"], "carol")
 		t.Cleanup(func() { cn.ForgetDrafts(layouttest.Space("dev", "links.md")) })
-		hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
-		_ = os.MkdirAll(filepath.Dir(hook), 0o777)
-		if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		gitRefuses(t, cn, func(store.Landing) bool { return true })
 	}
 	_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", "")
 	if err == nil || strings.Contains(err.Error(), "dev") || strings.Contains(err.Error(), "carol") || !strings.Contains(err.Error(), "nothing was changed") {
@@ -800,7 +795,7 @@ func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "bob" })
 	} else {
-		gitHook(t, cn, "pre-commit", `[ "$GIT_AUTHOR_NAME" = bob ] && exit 1`)
+		gitRefuses(t, cn, func(l store.Landing) bool { return l.User == "bob" })
 	}
 	_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", "")
 	told := "not committed" // git's: the move is on disk
@@ -838,7 +833,7 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		if store.OpenerInUse() != nil {
 			x3RefuseCommits(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
 		} else {
-			gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
+			gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
 		}
 		_, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", "")
 		said[place] = fmt.Sprint(err)

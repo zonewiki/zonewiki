@@ -227,9 +227,7 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 	if err := create("Leftover of alice's"); !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("alice's refused write: %v", err)
 	}
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
-		t.Fatal(err)
-	}
+	allowCommits(t, cn)
 	if err := moveLandingPage(ph, cn, "x", "x9", func() {}); err != nil {
 		t.Fatal(err)
 	}

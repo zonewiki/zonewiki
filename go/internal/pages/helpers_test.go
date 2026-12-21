@@ -348,14 +348,22 @@ func freshUsage(t *testing.T, cn *Pages) {
 	t.Cleanup(cn.ForgetUsage)
 }
 
-// gitHook: the wiki's git hook name refuses a commit when script says so.
-func gitHook(t *testing.T, cn *Pages, name, script string) {
+// gitRefuses: on git's store, the wiki's git refuses a landing's commit
+// when refuse says so, as a commit hook did before Zonewiki's git ran no
+// hook: stopped at the commit step (cn.Store.Steps), its files placed and left
+// uncommitted. Nothing on another store.
+func gitRefuses(t *testing.T, cn *Pages, refuse func(store.Landing) bool) {
 	t.Helper()
-	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", name)
-	_ = os.MkdirAll(filepath.Dir(hook), 0o777)
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\n"+script+"\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
+	if store.OpenerInUse() != nil {
+		return
 	}
+	cn.Store.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && refuse(l) {
+			return errors.New("refused by the commit step")
+		}
+		return nil
+	}
+	t.Cleanup(func() { cn.Store.Steps = nil })
 }
 
 // gitMoveWiki: moveWiki with git, a page y beside x, and a link to x on a

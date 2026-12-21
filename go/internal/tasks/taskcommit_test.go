@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 )
 
 // A task write whose commit git refuses says so, as a page save does: the
@@ -71,7 +72,19 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "first", false)
-	gitHook(t, cn, "pre-commit", `git diff --cached | grep -q SECRET && exit 1`)
+	gitRefuses(t, cn, func(l store.Landing) bool { // what the commit would take in holds SECRET
+		for _, w := range l.Writes {
+			if w.Text != nil && strings.Contains(*w.Text, "SECRET") {
+				return true
+			}
+		}
+		for _, rel := range l.Also {
+			if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, rel)); err != nil || strings.Contains(string(b), "SECRET") {
+				return true // unreadable: refused too, never taken for clean
+			}
+		}
+		return false
+	})
 	data := jsonobj.Obj{}
 	data.Set("title", "SECRET")
 	data.Set("list", "team")
