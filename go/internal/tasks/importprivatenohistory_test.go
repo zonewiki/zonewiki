@@ -1,4 +1,4 @@
-package wiki_test
+package tasks
 
 import (
 	"encoding/json"
@@ -10,7 +10,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/wiki/wikitest"
 )
 
 // importPrivateNoHistoryFiles: every file under root and its text, so a
@@ -39,13 +38,13 @@ func importPrivateNoHistoryFiles(t *testing.T, root string) map[string]string {
 // into one of them alone goes through: here the two stores' first.)
 func TestAnImportOfPrivateTasksWithoutHistoryIsRefused(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice")
-	wk.Store.Cfg.Caps.History = false
+	tk := testTasks(t, nil)
+	withUsers(t, tk, "alice")
+	tk.Store.Cfg.Caps.History = false
 	alice := access.AsUser("alice")
 	importOne := func(file string) (err error) {
-		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-			_, err = wk.Tasks.ImportTasksOp(ph, alice, json.RawMessage(file), "", "", "", "")
+		tk.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err = tk.ImportTasksOp(ph, alice, json.RawMessage(file), "", "", "", "")
 		})
 		return err
 	}
@@ -54,12 +53,12 @@ func TestAnImportOfPrivateTasksWithoutHistoryIsRefused(t *testing.T) {
 			t.Fatalf("the import of %s alone: %v", file, err)
 		}
 	}
-	before := importPrivateNoHistoryFiles(t, wk.Store.Cfg.Data)
+	before := importPrivateNoHistoryFiles(t, tk.Store.Cfg.Data)
 	err := importOne(`[{"title": "Milk"}, {"title": "Diary", "private": true}]`)
 	if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "one of them keeps no history") {
 		t.Fatalf("the import: %v, want the refusal of a change across two spaces without history", err)
 	}
-	after := importPrivateNoHistoryFiles(t, wk.Store.Cfg.Data)
+	after := importPrivateNoHistoryFiles(t, tk.Store.Cfg.Data)
 	for p, text := range after {
 		if was, ok := before[p]; !ok || was != text {
 			t.Errorf("a refused import wrote %s: %q (was %q)", p, text, before[p])
