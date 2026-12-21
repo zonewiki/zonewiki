@@ -94,7 +94,7 @@ func (f spaceIntentFile) check() error {
 		return fmt.Errorf("a space's intent of the kind %q", f.Kind)
 	case f.ID == "" || f.User == "":
 		return errors.New("a space's intent without its id or user")
-	case f.Rename[0] == "" || f.Rename[1] == "" || f.Rename[0] == f.Rename[1]:
+	case !repoKeyOK(string(f.Rename[0])) || !repoKeyOK(string(f.Rename[1])) || f.Rename[0] == f.Rename[1]:
 		return fmt.Errorf("a space's intent renaming %q to %q", f.Rename[0], f.Rename[1])
 	case f.Direction != SpaceShare && f.Direction != SpacePrivate:
 		return fmt.Errorf("a space's intent of the direction %q, not known", f.Direction)

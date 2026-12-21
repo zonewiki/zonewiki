@@ -986,6 +986,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 	copiesToday := map[string]int{
 		"internal/store/config.go SettingsAt":              1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them (LoadConfig) or the format reads them
 		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
+		"internal/store/configfile.go Store.SwapSpacesNow": 1, // WithSpaceBook: the spaces' files read again and swapped in now by a space's move, under ReloadMu
 		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
 		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
 		"internal/shared/watchfile.go SignedIn":            1, // WithUsers: a copy with a user who may sign in
@@ -2441,20 +2442,22 @@ func receiver(t ast.Expr) string {
 // staging is held by stagingHeld.
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/gitstore/aside.go asideCopyBack":      1, // the git store's Land: an old file set aside on another file system, staged back
-		"internal/gitstore/aside.go asides.keep":        2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
-		"internal/gitstore/aside.go asides.putBack":     2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
-		"internal/gitstore/land.go landPlan.placeOne":   2, // the git store's Land, LandFiles' writes: a write moved, moved back
-		"internal/gitstore/land.go landPlan.stage":      1, // the git store's Land: its bodies staged before its lock
-		"internal/gitstore/land.go landPlan.stageTexts": 1, // the git store's Land: its texts staged before its lock
-		"internal/search/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
-		"internal/store/spool.go Store.SpoolMail":       1, // a mail into the spool: no page
-		"internal/store/firstwrite.go Store.placeStore": 1, // a store's repository made on its first write put in place: a new folder, never over an entry there, no page
-		"internal/store/initfolder.go initMoveOne":      1, // --init before the start, under the folder's lock: a folder at the top moved into main/ once asked, never over an entry there (P3 b)
-		"internal/store/renamenew_linux.go renameNew":   1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
-		"transfer.go importRun.moveIntoPlace":           2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file
-		"transfer.go writeArchiveFile":                  1, // zonewiki export on the host: the archive, outside the wiki
-		"renamepairs.go takeRenamePair":                 1, // zonewiki format on the host, the wiki stopped: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)
+		"internal/gitstore/aside.go asideCopyBack":              1, // the git store's Land: an old file set aside on another file system, staged back
+		"internal/gitstore/aside.go asides.keep":                2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
+		"internal/gitstore/aside.go asides.putBack":             2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
+		"internal/gitstore/land.go landPlan.placeOne":           2, // the git store's Land, LandFiles' writes: a write moved, moved back
+		"internal/gitstore/land.go landPlan.stage":              1, // the git store's Land: its bodies staged before its lock
+		"internal/gitstore/land.go landPlan.stageTexts":         1, // the git store's Land: its texts staged before its lock
+		"internal/search/retrieval.go LogQuery":                 1, // the query log, kept in Zonewiki's own folder: no page
+		"internal/store/spool.go Store.SpoolMail":               1, // a mail into the spool: no page
+		"internal/store/firstwrite.go Store.placeStore":         1, // a store's repository made on its first write put in place: a new folder, never over an entry there, no page
+		"internal/store/spacerename.go Store.renameSpaceFolder": 1, // a space's move: its folder renamed with its .git to the new key, never over an entry there, under the move's locks
+		"internal/store/spacerename.go Store.renameLastChange":  1, // a space's move: its last-change table in .zone renamed to the new key's, never over one there: no page
+		"internal/store/initfolder.go initMoveOne":              1, // --init before the start, under the folder's lock: a folder at the top moved into main/ once asked, never over an entry there (P3 b)
+		"internal/store/renamenew_linux.go renameNew":           1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
+		"transfer.go importRun.moveIntoPlace":                   2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file
+		"transfer.go writeArchiveFile":                          1, // zonewiki export on the host: the archive, outside the wiki
+		"renamepairs.go takeRenamePair":                         1, // zonewiki format on the host, the wiki stopped: the switch puts the verified stage in place by renames alone (design-6c P7 to P10)
 	}
 	s := readSource(t)
 	writeText := s.pagefiles.Scope().Lookup("WriteText")

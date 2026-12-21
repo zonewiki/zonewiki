@@ -93,13 +93,14 @@ func repoKeyOK(key string) bool { return key == place.MainSpaceName || place.IsS
 // (.zone/repos.lock), which the caller takes inside the settings lock it
 // holds (LockSettings, ShareSettings), never the other way round.
 func ListRepos(data string, whole bool, made ...RepoMade) error {
-	return editReposList(data, func(list map[string]RepoMade) {
+	return editReposList(data, func(list map[string]RepoMade) (bool, error) {
 		if whole {
 			clear(list)
 		}
 		for _, m := range made {
 			list[m.Key] = m
 		}
+		return true, nil
 	})
 }
 
@@ -138,9 +139,9 @@ func ListImported(data string, keys []string) error {
 }
 
 // editReposList: the list of data read, changed by edit and written
-// whole under its lock; nothing written where it can't be read or a key
-// edit puts is no store's.
-func editReposList(data string, edit func(map[string]RepoMade)) error {
+// whole under its lock; nothing written where it can't be read, a key
+// edit puts is no store's, or edit refuses or changed nothing (false).
+func editReposList(data string, edit func(map[string]RepoMade) (bool, error)) error {
 	unlock, err := LockFile(reposListPath(data) + ".lock")
 	if err != nil {
 		return err
@@ -150,7 +151,9 @@ func editReposList(data string, edit func(map[string]RepoMade)) error {
 	if err != nil {
 		return err
 	}
-	edit(list)
+	if changed, err := edit(list); err != nil || !changed {
+		return err
+	}
 	var b strings.Builder
 	b.WriteString(reposHeader)
 	for _, key := range slices.Sorted(maps.Keys(list)) {

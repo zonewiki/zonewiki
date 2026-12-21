@@ -316,6 +316,8 @@ func TestSpaceIntentWriteRefusesNotWhole(t *testing.T) {
 	for _, si := range []SpaceIntent{
 		{User: "alice", Old: "dev", New: "dev", Direction: SpaceShare, File: json.RawMessage(`{}`)},
 		{User: "alice", Old: "dev", New: "", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+		{User: "alice", Old: "dev", New: "../../x", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+		{User: "alice", Old: "~/alice", New: "dev", Direction: SpaceShare, File: json.RawMessage(`{}`)},
 		{User: "", Old: "dev", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{}`)},
 		{User: "alice", Old: "dev", New: "plans", Direction: "sideways", File: json.RawMessage(`{}`)},
 		{User: "alice", Old: "dev", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{`)},

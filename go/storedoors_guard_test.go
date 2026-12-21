@@ -101,6 +101,10 @@ var storeNotForDoors = []string{
 	// or staged its intent itself would hold a space's writes back, or let
 	// them through, while its folder moves.
 	"SequenceSpace", "SpaceIntent", "SpacePrivate", "SpaceShare", "SpaceStageOwn", "SpaceStageRenamed", "SpaceStageStart",
+	// The list of the repositories carried to a space's new key
+	// (RenameRepo): a door that carried it itself would hand a folder's
+	// repository to git under a key whose folder isn't there yet.
+	"RenameRepo",
 	// A move's pairing (MovePairingOf): read by the history's words in
 	// the layers, which decide who is shown which side.
 	"MovePairing", "MoveSide",

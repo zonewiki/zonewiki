@@ -341,6 +341,42 @@ func (st *Store) swapSettings(s *Settings) *Settings {
 func (st *Store) tookSettings(old, s *Settings) {
 	st.straysForgotten()
 	st.rescanStores()
+	st.tookRest(old, s)
+}
+
+// SwapSpacesNow: the spaces' files read again and put in effect now
+// with the settings in effect or the change waiting (LatestSettings),
+// not between requests: under FlightMu the waiting change dropped (its
+// drain ends on its own) and the settings swapped, also where the
+// spaces' files read as before; then the stores read again
+// (rescanStores), also then: a space's move changed its folders and the
+// list of the repositories, which the book doesn't show. Called with
+// ReloadMu held (a space's move, under its task lock). The returned
+// rest is what else a change in effect does (tookRest: the log, the
+// remote, SettingsTaken), for the caller to run once it let the task
+// lock go (SettingsTaken seeds tabs under it). A reload between the
+// swap and rest may run SettingsTaken with newer settings before rest
+// runs it with these: harmless, as SettingsTaken reads the settings in
+// effect, not the ones it is handed. Without settings in
+// effect (a command), the stores alone are read again.
+func (st *Store) SwapSpacesNow() (rest func()) {
+	base := st.LatestSettings()
+	if base == nil {
+		st.rescanStores()
+		return func() {}
+	}
+	s := base.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), base.Spaces()))
+	st.FlightMu.Lock()
+	st.waiting = nil
+	old := st.swapSettings(s)
+	st.FlightMu.Unlock()
+	st.straysForgotten()
+	st.rescanStores()
+	return func() { st.tookRest(old, s) }
+}
+
+// tookRest: tookSettings after the stores are read again.
+func (st *Store) tookRest(old, s *Settings) {
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
 	}
