@@ -601,3 +601,30 @@ func formatStageStateModesUnder(t *testing.T, umask int) {
 		}
 	}
 }
+
+// A folder of the old .zone whose every file goes to the archive alone
+// or under a new name (a draft re-keyed: drafts/alice/spaces/dev/b.json
+// to drafts/alice/dev/b.json) is left out of the stage's new .zone,
+// rather than kept empty; a folder empty in the old .zone too stays.
+func TestFormatStageLeavesNoFolderArchivedEmpty(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, ".zone/drafts/alice/spaces/dev/b.json", `{"content":"unsaved","at":"`+time.Now().UTC().Format(time.RFC3339)+`"}`)
+	if err := os.MkdirAll(filepath.Join(dir, ".zone/empty/inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(dir, ".zone", "format", "state")
+	atStep := func(step string) error {
+		if step != "verified" {
+			return nil
+		}
+		for rel, there := range map[string]bool{"drafts/alice/dev/b.json": true, "drafts/alice/spaces": false, "empty/inner": true} {
+			if _, err := os.Lstat(filepath.Join(state, filepath.FromSlash(rel))); (err == nil) != there {
+				t.Errorf("%s: there %v, want %v (%v)", rel, err == nil, there, err)
+			}
+		}
+		return nil
+	}
+	if code, _, errs := formatStageRun(t, getenv, atStep, "--dry-run"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+}

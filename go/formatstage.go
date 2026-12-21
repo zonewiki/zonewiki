@@ -546,7 +546,37 @@ func (r *formatRun) stageState(in reformat.StateIn, staged *formatStaged) error 
 			return formatStop("state", "%s can't be written into the stage (%v)", name, err)
 		}
 	}
+	if err := r.writing(func() error { return r.dropEmptied() }); err != nil {
+		return formatStop("state", "the folders left empty in the stage can't be removed (%v)", err)
+	}
 	return nil
+}
+
+// dropEmptied: each folder of the stage's state/ that copyState made
+// and left empty, everything in the old one (in .zone) gone to
+// the archive alone or under a new name, removed, deepest first, so the
+// new .zone keeps no empty folder named after what it no longer holds;
+// a folder empty in the old .zone too stays.
+func (r *formatRun) dropEmptied() error {
+	old, state := store.StateDirIn(r.data), r.stageDir("state")
+	var dirs []string
+	err := filepath.WalkDir(state, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && p != state {
+			dirs = append(dirs, p)
+		}
+		return err
+	})
+	for i := len(dirs) - 1; i >= 0 && err == nil; i-- {
+		rel, _ := filepath.Rel(state, dirs[i])
+		var now, before []os.DirEntry
+		if now, err = os.ReadDir(dirs[i]); err != nil || len(now) > 0 {
+			continue
+		}
+		if before, err = os.ReadDir(filepath.Join(old, rel)); err == nil && len(before) > 0 {
+			err = os.Remove(dirs[i])
+		}
+	}
+	return err
 }
 
 // copyState: each file of the old .zone that State neither writes nor

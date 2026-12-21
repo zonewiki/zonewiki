@@ -302,6 +302,7 @@ var storageReadsToday = map[string]int{
 	"formatstage.go createFormatFile":                         1, // a page, its links rewritten, made new in the stage
 	"formatstage.go formatRun.commitLeftovers":                1, // P1 writes the exclude rules (history.ExcludeState), as the start does
 	"formatstage.go formatRun.copyState":                      1, // the old .zone walked, its files copied into the stage
+	"formatstage.go formatRun.dropEmptied":                    3, // the stage's state/ walked, a folder left empty and its old one listed, then removed
 	"formatstage.go formatRun.stage":                          1, // the old .zone handed to reformat.State (os.DirFS)
 	"formatstage.go formatRun.stageFile":                      5, // a file looked at, a link read, a page read for its links, its time set back as it was (ModTime, Chtimes)
 	"formatstage.go formatRun.stageLastChange":                1, // the last-change table written into the stage, for Zonewiki's user alone
