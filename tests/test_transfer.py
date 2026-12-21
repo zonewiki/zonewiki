@@ -33,14 +33,25 @@ def zonewiki(*args, data, stdin: bytes | None = None, cwd=None) -> subprocess.Co
     return r
 
 
-def git(wiki, *args) -> str:
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
+def git(wiki, *args, space=layout.MAIN) -> str:
+    """git in a space's repository (main's unless named)."""
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout.strip()
 
 
-def commit(wiki, message="By hand") -> None:
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", message, "--allow-empty")
+def repos(wiki) -> list[str]:
+    """The folders of the wiki's repositories: main, the spaces at the top
+    and a user's, as they are on disk."""
+    found = [p.parent.relative_to(wiki).as_posix() for p in wiki.glob("*/.git")]
+    found += [p.parent.relative_to(wiki).as_posix() for p in wiki.glob("~/*/*/.git")]
+    return sorted(found)
+
+
+def commit(wiki, message="By hand", space=None) -> None:
+    """Everything in a space's folder committed (in each of the wiki's repositories unless one is named)."""
+    for folder in [space] if space else repos(wiki):
+        git(wiki, "add", "-A", space=folder)
+        git(wiki, "commit", "-qm", message, "--allow-empty", space=folder)
 
 
 def login(client, name):
@@ -48,15 +59,22 @@ def login(client, name):
 
 
 @pytest.fixture()
-def source(git_wiki_dir, monkeypatch, tmp_path_factory):
-    """A wiki with two users, pages (one private), an upload and a task,
-    and Zonewiki running on it."""
+def transfer_settings(monkeypatch):
+    """The source wiki's settings, set before its first start (the wiki
+    makes the personal space of each user the settings name then: no
+    tester's)."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     monkeypatch.setattr(settings, "HOSTS", frozenset({"wiki.example"}))
     monkeypatch.setattr(settings, "LOCALE", "de-AT")
     monkeypatch.setattr(settings, "QUERY_LOG", True)
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 1GB\nnotice = Moving soon\n")
+
+
+@pytest.fixture()
+def source(transfer_settings, git_wiki_dir, tmp_path_factory):
+    """A wiki with two users, pages (one private), an upload and a task,
+    and Zonewiki running on it."""
     wiki = git_wiki_dir
     write_page(wiki, "main/garden/roses", "# Roses\n\nPrune in March.\n")
     write_page(wiki, layout.own("alice", "secret"), "# Secret\n\nOnly Alice.\n")
@@ -121,8 +139,8 @@ class TestExport:
         assert "hashes of their passwords" in r.stdout.decode()
         assert stat.S_IMODE(archive.stat().st_mode) == 0o600
         held = names(archive)
-        for name in ("wiki/.git/HEAD", "wiki/index.md", "wiki/garden/roses.md", "wiki/spaces/~/alice/secret.md",
-                     "wiki/_assets/pic.bin", "wiki/.zone-format", "wiki/.zone/config"):
+        for name in ("wiki/main/.git/HEAD", "wiki/main/index.md", "wiki/main/garden/roses.md", "wiki/~/alice/home/secret.md",
+                     "wiki/main/_assets/pic.bin", "wiki/.zone-format", "wiki/.zone/config"):
             assert name in held, name
         # Of .zone/, the list of repositories, the settings file and who is
         # in each space (the main space's file): no session key, no index.
@@ -135,7 +153,7 @@ class TestExport:
         with tarfile.open(archive) as t:
             config = t.extractfile("wiki/.zone/config").read().decode()
             assert stat.S_IMODE(t.getmember("wiki/.zone/config").mode) == 0o600
-            assert "origin" not in t.extractfile("wiki/.git/config").read().decode()
+            assert "origin" not in t.extractfile("wiki/main/.git/config").read().decode()
             # Format 3: one repository, the wiki's, at the top, and the
             # format of the wiki's files, as its .zone-format says.
             wiki_format = int((source / ".zone-format").read_text())
@@ -161,21 +179,21 @@ class TestExport:
         assert r.returncode == 0, r.stderr
         assert "Exported the wiki to stdout" in r.stderr
         with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
-            assert "wiki/garden/roses.md" in t.getnames()
+            assert "wiki/main/garden/roses.md" in t.getnames()
         # Put together in the wiki's .zone/, and gone again.
         assert not [p for p in (source / ".zone").iterdir() if "export" in p.name]
         assert git(source, "status", "--porcelain") == ""
 
     def test_text_that_is_not_committed_is_named(self, source, out):
         write_page(source, "main/draft", "# Draft\n")
-        (source / "garden" / "roses.md").write_text("# Roses\n\nChanged on disk.\n")
+        (source / "main/garden" / "roses.md").write_text("# Roses\n\nChanged on disk.\n")
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=source)
         assert r.returncode == 0, r.stderr
         assert "2 files hold changes that aren't committed yet" in r.stderr
         assert "draft.md" in r.stderr and "garden/roses.md" in r.stderr
         with tarfile.open(out / "wiki.tar.gz") as t:
-            assert "wiki/draft.md" not in t.getnames()
-            assert b"Prune in March" in t.extractfile("wiki/garden/roses.md").read()
+            assert "wiki/main/draft.md" not in t.getnames()
+            assert b"Prune in March" in t.extractfile("wiki/main/garden/roses.md").read()
 
     def test_a_wiki_without_history_has_nothing_to_export(self, wiki_dir, out):
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=wiki_dir)
@@ -183,15 +201,15 @@ class TestExport:
         assert not list(out.iterdir())
 
     def test_a_link_in_the_history_is_a_file_in_the_archive(self, source, out):
-        os.symlink("/etc/hostname", source / "link.md")
+        os.symlink("/etc/hostname", source / "main/link.md")
         commit(source, "A link")
         archive = export(source, out)
         with tarfile.open(archive) as t:
-            member = t.getmember("wiki/link.md")
+            member = t.getmember("wiki/main/link.md")
             assert member.isfile() and t.extractfile(member).read() == b"/etc/hostname"
         dest = out / "wiki"
         assert zonewiki("import", archive, data=dest).returncode == 0
-        assert not (dest / "link.md").is_symlink() and (dest / "link.md").read_text() == "/etc/hostname"
+        assert not (dest / "main/link.md").is_symlink() and (dest / "main/link.md").read_text() == "/etc/hostname"
 
 
     def test_what_git_keeps_in_zone_is_not_in_the_archive_as_the_wikis(self, source, out):
@@ -225,7 +243,7 @@ class TestImport:
         assert "this host has its own: hosts, storage-max" in said
         assert "Everyone signs in again" in said
 
-        assert (dest / "garden" / "roses.md").read_text() == "# Roses\n\nPrune in March.\n"
+        assert (dest / "main/garden" / "roses.md").read_text() == "# Roses\n\nPrune in March.\n"
         assert (dest / layout.uploads(name="pic.bin")).read_bytes() == bytes(range(256)) * 4
         assert (dest / ".zone-format").read_text() == (source / ".zone-format").read_text()
         assert not (dest / ".zone-import").exists()
@@ -255,7 +273,7 @@ class TestImport:
             assert c.get("/history/main/garden/roses", headers=HOST).status_code == 200
             mcp = c.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
                 "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                "params": {"name": "read_page", "arguments": {"slug": "garden/roses"}}})
+                "params": {"name": "read_page", "arguments": {"slug": "main/garden/roses"}}})
             assert mcp.status_code == 200 and b"Prune in March" in mcp.data
             assert login(c, "bob").status_code == 302
             assert b"Prune in March" in c.get("/page/main/garden/roses", headers=HOST).data
@@ -288,36 +306,36 @@ class TestImport:
     def test_a_folder_of_the_history_named_like_users_files_is_no_repository(self, source, out):
         """A page folder's .zone/watch/ in the history is work tree: the
         archive imports, and only the top's users' files are read."""
-        (source / "docs" / ".zone" / "watch").mkdir(parents=True)
-        (source / "docs" / ".zone" / "watch" / "a.json").write_text("{}")
+        (source / "main/docs" / ".zone" / "watch").mkdir(parents=True)
+        (source / "main/docs" / ".zone" / "watch" / "a.json").write_text("{}")
         git(source, "add", "-f", "docs/.zone/watch/a.json")
         commit(source, "A folder named like Zonewiki's")
         dest = out / "wiki"
         r = zonewiki("import", export(source, out), data=dest)
         assert r.returncode == 0, r.stderr
-        assert (dest / "docs" / ".zone" / "watch" / "a.json").read_text() == "{}"
+        assert (dest / "main/docs" / ".zone" / "watch" / "a.json").read_text() == "{}"
 
     def test_from_stdin(self, source, out):
         r = zonewiki("export", "--output", "-", data=source)
         dest = out / "wiki"
         r = zonewiki("import", "-", data=dest, stdin=r.stdout)
         assert r.returncode == 0, r.stderr
-        assert (dest / "garden" / "roses.md").exists()
+        assert (dest / "main/garden" / "roses.md").exists()
 
     def test_only_into_an_empty_folder(self, source, out):
         archive = export(source, out)
         dest = out / "wiki"
         dest.mkdir()
-        (dest / "index.md").write_text("# Mine\n")
+        (dest / "main/index.md").write_text("# Mine\n")
         (dest / "notes").mkdir()
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 1 and "isn't empty" in r.stderr and "index.md" in r.stderr
-        assert (dest / "index.md").read_text() == "# Mine\n"
+        assert (dest / "main/index.md").read_text() == "# Mine\n"
         assert sorted(p.name for p in dest.iterdir()) == ["index.md", "notes"]
         # The wiki it came from, Zonewiki running on it, is refused before that.
         r = zonewiki("import", archive, data=source)
         assert r.returncode == 1 and "another Zonewiki is running" in r.stderr
-        assert (source / "garden" / "roses.md").exists()
+        assert (source / "main/garden" / "roses.md").exists()
 
     def test_a_newer_format_is_refused(self, source, out):
         """The archive's history says format 99 (an export of such a wiki
@@ -328,8 +346,8 @@ class TestImport:
             (clone / ".zone-format").write_text("99\n")
             git(clone, "add", "-A")
             git(clone, "-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "From the future")
-            shutil.rmtree(wiki / ".git")
-            shutil.copytree(clone / ".git", wiki / ".git")
+            shutil.rmtree(wiki / "main" / ".git")
+            shutil.copytree(clone / ".git", wiki / "main" / ".git")
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(export(source, out), future), data=dest)
         assert r.returncode == 1 and "format 99" in r.stderr and "newer Zonewiki" in r.stderr
@@ -475,7 +493,7 @@ class TestImport:
         dest = out / "wiki"
         r = zonewiki("import", "--work", work, archive, data=dest)
         assert r.returncode == 0, r.stderr
-        assert list(work.iterdir()) == [] and (dest / "garden" / "roses.md").exists()
+        assert list(work.iterdir()) == [] and (dest / "main/garden" / "roses.md").exists()
 
     def test_what_is_no_archive(self, source, out):
         dest = out / "wiki"
@@ -497,44 +515,44 @@ class TestUntrustedArchive:
         ran = out / "ran"
 
         def planted(wiki):
-            hooks = wiki / ".git" / "hooks"
+            hooks = wiki / "main" / ".git" / "hooks"
             hooks.mkdir(exist_ok=True)
             for hook in ("post-checkout", "reference-transaction", "post-index-change", "pre-auto-gc",
                          "post-merge", "pre-commit", "post-commit"):
                 (hooks / hook).write_text(f"#!/bin/sh\ntouch {ran}-hook\n")
                 (hooks / hook).chmod(0o755)
-            with open(wiki / ".git" / "config", "a") as f:
+            with open(wiki / "main" / ".git" / "config", "a") as f:
                 f.write(f"[core]\n\tfsmonitor = touch {ran}-fsmonitor; false\n\tpager = touch {ran}-pager\n"
                         f"\tsshCommand = touch {ran}-ssh\n\thooksPath = {hooks}\n"
                         f"[uploadpack]\n\tpackObjectsHook = touch {ran}-pack\n"
                         f"[alias]\n\tstatus = !touch {ran}-alias\n"
                         f"[filter \"x\"]\n\tsmudge = touch {ran}-filter\n\tclean = touch {ran}-filter\n")
-            (wiki / ".git" / "info").mkdir(exist_ok=True)
-            (wiki / ".git" / "info" / "attributes").write_text("* filter=x\n")
-            (wiki / "planted.md").write_text("# Never committed\n")
-            (wiki / "index.md").write_text("# Changed in the archive's work tree\n")
+            (wiki / "main" / ".git" / "info").mkdir(exist_ok=True)
+            (wiki / "main" / ".git" / "info" / "attributes").write_text("* filter=x\n")
+            (wiki / "main/planted.md").write_text("# Never committed\n")
+            (wiki / "main/index.md").write_text("# Changed in the archive's work tree\n")
             (wiki / ".zone" / "secret_key").write_text("the archive's own session key")
 
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(export(source, out), planted), data=dest)
         assert r.returncode == 0, r.stderr
-        assert not (dest / "planted.md").exists()
-        assert (dest / "index.md").read_text() == (source / "index.md").read_text()
+        assert not (dest / "main/planted.md").exists()
+        assert (dest / "main/index.md").read_text() == (source / "main/index.md").read_text()
         assert not (dest / ".zone" / "secret_key").exists()
-        config = (dest / ".git" / "config").read_text()
+        config = (dest / "main/.git" / "config").read_text()
         for word in ("fsmonitor", "pager", "sshCommand", "hooksPath", "packObjectsHook", "alias", "filter"):
             assert word not in config, word
-        hooks = dest / ".git" / "hooks"
+        hooks = dest / "main/.git" / "hooks"
         assert not [h.name for h in hooks.iterdir() if not h.name.endswith(".sample")] if hooks.exists() else True
-        assert not (dest / ".git" / "info" / "attributes").exists() or "filter=x" not in (
-            dest / ".git" / "info" / "attributes").read_text()
+        assert not (dest / "main/.git" / "info" / "attributes").exists() or "filter=x" not in (
+            dest / "main/.git" / "info" / "attributes").read_text()
         # Nor when Zonewiki then runs on it and commits.
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "alice").status_code == 302
             assert create_task(c, title="After the move").status_code in (200, 201)
         assert not [p.name for p in out.iterdir() if p.name.startswith("ran")]
 
-    @pytest.mark.parametrize("target", [".git/HEAD", ".git/packed-refs", ".git/refs/heads", ".git/objects",
+    @pytest.mark.parametrize("target", ["main/.git/HEAD", "main/.git/packed-refs", "main/.git/refs/heads", "main/.git/objects",
                                         ".zone/config"])
     def test_a_link_where_the_history_or_the_settings_should_be(self, source, out, target):
         outside = out / "outside"
@@ -572,7 +590,7 @@ class TestUntrustedArchive:
 
     def test_a_branch_name_git_would_not_take(self, source, out):
         def odd(wiki):
-            (wiki / ".git" / "HEAD").write_text("ref: refs/heads/--upload-pack=touch\n")
+            (wiki / "main" / ".git" / "HEAD").write_text("ref: refs/heads/--upload-pack=touch\n")
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(export(source, out), odd), data=dest)
         assert r.returncode == 1, r.stdout
@@ -580,7 +598,7 @@ class TestUntrustedArchive:
 
     def test_a_repository_with_no_branch_checked_out(self, source, out):
         def detached(wiki):
-            (wiki / ".git" / "HEAD").write_text(git(wiki, "rev-parse", "HEAD") + "\n")
+            (wiki / "main" / ".git" / "HEAD").write_text(git(wiki, "rev-parse", "HEAD") + "\n")
         dest = out / "wiki"
         r = zonewiki("import", rebuilt(export(source, out), detached), data=dest)
         assert r.returncode == 1 and "no branch checked out" in r.stderr
@@ -642,12 +660,12 @@ class TestUnfinishedImport:
         dest = out / "wiki"
         (dest / ".zone-import" / "wiki").mkdir(parents=True)
         (dest / "half.md").write_text("# Moved in before the import was killed\n")
-        (dest / "garden").mkdir()
+        (dest / "main/garden").mkdir()
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 0, r.stderr
         assert "didn't finish" in r.stderr and "starting over" in r.stderr
         assert not (dest / "half.md").exists() and not (dest / ".zone-import").exists()
-        assert (dest / "garden" / "roses.md").exists()
+        assert (dest / "main/garden" / "roses.md").exists()
 
     def test_zonewiki_does_not_start_on_half_a_wiki(self, out):
         (out / ".zone-import").mkdir()
