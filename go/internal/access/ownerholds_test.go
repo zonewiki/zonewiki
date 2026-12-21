@@ -34,15 +34,18 @@ func mustDo(t *testing.T, err error) {
 }
 
 // The removal itself refuses a place's folder that is a link, whoever
-// calls it: nothing of the folder linked to is deleted.
+// calls it: nothing of the folder linked to is deleted. Here the store
+// garden's own folder is put back as a link to another folder.
 func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
 	accessOnDiskOnly(t, "a folder behind a link only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	outside := t.TempDir()
 	mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
-	mustDo(t, os.Symlink(outside, filepath.Join(ac.Cfg.Data, "linked")))
-	if err := ac.RemovePlaceFolder(AsUser("alice"), "linked", "Remove", true); err == nil {
+	garden := filepath.Join(ac.Cfg.Data, "garden")
+	mustDo(t, os.Rename(garden, filepath.Join(t.TempDir(), "garden")))
+	mustDo(t, os.Symlink(outside, garden))
+	if err := ac.RemovePlaceFolder(AsUser("alice"), "garden", "Remove", true); err == nil {
 		t.Error("a linked folder was removed")
 	}
 	if !pagefiles.Exists(filepath.Join(outside, "kept.md")) {

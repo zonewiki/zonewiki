@@ -196,7 +196,7 @@ func cloneReadersAskers() map[string]Asker {
 func TestClonesStoreMatchesHistoryReaders(t *testing.T) {
 	ac := cloneReadersAccess(t)
 	cloneReadersCheck(t, ac, cloneReadersKeys, nil)
-	for _, key := range []storage.StoreKey{"Dev", "~/Alice/home", "dev", "dev.git", "dev/", "ops/x"} {
+	for _, key := range []storage.StoreKey{"Dev", "~/Alice/home", "spaces/dev", "dev.git", "dev/", "ops/x"} {
 		for who, user := range cloneReadersAskers() {
 			if got := ac.clonesStore(user, key); got.Verdict == Clones {
 				t.Errorf("%s clones %q, no store", who, key)

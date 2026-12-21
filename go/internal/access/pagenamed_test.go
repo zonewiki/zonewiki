@@ -64,8 +64,8 @@ func TestOnGitPageNamedAnswersAsSafePath(t *testing.T) {
 // name rules take: the store keeps no file for it (ErrNoFile, SafePath
 // ""), which is no refusal of the name; a bad name is still refused.
 func TestOnSQLitePageNamedTakesAPagesName(t *testing.T) {
-	ac := pageNamedOnSQLite(t, map[string]string{"notes": "# Notes\n"})
-	for _, slug := range []string{"notes", "not-yet", "a/b/c"} {
+	ac := pageNamedOnSQLite(t, map[string]string{"main/notes": "# Notes\n"})
+	for _, slug := range []string{"main/notes", "main/not-yet", "main/a/b/c"} {
 		if !ac.PageNamed(slug) {
 			t.Errorf("%q refused as a page's name", slug)
 		}
@@ -116,7 +116,7 @@ func TestOnGitPagePathKeyIsSafePath(t *testing.T) {
 // (WikiRoot, as the guide checks join theirs), there or not; "" for a
 // name no page may have.
 func TestOnSQLitePagePathKeyIsInTheWikisRoot(t *testing.T) {
-	ac := pageNamedOnSQLite(t, map[string]string{"notes": "# Notes\n"})
+	ac := pageNamedOnSQLite(t, map[string]string{"main/notes": "# Notes\n"})
 	for _, slug := range []string{"main/notes", "dev/not-yet"} {
 		if got, want := ac.PagePathKey(slug), filepath.Join(ac.WikiRoot(), filepath.FromSlash(slug+".md")); got != want {
 			t.Errorf("%q: key %q, want %q", slug, got, want)
@@ -136,7 +136,8 @@ func TestOnSQLiteANewPageIsOfferedAndAFolderMoves(t *testing.T) {
 	ac := pageNamedOnSQLite(t, map[string]string{"dev/a": "# A\n"})
 	configAccessTake(t, ac, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	if target, _ := ac.SharedNewOffer(AsUser("alice"), "ideas", "private"); target != "~/alice/home/ideas" {
+	writeSpace(t, ac, "dev", "members = alice:owns\n")
+	if target, _ := ac.SharedNewOffer(AsUser("alice"), "main/ideas", "private"); target != "~/alice/home/ideas" {
 		t.Errorf("offered %q", target)
 	}
 	if err := ac.FolderMoveRefused(AsUser("alice"), "dev", "ops"); err != nil {
@@ -169,12 +170,12 @@ func TestOnSQLiteAFolderDoesntMoveIntoAGuidesPull(t *testing.T) {
 // guide pulls in.
 func TestOnSQLiteAMoveIntoTheGuidesPullsIsRefused(t *testing.T) {
 	ac := pageNamedOnSQLite(t, map[string]string{
-		"wiki-guide": "# Guide\n\n@notes/x.md\n", "ops/p": "# P\n\n@../diary.md\n", "diary": "# Diary\n\nsecret\n",
+		"main/wiki-guide": "# Guide\n\n@notes/x.md\n", "ops/p": "# P\n\n@../main/diary.md\n", "main/diary": "# Diary\n\nsecret\n",
 	})
 	configAccessTake(t, ac, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	writeSpace(t, ac, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, ac, "ops", "members = dana:owns\n")
-	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "notes/x"}); err == nil {
+	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "main/notes/x"}); err == nil {
 		t.Error("dana's move into the guide's pulls: not refused")
 	}
 	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "ops/q"}); err != nil {

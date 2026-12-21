@@ -11,44 +11,37 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/store/storetest"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
 // owner:owns), with dana an admin outside it, who owns the space ops (her
 // group's),
-// and the files given (by their paths from the wiki); with git where git.
+// and the files given (by their paths from the wiki), written by hand.
 // dana writes the wiki's guide, as every admin does, but must never make it
-// pull in a page of the main space, diary.md among them.
-func pullsWiki(t *testing.T, git bool, files map[string]string) *Access {
+// pull in a page of the main space, main/diary.md among them.
+func pullsWiki(t *testing.T, files map[string]string) *Access {
 	t.Helper()
 	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
-	if git {
-		storetest.GitOn(t, ac.Store)
-	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, ac, "ops", "members = dana:owns\n")
-	files["diary.md"] = "# Diary\n\nsecret\n"
+	files["main/diary.md"] = "# Diary\n\nsecret\n"
 	for rel, text := range files {
-		if !git { // by hand in the wiki's own store, git's or another
-			accessByHand(t, ac, rel, &text)
-			continue
-		}
-		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
-		_ = os.MkdirAll(filepath.Dir(p), 0o777)
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if git {
-		if r := ac.RunGit("add", "-A"); r.Code != 0 {
-			t.Fatal(r.Stderr)
-		}
-		if r := ac.RunGit("commit", "-q", "-m", "The wiki's files"); r.Code != 0 {
-			t.Fatal(r.Stderr)
-		}
+		accessByHand(t, ac, rel, &text)
 	}
 	return ac
+}
+
+// guidePullsStores: the folder of the space key, whose file the test just
+// wrote (writeSpace), made, and the stores read again by ac's settings,
+// so that the space has its store for the pages written by hand.
+func guidePullsStores(t *testing.T, ac *Access, key string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, key), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // What the wiki's guide pulls in is read nearest first, so that a file
@@ -57,7 +50,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Access {
 // turn.
 func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
 	t.Parallel()
-	ac := pullsWiki(t, false, map[string]string{})
+	ac := pullsWiki(t, map[string]string{})
 	root := ac.WikiRoot()
 	names := []string{"wiki-guide.md", "AGENTS.md", "CLAUDE.md", "a.md", "b.md", "notes/c.md", "notes/d.md", "notes/deep/e.md", "f.md"}
 	rnd := rand.New(rand.NewPCG(1, 2))
@@ -68,6 +61,7 @@ func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
 			}
 		}
 	}
+	pulled := 0 // the tries whose guide pulls in something: none would prove nothing
 	for range 300 {
 		texts := map[string][]string{}
 		for _, name := range names {
@@ -90,21 +84,27 @@ func TestTakingAFileAwayMakesTheGuidePullInLess(t *testing.T) {
 					s := strings.Join(lines, "\n") + "\n"
 					text = &s
 				}
-				o[filepath.Join(root, filepath.FromSlash(name))] = text
+				o[filepath.Join(root, "main", filepath.FromSlash(name))] = text
 			}
 			return o
 		}
 		all := ac.ReadGuidePulls(over(""))
+		if len(all) > 0 {
+			pulled++
+		}
 		for _, name := range names {
 			subset(name+" taken away", ac.ReadGuidePulls(over(name)), all)
 			for i := 1; i < len(texts[name]); i++ {
 				o := over("")
 				kept := slices.Delete(slices.Clone(texts[name]), i, i+1)
 				s := strings.Join(kept, "\n") + "\n"
-				o[filepath.Join(root, filepath.FromSlash(name))] = &s
+				o[filepath.Join(root, "main", filepath.FromSlash(name))] = &s
 				subset(name+"'s line "+texts[name][i]+" taken away", ac.ReadGuidePulls(o), all)
 			}
 		}
+	}
+	if pulled == 0 {
+		t.Error("no try's guide pulled anything in: it wasn't read")
 	}
 }
 
@@ -136,9 +136,9 @@ func TestAGuidesLinePullsInWhatItNamesPlainly(t *testing.T) {
 	}
 }
 
-// A space's guide pulls in p one step away (spaces/dev/AGENTS.md: @p.md)
+// A space's guide pulls in p one step away (dev/AGENTS.md: @p.md)
 // and p pulls in q, two steps away: both are the guide's, written only by
-// the space's owners. Another guide of the space (spaces/dev/A/AGENTS.md)
+// the space's owners. Another guide of the space (dev/A/AGENTS.md)
 // reaches p three steps deep, where its lines aren't read. Read nearest
 // first, p is read where it is one step away, and q is the guide's
 // whichever guide is read first: bob, who writes in the space but doesn't
@@ -148,6 +148,7 @@ func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "dev", "members = alice:owns, bob:writes\n")
+	guidePullsStores(t, ac, "dev")
 	for rel, text := range map[string]string{
 		"dev/AGENTS.md":   "# Guide\n\n@p.md\n",
 		"dev/p.md":        "# P\n\n@q.md\n",
@@ -178,11 +179,12 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
+	guidePullsStores(t, ac, "dev")
 	root := ac.WikiRoot()
 	names := []string{"AGENTS.md", "A/AGENTS.md", "A/B/CLAUDE.md", "a.md", "b.md", "A/c.md", "A/d.md", "A/B/e.md", "f.md"}
 	rnd := rand.New(rand.NewPCG(3, 4))
 	file := func(name string) string {
-		return filepath.Join(root, "spaces", "dev", filepath.FromSlash(name))
+		return filepath.Join(root, "dev", filepath.FromSlash(name))
 	}
 	there := map[string]bool{} // in another store: the names landed there now
 	subset := func(what string, got, of map[string]bool) {
@@ -256,17 +258,17 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 	}
 }
 
-// A page named wiki-guide in another case at the top is the wiki's guide,
+// A page named wiki-guide in another case at main's top is the wiki's guide,
 // as PlaceOf takes it (where file names don't tell case apart it is the
 // one file): what it pulls in is read and asked as wiki-guide's is.
 func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 	t.Parallel()
-	ac := pullsWiki(t, false, map[string]string{"Wiki-Guide.md": "# Guide\n\n@notes/style.md\n", "notes/style.md": "# Style\n"})
-	if !ac.PlaceOf("Wiki-Guide").WikiGuide() || !ac.ReadGuidePulls(nil)["notes/style"] {
+	ac := pullsWiki(t, map[string]string{"main/Wiki-Guide.md": "# Guide\n\n@notes/style.md\n", "main/notes/style.md": "# Style\n"})
+	if !ac.PlaceOf("main/Wiki-Guide").WikiGuide() || !ac.ReadGuidePulls(nil)["main/notes/style"] {
 		t.Errorf("Wiki-Guide's pull isn't read: %v", ac.ReadGuidePulls(nil))
 	}
 	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
-	if err := ac.GuidePullRefused(AsUser("dana"), ac.PagePathKey("Wiki-Guide"), text); err == nil {
+	if err := ac.GuidePullRefused(AsUser("dana"), ac.PagePathKey("main/Wiki-Guide"), text); err == nil {
 		t.Error("dana makes Wiki-Guide pull in the diary")
 	}
 }

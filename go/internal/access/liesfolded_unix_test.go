@@ -14,41 +14,43 @@ import (
 // case is, and one that isn't there isn't (the store's Taken).
 func TestFolderLiesTakesWhatTheStoreCantTell(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"spaces/~/Alice/p": "# P\n"})
-	if !ac.FolderLies("~/alice/home") || ac.FolderLies("~/bob/home") {
+	ac := testAccess(t, map[string]string{"~/alice/home/p": "# P\n"})
+	withUsers(t, ac, "alice")
+	if !ac.FolderLies("~/Alice/home") || !ac.FolderLies("~/alice/home") || ac.FolderLies("~/bob/home") {
 		t.Fatal("a listed folder doesn't answer as it holds")
 	}
-	if !ac.FolderLies("~/bob/home", "spaces/.git") {
+	if !ac.FolderLies("~/bob/home", "main/.git") {
 		t.Error("a name the store holds none by reads as free")
 	}
 }
 
-// A spaces/ or spaces/~/ that can't be listed is no proof that nothing
+// A ~/ or the wiki's top that can't be listed is no proof that nothing
 // stray lies there: the start's warnings get the error, not an empty list.
 func TestStrayFoldersCantBeListed(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (chmod) only a disk has")
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
-	ac := testAccess(t, map[string]string{"~/carol/home/c": "# C\n", "loose": "# L\n"})
-	users := filepath.Join(ac.Cfg.Data, "spaces", "~")
+	ac := testAccess(t, map[string]string{"~/carol/home/c": "# C\n", "main/loose": "# L\n"})
+	withUsers(t, ac, "carol")
+	users := filepath.Join(ac.Cfg.Data, "~")
 	if err := os.Chmod(users, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(users, 0o755) })
 	if got, err := ac.StrayPrivate(); err == nil {
-		t.Errorf("spaces/~/ unlisted reads as %v", got)
+		t.Errorf("~/ unlisted reads as %v", got)
 	}
-	spaces := filepath.Dir(users)
-	if err := os.Chmod(spaces, 0); err != nil {
+	top := filepath.Dir(users)
+	if err := os.Chmod(top, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(spaces, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(top, 0o755) })
 	if got, err := ac.StraySpaces(); err == nil {
-		t.Errorf("spaces/ unlisted reads as %v", got)
+		t.Errorf("the top unlisted reads as %v", got)
 	}
 	if got, err := ac.StrayPrivate(); err == nil {
-		t.Errorf("spaces/ unlisted reads as %v", got)
+		t.Errorf("the top unlisted reads as %v", got)
 	}
 }
 

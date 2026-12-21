@@ -43,26 +43,29 @@ func TestUploadedByVisitorNever(t *testing.T) {
 	}
 }
 
-// The wiki's guide pulls pages from the main space's folder only (private/
-// and groups/ at the top among it): not from the places' folders nor
-// Zonewiki's own (_…, .…).
+// The wiki's guide pulls pages from the main space's store only (private/
+// and groups/ in it among it): not from the other stores, nor Zonewiki's
+// own folders (_…, .…), nor a rel spelled otherwise than main's.
 func TestGuidePullRefusesOwnFolders(t *testing.T) {
 	t.Parallel()
 	for rel, want := range map[string]bool{
-		"notes/a.md":      true,
-		"a.md":            true,
-		"dev/a.md":        false,
-		"Private/a.md":    true, // where 0.7 kept a user's pages: the main space's folder now
-		"groups/a.md":     true,
-		"_tasks/a.md":     false,
-		".zone/a.md":      false,
-		"notes/_assets/a": false,
-		"notes/../x/a.md": false,
-		"":                false,
-		"/etc/passwd":     false,
+		"main/notes/a.md":      true,
+		"main/a.md":            true,
+		"dev/a.md":             false,
+		"~/alice/home/a.md":    false,
+		"main/Private/a.md":    true, // where 0.7 kept a user's pages: the main space's folder now
+		"main/groups/a.md":     true,
+		"main/_tasks/a.md":     false,
+		"main/.zone/a.md":      false,
+		"main/notes/_assets/a": false,
+		"main/notes/../x/a.md": false,
+		"Main/a.md":            false,
+		"a.md":                 false,
+		"":                     false,
+		"/etc/passwd":          false,
 	} {
-		if got := inMainFolder(rel); got != want {
-			t.Errorf("inMainFolder(%q) = %v", rel, got)
+		if got := guidePullable(place.SpaceStores, rel); got != want {
+			t.Errorf("guidePullable(%q) = %v", rel, got)
 		}
 	}
 }

@@ -190,7 +190,7 @@ func TestAPrivateSpaceTakesInWhomThePersonalSpaceDoes(t *testing.T) {
 func TestAConnectionsLimitNamesSpacesTheMainOneAmongThem(t *testing.T) {
 	t.Parallel()
 	ac := membersWiki(t)
-	guide := ac.PlaceOf(GuideSlug)
+	guide := ac.PlaceOf("main/" + GuideSlug)
 	dana := AsUser("dana")
 	for _, c := range []struct {
 		name  string

@@ -169,17 +169,21 @@ func TestRoleChangesLowersAndRaises(t *testing.T) {
 }
 
 // Before there are settings, KeptNowhere says nothing is kept nowhere
-// (a refusal it would give can't be told yet); with them, the name spaces
-// at the top in any case.
+// (a refusal it would give can't be told yet); with them, every rel no
+// store holds as spelled (at the top, a folded case, the old spaces/), but
+// not a user's folder of no user (that depends on who the users are).
 func TestKeptNowhereBeforeAndWithSettings(t *testing.T) {
 	ac := testAccess(t, nil)
-	if !ac.KeptNowhere("Spaces.md") || ac.KeptNowhere("x") {
-		t.Error("with settings")
+	for rel, want := range map[string]bool{"Spaces.md": true, "x": true, "Main/x": true, "spaces/~/alice/x": true,
+		"main/x": false, "~/ghost/home/x": false} {
+		if got := ac.KeptNowhere(rel); got != want {
+			t.Errorf("with settings: KeptNowhere(%q) = %v", rel, got)
+		}
 	}
 	s := ac.Store.Current.Load()
 	ac.Store.Current.Store(nil)
 	t.Cleanup(func() { ac.Store.Current.Store(s) })
-	if ac.KeptNowhere("spaces") {
+	if ac.KeptNowhere("spaces") || ac.KeptNowhere("x") {
 		t.Error("before settings: kept nowhere")
 	}
 }
@@ -188,7 +192,7 @@ func TestKeptNowhereBeforeAndWithSettings(t *testing.T) {
 // folder counts as there: never "nothing there" from a list that failed.
 func TestATaskFolderIsAnywhereWhereTheFoldersCantBeListed(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"garden/x": "# X\n"})
+	ac := testAccess(t, map[string]string{"main/x": "# X\n"})
 	if ac.TaskFolderAnywhere("t-none") {
 		t.Fatal("an id of no task's files is somewhere")
 	}
@@ -217,7 +221,7 @@ func accessRestOtherStore(t *testing.T, ac *Access) {
 // user's folder of no user, a loose file, a space of no one's; where it
 // can't be opened, each is the error, never "none".
 func TestStrayAndMadeSpacesInAnotherStore(t *testing.T) {
-	ac := testAccess(t, map[string]string{"~/carol/home/c": "# C\n", "garden/x": "# X\n", "~/alice/home/a": "# A\n"})
+	ac := testAccess(t, map[string]string{"spaces/~/carol/c": "# C\n", "spaces/garden/x": "# X\n", "spaces/~/alice/a": "# A\n"})
 	withUsers(t, ac, "alice")
 	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, "spaces", "loose.md"), []byte("# Loose\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -226,10 +230,10 @@ func TestStrayAndMadeSpacesInAnotherStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	accessRestOtherStore(t, ac)
-	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/carol/home"}) {
+	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"spaces/~/carol"}) {
 		t.Errorf("StrayPrivate: %v, %v", got, err)
 	}
-	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"garden", "loose.md"}) {
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"spaces/garden", "spaces/loose.md"}) {
 		t.Errorf("StraySpaces: %v, %v", got, err)
 	}
 	if got, err := ac.madeSpaces(); err != nil || !slices.Equal(got, []string{"garden"}) {
