@@ -21,6 +21,8 @@ and gigabytes. Run it in the tools image, the work folder on a disk
     -v zt-gocache:/root/.cache/go-build -w /repo/go localhost/zonewiki-tools:latest \
     sh -c 'go build -buildvcs=false -o /work/zonewiki . && python3 /repo/scripts/formattiming.py /work'
 
+Afterwards remove WORK (the wiki of about 7 GB and the binary): the script leaves them.
+
 ZONE_TIMING_PAGES, ZONE_TIMING_UPLOAD_MB and ZONE_TIMING_COMMITS measure
 other sizes (10000, 2048 and 50 by default)."""
 
@@ -229,7 +231,10 @@ class Watch(threading.Thread):
 def extents(path):
     """The physical extents of path (filefrag -v), and whether any is
     flagged shared."""
-    out = subprocess.run(["filefrag", "-v", str(path)], capture_output=True, text=True).stdout
+    try:
+        out = subprocess.run(["filefrag", "-v", str(path)], capture_output=True, text=True).stdout
+    except FileNotFoundError:
+        return None, False
     phys = re.findall(r"^\s*\d+:\s+\d+\.\.\s*\d+:\s+(\d+)\.\.", out, re.M)
     return phys, "shared" in out
 
@@ -250,6 +255,8 @@ def sharing(wiki, uploads, n=40):
             continue
         looked += 1
         (a, fa), (b, fb) = extents(old), extents(new)
+        if a is None:
+            return "not measured (no filefrag)"
         same += bool(a) and a == b
         flagged += fa and fb
     return {"looked_at": looked, "same_extents": same, "flagged_shared": flagged}
@@ -279,8 +286,11 @@ def main():
     t0 = time.monotonic()
     run = subprocess.Popen([binary, "format", "--unserved", "--json"], env=env(wiki), stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True)
-    lines = [f"{time.monotonic() - t0:7.1f} {line}" for line in run.stderr]
+    lines = []
+    reader = threading.Thread(target=lambda: lines.extend(f"{time.monotonic() - t0:7.1f} {line}" for line in run.stderr))
+    reader.start()
     out = run.stdout.read()
+    reader.join()
     code = run.wait()
     t1 = time.monotonic()
     watch.done.set()

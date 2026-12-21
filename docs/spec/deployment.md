@@ -1040,7 +1040,7 @@ zonewiki format --status [--json]
 zonewiki format --abort
 ```
 
-- `--unserved`: a real run needs it while no release serves format 4 (`usageError`, exit 2 without it); `--dry-run` checks, stages, reports and removes the stage, and changes nothing else.
+- `--unserved`: a real run needs it while no release serves format 4 (`usageError`, exit 2 without it); `--dry-run` checks, stages, reports and removes the stage, and changes nothing else but the commit of what was left uncommitted in the old repository (the first step of the stage, below).
 - `--rename OLD=NEW`: gives a space another name, once a space (`--rename ops=operations`; a private one as `~alice/diary=journal`); a space called `spaces`, `groups` or `home` (a private one `home`) is refused without one, as is a key another's is in another case.
 - `--max-time DURATION`: stops before the switch (exit 4) once the run has taken longer, and never begins the switch with less than a minute of it left.
 - `--json`: the summary as one object: `result` (`formatted`, `already`, `dry-run`, `refused`, `stopped`), `refused` (each `word` and `text`), `spaces` (each `old` folder and `key`), `pages`, `orphans`, `former` (0.7's top folders, laid out under `main/`), `renamed`, `links_rewritten`, `links_left` and the first of them, `watches_dropped`, `noshare_dropped`, `noshare_moved`, `drafts_archived`, `bytes_staged`, `seconds`; without it a line and a line each of these (`formatSummary`).
@@ -1052,7 +1052,7 @@ zonewiki format --abort
 | 0 | Formatted, in format 4 already, a dry run that nothing refuses, or nothing to abort |
 | 2 | Usage |
 | 3 | Refused before anything was written, every reason a line on stderr, `refused: <word>: <text>`, the word one of `running`, `store`, `format`, `git`, `aside`, `reserved`, `collision`, `no-users`, `space`, `owner`, `rename`, `disk`, `settings`, `special` |
-| 4 | Stopped before the switch (an error, a signal, `--max-time`): the stage removed, the wiki as it was |
+| 4 | Stopped before the switch (an error, a signal, `--max-time`): the stage removed (or, where it can't be, its path said), the wiki as it was |
 | 5 | Stopped in the switch: no release serves the folder; run it again, which takes it on |
 | 1 | Anything else (`--status` tells 4 from 5) |
 
@@ -1061,10 +1061,10 @@ zonewiki format --abort
 Each page's links and uploads' addresses are rewritten to where their targets go (`reformat.Text`), the task files and registries as their lists move (`reformat.TasksFile`), `.zone`'s files re-keyed (`reformat.State`: the watch files, the settings' `noshare`, `imprint` and `privacy`, the drafts, the `tasks-checked` mark, a renamed space's file); what a start clears (`aside/<n>/`, `tmp/`, `imports/`), an orphan's draft and one past 30 days go to the archive alone.
 First it commits what is left uncommitted in the old repository ("Save N files before the format into one repository per space"), then gives each space a repository with one commit of its files, by Zonewiki, its key in a trailer so that no two share a sha ("Start this space's history"); the last change before it of each page goes into `.zone/last-change/` (What is in .zone/, above). The stage is checked against `git ls-files` of the old head before the switch begins: a file missing or one more stops the run (exit 4).
 
-**The archive** (`.zone/archive/format-3/`, owner-only): `git/` is the old `.git`, a plain repository that git reads without Zonewiki (`git --git-dir .zone/archive/format-3/git log`), `tree/` the old root's other entries as they were, `state/` the old `.zone`'s entries but `index/` and the lock files, and `about.json` the run's facts (`from`, `to`, `at`, the old `head`, the `version` that ran it) and every rename of the switch, `from` and `to`.
-Nothing of it is deleted by Zonewiki: who runs the host removes `tree/` (the worktree's size again) once the formatted wiki serves, `git/` too once its history is not wanted.
+**The archive** (`.zone/archive/format-3/`, owner-only): `git/` is the old `.git`, a plain repository that git reads without Zonewiki (`git --git-dir .zone/archive/format-3/git log`), `tree/` the old root's other entries as they were, `state/` the old `.zone`'s entries but `index/` and the lock files, and `about.json` the run's facts (`from`, `to`, `at`, the old `head`, the `version` that ran it) a `note` and every rename of the switch, `from` and `to`.
+Nothing of it is deleted by Zonewiki: who runs the host removes `tree/` once the formatted wiki serves, `git/` too once its history is not wanted. Removing `tree/` frees the worktree's size only where files share no extents; on Btrfs or another reflinking disk, where `tree/` shares them with the live files, it frees next to nothing.
 
-**Going back** to format 3: restore the snapshot of the folder taken before the run (a host of many wikis takes one first); without one, by hand, with Zonewiki stopped: undo the renames of `about.json` last first (each `to` back to its `from`), write `3` into `.zone-format` (`git checkout -- .zone-format`, the old head's copy), and remove `.zone/format/`, where the undone renames put the spaces' repositories and the new `.zone`: what was written in the formatted wiki since is only there, so take it over by hand before. The search index is rebuilt at the next start.
+**Going back** to format 3: restore the snapshot of the folder taken before the run (a host of many wikis takes one first); without one, by hand, with Zonewiki stopped: undo the renames of `about.json` last first (each `to` back to its `from`), write `3` into `.zone-format` (`git checkout -- .zone-format`, the old head's copy), and remove `.zone/format/`, where the undone renames put the spaces' repositories and the new `.zone`: what was written in the formatted wiki since is only there, so take it over by hand before. Move `.zone/archive/format-3/` away too, or a later format is refused ("move it away first"). The search index is rebuilt at the next start.
 
 **The root `.zone-format` lost after the switch** reads as 0, "no file" (`ReadFormatFile`): no release refuses the folder then, and a start takes it for a wiki never named whose settings name users, and names it, making a repository at the root over the spaces' own (The data format, above). In format 4 it is in no repository, so nothing takes it back: write `4` into it again before anything starts there. With a format's journal still there, the format refuses and says so; without one it says "format 0", whose advice (start Zonewiki once on it) is wrong for such a folder: look for `.zone/archive/format-3/` first.
 
@@ -1079,9 +1079,9 @@ Nothing of it is deleted by Zonewiki: who runs the host removes `tree/` (the wor
 | The archive (`du`) | 6.6 GB: `git/` 4.4 GB, `tree/` 2.19 GB |
 
 On Btrfs the staged copy of a file shares its extents with the original (Go's `io.Copy` between two files is `copy_file_range`, which Btrfs makes a reflink): every one of 40 uploads looked at (`filefrag -v`) had, staged and in `tree/`, the same physical extents, flagged shared; what the stage costs there is about its objects alone, the worktree's size once more, and `tree/` costs next to nothing until a file is changed.
-On a file system without reflinks (ext4) the files are copied: the stage takes the worktree's size twice, more than the free space the format asks for (the files' size and a tenth), so a run there can fill the disk and stop (exit 4, the stage removed).
+On a file system without reflinks (ext4) the files are copied: the stage takes the worktree's size twice, more than the free space the format asks for (the files' size and a tenth), so a run there can fill the disk and stop (exit 4, the stage removed or, where it can't be, its path said).
 Not measured: what a Btrfs qgroup quota counts (no `btrfs` tool and no root here); the free space the file system reported moved by other work on the same disk too, and isn't used.
-**The limit to plan for**: the stage grows with the files' number and size (here about 10 ms a file, and 140 s for the repositories of 2.2 GB); 30 minutes a tenant, `--max-time` two minutes below it, covers this wiki's run about seven times, and on a disk three times slower (a NAS) twice.
+**The limit to plan for**: the stage grows with the files' number and size and with the history's length (the last change of each page is one pass over it; here 360 commits; and here about 10 ms a file, and 140 s for the repositories of 2.2 GB); 30 minutes a tenant, `--max-time` two minutes below it, covers this wiki's run about seven times, and on a disk three times slower (a NAS) twice.
 
 ### Which writes are synced
 
