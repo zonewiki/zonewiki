@@ -338,6 +338,27 @@ func TestCloneRefusesBorrowedObjects(t *testing.T) {
 		"refs a link":         func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "refs") },
 		"packed-refs a link":  func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "packed-refs") },
 		"HEAD a link":         func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "HEAD") },
+		"a branch's ref a link": func(t *testing.T, gd, devGD string) {
+			// The linked file holds a commit main has, so only the walk
+			// can find the borrowing, not cloneBranch.
+			ref := cloneGit(t, filepath.Dir(gd), "symbolic-ref", "HEAD")
+			to := filepath.Join(devGD, filepath.FromSlash(ref))
+			if err := os.MkdirAll(filepath.Dir(to), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			put(t, to, cloneGit(t, filepath.Dir(gd), "rev-parse", "HEAD")+"\n")
+			cloneLinkTo(t, gd, devGD, ref)
+		},
+		"a pack a link": func(t *testing.T, gd, devGD string) {
+			cloneGit(t, filepath.Dir(devGD), "repack", "-a", "-d", "-q")
+			packs, err := filepath.Glob(filepath.Join(devGD, "objects/pack/pack-*"))
+			if err != nil || len(packs) == 0 {
+				t.Fatalf("no pack in %s: %v", devGD, err)
+			}
+			for _, p := range packs {
+				cloneLinkTo(t, gd, devGD, "objects/pack/"+filepath.Base(p))
+			}
+		},
 		"the space's folder a link": func(t *testing.T, gd, devGD string) {
 			cloneLinkTo(t, filepath.Dir(gd), filepath.Dir(devGD), "")
 		},

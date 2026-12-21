@@ -176,16 +176,21 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 
 // cloneOwnObjects: nil where the repository of the git folder gd, in a
 // folder in the wiki's (base), holds its own objects and refs
-// (cloneFolders): of what git reads in gd, objects, objects/pack,
-// objects/info, refs, packed-refs and HEAD no link; no commondir (a
-// linked worktree's) and no alternates. Any error of a look but "not
-// there" (a folder that can't be read) is refused like a borrowing
-// found, never taken as "none".
+// (cloneFolders): packed-refs and HEAD no link, objects and refs and
+// everything in them only folders and regular files (cloneOwnTree), no
+// commondir (a linked worktree's) and no alternates. Any error of a
+// look but "not there" (a folder that can't be read) is refused like a
+// borrowing found, never taken as "none".
 func cloneOwnObjects(base, gd string) error {
 	if err := cloneFolders(base, gd); err != nil {
 		return err
 	}
-	for _, rel := range []string{"objects", "objects/pack", "objects/info", "refs", "packed-refs", "HEAD"} {
+	for _, rel := range []string{"objects", "refs"} {
+		if err := cloneOwnTree(filepath.Join(gd, rel)); err != nil {
+			return err
+		}
+	}
+	for _, rel := range []string{"packed-refs", "HEAD"} {
 		fi, err := os.Lstat(filepath.Join(gd, filepath.FromSlash(rel)))
 		switch {
 		case err == nil && fi.Mode()&fs.ModeSymlink != 0:
@@ -204,6 +209,29 @@ func cloneOwnObjects(base, gd string) error {
 		}
 	}
 	return nil
+}
+
+// cloneOwnTree: nil where root and all below it are folders and
+// regular files, or root isn't there: a link anywhere in it (a branch's
+// ref or a pack of another space's) or a file of another kind is
+// refused, as is any error of the walk. Names only, nothing is read
+// but the folders, and no link is followed.
+func cloneOwnTree(root string) error {
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case !d.IsDir() && !d.Type().IsRegular():
+			return fmt.Errorf("it borrows from another repository (%s is a %s)", p, d.Type())
+		}
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, lerr := os.Lstat(root); errors.Is(lerr, fs.ErrNotExist) {
+			return nil
+		}
+	}
+	return err
 }
 
 // cloneFolders: nil where gd and each folder between it and base (the
