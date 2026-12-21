@@ -583,7 +583,9 @@ func markedUserRel(msg string, w StoreWord) (from int, rel string, ok bool) {
 // UserFolderWords: the users' folders text names alone ("~/bob", "~/bob/"
 // with nothing of a path after its "/": a path below one is a store's
 // word, or read as one), each from the "spaces/" before it where one is
-// ("spaces/~/bob", the old spelling), its Rel "~/<name>", its Store none.
+// ("spaces/~/bob", the old spelling), its Rel "~/<name>" with the name's
+// case folded as PlaceOf folds a folder's ("~/Bob" is bob's), its Store
+// none.
 func UserFolderWords(text string) []StoreWord {
 	var out []StoreWord
 	mark := UserMark + "/"
@@ -609,7 +611,7 @@ func UserFolderWords(text string) []StoreWord {
 		if strings.HasSuffix(ASCIILower(text[:i]), SpacesDir+"/") {
 			from -= len(SpacesDir) + 1
 		}
-		out = append(out, StoreWord{Word: text[from:end], At: from, Rel: mark + name})
+		out = append(out, StoreWord{Word: text[from:end], At: from, Rel: mark + FoldName(name)})
 	}
 	return out
 }
@@ -677,9 +679,9 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 // point 3c), judging each path by the places the settings name (names:
 // people's Settings.Names) and nothing else: each word (StoreWords, a
 // user's folder alone: UserFolderWords) whose path, read as its user's
-// mark or "%7E" before it says (markedUserRel) and cleaned
-// ("main/../dev/x" is dev's), lies in a place names knows other than
-// key's store (landHides), and each URL holding an address of one
+// mark or "%7E" before it says (markedUserRel), as spelled or cleaned
+// ("main/../dev/x" is dev's, "main/x/../../dev/y" main's and dev's), lies
+// in a place names knows other than key's store (landHides), and each URL holding an address of one
 // (URLAddressHidden), hidden as HideJudged hides them, a word overlapping
 // a hidden one with it. A word of no place names knows ("client/server",
 // "~/ghost") is kept as written, so a summary loses only what names
@@ -736,13 +738,23 @@ func (l StoreLayout) HideOtherStores(text, key string, names func(key string) bo
 	return l.HideJudged(text, words, names, urls), hidden
 }
 
-// landHides: whether the path rel, cleaned, lies in a place names knows
-// other than the store own (of the user ownUser, "" for a space's), and
-// that place's key: a store's (StoreOf) names knows, or any path in a
-// user's folder names knows outside own, that folder alone too where it
-// isn't ownUser's ("~/bob").
+// landHides: whether the path rel lies in a place names knows other than
+// the store own (of the user ownUser, "" for a space's), as spelled or
+// cleaned, and that place's key (pathHides): either reading may be the
+// one a reader takes, so a path cleaning into own still hides the place
+// it is spelled in ("main/x/../../dev/y" in dev names main's x), and one
+// spelled in own the place it cleans into ("~/alice/journal/../home/x").
 func landHides(rel, own, ownUser string, names func(string) bool) (string, bool) {
-	rel = path.Clean(rel)
+	if at, hides := pathHides(rel, own, ownUser, names); hides {
+		return at, true
+	}
+	return pathHides(path.Clean(rel), own, ownUser, names)
+}
+
+// pathHides: landHides of rel read as it is: a store's (StoreOf) names
+// knows other than own, or any path in a user's folder names knows
+// outside own, that folder alone too where it isn't ownUser's ("~/bob").
+func pathHides(rel, own, ownUser string, names func(string) bool) (string, bool) {
 	if key, _, ok := StoreOf(SpaceStores, rel+"/."); ok && (key == own || names(key)) {
 		return key, key != own
 	}

@@ -443,26 +443,34 @@ func TestHiddenAsOneRule(t *testing.T) {
 	writeSpace(t, ac, "ops", "title = Ops\n") // listed, no store
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"})
 	devOnly := Less{NoPrivate: true, Spaces: &[]string{"dev"}}.Asker("alice")
+	mainOnly := Less{NoPrivate: true, Spaces: &[]string{place.MainSpaceName}}.Asker("alice")
 	names := func(k string) bool { return ac.Settings().Names(k) }
-	for _, c := range []struct{ msg, written string }{
-		{"Edit dev/plan from ~/alice/journal/plan", ""},
-		{"Edit dev/plan from %7E/alice/journal/plan and spaces/~/alice/journal/x", ""},
-		{"Edit dev/plan, main/notes and main/_tasks/files/t1/scan.png", ""},
-		{"Edit dev/plan\n\nAssistant: claude\nSource: https://h/~alice/journal/x", ""},
-		{"Edit dev/plan from ops/plan and https://h/ops/plan", ""},
-		{"Edit dev/plan from dev/../main/x", ""},
-		{"Edit dev/plan from dev/notes/~/alice/home/salary", ""},
-		{"Edit dev/plan, ask ~/bob", ""},
-		{"Edit dev/plan\n\nAssistant: claude/web\nSource: https://en.wikipedia.org/wiki/x", "="},
-		{"Fix client/server bug and/or TCP/IP", "="},
-		{"Edit dev/plan, ask ~/ghost", "="},
+	for _, c := range []struct{ key, msg, written string }{
+		{"dev", "Edit dev/plan from main/x/../../dev/y", ""},
+		{"main", "Edit main/plan from dev/../../main/x", ""},
+		{"dev", "Edit dev/plan, ask ~/Bob and ~/BOB/", ""},
+		{"dev", "Edit dev/plan from ~/alice/journal/plan", ""},
+		{"dev", "Edit dev/plan from %7E/alice/journal/plan and spaces/~/alice/journal/x", ""},
+		{"dev", "Edit dev/plan, main/notes and main/_tasks/files/t1/scan.png", ""},
+		{"dev", "Edit dev/plan\n\nAssistant: claude\nSource: https://h/~alice/journal/x", ""},
+		{"dev", "Edit dev/plan from ops/plan and https://h/ops/plan", ""},
+		{"dev", "Edit dev/plan from dev/../main/x", ""},
+		{"dev", "Edit dev/plan from dev/notes/~/alice/home/salary", ""},
+		{"dev", "Edit dev/plan, ask ~/bob", ""},
+		{"dev", "Edit dev/plan\n\nAssistant: claude/web\nSource: https://en.wikipedia.org/wiki/x", "="},
+		{"dev", "Fix client/server bug and/or TCP/IP", "="},
+		{"dev", "Edit dev/plan, ask ~/ghost", "="},
 	} {
-		written, _ := place.SpaceStores.HideOtherStores(c.msg, "dev", names)
-		read := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, c.msg, nil)
+		reader := devOnly
+		if c.key == place.MainSpaceName {
+			reader = mainOnly
+		}
+		written, _ := place.SpaceStores.HideOtherStores(c.msg, c.key, names)
+		read := ac.HideCommitNames(reader, hidePrivateNamesCommit, c.msg, nil)
 		if c.written == "=" && written != c.msg || c.written == "" && (written != read || written == c.msg) {
 			t.Errorf("%q: written %q, read %q", c.msg, written, read)
 		}
-		if again := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, written, nil); again != read {
+		if again := ac.HideCommitNames(reader, hidePrivateNamesCommit, written, nil); again != read {
 			t.Errorf("%q: written %q read as %q, the summary as %q", c.msg, written, again, read)
 		}
 	}

@@ -81,6 +81,30 @@ func TestHideOtherStoresPrivateKeepsOwn(t *testing.T) {
 	}
 }
 
+// A path is judged as spelled and as it reads cleaned, and hidden where
+// either lies in another place than the landing store's: one cleaning
+// into the landing store still names another's page ("main/x/../../dev/y"
+// in dev), one spelled in it may clean into another's
+// ("~/alice/journal/../home/x" in alice's journal); a user's folder in
+// any case is its user's ("~/Bob").
+func TestHideOtherStoresSpelledOrCleaned(t *testing.T) {
+	for _, c := range []struct {
+		key, text, want string
+		hidden          []string
+	}{
+		{"dev", "see main/x/../../dev/y", "see a private page", []string{"main"}},
+		{"main", "see dev/../../main/x", "see a group's page", []string{"dev"}},
+		{"~/alice/journal", "see ~/alice/journal/../home/x", "see a private page", []string{"~/alice"}},
+		{"main", "ask ~/Bob", "ask a private page", []string{"~/bob"}},
+		{"main", "ask ~/BOB/", "ask a private page", []string{"~/bob"}},
+	} {
+		got, hidden := SpaceStores.HideOtherStores(c.text, c.key, hideOtherStoresNames)
+		if got != c.want || !slices.Equal(hidden, c.hidden) {
+			t.Errorf("%q in %q: %q, %q, want %q, %q", c.text, c.key, got, hidden, c.want, c.hidden)
+		}
+	}
+}
+
 // HiddenAs names a path by what it is under each layout: a task's file,
 // a made space's page, any other a private page; under OneStore its
 // folders read in any case (FoldTop), and a layout that is neither hides
