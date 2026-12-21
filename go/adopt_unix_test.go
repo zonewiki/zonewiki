@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,22 +17,24 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// adoptFrameCommit: the commit id the test folder's branch says.
+// adoptFrameCommit: a commit id, for a journal a test writes.
 const adoptFrameCommit = "0123456789abcdef0123456789abcdef01234567"
 
-// adoptFrameWiki: a stopped wiki in format 4 with the folder dev, laid
-// out as a repository git made (without git: HEAD on main, its ref, a
-// pack, a harmless config) and a page; its folder and environment.
+// adoptFrameWiki: a stopped wiki in format 4 with the folder dev, a
+// repository git made (on main, one commit of a page); its folder and
+// environment.
 func adoptFrameWiki(t *testing.T) (string, func(string) string) {
 	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
 	dir := t.TempDir()
-	for rel, text := range map[string]string{
-		store.FormatFileName: "4\n", ".zone/spaces/main": "", "dev/.git/HEAD": "ref: refs/heads/main\n",
-		"dev/.git/refs/heads/main": adoptFrameCommit + "\n", "dev/.git/objects/pack/p.pack": "pack",
-		"dev/.git/config": "[core]\n\tbare = false\n", "dev/page.md": "# A page\n",
-	} {
+	for rel, text := range map[string]string{store.FormatFileName: "4\n", ".zone/spaces/main": "", "dev/page.md": "# A page\n"} {
 		formatFrameWrite(t, dir, rel, text)
 	}
+	dev := filepath.Join(dir, "dev")
+	formatFrameGit(t, dev, "init", "-q", "-b", "main")
+	formatFrameCommit(t, dev)
 	return dir, func(k string) string {
 		if k == "ZONE_DATA" {
 			return dir
@@ -94,13 +97,14 @@ func TestAdoptRealRunNotYet(t *testing.T) {
 }
 
 // TestAdoptDryRunPasses: a dry run of a folder nothing refuses ends
-// after A1 with exit 0, its summary naming the branch and its head, the
+// after A6 with exit 0, its summary naming the branch, its head and
+// Zonewiki's commit staged on it, the
 // title and entries taken among the flags.
 func TestAdoptDryRunPasses(t *testing.T) {
 	_, getenv := adoptFrameWiki(t)
 	code, out, errs := adoptFrameRun(getenv, "--json", "dev", "--title", "Dev", "+alice:owns", "--dry-run")
 	var s adoptSummary
-	if code != 0 || json.Unmarshal([]byte(out), &s) != nil || s.Result != "dry-run" || s.Key != "dev" || s.Branch != "main" || s.Head != adoptFrameCommit {
+	if code != 0 || json.Unmarshal([]byte(out), &s) != nil || s.Result != "dry-run" || s.Key != "dev" || s.Branch != "main" || len(s.Head) != 40 || len(s.Adopted) != 40 {
 		t.Errorf("adopt --dry-run dev: %d %q %q", code, out, errs)
 	}
 }
@@ -155,7 +159,7 @@ func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
-		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: another adopt runs") {
+		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.Contains(errs, "refused: running: another adopt or a format runs") {
 			t.Errorf("adopt %q while another runs: %d %q", args, code, errs)
 		}
 	}
@@ -191,7 +195,8 @@ func TestAdoptDamagedJournalRefuses(t *testing.T) {
 
 // TestAdoptStatusNone: --status says no adopt was cut off (exit 0, the
 // journal none with --json), and by a journal its step: stage exit 4,
-// switch exit 5, which --abort refuses.
+// switch exit 5, which --abort refuses (its stage --abort removes:
+// TestAdoptAbortRemovesStage).
 func TestAdoptStatusNone(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	if code, out, _ := adoptFrameRun(getenv, "--status", "--json"); code != 0 || out != `{"journal":"none","key":""}`+"\n" {
@@ -212,7 +217,7 @@ func TestAdoptStatusNone(t *testing.T) {
 		if code, out, _ := adoptFrameRun(getenv, "--status", "--json"); code != want || out != `{"journal":"`+step+`","key":"garden"}`+"\n" {
 			t.Errorf("adopt --status --json in the %s: %d %q, want %d", step, code, out, want)
 		}
-		if code, _, errs := adoptFrameRun(getenv, "--abort"); code != 3 || !strings.Contains(errs, "refused: format: the adopt of garden was cut off in its "+step) {
+		if code, _, errs := adoptFrameRun(getenv, "--abort"); step == adopt.JournalSwitch && (code != 3 || !strings.Contains(errs, "refused: format: the adopt of garden was cut off in its "+step)) {
 			t.Errorf("adopt --abort in the %s: %d %q", step, code, errs)
 		}
 	}

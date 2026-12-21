@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/adopt"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -201,6 +202,10 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		r.summary(formatSummary{Result: "already"}, "the wiki is in format %d already: nothing to do", store.ReposFormat)
 		return 0
 	}
+	if len(r.refused) == 0 { // taken last, so a refused run leaves no lock file
+		unlockAdopt := r.adoptExcluded()
+		defer unlockAdopt()
+	}
 	if len(r.refused) > 0 {
 		return r.sayRefused()
 	}
@@ -208,6 +213,26 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		return r.resumeMain(wk)
 	}
 	return r.stageMain(wk)
+}
+
+// adoptExcluded: adopt's lock (adopt.LockPath) taken, not waited for,
+// and held to the run's end, so that no adopt stages while a format
+// runs, nor a format runs while an adopt holds it (a stage open); where
+// it is held or can't be had, the running refusal. What it returns
+// frees it.
+func (r *formatRun) adoptExcluded() (unlock func()) {
+	path := adopt.LockPath(r.data)
+	unlock, err := store.LockFileNow(path)
+	switch {
+	case errors.Is(err, store.ErrLockTaken):
+		r.refuse("running", "an adopt runs (it holds %s): let it end, or zonewiki space adopt --abort a cut-off one, then format", path)
+	case err != nil:
+		r.refuse("running", "adopt's lock %s can't be had (%v): a format never runs beside an adopt", path, err)
+	}
+	if err != nil {
+		return func() {}
+	}
+	return unlock
 }
 
 // sayRefused: the refusals, each a line on stderr, and the summary; exit 3.

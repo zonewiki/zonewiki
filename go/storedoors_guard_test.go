@@ -37,6 +37,10 @@ var storeForDoors = []string{
 	// and the words of a refusal by the store (a catalog key).
 	"ClonePackRefused", "CloneRefused", "ErrCloneNotServed", "ErrCloneNotThere", "ErrCloneRefused",
 	"MsgCloneNotNow", "MsgCloneNotServed",
+	// Adopt's stage (design-8 A2-A6): git asked of the staged repository
+	// under .zone/adopt/<n> (no Store, no wiki's file: never the folder
+	// adopted), the entries of its head, and its history's authors.
+	"StagedRepo", "TreeEntry", "ZoneAuthorsIn",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,

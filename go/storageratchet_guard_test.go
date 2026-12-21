@@ -294,8 +294,14 @@ var storageReadsToday = map[string]int{
 	"adopt.go adoptRun.checkFolder":  1, // the folder's files (adopt.Check)
 	"adopt.go adoptRun.sayStatus":    1, // adopt's journal
 	"adopt.go adoptRun.abortMain":    1, // adopt's journal
+	// adopt's stage (design-8 A2-A6) under .zone/adopt/<n>: never the
+	// folder adopted, read only by adopt.MakeSkeleton's links.
+	"adoptstage.go adoptRun.stage":         4, // the stage's and the repository's folders made, the skeleton, the folder's skeleton removed
+	"adoptstage.go adoptRun.commitAdopted": 1, // a .gitignore looked for in the staged repository
+	"adoptstage.go adoptRun.newJournal":    1, // the stages left listed (adopt.NextStage)
 	// zonewiki format's checks of a stopped wiki before it writes (design-6c
 	// 6.1), no Store opened: each fails closed.
+	"format.go formatRun.adoptExcluded":                       1, // adopt's lock, so no adopt stages beside a format
 	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
 	"format.go formatRun.main":                                1, // the wiki's folder (LoadWiki)
 	"format.go formatRun.check":                               2, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start
