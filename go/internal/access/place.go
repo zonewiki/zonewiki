@@ -1033,7 +1033,7 @@ func (ac *Access) spacedStrayPrivate() ([]string, error) {
 	}
 	var stray []string
 	for _, e := range entries {
-		if !place.UserNameRE.MatchString(e.name) || ac.Settings().Users[e.name] == nil {
+		if ac.Settings().Users[e.name] == nil { // a user's name: storeFolders skips any other in ~ (logged)
 			stray = append(stray, path.Join(place.UserMark, e.name))
 		}
 	}
