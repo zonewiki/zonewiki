@@ -682,6 +682,7 @@ func importWiki(wk *wiki.Wiki, r *importRun, getenv func(string) string) error {
 	for _, step := range []func() error{
 		func() error { return r.unpack(in) },
 		r.readSettings,
+		r.checkUserRepos,
 		r.fetchHistory,
 		r.writeState,
 		func() error { return r.moveIntoPlace(wk) },
@@ -874,6 +875,23 @@ func (r *importRun) readSettings() error {
 	// goes before the wiki's files come) and written with the settings.
 	r.theirs = readUserFiles(r.src, r.users)
 	r.spaces = readSpaceFiles(r.src, r.config)
+	return nil
+}
+
+// checkUserRepos: each of the archive's repositories in a user's folder
+// (place's FolderOwner: ~/<user>/<space>) is of a user the archive's
+// settings list (users; none without settings). One of a user they don't
+// is refused: no one's here, it would become the space of whoever is
+// later made a user of that name, who would read and own its pages.
+func (r *importRun) checkUserRepos() error {
+	for _, folder := range r.found.Repos {
+		owner, _ := place.SpaceStores.FolderOwner(folder)
+		if user, mine := owner.User(); mine && !slices.Contains(r.users, user) {
+			return fmt.Errorf("the archive's repository %s is of the user %s, whom the archive's settings don't list: "+
+				"imported, it would be the space of whoever is made a user named %s later. Put the user back in the "+
+				"wiki's settings, or move the folder out of the wiki, then export again", folder, user, user)
+		}
+	}
 	return nil
 }
 
