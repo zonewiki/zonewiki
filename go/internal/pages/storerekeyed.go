@@ -46,43 +46,33 @@ func rekeyedSlug(slug, old, new string) (string, bool) {
 // rekeyedFolderHref: href, an address of the store old's folder itself
 // ("/page/old", "/page/old/") or of a folder listing in it
 // ("/folder/old", "/folder/old/…"), in any case as a folder's name is
-// matched, with a fragment or query of its own ("/page/old#top"), as the
-// same address in new, the fragment or query kept; ok false for any
+// matched, as the same address in new (its fragment or query kept by
+// WalkFormatLinks, which hands href without them); ok false for any
 // other. No page answers the first (a store's folder is none), but a
 // reader follows it as the space's: it names old as much as a page's
 // address does.
 func rekeyedFolderHref(href, old, new string) (string, bool) {
-	path, tail := cutHrefTail(href)
-	if rest, ok := cutFoldedPrefix(path, "/page/"+old); ok && (rest == "" || rest == "/") {
-		return "/page/" + new + rest + tail, true
+	if rest, ok := cutFoldedPrefix(href, "/page/"+old); ok && (rest == "" || rest == "/") {
+		return "/page/" + new + rest, true
 	}
-	if rest, ok := cutFoldedPrefix(path, "/folder/"+old); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
-		return "/folder/" + new + rest + tail, true
+	if rest, ok := cutFoldedPrefix(href, "/folder/"+old); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		return "/folder/" + new + rest, true
 	}
 	return "", false
 }
 
 // rekeyedUploadHref: href, the address of an upload of the place old
 // keeps its uploads at (/uploads/<old>/<file>, Place.UploadsSpace, in any
-// case of old), as the same file's at new, a fragment or query kept; ok
-// false for any other, and where either place has no such address.
+// case of old), as the same file's at new; ok false for any other, and
+// where either place has no such address.
 func rekeyedUploadHref(href string, old, new place.Place) (string, bool) {
 	from, ok1 := old.UploadsSpace()
 	to, ok2 := new.UploadsSpace()
-	path, tail := cutHrefTail(href)
-	file, ok := cutFoldedPrefix(path, place.UploadsPrefix+from+"/")
+	file, ok := cutFoldedPrefix(href, place.UploadsPrefix+from+"/")
 	if !ok1 || !ok2 || !ok || file == "" || strings.Contains(file, "/") {
 		return "", false
 	}
-	return place.UploadsPrefix + to + "/" + file + tail, true
-}
-
-// cutHrefTail: href parted before its query or fragment ("?", "#").
-func cutHrefTail(href string) (path, tail string) {
-	if i := strings.IndexAny(href, "?#"); i >= 0 {
-		return href[:i], href[i:]
-	}
-	return href, ""
+	return place.UploadsPrefix + to + "/" + file, true
 }
 
 // cutFoldedPrefix: strings.CutPrefix, the prefix matched in any case.
