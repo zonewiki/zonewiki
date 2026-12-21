@@ -559,6 +559,9 @@ func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string,
 	link := func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
+		if mdtext.TaskEmbed(page) { // the kinds' rewrite (movedText) keeps its lists
+			return m
+		}
 		rel, ok := rebasedRel(from, to, page, moves)
 		if !ok {
 			return m

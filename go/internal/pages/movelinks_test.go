@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
@@ -151,5 +152,32 @@ func TestMoveLinksNoteFiledRebasesFromItsSpace(t *testing.T) {
 	got := cn.noteLinksFiled(access.AsUser("alice"), note, "dev/x", "## Idea\n\n[[plan|a]] [[/dev/y|b]] `[[plan]]`\n")
 	if want := "## Idea\n\n[[/~/alice/home/plan|a]] [[/dev/y|b]] `[[plan]]`\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A task embed ([[tasks: …]], [[task:…]], in any case) is no page's link:
+// a page moved to another space, one of a folder's, and a note filed into
+// another space's page keep it as written, so no "/dev/tasks: …" names
+// the space it left on a page others read (what its lists become is the
+// kinds' rewrite's, movedText's and AppendAsked's).
+func TestMoveLinksSpaceStoresLeaveTaskEmbeds(t *testing.T) {
+	t.Parallel()
+	cn := moveLinksSplit(t, nil)
+	const embeds = "[[tasks: list=todo]] [[Tasks: list=Board view=open]] [[task:abcd1234]] [[tasks: list=main/todo|x]]"
+	for _, c := range []struct {
+		from, to string
+		moves    map[string]string
+	}{
+		{"dev/plan", "main/out", nil},
+		{"dev/notes/a", "ops/notes/a", map[string]string{"dev/notes/a": "ops/notes/a", "dev/notes/b": "ops/notes/b"}},
+		{"~/alice/home/mine", "main/mine", nil},
+	} {
+		if got := cn.RebaseLinks(embeds+" [[plan|p]]", c.from, c.to, c.moves); !strings.HasPrefix(got, embeds+" [[/") {
+			t.Errorf("%s → %s: %q", c.from, c.to, got)
+		}
+	}
+	const note = "~/alice/home/2026-01-02_10-00-00_idea"
+	if got := cn.noteLinksFiled(access.AsUser("alice"), note, "main/pantry", "## Jam\n\n"+embeds+"\n"); got != "## Jam\n\n"+embeds+"\n" {
+		t.Errorf("a note filed: %q", got)
 	}
 }
