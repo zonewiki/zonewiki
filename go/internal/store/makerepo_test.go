@@ -7,8 +7,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
+	"zonewiki/internal/people"
 )
 
 // makeRepoRun: SpaceRepoRun running real git in dir.
@@ -40,6 +43,53 @@ func TestMakeSpaceRepoFirstCommitTrailer(t *testing.T) {
 	body := makeRepoGit(t, dir, "log", "-1", "--format=%an|%ct|%B")
 	if !strings.HasPrefix(body, AppName+"|1700000000|") || !strings.Contains(body, history.SpaceTrailerKey+": a") {
 		t.Fatalf("first commit: %q", body)
+	}
+	if got, want := makeRepoGit(t, dir, "log", "-1", "--format=%cn|%ce|%cd|%s", "--date=raw"),
+		AppName+"|zonewiki@localhost|1700000000 +0000|"+commitwords.SpaceHistoryStarted.Say(); got != want {
+		t.Errorf("committer and subject %q, want %q", got, want)
+	}
+}
+
+// The exclude rules are set before the first commit: Zonewiki's own
+// folder and a write's temp files in the folder stay out of it.
+func TestMakeSpaceRepoExcludesState(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, rel := range []string{people.StateDirName + "/config", "p.md"} {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := MakeSpaceRepo(dir, "a", 1700000000, makeRepoRun(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if got := makeRepoGit(t, dir, "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md" {
+		t.Errorf("committed: %q, want Zonewiki's folder left out", got)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, ".git", "info", "exclude")); err != nil || !strings.Contains(string(b), atomicfile.TempGlob) {
+		t.Errorf("exclude rules %q (%v), want the temp files' %q", b, err, atomicfile.TempGlob)
+	}
+}
+
+// One key at one time makes one sha, in any folder: the format's rerun
+// after a kill makes the stage again and finds the same first commits.
+func TestMakeSpaceRepoSameShaAgain(t *testing.T) {
+	t.Parallel()
+	var shas []string
+	for range 2 {
+		dir := filepath.Join(t.TempDir(), "a")
+		sha, err := MakeSpaceRepo(dir, "a", 1700000000, makeRepoRun(dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		shas = append(shas, sha)
+	}
+	if shas[0] != shas[1] {
+		t.Errorf("two shas for one key at one time: %q", shas)
 	}
 }
 
