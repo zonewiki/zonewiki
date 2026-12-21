@@ -26,9 +26,10 @@ func startKindSQLiteLand(t *testing.T, st *Store, user, rel string) {
 // alone) doesn't start as a wiki never named, nor can it be named
 // (HadUsersBefore: /setup, a reload), where its history holds a user's
 // version, a visitor's (only a named wiki has visitors) too; nor where
-// its spaces/, private/ or groups/ hold a page, though only Zonewiki
-// wrote it (the store is asked, not the disk). Else the first visitor
-// to /setup would be admin over every page in it. Zonewiki's own
+// a user's folder (~/bob/), a space's at its top (garden/), or a folder in
+// groups/ (as old wikis kept a group's pages) holds a page, though only
+// Zonewiki wrote it (the store is asked, not the disk). Else the first
+// visitor to /setup would be admin over every page in it. Zonewiki's own
 // versions elsewhere leave it never named.
 func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 	st := openStoreSQLite(t)
@@ -42,9 +43,8 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 	for _, c := range []struct{ user, rel, says string }{
 		{"alice", "main/ideas.md", "alice made changes"},
 		{Visitor, "main/visit.md", "anonymous made changes"},
-		{"", "spaces/~/bob/plan.md", "spaces/~ holds a page"},
-		{"", "spaces/garden/plan.md", "spaces/garden holds a page"},
-		{"", "private/carol/plan.md", "private/carol holds"},
+		{"", "~/bob/home/plan.md", "~ holds a page"},
+		{"", "garden/plan.md", "garden holds a page"},
 		{"", "groups/team/plan.md", "groups/team holds"},
 	} {
 		t.Run(c.rel, func(t *testing.T) {
@@ -53,10 +53,37 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 			if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), c.says) {
 				t.Errorf("start: %v %v, want refused, naming %s", kind, err, c.says)
 			}
-			if err := st.HadUsersBefore(); c.user != "" || strings.HasPrefix(c.rel, "private/") || strings.HasPrefix(c.rel, "groups/") {
+			if err := st.HadUsersBefore(); c.user != "" || strings.HasPrefix(c.rel, "groups/") {
 				if err == nil || !strings.Contains(err.Error(), c.says) {
 					t.Errorf("naming: %v, want refused, naming %s", err, c.says)
 				}
+			}
+		})
+	}
+}
+
+// The same wiki.db with its format file (4) but its settings lost: a
+// user's folder (~/), a space's at its top or a user's version says the
+// users' file is lost; main's pages by Zonewiki alone leave it never named.
+func TestASQLiteFormat4WikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
+	for _, c := range []struct{ user, rel, says string }{
+		{"", "main/home.md", ""},
+		{"alice", "main/ideas.md", "a version by alice is there"},
+		{"", "~/bob/home/plan.md", "~ is there"},
+		{"", "garden/plan.md", "garden is there"},
+	} {
+		t.Run(c.rel, func(t *testing.T) {
+			st := openStoreSQLite(t)
+			startKindSQLiteLand(t, st, c.user, c.rel)
+			if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+				t.Fatal(err)
+			}
+			kind, err := st.StartKind()
+			switch {
+			case c.says == "" && (err != nil || kind != NotNamed):
+				t.Errorf("start: %v %v, want never named", kind, err)
+			case c.says != "" && (err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), "users' file is lost")):
+				t.Errorf("start: %v %v, want the users' file said lost, naming %s", kind, err, c.says)
 			}
 		})
 	}

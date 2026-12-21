@@ -229,7 +229,9 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 // (spaces/team/) or a user's (spaces/~/alice/). It is refused, saying what
 // to do, else their pages were everyone's; so is a wiki never named run
 // without git that holds one, with an old no-login line too. A spaces/
-// that can't be listed is refused too.
+// that can't be listed is refused too. So is a copy of a wiki on a space's
+// paths (format 4): a user's folder (~/alice/) or a space's at its top
+// (garden/).
 func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	st := testStore(t, nil)
 	startKindSettings(t, st, "")
@@ -238,7 +240,7 @@ func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "spaces/team holds a folder") {
 		t.Errorf("no .git, a made space's folder: %v %v", kind, err)
 	}
-	for _, says := range []string{"copy it again with its hidden files (.git, .zone/, .zone-format)", "rename or remove the folders in spaces/",
+	for _, says := range []string{"copy it again with its hidden files (.git, .zone/, .zone-format)", "rename or remove the other folders at its top and in spaces/",
 		"if it really is a new wiki, not named yet", "a copy of a named wiki"} {
 		if err != nil && !strings.Contains(err.Error(), says) {
 			t.Errorf("the refusal doesn't say %q: %v", says, err)
@@ -255,6 +257,18 @@ func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "spaces/~") {
 		t.Errorf("no .git, a user's folder, no-login: %v", err)
 	}
+	for _, c := range []struct{ rel, says string }{
+		{"~/alice/home/diary.md", "~ holds a folder"},
+		{"garden/plan.md", "garden holds a folder"},
+		{"garden/deep/plan.md", "garden holds a folder"},
+	} {
+		st := testStore(t, nil)
+		startKindSettings(t, st, "")
+		writePage(t, st, c.rel)
+		if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("no .git, %s: %v %v, want refused, naming %s", c.rel, kind, err, c.says)
+		}
+	}
 	st = testStore(t, nil)
 	startKindSettings(t, st, "")
 	loop := filepath.Join(st.Cfg.Data, "spaces")
@@ -263,6 +277,29 @@ func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
 	}
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("spaces/ can't be listed: %v", kind)
+	}
+}
+
+// A wiki never named whose start hasn't made it format 4 yet holds only
+// what Zonewiki or --init puts there (main/ with its pages, .zone/,
+// _assets/): never named, though no folder of it has a history. A top
+// folder that can't be listed, or the top, refuses.
+func TestStartKindOfANewWikiBeforeItsFormat(t *testing.T) {
+	st := testStore(t, nil)
+	startKindSettings(t, st, "")
+	for _, rel := range []string{"main/index.md", "main/notes/a.md", "_assets/logo.png", ".zone/secret"} {
+		writePage(t, st, rel)
+	}
+	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("a new wiki's folders: %v %v, want never named", kind, err)
+	}
+	wiki := startKindFailingFS{os.DirFS(st.Cfg.Data), "garden/deep"}
+	writePage(t, st, "garden/deep/plan.md")
+	if folder, err := firstFolder(wiki, "."); err == nil || !strings.Contains(err.Error(), "garden/ can't be listed") {
+		t.Errorf("a top folder that can't be listed: %q %v, want refused", folder, err)
+	}
+	if folder, err := firstFolder(startKindFailingFS{os.DirFS(st.Cfg.Data), "."}, "."); err == nil {
+		t.Errorf("the top that can't be listed: %q, want refused", folder)
 	}
 }
 

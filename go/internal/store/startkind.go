@@ -214,12 +214,13 @@ func (st *Store) HadUsersBefore() error {
 // lostUsers: why a wiki in format 0 or 1 whose settings name no user lost
 // its users' file: a user's commit in its history, or without a history
 // (a copy without its dot-files) a folder of its spaces, users or groups
-// (spaces/, private/, groups/), refused also where a wiki never named is
-// run without git; nil where nothing says it had users. On the store
-// openStore names (SQLite) the history is its versions' authors, and a
-// folder of those that holds a page or file in it refuses whatever the
-// history holds: a database loaded from a wiki's files has no user's
-// version to say it had users.
+// (spaces/, private/, groups/; on format 4's paths, a copy that lost its
+// format file too, ~/ or a space's folder at the top: topFolder), refused
+// also where a wiki never named is run without git; nil where nothing
+// says it had users. On the store openStore names (SQLite) the history
+// is its versions' authors, and a folder of those that holds a page or
+// file in it refuses whatever the history holds: a database loaded from
+// a wiki's files has no user's version to say it had users.
 func (st *Store) lostUsers() error {
 	user, err := st.usersInHistory()
 	if err != nil {
@@ -240,13 +241,16 @@ func (st *Store) lostUsers() error {
 	if err == nil && folder == "" {
 		folder, err = st.firstFolderOf(spaces)
 	}
+	if err == nil && folder == "" {
+		folder, err = st.topFolder()
+	}
 	if err != nil || openStore != nil && folder == "" {
 		return err
 	}
 	if openStore != nil {
 		return fmt.Errorf("this wiki's database (%s) holds no user's version, no format file (%s), and its settings file %s names no user, "+
-			"but %s holds a page, as a named wiki keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
-			"before spaces/ (%s/, %s/): if it is a copy of a named wiki, copy its %s/ and %s with it, or restore %s from a backup",
+			"but %s holds a page, as a named wiki keeps its users' pages (~/) and its spaces' at its top, or kept them in %s/ "+
+			"or before that in %s/ and %s/: if it is a copy of a named wiki, copy its %s/ and %s with it, or restore %s from a backup",
 			DBName, FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
 			people.StateDirName, OldFormatFileName, people.ConfigName())
 	}
@@ -254,11 +258,29 @@ func (st *Store) lostUsers() error {
 		return err
 	}
 	return fmt.Errorf("this wiki has no history (.git), no format file (%s), and its settings file %s names no user, "+
-		"but %s holds a folder, as a named wiki keeps its spaces' and users' pages (%s/) or kept its users' and groups' pages "+
-		"before spaces/ (%s/, %s/): if it is a copy of a named wiki, copy it again with its hidden files (.git, %s/, %s), "+
-		"or restore %s from a backup; if it really is a new wiki, not named yet, rename or remove the folders in %s/, %s/ and %s/",
+		"but %s holds a folder, as a named wiki keeps its users' pages (~/) and its spaces' at its top, or kept them in %s/ "+
+		"or before that in %s/ and %s/: if it is a copy of a named wiki, copy it again with its hidden files (.git, %s/, %s), "+
+		"or restore %s from a backup; if it really is a new wiki, not named yet, move its pages into main/ and rename or remove "+
+		"the other folders at its top and in %s/, %s/ and %s/",
 		FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
 		people.StateDirName, OldFormatFileName, people.ConfigName(), spaces, place.FormerUsersFolder(), place.FormerGroupsFolder())
+}
+
+// topFolder: the first folder at the wiki's top, but those a wiki never
+// named holds (main/, the start's or --init's, and notNewWikisFile's),
+// that holds something (firstFolder): a user's folder (~/) or a made
+// space's on format 4's paths; on the store openStore names, the first
+// folder at its top but main (storeHeldBeyondMain, whose history its
+// caller asked already). An error where it can't be looked at.
+func (st *Store) topFolder() (string, error) {
+	if openStore != nil {
+		at, err := st.storeHeldBeyondMain()
+		if err != nil {
+			return "", fmt.Errorf("%s in %s can't be read, to see whether it holds a user's or a space's pages: %v", at, DBName, err)
+		}
+		return at, nil
+	}
+	return firstFolder(os.DirFS(st.Cfg.Data), ".")
 }
 
 // oldFoldersError: why a wiki can't be named while private/ or groups/
@@ -298,7 +320,8 @@ func (st *Store) firstFolderOf(dir string) (string, error) {
 }
 
 // firstFolder: the first folder in dir, a folder of the wiki whose folder
-// wiki is ("private/alice"), that holds a file (heldFile), "" where it holds none
+// wiki is ("private/alice"; "." its top, but a new wiki's folders:
+// topFolder), that holds a file (heldFile), "" where it holds none
 // or isn't there; an error where it, or anything in its folders, can't be
 // listed. A link counts, as it may name a folder.
 func firstFolder(wiki fs.FS, dir string) (string, error) {
@@ -307,8 +330,10 @@ func firstFolder(wiki fs.FS, dir string) (string, error) {
 		return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", dir, err)
 	}
 	for _, e := range entries {
-		folder := dir + "/" + e.Name()
+		folder := path.Join(dir, e.Name())
 		switch {
+		case dir == "." && (e.Name() == string(mainStore) || notNewWikisFile(e.Name())):
+			continue
 		case e.Type()&fs.ModeSymlink != 0:
 			return folder, nil
 		case !e.IsDir() || hiddenName(e.Name()):
