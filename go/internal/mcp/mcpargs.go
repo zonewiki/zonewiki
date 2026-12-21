@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -138,7 +139,7 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, tl.wk.Store.Layout().Slug(raw)} {
-		if slug == "" || !tl.wk.Access.PageNamed(slug) || !tl.wk.Access.CanSee(user, slug) {
+		if slug == "" || tl.wk.Access.NameFor(user, slug) != access.NameKept {
 			continue
 		}
 		there, err := tl.wk.Pages.PageThere(nil, slug)
@@ -215,25 +216,53 @@ func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (
 	return tl.namedPage(raw, user)
 }
 
-// pageName: the slug a page of a name or slug has ("Tickets/BUG 1234" →
-// "tickets/bug-1234"), whether or not it is there; refused when it would be
-// outside the wiki or in a folder Zonewiki skips (_assets, _tasks, .git …),
-// and where a file is on its way, which user is told if they may write
-// there (content's UnsafeRefusal).
-func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
-	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
-	slug := tl.wk.Store.Layout().Slug(raw)
-	if slug == "" || slices.Contains(strings.Split(slug, "/"), "") {
-		return "", ToolErr(strconv.Quote(raw) + " is not a usable page name")
+// pageSlug: the slug a page of a name or slug has ("Tickets/BUG 1234" →
+// "tickets/bug-1234"), as typed: "" where it names none.
+func (tl *Tools) pageSlug(raw string) string {
+	slug := tl.wk.Store.Layout().Slug(strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md"))
+	if slices.Contains(strings.Split(slug, "/"), "") {
+		return ""
 	}
-	if !tl.wk.Access.PageNamed(slug) {
-		err := tl.wk.Pages.UnsafeRefusal(user, slug, slug, true)
-		if _, ok := refusal.RefusalOf(err); ok {
-			return "", ToolErr(err.Error())
-		}
+	return slug
+}
+
+// usableSlug: pageSlug's slug, refused where raw names none.
+func (tl *Tools) usableSlug(raw string) (string, error) {
+	if slug := tl.pageSlug(raw); slug != "" {
+		return slug, nil
+	}
+	return "", ToolErr(strconv.Quote(strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")) + " is not a usable page name")
+}
+
+// pageName: the slug a page of a name or slug has (pageSlug), whether or
+// not it is there, as the name gate (access.NameFor) judges it for user:
+// one in a place they don't see is refused as NotYours refuses it, saying
+// nothing of whether the place is there, before the store is asked of
+// it; others the name rules or the store refuse as unkeptName says.
+func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
+	slug, err := tl.usableSlug(raw)
+	if err != nil {
 		return "", err
 	}
-	return slug, nil
+	switch tl.wk.Access.NameFor(user, slug) {
+	case access.NameKept:
+		return slug, nil
+	case access.NameUnseen:
+		return "", ToolErr(tl.NotYours(slug, user))
+	}
+	return "", tl.unkeptName(slug, user)
+}
+
+// unkeptName: the refusal of a name outside the wiki or in a folder
+// Zonewiki skips (_assets, _tasks, .git …), and where a file is on its
+// way, which user is told if they may write there (content's
+// UnsafeRefusal): asked only of a name the gate didn't call unseen.
+func (tl *Tools) unkeptName(slug string, user asker.Asker) error {
+	err := tl.wk.Pages.UnsafeRefusal(user, slug, slug, true)
+	if _, ok := refusal.RefusalOf(err); ok {
+		return ToolErr(err.Error())
+	}
+	return err
 }
 
 // newSlug: the slug a new page gets from a name or slug (pageName), also

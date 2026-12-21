@@ -1139,16 +1139,11 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/quicknotes.go appendAsked":                2, // after CanWrite of the same name
 		"internal/pages/quicknotes.go freeNoteName":               2, // after CanWrite of the same name
 		"internal/spaces/spaceops.go MakeGroupHomeOp":             1, // after CanWrite of the same name
-		"internal/mcp/mcpargs.go Tools.hostFile":                  2, // part C: the MCP doors
+		"internal/mcp/mcpargs.go Tools.hostFile":                  2, // a page's file shown, of a slug its caller took through the gate (mcpPageSlug or pageName: NameFor)
 		"internal/mcp/mcpargs.go Tools.mcpPageSlug":               2, // part C: PageNamed before CanSee
-		"internal/mcp/mcpargs.go Tools.pageName":                  1, // part C: pageName takes the gate first
 		"internal/mcp/mcpguides.go Tools.checkGuides":             1, // after ReadOnly (CanSee) of the same name
-		"internal/mcp/mcpguides.go Tools.guidePage":               1, // part C: PageNamed before CanSee
-		"internal/mcp/mcpguides.go Tools.readGuides":              1, // part C: a folder's guides
 		"internal/mcp/mcptools.go Tools.history":                  2, // part C: the MCP doors
-		"internal/mcp/mcptools.go Tools.mcpPageLinks":             1, // part C: the MCP doors
 		"internal/mcp/mcpwrite.go Tools.restorePage":              2, // part C: the MCP doors
-		"internal/mcp/mcpwrite.go Tools.writePage":                1, // part C: the MCP doors
 		"internal/web/editweb.go Server.apiPageHash":              1, // its editor read (OtherAuthor), after refuseNamed and refusePage of the same name
 		"internal/web/editweb.go Server.frameEditor":              1, // the editor readEditAsked opened, after its refuseNamed
 		"internal/web/history.go Server.diffUncommitted":          1, // after refuseFound (CanSee) of the same name
@@ -1186,6 +1181,8 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/web/privateweb.go Server.groupRoute":            1, // a group's home, after Sees of its place
 		"internal/web/privateweb.go Server.privateRoute":          1, // the asker's own home, after Writes of its place
 		"internal/web/views.go Server.buildBreadcrumb":            1, // the page shown, after its door's gate
+		"internal/mcp/mcptools.go Tools.mcpPageLinks":             1, // the page read_page shows, after namedPage (NameFor) of the same name
+		"internal/mcp/mcpwrite.go Tools.writePage":                1, // after mcpPageSlug or newSlug (NameFor, then CanWrite) of the same name
 	}
 	s := readSource(t)
 	var inAccess []string
@@ -2639,6 +2636,7 @@ var layerMembersToday = map[string]bool{
 	"internal/mcp Store.CountUsage":                true,
 	"internal/mcp Store.GitSetup":                  true,
 	"internal/mcp Store.Layout":                    true, // the wiki's layout of stores, by which a refusal names a space's folder, the main space's folder holds the wiki's guide (design-R7) and a task's links resolve from its owner's space (FindTaskBacklinks; design-6b, Settled: Layout): no access given
+	"internal/mcp Store.Routed":                    true, // probeToolsWiki: what the store is asked of the probe's places, compared across a triple; no access given
 	"internal/mcp Store.Settings":                  true,
 	"internal/mcp Store.UsageActive":               true,
 	"internal/mcp Store.Zone":                      true,

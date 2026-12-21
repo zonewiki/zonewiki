@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -472,10 +473,15 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 	// The target is a folder's name, not a page's: where each page lands is
 	// judged by CheckFolderMove, by who writes there (so spaces takes a
 	// folder's pages into the groups' folders, and nothing into spaces/
-	// itself). What a viewer or a guide's name refuses is said as before.
-	newFolder, err := tl.pageName(raw, user)
+	// itself), which asks the name gate of it: here it refuses only what
+	// the name rules or the store refuse of a name user sees (unkeptName).
+	// What a viewer or a guide's name refuses is said as before.
+	newFolder, err := tl.usableSlug(raw)
 	if err != nil {
 		return "", err
+	}
+	if n := tl.wk.Access.NameFor(user, newFolder); n == access.NameRefused || n == access.NameUnkept {
+		return "", tl.unkeptName(newFolder, user)
 	}
 	if tl.wk.Access.ReadOnly(user, newFolder) {
 		return "", ToolErr(tl.wk.Access.ReadOnlyWhy(user, newFolder).String())
@@ -579,7 +585,7 @@ func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 		return "", err
 	}
 	name, digest := shared.SplitConfirm(confirm)
-	if named, err := tl.pageName(name, asker.Asker{}); err != nil || named != to {
+	if tl.pageSlug(name) != to {
 		return "", nil
 	}
 	return digest, nil

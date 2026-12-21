@@ -104,7 +104,7 @@ func (tl *Tools) guideText(r access.GuideReading, slug string, user asker.Asker,
 // store couldn't say: never "no page", so a guide that can't be read
 // refuses the write it is for (guidesFor).
 func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bool, err error) {
-	if !tl.wk.Access.PageNamed(slug) || !tl.wk.Access.CanSee(user, slug) {
+	if tl.wk.Access.NameFor(user, slug) != access.NameKept {
 		return "", false, nil
 	}
 	text, there, err = tl.wk.Pages.GuideText(slug)
@@ -328,9 +328,16 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	folder := strings.Trim(raw, "/")
 	// A folder is one by the pages user sees in it, never by what is on
 	// disk: whether another user's private folder, a group's they aren't
-	// in, or a folder outside the wiki is there is none of their business.
-	if folder != "" && !tl.wk.Access.PageNamed(folder+"/page") {
-		return "", ToolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
+	// in, or a folder outside the wiki is there is none of their business:
+	// the name gate asks of the folder's probe page, and one in a place
+	// user doesn't see is refused as NotYours, before the store is asked.
+	if folder != "" {
+		switch tl.wk.Access.NameFor(user, folder+"/page") {
+		case access.NameUnseen:
+			return "", ToolErr(tl.NotYours(folder, user))
+		case access.NameRefused, access.NameUnkept:
+			return "", ToolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
+		}
 	}
 	// The wiki's guides are those of the main space's folder: the wiki's
 	// top in one repository, main/ with a repository per space.
