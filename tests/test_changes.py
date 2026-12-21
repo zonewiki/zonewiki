@@ -156,13 +156,13 @@ def test_filters(client, wiki_dir):
     tool(client, "write_page", slug="main/trips/rome", content="# Rome\n")
     save(client, "main/trips/oslo", "# Oslo\n")
     assert [r[0] for r in changes(client, assistant="1")] == ["Create main/trips/rome"]
-    assert [r[0] for r in changes(client, under="trips")] == ["Update main/trips/oslo", "Create main/trips/rome"]
+    assert [r[0] for r in changes(client, under="main/trips")] == ["Update main/trips/oslo", "Create main/trips/rome"]
     assert [r[0] for r in changes(client, under="/page/main/trips/", assistant="1")] == ["Create main/trips/rome"]
-    (wiki_dir / "old.md").write_text("# Old\n")
+    (wiki_dir / layout.MAIN / "old.md").write_text("# Old\n")
     git(wiki_dir, "add", "old.md")
     then = "2001-02-03T10:00:00"
     subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", "Add old", f"--date={then}"],
-                   cwd=wiki_dir, check=True, env={**settings.GIT_ENV, "GIT_COMMITTER_DATE": then})
+                   cwd=wiki_dir / layout.MAIN, check=True, env={**settings.GIT_ENV, "GIT_COMMITTER_DATE": then})
     assert "Add old" in [r[0] for r in changes(client)]
     assert "Add old" not in [r[0] for r in changes(client, since="2020-01-01")]
     assert "Add old" in [r[0] for r in changes(client, since="not a day")]     # ignored
@@ -232,10 +232,10 @@ def test_sharing_mode_leaves_it_out_of_a_folders_changes_and_the_watched_ones_to
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     save(client, "main/pay", "---\ntags: [noshare]\n---\n# Pay\n")
     save(client, "main/notes/n", "# N\n")
-    assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
+    assert client.post("/watch", data={"folder": "main/notes", "on": "1"}, headers=HOST).status_code == 303
     one_commit(wiki_dir, "Update pay and notes/n", email="alice@zone", **{"pay.md": "---\ntags: [noshare]\n---\n# Pay\n\nMore.\n", "notes/n.md": "# N\n\nMore.\n"})
     one_commit(wiki_dir, "Update notes/n alone", email="alice@zone", **{"notes/n.md": "# N\n\nMore still.\n"})
-    lists = ({}, {"under": "notes"}, {"watched": "1"}, {"watched": "1", "under": "notes"})
+    lists = ({}, {"under": "main/notes"}, {"watched": "1"}, {"watched": "1", "under": "main/notes"})
     for query in lists:
         assert [r[0] for r in changes(client, **query)][:2] == ["Update notes/n alone", "Update pay and notes/n"], query
     client.set_cookie("zone-sharing", "1")
@@ -298,7 +298,7 @@ def test_a_write_through_a_connection_names_its_assistant(client, wiki_dir, conn
     tool(client, "create_task", token=connected, title="Water")
     tool(client, "append_to_page", token="alice-token", slug="main/garden", content="More.")
     # The commit: its first line as before, the connection's name in a trailer.
-    assert git(wiki_dir, "log", "-n1", "--skip=2", "--format=%B").strip() == \
+    assert git(wiki_dir, "log", "-n1", "--skip=1", "--format=%B").strip() == \
         "Append to main/garden: what the mail said (MCP)\n\nAssistant: Claude"
     # A token names no client, and is said to be one.
     assert git(wiki_dir, "log", "-n1", "--format=%B").strip() == "Append to main/garden (MCP)\n\nAssistant: MCP token"
@@ -310,7 +310,7 @@ def test_a_write_through_a_connection_names_its_assistant(client, wiki_dir, conn
     assert history.count(" · alice through an assistant</span>") == 1
     listed = tool(client, "history", token="alice-token")
     assert 'Create task (by alice through Claude) | "Water" (task ' in listed
-    assert "Append to main/garden (by alice through an assistant) | garden" in listed
+    assert "Append to main/garden (by alice through an assistant) | main/garden" in listed
     assert "(by alice through Claude)" in tool(client, "history", token="alice-token", slug="main/garden")
 
 
@@ -378,12 +378,12 @@ def test_a_client_without_a_name_is_an_assistant(client, wiki_dir, monkeypatch):
 def test_an_upload_with_the_token_is_an_assistants(client, wiki_dir):
     """The file routes taking the MCP token are an assistant's door too: its
     upload is marked as upload_file's is (until 2026-11-20 it was a person's)."""
-    resp = client.post("/api/upload", data={"file": (BytesIO(b"x"), "scan.png")},
+    resp = client.post("/api/upload", data={"file": (BytesIO(b"x"), "scan.png"), "page": "main/index"},
                        headers={**HOST, "Authorization": f"Bearer {TOKEN}"})
     assert resp.status_code == 200, resp.data
     assert git(wiki_dir, "log", "-n1", "--format=%B").strip() == "Upload scan.png (MCP)\n\nAssistant: MCP token"
     assert badges(client)[0] == "assistant"
-    client.post("/api/upload", data={"file": (BytesIO(b"y"), "mine.png")}, headers=HOST)
+    client.post("/api/upload", data={"file": (BytesIO(b"y"), "mine.png"), "page": "main/index"}, headers=HOST)
     assert git(wiki_dir, "log", "-n1", "--format=%B").strip() == "Upload mine.png" and badges(client)[0] == ""
 
 
@@ -398,21 +398,21 @@ def test_what_an_assistant_wrote_is_told_by_its_trailer_alone(client, wiki_dir):
     tool(client, "append_to_page", slug="main/notes (MCP)", content="Even more.")
     rows = changes(client)
     assert [(r[0], r[2]) for r in rows[:3]] == [
-        ("Append to notes (MCP)", True), ("Append to notes (MCP)", True), ("Update notes (MCP)", False)]
-    assert changes(client, assistant="1")[-1][0] == "Append to notes (MCP)"   # the person's isn't among them
+        ("Append to main/notes (MCP)", True), ("Append to main/notes (MCP)", True), ("Update main/notes (MCP)", False)]
+    assert changes(client, assistant="1")[-1][0] == "Append to main/notes (MCP)"   # the person's isn't among them
     history = client.get("/history/main/notes%20(MCP)", headers=HOST).get_data(as_text=True)
     assert history.count("through an assistant") == 2
     listed = tool(client, "history")
     by = f"by {settings.TEST_USER}"
-    assert f"| Update notes (MCP) ({by}) | notes (MCP)" in listed
-    assert f"| Append to notes (MCP) ({by} through an assistant) |" in listed
+    assert f"| Update main/notes (MCP) ({by}) | notes (MCP)" in listed
+    assert f"| Append to main/notes (MCP) ({by} through an assistant) |" in listed
     # Undo all takes the assistant's run, not the person's save before it.
     run = offers(client)[0][2]
     assert len(run) == 2
     # A commit made by hand whose first line ends so is no assistant's either;
     # one with the trailer says what its author wrote, as its author does.
     for name, message, by in (("a", "Add a (MCP)", ""), ("b", "Add b\n\nAssistant: Claude", "through Claude")):
-        (wiki_dir / f"{name}.md").write_text("# X\n")
+        (wiki_dir / layout.MAIN / f"{name}.md").write_text("# X\n")
         git(wiki_dir, "add", f"{name}.md")
         git(wiki_dir, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", message)
         assert badges(client)[0] == by
@@ -427,8 +427,8 @@ def offers(client, **query):
     for row in re.findall(r'<li class="hist-row changes-row">(.*?)</li>', body, re.S):
         what = html.unescape(re.search(r'<span class="changes-what">([^<]*)', row).group(1)).strip()
         forms = re.findall(r'<form method="post" action="/changes/undo"( data-confirm="[^"]*")?>(.*?)</form>', row, re.S)
-        one = [re.findall(r'name="sha" value="(\w+)"', f) for confirm, f in forms if not confirm]
-        all_ = [re.findall(r'name="sha" value="(\w+)"', f) for confirm, f in forms if confirm]
+        one = [re.findall(r'name="sha" value="([^"]+)"', f) for confirm, f in forms if not confirm]
+        all_ = [re.findall(r'name="sha" value="([^"]+)"', f) for confirm, f in forms if confirm]
         out.append((what, one[0] if one else [], all_[0] if all_ else []))
     return out
 
@@ -438,12 +438,12 @@ def test_undo_is_offered_where_it_can_be_done(client, wiki_dir):
     save(client, "main/garden", "# Garden\n\nBeds and paths.\n")
     create_task(client, title="Water")
     save(client, "main/shed", "# Shed\n")
-    client.post("/rename/main/shed", data={"new_name": "barn"}, headers=HOST)
+    client.post("/rename/main/shed", data={"new_name": "main/barn"}, headers=HOST)
     listed = offers(client)
     garden = [one for what, one, _ in listed if what == "Update main/garden"]
-    assert garden == [[git(wiki_dir, "log", "-n1", "--format=%H", "--", "garden.md").strip()], []]   # the later save; the earlier was changed again
+    assert garden == [[git(wiki_dir, "log", "-n1", "--format=%H", "--", "garden.md").strip() + "@main"], []]   # the later save; the earlier was changed again
     rows = {what: one for what, one, _ in listed if what != "Update main/garden"}
-    assert rows["Rename main/shed to main/barn"] == [] and rows["Update main/shed"] == [] and rows["Initial import"] == []
+    assert rows["Rename main/shed to main/barn"] == [] and rows["Update main/shed"] == [] and rows["Create main/index"] == []
     assert len(rows["Create task"]) == 1                                  # a task's change is undone too
 
 
@@ -481,7 +481,7 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
             # bob doesn't see her page: that commit is told him in Zonewiki's words.
             what = [m for m in mine if m in html.unescape(row)] or [m for words, m in (told or {}).items() if words in row]
             if what:
-                out.setdefault(what[0], re.findall(r'action="/changes/undo">.*?name="sha" value="(\w+)"', row, re.S))
+                out.setdefault(what[0], re.findall(r'action="/changes/undo">.*?name="sha" value="([^"]+)"', row, re.S))
         return out
     for name in ("bob", "alice"):
         login(name)
@@ -495,16 +495,16 @@ def test_a_filtered_list_offers_undo_where_the_whole_list_does(client, wiki_dir,
         assert whole["Two pages"] == [both], name
         assert whole["A page and one of hers"] == ([with_hers] if name == "alice" else []), name
         assert whole.get("Her page and her file") == ([hers] if name == "alice" else None), name
-        for query in ({"under": "notes"}, {"watched": "1"}, {"watched": "1", "under": "notes"}):
+        for query in ({"under": "main/notes"}, {"watched": "1"}, {"watched": "1", "under": "main/notes"}):
             listed = offered(told, **query)
             assert listed == {what: one for what, one in whole.items() if what in listed}, (name, query, listed)
             assert set(mine[:4]) <= set(listed), (name, query)
         if name == "alice":       # her upload, which the watched list doesn't show, goes back with her page
             assert offered(watched="1")["Her page and her file"] == [hers] == offered(under=layout.own("alice"))["Her page and her file"]
     # The undo from the folder's list takes back the page elsewhere too.
-    resp = client.post("/changes/undo", data={"sha": both, "back": "/changes?under=notes"}, headers=HOST)
+    resp = client.post("/changes/undo", data={"sha": both, "back": "/changes?under=main/notes"}, headers=HOST)
     assert resp.status_code == 303 and "undone=" in resp.headers["Location"]
-    assert (wiki_dir / "notes/d.md").read_text() == "# P\n" == (wiki_dir / "shed.md").read_text()
+    assert (wiki_dir / layout.MAIN / "notes/d.md").read_text() == "# P\n" == (wiki_dir / layout.MAIN / "shed.md").read_text()
     assert with_other and with_later
 
 
@@ -519,11 +519,11 @@ def test_undo_from_the_list_and_back_to_it(client, wiki_dir):
     sha = offers(client)[0][1][0]
     resp = client.post("/changes/undo", data={"sha": sha, "back": "/changes?under=gar&n=7&x=1"}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"].startswith("/changes?n=7&under=gar&undone=")
-    assert (wiki_dir / "garden.md").read_text() == "# Garden\n\nBeds.\n"
+    assert (wiki_dir / layout.MAIN / "garden.md").read_text() == "# Garden\n\nBeds.\n"
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert "Undone" not in body                                         # a list of gar/ doesn't show it on top
     body = client.get(resp.headers["Location"].replace("under=gar&", ""), headers=HOST).get_data(as_text=True)
-    assert "Undone: garden as before." in body and "undo it to have them back" in body
+    assert "Undone: main/garden as before." in body and "undo it to have them back" in body
     top = offers(client)[0]
     assert top[0] == f"Undo {sha[:7]}: Update main/garden" and top[1]         # the undo, which can be undone
     assert "Undid the change of" in client.get("/history/main/garden", headers=HOST).get_data(as_text=True)
@@ -550,7 +550,7 @@ def test_what_an_undo_did_is_said_by_the_server_not_the_link(client, wiki_dir, m
     save(client, "main/garden", "# Garden\n\nBeds.\n")
     save(client, layout.own("alice", "diary"), "# Diary\n")
     save(client, layout.own("alice", "diary"), "# Diary\n\nDear diary.\n")
-    garden = git(wiki_dir, "log", "-n1", "--format=%H", "--", "garden.md").strip()
+    garden = git(wiki_dir, "log", "-n1", "--format=%H", "--", "garden.md").strip() + "@main"
     diary = git(wiki_dir, "log", "-n1", "--format=%H").strip()
     assert "Undone" not in said(f"/changes?undone={garden}")              # no undo
     assert "Not undone" not in said(f"/changes?undo_refused={garden}")      # one that can be undone
@@ -584,7 +584,7 @@ def test_an_undo_is_said_only_as_the_readers_own_newest_change(client, wiki_dir,
     save(client, "main/garden", "# Garden\n\nBeds and paths.\n")
     sha = git(wiki_dir, "log", "-n1", "--format=%H").strip()
     back = client.post("/changes/undo", data={"sha": sha}, headers=HOST).headers["Location"]
-    assert "Undone: garden as before." in said(back)                   # hers, the newest
+    assert "Undone: main/garden as before." in said(back)                   # hers, the newest
     sign_in("bob")
     assert "Undone" not in said(back)                                   # hers, to bob
     save(client, "main/orchard", "# Orchard\n\nTrees.\n")
@@ -655,11 +655,11 @@ def test_an_assistants_run_of_work_is_undone_together(client, wiki_dir):
     assert "Undo all 3</button>" in body and "Undo the 3 changes an assistant made from " in body
     resp = client.post("/changes/undo", data={"sha": rows[0][2]}, headers=HOST)
     assert resp.status_code == 303
-    assert (wiki_dir / "garden.md").read_text() == "# Garden\n\nBeds.\n" and not (wiki_dir / "shed.md").exists()
-    assert (wiki_dir / "notes.md").exists()
+    assert (wiki_dir / layout.MAIN / "garden.md").read_text() == "# Garden\n\nBeds.\n" and not (wiki_dir / layout.MAIN / "shed.md").exists()
+    assert (wiki_dir / layout.MAIN / "notes.md").exists()
     assert git(wiki_dir, "log", "-n1", "--format=%s").startswith("Undo 3 changes: ")
     said = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "Undone: garden as before; shed deleted again." in said
+    assert "Undone: main/garden as before; main/shed deleted again." in said
 
 
 def test_no_run_where_someone_else_changed_a_page_in_between(client, wiki_dir):
@@ -675,6 +675,7 @@ def test_undo_of_tasks_is_offered_where_it_can_be_done(client, wiki_dir):
     wiki's latest commits names one of its tasks (their trailers: no task
     file read), whoever changed other tasks in the same files meanwhile;
     for one that names none, while no later change touched its file."""
+    apart()
     a = create_task(client, title="Water").get_json()
     b = create_task(client, title="Mow").get_json()
     client.put(f"/api/tasks/{a['id']}", json={"title": "Water the beds"}, headers=HOST)
@@ -690,16 +691,17 @@ def test_undo_of_tasks_is_offered_where_it_can_be_done(client, wiki_dir):
     # page's change is, while no later commit changed its file: an undo
     # asked directly goes through, and the button says the same.
     (wiki_dir / INBOX).write_text((wiki_dir / INBOX).read_text().replace("Mow the lawn", "Mow"))
-    git(wiki_dir, "commit", "-q", "-am", "By hand")
-    assert offers(client)[0] == ("By hand", [git(wiki_dir, "rev-parse", "HEAD").strip()], [])
+    git(wiki_dir, "commit", "-q", "-am", "By hand", space=OWN)
+    assert offers(client)[0] == ("By hand", [git(wiki_dir, "rev-parse", "HEAD", space=OWN).strip() + "@" + OWN], [])
     assert offers(client)[3][1] == []                                    # not the change it may have changed again
     create_task(client, title="Rake")
     assert offers(client)[1] == ("By hand", [], [])                      # nor once another changed its file
 
 
 def test_an_assistants_run_of_task_changes_is_undone_together(client, wiki_dir):
+    apart()
     tool(client, "create_task", title="Order mulch")
-    tid = re.search(r"Task: ([0-9a-f-]{36})", git(wiki_dir, "log", "-n1", "--format=%B")).group(1)
+    tid = re.search(r"Task: ([0-9a-f-]{36})", git(wiki_dir, "log", "-n1", "--format=%B", space=OWN)).group(1)
     tool(client, "update_task", id=tid, due="2030-03-01")
     tool(client, "update_task", id=tid, comment="From the newsletter.")
     rows = offers(client)
@@ -718,18 +720,18 @@ def test_an_undo_of_many_pages_names_a_few(client, wiki_dir):
     proxy refuses past a few KB, and into an assistant's context, whose
     lines of the pages put back stop at twenty."""
     for i in range(25):
-        (wiki_dir / f"p{i:02d}.md").write_text(f"# P{i}\n")
+        (wiki_dir / layout.MAIN / f"p{i:02d}.md").write_text(f"# P{i}\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Many pages")
     sha = git(wiki_dir, "rev-parse", "HEAD").strip()
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert resp.status_code == 303 and len(resp.headers["Location"]) < 300, resp.headers["Location"]
     said = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "Undone: p00, p01, p02 and 22 more deleted again." in said
+    assert "Undone: main/p00, main/p01, main/p02 and 22 more deleted again." in said
     text = tool(client, "undo_changes", versions=offers(client)[0][1])     # the undo undone: all back
-    assert text.startswith("Undone: p00, p01, p02 and 22 more as before.")
+    assert text.startswith("Undone: main/p00, main/p01, main/p02 and 22 more as before.")
     assert text.count("\nurl: ") == 20 and text.endswith("\n… and 5 more pages (history lists them)"), text
-    assert all((wiki_dir / f"p{i:02d}.md").exists() for i in range(25))
+    assert all((wiki_dir / layout.MAIN / f"p{i:02d}.md").exists() for i in range(25))
 
 
 def test_an_undo_of_many_files_refuses_as_one_of_few(client, wiki_dir):
@@ -737,18 +739,18 @@ def test_an_undo_of_many_files_refuses_as_one_of_few(client, wiki_dir):
     status (UndoLookups): a page changed again since, or holding what
     isn't committed, still refuses the undo, and a page changed before the
     change doesn't."""
-    (wiki_dir / "p00.md").write_text("# Before\n")
+    (wiki_dir / layout.MAIN / "p00.md").write_text("# Before\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Before")
     for i in range(25):
-        (wiki_dir / f"p{i:02d}.md").write_text(f"# P{i}\n")
+        (wiki_dir / layout.MAIN / f"p{i:02d}.md").write_text(f"# P{i}\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Many pages")
     sha = git(wiki_dir, "rev-parse", "HEAD").strip()
-    (wiki_dir / "other.md").write_text("# Other\n")                      # a later change elsewhere
+    (wiki_dir / layout.MAIN / "other.md").write_text("# Other\n")                      # a later change elsewhere
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Other")
-    (wiki_dir / "p07.md").write_text("# Changed\n")
+    (wiki_dir / layout.MAIN / "p07.md").write_text("# Changed\n")
     git(wiki_dir, "commit", "-qam", "Change p07")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert "Not undone. p07 was changed again since" in said_back(client, resp)
@@ -756,35 +758,35 @@ def test_an_undo_of_many_files_refuses_as_one_of_few(client, wiki_dir):
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert "Not undone. p07 was changed again since" in said_back(client, resp)   # still changed since
     git(wiki_dir, "reset", "-q", "--hard", "HEAD~2")                     # the change of p07 gone from history
-    (wiki_dir / "p11.md").write_text("# On disk\n")
+    (wiki_dir / layout.MAIN / "p11.md").write_text("# On disk\n")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert "Not undone. p11 has changes not committed yet" in said_back(client, resp)
     git(wiki_dir, "checkout", "--", "p11.md")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert "undone=" in resp.headers["Location"], resp.headers["Location"]
-    assert (wiki_dir / "p00.md").read_text() == "# Before\n" and not (wiki_dir / "p24.md").exists()
-    assert (wiki_dir / "other.md").exists()
+    assert (wiki_dir / layout.MAIN / "p00.md").read_text() == "# Before\n" and not (wiki_dir / layout.MAIN / "p24.md").exists()
+    assert (wiki_dir / layout.MAIN / "other.md").exists()
 
 
 def test_a_merge_makes_an_undo_of_many_files_ask_file_by_file(client, wiki_dir):
     """A merge in the range (a history pulled from elsewhere) makes the
     undo ask file by file, as a log limited to a path reads merges."""
     for i in range(25):
-        (wiki_dir / f"p{i:02d}.md").write_text(f"# P{i}\n")
+        (wiki_dir / layout.MAIN / f"p{i:02d}.md").write_text(f"# P{i}\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Many pages")
     sha = git(wiki_dir, "rev-parse", "HEAD").strip()
     git(wiki_dir, "checkout", "-q", "-b", "side")
-    (wiki_dir / "p03.md").write_text("# Side\n")
+    (wiki_dir / layout.MAIN / "p03.md").write_text("# Side\n")
     git(wiki_dir, "commit", "-qam", "Side")
     git(wiki_dir, "checkout", "-q", "-")
-    (wiki_dir / "other.md").write_text("# Other\n")
+    (wiki_dir / layout.MAIN / "other.md").write_text("# Other\n")
     git(wiki_dir, "add", "-A")
     git(wiki_dir, "commit", "-qm", "Other")
     git(wiki_dir, "merge", "-q", "--no-ff", "--no-edit", "side")
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert "Not undone. p03 was changed again since" in said_back(client, resp)
-    assert (wiki_dir / "p03.md").read_text() == "# Side\n"
+    assert (wiki_dir / layout.MAIN / "p03.md").read_text() == "# Side\n"
 
 
 def test_an_upload_is_offered_undo_and_said(client, wiki_dir):
@@ -841,7 +843,7 @@ def test_a_write_says_where_its_text_is_from(client, wiki_dir, connected):
     tool(client, "create_task", token="alice-token", title="Order mulch", list=team, source="a mail from Bob")
     tool(client, "append_to_page", token="alice-token", slug="main/garden", content="Mine.")
     # In the commit: a trailer after the first line, beside the connection's.
-    assert git(wiki_dir, "log", "-n1", "--skip=2", "--format=%B").strip() == \
+    assert git(wiki_dir, "log", "-n1", "--skip=1", "--format=%B").strip() == \
         "Append to main/garden: from the newsletter (MCP)\n\nAssistant: Claude\nSource: https://example.org/garden-news?id=7"
     assert re.fullmatch(r"Create task \(MCP\)\n\nAssistant: MCP token\nSource: a mail from Bob\nTask: [0-9a-f-]{36}",
                         git(wiki_dir, "log", "-n1", "--skip=1", "--format=%B").strip())
@@ -852,9 +854,9 @@ def test_a_write_says_where_its_text_is_from(client, wiki_dir, connected):
     history = html.unescape(client.get("/history/main/garden", headers=HOST).get_data(as_text=True))
     assert history.count(" · from https://example.org/garden-news?id=7</span>") == 1 and history.count(" · from ") == 1
     listed = tool(client, "history", token="alice-token")
-    assert "(by alice through Claude; from https://example.org/garden-news?id=7) | garden" in listed
+    assert "(by alice through Claude; from https://example.org/garden-news?id=7) | main/garden" in listed
     assert '(by alice through an assistant; from a mail from Bob) | "Order mulch" (task ' in listed
-    assert "Append to main/garden (by alice through an assistant) | garden" in listed
+    assert "Append to main/garden (by alice through an assistant) | main/garden" in listed
 
 
 def make_shared_list(client):
@@ -872,7 +874,7 @@ def test_a_source_is_one_line_and_only_an_assistants(client, wiki_dir, connected
     assert trailers.count("\n") == 1 and len(source) == len("Source: ") + 200
     assert badges(client)[0] == "assistant"                              # no connection named by it
     # A commit made by hand with the trailer says nothing.
-    (wiki_dir / "byhand.md").write_text("# By hand\n")
+    (wiki_dir / layout.MAIN / "byhand.md").write_text("# By hand\n")
     git(wiki_dir, "add", "byhand.md")
     git(wiki_dir, "-c", "user.name=alice", "-c", "user.email=a@x", "commit", "-q", "-m", "Add byhand\n\nSource: nowhere")
     assert "nowhere" not in client.get("/changes", headers=HOST).get_data(as_text=True)
@@ -899,7 +901,7 @@ def test_no_name_starts_a_commit_messages_next_line(client, wiki_dir):
     resp = client.post("/tasks/new-list", data={"name": "chores\x1ex"}, headers=HOST)      # a line break becomes a "-"
     assert "newlist_name=" in resp.headers["Location"]
     assert git(wiki_dir, "log", "--format=%B", f"{head}..HEAD").count("Assistant") == 0
-    assert not (wiki_dir / forged).with_suffix(".md").exists() and "through Claude" not in client.get("/changes", headers=HOST).get_data(as_text=True)
+    assert not (wiki_dir / layout.MAIN / forged).with_suffix(".md").exists() and "through Claude" not in client.get("/changes", headers=HOST).get_data(as_text=True)
 
 
 # ── Who changed a page last, in search ──────────────────────────────────────
@@ -912,7 +914,7 @@ def metas(client, q):
 
 def by_hand(wiki_dir, slug, text, author):
     """A page written and committed in a terminal, not by Zonewiki."""
-    (wiki_dir / f"{slug}.md").write_text(text)
+    (wiki_dir / layout.MAIN / f"{slug}.md").write_text(text)
     git(wiki_dir, "add", f"{slug}.md")
     git(wiki_dir, "-c", f"user.name={author}", "-c", f"user.email={author}@x", "commit", "-q", "-m", f"Add {slug}")
 
@@ -931,21 +933,21 @@ def test_a_search_result_says_who_changed_its_page_last(client, wiki_dir, connec
     tool(client, "write_page", token=connected, slug="main/shed", content="# Shed\n\nwombat tools\n")
     tool(client, "write_page", token="alice-token", slug="main/pond", content="# Pond\n\nwombat fish\n")
     meta = metas(client, "wombat")
-    assert re.fullmatch(EDITED + " by alice", meta["garden"]), meta
-    assert re.fullmatch(EDITED + r" by alice through Claude", meta["shed"]), meta
-    assert re.fullmatch(EDITED + " by alice's assistant", meta["pond"]), meta
-    assert re.fullmatch(EDITED + " by carol", meta["old-notes"]), meta
+    assert re.fullmatch(EDITED + " by alice", meta["main/garden"]), meta
+    assert re.fullmatch(EDITED + r" by alice through Claude", meta["main/shed"]), meta
+    assert re.fullmatch(EDITED + " by alice's assistant", meta["main/pond"]), meta
+    assert re.fullmatch(EDITED + " by carol", meta["main/old-notes"]), meta
     by_hand(wiki_dir, "new-notes", "# New notes\n\nwombat\n", "dave")        # after it
-    assert metas(client, "wombat")["new-notes"].endswith(" by dave")
+    assert metas(client, "wombat")["main/new-notes"].endswith(" by dave")
     page = client.get("/search", query_string={"q": "wombat"}, headers=HOST).get_data(as_text=True)
     assert re.search(r'<span class="result-meta">' + EDITED + ' by alice</span>', page)
     found = tool(client, "search_wiki", token="alice-token", query="wombat tools")
     assert re.search(r"slug: shed\nedited: \d{4}-\d\d-\d\d by alice through Claude\n", found), found
     # Changed on disk since its commit: whose that change is isn't known.
-    (wiki_dir / "garden.md").write_text("# Garden\n\nwombat beds, and a path\n")
+    (wiki_dir / layout.MAIN / "garden.md").write_text("# Garden\n\nwombat beds, and a path\n")
     later = time.time() + 5
-    os.utime(wiki_dir / "garden.md", (later, later))
-    assert re.fullmatch(EDITED, metas(client, "wombat")["garden"])
+    os.utime(wiki_dir / layout.MAIN / "garden.md", (later, later))
+    assert re.fullmatch(EDITED, metas(client, "wombat")["main/garden"])
 
 
 def test_sharing_mode_says_who_as_changes_does(client, wiki_dir, monkeypatch):
@@ -958,7 +960,7 @@ def test_sharing_mode_says_who_as_changes_does(client, wiki_dir, monkeypatch):
     save(client, "main/pay", "---\ntags: [noshare]\n---\n# Pay\n\nwombat\n")
     client.set_cookie("zone-sharing", "1")
     meta = metas(client, "wombat")
-    assert "pay" not in meta and meta["garden"].endswith(" by alice")
+    assert "main/pay" not in meta and meta["main/garden"].endswith(" by alice")
 
 
 def test_a_task_write_git_refuses_to_commit_says_so_as_a_page_save_does(client, wiki_dir):
@@ -968,25 +970,27 @@ def test_a_task_write_git_refuses_to_commit_says_so_as_a_page_save_does(client, 
     the Uncommitted list."""
     task = create_task(client, title="Water the beds").get_json()
     create_task(client, title="Rake the leaves")
-    created = git(wiki_dir, "rev-parse", "HEAD").strip()
-    (wiki_dir / ".git" / (git(wiki_dir, "symbolic-ref", "HEAD").strip() + ".lock")).write_text("")
+    created = git(wiki_dir, "rev-parse", "HEAD", space=OWN).strip()
+    main_head = git(wiki_dir, "rev-parse", "HEAD").strip()
+    for space in (OWN, layout.MAIN):   # the tasks' repository and the pages'
+        (wiki_dir / space / ".git" / (git(wiki_dir, "symbolic-ref", "HEAD", space=space).strip() + ".lock")).write_text("")
 
     def mcp(name, **args):
         return client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                          "params": {"name": name, "arguments": args}},
                            headers={**HOST, "Authorization": f"Bearer {TOKEN}"}).get_json()["result"]
 
-    for r in (mcp("undo_changes", versions=created), mcp("create_task", title="Mow")):
+    for r in (mcp("undo_changes", versions=created + "@" + OWN), mcp("create_task", title="Mow")):
         assert r["isError"] and "not committed" in r["content"][0]["text"], r
     page = save(client, "main/garden", "# Garden\n\nBeds.\n")
     assert page.status_code == 500
     assert create_task(client, title="Weed the path").status_code == page.status_code
     resp = client.put(f"/api/tasks/{task['id']}", json={"title": "Water the roses"})
     assert resp.status_code == page.status_code
-    assert git(wiki_dir, "rev-parse", "HEAD").strip() == created
+    assert git(wiki_dir, "rev-parse", "HEAD", space=OWN).strip() == created and git(wiki_dir, "rev-parse", "HEAD").strip() == main_head
     tasks = (wiki_dir / INBOX).read_text()
     assert "Rake the leaves" not in tasks and all(t in tasks for t in ("Mow", "Weed the path", "Water the roses"))
-    assert git(wiki_dir, "status", "--porcelain", "--", INBOX)
+    assert git(wiki_dir, "status", "--porcelain", "--", INBOX.removeprefix(OWN + "/"), space=OWN)
 
 
 def test_a_settings_file_git_tracked_is_taken_out_at_start(wiki_dir, tmp_path_factory):
