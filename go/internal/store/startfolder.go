@@ -260,15 +260,22 @@ func (st *Store) mainMissing() error {
 
 // storeMissing: mainMissing on a store that keeps a wiki whole
 // (openStore: SQLite): a wiki in ReposFormat without its database
-// refused, never started on an empty one made in its place.
+// refused, never started on an empty one made in its place; so is one
+// whose wiki.db is no regular file with bytes in it (a symlink, which
+// could reach outside the wiki's folder, a folder, an empty file, which
+// SQLite would open as an empty database: a restore cut off).
 func (st *Store) storeMissing() error {
 	db := filepath.Join(st.Cfg.Data, DBName)
-	switch _, err := os.Lstat(db); {
+	fi, err := os.Lstat(db)
+	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("%s is missing in %s, a wiki in format %d, which always has its database there: "+
 			"take %s back from a backup or where it was moved, then start again", DBName, st.Cfg.Data, ReposFormat, DBName)
 	case err != nil:
 		return fmt.Errorf("%s can't be looked at (%v): make it readable and start again", db, err)
+	case !fi.Mode().IsRegular() || fi.Size() == 0:
+		return fmt.Errorf("%s is no database (a symlink, a folder or an empty file), in %s, a wiki in format %d, which always has its database there: "+
+			"take %s back from a backup, then start again", db, st.Cfg.Data, ReposFormat, DBName)
 	}
 	return nil
 }
