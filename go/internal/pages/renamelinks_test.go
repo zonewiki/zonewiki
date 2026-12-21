@@ -119,14 +119,10 @@ func renameLinksTask(t *testing.T, cn *Pages, old, to string, owner taskmodel.Ow
 }
 
 // A task's text resolves its links from its owner's space (OwnerSpace):
-// under OneStore the wiki's top, as before; under SpaceStores a group's
-// space, the shared owner's main, and nothing for an owner of no space.
+// a group's space, the shared owner's main, and nothing for an owner of
+// no space.
 func TestRenameLinksTaskTextsFromTheOwnersSpace(t *testing.T) {
 	t.Parallel()
-	one := testPages(t, nil)
-	if got := renameLinksTask(t, one, "idea", "ideas/new", taskmodel.SharedOwner(), "[[idea]] [x](idea.md) [y](/page/idea)"); got != "[[ideas/new]] [x](ideas/new.md) [y](/page/ideas/new)" {
-		t.Errorf("OneStore: %q", got)
-	}
 	cn := renameLinksSplit(t, testPages(t, nil))
 	const text = "[[idea|a]] [[/dev/idea|b]] [x](idea.md) [y](/page/dev/idea)"
 	for _, c := range []struct {
@@ -145,25 +141,18 @@ func TestRenameLinksTaskTextsFromTheOwnersSpace(t *testing.T) {
 
 // pointLinksOp re-points a page's links to a missing page from the page
 // they are on: [[Plan]] keeps its words, a "/"-led link stays (it names
-// its page on purpose), under either layout.
+// its page on purpose).
 func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		split                  bool
 		on, slug, target, want string
 	}{
-		{false, "notes", "plan", "real", "See [[real|Plan]] and [[/plan|p]].\n"},
-		{true, "dev/notes", "dev/plan", "dev/real", "See [[real|Plan]] and [[/dev/plan|p]].\n"},
-		{true, "dev/notes", "dev/plan", "ops/real", "See [[/ops/real|Plan]] and [[/dev/plan|p]].\n"},
+		{"main/notes", "main/plan", "main/real", "See [[real|Plan]] and [[/main/plan|p]].\n"},
+		{"dev/notes", "dev/plan", "dev/real", "See [[real|Plan]] and [[/dev/plan|p]].\n"},
+		{"dev/notes", "dev/plan", "ops/real", "See [[/ops/real|Plan]] and [[/dev/plan|p]].\n"},
 	} {
-		top := "/plan"
-		if c.split {
-			top = "/dev/plan"
-		}
-		cn := testPages(t, map[string]string{c.on: "See [[Plan]] and [[" + top + "|p]].\n", c.target: "# Real\n"})
-		if c.split {
-			renameLinksSplit(t, cn)
-		}
+		cn := testPages(t, map[string]string{c.on: "See [[Plan]] and [[/" + c.slug + "|p]].\n", c.target: "# Real\n"})
+		renameLinksSplit(t, cn)
 		// dana in dev and ops: a space the settings lack is no one's.
 		withGroups(t, cn, nil, "dana:dev,ops")
 		if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), c.on, c.slug, c.target); err != nil {

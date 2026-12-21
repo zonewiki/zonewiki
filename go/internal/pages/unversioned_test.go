@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // Before alice writes, the drafts other writers left are committed in
@@ -25,24 +26,25 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	last := func(rel string) string {
-		return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", rel).Stdout)
+		key, inner, _ := place.StoreOf(place.SpaceStores, rel)
+		return strings.TrimSpace(storetest.GitIn(t, cn.Store, key, "log", "-1", "--format=%an: %s", "--", inner).Stdout)
 	}
 	alice := access.AsUser("alice")
-	if err := cn.CommitOthersDraft(ph, alice, "q", at("q.md")); err != nil || last("q.md") != "bob: Save q" {
-		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("q.md"))
+	if err := cn.CommitOthersDraft(ph, alice, "main/q", at("main/q.md")); err != nil || last("main/q.md") != "bob: Save q" {
+		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("main/q.md"))
 	}
-	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return strings.HasPrefix(rel, place.SpacesDir+"/") }); err != nil ||
+	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return strings.HasPrefix(rel, "~/") }); err != nil ||
 		!strings.HasPrefix(last(layouttest.Own("bob", "new.md")), "bob: ") {
 		t.Errorf("bob's unsaved private file before alice's write: %v, %q", err, last(layouttest.Own("bob", "new.md")))
 	}
-	cn.NoteDraft(at("notes/r.md"), "bob")
-	if n, err := cn.KeepPendingPages(ph, []string{at("p.md"), at("notes/r.md")}, "two"); err != nil || n != 2 ||
-		last("p.md") != "alice: Save two" || last("notes/r.md") != "bob: Save two" {
-		t.Errorf("the drafts before a write to many: %d %v, p %q, r %q", n, err, last("p.md"), last("notes/r.md"))
+	cn.NoteDraft(at("main/notes/r.md"), "bob")
+	if n, err := cn.KeepPendingPages(ph, []string{at("main/p.md"), at("main/notes/r.md")}, "two"); err != nil || n != 2 ||
+		last("main/p.md") != "alice: Save two" || last("main/notes/r.md") != "bob: Save two" {
+		t.Errorf("the drafts before a write to many: %d %v, p %q, r %q", n, err, last("main/p.md"), last("main/notes/r.md"))
 	}
-	cn.NoteDraft(at("a b.md"), "bob")
-	if kept, err := cn.KeepPending(ph, at("a b.md"), "a b"); err != nil || !kept || last("a b.md") != "bob: Save a b" {
-		t.Errorf("bob's draft before a write that replaces it: %v %v, %q", kept, err, last("a b.md"))
+	cn.NoteDraft(at("main/a b.md"), "bob")
+	if kept, err := cn.KeepPending(ph, at("main/a b.md"), "main/a b"); err != nil || !kept || last("main/a b.md") != "bob: Save a b" {
+		t.Errorf("bob's draft before a write that replaces it: %v %v, %q", kept, err, last("main/a b.md"))
 	}
 }
 
@@ -54,12 +56,12 @@ func TestPageDiffsAreOfTheFilesOwnText(t *testing.T) {
 	storeOnDiskOnly(t, "a .gitattributes committed in the wiki, and a page's text on disk git hasn't committed")
 	t.Parallel()
 	cn := importOpContent(t)
-	versionsTestWrite(t, cn, ".gitattributes", "*.md -diff\n", "Attributes")
-	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	path, ctx := filepath.Join(cn.Cfg.Data, "a.md"), t.Context()
-	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
-	versionsTestWrite(t, cn, "a.md", "# A\nthree\n", "")
+	versionsTestWrite(t, cn, "main/.gitattributes", "*.md -diff\n", "Attributes")
+	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	second := versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
+	path, ctx := filepath.Join(cn.Cfg.Data, "main", "a.md"), t.Context()
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
+	versionsTestWrite(t, cn, "main/a.md", "# A\nthree\n", "")
 	got := map[string]string{}
 	got["VersionDiff"], _ = cn.VersionDiff(ctx, path, entries, second)
 	got["DiffRange"], _ = cn.DiffRange(ctx, first, second, path, path)
@@ -79,21 +81,20 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	for _, c := range []struct{ files, want string }{
-		{layouttest.Space("dev", "a.md") + " " + layouttest.Space("dev", "b.md"), "Save 2 files in " + layouttest.Space("dev")},
-		{layouttest.Own("alice", "a.md") + " " + layouttest.Own("alice", "notes/b.md"), "Save 2 files in " + layouttest.Own("alice")},
+	for _, c := range []struct{ key, files, want string }{
+		{layouttest.Space("dev"), layouttest.Space("dev", "a.md") + " " + layouttest.Space("dev", "b.md"), "Save 2 files in " + layouttest.Space("dev")},
+		{layouttest.Own("alice"), layouttest.Own("alice", "a.md") + " " + layouttest.Own("alice", "notes/b.md"), "Save 2 files in " + layouttest.Own("alice")},
 	} {
 		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 		ph := sharedtest.HoldPages(t, cn)
-		cn.Cfg.Caps.History = true
-		cn.GitSetup()
+		storetest.GitOn(t, cn.Store, "dev", "~/alice/home") // repositories before the files lie uncommitted in them
 		for _, rel := range strings.Fields(c.files) {
 			writeTestPage(t, cn, rel)
 		}
 		if err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout); got != c.want {
+		if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, c.key, "log", "-1", "--format=%s").Stdout); got != c.want {
 			t.Errorf("the commit of %s: %q, want %q", c.files, got, c.want)
 		}
 	}

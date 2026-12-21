@@ -17,7 +17,7 @@ import (
 // anywhere and lists none, not the top level's dated pages nor a user's.
 func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, false, map[string]string{"2026-01-01_10-00-00_old.md": "# Old\n"})
+	cn := pullsWiki(t, false, map[string]string{"main/2026-01-01_10-00-00_old.md": "# Old\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	mine, err := cn.CreateQuicknote(ph, dana, "idea", nil, "")
@@ -34,12 +34,12 @@ func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 			t.Errorf("%q lists notes: %v", nameless.Name, got)
 		}
 	}
-	if entries, _ := os.ReadDir(cn.Cfg.Data); len(entries) == 0 {
-		t.Fatal("the wiki's folder unread")
+	if entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "main")); len(entries) == 0 {
+		t.Fatal("the main space's folder unread")
 	} else {
 		for _, e := range entries {
 			if e.Name() != "2026-01-01_10-00-00_old.md" && filepath.Ext(e.Name()) == ".md" && e.Name() != "diary.md" {
-				t.Errorf("a note at the top level: %s", e.Name())
+				t.Errorf("a note at the main space's top: %s", e.Name())
 			}
 		}
 	}
@@ -53,12 +53,12 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
 	note := layouttest.Own("alice", "2026-10-27_12-00-00_idea")
-	if cn.Access.IsQuicknote("2026-10-27_12-00-00_idea") {
+	if cn.Access.IsQuicknote("main/2026-10-27_12-00-00_idea") {
 		t.Error("not named yet: a top-level dated page is no note")
 	}
 	withUsers(t, cn, "alice")
-	if !cn.Access.IsQuicknote(note) || cn.Access.IsQuicknote("2026-10-27_12-00-00_idea") || cn.Access.IsQuicknote(layouttest.Own("carol", "2026-10-27_12-00-00_idea")) ||
-		cn.Access.IsQuicknote(layouttest.Own("alice", "x/2026-10-27_12-00-00_idea")) || cn.Access.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
+	if !cn.Access.IsQuicknote(note) || cn.Access.IsQuicknote("main/2026-10-27_12-00-00_idea") || cn.Access.IsQuicknote(layouttest.Own("carol", "2026-10-27_12-00-00_idea")) ||
+		cn.Access.IsQuicknote(layouttest.Own("alice", "x/2026-10-27_12-00-00_idea")) || cn.Access.IsQuicknote("main/notes/2026-10-27_12-00-00_idea") {
 		t.Error("with users: at the top of a user's folder")
 	}
 	if cn.NoteDate(note) != "2026-10-27" || cn.Access.PrivateFolder(access.AsUser("alice")) != layouttest.Own("alice") || cn.Access.PrivateFolder(access.Asker{}) != "" {

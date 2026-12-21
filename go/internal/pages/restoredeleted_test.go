@@ -14,9 +14,11 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // moveListedBy: the commit Deleted Pages lists the name slug by ("" for none).
@@ -37,31 +39,31 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
-	if _, err := cn.DeletePageOp(ph, alice, "memo", ""); err != nil {
+	moveCommitText(t, cn, "alice", "main/memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
+	if _, err := cn.DeletePageOp(ph, alice, "main/memo", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
-	moveCommitText(t, cn, "alice", "draft.md", "# Draft\n", "Create draft")
-	moveRenameAsked(t, ph, cn, alice, "draft", "memo")
-	moveRenameAsked(t, ph, cn, alice, "memo", "memo-two")
-	if got := moveListedBy(cn, "memo"); got != gone {
+	moveCommitText(t, cn, "alice", "main/draft.md", "# Draft\n", "Create draft")
+	moveRenameAsked(t, ph, cn, alice, "main/draft", "main/memo")
+	moveRenameAsked(t, ph, cn, alice, "main/memo", "main/memo-two")
+	if got := moveListedBy(cn, "main/memo"); got != gone {
 		t.Fatalf("memo listed by %q, want its deletion %q", got, gone)
 	}
-	if sha, _, _, ok := cn.LastDeletion(alice, "memo"); !ok || sha != gone {
+	if sha, _, _, ok := cn.LastDeletion(alice, "main/memo"); !ok || sha != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q", sha, ok, gone)
 	}
-	if _, text, ok := cn.DeletedVersion(alice, "memo", gone); !ok || !strings.Contains(text, "The first memo") {
+	if _, text, ok := cn.DeletedVersion(alice, "main/memo", gone); !ok || !strings.Contains(text, "The first memo") {
 		t.Errorf("the listed memo reads %q (%v)", text, ok)
 	}
-	if _, err := cn.RestoreDeletedOp(ph, alice, "memo", gone, ""); err != nil {
+	if _, err := cn.RestoreDeletedOp(ph, alice, "main/memo", gone, ""); err != nil {
 		t.Fatalf("Restore of the listed memo: %v", err)
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "memo.md")); !strings.Contains(b, "The first memo") {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "memo.md")); !strings.Contains(b, "The first memo") {
 		t.Errorf("memo now: %q", b)
 	}
 	// There now: the door brings back nothing over it.
-	if _, err := cn.RestoreDeletedOp(ph, alice, "memo", gone, ""); err == nil {
+	if _, err := cn.RestoreDeletedOp(ph, alice, "main/memo", gone, ""); err == nil {
 		t.Error("restored over the page at the name")
 	}
 }
@@ -75,27 +77,27 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
-	if _, err := cn.DeletePageOp(ph, alice, "memo", ""); err != nil {
+	moveCommitText(t, cn, "alice", "main/memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
+	if _, err := cn.DeletePageOp(ph, alice, "main/memo", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
-	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
-	moveRenameAsked(t, ph, cn, alice, "memo", "memo-two")
+	moveCommitText(t, cn, "alice", "main/memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
+	moveRenameAsked(t, ph, cn, alice, "main/memo", "main/memo-two")
 	renamed := storeHead(t, cn)
-	sha, _, _, ok := cn.LastDeletion(alice, "memo")
-	if !ok || sha != gone || moveListedBy(cn, "memo") != gone {
-		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, moveListedBy(cn, "memo"), gone)
+	sha, _, _, ok := cn.LastDeletion(alice, "main/memo")
+	if !ok || sha != gone || moveListedBy(cn, "main/memo") != gone {
+		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, moveListedBy(cn, "main/memo"), gone)
 	}
-	if _, text, ok := cn.DeletedVersion(alice, "memo", sha); !ok || !strings.Contains(text, "The first memo") {
+	if _, text, ok := cn.DeletedVersion(alice, "main/memo", sha); !ok || !strings.Contains(text, "The first memo") {
 		t.Errorf("the prompt brings back %q (%v)", text, ok)
 	}
-	if _, _, ok := cn.DeletedVersion(alice, "memo", renamed); ok {
+	if _, _, ok := cn.DeletedVersion(alice, "main/memo", renamed); ok {
 		t.Error("the rename inside its space read as taking memo away")
 	}
-	moveCommitText(t, cn, "alice", "plan.md", "# Plan\n", "Create plan")
-	moveRenameAsked(t, ph, cn, alice, "plan", "plan-two")
-	if sha, _, _, ok := cn.LastDeletion(alice, "plan"); ok || moveListedBy(cn, "plan") != "" {
+	moveCommitText(t, cn, "alice", "main/plan.md", "# Plan\n", "Create plan")
+	moveRenameAsked(t, ph, cn, alice, "main/plan", "main/plan-two")
+	if sha, _, _, ok := cn.LastDeletion(alice, "main/plan"); ok || moveListedBy(cn, "main/plan") != "" {
 		t.Errorf("a name only renamed offers %q", sha)
 	}
 }
@@ -110,7 +112,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", layouttest.Space("ops", "run.md"), "# Run\n", "Create run")
 	moveRenameAsked(t, ph, cn, alice, layouttest.Space("ops", "run"), layouttest.Space("dev", "run"))
-	moved := storeHead(t, cn)
+	moved := storetest.HeadSHA(t, cn.Store, "ops")
 	if sha, _, _, ok := cn.LastDeletion(alice, layouttest.Space("ops", "run")); !ok || sha != moved || moveListedBy(cn, layouttest.Space("ops", "run")) != moved {
 		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
 	}
@@ -156,16 +158,13 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 }
 
 // moveHistoryContent: a content with git and users: alice in dev and ops,
-// carol in dev, bob in ops; the main space everyone's (wiki's historyWiki,
+// carol in dev, bob in ops, each space and user's a repository; the main space everyone's (wiki's historyWiki,
 // movehistory_test.go).
 func moveHistoryContent(t *testing.T) *Pages {
 	t.Helper()
 	cn := testPages(t, nil)
 	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store, "dev", "ops", "~/alice/home", "~/bob/home", "~/carol/home") // each a repository before a file written in it is committed
 	return cn
 }
 
@@ -181,10 +180,9 @@ func moveCommitText(t *testing.T, cn *Pages, user, rel, text, msg string) string
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := storeCommit(t, cn, user, msg, p); err != nil {
-		t.Fatal(err)
-	}
-	return storeHead(t, cn)
+	storeCommitByStore(t, cn, user, msg, p)
+	key, _, _ := place.StoreOf(place.SpaceStores, rel)
+	return storetest.HeadSHA(t, cn.Store, key)
 }
 
 // moveRenameAsked renames slug to newSlug as user, asked and answered
@@ -236,20 +234,20 @@ func TestRestoreAtTheDeletingVersionNamesItBySeven(t *testing.T) {
 	storeOnDiskOnly(t, "git's ids, a person shown their first 7")
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	created := pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
-	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{"p.md": nil})
-	pastContentCommitPage(t, cn, "p.md", "# P\n\nagain\n", "Create p again")
+	created := pastContentCommitPage(t, cn, "main/p.md", "# P\n\nfirst\n", "Create p")
+	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{"main/p.md": nil})
+	pastContentCommitPage(t, cn, "main/p.md", "# P\n\nagain\n", "Create p again")
 	ph := sharedtest.HoldPages(t, cn)
 	for _, asked := range []string{gone, gone[:7]} {
-		_, _, err := cn.RestorePageOp(ph, alice, "p", asked, "")
-		if want := msgPageVersionHasNoText.With(gone[:7], "p").String(); err == nil || err.Error() != want {
+		_, _, err := cn.RestorePageOp(ph, alice, "main/p", asked, "")
+		if want := msgPageVersionHasNoText.With(gone[:7], "main/p").String(); err == nil || err.Error() != want {
 			t.Errorf("restore at %s: %v, want %q", asked, err, want)
 		}
 	}
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "p.md")); err != nil {
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "p.md")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.RestoreDeletedOp(ph, alice, "p", created, ""); err == nil || err.Error() != msgPageVersionHasNoText.With(created[:7], "p").String() {
+	if _, err := cn.RestoreDeletedOp(ph, alice, "main/p", created, ""); err == nil || err.Error() != msgPageVersionHasNoText.With(created[:7], "main/p").String() {
 		t.Errorf("Deleted Pages' restore at the creation: %v", err)
 	}
 }

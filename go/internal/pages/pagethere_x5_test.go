@@ -34,15 +34,15 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 		slug func(cn *Pages) string
 		run  func(ph shared.PagesHeld, cn *Pages) error
 	}{
-		{"rename onto it", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			return cn.CheckTarget(alice, "draft", "d/memo", "")
+		{"rename onto it", func(*Pages) string { return "main/d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			return cn.CheckTarget(alice, "main/draft", "main/d/memo", "")
 		}},
-		{"keep pending", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.KeepPending(ph, filepath.Join(cn.Cfg.Data, "d", "memo.md"), "d/memo")
+		{"keep pending", func(*Pages) string { return "main/d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.KeepPending(ph, filepath.Join(cn.Cfg.Data, "main", "d", "memo.md"), "main/d/memo")
 			return err
 		}},
-		{"import home", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.importHome(ph, alice, ImportInto{folder: "d/vault", home: "d/memo"})
+		{"import home", func(*Pages) string { return "main/d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, err := cn.importHome(ph, alice, ImportInto{folder: "main/d/vault", home: "main/d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(ph shared.PagesHeld, cn *Pages) error {
@@ -55,16 +55,16 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			_, err := cn.CreateQuicknote(ph, alice, "Idea", nil, "")
 			return err
 		}},
-		{"append a note", func(*Pages) string { return x5LookOnly + "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "d/memo", "Idea", "", "")
+		{"append a note", func(*Pages) string { return x5LookOnly + "main/d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/d/memo", "Idea", "", "")
 			return err
 		}},
-		{"folder move", func(*Pages) string { return "d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.CheckFolderPages(alice, "f", "d", "")
+		{"folder move", func(*Pages) string { return "main/d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.CheckFolderPages(alice, "main/f", "main/d", "")
 			return err
 		}},
-		{"upload plan", func(*Pages) string { return "draft" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.PlanUploads(map[string]string{"draft": layouttest.Space("garden", "draft")})
+		{"upload plan", func(*Pages) string { return "main/draft" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.PlanUploads(map[string]string{"main/draft": layouttest.Space("garden", "draft")})
 			return err
 		}},
 	}
@@ -73,8 +73,8 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			cn, slug, _ := x5FailingWiki(t)
 			ph := sharedtest.HoldPages(t, cn)
 			cn.Clock = func() time.Time { return at }
-			writersLand(t, cn, "alice", "f/x.md", "# X\n", false)
-			writersLand(t, cn, "alice", "draft.md", "# Draft\n\n![p](_assets/p.png)\n", false)
+			writersLand(t, cn, "alice", "main/f/x.md", "# X\n", false)
+			writersLand(t, cn, "alice", "main/draft.md", "# Draft\n\n![p](_assets/p.png)\n", false)
 			note = pageThereNote(t, ph, cn, alice)
 			noteText := pageWritesText(t, cn, note)
 			head := storeHead(t, cn)
@@ -87,8 +87,8 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			if now := storeHead(t, cn); now != head {
 				t.Errorf("%s landed version %s", g.name, now)
 			}
-			if got := pageWritesText(t, cn, note); got != noteText || pageWritesText(t, cn, "d/memo") != "" {
-				t.Errorf("%s: the note %q (was %q), d/memo %q", g.name, got, noteText, pageWritesText(t, cn, "d/memo"))
+			if got := pageWritesText(t, cn, note); got != noteText || pageWritesText(t, cn, "main/d/memo") != "" {
+				t.Errorf("%s: the note %q (was %q), main/d/memo %q", g.name, got, noteText, pageWritesText(t, cn, "main/d/memo"))
 			}
 		})
 	}
@@ -102,35 +102,35 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 // it, saying nothing of the page, and so does the move; its pages stay.
 // The refusal of what couldn't be read is said last, to who may move the
 // folder: to bob, who sees none of alice's pages, it is no folder, nor is
-// spaces/~, no one's (the name gate, design 6e-probe, check F1); listed
+// ~, no one's (the name gate, design 6e-probe, check F1); listed
 // whole, the folder moves.
 func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	cn, _, skip := x5FailingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	writersLand(t, cn, "alice", "f/a.md", "# A\n", false)
+	writersLand(t, cn, "alice", "main/f/a.md", "# A\n", false)
 	writersLand(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", false)
 	writersLand(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", false)
-	*skip = "f/m"
-	_, err := cn.CheckFolderPages(alice, "f", "g", "")
-	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgFolderMoveUnread.With("f").String() {
+	*skip = "main/f/m"
+	_, err := cn.CheckFolderPages(alice, "main/f", "main/g", "")
+	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgFolderMoveUnread.With("main/f").String() {
 		t.Errorf("the check of a folder that skipped one: %v", err)
 	}
-	if _, _, err := cn.moveFolder(ph, alice, "f", "g", "Move f", "", func() error { return nil }, nil); err == nil {
+	if _, _, err := cn.moveFolder(ph, alice, "main/f", "main/g", "Move f", "", func() error { return nil }, nil); err == nil {
 		t.Error("a folder that skipped one moved")
 	}
-	if pageWritesText(t, cn, "f/a") != "# A\n" || pageWritesText(t, cn, "g/a") != "" {
+	if pageWritesText(t, cn, "main/f/a") != "# A\n" || pageWritesText(t, cn, "main/g/a") != "" {
 		t.Error("f/a moved")
 	}
 	*skip = layouttest.Own("alice", "f/m")
-	_, err = cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "g", "")
+	_, err = cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
-	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~")
-	_, err = cn.CheckFolderPages(alice, layouttest.Own("alice", "f"), "g", "")
+	_, err = cn.CheckFolderPages(bob, "~", "main/g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "~") // no folder holds the users' spaces now
+	_, err = cn.CheckFolderPages(alice, layouttest.Own("alice", "f"), "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
 	*skip = ""
-	if paths, err := cn.CheckFolderPages(alice, "f", "g", ""); err != nil || len(paths) != 1 {
+	if paths, err := cn.CheckFolderPages(alice, "main/f", "main/g", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder listed whole: %v, %v", paths, err)
 	}
 }
@@ -142,20 +142,20 @@ func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	cn, slug, _ := x5FailingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	writersLand(t, cn, "alice", layouttest.Space("garden", "plan.md"), "# Plan\n", false)
-	writersLand(t, cn, "alice", layouttest.Own("alice", "notes.md"), "# Notes\n\nSee [[plan]].\n", false)
-	*slug = "plan"
+	writersLand(t, cn, "alice", layouttest.Own("alice", "notes.md"), "# Notes\n\nSee [[/main/plan]].\n", false)
+	*slug = "main/plan"
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "plan", layouttest.Space("garden", "plan"))
+		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "main/plan", layouttest.Space("garden", "plan"))
 	})
 	*slug = ""
-	if err == nil || err.Error() != msgPageNotLookedFor.With(layouttest.Space("garden", "plan"), "plan").String() || errors.Is(err, errX5Failing) {
+	if err == nil || err.Error() != msgPageNotLookedFor.With(layouttest.Space("garden", "plan"), "main/plan").String() || errors.Is(err, errX5Failing) {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
-	if !strings.Contains(said, "relink: plan couldn't be looked up") || !strings.Contains(said, errX5Failing.Error()) {
+	if !strings.Contains(said, "relink: main/plan couldn't be looked up") || !strings.Contains(said, errX5Failing.Error()) {
 		t.Errorf("the log: %q", said)
 	}
-	if got := pageWritesText(t, cn, layouttest.Own("alice", "notes")); got != "# Notes\n\nSee [[plan]].\n" {
+	if got := pageWritesText(t, cn, layouttest.Own("alice", "notes")); got != "# Notes\n\nSee [[/main/plan]].\n" {
 		t.Errorf("the page changed: %q", got)
 	}
 }

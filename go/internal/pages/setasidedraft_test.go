@@ -32,17 +32,17 @@ func TestASetAsideDropsTheDraftOfNoBaseItSetAside(t *testing.T) {
 			}{{"# Notes\n\nMine.\n", false}, {"# Notes\n\nTab 2's.\n", true}} {
 				cn := open(t)
 				ph := sharedtest.HoldPages(t, cn)
-				if err := cn.LeaveDraft(ph, "alice", "notes", c.draft, ""); err != nil {
+				if err := cn.LeaveDraft(ph, "alice", "main/notes", c.draft, ""); err != nil {
 					t.Fatal(err)
 				}
-				s, err := cn.EditorRead("notes")
+				s, err := cn.EditorRead("main/notes")
 				if err != nil {
 					t.Fatal(err)
 				}
 				if err := cn.SetAsideOp(ph, access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current); err != nil {
 					t.Fatal(err)
 				}
-				if d, ok := cn.DraftLeft("alice", "notes"); ok != c.kept || ok && d.Content != c.draft {
+				if d, ok := cn.DraftLeft("alice", "main/notes"); ok != c.kept || ok && d.Content != c.draft {
 					t.Errorf("draft %q after setting aside Mine: %v %+v, want kept %v", c.draft, ok, d, c.kept)
 				}
 			}

@@ -21,23 +21,23 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	moveCommitText(t, cn, "alice", "f/a.md", "# A\n", "Create a")
-	pageThereSocket(t, cn, "f/m.md")
+	moveCommitText(t, cn, "alice", "main/f/a.md", "# A\n", "Create a")
+	pageThereSocket(t, cn, "main/f/m.md")
 	var err error
-	said := stderrOf(t, func() { _, err = cn.CheckFolderPages(alice, "f", "g", "") })
+	said := stderrOf(t, func() { _, err = cn.CheckFolderPages(alice, "main/f", "main/g", "") })
 	if _, ok := refusal.RefusalOf(err); !ok || strings.Contains(err.Error(), "m.md") || !strings.Contains(said, "m.md") {
 		t.Errorf("the check of a folder that skipped one: told %v, logged %q", err, said)
 	}
-	if _, _, err := cn.moveFolder(ph, alice, "f", "g", "Move f", "", func() error { return nil }, nil); err == nil {
+	if _, _, err := cn.moveFolder(ph, alice, "main/f", "main/g", "Move f", "", func() error { return nil }, nil); err == nil {
 		t.Error("a folder that skipped one moved")
 	}
-	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "f", "a.md")); err != nil {
-		t.Errorf("f/a.md: %v", err)
+	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "main", "f", "a.md")); err != nil {
+		t.Errorf("main/f/a.md: %v", err)
 	}
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "f", "m.md")); err != nil {
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "f", "m.md")); err != nil {
 		t.Fatal(err)
 	}
-	if paths, err := cn.CheckFolderPages(alice, "f", "g", ""); err != nil || len(paths) != 1 {
+	if paths, err := cn.CheckFolderPages(alice, "main/f", "main/g", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder listed whole: %v, %v", paths, err)
 	}
 }
@@ -57,8 +57,8 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 		slug func(cn *Pages) string
 		run  func(ph shared.PagesHeld, cn *Pages) error
 	}{
-		{"import home", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.importHome(ph, alice, ImportInto{folder: "d/vault", home: "d/memo"})
+		{"import home", func(*Pages) string { return "main/d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, err := cn.importHome(ph, alice, ImportInto{folder: "main/d/vault", home: "main/d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(ph shared.PagesHeld, cn *Pages) error {
@@ -71,12 +71,12 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 			_, err := cn.CreateQuicknote(ph, alice, "Idea", nil, "")
 			return err
 		}},
-		{"append a note", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, _, err := cn.AppendQuicknote(ph, alice, pageThereNote(t, ph, cn, alice), "d/memo", "Idea", "", "")
+		{"append a note", func(*Pages) string { return "main/d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, _, err := cn.AppendQuicknote(ph, alice, pageThereNote(t, ph, cn, alice), "main/d/memo", "Idea", "", "")
 			return err
 		}},
-		{"folder move", func(*Pages) string { return "d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.CheckFolderPages(alice, "f", "d", "")
+		{"folder move", func(*Pages) string { return "main/d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.CheckFolderPages(alice, "main/f", "main/d", "")
 			return err
 		}},
 	}
@@ -85,7 +85,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 			t.Run(how+"/"+g.name, func(t *testing.T) {
 				cn := moveHistoryContent(t)
 				ph := sharedtest.HoldPages(t, cn)
-				moveCommitText(t, cn, "alice", "f/x.md", "# X\n", "Create x")
+				moveCommitText(t, cn, "alice", "main/f/x.md", "# X\n", "Create x")
 				cn.Clock = func() time.Time { return at }
 				unchanged := pageThereBlocked(t, cn, how, g.slug(cn))
 				pageThereRefused(t, g.name, g.run(ph, cn))
@@ -105,14 +105,14 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := moveHistoryContent(t)
 	bob := access.AsUser("bob")
-	moveCommitText(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", "Create a")
+	moveCommitText(t, cn, "alice", layouttest.Own("alice", "main/f/a.md"), "# A\n", "Create a")
 	moveCommitText(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", "Create b")
 	pageThereBlocked(t, cn, "a socket by its name", layouttest.Own("alice", "f/m"))
-	_, err := cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "g", "")
+	_, err := cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
-	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~")
-	_, err = cn.CheckFolderPages(access.AsUser("alice"), layouttest.Own("alice", "f"), "g", "")
+	_, err = cn.CheckFolderPages(bob, "~", "main/g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "~") // no folder holds the users' spaces now
+	_, err = cn.CheckFolderPages(access.AsUser("alice"), layouttest.Own("alice", "f"), "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
 }
 
@@ -125,17 +125,17 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	writePages(t, cn, layouttest.Space("dev", "plan"))
-	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "plan")
+	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "/main/plan")
 	was := fileText(t, own)
-	pageThereBlocked(t, cn, "a socket by its name", "plan")
+	pageThereBlocked(t, cn, "a socket by its name", "main/plan")
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "plan", layouttest.Space("dev", "plan"))
+		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, layouttest.Own("alice", "notes"), "main/plan", layouttest.Space("dev", "plan"))
 	})
-	if err == nil || err.Error() != msgPageNotLookedFor.With(layouttest.Space("dev", "plan"), "plan").String() || strings.Contains(err.Error(), "no file") {
+	if err == nil || err.Error() != msgPageNotLookedFor.With(layouttest.Space("dev", "plan"), "main/plan").String() || strings.Contains(err.Error(), "no file") {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
-	if !strings.Contains(said, "relink: plan couldn't be looked up") {
+	if !strings.Contains(said, "relink: main/plan couldn't be looked up") {
 		t.Errorf("the log: %q", said)
 	}
 	if fileText(t, own) != was {
@@ -151,8 +151,8 @@ func TestPageThereKeepPendingLooksAtTheFilesPage(t *testing.T) {
 	storeOnDiskOnly(t, "a hand edit of the page's file on disk, not in git")
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	moveCommitText(t, cn, "alice", "a.md", "# A\n", "Create a")
-	file := filepath.Join(cn.Cfg.Data, "a.md")
+	moveCommitText(t, cn, "alice", "main/a.md", "# A\n", "Create a")
+	file := filepath.Join(cn.Cfg.Data, "main", "a.md")
 	if err := os.WriteFile(file, []byte("# A\n\nmore\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -166,10 +166,10 @@ func TestPageThereKeepPendingLooksAtTheFilesPage(t *testing.T) {
 // uncommitted", which would let the write go over text never in git
 // (review B4.3a2 r2 L-a).
 func TestKeepPendingStopsAtAPathNoPageHas(t *testing.T) {
-	cn := testPages(t, map[string]string{"a": "# A\n"})
+	cn := testPages(t, map[string]string{"main/a": "# A\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	outside := filepath.Join(filepath.Dir(cn.Cfg.Data), "elsewhere", "a.md")
-	if kept, err := cn.KeepPending(ph, outside, "a"); kept || err == nil {
+	if kept, err := cn.KeepPending(ph, outside, "main/a"); kept || err == nil {
 		t.Errorf("a path outside the wiki: kept %v, %v; want an error", kept, err)
 	}
 }

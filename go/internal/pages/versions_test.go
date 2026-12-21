@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // versionsTestWrite writes rel's text and, with a message, commits it; the
@@ -25,11 +26,11 @@ func versionsTestWrite(t *testing.T, cn *Pages, rel, text, message string) strin
 	return ""
 }
 
-// versionsTestGit runs git in the wiki, failing the test where it fails;
+// versionsTestGit runs git in the main space's repository, failing the test where it fails;
 // the commit HEAD names after it.
 func versionsTestGit(t *testing.T, cn *Pages, args ...string) string {
 	t.Helper()
-	if r := cn.RunGit(args...); r.Code != 0 {
+	if r := storetest.GitIn(t, cn.Store, "main", args...); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	return headSHA(t, cn)
@@ -41,13 +42,13 @@ func versionsTestGit(t *testing.T, cn *Pages, args ...string) string {
 // commits.
 func versionsTestPage(t *testing.T, cn *Pages) (entries []history.GitEntry, first, second, moved, third, gone string) {
 	t.Helper()
-	first = versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	second = versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	moved = storeLand(t, cn, "", "Rename a.md", map[string]*string{"a.md": nil, "c.md": storeText("# A\ntwo\n")})
-	third = versionsTestWrite(t, cn, "c.md", "# A\nthree\n", "Update c")
-	gone = storeLand(t, cn, "", "Delete c", map[string]*string{"c.md": nil})
-	entries = []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "c.md"}, {Sha: storage.VersionAt{ID: storage.Version(third)}, Path: "c.md"}, {Sha: storage.VersionAt{ID: storage.Version(moved)}, Path: "c.md"},
-		{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
+	first = versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	second = versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
+	moved = storeLand(t, cn, "", "Rename a.md", map[string]*string{"main/a.md": nil, "main/c.md": storeText("# A\ntwo\n")})
+	third = versionsTestWrite(t, cn, "main/c.md", "# A\nthree\n", "Update c")
+	gone = storeLand(t, cn, "", "Delete c", map[string]*string{"main/c.md": nil})
+	entries = []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "main/c.md"}, {Sha: storage.VersionAt{ID: storage.Version(third)}, Path: "main/c.md"}, {Sha: storage.VersionAt{ID: storage.Version(moved)}, Path: "main/c.md"},
+		{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
 	return entries, first, second, moved, third, gone
 }
 
@@ -60,14 +61,14 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	entries, first, second, moved, third, gone := versionsTestPage(t, cn)
-	now := filepath.Join(cn.Cfg.Data, "c.md")
-	if got := cn.VersionPath(now, entries, storeShort(second, 10)); got != filepath.Join(cn.Cfg.Data, "a.md") {
+	now := filepath.Join(cn.Cfg.Data, "main/c.md")
+	if got := cn.VersionPath(now, entries, storeShort(second, 10)); got != filepath.Join(cn.Cfg.Data, "main/a.md") {
 		t.Errorf("before the rename: %s", got)
 	}
 	if got := cn.VersionPath(now, entries, third); got != now {
 		t.Errorf("after the rename: %s", got)
 	}
-	other := filepath.Join(cn.Cfg.Data, "other.md")
+	other := filepath.Join(cn.Cfg.Data, "main/other.md")
 	if got := cn.VersionPath(other, entries, "0123456789abcdef"); got != other {
 		t.Errorf("no such version: %s", got)
 	}
@@ -87,7 +88,7 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 	// The first version of a file in the wiki's first commit: no version
 	// before it to have deleted it from.
 	root := storeRoot(t, cn)
-	if text, deleted, ok, err := cn.VersionText(t.Context(), now, []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(root)}, Path: "c.md"}}, root); ok || err != nil || deleted {
+	if text, deleted, ok, err := cn.VersionText(t.Context(), now, []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(root)}, Path: "main/c.md"}}, root); ok || err != nil || deleted {
 		t.Errorf("a version without the file and no parent: %q %v %v %v", text, deleted, ok, err)
 	}
 }
@@ -100,12 +101,12 @@ func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "a git object removed, and .git moved away; SQLite's case: TestOnSQLiteAVersionThatCantBeReadIsAnError")
 	t.Parallel()
 	cn := importOpContent(t)
-	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
-	now := filepath.Join(cn.Cfg.Data, "a.md")
-	blob := strings.TrimSpace(cn.RunGit("rev-parse", second+":a.md").Stdout)
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "objects", blob[:2], blob[2:])); err != nil {
+	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	second := versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
+	now := filepath.Join(cn.Cfg.Data, "main/a.md")
+	blob := strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "rev-parse", second+":a.md").Stdout)
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", ".git", "objects", blob[:2], blob[2:])); err != nil {
 		t.Fatal(err)
 	}
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, second); err == nil {
@@ -115,7 +116,7 @@ func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
 	// too, not "no text".
 	versionsTestGit(t, cn, "rm", "-q", "a.md")
 	gone := versionsTestGit(t, cn, "commit", "-q", "-m", "Delete a")
-	withGone := append([]history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "a.md"}}, entries...)
+	withGone := append([]history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "main/a.md"}}, entries...)
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, withGone, gone); err == nil {
 		t.Errorf("the deletion of a damaged version read: %q deleted %v ok %v", text, deleted, ok)
 	}
@@ -136,27 +137,27 @@ func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
 func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
-	if !cn.IsCurrent(t.Context(), "a", entries) {
+	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	second := versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
+	if !cn.IsCurrent(t.Context(), "main/a", entries) {
 		t.Error("the page as committed isn't current")
 	}
-	if cn.IsCurrent(t.Context(), "a", entries[1:]) {
+	if cn.IsCurrent(t.Context(), "main/a", entries[1:]) {
 		t.Error("an older version is current")
 	}
-	if cn.IsCurrent(t.Context(), "a", nil) {
+	if cn.IsCurrent(t.Context(), "main/a", nil) {
 		t.Error("no entries: current")
 	}
-	if cn.IsCurrent(t.Context(), "a", []history.GitEntry{{Sha: storage.VersionAt{ID: "0123456789abcdef0123456789abcdef01234567"}, Path: "a.md"}}) {
+	if cn.IsCurrent(t.Context(), "main/a", []history.GitEntry{{Sha: storage.VersionAt{ID: "0123456789abcdef0123456789abcdef01234567"}, Path: "main/a.md"}}) {
 		t.Error("a version the history can't give: current")
 	}
-	storeByHand(t, cn, "a.md", storeText("# A\ntwo, edited\n"))
-	if cn.IsCurrent(t.Context(), "a", entries) {
+	storeByHand(t, cn, "main/a.md", storeText("# A\ntwo, edited\n"))
+	if cn.IsCurrent(t.Context(), "main/a", entries) {
 		t.Error("an edit on disk since: current")
 	}
-	storeByHand(t, cn, "a.md", nil)
-	if cn.IsCurrent(t.Context(), "a", entries) {
+	storeByHand(t, cn, "main/a.md", nil)
+	if cn.IsCurrent(t.Context(), "main/a", entries) {
 		t.Error("the file gone: current")
 	}
 }
@@ -170,10 +171,10 @@ func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "git's log failing, and .git moved away; SQLite's case: TestOnSQLiteAVersionsParentThatCantBeReadIsAnError")
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
+	versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
 	versionsTestGit(t, cn, "rm", "-q", "a.md")
 	gone := versionsTestGit(t, cn, "commit", "-q", "-m", "Delete a")
-	now := filepath.Join(cn.Cfg.Data, "a.md")
+	now := filepath.Join(cn.Cfg.Data, "main/a.md")
 	entries := must(cn.GitLog(now, 0))
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, gone); err != nil || !ok || !deleted || text != "# A\none\n" {
 		t.Fatalf("the deletion: %q deleted %v ok %v %v", text, deleted, ok, err)
@@ -184,12 +185,12 @@ func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 			t.Errorf("read: %q deleted %v ok %v", text, deleted, ok)
 		}
 	})
-	versionsTestWrite(t, cn, "b.md", "# B\none\n", "Create b")
-	b := versionsTestWrite(t, cn, "b.md", "# B\ntwo\n", "Update b")
+	versionsTestWrite(t, cn, "main/b.md", "# B\none\n", "Create b")
+	b := versionsTestWrite(t, cn, "main/b.md", "# B\ntwo\n", "Update b")
 	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "b", b, ""); err == nil {
+	if _, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "main/b", b, ""); err == nil {
 		t.Error(".git gone: restored")
 	} else if _, refused := refusal.RefusalOf(err); refused {
 		t.Errorf(".git gone: refused, %v", err)
@@ -206,8 +207,8 @@ func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	entries, first, second, moved, third, _ := versionsTestPage(t, cn)
-	other := versionsTestWrite(t, cn, "o.md", "# O\nsecret\n", "Create o")
-	now := filepath.Join(cn.Cfg.Data, "c.md")
+	other := versionsTestWrite(t, cn, "main/o.md", "# O\nsecret\n", "Create o")
+	now := filepath.Join(cn.Cfg.Data, "main/c.md")
 	ctx := t.Context()
 	if d, ok := cn.VersionDiff(ctx, now, entries, second); !ok || !strings.Contains(d, "-one") || !strings.Contains(d, "+two") {
 		t.Errorf("the update: %v %q", ok, d)
@@ -226,7 +227,7 @@ func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 	if d, ok := cn.VersionDiff(ctx, filepath.Join(t.TempDir(), "x.md"), []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "../x.md"}}, second); ok {
 		t.Errorf("a path outside the wiki: %q", d)
 	}
-	a := filepath.Join(cn.Cfg.Data, "a.md")
+	a := filepath.Join(cn.Cfg.Data, "main/a.md")
 	if d, ok := cn.DiffRange(ctx, first, third, a, now); !ok || !strings.Contains(d, "-one") || !strings.Contains(d, "+three") {
 		t.Errorf("the range across the rename: %v %q", ok, d)
 	}
@@ -242,18 +243,18 @@ func TestTextBeforeTellsNoneFromCouldntRead(t *testing.T) {
 	storeOnDiskOnly(t, "a git object removed; SQLite's case: TestOnSQLiteTextBeforeTellsNoneFromCouldntRead")
 	t.Parallel()
 	cn := importOpContent(t)
-	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	if text, err := cn.TextBefore(first, "a.md"); text != "# A\none\n" || err != nil {
+	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	if text, err := cn.TextBefore(first, "main/a.md"); text != "# A\none\n" || err != nil {
 		t.Errorf("a at its commit: %q %v", text, err)
 	}
-	if text, err := cn.TextBefore(first, "b.md"); text != "" || err != nil {
+	if text, err := cn.TextBefore(first, "main/b.md"); text != "" || err != nil {
 		t.Errorf("b, not in it: %q %v", text, err)
 	}
-	blob := strings.TrimSpace(cn.RunGit("rev-parse", first+":a.md").Stdout)
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "objects", blob[:2], blob[2:])); err != nil {
+	blob := strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "rev-parse", first+":a.md").Stdout)
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", ".git", "objects", blob[:2], blob[2:])); err != nil {
 		t.Fatal(err)
 	}
-	if text, err := cn.TextBefore(first, "a.md"); err == nil {
+	if text, err := cn.TextBefore(first, "main/a.md"); err == nil {
 		t.Errorf("a damaged text read as %q", text)
 	}
 }
