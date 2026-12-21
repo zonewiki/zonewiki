@@ -68,8 +68,9 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	if title != "" && people.SpaceTitleBad(strings.TrimSpace(title)) {
 		refuse("name", errors.New("the title is no space's: it holds a character that turns the text or controls the terminal, or is too long"))
 	}
-	sps.adoptKindRows(key, owner, entries, at, refuse)
-	switch listed, err := sps.RepoListed(key); {
+	listed, err := sps.RepoListed(key)
+	sps.adoptKindRows(key, owner, entries, at, listed && err == nil, refuse)
+	switch {
 	case at == AdoptListing:
 	case err != nil:
 		refuse("taken", err)
@@ -83,12 +84,13 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 // adoptKindRows: AdoptSpaceChecks' rows of the store key by its kind,
 // owner (a made space's, adoptMadeRows; a user's, adoptUsersRows), each
 // refusal given to refuse. None at AdoptListing once the run cut off
-// wrote what rules the space (adoptListingWritten).
-func (sps *Spaces) adoptKindRows(key string, owner taskmodel.Owner, entries []people.SpaceEntry, at AdoptResume, refuse func(string, error)) {
+// wrote what rules the space (adoptListingWritten); listed: the key is
+// on .zone/repos, read without error.
+func (sps *Spaces) adoptKindRows(key string, owner taskmodel.Owner, entries []people.SpaceEntry, at AdoptResume, listed bool, refuse func(string, error)) {
 	user, personal := owner.User()
 	space, private := owner.Space()
 	switch {
-	case at == AdoptListing && sps.adoptListingWritten(key, owner):
+	case at == AdoptListing && sps.adoptListingWritten(key, owner, listed):
 	case personal:
 		sps.adoptUsersRows(key, user, space, private && at != AdoptListing, entries, refuse)
 	default:
@@ -102,9 +104,9 @@ func (sps *Spaces) adoptKindRows(key string, owner taskmodel.Owner, entries []pe
 // entries and user are moot (a user or entry removed since can't keep
 // the adopt cut off for ever), and a grant or watch naming the live
 // space is its own; a personal space's key on .zone/repos (it has no
-// file), from where a removed user's home is any removed user's. A list
-// that can't be read is no listing.
-func (sps *Spaces) adoptListingWritten(key string, owner taskmodel.Owner) bool {
+// file), from where a removed user's home is any removed user's: listed,
+// which AdoptSpaceChecks read (a list that can't be read is no listing).
+func (sps *Spaces) adoptListingWritten(key string, owner taskmodel.Owner, listed bool) bool {
 	user, personal := owner.User()
 	space, private := owner.Space()
 	switch {
@@ -113,8 +115,7 @@ func (sps *Spaces) adoptListingWritten(key string, owner taskmodel.Owner) bool {
 	case private:
 		return sps.adoptFileThere(privateSpaceFile(user, space))
 	}
-	listed, err := sps.RepoListed(key)
-	return listed && err == nil
+	return listed
 }
 
 // adoptFileThere: the space's file (a made space's name, or a private
