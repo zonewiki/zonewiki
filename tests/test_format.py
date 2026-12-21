@@ -16,7 +16,6 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -24,7 +23,7 @@ import pytest
 from tests import goserver, settings
 from tests.conftest import HOST
 from tests.goserver import REPO, GoClient, binary
-from tests.test_upgrade import run as start
+from tests.test_upgrade import write_connections
 
 USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol")}
 # Each page by its path in format 3, its text, and its path after the run.
@@ -56,28 +55,40 @@ def format_git(wiki, *args):
 def format_cmd(*args, exe=None, env=None):
     """zonewiki format with args on the tests' wiki (settings.ZONE_DATA),
     by exe (another build) or the tests' binary: its exit, stdout and
-    stderr."""
-    goserver.write_config(goserver.config_text())
+    stderr. The wiki's settings file is the one it has: never written
+    here, so a run that loses or changes it shows."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
     r = subprocess.run([str(exe or binary()), "format", *args], env={**base, **goserver._settings(), **(env or {})},
                        capture_output=True, text=True, timeout=120)
     return r.returncode, r.stdout, r.stderr
 
 
-_faultpoints = None
+def format_start():
+    """The binary started on the tests' wiki, its settings file as it is
+    (unlike test_upgrade's run, which writes it first): its exit, stdout
+    and stderr for a start that stops; one that serves is ended at once
+    (" listening on " in its stdout)."""
+    base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
+    proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0", *goserver._flags()], env={**base, **goserver._settings()},
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out = proc.stdout.readline()
+    if " listening on " in out:
+        proc.terminate()
+    with proc.stdout, proc.stderr:
+        out += proc.stdout.read()
+        err = proc.stderr.read()
+    return proc.wait(timeout=60), out, err
 
 
-def format_faultpoints_binary():
-    """Zonewiki built for the fault matrix (-tags faultpoints), built once
-    a process: ZONE_FAULT=format:<n>:kill kills it at the format's nth
-    point."""
-    global _faultpoints
-    if _faultpoints is None:
-        out = Path(tempfile.mkdtemp(prefix="zonewiki_fault_")) / "zonewiki"
-        subprocess.run([shutil.which("go") or "go", "build", "-tags", "faultpoints", "-o", str(out), "."],
-                       cwd=REPO / "go", check=True)
-        _faultpoints = out
-    return _faultpoints
+@pytest.fixture(scope="session")
+def format_faultpoints(tmp_path_factory):
+    """Zonewiki built for the fault matrix (-tags faultpoints), once a
+    session, in a folder pytest removes: ZONE_FAULT=format:<n>:kill kills
+    it at the format's nth point."""
+    out = tmp_path_factory.mktemp("fault") / "zonewiki"
+    subprocess.run([shutil.which("go") or "go", "build", "-tags", "faultpoints", "-o", str(out), "."],
+                   cwd=REPO / "go", check=True, timeout=600)
+    return out
 
 
 def format_sign_in(client, name):
@@ -133,6 +144,11 @@ def wiki(format_users, git_wiki_dir, monkeypatch, tmp_path_factory):
                        ("carol", "index.md"): 200, ("carol", "spaces/dev/roadmap.md"): 404,
                        ("carol", "spaces/ops/notes.md"): 200, ("carol", "spaces/~/alice/plan.md"): 404,
                        ("carol", "spaces/~/alice/diary/day.md"): 404}, readers
+    write_connections(w, [("dev-token", "bob", ["dev"])])   # a connection limited to a space the run doesn't rename,
+    grants = json.loads((w / ".zone/grants").read_text())    # as this release keeps the limit (spaces, not groups)
+    (w / ".zone/grants").write_text(json.dumps([{**{k: v for k, v in g.items() if k != "groups"}, "spaces": g["groups"]}
+                                                for g in grants]))
+    assert "[user alice]" in (w / ".zone/config").read_text()   # the settings file the servers left, read as it is from here on
     return w
 
 
@@ -159,11 +175,10 @@ def format_snapshot(root):
     return snap
 
 
-def format_cut_off(pristine, monkeypatch, tmp_path_factory, cut):
+def format_cut_off(pristine, exe, monkeypatch, tmp_path_factory, cut):
     """A copy of the wiki pristine, its format killed at the first point
     whose path (the fault line's) cut(copy, path) takes: point n of a run
     on a fresh copy each, n from 1. ZONE_DATA is the copy then."""
-    exe = format_faultpoints_binary()
     for n in range(1, 200):
         copy = tmp_path_factory.mktemp("cut") / "wiki"
         shutil.copytree(pristine, copy, symlinks=True)
@@ -176,6 +191,16 @@ def format_cut_off(pristine, monkeypatch, tmp_path_factory, cut):
     raise AssertionError("no point of 200 is the cut asked for")
 
 
+def format_nth_in(nth, prefix):
+    """A cut for format_cut_off: the nth point whose path starts with prefix."""
+    seen = []
+
+    def cut(copy, at):
+        seen.extend([at] if at.startswith(prefix) else [])
+        return len(seen) == nth
+    return cut
+
+
 def format_is(wiki):
     return (wiki / ".zone-format").read_text()
 
@@ -185,8 +210,9 @@ def test_format_whole_wiki(wiki):
     (one commit, clean), its links and upload links rewritten to resolve
     there; each space keeps its member list under its new name, so its
     pages keep their readers; alice's task, bob's watch and alice's draft
-    follow their pages; the old history, tree and .zone are in the archive,
-    byte for byte; --status says format 4 with no journal."""
+    follow their pages; the settings file, the connections and the other
+    files the run keeps are byte for byte as they were; the old history,
+    tree and .zone are in the archive, byte for byte; --status says format 4 with no journal."""
     tree = {rel: b for rel, b in format_files(wiki).items() if not rel.startswith(".zone/") and rel != ".zone-format"}
     state = {rel: b for rel, b in format_files(wiki).items()
              if rel.startswith(".zone/") and not rel.startswith((".zone/index/", ".zone/tmp/"))}
@@ -219,21 +245,34 @@ def test_format_whole_wiki(wiki):
     assert format_git(wiki, "--git-dir", str(archived / "git"), "rev-parse", "HEAD") == head
     assert "The spaces" in format_git(wiki, "--git-dir", str(archived / "git"), "log", "--format=%s")
     format_git(wiki, "--git-dir", str(archived / "git"), "fsck", "--no-progress")
+    live = format_files(wiki)
+    rewritten = (".zone/watch/", ".zone/drafts/", ".zone/spaces/ops", ".zone/tasks-checked", ".zone/spaces.log", ".zone/grants")
+    kept = {rel: b for rel, b in state.items() if not rel.startswith(rewritten)}
+    assert {".zone/config", ".zone/secret_key"} <= kept.keys()
+    assert {rel: live.get(rel) for rel in kept} == kept   # design 8's kept files: the settings (users, roles) above all
+    # The connections are written again as Zonewiki writes them (a space was renamed), every field kept.
+    assert [{k: g[k] for k in was} for g, was in zip(json.loads(live[".zone/grants"]), json.loads(state[".zone/grants"]))] == \
+        json.loads(state[".zone/grants"])
+    assert live[".zone/spaces.log"].startswith(state.get(".zone/spaces.log", b""))
     code, out, err = format_cmd("--status", "--json")
     assert code == 0 and json.loads(out) == {"format": 4, "journal": "none"}, (out, err)
 
 
-def test_format_killed_then_resumed(wiki, monkeypatch, tmp_path_factory):
-    """Killed in its switch (a root entry being moved into the archive),
-    the wiki is tombstoned: a start refuses it, --abort is refused and
-    changes nothing, --status says the switch (exit 5); the next run
-    takes it on and leaves the wiki as a run never killed does. Both
-    begin from one stage cut off (its journal), so they commit at one
-    time and their repositories' heads are alike too."""
+def test_format_killed_then_resumed(wiki, format_faultpoints, monkeypatch, tmp_path_factory):
+    """Killed in its switch (the second root entry about to be moved into
+    the archive, the first moved: the resume finds that one done, its
+    source gone and its target there), the wiki is tombstoned: a start
+    refuses it, --abort is refused and changes nothing, --status says the
+    switch (exit 5); the next run takes it on and leaves the wiki as a run
+    never killed does. That run is not a fresh one: both begin from one
+    stage cut off, its journal written here by hand (step stage, a fixed
+    time), so they commit at one time and their repositories' heads are
+    alike too; test_format_whole_wiki checks a fresh run."""
     (wiki / ".zone/format.json").write_text('{"from":3,"to":4,"step":"stage","at":1797800000}')
-    cut = format_cut_off(wiki, monkeypatch, tmp_path_factory, lambda copy, at: at.startswith(f"{ARCHIVE}/tree/"))
+    cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory, format_nth_in(2, f"{ARCHIVE}/tree/"))
     assert format_is(cut) == "4\n" and (cut / ".zone/format.json").exists()
-    code, out, err = start(cut)
+    assert len([e for e in (cut / ARCHIVE / "tree").iterdir()]) == 1, "the first root entry is not moved yet"
+    code, out, err = format_start()
     assert code != 0 and NEWER in err, err
     before = format_files(cut)
     code, out, err = format_cmd("--abort")
@@ -248,29 +287,36 @@ def test_format_killed_then_resumed(wiki, monkeypatch, tmp_path_factory):
     assert format_snapshot(cut) == format_snapshot(wiki)
 
 
-def test_format_abort_before_switch_restores(wiki, monkeypatch, tmp_path_factory):
+def test_format_abort_before_switch_restores(wiki, format_faultpoints, monkeypatch, tmp_path_factory):
     """Killed while it stages, the wiki is the old one with a stage and a
-    journal beside it; --abort removes them, every file as it was, and
-    the wiki starts."""
+    journal beside it; --abort removes them, every file as it was, the
+    repository too (its head, status and fsck: the wiki was committed, so
+    the run made no commit of leftovers), and the wiki starts."""
     pristine = format_files(wiki)
-    cut = format_cut_off(wiki, monkeypatch, tmp_path_factory,
+    git_was = [format_git(wiki, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))]
+    cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory,
                          lambda copy, at: (copy / ".zone/format.json").exists() and format_is(copy) == "3\n"
                          and (copy / ".zone/format").exists())
     code, out, err = format_cmd("--abort")
     assert code == 0 and "aborted" in out, (out, err)
     assert format_files(cut) == pristine
-    code, out, err = start(cut)
+    assert [format_git(cut, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))] == git_was
+    format_git(cut, "fsck", "--no-progress")
+    code, out, err = format_start()
     assert " listening on " in out, (code, out, err)
 
 
-def test_previous_release_refuses_formatted_wiki(wiki, monkeypatch, tmp_path_factory):
+def test_previous_release_refuses_formatted_wiki(wiki, format_faultpoints, monkeypatch, tmp_path_factory):
     """The release before format 4 (this build's start) refuses the
-    formatted wiki, and one whose switch a kill cut off right after the
-    tombstone, with its newer-Zonewiki words."""
-    cut = format_cut_off(wiki, monkeypatch, tmp_path_factory, lambda copy, at: format_is(copy) == "4\n")
-    code, out, err = start(cut)
+    formatted wiki, and one a kill cut off right after its tombstone, the
+    journal still saying stage (the cut of test_format_killed_then_resumed
+    is one with the journal saying switch), with its newer-Zonewiki words."""
+    cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory, 
+                         lambda copy, at: format_is(copy) == "4\n")
+    assert json.loads((cut / ".zone/format.json").read_text())["step"] == "stage"
+    code, out, err = format_start()
     assert code != 0 and NEWER in err, err
     monkeypatch.setattr(settings, "ZONE_DATA", wiki)
     assert format_cmd("--unserved", *RENAME)[0] == 0
-    code, out, err = start(wiki)
+    code, out, err = format_start()
     assert code != 0 and NEWER in err, err
