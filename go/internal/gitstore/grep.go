@@ -53,8 +53,8 @@ func grepFound(perl bool) {
 // committed count too) with PCRE where git has it, else extended
 // regexes, in its own process under storage.GrepTimeout; the attributes
 // of no tree (ownTextEnv: a committed "*.md binary" would make -I skip
-// every page), none where the wiki has no .git, as git then refuses the
-// variable. git's words in the C locale, so that they are read the same
+// every page), none where the wiki has no repository, as git then
+// refuses the variable. git's words in the C locale, so that they are read the same
 // everywhere (grepRead).
 func (s *Store) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHit, error) {
 	if ask.In.Empty() {
@@ -99,13 +99,23 @@ func (s *Store) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHi
 
 // grepEnv: the environment of Grep's git: pathspecs with magic, git's
 // words in the C locale, and the attributes of no tree (ownTextEnv)
-// where the wiki has a .git; an error where that can't be told.
+// where the wiki has a .git git opens as a repository (git 2.56 refuses
+// the variable in a .git folder that is none, as every git does without
+// a .git); an error where that can't be told.
 func (s *Store) grepEnv(ctx context.Context) ([]string, error) {
 	env := []string{"GIT_LITERAL_PATHSPECS=0", "LC_ALL=C"}
 	if _, err := os.Lstat(filepath.Join(s.root, ".git")); errors.Is(err, fs.ErrNotExist) {
 		return env, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("gitstore: the wiki's repository: %v", err)
+	}
+	r := gitrepo.Repo{Dir: s.root}.Run(ctx, gitrepo.Call{Timeout: storage.GrepTimeout, Env: env}, "rev-parse", "--git-dir")
+	if r.Code == gitrepo.TimedOut {
+		return nil, &storage.GrepError{TimedOut: true}
+	} else if r.Code == 128 && strings.HasPrefix(r.Stderr, "fatal: not a git repository") {
+		return env, nil
+	} else if r.Code != 0 {
+		return nil, gitFailed("rev-parse", r)
 	}
 	attrs, err := s.ownTextEnv(ctx)
 	if err != nil {
