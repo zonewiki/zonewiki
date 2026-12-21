@@ -144,15 +144,19 @@ func TestCloneHidesAnnotatedTag(t *testing.T) {
 	tip := cloneGit(t, d, "rev-parse", branch)
 	want := cloneObjects(t, d, branch)
 	cloneGit(t, d, "-c", "user.name=t", "-c", "user.email=t@t", "tag", "-a", "-m", "a secret word", "annotated", tip)
-	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta include-tag"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := cloneHostileObjects(t, out, tip); !slices.Equal(got, want) {
-		t.Errorf("include-tag: the pack holds more than the branch: %s", cloneHostileExtra(t, d, got, want))
+	// git takes include-tag with a value too (include-tag=x), and
+	// wherever it stands among the capabilities.
+	for _, caps := range []string{"ofs-delta include-tag", "ofs-delta include-tag=1", "include-tag= ofs-delta"} {
+		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(tip, caps))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cloneHostileObjects(t, out, tip); !slices.Equal(got, want) {
+			t.Errorf("%q: the pack holds more than the branch: %s", caps, cloneHostileExtra(t, d, got, want))
+		}
 	}
 	id := cloneGit(t, d, "rev-parse", "refs/tags/annotated")
-	out, err = cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
 	cloneHostileRefused(t, out, err, id)
 }
 

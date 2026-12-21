@@ -295,6 +295,28 @@ func TestCloneRefusesHeadNotABranch(t *testing.T) {
 	}
 }
 
+// A ref under the branch's name (refs/heads/<branch>/x, which only a
+// packed-refs written by hand can hold beside the branch) is refused:
+// hideRefs' "!<branch>" would advertise it, and its commit with it.
+func TestCloneRefusesRefUnderBranch(t *testing.T) {
+	st, main, _, branch := cloneStore(t)
+	d := main.dir()
+	hidden := cloneHostileCommit(t, d, "hidden")
+	cloneGit(t, d, "pack-refs", "--all")
+	f, err := os.OpenFile(filepath.Join(d, ".git/packed-refs"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(hidden + " " + branch + "/x\n")
+	if err = errors.Join(err, f.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if got := cloneGit(t, d, "for-each-ref", "--format=%(refname)", branch+"/"); got != branch+"/x" {
+		t.Fatalf("git reads the refs under %s as %q", branch, got)
+	}
+	cloneRefusedBoth(t, st, "main", ErrCloneRefused)
+}
+
 // A repository that takes objects or refs from another one is refused:
 // alternates, http-alternates, a commondir, a .git that is a gitfile or
 // a link, and one whose objects/info can't be looked in.
@@ -312,6 +334,15 @@ func TestCloneRefusesBorrowedObjects(t *testing.T) {
 			put(t, filepath.Join(gd, "objects/info/http-alternates"), "http://x/\n")
 		},
 		"commondir": func(t *testing.T, gd, devGD string) { put(t, filepath.Join(gd, "commondir"), devGD+"\n") },
+		"grafts": func(t *testing.T, gd, devGD string) {
+			// A graft gives the branch's tip another space's commit as a
+			// parent; git's walks and its pack follow it.
+			if err := os.MkdirAll(filepath.Join(gd, "info"), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			tip := cloneGit(t, filepath.Dir(gd), "rev-parse", "HEAD")
+			put(t, filepath.Join(gd, "info/grafts"), tip+" "+cloneGit(t, filepath.Dir(devGD), "rev-parse", "HEAD")+"\n")
+		},
 		"a gitfile": func(t *testing.T, gd, devGD string) {
 			if err := os.RemoveAll(gd); err != nil {
 				t.Fatal(err)
@@ -499,9 +530,10 @@ func TestCloneStopsOnWriteError(t *testing.T) {
 func TestCloneRequest(t *testing.T) {
 	id := strings.Repeat("a", 40)
 	for body, want := range map[string][]string{
-		pktLine("want "+id+" include-tag\n") + "0000":                               {"want " + id, ""},
-		pktLine("want "+id+" ofs-delta include-tag agent=x\n") + "0000":             {"want " + id + " ofs-delta agent=x", ""},
-		pktLine("want "+id+"\n") + pktLine("deepen 1") + "0000" + pktLine("done\n"): {"want " + id, "deepen 1", "", "done"},
+		pktLine("want "+id+" include-tag\n") + "0000":                                          {"want " + id, ""},
+		pktLine("want "+id+" ofs-delta include-tag agent=x\n") + "0000":                        {"want " + id + " ofs-delta agent=x", ""},
+		pktLine("want "+id+"\n") + pktLine("deepen 1") + "0000" + pktLine("done\n"):            {"want " + id, "deepen 1", "", "done"},
+		pktLine("want "+id+" include-tag=1 thin-pack x=include-tag allow-any-sha1\n") + "0000": {"want " + id + " thin-pack", ""},
 	} {
 		req, err := cloneRequest(body)
 		if err != nil || !slices.Equal(req.lines, want) {
@@ -513,6 +545,10 @@ func TestCloneRequest(t *testing.T) {
 		pktLine("want "+id+"\n") + pktLine("filter blob:none\n") + "0000",
 		pktLine("want "+id+"\n") + "0000" + pktLine("want "+id+"\n"),
 		pktLine("have "+id+"\n") + "0000",
+		// Longer than git reads (65520 bytes): written again with its
+		// newline, one of 65535 would take a length of five digits.
+		pktLine("want "+id+" "+strings.Repeat("x", 65535-50)) + "0000",
+		pktLine("want "+id+" "+strings.Repeat("x", 65521-50)+"\n") + "0000",
 	} {
 		if req, err := cloneRequest(body); err == nil {
 			t.Errorf("cloneRequest(%q) = %v and no error", body, req)

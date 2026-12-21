@@ -44,6 +44,7 @@ const (
 	cloneRefsTimeout = 30 * time.Second // the advertisement
 	clonePackTimeout = 10 * time.Minute // a whole pack, beside the request's own context
 	cloneStderrMax   = 1024             // of git's stderr, in an error for the log
+	clonePktMax      = 65520            // git's longest pkt-line (LARGE_PACKET_MAX)
 )
 
 // CloneRefs writes to out the answer to GET <key>/info/refs?service=
@@ -81,7 +82,8 @@ type cloneReq struct{ lines []string }
 // else or asks what isn't served. Before the first flush only want,
 // shallow, deepen and deepen-since lines (deepen-not names a ref, and
 // git's answer tells whether a hidden one is there); after it only
-// have, done and flushes. include-tag is taken from the capabilities.
+// have, done and flushes. Of a want's capabilities only those of
+// cloneCaps are kept.
 func cloneRequest(body string) (*cloneReq, error) {
 	req, flushed := &cloneReq{}, false
 	for rest := body; rest != ""; {
@@ -108,8 +110,19 @@ var cloneServedWords = map[string]bool{
 	"have": false, "done": false,
 }
 
-// cloneServed: line as git is given it (include-tag taken from a want's
-// capabilities; a flush, "", as it is), an error where its kind isn't
+// cloneCaps: the capabilities of a want line passed on to git, the
+// name before a "=" (agent=x). Any other is dropped: git takes
+// include-tag with a value too (include-tag=1), and include-tag sends
+// along every annotated tag that points into the pack, hidden ones too.
+var cloneCaps = map[string]bool{
+	"multi_ack": true, "multi_ack_detailed": true, "no-done": true, "thin-pack": true,
+	"side-band": true, "side-band-64k": true, "ofs-delta": true, "shallow": true,
+	"deepen-since": true, "deepen-relative": true, "no-progress": true,
+	"agent": true, "session-id": true, "object-format": true,
+}
+
+// cloneServed: line as git is given it (of a want's capabilities only
+// cloneCaps; a flush, "", as it is), an error where its kind isn't
 // served there (cloneServedWords), flushed telling whether a flush came
 // before it.
 func cloneServed(line string, flushed bool) (string, error) {
@@ -122,17 +135,24 @@ func cloneServed(line string, flushed bool) (string, error) {
 		return "", fmt.Errorf("the request asks %q, which isn't served", word)
 	case word == "want":
 		f := strings.Fields(line)
-		return strings.Join(slices.DeleteFunc(f, func(c string) bool { return c == "include-tag" }), " "), nil
+		kept := slices.Clone(f[:min(2, len(f))]) // "want" and the id
+		for _, c := range f[len(kept):] {
+			if name, _, _ := strings.Cut(c, "="); cloneCaps[name] {
+				kept = append(kept, c)
+			}
+		}
+		return strings.Join(kept, " "), nil
 	}
 	return line, nil
 }
 
 // clonePkt: the first pkt-line of rest, its text without the newline
 // ("" for a flush), and what follows it; an error where rest doesn't
-// start with one, or with one that is empty but no flush.
+// start with one, with one longer than git reads (clonePktMax) or one
+// that is empty but no flush.
 func clonePkt(rest string) (line, next string, err error) {
 	n, err := strconv.ParseUint(rest[:min(4, len(rest))], 16, 16)
-	if err != nil || len(rest) < 4 || (n > 0 && n < 4) || int(n) > len(rest) {
+	if err != nil || len(rest) < 4 || (n > 0 && n < 4) || int(n) > len(rest) || n > clonePktMax {
 		return "", "", fmt.Errorf("the request has no pkt-line at %q", rest[:min(4, len(rest))])
 	}
 	if n == 0 {
@@ -348,7 +368,8 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 // folder in the wiki's (base), holds its own objects and refs
 // (cloneFolders): packed-refs and HEAD no link, objects and refs and
 // everything in them only folders and regular files (cloneOwnTree), no
-// commondir (a linked worktree's) and no alternates. Any error of a
+// commondir (a linked worktree's), no grafts (git's walks and packs
+// follow a graft's parents) and no alternates. Any error of a
 // look but "not there" (a folder that can't be read) is refused like a
 // borrowing found, never taken as "none".
 func cloneOwnObjects(base, gd string) error {
@@ -369,7 +390,7 @@ func cloneOwnObjects(base, gd string) error {
 			return err
 		}
 	}
-	for _, rel := range []string{"commondir", "objects/info/alternates", "objects/info/http-alternates"} {
+	for _, rel := range []string{"commondir", "info/grafts", "objects/info/alternates", "objects/info/http-alternates"} {
 		_, err := os.Lstat(filepath.Join(gd, filepath.FromSlash(rel)))
 		if err == nil {
 			return fmt.Errorf("it borrows from another repository (%s)", rel)
@@ -437,7 +458,9 @@ func cloneFolders(base, gd string) error {
 
 // cloneBranch: the branch HEAD names (refs/heads/…), asked of git now;
 // an error where HEAD is detached, names a ref outside refs/heads/ or a
-// branch without a commit, or git can't say. There is no default.
+// branch without a commit, a ref is under the branch's name (only a
+// packed-refs written by hand holds one; hideRefs' "!<branch>" would
+// advertise it), or git can't say. There is no default.
 func cloneBranch(ctx context.Context, r gitrepo.Repo) (string, error) {
 	call := gitrepo.Call{Timeout: cloneRefsTimeout}
 	res := r.Run(ctx, call, "symbolic-ref", "-q", "HEAD")
@@ -447,6 +470,9 @@ func cloneBranch(ctx context.Context, r gitrepo.Repo) (string, error) {
 	}
 	if res := r.Run(ctx, call, "rev-parse", "--verify", "-q", ref+"^{commit}"); res.Code != 0 || strings.TrimSpace(res.Stdout) == "" {
 		return "", fmt.Errorf("its branch %s has no commit (%d): %s", ref, res.Code, cloneStderr(res.Stderr))
+	}
+	if res := r.Run(ctx, call, "for-each-ref", "--count=1", "--format=%(refname)", ref+"/"); res.Code != 0 || res.Stdout != "" {
+		return "", fmt.Errorf("its branch %s has a ref under its name (%d %q): %s", ref, res.Code, strings.TrimSpace(res.Stdout), cloneStderr(res.Stderr))
 	}
 	return ref, nil
 }
