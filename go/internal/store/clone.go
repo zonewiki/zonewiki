@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,15 +53,86 @@ const (
 // when git fails before its first byte (the header waits for it).
 func (st *Store) CloneRefs(ctx context.Context, key storage.StoreKey, out io.Writer) (int64, error) {
 	head := []byte(pktLine("# service=git-upload-pack\n") + "0000")
-	return st.cloneRun(ctx, key, out, head, gitrepo.Call{Timeout: cloneRefsTimeout}, "--http-backend-info-refs")
+	return st.cloneRun(ctx, key, out, head, gitrepo.Call{Timeout: cloneRefsTimeout}, nil, "--http-backend-info-refs")
 }
 
 // ClonePack writes to out git's answer to POST <key>/git-upload-pack,
 // whose body (unpacked, at most the web's body limit) is the client's
 // wants and haves: the pack of what the branch reaches, as git streams
-// it. Bytes written and errors as CloneRefs.
+// it. Its include-tag is dropped and a want of anything but a commit is
+// refused as git refuses one not ours (cloneRequest, cloneWantsCommits):
+// git sends an annotated tag along to include-tag, and serves a want of
+// one that points into the branch, hidden or not. Bytes written and
+// errors as CloneRefs.
 func (st *Store) ClonePack(ctx context.Context, key storage.StoreKey, body string, out io.Writer) (int64, error) {
-	return st.cloneRun(ctx, key, out, nil, gitrepo.Call{Timeout: clonePackTimeout, Input: body})
+	body, wants, err := cloneRequest(body)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+	}
+	return st.cloneRun(ctx, key, out, nil, gitrepo.Call{Timeout: clonePackTimeout, Input: body}, wants)
+}
+
+// cloneRequest: body, a v0 upload-pack request, with include-tag taken
+// from its capabilities, and the ids its want lines name (hex ones
+// only: git refuses any other). Only the lines before the first flush
+// are read (wants, shallows, deepens); the rest is copied as it is. An
+// error where a pkt-line's length is no length, or the body ends
+// inside one or before the flush.
+func cloneRequest(body string) (string, []string, error) {
+	var b strings.Builder
+	var wants []string
+	for rest := body; ; {
+		if len(rest) < 4 {
+			return "", nil, errors.New("the request ends before its wants' flush")
+		}
+		n, err := strconv.ParseUint(rest[:4], 16, 16)
+		switch {
+		case err != nil || (n > 0 && n < 4) || int(n) > len(rest):
+			return "", nil, fmt.Errorf("the request has no pkt-line at %q", rest[:4])
+		case n == 0:
+			b.WriteString(rest)
+			return b.String(), wants, nil
+		}
+		line := rest[4:n]
+		rest = rest[n:]
+		if id, caps, ok := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(line, "want "), "\n"), " "); strings.HasPrefix(line, "want ") {
+			if ok {
+				line = strings.Join(append([]string{"want", id}, slices.DeleteFunc(strings.Fields(caps), func(c string) bool { return c == "include-tag" })...), " ") + "\n"
+			}
+			if cloneIsID(id) {
+				wants = append(wants, id)
+			}
+		}
+		b.WriteString(pktLine(line))
+	}
+}
+
+// cloneIsID: whether s is an object id (40 or 64 lower-case hex digits).
+func cloneIsID(s string) bool {
+	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// cloneWantsCommits: "" where every one of wants is a commit or is not
+// in r (git refuses that one itself), else git's own refusal of the
+// first that is something else (an annotated tag): "upload-pack: not
+// our ref <id>". An error where git can't say.
+func cloneWantsCommits(ctx context.Context, r gitrepo.Repo, wants []string) (string, error) {
+	call := gitrepo.Call{Timeout: cloneRefsTimeout, Input: strings.Join(wants, "\n") + "\n",
+		Env: []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1"}}
+	res := r.Run(ctx, call, "cat-file", "--batch-check=%(objectname) %(objecttype)")
+	if res.Code != 0 {
+		return "", fmt.Errorf("git cat-file failed (%d): %s", res.Code, cloneStderr(res.Stderr))
+	}
+	lines := strings.Split(strings.TrimSuffix(res.Stdout, "\n"), "\n")
+	if len(lines) != len(wants) {
+		return "", fmt.Errorf("git cat-file named %d of %d wants", len(lines), len(wants))
+	}
+	for i, l := range lines {
+		if l != wants[i]+" commit" && l != wants[i]+" missing" {
+			return "upload-pack: not our ref " + wants[i], nil
+		}
+	}
+	return "", nil
 }
 
 // CloneRefused writes the advertisement that refuses a clone with why,
@@ -78,12 +150,24 @@ func pktLine(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 
 // cloneRun: the repository of key checked (cloneRepo), then upload-pack
 // run in it with call (and extra, the advertisement's flag), its output
-// copied to out behind head. A write to out that fails stops git and is
-// the error; so is git failing, or giving nothing.
-func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writer, head []byte, call gitrepo.Call, extra ...string) (int64, error) {
+// copied to out behind head. A want of wants that isn't a commit gets
+// git's refusal and git isn't run (cloneWantsCommits). A write to out
+// that fails stops git and is the error; so is git failing, or giving
+// nothing.
+func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writer, head []byte, call gitrepo.Call, wants []string, extra ...string) (int64, error) {
 	r, gd, branch, err := st.cloneRepo(ctx, key)
 	if err != nil {
 		return 0, err
+	}
+	if len(wants) > 0 {
+		why, err := cloneWantsCommits(ctx, r, wants)
+		if err != nil {
+			return 0, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+		}
+		if why != "" {
+			n, err := io.WriteString(out, pktLine("ERR "+why))
+			return int64(n), errors.Join(fmt.Errorf("clone of %q: %s", key, why), err)
+		}
 	}
 	// Last of the environment, so the server's own (GIT_PROTOCOL=
 	// version=2, a GIT_NAMESPACE) doesn't count: v0 only, and no
@@ -214,15 +298,21 @@ func cloneOwnObjects(base, gd string) error {
 // cloneOwnTree: nil where root and all below it are folders and
 // regular files, or root isn't there: a link anywhere in it (a branch's
 // ref or a pack of another space's) or a file of another kind is
-// refused, as is any error of the walk. Names only, nothing is read
-// but the folders, and no link is followed.
+// refused, as is any error of the walk but an entry gone while it runs
+// (the upkeep packs and prunes beside a clone, which takes no lock;
+// TestCloneBesideUpkeep). Names only, nothing is read but the folders,
+// and no link is followed.
 func cloneOwnTree(root string) error {
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		switch {
+		case errors.Is(err, fs.ErrNotExist) && p != root:
+			return nil // gone beside the walk (upkeep's prune or repack): nothing git can read
 		case err != nil:
 			return err
+		case d.Type()&fs.ModeSymlink != 0:
+			return fmt.Errorf("it borrows from another repository (%s is a link)", p)
 		case !d.IsDir() && !d.Type().IsRegular():
-			return fmt.Errorf("it borrows from another repository (%s is a %s)", p, d.Type())
+			return fmt.Errorf("%s is a %s, no file of its own", p, d.Type())
 		}
 		return nil
 	})

@@ -491,3 +491,25 @@ func TestCloneStopsOnWriteError(t *testing.T) {
 		t.Errorf("a pack whose write failed took %v, the whole pack %v: git wasn't stopped", stopped, whole)
 	}
 }
+
+// A request's include-tag is dropped wherever it stands among the
+// capabilities, its hex wants are named, and a body that is no v0
+// request up to its flush is an error, never passed on as it is.
+func TestCloneRequest(t *testing.T) {
+	id := strings.Repeat("a", 40)
+	for body, want := range map[string]string{
+		pktLine("want "+id+" include-tag\n") + "0000":                                  pktLine("want "+id+"\n") + "0000",
+		pktLine("want "+id+" ofs-delta include-tag agent=x\n") + "0000":                pktLine("want "+id+" ofs-delta agent=x\n") + "0000",
+		pktLine("want "+id+"\n") + pktLine("want HEAD\n") + "0000" + pktLine("done\n"): pktLine("want "+id+"\n") + pktLine("want HEAD\n") + "0000" + pktLine("done\n"),
+	} {
+		got, wants, err := cloneRequest(body)
+		if err != nil || got != want || !slices.Equal(wants, []string{id}) {
+			t.Errorf("cloneRequest(%q) = %q, %v, %v; want %q, [%s]", body, got, wants, err, want, id)
+		}
+	}
+	for _, body := range []string{"", "00", pktLine("want " + id + "\n"), "zzzz", "0003", "0010want"} {
+		if got, _, err := cloneRequest(body); err == nil {
+			t.Errorf("cloneRequest(%q) = %q and no error", body, got)
+		}
+	}
+}

@@ -139,7 +139,6 @@ func TestCloneHidesOtherRefs(t *testing.T) {
 // along (include-tag) nor to a raw want of its id: its name, message
 // and tagger are no part of the branch.
 func TestCloneHidesAnnotatedTag(t *testing.T) {
-	t.Skip("finding 9c-F1: git 2.56 sends it both ways (include-tag reads every tag; the stateless want check peels it into the branch)")
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)
