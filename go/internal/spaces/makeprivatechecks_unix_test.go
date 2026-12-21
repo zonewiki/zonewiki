@@ -74,6 +74,10 @@ func TestMakePrivateAgainsListingOfTheSpaceRefusesWhatItSkipped(t *testing.T) {
 		spacesPutFile(t, wk, layouttest.Private("alice", "shed", "beds.md"), []byte("# Beds\n"))
 		alice := access.AsUser("alice")
 		sp, p := privateChecksSpace(t, wk, "shed")
+		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); again || !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Fatalf("a folder with no private space's file, no store's: again %v, %v; want refused", again, err)
+		}
+		spacesWriteSpace(t, wk, "~alice/shed", "title = The shed\n")
 		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); !again || err != nil {
 			t.Fatalf("no finish before: %v, %v", again, err)
 		}

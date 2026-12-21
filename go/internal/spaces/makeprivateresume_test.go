@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 )
 
 // makePrivateResumeState: what a Make private of shed leaves, said so two
@@ -275,6 +276,32 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 	}
 }
 
+// makePrivateResumeRefusedOnGit: where git keeps a repository per space,
+// wk's folder shed in alice's Private has no private space's file, so no
+// store keeps it: Make private of shed is refused before its question,
+// naming the folder, nothing written (true). On a wiki kept whole
+// nothing is asked (false): there it is Make private again's.
+func makePrivateResumeRefusedOnGit(t *testing.T, wk *spacesTestWiki) bool {
+	t.Helper()
+	if store.OpenerInUse() != nil {
+		return false
+	}
+	files := func() string {
+		return fmt.Sprint(filesUnder(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed"))), filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "~", "alice")))
+	}
+	before := files()
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", "") })
+	var ask *shared.AskError
+	if errors.As(err, &ask) || !spacesRefusedWith(err, refusal.RefusedExists) || !strings.Contains(err.Error(), layouttest.Private("alice", "shed")) {
+		t.Errorf("a folder with no private space's file: %v; want refused, naming it", err)
+	}
+	if sp, _ := wk.Space("shed"); sp.Ended || before != files() || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+		t.Errorf("something was written; ended %v", sp.Ended)
+	}
+	return true
+}
+
 // makePrivateResumeOwnFolder: a made space shed of alice alone with no
 // pages and a list tools, alice's personal lists errands and tools, and a
 // folder shed in her Private with no file and a page holding text.
@@ -295,15 +322,20 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 	return wk
 }
 
-// What Remove left of a private space shed of alice's (its folder, no
-// file), beside the empty made space of its name: Make private, its yes
-// said too, writes nothing over it. After Only me of shed (which a made
-// space shed doesn't refuse) Make private again carries the space's list
-// into the private space there, whose page stays as she wrote it.
+// A folder of alice's own in her Private, with no file, beside the empty
+// made space of its name, whose page embeds her personal list errands by
+// its plain name: Make private again refuses it before the question,
+// naming errands and the ways out, nothing written, and the embed still
+// shows her list. After the way out, Only me of shed (which a made space
+// shed doesn't refuse), Make private again carries the space's list into
+// the private space there, and the embed still shows her personal list.
+// Where git keeps a repository per space the folder is refused whatever
+// its pages name (makePrivateResumeRefusedOnGit).
 func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
-	spacesOnDiskOnly(t, "a folder of a store no space names, which only a disk keeps")
-	text := "# Mine\n\n[[tasks: list=errands]]\n"
-	wk := makePrivateResumeOwnFolder(t, text)
+	wk := makePrivateResumeOwnFolder(t, "# Mine\n\n[[tasks: list=errands]]\n")
+	if makePrivateResumeRefusedOnGit(t, wk) {
+		return
+	}
 	alice, page := access.AsUser("alice"), layouttest.Private("alice", "shed", "mine")
 	files := func() string { // the space's folder and hers, where Make private writes
 		return fmt.Sprint(filesUnder(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed"))), filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "~", "alice")))
@@ -337,19 +369,17 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	}
 }
 
-// Make private again into a private space of hers whose page names by
-// its plain name a list being carried in (tools, though alice has a
-// personal tools too) and no list: nothing is rewritten, and tools then
-// shows the carried list.
+// A folder whose plain names are a list being carried in (tools, though
+// alice has a personal tools too) or no list resumes as before, nothing
+// rewritten: tools then shows the carried list. Where git keeps a
+// repository per space it is refused (makePrivateResumeRefusedOnGit).
 func TestMakePrivateAgainResumesAFolderOfCarriedOrNoLists(t *testing.T) {
 	text := "# Mine\n\n[[tasks: list=tools]]\n\n[[tasks: list=nothing]]\n"
 	wk := makePrivateResumeOwnFolder(t, text)
-	alice, page := access.AsUser("alice"), layouttest.Private("alice", "shed", "mine")
-	spaceFileAlone(t, wk, "~alice/shed", "title = Mine\n")
-	if got := shownList(wk, "tools", page); got != "" {
-		t.Fatalf("tools shows %q before it is carried", got)
+	if makePrivateResumeRefusedOnGit(t, wk) {
+		return
 	}
-	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+	if err := makePrivateNow(t, wk, access.AsUser("alice"), "shed"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := spacesPageText(t, wk, page); got != text {
