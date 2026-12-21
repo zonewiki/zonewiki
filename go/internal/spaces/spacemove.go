@@ -80,7 +80,10 @@ func spaceMoveOwners(si store.SpaceIntent, f spaceMoveFile) (from, to access.Own
 // is refused once the intent is written, and its task files' drafts go
 // along with the repository: HandOverRepo), then, under the move's
 // locks, no other move left open naming either key (spaceMoveNaming; asked
-// here for a space with no intent of its own too), recheck asked of what is on disk (the settings lock held:
+// here for a space with no intent of its own too), the new key found taken
+// by no adopt cut off in its switch (adoptCutOffAt: adopt holds the
+// settings lock from its last check to its journal, as for
+// writeNewSpace), recheck asked of what is on disk (the settings lock held:
 // nothing changed the space since the question) and the repository found
 // one the move can carry (SpaceRepoMoves: what would stop the move after
 // its folder is renamed), the intent written
@@ -108,6 +111,10 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 		}
 		if err := sps.spaceMoveFolderFree(si); err != nil {
 			return store.SpaceIntent{}, err
+		}
+		if err := sps.adoptCutOffAt(string(si.New)); err != nil {
+			oplog.Logf("a space's move to %s is refused: %v", si.New, err)
+			return store.SpaceIntent{}, refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, path.Base(string(si.New)))
 		}
 		if err := recheck(h); err != nil {
 			return store.SpaceIntent{}, err
