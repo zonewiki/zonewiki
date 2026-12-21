@@ -53,7 +53,7 @@ func TestGitstoreFilesLinkSwappedOnWayIsNoNotThere(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("outside"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	dir, link := filepath.Join(st.root, "spaces", "dev"), filepath.Join(st.root, "spaces", "link")
+	dir, link := filepath.Join(st.root, "dev"), filepath.Join(st.root, "link")
 	if err := os.Symlink(outside, link); err != nil {
 		t.Fatal(err)
 	}

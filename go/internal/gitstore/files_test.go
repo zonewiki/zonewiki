@@ -45,7 +45,7 @@ func gitFilesWiki(t *testing.T) *Store {
 func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
 	t.Parallel()
 	st, ctx := gitFilesWiki(t), context.Background()
-	if err := os.MkdirAll(filepath.Join(st.root, "spaces", "~", "dave"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(st.root, "~", "dave", "home"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	outsideFile := filepath.Join(t.TempDir(), "file")
@@ -116,7 +116,7 @@ func TestGitstoreFilesListNoLink(t *testing.T) {
 func TestGitstoreFilesListNoLinkOnWay(t *testing.T) {
 	t.Parallel()
 	st, ctx := gitFilesWiki(t), context.Background()
-	for link, to := range map[string]string{layouttest.Own("carol"): filepath.Join(st.root, "spaces", "~", "alice"),
+	for link, to := range map[string]string{layouttest.Own("carol"): filepath.Join(st.root, "~", "alice", "home"),
 		layouttest.Space("dev"): filepath.Join(st.root, "notes", "x.pdf"), layouttest.Space("ops"): "/nonexistent-outside"} {
 		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
 			t.Fatal(err)
@@ -127,7 +127,7 @@ func TestGitstoreFilesListNoLinkOnWay(t *testing.T) {
 			t.Errorf("List %s: %v, %v; want an error that isn't ErrNotExist", folder, infos, err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(st.root, "spaces", "~", "frank"), []byte("a file"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(st.root, "~", "frank"), []byte("a file"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	for _, folder := range []string{layouttest.Uploads(layouttest.Own("frank")), layouttest.Uploads(layouttest.Own("erin"))} {

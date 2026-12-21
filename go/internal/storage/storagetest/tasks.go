@@ -19,20 +19,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
 // taskLandingRules: Rules, and the task files' rels the wiki's file rule
 // takes (taskfiles.TaskRel's: an owner's or a list's tasks.json,
 // closed.json, closed-YYYY-MM.json, and lists.json, under the shared
-// _tasks or a space's).
+// _tasks, a space's or a user's).
 func taskLandingRules() storage.NameRules {
 	r := Rules()
 	file := r.File
 	r.File = func(rel string) bool {
 		dir, name := path.Split(rel)
-		tasks := strings.HasPrefix(dir, "_tasks/") || strings.HasPrefix(dir, place.SpacesDir+"/") && strings.Contains(dir, "/_tasks/")
+		tasks := strings.Contains(dir, "/_tasks/")
 		return file(rel) || tasks && strings.HasSuffix(name, ".json") && !strings.Contains(name, "~")
 	}
 	return r
@@ -59,10 +58,10 @@ type TaskLandingFolders interface {
 // taskLandingWiki: a shared archive of March holding one task, and alice's
 // open tasks: what each of the task landings starts from.
 var taskLandingWiki = map[string]string{
-	"index.md":                              "# Home\n",
-	"_tasks/tasks.json":                     `[{"id":"s1"}]`,
-	"_tasks/lists/shop/closed-2026-03.json": `[{"id":"m1"}]`,
-	alice + "/_tasks/tasks.json":            `[{"id":"a1"}]`,
+	"main/index.md":                              "# Home\n",
+	"main/_tasks/tasks.json":                     `[{"id":"s1"}]`,
+	"main/_tasks/lists/shop/closed-2026-03.json": `[{"id":"m1"}]`,
+	alice + "/_tasks/tasks.json":                 `[{"id":"a1"}]`,
 }
 
 // contractTaskLanding: a task write's landing on a store opened with the
@@ -115,7 +114,7 @@ func taskLandingFiles(t *testing.T, st landPages) storage.Files {
 // not the folder either.
 func taskLandingMove(t *testing.T, ctx context.Context, st landPages) {
 	files := taskLandingFiles(t, st)
-	before, err := files.Stat(ctx, "_tasks/lists/shop/closed-2026-03.json")
+	before, err := files.Stat(ctx, "main/_tasks/lists/shop/closed-2026-03.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,28 +124,28 @@ func taskLandingMove(t *testing.T, ctx context.Context, st landPages) {
 	}
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "Move", Writes: []storage.Write{
 		{Rel: alice + "/_tasks/tasks.json", Text: Text(`[{"id":"a1"},{"id":"m1"}]`), Durable: true},
-		{Rel: "_tasks/lists/shop/closed-2026-03.json", Durable: true},
-	}, Expect: []storage.Expect{{Rel: "_tasks/lists/shop/closed-2026-03.json", At: before.At}}})
+		{Rel: "main/_tasks/lists/shop/closed-2026-03.json", Durable: true},
+	}, Expect: []storage.Expect{{Rel: "main/_tasks/lists/shop/closed-2026-03.json", At: before.At}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := taskLandingText(ctx, st, alice+"/_tasks/tasks.json"); got != `[{"id":"a1"},{"id":"m1"}]` {
 		t.Errorf("alice's file: %q", got)
 	}
-	if _, err := files.Stat(ctx, "_tasks/lists/shop/closed-2026-03.json"); err == nil {
+	if _, err := files.Stat(ctx, "main/_tasks/lists/shop/closed-2026-03.json"); err == nil {
 		t.Error("the emptied archive stayed")
 	}
 	var left []string
-	if err := files.Entries(ctx, storage.Under("_tasks/lists"), func(e storage.Entry) bool { left = append(left, e.Rel); return true }); err != nil || len(left) != 0 {
+	if err := files.Entries(ctx, storage.Under("main/_tasks/lists"), func(e storage.Entry) bool { left = append(left, e.Rel); return true }); err != nil || len(left) != 0 {
 		t.Errorf("under the emptied list's folder: %q, %v", left, err)
 	}
 	if f, ok := st.(TaskLandingFolders); ok {
-		if left := f.FoldersBelow("_tasks/lists"); len(left) != 0 {
+		if left := f.FoldersBelow("main/_tasks/lists"); len(left) != 0 {
 			t.Errorf("folders left below the emptied list's: %q", left)
 		}
 	}
 	if _, ok := st.(TaskLandingNoter); ok {
-		want := []string{"write " + alice + "/_tasks/tasks.json", "sync", "write _tasks/lists/shop/closed-2026-03.json", "sync"}
+		want := []string{"write " + alice + "/_tasks/tasks.json", "sync", "write main/_tasks/lists/shop/closed-2026-03.json", "sync"}
 		if got := noted(); !slices.Equal(got, want) {
 			t.Errorf("placed and synced %q, want %q: each barrier synced before what follows it", got, want)
 		}
@@ -163,11 +162,11 @@ func taskLandingPlacing(t *testing.T, ctx context.Context, st landPages) {
 	var calls, placed int
 	var atPlacing, atPlaced [2]string
 	read := func() [2]string {
-		return [2]string{taskLandingText(ctx, st, alice+"/_tasks/tasks.json"), taskLandingText(ctx, st, "_tasks/tasks.json")}
+		return [2]string{taskLandingText(ctx, st, alice+"/_tasks/tasks.json"), taskLandingText(ctx, st, "main/_tasks/tasks.json")}
 	}
 	_, err := st.Land(ctx, storage.Landing{User: "alice", Message: "Move", Writes: []storage.Write{
 		{Rel: alice + "/_tasks/tasks.json", Text: Text(`[{"id":"a1"},{"id":"s1"}]`), Durable: true},
-		{Rel: "_tasks/tasks.json", Text: Text(`[]`)},
+		{Rel: "main/_tasks/tasks.json", Text: Text(`[]`)},
 	}, Placing: func() func() {
 		calls++
 		atPlacing = read()
@@ -194,13 +193,13 @@ func taskLandingStamps(t *testing.T, ctx context.Context, st landPages) {
 	files := taskLandingFiles(t, st)
 	var stamps []storage.Stamp
 	for _, text := range []string{`[{"id":"s2"}]`, `[{"id":"s3"}]`} {
-		d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "Edit", Writes: []storage.Write{{Rel: "_tasks/tasks.json", Text: Text(text)}}})
+		d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "Edit", Writes: []storage.Write{{Rel: "main/_tasks/tasks.json", Text: Text(text)}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		info, err := files.Stat(ctx, "_tasks/tasks.json")
-		if err != nil || info.At != d.At["_tasks/tasks.json"] || info.At.IsZero() {
-			t.Errorf("Stat gives %+v, %v; the landing said %q", info, err, d.At["_tasks/tasks.json"])
+		info, err := files.Stat(ctx, "main/_tasks/tasks.json")
+		if err != nil || info.At != d.At["main/_tasks/tasks.json"] || info.At.IsZero() {
+			t.Errorf("Stat gives %+v, %v; the landing said %q", info, err, d.At["main/_tasks/tasks.json"])
 		}
 		stamps = append(stamps, info.At)
 	}

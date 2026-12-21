@@ -34,21 +34,21 @@ type PlacingFailer interface {
 // Changed; twice in one segment still refuses, also beside a barrier.
 func landSegmentsTwice(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "notes/a.md", Text: Text("# A 1\n")}, {Rel: "notes/c.md", Text: Text("# C\n"), Durable: true}, {Rel: "notes/a.md", Text: Text("# A 2\n")},
-	}, Expect: []storage.Expect{{Rel: "notes/c.md"}}})
-	if err != nil || !slices.Equal(d.Written, []string{"notes/a.md", "notes/c.md"}) {
+		{Rel: "main/notes/a.md", Text: Text("# A 1\n")}, {Rel: "main/notes/c.md", Text: Text("# C\n"), Durable: true}, {Rel: "main/notes/a.md", Text: Text("# A 2\n")},
+	}, Expect: []storage.Expect{{Rel: "main/notes/c.md"}}})
+	if err != nil || !slices.Equal(d.Written, []string{"main/notes/a.md", "main/notes/c.md"}) {
 		t.Fatalf("%+v, %v; want a.md and c.md written, each once", d, err)
 	}
-	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"notes/a.md", "notes/c.md"}) {
+	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"main/notes/a.md", "main/notes/c.md"}) {
 		t.Errorf("changed %q", d.Changed)
 	}
-	if text, stamp, err := st.Read(ctx, "notes/a"); err != nil || text != "# A 2\n" || stamp != d.At["notes/a.md"] {
-		t.Errorf("notes/a: %q at %v, %v; want the second text at %v", text, stamp, err, d.At["notes/a.md"])
+	if text, stamp, err := st.Read(ctx, "main/notes/a"); err != nil || text != "# A 2\n" || stamp != d.At["main/notes/a.md"] {
+		t.Errorf("main/notes/a: %q at %v, %v; want the second text at %v", text, stamp, err, d.At["main/notes/a.md"])
 	}
 	was := landTexts(t, ctx, st)
 	for name, writes := range map[string][]storage.Write{
-		"before the barrier": {{Rel: "notes/a.md", Text: Text("1")}, {Rel: "notes/a.md", Text: Text("2"), Durable: true}, {Rel: "notes/b.md", Text: Text("3")}},
-		"after the barrier":  {{Rel: "notes/b.md", Text: Text("1"), Durable: true}, {Rel: "notes/a.md", Text: Text("2")}, {Rel: "notes/c.md", From: "notes/a.md"}},
+		"before the barrier": {{Rel: "main/notes/a.md", Text: Text("1")}, {Rel: "main/notes/a.md", Text: Text("2"), Durable: true}, {Rel: "main/notes/b.md", Text: Text("3")}},
+		"after the barrier":  {{Rel: "main/notes/b.md", Text: Text("1"), Durable: true}, {Rel: "main/notes/a.md", Text: Text("2")}, {Rel: "main/notes/c.md", From: "main/notes/a.md"}},
 	} {
 		if d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: writes}); !errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 {
 			t.Errorf("%s: %+v, %v; want ErrBadName", name, d, err)
@@ -66,14 +66,14 @@ func landSegmentsTwice(t *testing.T, ctx context.Context, st landPages, h *hooke
 // one it made gone.
 func landSegmentsTakenBack(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
-	last := storage.Write{Rel: "notes/b.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
+	last := storage.Write{Rel: "main/notes/b.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
 	if f, ok := st.(PlacingFailer); ok {
-		f.FailPlacing("notes/b.md")
-		last = storage.Write{Rel: "notes/b.md", Text: Text("# B 2\n")}
+		f.FailPlacing("main/notes/b.md")
+		last = storage.Write{Rel: "main/notes/b.md", Text: Text("# B 2\n")}
 	}
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "notes/a.md", Text: Text("# A 1\n")}, {Rel: "notes/new.md", Text: Text("new"), Durable: true},
-		{Rel: "notes/a.md", Text: Text("# A 2\n")}, last,
+		{Rel: "main/notes/a.md", Text: Text("# A 1\n")}, {Rel: "main/notes/new.md", Text: Text("new"), Durable: true},
+		{Rel: "main/notes/a.md", Text: Text("# A 2\n")}, last,
 	}})
 	if err == nil || errors.Is(err, storage.ErrNotCommitted) || len(d.Written) != 0 || d.Version != "" {
 		t.Errorf("%+v, %v; want the write's own error, nothing written", d, err)
@@ -102,10 +102,10 @@ func segmentsTexts(texts map[string]string) map[string]string {
 // removal of what isn't there) calls neither.
 func landPlacingOnce(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	for name, l := range map[string]storage.Landing{
-		"a version":  {User: "alice", Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("C")}}},
-		"a bad name": {Writes: []storage.Write{{Rel: "_x/page.md", Text: Text("x")}}},
-		"a changed":  {Writes: []storage.Write{{Rel: "index.md", Text: Text("x")}}, Expect: []storage.Expect{{Rel: "index.md"}}},
-		"not there":  {Writes: []storage.Write{{Rel: "notes/missing.md"}}},
+		"a version":  {User: "alice", Writes: []storage.Write{{Rel: "main/notes/c.md", Text: Text("C")}}},
+		"a bad name": {Writes: []storage.Write{{Rel: "main/_x/page.md", Text: Text("x")}}},
+		"a changed":  {Writes: []storage.Write{{Rel: "main/index.md", Text: Text("x")}}, Expect: []storage.Expect{{Rel: "main/index.md"}}},
+		"not there":  {Writes: []storage.Write{{Rel: "main/notes/missing.md"}}},
 	} {
 		var calls []string
 		hooks := len(h.calls())
@@ -130,15 +130,15 @@ func landPlacingOnce(t *testing.T, ctx context.Context, st landPages, h *hooked)
 // fails before (a Body that fails: the SQLite store's insert, the git
 // store's staging) calls neither.
 func landPlacingTakenBack(t *testing.T, ctx context.Context, st landPages, h *hooked) {
-	last := storage.Write{Rel: "notes/fails.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
+	last := storage.Write{Rel: "main/notes/fails.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
 	want := []string(nil)
 	if f, ok := st.(PlacingFailer); ok {
-		f.FailPlacing("notes/fails.md")
-		last, want = storage.Write{Rel: "notes/fails.md", Text: Text("F")}, []string{"placing", "placed"}
+		f.FailPlacing("main/notes/fails.md")
+		last, want = storage.Write{Rel: "main/notes/fails.md", Text: Text("F")}, []string{"placing", "placed"}
 	}
 	var calls []string
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "notes/a.md", Text: Text("# A 2\n"), Durable: true}, last,
+		{Rel: "main/notes/a.md", Text: Text("# A 2\n"), Durable: true}, last,
 	}, Placing: func() func() {
 		calls = append(calls, "placing")
 		return func() { calls = append(calls, "placed") }
@@ -153,9 +153,9 @@ func landPlacingTakenBack(t *testing.T, ctx context.Context, st landPages, h *ho
 // holding a view a reader takes to read both files, the file that gains
 // it first: the reader finds the task in one of them every time.
 func landPlacingReaders(t *testing.T, ctx context.Context, st landPages, h *hooked) {
-	files := [2]string{"notes/a", "notes/b"}
+	files := [2]string{"main/notes/a", "main/notes/b"}
 	if _, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "notes/a.md", Text: Text("t\n")}, {Rel: "notes/b.md", Text: Text("\n")},
+		{Rel: "main/notes/a.md", Text: Text("t\n")}, {Rel: "main/notes/b.md", Text: Text("\n")},
 	}}); err != nil {
 		t.Fatal(err)
 	}

@@ -117,18 +117,18 @@ var historyGitKit = storagetest.HistoryKit{
 	Merged: func(t *testing.T, rules storage.NameRules) (storage.History, []storage.Version) {
 		at := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 		h, vs := historyGitMake(t, rules, []storagetest.HistoryStep{
-			{User: "alice", Message: "base", At: at, Put: map[string]string{"a.md": "a\n", "b.md": "b\n"}},
+			{User: "alice", Message: "base", At: at, Put: map[string]string{"main/a.md": "a\n", "main/b.md": "b\n"}},
 		}, nil)
 		dir := h.(*Store).root
 		git := func(args ...string) string { return historyGitRun(t, dir, "alice", at.Add(time.Hour), args...) }
 		git("checkout", "-q", "-b", "side")
-		historyGitWrite(t, dir, "side.md", "side\n")
+		historyGitWrite(t, dir, "main/side.md", "side\n")
 		git("add", "-A")
 		git("commit", "-q", "-m", "side")
 		side := git("rev-parse", "HEAD")
 		git("checkout", "-q", "main")
-		git("mv", "a.md", "moved.md")
-		historyGitWrite(t, dir, "b.md", "b changed\n")
+		git("mv", "main/a.md", "main/moved.md")
+		historyGitWrite(t, dir, "main/b.md", "b changed\n")
 		git("add", "-A")
 		git("commit", "-q", "-m", "main")
 		main := git("rev-parse", "HEAD")
@@ -177,7 +177,7 @@ func TestGitstoreLogsAnAuthorPastTheMailmap(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 	h, vs := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
-		{User: "bob", Message: "bob's", At: at, Put: map[string]string{"a.md": "a\n"}},
+		{User: "bob", Message: "bob's", At: at, Put: map[string]string{"main/a.md": "a\n"}},
 		{User: "alice", Message: "the mailmap", At: at.Add(time.Hour), Put: map[string]string{".mailmap": "alice <alice@zone> <bob@zone>\n"}},
 	}, nil)
 	var got []storage.Version
@@ -191,7 +191,7 @@ func TestGitstoreLogsAnAuthorPastTheMailmap(t *testing.T) {
 // every walk empty, a file's diff all of it added.
 func TestGitstoreHistoryWithoutACommitIsEmpty(t *testing.T) {
 	t.Parallel()
-	h, _ := historyGitMake(t, storagetest.Rules(), nil, map[string]string{"a.md": "# A\n"})
+	h, _ := historyGitMake(t, storagetest.Rules(), nil, map[string]string{"main/a.md": "# A\n"})
 	ctx := t.Context()
 	if head, err := h.Head(ctx); head != "" || err != nil {
 		t.Errorf("Head: %q %v, want none", head, err)
@@ -203,7 +203,7 @@ func TestGitstoreHistoryWithoutACommitIsEmpty(t *testing.T) {
 	if err := h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole()}, func(storage.Removal) bool { return true }); err != nil {
 		t.Errorf("Deleted: %v", err)
 	}
-	if d, err := h.Diff(ctx, storage.DiffAsk{FromRel: "a.md"}); err != nil || !strings.Contains(d, "+# A") {
+	if d, err := h.Diff(ctx, storage.DiffAsk{FromRel: "main/a.md"}); err != nil || !strings.Contains(d, "+# A") {
 		t.Errorf("Diff of a file never versioned: %q %v", d, err)
 	}
 }
@@ -214,12 +214,12 @@ func TestGitstoreUnversionedTellsTheIndexApart(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 	h, _ := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
-		{User: "alice", Message: "first", At: at, Put: map[string]string{"a.md": "a\n", "b.md": "b\n"}},
-	}, map[string]string{"added.md": "new\n", "loose.md": "x\n"})
+		{User: "alice", Message: "first", At: at, Put: map[string]string{"main/a.md": "a\n", "main/b.md": "b\n"}},
+	}, map[string]string{"main/added.md": "new\n", "main/loose.md": "x\n"})
 	dir := h.(*Store).root
-	historyGitRun(t, dir, "alice", at, "add", "added.md")
-	historyGitRun(t, dir, "alice", at, "rm", "-q", "b.md")
-	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("a changed\n"), 0o644); err != nil {
+	historyGitRun(t, dir, "alice", at, "add", "main/added.md")
+	historyGitRun(t, dir, "alice", at, "rm", "-q", "main/b.md")
+	if err := os.WriteFile(filepath.Join(dir, "main/a.md"), []byte("a changed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	got, err := h.Unversioned(t.Context(), storage.UnversionedAsk{In: storage.Whole()})
@@ -228,10 +228,10 @@ func TestGitstoreUnversionedTellsTheIndexApart(t *testing.T) {
 		show = append(show, string(u.How)+" "+u.Rel)
 	}
 	slices.Sort(show)
-	if want := []string{"? loose.md", "A added.md", "D b.md", "M a.md"}; err != nil || !slices.Equal(show, want) {
+	if want := []string{"? main/loose.md", "A main/added.md", "D main/b.md", "M main/a.md"}; err != nil || !slices.Equal(show, want) {
 		t.Errorf("Unversioned: %q %v, want %q", show, err, want)
 	}
-	if d, err := h.Diff(t.Context(), storage.DiffAsk{FromRel: "a.md"}); err != nil || !strings.Contains(d, "+a changed") {
+	if d, err := h.Diff(t.Context(), storage.DiffAsk{FromRel: "main/a.md"}); err != nil || !strings.Contains(d, "+a changed") {
 		t.Errorf("Diff of a changed file: %q %v", d, err)
 	}
 }
@@ -327,8 +327,8 @@ func TestGitstoreTextAtTakesOnlyACommit(t *testing.T) {
 		{User: "alice", Message: "first", At: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC), Put: map[string]string{layouttest.Space("priv", "p.md"): "secret\n"}},
 	}, nil)
 	dir := h.(*Store).root
-	tree := historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(vs[0])+":spaces/priv")
-	blob := historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(vs[0])+":spaces/priv/p.md")
+	tree := historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(vs[0])+":priv")
+	blob := historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(vs[0])+":priv/p.md")
 	for _, c := range [][2]string{{tree, "p.md"}, {blob, "p.md"}} {
 		if text, err := h.TextAt(t.Context(), storage.Version(c[0]), c[1]); !errors.Is(err, storage.ErrNoVersion) {
 			t.Errorf("TextAt(%s, %s): %q %v, want ErrNoVersion", c[0], c[1], text, err)

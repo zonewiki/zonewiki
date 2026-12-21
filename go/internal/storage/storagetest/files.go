@@ -34,58 +34,71 @@ type filesStore interface {
 }
 
 // filesWiki: what each of the files' contract tests starts from: files
-// the File rule takes (filesThere) and files it refuses, each of a kind.
+// the File rule takes (filesThere) and files it refuses, each of a kind,
+// in a store of the wiki's folder under a repository per space: main's in
+// main/, the others' at the top.
 var filesWiki = map[string]string{
-	"index.md":         "# Home\n",
-	"notes/x.pdf":      "a file put in a page's folder by hand",
-	"_assets/logo.png": "png",
-	place.OneStore.SpaceFolder("dev") + "/_assets/plan.pdf":              "dev's plan",
-	alice + "/_assets/up.png":                                            "alice's",
-	alice + "/notes/_assets/n.png":                                       "in a private space's or a page folder's uploads",
-	"_tasks/files/t1/_assets/f.txt":                                      "a task's file",
-	place.OneStore.SpaceFolder("dev") + "/_tasks/files/t2/_assets/g.txt": "a space's task's file",
-	"_x/hand.pdf":                   "in a folder the rules refuse",
-	".x/y":                          "in a hidden folder",
-	".zone/config":                  "secret",
-	"_assets/.up.png.tmp-1":         "an upload's temp file",
-	"_tasks/open.json":              "[]",
-	"notes/_assets/z.png":           "in no uploads' folder",
-	"lost+found/l.txt":              "the file system's own",
-	usersAssets + "/x.png":          "no one's uploads",
-	tildeAlice + "/_assets/old.png": "where a user's folder was",
-	place.OneStore.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt": "a task's id with a leading _",
-	place.OneStore.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt": "a task's id with a leading -",
+	"main/index.md":         "# Home\n",
+	"main/notes/x.pdf":      "a file put in a page's folder by hand",
+	"main/_assets/logo.png": "png",
+	place.SpaceStores.SpaceFolder("dev") + "/_assets/plan.pdf":              "dev's plan",
+	alice + "/_assets/up.png":                                               "alice's",
+	privateNotes + "/_assets/n.png":                                         "in a private space's uploads",
+	"main/_tasks/files/t1/_assets/f.txt":                                    "a task's file",
+	place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/t2/_assets/g.txt": "a space's task's file",
+	"main/_x/hand.pdf":                                                      "in a folder the rules refuse",
+	"main/.x/y":                                                             "in a hidden folder",
+	".zone/config":                                                          "secret",
+	"main/_assets/.up.png.tmp-1":                                            "an upload's temp file",
+	"main/_tasks/open.json":                                                 "[]",
+	"main/notes/_assets/z.png":                                              "in no uploads' folder",
+	"lost+found/l.txt":                                                      "the file system's own",
+	usersAssets + "/x.png":                                                  "no one's uploads",
+	tildeAlice + "/_assets/old.png":                                         "a ~ that is no user's folder",
+	place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt": "a task's id with a leading _",
+	place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt": "a task's id with a leading -",
 	place0 + "/_assets/q.png": "a space's name with a ':'",
 }
 
+// privateNotes: alice's private space "notes".
+var privateNotes = mustPrivate("alice", "notes")
+
+func mustPrivate(user, space string) string {
+	folder, ok := place.SpaceStores.PrivateSpaceFolder(user, space)
+	if !ok {
+		panic("no private space " + space + " of " + user)
+	}
+	return folder
+}
+
 // usersAssets: an uploads' folder in the users' folder, no user's: no one's.
-const usersAssets = place.UsersDir + "/_assets"
+const usersAssets = place.UserMark + "/_assets"
 
 // place0: a space's folder whose name no page's folder may have.
-const place0 = place.SpacesDir + "/a:b"
+const place0 = "a:b"
 
 // filesThere: the files of filesWiki the File rule takes.
-var filesThere = []string{"index.md", "notes/x.pdf", "_assets/logo.png", place.OneStore.SpaceFolder("dev") + "/_assets/plan.pdf", alice + "/_assets/up.png",
-	alice + "/notes/_assets/n.png", "_tasks/files/t1/_assets/f.txt", place.OneStore.SpaceFolder("dev") + "/_tasks/files/t2/_assets/g.txt"}
+var filesThere = []string{"main/index.md", "main/notes/x.pdf", "main/_assets/logo.png", place.SpaceStores.SpaceFolder("dev") + "/_assets/plan.pdf", alice + "/_assets/up.png",
+	privateNotes + "/_assets/n.png", "main/_tasks/files/t1/_assets/f.txt", place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/t2/_assets/g.txt"}
 
 // filesRefused: rels no Open, Stat or List reaches a file by (each a file
 // of filesWiki, or naming one but for its spelling).
-var filesRefused = []string{"", "..", "../index.md", "/index.md", "notes/../index.md", "notes//x.pdf", "./index.md", `notes\x.pdf`,
-	"_x/hand.pdf", ".x/y", ".zone/config", ".git/HEAD", "_assets/.up.png.tmp-1", "_tasks/open.json", "notes/_assets/z.png",
-	"lost+found/l.txt", usersAssets + "/x.png", tildeAlice + "/_assets/old.png", place.OneStore.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt",
-	place.OneStore.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt", place0 + "/_assets/q.png", "_ASSETS/logo.png"}
+var filesRefused = []string{"", "..", "../main/index.md", "/main/index.md", "main/notes/../index.md", "main/notes//x.pdf", "./main/index.md", `main/notes\x.pdf`,
+	"main/_x/hand.pdf", "main/.x/y", ".zone/config", ".git/HEAD", "main/_assets/.up.png.tmp-1", "main/_tasks/open.json", "main/notes/_assets/z.png",
+	"lost+found/l.txt", usersAssets + "/x.png", tildeAlice + "/_assets/old.png", place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt",
+	place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt", place0 + "/_assets/q.png", "main/_ASSETS/logo.png"}
 
 // filesKinds: the kind Entries hands out for each of filesWiki's rels it
 // hands out (all but CleanRel's own).
 var filesKinds = map[string]storage.Kind{
-	"index.md": storage.KindPage, "notes/x.pdf": storage.KindOther, "_assets/logo.png": storage.KindUpload,
-	place.OneStore.SpaceFolder("dev") + "/_assets/plan.pdf": storage.KindUpload, alice + "/_assets/up.png": storage.KindUpload,
-	alice + "/notes/_assets/n.png": storage.KindUpload, "_tasks/files/t1/_assets/f.txt": storage.KindTask,
-	place.OneStore.SpaceFolder("dev") + "/_tasks/files/t2/_assets/g.txt": storage.KindTask, "_x/hand.pdf": storage.KindOther, ".x/y": storage.KindOther,
-	"_assets/.up.png.tmp-1": storage.KindUpload, "_tasks/open.json": storage.KindTask, "notes/_assets/z.png": storage.KindUpload,
+	"main/index.md": storage.KindPage, "main/notes/x.pdf": storage.KindOther, "main/_assets/logo.png": storage.KindUpload,
+	place.SpaceStores.SpaceFolder("dev") + "/_assets/plan.pdf": storage.KindUpload, alice + "/_assets/up.png": storage.KindUpload,
+	privateNotes + "/_assets/n.png": storage.KindUpload, "main/_tasks/files/t1/_assets/f.txt": storage.KindTask,
+	place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/t2/_assets/g.txt": storage.KindTask, "main/_x/hand.pdf": storage.KindOther, "main/.x/y": storage.KindOther,
+	"main/_assets/.up.png.tmp-1": storage.KindUpload, "main/_tasks/open.json": storage.KindTask, "main/notes/_assets/z.png": storage.KindUpload,
 	usersAssets + "/x.png": storage.KindUpload, tildeAlice + "/_assets/old.png": storage.KindUpload,
-	place.OneStore.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt": storage.KindTask, place0 + "/_assets/q.png": storage.KindUpload,
-	place.OneStore.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt": storage.KindTask,
+	place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/_t/_assets/h.txt": storage.KindTask, place0 + "/_assets/q.png": storage.KindUpload,
+	place.SpaceStores.SpaceFolder("dev") + "/_tasks/files/-t/_assets/k.txt": storage.KindTask,
 }
 
 // filesOpen: a new store of filesWiki, as a filesStore.
@@ -116,15 +129,15 @@ func contractFiles(t *testing.T, make StoreMaker, unlistable Unlistable, failing
 	t.Run("a file it can't read fails every method", func(t *testing.T) {
 		t.Parallel()
 		st := filesOpen(t, make)
-		failing(t, st, place.OneStore.SpaceFolder("dev")+"/_assets/locked.png")
-		filesFailed(t, st, place.OneStore.SpaceFolder("dev")+"/_assets/locked.png")
+		failing(t, st, place.SpaceStores.SpaceFolder("dev")+"/_assets/locked.png")
+		filesFailed(t, st, place.SpaceStores.SpaceFolder("dev")+"/_assets/locked.png")
 	})
 	t.Run("a folder it can't list fails Entries", func(t *testing.T) {
 		t.Parallel()
 		st := filesOpen(t, make)
-		unlistable(t, st, place.OneStore.SpaceFolder("dev")+"/_assets/deep")
+		unlistable(t, st, place.SpaceStores.SpaceFolder("dev")+"/_assets/deep")
 		var got []string
-		err := st.Files().Entries(context.Background(), storage.Under(place.OneStore.SpaceFolder("dev")), func(e storage.Entry) bool { got = append(got, e.Rel); return true })
+		err := st.Files().Entries(context.Background(), storage.Under(place.SpaceStores.SpaceFolder("dev")), func(e storage.Entry) bool { got = append(got, e.Rel); return true })
 		if err == nil {
 			t.Fatalf("no error, handed out %q: a folder that can't be listed read as one holding nothing", got)
 		}
@@ -175,7 +188,7 @@ func filesOpenReads(t *testing.T, ctx context.Context, st filesStore) {
 // filesRule: a rel the rules refuse, and one that isn't there, is
 // ErrNotExist to Open and Stat.
 func filesRule(t *testing.T, ctx context.Context, st filesStore) {
-	for _, rel := range append(slices.Clone(filesRefused), "_assets/none.png", place.OneStore.SpaceFolder("none")+"/_assets/x.png", "notes/x.pdf/y.png") {
+	for _, rel := range append(slices.Clone(filesRefused), "main/_assets/none.png", place.SpaceStores.SpaceFolder("none")+"/_assets/x.png", "main/notes/x.pdf/y.png") {
 		if f, err := st.Files().Open(ctx, rel); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Open %q: %v, want ErrNotExist", rel, err)
 			if f != nil {
@@ -193,7 +206,7 @@ func filesRule(t *testing.T, ctx context.Context, st filesStore) {
 // ErrNotExist: a file landed there would sit beside a folder of its name,
 // which git can't hold.
 func filesFolderAtAFile(t *testing.T, ctx context.Context, st filesStore) {
-	for _, rel := range []string{"notes", place.OneStore.SpaceFolder("dev")} {
+	for _, rel := range []string{"main", "main/notes", place.SpaceStores.SpaceFolder("dev")} {
 		if f, err := st.Files().Open(ctx, rel); err == nil || errors.Is(err, storage.ErrNotExist) || !errors.Is(err, syscall.EISDIR) {
 			t.Errorf("Open %q: %v; want an error of EISDIR, not ErrNotExist", rel, err)
 			if f != nil {
@@ -206,21 +219,22 @@ func filesFolderAtAFile(t *testing.T, ctx context.Context, st filesStore) {
 	}
 }
 
-// filesPrefixSibling: "notes/a" beside folders and a file whose names
-// begin with it but not with "notes/a/" ("notes/ab", "notes/a.b",
-// "notes/a-c", "notes/a0", the first name past "notes/a/", "notes/a.md")
-// is "not there" to Stat and Open, no folder at its name.
+// filesPrefixSibling: "main/notes/a" beside folders and a file whose names
+// begin with it but not with "main/notes/a/" ("main/notes/ab",
+// "main/notes/a.b", "main/notes/a-c", "main/notes/a0", the first name past
+// "main/notes/a/", "main/notes/a.md") is "not there" to Stat and Open, no
+// folder at its name.
 func filesPrefixSibling(t *testing.T, ctx context.Context, make StoreMaker) {
-	st := make(t, Rules(), storage.Hooks{}, map[string]string{"notes/ab/x.md": "x", "notes/a.b/x.md": "x", "notes/a-c/x.md": "x",
-		"notes/a0/x.md": "x", "notes/a.md": "# A\n"}).(filesStore)
-	if f, err := st.Files().Open(ctx, "notes/a"); !errors.Is(err, storage.ErrNotExist) {
-		t.Errorf("Open notes/a: %v; want ErrNotExist", err)
+	st := make(t, Rules(), storage.Hooks{}, map[string]string{"main/notes/ab/x.md": "x", "main/notes/a.b/x.md": "x", "main/notes/a-c/x.md": "x",
+		"main/notes/a0/x.md": "x", "main/notes/a.md": "# A\n"}).(filesStore)
+	if f, err := st.Files().Open(ctx, "main/notes/a"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Open main/notes/a: %v; want ErrNotExist", err)
 		if f != nil {
 			f.Close()
 		}
 	}
-	if info, err := st.Files().Stat(ctx, "notes/a"); !errors.Is(err, storage.ErrNotExist) {
-		t.Errorf("Stat notes/a: %+v, %v; want ErrNotExist", info, err)
+	if info, err := st.Files().Stat(ctx, "main/notes/a"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Stat main/notes/a: %+v, %v; want ErrNotExist", info, err)
 	}
 }
 
@@ -228,13 +242,14 @@ func filesPrefixSibling(t *testing.T, ctx context.Context, make StoreMaker) {
 // for a folder that isn't there; ErrBadScope for one no such file lies in.
 func filesList(t *testing.T, ctx context.Context, st filesStore) {
 	for folder, want := range map[string][]string{
-		"":                        {"index.md"},
-		"notes":                   {"notes/x.pdf"},
-		"_assets":                 {"_assets/logo.png"},
-		alice + "/_assets":        {alice + "/_assets/up.png"},
-		"_tasks/files/t1/_assets": {"_tasks/files/t1/_assets/f.txt"},
-		place.OneStore.SpaceFolder("none") + "/_assets": nil,
-		place.OneStore.SpaceFolder("dev"):               nil,
+		"":                             nil,
+		"main":                         {"main/index.md"},
+		"main/notes":                   {"main/notes/x.pdf"},
+		"main/_assets":                 {"main/_assets/logo.png"},
+		alice + "/_assets":             {alice + "/_assets/up.png"},
+		"main/_tasks/files/t1/_assets": {"main/_tasks/files/t1/_assets/f.txt"},
+		place.SpaceStores.SpaceFolder("none") + "/_assets": nil,
+		place.SpaceStores.SpaceFolder("dev"):               nil,
 	} {
 		infos, err := st.Files().List(ctx, folder)
 		var got []string
@@ -249,7 +264,7 @@ func filesList(t *testing.T, ctx context.Context, st filesStore) {
 			t.Errorf("List %q: %q, %v; want %q", folder, got, err, want)
 		}
 	}
-	for _, folder := range []string{"_x", ".x", ".zone", ".git", "_tasks", "notes/_assets", usersAssets, "lost+found", "..", "/notes", "notes/"} {
+	for _, folder := range []string{"_x", "main/_x", "main/.x", ".zone", ".git", "main/_tasks", "main/notes/_assets", usersAssets, "lost+found", "..", "/main/notes", "main/notes/"} {
 		if infos, err := st.Files().List(ctx, folder); !errors.Is(err, storage.ErrBadScope) {
 			t.Errorf("List %q: %v, %v; want ErrBadScope", folder, infos, err)
 		}
@@ -272,14 +287,14 @@ func filesEntries(t *testing.T, ctx context.Context, st filesStore) {
 		return got, err
 	}
 	filesEntriesWhole(t, ctx, st, entries)
-	under, err := entries(storage.Under(place.OneStore.SpaceFolder("dev")).But(place.OneStore.SpaceFolder("dev") + "/_tasks"))
-	if keys := slices.Sorted(maps.Keys(under)); err != nil || !slices.Equal(keys, []string{place.OneStore.SpaceFolder("dev") + "/_assets/plan.pdf"}) {
-		t.Errorf("Under spaces/dev but its _tasks: %q, %v", keys, err)
+	under, err := entries(storage.Under(place.SpaceStores.SpaceFolder("dev")).But(place.SpaceStores.SpaceFolder("dev") + "/_tasks"))
+	if keys := slices.Sorted(maps.Keys(under)); err != nil || !slices.Equal(keys, []string{place.SpaceStores.SpaceFolder("dev") + "/_assets/plan.pdf"}) {
+		t.Errorf("Under dev but its _tasks: %q, %v", keys, err)
 	}
 	if none, err := entries(storage.Scope{}); err != nil || len(none) != 0 {
 		t.Errorf("the zero Scope: %v, %v", none, err)
 	}
-	for _, in := range []storage.Scope{storage.Under(".zone"), storage.Under(".git"), storage.Under("notes/../.zone"), storage.Whole().But("")} {
+	for _, in := range []storage.Scope{storage.Under(".zone"), storage.Under(".git"), storage.Under("main/notes/../.zone"), storage.Whole().But("")} {
 		if bad, err := entries(in); !errors.Is(err, storage.ErrBadScope) || len(bad) != 0 {
 			t.Errorf("%+v: %v, %v; want ErrBadScope", in, bad, err)
 		}
@@ -311,13 +326,13 @@ func filesEntriesWhole(t *testing.T, ctx context.Context, st filesStore, entries
 func filesEnded(t *testing.T, _ context.Context, st filesStore) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := st.Files().Open(ctx, "_assets/logo.png"); !errors.Is(err, context.Canceled) {
+	if _, err := st.Files().Open(ctx, "main/_assets/logo.png"); !errors.Is(err, context.Canceled) {
 		t.Errorf("Open: %v", err)
 	}
-	if _, err := st.Files().Stat(ctx, "_assets/logo.png"); !errors.Is(err, context.Canceled) {
+	if _, err := st.Files().Stat(ctx, "main/_assets/logo.png"); !errors.Is(err, context.Canceled) {
 		t.Errorf("Stat: %v", err)
 	}
-	if _, err := st.Files().List(ctx, "_assets"); !errors.Is(err, context.Canceled) {
+	if _, err := st.Files().List(ctx, "main/_assets"); !errors.Is(err, context.Canceled) {
 		t.Errorf("List: %v", err)
 	}
 	if err := st.Files().Entries(ctx, storage.Whole(), func(storage.Entry) bool { return true }); !errors.Is(err, context.Canceled) {
@@ -341,10 +356,10 @@ func filesLarge(t *testing.T, ctx context.Context, st filesStore) {
 	if !ok {
 		t.Skip("the store lands nothing")
 	}
-	if _, err := l.Land(ctx, storage.Landing{User: "alice", Message: "big", Writes: []storage.Write{{Rel: "_assets/big.bin", Text: Text(text)}}}); err != nil {
+	if _, err := l.Land(ctx, storage.Landing{User: "alice", Message: "big", Writes: []storage.Write{{Rel: "main/_assets/big.bin", Text: Text(text)}}}); err != nil {
 		t.Fatal(err)
 	}
-	f, err := st.Files().Open(ctx, "_assets/big.bin")
+	f, err := st.Files().Open(ctx, "main/_assets/big.bin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +399,7 @@ func filesFailed(t *testing.T, st filesStore, rel string) {
 		t.Errorf("List %s: %v and no error: a file that can't be read left out unsaid", folder, infos)
 	}
 	var got []string
-	if err := st.Files().Entries(ctx, storage.Under(place.OneStore.SpaceFolder("dev")), func(e storage.Entry) bool { got = append(got, e.Rel); return true }); err == nil {
+	if err := st.Files().Entries(ctx, storage.Under(place.SpaceStores.SpaceFolder("dev")), func(e storage.Entry) bool { got = append(got, e.Rel); return true }); err == nil {
 		t.Errorf("Entries: %q and no error: a file that can't be read left out unsaid", got)
 	}
 }

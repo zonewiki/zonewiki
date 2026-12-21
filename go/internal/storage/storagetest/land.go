@@ -103,9 +103,7 @@ func RunStore(t *testing.T, store string, make StoreMaker, unlistable Unlistable
 // as a store at the top refuses it (refusedRels).
 func contractLandBelowTop(t *testing.T, make StoreMaker) {
 	ctx := context.Background()
-	rules := Rules()
-	rules.BelowTop = true
-	st := make(t, rules, storage.Hooks{}, map[string]string{"lost+found/a.md": "# A\n"})
+	st := make(t, Rules().Below(place.SpaceStores.MainFolder()), storage.Hooks{}, map[string]string{"lost+found/a.md": "# A\n"})
 	if tk, ok := st.(taker); ok {
 		if got, err := tk.Taken(ctx, "lost+found/a.md"); err != nil || !got {
 			t.Errorf("Taken(lost+found/a.md): %v, %v", got, err)
@@ -124,7 +122,7 @@ func contractLandBelowTop(t *testing.T, make StoreMaker) {
 }
 
 // landWiki: what each of Land's contract tests starts from.
-var landWiki = map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n", "notes/b.md": "# B\n"}
+var landWiki = map[string]string{"main/index.md": "# Home\n", "main/notes/a.md": "# A\n", "main/notes/b.md": "# B\n"}
 
 // hooked: the Landed hook's calls, in their order.
 type hooked struct {
@@ -214,22 +212,22 @@ func landTexts(t *testing.T, ctx context.Context, st landPages) map[string]strin
 }
 
 func landPuts(t *testing.T, ctx context.Context, st landPages, h *hooked) {
-	_, before, _ := st.Read(ctx, "notes/a")
+	_, before, _ := st.Read(ctx, "main/notes/a")
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "two", Writes: []storage.Write{
-		{Rel: "notes/c.md", Text: Text("# C\r\n")}, {Rel: "index.md", Text: Text("# Home 2\n")},
-	}, Expect: []storage.Expect{{Rel: "notes/c.md"}}})
+		{Rel: "main/notes/c.md", Text: Text("# C\r\n")}, {Rel: "main/index.md", Text: Text("# Home 2\n")},
+	}, Expect: []storage.Expect{{Rel: "main/notes/c.md"}}})
 	if err != nil || d.Version == "" || !d.Tells || len(d.Failed) != 0 {
 		t.Fatalf("%+v, %v", d, err)
 	}
-	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"index.md", "notes/c.md"}) || !slices.Equal(d.Written, []string{"notes/c.md", "index.md"}) {
+	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"main/index.md", "main/notes/c.md"}) || !slices.Equal(d.Written, []string{"main/notes/c.md", "main/index.md"}) {
 		t.Errorf("changed %q, written %q", d.Changed, d.Written)
 	}
-	for slug, want := range map[string]string{"notes/c": "# C\n", "index": "# Home 2\n"} {
+	for slug, want := range map[string]string{"main/notes/c": "# C\n", "main/index": "# Home 2\n"} {
 		if text, at, err := st.Read(ctx, slug); err != nil || text != want || at != d.At[slug+".md"] || at.IsZero() {
 			t.Errorf("%s: %q at %v, %v; landed at %v", slug, text, at, err, d.At[slug+".md"])
 		}
 	}
-	if _, after, _ := st.Read(ctx, "notes/a"); after != before {
+	if _, after, _ := st.Read(ctx, "main/notes/a"); after != before {
 		t.Error("a page no write named has another stamp")
 	}
 	if got := h.calls(); len(got) != 1 || got[0].Version != d.Version {
@@ -241,7 +239,7 @@ func landPuts(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 // landParent: a second version after d's: its parent d's, not told
 // (Quiet), the hook's call after d's.
 func landParent(t *testing.T, ctx context.Context, st landPages, h *hooked, d storage.Landed) {
-	d2, err := st.Land(ctx, storage.Landing{User: "bob", Quiet: true, Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("# C 2\n")}}})
+	d2, err := st.Land(ctx, storage.Landing{User: "bob", Quiet: true, Writes: []storage.Write{{Rel: "main/notes/c.md", Text: Text("# C 2\n")}}})
 	if err != nil || d2.Parent != d.Version || d2.Version == d.Version || d2.Version == "" || d2.Tells {
 		t.Errorf("the second version: %+v, %v; want the parent %s and Tells false (Quiet)", d2, err, d.Version)
 	}
@@ -251,8 +249,8 @@ func landParent(t *testing.T, ctx context.Context, st landPages, h *hooked, d st
 }
 
 func landSameBytes(t *testing.T, ctx context.Context, st landPages, h *hooked) {
-	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("# A\n")}}})
-	if err != nil || d.Version != "" || len(d.Changed) != 0 || !slices.Equal(d.Written, []string{"notes/a.md"}) {
+	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "main/notes/a.md", Text: Text("# A\n")}}})
+	if err != nil || d.Version != "" || len(d.Changed) != 0 || !slices.Equal(d.Written, []string{"main/notes/a.md"}) {
 		t.Errorf("%+v, %v: want no version, nothing changed", d, err)
 	}
 	if got := h.calls(); len(got) != 0 {
@@ -261,23 +259,23 @@ func landSameBytes(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 }
 
 func landExpect(t *testing.T, ctx context.Context, st landPages, h *hooked) {
-	_, at, err := st.Read(ctx, "notes/a")
+	_, at, err := st.Read(ctx, "main/notes/a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("# A 2\n")}}, Expect: []storage.Expect{{Rel: "notes/a.md", At: at}}}); err != nil {
+	if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "main/notes/a.md", Text: Text("# A 2\n")}}, Expect: []storage.Expect{{Rel: "main/notes/a.md", At: at}}}); err != nil {
 		t.Fatalf("an Expect that holds: %v", err)
 	}
 	was := landTexts(t, ctx, st)
 	hooks := len(h.calls())
 	for name, e := range map[string]storage.Expect{
-		"a stamp it had before": {Rel: "notes/a.md", At: at},
-		"not there, but it is":  {Rel: "notes/b.md"},
-		"there, but it isn't":   {Rel: "notes/missing.md", At: at},
+		"a stamp it had before": {Rel: "main/notes/a.md", At: at},
+		"not there, but it is":  {Rel: "main/notes/b.md"},
+		"there, but it isn't":   {Rel: "main/notes/missing.md", At: at},
 	} {
 		_, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{
-			{Rel: "notes/new.md", Text: Text("x")}, {Rel: "notes/b.md", Text: Text("y")},
-		}, Expect: []storage.Expect{{Rel: "notes/new.md"}, e}})
+			{Rel: "main/notes/new.md", Text: Text("x")}, {Rel: "main/notes/b.md", Text: Text("y")},
+		}, Expect: []storage.Expect{{Rel: "main/notes/new.md"}, e}})
 		if !errors.Is(err, storage.ErrChanged) {
 			t.Errorf("%s: %v, want ErrChanged", name, err)
 		}
@@ -293,12 +291,12 @@ func landExpect(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 func landAllOrNone(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
 	for name, last := range map[string]storage.Write{
-		"a removal of what isn't there": {Rel: "notes/missing.md"},
-		"a move from what isn't there":  {Rel: "notes/moved.md", From: "notes/missing.md"},
-		"a move onto what is there":     {Rel: "index.md", From: "notes/a.md"},
+		"a removal of what isn't there": {Rel: "main/notes/missing.md"},
+		"a move from what isn't there":  {Rel: "main/notes/moved.md", From: "main/notes/missing.md"},
+		"a move onto what is there":     {Rel: "main/index.md", From: "main/notes/a.md"},
 	} {
 		var writes []storage.Write // each path named once (NamedTwice)
-		for _, w := range []storage.Write{{Rel: "notes/new.md", Text: Text("x")}, {Rel: "index.md", Text: Text("changed")}, {Rel: "notes/b.md", Text: nil, From: ""}} {
+		for _, w := range []storage.Write{{Rel: "main/notes/new.md", Text: Text("x")}, {Rel: "main/index.md", Text: Text("changed")}, {Rel: "main/notes/b.md", Text: nil, From: ""}} {
 			if w.Rel != last.Rel && w.Rel != last.From {
 				writes = append(writes, w)
 			}
@@ -321,10 +319,10 @@ func landAllOrNone(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 // its last placing (PlacingFailer's, or a Body that fails) leaves none of
 // them, and none of the folders made for them: a file takes each name.
 func landTakesBackFolders(t *testing.T, ctx context.Context, st landPages, was map[string]string) {
-	last := storage.Write{Rel: "notes/fails.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
+	last := storage.Write{Rel: "main/notes/fails.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
 	if f, ok := st.(PlacingFailer); ok {
-		f.FailPlacing("notes/fails.md")
-		last = storage.Write{Rel: "notes/fails.md", Text: Text("F")}
+		f.FailPlacing("main/notes/fails.md")
+		last = storage.Write{Rel: "main/notes/fails.md", Text: Text("F")}
 	}
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
 		{Rel: "x/y/1.md", Text: Text("1")}, {Rel: "z/2.md", Text: Text("2")}, last}})
@@ -346,16 +344,16 @@ func landTakesBackFolders(t *testing.T, ctx context.Context, st landPages, was m
 
 func landMayFail(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "notes/new.md", Text: Text("x")}, {Rel: "notes/missing.md", MayFail: true}, {Rel: "notes/b.md", Text: Text("# B 2\n")},
+		{Rel: "main/notes/new.md", Text: Text("x")}, {Rel: "main/notes/missing.md", MayFail: true}, {Rel: "main/notes/b.md", Text: Text("# B 2\n")},
 	}})
-	if err != nil || d.Version == "" || !slices.Equal(d.Written, []string{"notes/new.md", "notes/b.md"}) ||
-		len(d.Failed) != 1 || d.Failed[0].Rel != "notes/missing.md" || !errors.Is(d.Failed[0].Err, storage.ErrNotExist) {
+	if err != nil || d.Version == "" || !slices.Equal(d.Written, []string{"main/notes/new.md", "main/notes/b.md"}) ||
+		len(d.Failed) != 1 || d.Failed[0].Rel != "main/notes/missing.md" || !errors.Is(d.Failed[0].Err, storage.ErrNotExist) {
 		t.Fatalf("%+v, %v", d, err)
 	}
-	if text, _, err := st.Read(ctx, "notes/b"); err != nil || text != "# B 2\n" {
+	if text, _, err := st.Read(ctx, "main/notes/b"); err != nil || text != "# B 2\n" {
 		t.Errorf("the write after the failed one: %q, %v", text, err)
 	}
-	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"notes/b.md", "notes/new.md"}) {
+	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"main/notes/b.md", "main/notes/new.md"}) {
 		t.Errorf("changed %q", d.Changed)
 	}
 }
@@ -364,18 +362,18 @@ func landMayFail(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 // may name those of them that are clean (CleanRel: no "..", no .git or
 // .zone), whatever the rules say of them (settled point 2 of the B6.2
 // design).
-var refusedRels = []string{"", "..", "../x.md", "notes/../index.md", "/index.md", "notes//a.md", `notes\a.md`, ".zone/config", ".git/HEAD",
-	".GIT/x.md", "notes/.git/x.md", "_x/page.md", "notes/~x/f.md", "lost+found/x.md", "bad\x01name.md"}
+var refusedRels = []string{"", "..", "../x.md", "main/notes/../index.md", "/main/index.md", "main/notes//a.md", `main/notes\a.md`, ".zone/config", ".git/HEAD",
+	".GIT/x.md", "main/notes/.git/x.md", "main/_x/page.md", "main/notes/~x/f.md", "lost+found/x.md", "main/bad\x01name.md"}
 
 func landBadNames(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
 	for _, rel := range refusedRels {
 		for name, l := range map[string]storage.Landing{
-			"put":         {Writes: []storage.Write{{Rel: "notes/ok.md", Text: Text("x")}, {Rel: rel, Text: Text("x"), MayFail: true}}},
-			"move from":   {Writes: []storage.Write{{Rel: "notes/ok.md", Text: Text("x")}, {Rel: "notes/to.md", From: rel}}},
-			"remove":      {Writes: []storage.Write{{Rel: "notes/ok.md", Text: Text("x")}, {Rel: rel}}},
-			"expect":      {Writes: []storage.Write{{Rel: "notes/ok.md", Text: Text("x")}}, Expect: []storage.Expect{{Rel: rel}}},
-			"draft's put": {Draft: true, Writes: []storage.Write{{Rel: "notes/ok.md", Text: Text("x")}, {Rel: rel, Text: Text("x")}}},
+			"put":         {Writes: []storage.Write{{Rel: "main/notes/ok.md", Text: Text("x")}, {Rel: rel, Text: Text("x"), MayFail: true}}},
+			"move from":   {Writes: []storage.Write{{Rel: "main/notes/ok.md", Text: Text("x")}, {Rel: "main/notes/to.md", From: rel}}},
+			"remove":      {Writes: []storage.Write{{Rel: "main/notes/ok.md", Text: Text("x")}, {Rel: rel}}},
+			"expect":      {Writes: []storage.Write{{Rel: "main/notes/ok.md", Text: Text("x")}}, Expect: []storage.Expect{{Rel: rel}}},
+			"draft's put": {Draft: true, Writes: []storage.Write{{Rel: "main/notes/ok.md", Text: Text("x")}, {Rel: rel, Text: Text("x")}}},
 		} {
 			if name == "move from" && rel == "" {
 				continue // From "" is no move: the write is notes/to.md's removal
@@ -407,13 +405,13 @@ func landBadNames(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 func landPathTwice(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
 	for name, writes := range map[string][]storage.Write{
-		"two texts":            {{Rel: "notes/a.md", Text: Text("1")}, {Rel: "notes/a.md", Text: Text("2")}},
-		"a move, then a text":  {{Rel: "notes/c.md", From: "notes/a.md"}, {Rel: "notes/c.md", Text: Text("C")}},
-		"a move from a text":   {{Rel: "notes/a.md", Text: Text("A")}, {Rel: "notes/c.md", From: "notes/a.md"}},
-		"a text on a source":   {{Rel: "notes/c.md", From: "notes/a.md"}, {Rel: "notes/a.md", Text: Text("A")}},
-		"two moves from one":   {{Rel: "notes/c.md", From: "notes/a.md"}, {Rel: "notes/d.md", From: "notes/a.md"}},
-		"a removal, then text": {{Rel: "notes/b.md"}, {Rel: "notes/b.md", Text: Text("B"), MayFail: true}},
-		"a move onto itself":   {{Rel: "notes/a.md", From: "notes/a.md"}},
+		"two texts":            {{Rel: "main/notes/a.md", Text: Text("1")}, {Rel: "main/notes/a.md", Text: Text("2")}},
+		"a move, then a text":  {{Rel: "main/notes/c.md", From: "main/notes/a.md"}, {Rel: "main/notes/c.md", Text: Text("C")}},
+		"a move from a text":   {{Rel: "main/notes/a.md", Text: Text("A")}, {Rel: "main/notes/c.md", From: "main/notes/a.md"}},
+		"a text on a source":   {{Rel: "main/notes/c.md", From: "main/notes/a.md"}, {Rel: "main/notes/a.md", Text: Text("A")}},
+		"two moves from one":   {{Rel: "main/notes/c.md", From: "main/notes/a.md"}, {Rel: "main/notes/d.md", From: "main/notes/a.md"}},
+		"a removal, then text": {{Rel: "main/notes/b.md"}, {Rel: "main/notes/b.md", Text: Text("B"), MayFail: true}},
+		"a move onto itself":   {{Rel: "main/notes/a.md", From: "main/notes/a.md"}},
 	} {
 		if d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: writes}); !errors.Is(err, storage.ErrBadName) || len(d.Written) != 0 || d.Version != "" {
 			t.Errorf("%s: %+v, %v; want ErrBadName, nothing written", name, d, err)
@@ -429,20 +427,20 @@ func landPathTwice(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 
 func landRemovesAndMoves(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "notes/b.md"}, {Rel: "moved/a.md", From: "notes/a.md"}, {Rel: "renamed.md", From: "index.md", Text: Text("# Renamed\n")},
+		{Rel: "main/notes/b.md"}, {Rel: "main/moved/a.md", From: "main/notes/a.md"}, {Rel: "main/renamed.md", From: "main/index.md", Text: Text("# Renamed\n")},
 	}})
 	if err != nil || d.Version == "" {
 		t.Fatalf("%+v, %v", d, err)
 	}
-	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"index.md", "moved/a.md", "notes/a.md", "notes/b.md", "renamed.md"}) {
+	if slices.Sort(d.Changed); !slices.Equal(d.Changed, []string{"main/index.md", "main/moved/a.md", "main/notes/a.md", "main/notes/b.md", "main/renamed.md"}) {
 		t.Errorf("changed %q", d.Changed)
 	}
-	for _, gone := range []string{"notes/a", "notes/b", "index"} {
+	for _, gone := range []string{"main/notes/a", "main/notes/b", "main/index"} {
 		if _, _, err := st.Read(ctx, gone); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("%s after its removal or move: %v", gone, err)
 		}
 	}
-	for slug, want := range map[string]string{"moved/a": "# A\n", "renamed": "# Renamed\n"} {
+	for slug, want := range map[string]string{"main/moved/a": "# A\n", "main/renamed": "# Renamed\n"} {
 		if text, at, err := st.Read(ctx, slug); err != nil || text != want || at != d.At[slug+".md"] {
 			t.Errorf("%s: %q, %v, %v", slug, text, at, err)
 		}
@@ -451,7 +449,7 @@ func landRemovesAndMoves(t *testing.T, ctx context.Context, st landPages, h *hoo
 	if err := st.Names(ctx, storage.Whole(), func(s string) bool { names = append(names, s); return true }); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Sort(names); !slices.Equal(names, []string{"moved/a", "renamed"}) {
+	if slices.Sort(names); !slices.Equal(names, []string{"main/moved/a", "main/renamed"}) {
 		t.Errorf("the pages after: %q", names)
 	}
 }
@@ -461,26 +459,26 @@ func landRemovesAndMoves(t *testing.T, ctx context.Context, st landPages, h *hoo
 // draft can't keep without a version: one in it refuses it whole.
 func landDraft(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	was := landTexts(t, ctx, st)
-	for name, w := range map[string]storage.Write{"removal": {Rel: "notes/b.md"}, "move": {Rel: "notes/c.md", From: "notes/b.md"}} {
-		if d, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("draft")}, w}}); err == nil || len(d.Written) != 0 {
+	for name, w := range map[string]storage.Write{"removal": {Rel: "main/notes/b.md"}, "move": {Rel: "main/notes/c.md", From: "main/notes/b.md"}} {
+		if d, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "main/notes/a.md", Text: Text("draft")}, w}}); err == nil || len(d.Written) != 0 {
 			t.Errorf("a draft's %s: %+v, %v; want refused", name, d, err)
 		}
 	}
 	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {
 		t.Errorf("a refused draft wrote: %q, was %q", now, was)
 	}
-	d, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("# A draft\n")}}})
-	if err != nil || d.Version != "" || !slices.Equal(d.Written, []string{"notes/a.md"}) {
+	d, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "main/notes/a.md", Text: Text("# A draft\n")}}})
+	if err != nil || d.Version != "" || !slices.Equal(d.Written, []string{"main/notes/a.md"}) {
 		t.Fatalf("%+v, %v", d, err)
 	}
-	if text, at, err := st.Read(ctx, "notes/a"); err != nil || text != "# A draft\n" || at != d.At["notes/a.md"] {
+	if text, at, err := st.Read(ctx, "main/notes/a"); err != nil || text != "# A draft\n" || at != d.At["main/notes/a.md"] {
 		t.Errorf("the draft: %q, %v, %v", text, at, err)
 	}
 	if got := h.calls(); len(got) != 0 {
 		t.Errorf("the hook was called for a draft: %+v", got)
 	}
-	v, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("# C\n")}}})
-	if err != nil || v.Version == "" || !slices.Equal(v.Changed, []string{"notes/c.md"}) {
+	v, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "main/notes/c.md", Text: Text("# C\n")}}})
+	if err != nil || v.Version == "" || !slices.Equal(v.Changed, []string{"main/notes/c.md"}) {
 		t.Errorf("a version after the draft: %+v, %v; want notes/c.md alone changed", v, err)
 	}
 }
@@ -489,16 +487,16 @@ func landDraft(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 // version and no error, alone or beside a write; a draft with Also is
 // refused, nothing written.
 func landAlsoVersioned(t *testing.T, ctx context.Context, st landPages, h *hooked) {
-	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "nothing", Also: []string{"notes/a.md"}})
+	d, err := st.Land(ctx, storage.Landing{User: "alice", Message: "nothing", Also: []string{"main/notes/a.md"}})
 	if err != nil || d.Version != "" || len(d.Changed) != 0 || len(h.calls()) != 0 {
 		t.Errorf("Also alone: %+v, %v, hook %+v; want no version, no error, no hook", d, err, h.calls())
 	}
-	v, err := st.Land(ctx, storage.Landing{User: "alice", Message: "c", Also: []string{"notes/a.md"}, Writes: []storage.Write{{Rel: "notes/c.md", Text: Text("# C\n")}}})
-	if err != nil || v.Version == "" || !slices.Equal(v.Changed, []string{"notes/c.md"}) {
+	v, err := st.Land(ctx, storage.Landing{User: "alice", Message: "c", Also: []string{"main/notes/a.md"}, Writes: []storage.Write{{Rel: "main/notes/c.md", Text: Text("# C\n")}}})
+	if err != nil || v.Version == "" || !slices.Equal(v.Changed, []string{"main/notes/c.md"}) {
 		t.Errorf("Also beside a write: %+v, %v; want notes/c.md alone changed", v, err)
 	}
 	was := landTexts(t, ctx, st)
-	if _, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Also: []string{"notes/a.md"}, Writes: []storage.Write{{Rel: "notes/d.md", Text: Text("x")}}}); err == nil {
+	if _, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Also: []string{"main/notes/a.md"}, Writes: []storage.Write{{Rel: "main/notes/d.md", Text: Text("x")}}}); err == nil {
 		t.Error("a draft with Also: landed; want refused")
 	}
 	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {
@@ -510,7 +508,7 @@ func landEndedContext(t *testing.T, ctx context.Context, st landPages, h *hooked
 	was := landTexts(t, ctx, st)
 	ended, cancel := context.WithCancel(ctx)
 	cancel()
-	if d, err := st.Land(ended, storage.Landing{Writes: []storage.Write{{Rel: "notes/new.md", Text: Text("x")}}}); err == nil || len(d.Written) != 0 {
+	if d, err := st.Land(ended, storage.Landing{Writes: []storage.Write{{Rel: "main/notes/new.md", Text: Text("x")}}}); err == nil || len(d.Written) != 0 {
 		t.Errorf("%+v, %v; want the context's error", d, err)
 	}
 	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {
@@ -520,7 +518,7 @@ func landEndedContext(t *testing.T, ctx context.Context, st landPages, h *hooked
 
 // sizeWiki: Size's wiki: a page, a file that is none, a task file, an
 // upload: 7 + 5 + 2 + 3 bytes.
-var sizeWiki = map[string]string{"index.md": "# Home\n", "notes/a.txt": "12345", "_tasks/open.json": "[]", alice + "/_assets/x.png": "png"}
+var sizeWiki = map[string]string{"main/index.md": "# Home\n", "main/notes/a.txt": "12345", "main/_tasks/open.json": "[]", alice + "/_assets/x.png": "png"}
 
 // contractSize: every kind of file counted, Land's writes counted at once,
 // an empty store 0, and a folder the store can't read an error.
@@ -534,13 +532,13 @@ func contractSize(t *testing.T, make StoreMaker, unlistable Unlistable, _ Failin
 			t.Fatalf("%d, %v; want 17", n, err)
 		}
 		if l, ok := st.(storage.Lander); ok {
-			if _, err := l.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "notes/b.md", Text: Text("abcd")}}}); err != nil {
+			if _, err := l.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "main/notes/b.md", Text: Text("abcd")}}}); err != nil {
 				t.Fatal(err)
 			}
 			if n, err := size(st); err != nil || n != 21 {
 				t.Errorf("after a page of 4 bytes: %d, %v; want 21", n, err)
 			}
-			if _, err := l.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "index.md"}}}); err != nil {
+			if _, err := l.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "main/index.md"}}}); err != nil {
 				t.Fatal(err)
 			}
 			if n, err := size(st); err != nil || n != 14 {
@@ -557,7 +555,7 @@ func contractSize(t *testing.T, make StoreMaker, unlistable Unlistable, _ Failin
 	t.Run("a folder it can't read", func(t *testing.T) {
 		t.Parallel()
 		st := make(t, Rules(), storage.Hooks{}, maps.Clone(sizeWiki))
-		unlistable(t, st, "notes/long")
+		unlistable(t, st, "main/notes/long")
 		if n, err := size(st); err == nil || errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("%d, %v; want an error: a size counting less lets a full wiki take more", n, err)
 		}
@@ -565,9 +563,9 @@ func contractSize(t *testing.T, make StoreMaker, unlistable Unlistable, _ Failin
 }
 
 // takenWiki: Taken's wiki: a space's folder in another case, a user's
-// holding only an upload, a page at the top, a name with a letter that
+// holding only an upload, a page in main, a name with a letter that
 // folds outside ASCII (k, the Kelvin sign's fold).
-var takenWiki = map[string]string{place.OneStore.SpaceFolder("Dev") + "/p.md": "x", alice + "/_assets/x.png": "x", "Notes.md": "x", place.OneStore.SpaceFolder("kelvin") + "/q.md": "x"}
+var takenWiki = map[string]string{place.SpaceStores.SpaceFolder("Dev") + "/p.md": "x", alice + "/_assets/x.png": "x", "main/Notes.md": "x", place.SpaceStores.SpaceFolder("kelvin") + "/q.md": "x"}
 
 // contractTaken: a name in any case, a file or a folder holding anything;
 // a name that isn't clean an error, never false.
@@ -575,17 +573,18 @@ func contractTaken(t *testing.T, make StoreMaker, _ Unlistable, _ Failing) {
 	t.Parallel()
 	ctx := context.Background()
 	st := make(t, Rules(), storage.Hooks{}, maps.Clone(takenWiki)).(taker)
-	for _, rel := range []string{place.OneStore.SpaceFolder("dev"), strings.ToUpper(place.OneStore.SpaceFolder("dev")), place.OneStore.SpaceFolder("dev") + "/P.md", strings.ToUpper(alice), alice + "/_assets", "notes.md", place.OneStore.SpaceFolder("Kelvin"), place.SpacesDir} {
+	sp := place.SpaceStores.SpaceFolder
+	for _, rel := range []string{sp("dev"), strings.ToUpper(sp("dev")), sp("dev") + "/P.md", strings.ToUpper(alice), alice + "/_assets", "main/notes.md", sp("Kelvin"), place.SpaceStores.MainFolder()} {
 		if taken, err := st.Taken(ctx, rel); err != nil || !taken {
 			t.Errorf("%q: %v, %v; want taken", rel, taken, err)
 		}
 	}
-	for _, rel := range []string{place.OneStore.SpaceFolder("de"), place.OneStore.SpaceFolder("dev") + "/p", "notes", place.OneStore.SpaceFolder("other"), place.OneStore.SpaceFolder("dev") + "/p.md/x", place.OneStore.SpaceFolder("dev2")} {
+	for _, rel := range []string{sp("de"), sp("dev") + "/p", "main/notes", sp("other"), sp("dev") + "/p.md/x", sp("dev2")} {
 		if taken, err := st.Taken(ctx, rel); err != nil || taken {
 			t.Errorf("%q: %v, %v; want not taken", rel, taken, err)
 		}
 	}
-	for _, rel := range []string{"", "..", place.OneStore.SpaceFolder("..") + "/x", ".zone", "/" + place.SpacesDir, ".git/x", place.SpacesDir + "//dev"} {
+	for _, rel := range []string{"", "..", sp("..") + "/x", ".zone", "/" + sp("dev"), ".git/x", sp("dev") + "//p.md"} {
 		if taken, err := st.Taken(ctx, rel); err == nil && !taken {
 			t.Errorf("%q: not taken, no error: a name the store can't hold read as free", rel)
 		}

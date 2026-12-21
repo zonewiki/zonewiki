@@ -18,23 +18,23 @@ import (
 )
 
 // grepWiki: what each of the grep's contract tests starts from: lines
-// that match "find me" in pages at the top, in folders and spaces, in a
-// top page named as a space's folder, in a binary page, and in what is
-// no page.
+// that match "find me" in pages of main, in folders and in the other
+// spaces, in a main page named as a space's folder, in a binary page, and
+// in what is no page.
 var grepWiki = map[string]string{
-	"index.md":        "# Home\nfind me\n",
-	"a.md":            "find me\n",
-	"a-b.md":          "find me\n",
-	"spaces.md":       "find me at the top\n",
-	"bin.md":          "find me\x00\n",
-	"notes/a.md":      "find me\nfind you\n",
-	"notes/deep/b.md": "fiind me\n",
-	"notes-x/c.md":    "no\nfind me",
-	place.OneStore.SpaceFolder("dev") + "/d.md": "# D\nfind me\nnot this\nFIND ME too\n",
+	"main/index.md":        "# Home\nfind me\n",
+	"main/a.md":            "find me\n",
+	"main/a-b.md":          "find me\n",
+	"main/dev.md":          "find me in main\n",
+	"main/bin.md":          "find me\x00\n",
+	"main/notes/a.md":      "find me\nfind you\n",
+	"main/notes/deep/b.md": "fiind me\n",
+	"main/notes-x/c.md":    "no\nfind me",
+	place.SpaceStores.SpaceFolder("dev") + "/d.md": "# D\nfind me\nnot this\nFIND ME too\n",
 	alice + "/e.md":         "find me\n",
 	alice + "/_assets/u.md": "find me\n",
-	"_x/page.md":            "find me\n",
-	"notes/a.txt":           "find me\n",
+	"main/_x/page.md":       "find me\n",
+	"main/notes/a.txt":      "find me\n",
 	".git/HEAD.md":          "find me\n",
 }
 
@@ -75,8 +75,8 @@ func RunGrep(t *testing.T, make Maker, unlistable Unlistable) {
 	t.Run("a folder it can't list is an error", func(t *testing.T) {
 		t.Parallel()
 		st := make(t, Rules(), maps.Clone(grepWiki))
-		unlistable(t, st, "notes/long")
-		hits, err := st.(storage.Grepper).Grep(context.Background(), storage.GrepAsk{Pattern: "find", In: storage.Under("notes")})
+		unlistable(t, st, "main/notes/long")
+		hits, err := st.(storage.Grepper).Grep(context.Background(), storage.GrepAsk{Pattern: "find", In: storage.Under("main/notes")})
 		if err == nil || !storage.OnlySkipped(err) && hits != nil {
 			t.Errorf("%q, %v: a folder that can't be listed read as one with nothing found", grepContractSlugs(hits), err)
 		}
@@ -86,7 +86,7 @@ func RunGrep(t *testing.T, make Maker, unlistable Unlistable) {
 // grepContractZero: the zero Scope, of any making: nil, nil, though the
 // pattern is none.
 func grepContractZero(t *testing.T, ctx context.Context, g storage.Grepper) {
-	for name, in := range map[string]storage.Scope{"zero": {}, "Under()": storage.Under(), "In()": storage.In(), "zero.But": storage.Scope{}.But("a")} {
+	for name, in := range map[string]storage.Scope{"zero": {}, "Under()": storage.Under(), "In()": storage.In(), "zero.But": storage.Scope{}.But("main/a")} {
 		if hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "(", In: in}); hits != nil || err != nil {
 			t.Errorf("%s: %q, %v", name, grepContractSlugs(hits), err)
 		}
@@ -98,12 +98,13 @@ func grepContractZero(t *testing.T, ctx context.Context, g storage.Grepper) {
 // pattern is looked at (a pattern none reads).
 func grepContractBadScope(t *testing.T, ctx context.Context, g storage.Grepper) {
 	for name, in := range map[string]storage.Scope{
-		`Under("_x")`:                 storage.Under("_x"),
-		`In("notes/~x")`:              storage.In("notes/~x"),
-		`In("").But("_x/page")`:       storage.In("").But("_x/page"),
-		`Under("notes").But(deep)`:    storage.Under("notes").But("notes/deep"),
-		`Whole().But("spaces")`:       storage.Whole().But(place.SpacesDir),
-		`In("").And(Under(n).But(d))`: storage.In("").And(storage.Under("notes").But("notes/deep")),
+		`Under("_x")`:                     storage.Under("_x"),
+		`Under("main/_x")`:                storage.Under("main/_x"),
+		`In("main/notes/~x")`:             storage.In("main/notes/~x"),
+		`In("main").But("main/_x/page")`:  storage.In("main").But("main/_x/page"),
+		`Under("main/notes").But(deep)`:   storage.Under("main/notes").But("main/notes/deep"),
+		`Whole().But("dev")`:              storage.Whole().But(place.SpaceStores.SpaceFolder("dev")),
+		`In("main").And(Under(n).But(d))`: storage.In("main").And(storage.Under("main/notes").But("main/notes/deep")),
 	} {
 		for _, pattern := range []string{"find", "("} {
 			if hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: pattern, In: in}); hits != nil || !errors.Is(err, storage.ErrBadScope) {
@@ -114,32 +115,34 @@ func grepContractBadScope(t *testing.T, ctx context.Context, g storage.Grepper) 
 }
 
 // grepContractOrder: every page's matching lines, by slug in byte order
-// ("a" before "a-b", "notes-x" before "notes/"), then line; the binary
+// ("main/a" before "main/a-b", "main/notes-x" before "main/notes/"), then line; the binary
 // page and what is no page left out.
 func grepContractOrder(t *testing.T, ctx context.Context, g storage.Grepper) {
 	hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "find (me|you)", In: storage.Whole()})
-	want := fmt.Sprint([]string{"a:1:find me", "a-b:1:find me", "index:2:find me", "notes-x/c:2:find me", "notes/a:1:find me",
-		"notes/a:2:find you", "spaces:1:find me at the top", place.OneStore.SpaceFolder("dev") + "/d:2:find me", alice + "/e:1:find me"})
+	want := fmt.Sprint([]string{place.SpaceStores.SpaceFolder("dev") + "/d:2:find me", "main/a:1:find me", "main/a-b:1:find me", "main/dev:1:find me in main", "main/index:2:find me",
+		"main/notes-x/c:2:find me", "main/notes/a:1:find me", "main/notes/a:2:find you", alice + "/e:1:find me"})
 	if got := fmt.Sprint(grepContractSlugs(hits)); err != nil || got != want {
 		t.Errorf("%s, %v; want %s", got, err, want)
 	}
 }
 
-// grepContractScope: the scope's pages only: In("") nothing below the
-// top, a page left out of an In part not read, though a folder of its
-// name is (an unseen top page "spaces" and a seen space).
+// grepContractScope: the scope's pages only: In("") nothing (main's pages
+// are in main/), a page left out of an In part not read, though a folder of
+// its name is (an unseen main page "dev" and a seen space).
 func grepContractScope(t *testing.T, ctx context.Context, g storage.Grepper) {
+	dev := place.SpaceStores.SpaceFolder("dev")
 	for name, c := range map[string]struct {
 		scope storage.Scope
 		hits  []string
 	}{
-		`In("")`:               {storage.In(""), []string{"a:1:find me", "a-b:1:find me", "index:2:find me", "spaces:1:find me at the top"}},
-		`In("notes")`:          {storage.In("notes"), []string{"notes/a:1:find me"}},
-		`Under("notes")`:       {storage.Under("notes"), []string{"notes/a:1:find me"}},
-		`Under("spaces/dev")`:  {storage.Under(place.OneStore.SpaceFolder("dev")), []string{place.OneStore.SpaceFolder("dev") + "/d:2:find me"}},
-		`In("").But(spaces,a)`: {storage.In("").But(place.SpacesDir, "a"), []string{"a-b:1:find me", "index:2:find me"}},
-		`Under(spaces).And(In("").But(spaces))`: {storage.Under(place.SpacesDir).And(storage.In("").But(place.SpacesDir)),
-			[]string{"a:1:find me", "a-b:1:find me", "index:2:find me", place.OneStore.SpaceFolder("dev") + "/d:2:find me", alice + "/e:1:find me"}},
+		`In("")`:                {storage.In(""), []string{}},
+		`In("main")`:            {storage.In("main"), []string{"main/a:1:find me", "main/a-b:1:find me", "main/dev:1:find me in main", "main/index:2:find me"}},
+		`In("main/notes")`:      {storage.In("main/notes"), []string{"main/notes/a:1:find me"}},
+		`Under("main/notes")`:   {storage.Under("main/notes"), []string{"main/notes/a:1:find me"}},
+		`Under("dev")`:          {storage.Under(dev), []string{dev + "/d:2:find me"}},
+		`In("main").But(dev,a)`: {storage.In("main").But("main/dev", "main/a"), []string{"main/a-b:1:find me", "main/index:2:find me"}},
+		`Under(dev).And(In("main").But(dev))`: {storage.Under(dev).And(storage.In("main").But("main/dev")),
+			[]string{dev + "/d:2:find me", "main/a:1:find me", "main/a-b:1:find me", "main/index:2:find me"}},
 	} {
 		hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: "find me", In: c.scope})
 		if got := fmt.Sprint(grepContractSlugs(hits)); err != nil || got != fmt.Sprint(c.hits) {
@@ -149,27 +152,28 @@ func grepContractScope(t *testing.T, ctx context.Context, g storage.Grepper) {
 }
 
 // grepContractDialect: what extended regexes, PCRE and RE2 read alike,
-// each pattern with the hits it gives in spaces/dev and notes.
+// each pattern with the hits it gives in dev and main/notes.
 func grepContractDialect(t *testing.T, ctx context.Context, g storage.Grepper) {
-	in := storage.Under(place.OneStore.SpaceFolder("dev")).And(storage.Under("notes"))
+	dev := place.SpaceStores.SpaceFolder("dev")
+	in := storage.Under(dev).And(storage.Under("main/notes"))
 	for _, c := range []struct {
 		pattern string
 		fold    bool
 		want    []string
 	}{
-		{"find me", false, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
-		{"find me", true, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2", place.OneStore.SpaceFolder("dev") + "/d:4"}},
-		{"FIND ME", false, []string{place.OneStore.SpaceFolder("dev") + "/d:4"}},
-		{"^find me$", false, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
-		{"too$", false, []string{place.OneStore.SpaceFolder("dev") + "/d:4"}},
-		{"^#", false, []string{place.OneStore.SpaceFolder("dev") + "/d:1"}},
-		{"f.nd [a-m]e", false, []string{"notes/a:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
-		{"find [^m]", false, []string{"notes/a:2"}},
-		{"fi+nd", false, []string{"notes/a:1", "notes/a:2", "notes/deep/b:1", place.OneStore.SpaceFolder("dev") + "/d:2"}},
-		{"fi{2}nd", false, []string{"notes/deep/b:1"}},
-		{"fi?i?nd y", false, []string{"notes/a:2"}},
-		{"(not|you)", false, []string{"notes/a:2", place.OneStore.SpaceFolder("dev") + "/d:3"}},
-		{"x*y", false, []string{"notes/a:2"}},
+		{"find me", false, []string{dev + "/d:2", "main/notes/a:1"}},
+		{"find me", true, []string{dev + "/d:2", dev + "/d:4", "main/notes/a:1"}},
+		{"FIND ME", false, []string{dev + "/d:4"}},
+		{"^find me$", false, []string{dev + "/d:2", "main/notes/a:1"}},
+		{"too$", false, []string{dev + "/d:4"}},
+		{"^#", false, []string{dev + "/d:1"}},
+		{"f.nd [a-m]e", false, []string{dev + "/d:2", "main/notes/a:1"}},
+		{"find [^m]", false, []string{"main/notes/a:2"}},
+		{"fi+nd", false, []string{dev + "/d:2", "main/notes/a:1", "main/notes/a:2", "main/notes/deep/b:1"}},
+		{"fi{2}nd", false, []string{"main/notes/deep/b:1"}},
+		{"fi?i?nd y", false, []string{"main/notes/a:2"}},
+		{"(not|you)", false, []string{dev + "/d:3", "main/notes/a:2"}},
+		{"x*y", false, []string{"main/notes/a:2"}},
 		{"nomatch|neither", false, nil},
 	} {
 		hits, err := g.Grep(ctx, storage.GrepAsk{Pattern: c.pattern, IgnoreCase: c.fold, In: in})
