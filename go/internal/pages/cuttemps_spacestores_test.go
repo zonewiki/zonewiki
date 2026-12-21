@@ -51,10 +51,7 @@ func TestCutPacksInSpaceRepo(t *testing.T) {
 
 // On a wiki of space stores, each store's folder is the wiki's own, not a
 // person's repository inside it: a start takes away a temp file of a
-// write cut off there, and leaves one the store's git tracks. Where a
-// store's history is gone (dev without its .git), it can't be asked, so
-// every temp-like file is left, in the other store too: never "nothing
-// tracked".
+// write cut off there, and leaves one the store's git tracks.
 func TestCutTempsSpaceStoreSwept(t *testing.T) {
 	pg := r5SplitPages(t)
 	gone := []string{"main/.x.md.tmp-1", "main/notes/.p.md.tmp-2", "dev/.y.md.tmp-3"}
@@ -76,21 +73,51 @@ func TestCutTempsSpaceStoreSwept(t *testing.T) {
 	if !cutTempsSpaceThere(pg, tracked) {
 		t.Errorf("a start took away %s, which main's git tracks", tracked)
 	}
+}
 
-	pg = r5SplitPages(t)
-	left := []string{"main/.x.md.tmp-1", "dev/.y.md.tmp-3"}
-	for _, rel := range left {
-		putFile(t, pg, rel, []byte("half"))
-		cutTempsOld(t, pg, rel)
-	}
-	if err := os.Rename(filepath.Join(pg.Cfg.Data, "dev", ".git"), filepath.Join(t.TempDir(), "dev.git")); err != nil {
-		t.Fatal(err)
-	}
-	pg.SweepAtStart(time.Now().Add(-time.Hour))
-	for _, rel := range left {
-		if !cutTempsSpaceThere(pg, rel) {
-			t.Errorf("dev's history gone: a start took away %s", rel)
+// Where a store's history can't be asked (dev's .git gone, or a link to
+// nothing: an unmounted volume), every temp-like file of that store is
+// left, never read as "nothing tracked"; the other stores are swept all
+// the same.
+func TestCutTempsSpaceStoreWithoutHistoryKept(t *testing.T) {
+	for _, how := range []string{"gone", "dangling link"} {
+		pg := r5SplitPages(t)
+		for _, rel := range []string{"main/.x.md.tmp-1", "dev/.y.md.tmp-3"} {
+			putFile(t, pg, rel, []byte("half"))
+			cutTempsOld(t, pg, rel)
 		}
+		devGit := filepath.Join(pg.Cfg.Data, "dev", ".git")
+		if err := os.Rename(devGit, filepath.Join(t.TempDir(), "dev.git")); err != nil {
+			t.Fatal(err)
+		}
+		if how == "dangling link" {
+			if err := os.Symlink(filepath.Join(t.TempDir(), "unmounted"), devGit); err != nil {
+				t.Fatal(err)
+			}
+		}
+		pg.SweepAtStart(time.Now().Add(-time.Hour))
+		if !cutTempsSpaceThere(pg, "dev/.y.md.tmp-3") {
+			t.Errorf("dev's .git %s: a start took away dev/.y.md.tmp-3", how)
+		}
+		if cutTempsSpaceThere(pg, "main/.x.md.tmp-1") {
+			t.Errorf("dev's .git %s: main/.x.md.tmp-1 left, main not swept", how)
+		}
+	}
+}
+
+// A temp-like file in no store of the wiki (at the top, or in a folder of
+// a space not among the stores) is in no history that could say whether
+// it is kept: it is left, not counted untracked.
+func TestCutTempsInNoStoreKept(t *testing.T) {
+	pg := r5SplitPages(t)
+	rels := []string{".n.md.tmp-1", "ops/.n.md.tmp-2"}
+	var paths []string
+	for _, rel := range rels {
+		putFile(t, pg, rel, []byte("theirs"))
+		paths = append(paths, filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)))
+	}
+	if left := pg.untracked(paths); len(left) != 0 {
+		t.Errorf("untracked in no store: %q, want none", left)
 	}
 }
 

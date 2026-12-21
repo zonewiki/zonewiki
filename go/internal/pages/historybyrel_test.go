@@ -123,9 +123,8 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, err := pg.untrackedOf([]string{"dev/b.md", "dev/new.tmp", "main/a.md", "main/new.tmp", "top.md"}); err != nil ||
-		!slices.Equal(got, []string{"dev/new.tmp", "main/new.tmp", "top.md"}) {
-		t.Errorf("untrackedOf: %q, %v; want each store's new file, and the one in no store", got, err)
+	if got := pg.untrackedOf([]string{"dev/b.md", "dev/new.tmp", "main/a.md", "main/new.tmp", "top.md"}); !slices.Equal(got, []string{"main/new.tmp", "dev/new.tmp"}) {
+		t.Errorf("untrackedOf: %q; want each store's new file, and not the one in no store", got)
 	}
 	if err := os.WriteFile(b, []byte("- [x] b <!--d:2026-12-17T09:00:00-->\nmore\n"), 0o666); err != nil {
 		t.Fatal(err)

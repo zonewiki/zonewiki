@@ -31,6 +31,7 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // uploadPlan: what the pages of a move take along of the uploads they show
@@ -765,36 +766,10 @@ func (pg *Pages) DropStagedCopies() {
 
 // untracked: those of paths (in the wiki's folder) its history never
 // took in (storage.UntrackedOf: git's index doesn't have them), asked of
-// the store; all of them where the wiki has no history (no .git, folder
-// or gitdir file: history.HasGitDir), which only a wiki kept whole
-// (place.OneStore) can; none where it has one that can't be asked (git
-// not on PATH, an error, a store's folder without its repository: never
-// "nothing tracked"), said in the log (SweepAtStart).
+// each store's history (untrackedOf); all of them where a wiki kept whole
+// (place.OneStore) has no history (no .git, folder or gitdir file:
+// history.HasGitDir) (SweepAtStart).
 func (pg *Pages) untracked(paths []string) []string {
-	if len(paths) == 0 {
-		return paths
-	}
-	none, err := pg.Store.Layout() == place.OneStore, error(nil)
-	for _, r := range pg.Store.Repositories() {
-		has, hasErr := history.HasGitDir(r.Dir)
-		switch {
-		case hasErr != nil:
-			err = hasErr
-		case has:
-			none = false
-		case !none:
-			err = fmt.Errorf("the store %s has no repository to ask", r.Folder)
-		}
-		if err != nil {
-			break
-		}
-	}
-	if err == nil && none {
-		return paths
-	}
-	if err == nil && !pg.Cfg.Caps.History {
-		err = errors.New("git isn't on PATH")
-	}
 	rels := make([]string, len(paths))
 	of := make(map[string]string, len(paths))
 	for i, p := range paths {
@@ -802,35 +777,69 @@ func (pg *Pages) untracked(paths []string) []string {
 		rels[i] = filepath.ToSlash(rel)
 		of[rels[i]] = p
 	}
-	var untracked []string
-	if err == nil {
-		untracked, err = pg.untrackedOf(rels)
-	}
-	if err != nil {
-		oplog.Logf("the store can't say whether it keeps %d temp-like files (%v): all are left", len(paths), err)
-		return nil
-	}
 	var left []string
-	for _, rel := range untracked {
+	for _, rel := range pg.untrackedOf(rels) {
 		left = append(left, of[rel])
 	}
 	return left
 }
 
 // untrackedOf: those of rels the history of the store each is kept in
-// never took in (storage.UntrackedOf); one in no store none took in.
-func (pg *Pages) untrackedOf(rels []string) ([]string, error) {
-	groups, nowhere, err := pg.HistoryRels(rels)
+// never took in (storage.UntrackedOf), store by store: all of a store's
+// where a wiki kept whole has no history; none of a store's where its
+// history can't be asked (untrackedIn's error), nor any in none of the
+// wiki's stores, which no history could say is kept, each said in the
+// log: never read as "nothing tracked", and the other stores still
+// asked.
+func (pg *Pages) untrackedOf(rels []string) []string {
+	layout := pg.Store.Layout()
+	byKey := map[storage.StoreKey][]string{}
+	for _, rel := range rels {
+		if key, _, ok := place.StoreOf(layout, rel); ok {
+			byKey[storage.StoreKey(key)] = append(byKey[storage.StoreKey(key)], rel)
+		}
+	}
+	var untracked []string
+	asked := 0
+	for _, r := range pg.Store.Repositories() {
+		in := byKey[r.Key]
+		if len(in) == 0 {
+			continue
+		}
+		asked += len(in)
+		got, err := pg.untrackedIn(r, layout, in)
+		if err != nil {
+			oplog.Logf("the store %q can't say whether it keeps %d temp-like files (%v): they are left", r.Folder, len(in), err)
+			continue
+		}
+		untracked = append(untracked, got...)
+	}
+	if n := len(rels) - asked; n > 0 {
+		oplog.Logf("%d temp-like files are in none of the wiki's stores, which could say whether they are kept: they are left", n)
+	}
+	return untracked
+}
+
+// untrackedIn: those of rels (the store r's) its history never took in;
+// all of them where it has no .git and the wiki is kept whole in it (no
+// history at all). An error where its history can't be asked: a .git
+// that can't be looked at, none in a store of several (its repository
+// gone, or not made yet), git not on PATH, a failed git.
+func (pg *Pages) untrackedIn(r store.Repository, layout place.StoreLayout, rels []string) ([]string, error) {
+	has, err := history.HasGitDir(r.Dir)
+	switch {
+	case err != nil:
+		return nil, err
+	case !has && layout == place.OneStore:
+		return rels, nil
+	case !has:
+		return nil, errors.New("it has no repository")
+	case !pg.Cfg.Caps.History:
+		return nil, errors.New("git isn't on PATH")
+	}
+	h, err := pg.HistoryIn(r.Key)
 	if err != nil {
 		return nil, err
 	}
-	var untracked []string
-	for _, g := range groups {
-		of, err := storage.UntrackedOf(context.Background(), g.History, g.Rels)
-		if err != nil {
-			return nil, err
-		}
-		untracked = append(untracked, of...)
-	}
-	return append(untracked, nowhere...), nil
+	return storage.UntrackedOf(context.Background(), h, rels)
 }

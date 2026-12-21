@@ -397,7 +397,7 @@ var storageReadsToday = map[string]int{
 	"internal/pages/takennote.go NoteTaken":                   1,
 	"internal/pages/takennote.go Taken":                       1,
 	"internal/pages/moveuploads.go DropStagedCopies":          2,
-	"internal/pages/moveuploads.go untracked":                 1,
+	"internal/pages/moveuploads.go untrackedIn":               1,
 	"internal/shared/placelanding.go landFileWrites":          2, // LandFiles' writes landed (LandWrites, or LandSequence across stores), as WritePagesOp's and CreateQuicknote's Land were
 	"internal/pages/pageopsimport.go ImportOp":                1,
 	"internal/pages/pageopsimport.go importBody":              1, // the converter's folder, not the wiki's

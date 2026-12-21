@@ -227,25 +227,25 @@ func TestSpacedCallersImportInto(t *testing.T) {
 // A start takes away the temp files cut-off uploads left in the uploads'
 // folders of the layout: dev/_assets and ~/alice/home/_assets under
 // SpaceStores (each store with its repository, which says what it
-// tracks), spaces/dev/_assets under OneStore.
+// tracks: only with git, in a wiki on disk), spaces/dev/_assets under
+// OneStore.
 func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
-		t.Skip("no git, or the wiki kept in another store")
-	}
 	one := testPages(t, map[string]string{"spaces/dev/roadmap": "# Roadmap\n"})
-	pg := spacedCallersFoldersPages(t)
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
+	type sweep struct {
 		name  string
 		pg    *Pages
 		temps []string
-	}{
-		{"OneStore", one, []string{"spaces/dev/_assets/.a.png.tmp-1"}},
-		{"SpaceStores", pg, []string{"dev/_assets/.a.png.tmp-1", "~/alice/home/_assets/.b.png.tmp-2"}},
-	} {
+	}
+	cases := []sweep{{"OneStore", one, []string{"spaces/dev/_assets/.a.png.tmp-1"}}}
+	if _, err := exec.LookPath("git"); err == nil && store.OpenerInUse() == nil {
+		pg := spacedCallersFoldersPages(t)
+		pg.Cfg.Caps.History = true
+		if err := pg.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		cases = append(cases, sweep{"SpaceStores", pg, []string{"dev/_assets/.a.png.tmp-1", "~/alice/home/_assets/.b.png.tmp-2"}})
+	}
+	for _, c := range cases {
 		for _, rel := range c.temps {
 			abs := filepath.Join(c.pg.Cfg.Data, filepath.FromSlash(rel))
 			if err := os.MkdirAll(filepath.Dir(abs), 0o777); err != nil {
