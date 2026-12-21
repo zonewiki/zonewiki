@@ -343,7 +343,7 @@ def test_an_assistant_follows_a_list_for_its_user(alice, wiki_dir, smtp):
         resp = alice.post("/mcp", headers={**HOST, "Authorization": "Bearer dan-token"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "watch_page", "arguments": args}}).get_json()
         return resp["result"]["content"][0]["text"], resp["result"].get("isError", False)
-    text, err = call(slug="main/#team")
+    text, err = call(slug="#team")
     assert not err and "follows the task list team" in text
     assert "#team" in watch_file(wiki_dir, "dan")["lists"]
     task = new(alice, title="Added by alice")
@@ -352,9 +352,9 @@ def test_an_assistant_follows_a_list_for_its_user(alice, wiki_dir, smtp):
         "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "search_tasks", "arguments": {"query": "Added by alice"}}}).get_json()
     said = found["result"]["content"][0]["text"]
     assert "alice added it" in said and "the user follows it with its list" in said
-    text, err = call(slug="main/#team", watch=False)
+    text, err = call(slug="#team", watch=False)
     assert not err and watch_file(wiki_dir, "dan") == {}
-    text, err = call(slug="main/#nosuch")
+    text, err = call(slug="#nosuch")
     assert err and "No list" in text
     assert task["id"]
 

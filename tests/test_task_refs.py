@@ -141,8 +141,8 @@ class TestRendering:
 
 class TestLinkedTasks:
     def test_inline_task_is_not_repeated_under_linked_tasks(self, client, wiki_dir):
-        shown = task(client, title="Shown inline", description="see [[notes]]")
-        other = task(client, title="Only linked", description="see [[notes]]")
+        shown = task(client, title="Shown inline", description="see [[main/notes]]")
+        other = task(client, title="Only linked", description="see [[main/notes]]")
         write_page(wiki_dir, "main/notes", f"# Notes\n\n[[task:{shown['id'][:8]}]]\n")
         linked = view(client).split('id="task-backlinks"', 1)[1]
         assert "Only linked" in linked and "Shown inline" not in linked
@@ -162,14 +162,14 @@ class TestItsList:
 
     def test_chip_links_to_the_tasks_list(self, client, wiki_dir):
         t = self._setup(client, wiki_dir)
-        body = view(client, "todo")     # a page that shows another list, of the name of its tag
+        body = view(client, "main/todo")     # a page that shows another list, of the name of its tag
         assert f'href="/tasks?task={t["id"]}&amp;view=open&amp;list=presentideas"' in body
         assert '<span class="task-ref-badge task-ref-list">presentideas</span>' in body
 
     def test_linked_tasks_link_to_the_tasks_list(self, client, wiki_dir):
         t = self._setup(client, wiki_dir)
         write_page(wiki_dir, "main/todo", "# Todo\n\n[[tasks: list=task]]\n")   # no chip: Linked tasks
-        linked = view(client, "todo").split('id="task-backlinks"', 1)[1]
+        linked = view(client, "main/todo").split('id="task-backlinks"', 1)[1]
         assert f'href="/tasks?task={t["id"]}&amp;view=open&amp;list=presentideas"' in linked
 
     def test_a_task_in_no_list_links_to_all_tasks(self, client, wiki_dir):
@@ -193,10 +193,10 @@ class TestSearch:
         def found(q):
             res = client.get(f"/api/search?q={q}", headers=HOST).get_json()
             return [r["slug"] for r in res if r.get("type") != "task"]
-        assert "notes" in found("passport")
+        assert "main/notes" in found("passport")
         put(client, t["id"], title="Renew driving licence")
-        assert "notes" in found("licence")
-        assert "notes" not in found("passport")
+        assert "main/notes" in found("licence")
+        assert "main/notes" not in found("passport")
 
     def test_the_pages_section_follows_the_rename_too(self, client, wiki_dir, monkeypatch):
         """A result opens the section that matched, and search_wiki gives
@@ -209,7 +209,7 @@ class TestSearch:
 
         def href(q):
             res = client.get(f"/api/search?q={q}", headers=HOST).get_json()
-            return next((r["href"] for r in res if r.get("slug") == "notes"), None)
+            return next((r["href"] for r in res if r.get("slug") == "main/notes"), None)
 
         def sections(q):
             resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer t"}, json={
@@ -229,7 +229,7 @@ class TestMcp:
         write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id'][:8]}]] and [[task:deadbeef]]\n")
         resp = client.post("/mcp", headers={**HOST, "Authorization": "Bearer t"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "read_page", "arguments": {"slug": "notes"}}})
+            "params": {"name": "read_page", "arguments": {"slug": "main/notes"}}})
         text = resp.get_json()["result"]["content"][0]["text"]
         assert f"[[task:{t['id'][:8]}]] and [[task:deadbeef]]" in text      # raw page kept
         assert f"- [[task:{t['id'][:8]}]]: Book flights (open, due 2030-01-02) " in text

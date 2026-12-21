@@ -297,7 +297,7 @@ class TestNames:
 
     def block(self, client, wiki_dir):
         """The data block a page with a task list brings along."""
-        (wiki_dir / "team.md").write_text("# Team\n\n[[tasks:]]\n")
+        (wiki_dir / "main/team.md").write_text("# Team\n\n[[tasks:]]\n")
         html = client.get("/page/main/team", headers=HOST).get_data(as_text=True)
         return json.loads(html.split('class="tasks-initial">', 1)[1].split("</script>", 1)[0])
 
@@ -351,7 +351,7 @@ class TestEmbed:
         assert self.today(tasks, wiki_dir, "assignee=bob") == 1
 
     def test_the_page_tells_the_browser(self, alice, wiki_dir):
-        (wiki_dir / "team.md").write_text("# Team\n\n[[tasks: assignee=@Me]]\n")
+        (wiki_dir / "main/team.md").write_text("# Team\n\n[[tasks: assignee=@Me]]\n")
         html = alice.get("/page/main/team", headers=HOST).get_data(as_text=True)
         assert 'data-init-assignee="me"' in html
         assert 'name="assignee"' in html.split('id="task-settings-modal', 1)[1]     # the settings dialog's row
@@ -359,7 +359,7 @@ class TestEmbed:
     def test_a_pinned_filter_gives_new_tasks_no_assignee(self, alice, wiki_dir):
         """pin= in an embed means nothing since pins are of lists, and a list
         has no assignee: New task from anywhere assigns no one."""
-        (wiki_dir / "team.md").write_text("# Team\n\n[[tasks: assignee=me pin=default]]\n")
+        (wiki_dir / "main/team.md").write_text("# Team\n\n[[tasks: assignee=me pin=default]]\n")
         assert "data-tasks-assignee" not in alice.get("/page/main/index", headers=HOST).get_data(as_text=True)
 
     def test_the_export_takes_it(self, tasks):
@@ -367,10 +367,10 @@ class TestEmbed:
         assert sorted(t["title"] for t in got) == ["A1", "A2"]
 
     def test_the_settings_dialog_writes_it(self, alice, wiki_dir):
-        path = wiki_dir / "team.md"
+        path = wiki_dir / "main/team.md"
         path.write_text("[[tasks: tag=a]]\n")
         save = lambda was, **set: alice.post("/api/tasks/settings", headers=HOST,
-                                             json={"page": "team", "index": 0, "was": was, "set": set})
+                                             json={"page": "main/team", "index": 0, "was": was, "set": set})
         assert save("tag=a", assignee="Me|@Bob").status_code == 200
         assert path.read_text() == "[[tasks: tag=a assignee=me|bob]]\n"
         for bad in ("a b", "bob;", "|bob", "-", "bob,,"):
@@ -519,7 +519,7 @@ class TestMyTasks:
         on /tasks, in an embed, in an export; the Tasks links go to All
         tasks and count it, even what a list left out holds; My tasks'
         settings and tabs are not hers to save. alice's are as they were."""
-        (wiki_dir / "board.md").write_text("# Board\n\n[[tasks: list=mine]]\n")
+        (wiki_dir / "main/board.md").write_text("# Board\n\n[[tasks: list=mine]]\n")
         assert self.home(team, "side", "off").status_code == 200
         login(team, "carol")
         every = ["A1", "A2", "B1", "N1", "N2"]
@@ -846,7 +846,7 @@ class TestAssistant:
         assert "assigned to: bob (who can no longer be given tasks" in mcp("search_tasks", assignee="none")
 
     def test_a_new_task_is_assigned_only_when_told(self, mcp, wiki_dir):
-        (wiki_dir / "team.md").write_text("# Team\n\n[[tasks: assignee=me pin=default]]\n")
+        (wiki_dir / "main/team.md").write_text("# Team\n\n[[tasks: assignee=me pin=default]]\n")
         assert "assigned to" not in mcp("create_task", title="No one by default")
         assert "assigned to: bob" in mcp("create_task", title="Said so", assignee="bob", list="team")
         assert "assigned to: alice (the user)" in mcp("create_task", title="Mine", assignee="me", list="team")

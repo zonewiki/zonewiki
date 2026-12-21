@@ -217,8 +217,8 @@ def _sign_in(client, name):
     return client
 
 
-def _git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True, env=settings.GIT_ENV).stdout
+def _git(wiki, *args, space=layout.MAIN):
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True, env=settings.GIT_ENV).stdout
 
 
 @pytest.fixture()
@@ -245,9 +245,8 @@ def _new(client, title, **fields):
 
 
 def _space(t):
-    """A task's space as its JSON says it: "" the main space, "~" its
-    asker's own, else the made space's name."""
-    return "~" if t.get("private") else t.get("space") or ""
+    """A task's space as its JSON says it: its space's folder (main, ~/alice/home, dev)."""
+    return t.get("space") or ""
 
 
 def _ranked_in(client, space):
@@ -258,7 +257,13 @@ def _ranked_in(client, space):
 
 def _files(wiki, folder):
     """Every file under folder, by its path, with what it holds."""
-    return {str(p.relative_to(wiki)): p.read_bytes() for p in sorted((wiki / folder).rglob("*")) if p.is_file()}
+    return {str(p.relative_to(wiki)): p.read_bytes() for p in sorted((wiki / folder).rglob("*"))
+            if p.is_file() and ".git" not in p.relative_to(wiki / folder).parts}
+
+
+def _others_files(wiki):
+    """The files of the spaces bob isn't in: alice's own, dev and ops."""
+    return {**_files(wiki, layout.own("alice")), **_files(wiki, layout.space("dev")), **_files(wiki, layout.space("ops"))}
 
 
 def test_a_new_task_is_on_top_of_its_own_spaces_order(client, team):
@@ -272,15 +277,15 @@ def test_a_new_task_is_on_top_of_its_own_spaces_order(client, team):
     first = _new(client, "Bob's first", list="team")
     _new(client, "Bob's last", list="team", position="bottom")
     _sign_in(client, "alice")
-    assert _ranked_in(client, "") == ["Bob's first", "Bob's last"]
-    assert _ranked_in(client, "~") == ["Alice's own"] and _ranked_in(client, "dev") == ["Alice's code"]
+    assert _ranked_in(client, "main") == ["Bob's first", "Bob's last"]
+    assert _ranked_in(client, "~/alice/home") == ["Alice's own"] and _ranked_in(client, "dev") == ["Alice's code"]
     # Dragged to the top of what he sees, a task is on top of its space.
     _sign_in(client, "bob")
     last = _tasks(client)["Bob's last"]
     assert _move(client, [{"id": last["id"], "after": None, "before": first["id"]}]).status_code == 204
     _sign_in(client, "alice")
-    assert _ranked_in(client, "") == ["Bob's last", "Bob's first"]
-    assert _ranked_in(client, "~") == ["Alice's own"] and _ranked_in(client, "dev") == ["Alice's code"]
+    assert _ranked_in(client, "main") == ["Bob's last", "Bob's first"]
+    assert _ranked_in(client, "~/alice/home") == ["Alice's own"] and _ranked_in(client, "dev") == ["Alice's code"]
     # A position by a task of another space is refused, with nothing written.
     before = {t: v["sort_order"] for t, v in _tasks(client).items()}
     resp = create_task(client, title="Elsewhere", list="dev/code", position={"after": first["id"]})
@@ -325,7 +330,7 @@ def test_room_is_made_in_the_space_alone_and_no_other_spaces_file_is_written(cli
     made = {t: _new(client, t, list="team", position="bottom")["id"] for t in ("Z", "A", "S", "B")}
     _new(client, "Alice's own")
     _new(client, "Alice's code", list="dev/code")
-    theirs = _files(team, "spaces")
+    theirs = _others_files(team)
     _sign_in(client, "bob")
     log = _git(team, "log", "--format=%H")
     x, y = _new(client, "X", list="team")["id"], _new(client, "Y", list="team")["id"]
@@ -334,10 +339,10 @@ def test_room_is_made_in_the_space_alone_and_no_other_spaces_file_is_written(cli
     for _ in range(40):                                                # each right after A, before the other
         assert _move(client, [{"id": moved, "after": made["A"], "before": below}]).status_code == 204
         moved, below = below, moved
-    assert _ranked_in(client, "") == ["Z", "A", "X", "Y", "S", "B"]
+    assert _ranked_in(client, "main") == ["Z", "A", "X", "Y", "S", "B"]
     numbers = [t["sort_order"] for t in _tasks(client).values()]
     assert len(set(numbers)) == len(numbers)
-    assert _files(team, "spaces") == theirs
+    assert _others_files(team) == theirs
     authors = _git(team, "log", "--format=%an|%s", f"{log.split()[0]}..HEAD").splitlines()
     assert authors and all(a.startswith("bob|") for a in authors), authors
 
@@ -350,10 +355,10 @@ def test_a_task_moved_to_another_space_is_on_top_there(client, team):
         _new(client, t, list="team", position="bottom")
     code = {t: _new(client, t, list="dev/code", position="bottom")["id"] for t in ("C1", "C2", "C3", "C4", "C5")}
     assert put_yes(client, code['C5'], {"list": "team"}).status_code == 200
-    assert _ranked_in(client, "") == ["C5", "M1", "M2", "M3"]
+    assert _ranked_in(client, "main") == ["C5", "M1", "M2", "M3"]
     resp = batch_yes(client, [{"id": code["C4"], "list": "team"}, {"id": code["C3"], "list": "team"}])
     assert resp.status_code == 200
-    assert _ranked_in(client, "") == ["C3", "C4", "C5", "M1", "M2", "M3"]
+    assert _ranked_in(client, "main") == ["C3", "C4", "C5", "M1", "M2", "M3"]
     # A list that goes to another space takes its tasks on top there, in their order.
     assert form_yes(client, "/tasks/list-for", {"list": "team", "for": "group:dev"}).status_code == 302
     assert _ranked_in(client, "dev") == ["C3", "C4", "C5", "M1", "M2", "M3", "C1", "C2"]
@@ -390,11 +395,11 @@ def test_a_drag_in_one_space_writes_no_other_spaces_file(client, team):
     _new(client, "Code", list="dev/code")
     path = team / layout.tasks_file(layout.space("dev"), "code")
     path.write_text(re.sub(r'"sort_order": [-0-9.e]+', '"sort_order": null', path.read_text()))
-    _git(team, "add", "-A")
-    _git(team, "commit", "-qm", "Edit by hand")
+    _git(team, "add", "-A", space=layout.space("dev"))
+    _git(team, "commit", "-qm", "Edit by hand", space=layout.space("dev"))
     theirs = _files(team, layout.space("dev"))
     assert _move(client, [{"id": b, "after": None, "before": a}]).status_code == 204
-    assert _ranked_in(client, "") == ["B", "A"]
+    assert _ranked_in(client, "main") == ["B", "A"]
     assert _files(team, layout.space("dev")) == theirs
     _new(client, "New in main", list="team")
     assert _files(team, layout.space("dev")) == theirs
@@ -417,13 +422,13 @@ def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, 
     _sign_in(client, "bob")
     reopened = client.put(f"/api/tasks/{c6['id']}", json={"completed": False}, headers=HOST).get_json()
     assert reopened["sort_order"] != c6["sort_order"]
-    assert _ranked_in(client, "") == ["C6", "M1", "M2"]
+    assert _ranked_in(client, "main") == ["C6", "M1", "M2"]
     # A list moved to another space takes its closed tasks along, out of its old order.
     _sign_in(client, "alice")
     assert form_yes(client, "/tasks/list-for", {"list": "dev/code", "for": ""}).status_code == 302
     resp = client.post("/api/tasks/batch-complete", json={"ids": [c5["id"]], "completed": False}, headers=HOST)
     assert resp.status_code == 200, resp.get_json()
-    assert _ranked_in(client, "")[0] == "C5"
+    assert _ranked_in(client, "main")[0] == "C5"
 
 
 def test_a_hidden_neighbour_answers_as_no_task(client, team):
@@ -455,9 +460,9 @@ def test_the_next_copy_of_a_task_moved_and_closed_is_on_top_of_its_new_space(cli
     resp = put_yes(client, weekly['id'], {"list": "team", **close})
     assert resp.status_code == 200, resp.get_json()
     copies = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == weekly["id"]]
-    assert len(copies) == 1 and _space(copies[0]) == ""
+    assert len(copies) == 1 and _space(copies[0]) == "main"
     assert copies[0]["sort_order"] != weekly["sort_order"]
-    assert _ranked_in(client, "") == ["Weekly", "M1", "M2"]
+    assert _ranked_in(client, "main") == ["Weekly", "M1", "M2"]
 
 
 def _kept(wiki, id):
@@ -492,4 +497,4 @@ def test_a_closed_task_keeps_its_number_in_its_space_and_loses_it_leaving(client
     assert _kept(team, ids["C3"])["sort_order"] == kept and _kept(team, ids["C4"])["sort_order"] is None
     _sign_in(client, "bob")
     assert client.put(f"/api/tasks/{ids['C4']}", json={"wont_do": False}, headers=HOST).status_code == 200
-    assert _ranked_in(client, "") == ["C4", "M1", "M2"]
+    assert _ranked_in(client, "main") == ["C4", "M1", "M2"]
