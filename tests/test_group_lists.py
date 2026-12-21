@@ -143,12 +143,12 @@ READS = [
     ("GET", "/api/tasks/assignable", {}),
     ("GET", "/search", {"query_string": {"q": SECRET}}),
     ("GET", "/api/search", {"query_string": {"q": SECRET}}),
-    ("GET", "/page/plans", {}),                    # a [[task:…]] of the list, and an embed of it
-    ("GET", "/edit/plans", {}),
-    ("GET", "/page/index", {}),
+    ("GET", "/page/main/plans", {}),                    # a [[task:…]] of the list, and an embed of it
+    ("GET", "/edit/main/plans", {}),
+    ("GET", "/page/main/index", {}),
     ("GET", "/uncommitted", {}),
     ("GET", "/api/uncommitted", {}),
-    ("GET", "/history/plans", {}),
+    ("GET", "/history/main/plans", {}),
     ("GET", "/changes", {}),
     ("POST", "/api/preview", {"data": "[[task:{open8}]] [[task:{done}]] [[tasks: list=" + REF + "]]"}),
     ("POST", "/api/render-notes", {"json": {"notes": ["[[task:{open8}]]"], "comments": ["[[task:{done}]]"]}}),
@@ -193,7 +193,7 @@ def test_anyone_elses_counts_and_views_leave_it_out(client, wiki, who):
     assert page.replace(LIST, "nosuch") == none and 'id="list-rename-btn"' not in page
     assert f'data-place="list:{REF}"' not in client.get("/tasks", headers=HOST).get_data(as_text=True)
     # The embed on a shared page says what it says of a name no list has.
-    plans = client.get("/page/plans", headers=HOST).get_data(as_text=True)
+    plans = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert "tasks-app" not in plans or f'data-init-list="{REF}"' not in plans
 
 
@@ -1069,7 +1069,7 @@ def test_an_assistants_file_for_a_task_by_its_short_id_is_the_tasks(client, wiki
     short = own["id"][:8]
     said = mcp(client, "alice", "upload_file", filename="hers.txt", text="hers", page=short)
     assert f"(/_tasks/files/{own['id']}/_assets/hers.txt)" in said and "who sees the task" in said, said
-    said = mcp(client, "alice", "upload_file", filename="ref.txt", text="hers", page=f"[[task:{short}]]")
+    said = mcp(client, "alice", "upload_file", filename="ref.txt", text="hers", page=f"main/[[task:{short}]]")
     assert f"(/_tasks/files/{own['id']}/_assets/ref.txt)" in said, said
     said = mcp(client, "carol", "upload_file", filename="c.txt", text="c", page=IDS["open"][:8])  # a member's, of a list for some
     assert f"(/_tasks/files/{IDS['open']}/_assets/c.txt)" in said, said
@@ -1080,7 +1080,7 @@ def test_an_assistants_file_for_a_task_by_its_short_id_is_the_tasks(client, wiki
     assert not (wiki / layout.uploads()).exists() or not any((wiki / layout.uploads()).iterdir())
     # A page that goes by such a name is still the page.
     (wiki / "deadbeef.md").write_text("# Deadbeef\n")
-    assert "[d.txt](_assets/d.txt)" in mcp(client, "alice", "upload_file", filename="d.txt", text="d", page="deadbeef")
+    assert "[d.txt](_assets/d.txt)" in mcp(client, "alice", "upload_file", filename="d.txt", text="d", page="main/deadbeef")
 
 
 PNG2 = b"\x89PNG\r\n\x1a\n" + b"1" * 16

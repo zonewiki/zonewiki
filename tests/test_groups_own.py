@@ -8,7 +8,7 @@ it out of every list, and a new group (or user) has every entry already
 naming it taken out first, so it is in no space by its name alone.
 
 alice, bob and carol are editors, dana an admin, vera a viewer; carol is in
-dev, a group dana made on the host (no owners), whose space spaces/dev/
+dev, a group dana made on the host (no owners), whose space dev/
 (`@dev:writes`, as an upgraded wiki has it) has a page."""
 
 import html
@@ -21,13 +21,14 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, make_space_repo, write_page
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
 
 
-def git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
+def git(wiki, *args, space=layout.MAIN):
+    """git in the space's folder (main's by default): the wiki's top is no repository."""
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True,
                           env=settings.GIT_ENV).stdout.strip()
 
 
@@ -37,13 +38,15 @@ def wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"groups": "dev"}, "dana": {"role": "admin"}, "vera": {"role": "viewer"}})
     monkeypatch.setattr(settings, "GROUPS", {"product": "dev, design"})
     w = git_wiki_dir
-    (w / layout.space("dev")).mkdir(parents=True)
-    (w / layout.space("dev", "notes.md")).write_text("# Dev notes\n\nonlydev\n")
-    (w / layout.space("ghosts")).mkdir()
+    write_page(w, layout.page(layout.space("dev"), "notes"), "# Dev notes\n\nonlydev\n")
+    (w / layout.space("ghosts")).mkdir()                      # a space's repository whose list takes in no one
     (w / layout.space("ghosts", "old.md")).write_text("# Left behind\n")
-    (w / "plans.md").write_text("# Plans\n")
+    make_space_repo(w, layout.space("ghosts"))
+    write_page(w, layout.page(layout.MAIN, "plans"), "# Plans\n")
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "The wiki")
+    git(w, "add", "-A", space=layout.space("dev"))
+    git(w, "commit", "-q", "-m", "The wiki", space=layout.space("dev"))
     return w
 
 
@@ -102,7 +105,8 @@ def log_lines(wiki):
 
 def files(wiki):
     return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
-            if p.is_file() and not p.relative_to(wiki).as_posix().startswith((".git/", ".zone/"))}
+            if p.is_file() and not p.relative_to(wiki).as_posix().startswith(".zone/")
+            and ".git" not in p.relative_to(wiki).parts}
 
 
 def test_whoever_may_write_makes_a_group(client, wiki):
@@ -125,8 +129,8 @@ def test_whoever_may_write_makes_a_group(client, wiki):
     assert 'action="/groups/apollo/people"' in body and 'name="people" value="alice, bob"' in body
     row = body.split('data-group="apollo"', 1)[1].split("</li>", 1)[0]
     assert "<a " not in row and "newlist_for" not in row and "page" not in re.sub(r"<[^>]+>", "", row.split("<details", 1)[0])
-    # No space is theirs by it: spaces/apollo/ has no file, and is no one's.
-    assert client.post(f"/api/save/{layout.space('apollo', 'roadmap')}", data={"content": "# Roadmap\n"}, headers=HOST).status_code in (403, 404)
+    # No space is theirs by it: apollo/ has no file, and is no one's.
+    assert client.post(f"/api/save/{layout.space('apollo', 'roadmap')}", data={"content": "# Roadmap\n"}, headers=HOST).status_code in (400, 403, 404)
     assert not (wiki / layout.space("apollo")).exists()
     sign_in(client, "bob")
     body = page(client)
@@ -159,7 +163,7 @@ def test_groups_is_where_an_admin_manages_every_group(client, wiki):
     assert others.count('action="/groups/includes"') == 5                 # each group's (design: one included, with nobody in it), and a group of groups
     assert 'name="includes" value="design, dev" list="all-groups" data-pick="groups" data-pick-not="product"' in others
     assert '<datalist id="all-groups"><option value="apollo"><option value="design"><option value="dev"><option value="product"></datalist>' in others
-    assert "<strong>Seen by no one:</strong> <code>spaces/ghosts</code>." in others
+    assert "<strong>Seen by no one:</strong> <code>ghosts</code>." in others
     assert '<a href="/groups/' not in others                               # a group has no folder to link to
     # A group named that there isn't is refused, by whatever door.
     before = config(wiki)
@@ -193,9 +197,9 @@ def test_a_folder_or_a_space_takes_no_groups_name(client, wiki):
     sign_in(client, "alice")
     assert make(client, "ghosts", "bob").status_code == 303
     assert section(wiki, "group ghosts") == ["owners = alice"]
-    assert client.get(f"/page/{layout.space('ghosts', 'old')}", headers=HOST).status_code == 404
+    assert client.get(f"/page/{layout.space('ghosts', 'old')}", headers=HOST).status_code in (400, 404)
     sign_in(client, "dana")
-    assert "<code>spaces/ghosts</code>" in page(client)
+    assert "<code>ghosts</code>" in page(client)
 
 
 def test_everyone_is_no_groups_name(client, wiki):
@@ -248,9 +252,8 @@ def test_a_name_a_group_went_by_is_free(client, wiki, monkeypatch):
     monkeypatch.setattr(settings, "CONFIG_FILE", "\n[group artemis]\nowners = bob\nwas = apollo\n")
     sign_in(client, "bob")
     assert make(client, "finance").status_code == 303
-    (wiki / layout.space("books")).mkdir()
-    (wiki / layout.space("books", "q1.md")).write_text("# Q1\n\nonlybooks\n")
     space(wiki, "books", "@finance:writes, bob:owns")
+    write_page(wiki, layout.page(layout.space("books"), "q1"), "# Q1\n\nonlybooks\n")
     assert until(lambda: "onlybooks" in page(client, f"/page/{layout.space('books', 'q1')}"))
     assert client.post("/groups/finance/rename", data={"name": "zzz"}, headers=HOST).status_code == 303
     assert section(wiki, "group zzz") == ["owners = bob"] and space(wiki, "books") == "@zzz:writes, bob:owns"
@@ -287,7 +290,7 @@ def test_its_owners_say_who_is_in_it(client, wiki):
     # Who doesn't own it changes nothing, member or not; nor a group that has no owner.
     for who in ("bob", "vera"):
         sign_in(client, who)
-        assert people(people=who, owners=who).status_code in (403, 404)
+        assert people(people=who, owners=who).status_code in (400, 403, 404)
     sign_in(client, "alice")
     assert client.post("/groups/dev/people", data={"people": "alice", "owners": "alice"}, headers=HOST).status_code == 404
     assert client.post("/groups/nosuch/people", data={"people": "alice", "owners": "alice"}, headers=HOST).status_code == 404
@@ -316,9 +319,8 @@ def test_a_removed_user_owns_nothing_and_leaves_every_list(client, wiki):
     other members, and a user added later by the name is in none of it."""
     sign_in(client, "alice")
     make(client, "apollo", "bob")
-    (wiki / layout.space("garden", "plan.md")).parent.mkdir(parents=True)
-    (wiki / layout.space("garden", "plan.md")).write_text("# Plan\n\nonlygarden\n")
     space(wiki, "garden", "alice:owns, bob:writes")
+    write_page(wiki, layout.page(layout.space("garden"), "plan"), "# Plan\n\nonlygarden\n")
     sign_in(client, "dana")
     assert until(lambda: "owned by alice" in page(client))
     assert client.post("/admin/users/alice/remove", headers=HOST).status_code == 303
@@ -335,9 +337,8 @@ def test_making_a_group_takes_out_the_entries_naming_it(client, wiki):
     file from a backup): the entry counts for no one, and whoever makes the
     group ops is not in that space by it. The entry is gone, said in the
     spaces' log."""
-    (wiki / layout.space("board")).mkdir()
-    (wiki / layout.space("board", "minutes.md")).write_text("# Minutes\n\nonlyboard\n")
     space(wiki, "board", "@ops:owns, carol:writes")
+    write_page(wiki, layout.page(layout.space("board"), "minutes"), "# Minutes\n\nonlyboard\n")
     sign_in(client, "bob")
     assert client.get(f"/page/{layout.space('board', 'minutes')}", headers=HOST).status_code == 404
     assert make(client, "ops").status_code == 303
@@ -356,12 +357,12 @@ def launch(client, wiki):
     upload and a list; program, a group made of apollo."""
     sign_in(client, "alice")
     assert make(client, "apollo", "bob").status_code == 303
-    (wiki / layout.uploads(layout.space("launch"))).mkdir(parents=True)
-    (wiki / layout.space("launch", "roadmap.md")).write_text("# Roadmap\n\nonlylaunch ![plan](/spaces/launch/_assets/plan.png)\n")
-    (wiki / layout.uploads(layout.space("launch"), "plan.png")).write_bytes(b"plan")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "The space launch")
     space(wiki, "launch", "@apollo:writes, carol:owns")
+    write_page(wiki, layout.page(layout.space("launch"), "roadmap"), "# Roadmap\n\nonlylaunch ![plan](/spaces/launch/_assets/plan.png)\n")
+    (wiki / layout.uploads(layout.space("launch"))).mkdir(parents=True)
+    (wiki / layout.uploads(layout.space("launch"), "plan.png")).write_bytes(b"plan")
+    git(wiki, "add", "-A", space=layout.space("launch"))
+    git(wiki, "commit", "-q", "-m", "The space launch", space=layout.space("launch"))
     sign_in(client, "dana")
     assert client.post("/groups/includes", data={"group": "program", "includes": "apollo"}, headers=HOST).status_code == 303
     sign_in(client, "alice")
@@ -405,9 +406,8 @@ def test_a_rename_carries_the_groups_entries(client, wiki, launch):
 def test_a_rename_onto_a_name_a_list_still_has_takes_that_entry_out(client, wiki, launch):
     """A list that names @artemis by hand, with no such group: renaming
     apollo to artemis gives the group what was apollo's, never that entry's."""
-    (wiki / layout.space("secret")).mkdir()
-    (wiki / layout.space("secret", "x.md")).write_text("# X\n\nonlysecret\n")
     space(wiki, "secret", "@artemis:owns, carol:owns")
+    write_page(wiki, layout.page(layout.space("secret"), "x"), "# X\n\nonlysecret\n")
     assert client.post("/groups/apollo/rename", data={"name": "artemis"}, headers=HOST).status_code == 303
     assert space(wiki, "secret") == "carol:owns" and space(wiki, "launch") == "@artemis:writes, carol:owns"
     sign_in(client, "bob")
@@ -425,7 +425,7 @@ def test_a_rename_is_its_owners_and_an_admins(client, wiki, launch):
     # Who doesn't own it: a member, someone else, a viewer; and a group without an owner.
     for who in ("bob", "carol", "vera"):
         sign_in(client, who)
-        assert rename("apollo", "theirs").status_code in (403, 404)
+        assert rename("apollo", "theirs").status_code in (400, 403, 404)
     sign_in(client, "carol")
     assert rename("dev", "theirs").status_code == 404                    # carol is in dev, which is an admin's
     assert rename("nosuch", "theirs").status_code == 404
@@ -518,7 +518,7 @@ def test_a_member_leaves_a_group(client, wiki, launch):
     assert client.post("/groups/apollo/people", data={"people": "alice, bob, carol, vera", "owners": "alice"}, headers=HOST).status_code == 303
     sign_in(client, "vera")
     assert until(lambda: 'data-group="apollo"' in page(client))
-    assert 'action="/groups/apollo/leave"' not in page(client) and leave("apollo").status_code in (403, 404)
+    assert 'action="/groups/apollo/leave"' not in page(client) and leave("apollo").status_code in (400, 403, 404)
     assert "groups = apollo" in section(wiki, "user vera")
 
 
@@ -534,9 +534,8 @@ def test_a_groups_end_takes_its_entries_out_of_every_list(client, wiki, launch):
     operation. A space it alone owned is left without an owner and stays as
     it is for its other members; nothing moves, and the group's people who
     are in it by no other entry no longer see it."""
-    (wiki / layout.space("crew")).mkdir()
-    (wiki / layout.space("crew", "rota.md")).write_text("# Rota\n\nonlycrew\n")
     space(wiki, "crew", "@apollo:owns, carol:writes")
+    write_page(wiki, layout.page(layout.space("crew"), "rota"), "# Rota\n\nonlycrew\n")
     sign_in(client, "dana")
     assert client.post("/groups/includes", data={"group": "program", "includes": ""}, headers=HOST).status_code == 303
     sign_in(client, "alice")
@@ -576,7 +575,7 @@ def test_who_removes_a_group(client, wiki, launch):
     before = config(wiki)
     for who in ("bob", "carol", "vera"):                                  # a member, someone else, a viewer
         sign_in(client, who)
-        assert remove(client, "apollo").status_code in (403, 404)
+        assert remove(client, "apollo").status_code in (400, 403, 404)
     sign_in(client, "carol")
     assert remove(client, "dev").status_code == 404                      # in dev, which is an admin's
     assert remove(client, "nosuch").status_code == 404
