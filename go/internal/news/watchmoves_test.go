@@ -333,34 +333,37 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 }
 
 // A folder's move (WatchesMoved) carries a folder's watch only from and to
-// a name its mover could have named. Its subject is spaces/, the one
-// folder of all spaces before a repository per space: no folder holds two
-// spaces now (onestore-tests.md).
+// a name its mover could have named: a connection of alice's given main
+// and dev carries her watches of main/plans/ into dev/, but none into ops
+// or out of it, which it wasn't given; alice herself carries them there.
 func TestANarrowedMoverCarriesOnlyWhatItCouldName(t *testing.T) {
 	t.Parallel()
-	wk := testNews(t, map[string]string{layouttest.Space("dev", "roadmap"): "# Roadmap\n", layouttest.Space("ops", "runbook"): "# Runbook\n"})
+	wk := testNews(t, map[string]string{"main/plans/a": "# A\n", "main/plans/q/b": "# B\n",
+		layouttest.Space("dev", "roadmap"): "# Roadmap\n", layouttest.Space("ops", "runbook"): "# Runbook\n"})
 	newsWithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	alice := access.AsUser("alice")
-	// Alice's watch of spaces/ and of ops's folder stay when one given dev
-	// alone moves spaces/ away, and what it reaches follows; she herself
-	// carries all that moved.
 	keys := func() string {
 		got := slices.Sorted(maps.Keys(wk.Shared.WatchesOf("alice").Watch))
 		return strings.Join(got, " ")
 	}
-	for _, key := range []string{"spaces/", "dev/", "ops/"} {
+	for _, key := range []string{"main/plans/", "main/plans/q/", "ops/"} {
 		wk.News.SetWatch(alice, key, true)
 	}
-	onlyDev := alice.WithSpaces([]string{"main", "dev"})
-	moved := map[string]string{layouttest.Space("dev", "roadmap"): "z/dev/roadmap"}
-	if wk.Shared.WatchesMoved(onlyDev, moved, "spaces", "z", false); keys() != "spaces/ ops/ z/dev/" {
-		t.Errorf("after one given dev moved spaces/ to z/: %s", keys())
+	mainAndDev := alice.WithSpaces([]string{"main", "dev"})
+	toOps := map[string]string{"main/plans/a": "ops/plans/a", "main/plans/q/b": "ops/plans/q/b"}
+	if wk.Shared.WatchesMoved(mainAndDev, toOps, "main/plans", "ops/plans", false); keys() != "main/plans/ main/plans/q/ ops/" {
+		t.Errorf("after one given main and dev moved main/plans/ to ops/: %s", keys())
 	}
-	back := map[string]string{"z/dev/roadmap": layouttest.Space("dev", "roadmap")}
-	if wk.Shared.WatchesMoved(onlyDev, back, "z", "spaces", false); keys() != "spaces/ dev/ ops/" {
-		t.Errorf("and back: %s", keys())
+	toDev := map[string]string{"main/plans/a": "dev/plans/a", "main/plans/q/b": "dev/plans/q/b"}
+	if wk.Shared.WatchesMoved(mainAndDev, toDev, "main/plans", "dev/plans", false); keys() != "dev/plans/ dev/plans/q/ ops/" {
+		t.Errorf("after one given main and dev moved main/plans/ to dev/: %s", keys())
 	}
-	if wk.Shared.WatchesMoved(alice, moved, "spaces", "z", false); keys() != "ops/ z/ z/dev/" {
-		t.Errorf("after alice moved spaces/ to z/: %s", keys())
+	devToOps := map[string]string{"dev/plans/a": "ops/plans/a", "dev/plans/q/b": "ops/plans/q/b"}
+	if wk.Shared.WatchesMoved(alice, devToOps, "dev/plans", "ops/plans", false); keys() != "ops/ ops/plans/ ops/plans/q/" {
+		t.Errorf("after alice moved dev/plans/ to ops/: %s", keys())
+	}
+	back := map[string]string{"ops/plans/a": "main/plans/a", "ops/plans/q/b": "main/plans/q/b"}
+	if wk.Shared.WatchesMoved(mainAndDev, back, "ops/plans", "main/plans", false); keys() != "ops/ ops/plans/ ops/plans/q/" {
+		t.Errorf("after one given main and dev moved ops/plans/ back to main/: %s", keys())
 	}
 }
