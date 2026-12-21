@@ -203,11 +203,9 @@ func (pg *Pages) EnsureHomeOp(ph shared.PagesHeld, user access.Asker, slug, text
 // wiki's PageStore; another only in a test, to look otherwise); ensure:
 // EnsureHomeOp's.
 func (pg *Pages) makeHomeIn(ph shared.PagesHeld, user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
-	// The name rules first, which read no store; whose home it is was
-	// asked by the caller (the start's is Zonewiki's own, ungated).
-	if _, ok := pg.SafeSlug(slug); !ok {
-		return false, pagefiles.UnsafeRefusal(pg.Layout(), slug, false)
-	}
+	// The name rules first (PagePathKey: SafeSlug and the layout's key),
+	// which read no store; whose home it is was asked by the caller (the
+	// start's is Zonewiki's own, ungated).
 	file := pg.PagePathKey(slug)
 	if file == "" {
 		return false, pg.UnsafeRefusal(user, slug, slug, false)

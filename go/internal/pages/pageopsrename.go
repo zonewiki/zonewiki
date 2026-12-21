@@ -173,7 +173,8 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	switch pg.NameFor(user, folder+"/page") {
 	case access.NameUnkept:
 		return nil, pg.UnsafeRefusal(user, folder+"/page", folder, true)
-	case access.NameRefused, access.NameUnseen:
+	case access.NameKept:
+	default: // NameRefused, NameUnseen and any other: none to them (fail closed)
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	}
 	pages, listErr := pg.folderPages(context.Background(), folder)
