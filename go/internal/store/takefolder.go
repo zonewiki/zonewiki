@@ -147,8 +147,8 @@ func storeRepoWithoutFormat(data string) (string, error) {
 // storeRepoIn: the first entry of the folder data that says it keeps a
 // store per space: the users' folder of SpaceStores (~/), or a store's
 // folder at its top with its own repository (main/.git, a space's); ""
-// where none does; the store except's folder ("": none) is not looked
-// at. An error, with the entry, where one can't be looked at: never read
+// where none does; the store except's folder ("": none) and a regular
+// file named as a store (a stray file) are not looked at. An error, with the entry, where one can't be looked at: never read
 // as none.
 func storeRepoIn(data, except string) (string, error) {
 	users, _ := place.SpaceStores.UsersFolder()
@@ -159,8 +159,12 @@ func storeRepoIn(data, except string) (string, error) {
 	if err != nil {
 		return ".", err
 	}
+	stray := map[string]bool{}
+	for _, e := range top {
+		stray[e.Name()] = e.Type().IsRegular()
+	}
 	for _, f := range storeFoldersIn(top, "", "") {
-		if f.key == except {
+		if f.key == except || stray[f.key] {
 			continue
 		}
 		if git, err := history.HasGitDir(filepath.Join(data, filepath.FromSlash(f.key))); git || err != nil {

@@ -467,6 +467,19 @@ func TestFormatRefusalInLostFormatFile(t *testing.T) {
 	}
 }
 
+// A regular file named main at a wiki's top is a stray file like any
+// other, no store per space: storeRepoIn skips it rather than refusing
+// the folder because main/.git can't be looked at.
+func TestStoreRepoInSkipsFileMain(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main"), []byte("notes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := storeRepoIn(dir, ""); at != "" || err != nil {
+		t.Errorf("storeRepoIn = %q, %v; want \"\", nil: a file main is no store", at, err)
+	}
+}
+
 // NewWikiError counts a format file only: 0.9's stage folder where the
 // file is now (.zone/format/) makes no folder of notes a wiki.
 func TestNewWikiErrorFormatStageFolder(t *testing.T) {
