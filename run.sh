@@ -75,7 +75,7 @@ Only in a checkout:
                            arm64) into dist/, with SHA256SUMS
   leaks                    scan the git history for secrets
   ask COMMAND…             gopls, ast-grep, go build or go vet in one
-                           long-running tools container
+                           long-running tools container (go … -race with cgo)
   ask-stop                 stop that container
   screenshots              redo the README's screenshots
 
@@ -930,7 +930,15 @@ case "${1:-up}" in
     fi
     tty=()
     [[ ! -t 0 || ! -t 1 ]] || tty=(-t)
-    exec $ENGINE exec -i "${tty[@]}" -w "$CALLER_DIR" zonewiki-ask "${@:2}"
+    # The image builds without cgo (Containerfile.tools); the race detector
+    # needs it, so a go command given -race gets it, as test's run does.
+    cgo=()
+    if [[ $2 == go ]]; then
+      for arg in "${@:3}"; do
+        [[ $arg != -race && $arg != -race=true ]] || cgo=(-e CGO_ENABLED=1)
+      done
+    fi
+    exec $ENGINE exec -i "${tty[@]}" "${cgo[@]}" -w "$CALLER_DIR" zonewiki-ask "${@:2}"
     ;;
   ask-stop)
     needs_checkout ask-stop
