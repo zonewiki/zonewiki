@@ -292,7 +292,10 @@ func storeKeyDigest(key storage.StoreKey) string {
 // storeTempOf: how and the key's digest a temp folder's name
 // (storeTempName) holds; not ok where it holds none (an older name).
 func storeTempOf(name string) (how, digest string, ok bool) {
-	rest, _ := strings.CutPrefix(name, storeTempPrefix)
+	rest, found := strings.CutPrefix(name, storeTempPrefix)
+	if !found {
+		return "", "", false
+	}
 	f := strings.SplitN(rest, "-", 3)
 	if len(f) != 3 || !repoHowOK(f[0]) || len(f[1]) != 2*16 {
 		return "", "", false
@@ -353,10 +356,7 @@ func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, e
 	if err != nil {
 		return nil, fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
 	}
-	list, err := readReposList(st.Cfg.Data)
-	if err != nil {
-		return nil, err
-	}
+	var list map[string]RepoMade // read once a placed temp is found
 	kept = map[string]bool{}
 	for _, e := range es {
 		how, digest, ok := storeTempOf(e.Name())
@@ -376,18 +376,34 @@ func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, e
 		if !placed {
 			continue
 		}
-		if _, listed := list[string(k)]; !listed {
-			if err := st.listMade(RepoMade{Key: string(k), How: how}); err != nil {
-				return nil, err
-			}
-			oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after it was in place", k,
-				people.StateDirName, ReposListName)
+		if err := st.listPlaced(&list, k, how); err != nil {
+			return nil, err
 		}
 		if err := os.RemoveAll(tmp); err != nil {
 			return nil, err
 		}
 	}
 	return kept, nil
+}
+
+// listPlaced: the placed store k put on the list where it isn't, how it
+// came; the list read into *list first where it isn't yet (a start with
+// no placed temp folder never reads it).
+func (st *Store) listPlaced(list *map[string]RepoMade, k storage.StoreKey, how string) (err error) {
+	if *list == nil {
+		if *list, err = readReposList(st.Cfg.Data); err != nil {
+			return err
+		}
+	}
+	if _, listed := (*list)[string(k)]; listed {
+		return nil
+	}
+	if err := st.listMade(RepoMade{Key: string(k), How: how}); err != nil {
+		return err
+	}
+	oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after it was in place", k,
+		people.StateDirName, ReposListName)
+	return nil
 }
 
 // storeUnlisted: nil where the settings in effect now list the store key
