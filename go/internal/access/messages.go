@@ -168,9 +168,7 @@ const (
 )
 
 // What a clone of a space's history is told where the judge closes it
-// (ClonesStore), to one who is in the space: it ended; it can't be read now
-// (a space whose file can't be read).
+// (ClonesStore), to one who is in the space: it ended.
 const (
-	msgCloneEnded  said.Message = "this space is ended: its history can't be cloned"
-	msgCloneNotNow said.Message = "this space's history can't be cloned now"
+	msgCloneEnded said.Message = "this space is ended: its history can't be cloned"
 )

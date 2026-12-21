@@ -149,18 +149,18 @@ func TestStorePlaceAsSpelled(t *testing.T) {
 		"main": place.Everyone(), "dev": ac.PlaceOf("dev/x"), "~/alice/home": ac.PlaceOf("~/alice/home/x"),
 		"~/alice/journal": ac.PlaceOf("~/alice/journal/x"), "ops": ac.PlaceOf("ops/x"),
 	} {
-		if got, ok := ac.storePlace(key); !ok || got != want || got.Kind == place.OfNoOne {
+		if got, ok := ac.storePlace(ac.Settings(), key); !ok || got != want || got.Kind == place.OfNoOne {
 			t.Errorf("storePlace(%q) = %+v %v, want %+v", key, got, ok, want)
 		}
 	}
 	for _, key := range []storage.StoreKey{"", "Dev", "MAIN", "dev/x", "main/x", "dev/", "/dev", "dev%2Fx", "dev.git",
 		"~/ghost/home", "~/alice", "~/Alice/home", "~/alice/home/journal", "spaces/dev", "_tasks", ".", ".."} {
-		if got, ok := ac.storePlace(key); ok || got.Kind != place.OfNoOne {
+		if got, ok := ac.storePlace(ac.Settings(), key); ok || got.Kind != place.OfNoOne {
 			t.Errorf("storePlace(%q) = %+v %v, want no one's", key, got, ok)
 		}
 	}
 	ac.SplitStores(place.OneStore, nil)
-	if got, ok := ac.storePlace(""); ok {
+	if got, ok := ac.storePlace(ac.Settings(), ""); ok {
 		t.Errorf("one store, the wiki's folder: %+v", got)
 	}
 }
@@ -196,6 +196,45 @@ func TestClonesStoreSettingOff(t *testing.T) {
 	if got := ac.ClonesStore(AsUser("dana"), "main"); got != cloneNo {
 		t.Errorf("clone off, an admin at main: %+v", got)
 	}
+	// The other way round: put under settings with clone on while those in
+	// effect have it off, the snapshot decides.
+	yes := *on
+	yes.Clone = true
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &yes}, "dev"); got != cloneYes {
+		t.Errorf("under clone on, in effect off: %+v", got)
+	}
+	// No settings at all (put under none, as before the wiki is named).
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: (*people.Settings)(nil)}, "dev"); got != cloneNo {
+		t.Errorf("no settings: %+v", got)
+	}
+}
+
+// A main space file that can't be read, and a spaces' folder that can't
+// be listed (a file where the folder was): main's history is no one's to
+// clone, its owner's neither, and every made space not there.
+func TestClonesStoreUnreadableSpaceFiles(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	writeSpace(t, ac, place.MainSpaceFile, "members = alice, frank:owns\n[\n\"")
+	for _, who := range []string{"alice", "frank", "bob", "dana"} {
+		if got := ac.ClonesStore(AsUser(who), "main"); got != cloneNo {
+			t.Errorf("a broken main space file, %s: %+v", who, got)
+		}
+	}
+	writeSpace(t, ac, place.MainSpaceFile, "members = alice, frank:owns\n")
+	dir := ac.StatePath(people.SpaceFilesDir)
+	mustDo(t, os.Rename(dir, dir+".aside"))
+	mustDo(t, os.WriteFile(dir, []byte("not a folder"), 0o600))
+	_ = stderrOf(t, ac.TakeSpacesNow)
+	for _, c := range []cloneJudgeCase{
+		{"outside the narrowed list", AsUser("bob"), "main", cloneNo},
+		{"the owner of dev", AsUser("alice"), "dev", cloneNo},
+		{"a member of the ended space", AsUser("bob"), "garden", cloneNo},
+		{"an admin at dev", AsUser("dana"), "dev", cloneNo},
+	} {
+		if got := ac.ClonesStore(c.user, c.key); got != c.want {
+			t.Errorf("spaces' folder unreadable, %s at %q: %+v", c.who, c.key, got)
+		}
+	}
 }
 
 // A table of stores that holds no space's key (a split wiki whose stores
@@ -215,5 +254,28 @@ func TestClonesStoreUnreadableTableNotThere(t *testing.T) {
 	}
 	if got := ac.ClonesStore(AsUser("alice"), "main"); got != cloneYes {
 		t.Errorf("main in the table: %+v", got)
+	}
+}
+
+// The judge reads the place under the settings the asker was put under,
+// as every other step: a private space made after the door read them is
+// not there yet, never a space the snapshot doesn't know closed; one
+// removed since is still there for that request.
+func TestClonesStorePlaceUnderTheSnapshot(t *testing.T) {
+	ac := spacesWiki(t)
+	ac.Settings().Clone = true
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/journal"})
+	before := *ac.Settings()
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &before}, "~/alice/journal"); got != cloneNo {
+		t.Errorf("a private space the snapshot doesn't have: %+v", got)
+	}
+	// And the other way: its file gone since, the snapshot that has it
+	// judges the whole request, the place too.
+	with := *ac.Settings()
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice/journal")))
+	ac.TakeSpacesNow()
+	if got := ac.ClonesStore(Asker{Name: "alice", Under: &with}, "~/alice/journal"); got != cloneYes {
+		t.Errorf("a private space the snapshot has: %+v", got)
 	}
 }

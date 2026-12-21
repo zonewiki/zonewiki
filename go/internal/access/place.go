@@ -464,7 +464,7 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 	case place.OneStore:
 		return ac.placeOfOneStore(rel, pulls)
 	case place.SpaceStores:
-		return ac.placeOfSpaced(rel, pulls)
+		return ac.placeOfSpaced(ac.Settings(), rel, pulls)
 	}
 	return place.Place{Kind: place.OfNoOne}
 }
@@ -480,9 +480,9 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 // "spaces/…", "_tasks/…"), a folded case ("Dev/x", "MAIN/x", "~/Alice/…":
 // no case is folded, the router opens no store for Dev), a user the
 // settings don't have, a private space without its file or with one that
-// can't be read.
-func (ac *Access) placeOfSpaced(rel string, pulls bool) place.Place {
-	s := ac.Settings()
+// can't be read. Read under the settings s: those of the time
+// (placeOf), or those a judgement was put under (storePlace).
+func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) place.Place {
 	key, inner, ok := spacedStore(rel)
 	if s == nil || !ok {
 		return place.Place{Kind: place.OfNoOne}
@@ -807,18 +807,21 @@ func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 }
 
 // storePlace: the place whose store's folder (place.StoreFolder) is key
-// under the wiki's layout of the time, exactly as spelled: under
-// SpaceStores the main space's "main", a made space's "dev", a user's
-// "~/alice/home", a private space's "~/alice/journal" while its file is
-// there. ok false for any other key (one that only folds to a place's,
-// "Dev"; a path into a store; of no user; no one's), and the place then
-// no one's: what it gives is PlaceOf's answer, never a place PlaceOf
-// wouldn't give. Whether key is a store at all is the store's table's to
-// say (Repositories), not this.
-func (ac *Access) storePlace(key storage.StoreKey) (place.Place, bool) {
+// under SpaceStores, read under the settings s as PlaceOf reads it
+// (placeOfSpaced), exactly as spelled: the main space's "main", a made
+// space's "dev", a user's "~/alice/home", a private space's
+// "~/alice/journal" while s has its file. ok false for any other key (one
+// that only folds to a place's, "Dev"; a path into a store; of no user;
+// no one's), under any other layout, and the place then no one's. Whether
+// key is a store at all is the store's table's to say (Repositories), not
+// this.
+func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Place, bool) {
 	l, folder := ac.Layout(), place.StoreFolder(string(key))
-	p := ac.PlaceOf(folder + "/x")
-	if got, ok := l.Folder(p); ok && folder != "" && got == folder {
+	if l != place.SpaceStores || folder == "" {
+		return place.Place{}, false
+	}
+	p := ac.placeOfSpaced(s, folder+"/x", true)
+	if got, ok := l.Folder(p); ok && got == folder {
 		return p, true
 	}
 	return place.Place{}, false

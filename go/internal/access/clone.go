@@ -47,9 +47,11 @@ type CloneAnswer struct {
 //     (storePlace): not there;
 //  3. user can't sign in (a visitor, no account, a disabled one:
 //     AccountGone) or doesn't find the place (Finds; a connection not
-//     given it falls out in Member): not there;
-//  4. user doesn't see the place's tasks (SeesTasksAt: an ended space, a
-//     space whose file can't be read): closed, with words that say which;
+//     given it falls out in Member). A space whose file can't be read
+//     falls out here too: its list holds no one;
+//  4. user doesn't see the place's tasks (SeesTasksAt): an ended space is
+//     closed, in words that say so (said only to who is in it); anything
+//     else that stops here is not there;
 //  5. else Clones.
 //
 // It fails closed: whatever can't be read is not there. A private space
@@ -61,7 +63,7 @@ func (ac *Access) ClonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 	if s == nil || !s.Clone || ac.Layout() != place.SpaceStores || store.OpenerInUse() != nil || !ac.storeListed(key) {
 		return CloneAnswer{}
 	}
-	p, ok := ac.storePlace(key)
+	p, ok := ac.storePlace(s, key)
 	if !ok || AccountGone(s, user.Name) || !ac.Finds(p, user) {
 		return CloneAnswer{}
 	}
@@ -69,7 +71,7 @@ func (ac *Access) ClonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 		if s.ClosedIn(p) {
 			return CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded}
 		}
-		return CloneAnswer{Verdict: CloneClosed, Why: msgCloneNotNow}
+		return CloneAnswer{}
 	}
 	return CloneAnswer{Verdict: Clones}
 }
