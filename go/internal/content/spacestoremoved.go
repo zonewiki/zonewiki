@@ -6,6 +6,7 @@ package content
 
 import (
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -23,14 +24,15 @@ func (cn *Content) SpaceStoreRekeyed(from, to storage.StoreKey) {
 // the home home gives a text, and its tasks (SpaceRenamedTasksLocked:
 // shared with owner to or made no one's, its lists of lists given
 // owners, their texts' own addresses re-pointed by RekeyedTaskText).
-func (cn *Content) SpaceStoreOwn(ph shared.PagesHeld, user access.Asker, old, new, message string, home func(string, bool) (string, bool), to access.Owner, lists []string) error {
+func (cn *Content) SpaceStoreOwn(ph shared.PagesHeld, user access.Asker, old, new, message string, home func(string, bool) (string, bool), from, to access.Owner, lists []string) error {
 	if err := cn.CheckHeld(ph, "SpaceStoreOwn"); err != nil {
 		return err
 	}
+	r := pages.StoreRename{Old: old, New: new, From: from, To: to}
 	tasks := func() (taskfiles.TaskLanding, error) {
-		return cn.SpaceRenamedTasksLocked(user, to, lists, func(s string) string { return cn.RekeyedTaskText(user, to, s, old, new) })
+		return cn.SpaceRenamedTasksLocked(user, to, lists, func(s string) string { return cn.RekeyedTaskText(user, to, s, r) })
 	}
-	return cn.LandSpaceOwn(ph, user, old, new, message, home, tasks)
+	return cn.LandSpaceOwn(ph, user, r, message, home, tasks)
 }
 
 // SpaceStoreElsewhere: step 5 of the store renamed old → new by user,
@@ -41,7 +43,7 @@ func (cn *Content) SpaceStoreElsewhere(ph shared.PagesHeld, user access.Asker, o
 	if err := cn.CheckHeld(ph, "SpaceStoreElsewhere"); err != nil {
 		return false, err
 	}
-	_, left, err = cn.RepointRekeyed(ph, user, old, new)
+	_, left, err = cn.RepointRekeyed(ph, user, pages.StoreRename{Old: old, New: new, From: from, To: to})
 	cn.WatchesMoved(user, nil, old, new, true)
 	cn.SpaceListFollowsMoved(from, to)
 	return left, err

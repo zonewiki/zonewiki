@@ -282,8 +282,8 @@ func (sps *Spaces) spaceOwnCommit(ph shared.PagesHeld, si store.SpaceIntent, f s
 		words = commitwords.SpaceShared.Say()
 		home = f.spaceHomeShared
 	}
-	_, to := spaceMoveOwners(si, f)
-	return sps.SpaceStoreOwn(ph, user, old, new, words, home, to, f.Lists)
+	from, to := spaceMoveOwners(si, f)
+	return sps.SpaceStoreOwn(ph, user, old, new, words, home, from, to, f.Lists)
 }
 
 // spaceHomeShared: Share…'s home text, a made space's home titled
