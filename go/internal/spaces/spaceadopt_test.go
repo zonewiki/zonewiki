@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -222,8 +223,9 @@ func TestAdoptHeldWritesNoDeadlock(t *testing.T) {
 
 // adoptRaceSwitch: maker run while the settings lock is held, as adopt
 // holds it from A7: once maker has passed its unlocked checks and waits
-// on the lock, an adopt's journal of key turns to its switch (adopt
-// killed after A10), then the lock is let go. maker's error.
+// on the lock (adoptRaceWaiting), an adopt's journal of key turns to its
+// switch (adopt killed after A10), then the lock is let go. maker's
+// error.
 func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() error) error {
 	t.Helper()
 	adoptPut(t, wk, ".zone/adopt.json", `{"key":"`+key+`","step":"stage"}`)
@@ -233,10 +235,38 @@ func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() 
 	}
 	done := make(chan error, 1)
 	go func() { done <- maker() }()
-	time.Sleep(200 * time.Millisecond)
+	if !adoptRaceWaiting(done) {
+		h.Unlock()
+		t.Fatalf("the maker of %s never waited on the settings lock", key)
+	}
 	adoptPut(t, wk, ".zone/adopt.json", `{"key":"`+key+`","step":"switch"}`)
 	h.Unlock()
 	return <-done
+}
+
+// adoptRaceWaiting: adoptRaceSwitch's maker is seen waiting on the
+// settings lock, its goroutine's stack in the lock's take
+// (store.(*Store).takeSettingsLock): read from the stacks of all
+// goroutines, so no sleep guesses when it got there. False where the
+// maker ended first (done) or isn't seen there within ten seconds.
+func adoptRaceWaiting(done chan error) bool {
+	buf := make([]byte, 1<<20)
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if len(done) > 0 {
+			return false
+		}
+		n := runtime.Stack(buf, true)
+		if n == len(buf) {
+			buf = make([]byte, 2*len(buf))
+			continue
+		}
+		for _, g := range strings.Split(string(buf[:n]), "\n\n") {
+			if strings.Contains(g, "adoptRaceSwitch.func") && strings.Contains(g, "store.(*Store).takeSettingsLock") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Each maker of a made space asks again under the space file's lock
@@ -344,5 +374,39 @@ func TestAdoptPrivateMakerFolderOnDisk(t *testing.T) {
 	}
 	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "notes", ""); err != nil {
 		t.Errorf("notes: %v", err)
+	}
+}
+
+// A private space's folder on the list of the repositories Zonewiki made
+// is its own (F4): one with pages is made a space as it is, and made
+// again after it is removed (its folder and store kept). Another
+// owner's listed folder frees nothing, and a list that can't be read
+// refuses where a folder is there.
+func TestAdoptPrivateMakerListedFolder(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	alice := access.AsUser("alice")
+	ph := sharedtest.HoldPages(t, wk)
+	adoptPut(t, wk, "~/alice/papers/y.md", "# Y\n")
+	adoptList(t, wk, "~/alice/papers")
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "papers", ""); err != nil {
+		t.Fatalf("papers over its listed folder: %v", err)
+	}
+	if err := wk.RemovePrivateSpaceOp(ph, alice, "papers", removeYes(ph, wk, alice, "papers")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "papers", ""); err != nil {
+		t.Errorf("papers made again: %v", err)
+	}
+	adoptPut(t, wk, "~/alice/journal/day.md", "# Day\n")
+	adoptList(t, wk, "~/bob/journal")
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("journal over a folder not listed, bob's listed: %v", err)
+	}
+	adoptPut(t, wk, "~/alice/notes/n.md", "# N\n")
+	adoptList(t, wk, "~/alice/notes")
+	adoptPut(t, wk, ".zone/"+store.ReposListName, "not a list\n")
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "notes", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("notes beside a list that can't be read: %v", err)
 	}
 }

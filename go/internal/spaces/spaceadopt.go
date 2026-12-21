@@ -153,12 +153,23 @@ func (sps *Spaces) adoptCutOffAt(key string) error {
 // made, is taken: an adopt cut off in its switch names it
 // (adoptCutOffAt), or, where each space is a store, something lies at
 // its folder or can't be looked at (StoreFolderThere, check F4, as
-// keyFolderOnDisk for a made space). Nil where neither.
+// keyFolderOnDisk for a made space) and the key isn't on the list of the
+// repositories Zonewiki made, or the list can't be read (RepoListed). A
+// listed folder is the space's own, kept by a removed private space or a
+// Make private cut off after its move, and becomes the space as it is.
+// Nil where neither.
 func (sps *Spaces) privateKeyClaimed(key string) error {
 	if err := sps.adoptCutOffAt(key); err != nil {
 		return err
 	}
-	if sps.Layout() == place.SpaceStores && sps.StoreFolderThere(key) {
+	if sps.Layout() != place.SpaceStores || !sps.StoreFolderThere(key) {
+		return nil
+	}
+	listed, err := sps.RepoListed(key)
+	switch {
+	case err != nil:
+		return err
+	case !listed:
 		return fmt.Errorf("%s is there, no space's yet", key)
 	}
 	return nil

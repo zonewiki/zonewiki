@@ -502,7 +502,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          1, // the list of the repositories Zonewiki made (Store.RepoListed)
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             1, // adopt's journal (Store.AdoptSwitchKey)
 	"internal/spaces/spaceadopt.go keyFolderOnDisk":           1, // a store key's folder (Store.StoreFolderThere)
-	"internal/spaces/spaceadopt.go privateKeyClaimed":         1, // a private space's store key's folder (Store.StoreFolderThere)
+	"internal/spaces/spaceadopt.go privateKeyClaimed":         2, // a private space's store key's folder and the list of the repositories Zonewiki made
 	"internal/spaces/spaceadopt.go folderHoldsOthersGit":      2, // a space folder's .git and the list of the repositories Zonewiki made
 	"internal/wiki/startup.go MakeReady":                      1,
 	"internal/wiki/startup.go OpenFolder":                     4, // TakeFolder: its format file read, the layout set by it; under --init, InitFolder and TakeFolder again
@@ -575,7 +575,7 @@ var storageReadsStay = map[string]string{
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          zoneOwnFile,
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             zoneOwnFile,
 	"internal/spaces/spaceadopt.go folderHoldsOthersGit":      "a .git in a folder --existing-folder is to take, no store's yet (design-8 check S4), and .zone's list of repositories",
-	"internal/spaces/spaceadopt.go privateKeyClaimed":         "a private space's key not yet made has no store to ask (design-8 check F4): its folder is looked at on the disk",
+	"internal/spaces/spaceadopt.go privateKeyClaimed":         "a private space's key not yet made has no store to ask (design-8 check F4): its folder is looked at on the disk, and .zone's list of repositories",
 	"internal/spaces/spaceadopt.go keyFolderOnDisk":           "a key not on the list of the repositories Zonewiki made has no store to ask (design-8 check F4): its folder is looked at on the disk",
 	"internal/spaces/settingsedit.go saveConfig":              "the settings file: store's, through its lock handle",
 	"internal/spaces/settingsedit.go settingsChangeTakenBack": "the settings file: store's, through its lock handle",
