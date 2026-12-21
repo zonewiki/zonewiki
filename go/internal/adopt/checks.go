@@ -1,7 +1,7 @@
 // The checks of design-8 4.1 that read the folder's files, before the
 // stage (A1) and again under the settings lock (A8): the folder, its .git
-// and the branch HEAD names, without git and without parsing .git/config
-// (nothing of it survives the stage, so what it says needs no check).
+// and the branch HEAD names, without git; .git/config is read as text
+// for the keys that run a command alone (gitconfig.go).
 
 package adopt
 
@@ -49,8 +49,8 @@ type Found struct {
 // Check: every check of design-8 4.1 that reads files (the store and
 // format rows are the command's), of the folder dir (absolute) of the
 // wiki whose folder is root, each refusal with its row's word: folder,
-// owner, gitdir, head, busy, alternates, replace, grafts, nested,
-// submodules, special, tree, disk. All are collected; none passes on a
+// owner, gitdir, head, busy, alternates, replace, grafts, config,
+// nested, submodules, special, tree, disk. All are collected; none passes on a
 // read that failed. Only a dir that isn't a folder stops the rest.
 func Check(root, dir string) (Found, reformat.Refused) {
 	c := &checker{dir: dir, git: filepath.Join(dir, ".git")}
@@ -62,6 +62,7 @@ func Check(root, dir string) (Found, reformat.Refused) {
 	if gitOK {
 		c.head()
 		c.gitFiles()
+		c.config()
 	}
 	c.disk(root, gitBytes+treeBytes)
 	if len(c.refused) > 0 {

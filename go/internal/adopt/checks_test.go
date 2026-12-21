@@ -26,7 +26,7 @@ func newAdoptFolder(t *testing.T) adoptFolder {
 	f.write(t, ".git/HEAD", "ref: refs/heads/main\n")
 	f.write(t, ".git/refs/heads/main", adoptCommit+"\n")
 	f.write(t, ".git/objects/pack/pack-1.pack", "pack")
-	f.write(t, ".git/config", "[core]\n\thooksPath = /tmp/nowhere\n")
+	f.write(t, ".git/config", "[core]\n\tbare = false\n")
 	f.write(t, "page.md", "# A page\n")
 	f.write(t, "notes/more.md", "more\n")
 	return f
@@ -282,7 +282,7 @@ func TestAdoptFolderRefusals(t *testing.T) {
 func TestAdoptCheckSizes(t *testing.T) {
 	f := newAdoptFolder(t)
 	found, refused := Check(f.root, f.dir)
-	wantGit := int64(len("ref: refs/heads/main\n") + len(adoptCommit+"\n") + len("pack") + len("[core]\n\thooksPath = /tmp/nowhere\n"))
+	wantGit := int64(len("ref: refs/heads/main\n") + len(adoptCommit+"\n") + len("pack") + len("[core]\n\tbare = false\n"))
 	wantTree := int64(len("# A page\n") + len("more\n"))
 	if refused != nil || found.GitBytes != wantGit || found.TreeBytes != wantTree {
 		t.Errorf("Check = %+v, %v; want GitBytes %d, TreeBytes %d", found, refused, wantGit, wantTree)
