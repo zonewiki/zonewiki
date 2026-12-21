@@ -3,7 +3,6 @@ package taskfiles
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,12 +30,7 @@ func openMoves4g3IDs(tasks []*Task) string {
 func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 	f := newStore(t, "alice")
 	path := filepath.Join(f.root, "_tasks", "tasks.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(`[{"id":"a","title":"A"},{"id":"x","title":"X"}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	f.put(t, "_tasks/tasks.json", `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
 	var fail error
 	f.OpenMoves = func() ([]OpenMove, error) {
 		if fail != nil {
@@ -85,13 +79,7 @@ func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 func TestOpenMovesAskedOncePerRead(t *testing.T) {
 	f := newStore(t, "alice")
 	for id, rel := range map[string]string{"a": "_tasks/tasks.json", "b": "spaces/~/alice/_tasks/tasks.json"} {
-		path := filepath.Join(f.root, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(`[{"id":"`+id+`","title":"A"}]`), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		f.put(t, rel, `[{"id":"`+id+`","title":"A"}]`)
 	}
 	asked := 0
 	f.OpenMoves = func() ([]OpenMove, error) { asked++; return nil, nil }
@@ -115,13 +103,7 @@ func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 	for _, fail := range []error{fmt.Errorf("the sequence s1: %w", ErrMoveUnreadable), errors.New("the sequences can't be listed")} {
 		f := newStore(t, "alice")
 		for rel, body := range map[string]string{"_tasks/tasks.json": `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, "spaces/~/alice/_tasks/tasks.json": `[{"id":"x","title":"X moved"}]`} {
-			path := filepath.Join(f.root, filepath.FromSlash(rel))
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			f.put(t, rel, body)
 		}
 		f.OpenMoves = func() ([]OpenMove, error) { return nil, fail }
 		n := 0
@@ -137,7 +119,7 @@ func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 		if errors.Is(fail, ErrMoveUnreadable) != errors.Is(err, ErrMoveUnreadable) || err == nil {
 			t.Errorf("%v: a write's read answers %v", fail, err)
 		}
-		if errors.Is(fail, ErrMoveUnreadable) && strings.Contains(err.Error(), "retry") {
+		if errors.Is(fail, ErrMoveUnreadable) && err != nil && strings.Contains(err.Error(), "retry") {
 			t.Errorf("a write's read says %q, want no retry", err)
 		}
 	}
@@ -149,13 +131,7 @@ func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
 	for _, body := range []string{`[{"id":"a","title":"A"}]`, `not a task list`, `[{"id":"x","title":"X"}]`} {
 		f := newStore(t, "alice")
-		path := filepath.Join(f.root, "_tasks", "tasks.json")
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		f.put(t, "_tasks/tasks.json", body)
 		f.OpenMoves = func() ([]OpenMove, error) {
 			return []OpenMove{{ID: "s1", Open: []string{"_tasks/tasks.json", "_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}}}, nil
 		}
