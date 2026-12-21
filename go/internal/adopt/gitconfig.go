@@ -125,7 +125,7 @@ func configHeader(s string) (section, rest string, err error) {
 	name := strings.ToLower(s[1:end])
 	base, sub, dotted := strings.Cut(name, ".")
 	if !configName(base, "-") || dotted && !configName(sub, "-.") {
-		return "", "", fmt.Errorf("%q is no section's name", s[1:end])
+		return "", "", fmt.Errorf("its section's header names no section") // unquoted, as a key's line
 	}
 	if dotted {
 		base += ".*"
@@ -161,7 +161,7 @@ func configKeyLine(s string) (name, value string, err error) {
 	}
 	name, rest := strings.ToLower(s[:end]), strings.TrimLeft(s[end:], " \t")
 	if name == "" || name[0] < 'a' || name[0] > 'z' {
-		return "", "", fmt.Errorf("%q is no key's name", s)
+		return "", "", fmt.Errorf("no key's name begins it") // the line unquoted: it may hold a credential
 	}
 	switch {
 	case rest == "" || rest[0] == '#' || rest[0] == ';':

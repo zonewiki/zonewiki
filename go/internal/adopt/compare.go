@@ -11,7 +11,6 @@ import (
 	"io"
 	"io/fs"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
@@ -32,8 +31,13 @@ const compareShownMax = 20
 // alone, deleted, not in git). A file or folder that can't be read, or
 // that is no regular file, refuses too: never read as equal (F3).
 func Compare(folder, staged string, gitignoreAdded bool) error {
-	return compareTrees(adoptTree{folder, os.DirFS(folder)}, adoptTree{staged, os.DirFS(staged)}, gitignoreAdded)
+	return compareTrees(compareTree(folder), compareTree(staged), gitignoreAdded)
 }
+
+// compareTree: the folder dir as Compare reads it: each file and folder
+// opened as openPlain opens them, so a pipe swapped in for a file after
+// the walk saw it is refused, never waited on.
+func compareTree(dir string) adoptTree { return adoptTree{dir, plainFS(dir)} }
 
 // adoptTree: a folder Compare reads, by its path (for what it says) and
 // as an fs.FS (what it reads; a test's fails where it asks).

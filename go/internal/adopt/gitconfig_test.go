@@ -167,3 +167,23 @@ func TestAdoptConfigUnreadRefuses(t *testing.T) {
 		}
 	})
 }
+
+// TestAdoptConfigUnreadNamesNoValue: a line that doesn't parse whole is
+// named by its number alone, never quoted, in the refusal (stderr and
+// --json): it may hold a credential in a URL (8d's review, L1).
+func TestAdoptConfigUnreadNamesNoValue(t *testing.T) {
+	for name, text := range map[string]string{
+		"no key's name":     "[remote \"o\"]\n\t=https://user:s3cret@host/x.git\n",
+		"a digit first":     "[remote \"o\"]\n\t1url = https://user:s3cret@host/x.git\n",
+		"no section's name": "[https://user:s3cret@host]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAdoptFolder(t)
+			f.write(t, ".git/config", text)
+			got := adoptConfigRefusals(t, f)
+			if len(got) != 1 || !strings.Contains(got[0].Text, "line ") || strings.Contains(got[0].Text, "s3cret") {
+				t.Errorf("Check refused %v, want the line's number and nothing of its text", got)
+			}
+		})
+	}
+}
