@@ -28,7 +28,7 @@ def alice(client, wiki_dir, monkeypatch):
     of alice's own, and the shared list team."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", dict(USER_SETTINGS))
-    write_page(wiki_dir, "garden", "# Garden\n\n## Beds\n\nSoil.\n\n## Paths\n\nGravel.\n")
+    write_page(wiki_dir, "main/garden", "# Garden\n\n## Beds\n\nSoil.\n\n## Paths\n\nGravel.\n")
     write_page(wiki_dir, layout.space("dev", "plan"), "# Plan\n\n## Goals\n\nShip.\n")
     write_page(wiki_dir, layout.own("alice", "diary"), "# Diary\n\nMine.\n")
     login(client, "alice")
@@ -77,7 +77,7 @@ def tool(client, name, token="alice-token", **args):
 # ── Discuss… in the page's menu ───────────────────────────────────────────────
 
 def test_a_page_others_read_has_discuss_in_its_menu(alice):
-    assert discuss_item(view(alice, "garden")) == ("garden", "Garden", "", "main")
+    assert discuss_item(view(alice, "main/garden")) == ("main/garden", "Garden", "", "main")
     # A group's page names its group: the dialog says when a list is seen by
     # more people, offers its lists first and makes a new one there.
     assert discuss_item(view(alice, layout.space("dev", "plan"))) == (layout.space("dev", "plan"), "Plan", "dev", "dev")
@@ -92,7 +92,7 @@ def test_a_page_of_your_own_has_nobody_to_discuss_with(alice):
 
 def test_a_viewer_makes_no_task_and_so_discusses_nothing(alice):
     login(alice, "vera")
-    html = view(alice, "garden")
+    html = view(alice, "main/garden")
     assert discuss_item(html) is None and 'data-action="discuss"' not in html
 
 
@@ -103,7 +103,7 @@ def test_a_linked_task_says_how_much_was_said_and_opens_on_the_page(alice):
     quiet = new(alice, title="Rake [[garden]]")
     comment(alice, point, "It was changed in spring")
     comment(alice, point, "Then the page is wrong")
-    html = view(alice, "garden")
+    html = view(alice, "main/garden")
     items = linked(html)
     said = next(i for i in items if "soil" in i)
     # Its id for the dialog on the page, its section, and the comments.
@@ -118,13 +118,13 @@ def test_a_linked_task_says_how_much_was_said_and_opens_on_the_page(alice):
     assert "☑ 1" in chip and f'data-task="{point["id"]}"' in chip and 'title="2 comments">💬 2</span>' in chip
     # One comment is one.
     comment(alice, quiet, "Done by Friday")
-    assert 'title="1 comment">💬 1</span>' in view(alice, "garden")
+    assert 'title="1 comment">💬 1</span>' in view(alice, "main/garden")
 
 
 def test_a_viewers_linked_task_is_a_link_to_the_tasks(alice):
     point = new(alice, title="Is the soil still right? [[garden]]")
     login(alice, "vera")
-    item, = linked(view(alice, "garden"))
+    item, = linked(view(alice, "main/garden"))
     assert "data-task" not in item and f'href="/tasks?task={point["id"]}' in item
 
 
@@ -132,12 +132,12 @@ def test_a_point_is_seen_by_who_sees_its_list_not_the_page(alice):
     # A point on the shared page, raised in the group's list: bob reads the page, not the point.
     resp = alice.post("/tasks/new-list", data={"name": "devs", "pin": "0", "for": "group:dev"}, headers=HOST)
     assert resp.status_code in (302, 303), resp.get_data(as_text=True)
-    new(alice, list="dev/devs", title="Our take on the beds [[garden#Beds]]")
-    assert len(linked(view(alice, "garden"))) == 1
+    new(alice, list="dev/devs", title="Our take on the beds [[/main/garden#Beds]]")
+    assert len(linked(view(alice, "main/garden"))) == 1
     login(alice, "bob")
-    html = view(alice, "garden")
+    html = view(alice, "main/garden")
     assert linked(html) == [] and "Our take" not in html
-    text, err = tool(alice, "read_page", token="bob-token", slug="garden")
+    text, err = tool(alice, "read_page", token="bob-token", slug="main/garden")
     assert not err and "Our take" not in text and "Open tasks that link" not in text
 
 
@@ -149,7 +149,7 @@ def test_read_page_says_what_is_raised_on_the_page(alice):
     new(alice, title="Rake [[garden]]")
     done = new(alice, title="Settled [[garden]]")
     assert alice.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST).status_code == 200
-    text, err = tool(alice, "read_page", slug="garden")
+    text, err = tool(alice, "read_page", slug="main/garden")
     assert not err
     raised = text.split("Open tasks that link to this page (points raised on it, not settled yet):\n", 1)[1].split("\n\n---", 1)[0]
     lines = raised.split("\n")
@@ -159,7 +159,7 @@ def test_read_page_says_what_is_raised_on_the_page(alice):
     assert f"/tasks?task={point['id']}" in said
     assert "(open) " in next(l for l in lines if "Rake" in l)
     # A section read alone still says what is raised on the page.
-    text, err = tool(alice, "read_page", slug="garden", heading="Paths")
+    text, err = tool(alice, "read_page", slug="main/garden", heading="Paths")
     assert not err and "Is the soil still right?" in text
     # A page nothing is raised on says nothing of it.
     text, err = tool(alice, "read_page", slug=layout.space("dev", "plan"))
@@ -168,6 +168,6 @@ def test_read_page_says_what_is_raised_on_the_page(alice):
 
 def test_read_page_lists_a_task_the_page_shows_once(alice, wiki_dir):
     point = new(alice, title="Is the soil still right? [[garden]]")
-    write_page(wiki_dir, "garden", f"# Garden\n\nSee [[task:{point['id'][:8]}]].\n")
-    text, err = tool(alice, "read_page", slug="garden")
+    write_page(wiki_dir, "main/garden", f"# Garden\n\nSee [[task:{point['id'][:8]}]].\n")
+    text, err = tool(alice, "read_page", slug="main/garden")
     assert not err and "Tasks referenced on this page" in text and "Open tasks that link" not in text

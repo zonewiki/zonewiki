@@ -46,13 +46,13 @@ def change(client, current, new=NEW, again=None, **more):
 
 
 def signed_in(client):
-    return client.get("/page/index", headers=HOST).status_code == 200
+    return client.get("/page/main/index", headers=HOST).status_code == 200
 
 
 class TestWithUsers:
 
     def test_the_menu_and_the_help_dialog_offer_it(self, bob):
-        body = bob.get("/page/index", headers=HOST).data.decode()
+        body = bob.get("/page/main/index", headers=HOST).data.decode()
         assert '<a href="/assistant" role="menuitem" class="menu-settings">Settings</a>' in body   # its tab: test_settings_pages.py
         assert '· <a href="/password">Change password</a> · <a href="/groups">Groups</a></p>' in body
         resp = bob.get("/password", headers=HOST)
@@ -86,7 +86,7 @@ class TestWithUsers:
         mine = client.cookies["session"]
         for old in (phone, here):
             client.set_cookie("session", old)
-            assert client.get("/page/index", headers=HOST).status_code == 302
+            assert client.get("/page/main/index", headers=HOST).status_code == 302
         # Still the same session: signing out ends it, a copy of its cookie too.
         client.set_cookie("session", mine)
         client.post("/logout", headers=HOST)
@@ -162,7 +162,7 @@ class TestASharedAccount:
         return client
 
     def test_the_menu_and_the_help_dialog_leave_it_out(self, demo):
-        body = demo.get("/page/index", headers=HOST).data.decode()
+        body = demo.get("/page/main/index", headers=HOST).data.decode()
         assert 'href="/password"' not in body
         assert 'class="menu-signout"' in body and 'class="menu-settings"' in body   # the rest of the menu is there
 
@@ -193,5 +193,5 @@ class TestASharedAccount:
 
     def test_another_user_of_the_wiki_still_changes_theirs(self, demo, wiki_dir):
         assert login(demo, "bob").status_code == 302
-        assert 'href="/password"' in demo.get("/page/index", headers=HOST).data.decode()
+        assert 'href="/password"' in demo.get("/page/main/index", headers=HOST).data.decode()
         assert change(demo, "bob-pw").status_code == 303

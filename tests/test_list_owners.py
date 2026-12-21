@@ -378,7 +378,7 @@ def test_an_embed_of_every_task_starts_a_new_one_in_its_spaces_general(client, g
     wiki = garden["wiki"]
     write_space(wiki, "commons", "members = everyone:reads, bob:owns\n")
     write_space(wiki, "~carol/journal", "title = Journal\n")
-    pages = {"notes": "[[tasks:]]", layout.space("garden", "beds"): "[[tasks: tag=weed]]",
+    pages = {"main/notes": "[[tasks:]]", layout.space("garden", "beds"): "[[tasks: tag=weed]]",
              layout.own("carol", "mine"): "[[tasks:]]", layout.own("carol", "journal/index"): "[[tasks:]]",
              layout.space("garden", "lists"): "[[tasks: list=seeds]]\n\n[[tasks: list=mine]]\n\n[[tasks: list=inbox]]",
              layout.space("commons", "index"): "[[tasks:]]"}
@@ -387,7 +387,7 @@ def test_an_embed_of_every_task_starts_a_new_one_in_its_spaces_general(client, g
     sign_in(client, "carol")
     [(ref, lists)] = embeds_new_lists(client, layout.space("garden", "beds"))
     assert ref == "garden/general" and lists[ref]["space"] == "garden" and "reads" not in lists[ref], lists.get(ref)
-    [(ref, lists)] = embeds_new_lists(client, "notes")
+    [(ref, lists)] = embeds_new_lists(client, "main/notes")
     assert ref == "general" and lists[ref]["space"] == "main", lists.get(ref)
     for slug in (layout.own("carol", "mine"), layout.own("carol", "journal/index"), layout.space("garden", "lists"), layout.space("commons", "index")):
         for ref, lists in embeds_new_lists(client, slug):

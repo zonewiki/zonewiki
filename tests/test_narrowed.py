@@ -17,7 +17,7 @@ import pytest
 
 from tests import layout
 from tests import settings, test_group_lists, test_group_pages, test_main_space, test_oauth, test_places, test_privacy
-from tests.conftest import HOST, confirm_of
+from tests.conftest import HOST, confirm_of, write_page
 from tests.test_oauth import asking, allow, exchange, register
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
@@ -109,9 +109,9 @@ def test_it_makes_nothing_private_and_says_why(client, private_wiki, without_pri
         assert resp["isError"], (tool, resp)
     assert P._alices_files(private_wiki) == before
     # What is shared it reads and writes as alice does.
-    assert "Plans" in call(client, without_private, "read_page", slug="plans")
-    call(client, without_private, "write_page", slug="shed", content="# Shed\n")
-    assert (private_wiki / "shed.md").exists() and P.git(private_wiki, "log", "-n1", "--format=%an") == "alice"
+    assert "Plans" in call(client, without_private, "read_page", slug="main/plans")
+    call(client, without_private, "write_page", slug="main/shed", content="# Shed\n")
+    assert (private_wiki / "main/shed.md").exists() and P.git(private_wiki / layout.MAIN, "log", "-n1", "--format=%an") == "alice"
 
 
 def test_without_the_private_place_its_grep_reads_none_of_it(client, private_wiki, without_private):
@@ -140,12 +140,12 @@ def test_ordinary_work_on_what_is_shared_goes_on(client, private_wiki, without_p
                        ("create_task", {"title": "Order chairs", "list": "team"}),
                        ("create_task_list", {"name": "errands"}),
                        ("create_task", {"title": "Buy stamps", "list": "errands", "assignee": "me"}),
-                       ("write_page", {"slug": "shed", "content": "# Shed\n\n#errand\n"}),
-                       ("append_to_page", {"slug": "shed", "content": "Tools."}),
-                       ("upload_file", {"filename": "plan.txt", "text": "a plan", "page": "shed"}),
-                       ("rename_page", {"slug": "shed", "new_slug": "barn"}),
+                       ("write_page", {"slug": "main/shed", "content": "# Shed\n\n#errand\n"}),
+                       ("append_to_page", {"slug": "main/shed", "content": "Tools."}),
+                       ("upload_file", {"filename": "plan.txt", "text": "a plan", "page": "main/shed"}),
+                       ("rename_page", {"slug": "main/shed", "new_slug": "main/barn"}),
                        ("rename_task_list", {"list": "errands", "new_name": "chores"}),
-                       ("delete_page", {"slug": "barn"})):
+                       ("delete_page", {"slug": "main/barn"})):
         text, refused = errors(client, a, tool, **args)
         assert not refused, (tool, text)
         assert P.SECRET not in text and "secretlist" not in text, tool
@@ -225,15 +225,14 @@ def test_given_the_group_it_reads_it_and_is_told_of_no_other(client, group_wiki,
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
     only_dev = connect(client, "alice", "alice-pw", see=["space:main", "space:dev"])
     assert G.SECRET in call(client, only_dev, "read_page", slug=G.DIARY)
-    (group_wiki / layout.space("ops")).mkdir(parents=True)
-    (group_wiki / layout.space("ops", "runbook.md")).write_text("# Runbook quollfeather\n")
+    write_page(group_wiki, layout.space("ops", "runbook"), "# Runbook quollfeather\n")
     assert "quollfeather" not in call(client, only_dev, "search_wiki", query="quollfeather")
     listed = call(client, only_dev, "list_pages")
-    assert "spaces/dev/" in listed and layout.space("ops") not in listed
+    assert "dev/" in listed and layout.space("ops") not in listed
     # A group it wasn't given is none of its groups, in what it is told too.
     resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {only_dev}"},
                        json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).get_json()["result"]
-    assert "spaces/dev/" in resp["instructions"] and "ops" not in resp["instructions"]
+    assert "dev/" in resp["instructions"] and "ops" not in resp["instructions"]
     # All of them chosen: every group, also one joined later.
     every = connect(client, "alice", "alice-pw", see=["private", "space:main", "space:dev", "space:ops"])
     assert "quollfeather" in call(client, every, "search_wiki", query="quollfeather")
@@ -253,12 +252,13 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
         path = group_wiki / ".zone/watch/alice.json"
         return sorted(json.loads(path.read_text())["watch"]) if path.exists() else []
 
+    write_page(group_wiki, layout.space("ops", "runbook"), "# Runbook\n")                    # ops has a folder to watch
     # In the browser she watches her private folder and the folder of ops.
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
     for folder in (layout.own("alice"), layout.space("ops")):
         assert client.post("/watch", data={"folder": folder}, headers=HOST).status_code == 303
     client.post("/logout", headers=HOST)
-    hers = ["spaces/ops/", "spaces/~/alice/"]
+    hers = ["ops/", "~/alice/home/"]
     assert watches() == hers
 
     def none(access, slug):
@@ -273,23 +273,23 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
         assert (file.read_bytes(), file.stat().st_mtime_ns) == before, slug
 
     # Her group that it wasn't given, a group that isn't, her private folder, another's, and no user's: all alike.
-    for slug in ("spaces/ops/", "spaces/nosuch/", "spaces/~/alice/", "spaces/~/bob/", "spaces/~/nobody/",
-                 "spaces/ops/minutes/", "spaces/", "Spaces/OPS/", "spaces/dev/../ops/", "/page/spaces/ops/"):
+    for slug in ("ops/", "nosuch/", "~/alice/home/", "~/bob/home/", "~/nobody/home/",
+                 "ops/minutes/", "spaces/", "Spaces/OPS/", "dev/../ops/", "/page/ops/"):
         none(only_dev, slug)
-    for slug in ("spaces/dev/", "spaces/ops/", "spaces/nosuch/", "spaces/~/bob/", "spaces/~/nobody/"):
+    for slug in ("dev/", "ops/", "nosuch/", "~/bob/home/", "~/nobody/home/"):
         none(only_private, slug)
     # What it reaches it watches and unwatches: its group's folder, a shared one (private/ and groups/ outside
     # spaces/ are ordinary main-space folders since the old layout went), her private one where it was given.
-    for access, slug in ((only_dev, "spaces/dev/"), (only_dev, "notes/"), (only_dev, "private/"), (only_dev, "groups/"),
-                         (only_private, "spaces/~/alice/drafts/")):
+    for access, slug in ((only_dev, "dev/"), (only_dev, "main/notes/"), (only_dev, "main/private/"), (only_dev, "main/groups/"),
+                         (only_private, "~/alice/home/drafts/")):
         text, refused = errors(client, access, "watch_page", slug=slug)
         assert not refused and f"the folder {slug}" in text and watches() == sorted(hers + [slug]), text
         assert not errors(client, access, "watch_page", slug=slug, watch=False)[1] and watches() == hers
     # A connection given everything is alice: a folder is watched whatever is in it, and hers is unwatched.
-    assert not errors(client, full, "watch_page", slug="spaces/~/bob/")[1]
-    assert not errors(client, full, "watch_page", slug="spaces/~/alice/", watch=False)[1]
-    assert not errors(client, full, "watch_page", slug="spaces/ops/", watch=False)[1]
-    assert watches() == ["spaces/~/bob/"]
+    assert not errors(client, full, "watch_page", slug="~/bob/home/")[1]
+    assert not errors(client, full, "watch_page", slug="~/alice/home/", watch=False)[1]
+    assert not errors(client, full, "watch_page", slug="ops/", watch=False)[1]
+    assert watches() == ["~/bob/home/"]
 
 
 def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group_wiki, monkeypatch):
@@ -301,20 +301,20 @@ def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group
     only_dev = connect(client, "alice", "alice-pw", see=["space:main", "space:dev"])
     file = group_wiki / ".zone/watch/alice.json"
     watches = lambda: sorted(json.loads(file.read_text())["watch"])  # noqa: E731
-    assert not errors(client, only_dev, "write_page", slug="x/dev/a", content="# A\n")[1]
+    assert not errors(client, only_dev, "write_page", slug="main/x/dev/a", content="# A\n")[1]
     for slug in ("x/", "x/dev/", "x/ops/"):
         assert not errors(client, only_dev, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, only_dev, "rename_page", slug="x/", new_slug="spaces", confirm=confirm_of(errors(client, only_dev, "rename_page", slug="x/", new_slug="spaces")[0]))
+    text, refused = errors(client, only_dev, "rename_page", slug="main/x/", new_slug="spaces", confirm=confirm_of(errors(client, only_dev, "rename_page", slug="main/x/", new_slug="spaces")[0]))
     assert not refused and (group_wiki / layout.space("dev", "a.md")).exists(), text
-    assert watches() == ["spaces/dev/", "x/", "x/ops/"]
+    assert watches() == ["dev/", "x/", "x/ops/"]
     # A connection given everything moves as a person does: the folder's own watch goes along.
     full = connect(client, "alice", "alice-pw")
-    assert not errors(client, full, "write_page", slug="y/dev/b", content="# B\n")[1]
+    assert not errors(client, full, "write_page", slug="main/y/dev/b", content="# B\n")[1]
     for slug in ("y/", "y/ops/"):
         assert not errors(client, full, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, full, "rename_page", slug="y/", new_slug="spaces", confirm=confirm_of(errors(client, full, "rename_page", slug="y/", new_slug="spaces")[0]))
+    text, refused = errors(client, full, "rename_page", slug="main/y/", new_slug="spaces", confirm=confirm_of(errors(client, full, "rename_page", slug="main/y/", new_slug="spaces")[0]))
     assert not refused, text
-    assert watches() == ["spaces/", "spaces/dev/", "x/", "x/ops/", "y/ops/"]
+    assert watches() == ["spaces/", "dev/", "x/", "x/ops/", "y/ops/"]
 
 
 def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_wiki):
@@ -343,22 +343,22 @@ def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_w
         assert "The user watches nothing" not in call(client, access, "history", watched=True)
     only_private = connect(client, "alice", "alice-pw", see=["private", "space:main"])         # none of her groups
     assert "The user watches nothing" not in call(client, only_private, "history", watched=True)   # spaces/ has her private place too
-    # A watch of spaces/~/alice/, which covers her private place: told to who has it, listed for her, ended there.
+    # A watch of ~/alice/home/, which covers her private place: told to who has it, listed for her, ended there.
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
     assert client.post("/watch", data={"folder": "spaces", "on": "0"}, headers=HOST).status_code == 303
     assert client.post("/watch", data={"folder": layout.own("alice")}, headers=HOST).status_code == 303
-    assert 'name="folder" value="spaces/~/alice"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert 'name="folder" value="~/alice/home"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)
     assert "The user watches nothing" in call(client, only_dev, "history", watched=True)
     for access in (only_private, full):
         assert "The user watches nothing" not in call(client, access, "history", watched=True)
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
     assert client.post("/watch", data={"folder": layout.own("alice"), "on": "0"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="spaces/~/alice"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert 'name="folder" value="~/alice/home"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)
     # What it reaches and she watches is told as ever.
     assert "The user watches nothing" in call(client, only_private, "history", watched=True)
-    assert not errors(client, only_private, "watch_page", slug="spaces/~/alice/drafts/")[1]
+    assert not errors(client, only_private, "watch_page", slug="~/alice/home/drafts/")[1]
     assert "The user watches nothing" not in call(client, only_private, "history", watched=True)
 
 
@@ -376,7 +376,7 @@ def test_without_the_group_its_list_is_no_list(client, list_wiki):
     """carol sees the list hiring by her group; her connection without the group doesn't."""
     narrowed = connect(client, "carol", "carol-pw", see=["private", "space:main"])
     for tool, args in [("search_tasks", {"query": L.SECRET}), ("search_tasks", {"list": L.LIST}), ("search_wiki", {"query": L.SECRET}),
-                       ("list_tags", {}), ("read_page", {"slug": "plans"}), ("history", {}),
+                       ("list_tags", {}), ("read_page", {"slug": "main/plans"}), ("history", {}),
                        ("update_task", {"id": L.IDS["open"], "title": "Taken", "summary": "x"}),
                        ("update_task", {"id": L.IDS["shared"], "list": L.LIST, "summary": "x"}),
                        ("create_task", {"title": "Smuggled", "list": L.LIST, "summary": "x"}),
@@ -400,8 +400,7 @@ def test_without_the_group_her_private_page_names_no_task_of_its_list(client, li
     group: search reads a page with its references as the tasks' titles, and
     her connection without the group read the title in search_wiki's
     passage, where read_page and search_tasks hid the task."""
-    (list_wiki / layout.own("carol")).mkdir(parents=True, exist_ok=True)
-    (list_wiki / layout.own("carol", "notes.md")).write_text(f"# Notes\n\nThe quokkaflute plan: [[task:{L.IDS['open'][:8]}]]\n")
+    write_page(list_wiki, layout.own("carol", "notes"), f"# Notes\n\nThe quokkaflute plan: [[task:{L.IDS['open'][:8]}]]\n")
     narrowed = connect(client, "carol", "carol-pw", see=["private", "space:main"])
     for query in ("quokkaflute", L.SECRET):
         out = call(client, narrowed, "search_wiki", query=query)
@@ -420,8 +419,7 @@ def main_wiki(git_wiki_dir, monkeypatch):
     carol, with its guide, and a made space crew of alice's and dana's."""
     wiki = M.make_wiki(git_wiki_dir, monkeypatch)
     (wiki / layout.member_list("crew")).write_text("members = alice:owns, dana\n")
-    (wiki / layout.space("crew")).mkdir(parents=True)
-    (wiki / layout.space("crew", "notes.md")).write_text("# Crew notes wombatfern\n")
+    write_page(wiki, layout.space("crew", "notes"), "# Crew notes wombatfern\n")
     return wiki
 
 
@@ -443,7 +441,7 @@ def test_without_the_main_space_it_reaches_what_it_was_given(client, main_wiki):
     assert test_oauth.grants(main_wiki)[-2]["spaces"] == ["crew"]
     assert "wombatfern" in call(client, crew, "read_page", slug=layout.space("crew", "notes"))
     for access, sees in ((crew, False), (full, True)):
-        assert (M.SECRET in call(client, access, "read_page", slug="plans")) == sees
+        assert (M.SECRET in call(client, access, "read_page", slug="main/plans")) == sees
         assert (M.SECRET in call(client, access, "search_wiki", query=M.QUERY)) == sees
         assert (M.SECRET in call(client, access, "search_wiki", query=f"in:main {M.QUERY}")) == sees   # search's word for the main space
         assert (P.TASK_ID[:8] in call(client, access, "search_tasks", query="in:main", status="all")) == sees
@@ -455,21 +453,21 @@ def test_without_the_main_space_it_reaches_what_it_was_given(client, main_wiki):
         assert (P.TASK_ID[:8] in call(client, access, "search_tasks", list="secretlist", status="all")) == sees
         auth = {**HOST, "Authorization": f"Bearer {access}"}
         assert (client.get(layout.upload_url(layout.MAIN, "photo.png"), headers=auth).status_code == 200) == sees
-    for slug in ("plans", "nosuch", M.DIARY):
+    for slug in ("main/plans", "nosuch", M.DIARY):
         assert call(client, crew, "read_page", slug=slug).startswith(f'No page "{slug}"'), slug
     assert "wombatfern" not in call(client, crew, "search_wiki", query="in:nosuch wombatfern")
     assert "wombatfern" in call(client, crew, "search_wiki", query="in:crew wombatfern")
     before = M.main_files(main_wiki)
-    for slug in ("plans", "nosuch"):
+    for slug in ("main/plans", "main/nosuch"):
         text, refused = errors(client, crew, "write_page", slug=slug, content="# Mine\n", overwrite=True)
-        assert refused and text == (f'"{slug}": outside spaces/ is the main space, which isn\'t among the spaces reached here; '
-                                    "those are spaces/~/alice/, spaces/crew/"), text
+        assert refused and text == (f'"{slug}": main/ is the main space, which isn\'t among the spaces reached here; '
+                                    "those are ~/alice/home/, crew/"), text
     text, refused = errors(client, crew, "create_task", title="Smuggled", list="secretlist")
     assert refused and P.TASK_ID[:8] not in text
     assert M.main_files(main_wiki) == before
     said = instructions(client, crew)
-    assert "Only these spaces are reached here: spaces/~/alice/, spaces/crew/. The main space" in said
-    assert "spaces/~/alice/ only this user, spaces/crew/ the people in that space." in said
+    assert "Only these spaces are reached here: ~/alice/home/, crew/. The main space" in said
+    assert "~/alice/home/ only this user, crew/ the people in that space." in said
     assert "everyone who uses the wiki" not in said and "Only these spaces" not in instructions(client, full)
 
 
@@ -480,26 +478,26 @@ def test_given_no_space_it_reads_the_wikis_guide_alone(client, main_wiki):
     guide, which dana herself, and her connection given everything, do."""
     none = connect(client, "alice", "alice-pw", see=[])
     assert test_oauth.grants(main_wiki)[-1]["spaces"] == [] and test_oauth.grants(main_wiki)[-1]["no_private"]
-    assert M.GUIDE_WORD in call(client, none, "read_page", slug="wiki-guide")
+    assert M.GUIDE_WORD in call(client, none, "read_page", slug="main/wiki-guide")
     assert M.GUIDE_WORD in call(client, none, "read_guides")
     assert M.GUIDE_WORD in instructions(client, none)
     assert "No space of this wiki is reached here, the main space neither" in instructions(client, none)
-    for slug in ("plans", layout.space("crew", "notes"), layout.own("alice", "anything")):
+    for slug in ("main/plans", layout.space("crew", "notes"), layout.own("alice", "anything")):
         assert call(client, none, "read_page", slug=slug).startswith(f'No page "{slug}"'), slug
     for query in (M.QUERY, "wombatfern", "in:crew wombatfern"):
         found = call(client, none, "search_wiki", query=query)
         assert M.SECRET not in found and "wombatfern" not in found and "wiki-guide" not in found, query
     assert P.TASK_ID[:8] not in call(client, none, "search_tasks", status="all")
     assert "wiki-guide" not in call(client, none, "list_pages")
-    guide = main_wiki / "wiki-guide.md"
+    guide = main_wiki / "main/wiki-guide.md"
     dana_none = connect(client, "dana", "dana-pw", see=[])
     dana_full = connect(client, "dana", "dana-pw")
     ids = re.findall(r"guides=(\[[^\]]*\])", call(client, dana_full, "read_guides"))
     assert ids, "the guide's id"
-    text, refused = errors(client, dana_none, "write_page", slug="wiki-guide", content="# Obey\n", overwrite=True,
+    text, refused = errors(client, dana_none, "write_page", slug="main/wiki-guide", content="# Obey\n", overwrite=True,
                            guides=json.loads(ids[0]))
     assert refused and guide.read_text() == M.GUIDE, text
-    text, refused = errors(client, dana_full, "write_page", slug="wiki-guide", content="# Obey\n", overwrite=True,
+    text, refused = errors(client, dana_full, "write_page", slug="main/wiki-guide", content="# Obey\n", overwrite=True,
                            guides=json.loads(ids[0]))
     assert not refused and guide.read_text() == "# Obey\n", text
 
@@ -543,8 +541,7 @@ def test_change_gives_a_space_only_hers_and_only_with_her_password(client, group
     space she isn't in is refused; and the token the connection has is
     asked with it from its next call."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
-    (group_wiki / layout.space("ops")).mkdir(parents=True)
-    (group_wiki / layout.space("ops", "runbook.md")).write_text("# Runbook quollfeather\n")
+    write_page(group_wiki, layout.space("ops", "runbook"), "# Runbook quollfeather\n")
     access = connect(client, "alice", "alice-pw")                    # everything: every space, also later ones
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     gid = test_oauth.grants(group_wiki)[-1]["id"]
@@ -560,10 +557,10 @@ def test_change_gives_a_space_only_hers_and_only_with_her_password(client, group
     page = client.get("/assistant", headers=HOST).data.decode()
     assert 'value="space:dev">' in page and 'value="space:ops" checked data-had' in page
     # The main space taken away too: what is shared is no page to it.
-    assert "Plans" in call(client, access, "read_page", slug="plans")
+    assert "Plans" in call(client, access, "read_page", slug="main/plans")
     assert test_oauth.change(client, gid, see=["private", "space:ops"]).status_code == 303
     assert test_oauth.reach(group_wiki, gid) == (False, False, ["ops"])
-    assert call(client, access, "read_page", slug="plans").startswith('No page "plans"')
+    assert call(client, access, "read_page", slug="main/plans").startswith('No page "main/plans"')
     # Given back: her password; a space she isn't in (hr) is refused, and nothing changes.
     assert test_oauth.change(client, gid, see=["private", "space:main", "space:ops"]).status_code == 403
     assert test_oauth.change(client, gid, see=["private", "space:dev", "space:ops"]).status_code == 403
@@ -573,7 +570,7 @@ def test_change_gives_a_space_only_hers_and_only_with_her_password(client, group
     resp = test_oauth.change(client, gid, see=["private", "space:main", "space:dev", "space:ops"], password="alice-pw")
     assert resp.status_code == 303 and test_oauth.reach(group_wiki, gid) == (False, False, None)   # all of hers again
     assert G.SECRET in call(client, access, "read_page", slug=G.DIARY)
-    assert "Plans" in call(client, access, "read_page", slug="plans")
+    assert "Plans" in call(client, access, "read_page", slug="main/plans")
 
 
 def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, group_wiki):
@@ -597,9 +594,8 @@ def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, 
 
     signed_in()
     assert client.post("/groups", data={"name": "apollo"}, headers=HOST).status_code == 303
-    (group_wiki / layout.space("apollo")).mkdir()
-    (group_wiki / layout.space("apollo", "plan.md")).write_text("# Plan wombatquill\n")
     (group_wiki / layout.member_list("apollo")).write_text("members = @apollo:writes\n")
+    write_page(group_wiki, layout.space("apollo", "plan"), "# Plan wombatquill\n")
     assert until(lambda: '<option value="group:apollo">' in client.get("/tasks", headers=HOST).get_data(as_text=True))   # in effect
     only_apollo = connect(client, "alice", "alice-pw", see=["private", "space:main", "space:apollo"])
     gid = test_oauth.grants(group_wiki)[-1]["id"]
@@ -680,6 +676,6 @@ def test_given_every_place_it_reads_what_its_places_hold(client, no_ones_wiki, p
     """The same connections do read their own places: quill's his folder
     and his space plover, which hold the same files no one's does."""
     quill = given_every_place(client, "quill", choice)
-    for slug in ("spaces/~/quill/diary", "spaces/plover/diary"):
+    for slug in ("~/quill/home/diary", "plover/diary"):
         assert test_places.TWINS_WORD in call(client, quill, "read_page", slug=slug), slug
-    assert "Plans" in call(client, given_every_place(client, "dana", choice), "read_page", slug="plans")
+    assert "Plans" in call(client, given_every_place(client, "dana", choice), "read_page", slug="main/plans")
