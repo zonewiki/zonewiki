@@ -25,6 +25,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -98,12 +99,25 @@ func (f spaceIntentFile) check() error {
 		return fmt.Errorf("a space's intent renaming %q to %q", f.Rename[0], f.Rename[1])
 	case f.Direction != SpaceShare && f.Direction != SpacePrivate:
 		return fmt.Errorf("a space's intent of the direction %q, not known", f.Direction)
+	case slices.Contains(f.Rename[:], mainStore):
+		return fmt.Errorf("a space's intent renaming %q to %q: the main space never moves", f.Rename[0], f.Rename[1])
+	case privateKey(f.Rename[0]) != (f.Direction == SpaceShare) || privateKey(f.Rename[1]) != (f.Direction == SpacePrivate):
+		return fmt.Errorf("a space's intent renaming %q to %q, which isn't the direction %q (share: private to shared; "+
+			"private: shared to private)", f.Rename[0], f.Rename[1], f.Direction)
 	case len(f.File) == 0:
 		return errors.New("a space's intent without its space file")
 	case !slices.Contains(spaceStages, f.Stage):
 		return fmt.Errorf("a space's intent at the stage %q, not known", f.Stage)
 	}
 	return nil
+}
+
+// privateKey: key is a user's (~/<user>/…), as place reads its owner
+// (FolderOwner).
+func privateKey(key storage.StoreKey) bool {
+	o, _ := place.SpaceStores.FolderOwner(string(key))
+	_, user := o.User()
+	return user
 }
 
 // names: whether f renames from or to key.

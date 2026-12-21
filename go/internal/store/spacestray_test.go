@@ -79,7 +79,7 @@ func TestSpaceStrayLoggedOnce(t *testing.T) {
 // held (never skipped as no store's).
 func TestSpaceIntentRefusesPathsNoStoreHolds(t *testing.T) {
 	st, _, _, _ := routedStore(t)
-	spaceIntentWrite(t, st, "dev", "plans")
+	spaceIntentWrite(t, st, "dev", "~/alice/plans")
 	for name, p := range map[string]string{
 		"in no store":      filepath.Join(st.Cfg.Data, "loose.md"),
 		"outside the wiki": filepath.Join(t.TempDir(), "x.md"),
