@@ -1,7 +1,7 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
 . 1635/2179 75.0%
-internal/access 2326/2689 86.5%
+internal/access 2327/2690 86.5%
 internal/asker 9/10 90.0%
 internal/atomicfile 175/189 92.6%
 internal/commitwords 34/44 77.3%
