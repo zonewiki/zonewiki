@@ -37,6 +37,7 @@ func TestAFileThatComesWhereACopyGoesAfterThePlanStopsTheMove(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	movesHistoryOn(t, cn)
 	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() { putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("bob's")) })
 	if err == nil || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")) != "bob's" || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Errorf("moved past a file that came where its copy goes: %v; the file %q", err, moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")))
@@ -52,11 +53,16 @@ func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	movesHistoryOn(t, cn)
 	src := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "a.png")
 	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
-	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() { _ = os.Chmod(src, 0) })
+	may := false
+	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() { may = true; _ = os.Chmod(src, 0) })
 	if err == nil || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Errorf("moved with an upload it couldn't copy: %v", err)
+	}
+	if !may || err != nil && err.Error() != moveNotWritten(map[string]string{"main/x": layouttest.Space("dev", "x2")}).Error() {
+		t.Errorf("refused before the copy was opened (may be made: %v): %v", may, err)
 	}
 	if _, serr := os.Lstat(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png"))); serr == nil {
 		t.Error("a copy is left")
@@ -96,7 +102,7 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 	s.StorageMax = usedKnown(t, cn, true) + 100
 	cn.Current.Store(&s)
 	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() {})
-	if err == nil || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
+	if !moveRefusedWith(err, refusal.RefusedFull) || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
 		t.Errorf("copies past the room: %v", err)
 	}
 }

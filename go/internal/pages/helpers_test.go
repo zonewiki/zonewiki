@@ -581,6 +581,7 @@ func moveCrowdContent(t *testing.T) *Pages {
 		}
 		users = append(users, u)
 	}
+	movesHistoryOn(t, cn)
 	withGroups(t, cn, nil, users...)
 	writeSpace(t, cn, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u09\n")
 	movesPage(t, cn, layouttest.Own("alice", "x.md"))
@@ -679,7 +680,10 @@ func moveLandingFile(cn *Pages, rel string) string {
 }
 
 // moveLandingPage: MovePage of the page slug to newSlug by alice, then
-// done once the move may be made.
+// done once the move may be made: with the yes to what it asks and, into
+// another space (which needs history: movesHistoryOn), the words of its two
+// parts, as RenamePageOp passes them. What refuses it is then never the
+// question unasked or the parts unsaid.
 func moveLandingPage(ph shared.PagesHeld, cn *Pages, slug, newSlug string, then func()) error {
 	return moveLandingPageAs(ph, cn, "alice", slug, newSlug, then)
 }
@@ -688,7 +692,7 @@ func moveLandingPage(ph shared.PagesHeld, cn *Pages, slug, newSlug string, then 
 func moveLandingPageAs(ph shared.PagesHeld, cn *Pages, user, slug, newSlug string, then func()) error {
 	from := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
 	to := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
-	_, err := cn.MovePage(ph, access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil }, nil, "")
+	_, err := cn.MovePage(ph, access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil }, cn.movedAcross(false, slug, newSlug), yesTo(cn, access.AsUser(user), slug, newSlug))
 	return err
 }
 

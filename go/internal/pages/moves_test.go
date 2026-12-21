@@ -486,6 +486,7 @@ func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
 	withGroups(t, cn, nil, "alice", "bob")
 	writeSpace(t, cn, "two", "members = alice:owns, bob:writes\n")
 	movesPage(t, cn, layouttest.Own("alice", "x.md"))
+	movesHistoryOn(t, cn)
 	alice := access.AsUser("alice")
 	yes := yesTo(cn, alice, layouttest.Own("alice", "x"), layouttest.Space("two", "x"))
 	if yes == "" {
@@ -655,6 +656,7 @@ func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
+	storetest.GitOn(t, cn.Store, "shed", "cellar") // cellar's made before its draft, so nothing committed it
 	movesPage(t, cn, layouttest.Space("cellar", "draft.md"))
 	alice := access.AsUser("alice")
 	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"), "", yesTo(cn, alice, layouttest.Space("garden", "beds"), layouttest.Space("shed", "beds"))); err != nil {

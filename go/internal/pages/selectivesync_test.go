@@ -43,6 +43,7 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		mw.Cfg.Sync = on
 		movesPutFile(t, mw, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 		movesPutFile(t, mw, "main/x.md", []byte("# X\n\n![a](_assets/a.png)\n"))
+		movesHistoryOn(t, mw)
 		before = len(synced())
 		if err := moveLandingPage(mwph, mw, "main/x", layouttest.Space("dev", "x2"), func() {}); err != nil {
 			t.Fatal(err)
@@ -80,6 +81,7 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	mw.Cfg.Sync = true
 	movesPutFile(t, mw, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, mw, "main/x.md", []byte("# X\n\n![a](_assets/a.png)\n"))
+	movesHistoryOn(t, mw)
 	if err := moveLandingPage(mwph, mw, "main/x", layouttest.Space("dev", "x2"), func() {}); err != nil {
 		t.Fatal(err)
 	}
