@@ -98,11 +98,13 @@ function byOpenOrder(a, b) {
   return a.sort_order - b.sort_order;
 }
 
-// A task's space, as the manual order goes by it: '' the main space, '~' the
-// asker's own (its JSON's private), else the made space's name (its space).
+// A task's space, as the manual order goes by it: '' the main space (its
+// space "main", or none), '~' the asker's own (its JSON's private), else the
+// made space's name (its space).
 /** @param {Task} t */
 function spaceOf(t) {
-  return t.private ? '~' : t.space || '';
+  if (t.private) return '~';
+  return !t.space || t.space === 'main' ? '' : t.space;
 }
 
 // The manual order of a view over several spaces (All tasks, a tag's, a

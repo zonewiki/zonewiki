@@ -78,7 +78,7 @@ func TestOpenOrderCases(t *testing.T) {
 				task.Owner = taskmodel.PrivateSpaceOwner("anna", parts[1])
 			case x.Private:
 				task.Owner = taskmodel.UserOwner("anna")
-			case x.Space != "":
+			case x.Space != "" && x.Space != "main": // the main space's: the shared owner
 				task.Owner = taskmodel.SpaceOwner(x.Space)
 			}
 			tasks = append(tasks, task)
