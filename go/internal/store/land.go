@@ -371,7 +371,8 @@ func (st *Store) otherStoresNamed(message string, key router.Key) (string, error
 	names := func(k string) bool { return unjudged != nil || s.Names(k) }
 	landed, hidden := layout.HideOtherStores(message, string(key), names)
 	if len(hidden) > 0 && unjudged != nil {
-		return "", fmt.Errorf("commit %q in the store %q: %w, so whether it names another's path can't be told: nothing written", message, key, unjudged)
+		// Not the message: it may name the very paths it can't judge.
+		return "", fmt.Errorf("a commit in the store %q: %w, so whether its message names another's path can't be told: nothing written", key, unjudged)
 	}
 	for _, at := range hidden {
 		oplog.Logf("commit in the store %q: a path of %q replaced", key, at)

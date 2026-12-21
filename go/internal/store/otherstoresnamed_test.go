@@ -169,8 +169,8 @@ func TestLandRefusesHidingWithoutSettings(t *testing.T) {
 	head := firstWriteGit(t, st, "plans", "rev-parse", "HEAD")
 	st.Current.Store(st.Settings().WithSpaceBook(nil))
 	_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit plans/a from dev/x", Writes: []storage.Write{routedText("plans/a.md", "a\n")}})
-	if err == nil || !strings.Contains(err.Error(), "can't be told") {
-		t.Errorf("err %v, want the places can't be told", err)
+	if err == nil || !strings.Contains(err.Error(), "can't be told") || strings.Contains(err.Error(), "dev/x") {
+		t.Errorf("err %v, want the places can't be told, not the message", err)
 	}
 	if got := firstWriteGit(t, st, "plans", "rev-parse", "HEAD"); got != head {
 		t.Errorf("HEAD %q, want %q", got, head)
