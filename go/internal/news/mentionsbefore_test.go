@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store/storetest"
 )
 
 // Who a commit's pages named before it is read from the history's text
@@ -20,7 +21,7 @@ func mentionsBeforeWiki(t *testing.T) (*newsWiki, string) {
 	wk := testNews(t, nil)
 	newsWithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	newsCommitPage(t, wk, "main/p.md", "alice", "hello @bob")
-	parent := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", "HEAD").Stdout)
+	parent := storetest.HeadSHA(t, wk.Store, place.MainSpaceName)
 	newsCommitPage(t, wk, "main/p.md", "alice", "hello again @bob")
 	return wk, parent
 }
@@ -48,7 +49,7 @@ func TestMentionsBeforeTellNothingForATextThatCantBeRead(t *testing.T) {
 	newsOnDiskOnly(t, "commits made and read with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk, parent := mentionsBeforeWiki(t)
-	blob := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", parent+":p.md").Stdout)
+	blob := strings.TrimSpace(storetest.GitIn(t, wk.Store, place.MainSpaceName, "rev-parse", parent+":p.md").Stdout)
 	if err := os.Remove(filepath.Join(wk.Cfg.Data, place.MainSpaceName, ".git", "objects", blob[:2], blob[2:])); err != nil {
 		t.Fatal(err)
 	}
@@ -67,14 +68,14 @@ func TestMentionsBeforeTellNothingForAMoveWhoseOldTextCantBeRead(t *testing.T) {
 	wk := testNews(t, nil)
 	newsWithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	newsCommitPage(t, wk, "main/a.md", "alice", "hello @bob")
-	parent := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", "HEAD").Stdout)
-	newsGitIn(wk, place.MainSpaceName, "mv", "a.md", "b.md")
-	newsGitIn(wk, place.MainSpaceName, "commit", "-q", "-m", "move")
+	parent := storetest.HeadSHA(t, wk.Store, place.MainSpaceName)
+	storetest.GitIn(t, wk.Store, place.MainSpaceName, "mv", "a.md", "b.md")
+	storetest.GitIn(t, wk.Store, place.MainSpaceName, "commit", "-q", "-m", "move")
 	pages, before, tells := wk.mentionsBefore("alice", []string{"main/a.md", "main/b.md"}, parent)
 	if !tells || strings.Join(before, " ") != "bob" {
 		t.Fatalf("intact move: %v %v %v", pages, before, tells)
 	}
-	blob := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", parent+":a.md").Stdout)
+	blob := strings.TrimSpace(storetest.GitIn(t, wk.Store, place.MainSpaceName, "rev-parse", parent+":a.md").Stdout)
 	if err := os.Remove(filepath.Join(wk.Cfg.Data, place.MainSpaceName, ".git", "objects", blob[:2], blob[2:])); err != nil {
 		t.Fatal(err)
 	}

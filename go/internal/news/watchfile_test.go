@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // brokenWatchFile writes user's watch file with text that doesn't read.
@@ -211,7 +212,7 @@ func TestTheWatchFileNamesChangesByTheirBareWholeID(t *testing.T) {
 	named := newsCommitText(t, wk, "bob", "main/p.md", "# P\n\n@alice look\n", "Name alice")
 	clock = clock.Add(time.Hour)
 	wk.ReadWatched(&shared.Req{User: alice})
-	at := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "log", "-1", "--format=%ct", named).Stdout)
+	at := strings.TrimSpace(storetest.GitIn(t, wk.Store, place.MainSpaceName, "log", "-1", "--format=%ct", named).Stdout)
 	got, err := os.ReadFile(wk.WatchPath("alice"))
 	want := `{
   "watch": {

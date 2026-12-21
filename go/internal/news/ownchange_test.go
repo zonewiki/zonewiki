@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // newsChangeByHand writes text to the page rel and commits it as a terminal
@@ -21,10 +22,10 @@ func newsChangeByHand(t *testing.T, wk *newsWiki, rel, text, name, email string)
 		t.Fatal(err)
 	}
 	key, inStore, _ := place.StoreOf(place.SpaceStores, rel)
-	if r := newsGitIn(wk, string(key), "commit", "-q", "--author", name+" <"+email+">", "-m", "by hand", "--", inStore); r.Code != 0 {
+	if r := storetest.GitIn(t, wk.Store, string(key), "commit", "-q", "--author", name+" <"+email+">", "-m", "by hand", "--", inStore); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	return newsHeadOf(t, wk, string(key))
+	return storetest.HeadSHA(t, wk.Store, string(key))
 }
 
 // A change is the watcher's own, and no news to them, only when Zonewiki
@@ -53,7 +54,7 @@ func TestAChangeIsOnlyOwnAsZonewikiWroteIt(t *testing.T) {
 		t.Fatalf("alice's own change through Zonewiki is news to her: %v", news)
 	}
 	for _, email := range []string{"other@x", "alice@leaf", ""} {
-		saw(newsHeadOf(t, wk, "dev"))
+		saw(storetest.HeadSHA(t, wk.Store, "dev"))
 		newsChangeByHand(t, wk, layouttest.Space("dev", "p.md"), "# P\n\n"+email+"\n", "alice", email)
 		if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
 			t.Errorf("a commit by alice <%s> is no news to alice: %v", email, news)

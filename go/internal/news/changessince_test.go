@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // newsHistory: test news with git and users: alice in dev and ops, carol
@@ -78,12 +79,6 @@ func newsCommitText(t *testing.T, wk *newsWiki, user, rel, text, msg string) str
 		t.Fatal(err)
 	}
 	return sha
-}
-
-// newsHeadOf: the latest commit of the store key's repository.
-func newsHeadOf(t *testing.T, wk *newsWiki, key string) string {
-	t.Helper()
-	return strings.TrimSpace(newsGitIn(wk, key, "rev-parse", "HEAD").Stdout)
 }
 
 // newsMovePageTo renames slug to newSlug as user, asked and answered (the
@@ -205,7 +200,7 @@ func TestAWatchersNewsStopAtAVersionTheyCouldntSee(t *testing.T) {
 	wk := testNews(t, nil)
 	newsWithUsers(t, wk, "alice", "bob")
 	hand := func(args ...string) {
-		if r := newsGitIn(wk, place.MainSpaceName, args...); r.Code != 0 {
+		if r := storetest.GitIn(t, wk.Store, place.MainSpaceName, args...); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 	}

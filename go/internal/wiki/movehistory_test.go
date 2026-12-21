@@ -9,7 +9,6 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
@@ -45,12 +44,6 @@ func commitText(t *testing.T, wk *Wiki, user, rel, text, msg string) string {
 		t.Fatal(err)
 	}
 	return sha
-}
-
-// headOf: the wiki's latest commit.
-func headOf(t *testing.T, wk *Wiki) string {
-	t.Helper()
-	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
 }
 
 // movePageTo renames slug to newSlug as user, asked and answered.

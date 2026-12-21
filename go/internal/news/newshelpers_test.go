@@ -134,29 +134,6 @@ func newsStoresOf(pages map[string]string, keys []storage.StoreKey) []storage.St
 	return stores
 }
 
-// newsGitAt: git run in dir, env added to the test's own.
-func newsGitAt(dir string, env []string, args ...string) store.GitResult {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), env...)
-	var out, errOut strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	code := 0
-	if err := cmd.Run(); err != nil {
-		code = -1
-		if x, ok := err.(*exec.ExitError); ok {
-			code = x.ExitCode()
-		}
-	}
-	return store.GitResult{Code: code, Stdout: out.String(), Stderr: errOut.String()}
-}
-
-// newsGitIn: git run by hand in the repository of the store key of wk
-// (Data/<key>), as a test's git in the wiki's folder goes to its page's
-// space's.
-func newsGitIn(wk *newsWiki, key string, args ...string) store.GitResult {
-	return newsGitAt(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key)), nil, args...)
-}
-
 // testNews's hooks are NewWiki's, each doing its part: one left out of
 // testNews fails its part here. A commit of task files moves the task
 // files' mark to it (NoteTaskCommit); a change of the settings ends a gone
