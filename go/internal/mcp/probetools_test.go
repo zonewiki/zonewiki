@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/probetest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -58,9 +59,7 @@ func probeToolsWiki(t *testing.T) (*wiki.Wiki, *probeToolsAsked) {
 	t.Helper()
 	wk, _ := wikitest.ProbeWiki(t)
 	wikitest.OnSpaceStores(t, wk, append(probetest.Stores(), "~/bob/home")...)
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	for _, slug := range []string{probeToolsNote, probeToolsFolder + "/leaf"} {
 		if said, failed := spacedToolsCall(t, wk, "write_page", map[string]any{"slug": slug, "content": "# Idea\n"}, probetest.Bob); failed {
 			t.Fatalf("bob's %s couldn't be written: %s", slug, said)

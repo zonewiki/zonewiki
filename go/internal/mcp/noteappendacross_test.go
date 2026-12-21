@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -35,9 +36,7 @@ func fileNoteAcrossWikiWith(t *testing.T, content *string) (*wiki.Wiki, string, 
 	wk := wikitest.New(t, map[string]string{layouttest.Space("dev", "x"): "# X\n", layouttest.Space("dev", "y"): "# X\n"})
 	wikitest.OnSpaceStores(t, wk, "main", "dev", layouttest.Own("alice"))
 	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	var note string
