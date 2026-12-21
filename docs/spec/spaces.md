@@ -721,7 +721,7 @@ They are part of a backup of `.zone/` and of `zonewiki export`; `zonewiki import
 | Command on the host | Does |
 |---------------------|------|
 | `zonewiki space list` | every space with its member list; with `--member bob`, the spaces a user is in |
-| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, at least one, one of them owning; with `--existing-folder`, on a folder in `spaces/` that has no space's file |
+| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, at least one, one of them owning; with `--existing-folder`, on the folder of the name that has no space's file, where the wiki's store holds something in it (an empty folder is none to take, and on git none is: The commands in `docs/spec/users.md`) |
 | `zonewiki space members NAME +bob:reads -anna` | changes its member list |
 | `zonewiki space title NAME TEXT` | changes its title |
 
