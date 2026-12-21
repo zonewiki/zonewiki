@@ -17,7 +17,8 @@ import (
 
 // storeRenamedWiki: a wiki on SpaceStores (main and the made space dev,
 // whose members are alice and bob), with git: dev/plan says zebraword,
-// dev/notes links to main/target, each landed by alice.
+// dev/notes links to main/target, each landed by alice; and alice's task
+// "Quaggaword errand" in dev's list todo.
 func storeRenamedWiki(t *testing.T) *searchWiki {
 	t.Helper()
 	if store.OpenerInUse() != nil {
@@ -46,7 +47,29 @@ func storeRenamedWiki(t *testing.T) *searchWiki {
 			t.Fatal(err)
 		}
 	}
+	var list string
+	var err error
+	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+		list, err = wk.CreateListOp(ph, access.AsUser("alice"), "todo", false, false, "dev", "")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	searchNewTask(t, wk, "alice", "Quaggaword errand", false, "list", list)
 	return wk
+}
+
+// storeRenamedTasks: the titles of user's search hits for quaggaword that
+// are tasks, and whether the made space's tasks index file is there.
+func storeRenamedTasks(t *testing.T, wk *searchWiki, user string) (titles []string, indexed bool) {
+	t.Helper()
+	for _, d := range wk.SearchIndex(&shared.Req{User: access.AsUser(user)}).Search("quaggaword", 10) {
+		if d.IsTask() {
+			titles = append(titles, d.Title)
+		}
+	}
+	_, err := os.Stat(wk.StatePath("index", "spaces", "dev", "tasks-pages.idx"))
+	return titles, err == nil
 }
 
 // storeRenamedMove: the store old's folder renamed to new's with its
@@ -127,7 +150,8 @@ func storeRenamedSeen(t *testing.T, wk *searchWiki, user, under string) (hits, l
 // and the made space's index file is gone with its first search;
 // alice finds it all at its new address. Before, bob saw each of them
 // (the test's own control). After a Share… back, bob sees it again at
-// the made space's address.
+// the made space's address. The same of the space's task: its text and
+// the made space's tasks index file.
 func TestStoreRenamedMakePrivateShowsBobNothing(t *testing.T) {
 	wk := storeRenamedWiki(t)
 	hits, listed, backlinks, changes := storeRenamedSeen(t, wk, "bob", "dev/")
@@ -137,6 +161,9 @@ func TestStoreRenamedMakePrivateShowsBobNothing(t *testing.T) {
 	index := wk.StatePath("index", "spaces", "dev", "pages.idx")
 	if _, err := os.Stat(index); err != nil {
 		t.Fatalf("before: the made space's index file: %v", err)
+	}
+	if titles, indexed := storeRenamedTasks(t, wk, "bob"); len(titles) != 1 || !indexed {
+		t.Fatalf("before: bob's task hits %v, tasks index file there %v; want the space's task and its file", titles, indexed)
 	}
 	storeRenamedMove(t, wk, "dev", "~/alice/dev", map[string]string{"dev": "ended = private\nmembers = alice:owns\n", "~alice/dev": "title = Dev\n"}, "main", "~/alice/dev")
 	hits, listed, backlinks, changes = storeRenamedSeen(t, wk, "bob", "")
@@ -151,6 +178,12 @@ func TestStoreRenamedMakePrivateShowsBobNothing(t *testing.T) {
 	if _, err := os.Stat(index); !os.IsNotExist(err) {
 		t.Errorf("after Make private the made space's index file: %v, want gone", err)
 	}
+	if titles, indexed := storeRenamedTasks(t, wk, "bob"); len(titles) != 0 || indexed {
+		t.Errorf("after Make private bob's task hits %v, the made space's tasks index file there %v; want none", titles, indexed)
+	}
+	if titles, _ := storeRenamedTasks(t, wk, "alice"); len(titles) != 1 {
+		t.Errorf("after Make private alice's task hits %v, want the space's task", titles)
+	}
 	hits, listed, backlinks, changes = storeRenamedSeen(t, wk, "alice", "~/alice/dev/")
 	if !slices.Equal(hits, []string{"~/alice/dev/plan"}) || !slices.Equal(listed, []string{"~/alice/dev/notes", "~/alice/dev/plan"}) ||
 		!slices.Equal(backlinks, []string{"~/alice/dev/notes"}) || len(changes) != 1 {
@@ -161,5 +194,8 @@ func TestStoreRenamedMakePrivateShowsBobNothing(t *testing.T) {
 	if !slices.Equal(hits, []string{"dev/plan"}) || !slices.Equal(listed, []string{"dev/notes", "dev/plan"}) ||
 		!slices.Equal(backlinks, []string{"dev/notes"}) || len(changes) != 1 {
 		t.Errorf("after Share… bob's hits %v, pages %v, backlinks %v, changes %v; want the space at dev", hits, listed, backlinks, changes)
+	}
+	if titles, indexed := storeRenamedTasks(t, wk, "bob"); len(titles) != 1 || !indexed {
+		t.Errorf("after Share… bob's task hits %v, tasks index file there %v; want the space's task and its file", titles, indexed)
 	}
 }
