@@ -111,16 +111,28 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 // store, its spaces would read as not there and a start would make one
 // repository of them all. An error too where a folder can't be looked at.
 func (st *Store) splitWikiError() error {
-	except := ""
-	if left, err := newWikiMainLeft(st.Cfg.Data); err != nil {
-		return formatMissing(st.Cfg.Data, string(mainStore), err)
-	} else if left {
-		except = string(mainStore) // a new wiki's, its start stopped before the format file
-	}
-	if at, err := storeRepoIn(st.Cfg.Data, except); at != "" || err != nil {
+	if at, err := storeRepoWithoutFormat(st.Cfg.Data); at != "" || err != nil {
 		return formatMissing(st.Cfg.Data, at, err)
 	}
 	return nil
+}
+
+// storeRepoWithoutFormat: storeRepoIn of the folder data, which has no
+// format file, the one answer of every check of such a folder
+// (splitWikiError, spacesReposError): main/ not looked at where it is
+// as a new wiki's start left it before the format file (newWikiMainLeft),
+// which the next start finishes. An error, with the entry, where one
+// can't be looked at.
+func storeRepoWithoutFormat(data string) (string, error) {
+	left, err := newWikiMainLeft(data)
+	if err != nil {
+		return string(mainStore), err
+	}
+	except := ""
+	if left {
+		except = string(mainStore)
+	}
+	return storeRepoIn(data, except)
 }
 
 // storeRepoIn: the first entry of the folder data that says it keeps a

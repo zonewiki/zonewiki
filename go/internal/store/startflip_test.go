@@ -232,13 +232,74 @@ func TestStartNewWikiMainThenFile(t *testing.T) {
 		if got := startFolderRoot(t, st); !slices.Equal(got, root) {
 			t.Errorf("%s: root %v after the stop, want %v", step, got, root)
 		}
-		if err := st.StartFolderError(); err != nil {
-			t.Errorf("%s: the next start's checks: %v", step, err)
-		}
+		startNewWikiLeftChecked(t, st, string(step))
 		st.Steps = nil
 		startNewWikiCompletes(t, st)
 		if n, err := st.ReadWikiFormat(); n != ReposFormat || err != nil {
 			t.Errorf("%s: format %d, %v after the next start", step, n, err)
+		}
+	}
+}
+
+// startNewWikiLeftChecked: every check the next start asks of st's
+// folder before it writes (the wiki's folderError: the format's, the
+// folder taken, the git store's of each repository, the start's) lets a
+// new wiki's start that stopped before its format file through.
+func startNewWikiLeftChecked(t *testing.T, st *Store, what string) {
+	t.Helper()
+	if err := FormatRefusalIn(st.Cfg.Data); err != nil {
+		t.Errorf("%s: the next start's format check: %v", what, err)
+	}
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Errorf("%s: the next start's folder taken: %v", what, err)
+	}
+	if err := st.WikiFolderError(); err != nil {
+		t.Errorf("%s: the next start's git check: %v", what, err)
+	}
+	if err := st.StartFolderError(); err != nil {
+		t.Errorf("%s: the next start's checks: %v", what, err)
+	}
+}
+
+// A main/ holding the empty ignore file and a .git that is no folder (a
+// file naming a repository elsewhere, or a symlink to one) is not as a
+// new wiki's start makes it: refused by the checks and by the start
+// itself, whose words say why without a "(<nil>)", and main/ kept.
+func TestStartMainWithGitNotFolderRefuses(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for _, kind := range []string{"gitfile", "symlink"} {
+		st, err := startFolderStore(t, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(t.TempDir(), "other")
+		startFolderGitInit(t, other)
+		main := filepath.Join(st.Cfg.Data, "main")
+		if err := os.MkdirAll(main, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(main, place.StoreIgnoreFile), nil, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if kind == "gitfile" {
+			err = os.WriteFile(filepath.Join(main, ".git"), []byte("gitdir: "+filepath.Join(other, ".git")+"\n"), 0o666)
+		} else {
+			err = os.Symlink(filepath.Join(other, ".git"), filepath.Join(main, ".git"))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.StartFolderError(); err == nil {
+			t.Errorf("%s: main/ with a .git that is no folder passed the checks, want refused", kind)
+		}
+		err = st.StartFolder(st.Settings())
+		if err == nil || strings.Contains(err.Error(), "<nil>") {
+			t.Errorf("%s: StartFolder: %v, want refused in words without <nil>", kind, err)
+		}
+		if n, _ := st.ReadWikiFormat(); n != 0 {
+			t.Errorf("%s: format %d written, want none", kind, n)
 		}
 	}
 }

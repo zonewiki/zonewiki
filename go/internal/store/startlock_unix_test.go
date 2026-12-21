@@ -81,3 +81,21 @@ func TestStartRefusesTempSymlink(t *testing.T) {
 		t.Errorf("store-1 outside .zone/tmp: %v, want kept", err)
 	}
 }
+
+// A .zone/tmp that is a regular file is refused at the start, and kept.
+func TestStartRefusesTempFile(t *testing.T) {
+	st, err := startFolderStore(t, "4\n", "main/.git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withUsers(t, st, "alice")
+	if err := os.WriteFile(st.StatePath("tmp"), []byte("x\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.StartFolder(st.Settings()); err == nil || !strings.Contains(err.Error(), "isn't a folder") {
+		t.Errorf("a .zone/tmp that is a file: %v, want refused", err)
+	}
+	if fi, err := os.Lstat(st.StatePath("tmp")); err != nil || !fi.Mode().IsRegular() {
+		t.Errorf(".zone/tmp after the refusal: %v, want the file kept", err)
+	}
+}

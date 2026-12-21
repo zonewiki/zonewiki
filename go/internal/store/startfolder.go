@@ -104,9 +104,13 @@ func (st *Store) StartFolder(s *Settings) error {
 func (st *Store) newWikiMain() error {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
 	if _, err := os.Lstat(main); err == nil {
-		if left, err := newWikiMainLeft(st.Cfg.Data); !left || err != nil {
+		left, err := newWikiMainLeft(st.Cfg.Data)
+		if err != nil {
+			return err
+		}
+		if !left {
 			return fmt.Errorf("%s holds more than a new wiki's repository, and the wiki has no %s: put the file back "+
-				"(git log in main/ has it), or move main/ away (%v)", main, FormatFileName, err)
+				"(git log in main/ has it), or move main/ away", main, FormatFileName)
 		}
 		return nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -129,9 +133,10 @@ func (st *Store) newWikiMain() error {
 // makes before it writes the format file (newWikiMain), so a start
 // stopped between the two left it: a folder holding nothing but the
 // empty ignore file a store's folder is made with (makeSpaceFolder) and,
-// with git, its .git. The checks of a folder without a format file
-// (NewWikiError, splitWikiError) take it as a new wiki's. An error where
-// main/ can't be listed.
+// with git, its .git, a folder (not a file or a symlink naming a
+// repository elsewhere). The checks of a folder without a format file
+// (NewWikiError, storeRepoWithoutFormat) take it as a new wiki's. An
+// error where main/ can't be listed.
 func newWikiMainLeft(data string) (bool, error) {
 	main := filepath.Join(data, string(mainStore))
 	if fi, err := os.Lstat(main); err != nil || !fi.IsDir() {
@@ -141,7 +146,7 @@ func newWikiMainLeft(data string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("%s can't be listed, to see whether a new wiki's start left it: %v", main, err)
 	}
-	ignore, others := false, 0
+	ignore, others, folders := false, 0, 0
 	for _, e := range es {
 		switch fi, err := e.Info(); {
 		case err != nil:
@@ -150,15 +155,18 @@ func newWikiMainLeft(data string) (bool, error) {
 			ignore = true
 		default:
 			others++
+			if fi.IsDir() { // Info is Lstat's: a symlink is no folder
+				folders++
+			}
 		}
 	}
-	if !ignore || others > 1 {
+	switch {
+	case !ignore || others > folders || others > 1:
 		return false, nil
-	}
-	if others == 0 {
+	case others == 0:
 		return true, nil
 	}
-	return history.HasGitDir(main) // the one other entry is its .git
+	return history.HasGitDir(main) // the one other entry, a folder, is its .git
 }
 
 // mainMissing: why a wiki in ReposFormat isn't started without main/: a

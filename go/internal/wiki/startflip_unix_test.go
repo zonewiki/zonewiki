@@ -137,6 +137,34 @@ func TestStartNewWikiMainThenFileThroughStart(t *testing.T) {
 	}
 }
 
+// A start stopped after it made a new wiki's main/ and before its format
+// file left main/ as made (its empty ignore file and repository) and no
+// file: the next full start, every check of the folder included,
+// finishes the new wiki, format 4 written, rather than refusing.
+func TestStartNewWikiMainLeftThroughStart(t *testing.T) {
+	startFlipSkipNoGit(t)
+	dir := t.TempDir()
+	main := filepath.Join(dir, "main")
+	if err := os.MkdirAll(main, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(main, ".gitignore"), nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", ".gitignore"},
+		{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "Make the main space's store of a new wiki"}} {
+		if out, err := exec.Command("git", append([]string{"-C", main}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	if out, err := startKindChildRun(dir); err != nil {
+		t.Fatalf("the next start: %v\n%s", err, out)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err != nil || string(b) != "4\n" {
+		t.Errorf("format file %q, %v; want 4", b, err)
+	}
+}
+
 // startFlipTree: every path in dir (wiki rels, A–Z) outside .git
 // folders.
 func startFlipTree(t *testing.T, dir string) []string {
