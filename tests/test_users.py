@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, content_hash, fresh_wiki, make_list, move_yes, share_choice
+from tests.conftest import HOST, content_hash, fresh_wiki, make_list, move_yes, share_choice, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -310,12 +310,10 @@ class TestMakeShared:
         assert "Make private" not in body and "Make shared" not in body and "page-seen" not in body
 
     def test_a_private_page_offers_make_shared_and_says_only_you_see_it(self, alice, git_wiki_dir):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-        (git_wiki_dir / layout.own("alice", "notes/deep.md")).parent.mkdir()
-        (git_wiki_dir / layout.own("alice", "notes/deep.md")).write_text("# Deep\n")
+        write_page(git_wiki_dir, layout.own("alice", "notes/deep"), "# Deep\n")
         body = self.view(alice, layout.own("alice", "notes/deep"))
         assert "Make shared…" in body and "Make private" not in body
-        assert share_choice(body, "notes/deep")
+        assert share_choice(body, "main/notes/deep")
         assert f'<span class="page-seen">{say.PRIVATE_PAGE}</span>' in body
 
     def test_not_offered_for_homes_or_quicknotes(self, alice):
@@ -345,6 +343,7 @@ class TestMakeShared:
     def test_making_it_shared_takes_its_private_images_along(self, alice, git_wiki_dir):
         """Others can't open /spaces/~alice/_assets/…: the page gets copies in
         _assets/ (a taken name gets a number), her own files stay."""
+        write_page(git_wiki_dir, layout.own("alice", "other.md")[:-3], "# Other\n\n![a](/spaces/~alice/_assets/a.png)\n")
         mine = git_wiki_dir / layout.uploads(layout.own("alice"))
         mine.mkdir(parents=True)
         (mine / "a.png").write_bytes(b"A")
@@ -355,11 +354,10 @@ class TestMakeShared:
         (git_wiki_dir / layout.own("alice", "trip.md")).write_text(
             "# Trip\n\n![a](/spaces/~alice/_assets/a.png) ![b](/spaces/~alice/_assets/b.png)\n"
             "`/spaces/~alice/_assets/a.png`\n![m](/spaces/~alice/_assets/my%20map.png)\n")
-        (git_wiki_dir / layout.own("alice", "other.md")).write_text("# Other\n\n![a](/spaces/~alice/_assets/a.png)\n")
         subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir / layout.own("alice"), check=True, env=settings.GIT_ENV)
         subprocess.run(["git", "commit", "-qm", "Her pages"], cwd=git_wiki_dir / layout.own("alice"), check=True, env=settings.GIT_ENV)
         body = alice.get(f"/page/{layout.own('alice', 'trip')}", headers=HOST).get_data(as_text=True)
-        resp = alice.post(f"/rename/{layout.own('alice', 'trip')}", data={"from": "page", "share_to": share_choice(body, "trip")}, headers=HOST)
+        resp = alice.post(f"/rename/{layout.own('alice', 'trip')}", data={"from": "page", "share_to": share_choice(body, "main/trip")}, headers=HOST)
         assert resp.headers["Location"] == "/page/main/trip"
         assert (git_wiki_dir / "main/trip.md").read_text() == (
             "# Trip\n\n![a](/_assets/a.png) ![b](/_assets/b-2.png)\n`/spaces/~alice/_assets/a.png`\n"
@@ -369,45 +367,44 @@ class TestMakeShared:
         assert (git_wiki_dir / layout.uploads(layout.MAIN, "b-2.png")).read_bytes() == b"B"
         assert (git_wiki_dir / layout.uploads(layout.MAIN, "b.png")).read_bytes() == b"other b"
         assert (mine / "a.png").exists() and layout.upload_url("~alice", "a.png") in (git_wiki_dir / layout.own("alice", "other.md")).read_text()
-        # One commit, with the copies.
-        shown = subprocess.run(["git", "log", "-1", "--grep=Rename ~/alice/home/trip", "--name-only", "--format="],
-                               cwd=git_wiki_dir, capture_output=True, text=True, check=True).stdout
-        assert layout.uploads(layout.MAIN, "b-2.png") in shown and layout.uploads(layout.MAIN, "a.png") in shown and "trip.md" in shown
+        # One commit in main's repository, with the copies (its paths are main's own).
+        shown = subprocess.run(["git", "log", "-1", "--grep=Move the page main/trip in from another space", "--name-only", "--format="],
+                               cwd=git_wiki_dir / layout.MAIN, capture_output=True, text=True, check=True).stdout.split()
+        assert "_assets/b-2.png" in shown and "_assets/a.png" in shown and "trip.md" in shown, shown
 
     def test_making_it_shared_re_points_every_link(self, alice, git_wiki_dir):
         """Her own pages and tasks, and the shared page that linked to her private
         one (marked 🔒 for her, plain text for the others), now reach it."""
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-        (git_wiki_dir / layout.own("alice", "ideas.md")).write_text("# Ideas\n")
-        links = "[[~/alice/home/ideas]] [[~/alice/home/ideas|Our ideas]] [x](/page/~/alice/home/ideas) `[[~/alice/home/ideas]]`\n"
-        (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\n" + links)
-        (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n" + links)
+        write_page(git_wiki_dir, layout.own("alice", "ideas"), "# Ideas\n")
+        # A link names a page of its own space bare, another space's from the top ("/").
+        links = "[[{0}ideas]] [[{0}ideas|Our ideas]] [x](/page/~/alice/home/ideas) `[[{0}ideas]]`\n"
+        write_page(git_wiki_dir, layout.own("alice", "diary"), "# Diary\n\n" + links.format(""))
+        (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n" + links.format("/~/alice/home/"))
         alice.post("/tasks/new-list", data={"name": "own", "private": "1"}, headers=HOST)
-        mine = alice.post("/api/tasks", json={"title": "Think about [[~/alice/home/ideas]]", "list": "private/own"}).get_json()["id"]
-        yes = move_yes(alice, layout.own("alice", "ideas"), "shared-ideas")
-        alice.post(f"/rename/{layout.own('alice', 'ideas')}", data={"from": "page", "new_name": "shared-ideas", "confirmed": yes}, headers=HOST)
-        want = "# {}\n\n[[shared-ideas]] [[shared-ideas|Our ideas]] [x](/page/main/shared-ideas) `[[~/alice/home/ideas]]`\n"
-        assert (git_wiki_dir / layout.own("alice", "diary.md")).read_text() == want.format("Diary")
-        assert (git_wiki_dir / "main/plans.md").read_text() == want.format("Plans")
+        mine = alice.post("/api/tasks", json={"title": "Think about [[ideas]]", "list": "private/own"}).get_json()["id"]
+        yes = move_yes(alice, layout.own("alice", "ideas"), "main/shared-ideas")
+        alice.post(f"/rename/{layout.own('alice', 'ideas')}", data={"from": "page", "new_name": "main/shared-ideas", "confirmed": yes}, headers=HOST)
+        want = "# {0}\n\n[[{1}shared-ideas]] [[{1}shared-ideas|Our ideas]] [x](/page/main/shared-ideas) `[[{2}ideas]]`\n"
+        assert (git_wiki_dir / layout.own("alice", "diary.md")).read_text() == want.format("Diary", "/main/", "")
+        # Re-pointed links name the page from the top, in its own space's pages too: the same page.
+        assert (git_wiki_dir / "main/plans.md").read_text() == want.format("Plans", "/main/", "/~/alice/home/")
         titles = {t["id"]: t["title"] for t in alice.get("/api/tasks", headers=HOST).get_json()}
-        assert titles[mine] == "Think about [[shared-ideas]]"
+        assert titles[mine] == "Think about [[/main/shared-ideas]]"
 
     def test_a_name_taken_comes_back_with_the_error(self, alice, git_wiki_dir):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-        (git_wiki_dir / layout.own("alice", "ideas.md")).write_text("# Mine\n")
+        write_page(git_wiki_dir, layout.own("alice", "ideas"), "# Mine\n")
         resp = alice.post("/rename/main/ideas", data={"from": "page", "new_name": layout.own("alice", "ideas")}, headers=HOST)
         assert resp.headers["Location"] == "/page/main/ideas?rename_name=~/alice/home/ideas" and (git_wiki_dir / "main/ideas.md").exists()
         body = html.unescape(alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
         assert 'class="rename-error">A page named "~/alice/home/ideas" already exists' in body and "Yes, move it" not in body
 
     def test_page_lists_and_search_mark_private_pages(self, alice, git_wiki_dir):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-        (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\nzebracorn\n")
+        write_page(git_wiki_dir, layout.own("alice", "diary"), "# Diary\n\nzebracorn\n")
         (git_wiki_dir / "main/ideas.md").write_text("# Ideas\n\nzebracorn\n")
         pages = {p["slug"]: p for p in alice.get("/api/pages-list", headers=HOST).get_json()}
-        assert pages[layout.own("alice", "diary")]["private"] is True and pages["ideas"]["private"] is False
+        assert pages[layout.own("alice", "diary")]["private"] is True and pages["main/ideas"]["private"] is False
         hits = {r["slug"]: r for r in alice.get("/api/search?q=zebracorn", headers=HOST).get_json()}
-        assert hits[layout.own("alice", "diary")]["meta"].startswith("🔒 ") and "🔒" not in hits["ideas"]["meta"]
+        assert hits[layout.own("alice", "diary")]["meta"].startswith("🔒 ") and "🔒" not in hits["main/ideas"]["meta"]
 
 
 class TestModuleMenu:
@@ -454,23 +451,22 @@ class TestModuleMenu:
         # The task list switcher lists a private list of yours with a lock;
         # another user doesn't see it at all.
         (wiki_dir / "main/shop.md").write_text("# Shop\n\n[[tasks: list=shop]]\n", encoding="utf-8")
-        (wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (wiki_dir / layout.own("alice", "gifts.md")).write_text("# Gifts\n\n[[tasks: list=gifts]]\n", encoding="utf-8")
         login(client, "alice", "alice-pw")
+        write_page(wiki_dir, layout.own("alice", "gifts"), "# Gifts\n\n[[tasks: list=gifts]]\n")
         make_list(client, "shop", headers=HOST)
         make_list(client, "gifts", private=True, headers=HOST)
         nav = client.get("/tasks", headers=HOST).data.decode().split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         entries = dict(re.findall(r'data-place="([^"]+)"(.*?)</a>', nav, re.S))
-        assert list(entries) == ["mine", "inbox", "list:~/alice/home/gifts", "list:shop"]   # My tasks, her Inbox; neither list pinned: under More
+        assert list(entries) == ["mine", "inbox", "list:private/gifts", "list:shop"]   # My tasks, her Inbox; neither list pinned: under More
         assert "tasks-place-lock" not in entries["inbox"] and say.ONLY_YOU in entries["inbox"]   # her Inbox is hers alone: its tooltip says so, its icon is the tray
-        assert "tasks-place-lock" in entries["list:~/alice/home/gifts"] and say.ONLY_YOU in entries["list:private/gifts"]
+        assert "tasks-place-lock" in entries["list:private/gifts"] and say.ONLY_YOU in entries["list:private/gifts"]
         assert "tasks-place-lock" not in entries["list:shop"]
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
         body = client.get("/tasks", headers=HOST).data.decode()
         assert 'data-place="list:shop"' in body and "gifts" not in body
         # alice's page embedding a shared list is no Backlink of it for bob.
-        (wiki_dir / layout.own("alice", "errands.md")).write_text("# Errands\n\n[[tasks: list=main/shop]]\n", encoding="utf-8")
+        write_page(wiki_dir, layout.own("alice", "errands"), "# Errands\n\n[[tasks: list=main/shop]]\n")
         body = client.get("/tasks?list=shop", headers=HOST).data.decode()
         assert 'href="/page/main/shop"' in body and "errands" not in body
         assert "gifts" not in str(client.get("/api/tasks/due-count?places=1").get_json())
@@ -503,9 +499,8 @@ class TestSharedNewPage:
 
     @pytest.fixture()
     def alice(self, client, git_wiki_dir, users):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (git_wiki_dir / layout.own("alice", "diary.md")).write_text(
-            "# Diary\n\n[[Garden]] [[garden#beds|Beds]] [[Plans]] [[~/alice/home/later]] [[~/bob/home/x]]\n")
+        write_page(git_wiki_dir, layout.own("alice", "diary"),
+                   "# Diary\n\n[[Garden]] [[garden#beds|Beds]] [[Plans]] [[~/alice/home/later]] [[~/bob/home/x]]\n")
         (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n[[Garden]]\n")
         login(client, "alice", "alice-pw")
         return client
@@ -581,20 +576,22 @@ class TestSharedNewPage:
         """A missing link's editor offers pages of its name elsewhere (Did
         you mean): her private garden to her, from her diary and from the
         shared plans; to bob never, and he can't point a link at it."""
-        (git_wiki_dir / layout.own("alice", "garden.md")).write_text("# Mine\n")
-        for on in (layout.own("alice", "diary"), "plans"):
+        write_page(git_wiki_dir, layout.own("alice", "garden"), "# Mine\n")
+        # Her diary's [[Garden]] is her own garden now; the shared one is named from the top.
+        write_page(git_wiki_dir, layout.own("alice", "diary"), "# Diary\n\n[[/main/garden]]\n")
+        for on in (layout.own("alice", "diary"), "main/plans"):
             body = alice.get(f"/edit/main/garden?on={on}", headers=HOST).data.decode()
             assert 'name="target" value="~/alice/home/garden"' in body, on
         login(alice, "bob", "bob-pw")
         bob = alice
-        body = bob.get("/edit/main/garden?on=plans", headers=HOST).data.decode()
+        body = bob.get("/edit/main/garden?on=main/plans", headers=HOST).data.decode()
         assert "same-name-banner" not in body and layout.own("alice", "garden") not in body
-        resp = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": layout.own("alice", "garden")}, headers=HOST)
-        nothing = bob.post("/relink", data={"slug": "garden", "on": "plans", "target": layout.own("alice", "nothing")}, headers=HOST)
+        resp = bob.post("/relink", data={"slug": "main/garden", "on": "main/plans", "target": layout.own("alice", "garden")}, headers=HOST)
+        nothing = bob.post("/relink", data={"slug": "main/garden", "on": "main/plans", "target": layout.own("alice", "nothing")}, headers=HOST)
         assert resp.status_code == nothing.status_code == 400 and resp.data == nothing.data.replace(b"nothing", b"garden")
         assert (git_wiki_dir / "main/plans.md").read_text() == "# Plans\n\n[[Garden]]\n"
         # Her page, by way of the link on it: not his to change.
-        assert bob.post("/relink", data={"slug": "garden", "on": layout.own("alice", "diary"), "target": "garden"},
+        assert bob.post("/relink", data={"slug": "main/garden", "on": layout.own("alice", "diary"), "target": "main/garden"},
                         headers=HOST).status_code == 404
 
     def test_a_saved_shared_page_is_taken_back_asked_first(self, alice, git_wiki_dir):
@@ -620,10 +617,9 @@ class TestLinkToPrivateFromShared:
 
     @pytest.fixture()
     def alice(self, client, git_wiki_dir, users):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
-        (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\n[[~/alice/home/other]] [[plans]]\n")
-        (git_wiki_dir / layout.own("alice", "other.md")).write_text("# Other\n")
-        (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n[[~/alice/home/diary]] [[index]]\n")
+        write_page(git_wiki_dir, layout.own("alice", "diary"), "# Diary\n\n[[other]] [[/main/plans]]\n")
+        write_page(git_wiki_dir, layout.own("alice", "other"), "# Other\n")
+        (git_wiki_dir / "main/plans.md").write_text("# Plans\n\n[[/~/alice/home/diary]] [[index]]\n")
         login(client, "alice", "alice-pw")
         return client
 
@@ -631,9 +627,9 @@ class TestLinkToPrivateFromShared:
         return client.get(f"/page/{slug}", headers=HOST).data.decode()
 
     def test_the_author_sees_the_mark(self, alice):
-        body = self.view(alice, "plans")
+        body = self.view(alice, "main/plans")
         assert ('<a href="/page/~/alice/home/diary" class="wikilink wikilink-private" '
-                'title="Links to a private page: others see plain text">spaces/~/alice/diary</a>') in body
+                'title="Links to a private page: others see plain text">/~/alice/home/diary</a>') in body
         assert body.count("wikilink-private") == 1   # [[index]] is a shared page
 
     def test_private_pages_link_privately_without_a_mark(self, alice):
@@ -642,13 +638,13 @@ class TestLinkToPrivateFromShared:
     def test_others_see_plain_text_and_no_mark(self, alice):
         alice.post("/logout", headers=HOST)
         login(alice, "bob", "bob-pw")
-        body = self.view(alice, "plans")
+        body = self.view(alice, "main/plans")
         assert "wikilink-private" not in body and 'href="/page/~/alice/home/diary"' not in body
 
     def test_the_preview_marks_by_the_page_it_is_for(self, alice):
         def preview(query):
-            return alice.post(f"/api/preview{query}", data="[[~/alice/home/diary]]", headers=HOST).data.decode()
-        assert "wikilink-private" in preview("?page=plans")
+            return alice.post(f"/api/preview{query}", data="[[/~/alice/home/diary]]", headers=HOST).data.decode()
+        assert "wikilink-private" in preview("?page=main/plans")
         assert "wikilink-private" not in preview("?page=~/alice/home/other")
         assert "wikilink-private" not in preview("")
 
@@ -659,8 +655,10 @@ class TestAuthors:
         client.post("/new", data={"slug": "main/plans"}, headers=HOST)
         client.post("/api/tasks", json={"title": "Call Sam"}, headers=HOST)
         client.post("/api/notes", data={"title": "Idea"}, headers=HOST)
-        client.post("/api/upload", data={"file": (BytesIO(b"\x89PNG"), "a.png")},
-                    content_type="multipart/form-data", headers=HOST)
+        # An upload goes with a page, in its space (one naming none is in no space: refused).
+        up = client.post("/api/upload", data={"file": (BytesIO(b"\x89PNG"), "a.png"), "page": "main/plans"},
+                         content_type="multipart/form-data", headers=HOST)
+        assert up.status_code == 200, up.data.decode()[:300]
         mcp(client, "alice-token", "write_page", slug="main/from-mcp", content="# From MCP\n")
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
@@ -671,7 +669,7 @@ class TestAuthors:
         assert by["Create main/plans"] == "alice" and "Upload a.png" in by and by["Upload a.png"] == "alice"
         assert by["Create task"] == "alice"
         assert [a for a, s in log if s.startswith("Create main/from-mcp")] == ["alice"]   # alice's token
-        assert [a for a, s in log if s.endswith("_idea")] == ["alice"]               # the note
+        assert [a for a, s in authors(git_wiki_dir, layout.own("alice")) if s.endswith("_idea")] == ["alice"]   # the note, in her space
         assert log[-1][0] == "Zonewiki"                                                  # Zonewiki's start-up commit
 
     def test_history_names_the_author(self, client, git_wiki_dir, users):

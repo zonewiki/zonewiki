@@ -427,8 +427,16 @@ class TestImport:
         assert list(dest.iterdir()) == []
 
     def test_an_archive_without_a_settings_file(self, source, out):
+        """Its users' spaces would be no one's, or the space of whoever is
+        made a user of that name later: refused, writing nothing. Without
+        them (here, and in the other archives without users of this file),
+        it imports."""
         dest = out / "wiki"
-        r = zonewiki("import", rebuilt(export(source, out), lambda wiki: (without_repos(wiki, "~"), (wiki / ".zone" / "config").unlink())), data=dest)
+        r = zonewiki("import", rebuilt(export(source, out), lambda wiki: (wiki / ".zone" / "config").unlink()), data=dest)
+        assert r.returncode == 1 and "the archive's repository ~/alice/home is of the user alice, whom the archive's settings don't list" in r.stderr
+        assert not dest.exists() or list(dest.iterdir()) == []
+        (out / "again").mkdir()
+        r = zonewiki("import", rebuilt(export(source, out / "again"), lambda wiki: (without_repos(wiki, "~"), (wiki / ".zone" / "config").unlink())), data=dest)
         assert r.returncode == 0, r.stderr
         assert "held no settings file" in r.stdout.decode()
         assert not (dest / ".zone" / "config").exists()
@@ -882,8 +890,15 @@ class TestSpacesMove:
             assert c.post(f"/api/save/{layout.space("dev", "plan")}", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
 
     def test_without_the_files_the_spaces_are_no_ones(self, spaced, out, monkeypatch, tmp_path_factory):
-        archive = rebuilt(export(spaced, out), lambda wiki: (without_repos(wiki, "dev"), shutil.rmtree(wiki / ".zone" / "spaces")))
+        """A made space's repository without its file would be the pages of
+        whatever space is made by that name later: refused. The main space
+        without its file is no one's."""
         dest = out / "wiki"
+        r = zonewiki("import", rebuilt(export(spaced, out), lambda wiki: shutil.rmtree(wiki / ".zone" / "spaces")), data=dest)
+        assert r.returncode == 1 and "the archive's repository dev is of the space dev, whose file (who is in it) doesn't come along" in r.stderr
+        assert not dest.exists() or list(dest.iterdir()) == []
+        (out / "again").mkdir()
+        archive = rebuilt(export(spaced, out / "again"), lambda wiki: (without_repos(wiki, "dev"), shutil.rmtree(wiki / ".zone" / "spaces")))
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 0, r.stderr
         assert "no space's member list: every made space and the main space are no one's" in r.stdout.decode()
