@@ -59,52 +59,123 @@ func (st *Store) CloneRefs(ctx context.Context, key storage.StoreKey, out io.Wri
 // ClonePack writes to out git's answer to POST <key>/git-upload-pack,
 // whose body (unpacked, at most the web's body limit) is the client's
 // wants and haves: the pack of what the branch reaches, as git streams
-// it. Its include-tag is dropped and a want of anything but a commit is
-// refused as git refuses one not ours (cloneRequest, cloneWantsCommits):
-// git sends an annotated tag along to include-tag, and serves a want of
-// one that points into the branch, hidden or not. Bytes written and
-// errors as CloneRefs.
+// it. git is given only what names the branch (cloneRequest,
+// cloneReq.ofBranch): run as it is, it serves a want of any object a
+// hidden ref or none reaches (a blob, a tree, an annotated tag), sends
+// tags along to include-tag, and tells by its answer to a have, a
+// shallow or a deepen-not whether an object or ref is there. Bytes
+// written and errors as CloneRefs.
 func (st *Store) ClonePack(ctx context.Context, key storage.StoreKey, body string, out io.Writer) (int64, error) {
-	body, wants, err := cloneRequest(body)
+	req, err := cloneRequest(body)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
-	return st.cloneRun(ctx, key, out, nil, gitrepo.Call{Timeout: clonePackTimeout, Input: body}, wants)
+	return st.cloneRun(ctx, key, out, nil, gitrepo.Call{Timeout: clonePackTimeout}, req)
 }
 
-// cloneRequest: body, a v0 upload-pack request, with include-tag taken
-// from its capabilities, and the ids its want lines name (hex ones
-// only: git refuses any other). Only the lines before the first flush
-// are read (wants, shallows, deepens); the rest is copied as it is. An
-// error where a pkt-line's length is no length, or the body ends
-// inside one or before the flush.
-func cloneRequest(body string) (string, []string, error) {
-	var b strings.Builder
-	var wants []string
-	for rest := body; ; {
-		if len(rest) < 4 {
-			return "", nil, errors.New("the request ends before its wants' flush")
+// cloneReq: a v0 upload-pack request read line by line: each pkt-line's
+// text, "" for a flush.
+type cloneReq struct{ lines []string }
+
+// cloneRequest: body read as a v0 request, an error where it is anything
+// else or asks what isn't served. Before the first flush only want,
+// shallow, deepen and deepen-since lines (deepen-not names a ref, and
+// git's answer tells whether a hidden one is there); after it only
+// have, done and flushes. include-tag is taken from the capabilities.
+func cloneRequest(body string) (*cloneReq, error) {
+	req, flushed := &cloneReq{}, false
+	for rest := body; rest != ""; {
+		line, next, err := clonePkt(rest)
+		if err != nil {
+			return nil, err
 		}
-		n, err := strconv.ParseUint(rest[:4], 16, 16)
-		switch {
-		case err != nil || (n > 0 && n < 4) || int(n) > len(rest):
-			return "", nil, fmt.Errorf("the request has no pkt-line at %q", rest[:4])
-		case n == 0:
-			b.WriteString(rest)
-			return b.String(), wants, nil
+		rest, flushed = next, flushed || line == ""
+		if line, err = cloneServed(line, flushed); err != nil {
+			return nil, err
 		}
-		line := rest[4:n]
-		rest = rest[n:]
-		if id, caps, ok := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(line, "want "), "\n"), " "); strings.HasPrefix(line, "want ") {
-			if ok {
-				line = strings.Join(append([]string{"want", id}, slices.DeleteFunc(strings.Fields(caps), func(c string) bool { return c == "include-tag" })...), " ") + "\n"
-			}
-			if cloneIsID(id) {
-				wants = append(wants, id)
-			}
-		}
-		b.WriteString(pktLine(line))
+		req.lines = append(req.lines, line)
 	}
+	if !flushed {
+		return nil, errors.New("the request ends before its wants' flush")
+	}
+	return req, nil
+}
+
+// cloneServedWords: of each kind of a request's line, whether it may
+// come before its first flush (true) or after it (false).
+var cloneServedWords = map[string]bool{
+	"want": true, "shallow": true, "deepen": true, "deepen-since": true,
+	"have": false, "done": false,
+}
+
+// cloneServed: line as git is given it (include-tag taken from a want's
+// capabilities; a flush, "", as it is), an error where its kind isn't
+// served there (cloneServedWords), flushed telling whether a flush came
+// before it.
+func cloneServed(line string, flushed bool) (string, error) {
+	word, _, _ := strings.Cut(line, " ")
+	before, ok := cloneServedWords[word]
+	switch {
+	case line == "":
+		return line, nil
+	case !ok || before == flushed || (word == "done" && line != "done"):
+		return "", fmt.Errorf("the request asks %q, which isn't served", word)
+	case word == "want":
+		f := strings.Fields(line)
+		return strings.Join(slices.DeleteFunc(f, func(c string) bool { return c == "include-tag" }), " "), nil
+	}
+	return line, nil
+}
+
+// clonePkt: the first pkt-line of rest, its text without the newline
+// ("" for a flush), and what follows it; an error where rest doesn't
+// start with one, or with one that is empty but no flush.
+func clonePkt(rest string) (line, next string, err error) {
+	n, err := strconv.ParseUint(rest[:min(4, len(rest))], 16, 16)
+	if err != nil || len(rest) < 4 || (n > 0 && n < 4) || int(n) > len(rest) {
+		return "", "", fmt.Errorf("the request has no pkt-line at %q", rest[:min(4, len(rest))])
+	}
+	if n == 0 {
+		return "", rest[4:], nil
+	}
+	if line = strings.TrimSuffix(rest[4:n], "\n"); line == "" {
+		return "", "", errors.New("the request has an empty line")
+	}
+	return line, rest[n:], nil
+}
+
+// ofBranch: the request as git is given it, of r's objects only what
+// branch reaches (cloneBranchCommits): a shallow or have of anything
+// else is dropped, as git drops one of an id it hasn't, and a want of
+// anything else gets git's own refusal, "upload-pack: not our ref
+// <id>", the same for an id that is nowhere. An error where git can't
+// say.
+func (req *cloneReq) ofBranch(ctx context.Context, r gitrepo.Repo, branch string) (body, refusal string, err error) {
+	var ids []string
+	for _, l := range req.lines {
+		if f := strings.Fields(l); len(f) > 1 && cloneIsID(f[1]) {
+			ids = append(ids, f[1])
+		}
+	}
+	ours, err := cloneBranchCommits(ctx, r, branch, ids)
+	if err != nil {
+		return "", "", err
+	}
+	var b strings.Builder
+	for _, l := range req.lines {
+		f := strings.Fields(l)
+		switch {
+		case l == "":
+			b.WriteString("0000")
+			continue
+		case f[0] == "want" && (len(f) < 2 || !ours[f[1]]):
+			return "", "upload-pack: not our ref " + strings.Join(f[1:min(len(f), 2)], ""), nil
+		case (f[0] == "shallow" || f[0] == "have") && (len(f) != 2 || !ours[f[1]]):
+			continue
+		}
+		b.WriteString(pktLine(l + "\n"))
+	}
+	return b.String(), "", nil
 }
 
 // cloneIsID: whether s is an object id (40 or 64 lower-case hex digits).
@@ -112,27 +183,40 @@ func cloneIsID(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
 }
 
-// cloneWantsCommits: "" where every one of wants is a commit or is not
-// in r (git refuses that one itself), else git's own refusal of the
-// first that is something else (an annotated tag): "upload-pack: not
-// our ref <id>". An error where git can't say.
-func cloneWantsCommits(ctx context.Context, r gitrepo.Repo, wants []string) (string, error) {
-	call := gitrepo.Call{Timeout: cloneRefsTimeout, Input: strings.Join(wants, "\n") + "\n",
-		Env: []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1"}}
+// cloneBranchCommits: of ids, those that are commits branch reaches,
+// asked of git now: their types (cat-file, which peels nothing), then
+// which of the commits a walk from them that stops at the branch's
+// history doesn't print (rev-list).
+func cloneBranchCommits(ctx context.Context, r gitrepo.Repo, branch string, ids []string) (map[string]bool, error) {
+	ours := map[string]bool{}
+	if len(ids) == 0 {
+		return ours, nil
+	}
+	env := []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1"}
+	call := gitrepo.Call{Timeout: cloneRefsTimeout, Input: strings.Join(ids, "\n") + "\n", Env: env}
 	res := r.Run(ctx, call, "cat-file", "--batch-check=%(objectname) %(objecttype)")
 	if res.Code != 0 {
-		return "", fmt.Errorf("git cat-file failed (%d): %s", res.Code, cloneStderr(res.Stderr))
+		return nil, fmt.Errorf("git cat-file failed (%d): %s", res.Code, cloneStderr(res.Stderr))
 	}
-	lines := strings.Split(strings.TrimSuffix(res.Stdout, "\n"), "\n")
-	if len(lines) != len(wants) {
-		return "", fmt.Errorf("git cat-file named %d of %d wants", len(lines), len(wants))
-	}
-	for i, l := range lines {
-		if l != wants[i]+" commit" && l != wants[i]+" missing" {
-			return "upload-pack: not our ref " + wants[i], nil
+	commits := []string{"^" + branch}
+	for _, l := range strings.Split(res.Stdout, "\n") {
+		if id, ok := strings.CutSuffix(l, " commit"); ok && cloneIsID(id) {
+			commits = append(commits, id)
+			ours[id] = true
 		}
 	}
-	return "", nil
+	if len(commits) == 1 {
+		return ours, nil
+	}
+	call = gitrepo.Call{Timeout: cloneRefsTimeout, Input: strings.Join(commits, "\n") + "\n", Env: env}
+	res = r.Run(ctx, call, "rev-list", "--stdin")
+	if res.Code != 0 {
+		return nil, fmt.Errorf("git rev-list failed (%d): %s", res.Code, cloneStderr(res.Stderr))
+	}
+	for _, id := range strings.Fields(res.Stdout) {
+		delete(ours, id)
+	}
+	return ours, nil
 }
 
 // CloneRefused writes the advertisement that refuses a clone with why,
@@ -150,20 +234,22 @@ func pktLine(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 
 // cloneRun: the repository of key checked (cloneRepo), then upload-pack
 // run in it with call (and extra, the advertisement's flag), its output
-// copied to out behind head. A want of wants that isn't a commit gets
-// git's refusal and git isn't run (cloneWantsCommits). A write to out
+// copied to out behind head; with req, git is given what of it names
+// the branch, and a want of anything else gets git's refusal without
+// git (cloneReq.ofBranch). A write to out
 // that fails stops git and is the error; so is git failing, or giving
 // nothing.
-func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writer, head []byte, call gitrepo.Call, wants []string, extra ...string) (int64, error) {
+func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writer, head []byte, call gitrepo.Call, req *cloneReq, extra ...string) (int64, error) {
 	r, gd, branch, err := st.cloneRepo(ctx, key)
 	if err != nil {
 		return 0, err
 	}
-	if len(wants) > 0 {
-		why, err := cloneWantsCommits(ctx, r, wants)
+	if req != nil {
+		body, why, err := req.ofBranch(ctx, r, branch)
 		if err != nil {
 			return 0, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 		}
+		call.Input = body
 		if why != "" {
 			n, err := io.WriteString(out, pktLine("ERR "+why))
 			return int64(n), errors.Join(fmt.Errorf("clone of %q: %s", key, why), err)

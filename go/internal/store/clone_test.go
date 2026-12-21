@@ -493,23 +493,76 @@ func TestCloneStopsOnWriteError(t *testing.T) {
 }
 
 // A request's include-tag is dropped wherever it stands among the
-// capabilities, its hex wants are named, and a body that is no v0
-// request up to its flush is an error, never passed on as it is.
+// capabilities, and a body that is no v0 request up to its flush, or
+// asks what isn't served (a deepen-not, a filter, a line out of its
+// place), is an error, never passed on as it is.
 func TestCloneRequest(t *testing.T) {
 	id := strings.Repeat("a", 40)
-	for body, want := range map[string]string{
-		pktLine("want "+id+" include-tag\n") + "0000":                                  pktLine("want "+id+"\n") + "0000",
-		pktLine("want "+id+" ofs-delta include-tag agent=x\n") + "0000":                pktLine("want "+id+" ofs-delta agent=x\n") + "0000",
-		pktLine("want "+id+"\n") + pktLine("want HEAD\n") + "0000" + pktLine("done\n"): pktLine("want "+id+"\n") + pktLine("want HEAD\n") + "0000" + pktLine("done\n"),
+	for body, want := range map[string][]string{
+		pktLine("want "+id+" include-tag\n") + "0000":                               {"want " + id, ""},
+		pktLine("want "+id+" ofs-delta include-tag agent=x\n") + "0000":             {"want " + id + " ofs-delta agent=x", ""},
+		pktLine("want "+id+"\n") + pktLine("deepen 1") + "0000" + pktLine("done\n"): {"want " + id, "deepen 1", "", "done"},
 	} {
-		got, wants, err := cloneRequest(body)
-		if err != nil || got != want || !slices.Equal(wants, []string{id}) {
-			t.Errorf("cloneRequest(%q) = %q, %v, %v; want %q, [%s]", body, got, wants, err, want, id)
+		req, err := cloneRequest(body)
+		if err != nil || !slices.Equal(req.lines, want) {
+			t.Errorf("cloneRequest(%q) = %v, %v; want %q", body, req, err, want)
 		}
 	}
-	for _, body := range []string{"", "00", pktLine("want " + id + "\n"), "zzzz", "0003", "0010want"} {
-		if got, _, err := cloneRequest(body); err == nil {
-			t.Errorf("cloneRequest(%q) = %q and no error", body, got)
+	for _, body := range []string{"", "00", "0005\n0000", pktLine("want " + id + "\n"), "zzzz", "0003", "0010want",
+		pktLine("want "+id+"\n") + pktLine("deepen-not refs/heads/x\n") + "0000",
+		pktLine("want "+id+"\n") + pktLine("filter blob:none\n") + "0000",
+		pktLine("want "+id+"\n") + "0000" + pktLine("want "+id+"\n"),
+		pktLine("have "+id+"\n") + "0000",
+	} {
+		if req, err := cloneRequest(body); err == nil {
+			t.Errorf("cloneRequest(%q) = %v and no error", body, req)
+		}
+	}
+}
+
+// Of all the repository holds beside the branch nothing leaves, nor
+// whether it is there: a want of a hidden or unreachable commit's tree
+// or blob (or of the branch's own blob) is refused as one not ours; a
+// have, a shallow of a hidden object and a deepen-not of a hidden
+// branch are answered as those of one that is nowhere.
+func TestCloneServesOnlyTheBranch(t *testing.T) {
+	st, main, _, branch := cloneStore(t)
+	d := main.dir()
+	hidden := cloneHostileCommit(t, d, "hidden")
+	cloneGit(t, d, "update-ref", "refs/heads/hidden", hidden)
+	unreachable := cloneHostileCommit(t, d, "unreachable", branch)
+	tip := cloneGit(t, d, "rev-parse", branch)
+	for _, id := range []string{
+		cloneGit(t, d, "rev-parse", hidden+"^{tree}"), cloneGit(t, d, "rev-parse", hidden+":hidden.md"),
+		cloneGit(t, d, "rev-parse", unreachable+"^{tree}"), cloneGit(t, d, "rev-parse", unreachable+":unreachable.md"),
+		cloneGit(t, d, "rev-parse", tip+"^{tree}"),
+	} {
+		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+		cloneHostileRefused(t, out, err, id)
+	}
+	nowhere := strings.Repeat("1234567890", 4)
+	answer := func(body string) string {
+		out, err := cloneHostilePack(t, st, "main", body)
+		return fmt.Sprintf("%q %v", out, err != nil)
+	}
+	for name, body := range map[string]func(id string) string{
+		"have": func(id string) string {
+			return pktLine("want "+tip+" multi_ack_detailed no-done\n") + "0000" + pktLine("have "+id+"\n") + "0000"
+		},
+		"shallow": func(id string) string { return cloneHostileWant(tip, "ofs-delta shallow", "shallow "+id) },
+		"deepen-not": func(id string) string {
+			ref := "refs/heads/hidden"
+			if id == nowhere {
+				ref = "refs/heads/none"
+			}
+			return cloneHostileWant(tip, "ofs-delta shallow deepen-not", "deepen-not "+ref)
+		},
+	} {
+		want := answer(body(nowhere))
+		for _, id := range []string{hidden, cloneGit(t, d, "rev-parse", hidden+":hidden.md"), unreachable} {
+			if got := answer(body(id)); got != want {
+				t.Errorf("%s %s: answered %.300s\nwhere one that is nowhere gets %.300s", name, id, got, want)
+			}
 		}
 	}
 }
