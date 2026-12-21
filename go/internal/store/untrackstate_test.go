@@ -147,14 +147,14 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 	}
 }
 
-// A commit git refuses (a hook) leaves it all as it was, the files still
-// tracked, and the next start takes them out.
+// A commit git refuses (its branch's ref locked by another) leaves it all
+// as it was, the files still tracked, and the next start takes them out.
 func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 	t.Parallel()
 	st := trackedStateStore(t)
-	hook := filepath.Join(st.Cfg.Data, ".git", "hooks", "pre-commit")
-	if err := os.MkdirAll(filepath.Dir(hook), 0o777); err != nil || os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755) != nil {
-		t.Fatal("no hook")
+	lock := filepath.Join(st.Cfg.Data, ".git", gitIn(t, st, "symbolic-ref", "HEAD")+".lock")
+	if err := os.WriteFile(lock, nil, 0o666); err != nil {
+		t.Fatal(err)
 	}
 	head, status := gitIn(t, st, "rev-parse", "HEAD"), gitIn(t, st, "status", "--porcelain")
 	st.UntrackState()
@@ -162,7 +162,7 @@ func TestUntrackStateTriesAgainAfterARefusal(t *testing.T) {
 		gitIn(t, st, "ls-files", "--", ".zone/") != ".zone/config\n.zone/secret_key" {
 		t.Fatalf("a refused commit changed something: %s", gitIn(t, st, "status", "--porcelain"))
 	}
-	if err := os.Remove(hook); err != nil {
+	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
 	st.UntrackState()

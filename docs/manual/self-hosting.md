@@ -408,6 +408,7 @@ What changes from 0.8:
 - A wiki with one shared password asks you to sign in with it; the first user's login replaces it.
 - An old MCP token of the wiki's opens nothing, and the first login removes it: [connect each assistant](assistants.md) as its user.
 - Every wiki has a login: a `no-login = yes` line is ignored, and the next settings change removes it.
+- Git hooks in the wiki's repository (`.git/hooks/`, a `core.hooksPath`) and a `core.fsmonitor` command no longer run when Zonewiki commits: to push the history elsewhere, set `git-remote` ([Your data](your-data.md#backups)).
 
 ### Upgrading from Zonewiki 0.7 or earlier
 

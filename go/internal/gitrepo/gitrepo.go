@@ -56,27 +56,57 @@ const TimedOut = 124
 // started from a git hook, or a shell that exports it) the wiki's config and
 // commits went to that other repository. Every call names its own instead
 // (Repo.env: Dir's .git), unless its Repo is to Find one. A caller's own
-// Repo.Env and Call.Env are kept.
+// Repo.Env and Call.Env are kept, but can't change git's settings: those
+// come after them (Repo.env).
 var baseEnv = append(withoutRepoVars(os.Environ()),
 	"GIT_LITERAL_PATHSPECS=1",
 	"GIT_OPTIONAL_LOCKS=0",
-	"GIT_CONFIG_COUNT=4",
-	"GIT_CONFIG_KEY_0=maintenance.autoDetach", "GIT_CONFIG_VALUE_0=false",
-	"GIT_CONFIG_KEY_1=gc.autoDetach", "GIT_CONFIG_VALUE_1=false",
-	"GIT_CONFIG_KEY_2=gc.auto", "GIT_CONFIG_VALUE_2=0",
-	"GIT_CONFIG_KEY_3=maintenance.auto", "GIT_CONFIG_VALUE_3=false",
 )
+
+// configPair: a setting every git of a kind runs with, given through the
+// environment (GIT_CONFIG_KEY_n, GIT_CONFIG_VALUE_n): it wins over the
+// repository's config, the user's and the system's.
+type configPair struct{ key, value string }
+
+// basePairs: the settings of every git Zonewiki runs. Maintenance not
+// detached and no packing after a commit (above). And no hook, no
+// fsmonitor: what a repository's config or its hooks/ folder names (a
+// post-commit push, an fsmonitor command, hooks git init copied from the
+// host's init.templateDir) never runs, whoever put it there; a hook folder
+// that isn't one (/dev/null) has no hook in it.
+var basePairs = []configPair{
+	{"maintenance.autoDetach", "false"},
+	{"gc.autoDetach", "false"},
+	{"gc.auto", "0"},
+	{"maintenance.auto", "false"},
+	{"core.hooksPath", "/dev/null"},
+	{"core.fsmonitor", "false"},
+}
+
+// syncPairs: what a Repo that syncs adds to basePairs (core.fsync=all).
+var syncPairs = []configPair{{"core.fsync", "all"}}
+
+// configEnv: pairs as git's environment, GIT_CONFIG_COUNT their number and
+// each one's index its place in pairs.
+func configEnv(pairs []configPair) []string {
+	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(pairs))}
+	for i, p := range pairs {
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, p.key), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, p.value))
+	}
+	return env
+}
 
 // withoutRepoVars: env without the variables git takes as local to a
 // repository, as `git rev-parse --local-env-vars` lists them (the same on
 // git 2.43 and 2.56), and the GIT_CONFIG_KEY_n and GIT_CONFIG_VALUE_n that
-// go with GIT_CONFIG_COUNT. GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM and
-// GIT_CONFIG_NOSYSTEM aren't among them and stay.
+// go with GIT_CONFIG_COUNT. And without GIT_PROTOCOL, which a client hands
+// a git serving it, never Zonewiki's own. GIT_CONFIG_GLOBAL,
+// GIT_CONFIG_SYSTEM and GIT_CONFIG_NOSYSTEM aren't among them and stay.
 func withoutRepoVars(env []string) []string {
 	local := []string{"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS",
 		"GIT_CONFIG_COUNT", "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE",
 		"GIT_GRAFT_FILE", "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX",
-		"GIT_SHALLOW_FILE", "GIT_COMMON_DIR"}
+		"GIT_SHALLOW_FILE", "GIT_COMMON_DIR", "GIT_PROTOCOL"}
 	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(local, name) ||
@@ -522,7 +552,7 @@ type Repo struct {
 	Env []string
 	// Sync: git syncs what it writes (core.fsync=all: objects, index,
 	// refs, packs) before it says it is done, as ZONE_SYNC asks
-	// (Config.Sync). Through the environment (syncEnv), never the
+	// (Config.Sync). Through the environment (syncPairs), never the
 	// repository's config, which the user may share with their own git.
 	Sync bool
 	// Find: git looks for the repository itself, as it does by default:
@@ -541,13 +571,12 @@ type Repo struct {
 	Find bool
 }
 
-// syncEnv: baseEnv's settings and core.fsync=all, for a Repo that syncs.
-var syncEnv = []string{"GIT_CONFIG_COUNT=5", "GIT_CONFIG_KEY_4=core.fsync", "GIT_CONFIG_VALUE_4=all"}
-
 // env: the environment of a call in r: baseEnv, r's repository named
-// (unless r is to Find it), r's syncs (syncEnv), r.Env and the call's own,
-// a later one of a name winning (os/exec). An error when Dir can't be made
-// absolute (no working directory).
+// (unless r is to Find it), r.Env and the call's own, a later one of a name
+// winning (os/exec), and last the settings (basePairs, and syncPairs when r
+// syncs), so that no Env drops one (GIT_CONFIG_COUNT=0) or puts another in
+// its place. An error when Dir can't be made absolute (no working
+// directory).
 func (r Repo) env(call Call) ([]string, error) {
 	env := slices.Clone(baseEnv)
 	if !r.Find {
@@ -557,10 +586,12 @@ func (r Repo) env(call Call) ([]string, error) {
 		}
 		env = append(env, "GIT_DIR="+filepath.Join(dir, ".git"), "GIT_WORK_TREE="+dir)
 	}
+	env = append(append(env, r.Env...), call.Env...)
+	pairs := basePairs
 	if r.Sync {
-		env = append(env, syncEnv...)
+		pairs = append(slices.Clone(basePairs), syncPairs...)
 	}
-	return append(append(env, r.Env...), call.Env...), nil
+	return append(env, configEnv(pairs)...), nil
 }
 
 // Result: how a call ended. Code is git's exit code, TimedOut when it ran

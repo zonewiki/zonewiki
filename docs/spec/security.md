@@ -1044,6 +1044,12 @@ Whether a regex matches, fails or takes long tells what it read, so `grep_wiki`'
 A failure while matching is said without git's words (`grep_wiki` in `docs/spec/mcp.md`).
 `replace_in_pages` reads only the pages its asker may write.
 
+### No hook or fsmonitor of a repository's runs
+
+Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one), has `core.hooksPath=/dev/null` and `core.fsmonitor=false` in its environment (`basePairs` in `go/internal/gitrepo`), given after a caller's own environment so that none drops them.
+So what a repository's config or its `hooks/` folder names, whoever wrote it (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), runs no command as Zonewiki's user.
+Tests: `TestRunSkipsHooksAndFsmonitor`, `TestSyncRunSkipsHooksAndFsmonitor`, `TestStreamSkipsHooks` and `TestBaseEnvCountMatchesPairs` in `go/internal/gitrepo`, `tests/test_git_hooks.py`.
+
 ### An imported archive
 
 `zonewiki import` makes a wiki from a file anyone may have made: the hosted Zonewiki imports what its customers upload (Moving a wiki in `docs/spec/deployment.md`).

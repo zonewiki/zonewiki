@@ -104,7 +104,8 @@ func TestWithoutRepoVars(t *testing.T) {
 		{"GIT_CONFIG_COUNT=6", false},
 		{"GIT_CONFIG_KEY_5=core.hooksPath", false},
 		{"GIT_CONFIG_VALUE_5=/elsewhere/hooks", false},
-		{"GIT_DIR", false}, // no "=": still a name
+		{"GIT_PROTOCOL=version=2", false}, // a client's, for a git serving it
+		{"GIT_DIR", false},                // no "=": still a name
 		{"GIT_CONFIG_GLOBAL=/home/u/.gitconfig", true},
 		{"GIT_CONFIG_SYSTEM=/etc/gitconfig", true},
 		{"GIT_CONFIG_NOSYSTEM=1", true},
@@ -262,8 +263,17 @@ func TestACommitDoesNotPack(t *testing.T) {
 	if l, p := objects(t, r); l <= loose || p != 0 {
 		t.Errorf("after another: %d loose objects, %d packs", l, p)
 	}
-	// Without the environment's settings git does what the repository says.
-	commitFiles(t, r, Call{Env: []string{"GIT_CONFIG_COUNT=0"}}, 3001, 1)
+	// A git without the environment's settings does what the repository
+	// says (a Repo's or a call's Env can't take them away).
+	if err := os.WriteFile(filepath.Join(r.Dir, "f3001.txt"), []byte("file 3001\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	must(t, r, Call{}, "add", "-A")
+	plain := exec.Command("git", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "Files from 3001")
+	plain.Dir, plain.Env = r.Dir, withoutRepoVars(os.Environ())
+	if out, err := plain.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v %s", err, out)
+	}
 	if l, p := objects(t, r); l != 0 || p != 1 {
 		t.Errorf("the same commit with git's own packing on: %d loose objects, %d packs (this test notices nothing)", l, p)
 	}

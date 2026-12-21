@@ -1392,6 +1392,12 @@ Not detached, git reaps its own children; the compose files' `init: true` (a min
 git's own packing after a commit is off too (`gc.auto=0`, `maintenance.auto=false` in the same environment),
 since it runs inside the commit, and the request that made it, when its turn comes.
 
+### No hook runs
+
+Every git Zonewiki runs has `core.hooksPath=/dev/null` and `core.fsmonitor=false` in the same environment, so nothing a repository's config or its `hooks/` folder names runs: no hook (a `post-commit` that pushes, a `pre-commit`, hooks `git init` copied from the host's `init.templateDir`) and no fsmonitor command.
+The settings are a table (`basePairs` in `go/internal/gitrepo`, with `syncPairs` after them for `ZONE_SYNC`'s `core.fsync=all`); `GIT_CONFIG_COUNT` is its length and each key's index its place, and they come after a caller's `Repo.Env` and `Call.Env`, which can't drop or replace one.
+A host who pushed the history with a hook uses `git-remote` instead ([Your data](../manual/your-data.md#backups)).
+
 Every git call names the wiki's own repository (`GIT_DIR=<folder>/.git`, `GIT_WORK_TREE=<folder>`, the folder made absolute: `Repo.env` in `go/internal/gitrepo`), whatever environment Zonewiki was started with.
 Git then looks for no repository: a `.git` it can't read (a garbage `HEAD`, an empty folder) is its "not a git repository", where looking from the folder up it took a repository around the wiki's folder for the wiki's, and reads came from it and commits and `user.name` went to it.
 A ceiling (`GIT_CEILING_DIRECTORIES`) wouldn't hold for a relative `ZONE_DATA`, which git ignores in it, or a path with a `:`, where git splits it.
@@ -1400,7 +1406,8 @@ Named, git also skips its check of who owns the folder (`safe.directory`), so Zo
 Under `sudo` Zonewiki runs as root and is refused on the user's own folder too: git lets root pass there when `SUDO_UID` is the owner's, Zonewiki doesn't (what it wrote would be root's, and the owner's start would refuse it), and the message says to run it without `sudo`; git's `safe.directory` settings aren't read either.
 The variables git takes as local to a repository (`git rev-parse --local-env-vars`: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_COUNT` and the others, with its `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`) are left out of what Zonewiki inherits (`withoutRepoVars` in `go/internal/gitrepo`).
 So a `GIT_DIR` naming another repository (Zonewiki started from a git hook, or a shell that exports it) doesn't send the wiki's `user.name` and commits there.
-`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` aren't in git's list and stay; a caller's own additions for a repository or a call (`Repo.Env`, `Call.Env`: the wiki's `TZ`, `GIT_LITERAL_PATHSPECS=0`, `LC_ALL=C`) stay too.
+`GIT_PROTOCOL`, which a client hands a git that serves it, is left out as well.
+`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` aren't in git's list and stay; a caller's own additions for a repository or a call (`Repo.Env`, `Call.Env`: the wiki's `TZ`, `GIT_LITERAL_PATHSPECS=0`, `LC_ALL=C`) stay too, but can't change git's settings: those are given last.
 `tests/test_routes.py` starts the binary with `GIT_DIR` and `GIT_INDEX_FILE` naming another repository.
 
 A git that only reads takes no lock (`GIT_OPTIONAL_LOCKS=0`, git's `--no-optional-locks`, in the same environment):

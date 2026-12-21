@@ -9,6 +9,7 @@ wiki's visitor is told of it is in test_public.py).
 import html
 import os
 import re
+import shutil
 import subprocess
 import time
 from io import BytesIO
@@ -583,25 +584,30 @@ def test_an_undo_is_said_only_as_the_readers_own_newest_change(client, wiki_dir,
     assert "Undone" not in said(back)
 
 
-def test_an_undo_goes_back_with_its_own_commit_though_another_follows_at_once(client, wiki_dir):
+def test_an_undo_goes_back_with_its_own_commit_though_another_follows_at_once(client, wiki_dir, monkeypatch,
+                                                                             tmp_path_factory):
     """The undo's commit is the one it made, not whatever is newest by the
-    time it asks: a commit right after it (here a hook's) isn't taken for it."""
+    time it asks: a commit right after it, before git hands back (here a git
+    on the server's PATH that makes one), isn't taken for it."""
     save(client, "garden", "# Garden\n\nBeds.\n")
     save(client, "garden", "# Garden\n\nBeds and paths.\n")
     page = git(wiki_dir, "log", "-n1", "--format=%H").strip()
     task = create_task(client, title="Water").get_json()
     client.put(f"/api/tasks/{task['id']}", json={"title": "Water the beds"}, headers=HOST)
     tasks = git(wiki_dir, "log", "-n1", "--format=%H").strip()
-    hook = wiki_dir / ".git/hooks/post-commit"
-    hook.write_text('#!/bin/sh\ncase "$(git log -1 --format=%s)" in Undo*)\n'
-                    '  git update-ref HEAD "$(git commit-tree HEAD^{tree} -p HEAD -m Later)" ;;\nesac\n')
-    hook.chmod(0o755)
+    real, bin_dir = shutil.which("git"), tmp_path_factory.mktemp("bin")
+    (bin_dir / "git").write_text(
+        f'#!/bin/sh\n"{real}" "$@"; code=$?\n'
+        f'case " $* " in *" commit "*) [ $code = 0 ] && case "$("{real}" log -1 --format=%s)" in Undo*)\n'
+        f'  "{real}" update-ref HEAD "$("{real}" commit-tree "HEAD^{{tree}}" -p HEAD -m Later)" ;; esac ;; esac\n'
+        'exit $code\n')
+    (bin_dir / "git").chmod(0o755)
+    monkeypatch.setattr(settings, "ENV", {**settings.ENV, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"})
     for sha in (page, tasks):                                           # a page's commit, the task store's
         resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
         assert git(wiki_dir, "log", "-n1", "--format=%s").strip() == "Later"
         undo = git(wiki_dir, "rev-parse", "HEAD~1").strip()
         assert resp.headers["Location"] == f"/changes?undone={undo}"
-    hook.unlink()
 
 
 def test_a_commit_that_changed_no_file_is_no_change(client, wiki_dir, monkeypatch):
@@ -945,16 +951,14 @@ def test_sharing_mode_says_who_as_changes_does(client, wiki_dir, monkeypatch):
 
 
 def test_a_task_write_git_refuses_to_commit_says_so_as_a_page_save_does(client, wiki_dir):
-    """A pre-commit hook that fails: a task write, and an undo of one, answer
-    as a page save does (the browser a 500, an assistant an error), the
-    change written but not committed, in the Uncommitted list."""
+    """A commit git refuses (its branch's ref locked by another): a task
+    write, and an undo of one, answer as a page save does (the browser a
+    500, an assistant an error), the change written but not committed, in
+    the Uncommitted list."""
     task = create_task(client, title="Water the beds").get_json()
     create_task(client, title="Rake the leaves")
     created = git(wiki_dir, "rev-parse", "HEAD").strip()
-    hook = wiki_dir / ".git" / "hooks" / "pre-commit"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\necho refused by the hook >&2\nexit 1\n")
-    hook.chmod(0o755)
+    (wiki_dir / ".git" / (git(wiki_dir, "symbolic-ref", "HEAD").strip() + ".lock")).write_text("")
 
     def mcp(name, **args):
         return client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
