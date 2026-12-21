@@ -81,7 +81,7 @@ func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []
 // are several (replaceChecks), and the stores' keys in their order. A
 // page in no store is refused before any lands.
 func (pg *Pages) replaceStores(w PagesWrite) ([]storage.StoreKey, map[storage.StoreKey]PagesWrite, error) {
-	byStore := map[storage.StoreKey]PagesWrite{}
+	byStore := make(map[storage.StoreKey]PagesWrite) // each w with its store's pages, its message ReplacePagesOp's
 	for _, p := range w.Pages {
 		key, _, ok := pg.StoreOf(p.Slug + ".md")
 		if !ok {
