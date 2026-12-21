@@ -701,7 +701,6 @@ It goes only to stderr, where Zonewiki's other output goes, and no route serves 
 ### Off by default
 
 The setting `clone` (`docs/spec/users.md`) is off unless it is `yes`: a wiki that doesn't set it lets no one clone a space's history, and nothing under `/git/` answers.
-(Nothing reads it yet.)
 
 ## Host and Origin
 
