@@ -243,24 +243,49 @@ func firstWriteFile(t *testing.T, st *Store, rel, text string) string {
 	return p
 }
 
-// A first write into a new space whose files on disk (Paths) lie in it
-// finds the folder they made as its own, not as one already there: the
-// repository is made into it, the write lands with both files, and the
-// next write too.
-func TestFirstWriteWithPathsLands(t *testing.T) {
+// A landing whose files on disk (Paths) lie in a listed space not made
+// yet is refused before anything is made, with or without writes beside
+// them: the space's first write is a page's. Nothing at its place, no
+// key, nothing in .zone/tmp.
+func TestFirstWriteWithPathsRefused(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		writes []storage.Write
+	}{{"writes and paths", []storage.Write{routedText("~/alice/journal/p.md", "# p\n")}}, {"paths alone", nil}} {
+		t.Run(c.name, func(t *testing.T) {
+			st := firstWriteStore(t, true)
+			q := filepath.Join(st.Cfg.Data, "~", "alice", "journal", "q.md") // removed: not on disk
+			_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write p, remove q", AsksNoRoom: true,
+				Writes: c.writes, Paths: []string{q}})
+			if err == nil || !strings.Contains(err.Error(), "isn't made yet") || !strings.Contains(err.Error(), "write a page there first") {
+				t.Errorf("err %v, want the space's repository isn't made yet", err)
+			}
+			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "~", "alice", "journal")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the journal's folder is there: %v", err)
+			}
+			if slices.Contains(takeFolderKeys(st), "~/alice/journal") {
+				t.Error("~/alice/journal is a key")
+			}
+			firstWriteTmpEmpty(t, st)
+		})
+	}
+}
+
+// A landing with files on disk (Paths) in a store made already lands
+// them beside its writes.
+func TestFirstWriteWithPathsInAMadeStoreLands(t *testing.T) {
 	st := firstWriteStore(t, true)
-	q := firstWriteFile(t, st, "~/alice/journal/sub/q.md", "# q\n")
-	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write p and q", AsksNoRoom: true,
-		Writes: []storage.Write{routedText("~/alice/journal/p.md", "# p\n")}, Paths: []string{q}}); err != nil {
+	if _, err := firstWriteLand(t, st, "plans/p.md", "# p\n"); err != nil {
 		t.Fatal(err)
 	}
-	if got := firstWriteGit(t, st, "~/alice/journal", "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md\nsub/q.md" {
+	q := firstWriteFile(t, st, "plans/q.md", "# q\n")
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write r and q", AsksNoRoom: true,
+		Writes: []storage.Write{routedText("plans/r.md", "# r\n")}, Paths: []string{q}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstWriteGit(t, st, "plans", "ls-tree", "-r", "--name-only", "HEAD"); got != ".gitignore\np.md\nq.md\nr.md" {
 		t.Errorf("committed %q", got)
 	}
-	if _, err := firstWriteLand(t, st, "~/alice/journal/r.md", "# r\n"); err != nil {
-		t.Errorf("the next write: %v", err)
-	}
-	firstWriteTmpEmpty(t, st)
 }
 
 // A space removed while its first write makes its repository (the make
@@ -408,21 +433,4 @@ func TestFirstWriteSyncFailsAfterRename(t *testing.T) {
 	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err != nil {
 		t.Fatalf("the next write: %v", err)
 	}
-}
-
-// Without git a first write whose files on disk lie in a new space lands
-// in their folder, its .gitignore written.
-func TestFirstWriteWithPathsWithoutGit(t *testing.T) {
-	st := firstWriteStore(t, false)
-	q := firstWriteFile(t, st, "plans/q.md", "# q\n")
-	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write p and q", AsksNoRoom: true,
-		Writes: []storage.Write{routedText("plans/p.md", "# p\n")}, Paths: []string{q}}); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"p.md", "q.md", ".gitignore"} {
-		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "plans", name)); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	firstWriteTmpEmpty(t, st)
 }

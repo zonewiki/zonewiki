@@ -115,7 +115,7 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // (storeFor: storage.ErrAcrossStores, nothing written, no draft noted,
 // no hook told). A store its rels lie in that the table lacks is made
 // first where the registry lists it (firstWriteStores, after landWaits);
-// else refused.
+// else refused, as is one whose Paths lie in such a store.
 // l.Placing is called by the store, as storage.Landing's: at most once in
 // all (an ErrBusy try never called it), its func once after it. A
 // version names the co-writers of the drafts it takes in (coWriterLines);
@@ -130,10 +130,10 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, err
 			oplog.Logf("commit %q: %v", l.Message, err)
 			return storage.Landed{}, err
 		}
-		if err := st.firstWriteStores(l, true); err != nil {
-			oplog.Logf("commit %q: %v", l.Message, err)
-			return storage.Landed{}, err
-		}
+	}
+	if err := st.firstWriteStores(l, true); err != nil {
+		oplog.Logf("commit %q: %v", l.Message, err)
+		return storage.Landed{}, err
 	}
 	return st.landWrites(ctx, l)
 }
