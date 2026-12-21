@@ -262,8 +262,12 @@ func (st *Store) Side() any {
 // (openStore) refuses one holding .git or anything but .zone,
 // .zone-format, DBFiles and an empty _assets: it would serve an empty
 // wiki beside the pages. A folder (or file) that can't be looked at is
-// refused too, never read as nothing there.
+// refused too, never read as nothing there. First of all a newer
+// Zonewiki's layout (newerLayoutError), which neither store reads.
 func (st *Store) OtherStoreError() error {
+	if err := st.newerLayoutError(); err != nil {
+		return err
+	}
 	data := st.Cfg.Data
 	if openStore == nil {
 		for _, name := range DBFiles() {

@@ -87,8 +87,7 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 		return place.OneStore, fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it "+
 			"back from the history or a backup", FormatFileName, err)
 	case n > ReposFormat:
-		return place.OneStore, fmt.Errorf("the wiki's files are in format %d (%s), which a newer Zonewiki wrote; this one "+
-			"(%s) knows format %d and would misread them. Start the newer Zonewiki", n, FormatFileName, Version, ReposFormat)
+		return place.OneStore, newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), ReposFormat)
 	case n == ReposFormat && openStore != nil:
 		return place.OneStore, fmt.Errorf("the wiki in %s is in format %d, a repository per space, which this build's "+
 			"store doesn't keep (it keeps a wiki whole): start the build with the git store on it", st.Cfg.Data, n)

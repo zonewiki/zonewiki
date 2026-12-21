@@ -968,6 +968,11 @@ A wiki without it is taken for a new one: Zonewiki takes nothing over from an ol
 | A newer format | Doesn't start: "the wiki's files are in format 4 (.zone-format), which a newer Zonewiki wrote" |
 | Anything but a number | Doesn't start, and says how to mend it |
 
+A folder in a newer Zonewiki's layout is refused in the same words ("the wiki's files are in a newer layout (...), which a newer Zonewiki wrote") by the start and every command, before anything is written there (`newerLayoutError`, asked first by `OtherStoreError`):
+`.zone/format` there as anything but a folder (a file, a symlink, or something that can't be looked at; where a newer Zonewiki keeps the format file once the root is no repository), a folder of that name being this release's format stage;
+or a repository in `main/` with neither `.zone-format` nor a repository at the root (a repository per space whose format file was removed, or an archive of a newer Zonewiki imported).
+A start there would make the root a repository over the spaces' own; what can't be looked for refuses too.
+
 | Format | Says |
 |--------|------|
 | 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming moves nothing and writes 3: at a reload (/setup) itself, the step to format 3 (below) having run at the start; at a start through that step, the naming writing 2 |

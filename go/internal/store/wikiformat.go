@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 )
 
@@ -99,11 +100,79 @@ func (st *Store) CheckWikiFormat() (int, error) {
 			"it again", FormatFileName, err, FormatFileName)
 	}
 	if n > WikiFormat {
-		return 0, fmt.Errorf("the wiki's files are in format %d (%s), which a newer Zonewiki wrote; this one (%s) knows "+
-			"format %d and would misread them. Start the newer Zonewiki, or revert the commits that raised %s, newest "+
-			"first (git log -- %s)", n, FormatFileName, Version, WikiFormat, FormatFileName, FormatFileName)
+		return 0, fmt.Errorf("%w, or revert the commits that raised %s, newest first (git log -- %s)",
+			newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), WikiFormat), FormatFileName, FormatFileName)
 	}
 	return n, nil
+}
+
+// newerFormatError: the words of a wiki a newer Zonewiki wrote, its files
+// in what (a format, a layout), which this one, knowing format known,
+// refuses (CheckWikiFormat, folderLayout, newerLayoutError).
+func newerFormatError(what string, known int) error {
+	return fmt.Errorf("the wiki's files are in %s, which a newer Zonewiki wrote; this one (%s) knows "+
+		"format %d and would misread them. Start the newer Zonewiki", what, Version, known)
+}
+
+// newerLayoutSeen: newerLayoutError's words for a path it can't look for.
+func newerLayoutSeen(path string, err error) error {
+	return fmt.Errorf("%s can't be looked for (%v), to see whether a newer Zonewiki's layout is there: "+
+		"Zonewiki doesn't use a folder it can't check", path, err)
+}
+
+// newerFormatName: where in .zone a newer Zonewiki keeps the wiki's
+// format file (P10 of "One git repo per space"), once its spaces are
+// repositories of their own and the root is none. This Zonewiki's
+// format stages in a folder of that name (FormatStageDirName).
+const newerFormatName = "format"
+
+// newerLayoutError: why no door uses the wiki's folder because a newer
+// Zonewiki's layout is there (asked first, OtherStoreError): its format
+// file in .zone, anything there but a folder (a file, a symlink), a
+// folder being this Zonewiki's format stage; or a repository in main/,
+// as a repository per space keeps it, with neither a format file nor a
+// repository at the root (a format file removed, or a newer archive
+// imported), unless the journal of this Zonewiki's format is there (a
+// switch cut off, which FormatCutOffIn and zonewiki format judge). A start there would make the root a repository over the
+// spaces' own. What can't be looked for refuses too, never read as
+// nothing there.
+func (st *Store) newerLayoutError() error {
+	data := st.Cfg.Data
+	format := filepath.Join(StateDirIn(data), newerFormatName)
+	switch fi, err := os.Lstat(format); {
+	case err == nil && fi.IsDir():
+		// this Zonewiki's format stage (FormatStageDirName), which
+		// FormatCutOffIn and zonewiki format judge
+	case err == nil:
+		return newerFormatError("a newer layout (.zone/"+newerFormatName+" is there)", WikiFormat)
+	case !errors.Is(err, fs.ErrNotExist):
+		return newerLayoutSeen(format, err)
+	}
+	switch _, err := os.Lstat(st.FormatPath()); {
+	case err == nil:
+		return nil // the format file at the root says the layout
+	case !errors.Is(err, fs.ErrNotExist):
+		return newerLayoutSeen(st.FormatPath(), err)
+	}
+	if root, err := history.HasGitDir(data); root || err != nil {
+		return err // a repository at the root: not a repository per space
+	}
+	if inMain, err := history.HasGitDir(filepath.Join(data, "main")); inMain || err != nil {
+		if err != nil {
+			return err
+		}
+		journal := filepath.Join(StateDirIn(data), FormatJournalName)
+		switch _, err := os.Lstat(journal); {
+		case err == nil:
+			return nil // this Zonewiki's switch cut off, its tombstone lost: FormatCutOffIn and zonewiki format say what finishes it
+		case !errors.Is(err, fs.ErrNotExist):
+			return newerLayoutSeen(journal, err)
+		}
+		return fmt.Errorf("%w, or, if the wiki's %s was removed, put it back (it says %d)",
+			newerFormatError("a newer layout (a repository in main/, but neither "+FormatFileName+" nor a repository at the root)", WikiFormat),
+			FormatFileName, ReposFormat)
+	}
+	return nil
 }
 
 // DropFormatTemps: at start, before anything writes .zone-format, the
