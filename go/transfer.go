@@ -547,7 +547,11 @@ func notInGit(wk *wiki.Wiki) ([]string, error) {
 		// no renames, so each entry is one name.
 		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
 		if r.Code != 0 {
-			return nil, fmt.Errorf("git status in %s: %s", repo.dir, strings.TrimSpace(r.Stderr))
+			why := strings.TrimSpace(r.Stderr)
+			if why == "" {
+				why = fmt.Sprintf("exit code %d", r.Code)
+			}
+			return nil, fmt.Errorf("git status in %s: %s", repo.dir, why)
 		}
 		for _, entry := range strings.Split(r.Stdout, "\x00") {
 			if len(entry) > 3 {

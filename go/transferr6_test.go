@@ -141,14 +141,14 @@ func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dev, "a"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{"Kündigung.md", `a/"q.md`} {
+	for _, rel := range []string{"Kündigung.md", `a/"q.md`, " lead.md", "trail .md "} {
 		if err := os.WriteFile(filepath.Join(dev, filepath.FromSlash(rel)), []byte("# X\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, err := notInGit(wk)
 	slices.Sort(got)
-	if want := []string{"dev/Kündigung.md", `dev/a/"q.md`}; err != nil || !slices.Equal(got, want) {
+	if want := []string{"dev/ lead.md", "dev/Kündigung.md", `dev/a/"q.md`, "dev/trail .md "}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("notInGit: %q, %v, want %q", got, err, want)
 	}
 }
