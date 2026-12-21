@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -75,5 +76,17 @@ func TestWriteRemovesOnlyWithNothingToPut(t *testing.T) {
 		if c.w.Removes() != c.want {
 			t.Errorf("%+v: Removes %v", c.w, !c.want)
 		}
+	}
+}
+
+// LeftCopyError names the copy and whether it was left not whole, and
+// is ErrSequenceLeft to errors.Is.
+func TestLeftCopyError(t *testing.T) {
+	var err error = &LeftCopyError{Rel: "spaces/a/p.md", NotWhole: true}
+	if !errors.Is(err, ErrSequenceLeft) {
+		t.Errorf("errors.Is ErrSequenceLeft false for %v", err)
+	}
+	if msg := err.Error(); !strings.Contains(msg, "spaces/a/p.md") || !strings.Contains(msg, "not whole true") {
+		t.Errorf("Error() = %q", msg)
 	}
 }
