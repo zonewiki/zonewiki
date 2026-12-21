@@ -32,21 +32,21 @@ func reformatLastChangeLog(cs []storage.Change, n *int) func(func(storage.Change
 // commit (none for a space without one); a merge is no page's last change, a
 // page removed last has none, and the pass ends once every page is seen.
 func TestReformatLastChangeKeepsEmailWith(t *testing.T) {
-	pl := reformatPlanOf(t, reformatPlanWiki(t), []string{"a.md", "spaces/dev/b.md", "spaces/~/alice/journal/c.md", "spaces/dev/gone.md"}, nil)
+	pl := reformatPlanOf(t, reformatPlanWiki(t), []string{"a.md", "dev/b.md", "~/alice/home/journal/c.md", "dev/gone.md"}, nil)
 	at := time.Unix(1700000000, 0)
 	file := func(rel string) storage.FileChange { return storage.FileChange{Rel: rel} }
 	cs := []storage.Change{
 		{ID: "m1", Parents: []storage.Version{"x", "y"}, Author: "Merger", At: at.Add(5 * time.Second), Files: []storage.FileChange{file("a.md")}},
-		{ID: "c4", Author: "Bob", Email: "bob@x", At: at.Add(4 * time.Second), Message: "Edit\n\n" + history.CoWriterTrailerKey + ": carol <" + history.AuthorEmail("carol") + ">\n", Files: []storage.FileChange{file("spaces/dev/b.md"), file("a.md")}},
-		{ID: "c3", Author: "Alice", Email: "alice@x", At: at.Add(3 * time.Second), Message: "Edit\n\n" + history.ViaTrailerKey + ": Claude\n", Files: []storage.FileChange{file("spaces/~/alice/journal/c.md")}},
-		{ID: "c2", Author: "Bob", At: at.Add(2 * time.Second), Files: []storage.FileChange{{Rel: "spaces/dev/gone.md", How: storage.Removed}}},
-		{ID: "c1", Author: "Old", At: at.Add(1 * time.Second), Files: []storage.FileChange{file("a.md"), file("spaces/dev/b.md")}},
+		{ID: "c4", Author: "Bob", Email: "bob@x", At: at.Add(4 * time.Second), Message: "Edit\n\n" + history.CoWriterTrailerKey + ": carol <" + history.AuthorEmail("carol") + ">\n", Files: []storage.FileChange{file("dev/b.md"), file("a.md")}},
+		{ID: "c3", Author: "Alice", Email: "alice@x", At: at.Add(3 * time.Second), Message: "Edit\n\n" + history.ViaTrailerKey + ": Claude\n", Files: []storage.FileChange{file("~/alice/home/journal/c.md")}},
+		{ID: "c2", Author: "Bob", At: at.Add(2 * time.Second), Files: []storage.FileChange{{Rel: "dev/gone.md", How: storage.Removed}}},
+		{ID: "c1", Author: "Old", At: at.Add(1 * time.Second), Files: []storage.FileChange{file("a.md"), file("dev/b.md")}},
 	}
 	// dev's repository has no first commit: its rows are bound to none,
 	// and it writes no table.
 	firstShas := map[string]string{"main": "rootmain", "~/alice/journal": "rootjournal"}
 	var seen int
-	files, err := LastChanges(pl, []string{"a.md", "spaces/dev/b.md", "spaces/~/alice/journal/c.md", "spaces/dev/gone.md"}, firstShas, reformatLastChangeLog(cs, &seen))
+	files, err := LastChanges(pl, []string{"a.md", "dev/b.md", "~/alice/home/journal/c.md", "dev/gone.md"}, firstShas, reformatLastChangeLog(cs, &seen))
 	if err != nil {
 		t.Fatal(err)
 	}

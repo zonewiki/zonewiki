@@ -210,8 +210,8 @@ func moveWiki(t *testing.T) *Shared {
 	writeSpace(t, cn, "owned", "members = alice:owns\n")
 	writeSpace(t, cn, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, cn, "twin", "title = Twin team\nmembers = @dev:owns\n")
-	for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
-		"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+	for _, f := range []string{"", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
+		"written/", "twin/", "nobody/"} {
 		writeTestPage(t, cn, f+"x.md")
 	}
 	return cn
@@ -223,8 +223,8 @@ func movesWiki(t *testing.T) *Shared {
 	t.Helper()
 	cn := moveWiki(t)
 	if store.OpenerInUse() != nil {
-		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
-			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+		for _, f := range []string{"", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
+			"written/", "twin/", "nobody/"} {
 			movesPage(t, cn, f+"x.md")
 		}
 	}

@@ -22,7 +22,7 @@ func TestSpacedCallersUploadRel(t *testing.T) {
 	}{
 		{place.OneStore, place.Everyone(), "_assets/a.png"},
 		{place.SpaceStores, place.Everyone(), "main/_assets/a.png"},
-		{place.OneStore, dev, "spaces/dev/_assets/a.png"},
+		{place.OneStore, dev, "dev/_assets/a.png"},
 		{place.SpaceStores, dev, "dev/_assets/a.png"},
 		{place.OneStore, task, "_tasks/files/t1/_assets/a.png"},
 		{place.SpaceStores, task, ""}, // a task place has no upload rel: its files' rel is their owner's
@@ -93,7 +93,7 @@ func TestSpacedCallersNameRefused(t *testing.T) {
 		slug       string
 		one, split bool // refused
 	}{
-		{"spaces/~/alice/x", false, true},
+		{"~/alice/home/x", false, true},
 		{"~/alice/home/x", true, false},
 		{"main/~x", true, true},
 		{"~alice/x", true, true},
@@ -122,7 +122,7 @@ func TestSpacedCallersWalkPages(t *testing.T) {
 	}{
 		{"~", false, true},
 		{"~/alice/home", false, true},
-		{"spaces/~/alice", true, false},
+		{"~/alice/home", true, false},
 		{"main/~", false, false},
 		{"dev/notes", true, true},
 	} {

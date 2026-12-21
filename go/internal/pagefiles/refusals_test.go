@@ -23,8 +23,8 @@ func TestNameRefused(t *testing.T) {
 		{"notes/a:b", msgPageNameColon.With("a:b").String()},
 		{"spaces/~alice/x", tilde("spaces/~alice/x")},
 		{"notes/~x", tilde("notes/~x")},
-		{"spaces/~/alice/~x", tilde("spaces/~/alice/~x")},
-		{"spaces/~/alice/~", tilde("spaces/~/alice/~")}, // "~" placed only right after spaces/
+		{"~/alice/home/~x", tilde("~/alice/home/~x")},
+		{"~/alice/home/~", tilde("~/alice/home/~")}, // "~" placed only right after spaces/
 	} {
 		why, ok := NameRefusedIn(place.OneStore, c.slug)
 		if got := why.String(); !ok || got != c.want {
@@ -34,7 +34,7 @@ func TestNameRefused(t *testing.T) {
 	if !strings.Contains(tilde("x"), `"~"`) || !strings.Contains(msgPageNameDevice.With("con").String(), `"con"`) {
 		t.Error("the refusals don't name what they refuse")
 	}
-	for _, slug := range []string{"notes/a", "spaces/~/alice/x", "console", "a/com10", "lpt"} {
+	for _, slug := range []string{"notes/a", "~/alice/home/x", "console", "a/com10", "lpt"} {
 		if why, ok := NameRefusedIn(place.OneStore, slug); ok {
 			t.Errorf("NameRefused(%q) refused: %q", slug, why.String())
 		}

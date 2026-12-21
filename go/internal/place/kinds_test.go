@@ -28,13 +28,13 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 	}{
 		{"no one's", place.Place{}, false, false, false, false, "", "", "", "", "", "", false, "", "", taskmodel.Owner{}, false},
 		{"everyone's", place.Everyone(), true, false, false, false, "", "", "", "", "index", "_assets", true, "", "main", taskmodel.SharedOwner(), true},
-		{"alice's", place.Place{Kind: place.OfUser, Name: "alice"}, false, false, true, false, "alice", "", "spaces/~/alice", "spaces/~alice",
-			"spaces/~/alice/index", "spaces/~/alice/_assets", true, "", "", taskmodel.UserOwner("alice"), true},
+		{"alice's", place.Place{Kind: place.OfUser, Name: "alice"}, false, false, true, false, "alice", "", "~/alice/home", "spaces/~alice",
+			"~/alice/home/index", "~/alice/home/_assets", true, "", "", taskmodel.UserOwner("alice"), true},
 		{"alice's journal", place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}, false, false, true, false, "alice", "",
-			"spaces/~/alice/journal", "spaces/~alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", true, "", "",
+			"~/alice/home/journal", "spaces/~alice/journal", "~/alice/home/journal/index", "~/alice/home/journal/_assets", true, "", "",
 			taskmodel.PrivateSpaceOwner("alice", "journal"), true},
-		{"dev's", place.Place{Kind: place.OfSpace, Name: "dev"}, false, false, false, true, "", "dev", "spaces/dev", "spaces/dev",
-			"spaces/dev/index", "spaces/dev/_assets", true, "dev", "dev", taskmodel.SpaceOwner("dev"), true},
+		{"dev's", place.Place{Kind: place.OfSpace, Name: "dev"}, false, false, false, true, "", "dev", "dev", "dev",
+			"dev/index", "dev/_assets", true, "dev", "dev", taskmodel.SpaceOwner("dev"), true},
 		{"a task's", place.PlaceOfTask("t1"), false, false, false, false, "", "", "_tasks/files/t1", "_tasks/files/t1", "",
 			"_tasks/files/t1/_assets", true, "", "", taskmodel.Owner{}, false},
 		{"the guide", place.Place{Kind: place.OfGuide}, false, true, false, false, "", "", "", "", "", "", false, "", "main", taskmodel.Owner{}, false},
@@ -82,8 +82,8 @@ func TestPlaceOfTask(t *testing.T) {
 	if got := place.PlaceOfTask("t1"); got.Kind != place.OfTask || got.Name != "t1" || got == place.PlaceOfTask("t2") {
 		t.Errorf("PlaceOfTask: %+v", got)
 	}
-	for owner, want := range map[string]string{"": "_tasks/files/t1", "alice": "spaces/~/alice/_tasks/files/t1",
-		"@dev": "spaces/dev/_tasks/files/t1", "alice/journal": "spaces/~/alice/journal/_tasks/files/t1"} {
+	for owner, want := range map[string]string{"": "_tasks/files/t1", "alice": "~/alice/home/_tasks/files/t1",
+		"@dev": "dev/_tasks/files/t1", "alice/journal": "~/alice/home/journal/_tasks/files/t1"} {
 		if got, ok := place.OneStore.TaskFilesFolder(taskmodel.ParseOwner(owner), "t1"); got != want || !ok {
 			t.Errorf("TaskFilesFolder(%q): %q, want %q", owner, got, want)
 		}
@@ -109,13 +109,13 @@ func kindsFolder(folder string, ok bool) string {
 func TestTheFoldersOfNames(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ got, want string }{
-		{place.OneStore.UserFolder("alice"), "spaces/~/alice"},
-		{place.OneStore.SpaceFolder("dev"), "spaces/dev"},
+		{place.OneStore.UserFolder("alice"), "~/alice/home"},
+		{place.OneStore.SpaceFolder("dev"), "dev"},
 		{place.OneStore.SpaceFolder("~alice"), "spaces/~alice"},
-		{kindsFolder(place.OneStore.PrivateSpaceFolder("alice", "journal")), "spaces/~/alice/journal"},
-		{kindsFolder(place.OneStore.AddressedFolder("~alice")), "spaces/~/alice"},
-		{kindsFolder(place.OneStore.AddressedFolder("~alice/journal")), "spaces/~/alice/journal"},
-		{kindsFolder(place.OneStore.AddressedFolder("dev")), "spaces/dev"},
+		{kindsFolder(place.OneStore.PrivateSpaceFolder("alice", "journal")), "~/alice/home/journal"},
+		{kindsFolder(place.OneStore.AddressedFolder("~alice")), "~/alice/home"},
+		{kindsFolder(place.OneStore.AddressedFolder("~alice/journal")), "~/alice/home/journal"},
+		{kindsFolder(place.OneStore.AddressedFolder("dev")), "dev"},
 		{kindsFolder(place.OneStore.AddressedFolder("~")), "spaces/~/"},
 		{place.SpacesFolder(), "spaces"},
 		{place.FormerUsersFolder(), "private"},
@@ -181,16 +181,16 @@ func TestListsAndSamePeople(t *testing.T) {
 func TestFormerPathNow(t *testing.T) {
 	t.Parallel()
 	for rel, want := range map[string]string{
-		"private/alice/x.md":    "spaces/~/alice/x.md",
-		"Private/Alice/a/b.md":  "spaces/~/alice/a/b.md",
-		"groups/dev/notes.md":   "spaces/dev/notes.md",
-		"GROUPS/Dev/Plans/x.md": "spaces/dev/Plans/x.md",
+		"private/alice/x.md":    "~/alice/home/x.md",
+		"Private/Alice/a/b.md":  "~/alice/home/a/b.md",
+		"groups/dev/notes.md":   "dev/notes.md",
+		"GROUPS/Dev/Plans/x.md": "dev/Plans/x.md",
 	} {
 		if got, ok := place.FormerPathNow(rel); !ok || got != want {
 			t.Errorf("FormerPathNow(%q): %q %v, want %q", rel, got, ok, want)
 		}
 	}
-	for _, rel := range []string{"private/alice", "private/Bad_Name/x", "groups/-x/y", "notes/x", "private/../x", "spaces/~/alice/x", "x"} {
+	for _, rel := range []string{"private/alice", "private/Bad_Name/x", "groups/-x/y", "notes/x", "private/../x", "~/alice/home/x", "x"} {
 		if got, ok := place.FormerPathNow(rel); ok {
 			t.Errorf("FormerPathNow(%q): %q", rel, got)
 		}
@@ -244,11 +244,11 @@ func TestUploadPath(t *testing.T) {
 		addr                 bool
 	}{
 		{"/_assets/a.png", "", "a.png", false},
-		{"/spaces/dev/_assets/f.pdf", "spaces/dev", "f.pdf", false},
+		{"/dev/_assets/f.pdf", "dev", "f.pdf", false},
 		{"/spaces/~alice/_assets/x", "spaces/~alice", "x", false},
 		{"/spaces/~alice/journal/_assets/x/y", "spaces/~alice/journal", "x/y", false},
 		{"/uploads/main/a.png", "", "a.png", true},
-		{"/uploads/dev/f.pdf?x=1#p", "spaces/dev", "f.pdf?x=1#p", true},
+		{"/uploads/dev/f.pdf?x=1#p", "dev", "f.pdf?x=1#p", true},
 		{"/uploads/~alice/x", "spaces/~alice", "x", true},
 		{"/uploads/~alice/journal/x#a/b", "spaces/~alice/journal", "x#a/b", true},
 	} {
@@ -256,13 +256,13 @@ func TestUploadPath(t *testing.T) {
 			t.Errorf("UploadPath(%q): %q %q %v %v", c.target, folder, rest, addr, ok)
 		}
 	}
-	for _, target := range []string{"_assets/a.png", "/notes/_assets/x", "/spaces/Dev/_assets/x", "/spaces/~/alice/_assets/x", "/assets/x",
+	for _, target := range []string{"_assets/a.png", "/notes/_assets/x", "/spaces/Dev/_assets/x", "/~/alice/home/_assets/x", "/assets/x",
 		"/uploads/_tasks/t1/x", "/uploads/dev", "/uploads/dev/../x", "/_tasks/files/t1/_assets/x", "uploads/dev/x"} {
 		if folder, rest, addr, ok := place.UploadPath(target); ok {
 			t.Errorf("UploadPath(%q): %q %q %v", target, folder, rest, addr)
 		}
 	}
-	for folder, want := range map[string]string{"": "", "spaces/dev": "dev", "spaces/~alice/journal": "~alice/journal", "notes": "", "spaces": ""} {
+	for folder, want := range map[string]string{"": "", "dev": "dev", "spaces/~alice/journal": "~alice/journal", "notes": "", "spaces": ""} {
 		if got := place.UploadSpaceName(folder); got != want {
 			t.Errorf("UploadSpaceName(%q) = %q, want %q", folder, got, want)
 		}
@@ -273,7 +273,7 @@ func TestUploadPath(t *testing.T) {
 // files, in any case; not where it only says the word.
 func TestNamesKeptDir(t *testing.T) {
 	t.Parallel()
-	for _, msg := range []string{"open spaces/dev/x: denied", "SPACES/~/bob", "_Tasks/Files/t1"} {
+	for _, msg := range []string{"open dev/x: denied", "SPACES/~/bob", "_Tasks/Files/t1"} {
 		if !place.OneStore.NamesKeptDir(msg) {
 			t.Errorf("%q names no kept folder", msg)
 		}
@@ -289,12 +289,12 @@ func TestNamesKeptDir(t *testing.T) {
 // would be opened without it; nowhere else.
 func TestUserMarkPlaced(t *testing.T) {
 	t.Parallel()
-	for _, p := range []string{"a/b", "spaces/~/alice/x", "SPACES/~/bob", "spaces/~"} {
+	for _, p := range []string{"a/b", "~/alice/home/x", "SPACES/~/bob", "spaces/~"} {
 		if !place.OneStore.UserMarkPlaced(p) {
 			t.Errorf("%q refused", p)
 		}
 	}
-	for _, p := range []string{"spaces/~alice/x", "spaces/~//x", "spaces/~/_x", "spaces/~/.x", "notes/~", "spaces/~/a/~b"} {
+	for _, p := range []string{"spaces/~alice/x", "spaces/~//x", "spaces/~/_x", "spaces/~/.x", "notes/~", "~/a/home/~b"} {
 		if place.OneStore.UserMarkPlaced(p) {
 			t.Errorf("%q taken", p)
 		}
@@ -306,9 +306,9 @@ func TestUserMarkPlaced(t *testing.T) {
 func TestLinkedFolderIsAUsersOrAGroups(t *testing.T) {
 	t.Parallel()
 	for p, want := range map[place.Place]string{
-		{Kind: place.OfUser, Name: "alice"}:                   "spaces/~/alice",
-		{Kind: place.OfUser, Name: "alice", Space: "journal"}: "spaces/~/alice/journal",
-		{Kind: place.OfSpace, Name: "dev"}:                    "spaces/dev",
+		{Kind: place.OfUser, Name: "alice"}:                   "~/alice/home",
+		{Kind: place.OfUser, Name: "alice", Space: "journal"}: "~/alice/home/journal",
+		{Kind: place.OfSpace, Name: "dev"}:                    "dev",
 		place.Everyone():                                      "",
 		{Kind: place.OfGuide}:                                 "",
 		place.PlaceOfTask("t1"):                               "",
@@ -344,7 +344,7 @@ func TestMainHolds(t *testing.T) {
 	for rel, want := range map[string]bool{
 		"index": true, "docs/x": true, "_assets/a.png": true, "private/alice/x": true, "groups/dev/x": true,
 		"spaces.md": true, "spacesx/y": true, "": true,
-		"spaces": false, "spaces/dev/x": false, "spaces/~/alice/x": false, "Spaces/x": false, "SPACES": false,
+		"spaces": false, "dev/x": false, "~/alice/home/x": false, "Spaces/x": false, "SPACES": false,
 		"\u017fpaces/x": false,
 	} {
 		if got := place.OneStore.MainHolds(rel); got != want {

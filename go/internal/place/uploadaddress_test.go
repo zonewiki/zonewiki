@@ -22,11 +22,11 @@ func TestUploadsPathsAreReadByTheirShapeAlone(t *testing.T) {
 		"/uploads/Main/a.png":                  {Space: "Main", File: "a.png"}, // no place's (PlaceAt), never the main space
 		"/uploads/a b.png/x.png":               {Space: "a b.png", File: "x.png"},
 		"/_assets/a.png":                       {Main: true, File: "a.png"},
-		"/spaces/dev/_assets/a.png":            {Space: "dev", File: "a.png"},
+		"/dev/_assets/a.png":            {Space: "dev", File: "a.png"},
 		"/spaces/~alice/_assets/a.png":         {Space: "~alice", File: "a.png"},
 		"/spaces/~alice/journal/_assets/a.png": {Space: "~alice/journal", File: "a.png"},
 		"/_tasks/files/0123abcd/_assets/a.png": {Task: "0123abcd", File: "a.png"},
-		"/spaces/main/_assets/a.png":           {Space: "main", File: "a.png"}, // spaces/main: no one's (SpaceName)
+		"/main/_assets/a.png":           {Space: "main", File: "a.png"}, // spaces/main: no one's (SpaceName)
 		"/uploads/~alice/_assets/a.png":        {Space: "~alice/_assets", File: "a.png"},
 	} {
 		if got, ok := place.ParseUploadPath(path); !ok || got != want {
@@ -52,7 +52,7 @@ func TestUploadsPathsAreReadByTheirShapeAlone(t *testing.T) {
 		"uploads/main/a.png",
 		"/_assets/x/a.png",
 		"/_assets/",
-		"/spaces/dev/x/_assets/a.png",
+		"/dev/x/_assets/a.png",
 		"/spaces/_assets/a.png",
 		"/spaces", // one segment: no name before it to read
 		"/_tasks",

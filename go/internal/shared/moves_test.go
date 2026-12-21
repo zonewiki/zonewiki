@@ -17,7 +17,7 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 	watch := map[string]int64{}
 	for i := range 200 {
 		from := fmt.Sprintf("big/p%03d", i)
-		moves[from] = fmt.Sprintf("spaces/dev/big/p%03d", i)
+		moves[from] = fmt.Sprintf("dev/big/p%03d", i)
 		watch[from] = 1
 	}
 	cn.ChangeWatches("carol", func(w *Watched) bool { w.Watch = watch; return true })

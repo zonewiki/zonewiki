@@ -322,11 +322,11 @@ func TestPrivateFolderHoldsAsTheLayoutReadsNames(t *testing.T) {
 		folder, rel string
 		want        bool
 	}{
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/journal/day", true},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/Journal/a/b", true},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/journal", false},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/notes/day", false},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/Alice/journal/day", false},
+		{place.OneStore, "~/alice/home/journal", "~/alice/home/journal/day", true},
+		{place.OneStore, "~/alice/home/journal", "~/alice/home/Journal/a/b", true},
+		{place.OneStore, "~/alice/home/journal", "~/alice/home/journal", false},
+		{place.OneStore, "~/alice/home/journal", "~/alice/home/notes/day", false},
+		{place.OneStore, "~/alice/home/journal", "spaces/~/Alice/journal/day", false},
 		{place.SpaceStores, "~/alice/journal", "~/alice/journal/day", true},
 		{place.SpaceStores, "~/alice/journal", "~/alice/journal/a/b", true},
 		{place.SpaceStores, "~/alice/journal", "~/alice/Journal/day", false},

@@ -38,16 +38,16 @@ func TestReposTwoReadBack(t *testing.T) {
 		".git/objects/ab/cdef":             "top",
 		".zone/watch/alice.json":           `{"watch":{"a":1}}`,
 		"index.md":                         "# Home\n",
-		"spaces/dev/.git/HEAD":             "ref: refs/heads/main\n",
-		"spaces/dev/.git/objects/12/3456":  "dev",
-		"spaces/dev/.git/config":           "[core]\n",
-		"spaces/dev/.zone/seen/alice.json": `{}`,
-		"spaces/dev/.zone/secret_key":      "never read",
-		"spaces/dev/idea.md":               "# Idea\n",
+		"dev/.git/HEAD":             "ref: refs/heads/main\n",
+		"dev/.git/objects/12/3456":  "dev",
+		"dev/.git/config":           "[core]\n",
+		"dev/.zone/seen/alice.json": `{}`,
+		"dev/.zone/secret_key":      "never read",
+		"dev/idea.md":               "# Idea\n",
 		"docs/.zone/watch/a.json":          "{}",
 	})
 	var buf bytes.Buffer
-	if err := Write(&buf, src, []string{"", "spaces/dev"}, 3); err != nil {
+	if err := Write(&buf, src, []string{"", "dev"}, 3); err != nil {
 		t.Fatal(err)
 	}
 	dest := t.TempDir()
@@ -55,12 +55,12 @@ func TestReposTwoReadBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if found.Format != Format || !slices.Equal(found.Repos, []string{"", "spaces/dev"}) {
+	if found.Format != Format || !slices.Equal(found.Repos, []string{"", "dev"}) {
 		t.Errorf("found = %+v", found)
 	}
 	got := files(t, dest)
 	for _, name := range []string{"wiki/.git/HEAD", "wiki/.git/objects/ab/cdef", "wiki/.zone/watch/alice.json",
-		"wiki/spaces/dev/.git/HEAD", "wiki/spaces/dev/.git/objects/12/3456", "wiki/spaces/dev/.zone/seen/alice.json", "wiki/.zone/archive.json"} {
+		"wiki/dev/.git/HEAD", "wiki/dev/.git/objects/12/3456", "wiki/dev/.zone/seen/alice.json", "wiki/.zone/archive.json"} {
 		if _, ok := got[name]; !ok {
 			t.Errorf("%s not read", name)
 		}
@@ -75,7 +75,7 @@ func TestReposTwoReadBack(t *testing.T) {
 // what looks like a user's file (docs/.zone/watch/) is no repository, and
 // is passed by.
 func TestReposFormat1Reads(t *testing.T) {
-	entries := append(repo(), entry{name: "wiki/.zone/watch/alice.json", body: "{}"}, entry{name: "wiki/spaces/dev/idea.md", body: "# Idea\n"},
+	entries := append(repo(), entry{name: "wiki/.zone/watch/alice.json", body: "{}"}, entry{name: "wiki/dev/idea.md", body: "# Idea\n"},
 		entry{name: "wiki/docs/.zone/watch/a.json", body: "{}"})
 	dest := t.TempDir()
 	found, err := Read(bytes.NewReader(archive(t, entries...)), dest, 0)
@@ -93,7 +93,7 @@ func TestReposFormat1Reads(t *testing.T) {
 // A list that can't be read, names no repository or one that isn't in the
 // archive, or leaves out one that is, refuses the archive.
 func TestReposBadListRefused(t *testing.T) {
-	dev := []entry{{name: "wiki/spaces/dev/.git/HEAD", body: "ref: refs/heads/main\n"}, {name: "wiki/spaces/dev/.git/objects/12/34", body: "x"}}
+	dev := []entry{{name: "wiki/dev/.git/HEAD", body: "ref: refs/heads/main\n"}, {name: "wiki/dev/.git/objects/12/34", body: "x"}}
 	with := func(more ...entry) []entry { return append(repo(), more...) }
 	for name, c := range map[string]struct {
 		entries []entry
@@ -121,11 +121,11 @@ func TestReposBadListRefused(t *testing.T) {
 		"a control character in a folder":   {with(reposList(`{"format":2,"repos":[{"folder":"a\u0007b"}]}`)), "no repository may have"},
 		"a cut-off list":                    {with(reposList(`{"format":2,"repos":[{"folder":""}`)), "can't be read"},
 		"a folder twice":                    {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":""}]}`)), "twice"},
-		"a listed one not in it":            {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":"spaces/dev"}]}`)), "no git repository in it (wiki/spaces/dev/.git)"},
+		"a listed one not in it":            {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":"dev"}]}`)), "no git repository in it (wiki/dev/.git)"},
 		"one in it not listed":              {with(append(dev, reposList(`{"format":2,"repos":[{"folder":""}]}`))...), "doesn't name"},
 		"format 1 with a second":            {with(dev...), "doesn't name"},
 		"a user's file, no history, listed": {with(reposList(`{"format":2,"repos":[{"folder":""},{"folder":"x"}]}`), entry{name: "wiki/x/.zone/watch/a.json", body: "{}"}), "no git repository in it (wiki/x/.git)"},
-		"the top not in it":                 {append(dev, reposList(`{"format":2,"repos":[{"folder":"spaces/dev"}]}`), entry{name: "wiki/.git/HEAD", body: "x"}), "doesn't name"},
+		"the top not in it":                 {append(dev, reposList(`{"format":2,"repos":[{"folder":"dev"}]}`), entry{name: "wiki/.git/HEAD", body: "x"}), "doesn't name"},
 		"the list as a folder":              {with(entry{name: "wiki/.zone/archive.json/", kind: tar.TypeDir}), "is a folder"},
 		"the list as a link":                {with(entry{name: "wiki/.zone/archive.json", kind: tar.TypeSymlink, link: "/etc/passwd"}), "a link or a device"},
 		"the list past its size":            {with(reposList(strings.Repeat(" ", ListMax+1))), ErrTooBig.Error()},

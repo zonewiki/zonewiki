@@ -18,9 +18,9 @@ import (
 // reformatUploadsRels: reformatLinksRels and the uploads of main, dev,
 // alice's personal and private spaces and of an orphan (carol).
 var reformatUploadsRels = append(slices.Clone(reformatLinksRels),
-	"_assets/m.png", "spaces/dev/_assets/d.png", "spaces/dev/_assets/My Deck.pdf",
-	"spaces/dev/_assets/a&b.pdf",
-	"spaces/~/alice/_assets/a.png", "spaces/~/alice/journal/_assets/j.png", "spaces/~/carol/_assets/c.png")
+	"_assets/m.png", "dev/_assets/d.png", "dev/_assets/My Deck.pdf",
+	"dev/_assets/a&b.pdf",
+	"~/alice/home/_assets/a.png", "~/alice/home/journal/_assets/j.png", "~/carol/home/_assets/c.png")
 
 // reformatUploadsPlan: the plan of reformatPlanWiki over
 // reformatUploadsRels with renames, its base-url base.
@@ -76,20 +76,20 @@ func TestReformatOldUploadOwnSpaceRelative(t *testing.T) {
 		{"idea.md", "![m](/_assets/m.png)", "![m](_assets/m.png)"},
 		{"projects/plan.md", "![m](/_assets/m.png \"T\")", "![m](../_assets/m.png \"T\")"},
 		{"idea.md", "[m](/uploads/main/m.png#p=1)", "[m](_assets/m.png#p=1)"},
-		{"spaces/dev/notes/a.md", "![d](/spaces/dev/_assets/d.png)", "![d](../_assets/d.png)"},
-		{"spaces/dev/idea.md", "[d](/uploads/dev/My%20Deck.pdf)", "[d](_assets/My%20Deck.pdf)"},
-		{"spaces/dev/idea.md", "[d](/spaces/dev/_assets/My Deck.pdf)", "[d](_assets/My%20Deck.pdf)"},
-		{"spaces/~/alice/todo.md", "![a](/spaces/~alice/_assets/a.png)", "![a](_assets/a.png)"},
-		{"spaces/~/alice/journal/day.md", "![j](/spaces/~alice/journal/_assets/j.png)", "![j](_assets/j.png)"},
+		{"dev/notes/a.md", "![d](/dev/_assets/d.png)", "![d](../_assets/d.png)"},
+		{"dev/idea.md", "[d](/uploads/dev/My%20Deck.pdf)", "[d](_assets/My%20Deck.pdf)"},
+		{"dev/idea.md", "[d](/dev/_assets/My Deck.pdf)", "[d](_assets/My%20Deck.pdf)"},
+		{"~/alice/home/todo.md", "![a](/spaces/~alice/_assets/a.png)", "![a](_assets/a.png)"},
+		{"~/alice/home/journal/day.md", "![j](/spaces/~alice/journal/_assets/j.png)", "![j](_assets/j.png)"},
 	})
-	for _, c := range [][2]string{{"spaces/dev/notes/a.md", "/spaces/dev/_assets/d.png"}, {"spaces/~/alice/journal/day.md", "/spaces/~alice/journal/_assets/j.png"}} {
+	for _, c := range [][2]string{{"dev/notes/a.md", "/dev/_assets/d.png"}, {"~/alice/home/journal/day.md", "/spaces/~alice/journal/_assets/j.png"}} {
 		got, _ := Text(pl, c[0], "![x]("+c[1]+")")
 		href := strings.TrimSuffix(strings.TrimPrefix(got, "![x]("), ")")
 		newRel, _ := pl.Moved(c[0])
 		sp, _ := pl.spaceOf(c[0])
 		name, ok := pagefiles.ResolveUploadIn(place.SpaceStores, pl.renamed(sp.Place), newRel, href)
 		oldFile := strings.TrimPrefix(c[1], "/")
-		oldFile = strings.Replace(oldFile, "spaces/~alice", "spaces/~/alice", 1)
+		oldFile = strings.Replace(oldFile, "spaces/~alice", "~/alice/home", 1)
 		wantRel, _ := pl.Moved(oldFile)
 		if !ok || sp.Key+"/_assets/"+name != wantRel {
 			t.Errorf("%s: %q opens %s/_assets/%s (%v), want %s", c[0], href, sp.Key, name, ok, wantRel)
@@ -104,13 +104,13 @@ func TestReformatOldUploadOwnSpaceRelative(t *testing.T) {
 func TestReformatUploadOtherSpaceAddress(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
 	cases := []reformatUploadsCase{
-		{"idea.md", "![d](/spaces/dev/_assets/d.png)", "![d](/uploads/tools/d.png)"},
+		{"idea.md", "![d](/dev/_assets/d.png)", "![d](/uploads/tools/d.png)"},
 		{"idea.md", "![d](/uploads/dev/d.png)", "![d](/uploads/tools/d.png)"},
-		{"spaces/dev/idea.md", "![m](/_assets/m.png)", "![m](/uploads/main/m.png)"},
-		{"spaces/~/alice/todo.md", "![j](/spaces/~alice/journal/_assets/j.png)", "![j](/uploads/~alice/journal/j.png)"},
-		{"spaces/~/alice/journal/day.md", "![a](/spaces/~alice/_assets/a.png)", "![a](/uploads/~alice/a.png)"},
+		{"dev/idea.md", "![m](/_assets/m.png)", "![m](/uploads/main/m.png)"},
+		{"~/alice/home/todo.md", "![j](/spaces/~alice/journal/_assets/j.png)", "![j](/uploads/~alice/journal/j.png)"},
+		{"~/alice/home/journal/day.md", "![a](/spaces/~alice/_assets/a.png)", "![a](/uploads/~alice/a.png)"},
 		{"idea.md", "![c](/spaces/~carol/_assets/c.png)", ""},
-		{"idea.md", "![g](/spaces/dev/_assets/gone.png)", ""},
+		{"idea.md", "![g](/dev/_assets/gone.png)", ""},
 		{"idea.md", "![g](/_assets/gone.png)", ""},
 		{"idea.md", "![g](/uploads/dev/gone.png)", ""},
 	}
@@ -119,7 +119,7 @@ func TestReformatUploadOtherSpaceAddress(t *testing.T) {
 		got, _ := Text(pl, c.src, c.text)
 		opens, ok := reformatUploadsOpens(pl, got)
 		oldFile := strings.TrimSuffix(c.text[strings.Index(c.text, "(")+2:], ")")
-		oldFile = strings.Replace(strings.Replace(oldFile, "spaces/~alice", "spaces/~/alice", 1), "uploads/dev/", "spaces/dev/_assets/", 1)
+		oldFile = strings.Replace(strings.Replace(oldFile, "spaces/~alice", "~/alice/home", 1), "uploads/dev/", "dev/_assets/", 1)
 		want, _ := pl.Moved(oldFile)
 		if !ok || opens != want {
 			t.Errorf("%s: %q opens %s, want %s (the space the old link named)", c.src, got, opens, want)
@@ -134,12 +134,12 @@ func TestReformatUploadOtherSpaceAddress(t *testing.T) {
 func TestReformatUploadWithBaseURL(t *testing.T) {
 	pl := reformatUploadsPlan(t, "https://wiki.example.org", nil)
 	reformatUploadsRun(t, pl, []reformatUploadsCase{
-		{"idea.md", "![d](https://wiki.example.org/spaces/dev/_assets/d.png)", "![d](https://wiki.example.org/uploads/dev/d.png)"},
-		{"idea.md", "<https://WIKI.example.org/spaces/dev/_assets/d.png>", "<https://WIKI.example.org/uploads/dev/d.png>"},
+		{"idea.md", "![d](https://wiki.example.org/dev/_assets/d.png)", "![d](https://wiki.example.org/uploads/dev/d.png)"},
+		{"idea.md", "<https://WIKI.example.org/dev/_assets/d.png>", "<https://WIKI.example.org/uploads/dev/d.png>"},
 		{"idea.md", "![m](https://wiki.example.org/_assets/m.png)", "![m](_assets/m.png)"},
-		{"spaces/dev/idea.md", "see https://wiki.example.org/_assets/m.png now", "see https://wiki.example.org/uploads/main/m.png now"},
+		{"dev/idea.md", "see https://wiki.example.org/_assets/m.png now", "see https://wiki.example.org/uploads/main/m.png now"},
 	})
-	text := "![o](https://example.com/_assets/m.png) ![p](https://example.com/spaces/dev/_assets/d.png)"
+	text := "![o](https://example.com/_assets/m.png) ![p](https://example.com/dev/_assets/d.png)"
 	if got, rep := Text(pl, "idea.md", text); got != text || len(rep.Left) != 0 || rep.Rewritten != 0 {
 		t.Errorf("another site's: %q %+v", got, rep)
 	}
@@ -152,12 +152,12 @@ func TestReformatUploadWithBaseURL(t *testing.T) {
 func TestReformatUploadInRawHTML(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", nil)
 	reformatUploadsRun(t, pl, []reformatUploadsCase{
-		{"idea.md", `<img src="/spaces/dev/_assets/d.png">`, `<img src="/uploads/dev/d.png">`},
+		{"idea.md", `<img src="/dev/_assets/d.png">`, `<img src="/uploads/dev/d.png">`},
 		{"idea.md", `<a href='/_assets/m.png'>m</a>`, `<a href='_assets/m.png'>m</a>`},
-		{"spaces/dev/idea.md", `<a href="/spaces/dev/_assets/My Deck.pdf">`, `<a href="_assets/My%20Deck.pdf">`}, // the render leaves it, the browser opens it
-		{"idea.md", `<a href="/spaces/dev/_assets/a&amp;b.pdf?x=1&amp;y=2">`, `<a href="/uploads/dev/a%26b.pdf?x=1&amp;y=2">`},
+		{"dev/idea.md", `<a href="/dev/_assets/My Deck.pdf">`, `<a href="_assets/My%20Deck.pdf">`}, // the render leaves it, the browser opens it
+		{"idea.md", `<a href="/dev/_assets/a&amp;b.pdf?x=1&amp;y=2">`, `<a href="/uploads/dev/a%26b.pdf?x=1&amp;y=2">`},
 	})
-	got, rep := Text(pl, "idea.md", `<img srcset="/spaces/dev/_assets/d.png 1x, /_assets/m.png 2x">`)
+	got, rep := Text(pl, "idea.md", `<img srcset="/dev/_assets/d.png 1x, /_assets/m.png 2x">`)
 	if want := `<img srcset="/uploads/dev/d.png 1x, _assets/m.png 2x">`; got != want || rep.Rewritten != 2 || len(rep.Left) != 0 {
 		t.Errorf("srcset: %q %+v, want %q", got, rep, want)
 	}
@@ -171,7 +171,7 @@ func TestReformatTaskAssetsToUploadsTasks(t *testing.T) {
 	pl := reformatUploadsPlan(t, "https://wiki.example.org", nil)
 	reformatUploadsRun(t, pl, []reformatUploadsCase{
 		{"idea.md", "[f](/_tasks/files/abc123/_assets/f.pdf)", "[f](/uploads/_tasks/abc123/f.pdf)"},
-		{"spaces/dev/idea.md", "[f](/_tasks/files/abc123/_assets/My%20f.pdf#p=2)", "[f](/uploads/_tasks/abc123/My%20f.pdf#p=2)"},
+		{"dev/idea.md", "[f](/_tasks/files/abc123/_assets/My%20f.pdf#p=2)", "[f](/uploads/_tasks/abc123/My%20f.pdf#p=2)"},
 		{"idea.md", `<a href="/_tasks/files/abc123/_assets/f.pdf">f</a>`, `<a href="/uploads/_tasks/abc123/f.pdf">f</a>`},
 		{"idea.md", "<https://wiki.example.org/_tasks/files/abc123/_assets/f.pdf>", "<https://wiki.example.org/uploads/_tasks/abc123/f.pdf>"},
 	})
@@ -191,9 +191,9 @@ func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", nil)
 	cases := [][2]string{
 		{"idea.md", "_assets/m.png"}, {"projects/plan.md", "../_assets/m.png"},
-		{"spaces/dev/idea.md", "_assets/d.png"}, {"spaces/dev/notes/a.md", "../_assets/My%20Deck.pdf"},
-		{"spaces/~/alice/todo.md", "_assets/a.png"}, {"spaces/~/alice/journal/day.md", "_assets/j.png"},
-		{"spaces/dev/idea.md", "../../_assets/m.png"}, {"spaces/~/alice/journal/day.md", "../_assets/a.png"},
+		{"dev/idea.md", "_assets/d.png"}, {"dev/notes/a.md", "../_assets/My%20Deck.pdf"},
+		{"~/alice/home/todo.md", "_assets/a.png"}, {"~/alice/home/journal/day.md", "_assets/j.png"},
+		{"dev/idea.md", "../../_assets/m.png"}, {"~/alice/home/journal/day.md", "../_assets/a.png"},
 	}
 	for _, c := range cases {
 		text := "![x](" + c[1] + ") <img src=\"" + c[1] + "\">"
@@ -220,16 +220,16 @@ func TestReformatRelativeUploadsUntouchedAndResolve(t *testing.T) {
 func TestReformatUploadPathInWordsUntouched(t *testing.T) {
 	pl := reformatUploadsPlan(t, "https://wiki.example.org", map[string]string{"dev": "tools"})
 	for text, left := range map[string]int{
-		"see /_assets/m.png now and /spaces/dev/_assets/d.png.":                       2,
+		"see /_assets/m.png now and /dev/_assets/d.png.":                       2,
 		`<img alt="/_assets/m.png" src="x.png">`:                                      1,
 		`<div data-note="old /_assets/m.png path">x</div>`:                            1,
-		`<div title="see /spaces/dev/_assets/d.png here">x</div>`:                     1,
-		`<img data-src="/spaces/dev/_assets/d.png"> <img title="/uploads/dev/d.png">`: 2,
-		"- [x]: /spaces/dev/_assets/d.png done today":                                 1,
+		`<div title="see /dev/_assets/d.png here">x</div>`:                     1,
+		`<img data-src="/dev/_assets/d.png"> <img title="/uploads/dev/d.png">`: 2,
+		"- [x]: /dev/_assets/d.png done today":                                 1,
 		"see /uploads/dev/d.png, then https://other.org/_assets/m.png":                1,
-		`<div style="background:url(/spaces/dev/_assets/d.png)">x</div>`:              1,
+		`<div style="background:url(/dev/_assets/d.png)">x</div>`:              1,
 		`<span style='background-image: url("/_assets/m.png")'>x</span>`:              1,
-		`<div style="background:url(&quot;/spaces/dev/_assets/d.png&quot;)">x</div>`:  1,
+		`<div style="background:url(&quot;/dev/_assets/d.png&quot;)">x</div>`:  1,
 		`<div style="background:url(&#39;/_assets/m.png&#39;)">x</div>`:               1,
 	} {
 		if got, rep := Text(pl, "idea.md", text); got != text || rep.Rewritten != 0 || len(rep.Left) != left {
@@ -237,9 +237,9 @@ func TestReformatUploadPathInWordsUntouched(t *testing.T) {
 		}
 	}
 	reformatUploadsRun(t, pl, []reformatUploadsCase{
-		{"idea.md", "see https://wiki.example.org/spaces/dev/_assets/d.png now", "see https://wiki.example.org/uploads/tools/d.png now"},
-		{"idea.md", "- [d]: /spaces/dev/_assets/d.png\n\n![x][d]", "- [d]: /uploads/tools/d.png\n\n![x][d]"},
-		{"idea.md", "[deck](/spaces/dev/_assets/My Deck.pdf)", "[deck](/uploads/tools/My%20Deck.pdf)"},
+		{"idea.md", "see https://wiki.example.org/dev/_assets/d.png now", "see https://wiki.example.org/uploads/tools/d.png now"},
+		{"idea.md", "- [d]: /dev/_assets/d.png\n\n![x][d]", "- [d]: /uploads/tools/d.png\n\n![x][d]"},
+		{"idea.md", "[deck](/dev/_assets/My Deck.pdf)", "[deck](/uploads/tools/My%20Deck.pdf)"},
 	})
 }
 
@@ -248,8 +248,8 @@ func TestReformatUploadPathInWordsUntouched(t *testing.T) {
 // is reported.
 func TestReformatUploadLinksOverlapKept(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", nil)
-	text := `<a href="/_assets/m.png?[y](/spaces/dev/_assets/d.png)">x</a>`
-	if got, rep := Text(pl, "spaces/dev/idea.md", text); got != text || !slices.Contains(rep.Left, "two links to uploads that overlap") {
+	text := `<a href="/_assets/m.png?[y](/dev/_assets/d.png)">x</a>`
+	if got, rep := Text(pl, "dev/idea.md", text); got != text || !slices.Contains(rep.Left, "two links to uploads that overlap") {
 		t.Errorf("Text(%q) = %q %+v, want it as written and reported", text, got, rep)
 	}
 }
@@ -259,9 +259,9 @@ func TestReformatUploadLinksOverlapKept(t *testing.T) {
 func TestReformatAngleRefDefRewritten(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
 	reformatUploadsRun(t, pl, []reformatUploadsCase{
-		{"idea.md", "[a]: </spaces/dev/_assets/d.png>\n\n[x][a]", "[a]: </uploads/tools/d.png>\n\n[x][a]"},
-		{"idea.md", "[a]: </spaces/dev/_assets/d.png> 'title'\n\n[x][a]", "[a]: </uploads/tools/d.png> 'title'\n\n[x][a]"},
-		{"idea.md", "[a]: </page/spaces/dev/idea>\n\n[x][a]", "[a]: </page/tools/idea>\n\n[x][a]"},
+		{"idea.md", "[a]: </dev/_assets/d.png>\n\n[x][a]", "[a]: </uploads/tools/d.png>\n\n[x][a]"},
+		{"idea.md", "[a]: </dev/_assets/d.png> 'title'\n\n[x][a]", "[a]: </uploads/tools/d.png> 'title'\n\n[x][a]"},
+		{"idea.md", "[a]: </page/dev/idea>\n\n[x][a]", "[a]: </page/tools/idea>\n\n[x][a]"},
 	})
 }
 
@@ -271,7 +271,7 @@ func TestReformatAngleRefDefRewritten(t *testing.T) {
 func TestReformatUnlinkedUploadOfNoMovedFileQuiet(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
 	for _, text := range []string{
-		"see /spaces/dev/_assets/nothere.png",
+		"see /dev/_assets/nothere.png",
 		`<img alt="/_assets/gone.png" src="x.png">`,
 		"see /uploads/main/m.png",
 	} {
@@ -289,17 +289,17 @@ func TestReformatUnlinkedUploadOfNoMovedFileQuiet(t *testing.T) {
 // are its links.
 func TestReformatUploadEdges(t *testing.T) {
 	pl := reformatUploadsPlan(t, "", map[string]string{"dev": "tools"})
-	if got, rep := Text(pl, "idea.md", "[d](/spaces/dev/_assets/My Deck.pdf)"); rep.Rewritten != 1 || !strings.Contains(got, "/uploads/tools/My") {
+	if got, rep := Text(pl, "idea.md", "[d](/dev/_assets/My Deck.pdf)"); rep.Rewritten != 1 || !strings.Contains(got, "/uploads/tools/My") {
 		t.Errorf("a spaced name: %q %+v", got, rep)
 	}
-	if got, rep := Text(pl, "idea.md", "[d](/spaces/dev/_assets/My Deck.pdf (v1))"); rep.Rewritten != 1 || !strings.Contains(got, "/uploads/tools/My") {
+	if got, rep := Text(pl, "idea.md", "[d](/dev/_assets/My Deck.pdf (v1))"); rep.Rewritten != 1 || !strings.Contains(got, "/uploads/tools/My") {
 		t.Errorf("a spaced name a title follows: %q %+v", got, rep)
 	}
 	if got, rep := Text(pl, "idea.md", "see /uploads/dev/d.png in words"); got != "see /uploads/dev/d.png in words" || !slices.Contains(rep.Left, "/uploads/dev/d.png") {
 		t.Errorf("an /uploads/ address in words: %q %+v", got, rep)
 	}
 	bad := reformatUploadsPlan(t, "http://[::1", nil)
-	if got, rep := Text(bad, "idea.md", "![d](/spaces/dev/_assets/d.png)"); got != "![d](/uploads/dev/d.png)" || rep.Rewritten != 1 {
+	if got, rep := Text(bad, "idea.md", "![d](/dev/_assets/d.png)"); got != "![d](/uploads/dev/d.png)" || rep.Rewritten != 1 {
 		t.Errorf("an unreadable base-url: %q %+v", got, rep)
 	}
 }

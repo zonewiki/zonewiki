@@ -283,18 +283,18 @@ func TestReadSaysWhatIsNoArchive(t *testing.T) {
 func TestReadTakesTheSpacesFiles(t *testing.T) {
 	dir := t.TempDir()
 	entries := append(repo(),
-		entry{name: "wiki/.zone/spaces/main", body: "members = everyone:writes\n"},
-		entry{name: "wiki/.zone/spaces/dev", body: "members = @dev:writes\n"},
+		entry{name: "wiki/.zone/main", body: "members = everyone:writes\n"},
+		entry{name: "wiki/.zone/dev", body: "members = @dev:writes\n"},
 		entry{name: "wiki/.zone/spaces.log", body: "{}\n"},
 		entry{name: "wiki/.zone/spaces/.dev.lock", body: ""},
 		entry{name: "wiki/.zone/spaces/Dev", body: "members = everyone:writes\n"},
-		entry{name: "wiki/.zone/spaces/ops", kind: tar.TypeSymlink, link: "/etc/passwd"},
-		entry{name: "wiki/.zone/spaces/x/y", body: "members = everyone:writes\n"},
+		entry{name: "wiki/.zone/ops", kind: tar.TypeSymlink, link: "/etc/passwd"},
+		entry{name: "wiki/.zone/x/y", body: "members = everyone:writes\n"},
 	)
 	if _, err := Read(bytes.NewReader(archive(t, entries...)), dir, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "wiki/.zone/spaces/ops")); err == nil {
+	if _, err := os.Lstat(filepath.Join(dir, "wiki/.zone/ops")); err == nil {
 		t.Error("the link was written")
 	}
 	got := files(t, dir)
@@ -309,7 +309,7 @@ func TestReadTakesTheSpacesFiles(t *testing.T) {
 	if got["wiki/.zone/spaces.log"] != "{}\n" || len(got) != 6 {
 		t.Errorf("read %v", got)
 	}
-	big := append(repo(), entry{name: "wiki/.zone/spaces/dev", body: strings.Repeat("x", SpaceFileMax+1)})
+	big := append(repo(), entry{name: "wiki/.zone/dev", body: strings.Repeat("x", SpaceFileMax+1)})
 	if _, err := Read(bytes.NewReader(archive(t, big...)), t.TempDir(), 0); err == nil {
 		t.Error("a space's file over its limit was taken")
 	}
@@ -327,7 +327,7 @@ func TestReadTakesThePrivateSpacesFiles(t *testing.T) {
 		entry{name: "wiki/.zone/spaces/~bob/journal", body: "title = Bob's\n"},
 		entry{name: "wiki/.zone/spaces/~alice", body: "members = everyone:owns\n"},
 		entry{name: "wiki/.zone/spaces/~Alice/journal", body: "title = X\n"},
-		entry{name: "wiki/.zone/spaces/~/journal", body: "title = X\n"},
+		entry{name: "wiki/.zone/~/journal/home", body: "title = X\n"},
 		entry{name: "wiki/.zone/spaces/~bob/.journal.tmp", body: "title = X\n"},
 		entry{name: "wiki/.zone/spaces/~bob/Journal", body: "title = X\n"},
 		entry{name: "wiki/.zone/spaces/~bob/ops", kind: tar.TypeSymlink, link: "/etc/passwd"},

@@ -65,7 +65,7 @@ func linksOracleRelHref(target, dir string, md bool) string {
 }
 
 var (
-	linksOracleSources = []string{"", "p", "a/p", "a/b/p", "spaces/dev/notes/p", "spaces/~/alice/x", "a//b/p", "./a/p", "../a/p", "a/../p", "/p", "a/", "Meeting Notes/x"}
+	linksOracleSources = []string{"", "p", "a/p", "a/b/p", "dev/notes/p", "~/alice/home/x", "a//b/p", "./a/p", "../a/p", "a/../p", "/p", "a/", "Meeting Notes/x"}
 	linksOracleHrefs   = []string{"", ".", "..", "x", "x.md", "./x", "../x", "../../x.md", "../../../../x", "a/b", "a//b/./c.md", "a/../../b",
 		"/page/x", "/page/a/b.md", "/page/", "/page/../x", "/x", "/x.md", "//h/x", "http://h/x.md", "https://h/x", "#top", "x#top", "mailto:a@b",
 		"x:y.md", "img.png", "dir/", "_tasks/x", "Meeting Notes.md", "~/a", "..md", ".md", "x.MD", " x"}

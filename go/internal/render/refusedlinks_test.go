@@ -404,7 +404,7 @@ func refusesOutsideDevRPS(href string) bool {
 	if strings.Contains(href, ":") || strings.HasPrefix(href, "/") || strings.HasPrefix(href, "#") {
 		return false
 	}
-	return !strings.HasPrefix(path.Join("spaces/dev/notes", href)+"/", "spaces/dev/")
+	return !strings.HasPrefix(path.Join("dev/notes", href)+"/", "dev/")
 }
 
 // blankedRPS: c[0] rendered in an HTML block in a note (NoStyle) with

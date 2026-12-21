@@ -46,24 +46,24 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 		p             string
 		users, groups bool
 	}{
-		{"spaces/~/alice/x", true, false},
-		{"spaces/~/alice", true, false},
+		{"~/alice/home/x", true, false},
+		{"~/alice/home", true, false},
 		{"spaces/~", false, false}, // the users' folder: no user's
 		{"spaces/~/", false, false},
 		{"spaces/~alice/x", false, false}, // where a user's folder was before it had spaces/~/: nobody's
 		{"spaces/~alice", false, false},
 		{"spaces", false, false},
 		{"spaces/", false, false},
-		{"spaces/dev/x", false, true},
-		{"spaces/dev", false, true},
-		{"spaces/alice/x", false, true}, // a group's name, whatever user has it too
+		{"dev/x", false, true},
+		{"dev", false, true},
+		{"alice/x", false, true}, // a group's name, whatever user has it too
 		{"spacesx/~alice", false, false},
 		{"Spaces/~/alice", false, false},
 		{"SPACES/x", false, false},
 		{"spaceſ/x", false, false},
 		{"", false, false},
-		{"/spaces/~/alice", false, false},
-		{"x/spaces/~/alice", false, false},
+		{"/~/alice/home", false, false},
+		{"x/~/alice/home", false, false},
 		{"notes/~alice", false, false},
 		{"private/alice/x", false, false},
 		{"groups/dev/x", false, false},
@@ -88,7 +88,7 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 // for each folder the store's own TestFileOwner asks about.
 func TestTheTaskStoresFolders(t *testing.T) {
 	t.Parallel()
-	for owner, want := range map[string]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "spaces/~/alice/journal"} {
+	for owner, want := range map[string]string{"": "", "alice": "~/alice/home", "@dev": "dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "~/alice/home/journal"} {
 		if got := place.OneStore.OwnerFolder(taskmodel.ParseOwner(owner)); got != want {
 			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)
 		}
@@ -104,17 +104,17 @@ func TestTheTaskStoresFolders(t *testing.T) {
 		owner  string // read back as taskmodel.ParseOwner; none (the zero Owner) where not ok
 		ok     bool
 	}{
-		{"spaces/~/alice", "alice", true},
-		{"spaces/dev", "@dev", true},
-		{"spaces/alice", "@alice", true},
+		{"~/alice/home", "alice", true},
+		{"dev", "@dev", true},
+		{"alice", "@alice", true},
 		{"spaces/~/@dev", "", false},
 		{"spaces/~", "", false},
 		{"notes/x", "", false},
 		{"spaces/", "", false},
 		{"spaces", "", false},
 		{"Spaces/~/alice", "", false},
-		{"spaces/~/alice/sub", "alice/sub", true}, // her private space sub's, file or not (OwnerPlace asks)
-		{"spaces/~/alice/sub/x", "", false},
+		{"~/alice/home/sub", "alice/sub", true}, // her private space sub's, file or not (OwnerPlace asks)
+		{"~/alice/home/sub/x", "", false},
 		{"private/alice", "", false},
 		{"groups/dev", "", false},
 	} {
@@ -133,18 +133,18 @@ func TestTheTaskStoresFolders(t *testing.T) {
 func TestFolderOwnerReadsAPrivateSpaceBack(t *testing.T) {
 	t.Parallel()
 	for folder, want := range map[string]taskmodel.Owner{
-		"spaces/~/alice/journal": taskmodel.PrivateSpaceOwner("alice", "journal"),
-		"spaces/~/bob/plans-2":   taskmodel.PrivateSpaceOwner("bob", "plans-2"),
+		"~/alice/home/journal": taskmodel.PrivateSpaceOwner("alice", "journal"),
+		"~/bob/home/plans-2":   taskmodel.PrivateSpaceOwner("bob", "plans-2"),
 	} {
 		if got, ok := place.OneStore.FolderOwner(folder); got != want || !ok {
 			t.Errorf("FolderOwner(%q): %q %v", folder, got, ok)
 		}
 	}
 	for _, folder := range []string{
-		"spaces/~/alice/a/b", "spaces/~/Alice/journal", "spaces/~/alice/Journal", "spaces/~/alice/index",
-		"spaces/~/alice/..", "spaces/~/alice/../bob", "spaces/~/../alice/journal", "spaces/~/alice//journal",
-		"spaces/~/alice/journal/", "spaces/~/alice/", "spaces/~/@dev/journal", "spaces/~/_visitor/journal",
-		"spaces/~/alice/_tasks", "spaces/~/alice/.zone", "spaces/~alice/journal", "spaces/dev/journal",
+		"~/alice/home/a/b", "spaces/~/Alice/journal", "~/alice/home/Journal", "~/alice/home/index",
+		"~/alice/home/..", "~/alice/home/../bob", "spaces/~/../alice/journal", "~/alice/home//journal",
+		"~/alice/home/journal/", "~/alice/home/", "spaces/~/@dev/journal", "spaces/~/_visitor/journal",
+		"~/alice/home/_tasks", "~/alice/home/.zone", "spaces/~alice/journal", "dev/journal",
 	} {
 		if got, ok := place.OneStore.FolderOwner(folder); ok {
 			t.Errorf("FolderOwner(%q): %q", folder, got)
@@ -170,15 +170,15 @@ func TestGuidePastIsMainSpace(t *testing.T) {
 func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 	t.Parallel()
 	notTilde := func(part string) bool { return part != "" }
-	for rel, name := range map[string]string{"_assets/x.png": "x.png", "spaces/dev/_assets/.tmp": ".tmp", "_tasks/files/t1/_assets/f": "f",
-		"spaces/dev/_tasks/files/t1/_assets/g": "g", "spaces/~/alice/_assets/a": "a", "spaces/~/alice/_tasks/files/t/_assets/b": "b",
-		"spaces/~/alice/notes/_assets/n": "n", "spaces/~/alice/journal/_tasks/files/t/_assets/c": "c"} {
+	for rel, name := range map[string]string{"_assets/x.png": "x.png", "dev/_assets/.tmp": ".tmp", "_tasks/files/t1/_assets/f": "f",
+		"dev/_tasks/files/t1/_assets/g": "g", "~/alice/home/_assets/a": "a", "~/alice/home/_tasks/files/t/_assets/b": "b",
+		"~/alice/home/notes/_assets/n": "n", "~/alice/home/journal/_tasks/files/t/_assets/c": "c"} {
 		if got, ok := place.OneStore.UploadIn(rel, notTilde); !ok || got != name {
 			t.Errorf("%s: %q, %v; want %q", rel, got, ok, name)
 		}
 	}
-	for _, rel := range []string{"x.png", "_assets", "notes/_assets/x", "spaces/~/_assets/x", "_assets/sub/x", "spaces/dev/_tasks/files/_assets/x",
-		"spaces/~/alice/a/b/_assets/x", "_ASSETS/x", "spaces/~/~bob/_assets/x", "spaces/a~b/_assets/x"} {
+	for _, rel := range []string{"x.png", "_assets", "notes/_assets/x", "spaces/~/_assets/x", "_assets/sub/x", "dev/_tasks/files/_assets/x",
+		"~/alice/home/a/b/_assets/x", "_ASSETS/x", "spaces/~/~bob/_assets/x", "a~b/_assets/x"} {
 		if got, ok := place.OneStore.UploadIn(rel, notTilde); ok {
 			t.Errorf("%s: %q taken", rel, got)
 		}
@@ -212,7 +212,7 @@ func TestSpacedUploadMatchesStayInTheirLink(t *testing.T) {
 		"[a](_assets/x.pdf#p=1) [b](/_assets/c d.pdf)":                     {"/_assets/c d.pdf"},
 		"[x](_assets/a.png (v1.2))":                                        nil,
 		"[p](_assets/a.pdf#page=3) and [b](_assets/c d.pdf)":               {"_assets/c d.pdf"},
-		"[d](../_assets/My Deck (1).pdf) [e](/spaces/dev/_assets/a b.pdf)": {"../_assets/My Deck (1).pdf", "/spaces/dev/_assets/a b.pdf"},
+		"[d](../_assets/My Deck (1).pdf) [e](/dev/_assets/a b.pdf)": {"../_assets/My Deck (1).pdf", "/dev/_assets/a b.pdf"},
 		"[a](/_assets/x.pdf#p) [b](/_assets/c d.pdf)":                      {"/_assets/c d.pdf"},
 	} {
 		var got []string
@@ -231,8 +231,8 @@ func TestSpacedUploadMatchesStayInTheirLink(t *testing.T) {
 // finding 1); a name no file has is none.
 func TestSpacedUploadLinksTakeANameOnlyWhereItsFileIs(t *testing.T) {
 	t.Parallel()
-	there := map[string]bool{"/spaces/dev/_assets/Scan [2] copy.pdf": true, "/spaces/dev/_assets/smile :) b.png": true,
-		"/spaces/dev/_assets/p q.pdf": true, "_assets/a (1 b.pdf": true, "_assets/r ].pdf": true, "_assets/x y.pdf": true}
+	there := map[string]bool{"/dev/_assets/Scan [2] copy.pdf": true, "/dev/_assets/smile :) b.png": true,
+		"/dev/_assets/p q.pdf": true, "_assets/a (1 b.pdf": true, "_assets/r ].pdf": true, "_assets/x y.pdf": true}
 	exists := func(t string) bool { return there[t] }
 	targets := func(in string, exists func(string) bool) []string {
 		var got []string
@@ -245,17 +245,17 @@ func TestSpacedUploadLinksTakeANameOnlyWhereItsFileIs(t *testing.T) {
 		return got
 	}
 	for in, want := range map[string][]string{
-		"[a](/spaces/dev/_assets/Scan [2] copy.pdf) [z](/_assets/z z.pdf)": {"/spaces/dev/_assets/Scan [2] copy.pdf", "/_assets/z z.pdf"},
-		"[e](/spaces/dev/_assets/smile :) b.png)":                          {"/spaces/dev/_assets/smile :) b.png"},
-		"[t](/spaces/dev/_assets/p q.pdf (v1))":                            {"/spaces/dev/_assets/p q.pdf"},
+		"[a](/dev/_assets/Scan [2] copy.pdf) [z](/_assets/z z.pdf)": {"/dev/_assets/Scan [2] copy.pdf", "/_assets/z z.pdf"},
+		"[e](/dev/_assets/smile :) b.png)":                          {"/dev/_assets/smile :) b.png"},
+		"[t](/dev/_assets/p q.pdf (v1))":                            {"/dev/_assets/p q.pdf"},
 		"[b](_assets/a (1 b.pdf) [r](_assets/r ].pdf)":                     {"_assets/a (1 b.pdf", "_assets/r ].pdf"},
 		"[c](_assets/x y.pdf (title))":                                     {"_assets/x y.pdf"},
-		"[a](/spaces/dev/_assets/Scan [3] copy.pdf)":                       nil,
+		"[a](/dev/_assets/Scan [3] copy.pdf)":                       nil,
 	} {
 		if got := targets(in, exists); !slices.Equal(got, want) {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
-		if got := targets(in, nil); slices.Contains(got, "/spaces/dev/_assets/Scan [2] copy.pdf") {
+		if got := targets(in, nil); slices.Contains(got, "/dev/_assets/Scan [2] copy.pdf") {
 			t.Errorf("%q without exists: %q", in, got)
 		}
 	}

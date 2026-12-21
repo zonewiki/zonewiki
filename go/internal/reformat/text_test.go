@@ -19,9 +19,9 @@ import (
 // an orphan's (carol is no user).
 var reformatLinksRels = []string{
 	"idea.md", "Meeting Notes.md", "projects/plan.md",
-	"spaces/dev/idea.md", "spaces/dev/Big Idea.md", "spaces/dev/notes/a.md",
-	"spaces/~/alice/todo.md", "spaces/~/alice/journal/day.md",
-	"spaces/~/carol/x.md",
+	"dev/idea.md", "dev/Big Idea.md", "dev/notes/a.md",
+	"~/alice/home/todo.md", "~/alice/home/journal/day.md",
+	"~/carol/home/x.md",
 }
 
 // reformatLinksPlan: the plan of reformatPlanWiki over reformatLinksRels.
@@ -57,12 +57,12 @@ func TestReformatLinksResolveToMoved(t *testing.T) {
 	oldIsPage := func(rel string) bool { return slices.Contains(reformatLinksRels, rel+".md") }
 	newIsPage := func(rel string) bool { return newFiles[rel+".md"] }
 	wikilinks := []string{"idea", "Idea", " idea ", "Meeting Notes", "meeting notes", "/idea", "/Meeting Notes",
-		"projects/plan", "Projects/Plan", "spaces/dev/idea", "/spaces/dev/idea", "Spaces/Dev/Idea", "spaces/dev/Big Idea",
-		"spaces/dev/big idea", "spaces/dev/notes/a", "spaces/~/alice/todo", "spaces/~/Alice/todo",
-		"spaces/~/alice/journal/day", "nothing yet", "dev/idea", "spaces/~/carol/x", "spaces/dev"}
-	hrefs := []string{"/page/idea", "/page/spaces/dev/idea", "/page/Spaces/Dev/idea", "/page/spaces/~/alice/todo",
+		"projects/plan", "Projects/Plan", "dev/idea", "/dev/idea", "Spaces/Dev/Idea", "dev/Big Idea",
+		"dev/big idea", "dev/notes/a", "~/alice/home/todo", "spaces/~/Alice/todo",
+		"~/alice/home/journal/day", "nothing yet", "dev/idea", "~/carol/home/x", "dev"}
+	hrefs := []string{"/page/idea", "/page/dev/idea", "/page/Spaces/Dev/idea", "/page/~/alice/home/todo",
 		"idea", "idea.md", "./idea.md", "../idea", "../idea.md", "../../idea.md", "../../../idea", "../../../../projects/plan.md",
-		"notes/a.md", "a", "../notes/a", "../../~/alice/todo.md", "../journal/day", "../../gone/x.md", "../../~/carol/x", "/page/spaces/~/carol/x"}
+		"notes/a.md", "a", "../notes/a", "../../~/alice/todo.md", "../journal/day", "../../gone/x.md", "../../~/carol/x", "/page/~/carol/home/x"}
 	var texts []string
 	for _, w := range wikilinks {
 		texts = append(texts, "[["+w+"]]", "[["+w+"#Top|words]]")
@@ -70,8 +70,8 @@ func TestReformatLinksResolveToMoved(t *testing.T) {
 	for _, h := range hrefs {
 		texts = append(texts, "[w]("+h+")", "[w]("+h+"#Top \"T\")")
 	}
-	sources := []string{"idea.md", "projects/plan.md", "spaces/dev/idea.md", "spaces/dev/notes/a.md",
-		"spaces/~/alice/todo.md", "spaces/~/alice/journal/day.md"}
+	sources := []string{"idea.md", "projects/plan.md", "dev/idea.md", "dev/notes/a.md",
+		"~/alice/home/todo.md", "~/alice/home/journal/day.md"}
 	for _, src := range sources {
 		newSrc, _ := pl.Moved(src)
 		from, _ := place.FromPage(place.OneStore, src)
@@ -119,13 +119,13 @@ func TestReformatLinksResolveToMoved(t *testing.T) {
 func TestReformatLinksWrittenForTheirSpace(t *testing.T) {
 	pl := reformatLinksPlan(t)
 	for _, c := range []struct{ src, text, want string }{
-		{"spaces/dev/idea.md", "[[spaces/dev/Big Idea]] [[Meeting Notes]] [[meeting notes|M]] [[idea]]",
+		{"dev/idea.md", "[[dev/Big Idea]] [[Meeting Notes]] [[meeting notes|M]] [[idea]]",
 			"[[Big Idea]] [[/main/Meeting Notes]] [[meeting notes|M]] [[/main/idea]]"},
-		{"idea.md", "[[Meeting Notes]] [[/idea]] [[spaces/~/alice/journal/day#d]] | [[spaces/dev/idea\\|Dev]] |",
+		{"idea.md", "[[Meeting Notes]] [[/idea]] [[~/alice/home/journal/day#d]] | [[dev/idea\\|Dev]] |",
 			"[[Meeting Notes]] [[/main/idea]] [[/~/alice/journal/day#d]] | [[/dev/idea\\|Dev]] |"},
-		{"spaces/dev/notes/a.md", "[a](../idea.md) [b](/page/spaces/dev/idea) [c](/page/idea#x) [d](a)",
+		{"dev/notes/a.md", "[a](../idea.md) [b](/page/dev/idea) [c](/page/idea#x) [d](a)",
 			"[a](../idea.md) [b](/page/dev/idea) [c](/page/main/idea#x) [d](a)"},
-		{"spaces/~/alice/todo.md", "[[spaces/~/alice/todo]] [t](journal/day.md)",
+		{"~/alice/home/todo.md", "[[~/alice/home/todo]] [t](journal/day.md)",
 			"[[todo]] [t](/page/~/alice/journal/day)"},
 	} {
 		if got, _ := Text(pl, c.src, c.text); got != c.want {
@@ -143,12 +143,12 @@ func TestReformatLinksInCodeUntouched(t *testing.T) {
 	text := "`[[idea]]` `[a](/page/idea)`\n```\n[[idea]] [b](/page/idea)\n```\n" +
 		"\\[[idea]] [[task:abcd1234]] [[Tasks: list=inbox]] [[#Top]] [[ ]]\n" +
 		"[d](https://example.com/idea) [e](#top) [f](pic.png) [g](/page/_tasks) [h](/uploads/dev/x.png) [i](notes/)\n" +
-		"\\[c](/page/idea)\n\n[b\\](spaces/dev/idea)\n\n\\[a](spaces/dev/idea)\n"
-	out, report := Text(pl, "spaces/dev/idea.md", text)
+		"\\[c](/page/idea)\n\n[b\\](dev/idea)\n\n\\[a](dev/idea)\n"
+	out, report := Text(pl, "dev/idea.md", text)
 	if out != text || report.Rewritten != 0 || report.Left != nil {
 		t.Errorf("got %q, %+v; want it as written, nothing reported", out, report)
 	}
-	if out, _ := Text(pl, "spaces/dev/idea.md", "\\[[idea]] [[/idea]]"); out != "\\[[idea]] [[/main/idea]]" {
+	if out, _ := Text(pl, "dev/idea.md", "\\[[idea]] [[/idea]]"); out != "\\[[idea]] [[/main/idea]]" {
 		t.Errorf("an escaped link beside a link: %q", out)
 	}
 }
@@ -158,16 +158,16 @@ func TestReformatLinksInCodeUntouched(t *testing.T) {
 // once a time it is written; the rest of the text is rewritten.
 func TestReformatLinksLeftReported(t *testing.T) {
 	pl := reformatLinksPlan(t)
-	text := "[[spaces/~/carol/x]] [o](/page/spaces/~/carol/x) [[!!!]] [p](a%2E) [[spaces/~/carol/x]] [[/idea]]"
+	text := "[[~/carol/home/x]] [o](/page/~/carol/home/x) [[!!!]] [p](a%2E) [[~/carol/home/x]] [[/idea]]"
 	out, report := Text(pl, "idea.md", text)
-	want := "[[spaces/~/carol/x]] [o](/page/spaces/~/carol/x) [[!!!]] [p](a%2E) [[spaces/~/carol/x]] [[/main/idea]]"
+	want := "[[~/carol/home/x]] [o](/page/~/carol/home/x) [[!!!]] [p](a%2E) [[~/carol/home/x]] [[/main/idea]]"
 	if out != want {
 		t.Errorf("got %q\nwant %q", out, want)
 	}
-	if left := []string{"[[spaces/~/carol/x]]", "[[!!!]]", "[[spaces/~/carol/x]]", "/page/spaces/~/carol/x", "a%2E"}; !slices.Equal(report.Left, left) || report.Rewritten != 1 {
+	if left := []string{"[[~/carol/home/x]]", "[[!!!]]", "[[~/carol/home/x]]", "/page/~/carol/home/x", "a%2E"}; !slices.Equal(report.Left, left) || report.Rewritten != 1 {
 		t.Errorf("reported %+v, want left %q and 1 rewritten", report, left)
 	}
-	if out, report := Text(pl, "spaces/~/carol/x.md", "[[idea]]"); out != "[[idea]]" || report.Left != nil || report.Rewritten != 0 {
+	if out, report := Text(pl, "~/carol/home/x.md", "[[idea]]"); out != "[[idea]]" || report.Left != nil || report.Rewritten != 0 {
 		t.Errorf("an orphan's own text: %q, %+v; want it as it is, never laid out", out, report)
 	}
 }
@@ -177,11 +177,11 @@ func TestReformatLinksLeftReported(t *testing.T) {
 func TestReformatLinkAboveSpaceTopAbsolute(t *testing.T) {
 	pl := reformatLinksPlan(t)
 	for _, c := range []struct{ src, href, want string }{
-		{"spaces/dev/notes/a.md", "../../../idea.md", "/page/main/idea"},
-		{"spaces/dev/notes/a.md", "../../../../../projects/plan", "/page/main/projects/plan"},
-		{"spaces/dev/idea.md", "../~/alice/todo.md", "/page/~/alice/home/todo"},
-		{"spaces/~/alice/journal/day.md", "../todo", "/page/~/alice/home/todo"},
-		{"spaces/~/alice/todo.md", "../../dev/idea.md", "/page/dev/idea"},
+		{"dev/notes/a.md", "../../../idea.md", "/page/main/idea"},
+		{"dev/notes/a.md", "../../../../../projects/plan", "/page/main/projects/plan"},
+		{"dev/idea.md", "../~/alice/todo.md", "/page/~/alice/home/todo"},
+		{"~/alice/home/journal/day.md", "../todo", "/page/~/alice/home/todo"},
+		{"~/alice/home/todo.md", "../../dev/idea.md", "/page/dev/idea"},
 	} {
 		out, report := Text(pl, c.src, "[w]("+c.href+")")
 		if want := "[w](" + c.want + ")"; out != want || report.Rewritten != 1 {
@@ -209,18 +209,18 @@ func TestReformatLinkToPrivateSpaceFolder(t *testing.T) {
 		src, text, want string
 		left            []string
 	}{
-		{"idea.md", "[[spaces/~/alice/journal]] [j](/page/spaces/~/alice/journal)",
-			"[[spaces/~/alice/journal]] [j](/page/spaces/~/alice/journal)", []string{"[[spaces/~/alice/journal]]", "/page/spaces/~/alice/journal"}},
-		{"spaces/~/alice/journal/day.md", "[f](/page/spaces/~/alice/journal/) [g](/page/Spaces/~/Alice/journal/x/) [h](../)",
+		{"idea.md", "[[~/alice/home/journal]] [j](/page/~/alice/home/journal)",
+			"[[~/alice/home/journal]] [j](/page/~/alice/home/journal)", []string{"[[~/alice/home/journal]]", "/page/~/alice/home/journal"}},
+		{"~/alice/home/journal/day.md", "[f](/page/~/alice/home/journal/) [g](/page/Spaces/~/Alice/journal/x/) [h](../)",
 			"[f](/page/~/alice/journal/) [g](/page/Spaces/~/Alice/journal/x/) [h](../)", []string{"/page/Spaces/~/Alice/journal/x/", "../"}},
-		{"idea.md", "[a](spaces/dev/) [p](projects/)", "[a](spaces/dev/) [p](projects/)", []string{"spaces/dev/"}},
-		{"spaces/~/alice/todo.md", "[j](journal/)", "[j](journal/)", []string{"journal/"}},
-		{"spaces/dev/notes/a.md", "[u](../) [v](../notes/)", "[u](../) [v](../notes/)", nil},
-		{"spaces/dev/idea.md", "[d](/page/spaces/dev/) [m](/page/projects/) [t](/page/_tasks/)",
+		{"idea.md", "[a](dev/) [p](projects/)", "[a](dev/) [p](projects/)", []string{"dev/"}},
+		{"~/alice/home/todo.md", "[j](journal/)", "[j](journal/)", []string{"journal/"}},
+		{"dev/notes/a.md", "[u](../) [v](../notes/)", "[u](../) [v](../notes/)", nil},
+		{"dev/idea.md", "[d](/page/dev/) [m](/page/projects/) [t](/page/_tasks/)",
 			"[d](/page/dev/) [m](/page/projects/) [t](/page/_tasks/)", []string{"/page/projects/"}},
-		{"spaces/~/alice/todo.md", "[f](/page/spaces/~/alice/journal/) [a](/page/spaces/~/alice/) [o](/page/spaces/~/carol/) [s](/page/spaces/)",
-			"[f](/page/spaces/~/alice/journal/) [a](/page/spaces/~/alice/) [o](/page/spaces/~/carol/) [s](/page/spaces/)",
-			[]string{"/page/spaces/~/alice/journal/", "/page/spaces/~/alice/", "/page/spaces/~/carol/", "/page/spaces/"}},
+		{"~/alice/home/todo.md", "[f](/page/~/alice/home/journal/) [a](/page/~/alice/home/) [o](/page/~/carol/home/) [s](/page/spaces/)",
+			"[f](/page/~/alice/home/journal/) [a](/page/~/alice/home/) [o](/page/~/carol/home/) [s](/page/spaces/)",
+			[]string{"/page/~/alice/home/journal/", "/page/~/alice/home/", "/page/~/carol/home/", "/page/spaces/"}},
 		{"idea.md", "[m](/page/projects/)", "[m](/page/main/projects/)", nil},
 	} {
 		out, report := Text(pl, c.src, c.text)
@@ -240,21 +240,21 @@ func TestReformatLinksEveryFormWalked(t *testing.T) {
 	s := reformatPlanWiki(t)
 	s.BaseURL = "https://wiki.example.org"
 	pl := reformatPlanOf(t, s, reformatLinksRels, nil)
-	text := "[x][r]\n\n[r]: /page/spaces/dev/idea\n[q]: spaces/dev/idea.md \"T\"\n" +
-		"<a href=\"/page/spaces/dev/idea#h\">i</a> [a](<spaces/dev/Big Idea>) " +
-		"[s](https://wiki.example.org/page/spaces/dev/idea) [S](HTTPS://Wiki.Example.org/page/spaces/dev/idea) " +
-		"<https://wiki.example.org/page/spaces/dev/idea> https://wiki.example.org/page/spaces/dev/idea. [o](https://other.example.org/page/spaces/dev/idea) " +
-		"\\\\[[spaces/dev/idea]] \\[[spaces/dev/idea]] [[nothing yet]] [n](spaces/dev/none)"
+	text := "[x][r]\n\n[r]: /page/dev/idea\n[q]: dev/idea.md \"T\"\n" +
+		"<a href=\"/page/dev/idea#h\">i</a> [a](<dev/Big Idea>) " +
+		"[s](https://wiki.example.org/page/dev/idea) [S](HTTPS://Wiki.Example.org/page/dev/idea) " +
+		"<https://wiki.example.org/page/dev/idea> https://wiki.example.org/page/dev/idea. [o](https://other.example.org/page/dev/idea) " +
+		"\\\\[[dev/idea]] \\[[dev/idea]] [[nothing yet]] [n](dev/none)"
 	want := "[x][r]\n\n[r]: /page/dev/idea\n[q]: /page/dev/idea \"T\"\n" +
 		"<a href=\"/page/dev/idea#h\">i</a> [a](</page/dev/Big Idea>) " +
 		"[s](https://wiki.example.org/page/dev/idea) [S](HTTPS://Wiki.Example.org/page/dev/idea) " +
-		"<https://wiki.example.org/page/dev/idea> https://wiki.example.org/page/dev/idea. [o](https://other.example.org/page/spaces/dev/idea) " +
-		"\\\\[[/dev/idea]] \\[[spaces/dev/idea]] [[nothing yet]] [n](spaces/dev/none)"
+		"<https://wiki.example.org/page/dev/idea> https://wiki.example.org/page/dev/idea. [o](https://other.example.org/page/dev/idea) " +
+		"\\\\[[/dev/idea]] \\[[dev/idea]] [[nothing yet]] [n](dev/none)"
 	out, report := Text(pl, "idea.md", text)
 	if out != want {
 		t.Errorf("got  %q\nwant %q", out, want)
 	}
-	if left := []string{"[[nothing yet]]", "spaces/dev/none"}; !slices.Equal(report.Left, left) || report.Rewritten != 9 {
+	if left := []string{"[[nothing yet]]", "dev/none"}; !slices.Equal(report.Left, left) || report.Rewritten != 9 {
 		t.Errorf("reported %+v, want left %q, 9 rewritten", report, left)
 	}
 }
@@ -264,11 +264,11 @@ func TestReformatLinksEveryFormWalked(t *testing.T) {
 // 2, N1, N2); one the attribute can't take (a "," in a srcset) is left
 // as written, reported and not counted as rewritten.
 func TestReformatLinksAttrSpacesEncoded(t *testing.T) {
-	pl := reformatPlanOf(t, reformatPlanWiki(t), append(slices.Clone(reformatLinksRels), "spaces/dev/a,b.md"), nil)
-	text := "<a href=\"/page/spaces/dev/Big Idea\">b</a> <a href=\"/page/spaces/dev/Big&#32;Idea#h\">c</a> <img srcset=\"/page/spaces/dev/a,b 2x\">"
-	want := "<a href=\"/page/dev/Big%20Idea\">b</a> <a href=\"/page/dev/Big%20Idea#h\">c</a> <img srcset=\"/page/spaces/dev/a,b 2x\">"
+	pl := reformatPlanOf(t, reformatPlanWiki(t), append(slices.Clone(reformatLinksRels), "dev/a,b.md"), nil)
+	text := "<a href=\"/page/dev/Big Idea\">b</a> <a href=\"/page/dev/Big&#32;Idea#h\">c</a> <img srcset=\"/page/dev/a,b 2x\">"
+	want := "<a href=\"/page/dev/Big%20Idea\">b</a> <a href=\"/page/dev/Big%20Idea#h\">c</a> <img srcset=\"/page/dev/a,b 2x\">"
 	out, report := Text(pl, "idea.md", text)
-	if out != want || report.Rewritten != 2 || !slices.Equal(report.Left, []string{"/page/spaces/dev/a,b"}) {
+	if out != want || report.Rewritten != 2 || !slices.Equal(report.Left, []string{"/page/dev/a,b"}) {
 		t.Errorf("got %q, %+v\nwant %q, 2 rewritten, a,b left", out, report, want)
 	}
 }
@@ -279,10 +279,10 @@ func TestReformatLinksAttrSpacesEncoded(t *testing.T) {
 func TestReformatLinksPercentDecoded(t *testing.T) {
 	pl := reformatLinksPlan(t)
 	for _, c := range []struct{ src, text, want string }{
-		{"idea.md", "[a](spaces/dev/Big%20Idea) [b](/page/spaces/dev/Big%20Idea#x) [c](spaces/dev/Big%20Idea.md)",
+		{"idea.md", "[a](dev/Big%20Idea) [b](/page/dev/Big%20Idea#x) [c](dev/Big%20Idea.md)",
 			"[a](/page/dev/Big%20Idea) [b](/page/dev/Big%20Idea#x) [c](/page/dev/Big%20Idea)"},
-		{"idea.md", "[m](Meeting%20notes) [p](spaces/dev/no%20page) [q](spaces/dev/Big%2FIdea)", ""},
-		{"spaces/dev/notes/a.md", "[d](../Big%20Idea) [e](/page/spaces/dev/Big%20idea)", "[d](../Big%20Idea) [e](/page/spaces/dev/Big%20idea)"},
+		{"idea.md", "[m](Meeting%20notes) [p](dev/no%20page) [q](dev/Big%2FIdea)", ""},
+		{"dev/notes/a.md", "[d](../Big%20Idea) [e](/page/dev/Big%20idea)", "[d](../Big%20Idea) [e](/page/dev/Big%20idea)"},
 	} {
 		if c.want == "" {
 			c.want = c.text
@@ -301,8 +301,8 @@ func TestReformatLinksOwnViewsAndBasePath(t *testing.T) {
 	s := reformatPlanWiki(t)
 	s.BaseURL = "https://wiki.example.org/zone"
 	pl := reformatPlanOf(t, s, reformatLinksRels, nil)
-	text := "[t](_tasks) [s](HTTPS://WIKI.example.org/zone/page/spaces/dev/idea) [o](https://wiki.example.org/zonx/page/spaces/dev/idea)"
-	want := "[t](_tasks) [s](HTTPS://WIKI.example.org/zone/page/dev/idea) [o](https://wiki.example.org/zonx/page/spaces/dev/idea)"
+	text := "[t](_tasks) [s](HTTPS://WIKI.example.org/zone/page/dev/idea) [o](https://wiki.example.org/zonx/page/dev/idea)"
+	want := "[t](_tasks) [s](HTTPS://WIKI.example.org/zone/page/dev/idea) [o](https://wiki.example.org/zonx/page/dev/idea)"
 	out, report := Text(pl, "idea.md", text)
 	if out != want || report.Rewritten != 1 || len(report.Left) != 0 {
 		t.Errorf("got %q, %+v\nwant %q, 1 rewritten, none left", out, report, want)

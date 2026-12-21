@@ -145,8 +145,8 @@ func linksRoundTripCases(t *testing.T) []linksRoundTripCase {
 	}
 	return []linksRoundTripCase{
 		{"OneStore", place.OneStore,
-			[]place.From{page(place.OneStore, "p"), page(place.OneStore, "spaces/dev/notes/p"), place.FromSpace(place.OneStore, "dev"), place.FromNowhere(place.OneStore)},
-			[]string{"idea", "spaces/dev/idea", "spaces/dev/notes/deep/x", "spaces/~/alice/x", "Meeting Notes", "spaces/dev/Meeting Notes", "a_b/c-d"}},
+			[]place.From{page(place.OneStore, "p"), page(place.OneStore, "dev/notes/p"), place.FromSpace(place.OneStore, "dev"), place.FromNowhere(place.OneStore)},
+			[]string{"idea", "dev/idea", "dev/notes/deep/x", "~/alice/home/x", "Meeting Notes", "dev/Meeting Notes", "a_b/c-d"}},
 		{"SpaceStores", place.SpaceStores,
 			[]place.From{page(place.SpaceStores, "dev/p"), page(place.SpaceStores, "dev/notes/deep/p"), page(place.SpaceStores, "main/x"),
 				page(place.SpaceStores, "~/alice/home/a/p"), place.FromSpace(place.SpaceStores, "~/alice/journal"), place.FromNowhere(place.SpaceStores)},
@@ -193,7 +193,7 @@ func TestLinkRoundTrips(t *testing.T) {
 func TestZeroFromResolvesNothing(t *testing.T) {
 	t.Parallel()
 	var zero place.From
-	for _, link := range []string{"idea", "/idea", "/dev/idea", "Meeting Notes", "/~/alice/home/x", "spaces/dev/x"} {
+	for _, link := range []string{"idea", "/idea", "/dev/idea", "Meeting Notes", "/~/alice/home/x", "dev/x"} {
 		if rel, ok := place.ResolveLink(zero, link, func(string) bool { return true }); ok || rel != "" {
 			t.Errorf("ResolveLink(From{}, %q): %q, %v", link, rel, ok)
 		}
@@ -234,7 +234,7 @@ func TestZeroFromResolvesNothing(t *testing.T) {
 func TestLinkCandidatesInOrder(t *testing.T) {
 	t.Parallel()
 	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
-	one, _ := place.FromPage(place.OneStore, "spaces/dev/p")
+	one, _ := place.FromPage(place.OneStore, "dev/p")
 	for _, c := range []struct {
 		f    place.From
 		link string
@@ -261,7 +261,7 @@ func TestLinkCandidatesInOrder(t *testing.T) {
 func TestTargetRelsKeepEveryCandidate(t *testing.T) {
 	t.Parallel()
 	dev, _ := place.FromPage(place.SpaceStores, "dev/p")
-	one, _ := place.FromPage(place.OneStore, "spaces/dev/p")
+	one, _ := place.FromPage(place.OneStore, "dev/p")
 	for _, c := range []struct {
 		f    place.From
 		link string
@@ -370,12 +370,12 @@ func TestConverterRewritesThroughMoved(t *testing.T) {
 		switch {
 		case rel == "gone":
 			return "", false
-		case len(rel) > len("spaces/dev/") && rel[:len("spaces/dev/")] == "spaces/dev/":
-			return "dev/" + rel[len("spaces/dev/"):], true
+		case len(rel) > len("dev/") && rel[:len("dev/")] == "dev/":
+			return "dev/" + rel[len("dev/"):], true
 		}
 		return "main/" + rel, true
 	}
-	oldDev, _ := place.FromPage(place.OneStore, "spaces/dev/notes/p")
+	oldDev, _ := place.FromPage(place.OneStore, "dev/notes/p")
 	newDev, _ := place.FromPage(place.SpaceStores, "dev/notes/p")
 	oldMain, _ := place.FromPage(place.OneStore, "recipes/soup")
 	newMain, _ := place.FromPage(place.SpaceStores, "main/recipes/soup")
@@ -387,13 +387,13 @@ func TestConverterRewritesThroughMoved(t *testing.T) {
 		href, wantH string
 		okH         bool
 	}{
-		{oldDev, newDev, "spaces/dev/idea", "idea", true, "../idea.md", "../idea.md", true},
+		{oldDev, newDev, "dev/idea", "idea", true, "../idea.md", "../idea.md", true},
 		{oldDev, newDev, "idea", "/main/idea", true, "/page/idea", "/page/main/idea", true},
-		{oldDev, newDev, "/spaces/dev/idea", "/dev/idea", true, "/page/spaces/dev/x", "/page/dev/x", true},
+		{oldDev, newDev, "/dev/idea", "/dev/idea", true, "/page/dev/x", "/page/dev/x", true},
 		{oldDev, newDev, "Meeting Notes", "/main/Meeting Notes", true, "../../../x", "/page/main/x", true},
 		{oldMain, newMain, "idea", "idea", true, "../idea", "../idea", true},
 		{oldMain, newMain, "/idea", "/main/idea", true, "/page/recipes/x", "/page/main/recipes/x", true},
-		{oldMain, newMain, "Spaces/Dev/X", "/dev/x", true, "../spaces/dev/x.md", "/page/dev/x", true},
+		{oldMain, newMain, "Spaces/Dev/X", "/dev/x", true, "../dev/x.md", "/page/dev/x", true},
 		{oldMain, newMain, "gone", "gone", false, "../gone", "../gone", false},
 		{oldMain, newMain, "", "", false, "https://example.com", "https://example.com", false},
 		{oldMain, place.From{}, "idea", "idea", false, "../idea", "../idea", false},
@@ -430,9 +430,9 @@ func TestAWikilinkNeverClimbsOutOfItsSpace(t *testing.T) {
 // where the link it replaces was (pages/repointlinks.go before 6b).
 func TestOneStoreWikilinksAnswerAsLinkSlug(t *testing.T) {
 	t.Parallel()
-	sources := []string{"", "p", "a/b/p", "spaces/dev/notes/p", "spaces/~/alice/x", "../a/p", "/p", "Meeting Notes/x"}
+	sources := []string{"", "p", "a/b/p", "dev/notes/p", "~/alice/home/x", "../a/p", "/p", "Meeting Notes/x"}
 	pages := []string{"", "x", "/x", "idea", "Idea", "Meeting Notes", "/Meeting Notes", "spaces/~/Alice/x", "~/alice/x", "a/../b", "%%", " x ",
-		"Spaces/Dev/Idea", "/spaces/dev/x", "a_b", "über", "a/b/", " /x"}
+		"Spaces/Dev/Idea", "/dev/x", "a_b", "über", "a/b/", " /x"}
 	rels := []string{"", "x", "a/x", "../x", "/x", "Meeting Notes", "a//x", "./x"}
 	for _, source := range sources {
 		f, ok := place.FromPage(place.OneStore, source)
