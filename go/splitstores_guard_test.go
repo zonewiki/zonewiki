@@ -11,11 +11,13 @@ import (
 
 // Only tests split the wiki among stores (store.Store's SplitStores):
 // it changes the stores under a running wiki, reopening its pages, which
-// no server may do until a wiki is kept so from its start. Every Go file
-// is read; a use is a selector named SplitStores, called or not (a method
-// value), of any receiver (an embedding's too: pg.SplitStores), in a file
-// not ending _test.go but splitStoresHelper, the tests' helper
-// (wikitest.OnSpaceStores), which only tests import.
+// no server may do until a wiki is kept so from its start. Only tests
+// put pages in by hand (store.Store's PagesByHand): it writes with no
+// access check, author, hook or page lock, and on SQLite closes the pages
+// under a running wiki. Every Go file is read; a use is a selector named
+// as a key of testsOnly, called or not (a method value), of any receiver
+// (an embedding's too: pg.SplitStores), in a file not ending _test.go but
+// the name's helper, which only tests import.
 func TestOnlyTestsSplitStores(t *testing.T) {
 	read := 0
 	for _, dir := range goFolders(t) {
@@ -24,7 +26,7 @@ func TestOnlyTestsSplitStores(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, file := range files {
-			if strings.HasSuffix(file, "_test.go") || filepath.ToSlash(file) == splitStoresHelper {
+			if strings.HasSuffix(file, "_test.go") {
 				continue
 			}
 			fset := token.NewFileSet()
@@ -34,8 +36,10 @@ func TestOnlyTestsSplitStores(t *testing.T) {
 			}
 			read++
 			ast.Inspect(f, func(n ast.Node) bool {
-				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "SplitStores" {
-					t.Errorf("%s: SplitStores outside a test: the stores a wiki is kept in are set as it starts, never changed under it", fset.Position(sel.Pos()))
+				if sel, ok := n.(*ast.SelectorExpr); ok {
+					if helper, kept := testsOnly[sel.Sel.Name]; kept && filepath.ToSlash(file) != helper {
+						t.Errorf("%s: %s outside a test: only tests may change a wiki's stores or put pages in by hand under it", fset.Position(sel.Pos()), sel.Sel.Name)
+					}
 				}
 				return true
 			})
@@ -46,6 +50,11 @@ func TestOnlyTestsSplitStores(t *testing.T) {
 	}
 }
 
-// splitStoresHelper: the one file besides the tests that splits a wiki
-// among stores: wikitest's OnSpaceStores, for the tests of every package.
-const splitStoresHelper = "internal/wiki/wikitest/spacestores.go"
+// testsOnly: each tests-only method and the one file besides the tests
+// that may call it, the helper the tests of every package share:
+// wikitest's OnSpaceStores splits a wiki among stores; wikitest's New and
+// ImportOpWiki put a test's pages in by hand.
+var testsOnly = map[string]string{
+	"SplitStores": "internal/wiki/wikitest/spacestores.go",
+	"PagesByHand": "internal/wiki/wikitest/wikitest.go",
+}
