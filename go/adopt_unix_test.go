@@ -97,16 +97,6 @@ func TestAdoptUsage(t *testing.T) {
 	}
 }
 
-// TestAdoptRealRunNotYet: until the switch is built, a run without
-// --dry-run is a usage error with one line, on any wiki.
-func TestAdoptRealRunNotYet(t *testing.T) {
-	_, getenv := adoptFrameWiki(t)
-	code, out, errs := adoptFrameRun(getenv, "dev", "+alice:owns")
-	if code != 2 || out != "" || strings.Count(errs, "\n") != 1 || !strings.Contains(errs, "--dry-run") {
-		t.Errorf("adopt dev: %d %q %q, want one usage line", code, out, errs)
-	}
-}
-
 // TestAdoptDryRunPasses: a dry run of a folder nothing refuses ends
 // after A6 with exit 0, its summary naming the branch, its head and
 // Zonewiki's commit staged on it, the
@@ -245,7 +235,7 @@ func TestAdoptStatusNone(t *testing.T) {
 	}
 	j := adopt.Journal{Key: "garden", Folder: "garden", N: 1, Step: adopt.JournalStage, At: 1, Branch: "main"}
 	for step, want := range map[string]int{adopt.JournalStage: 4, adopt.JournalSwitch: 5} {
-		j.Step = step
+		j.Step, j.Head, j.Adopted, j.Archive = step, "", "", "" // the map's order is random: a stage after the switch has none of these
 		if step == adopt.JournalSwitch {
 			j.Head, j.Adopted, j.Archive = adoptFrameCommit, adoptFrameCommit, ".zone/archive/adopted/garden-1"
 		}

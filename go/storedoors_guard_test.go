@@ -148,13 +148,12 @@ var storeForStoretest = []string{"Store", "OpenerInUse", "DBName", "NewIn", "Com
 // folder Zonewiki's user may write in (CanWrite), the room for the stage
 // (FreeBytes), and the formats it takes and leaves (TabsFormat,
 // ReposFormat).
-// Adopt's switch hands the settings lock it took from the wiki's store
-// (wk.Store.LockSettings) and ran its checks under down to the step that
-// writes under it (adoptRun.switchOver, design-8 A13), which names its
-// type (SettingsLock); one made by a literal holds no lock and writes
-// nowhere (its file's path empty).
+// Not SettingsLock: adopt's switch builds the space's file's write on
+// the lock it took (wk.Store.LockSettings) where it took it, so main
+// never names the type, and no lock made by a literal (which the held
+// doors would trust) reaches a space's file.
 var storeForMain = []string{"UseStore", "Opener", "SettingsIn", "SettingsAt",
-	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat", "SettingsLock"}
+	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat"}
 
 // storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
 // of package store with no Store of their own, as the format does: the

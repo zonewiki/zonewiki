@@ -2,8 +2,8 @@
 // checks of the name and the people that read the spaces' book, the
 // spaces' files and the wiki's state files (AdoptSpaceChecks, at A1 and
 // again under the settings lock at A8), and the space's file written
-// under that held lock (AdoptSpaceOnHost, AdoptPrivateSpaceOnHost; a
-// personal space has none). Until adopt lists the key its folder has no
+// under that held lock (AdoptSpaceFileOnHost; a personal space has
+// none). Until adopt lists the key its folder has no
 // store, so nothing here asks the stores (check F4). The key of an adopt
 // cut off in its switch is taken for every maker of a space
 // (adoptCutOffAt, check F2).
@@ -21,6 +21,25 @@ import (
 	"zonewiki/internal/store"
 )
 
+// AdoptResume: how far the adopt of a key got before the run that
+// AdoptSpaceChecks judges, by its journal: nowhere (a first run, or one
+// whose stage is staged again); cut off in its switch, whose journal
+// takes the key from every other maker but not from the rerun that
+// finishes it; or cut off once A13 began, so the key on the list and
+// the space's file (or a private space's) are the adopt's own writes.
+type AdoptResume int
+
+const (
+	// AdoptFirst: no adopt of the key was cut off before this run.
+	AdoptFirst AdoptResume = iota
+	// AdoptInSwitch: the run finishes the key's adopt cut off in its
+	// switch, before A13: the journal's hold on the key isn't a taker's.
+	AdoptInSwitch
+	// AdoptListing: the run finishes the key's adopt cut off once A13
+	// began: the key on the list and the space's file are its own too.
+	AdoptListing
+)
+
 // AdoptRefusal: one reason AdoptSpaceChecks refuses a key: its word
 // (name, taken, members: zonewiki space adopt's refused: WORD) and why.
 type AdoptRefusal struct{ Word, Text string }
@@ -33,10 +52,10 @@ type AdoptRefusal struct{ Word, Text string }
 // one has no file, and neither takes entries; no key is on the list of
 // the repositories Zonewiki made. The key's own spelling is adopt's
 // (adopt.KeyKind); one that is no space's here is refused too. What
-// can't be read refuses. resuming: the run finishes key's own adopt cut
-// off in its switch, whose journal takes the name from every other
-// maker (adoptCutOffAt) but not from it.
-func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry, resuming bool) []AdoptRefusal {
+// can't be read refuses. at: how far key's own adopt got before (a
+// rerun's journal, AdoptResume), whose writes these rows don't count as
+// a taker's.
+func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry, at AdoptResume) []AdoptRefusal {
 	owner, ok := sps.Layout().FolderOwner(key)
 	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
 		return []AdoptRefusal{{Word: "name", Text: fmt.Sprintf("%q is no space's folder adopt takes", key)}}
@@ -48,19 +67,12 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	}
 	if user, personal := owner.User(); personal {
 		space, private := owner.Space()
-		sps.adoptUsersRows(key, user, space, private, entries, refuse)
+		sps.adoptUsersRows(key, user, space, private && at != AdoptListing, entries, refuse)
 	} else {
-		var cut adoptCutOff
-		if err := sps.nameFreeButFolder(key); err != nil && !(resuming && errors.As(err, &cut)) {
-			refuse("taken", err)
-		}
-		if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {
-			refuse("members", err)
-		} else if !keepsOwner(entries) {
-			refuse("members", errors.New("no entry owns the space: give one, as +alice:owns"))
-		}
+		sps.adoptMadeRows(key, entries, at, refuse)
 	}
 	switch listed, err := sps.RepoListed(key); {
+	case at == AdoptListing:
 	case err != nil:
 		refuse("taken", err)
 	case listed:
@@ -70,18 +82,35 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	return refused
 }
 
+// adoptMadeRows: AdoptSpaceChecks' rows of the made space key, each
+// refusal given to refuse: its name free but for its folder
+// (nameFreeButFolder; the journal's own hold passed at AdoptInSwitch,
+// the whole row at AdoptListing, whose file is the adopt's), and its
+// entries the wiki's people in a list that keeps an owner.
+func (sps *Spaces) adoptMadeRows(key string, entries []people.SpaceEntry, at AdoptResume, refuse func(string, error)) {
+	var cut adoptCutOff
+	if err := sps.nameFreeButFolder(key); err != nil && at != AdoptListing && !(at == AdoptInSwitch && errors.As(err, &cut)) {
+		refuse("taken", err)
+	}
+	if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {
+		refuse("members", err)
+	} else if !keepsOwner(entries) {
+		refuse("members", errors.New("no entry owns the space: give one, as +alice:owns"))
+	}
+}
+
 // adoptUsersRows: AdoptSpaceChecks' rows of the user's space key, their
-// private space (where private) or personal one, each refusal given to
-// refuse: the user is the wiki's, no entries, a private space's file
+// private space or personal one, each refusal given to refuse: the user
+// is the wiki's, no entries, and where fileFree, a private space's file
 // not there (or one that can't be looked at).
-func (sps *Spaces) adoptUsersRows(key, user, space string, private bool, entries []people.SpaceEntry, refuse func(string, error)) {
+func (sps *Spaces) adoptUsersRows(key, user, space string, fileFree bool, entries []people.SpaceEntry, refuse func(string, error)) {
 	if s := sps.LatestSettings(); s == nil || s.Users[user] == nil {
 		refuse("name", fmt.Errorf("%s is no user of the wiki: %s would be a user's space", user, key))
 	}
 	if len(entries) > 0 {
 		refuse("members", fmt.Errorf("%s is %s's alone: it takes no entries", key, user))
 	}
-	if !private {
+	if !fileFree {
 		return
 	}
 	if there, err := sps.SpaceFileThere(privateSpaceFile(user, space)); there {
@@ -90,7 +119,33 @@ func (sps *Spaces) adoptUsersRows(key, user, space string, private bool, entries
 	}
 }
 
-// AdoptSpaceOnHost writes the file of the made space name that adopt
+// AdoptSpaceFileOnHost writes the space's file of the store key that
+// zonewiki space adopt took in (design-8 4.5, A13), under the settings
+// lock h it holds from its last check (A8): a made space's
+// (adoptMadeFile: its entries and title, one log line), a private
+// space's (adoptPrivateFile: its title), a personal space's none. A file
+// already there (the run's own before it was cut off, or another's) is
+// left as it is: left, no error, for the caller to say.
+func (sps *Spaces) AdoptSpaceFileOnHost(h *store.SettingsLock, key, title string, entries []people.SpaceEntry) (left bool, err error) {
+	owner, ok := sps.Layout().FolderOwner(key)
+	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
+		return false, fmt.Errorf("%q is no space's folder adopt takes", key)
+	}
+	user, personal := owner.User()
+	space, private := owner.Space()
+	switch {
+	case !personal:
+		err = sps.adoptMadeFile(h, key, title, entries)
+	case private:
+		err = sps.adoptPrivateFile(h, user, space, title)
+	}
+	if rf, ok := refusal.RefusalOf(err); ok && rf.Kind == refusal.RefusedExists {
+		return true, nil
+	}
+	return false, err
+}
+
+// adoptMadeFile writes the file of the made space name that adopt
 // took in, by the host, under the settings lock h it holds from its last
 // check (A8) to this write (A13): its entries, one of which owns, and
 // the title where given, with one line in .zone/spaces.log
@@ -100,7 +155,7 @@ func (sps *Spaces) adoptUsersRows(key, user, space string, private bool, entries
 // else of the name or the entries: the caller has run AdoptSpaceChecks
 // under h (A8) on these entries, as at A13 the key is listed and its
 // folder there, which those checks refuse.
-func (sps *Spaces) AdoptSpaceOnHost(h *store.SettingsLock, name, title string, entries []people.SpaceEntry) error {
+func (sps *Spaces) adoptMadeFile(h *store.SettingsLock, name, title string, entries []people.SpaceEntry) error {
 	path, err := sps.HeldSpaceFile(h, name)
 	if err != nil {
 		return err
@@ -111,12 +166,12 @@ func (sps *Spaces) AdoptSpaceOnHost(h *store.SettingsLock, name, title string, e
 	})
 }
 
-// AdoptPrivateSpaceOnHost writes the file of user's private space name
+// adoptPrivateFile writes the file of user's private space name
 // that adopt took in, under the settings lock h it holds: its title (its
 // name where empty), no log line (as MakePrivateSpaceOp), written only
 // where there is no file (one there refuses as taken). As
-// AdoptSpaceOnHost, the caller has run AdoptSpaceChecks under h (A8).
-func (sps *Spaces) AdoptPrivateSpaceOnHost(h *store.SettingsLock, user, name, title string) error {
+// adoptMadeFile, the caller has run AdoptSpaceChecks under h (A8).
+func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title string) error {
 	have := false
 	write := func(f *settingsfile.File) bool {
 		have = strings.TrimSpace(f.Text()) != ""

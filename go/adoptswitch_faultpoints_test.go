@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,7 +23,8 @@ const adoptFaultEnv = "ZONE_ADOPT_FAULT_DIR"
 // TestAdoptSwitchKillLoop: killed at each of adopt's points in turn
 // (ZONE_FAULT=adopt:<n>:kill: each step of the stage, the fingerprint,
 // the compare, the lock, the rechecks, the journal's switch, each
-// rename's two points, the end), then killed once more at its second
+// rename's two points, the list's and the space's file's, the end), then
+// killed once more at its second
 // point (inside the rerun), the run after those (where the second
 // didn't finish it) leaves the wiki as a run
 // never killed does: dev Zonewiki's repository on the same history, the
@@ -30,14 +32,14 @@ const adoptFaultEnv = "ZONE_ADOPT_FAULT_DIR"
 // at the first n the run passes unkilled.
 func TestAdoptSwitchKillLoop(t *testing.T) {
 	if dir := os.Getenv(adoptFaultEnv); dir != "" {
-		code, _, errs := adoptSwitchRun(t, adoptFaultGetenv(dir), nil, "dev", "+alice:owns")
+		code, _, errs := adoptStageRun(t, adoptFaultGetenv(dir), nil, "dev", "+alice:owns")
 		os.Stderr.WriteString(errs)
 		os.Exit(code)
 	}
 	template, _ := adoptFrameWiki(t)
 	copies := adoptFaultCopies(t, template)
 	ref := copies()
-	if code, out, errs := adoptSwitchRun(t, adoptFaultGetenv(ref), nil, "dev", "+alice:owns"); code != 0 {
+	if code, out, errs := adoptStageRun(t, adoptFaultGetenv(ref), nil, "dev", "+alice:owns"); code != 0 {
 		t.Fatalf("unkilled: exit %d: %s %s", code, out, errs)
 	}
 	want := adoptFaultSnapshot(t, ref)
@@ -57,7 +59,7 @@ func TestAdoptSwitchKillLoop(t *testing.T) {
 		t.Logf("killed at %s", at)
 		_, _ = adoptFaultKill(t, dir, 2)
 		if !adoptFaultDone(t, dir) {
-			if code, out, errs := adoptSwitchRun(t, adoptFaultGetenv(dir), nil, "dev", "+alice:owns"); code != 0 {
+			if code, out, errs := adoptStageRun(t, adoptFaultGetenv(dir), nil, "dev", "+alice:owns"); code != 0 {
 				t.Fatalf("killed at %s, the next run: exit %d: %s %s", at, code, out, errs)
 			}
 		}
@@ -121,15 +123,22 @@ func adoptFaultKill(t *testing.T, dir string, n int) (string, bool) {
 	return strconv.Itoa(n) + " " + at, true
 }
 
+// adoptFaultLogAt: the time of a line of .zone/spaces.log, which differs
+// between two runs.
+var adoptFaultLogAt = regexp.MustCompile(`"at":"[^"]*"`)
+
 // adoptFaultSnapshot: the wiki at dir as an adopt leaves it, apart from
 // what differs between two runs: every regular file with its mode and
-// bytes, the archive's entry (named by the journal's date) as ARCHIVE,
+// bytes (spaces.log's times as AT: A13's one line by the host; dev's
+// commit on .zone/repos as HEAD, its date the run's), the
+// archive's entry (named by the journal's date) as ARCHIVE,
 // which is the archive's one entry (a second fails the test);
 // of dev's repository, which a run makes anew, its history (HEAD^, the
 // head's tree, Zonewiki's message) instead of its files.
 func adoptFaultSnapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	snap := map[string]string{}
+	head := adoptSwitchHead(t, filepath.Join(dir, "dev"), "HEAD")
 	archive := filepath.Join(".zone", "archive", "adopted") + string(filepath.Separator)
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -153,6 +162,12 @@ func adoptFaultSnapshot(t *testing.T, dir string) map[string]string {
 		if rest, ok := strings.CutPrefix(rel, archive); ok {
 			_, inner, _ := strings.Cut(rest, string(filepath.Separator))
 			rel = archive + "ARCHIVE/" + inner
+		}
+		switch rel {
+		case filepath.Join(".zone", "spaces.log"):
+			b = adoptFaultLogAt.ReplaceAll(b, []byte(`"at":"AT"`))
+		case filepath.Join(".zone", "repos"):
+			b = bytes.ReplaceAll(b, []byte(head), []byte("HEAD"))
 		}
 		snap[rel] = fi.Mode().String() + " " + string(b)
 		return nil

@@ -61,7 +61,8 @@ func (r *adoptRun) switchMain(wk *wiki.Wiki, sha string) int {
 	if err != nil {
 		return r.stageStopped(err)
 	}
-	if code := r.switchOver(h); code != 0 {
+	file := func() (bool, error) { return wk.Spaces.AdoptSpaceFileOnHost(h, r.key, r.title, r.entries) }
+	if code := r.switchOver(file); code != 0 {
 		return code
 	}
 	r.summary(adoptSummary{Result: "adopted", Key: r.key, Branch: r.journal.Branch, Head: r.journal.Head, Adopted: sha, Archive: r.journal.Archive},
@@ -156,14 +157,18 @@ func (r *adoptRun) toSwitch() error {
 	return nil
 }
 
-// switchOver: A11, A12 and A14 from the journal at switch: each rename
-// taken on as the folder has it (takeRenamePair), then the stage's
-// folder and the journal removed; 0, or 5 where a step fails, said with
-// what to do. held is the settings lock its caller took and ran the
-// checks under: A13 (the list and the space's file) comes with a later
-// piece, between the renames and the removal, and writes under it.
-func (r *adoptRun) switchOver(held *store.SettingsLock) int {
+// switchOver: A11-A14 from the journal at switch: each rename taken on
+// as the folder has it (takeRenamePair), the key listed and the space's
+// file written (switchList, file its write), then the stage's folder
+// and the journal removed; 0, or 5 where a step fails, said with what
+// to do. Its caller holds the settings lock it ran the checks under, to
+// its end, and builds file on it (Spaces.AdoptSpaceFileOnHost): no
+// space's file is written here but under that lock.
+func (r *adoptRun) switchOver(file func() (left bool, err error)) int {
 	err := r.switchRenames()
+	if err == nil {
+		err = r.switchList(file)
+	}
 	if err == nil {
 		err = r.switchPoint("done", adopt.JournalPath(r.data))
 	}
@@ -178,6 +183,39 @@ func (r *adoptRun) switchOver(held *store.SettingsLock) int {
 		return formatExitSwitch
 	}
 	return 0
+}
+
+// switchList: A13: the journal says the list is written (Listed, which
+// a rerun takes as the adopt's own writing: checkRegistry), the key put
+// on .zone/repos by adopt with Zonewiki's commit (store.ListRepos), then
+// the space's file by file, a file there left and said; each again
+// where a run before was cut off between them.
+func (r *adoptRun) switchList(file func() (bool, error)) error {
+	if !r.journal.Listed {
+		if err := r.switchPoint("list", adopt.JournalPath(r.data)); err != nil {
+			return err
+		}
+		j := r.journal
+		j.Listed = true
+		if err := adopt.WriteJournal(r.data, j); err != nil {
+			return fmt.Errorf("at list: %w", err)
+		}
+		r.journal = j
+	}
+	if err := store.ListRepos(r.data, false, store.RepoMade{Key: r.journal.Key, How: store.RepoByAdopt, Sha: r.journal.Adopted}); err != nil {
+		return fmt.Errorf("at list: %w", err)
+	}
+	if err := r.switchPoint("file", adopt.JournalPath(r.data)); err != nil {
+		return err
+	}
+	left, err := file()
+	if err != nil {
+		return fmt.Errorf("the space's file: %w", err)
+	}
+	if left {
+		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s has a space's file already (written by the run before, or by hand): left as it is; zonewiki space list shows its members\n", r.journal.Key)
+	}
+	return nil
 }
 
 // switchRenames: the journal's two renames, A11 the folder into its
@@ -248,7 +286,8 @@ func (r *adoptRun) resumeMain(wk *wiki.Wiki, j adopt.Journal) int {
 	r.stop.running.Lock()
 	r.switching.Store(true)
 	r.stop.running.Unlock()
-	if code := r.switchOver(h); code != 0 {
+	file := func() (bool, error) { return wk.Spaces.AdoptSpaceFileOnHost(h, j.Key, r.title, r.entries) }
+	if code := r.switchOver(file); code != 0 {
 		return code
 	}
 	r.summary(adoptSummary{Result: "adopted", Key: j.Key, Branch: j.Branch, Head: j.Head, Adopted: j.Adopted, Archive: j.Archive},

@@ -15,24 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/store"
-	"zonewiki/internal/wiki"
 )
-
-// adoptSwitchRun runs zonewiki space adopt with args as a real run
-// (the command's gate, which lets only --dry-run through until the
-// space's file is written, passed over), atStep called at each step and
-// point: its exit code, stdout and stderr.
-func adoptSwitchRun(t *testing.T, getenv func(string) string, atStep func(string) error, args ...string) (int, string, string) {
-	t.Helper()
-	var out, errs bytes.Buffer
-	r, code := adoptOptions(append(args, "--dry-run"), &out, &errs)
-	if r == nil {
-		t.Fatalf("%v: exit %d: %s", args, code, errs.String())
-	}
-	r.dryRun, r.atStep = false, atStep
-	code = r.main(wiki.NewWiki(), getenv)
-	return code, out.String(), errs.String()
-}
 
 // adoptSwitchWiki: adoptFrameWiki, its files older than the
 // fingerprint's racy window (a file written in its last two seconds
@@ -92,7 +75,7 @@ func adoptSwitchAdopted(t *testing.T, dir, head string, before map[string]string
 func TestAdoptSwitchAdopts(t *testing.T) {
 	dir, getenv, head := adoptSwitchWiki(t)
 	before := adoptStageSnapshot(t, filepath.Join(dir, "dev"))
-	code, out, errs := adoptSwitchRun(t, getenv, nil, "dev", "+alice:owns", "--json")
+	code, out, errs := adoptStageRun(t, getenv, nil, "dev", "+alice:owns", "--json")
 	if code != 0 {
 		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
@@ -110,7 +93,7 @@ func TestAdoptSwitchDirtyLeavesFolder(t *testing.T) {
 	formatFrameWrite(t, dir, "dev/new.md", "# Not in git\n")
 	time.Sleep(2100 * time.Millisecond)
 	before := adoptStageSnapshot(t, filepath.Join(dir, "dev"))
-	code, _, errs := adoptSwitchRun(t, getenv, nil, "dev", "+alice:owns")
+	code, _, errs := adoptStageRun(t, getenv, nil, "dev", "+alice:owns")
 	if code != formatExitRefused || !strings.Contains(errs, "refused: dirty:") || !strings.Contains(errs, "new.md") {
 		t.Fatalf("adopt of a dirty folder: %d %s", code, errs)
 	}
@@ -141,7 +124,7 @@ func TestAdoptSwitchRecheckSeesChange(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dir, getenv, _ := adoptSwitchWiki(t)
 			dev := filepath.Join(dir, "dev")
-			code, _, errs := adoptSwitchRun(t, getenv, func(step string) error {
+			code, _, errs := adoptStageRun(t, getenv, func(step string) error {
 				if step == "lock" {
 					c.change(t, dev)
 				}
@@ -169,7 +152,7 @@ func TestAdoptLockNotHeldForCompare(t *testing.T) {
 	before := adoptStageSnapshot(t, filepath.Join(dir, "dev"))
 	lock := filepath.Join(dir, ".zone", "config.lock")
 	seen := map[string]error{}
-	code, out, errs := adoptSwitchRun(t, getenv, func(step string) error {
+	code, out, errs := adoptStageRun(t, getenv, func(step string) error {
 		if step == "fingerprint" || step == "compare" || step == "recheck" {
 			unlock, err := store.LockFileNow(lock)
 			if err == nil {
@@ -195,7 +178,7 @@ func TestAdoptLockNotHeldForCompare(t *testing.T) {
 // (exit 5, the journal at switch).
 func adoptSwitchCut(t *testing.T, dir string, getenv func(string) string, step string) {
 	t.Helper()
-	code, _, errs := adoptSwitchRun(t, getenv, func(s string) error {
+	code, _, errs := adoptStageRun(t, getenv, func(s string) error {
 		if s == step {
 			return errors.New("a test stops it")
 		}
@@ -219,14 +202,14 @@ func TestAdoptResumeRefusesOtherKey(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(dir, "dev")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("dev is there after its rename into the archive: %v", err)
 	}
-	code, _, errs := adoptSwitchRun(t, getenv, nil, "ops", "+alice:owns")
+	code, _, errs := adoptStageRun(t, getenv, nil, "ops", "+alice:owns")
 	if code != formatExitRefused || !strings.Contains(errs, "an adopt of dev was cut off in its switch") {
 		t.Errorf("adopt of ops beside dev's switch: %d %s", code, errs)
 	}
 	if code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run"); code != formatExitRefused || !strings.Contains(errs, "a dry run doesn't finish") {
 		t.Errorf("dry run of dev in its switch: %d %s", code, errs)
 	}
-	if code, out, errs := adoptSwitchRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 || !strings.Contains(out, "is finished") {
+	if code, out, errs := adoptStageRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 || !strings.Contains(out, "is finished") {
 		t.Fatalf("rerun of dev: %d %s %s", code, out, errs)
 	}
 	adoptSwitchAdopted(t, dir, head, before)
@@ -251,7 +234,7 @@ func TestAdoptAbortRefusedInSwitch(t *testing.T) {
 	if code, out, _ := adoptFrameRun(getenv, "--status", "--json"); code != formatExitSwitch || !strings.Contains(out, `"journal":"switch"`) {
 		t.Errorf("--status: %d %s", code, out)
 	}
-	if code, out, errs := adoptSwitchRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 {
+	if code, out, errs := adoptStageRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 {
 		t.Fatalf("rerun: %d %s %s", code, out, errs)
 	}
 	adoptSwitchAdopted(t, dir, head, before)
@@ -272,7 +255,7 @@ func TestAdoptSignalInSwitchFinishes(t *testing.T) {
 			}
 			return ""
 		}
-		code, _, errs := adoptSwitchRun(t, getenv, func(s string) error {
+		code, _, errs := adoptStageRun(t, getenv, func(s string) error {
 			if s == "rename .zone/adopt/1/repo" {
 				_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 				time.Sleep(time.Second) // the signal's cleanup is waiting now

@@ -262,7 +262,7 @@ func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceE
 }
 
 // writeNewSpaceFile: writeNewSpace through write (ChangeSpaceFile, or
-// the held file: AdoptSpaceOnHost), claimed (nil: nothing) asked of the
+// the held file: adoptMadeFile), claimed (nil: nothing) asked of the
 // name under the file's lock, its error taking the name.
 func (sps *Spaces) writeNewSpaceFile(name, title string, entries []people.SpaceEntry, claimed func(key string) error, write func(people.SpaceEdit) error) error {
 	words, err := access.MemberWords(entries)

@@ -3,8 +3,8 @@
 // history kept. Here is the command's frame: its options, the adopt
 // lock, the refusals of A0 (the wiki) and A1 (the name, the folder's
 // files: internal/adopt), --status, --abort and the exit codes, which
-// are the format's; the stage is adoptstage.go's. Until the switch is
-// built a run is a dry run that ends after A6, its stage removed.
+// are the format's; the stage is adoptstage.go's, the switch and the
+// space's file adoptswitch.go's.
 
 package main
 
@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/place"
 	"zonewiki/internal/reformat"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -34,7 +35,10 @@ const adoptUsage = `Usage: zonewiki space adopt FOLDER [+ENTRY…] [--title TEXT
   reports, and changes nothing: first who will read the whole history (its commits, authors and
   files once there and now gone), then the files the space keeps but never shows and the pages
   whose links led by / now name a space. A made space takes entries as space add does (+anna:owns); a
-  private or personal space takes none.
+  private or personal space takes none. A run moves FOLDER into .zone/archive/adopted/, puts its
+  history with Zonewiki's commit on top in its place, lists it and writes the space's file: a made
+  space's entries and title (and a line in .zone/spaces.log), a private space's title, a personal
+  space nothing more; a file there already is left as it is, and said.
   --status says whether an adopt was cut off: exit 0 (none), 4 (before its switch), 5 (in it), or
   3 refused (another adopt runs, or the wiki is no git store in format 4), --json then writing the
   refused summary ({"result":"refused","refused":[{"word","text"}],...}) instead of {"journal","key"}.
@@ -90,7 +94,7 @@ func adoptMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 
 // adoptOptions: the run its arguments ask for, or nil and the exit code
 // when the command ends here: its usage asked for (0), flags or
-// arguments it doesn't take, or a real run before it is built (2). FOLDER
+// arguments it doesn't take (2). FOLDER
 // and the entries may stand among the flags.
 func adoptOptions(args []string, stdout, stderr io.Writer) (*adoptRun, int) {
 	if store.IsHelp(firstOf(args)) {
@@ -142,9 +146,6 @@ func (r *adoptRun) takeWords(words []string) string {
 	r.kind, _ = adopt.KeyKind(r.key) // a name that refuses is said with the other refusals (A1)
 	if len(add) > 0 && r.kind != "" && r.kind != adopt.KindMade {
 		return fmt.Sprintf("%s is a %s space's folder, which takes no entries: its user's alone", r.key, r.kind)
-	}
-	if !r.dryRun {
-		return "the switch isn't built yet: a run needs --dry-run, which shows what it would do"
 	}
 	return ""
 }
@@ -317,7 +318,11 @@ func (r *adoptRun) checkFolder(wk *wiki.Wiki) {
 
 // checkRegistry: A1's rows that read the registry (Spaces.AdoptSpaceChecks),
 // with the settings read from the wiki's folder and put in effect first;
-// settings that can't be read refuse, as nothing is known free then.
+// settings that can't be read refuse, as nothing is known free then. A
+// rerun finishing a switch is judged by its journal (read whole, or the
+// run refused at checkJournal): its key is no other maker's, and once
+// the journal says Listed the list's line and the space's file are the
+// adopt's own (spaces.AdoptListing).
 func (r *adoptRun) checkRegistry(wk *wiki.Wiki) {
 	s, err := store.SettingsIn(r.data)
 	if err != nil {
@@ -325,7 +330,14 @@ func (r *adoptRun) checkRegistry(wk *wiki.Wiki) {
 		return
 	}
 	wk.Store.StartSettings(s)
-	for _, ref := range wk.Spaces.AdoptSpaceChecks(r.key, r.title, r.entries, r.resuming) {
+	at := spaces.AdoptFirst
+	switch {
+	case r.resuming && r.journal.Listed:
+		at = spaces.AdoptListing
+	case r.resuming:
+		at = spaces.AdoptInSwitch
+	}
+	for _, ref := range wk.Spaces.AdoptSpaceChecks(r.key, r.title, r.entries, at) {
 		r.refused = append(r.refused, reformat.Refusal{Word: ref.Word, Text: ref.Text})
 	}
 }

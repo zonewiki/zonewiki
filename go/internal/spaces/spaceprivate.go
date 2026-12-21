@@ -266,7 +266,7 @@ func (sps *Spaces) setPrivateTitle(user, name, title string, write func(f *setti
 }
 
 // writePrivateTitle: setPrivateTitle, not taken up, through put
-// (WriteSpaceFile, or the held one: AdoptPrivateSpaceOnHost), claimed
+// (WriteSpaceFile, or the held one: adoptPrivateFile), claimed
 // (nil: nothing) asked of the space's key, under the file's lock, where
 // the file is to be made.
 func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *settingsfile.File) bool, claimed func(key string) error,

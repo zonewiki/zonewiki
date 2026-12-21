@@ -40,7 +40,9 @@ const journalVersion = 1
 // folder, the stage's number (.zone/adopt/<n>), the step, the date of
 // Zonewiki's commit (set once, so a second stage makes the same sha),
 // the branch and its head as staged, Zonewiki's commit on top, the
-// space's entries and title, and where the folder goes in the archive.
+// space's entries and title, where the folder goes in the archive, and
+// whether A13 began (Listed: the key goes on .zone/repos, then the
+// space's file), which a rerun takes as its own writing, not a taker's.
 type Journal struct {
 	Key     string   `json:"key"`
 	Folder  string   `json:"folder"`
@@ -53,6 +55,7 @@ type Journal struct {
 	Entries []string `json:"entries"`
 	Title   string   `json:"title"`
 	Archive string   `json:"archive"`
+	Listed  bool     `json:"listed,omitempty"`
 	Version int      `json:"version"`
 }
 
@@ -181,6 +184,8 @@ func (j Journal) switchComplete() error {
 		return fmt.Errorf("the journal's archive is not %s (%q)", ArchivePath(j.Key, j.At), j.Archive)
 	case !switching && j.Archive != "":
 		return fmt.Errorf("the journal names an archive (%q) before its switch", j.Archive)
+	case !switching && j.Listed:
+		return fmt.Errorf("the journal says its key is listed before its switch")
 	}
 	return nil
 }

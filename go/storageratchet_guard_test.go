@@ -300,13 +300,14 @@ var storageReadsToday = map[string]int{
 	"adoptstage.go adoptRun.stage":         4, // the stage's and the repository's folders made, the skeleton, the folder's skeleton removed
 	"adoptstage.go adoptRun.commitAdopted": 1, // a .gitignore looked for in the staged repository
 	"adoptstage.go adoptRun.newJournal":    1, // the stages left listed (adopt.NextStage)
-	// adopt's switch (design-8 A7-A12, A14): the folder again under the
+	// adopt's switch (design-8 A7-A14): the folder again under the
 	// settings lock (its fingerprint and compare before), its archive's
 	// entry, the journal, the renames; no store opens the key until it
 	// is listed.
 	"adoptswitch.go adoptRun.switchMain": 3, // the folder's fingerprint, the compare with the stage, the settings lock
 	"adoptswitch.go adoptRun.recheck":    3, // the folder's file reads (adopt.Check), its fingerprint again, the archive's entry looked for
 	"adoptswitch.go adoptRun.toSwitch":   1, // the journal at switch
+	"adoptswitch.go adoptRun.switchList": 2, // A13: the journal says Listed, the key on the list of the repositories made (store.ListRepos)
 	"adoptswitch.go adoptRun.resumeMain": 1, // the settings lock
 	"adoptreport.go adoptReportOf":       1, // the staged checkout opened as an os.Root, its pages read for their links
 	"adoptreport.go AdoptReport.count":   1, // a page of the staged checkout read through that os.Root

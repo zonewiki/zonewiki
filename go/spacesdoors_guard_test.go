@@ -25,6 +25,9 @@ var spacesForDoors = []string{
 	// A transfer's spaces' files (transferstate.go).
 	"ImportedPrivateSpaceFile", "ImportedSpaceFile", "ImportedSpacesLog", "IsPrivateSpaceFile",
 	"IsPrivateSpacesFolder", "IsSpaceFile",
+	// How far an adopt got before its rerun (AdoptSpaceChecks' at), which
+	// zonewiki space adopt spells from its journal.
+	"AdoptFirst", "AdoptInSwitch", "AdoptListing",
 }
 
 // spacesNotForDoors: the rest of package spaces' exported top-level names,
@@ -40,6 +43,7 @@ var spacesNotForDoors = []string{
 	// names them, and a door asks the wiki's operation that does.
 	"CheckSpaceEntries", "EndSpaceChoice", "MadeByAdmin", "RenameGroupInFile", "ResetMailable", "SpacePagesMove",
 	// The type of adopt's refusals (AdoptSpaceChecks): zonewiki space adopt
-	// reads its fields without naming it.
-	"AdoptRefusal",
+	// reads its fields without naming it; nor the type of AdoptFirst and
+	// the rest, which it spells as constants.
+	"AdoptRefusal", "AdoptResume",
 }

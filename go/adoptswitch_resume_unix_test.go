@@ -56,7 +56,7 @@ func TestAdoptResumeRechecksRegistry(t *testing.T) {
 	if err := os.WriteFile(config, []byte("[user bob]"+bob), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errs := adoptSwitchRun(t, getenv, nil, "dev", "+alice:owns")
+	code, _, errs := adoptStageRun(t, getenv, nil, "dev", "+alice:owns")
 	if code != formatExitRefused || !strings.Contains(errs, "refused: members:") || !strings.Contains(errs, "stays cut off in its switch") {
 		t.Fatalf("rerun without alice: %d %s", code, errs)
 	}
@@ -64,7 +64,7 @@ func TestAdoptResumeRechecksRegistry(t *testing.T) {
 	if err := os.WriteFile(config, saved, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errs := adoptSwitchRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 {
+	if code, out, errs := adoptStageRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 {
 		t.Fatalf("rerun with alice back: %d %s %s", code, out, errs)
 	}
 	adoptSwitchAdopted(t, dir, head, before)
@@ -85,12 +85,12 @@ func TestAdoptResumeTakesJournalWords(t *testing.T) {
 		{[]string{"dev", "+bob:owns"}, "refused: members: the adopt of dev was cut off in its switch with the entries +alice:owns, not +bob:owns"},
 		{[]string{"dev", "+alice:owns", "--title", "Other"}, `refused: name: the adopt of dev was cut off in its switch with the title "", not "Other"`},
 	} {
-		if code, _, errs := adoptSwitchRun(t, getenv, nil, c.args...); code != formatExitRefused || !strings.Contains(errs, c.want) {
+		if code, _, errs := adoptStageRun(t, getenv, nil, c.args...); code != formatExitRefused || !strings.Contains(errs, c.want) {
 			t.Errorf("rerun %v: %d %s, want %q", c.args, code, errs, c.want)
 		}
 		adoptResumeStillCut(t, dir, step)
 	}
-	if code, out, errs := adoptSwitchRun(t, getenv, nil, "dev"); code != 0 {
+	if code, out, errs := adoptStageRun(t, getenv, nil, "dev"); code != 0 {
 		t.Fatalf("rerun without entries: %d %s %s", code, out, errs)
 	}
 	adoptSwitchAdopted(t, dir, head, before)
@@ -103,7 +103,7 @@ func TestAdoptResumeTakesJournalWords(t *testing.T) {
 func TestAdoptSwitchRacyRefusedFirst(t *testing.T) {
 	dir, getenv, _ := adoptSwitchWiki(t)
 	var steps []string
-	code, _, errs := adoptSwitchRun(t, getenv, func(s string) error {
+	code, _, errs := adoptStageRun(t, getenv, func(s string) error {
 		if s == "fingerprint" {
 			formatFrameWrite(t, dir, "dev/page.md", "# A page\n")
 		}
@@ -124,7 +124,7 @@ func TestAdoptSwitchRacyRefusedFirst(t *testing.T) {
 // not moved, nothing is left.
 func TestAdoptSwitchArchiveTakenRefused(t *testing.T) {
 	dir, getenv, _ := adoptSwitchWiki(t)
-	code, _, errs := adoptSwitchRun(t, getenv, func(s string) error {
+	code, _, errs := adoptStageRun(t, getenv, func(s string) error {
 		if s == "lock" {
 			j, _, err := adopt.ReadJournal(dir)
 			if err != nil {
@@ -222,7 +222,7 @@ func TestAdoptSignalInResumeChangesNothing(t *testing.T) {
 	for _, unlock := range unlocks {
 		unlock()
 	}
-	if code, out, errs := adoptSwitchRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 {
+	if code, out, errs := adoptStageRun(t, getenv, nil, "dev", "+alice:owns"); code != 0 {
 		t.Fatalf("rerun: %d %s %s", code, out, errs)
 	}
 	adoptSwitchAdopted(t, dir, head, before)
