@@ -115,6 +115,6 @@ func formatArchiveLeft(dir string, n int) error {
 	case err != nil:
 		return fmt.Errorf("%s can't be looked for, to see whether the wiki was formatted (%v)", archive, err)
 	}
-	return fmt.Errorf("the wiki is in format %d by its %s (0: none), but %s is there, which a format leaves: if the wiki was formatted (each space its own repository, none at the root), its tombstone was lost: write 4 into %s; if it was taken back to format %d by hand, move the archive away first",
-		n, FormatFileName, archive, FormatFileName, TabsFormat)
+	return fmt.Errorf("the wiki is in format %d by its %s (0: none), but %s is there, which a format leaves. If each space's folder under spaces/ is a repository of its own and the root is none, the wiki was formatted and its tombstone was lost: write 4 into %s. Otherwise, or where you can't tell, restore the whole wiki, every file of its folder, from one backup; leave the archive where it is until then, since without it a start makes a repository at the root over the spaces' own",
+		n, FormatFileName, archive, FormatFileName)
 }

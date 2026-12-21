@@ -64,13 +64,17 @@ func TestFormatProgressJournalUnreadable(t *testing.T) {
 // formatArchiveLeft: for a wiki below format 4, nil where no archive of a
 // switch is there; an error saying to write 4 where it is (the tombstone
 // lost), and one where it can't be looked for (.zone/archive a file),
-// never "no archive".
+// never "no archive". Where it is there, the words tell a formatted wiki
+// by its spaces' repositories and send any other to one backup of the
+// whole wiki: never to move the archive away, which lets a start make a
+// repository at the root over the spaces' own (6c3b review 5, R1).
 func TestFormatArchiveLeft(t *testing.T) {
 	for _, c := range []struct {
 		name, file, want string
 	}{
 		{"none", "", ""},
 		{"there", "archive/format-3/git/HEAD", "write 4 into " + FormatFileName},
+		{"there, not formatted", "archive/format-3/git/HEAD", "restore the whole wiki"},
 		{"can't be looked for", "archive", "can't be looked for"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -87,6 +91,9 @@ func TestFormatArchiveLeft(t *testing.T) {
 			err := formatArchiveLeft(dir, 3)
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("formatArchiveLeft = %v, want %q", err, c.want)
+			}
+			if err != nil && strings.Contains(err.Error(), "move the archive") {
+				t.Errorf("formatArchiveLeft = %v, which says to move the archive away", err)
 			}
 		})
 	}
