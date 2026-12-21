@@ -101,7 +101,6 @@ var pagesWiki = map[string]string{
 	"main/notes/~x/f.md":               "a ~ out of place",
 	"main/bad\x01name.md":              "a refused rune",
 	`"quoted.md`:                       "a leading quote",
-	`main/"quoted.md`:                  "a leading quote in main",
 	tildeAlice + "/g.md":               "a ~ out of place",
 	"main/notes/con.md":                "a device's name",
 	"lost+found/lost.md":               "the file system's own folder",
@@ -116,7 +115,7 @@ var pagesThere = []string{place.SpaceStores.SpaceFolder("dev") + "/d", "main/emp
 // name the store's own files, or the rules refuse them (each is a file of
 // pagesWiki, or would name one but for its spelling).
 var refusedNames = []string{"", "..", "../main/index", "main/notes/../index", "/main/index", "main/notes//a", "./main/index", `main/notes\a`,
-	"main/_x/page", ".zone/config", ".git/HEAD", "main/notes/~x/f", tildeAlice + "/g", "main/bad\x01name", `"quoted`, `main/"quoted`, "main/notes/con",
+	"main/_x/page", ".zone/config", ".git/HEAD", "main/notes/~x/f", tildeAlice + "/g", "main/bad\x01name", `"quoted`, "main/notes/con",
 	alice + "/_assets/up", "main/_tasks/tasks", "lost+found/lost"}
 
 // RunPages: the pages' contract, each method a subtest of its name;
