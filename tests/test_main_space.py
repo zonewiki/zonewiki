@@ -114,12 +114,16 @@ def aimed(value):
     """A probe of tests/test_places.py, written at alice's private folder,
     aimed at the main space: her folder is handbook/, her uploads the main
     space's _assets/, her tasks the shared list secretlist's (the same
-    ids), search's word for it, in:private, in:main."""
+    ids), search's word for it, in:private, in:main; also where it is
+    reached through bob's folder (~/bob/home/../../alice/home) or
+    percent-encoded (~%2Falice%2Fhome), as tests/test_places.py spells it."""
     if isinstance(value, str):
-        return (value.replace("~/bob/home/../alice", f"~/bob/home/../../../{FOLDER}")
+        return (value.replace("~/bob/home/../../alice/home", f"~/bob/home/../../../{FOLDER}")
                 .replace("/spaces/~alice/_assets/", "/_assets/").replace("/spaces/%7Ealice/_assets/", "/_assets/")
                 .replace("/uploads/~alice/", "/uploads/main/").replace("/uploads/%7Ealice/", "/uploads/main/")
-                .replace(layout.own("alice"), FOLDER).replace("spaces%2F~%2Falice", FOLDER)
+                .replace("/uploads/~alice%2F", "/uploads/main%2F").replace("/~bob/../~alice/", "/~bob/../main/")
+                .replace("/spaces/~alice/trips/", f"/spaces/{FOLDER}/")
+                .replace(layout.own("alice"), FOLDER).replace("~%2Falice%2Fhome", FOLDER.replace("/", "%2F"))
                 .replace("in:private", "in:main"))
     if isinstance(value, dict):
         return {k: aimed(v) for k, v in value.items()}
