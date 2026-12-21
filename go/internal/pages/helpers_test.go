@@ -390,7 +390,9 @@ func gitRefuses(t *testing.T, cn *Pages, refuse func(store.Landing) bool) {
 }
 
 // gitMoveWiki: moveWiki with git, a page y beside x, and a link to x on a
-// page of each of places (placeLinks), all committed; returns the pages'
+// page of each of places (as placeLinks puts them, "[[x]]" in the main space,
+// "[[/main/x]]" from every other, as a link resolves from its own space),
+// all committed, each place's store a repository; returns the pages'
 // files by place.
 func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 	t.Helper()
@@ -399,22 +401,31 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 	}
 	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
-	if store.OpenerInUse() != nil {
-		texts := map[string]string{"main/y.md": "# P\n"}
-		files := map[string]string{}
-		for f, path := range placeLinks(t, cn, "x", places...) {
-			files[f] = path
-			texts[storeRel(cn, path)] = "See [[x]].\n"
+	files := map[string]string{}
+	texts := map[string]string{"main/y.md": "# P\n"}
+	var keys []storage.StoreKey
+	for _, f := range places {
+		rel, text := layouttest.Main+"/links.md", "See [[x]].\n"
+		if f != "" {
+			rel, text = layouttest.Addressed(f)+"/links.md", "See [[/main/x]].\n"
 		}
+		files[f], texts[rel] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text
+		if key, _, ok := place.StoreOf(place.SpaceStores, rel); ok {
+			keys = append(keys, storage.StoreKey(key))
+		}
+	}
+	if store.OpenerInUse() != nil {
 		storeLand(t, cn, "alice", "The links", texts)
 		return cn, files
 	}
-	storetest.GitOn(t, cn.Store)
-	writeTestPage(t, cn, "main/y.md")
-	files := placeLinks(t, cn, "x", places...)
-	paths := []string{filepath.Join(cn.Cfg.Data, "main", "y.md")}
-	for _, path := range files {
-		paths = append(paths, path)
+	storetest.GitOn(t, cn.Store, keys...)
+	var paths []string
+	for rel, text := range texts {
+		storeByHand(t, cn, rel, storeText(text))
+		paths = append(paths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+	}
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
+		t.Fatal(err)
 	}
 	storeCommitByStore(t, cn, "alice", "The links", paths...)
 	return cn, files
@@ -629,8 +640,12 @@ func moveGitOpsContent(t *testing.T) *Pages {
 		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
+	key, _, _ := place.StoreOf(place.SpaceStores, layouttest.Space("garden", "beds.md"))
+	storetest.GitOn(t, cn.Store, storage.StoreKey(key)) // garden's repository made before its page, which then is Save's
 	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
-	storetest.GitOn(t, cn.Store)
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
@@ -2177,7 +2192,9 @@ func membersWiki(t *testing.T) *Pages {
 	return cn
 }
 
-const moveLinkText = "# Links\n\nSee [[dev/x]], [x](/page/dev/x) and [[dev/f/a]].\n"
+// moveLinkText: moveLinkContent's page's text, its links /-led as they
+// are written from any space to dev's pages.
+const moveLinkText = "# Links\n\nSee [[/dev/x]], [x](/page/dev/x) and [[/dev/f/a]].\n"
 
 // pageWritesFailing: a store whose Stat fails while *fail is set.
 type pageWritesFailing struct {
