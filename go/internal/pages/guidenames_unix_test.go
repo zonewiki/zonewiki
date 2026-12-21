@@ -27,24 +27,24 @@ func TestGuidesInPastASkippedEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fifo("broken.md")
-	fifo("a/wiki-guide.md")
-	fifo("a/notes.md")
-	if got, err := cn.GuidesIn(""); err != nil || !slices.Equal(got, []string{"CLAUDE"}) {
+	fifo("main/broken.md")
+	fifo("main/a/wiki-guide.md")
+	fifo("main/a/notes.md")
+	if got, err := cn.GuidesIn("main"); err != nil || !slices.Equal(got, []string{"main/CLAUDE"}) {
 		t.Errorf("the top past a pipe: %v, %v", got, err)
 	}
-	if got, err := cn.GuidesIn("a"); err != nil || !slices.Equal(got, []string{"a/CLAUDE"}) {
+	if got, err := cn.GuidesIn("main/a"); err != nil || !slices.Equal(got, []string{"main/a/CLAUDE"}) {
 		t.Errorf("a past two pipes: %v, %v", got, err)
 	}
-	fifo("b/agents.md")
-	if got, err := cn.GuidesIn("b"); err == nil {
+	fifo("main/b/agents.md")
+	if got, err := cn.GuidesIn("main/b"); err == nil {
 		t.Errorf("a pipe by a guide's name: %v, no error", got)
 	}
-	fifo("Wiki-Guide.md")
-	if got, err := cn.GuidesIn(""); err == nil {
+	fifo("main/Wiki-Guide.md")
+	if got, err := cn.GuidesIn("main"); err == nil {
 		t.Errorf("a pipe by the wiki's guide's name: %v, no error", got)
 	}
-	locked := filepath.Join(cn.Cfg.Data, "c")
+	locked := filepath.Join(cn.Cfg.Data, "main", "c")
 	if err := os.Mkdir(locked, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestGuidesInPastASkippedEntry(t *testing.T) {
 	if _, err := os.ReadDir(locked); err == nil {
 		t.Skip("a folder without rights is read here (run without dac_override)")
 	}
-	if got, err := cn.GuidesIn("c"); err == nil {
+	if got, err := cn.GuidesIn("main/c"); err == nil {
 		t.Errorf("a folder the store couldn't read: %v, no error", got)
 	}
 }

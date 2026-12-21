@@ -152,8 +152,8 @@ func TestWhoChangedNamesNoLessOnceTheUsersAreGone(t *testing.T) {
 	commitPage(t, cn, "main/q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
 	x3ByHand(t, cn, "main/h.md", "carol")
 	cn.Settings().Users = nil
-	wantWho(t, "no users", whoFor(t, cn, access.AsUser("alice"), "main/p", "main/q", "h"), map[string]string{
-		"main/p": "", "main/q": "by an assistant through Claude", "h": "by carol",
+	wantWho(t, "no users", whoFor(t, cn, access.AsUser("alice"), "main/p", "main/q", "main/h"), map[string]string{
+		"main/p": "", "main/q": "by an assistant through Claude", "main/h": "by carol",
 	})
 }
 

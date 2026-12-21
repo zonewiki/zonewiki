@@ -91,10 +91,10 @@ func TestEditingNowForgetsEditorsGone(t *testing.T) {
 		t.Errorf("after bob left: %v", got)
 	}
 	for i := range editingCap {
-		cn.SeenEditing(bob, fmt.Sprint("p", i), editingPage, "", false, "", "", at)
+		cn.SeenEditing(bob, fmt.Sprint("main/p", i), editingPage, "", false, "", "", at)
 	}
 	later := at.Add(time.Minute)
-	cn.SeenEditing(bob, "fresh", editingPage, "", false, "", "", later)
+	cn.SeenEditing(bob, "main/fresh", editingPage, "", false, "", "", later)
 	if len(cn.editing.by) != 1 {
 		t.Errorf("past the cap, %d pages kept, want the new one alone", len(cn.editing.by))
 	}
@@ -196,9 +196,9 @@ func TestAnEditorsPlaceIsALineOfThePage(t *testing.T) {
 		{"# A\r\n\r\n## S\r\n\r\nx\r\n\r\n## T\r\n", "2", map[string]int{"": 4, "## S": 2}},
 		{"# A\r\n\r\n## S\r\n\r\nx\r\n\r\n## T\r\n", "3", map[string]int{"": -1, "## S": -1}},
 	} {
-		cn.SeenEditing(bob, "m", c.page, "## S", true, mdtext.ContentHash(c.page), c.at, at)
+		cn.SeenEditing(bob, "main/m", c.page, "## S", true, mdtext.ContentHash(c.page), c.at, at)
 		for h, want := range c.want {
-			if got := editingLinesTold(cn, alice, "m", c.page, h, at); !reflect.DeepEqual(got, map[string]int{"bob": want}) {
+			if got := editingLinesTold(cn, alice, "main/m", c.page, h, at); !reflect.DeepEqual(got, map[string]int{"bob": want}) {
 				t.Errorf("bob at %q of ## S in %q, to alice on %q: %v, want %d", c.at, c.page, h, got, want)
 			}
 		}

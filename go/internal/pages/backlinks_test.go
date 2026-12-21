@@ -20,7 +20,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	cn := testPages(t, map[string]string{
 		"main/ivo-petrenko": "# Ivo Petrenko\n", "main/signals": "# Signals\n", "main/people/ivo": "# Ivo\n", "main/golf": "# Golf\n",
 		"main/state": "# State\n\n## Team\n\n- Kim\n  - [Ivo](ivo-petrenko)\n    - [ ] task\n[[Signals]]\n" +
-			"[Ivo](/page/people/ivo#role \"Ivo\") and [x](/page/)\n[Ghost](nonexistent-page)\n[l](https://example.com/golf)\n",
+			"[Ivo](/page/main/people/ivo#role \"Ivo\") and [x](/page/)\n[Ghost](nonexistent-page)\n[l](https://example.com/golf)\n",
 		"main/a": "# A\n\n[Golf](golf.md#werkstatt)\n",
 		"main/b": "# B\n\n[Golf](golf \"the car\")\n",
 	})

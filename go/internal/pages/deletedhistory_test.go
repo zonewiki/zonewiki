@@ -58,12 +58,12 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 			}
 		})
 	}
-	if _, _, _, ok := cn.LastDeletion(alice, "p"); !ok {
+	if _, _, _, ok := cn.LastDeletion(alice, "main/p"); !ok {
 		t.Fatal("no last deletion")
 	}
 	t.Run("deleted walk", func(t *testing.T) {
 		failingGit(t, "--diff-filter=DR")
-		if sha, _, _, ok := cn.LastDeletion(alice, "p"); ok {
+		if sha, _, _, ok := cn.LastDeletion(alice, "main/p"); ok {
 			t.Errorf("last deletion %s", sha)
 		}
 	})

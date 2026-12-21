@@ -28,17 +28,17 @@ import (
 func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 	storeOnDiskOnly(t, "a temp-like file git tracks, links and hidden folders on disk")
 	cn := importOpContent(t)
-	gone := []string{".x.md.tmp-1", "notes/deep/.p.md.tmp-42", layouttest.Uploads(layouttest.Main, ".a.png.tmp-7"), "notes/.~.tmp-3", layouttest.Uploads(layouttest.Main, ".~.tmp-9")}
-	kept := []string{"notes/.y.md.tmp-01", "notes/y.md.tmp-3", "notes/.y.md.tmp-x", "notes/.y.md.tmp--1",
-		"notes/.tracked.md.tmp-5", ".zone/.cache.tmp-4", layouttest.Tasks(layouttest.Main, ".tasks.json.tmp-6x"), "notes/.fresh.md.tmp-8"}
-	for _, rel := range append(append([]string{"~odd/a.md"}, gone...), kept...) {
+	gone := []string{"main/.x.md.tmp-1", "main/notes/deep/.p.md.tmp-42", layouttest.Uploads(layouttest.Main, ".a.png.tmp-7"), "main/notes/.~.tmp-3", layouttest.Uploads(layouttest.Main, ".~.tmp-9")}
+	kept := []string{"main/notes/.y.md.tmp-01", "main/notes/y.md.tmp-3", "main/notes/.y.md.tmp-x", "main/notes/.y.md.tmp--1",
+		"main/notes/.tracked.md.tmp-5", ".zone/.cache.tmp-4", layouttest.Tasks(layouttest.Main, ".tasks.json.tmp-6x"), "main/notes/.fresh.md.tmp-8"}
+	for _, rel := range append(append([]string{"main/~odd/a.md"}, gone...), kept...) {
 		putFile(t, cn, rel, []byte("half"))
-		if rel != "notes/.fresh.md.tmp-8" {
+		if rel != "main/notes/.fresh.md.tmp-8" {
 			cutTempsOld(t, cn, rel)
 		}
 	}
-	moveGitIn(t, cn, "add", "-f", "notes/.tracked.md.tmp-5")
-	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", "notes/.tracked.md.tmp-5")
+	cutTempsSpaceGit(t, cn, "main", "add", "-f", "notes/.tracked.md.tmp-5")
+	cutTempsSpaceGit(t, cn, "main", "commit", "-q", "-m", "Keep it", "--", "notes/.tracked.md.tmp-5")
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, ".o.md.tmp-2"), []byte("theirs"), 0o666); err != nil {
 		t.Fatal(err)
@@ -46,18 +46,18 @@ func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 	if old := time.Now().Add(-2 * time.Hour); os.Chtimes(filepath.Join(outside, ".o.md.tmp-2"), old, old) != nil {
 		t.Fatal("can't age the file outside")
 	}
-	for link, to := range map[string]string{"notes/.l.md.tmp-2": filepath.Join(outside, ".o.md.tmp-2"), "linked": outside} {
+	for link, to := range map[string]string{"main/notes/.l.md.tmp-2": filepath.Join(outside, ".o.md.tmp-2"), "main/linked": outside} {
 		if err := os.Symlink(to, filepath.Join(cn.Cfg.Data, filepath.FromSlash(link))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "notes", ".d.tmp-9"), 0o777); err != nil {
+	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "main", "notes", ".d.tmp-9"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	kept = append(kept, "notes/.l.md.tmp-2", "notes/.d.tmp-9")
+	kept = append(kept, "main/notes/.l.md.tmp-2", "main/notes/.d.tmp-9")
 
 	marks := cn.SweepAtStart(time.Now().Add(-time.Hour))
-	if strings.Join(marks, ",") != "~odd/" {
+	if strings.Join(marks, ",") != "main/~odd/" {
 		t.Errorf("the stray marks: %q", marks)
 	}
 	for _, rel := range gone {
@@ -83,9 +83,9 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	name := strings.Repeat("n", 246) + ".png"
-	plan := moveVaultPlan("vault")
+	plan := moveVaultPlan("main/vault")
 	plan.Files = append(plan.Files, mdimport.File{Src: "My Vault/deck.pdf", Name: name})
-	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", plan, moveVaultFiles, "My Vault", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/vault", plan, moveVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := storeRead(cn, layouttest.Uploads(layouttest.Main, name)); !ok || got != "%PDF-1.4\n" {
@@ -131,17 +131,17 @@ func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
 	storeOnDiskOnly(t, "a file git tracks, .git as a gitdir file")
 	for _, gitdirFile := range []bool{false, true} {
 		cn := importOpContent(t)
-		rel := "notes/.mine.md.tmp-5"
+		rel := "main/notes/.mine.md.tmp-5"
 		putFile(t, cn, rel, []byte("mine"))
-		moveGitIn(t, cn, "add", "-f", rel)
-		moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", rel)
+		cutTempsSpaceGit(t, cn, "main", "add", "-f", "notes/.mine.md.tmp-5")
+		cutTempsSpaceGit(t, cn, "main", "commit", "-q", "-m", "Keep it", "--", "notes/.mine.md.tmp-5")
 		cutTempsOld(t, cn, rel)
 		if gitdirFile {
 			moved := filepath.Join(t.TempDir(), "repo.git")
-			if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), moved); err != nil {
+			if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", ".git"), moved); err != nil {
 				t.Fatal(err)
 			}
-			putFile(t, cn, ".git", []byte("gitdir: "+moved+"\n"))
+			putFile(t, cn, "main/.git", []byte("gitdir: "+moved+"\n"))
 		} else {
 			cn.Cfg.Caps.History = false // git not on PATH
 		}
@@ -157,9 +157,9 @@ func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
 // there named like a temp file is left, committed in it or not.
 func TestAStartLeavesTempsInAnInnerRepository(t *testing.T) {
 	cn := importOpContent(t)
-	rel := "notes/sub/.mine.md.tmp-5"
+	rel := "main/notes/sub/.mine.md.tmp-5"
 	putFile(t, cn, rel, []byte("mine"))
-	putFile(t, cn, "notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
+	putFile(t, cn, "main/notes/sub/.git/HEAD", []byte("ref: refs/heads/main\n"))
 	cutTempsOld(t, cn, rel)
 	cn.SweepAtStart(time.Now())
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) {
@@ -173,19 +173,19 @@ func TestAStartLeavesTempsInAnInnerRepository(t *testing.T) {
 // that name stay, and so does one in a packs' folder that is a link.
 func TestAStartDropsCutPacks(t *testing.T) {
 	cn := importOpContent(t)
-	pack := ".git/objects/pack/"
+	pack := "main/.git/objects/pack/"
 	for _, rel := range []string{pack + "tmp_pack_cut", pack + "tmp_pack_new", pack + "pack-x.pack"} {
 		putFile(t, cn, rel, []byte("half"))
 		if rel != pack+"tmp_pack_new" {
 			cutTempsOld(t, cn, rel)
 		}
 	}
-	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, ".git", "objects", "pack", "tmp_pack_dir"), 0o777); err != nil {
+	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "main", ".git", "objects", "pack", "tmp_pack_dir"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	cn.SweepAtStart(time.Now().Add(-time.Hour))
 	for rel, want := range map[string]bool{"tmp_pack_cut": false, "tmp_pack_new": true, "pack-x.pack": true, "tmp_pack_dir": true} {
-		if got := pagefiles.Exists(filepath.Join(cn.Cfg.Data, ".git", "objects", "pack", rel)); got != want {
+		if got := pagefiles.Exists(filepath.Join(cn.Cfg.Data, "main", ".git", "objects", "pack", rel)); got != want {
 			t.Errorf("%s there: %v, want %v", rel, got, want)
 		}
 	}
@@ -198,7 +198,7 @@ func TestAStartDropsCutPacks(t *testing.T) {
 	if old := time.Now().Add(-2 * time.Hour); os.Chtimes(filepath.Join(outside, "tmp_pack_theirs"), old, old) != nil {
 		t.Fatal("can't age the file outside")
 	}
-	packs := filepath.Join(linked.Cfg.Data, ".git", "objects", "pack")
+	packs := filepath.Join(linked.Cfg.Data, "main", ".git", "objects", "pack")
 	if err := os.RemoveAll(packs); err != nil {
 		t.Fatal(err)
 	}

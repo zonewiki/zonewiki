@@ -29,17 +29,17 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	y := filepath.Join(cn.Cfg.Data, "y.md")
+	y := filepath.Join(cn.Cfg.Data, "main", "y.md")
 	if store.OpenerInUse() != nil { // no text uncommitted: the edit comes at the append's own commit step
-		storeLand(t, cn, "bob", "Edit y", map[string]string{"y.md": "# Y\n\nnot committed\n"})
-		x5EditAtCommit(t, cn, "y.md", "by hand\n")
+		storeLand(t, cn, "bob", "Edit y", map[string]string{"main/y.md": "# Y\n\nnot committed\n"})
+		x5EditAtCommit(t, cn, "main/y.md", "by hand\n")
 	} else {
 		if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		moveLandingEditOnCommit(t, cn, y, "by hand\n")
 	}
-	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "y", "Idea"))
+	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "main/y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "main/y", "Idea"))
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit: %v", err)
 	}
@@ -61,9 +61,9 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	y := filepath.Join(cn.Cfg.Data, "y.md")
+	y := filepath.Join(cn.Cfg.Data, "main", "y.md")
 	if store.OpenerInUse() != nil { // no text uncommitted: the edit comes at the append's own commit step
-		storeLand(t, cn, "bob", "Edit y", map[string]string{"y.md": "# Y\n\nnot committed\n"})
+		storeLand(t, cn, "bob", "Edit y", map[string]string{"main/y.md": "# Y\n\nnot committed\n"})
 		x5EditAtCommit(t, cn, note+".md", "# Idea\n\nby hand\n")
 	} else {
 		if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
@@ -71,7 +71,7 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 		}
 		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, note+".md"), "# Idea\n\nby hand\n")
 	}
-	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "y", "Idea"))
+	_, _, _, err = cn.AppendQuicknote(ph, alice, note, "main/y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "main/y", "Idea"))
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit of the note: %v", err)
 	}
@@ -81,7 +81,8 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 }
 
 // A note appended to a page named by a path that goes up and back down
-// ("spaces/ops/../dev/x") is appended to the page it names, as any other
+// ("~/alice/home/old/../x", in the note's own space: filing a note into
+// another space is refused, spaces.md) is appended to the page it names, as any other
 // name of it: the page read under its clean name, never an error.
 func TestAnAppendToAPageNamedThroughDotDotLands(t *testing.T) {
 	t.Parallel()
@@ -92,10 +93,10 @@ func TestAnAppendToAPageNamedThroughDotDotLands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "ops/../dev/x", "Idea", "", noteAcrossAppendYes(cn, alice, note, "ops/../dev/x", "Idea")); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Own("alice", "old/../x"), "Idea", "", noteAcrossAppendYes(cn, alice, note, layouttest.Own("alice", "old/../x"), "Idea")); err != nil {
 		t.Fatalf("append through ..: %v", err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "x.md"))); !strings.Contains(got, "## Idea") || (storePage(cn, note+".md") != "") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Own("alice", "x.md")))); !strings.Contains(got, "## Idea") || (storePage(cn, note+".md") != "") {
 		t.Errorf("the page %q, the note there %v", got, (storePage(cn, note+".md") != ""))
 	}
 }
@@ -112,12 +113,16 @@ func appendNamesWiki(t *testing.T) (*Pages, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var paths []string
 	for _, f := range []string{layouttest.Own("alice", "l.md"), layouttest.Space("dev", "l.md"), layouttest.Space("far", "l.md")} {
-		putFile(t, cn, f, []byte("# L\n\nsee [["+note+"]]\n"))
+		link := "/" + note // from another space, by its space
+		if strings.HasPrefix(f, layouttest.Own("alice")+"/") {
+			link = path.Base(note) // inside her space, as the space writes it
+		}
+		putFile(t, cn, f, []byte("# L\n\nsee [["+link+"]]\n"))
+		paths = append(paths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(f)))
 	}
-	if err := storeCommit(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
+	storeCommitByStore(t, cn, "alice", "The links", paths...)
 	return cn, note
 }
 
@@ -158,11 +163,11 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	cn, note := appendNamesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/bob-is-fired/../../../y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "dev/bob-is-fired/../../../y", "Idea")); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/bob-is-fired/../../main/y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "dev/bob-is-fired/../../main/y", "Idea")); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{layouttest.Space("far", "l.md"), layouttest.Space("dev", "l.md"), layouttest.Own("alice", "l.md")} {
-		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, f)); got != "# L\n\nsee [[y#Idea]]\n" {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, f)); got != "# L\n\nsee [[main/y#Idea]]\n" {
 			t.Errorf("%s: %q", f, got)
 		}
 	}
@@ -183,8 +188,8 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	}
 }
 
-// A note named through ".." ("<note1>/../<note2>") is appended under
-// note2's clean name: the links to note2 are re-pointed at the section,
+// A note named through ".." ("<note1>/../<note2>") is appended, into a
+// page of its own space, under note2's clean name: the links to note2 are re-pointed at the section,
 // none left pointing at a note no longer there.
 func TestAnAppendOfANoteNamedThroughDotDotRepointsItsLinks(t *testing.T) {
 	t.Parallel()
@@ -195,15 +200,13 @@ func TestAnAppendOfANoteNamedThroughDotDotRepointsItsLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	putFile(t, cn, layouttest.Own("alice", "l2.md"), []byte("# L2\n\nsee [["+note2+"]]\n"))
-	if err := storeCommit(t, cn, "alice", "The link to note2", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
-	_, _, _, err = cn.AppendQuicknote(ph, alice, note1+"/../"+path.Base(note2), "y", "Other", "", noteAcrossAppendYes(cn, alice, note1+"/../"+path.Base(note2), "y", "Other"))
+	putFile(t, cn, layouttest.Own("alice", "l2.md"), []byte("# L2\n\nsee [["+path.Base(note2)+"]]\n"))
+	storeCommitByStore(t, cn, "alice", "The link to note2", filepath.Join(cn.Cfg.Data, filepath.FromSlash(layouttest.Own("alice", "l2.md"))))
+	_, _, _, err = cn.AppendQuicknote(ph, alice, note1+"/../"+path.Base(note2), layouttest.Own("alice", "x"), "Other", "", noteAcrossAppendYes(cn, alice, note1+"/../"+path.Base(note2), layouttest.Own("alice", "x"), "Other"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "l2.md"))); got != "# L2\n\nsee [[y#Other]]\n" {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Own("alice", "l2.md"))); got != "# L2\n\nsee [[x#Other]]\n" {
 		t.Errorf("the link to note2: %q", got)
 	}
 	if (storePage(cn, note2+".md") != "") || !(storePage(cn, note1+".md") != "") {

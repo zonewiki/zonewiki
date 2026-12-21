@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -166,6 +167,9 @@ func configTake(t *testing.T, cn *Pages, text string) string {
 		t.Fatal(err)
 	}
 	cn.StartSettings(s)
+	if _, err := cn.Store.StartStores(s); err != nil { // each user's own store, which no space's file makes
+		t.Fatal(err)
+	}
 	return path
 }
 
@@ -396,7 +400,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
 	if store.OpenerInUse() != nil {
-		texts := map[string]string{"y.md": "# P\n"}
+		texts := map[string]string{"main/y.md": "# P\n"}
 		files := map[string]string{}
 		for f, path := range placeLinks(t, cn, "x", places...) {
 			files[f] = path
@@ -406,12 +410,34 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 		return cn, files
 	}
 	storetest.GitOn(t, cn.Store)
-	writeTestPage(t, cn, "y.md")
+	writeTestPage(t, cn, "main/y.md")
 	files := placeLinks(t, cn, "x", places...)
-	if err := storeCommit(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
+	paths := []string{filepath.Join(cn.Cfg.Data, "main", "y.md")}
+	for _, path := range files {
+		paths = append(paths, path)
 	}
+	storeCommitByStore(t, cn, "alice", "The links", paths...)
 	return cn, files
+}
+
+// storeCommitByStore: storeCommit of the files at paths (absolute, each a
+// page's file) as one commit in each store they are in, as a commit is
+// one repository's; the test fails on an error.
+func storeCommitByStore(t testing.TB, cn *Pages, user, message string, paths ...string) {
+	t.Helper()
+	byStore := map[string][]string{}
+	for _, path := range paths {
+		key, _, ok := place.StoreOf(place.SpaceStores, storeRel(cn, path))
+		if !ok {
+			t.Fatalf("%s is in no store's folder", path)
+		}
+		byStore[key] = append(byStore[key], path)
+	}
+	for _, key := range slices.Sorted(maps.Keys(byStore)) {
+		if err := storeCommit(t, cn, user, message, byStore[key]...); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // guidedFoldersSkipping: a store whose listing of the pages hands out
@@ -664,7 +690,7 @@ func moveLinkContent(t *testing.T) (*Pages, map[string]string) {
 	movesPage(t, cn, layouttest.Space("dev", "f/a.md"))
 	files := map[string]string{}
 	for _, f := range []string{"dev", "ops", "far", "owned", "~alice", ""} {
-		rel := "links.md"
+		rel := layouttest.Main + "/links.md"
 		if f != "" {
 			rel = layouttest.Addressed(f) + "/links.md"
 		}
@@ -725,9 +751,12 @@ func moveWiki(t *testing.T) *Pages {
 	writeSpace(t, cn, "owned", "members = alice:owns\n")
 	writeSpace(t, cn, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, cn, "twin", "title = Twin team\nmembers = @dev:owns\n")
-	for _, f := range []string{"", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("far") + "/", layouttest.Space("owned") + "/",
+	for _, f := range []string{layouttest.Main + "/", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("far") + "/", layouttest.Space("owned") + "/",
 		layouttest.Space("written") + "/", layouttest.Space("twin") + "/", layouttest.Space("nobody") + "/"} {
 		writeTestPage(t, cn, f+"x.md")
+	}
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // the stores the pages by hand made, alice's own
+		t.Fatal(err)
 	}
 	return cn
 }
@@ -762,7 +791,7 @@ func movesWiki(t *testing.T) *Pages {
 	t.Helper()
 	cn := moveWiki(t)
 	if store.OpenerInUse() != nil {
-		for _, f := range []string{"", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("far") + "/", layouttest.Space("owned") + "/",
+		for _, f := range []string{layouttest.Main + "/", layouttest.Own("alice") + "/", layouttest.Space("dev") + "/", layouttest.Space("ops") + "/", layouttest.Space("far") + "/", layouttest.Space("owned") + "/",
 			layouttest.Space("written") + "/", layouttest.Space("twin") + "/", layouttest.Space("nobody") + "/"} {
 			movesPage(t, cn, f+"x.md")
 		}
@@ -1028,9 +1057,7 @@ func (g pastContentGitWrites) move(cn *Pages, from, to string) {
 		x5Moves(g.t, cn, "", "Rename "+from, []string{from}, func(string) string { return to })
 		return
 	}
-	if err := storeCommit(g.t, cn, "", "Rename "+from, g.at(cn, from), g.at(cn, to)); err != nil {
-		g.t.Fatal(err)
-	}
+	storeCommitByStore(g.t, cn, "", "Rename "+from, g.at(cn, from), g.at(cn, to)) // a move to another space: a commit in each
 }
 
 func (g pastContentGitWrites) remove(cn *Pages, rel string) {
@@ -1177,7 +1204,7 @@ func placeLinks(t *testing.T, cn *Pages, target string, places ...string) map[st
 	t.Helper()
 	files := map[string]string{}
 	for _, f := range places {
-		rel := "links.md"
+		rel := layouttest.Main + "/links.md"
 		if f != "" {
 			rel = layouttest.Addressed(f) + "/links.md"
 		}
@@ -1193,7 +1220,7 @@ func pullsDiary(cn *Pages) bool {
 	cn.GuidePulls.Lock()
 	cn.GuidePulls.Slugs = nil
 	cn.GuidePulls.Unlock()
-	return cn.ReadGuidePulls(nil)["diary"] || cn.CanSee(access.AsUser("dana"), "diary") || cn.PlaceOf("diary").WikiGuide()
+	return cn.ReadGuidePulls(nil)["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
 }
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -1699,6 +1726,9 @@ func withGroups(t *testing.T, cn *Pages, includes map[string][]string, users ...
 	if err := cn.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // each user's own store, which no space's file makes
+		t.Fatal(err)
+	}
 }
 
 func withUsers(t *testing.T, cn *Pages, names ...string) {
@@ -1706,6 +1736,9 @@ func withUsers(t *testing.T, cn *Pages, names ...string) {
 	cn.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
 		cn.Settings().Users[n] = &people.User{Name: n}
+	}
+	if _, err := cn.Store.StartStores(cn.Settings()); err != nil { // each user's own store, which no space's file makes
+		t.Fatal(err)
 	}
 }
 

@@ -20,9 +20,9 @@ import (
 // importSyncPlan: vaultPlan with n more pages, the import that
 // importSync's tests make with ZONE_SYNC on.
 func importSyncPlan(n int) *mdimport.Plan {
-	plan := moveVaultPlan("bulk")
+	plan := moveVaultPlan("main/bulk")
 	for i := range n {
-		plan.Pages = append(plan.Pages, mdimport.Page{Slug: fmt.Sprintf("bulk/p%02d", i), Text: fmt.Sprintf("# Page %d\n\nWords of page %d.\n", i, i)})
+		plan.Pages = append(plan.Pages, mdimport.Page{Slug: fmt.Sprintf("main/bulk/p%02d", i), Text: fmt.Sprintf("# Page %d\n\nWords of page %d.\n", i, i)})
 	}
 	return plan
 }
@@ -87,7 +87,7 @@ func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
 		defer func() { mu.Lock(); inFlight--; mu.Unlock() }()
 		return was(f)
 	})
-	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/bulk", plan, moveVaultFiles, "Bulk", ""); err != nil {
 		t.Fatal(err)
 	}
 	for p := range targets {
@@ -131,7 +131,7 @@ func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
 				}
 				return was(f)
 			})
-			if _, err := cn.ImportOp(ph, access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err == nil {
+			if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/bulk", plan, moveVaultFiles, "Bulk", ""); err == nil {
 				t.Fatal("the import didn't fail")
 			}
 			for p, text := range targets {

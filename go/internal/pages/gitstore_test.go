@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,6 +31,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
+	withUsers(t, cn, "alice")
 	storetest.GitOn(t, cn.Store)
 	g := pastContentGitWrites{t}
 	text := "# Page\n\none\ntwo\nthree\nfour\nfive\nsix\n"
@@ -115,6 +117,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
+	withUsers(t, cn, "alice")
 	storetest.GitOn(t, cn.Store)
 	g := pastContentGitWrites{t}
 	write := func(slug, title string) { g.write(cn, "main/"+slug+".md", "# "+title+"\n") }
@@ -163,17 +166,17 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 	}
 }
 
-// A page renamed into another place is deleted in the one it left, a
-// rename inside one place is none, and hides no older deletion of the
-// name, a page of its own: read with the rest from what is new, judged by
-// who the users are as the list is asked (without users every page is in
-// one place).
+// A page renamed into another place is deleted in the one it left (its
+// store's repository, a commit in each), a rename inside one place is
+// none, and hides no older deletion of the name, a page of its own: read
+// with the rest from what is new.
 func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
+	withUsers(t, cn, "alice")
 	storetest.GitOn(t, cn.Store)
 	g := pastContentGitWrites{t}
 	list := func() []string {
@@ -183,6 +186,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 		}
 		return out
 	}
+	sortedList := func() []string { return slices.Sorted(slices.Values(list())) }
 	for _, slug := range []string{"plans", "notes/a", "gone"} {
 		g.write(cn, "main/"+slug+".md", "# "+slug+"\n")
 	}
@@ -190,26 +194,25 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 	if got := list(); !reflect.DeepEqual(got, []string{"main/gone: gone"}) {
 		t.Fatalf("first: %q", got)
 	}
+	storeLand(t, cn, "alice", "Her first page", map[string]string{layouttest.Own("alice", "first.md"): "# First\n"}) // her store made by its first write
 	g.move(cn, "main/plans.md", layouttest.Own("alice", "plans.md"))
 	g.move(cn, "main/notes/a.md", "main/papers/a.md")
 	g.write(cn, "main/gone.md", "# gone again\n")
 	g.move(cn, "main/gone.md", "main/kept.md")
 	if got := list(); !reflect.DeepEqual(got, []string{"main/plans: plans", "main/gone: gone"}) {
-		t.Errorf("not named yet, plans didn't leave the main space: %q", got)
-	}
-	withUsers(t, cn, "alice")
-	if got := list(); !reflect.DeepEqual(got, []string{"main/plans: plans", "main/gone: gone"}) {
-		t.Errorf("with users: %q", got)
+		t.Errorf("plans left the main space: %q", got)
 	}
 	g.move(cn, layouttest.Own("alice", "plans.md"), "main/plans.md")
-	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans") + ": plans", "main/gone: gone"}) {
+	// Two stores' deletions, each newest first by its time: here in one
+	// second, so in either order.
+	if got := sortedList(); !reflect.DeepEqual(got, []string{"main/gone: gone", layouttest.Own("alice", "plans") + ": plans"}) {
 		t.Errorf("moved back: %q", got)
 	}
 	// Renamed again inside its place, read from what is new: the older
 	// deletion stays behind it.
 	g.write(cn, "main/gone.md", "# gone a third time\n")
 	g.move(cn, "main/gone.md", "main/kept-too.md")
-	if got := list(); !reflect.DeepEqual(got, []string{layouttest.Own("alice", "plans") + ": plans", "main/gone: gone"}) {
+	if got := sortedList(); !reflect.DeepEqual(got, []string{"main/gone: gone", layouttest.Own("alice", "plans") + ": plans"}) {
 		t.Errorf("renamed again: %q", got)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 )
 
 // An import refused leaves the wiki and git as they were: no page, no
@@ -23,17 +24,17 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	commitPage(t, cn, "taken/a.md", "bob", "Update taken/a")
+	commitPage(t, cn, "main/taken/a.md", "bob", "Update taken/a")
 	writePageSaying(t, cn, layouttest.Uploads(layouttest.Main, "pic.png"), "an upload of bob's")
 	if err := storeCommit(t, cn, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "pic.png")); err != nil {
 		t.Fatal(err)
 	}
 	head := storeHead(t, cn)
-	status := cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout
+	status := storetest.GitIn(t, cn.Store, "main", "status", "--porcelain", "--untracked-files=all").Stdout
 	pic, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png"))
 
 	vault := func(f func(p *mdimport.Plan)) *mdimport.Plan {
-		p := moveVaultPlan("fresh")
+		p := moveVaultPlan("main/fresh")
 		p.Files[0].Name = "picture.png"
 		if f != nil {
 			f(p)
@@ -57,20 +58,20 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		full   bool
 		kind   refusal.Refusal
 	}{
-		{"an existing folder", "alice", "taken", vault(nil), false, refusal.RefusedExists},
+		{"an existing folder", "alice", "main/taken", vault(nil), false, refusal.RefusedExists},
 		{"another user's private folder", "alice", layouttest.Own("bob", "notes"), vault(nil), false, refusal.RefusedNotFound},
 		{"a group's the asker isn't in", "bob", layouttest.Space("dev", "notes"), vault(nil), false, refusal.RefusedNotFound},
 		{"a place's own folder", "alice", layouttest.Space("dev"), vault(nil), false, refusal.RefusedInvalid},
-		{"a viewer", "vera", "fresh", vault(nil), false, refusal.RefusedReadOnly},
-		{"a full wiki", "alice", "fresh", vault(nil), true, refusal.RefusedFull},
-		{"an upload's name taken meanwhile", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[0].Name = "pic.png" }), false, refusal.RefusedExists},
-		{"a file named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[1].Name = "Picture.png" }), false, refusal.RefusedInvalid},
-		{"a source that isn't there", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Files[1].Src = "My Vault/gone.pdf" }), false, refusal.RefusedInvalid},
-		{"a page outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "elsewhere" }), false, refusal.RefusedInvalid},
-		{"an index outside the folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Index.Slug = "fresh-index" }), false, refusal.RefusedInvalid},
+		{"a viewer", "vera", "main/fresh", vault(nil), false, refusal.RefusedReadOnly},
+		{"a full wiki", "alice", "main/fresh", vault(nil), true, refusal.RefusedFull},
+		{"an upload's name taken meanwhile", "alice", "main/fresh", vault(func(p *mdimport.Plan) { p.Files[0].Name = "pic.png" }), false, refusal.RefusedExists},
+		{"a file named twice", "alice", "main/fresh", vault(func(p *mdimport.Plan) { p.Files[1].Name = "Picture.png" }), false, refusal.RefusedInvalid},
+		{"a source that isn't there", "alice", "main/fresh", vault(func(p *mdimport.Plan) { p.Files[1].Src = "My Vault/gone.pdf" }), false, refusal.RefusedInvalid},
+		{"a page outside the folder", "alice", "main/fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "main/elsewhere" }), false, refusal.RefusedInvalid},
+		{"an index outside the folder", "alice", "main/fresh", vault(func(p *mdimport.Plan) { p.Index.Slug = "main/fresh-index" }), false, refusal.RefusedInvalid},
 		// Refused by WritePagesOp after the files are written: they go again.
-		{"a page in a hidden folder", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/_x/notes" }), false, refusal.RefusedInvalid},
-		{"a page named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/garden" }), false, refusal.RefusedInvalid},
+		{"a page in a hidden folder", "alice", "main/fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "main/fresh/_x/notes" }), false, refusal.RefusedInvalid},
+		{"a page named twice", "alice", "main/fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "main/fresh/garden" }), false, refusal.RefusedInvalid},
 	} {
 		full(c.full)
 		_, err := cn.ImportOp(ph, access.AsUser(c.user), c.folder, c.plan, moveVaultFiles, "", "")
@@ -81,18 +82,18 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		if now := storeHead(t, cn); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
-		if now := cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout; now != status {
+		if now := storetest.GitIn(t, cn.Store, "main", "status", "--porcelain", "--untracked-files=all").Stdout; now != status {
 			t.Errorf("%s: left %q", c.name, now)
 		}
 		if got, _ := moveDataFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != pic {
 			t.Errorf("%s: bob's upload overwritten", c.name)
 		}
-		for _, dir := range []string{"fresh", layouttest.Own("bob", "notes"), layouttest.Space("dev")} {
+		for _, dir := range []string{"main/fresh", layouttest.Own("bob", "notes"), layouttest.Space("dev")} {
 			if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(dir))) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
 		}
-		if left := x2Under(t, cn, "fresh/", layouttest.Own("bob", "notes")+"/", layouttest.Space("dev")+"/"); len(left) > 0 {
+		if left := x2Under(t, cn, "main/fresh/", layouttest.Own("bob", "notes")+"/", layouttest.Space("dev")+"/"); len(left) > 0 {
 			t.Errorf("%s: %v landed", c.name, left)
 		}
 	}
@@ -123,23 +124,23 @@ func TestImportOptions(t *testing.T) {
 	cn := importOpContent(t)
 	writePageSaying(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"), "there")
 	storeMirror(t, cn, layouttest.Uploads(layouttest.Own("alice"), "pic.png"))
-	if _, err := cn.ImportOptions(access.AsUser("alice"), "index"); err != nil {
+	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
 	// A folder holding only empty folders (an import undone) clashes with nothing.
-	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "undone/sub"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "main", "main/undone", "sub"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.ImportOptions(access.AsUser("alice"), "undone"); err != nil {
+	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/undone"); err != nil {
 		t.Errorf("an empty folder: %v", err)
 	}
-	writePageSaying(t, cn, "undone/sub/note", "x")
-	storeMirror(t, cn, "undone/sub/note")
-	if _, err := cn.ImportOptions(access.AsUser("alice"), "undone"); err == nil {
+	writePageSaying(t, cn, "main/undone/sub/note", "x")
+	storeMirror(t, cn, "main/undone/sub/note")
+	if _, err := cn.ImportOptions(access.AsUser("alice"), "main/undone"); err == nil {
 		t.Error("a folder with a page in it: no refusal")
 	}
 	for folder, kind := range map[string]refusal.Refusal{
-		layouttest.Own("bob", "x"): refusal.RefusedNotFound, "_hidden/x": refusal.RefusedInvalid, "a//b": refusal.RefusedInvalid, "../x": refusal.RefusedInvalid,
+		layouttest.Own("bob", "x"): refusal.RefusedNotFound, "main/_hidden/x": refusal.RefusedInvalid, "main/a//b": refusal.RefusedInvalid, "../x": refusal.RefusedInvalid,
 		layouttest.Own("alice"): refusal.RefusedInvalid, layouttest.Uploads(layouttest.Own("alice")): refusal.RefusedInvalid,
 	} {
 		if _, err := cn.ImportOptions(access.AsUser("alice"), folder); err == nil {
@@ -148,7 +149,7 @@ func TestImportOptions(t *testing.T) {
 			t.Errorf("%s: %v, want %v", folder, err, kind)
 		}
 	}
-	if _, err := cn.ImportOptions(access.AsUser("vera"), "x"); err == nil {
+	if _, err := cn.ImportOptions(access.AsUser("vera"), "main/x"); err == nil {
 		t.Error("a viewer's import: no refusal")
 	}
 
@@ -177,7 +178,7 @@ func TestImportOptions(t *testing.T) {
 	if got := o.FileURL("My Deck (v2).pdf"); got != "/spaces/~alice/_assets/My%20Deck%20%28v2%29.pdf" {
 		t.Errorf("FileURL: %q", got)
 	}
-	shared, err := cn.ImportOptions(access.AsUser("bob"), "vault")
+	shared, err := cn.ImportOptions(access.AsUser("bob"), "main/vault")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,8 +248,10 @@ func TestImportLinksAreWrittenFromTheSpaceImportedInto(t *testing.T) {
 // link inside the space can write ("%2e" climbs in a browser) is refused
 // with nothing made, the space's home not created either (fix 2's order;
 // 6b3b review). The converter's Link (ImportOptions) answers false for
-// such a name and for one in no space, true for one inside the space;
-// its OneStore twin writes the rel, as before.
+// such a name and for one in no space, true for one inside the space
+// (its OneStore twin, which writes the rel, is importFrom's row in
+// TestImportLinksAreWrittenFromTheSpaceImportedInto: no wiki is made on
+// one store any more).
 func TestImportOnSpaceStoresAsksTheLinkBeforeTheHome(t *testing.T) {
 	t.Parallel()
 	ss := linksReadersWiki(t)
@@ -283,13 +286,5 @@ func TestImportOnSpaceStoresAsksTheLinkBeforeTheHome(t *testing.T) {
 		if got, ok := opts.Link(slug); got != want || ok != (want != "") {
 			t.Errorf("SpaceStores Link(%q) = %q, %v; want %q", slug, got, ok, want)
 		}
-	}
-	one := importOpContent(t)
-	opts, err = one.ImportOptions(alice, "fresh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, ok := opts.Link("fresh/a%2eb"); got != "fresh/a%2eb" || !ok {
-		t.Errorf("OneStore Link = %q, %v; want the rel", got, ok)
 	}
 }

@@ -17,14 +17,14 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	for _, rel := range []string{"index.md", layouttest.Own("bob", "notes.md")} {
+	for _, rel := range []string{"main/index.md", layouttest.Own("bob", "notes.md")} {
 		x3Draft(t, cn, rel, "# Changed\n")
 	}
 	head := storeHead(t, cn)
 	for _, c := range []struct {
 		user, rel string
 		kind      refusal.Refusal
-	}{{"vera", "index.md", refusal.RefusedReadOnly}, {"alice", layouttest.Own("bob", "notes.md"), refusal.RefusedNotFound}} {
+	}{{"vera", "main/index.md", refusal.RefusedReadOnly}, {"alice", layouttest.Own("bob", "notes.md"), refusal.RefusedNotFound}} {
 		err := cn.CommitFile(ph, access.AsUser(c.user), c.rel)
 		if rf, refused := refusal.RefusalOf(err); !refused || rf.Kind != c.kind {
 			t.Errorf("%s committing %s: %v, want a refusal of kind %d", c.user, c.rel, err, c.kind)
@@ -33,13 +33,13 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 			t.Fatalf("%s's refused commit of %s committed (HEAD %s, was %s)", c.user, c.rel, got, head)
 		}
 	}
-	if err := cn.CommitFile(ph, access.AsUser("alice"), "index.md"); err != nil || storeHead(t, cn) == head {
+	if err := cn.CommitFile(ph, access.AsUser("alice"), "main/index.md"); err != nil || storeHead(t, cn) == head {
 		t.Errorf("alice's commit of index.md: %v, HEAD moved: %v", err, storeHead(t, cn) != head)
 	}
-	if v := x3Version(t, cn, storeHead(t, cn)); v.Author != "alice" || !slices.Equal(x3Files(t, cn, string(v.ID)), []string{"index.md"}) {
+	if v := x3Version(t, cn, storeHead(t, cn)); v.Author != "alice" || !slices.Equal(x3Files(t, cn, string(v.ID)), []string{"main/index.md"}) {
 		t.Errorf("alice's commit: by %q, of %v", v.Author, x3Files(t, cn, string(v.ID)))
 	}
-	if got := storePage(cn, "index.md"); got != "# Changed\n" {
+	if got := storePage(cn, "main/index.md"); got != "# Changed\n" {
 		t.Errorf("index.md after alice's commit: %q", got)
 	}
 }
