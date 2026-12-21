@@ -879,7 +879,7 @@ export class Sim {
     }
     const history = new Set();
     if (this.inHistory.size) {
-      const { stdout } = await promisify(execFile)('git', ['-C', this.cfg.wiki, 'log', '-p', '--format=', '--', `${this.slug}.md`],
+      const { stdout } = await promisify(execFile)('git', ['-C', join(this.cfg.wiki, 'main'), 'log', '-p', '--format=', '--', `${this.slug.replace(/^main\//, '')}.md`],
                                                      { maxBuffer: 1 << 26 });
       for (const w of wordsOf(stdout)) history.add(w);
     }
@@ -942,7 +942,7 @@ export async function runOrder(env, { seed = 0, order = 0, profile, editors, lin
     const n = Math.ceil(lines / 3);
     sections = Array.from({ length: editors }, (_, i) => (i === 0 || c.chance(0.5) ? 1 + c.int(n) : null));
   }
-  const sim = new Sim({ ...env, slug: `sim/${tag}-${seed}-${order}`, editors, sections });
+  const sim = new Sim({ ...env, slug: `main/sim/${tag}-${seed}-${order}`, editors, sections });
   await sim.start(startText(lines, !!sections?.some(Boolean)));
   const done = [];
   const until = Math.min(Date.now() + ORDER_SECONDS * 1000, env.until ?? Infinity);
@@ -976,7 +976,7 @@ async function signIn(cfg) {
     users[name] = serverUser(cfg.base, name);
     await users[name].login(password);
   }
-  const probe = await Object.values(users)[0].request('/api/page-hash/index', { method: 'POST' });
+  const probe = await Object.values(users)[0].request('/api/page-hash/main/index', { method: 'POST' });
   if (probe.status !== 200) throw new Error(`the probe's poll was answered ${probe.status}`);
   return users;
 }
