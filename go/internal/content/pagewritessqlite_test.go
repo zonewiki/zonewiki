@@ -27,7 +27,7 @@ func pageWritesWiki(t *testing.T) (cn *Content, fail *bool, inner *storage.Store
 	})
 	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", "")+entriesUser("vera", "role = viewer\n"))
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes, vera:reads\n")
-	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nOne.\n", false)
+	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
 	return cn, fail, inner
 }
 
@@ -65,7 +65,7 @@ func pageWritesText(t *testing.T, cn *Content, slug string) string {
 // On SQLite a change's page has its diff's link.
 func TestOnSQLiteAChangesPageLinksItsDiff(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
-	items := cn.ChangeItems(history.LogEntry{Sha: storage.VersionAt{ID: "abc1234"}, Files: []string{"notes.md"}}, history.ChangedTasks{})
+	items := cn.ChangeItems(history.LogEntry{Sha: storage.VersionAt{ID: "abc1234"}, Files: []string{"main/notes.md"}}, history.ChangedTasks{})
 	if len(items) != 1 || items[0].Href == "" {
 		t.Errorf("the change's items: %+v; want notes with its diff's link", items)
 	}

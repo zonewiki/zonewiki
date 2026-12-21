@@ -15,14 +15,14 @@ import (
 // read no name, never a guess.
 func TestOnSQLiteDraftWriterIsTheEntrysWriter(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
-	for _, rel := range []string{"a.md", "v.md", "h.md", "s.md"} {
+	for _, rel := range []string{"main/a.md", "main/v.md", "main/h.md", "main/s.md"} {
 		writersLand(t, cn, "carol", rel, "# Page\n", false)
 	}
-	writersLand(t, cn, "bob", "a.md", "# Page\n\nbob typed\n", true)
-	writersLand(t, cn, store.Visitor, "v.md", "# Page\n\na visitor typed\n", true)
-	writersLand(t, cn, "", "h.md", "# Page\n\nno one's\n", true)
-	writersLand(t, cn, "alice", "s.md", "# Page\n\nalice typed\n", true)
-	writersLand(t, cn, "bob", "s.md", "# Page\n\nalice typed\n\nbob typed\n", true)
+	writersLand(t, cn, "bob", "main/a.md", "# Page\n\nbob typed\n", true)
+	writersLand(t, cn, store.Visitor, "main/v.md", "# Page\n\na visitor typed\n", true)
+	writersLand(t, cn, "", "main/h.md", "# Page\n\nno one's\n", true)
+	writersLand(t, cn, "alice", "main/s.md", "# Page\n\nalice typed\n", true)
+	writersLand(t, cn, "bob", "main/s.md", "# Page\n\nalice typed\n\nbob typed\n", true)
 	alice, bob := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
 	for _, c := range []struct {
 		name string
@@ -30,18 +30,18 @@ func TestOnSQLiteDraftWriterIsTheEntrysWriter(t *testing.T) {
 		slug string
 		want string
 	}{
-		{"another's", alice, "a", "bob"},
-		{"one's own", bob, "a", "bob"},
-		{"a visitor's", alice, "v", store.Visitor},
-		{"no one's", alice, "h", ""},
-		{"two writers", alice, "s", "alice,bob"},
+		{"another's", alice, "main/a", "bob"},
+		{"one's own", bob, "main/a", "bob"},
+		{"a visitor's", alice, "main/v", store.Visitor},
+		{"no one's", alice, "main/h", ""},
+		{"two writers", alice, "main/s", "alice,bob"},
 	} {
 		if got := strings.Join(cn.DraftWriters(c.rq, c.slug), ","); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
 	*fail = true
-	if got := cn.DraftWriters(alice, "s"); got != nil {
+	if got := cn.DraftWriters(alice, "main/s"); got != nil {
 		t.Errorf("writers the store couldn't read: %q", got)
 	}
 }
