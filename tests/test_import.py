@@ -246,8 +246,13 @@ def test_a_folder_there_already_is_refused(client, wiki):
     resp = upload(client)
     assert resp.status_code == 409 or resp.status_code == 400
     assert "is there already" in resp.get_data(as_text=True) and waiting(wiki) == {}
-    resp = upload(client, folder=layout.own("bob", "x"))
-    assert resp.status_code == 404 and waiting(wiki) == {}
+    # The folder is one in the space chosen (the main space here): a ~ path names no one's
+    # private space there, and is refused alike whoever it would be.
+    resp, hers = upload(client, folder=layout.own("bob", "x")), upload(client, folder=layout.own("alice", "x"))
+    assert resp.status_code == 400 and "can&#39;t have a &#34;~&#34; in its name (&#34;main/~/bob/home/x&#34;)" in resp.get_data(as_text=True), resp.status_code
+    said = lambda r: re.search(r"A page or folder can&#39;t have [^<]*", r.get_data(as_text=True))[0]  # noqa: E731
+    assert hers.status_code == 400 and said(hers).replace("alice", "bob") == said(resp), said(hers)
+    assert waiting(wiki) == {}
 
 
 def test_too_big_a_zip_is_refused_and_says_so(client, wiki, monkeypatch):

@@ -157,7 +157,7 @@ def test_a_rename_follows_in_a_space_the_renamer_isnt_in(client, wiki):
     in ops: in Zonewiki's commit, and her answer doesn't name the page."""
     write_space(wiki, "ops", "members = alice:owns\n")
     shelf = "# Shelf\n\n[[tasks: list=recipes/todo]]\n"
-    write_page(wiki, "ops/shelf", shelf)
+    assert client.post(f"/api/save/{layout.space('ops', 'shelf')}", data={"content": shelf}, headers=HOST).status_code == 200
     write_space(wiki, "recipes", "members = alice:owns, bob:writes\n")
     write_space(wiki, "ops", "members = bob:owns\n")
     said = mcp(client, "rename_task_list", list="recipes/todo", new_name="dishes", summary="x")
