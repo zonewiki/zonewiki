@@ -63,6 +63,7 @@ type spacesView struct {
 	Admin          bool
 	MayMake        bool               // the form that makes a space
 	MayMakePrivate bool               // the form's Only me (MayMakePrivateSpace), never in sharing mode
+	ShareKeepsName bool               // Share… keeps a private space's name (SpaceStores: its folder is renamed whole, design M8): its form asks none
 	Private        []wiki.Space       // the user's private spaces, Only you; none in sharing mode
 	Names          spaces.MemberNames // what a member list's field completes (js/rolepick.js)
 	NoSpace        []string           // an admin's: folders in spaces/ that are no space
@@ -172,6 +173,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 		MayMake: sv.wk.Spaces.MayMakeSpace(user), Names: sv.wk.Spaces.MemberChoices(rq), Admin: admin, Listed: sv.wk.Spaces.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.Spaces.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	v.MayMakePrivate, v.Private, v.NewOnlyMe = sv.privateShown(rq, r, v.MayMake)
+	v.ShareKeepsName = sv.wk.Store.Layout() == place.SpaceStores
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	}

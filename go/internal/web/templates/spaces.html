@@ -175,7 +175,9 @@
       {{- if $.MayMake}}
       <form method="post" action="/spaces/private/{{.Name}}/share" class="group-form space-share">
         <p class="users-help"><strong>Share…</strong> Make it a space with others: its pages move into the new space's folder, links to them following, and you are asked who will see them first.</p>
+        {{- if not $.ShareKeepsName}}
         <input type="text" name="name" value="{{.Name}}" required pattern="[a-z0-9][a-z0-9-]*" maxlength="40" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Its name as a space">
+        {{- end}}
         <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off" aria-label="Its title as a space">
         <span class="spaces-new-members"><input type="text" name="members" data-roles placeholder="with: @family, anna:owns" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Who else will be in it"></span>
         <button type="submit" class="btn">Share…</button>
