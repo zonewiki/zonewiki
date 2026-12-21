@@ -21,6 +21,7 @@ from tests import layout
 from tests.conftest import HOST, create_task, write_page
 from tests.goserver import GoClient, GoServer, binary
 
+ALICE = layout.own("alice")
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
 
@@ -125,6 +126,19 @@ def rebuilt(archive: Path, change) -> Path:
     return changed
 
 
+def without_repos(wiki: Path, *folders: str) -> None:
+    """The archive's wiki folder (rebuilt's) without the repositories at
+    or under folders (each folder's whole tree, each from the list of repositories):
+    what an archive of a wiki without those spaces holds."""
+    listed = wiki / ".zone" / "archive.json"
+    archive = json.loads(listed.read_text())
+    for folder in folders:   # "~": the users' spaces, all
+        shutil.rmtree(wiki / folder)
+    gone = lambda r: any(r["folder"] == f or r["folder"].startswith(f + "/") for f in folders)  # noqa: E731
+    archive["repos"] = [r for r in archive["repos"] if not gone(r)]
+    listed.write_text(json.dumps(archive))
+
+
 def names(archive: Path) -> list[str]:
     with tarfile.open(archive) as t:
         return t.getnames()
@@ -140,7 +154,7 @@ class TestExport:
         assert stat.S_IMODE(archive.stat().st_mode) == 0o600
         held = names(archive)
         for name in ("wiki/main/.git/HEAD", "wiki/main/index.md", "wiki/main/garden/roses.md", "wiki/~/alice/home/secret.md",
-                     "wiki/main/_assets/pic.bin", "wiki/.zone-format", "wiki/.zone/config"):
+                     "wiki/main/_assets/pic.bin", "wiki/.zone/config"):
             assert name in held, name
         # Of .zone/, the list of repositories, the settings file and who is
         # in each space (the main space's file): no session key, no index.
@@ -155,10 +169,11 @@ class TestExport:
             assert stat.S_IMODE(t.getmember("wiki/.zone/config").mode) == 0o600
             assert "origin" not in t.extractfile("wiki/main/.git/config").read().decode()
             # Format 3: one repository, the wiki's, at the top, and the
-            # format of the wiki's files, as its .zone-format says.
-            wiki_format = int((source / ".zone-format").read_text())
+            # format of the wiki's files, as its .zone/format says.
+            wiki_format = int((source / ".zone" / "format").read_text())
             assert json.loads(t.extractfile("wiki/.zone/archive.json").read()) == {
-                "format": 3, "wiki_format": wiki_format, "repos": [{"folder": ""}]}
+                "format": 3, "wiki_format": wiki_format,
+                "repos": [{"folder": "main"}, {"folder": ALICE}, {"folder": layout.own("bob")}]}
         assert "[user alice]" in config and "hosts = wiki.example" in config
 
     def test_a_file_that_is_there_is_not_written_over(self, source, out):
@@ -197,7 +212,7 @@ class TestExport:
 
     def test_a_wiki_without_history_has_nothing_to_export(self, wiki_dir, out):
         r = zonewiki("export", "--output", out / "wiki.tar.gz", data=wiki_dir)
-        assert r.returncode == 1 and "keeps no history" in r.stderr
+        assert r.returncode == 1 and "holds files (main/) but isn't" in r.stderr
         assert not list(out.iterdir())
 
     def test_a_link_in_the_history_is_a_file_in_the_archive(self, source, out):
@@ -245,12 +260,12 @@ class TestImport:
 
         assert (dest / "main/garden" / "roses.md").read_text() == "# Roses\n\nPrune in March.\n"
         assert (dest / layout.uploads(name="pic.bin")).read_bytes() == bytes(range(256)) * 4
-        assert (dest / ".zone-format").read_text() == (source / ".zone-format").read_text()
+        assert (dest / ".zone" / "format").read_text() == (source / ".zone" / "format").read_text()
         assert not (dest / ".zone-import").exists()
         assert git(dest, "rev-parse", "HEAD") == git(source, "rev-parse", "HEAD")
         assert git(dest, "log", "--format=%s") == git(source, "log", "--format=%s")
         assert git(dest, "status", "--porcelain") == "" and git(dest, "remote") == ""
-        subprocess.run(["git", "fsck", "--strict"], cwd=dest, check=True, capture_output=True, env=settings.GIT_ENV)
+        subprocess.run(["git", "fsck", "--strict"], cwd=dest / layout.MAIN, check=True, capture_output=True, env=settings.GIT_ENV)
 
         config = dest / ".zone" / "config"
         text = config.read_text()
@@ -261,7 +276,7 @@ class TestImport:
         # Of .zone/, what the import wrote: no key, no sessions of the old
         # host; who is in each space; the settings' empty lock file, which
         # the import's move of .zone/ takes as every settings writer does.
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "imported", "spaces"]
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "format", "imported", "repos", "spaces"]
         assert "Who is in each space came along (1 space)." in said
 
         with served(dest, monkeypatch, tmp_path_factory) as c:
@@ -326,11 +341,11 @@ class TestImport:
         archive = export(source, out)
         dest = out / "wiki"
         dest.mkdir()
-        (dest / "main/index.md").write_text("# Mine\n")
+        (dest / "index.md").write_text("# Mine\n")
         (dest / "notes").mkdir()
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 1 and "isn't empty" in r.stderr and "index.md" in r.stderr
-        assert (dest / "main/index.md").read_text() == "# Mine\n"
+        assert (dest / "index.md").read_text() == "# Mine\n"
         assert sorted(p.name for p in dest.iterdir()) == ["index.md", "notes"]
         # The wiki it came from, Zonewiki running on it, is refused before that.
         r = zonewiki("import", archive, data=source)
@@ -372,7 +387,7 @@ class TestImport:
         ('{"format": 2}', "names no repository"),
         ('{"format": 4, "wiki_format": 3, "repos": [{"folder": ""}]}', "newer Zonewiki"),
         ('{"format": 3, "repos": [{"folder": ""}]}', "doesn't say the format of the wiki's files"),
-        ('{"format": 2, "repos": [{"folder": ""}, {"folder": "dev"}]}', "no git repository in it (wiki/spaces/dev/.git)"),
+        ('{"format": 3, "wiki_format": 4, "repos": [{"folder": "main"}, {"folder": "dev"}]}', "no git repository in it (wiki/dev/.git)"),
     ])
     def test_a_list_of_repositories_that_does_not_hold_is_refused(self, source, out, text, said):
         def listed(wiki):
@@ -413,7 +428,7 @@ class TestImport:
 
     def test_an_archive_without_a_settings_file(self, source, out):
         dest = out / "wiki"
-        r = zonewiki("import", rebuilt(export(source, out), lambda wiki: shutil.rmtree(wiki / ".zone")), data=dest)
+        r = zonewiki("import", rebuilt(export(source, out), lambda wiki: (without_repos(wiki, "~"), (wiki / ".zone" / "config").unlink())), data=dest)
         assert r.returncode == 0, r.stderr
         assert "held no settings file" in r.stdout.decode()
         assert not (dest / ".zone" / "config").exists()
@@ -449,6 +464,7 @@ class TestImport:
         """A wiki with one password and no users: with --users-only its
         login is the host's to give (a first user)."""
         def one_password(wiki):
+            without_repos(wiki, "~")
             (wiki / ".zone" / "config").write_text(
                 f"password = {goserver.password_hash('pw')}\nmcp-token = {goserver.token_hash('t')}\nlocale = fr\n")
         archive = rebuilt(export(source, out), one_password)
@@ -660,7 +676,7 @@ class TestUnfinishedImport:
         dest = out / "wiki"
         (dest / ".zone-import" / "wiki").mkdir(parents=True)
         (dest / "half.md").write_text("# Moved in before the import was killed\n")
-        (dest / "main/garden").mkdir()
+        (dest / "garden").mkdir()
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 0, r.stderr
         assert "didn't finish" in r.stderr and "starting over" in r.stderr
@@ -669,12 +685,13 @@ class TestUnfinishedImport:
 
     def test_zonewiki_does_not_start_on_half_a_wiki(self, out):
         (out / ".zone-import").mkdir()
-        (out / "index.md").write_text("# Home\n")
+        (out / "main").mkdir()
+        (out / "main" / "index.md").write_text("# Home\n")
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         r = subprocess.run([str(binary()), "--addr", "127.0.0.1:0"], env={**env, "ZONE_DATA": str(out), "ZONE_INIT": "1"},
                            capture_output=True, text=True, timeout=60)
         assert r.returncode == 1 and "an import didn't finish" in r.stderr
-        assert sorted(p.name for p in out.iterdir()) == [".zone-import", "index.md"]
+        assert sorted(p.name for p in out.iterdir()) == [".zone-import", "main"]
 
 
 @pytest.mark.skipif(not shutil.which("tar"), reason="needs tar")
@@ -715,9 +732,9 @@ class TestWhatUsersKeep:
 
     def test_watches_looks_and_mail_choices_move(self, source, out, monkeypatch, tmp_path_factory):
         head = git(source, "rev-parse", "HEAD")
-        watch = {"watch": {"garden/": 1790000001, "garden/roses": 1790000000},
-                 "seen": {"garden/roses": {"at": 1790000002, "sha": head}}, "mail": ["assigned", "digest"],
-                 "mentions": {"garden/roses": {"at": 1790000003, "by": "bob", "sha": head[:7]}}}
+        watch = {"watch": {"main/garden/": 1790000001, "main/garden/roses": 1790000000},
+                 "seen": {"main/garden/roses": {"at": 1790000002, "sha": head}}, "mail": ["assigned", "digest"],
+                 "mentions": {"main/garden/roses": {"at": 1790000003, "by": "bob", "sha": head[:7]}}}
         seen = {"0123abcd-0000-4000-8000-000000000000": self.LOOK}
         self.keeps(source, "watch", "alice", watch)
         self.keeps(source, "seen", "alice", seen)
@@ -771,7 +788,7 @@ class TestWhatUsersKeep:
         assert self.kept(dest, "seen", "alice") == {"cdef0123": self.LOOK, "fedc3210": {"at": "2026-11-20T10:00"}}
         assert sorted(p.name for p in (dest / ".zone" / "watch").iterdir()) == ["alice.json"]
         assert sorted(p.name for p in (dest / ".zone" / "seen").iterdir()) == ["alice.json"]
-        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "imported", "seen", "spaces", "watch"]
+        assert sorted(p.name for p in (dest / ".zone").iterdir()) == ["config", "config.lock", "format", "imported", "repos", "seen", "spaces", "watch"]
         assert not (dest / ".zone" / "seen" / "alice.json").is_symlink()
 
     def test_a_users_file_too_big_refuses_the_archive(self, source, out):
@@ -786,7 +803,7 @@ class TestWhatUsersKeep:
         self.keeps(source, "watch", "alice", {"watch": {"garden/roses": 5}})
         archive = export(source, out)
         dest = out / "wiki"
-        r = zonewiki("import", rebuilt(archive, lambda wiki: (wiki / ".zone" / "config").unlink()), data=dest)
+        r = zonewiki("import", rebuilt(archive, lambda wiki: (without_repos(wiki, "~"), (wiki / ".zone" / "config").unlink())), data=dest)
         assert r.returncode == 0, r.stderr
         assert "came along" not in r.stdout.decode() and not (dest / ".zone" / "watch").exists()
 
@@ -827,7 +844,7 @@ class TestSpacesMove:
         assert (dest / layout.member_list("main")).read_text() == (spaced / layout.member_list("main")).read_text()
         assert '"space":"dev"' in (dest / ".zone" / "spaces.log").read_text()
         for name in ("dev", "main", "spaces.log"):
-            assert stat.S_IMODE((dest / ".zone" / name).stat().st_mode) == 0o600, name
+            assert stat.S_IMODE((dest / ".zone" / ("spaces" if name != "spaces.log" else "") / name).stat().st_mode) == 0o600, name
         with served(dest, monkeypatch, tmp_path_factory) as c:
             assert login(c, "alice").status_code == 302
             assert b"The dev plan" in c.get(f"/page/{layout.space("dev", "plan")}", headers=HOST).data
@@ -865,7 +882,7 @@ class TestSpacesMove:
             assert c.post(f"/api/save/{layout.space("dev", "plan")}", data={"content": "# Bob\n"}, headers=HOST).status_code == 403
 
     def test_without_the_files_the_spaces_are_no_ones(self, spaced, out, monkeypatch, tmp_path_factory):
-        archive = rebuilt(export(spaced, out), lambda wiki: shutil.rmtree(wiki / ".zone" / "spaces"))
+        archive = rebuilt(export(spaced, out), lambda wiki: (without_repos(wiki, "dev"), shutil.rmtree(wiki / ".zone" / "spaces")))
         dest = out / "wiki"
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 0, r.stderr
@@ -975,7 +992,7 @@ class TestPrivateSpacesMove:
     def test_without_users_no_private_space_comes(self, journals, out):
         archive = export(journals, out)
         dest = out / "wiki"
-        r = zonewiki("import", rebuilt(archive, lambda wiki: (wiki / ".zone" / "config").unlink()), data=dest)
+        r = zonewiki("import", rebuilt(archive, lambda wiki: (without_repos(wiki, "~"), (wiki / ".zone" / "config").unlink())), data=dest)
         assert r.returncode == 0, r.stderr
         assert not (dest / ".zone" / "spaces" / "~alice").exists()
 
