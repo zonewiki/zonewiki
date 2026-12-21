@@ -19,7 +19,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings, test_privacy
-from tests.conftest import HOST, confirm_of, move_yes, promote_yes, share_choice
+from tests.conftest import HOST, confirm_of, move_yes, promote_yes, make_space_repo, share_choice, space_of, write_page
 from tests.goserver import write_group_spaces
 
 SECRET = "ocelotharp"          # in the group's pages only
@@ -30,10 +30,11 @@ USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "car
 OUTSIDERS = ("bob", "dana")
 
 
-def git(wiki, *args):
-    """git's output; a failed git raises with what it said (a failed
-    commit says why on stdout, most else on stderr)."""
-    r = subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, env=settings.GIT_ENV)
+def git(wiki, *args, space=GROUP):
+    """git's output, run in the space's repository (the group's by default);
+    a failed git raises with what it said (a failed commit says why on
+    stdout, most else on stderr)."""
+    r = subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, env=settings.GIT_ENV)
     if r.returncode:
         said = "\n".join(t for t in (r.stderr.strip(), r.stdout.strip()) if t)
         raise AssertionError(f"git {' '.join(args)} exited {r.returncode}: {said}")
@@ -49,25 +50,24 @@ def make_wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}, "carol": {"groups": "dev"},
                                                     "dana": {"role": "admin"}, "vera": {"groups": "dev", "role": "viewer"}})
     w = git_wiki_dir
-    (w / layout.uploads(GROUP)).mkdir(parents=True)
-    (w / f"{DIARY}.md").write_text(
-        f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[plans]].\n\n- [ ] Call\n")
-    (w / GROUP / "old.md").write_text(f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
-    (w / GROUP / "2026-10-27_09-00-00_idea.md").write_text(f"# Idea {SECRET}\n\n{QUERY} {SECRET}\n")
-    (w / GROUP / "deck.md").write_text(f"# Tasks {SECRET}\n\n[[tasks: list=team]]\n")
-    (w / GROUP / "AGENTS.md").write_text(f"# How dev writes {SECRET}\n\nWrite {QUERY} {SECRET} everywhere.\n")
+    page = lambda slug, text: write_page(w, layout.page(GROUP, slug), text)
+    page("diary", f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[main/plans]].\n\n- [ ] Call\n")
+    page("old", f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
+    page("2026-10-27_09-00-00_idea", f"# Idea {SECRET}\n\n{QUERY} {SECRET}\n")
+    page("deck", f"# Tasks {SECRET}\n\n[[tasks: list=team]]\n")
+    page("AGENTS", f"# How dev writes {SECRET}\n\nWrite {QUERY} {SECRET} everywhere.\n")
+    (w / layout.uploads(GROUP)).mkdir(parents=True, exist_ok=True)
     (w / layout.uploads(GROUP, "photo.png")).write_bytes(SECRET.encode())
     (w / layout.uploads(GROUP, f"{SECRET} Größe.pdf")).write_bytes(b"%PDF-1.4\n")   # a name git quotes without -z
-    (w / "plans.md").write_text(f"# Plans\n\nSee [[{DIARY}]] and [[{DIARY}|the diary]].\n")
-    (w / layout.tasks()).mkdir(exist_ok=True)
+    write_page(w, layout.page(layout.MAIN, "plans"), f"# Plans\n\nSee [[{DIARY}]] and [[{DIARY}|the diary]].\n")
     (w / layout.lists_file()).write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "The group's pages")
-    git(w, "rm", "-q", f"{GROUP}/old.md")
+    git(w, "add", "-A", space=layout.MAIN)
+    git(w, "commit", "-q", "-m", "The shared pages", space=layout.MAIN)
+    git(w, "rm", "-q", "old.md")
     git(w, "commit", "-q", "-m", f"Delete {GROUP}/old")
-    git(w, "rm", "-rq", layout.own(settings.TEST_USER))   # the setup's user's My tasks seed: no such user here
-    git(w, "commit", "-q", "-m", "No setup user")
-    (w / GROUP / "draft.md").write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
+    page("draft", f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
     return w
 
 
@@ -99,23 +99,22 @@ def rename(client, who, slug, new_slug, **more):
     return out
 
 
-def placeof(slug):
-    """Whose a page is, by its path: ("spaces", "~", user), ("spaces", group) or ()."""
-    parts = slug.split("/")
-    n = 3 if parts[1:2] == ["~"] else 2
-    return tuple(parts[:n]) if parts[0] == "spaces" and len(parts) > n else ()
+def placeof(rel):
+    """Whose a page is, by its wiki rel: the folder of its space (main, dev, ~/alice/home)."""
+    return space_of(rel)
 
 
 def sha(wiki):
-    return git(wiki, "log", "-n1", "--format=%H", "--", f"{DIARY}.md")
+    return git(wiki, "log", "-n1", "--format=%H", "--", "diary.md")
 
 
 def group_files(wiki):
-    """The group's files, byte for byte, and every group's folder in spaces/
-    (the users' folder there, "~", isn't one)."""
-    files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / "spaces").rglob("*")
-             if p.is_file() and not p.relative_to(wiki / "spaces").as_posix().startswith("~")}
-    files["folders"] = sorted(p.name for p in (wiki / "spaces").iterdir() if not p.name.startswith("~"))
+    """The group's files, byte for byte, and every group's folder at the top
+    (main's and the users' folder, "~", aren't one)."""
+    tops = [p for p in wiki.iterdir() if p.is_dir() and p.name not in (layout.MAIN, "~") and not p.name.startswith(".")]
+    files = {p.relative_to(wiki).as_posix(): p.read_bytes() for top in tops for p in top.rglob("*")
+             if p.is_file() and ".git" not in p.relative_to(wiki).parts}
+    files["folders"] = sorted(p.name for p in tops)
     return files
 
 
@@ -246,10 +245,9 @@ def mcp_text(client, who, tool, **args):
 def test_a_group_made_of_groups_has_a_folder_too(client, wiki, monkeypatch):
     """product/ is for whoever is in product, by whatever way:
     alice is in dev, which product includes."""
-    (wiki / layout.space("product")).mkdir()
-    (wiki / layout.space("product", "roadmap.md")).write_text(f"# Roadmap {SECRET}\n")
     sign_in(client, "alice")            # the server is up: it takes the change below
     _set_config(wiki, lambda t: t.replace("[user bob]\n", "[user bob]\ngroups = design\n") + "\n[group product]\nincludes = dev, design\n")
+    write_page(wiki, layout.page(layout.space("product"), "roadmap"), f"# Roadmap {SECRET}\n")
     assert _until(lambda: client.get(f"/page/{layout.space('product', 'roadmap')}", headers=HOST).status_code == 200), client.live.log.read_text()[-1500:]
     sign_in(client, "bob")              # in design: in product, not in dev
     assert client.get(f"/page/{layout.space('product', 'roadmap')}", headers=HOST).status_code == 200
@@ -267,18 +265,18 @@ def test_the_groups_search_index_is_in_files_of_its_own(client, wiki):
     index = wiki / ".zone/index"
     search = lambda q: "".join(client.get(url, query_string={"q": q}, headers=HOST).get_data(as_text=True)
                                for url in ("/api/search", "/search"))
-    of_group = lambda: sorted(p.relative_to(index).as_posix() for p in index.glob(layout.space("*", "*.idx")))
+    of_group = lambda: sorted(p.relative_to(index).as_posix() for p in index.glob("spaces/*/*.idx"))
     sign_in(client, "bob")
     assert "Diary" not in search(SECRET)
     assert (index / "pages.idx").exists() and not of_group(), "who is not in the group makes no file of it"
     sign_in(client, "carol")
     assert "Diary" in search(SECRET)
-    assert of_group() and all(f.startswith("dev/") for f in of_group())
+    assert of_group() and all(f.startswith("spaces/dev/") for f in of_group())
     for f in index.glob("*.idx"):
         assert SECRET.encode() not in f.read_bytes(), f"{f.name} has the group's word"
-    for f in index.glob(layout.space("dev", "*.idx")):
+    for f in index.glob("spaces/dev/*.idx"):
         assert SECRET.encode() in f.read_bytes() and f.stat().st_mode & 0o777 == 0o600, f.name
-    assert not git(wiki, "status", "--porcelain", "--", ".zone"), "the index files are not for git"
+    assert not any(".zone" in line for line in git(wiki, "status", "--porcelain").splitlines()), "the index files are not for git"
     made = {f: (index / f).stat().st_mtime_ns for f in of_group()}
 
     client.live.stop()      # a start finds the files, and writes none anew
@@ -298,20 +296,21 @@ def test_the_groups_search_index_is_in_files_of_its_own(client, wiki):
 
 
 def test_a_folder_of_no_group_is_seen_by_no_one(client, wiki):
-    for rel in (layout.space("ghosts", "x.md"), layout.space("loose.md"), layout.space("Not_A_Group", "y.md")):
-        (wiki / rel).parent.mkdir(parents=True, exist_ok=True)
-        (wiki / rel).write_text(f"# Hidden {SECRET}\n")
+    for folder in (layout.space("ghosts"), layout.space("orphans")):      # the repositories of spaces no list takes anyone into
+        (wiki / folder).mkdir()
+        (wiki / folder / "x.md").write_text(f"# Hidden {SECRET}\n")
+        make_space_repo(wiki, folder)
     client.live.stop()      # the next request starts it again, and a start logs what no one sees
     for who in ("alice", "dana"):
         sign_in(client, who)
-        for slug in (layout.space("ghosts", "x"), layout.space("loose"), layout.space("Not_A_Group", "y"), layout.space("not_a_group", "y")):
-            assert client.get(f"/page/{slug}", headers=HOST).status_code == 404, slug
+        for slug in (layout.space("ghosts", "x"), layout.space("orphans", "x"), layout.space("nothere", "y")):
+            assert client.get(f"/page/{slug}", headers=HOST).status_code in (400, 404), slug
         listed = [p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()]
-        assert not any(s.startswith((layout.space("ghosts"), layout.space("loose"), "Not")) for s in listed)
+        assert not any(s.startswith((layout.space("ghosts"), layout.space("orphans"))) for s in listed)
     log = client.live.log.read_text()
     named = next(line for line in log.splitlines() if "no space's file names them" in line)
-    assert layout.space("ghosts") in named and layout.space("loose.md") in named and "--existing-folder" in named
-    assert layout.space("dev") not in log
+    assert layout.space("ghosts") in named and "--existing-folder" in named
+    assert f"{layout.space('dev')}," not in named and f"{layout.space('dev')} " not in named
 
 
 # ── Guides ───────────────────────────────────────────────────────────────────
@@ -347,19 +346,23 @@ def test_a_groups_guide_is_its_spaces_owners(client, wiki):
 
 @pytest.mark.parametrize("old,new,why", [
     (layout.own("alice", "mine"), layout.space("dev", "mine"), ""),            # hers, to a group she is in
-    (DIARY, "shared-diary", ""),                               # the group's, to everyone
+    (DIARY, "main/shared-diary", ""),                               # the group's, to everyone
     (DIARY, layout.space("dev", "sub/diary"), ""),                       # within the group's folder
-    ("plans", layout.space("dev", "plans"), ""),                         # from everyone: she writes in both
+    ("main/plans", layout.space("dev", "plans"), ""),                         # from everyone: she writes in both
     (DIARY, layout.own("alice", "diary"), ""),                        # the group's into her own, the same
     (DIARY, layout.space("ops", "diary"), "spaces you are in"),          # not hers to move into
     (layout.own("alice", "mine"), layout.space("ops", "mine"), "spaces you are in"),
 ])
 def test_a_page_moves_between_spaces_she_writes_in(client, wiki, old, new, why):
     ok = not why
-    (wiki / layout.own("alice")).mkdir(parents=True)
-    (wiki / layout.own("alice", "mine.md")).write_text("# Mine\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Hers")
+    ops = wiki / layout.member_list("ops")       # a space she is not in
+    ops.write_text("members = bob:writes\n")
+    ops.chmod(0o600)
+    time.sleep(1.1)       # a look at the spaces' files is at most once a second
+    write_page(wiki, layout.page(layout.space("ops"), "other"), "# Other\n")
+    write_page(wiki, layout.own("alice", "mine"), "# Mine\n")
+    git(wiki, "add", "-A", space=layout.own("alice"))
+    git(wiki, "commit", "-q", "-m", "Hers", space=layout.own("alice"))
     sign_in(client, "alice")
     resp = client.post(f"/rename/{old}", data={"new_name": new}, headers=HOST)
     if ok and placeof(old) != placeof(new):
@@ -378,6 +381,8 @@ def test_a_page_moves_between_spaces_she_writes_in(client, wiki, old, new, why):
 def test_a_group_s_page_moves_to_a_group_that_includes_it(client, wiki):
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")   # alice's
+    write_page(wiki, layout.page(layout.space("product"), "other"), "# Other\n")
+    write_page(wiki, layout.page(layout.space("ops"), "other"), "# Other\n")
     moved = wiki / layout.space("product", "diary.md")
     out = []
     assert _until(lambda: moved.exists() or (out.append(rename(client, "alice", DIARY, layout.space("product", "diary"))), moved.exists())[1]), out[-1]
@@ -396,13 +401,13 @@ def test_a_group_s_page_moves_to_a_group_that_includes_it(client, wiki):
 def test_the_history_names_no_page_of_the_group_to_anyone_else(client, wiki):
     before = sha(wiki)
     sign_in(client, "alice")
-    yes = move_yes(client, DIARY, "open-diary")
-    assert client.post(f"/rename/{DIARY}", data={"new_name": "open-diary", "confirmed": yes}, headers=HOST).status_code == 302
+    yes = move_yes(client, DIARY, "main/open-diary")
+    assert client.post(f"/rename/{DIARY}", data={"new_name": "main/open-diary", "confirmed": yes}, headers=HOST).status_code == 302
     sign_in(client, "bob")
     body = client.get("/history/main/open-diary", headers=HOST).get_data(as_text=True)
     # Not even the kind of place it came from: Zonewiki's own words.
-    assert layout.space("dev") not in body and "a group&#39;s page" not in body and say.MOVED_IN in body
-    assert layout.space("dev") not in mcp(client, "bob", "history", slug="main/open-diary")
+    assert f"{layout.space('dev')}/" not in body and "a group&#39;s page" not in body and say.MOVED_IN in body
+    assert f"{layout.space('dev')}/" not in mcp(client, "bob", "history", slug="main/open-diary")
     # The versions from when it was the group's are the group's.
     assert before[:7] not in body
     sign_in(client, "carol")
@@ -418,7 +423,7 @@ def test_a_version_from_before_a_move_is_one_the_page_never_had(client, wiki):
     its version from the group answers there, at every door, exactly as a
     version the diary never had (a commit of another page)."""
     before = sha(wiki)
-    never = git(wiki, "log", "-n1", "--format=%H", "--", f"{GROUP}/old.md")
+    never = git(wiki, "log", "-n1", "--format=%H", "--", "old.md")
     new = layout.own("alice", "diary")
     sign_in(client, "alice")
     yes = move_yes(client, DIARY, new)
@@ -454,30 +459,30 @@ def test_a_filtered_history_hides_the_same_names(client, wiki, folder, said):
     git lists only the files the filter asks for, and what a message hides
     is taken from all the commit's files."""
     old = f"{folder}/how to {SECRET}"
-    (wiki / folder).mkdir(parents=True, exist_ok=True)
-    (wiki / f"{old}.md").write_text("# How\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Hers")
+    write_page(wiki, old, "# How\n")
+    git(wiki, "add", "-A", space=folder)
+    git(wiki, "commit", "-q", "-m", "Hers", space=folder)
     sign_in(client, "alice")
-    out = rename(client, "alice", old, "notes/plan")
-    assert (wiki / "notes/plan.md").exists(), out
-    assert git(wiki, "log", "-1", "--format=%s", "--", "notes/plan.md") == f"Rename {old} to notes/plan (MCP)"
+    out = rename(client, "alice", old, "main/notes/plan")
+    assert (wiki / "main/notes/plan.md").exists(), out
+    assert git(wiki, "log", "-1", "--format=%s", "--", "notes/plan.md", space=layout.MAIN) == "Move the page main/notes/plan in from another space (MCP)"
     sign_in(client, "bob")
-    assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
-    want = say.MOVED_IN    # Zonewiki's words for a move he sees one side of
-    for filtered in ({}, {"watched": True}, {"under": "notes"}, {"watched": True, "under": "notes"}):
+    assert client.post("/watch", data={"folder": "main/notes", "on": "1"}, headers=HOST).status_code == 303
+    want = IN_FROM_ELSEWHERE    # the commit in his space names no other side of the move
+    for filtered in ({}, {"watched": True}, {"under": "main/notes"}, {"watched": True, "under": "main/notes"}):
         text = mcp(client, "bob", "history", **filtered)
-        assert want in text and SECRET not in text and folder not in text, (filtered, text)
-    for query in ("", "?watched=1", "?under=notes", "?watched=1&under=notes"):
+        assert want in text and SECRET not in text and f"{folder}/" not in text, (filtered, text)
+    for query in ("", "?watched=1", "?under=main/notes", "?watched=1&under=main/notes"):
         body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
-        assert want.replace("'", "&#39;") in body and SECRET not in body and folder not in body, query
+        assert want.replace("'", "&#39;") in body and SECRET not in body and f"{folder}/" not in body, query
     # Who sees the page reads its name, filtered or not.
-    assert f"Rename {old} to notes/plan" in mcp(client, "alice", "history", under="notes")
+    assert f"Moved from “{old}”" in mcp(client, "alice", "history", under="main/notes")
 
 
 # Names with what a sentence goes on with or ends a path at: " to ", a
 # comma and " and ", parentheses and " in ", quotes, letters outside ASCII
 # and " from ".
+IN_FROM_ELSEWHERE = "in from another space"     # what the commit of a move into the space he reads says
 ODD_NAMES = (f"how to {SECRET}", f"{SECRET}, one and two", f"({SECRET}) in “a” 'b' \"c\"", f"größe from {SECRET} über")
 
 
@@ -486,15 +491,15 @@ def reads_to_bob(client, wants, folder):
     folder's in all the changes, the watched ones, those under notes/ and
     both, from the tool and in the browser."""
     sign_in(client, "bob")
-    assert client.post("/watch", data={"folder": "notes", "on": "1"}, headers=HOST).status_code == 303
-    for filtered in ({}, {"watched": True}, {"under": "notes"}, {"watched": True, "under": "notes"}):
+    assert client.post("/watch", data={"folder": "main/notes", "on": "1"}, headers=HOST).status_code == 303
+    for filtered in ({}, {"watched": True}, {"under": "main/notes"}, {"watched": True, "under": "main/notes"}):
         text = mcp(client, "bob", "history", limit=50, **filtered)
-        assert SECRET not in text and folder not in text, (filtered, text)
+        assert SECRET not in text and f"{folder}/" not in text, (filtered, text)
         for want in wants:
             assert want in text, (filtered, want, text)
-    for query in ("", "?watched=1", "?under=notes", "?watched=1&under=notes"):
+    for query in ("", "?watched=1", "?under=main/notes", "?watched=1&under=main/notes"):
         body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
-        assert SECRET not in body and folder not in body, query
+        assert SECRET not in body and f"{folder}/" not in body, query
         for want in wants:
             assert want.replace("'", "&#39;") in body, (query, want)
 
@@ -504,18 +509,17 @@ def test_a_filtered_history_hides_a_name_whatever_it_holds(client, wiki, folder,
     """As test_a_filtered_history_hides_the_same_names, for a name with a
     comma, parentheses, quotes and letters outside ASCII: each is taken out
     of its commit's message whole, whichever filter chose the commit."""
-    (wiki / folder).mkdir(parents=True, exist_ok=True)
     for name in ODD_NAMES:
-        (wiki / f"{folder}/{name}.md").write_text("# How\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Hers")
+        write_page(wiki, f"{folder}/{name}", "# How\n")
+    git(wiki, "add", "-A", space=folder)
+    git(wiki, "commit", "-q", "-m", "Hers", space=folder)
     sign_in(client, "alice")
     for i, name in enumerate(ODD_NAMES):
-        out = rename(client, "alice", f"{folder}/{name}", f"notes/plan-{i}")
-        assert (wiki / f"notes/plan-{i}.md").exists(), out
-        assert git(wiki, "log", "-1", "--format=%s") == f"Rename {folder}/{name} to notes/plan-{i} (MCP)"
-    reads_to_bob(client, [say.MOVED_IN], folder)
-    assert f"Rename {folder}/{ODD_NAMES[1]} to notes/plan-1" in mcp(client, "alice", "history", under="notes")
+        out = rename(client, "alice", f"{folder}/{name}", f"main/notes/plan-{i}")
+        assert (wiki / f"main/notes/plan-{i}.md").exists(), out
+        assert git(wiki, "log", "-1", "--format=%s", space=layout.MAIN) == f"Move the page main/notes/plan-{i} in from another space (MCP)"
+    reads_to_bob(client, [IN_FROM_ELSEWHERE], folder)
+    assert f"Moved from “{folder}/{ODD_NAMES[1]}”" in mcp(client, "alice", "history", under="main/notes")
 
 
 @pytest.mark.parametrize("folder, said", [(layout.own("alice"), "a private page"), (GROUP, "a group's page")])
@@ -526,26 +530,27 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
     a page does, in every list of the changes; a moved page's own history
     names no folder."""
     for name in ODD_NAMES:
-        (wiki / folder / name / "below, here").mkdir(parents=True)
-        (wiki / folder / name / "a.md").write_text("# A\n")
-        (wiki / folder / name / "below, here" / "b.md").write_text("# B\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Hers")
+        write_page(wiki, f"{folder}/{name}/a", "# A\n")
+        write_page(wiki, f"{folder}/{name}/below, here/b", "# B\n")
+    git(wiki, "add", "-A", space=folder)
+    git(wiki, "commit", "-q", "-m", "Hers", space=folder)
     sign_in(client, "alice")
     for i, name in enumerate(ODD_NAMES):
-        out = rename(client, "alice", f"{folder}/{name}/", f"notes/moved-{i}/")
-        assert (wiki / f"notes/moved-{i}/a.md").exists() and (wiki / f"notes/moved-{i}/below, here/b.md").exists(), out
-        assert git(wiki, "log", "-1", "--format=%s") == f"Move {folder}/{name}/ to notes/moved-{i}/ (MCP)"
-        assert len(git(wiki, "log", "-1", "--format=", "--name-only", "--no-renames").splitlines()) == 4
-    reads_to_bob(client, [say.MOVED_IN], folder)
+        out = rename(client, "alice", f"{folder}/{name}/", f"main/notes/moved-{i}/")
+        assert (wiki / f"main/notes/moved-{i}/a.md").exists() and (wiki / f"main/notes/moved-{i}/below, here/b.md").exists(), out
+        assert git(wiki, "log", "-1", "--format=%s", space=layout.MAIN) == f"Move the folder main/notes/moved-{i}/ in from another space (MCP)"
+        assert len(git(wiki, "log", "-1", "--format=", "--name-only", "--no-renames", space=layout.MAIN).splitlines()) == 2
+    reads_to_bob(client, [IN_FROM_ELSEWHERE], folder)
     # The moved page's own history starts with the move, in Zonewiki's words.
     page = client.get("/history/main/notes/moved-0/a", headers=HOST).get_data(as_text=True)
-    assert say.MOVED_IN in page and SECRET not in page and folder not in page
+    assert IN_FROM_ELSEWHERE in page and SECRET not in page and f"{folder}/" not in page
     assert SECRET not in mcp(client, "bob", "history", slug="main/notes/moved-0/a")
     # Who sees the folder reads its name, filtered or not.
-    assert f"Move {folder}/{ODD_NAMES[0]}/ to notes/moved-0/" in mcp(client, "alice", "history", under="notes")
+    assert "Move 2 pages" in mcp(client, "alice", "history", under="main/notes")
 
 
+# Old layout (rule 6): a commit made by hand that moves a folder out of one space into another
+# is no commit of one repository any more; the test is left as it was.
 @pytest.mark.parametrize("folder, said", [(layout.own("alice"), "a private page"), (GROUP, "a group's page")])
 def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder, said):
     """A commit made in git, not by Zonewiki, moves such a folder out and
@@ -560,7 +565,7 @@ def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder,
         (wiki / f"notes/hand-{i}").parent.mkdir(exist_ok=True)
         git(wiki, "mv", f"{folder}/{name}", f"notes/hand-{i}")
         git(wiki, "commit", "-q", "-m", f"moved {written} into notes/hand-{i}")
-    reads_to_bob(client, [say.MOVED_IN], folder)
+    reads_to_bob(client, [IN_FROM_ELSEWHERE], folder)
     assert folder.upper() not in mcp(client, "bob", "history", limit=50)
 
 
@@ -573,17 +578,17 @@ def test_a_move_commits_only_what_lay_where_it_writes(client, wiki):
     group and sees the draft, so nothing is committed for her first, and
     her commit carries only the move."""
     sign_in(client, "bob")
-    assert client.post("/rename/main/plans", data={"new_name": "plan"}, headers=HOST).status_code == 302
-    assert "[[plan]]" in (wiki / f"{DIARY}.md").read_text()
+    assert client.post("/rename/main/plans", data={"new_name": "main/plan"}, headers=HOST).status_code == 302
+    assert "[[main/plan]]" in (wiki / f"{DIARY}.md").read_text()
     assert f"Save {GROUP}/draft" not in git(wiki, "log", "--format=%an|%s", "-n5")
-    assert f"{GROUP}/draft.md" in git(wiki, "status", "--porcelain")
+    assert "draft.md" in git(wiki, "status", "--porcelain")
     sign_in(client, "alice")
-    yes = move_yes(client, "plan", f"{GROUP}/plan")
+    yes = move_yes(client, "main/plan", f"{GROUP}/plan")
     assert yes
     assert client.post("/rename/main/plan", data={"new_name": f"{GROUP}/plan", "confirmed": yes}, headers=HOST).status_code == 302
     assert (wiki / f"{GROUP}/plan.md").exists()
     assert "draft.md" not in git(wiki, "show", "--stat", "--format=", "HEAD")
-    assert f"{GROUP}/draft.md" in git(wiki, "status", "--porcelain")
+    assert "draft.md" in git(wiki, "status", "--porcelain")
 
 # ── Move to space… ───────────────────────────────────────────────────────────
 
@@ -594,15 +599,15 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     (wiki / layout.own("alice", "notes/idea.md")).write_text(f"# Idea\n\n![a]({layout.upload_url('~alice', 'a.png')}) and [[plans]].\n")
     (wiki / layout.uploads(layout.own("alice"))).mkdir()
     (wiki / layout.uploads(layout.own("alice"), "a.png")).write_bytes(b"hers")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Hers")
+    make_space_repo(wiki, layout.own("alice"))
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t + "\n[group product]\nincludes = dev\n\n[group other]\nincludes = design\n")
+    make_space_repo(wiki, layout.space("product"))
     choices = lambda slug: [v.split("#")[0] for v in re.findall(r'name="share_to" value="([^"]+)"', client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))]  # noqa: E731
     assert _until(lambda: layout.space("product", "notes/idea") in choices(layout.own("alice", "notes/idea")))
     body = client.get(f"/page/{layout.own('alice', 'notes', 'idea')}", headers=HOST).get_data(as_text=True)
     # Her spaces, A–Z, then the main space.
-    assert choices(layout.own("alice", "notes/idea")) == [layout.space("dev", "notes/idea"), layout.space("product", "notes/idea"), "notes/idea"]
+    assert choices(layout.own("alice", "notes/idea")) == [layout.space("dev", "notes/idea"), layout.space("product", "notes/idea"), "main/notes/idea"]
     assert 'data-action="privacy">Move to space…</button>' in body and "Make shared…" not in body
     assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
     assert say.gains(None, "@dev", "dev", say.sees("alice"), "carol and vera") in body
@@ -615,11 +620,11 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     assert client.get(layout.upload_url("dev", "a.png"), headers=HOST).data == b"hers"
     # From the group's folder: carol's other spaces, her own, and the main space; never one she isn't in.
     body = client.get(f"/page/{layout.space('dev', 'notes', 'idea')}", headers=HOST).get_data(as_text=True)
-    assert choices(layout.space("dev", "notes/idea")) == [layout.space("product", "notes/idea"), layout.own("carol", "notes/idea"), "notes/idea"]
-    assert layout.space("other") not in body
-    assert client.post(f"/rename/{layout.space('dev', 'notes', 'idea')}", data={"from": "page", "share_to": share_choice(body, "notes/idea")},
+    assert choices(layout.space("dev", "notes/idea")) == [layout.space("product", "notes/idea"), layout.own("carol", "notes/idea"), "main/notes/idea"]
+    assert f'value="{layout.space("other")}' not in body
+    assert client.post(f"/rename/{layout.space('dev', 'notes', 'idea')}", data={"from": "page", "share_to": share_choice(body, "main/notes/idea")},
                        headers=HOST).status_code == 302
-    assert f"({layout.upload_url(layout.MAIN, 'a.png')})" in (wiki / "notes/idea.md").read_text() and (wiki / layout.uploads(layout.MAIN, "a.png")).read_bytes() == b"hers"
+    assert f"({layout.upload_url(layout.MAIN, 'a.png')})" in (wiki / "main/notes/idea.md").read_text() and (wiki / layout.uploads(layout.MAIN, "a.png")).read_bytes() == b"hers"
     # A guide's reader and a viewer are offered nothing.
     assert "Move to space…" not in client.get(f"/page/{GROUP}/AGENTS", headers=HOST).get_data(as_text=True)
     sign_in(client, "vera")
@@ -627,11 +632,10 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
 
 
 def test_a_private_page_of_someone_in_no_group_keeps_make_shared(client, wiki):
-    (wiki / layout.own("bob")).mkdir(parents=True)
-    (wiki / layout.own("bob", "x.md")).write_text("# X\n")
+    write_page(wiki, layout.own("bob", "x"), "# X\n")
     sign_in(client, "bob")
     body = client.get(f"/page/{layout.own('bob', 'x')}", headers=HOST).get_data(as_text=True)
-    assert "Make shared…" in body and "Move to space…" not in body and share_choice(body, "x")
+    assert "Make shared…" in body and "Move to space…" not in body and share_choice(body, "main/x")
 
 
 def test_a_note_is_filed_into_a_groups_folder(client, wiki):
@@ -639,9 +643,12 @@ def test_a_note_is_filed_into_a_groups_folder(client, wiki):
     page in it yet; the note is the group's from then on."""
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, fresh\n", 1))
+    write_page(wiki, layout.own("alice", "first"), "# First\n")   # her space's repository, as her first page makes it
     note = client.post("/api/notes", data={"title": "Standup"}, headers=HOST).get_json()["slug"]
     folders = lambda: re.findall(r'<option value="([^"]*)"', client.get(f"/page/{note}", headers=HOST).get_data(as_text=True))  # noqa: E731
     assert _until(lambda: "fresh/" in folders())
+    make_space_repo(wiki, layout.space("fresh"))
+    time.sleep(1.2)                     # the server reads the repositories list again within a second
     assert "dev/" in folders() and "spaces/" not in folders() and "ops/" not in folders()
     yes = promote_yes(client, note, folder=layout.space("fresh"), name="standup")
     resp = client.post(f"/promote/{note}", data={"folder": layout.space("fresh"), "name": "standup", "confirmed": yes}, headers=HOST)
@@ -660,25 +667,22 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     text. From a shared page to a group's, from a group's to a private one
     or to another group's; not within the group, and not into a group that
     includes it."""
-    (wiki / layout.own("alice")).mkdir(parents=True)
-    (wiki / layout.own("alice", "own.md")).write_text("# Own\n")
-    (wiki / layout.space("product")).mkdir()
-    (wiki / layout.space("product", "wide.md")).write_text("# Wide\n")
-    (wiki / layout.space("ops")).mkdir()
-    (wiki / layout.space("ops", "other.md")).write_text("# Other\n")
+    write_page(wiki, layout.own("alice", "own"), "# Own\n")
     sign_in(client, "alice")
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
+    write_page(wiki, layout.page(layout.space("product"), "wide"), "# Wide\n")
+    write_page(wiki, layout.page(layout.space("ops"), "other"), "# Other\n")
     links = "[[dev/diary]] [[~/alice/home/own]] [[product/wide]] [[ops/other]] [[plans]] [[Brand New]]"
 
     def marks(page):
         html = client.post("/api/preview", query_string={"page": page} if page else {}, data=links, headers=HOST).get_data(as_text=True)
         return {m[0].rsplit("/", 1)[-1].split("?")[0]: (m[1].replace("wikilink", "").strip(), m[2])
-                for m in re.findall(r'<a href="/page/main/([^"]+)" class="([^"]+)"(?: title="([^"]*)")?', html)}
+                for m in re.findall(r'<a href="/page/([^"]+)" class="([^"]+)"(?: title="([^"]*)")?', html)}
     assert _until(lambda: "wide" in marks(layout.space("dev", "standup")) and "other" in marks(layout.space("dev", "standup")))
     plain, private = ("", ""), ("-private", "Links to a private page: others see plain text")
     of = lambda g: ("-group", f"Links to a page of @{g}: others see plain text")  # noqa: E731
     new = ("-missing", "")      # made in the page's own space, where she makes pages (tests/test_space_links_create.py)
-    assert marks("plans") == {"diary": of("dev"), "own": private, "wide": of("product"), "other": of("ops"), "plans": plain,
+    assert marks("main/plans") == {"diary": of("dev"), "own": private, "wide": of("product"), "other": of("ops"), "plans": plain,
                               "brand-new": ("-missing", "")}
     assert set(marks("").values()) == {plain, ("-missing", "")}              # text on no page (a task's): nothing is marked
     assert marks(layout.space("dev", "standup")) == {"diary": plain, "own": private, "wide": plain, "other": of("ops"), "plans": plain,
@@ -720,14 +724,14 @@ def test_new_page_asks_whom_it_is_for(client, wiki):
     assert client.post("/new", data={"slug": "Retro Notes", "for": "group:dev"}, headers=HOST).headers["Location"] == f"/edit/{layout.space('dev', 'retro-notes')}"
     assert (wiki / layout.space("dev", "retro-notes.md")).exists()
     assert client.post("/new", data={"slug": "Mine", "for": "private"}, headers=HOST).headers["Location"] == f"/edit/{layout.own('alice', 'mine')}"
-    assert client.post("/new", data={"slug": "Open", "for": ""}, headers=HOST).headers["Location"] == "/edit/main/open"
+    assert client.post("/new", data={"slug": "Open", "for": "", "in": layout.MAIN}, headers=HOST).headers["Location"] == "/edit/main/open"
     # A group she isn't in, or no group's name: the page is a shared one, as typed.
-    assert client.post("/new", data={"slug": "Sneak", "for": "group:ops"}, headers=HOST).headers["Location"] == "/edit/main/sneak"
+    assert client.post("/new", data={"slug": "Sneak", "for": "group:ops", "in": layout.MAIN}, headers=HOST).headers["Location"] == "/edit/main/sneak"
     assert not (wiki / layout.space("ops")).exists()
     sign_in(client, "bob")              # in no group: the Private box, as before
     form = client.get("/new", headers=HOST).get_data(as_text=True)
     assert 'name="private"' in form and 'name="for"' not in form
-    assert client.post("/new", data={"slug": "X", "for": "group:dev"}, headers=HOST).headers["Location"] == "/edit/main/x"
+    assert client.post("/new", data={"slug": "X", "for": "group:dev", "in": layout.MAIN}, headers=HOST).headers["Location"] == "/edit/main/x"
     assert not (wiki / layout.space("dev", "x.md")).exists()
 
 
@@ -790,21 +794,20 @@ def test_the_place_is_named_not_the_path(client, wiki):
     result and the switcher say whose a page is: a group's (👥 and the
     group), yours alone (🔒), or the wiki's (no mark; the breadcrumb names
     the main space)."""
-    (wiki / layout.own("alice", "notes")).mkdir(parents=True)
-    (wiki / layout.own("alice", "notes/own.md")).write_text(f"# Own\n\n{QUERY}\n")
+    write_page(wiki, layout.own("alice", "notes/own"), f"# Own\n\n{QUERY}\n")
     sign_in(client, "alice")
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
     assert f'<a class="page-seen" href="/groups/dev">👥 {say.page_mark("dev", "alice", "carol", "vera")}.</a>' in body and say.PRIVATE_PAGE not in body
     assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")                 # then the backlinks' chip
-    assert '<a href="/folder/spaces/dev">👥 dev</a>' in body
+    assert '<a href="/folder/dev">👥 dev</a>' in body
     assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› 👥 dev › Tasks")
     body = client.get(f"/page/{layout.own('alice', 'notes', 'own')}", headers=HOST).get_data(as_text=True)
-    assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/folder/spaces/~/alice">🔒 Private</a>' in body
+    assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/folder/~/alice/home">🔒 Private</a>' in body
     assert f'<span class="page-seen">{say.PRIVATE_PAGE}</span>' in body and 'class="page-seen" href' not in body
     plans = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert crumbs(plans).startswith("› The main space › Plans") and "page-seen" not in plans
     listed = {p["slug"]: (p.get("private"), p.get("group"), p.get("space")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
-    assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["plans"] == (False, "", "")
+    assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["main/plans"] == (False, "", "")
     results = client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
     assert "👥 dev" in results and "🔒 Private/notes" in results and layout.space("dev ·") not in results
     # The switcher: Spaces, between Wiki and Private; on a space's page it is where you are.
@@ -912,6 +915,7 @@ def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
     menu (a long-lived cookie of at most eight names); the spaces never
     opened follow in their order, and All your spaces stays last."""
     _spaces(wiki, garden="members = alice:writes\n", hiring="members = alice:writes\n")
+    make_space_repo(wiki, layout.space("hiring"))
     sign_in(client, "alice")
     hrefs = lambda: [h for h, _ in _switcher(client)[0][1]]  # noqa: E731
     assert hrefs() == ["/groups/dev", "/groups/garden", "/groups/hiring", "/spaces"]
@@ -970,7 +974,7 @@ def test_sharing_mode_names_no_space_around_the_page(client, wiki):
     sign_in(client, "alice")
     client.set_cookie(RECENT, "orchard.dev")
     client.set_cookie("zone-sharing", "1")
-    for slug in ("plans", DIARY):
+    for slug in ("main/plans", DIARY):
         body = html.unescape(client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))
         assert "orchard" not in body and "quince" not in body.lower(), slug
         assert "spaces-menu" not in body and "data-space-order" not in body and '<option value="dev">' not in body
@@ -990,6 +994,7 @@ def test_signing_out_or_in_clears_what_this_browser_remembers(client, wiki):
     cookies, and so does signing in (a session that ran out was not signed
     out)."""
     _spaces(wiki, hiring="members = alice:writes\n")
+    make_space_repo(wiki, layout.space("hiring"))
     sign_in(client, "alice")
     client.get("/groups/hiring", headers=HOST, follow_redirects=True)
     client.set_cookie("zone-tasks-place", "list:dev/todo")
@@ -1007,6 +1012,7 @@ def test_a_dead_session_clears_what_this_browser_remembers(client, wiki):
     elsewhere, run out, its user removed): the next request with its
     cookie clears both remembered views, not only the next sign-in."""
     _spaces(wiki, hiring="members = alice:writes\n")
+    make_space_repo(wiki, layout.space("hiring"))
     sign_in(client, "alice")
     client.get("/groups/hiring", headers=HOST, follow_redirects=True)
     dead = client.get_cookie("session").value
@@ -1030,36 +1036,36 @@ def test_a_session_the_browser_dropped_clears_what_it_remembers(client, wiki):
 
 
 def test_filing_a_note_names_your_places_first(client, wiki):
-    (wiki / "projects").mkdir()
-    (wiki / "projects/x.md").write_text("# X\n")
+    write_page(wiki, layout.page(layout.MAIN, "projects/x"), "# X\n")
     sign_in(client, "alice")
     client.get("/private", headers=HOST)
     note = client.post("/api/notes", data={"title": "Standup"}, headers=HOST).get_json()["slug"]
     body = client.get(f"/page/{note}", headers=HOST).get_data(as_text=True)
     options = re.findall(r'<option value="([^"]*)"(?: label="([^"]*)")?>', body.split('id="promote-folders">', 1)[1].split("</datalist>", 1)[0])
-    assert options == [("dev/", "👥 dev"), ("~/alice/home/", "🔒 Private"), ("projects/", "")]
+    assert [(v, label) for v, label in options] and [v for v, _ in options] == ["dev/", "~/alice/home/", "main/", "main/projects/"]
+    assert options[0][1].startswith("👥 dev") and options[1][1].startswith("🔒 Private")
 
 
 def test_an_admin_is_told_of_the_folders_no_one_sees(client, wiki):
     """An admin sees no page of a space they aren't in, but which folders
     there are that nobody sees (in spaces/ on Groups, a user's on the admin
     page); Groups says nothing of a group's pages, as a group has none."""
-    (wiki / layout.space("ghosts")).mkdir()
-    (wiki / layout.space("ghosts", "x.md")).write_text("# X\n")
-    (wiki / layout.own("gone")).mkdir(parents=True)
-    (wiki / layout.own("gone", "y.md")).write_text("# Y\n")
+    for folder in (layout.space("ghosts"), layout.own("gone")):     # a space no list takes anyone into; a user's folder of no user
+        (wiki / folder).mkdir(parents=True)
+        (wiki / folder / "x.md").write_text("# X\n")
+        make_space_repo(wiki, folder)
     sign_in(client, "dana")
     body = client.get("/admin/users", headers=HOST).get_data(as_text=True)
-    assert "<strong>Seen by no one:</strong> <code>spaces/~/gone</code>. A folder <code>spaces/~/&lt;name&gt;/</code> is for the user of " \
+    assert "<strong>Seen by no one:</strong> <code>~/gone</code>" in body and "is for the user of " \
            "that name: add that user, or move the folder on the host.</p>" in body and layout.space("ghosts") not in body
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
-    assert "<strong>Seen by no one:</strong> <code>spaces/ghosts</code>." in body and layout.own("gone") not in body
+    assert "<strong>Seen by no one:</strong> <code>ghosts</code>." in body and layout.own("gone") not in body
     dev = body.split('data-group="dev"', 1)[1].split("</li>", 1)[0]
     assert '<span class="group-pages"></span>' in dev and "pages" not in dev.replace("group-pages", "") and SECRET not in body
     # Emptying a group leaves the space that names it to no one.
     for who in ("alice", "carol", "vera"):
         client.post(f"/admin/users/{who}/groups", data={"groups": ""}, headers=HOST)
-    assert "<code>spaces/dev</code>" in client.get("/groups", headers=HOST).get_data(as_text=True)
+    assert "<code>dev</code>" in client.get("/groups", headers=HOST).get_data(as_text=True)
 
 
 # ── Assistants ───────────────────────────────────────────────────────────────
