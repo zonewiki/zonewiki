@@ -130,7 +130,8 @@ def test_whoever_may_write_makes_a_group(client, wiki):
     row = body.split('data-group="apollo"', 1)[1].split("</li>", 1)[0]
     assert "<a " not in row and "newlist_for" not in row and "page" not in re.sub(r"<[^>]+>", "", row.split("<details", 1)[0])
     # No space is theirs by it: apollo/ has no file, and is no one's.
-    assert client.post(f"/api/save/{layout.space('apollo', 'roadmap')}", data={"content": "# Roadmap\n"}, headers=HOST).status_code in (400, 403, 404)
+    save = lambda space: client.post(f"/api/save/{layout.space(space, 'roadmap')}", data={"content": "# Roadmap\n"}, headers=HOST).status_code  # noqa: E731
+    assert save("apollo") == save("nothere") and save("apollo") in (400, 403, 404)     # as into a space that isn't there (400 on format 4)
     assert not (wiki / layout.space("apollo")).exists()
     sign_in(client, "bob")
     body = page(client)
@@ -290,7 +291,7 @@ def test_its_owners_say_who_is_in_it(client, wiki):
     # Who doesn't own it changes nothing, member or not; nor a group that has no owner.
     for who in ("bob", "vera"):
         sign_in(client, who)
-        assert people(people=who, owners=who).status_code in (400, 403, 404)
+        assert people(people=who, owners=who).status_code in (403, 404)
     sign_in(client, "alice")
     assert client.post("/groups/dev/people", data={"people": "alice", "owners": "alice"}, headers=HOST).status_code == 404
     assert client.post("/groups/nosuch/people", data={"people": "alice", "owners": "alice"}, headers=HOST).status_code == 404
@@ -425,7 +426,7 @@ def test_a_rename_is_its_owners_and_an_admins(client, wiki, launch):
     # Who doesn't own it: a member, someone else, a viewer; and a group without an owner.
     for who in ("bob", "carol", "vera"):
         sign_in(client, who)
-        assert rename("apollo", "theirs").status_code in (400, 403, 404)
+        assert rename("apollo", "theirs").status_code in (403, 404)
     sign_in(client, "carol")
     assert rename("dev", "theirs").status_code == 404                    # carol is in dev, which is an admin's
     assert rename("nosuch", "theirs").status_code == 404
@@ -518,7 +519,7 @@ def test_a_member_leaves_a_group(client, wiki, launch):
     assert client.post("/groups/apollo/people", data={"people": "alice, bob, carol, vera", "owners": "alice"}, headers=HOST).status_code == 303
     sign_in(client, "vera")
     assert until(lambda: 'data-group="apollo"' in page(client))
-    assert 'action="/groups/apollo/leave"' not in page(client) and leave("apollo").status_code in (400, 403, 404)
+    assert 'action="/groups/apollo/leave"' not in page(client) and leave("apollo").status_code in (403, 404)
     assert "groups = apollo" in section(wiki, "user vera")
 
 
@@ -575,7 +576,7 @@ def test_who_removes_a_group(client, wiki, launch):
     before = config(wiki)
     for who in ("bob", "carol", "vera"):                                  # a member, someone else, a viewer
         sign_in(client, who)
-        assert remove(client, "apollo").status_code in (400, 403, 404)
+        assert remove(client, "apollo").status_code in (403, 404)
     sign_in(client, "carol")
     assert remove(client, "dev").status_code == 404                      # in dev, which is an admin's
     assert remove(client, "nosuch").status_code == 404
