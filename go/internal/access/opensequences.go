@@ -34,17 +34,17 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 	}
 	for i := range open {
 		for j := range open[i].Parts {
-			p := &open[i].Parts[j]
+			p := open[i].Parts[j]
 			reads := ac.Sees(ac.PlaceOf(place.IndexOf(p.Store)), user)
-			var seen []string
+			seen := store.OpenPart{Store: p.Store, State: p.State, Why: p.Why, Unseen: p.Unseen, Kept: p.Kept} // what it moved (Message, Texts) is no admin's to read, nor a field not named here
 			for _, rel := range p.Rels {
 				if reads && ac.Sees(ac.PlaceOf(rel), user) {
-					seen = append(seen, rel)
+					seen.Rels = append(seen.Rels, rel)
 				} else {
-					p.Unseen++
+					seen.Unseen++
 				}
 			}
-			p.Rels, p.Message, p.Texts = seen, "", nil // what it moved is no admin's to read
+			open[i].Parts[j] = seen
 		}
 		open[i].Back = nil
 	}

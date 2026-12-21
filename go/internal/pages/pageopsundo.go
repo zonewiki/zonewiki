@@ -484,7 +484,12 @@ func (p *UndoPlan) Message() string { return undoMessage(p.Commits) }
 // spaces, naming none of them (another space's hashes and subjects are
 // none of this one's history).
 func (p *UndoPlan) MessageIn(key storage.StoreKey) string {
-	in := slices.DeleteFunc(slices.Clone(p.Commits), func(c undoCommit) bool { return c.Sha.Store != key })
+	var in []undoCommit // a loop, not a func: the commitwords guard reads every return in a sayer as its message
+	for _, c := range p.Commits {
+		if c.Sha.Store == key {
+			in = append(in, c)
+		}
+	}
 	if len(in) == 0 {
 		return commitwords.ChangesUndone.Say(strconv.Itoa(len(p.Commits)), "made in other spaces")
 	}
