@@ -276,10 +276,9 @@ func linkGuess(l place.StoreLayout, name string, all []string, byBase map[string
 	if same := byBase[path.Base(name)]; len(same) == 1 {
 		return same[0]
 	}
-	key, inner, ok := place.StoreOf(l, name)
-	if !ok {
-		return ""
-	}
+	// A name in no store (a key with nothing slugged after it) has key
+	// "", no page's under SpaceStores: no candidate, no guess.
+	key, inner, _ := place.StoreOf(l, name)
 	byInner := map[string]string{}
 	var inners []string
 	for _, p := range all {

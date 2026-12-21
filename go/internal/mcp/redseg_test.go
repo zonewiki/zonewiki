@@ -45,6 +45,7 @@ func guidesRedsEGWiki(t *testing.T) *wiki.Wiki {
 	t.Helper()
 	wk := wikitest.New(t, map[string]string{
 		"main/wiki-guide": "# Guide\n\nRule W.\n", "main/zz": "# Z\n", "~/alice/home/p": "# P\n",
+		"~/alice/home/notes/CLAUDE": "# Notes\n\nRule N.\n", "~/alice/home/notes/n": "# N\n",
 	})
 	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home")
 	wikitest.WithUsers(t, wk, "alice")
@@ -53,7 +54,9 @@ func guidesRedsEGWiki(t *testing.T) *wiki.Wiki {
 
 // A page in ~/alice/home, whose way never passes main/, is asked the
 // wiki's guide (the main space's folder's, for every slug): by the write
-// check and by read_guides alike; a page in main is given it once.
+// check and by read_guides alike; a page in main is given it once; a
+// page under a folder guide of alice's home is given the wiki's first,
+// then the folder's.
 func TestGuidesRedsEGTheWikisGuideForEveryPage(t *testing.T) {
 	wk := guidesRedsEGWiki(t)
 	tl, alice := toolsFor(wk), access.AsUser("alice")
@@ -69,6 +72,10 @@ func TestGuidesRedsEGTheWikisGuideForEveryPage(t *testing.T) {
 		if err != nil || len(found) != 1 || found[0].slug != "main/wiki-guide" {
 			t.Errorf("guides of %s: %+v, %v; want main/wiki-guide once", slug, found, err)
 		}
+	}
+	found, err := tl.guidesFor("~/alice/home/notes/n", alice)
+	if err != nil || len(found) != 2 || found[0].slug != "main/wiki-guide" || found[1].slug != "~/alice/home/notes/CLAUDE" {
+		t.Errorf("guides of alice's notes/n: %+v, %v; want main/wiki-guide, then her notes' CLAUDE", found, err)
 	}
 }
 
