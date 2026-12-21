@@ -39,11 +39,13 @@ func adoptReportDry(t *testing.T, getenv func(string) string, args ...string) ad
 }
 
 // TestAdoptReportCounts: the dry run counts the branch's commits and
-// its authors (name and address as written: one name with two
-// addresses is two), its files and pages, and the files once there and
-// now gone (a deleted one, a rename's old name); without --json the
-// facts come first, the members' line before any other, naming the
-// entries that will read it all.
+// the people members read in them, authors and committers (name and
+// address as written: one name with two addresses is two; a committer
+// who authored nothing counts), its files and pages, and the files once
+// there and now gone (a deleted one, a rename's old name); without
+// --json the facts come first, the members' line before any other,
+// naming the entries that will read it all and every file's history,
+// today's and the gone ones together.
 func TestAdoptReportCounts(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t) // one commit by T <t@x>: page.md
 	dev := filepath.Join(dir, "dev")
@@ -53,11 +55,12 @@ func TestAdoptReportCounts(t *testing.T) {
 	formatFrameGit(t, dev, "rm", "-q", "old.md")
 	formatFrameGit(t, dev, "mv", "notes/a.md", "notes/b.md")
 	formatFrameWrite(t, dir, "dev/notes/x.pdf", "%PDF\n")
-	adoptReportCommit(t, dev, "Anna anna@b.org")
+	formatFrameGit(t, dev, "add", "-A")
+	formatFrameGit(t, dev, "-c", "user.name=GitHub", "-c", "user.email=noreply@github.com", "commit", "-q", "--author=Anna <anna@b.org>", "-m", "x")
 	s := adoptReportDry(t, getenv)
 	got := *s.AdoptReport
 	got.readers = ""
-	want := AdoptReport{Commits: 3, Authors: 3, Files: 3, Pages: 2, Gone: 2, UnshownPaths: []string{}, LinkPagesSaid: []string{}}
+	want := AdoptReport{Commits: 3, People: 4, Files: 3, Pages: 2, Gone: 2, UnshownPaths: []string{}, LinkPagesSaid: []string{}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("report %+v, want %+v", got, want)
 	}
@@ -66,9 +69,21 @@ func TestAdoptReportCounts(t *testing.T) {
 		t.Fatalf("adopt: %d %s %s", code, out, errs)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) < 2 || !strings.HasPrefix(lines[0], "adopt: every version becomes the members': everyone the space's entries take in (anna:owns, bob:writes) will read the branch's whole history, 3 commits by 3 authors") ||
-		!strings.Contains(lines[0], "every version of its 3 files, the 2 once there and now gone included") || !strings.HasPrefix(lines[len(lines)-1], "adopt: nothing refuses adopting dev") {
+	if len(lines) < 2 || !strings.HasPrefix(lines[0], "adopt: every version becomes the members': everyone the space's entries take in (anna:owns, bob:writes) will read the branch's whole history, 3 commits by 4 people (authors and committers, each one's name and e-mail address)") ||
+		!strings.Contains(lines[0], "every version of 5 files (the 3 in its head and 2 once there and now gone)") || !strings.HasPrefix(lines[len(lines)-1], "adopt: nothing refuses adopting dev") {
 		t.Errorf("summary:\n%s", out)
+	}
+}
+
+// TestAdoptReportReadersNameTheUser: a private or personal space's
+// readers are its user, by name, not the space's key.
+func TestAdoptReportReadersNameTheUser(t *testing.T) {
+	for key, want := range map[string]string{"~/alice/journal": "its user alice alone", "~/bob/home": "its user bob alone"} {
+		r := &adoptRun{key: key}
+		r.kind, _ = adopt.KeyKind(key)
+		if got := r.adoptReaders(); got != want {
+			t.Errorf("%s: %q, want %q", key, got, want)
+		}
 	}
 }
 

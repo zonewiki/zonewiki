@@ -99,6 +99,27 @@ func TestZoneAuthorsIn(t *testing.T) {
 	}
 }
 
+// TestStagedRepoHistoryPinsDiffMerges: the host's log.diffMerges=off
+// (which makes -m name nothing of a merge) still has History name the
+// path only a merge's resolution added: TestStagedRepoHistoryFacts run
+// in a child whose global config says so (a child, as gitrepo takes the
+// environment once).
+func TestStagedRepoHistoryPinsDiffMerges(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	host := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(host, []byte("[log]\n\tdiffMerges = off\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestStagedRepoHistoryFacts$", "-test.count=1", "-test.v")
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+host)
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: TestStagedRepoHistoryFacts") {
+		t.Fatalf("with log.diffMerges=off: %v\n%s", err, out)
+	}
+}
+
 // TestStagedRepoEmptyHeadAndHostFormat: a head whose tree is empty lists
 // no entries (no error), and a host whose git makes SHA-256
 // repositories by default still stages a SHA-1 history. The host's
@@ -147,11 +168,13 @@ func stagedRepoFormatStage(t *testing.T, src string) {
 }
 
 // TestStagedRepoHistoryFacts: History counts the head's commits, a side
-// branch's and a merge's included, and its authors by name and address
-// as written (a .mailmap in the tree folds none), and names every path
-// the history ever held: one deleted, a rename's old name, one only a
-// merge's resolution added and another merge's removed. A repository git
-// can't read is an error, never no history.
+// branch's and a merge's included, and the people the members will read
+// in it, authors and committers by name and address as written (a
+// .mailmap in the tree folds none; a committer who wrote no commit
+// counts), and names every path the history ever held: one deleted, a
+// rename's old name, one only a merge's resolution added and another
+// merge's removed. A repository git can't read is an error, never no
+// history.
 func TestStagedRepoHistoryFacts(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -177,7 +200,7 @@ func TestStagedRepoHistoryFacts(t *testing.T) {
 	commit("Anna anna@b.org", "-m", "two")
 	stagedRepoGit(t, src, "checkout", "-q", "-b", "side")
 	write("side.md", "s\n")
-	commit("Bob bob@x", "-m", "side")
+	commit("GitHub noreply@github.com", "--author=Bob <bob@x>", "-m", "side")
 	stagedRepoGit(t, src, "checkout", "-q", "main")
 	stagedRepoGit(t, src, "-c", "user.name=T", "-c", "user.email=t@x", "merge", "-q", "--no-ff", "--no-commit", "side")
 	write("merged.md", "m\n")
@@ -200,8 +223,8 @@ func TestStagedRepoHistoryFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Commits != 6 || h.Authors != 3 {
-		t.Errorf("commits %d, authors %d: want 6, 3", h.Commits, h.Authors)
+	if h.Commits != 6 || h.People != 4 {
+		t.Errorf("commits %d, people %d: want 6, 4", h.Commits, h.People)
 	}
 	for _, rel := range []string{"keep.md", "kept.md", "gone.md", ".mailmap", "side.md", "side2.md", "merged.md"} {
 		if !h.Paths[rel] {

@@ -1,9 +1,9 @@
 // The report of zonewiki space adopt (design-8 section 5 and 4.6): what
 // the admin is told before the members read anything. First who reads
-// what: every commit, author and version of the branch becomes the
-// members'; then the paths the space would keep but never show (judged
-// by the store's own name rules, Access.SpaceStoreRules), and the pages
-// whose "/"-led links now name a space first. Each count is made or the
+// what: every commit, author, committer and version of the branch
+// becomes the members'; then the paths the space would keep but never
+// show (judged by the store's own name rules, Access.SpaceStoreRules),
+// and the pages whose "/"-led links now name a space first. Each count is made or the
 // stage stops: a count that couldn't be made is never 0.
 
 package main
@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -32,7 +33,7 @@ const adoptNamed = 20
 // of facts.
 type AdoptReport struct {
 	Commits       int      `json:"commits"`        // of the branch's history, Zonewiki's commit not counted
-	Authors       int      `json:"authors"`        // each name and address as written
+	People        int      `json:"people"`         // authors and committers, each name and address as written
 	Files         int      `json:"files"`          // in the branch's head
 	Pages         int      `json:"pages"`          // of those, the space's pages
 	Gone          int      `json:"gone"`           // files once in the history and not in its head
@@ -61,7 +62,7 @@ func adoptReportOf(repo store.StagedRepo, head []store.TreeEntry, rules storage.
 		return AdoptReport{}, err
 	}
 	defer root.Close()
-	rep := AdoptReport{Commits: h.Commits, Authors: h.Authors, UnshownPaths: []string{}, LinkPagesSaid: []string{}, readers: readers}
+	rep := AdoptReport{Commits: h.Commits, People: h.People, UnshownPaths: []string{}, LinkPagesSaid: []string{}, readers: readers}
 	inHead := map[string]bool{}
 	for _, e := range head {
 		inHead[e.Path] = true
@@ -113,9 +114,10 @@ func (rep *AdoptReport) count(root *os.Root, rules storage.NameRules, e store.Tr
 // reads every version first.
 func (rep AdoptReport) facts() []string {
 	lines := []string{
-		fmt.Sprintf("every version becomes the members': %s will read the branch's whole history, %s by %s (each one's name and e-mail address), "+
-			"every version of its %s, the %d once there and now gone included, through page history, Changes, deleted pages and search",
-			rep.readers, history.Counted(rep.Commits, "commit", "commits"), history.Counted(rep.Authors, "author", "authors"), history.Counted(rep.Files, "file", "files"), rep.Gone),
+		fmt.Sprintf("every version becomes the members': %s will read the branch's whole history, %s by %s (authors and committers, each one's name and e-mail address), "+
+			"every version of %s (the %d in its head and %d once there and now gone), through page history, Changes, deleted pages and search",
+			rep.readers, history.Counted(rep.Commits, "commit", "commits"), history.Counted(rep.People, "person", "people"),
+			history.Counted(rep.Files+rep.Gone, "file", "files"), rep.Files, rep.Gone),
 		fmt.Sprintf("pages among the files: %d", rep.Pages),
 	}
 	if rep.Unshown > 0 {
@@ -139,11 +141,16 @@ func adoptNames(names []string, all int) string {
 }
 
 // adoptReaders: who reads the adopted space, in words: a private or
-// personal space's user alone; a made space's entries as given, or,
+// personal space's user alone, by name; a made space's entries as given, or,
 // with none, whoever its member list takes in once it has entries.
 func (r *adoptRun) adoptReaders() string {
 	if r.kind != adopt.KindMade {
-		return fmt.Sprintf("its user (%s) alone", r.key)
+		if owner, ok := place.SpaceStores.FolderOwner(r.key); ok {
+			if user, ok := owner.User(); ok {
+				return "its user " + user + " alone"
+			}
+		}
+		return fmt.Sprintf("its user (%s) alone", r.key) // KeyKind took the key, so not reached
 	}
 	if len(r.entries) == 0 {
 		return "whoever the space's member list takes in (it has no entries yet)"

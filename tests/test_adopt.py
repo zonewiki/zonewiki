@@ -81,9 +81,9 @@ def test_dry_run_runs_no_folder_config(tmp_path):
 
 def test_dry_run_json(tmp_path):
     """--dry-run --json writes one object on stdout: the result, the key
-    and branch, and the report's counts (commits, authors, files, pages,
-    files gone, unshown paths named, "/"-led links and their pages); the
-    folder is left as it was."""
+    and branch, and the report's counts (commits, people: authors and
+    committers, files, pages, files gone, unshown paths named, "/"-led
+    links and their pages); the folder is left as it was."""
     wiki, dev = adopt_wiki(tmp_path, {"page.md": "[[/notes/a]] and [b](/x)\n", "old.md": "o\n", ".github/w.yml": "on: push\n"})
     adopt_git(dev, "rm", "-q", "old.md")
     adopt_git(dev, "-c", "user.name=Anna", "-c", "user.email=anna@x", "commit", "-q", "-m", "two")
@@ -92,9 +92,9 @@ def test_dry_run_json(tmp_path):
     assert code == 0, (out, err)
     assert out.count("\n") == 1
     s = json.loads(out)
-    assert {k: s[k] for k in ("result", "key", "branch", "commits", "authors", "files", "pages", "gone", "unshown",
+    assert {k: s[k] for k in ("result", "key", "branch", "commits", "people", "files", "pages", "gone", "unshown",
                               "unshown_paths", "links_absolute", "link_pages", "link_pages_named")} == {
-        "result": "dry-run", "key": "dev", "branch": "main", "commits": 2, "authors": 2, "files": 2, "pages": 1, "gone": 1,
+        "result": "dry-run", "key": "dev", "branch": "main", "commits": 2, "people": 2, "files": 2, "pages": 1, "gone": 1,
         "unshown": 1, "unshown_paths": [".github/w.yml"], "links_absolute": 2, "link_pages": 1, "link_pages_named": ["page"]}
     assert before == {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None) for p in dev.rglob("*")}
     assert not (wiki / ".zone" / "adopt").exists()

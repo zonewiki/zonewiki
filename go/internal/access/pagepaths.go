@@ -130,7 +130,9 @@ func (ac *Access) pageRules() storage.NameRules { return rulesUnder(ac.Layout) }
 // wiki's layout is today): pageRules' rules under that layout, Below the
 // key's folder, as the router hands them to the store it opens there.
 // zonewiki space adopt judges which of a folder's paths the space would
-// never show by them (design-8 4.6), never by a list of its own.
+// never show by them (design-8 4.6), never by a list of its own. It reads
+// nothing of the wiki or its state (the receiver is unused): a method only
+// as the door main, which imports no access, asks through (wk.Access).
 func (ac *Access) SpaceStoreRules(key string) storage.NameRules {
 	return rulesUnder(func() place.StoreLayout { return place.SpaceStores }).Below(place.StoreFolder(key))
 }

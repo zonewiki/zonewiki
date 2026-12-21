@@ -171,44 +171,51 @@ func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
 
 // StagedHistory: what the staged head's history holds, which adopt's
 // report tells the admin before members read it (design-8 section 5):
-// its commits, its authors (each name and address as written) and every
-// path a commit of it ever held.
+// its commits, the people named in them (each author's and committer's
+// name and address as written, as members read them) and every path a
+// commit of it ever held.
 type StagedHistory struct {
-	Commits, Authors int
-	Paths            map[string]bool
+	Commits, People int
+	Paths           map[string]bool
 }
 
 // History: the head's history, read with historyGit's switches (no
-// mailmap folds two authors into one, no replace ref hides a commit),
-// each commit's paths against every parent (-m: what only a merge's
-// resolution added is named too), no rename paired (a rename's old name
-// is a path it held); an error where git fails, never an empty history.
+// mailmap folds two people into one, no replace ref hides a commit),
+// each commit's author and committer, each commit's paths against every
+// parent (--diff-merges=separate, whatever the host's log.diffMerges:
+// what only a merge's resolution added is named too), no rename paired
+// (a rename's old name is a path it held); an error where git fails,
+// never an empty history.
 func (s StagedRepo) History() (StagedHistory, error) {
 	git, err := historyGitAt(s.Dir)
 	if err != nil {
 		return StagedHistory{}, err
 	}
-	authors, err := s.run(nil, append(git, "log", "-z", "--no-show-signature", "--format=%an <%ae>", "HEAD")...)
+	people, err := s.run(nil, append(git, "log", "-z", "--no-show-signature", "--format=%an <%ae>%x00%cn <%ce>", "HEAD")...)
 	if err != nil {
 		return StagedHistory{}, fmt.Errorf("git can't read the history's commits: %w", err)
 	}
-	paths, err := s.run(nil, append(git, "log", "-z", "--no-show-signature", "--format=", "--name-only", "--no-renames", "-m", "HEAD")...)
+	paths, err := s.run(nil, append(git, "log", "-z", "--no-show-signature", "--format=", "--name-only", "--no-renames", "--diff-merges=separate", "HEAD")...)
 	if err != nil {
 		return StagedHistory{}, fmt.Errorf("git can't read the paths of the history: %w", err)
 	}
-	if authors == "" {
+	if people == "" {
 		return StagedHistory{}, fmt.Errorf("git said no commit of the head's history")
 	}
 	h, who := StagedHistory{Paths: map[string]bool{}}, map[string]bool{}
-	for a := range strings.SplitSeq(strings.TrimSuffix(authors, "\x00"), "\x00") {
+	fields := strings.Split(strings.TrimSuffix(people, "\x00"), "\x00")
+	if len(fields)%2 != 0 {
+		return StagedHistory{}, fmt.Errorf("git named an author without a committer in the history")
+	}
+	for i := 0; i < len(fields); i += 2 {
 		h.Commits++
-		who[a] = true
+		who[fields[i]], who[fields[i+1]] = true, true
 	}
 	for p := range strings.SplitSeq(paths, "\x00") {
 		if p = strings.TrimLeft(p, "\n"); p != "" {
 			h.Paths[p] = true
 		}
 	}
-	h.Authors = len(who)
+	h.People = len(who)
 	return h, nil
 }
