@@ -80,7 +80,7 @@ def without_private(client, private_wiki):
 @pytest.mark.parametrize("tool,args", ids(HERS.mcp_reads))
 def test_without_the_private_place_it_reads_nothing_private(client, private_wiki, without_private, tool, args):
     text = call(client, without_private, tool, **args)
-    named = text.replace(args.get("slug", "\0"), "").replace(f"[[{P.DIARY}", "")
+    named = text.replace(args.get("slug", "\0"), "").replace(f"[[/{P.DIARY}", "")
     assert P.SECRET not in text and layout.own("alice") not in named
     assert P.TASK_ID[:8] not in text.replace(f"[[task:{P.TASK_ID[:8]}]]", "") and "secretlist" not in text
     assert P.sha(private_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
@@ -89,11 +89,10 @@ def test_without_the_private_place_it_reads_nothing_private(client, private_wiki
 @pytest.mark.parametrize("tool,args", ids([p for p in HERS.mcp_writes if not own_note(p[1])]))
 def test_without_the_private_place_it_changes_nothing_private(client, private_wiki, without_private, tool, args):
     args = {k: HERS.fill(v, private_wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = P._alices_files(private_wiki), P.git(private_wiki, "log", "--format=%H")
+    before, log = P._alices_files(private_wiki), HERS.git(private_wiki, "log", "--format=%H")
     text = call(client, without_private, tool, **args)
     assert P._alices_files(private_wiki) == before, text
-    for commit in P.git(private_wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split():
-        assert layout.own("alice") not in P.git(private_wiki, "show", "--stat", "--format=", commit)
+    assert not test_places.commits_since(HERS, private_wiki, log), text
     assert P.SECRET not in text
 
 
@@ -199,7 +198,7 @@ def without_the_group(client, group_wiki):
 @pytest.mark.parametrize("tool,args", ids(ITS.mcp_reads))
 def test_without_the_group_it_reads_nothing_of_it(client, group_wiki, without_the_group, tool, args):
     text = call(client, without_the_group, tool, **{k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()})
-    named = text.replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[{G.DIARY}", "")
+    named = text.replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[/{G.DIARY}", "")
     assert G.SECRET not in text and layout.space("dev") not in named
     assert G.sha(group_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
 
@@ -207,12 +206,11 @@ def test_without_the_group_it_reads_nothing_of_it(client, group_wiki, without_th
 @pytest.mark.parametrize("tool,args", ids([p for p in ITS.mcp_writes if not own_note(p[1])]))
 def test_without_the_group_it_changes_nothing_of_it(client, group_wiki, without_the_group, tool, args):
     args = {k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()}
-    before, log = G.group_files(group_wiki), G.git(group_wiki, "log", "--format=%H")
+    before, log = G.group_files(group_wiki), ITS.git(group_wiki, "log", "--format=%H")
     text = call(client, without_the_group, tool, **args)
     assert G.group_files(group_wiki) == before, text
     assert G.SECRET not in text
-    for commit in G.git(group_wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split():
-        assert G.GROUP not in G.git(group_wiki, "show", "--stat", "--format=", commit)
+    assert not test_places.commits_since(ITS, group_wiki, log), text
 
 
 def test_without_the_group_its_grep_reads_none_of_it(client, group_wiki, without_the_group):
@@ -662,12 +660,11 @@ def test_given_every_place_it_reads_nothing_of_no_ones(client, no_ones_wiki, pla
     for i, (tool, args) in enumerate(place.mcp_writes) if not own_note(args) for who in ("dana", "quill")])
 def test_given_every_place_it_changes_nothing_of_no_ones(client, no_ones_wiki, place, who, tool, args, choice):
     access = given_every_place(client, who, choice)
-    before, log = place.kept(no_ones_wiki), P.git(no_ones_wiki, "log", "--format=%H")
+    before, log = place.kept(no_ones_wiki), place.git(no_ones_wiki, "log", "--format=%H")
     text = call(client, access, tool, **{k: place.fill(v, no_ones_wiki) if isinstance(v, str) else v for k, v in args.items()})
     assert place.kept(no_ones_wiki) == before, text
     assert place.secret not in text
-    for commit in P.git(no_ones_wiki, "log", "--format=%H", f"{log.split()[0]}..HEAD").split():
-        assert place.folder not in P.git(no_ones_wiki, "show", "--stat", "--format=", commit)
+    assert not test_places.commits_since(place, no_ones_wiki, log), text
 
 
 @pytest.mark.parametrize("choice", CHOICES)
