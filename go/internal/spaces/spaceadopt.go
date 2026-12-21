@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 )
 
 // AdoptResume: how far the adopt of a key got before the run that
@@ -54,7 +55,8 @@ type AdoptRefusal struct{ Word, Text string }
 // (adopt.KeyKind); one that is no space's here is refused too. What
 // can't be read refuses. at: how far key's own adopt got before (a
 // rerun's journal, AdoptResume), whose writes these rows don't count as
-// a taker's.
+// a taker's; at AdoptListing with the space's file there, the file names
+// the members, and the entries and the user aren't asked (adoptKindRows).
 func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEntry, at AdoptResume) []AdoptRefusal {
 	owner, ok := sps.Layout().FolderOwner(key)
 	if !ok || key == place.MainSpaceName || !place.IsStoreKey(key) {
@@ -65,12 +67,7 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	if title != "" && people.SpaceTitleBad(strings.TrimSpace(title)) {
 		refuse("name", errors.New("the title is no space's: it holds a character that turns the text or controls the terminal, or is too long"))
 	}
-	if user, personal := owner.User(); personal {
-		space, private := owner.Space()
-		sps.adoptUsersRows(key, user, space, private && at != AdoptListing, entries, refuse)
-	} else {
-		sps.adoptMadeRows(key, entries, at, refuse)
-	}
+	sps.adoptKindRows(key, owner, entries, at, refuse)
 	switch listed, err := sps.RepoListed(key); {
 	case at == AdoptListing:
 	case err != nil:
@@ -82,14 +79,45 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	return refused
 }
 
-// adoptMadeRows: AdoptSpaceChecks' rows of the made space key, each
-// refusal given to refuse: its name free but for its folder
-// (nameFreeButFolder; the journal's own hold passed at AdoptInSwitch,
-// the whole row at AdoptListing, whose file is the adopt's), and its
+// adoptKindRows: AdoptSpaceChecks' rows of the store key by its kind,
+// owner (a made space's, adoptMadeRows; a user's, adoptUsersRows), each
+// refusal given to refuse. None at AdoptListing with the space's file
+// there, written by the run cut off: the file names the members, so the
+// journal's entries and user are moot (a user or entry removed since
+// can't keep the adopt cut off for ever), and a grant or watch naming the
+// live space is its own.
+func (sps *Spaces) adoptKindRows(key string, owner taskmodel.Owner, entries []people.SpaceEntry, at AdoptResume, refuse func(string, error)) {
+	user, personal := owner.User()
+	space, private := owner.Space()
+	file := key
+	if personal {
+		file = privateSpaceFile(user, space)
+	}
+	switch {
+	case at == AdoptListing && (!personal || private) && sps.adoptFileThere(file):
+	case personal:
+		sps.adoptUsersRows(key, user, space, private && at != AdoptListing, entries, refuse)
+	default:
+		sps.adoptMadeRows(key, entries, at, refuse)
+	}
+}
+
+// adoptFileThere: the space's file (a made space's name, or a private
+// one's ~user/name) is there and could be looked at; one that can't be
+// is not, so its rows still run and refuse.
+func (sps *Spaces) adoptFileThere(file string) bool {
+	there, err := sps.SpaceFileThere(file)
+	return there && err == nil
+}
+
+// adoptMadeRows: AdoptSpaceChecks' rows of the made space key, its file
+// not there (or not at AdoptListing), each refusal given to refuse: its
+// name free but for its folder (nameFreeButFolder; the journal's own
+// hold passed on a rerun, AdoptInSwitch or AdoptListing), and its
 // entries the wiki's people in a list that keeps an owner.
 func (sps *Spaces) adoptMadeRows(key string, entries []people.SpaceEntry, at AdoptResume, refuse func(string, error)) {
 	var cut adoptCutOff
-	if err := sps.nameFreeButFolder(key); err != nil && at != AdoptListing && !(at == AdoptInSwitch && errors.As(err, &cut)) {
+	if err := sps.nameFreeButFolder(key); err != nil && !(at != AdoptFirst && errors.As(err, &cut)) {
 		refuse("taken", err)
 	}
 	if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {

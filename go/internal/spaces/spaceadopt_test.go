@@ -419,8 +419,40 @@ func TestAdoptChecksPassOwnListing(t *testing.T) {
 			}
 		}
 	}
-	if r := wk.AdoptSpaceChecks("barn", "", nil, AdoptListing); len(r) == 0 {
-		t.Error("barn's own listing passed a list of entries without an owner")
+}
+
+// A rerun at AdoptListing with the key's file there asks nothing of the
+// journal's entries or the user (M1): the file names the members, and a
+// user or entry removed since can't keep the adopt cut off for ever. Nor
+// does a grant or watch naming the live space refuse it (L1). Without
+// the file, still to be written with them, the entries and the user are
+// asked, and a grant or watch naming the key refuses.
+func TestAdoptChecksListingFileThere(t *testing.T) {
+	t.Parallel()
+	gone := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "carol", Role: people.SpaceWrites}}
+	wk := adoptSpacedWiki(t)
+	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"switch","listed":true}`)
+	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
+	adoptPut(t, wk, ".zone/spaces/~zed/journal", "title = Days\n")
+	nameTakenWrite(t, wk.WatchPath("bob"), `{"watch":{"`+wk.Layout().SpaceFolder("barn")+`/plan":1}}`)
+	for key, given := range map[string][]people.SpaceEntry{"barn": gone, "~/zed/journal": nil} {
+		if r := wk.AdoptSpaceChecks(key, "", given, AdoptListing); len(r) > 0 {
+			t.Errorf("%s, its file there: %v", key, r)
+		}
+	}
+	bare := adoptSpacedWiki(t)
+	adoptPut(t, bare, ".zone/adopt.json", `{"key":"barn","step":"switch","listed":true}`)
+	for key, given := range map[string][]people.SpaceEntry{"barn": gone, "~/zed/journal": nil} {
+		if r := bare.AdoptSpaceChecks(key, "", given, AdoptListing); len(r) == 0 {
+			t.Errorf("%s, no file: its entries or user passed", key)
+		}
+	}
+	if r := bare.AdoptSpaceChecks("barn", "", nil, AdoptListing); len(r) == 0 {
+		t.Error("barn, no file: a list of entries without an owner passed")
+	}
+	nameTakenWrite(t, bare.WatchPath("bob"), `{"watch":{"`+bare.Layout().SpaceFolder("barn")+`/plan":1}}`)
+	if r := bare.AdoptSpaceChecks("barn", "", entries(t, bare, "alice:owns"), AdoptListing); len(r) == 0 {
+		t.Error("barn, no file: a watch naming it passed")
 	}
 }
 
