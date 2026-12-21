@@ -662,7 +662,7 @@ The root of the wiki is no repository.
 `main/` is made with a new wiki; any other space's repository is made when the space is first written to, not when it is made (a space nobody wrote to has no folder: its reads say there is nothing, never an error).
 The settings decide which folders are spaces, never the folders: a folder with a `.git` is a space only where the space book lists it (a space's file, a user, a private space's file) and `.zone/repos` lists that repository; any other is no one's, and nothing runs git in it (A repository per space in `docs/spec/deployment.md`).
 A space whose folder has lost its `.git` fails alone, saying why.
-A space's repository is made by Zonewiki, and a person cannot give a `.git` of their own to a space by putting it there (`zonewiki space adopt` is the way, and is not built yet).
+A space's repository is made by Zonewiki, and a person cannot give a `.git` of their own to a space by putting it there (`zonewiki space adopt` is the way: step 8, which checks the folder and reports what it would do, and so far runs as a dry run alone).
 
 ### A space's file
 
