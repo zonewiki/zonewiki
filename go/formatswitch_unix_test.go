@@ -433,3 +433,24 @@ func formatSwitchMainIn(dir string, args ...string) int {
 		return ""
 	}, os.Stdout, os.Stderr)
 }
+
+// A settings command run on a format cut off between P9 and P10 (the
+// spaces' repositories at their keys, the old .zone not yet archived) is
+// refused with words that say to resume the format, and writes nothing:
+// a space it added to the old .zone would go to the archive with it.
+func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, true)
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
+		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
+	}
+	cut := formatStageSnapshot(t, dir)
+	var errs bytes.Buffer
+	if code := spaceMain(wiki.NewWiki(), []string{"add", "x", "+alice:owns"}, getenv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
+		t.Errorf("space add: exit %d: %s", code, errs.String())
+	}
+	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
+	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
+		t.Fatalf("resume: exit %d: %s %s", code, out, errs)
+	}
+	formatSwitchFormatted(t, dir)
+}

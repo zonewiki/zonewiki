@@ -107,7 +107,8 @@ func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSett
 // takeSettingsLock: the settings file's lock, shared where shared, .zone
 // made first. A settings command (FormatHeld set) that had to wait while
 // a format held it, or began one, gets errFormatRan once it has it, the
-// lock let go: what it checked before may be of the layout before.
+// lock let go: what it checked before may be of the layout before; and
+// FormatCutOff's error, once it has it, where that says one.
 func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 	path := st.ConfigPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
@@ -127,11 +128,20 @@ func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 		}
 	}
 	unlock, err = lockFileSaid(path+".lock", shared, held)
-	if err == nil && waited && (sawFormat || formatLockStamp(formatLock) != before) {
+	if err != nil {
+		return nil, err
+	}
+	if waited && (sawFormat || formatLockStamp(formatLock) != before) {
 		unlock()
 		return nil, errFormatRan
 	}
-	return unlock, err
+	if st.FormatCutOff != nil {
+		if err := st.FormatCutOff(); err != nil {
+			unlock()
+			return nil, err
+		}
+	}
+	return unlock, nil
 }
 
 // errFormatRan: a settings command (FormatHeld set) waited for the
