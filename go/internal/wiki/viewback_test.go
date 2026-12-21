@@ -28,13 +28,13 @@ func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
 func TestACommitsHookDoesNotWaitForTheTaskView(t *testing.T) {
 	t.Parallel()
 	wk := gitOpsWiki(t)
-	putTestFile(t, wk, "notes.md", "# Notes\n\n@bob, a look?\n")
+	putTestFile(t, wk, "main/notes.md", "# Notes\n\n@bob, a look?\n")
 	wk.Access.TaskFiles.Lock()
 	defer wk.Access.TaskFiles.Unlock()
 	wk.Access.TaskFiles.Hold()
 	done := make(chan error, 1)
 	go func() {
-		_, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(wk.Store.Cfg.Data, "notes.md")}})
+		_, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(wk.Store.Cfg.Data, "main", "notes.md")}})
 		done <- err
 	}()
 	if err := viewBackWait(t, done, "a page's commit while the view is held"); err != nil {

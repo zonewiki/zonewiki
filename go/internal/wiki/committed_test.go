@@ -2,10 +2,12 @@ package wiki
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
@@ -21,19 +23,20 @@ func TestCommittedIsSetByNewWiki(t *testing.T) {
 }
 
 // committedWiki: a wiki with users alice, bob and carol, and a git
-// repository without a commit yet (no HEAD).
+// repository in main without a commit yet (no HEAD).
 func committedWiki(t *testing.T) *Wiki {
 	t.Helper()
 	user := func(name string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}
 	wk, _ := configWiki(t, user("alice")+user("bob")+user("carol"))
-	wk.Store.Cfg.Caps.History = true
-	if r := wk.Store.RunGit("init"); r.Code != 0 {
-		t.Fatalf("git init: %s", r.Stderr)
+	main := filepath.Join(wk.Store.Cfg.Data, "main")
+	if out, err := exec.Command("git", "init", "-q", main).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
 	}
+	wk.Store.Cfg.Caps.History = true
 	wk.Store.SetCommitter()
-	history.ExcludeState(wk.Store.Cfg.Data)
+	history.ExcludeState(main)
 	return wk
 }
 
@@ -57,7 +60,7 @@ func TestAMentionIsToldOnceWhenAPageGainsIt(t *testing.T) {
 	wk := committedWiki(t)
 	committed := wk.Store.Committed
 	wk.Store.Committed = func(c store.Commit) {
-		if r := wk.Store.RunGit("commit", "--allow-empty", "-q", "-m", "From outside"); r.Code != 0 {
+		if r := storetest.GitIn(t, wk.Store, "main", "commit", "--allow-empty", "-q", "-m", "From outside"); r.Code != 0 {
 			t.Errorf("the commit from outside: %s", r.Stderr)
 		}
 		committed(c)
@@ -68,16 +71,16 @@ func TestAMentionIsToldOnceWhenAPageGainsIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commit("Save roadmap", writePageSaying(t, wk, "roadmap.md", "Ask @alice."))
-	if m := committedMentions(wk, "alice"); len(m) != 1 || m["roadmap"].By != "bob" || m["roadmap"].Sha == "" {
+	commit("Save roadmap", writePageSaying(t, wk, "main/roadmap.md", "Ask @alice."))
+	if m := committedMentions(wk, "alice"); len(m) != 1 || m["main/roadmap"].By != "bob" || m["main/roadmap"].Sha == "" {
 		t.Fatalf("the first commit didn't tell alice once: %+v", m)
 	}
-	commit("Edit roadmap", writePageSaying(t, wk, "roadmap.md", "Ask @alice, soon."))
+	commit("Edit roadmap", writePageSaying(t, wk, "main/roadmap.md", "Ask @alice, soon."))
 	if m := committedMentions(wk, "alice"); len(m) != 0 {
 		t.Errorf("an edit that keeps the name told alice again: %+v", m)
 	}
-	old := filepath.Join(wk.Store.Cfg.Data, "roadmap.md")
-	moved := writePageSaying(t, wk, "plan.md", "Ask @alice, soon.")
+	old := filepath.Join(wk.Store.Cfg.Data, "main/roadmap.md")
+	moved := writePageSaying(t, wk, "main/plan.md", "Ask @alice, soon.")
 	if err := os.Remove(old); err != nil {
 		t.Fatal(err)
 	}
@@ -85,12 +88,12 @@ func TestAMentionIsToldOnceWhenAPageGainsIt(t *testing.T) {
 	if m := committedMentions(wk, "alice"); len(m) != 0 {
 		t.Errorf("a rename told alice again: %+v", m)
 	}
-	commit("Save notes", writePageSaying(t, wk, "notes.md", "And @alice."))
-	commit("Edit plan", writePageSaying(t, wk, "plan.md", "Ask @alice and @carol."))
-	if m := committedMentions(wk, "alice"); len(m) != 1 || m["notes"].By != "bob" {
+	commit("Save notes", writePageSaying(t, wk, "main/notes.md", "And @alice."))
+	commit("Edit plan", writePageSaying(t, wk, "main/plan.md", "Ask @alice and @carol."))
+	if m := committedMentions(wk, "alice"); len(m) != 1 || m["main/notes"].By != "bob" {
 		t.Errorf("alice, named on a page anew: %+v", m)
 	}
-	if m := committedMentions(wk, "carol"); len(m) != 1 || m["plan"].By != "bob" {
+	if m := committedMentions(wk, "carol"); len(m) != 1 || m["main/plan"].By != "bob" {
 		t.Errorf("carol, named on plan anew: %+v", m)
 	}
 }

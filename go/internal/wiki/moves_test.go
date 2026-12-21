@@ -19,7 +19,7 @@ import (
 // in none, dana an admin in none, vera a viewer in dev; the spaces dev
 // (@dev), ops (@ops: overlapping dev), far (@far: disjoint from dev),
 // owned (alice:owns, no one else), written (alice:writes, carol:owns),
-// twin (@dev again, titled "Twin team"); spaces/nobody has no file. A page
+// twin (@dev again, titled "Twin team"); nobody/ has no file. A page
 // x in each, and one in alice's personal space and in the main space.
 func moveWiki(t *testing.T) *Wiki {
 	t.Helper()
@@ -30,8 +30,8 @@ func moveWiki(t *testing.T) *Wiki {
 	writeSpace(t, wk, "owned", "members = alice:owns\n")
 	writeSpace(t, wk, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, wk, "twin", "title = Twin team\nmembers = @dev:owns\n")
-	for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
-		"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+	for _, f := range []string{"main/", "~/alice/home/", "dev/", "ops/", "far/", "owned/",
+		"written/", "twin/", "nobody/"} {
 		writeTestPage(t, wk, f+"x.md")
 	}
 	return wk
@@ -66,7 +66,7 @@ func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	alice := access.AsUser("alice")
 	targets := wk.Spaces.ShareTargets(alice, layouttest.Space("dev", "y"))
 	if len(targets) == 0 {
-		t.Fatal("spaces/dev/y: no Move to space… targets")
+		t.Fatal("dev/y: no Move to space… targets")
 	}
 	for _, st := range targets {
 		if st.Confirm != st.Slug+"#"+yesTo(wk, alice, layouttest.Space("dev", "y"), st.Slug) {

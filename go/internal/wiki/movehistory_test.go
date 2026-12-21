@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 
 	"zonewiki/internal/commitwords"
 )
@@ -27,10 +28,7 @@ func historyWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops")
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store, "dev", "ops")
 	return wk
 }
 
@@ -68,18 +66,18 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	t.Parallel()
 	wk := historyWiki(t)
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
-	commitText(t, wk, "alice", layouttest.Space("dev", "f/a.md"), "# A\n\none\n", "Create spaces/dev/f/a")
-	commitText(t, wk, "alice", layouttest.Space("dev", "f/a.md"), "# A\n\ntwo\n", "Update spaces/dev/f/a")
+	commitText(t, wk, "alice", layouttest.Space("dev", "f/a.md"), "# A\n\none\n", "Create dev/f/a")
+	commitText(t, wk, "alice", layouttest.Space("dev", "f/a.md"), "# A\n\ntwo\n", "Update dev/f/a")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, _, _, err := wk.Pages.MoveFolderOp(ph, alice, layouttest.Space("dev", "f"), layouttest.Space("ops", "f"), "", folderYes(wk, alice, layouttest.Space("dev", "f"), layouttest.Space("ops", "f"))); err != nil {
 			t.Fatal(err)
 		}
 	})
-	commitText(t, wk, "alice", "m.md", "# M\n\none\n", "Create m")
-	commitText(t, wk, "alice", "m.md", "# M\n\ntwo\n", "Update m")
-	movePageTo(t, wk, alice, "m", layouttest.Space("dev", "m"))
-	commitText(t, wk, "alice", layouttest.Own("alice", "q.md"), "# Q\n\none\n", "Create spaces/~/alice/q")
-	commitText(t, wk, "alice", layouttest.Own("alice", "q.md"), "# Q\n\ntwo\n", "Update spaces/~/alice/q")
+	commitText(t, wk, "alice", "main/m.md", "# M\n\none\n", "Create main/m")
+	commitText(t, wk, "alice", "main/m.md", "# M\n\ntwo\n", "Update main/m")
+	movePageTo(t, wk, alice, "main/m", layouttest.Space("dev", "m"))
+	commitText(t, wk, "alice", layouttest.Own("alice", "q.md"), "# Q\n\none\n", "Create ~/alice/home/q")
+	commitText(t, wk, "alice", layouttest.Own("alice", "q.md"), "# Q\n\ntwo\n", "Update ~/alice/home/q")
 	movePageTo(t, wk, alice, layouttest.Own("alice", "q"), layouttest.Space("dev", "q"))
 	for _, rel := range []string{layouttest.Space("ops", "f/a.md"), layouttest.Space("dev", "m.md"), layouttest.Space("dev", "q.md")} {
 		if log := logOf(wk, alice, rel); len(log) != 1 {
@@ -93,7 +91,8 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 
 	ended := gitOpsWiki(t)
 	writeSpace(t, ended, "shed", "members = alice:owns\n")
-	commitText(t, ended, "alice", layouttest.Space("garden", "beds.md"), "# Beds\n\nmore\n", "Update spaces/garden/beds")
+	storetest.GitOn(t, ended.Store, "shed") // its folder, which a move into it needs made
+	commitText(t, ended, "alice", layouttest.Space("garden", "beds.md"), "# Beds\n\nmore\n", "Update garden/beds")
 	if _, err := endIt(t, ended, access.AsUser("alice"), "garden", spaces.SpacePagesMove, "shed", "old-garden"); err != nil {
 		t.Fatal(err)
 	}
@@ -136,10 +135,7 @@ func gitOpsWiki(t *testing.T) *Wiki {
 		t.Skip("no git")
 	}
 	wk := opsWiki(t)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store, "garden") // its folder written by hand (opsWiki)
 	if err := wk.Store.GitCommit("alice", "Save", filepath.Join(wk.Store.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}

@@ -132,10 +132,10 @@ func TestImportIntoAPrivateSpace(t *testing.T) {
 	if got := wk.ImportFor(bob, "private:journal", ""); got != "" {
 		t.Errorf("bob, of alice's journal: For %q, want none", got)
 	}
-	if got := typedImportFolder(t, wk, alice, "private:journal", "", "My Vault.zip"); got != "spaces/~/alice/journal/my-vault" {
+	if got := typedImportFolder(t, wk, alice, "private:journal", "", "My Vault.zip"); got != "~/alice/journal/my-vault" {
 		t.Errorf("folder %q", got)
 	}
-	if got := typedImportFolder(t, wk, alice, "private:journal", "spaces/~/alice/journal/notes", "x.zip"); got != "spaces/~/alice/journal/notes" {
+	if got := typedImportFolder(t, wk, alice, "private:journal", "~/alice/journal/notes", "x.zip"); got != "~/alice/journal/notes" {
 		t.Errorf("a typed folder in it: %q", got)
 	}
 	for _, c := range []struct {

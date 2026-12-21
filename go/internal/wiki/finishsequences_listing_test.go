@@ -15,7 +15,7 @@ import (
 // (MakeReady: Fatal); on one store it looks at nothing and answers none.
 func TestFinishSequencesListingFailedStopsTheStart(t *testing.T) {
 	for _, split := range []bool{false, true} {
-		wk := testWiki(t, nil)
+		wk := newIn(t, nil, split) // one store: a wiki kept whole
 		if split {
 			for _, k := range []string{"main", "dev"} {
 				if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, k), 0o777); err != nil {

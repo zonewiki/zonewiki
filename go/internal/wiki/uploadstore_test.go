@@ -25,10 +25,10 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 	wk := importOpWiki(t)
 	putFile(t, wk, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
 	putFile(t, wk, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"), []byte("half"))
-	putFile(t, wk, "notes/.p.md.tmp-7", []byte("half"))
-	putFile(t, wk, "notes/.q.md.tmp-8", []byte("running"))
+	putFile(t, wk, "main/notes/.p.md.tmp-7", []byte("half"))
+	putFile(t, wk, "main/notes/.q.md.tmp-8", []byte("running"))
 	old := processStart.Add(-time.Hour)
-	for _, rel := range []string{layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"), "notes/.p.md.tmp-7"} {
+	for _, rel := range []string{layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"), "main/notes/.p.md.tmp-7"} {
 		if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, rel), old, old); err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +46,7 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"))) {
 		t.Error("the readable uploads folder kept its temp file")
 	}
-	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.p.md.tmp-7")) || !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.q.md.tmp-8")) {
+	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7")) || !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.q.md.tmp-8")) {
 		t.Error("a start left a page's cut-off temp file, or took away a running write's")
 	}
 	_ = os.Chmod(shut, 0o755)

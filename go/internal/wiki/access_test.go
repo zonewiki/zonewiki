@@ -25,7 +25,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	root := wk.Store.Cfg.Data
-	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "main", "_assets"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	askers := func() []access.Asker {
@@ -37,7 +37,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	var unset wiki.Place
 	unnamed := func() map[string]wiki.Place {
 		noTask, _ := wk.Shared.TaskUploadPlace(access.AsUser("alice"), "no task's id")
-		noUpload, _, _ := wk.Shared.UploadOf("notes/x.md")
+		noUpload, _, _ := wk.Shared.UploadOf("main/notes/x.md")
 		return map[string]wiki.Place{
 			"place{}":                    {},
 			"a variable":                 unset,
@@ -65,7 +65,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		if path, ok := wk.Shared.UploadPath(p, "a.png"); ok {
 			t.Errorf("%s: its upload is %s", how, path)
 		}
-		for _, q := range []wiki.Place{place.Everyone(), wk.Access.PlaceOf("spaces/~/alice/x"), wk.Access.PlaceOf("spaces/dev/x"), place.PlaceOfTask("t1"), p} {
+		for _, q := range []wiki.Place{place.Everyone(), wk.Access.PlaceOf("~/alice/home/x"), wk.Access.PlaceOf("dev/x"), place.PlaceOfTask("t1"), p} {
 			if wk.Access.Within(q, p) {
 				t.Errorf("%s: %+v is within it", how, q)
 			}
@@ -80,43 +80,43 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			}
 		}
 		if folder, kept := wk.Store.Layout().Folder(p); !p.Shared() || p != place.Everyone() || p == (wiki.Place{}) || !kept || folder != place.OneStore.MainFolder() || access.PlaceName(p) != textsearch.PlaceMain ||
-			!wk.Access.Within(p, place.Everyone()) || !wk.Access.Within(wk.Access.PlaceOf("spaces/~/alice/x"), p) {
+			!wk.Access.Within(p, place.Everyone()) || !wk.Access.Within(wk.Access.PlaceOf("~/alice/home/x"), p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}
-		if path, ok := wk.Shared.UploadPath(p, "a.png"); !ok || path != "_assets/a.png" {
+		if path, ok := wk.Shared.UploadPath(p, "a.png"); !ok || path != "main/_assets/a.png" {
 			t.Errorf("%s: its upload is %q, %v", how, path, ok)
 		}
 	}
 	sharedUploads := func(how string, user access.Asker) {
 		t.Helper()
-		if p, ok := wk.Shared.UploadPlace(user, "notes/x"); !ok {
+		if p, ok := wk.Shared.UploadPlace(user, "main/notes/x"); !ok {
 			t.Errorf("%s: no upload for a shared page", how)
 		} else {
 			everyones(how+": a shared page's uploads", p)
 		}
-		if p, name, ok := wk.Shared.UploadOf("_assets/a.png"); !ok || name != "a.png" {
-			t.Errorf("%s: _assets/a.png is no upload", how)
+		if p, name, ok := wk.Shared.UploadOf("main/_assets/a.png"); !ok || name != "a.png" {
+			t.Errorf("%s: main/_assets/a.png is no upload", how)
 		} else {
 			everyones(how+": the wiki's uploads", p)
 		}
-		if !wk.Access.CanSeePath(user, "_assets/a.png") {
+		if !wk.Access.CanSeePath(user, "main/_assets/a.png") {
 			t.Errorf("%s: %+v doesn't see the wiki's uploads", how, user)
 		}
 	}
 
-	// Not named yet: outside spaces/ everyone's (as the main space's file
-	// says), spaces/ as its path says, and a place nobody named still no one's.
+	// Not named yet: main everyone's (as the main space's file says), the
+	// other spaces as their paths say, and a place nobody named still no one's.
 	for how, p := range unnamed() {
 		noOnes("not named yet, "+how, p)
 	}
-	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "private/alice/diary", "groups/dev/x"} {
+	for _, slug := range []string{"main/index", "main/notes/x", "main/notes/deep/down/x", "main/private", "main/groups", "main/private/alice/diary", "main/groups/dev/x"} {
 		everyones("not named yet, "+slug, wk.Access.PlaceOf(slug))
 		everyones("not named yet, the doc "+slug, wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
 		if !wk.Access.CanSee(access.Asker{}, slug) || !wk.Access.CanWrite(access.Asker{}, slug) || !wk.Access.CanSeePath(access.Asker{}, slug+".md") || !wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Shared() {
 			t.Errorf("not named yet, %s isn't everyone's", slug)
 		}
 	}
-	for _, slug := range []string{"spaces", "spaces/~/alice/diary", "spaces/~/x", "spaces/dev/x", "spaces/x"} {
+	for _, slug := range []string{"spaces", "~/alice/home/diary", "~/x", "dev/x", "x"} {
 		if p := wk.Access.PlaceOf(slug); p.Shared() || wk.Access.CanSee(access.Asker{}, slug) || wk.Access.CanSee(access.AsUser("alice"), slug) || wk.Access.CanSeePath(access.Asker{}, slug+".md") {
 			t.Errorf("not named yet, %s is seen: %+v", slug, p)
 		}
@@ -143,14 +143,14 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	for how, p := range unnamed() {
 		noOnes(how, p)
 	}
-	if p, ok := wk.Shared.UploadPlace(access.AsUser("bob"), "spaces/~/alice/x"); ok {
+	if p, ok := wk.Shared.UploadPlace(access.AsUser("bob"), "~/alice/home/x"); ok {
 		t.Error("bob uploads for alice's page")
 	} else {
 		noOnes("an upload that is refused", p)
 	}
 	// A path that names no place is no one's, as it was.
-	for _, slug := range []string{"spaces/~/x", "spaces/~/carol/x", "spaces/~/alice", "spaces/~/spaces/dev/x", "spaces/~/x/y", "spaces/dev",
-		"spaces/Not_A_Group/x", "spaces/~/alice/../../bob/../x", "spaces", "spaces/x.md"} {
+	for _, slug := range []string{"~/x", "~/carol/home/x", "~/alice", "~/dev/x", "~/x/y", "~", "~/alice/nospace/x",
+		"Not_A_Group/x", "~/alice/home/../../bob/../x", "spaces", "x.md", "index"} {
 		noOnes(slug, wk.Access.PlaceOf(slug))
 		noOnes("the doc "+slug, wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {
@@ -165,10 +165,10 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			t.Errorf("the tasks of what can be no group: seen by %+v", user)
 		}
 	}
-	// And what is everyone's still is, where Zonewiki 0.7 kept a user's and a
-	// group's pages (private/, groups/) too.
-	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "notes/spaces/~/alice/x", "notes/private/alice/x", "privately/x", "spacesx/~alice/x",
-		"private", "groups", "private/x", "private/alice/diary", "private/groups/dev/x", "groups/x", "groups/dev/x", "groups/Not_A_Group/x"} {
+	// And what is everyone's still is, in main where Zonewiki 0.7 kept a
+	// user's and a group's pages (private/, groups/) and 0.9 its spaces.
+	for _, slug := range []string{"main/index", "main/notes/x", "main/notes/deep/down/x", "main/notes/spaces/~/alice/x", "main/notes/private/alice/x", "main/privately/x", "main/spacesx/~alice/x",
+		"main/private", "main/groups", "main/private/x", "main/private/alice/diary", "main/private/groups/dev/x", "main/groups/x", "main/groups/dev/x", "main/groups/Not_A_Group/x", "main/spaces/dev/x", "main/~/alice/x"} {
 		everyones(slug, wk.Access.PlaceOf(slug))
 		everyones("the doc "+slug, wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {

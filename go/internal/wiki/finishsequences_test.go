@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -30,10 +31,7 @@ func finishSequencesGit(t *testing.T, dir string, args ...string) string {
 func TestMakeReadyFinishesBeforeLeftTaskFiles(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.OnSpaceStores(t, wk, "main", "dev")
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil { // each store's repository, as a start before makes them
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	wk.Access.PageStore() // opened, as the doors open it before a landing
 	text := "# p\n"
 	if _, err := wk.Store.LandWrites(t.Context(), store.Landing{User: "alice", Message: "Add p", Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}}); err != nil {
@@ -85,10 +83,7 @@ func TestMakeReadyFinishesBeforeLeftTaskFiles(t *testing.T) {
 // removes) stays as it was.
 func TestMakeReadyOneStoreLeavesSequencesAlone(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	dir := wk.Store.StatePath("sequences", "0123456789abcdef")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

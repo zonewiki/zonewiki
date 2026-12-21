@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -51,13 +52,13 @@ func BenchmarkWhoChanged(b *testing.B) {
 			})
 			b.Run("git-log-alone", func(b *testing.B) { // what of the scan is git's
 				for range b.N {
-					wk.Store.RunGit("log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, "HEAD", "--")
+					storetest.GitIn(b, wk.Store, "main", "log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, "HEAD", "--")
 				}
 			})
 			b.Run("after-a-commit", func(b *testing.B) {
 				for i := range b.N {
 					b.StopTimer()
-					path := filepath.Join(wk.Store.Cfg.Data, fmt.Sprintf("f%d/page-%d.md", i%50, i))
+					path := filepath.Join(wk.Store.Cfg.Data, "main", fmt.Sprintf("f%d/page-%d.md", i%50, i))
 					_ = os.WriteFile(path, []byte(fmt.Sprintf("# Page\n\nChange %d\n", i)), 0o666)
 					if err := wk.Store.GitCommit("alice", "Update", path); err != nil {
 						b.Fatal(err)
@@ -79,7 +80,7 @@ func BenchmarkWhoChanged(b *testing.B) {
 	}
 }
 
-// benchHistory: a wiki in git of n pages, all made by one commit, and then
+// benchHistory: a wiki in git of n pages in main, all made by one commit, and then
 // commits more of a page each (by alice, bob or carol, every fifth by an
 // assistant), most of them to a fifth of the pages; its files as old as
 // that, and the users.
@@ -97,10 +98,8 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 			wk.Store.Current.Store(s)
 		}
 	}
-	wk.Store.Cfg.Caps.History = true
-	if r := wk.Store.RunGit("init", "-q", "-b", "main"); r.Code != 0 {
-		b.Fatal(r.Stderr)
-	}
+	main := filepath.Join(wk.Store.Cfg.Data, "main")
+	benchGit(b, main, "", "init", "-q", "-b", "main")
 	name := func(i int) string { return fmt.Sprintf("f%d/page-%d.md", i%50, i) }
 	var stream strings.Builder
 	at := time.Now().Add(-time.Duration(commits+1) * time.Minute).Unix()
@@ -128,16 +127,24 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 		fmt.Fprintf(&stream, "M 100644 inline %s\n", name(page))
 		data(fmt.Sprintf("# Page %d\n\nChange %d.\n", page, c))
 	}
-	if r := wk.Store.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
-		b.Fatal(r.Stderr)
-	}
-	if r := wk.Store.RunGit("checkout", "-q", "-f", "main"); r.Code != 0 {
-		b.Fatal(r.Stderr)
-	}
+	benchGit(b, main, stream.String(), "fast-import", "--quiet")
+	benchGit(b, main, "", "checkout", "-q", "-f", "main")
+	wk.Store.Cfg.Caps.History = true
 	wk.Store.SetCommitter()
 	past := time.Unix(at-3600*24*365, 0)
 	for i := range pages {
-		_ = os.Chtimes(filepath.Join(wk.Store.Cfg.Data, name(i)), past, past)
+		_ = os.Chtimes(filepath.Join(main, name(i)), past, past)
 	}
 	return wk
+}
+
+// benchGit: git's args run in dir with stdin, failing the benchmark where
+// git does.
+func benchGit(b *testing.B, dir, stdin string, args ...string) {
+	b.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Stdin = strings.NewReader(stdin)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		b.Fatalf("git %v: %v: %s", args, err, out)
+	}
 }

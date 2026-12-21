@@ -8,6 +8,7 @@ import (
 	"time"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // The idle saves' loop starts once, and Settle stops it and waits for
@@ -34,8 +35,8 @@ func TestIdleSavesStartOnceAndSettleStopsThem(t *testing.T) {
 	}
 	wk.Settle()
 
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	writeTestPage(t, wk, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
+	writeTestPage(t, wk, "main/p.md")
 	wk.Store.NoteDraft(path, "alice")
 	later := time.Now().Add(time.Hour)
 	stopped := make(chan struct{})
@@ -45,8 +46,8 @@ func TestIdleSavesStartOnceAndSettleStopsThem(t *testing.T) {
 		t.Error("a look told to stop saved a draft")
 	}
 	wk.saveIdleDrafts(later, make(chan struct{}))
-	if got := strings.TrimSpace(wk.Store.RunGit("log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save p" {
-		t.Errorf("the idle draft's version: %q; want alice's Save p", got)
+	if got := strings.TrimSpace(storetest.GitIn(t, wk.Store, "main", "log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save main/p" {
+		t.Errorf("the idle draft's version: %q; want alice's Save main/p", got)
 	}
 }
 
@@ -67,8 +68,8 @@ func idleSavesUncommitted(t *testing.T, wk *Wiki, path string) bool {
 // swaps the process's standard error.
 func TestAFailingIdleSaveBacksOff(t *testing.T) {
 	wk := importOpWiki(t)
-	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	writeTestPage(t, wk, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
+	writeTestPage(t, wk, "main/p.md")
 	wk.Store.NoteDraft(path, "alice")
 	tries, fail := 0, true
 	wk.Store.Steps = func(step store.Step, _ store.Landing) error {

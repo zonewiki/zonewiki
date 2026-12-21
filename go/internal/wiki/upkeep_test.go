@@ -32,21 +32,22 @@ func TestTheStartFindsTheStoresUpkeepOrStops(t *testing.T) {
 	}
 }
 
-// Zonewiki's start, as main makes it, runs the git store's Check: a .git
-// git takes for no repository (an empty one: an unmounted mount point)
-// stops it before GitSetup writes anything there.
+// Zonewiki's start, as main makes it, refuses a space's .git that git
+// takes for no repository (an empty one: an unmounted mount point): the
+// first git call asked of it (the pack's mend, the store's Check) stops
+// the start before GitSetup writes anything there.
 func TestAStartRunsTheGitStoresCheck(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	wk := testWiki(t, nil)
-	git := filepath.Join(wk.Store.Cfg.Data, ".git")
+	git := filepath.Join(wk.Store.Cfg.Data, "main", ".git")
 	if err := os.Mkdir(git, 0o777); err != nil {
 		t.Fatal(err)
 	}
 	wk.Settle()
 	out, err := startKindChildRun(wk.Store.Cfg.Data)
-	if err == nil || !strings.Contains(out, "no repository") {
+	if err == nil || !strings.Contains(out, "not a git repository") {
 		t.Fatalf("the start went on past a .git that is no repository (%v):\n%s", err, out)
 	}
 	if names, _ := os.ReadDir(git); len(names) > 0 {
@@ -61,18 +62,18 @@ func TestAStartWithoutUpkeepSweepsNothing(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := testWiki(t, map[string]string{"index.md": "# Home\n"})
-	putFile(t, wk, "notes/.p.md.tmp-7", []byte("half"))
+	wk := testWiki(t, map[string]string{"main/index": "# Home\n"})
+	putFile(t, wk, "main/notes/.p.md.tmp-7", []byte("half"))
 	old := processStart.Add(-time.Hour)
-	if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, "notes/.p.md.tmp-7"), old, old); err != nil {
+	if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7"), old, old); err != nil {
 		t.Fatal(err)
 	}
 	wk.Store.Cfg.Caps.History, wk.Store.Cfg.Caps.Upkeep = true, false // git there: only Upkeep keeps GitSetup from making .git
-	wk.MakeReady(0, store.NotNamed)
-	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.p.md.tmp-7")) {
+	wk.MakeReady(store.ReposFormat, store.NotNamed)
+	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7")) {
 		t.Error("a start without upkeep swept a temp file")
 	}
-	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, ".git")) {
+	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main", ".git")) {
 		t.Error("a start without upkeep set up a repository")
 	}
 }

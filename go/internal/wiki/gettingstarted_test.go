@@ -31,8 +31,8 @@ func (r gettingStartedEditAfterRead) Read(ctx context.Context, slug string) (str
 // as changed meanwhile, and no example page written.
 func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	t.Parallel()
-	wk := testWiki(t, map[string]string{"index": "# Home\n\nWelcome.\n"})
-	home := filepath.Join(wk.Store.Cfg.Data, "index.md")
+	wk := testWiki(t, map[string]string{"main/index": "# Home\n\nWelcome.\n"})
+	home := filepath.Join(wk.Store.Cfg.Data, "main", "index.md")
 	const typed = "# Home\n\nTyped by hand meanwhile.\n"
 	var err error
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -46,13 +46,13 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 		t.Errorf("%v: want the home refused as changed meanwhile", err)
 	}
 	if got, _ := os.ReadFile(home); string(got) != typed {
-		t.Errorf("index.md holds %q", got)
+		t.Errorf("main/index.md holds %q", got)
 	}
 	pages, err := examplePages(".")
 	if err != nil || len(pages) == 0 {
 		t.Fatalf("example pages %v %v", pages, err)
 	}
-	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, pages[0].Slug+".md")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", pages[0].Slug+".md")); err == nil {
 		t.Errorf("%s written", pages[0].Slug)
 	}
 }
@@ -61,7 +61,7 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 // no example page written.
 func TestExamplePagesRefuseAnotherWikisLock(t *testing.T) {
 	t.Parallel()
-	wk, other := testWiki(t, map[string]string{"index": "# Home\n\nWelcome.\n"}), testWiki(t, nil)
+	wk, other := testWiki(t, map[string]string{"main/index": "# Home\n\nWelcome.\n"}), testWiki(t, nil)
 	var err error
 	other.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.ExamplePagesOp(ph, access.AsUser("alice")) })
 	if err == nil || !strings.HasPrefix(err.Error(), "ExamplePagesOp: ") {
@@ -71,7 +71,7 @@ func TestExamplePagesRefuseAnotherWikisLock(t *testing.T) {
 	if perr != nil || len(pages) == 0 {
 		t.Fatalf("example pages %v %v", pages, perr)
 	}
-	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, pages[0].Slug+".md")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", pages[0].Slug+".md")); err == nil {
 		t.Errorf("%s written under another wiki's lock", pages[0].Slug)
 	}
 }

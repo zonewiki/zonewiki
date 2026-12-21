@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -21,12 +21,7 @@ func mineSeedStartWiki(t *testing.T) *Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "role = admin\n")+user("vera", "role = viewer\n"))
-	wk.Store.Cfg.Caps.History = true
-	if r := wk.Store.RunGit("init"); r.Code != 0 {
-		t.Fatalf("git init: %s", r.Stderr)
-	}
-	wk.Store.SetCommitter()
-	history.ExcludeState(wk.Store.Cfg.Data)
+	storetest.GitOn(t, wk.Store)
 	return wk
 }
 
@@ -102,7 +97,7 @@ func TestMyTasksTabsAreGivenAtAStartAndAReload(t *testing.T) {
 	if tabs, _ := mineSeedStartTabs(wk, "vera"); tabs != "" {
 		t.Errorf("the viewer was given %q", tabs)
 	}
-	log := wk.Store.RunGit("log", "--format=%an %s", "--", layouttest.ListsFile(layouttest.Own("bob"))).Stdout
+	log := storetest.GitIn(t, wk.Store, layouttest.Own("bob"), "log", "--format=%an %s", "--", layouttest.ListsFile("")).Stdout
 	if strings.TrimSpace(log) != "Zonewiki Give My tasks its tabs" {
 		t.Errorf("bob's registry's history:\n%s", log)
 	}

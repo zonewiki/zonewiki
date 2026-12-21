@@ -1,15 +1,12 @@
 package wiki
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/store"
 
 	"zonewiki/internal/settingsfile"
 )
@@ -21,9 +18,6 @@ import (
 func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\nrole = admin\n"
 	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
-	if _, err := wk.Store.WriteWikiFormat(store.SpacesFormat); err != nil { // named: one named now ends every user's
-		t.Fatal(err)
-	}
 	for _, user := range []string{"alice", "bob"} {
 		if _, _, err := wk.Access.NewGrant(user, "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
@@ -48,54 +42,26 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 }
 
 // A start without the settings file of a wiki that had users is refused
-// (StartKind: restore it from a backup); it ends no connection before,
-// else every assistant had to connect again once the file was back; nor
-// an admin's welcome link. So with a history git can't read (a commit's
-// object lost): that is no history without users, the start is refused
-// with git's error. Zonewiki's own start, in a child process (the refusal
-// ends it), so a sweep moved above the refusal is seen.
+// (StartKind: restore it from a backup, as its users' spaces are there);
+// it ends no connection before, else every assistant had to connect again
+// once the file was back; nor an admin's welcome link. Zonewiki's own
+// start, in a child process (the refusal ends it), so a sweep moved above
+// the refusal is seen.
 func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	for _, broken := range []bool{false, true} {
-		t.Run(fmt.Sprint("history broken ", broken), func(t *testing.T) { startWithoutTheSettingsFile(t, broken) })
-	}
-}
-
-func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
 	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.Store.WriteWikiFormat(store.FirstFormat); err != nil { // a wiki from before format 2: its history is asked
-		t.Fatal(err)
-	}
-	page := filepath.Join(wk.Store.Cfg.Data, "p.md")
-	if err := os.WriteFile(page, []byte("p\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	wk.Store.GitCommit("alice", "By alice", page)
+	writeTestPage(t, wk, "~/alice/home/p.md")
 	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
-	}
-	if broken {
-		head := strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
-		if err := os.Remove(filepath.Join(wk.Store.Cfg.Data, ".git", "objects", head[:2], head[2:])); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 	wk.Settle()
-	refusal := map[bool]string{false: "alice made changes", true: "bad object"}[broken]
-	if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, refusal) {
-		t.Fatalf("the start isn't refused (with git's error if it failed): %v\n%s", err, out)
+	if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, "the users' file is lost") {
+		t.Fatalf("the start isn't refused: %v\n%s", err, out)
 	}
 	if grants, _ := wk.Access.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)
@@ -137,9 +103,6 @@ func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 	wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	half := `[{"id": "C", "user": "alice", "client": "C"`
 	if err := os.WriteFile(wk.Access.GrantsPath(), []byte(half), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.Store.WriteWikiFormat(store.SpacesFormat); err != nil { // named: a naming start stops instead
 		t.Fatal(err)
 	}
 	wk.StartFromSettings(wk.Store.Settings())

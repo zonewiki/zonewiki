@@ -30,19 +30,20 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 	}
 }
 
-// The start's warnings of what lies in spaces/ (SpacesStartLines) before
+// The start's warnings of the folders no space keeps (SpacesStartLines) before
 // naming too: a wiki not named yet lists what lies there, which no one
 // sees then or after, but says nothing of the main space's file, which the
 // naming writes; a fresh one says nothing at all. Once named, a main space
 // with no file is said.
 func TestSpacesStartLinesBeforeNaming(t *testing.T) {
 	t.Parallel()
-	old := testWiki(t, map[string]string{layouttest.Space("x", "p"): "# P\n", "notes/a": "# A\n"})
+	old := testWiki(t, map[string]string{"main/notes/a": "# A\n"})
+	writeTestPage(t, old, layouttest.Space("x", "p.md")) // a folder no space's file makes
 	_ = os.Remove(old.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	old.Access.TakeSpacesNow()
 	lines := strings.Join(old.Spaces.SpacesStartLines(), "\n")
 	if !strings.Contains(lines, layouttest.Space("x")) || strings.Contains(lines, "isn't there") {
-		t.Errorf("not named yet, with spaces/x: %q", lines)
+		t.Errorf("not named yet, with x: %q", lines)
 	}
 	fresh := testWiki(t, nil)
 	_ = os.Remove(fresh.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile))

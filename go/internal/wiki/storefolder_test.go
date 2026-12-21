@@ -42,12 +42,12 @@ func storeFolderWiki(t *testing.T, wk *Wiki, files map[string]string) string {
 func TestTheGitBuildRefusesASQLiteFolder(t *testing.T) {
 	wk := testWiki(t, nil)
 	for _, name := range store.DBFiles() {
-		storeFolderWiki(t, wk, map[string]string{name: "x", store.OldFormatFileName: "3\n", ".zone/": ""})
+		storeFolderWiki(t, wk, map[string]string{name: "x", store.FormatFileName: "4\n", "main/": ""})
 		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("a folder holding %s: %v", name, err)
 		}
 	}
-	storeFolderWiki(t, wk, map[string]string{"index.md": "# Home\n", store.OldFormatFileName: "3\n", ".zone/": ""})
+	storeFolderWiki(t, wk, map[string]string{"main/index.md": "# Home\n", store.FormatFileName: "4\n"})
 	if err := wk.folderError(); err != nil {
 		t.Errorf("a git wiki's folder refused: %v", err)
 	}
@@ -68,11 +68,12 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 	c.Caps = store.OpenerInUse().Caps
 	wk.Store.Cfg = &c
 	for _, files := range []map[string]string{
-		{"index.md": "# Home\n"},
+		{"main/index.md": "# Home\n"},
 		{".git/": ""},
 		{"_assets/a.png": "png"},
-		{"notes/": ""},
+		{"main/notes/": ""},
 	} {
+		files[store.FormatFileName] = "4\n"
 		storeFolderWiki(t, wk, files)
 		if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "_assets"), 0o777); err != nil {
 			t.Fatal(err)
@@ -81,7 +82,7 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 			t.Errorf("a folder holding %v: %v", files, err)
 		}
 	}
-	storeFolderWiki(t, wk, map[string]string{".zone/": "", "_assets/": "", store.OldFormatFileName: "3\n",
+	storeFolderWiki(t, wk, map[string]string{"_assets/": "", store.FormatFileName: "4\n",
 		store.DBName: "db", store.DBName + "-wal": "wal", store.DBName + "-shm": "shm"})
 	if err := wk.folderError(); err != nil {
 		t.Errorf("a SQLite wiki's folder refused: %v", err)
@@ -150,7 +151,7 @@ func TestStartRefusesATombstoneLostBesideTheArchive(t *testing.T) {
 	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "can't be looked for") {
 		t.Errorf("archive unreadable: %v", err)
 	}
-	storeFolderWiki(t, wk, map[string]string{store.OldFormatFileName: "3\n", "a.md": "# A\n"})
+	storeFolderWiki(t, wk, map[string]string{store.FormatFileName: "4\n", "main/a.md": "# A\n"})
 	if err := wk.folderError(); err != nil {
 		t.Errorf("no archive: %v", err)
 	}

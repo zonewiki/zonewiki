@@ -11,6 +11,7 @@ import (
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // A second Zonewiki started on a folder whose lock is held (a Zonewiki
@@ -23,13 +24,7 @@ func TestASecondStartOnAFolderIsRefusedBeforeItMendsAPack(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
-	if _, err := wk.Store.WriteWikiFormat(store.SpacesFormat); err != nil {
-		t.Fatal(err)
-	}
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 	idx := folderLockLonePack(t, wk)
 	lock, err := store.LockFolder(wk.Store.Cfg.Data)
 	if err != nil {
@@ -54,16 +49,16 @@ func TestASecondStartOnAFolderIsRefusedBeforeItMendsAPack(t *testing.T) {
 // pack, whose index is then taken away; the index's path.
 func folderLockLonePack(t *testing.T, wk *Wiki) string {
 	t.Helper()
-	page := filepath.Join(wk.Store.Cfg.Data, "p.md")
+	page := filepath.Join(wk.Store.Cfg.Data, "main", "p.md")
 	if err := os.WriteFile(page, []byte("p\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	wk.Store.GitCommit("alice", "By alice", page)
 	wk.Settle()
-	if r := wk.Store.RunGit("repack", "-adq"); r.Code != 0 {
+	if r := storetest.GitIn(t, wk.Store, "main", "repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	idx, _ := filepath.Glob(filepath.Join(wk.Store.Cfg.Data, ".git", "objects", "pack", "*.idx"))
+	idx, _ := filepath.Glob(filepath.Join(wk.Store.Cfg.Data, "main", ".git", "objects", "pack", "*.idx"))
 	if len(idx) != 1 {
 		t.Fatalf("packs: %v", idx)
 	}

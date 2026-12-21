@@ -13,9 +13,9 @@ import (
 // words, with no figure for its room: never unpacked as if there were
 // room.
 func TestUnpackImportRefusesWhereTheSizeCantBeTold(t *testing.T) {
-	wk := testWiki(t, map[string]string{"index": "x", "hidden/a": "y"})
+	wk := testWiki(t, map[string]string{"main/index": "x", "main/hidden/a": "y"})
 	freshUsage(t, wk)
-	hidden := filepath.Join(wk.Store.Cfg.Data, "hidden")
+	hidden := filepath.Join(wk.Store.Cfg.Data, "main", "hidden")
 	if err := os.Chmod(hidden, 0); err != nil {
 		t.Fatal(err)
 	}
