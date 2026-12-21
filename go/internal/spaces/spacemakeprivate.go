@@ -342,7 +342,8 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 // there and read (there: its lists, those moved already, are its own), or
 // a folder of its name holding pages and no file at all (the pages moved,
 // the file not yet written); refused where the store can't see all of
-// that folder (FolderUse); for home (no new private space's name) the
+// that folder (FolderUse: in a store per space always for a folder with
+// no file, which no store keeps, so that half is a wiki kept whole's); for home (no new private space's name) the
 // folder only with the lists of one she removed (privateSpaceBack).
 // Nothing tells a stop from a private space of
 // hers of the name beside an empty made space: the question says the lists
@@ -355,8 +356,8 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 // space's pages, each to its name in Private (folderMoves: the one
 // listing of them the plan makes), nil where it isn't user's alone.
 func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.Place) (again, there bool, moves map[string]string, err error) {
-	if !soleOwner(sp, user.Name) || !place.PrivateSpaceName(sp.Name) {
-		return false, false, nil, nil
+	if !sps.MayMakePrivateSpace(user) || !soleOwner(sp, user.Name) || !place.PrivateSpaceName(sp.Name) {
+		return false, false, nil, nil // no more said (makePrivateRefused)
 	}
 	l := sps.Layout()
 	from, ok := l.Folder(p)

@@ -14,6 +14,7 @@ package access
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"path/filepath"
 	"slices"
@@ -90,14 +91,38 @@ func historyFolders(folders []string) storage.Scope {
 // wider than git's ASCII: on disk more names are taken, never fewer),
 // whatever is in it: for whether a name is taken. Where the store can't
 // tell (a folder on the way it can't list, a name it holds none by), the
-// name is taken.
+// name is taken. A store's folder that no store keeps is asked of the
+// disk (placeOnDisk).
 func (ac *Access) FolderLies(folders ...string) bool {
 	for _, f := range folders {
+		if there, _, err := ac.placeOnDisk(f); there || err != nil {
+			return true
+		}
 		if taken, err := ac.wikiPages().Taken(context.Background(), f); taken || err != nil {
 			return true
 		}
 	}
 	return false
+}
+
+// placeOnDisk: what lies on the disk at folder where it is a whole
+// store's folder (place.IsStoreKey) and none of the wiki's stores is kept
+// there (HistoryKeys), so that no store can say: a repository Zonewiki
+// didn't make, a removed private space's folder, any stray entry (the
+// store's StorePlaceOnDisk: there, notFolder, or an error where it can't
+// be told). Nothing for any other folder, whose store answers, and for a
+// wiki kept whole (the one store "": OneStore, SQLite), no folder on the
+// disk being a space's there; a git wiki whose pages can't be opened
+// names "" too, and answers every question with its error.
+func (ac *Access) placeOnDisk(folder string) (there, notFolder bool, err error) {
+	if ac.Layout() != place.SpaceStores || !place.IsStoreKey(folder) {
+		return false, false, nil
+	}
+	keys := ac.HistoryKeys()
+	if slices.Contains(keys, "") || slices.Contains(keys, storage.StoreKey(folder)) {
+		return false, false, nil
+	}
+	return ac.StorePlaceOnDisk(folder)
 }
 
 // FolderMoveRefused: why the pages in the folder from can't move to to
@@ -296,8 +321,19 @@ func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads b
 // lies at its name is no folder (a file, a link). An error where the
 // store couldn't see all of it (a link on the way, a folder it can't
 // list): never "nothing there". A folder holding nothing (an
-// empty one a disk keeps) is none: nothing in it can clash.
+// empty one a disk keeps) is none: nothing in it can clash. A store's
+// folder that no store keeps is asked of the disk (placeOnDisk): a file or
+// a link there is told as such, a folder, an empty one too, is held with
+// an error, since no store can say what is in it.
 func (ac *Access) FolderUse(rel string) (held, notFolder bool, err error) {
+	switch there, notFolder, err := ac.placeOnDisk(rel); {
+	case err != nil:
+		return true, false, err
+	case there && notFolder:
+		return true, true, nil
+	case there:
+		return true, false, fmt.Errorf("the folder %s is no space's, so no store tells what it holds", rel)
+	}
 	parent := path.Dir(rel)
 	if parent == "." {
 		parent = ""

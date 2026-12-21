@@ -42,7 +42,6 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -100,8 +99,8 @@ func SpaceNameOf(text string) (string, error) {
 // SpaceNameTaken: no new space may have the name, for good (but Share…'s
 // take-back, which asks shareTakesBack besides): a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
-// spaces/ (under SpaceStores anything at its place on disk:
-// spacePlaceOnDisk), or git's history holds anything under spaces/<name>/. What the
+// spaces/ (FolderLies: in a store per space anything at its place on the
+// disk), or git's history holds anything under spaces/<name>/. What the
 // history holds there is read by who is in the space of that name
 // (HistoryPlaceOf), so a new space on such a name would be shown a
 // stranger's past. Folders are
@@ -122,8 +121,8 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 // or a watch naming it.
 func (sps *Spaces) spaceNameTakenElse(name string) bool {
 	folder := sps.Layout().SpaceFolder(name)
-	return sps.spacePlaceOnDisk(name) || sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
-		sps.grantsName(name) || sps.watchesName(name) || sps.adoptCutOffAt(name) != nil || sps.keyFolderOnDisk(name)
+	return sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
+		sps.grantsName(name) || sps.watchesName(name) || sps.adoptCutOffAt(name) != nil
 }
 
 // grantsName: a connection's limit (in .zone/grants) or an open
@@ -730,22 +729,6 @@ func (sps *Spaces) spaceFolderHolds(name string) bool {
 		return false
 	}
 	return held || sps.FolderLies(rel) && !sps.spacePathOtherCase(rel)
-}
-
-// spacePlaceOnDisk: under SpaceStores, something lies on disk at the
-// space name's place, its folder at the wiki's top (a folder, empty or
-// not, a file, a link), as the scan of the stores' folders lists it
-// (store's StoreFoldersOnDisk), or the listing failed. No store keeps
-// that folder before the space is made, so a store's "nothing there" is
-// no answer. On SQLite, whose database keeps the pages, it only refuses
-// more. A folder differing in case alone is no store's (the scan logs it)
-// and doesn't count. Under OneStore false: the store sees spaces/<name>.
-func (sps *Spaces) spacePlaceOnDisk(name string) bool {
-	if sps.Layout() != place.SpaceStores {
-		return false
-	}
-	found, err := sps.StoreFoldersOnDisk()
-	return err != nil || slices.ContainsFunc(found, func(f store.StoreFolderOnDisk) bool { return f.User == "" && f.Key == name })
 }
 
 // spacePathOtherCase: a folder holding something, or a file, lies at a

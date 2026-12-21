@@ -1,0 +1,111 @@
+package access
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/modetest"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// placeOnDiskAccess: listingsSpacedAccess with, at places no store keeps,
+// a made and a private space's each: a folder holding a page, an empty
+// one, a file, a link; Garden in another case, and ~/erin a link.
+func placeOnDiskAccess(t *testing.T) *Access {
+	t.Helper()
+	ac := listingsSpacedAccess(t)
+	for _, at := range []string{"", "~/alice/"} {
+		listingsSpacedWrite(t, ac, at+"full/page.md", "# Page\n")
+		mustDo(t, os.Mkdir(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+"empty")), 0o755))
+		listingsSpacedWrite(t, ac, at+"plain", "x")
+		mustDo(t, os.Symlink(ac.Cfg.Data, filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+"link"))))
+		listingsSpacedWrite(t, ac, at+"Garden/page.md", "# Page\n")
+	}
+	mustDo(t, os.Symlink(ac.Cfg.Data, filepath.Join(ac.Cfg.Data, "~", "erin")))
+	return ac
+}
+
+// In a store per space, what lies at a space's place that no store keeps
+// is there for FolderLies (in any case) and for FolderUse: a file or a
+// link as such, a folder, an empty one too, with an error, as no store
+// says what is in it. A place with nothing is free, a store's own answers
+// as before.
+func TestPlaceOnDiskIsToldWhereNoStoreKeepsIt(t *testing.T) {
+	ac := placeOnDiskAccess(t)
+	for _, at := range []string{"", "~/alice/"} {
+		for _, c := range []struct {
+			name                          string
+			lies, held, notFolder, failed bool
+		}{
+			{name: "loft"},
+			{name: "full", lies: true, held: true, failed: true},
+			{name: "empty", lies: true, held: true, failed: true},
+			{name: "garden", lies: true, held: true, failed: true},
+			{name: "plain", lies: true, held: true, notFolder: true},
+			{name: "link", lies: true, held: true, notFolder: true},
+		} {
+			placeOnDiskCheck(t, ac, at+c.name, c.lies, c.held, c.notFolder, c.failed)
+		}
+	}
+	placeOnDiskCheck(t, ac, "~/erin/journal", true, true, false, true) // a link on the way
+	placeOnDiskCheck(t, ac, "~/bob/home", false, false, false, false)  // no folder of bob's
+	placeOnDiskCheck(t, ac, "dev", true, true, false, false)
+	placeOnDiskCheck(t, ac, "~/alice/journal", true, true, false, false)
+}
+
+// placeOnDiskCheck: what FolderLies and FolderUse say of folder.
+func placeOnDiskCheck(t *testing.T, ac *Access, folder string, lies, held, notFolder, failed bool) {
+	t.Helper()
+	if got := ac.FolderLies(folder); got != lies {
+		t.Errorf("%s lies: %v, want %v", folder, got, lies)
+	}
+	h, n, err := ac.FolderUse(folder)
+	if h != held || n != notFolder || (err != nil) != failed {
+		t.Errorf("%s: held %v, no folder %v, %v; want %v, %v, failing %v", folder, h, n, err, held, notFolder, failed)
+	}
+}
+
+// A listing that fails takes the place: never "nothing there".
+func TestPlaceOnDiskUnlistedIsTaken(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process lists a folder past its mode")
+	}
+	ac := placeOnDiskAccess(t)
+	for folder, dir := range map[string]string{"loft": "", "~/alice/loft": "~/alice"} {
+		dir = filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir))
+		mustDo(t, os.Chmod(dir, 0o311))
+		placeOnDiskCheck(t, ac, folder, true, true, false, true)
+		mustDo(t, os.Chmod(dir, 0o755))
+	}
+}
+
+// A git wiki whose pages can't be opened (its stores not read yet) names
+// the one store "", as one kept whole does, and stays closed: every
+// place is taken and FolderUse is the error, though nothing lies there.
+func TestPlaceOnDiskWhereThePagesCantBeOpenedIsTaken(t *testing.T) {
+	ac := listingsSpacedAccess(t)
+	listingsSpacedWrite(t, ac, store.FormatFileName, "4\n")
+	mustDo(t, ac.TakeFolder(ac.Cfg))
+	if keys := ac.HistoryKeys(); len(keys) != 1 || keys[0] != "" || ac.Layout() != place.SpaceStores {
+		t.Fatalf("not the wiki it means to ask: keys %q, layout %v", keys, ac.Layout())
+	}
+	for _, folder := range []string{"loft", "~/alice/loft", "dev"} {
+		if held, _, err := ac.FolderUse(folder); !ac.FolderLies(folder) || err == nil {
+			t.Errorf("%s: lies %v, held %v, %v; want taken and the error", folder, ac.FolderLies(folder), held, err)
+		}
+	}
+}
+
+// On a wiki kept whole on a space's paths (SQLite's) no folder on the
+// disk is a space's: what the database holds alone takes a place.
+func TestPlaceOnDiskIsNotAskedOnSQLite(t *testing.T) {
+	if store.OpenerInUse() == nil {
+		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
+	}
+	ac := spacesWiki(t)
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{""})
+	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "stray"), 0o755))
+	placeOnDiskCheck(t, ac, "stray", false, false, false, false)
+}
