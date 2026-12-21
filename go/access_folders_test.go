@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -90,6 +93,23 @@ func TestR7hUserRemoveOnSpaceStoresNamesHerStoresFolders(t *testing.T) {
 	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home", "~/alice/journal", "~/bob/home", "~/bob/notes")
 	for _, slug := range []string{"~/alice/home/index", "~/alice/journal/day", "~/bob/notes/n"} {
 		wikitest.WritePageNow(t, wk, slug, "# P\n")
+	}
+	// The folder in format 4, alice's journal listed and her stores
+	// repositories: user takes it as the start does (TakeFolder, its
+	// stores read by its settings).
+	for _, d := range []string{"~/alice/home", "~/alice/journal"} {
+		if out, err := exec.Command("git", "init", "-q", filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(d))).CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v %s", d, err, out)
+		}
+	}
+	for rel, text := range map[string]string{store.FormatFileName: "4\n", people.SpaceFileName("~alice/journal"): "title = Journal\n"} {
+		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	getenv := func(k string) string {
 		if k == "ZONE_DATA" {

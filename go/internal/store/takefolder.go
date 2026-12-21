@@ -50,7 +50,9 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	if err == nil && layout == place.SpaceStores {
 		refused = errNotScanned
 	}
-	st.setLayout(layout, nil, false, true, refused)
+	// found only in a store per space: a test's table set by hand over a
+	// folder taken whole (NewIn's) is a test's, as SplitStores' is.
+	st.setLayout(layout, nil, false, layout == place.SpaceStores, refused)
 	return err
 }
 

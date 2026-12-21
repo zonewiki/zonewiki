@@ -158,6 +158,7 @@ var testHomeToday = map[string]string{
 	"internal/wiki TestAGeneralIsMadeByItsPlacesOwnersAlone":                         "moves to internal/spaces (T1)",
 	"internal/wiki TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem":                    "moves to internal/spaces (T1)",
 	"internal/wiki TestAPlaceNobodyNamedIsNoOnes":                                    "reaches search's PlaceOfDoc, and names pages.ImportInto, which search's tests may not import (searchTestImports, TestOnlyTheWikiMakes/Pages)",
+	"internal/wiki TestRescanStartRefusedOnFirstScanFailure":                         "Zonewiki's start (OpenFolder, StartFromSettings) run in a child process of the test binary (startKindChildRun), which the guard can't see",
 	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":                           "reaches the wiki's commit hook",
 	"internal/wiki TestAReloadThatDropsTheLoginKeepsIt":                              "moves to internal/spaces (T1)",
 	"internal/wiki TestASignupLinkSpentMeanwhileMakesNoSecondUser":                   "moves to internal/spaces (T1)",

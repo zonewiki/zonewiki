@@ -48,19 +48,19 @@ type question struct {
 }
 
 // evalConfig: the wiki's config and settings, set on wk, the folder
-// checked as the start checks it: the other store's wiki there is
-// refused (OtherStoreError), before anything reads it.
+// taken as the start takes it (TakeFolder: the other store's wiki there
+// refused, before anything reads it), its stores read by the settings
+// (StartStores).
 func evalConfig(wk *wiki.Wiki) error {
 	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
 		return err
 	}
-	wk.Store.Cfg = c
-	if err := wk.Store.OtherStoreError(); err != nil {
+	if err := wk.Store.TakeFolder(c); err != nil {
 		return err
 	}
-	wk.Store.Current.Store(s)
-	return nil
+	_, err = wk.Store.StartStores(s)
+	return err
 }
 
 // evalMain runs `zonewiki eval`; its exit code.

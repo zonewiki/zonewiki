@@ -186,7 +186,7 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
 		return formatExitFailed
 	}
-	wk.Store.Cfg = c
+	_ = wk.Store.TakeFolder(c) // the format judges the folder itself (check, --status); a folder refused leaves the store's table refusing
 	r.data, r.sync = c.Data, c.Sync
 	if r.status {
 		return r.sayStatus()

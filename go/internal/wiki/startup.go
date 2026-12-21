@@ -32,8 +32,10 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	if err != nil {
 		Fatal(err)
 	}
-	wk.Store.Cfg = c
-	wk.Store.Cfg.Init = wk.Store.Cfg.Init || initWiki
+	c.Init = c.Init || initWiki
+	if err := wk.Store.TakeFolder(c); err != nil {
+		Fatal(err)
+	}
 	if err := wk.folderError(); err != nil {
 		Fatal(err)
 	}
@@ -46,26 +48,35 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 // left as it was: first a format cut off in its switch
 // (store.FormatCutOffIn: only zonewiki format may open it, and the
 // checks after it would speak of the .git it moved away), then the
-// store's own check (Upkeep's Check: the git store's WikiFolderError),
-// then the start's (StartFolderError: the other store's wiki there, an
-// import cut off, a new wiki's files).
+// store's own check (storesCheck; under SpaceStores once its stores are
+// read, StartFromSettings), then the start's (StartFolderError: the
+// other store's wiki there, an import cut off, a new wiki's files).
 func (wk *Wiki) folderError() error {
 	if err := store.FormatCutOffIn(wk.Store.Cfg.Data); err != nil {
 		return err
 	}
-	up, err := wk.upkeep()
-	if err != nil {
-		return err
-	}
-	if up != nil {
-		if err := up.Check(context.Background()); err != nil {
+	if wk.Store.Layout() != place.SpaceStores {
+		if err := wk.storesCheck(); err != nil {
 			return err
 		}
 	}
 	return wk.Store.StartFolderError()
 }
 
-// StartFromSettings: the settings file taken, the wiki's format checked
+// storesCheck: the store's own check of the wiki's folder (Upkeep's
+// Check: the git store's WikiFolderError, each of its repositories'),
+// asked before anything is written there.
+func (wk *Wiki) storesCheck() error {
+	up, err := wk.upkeep()
+	if err != nil || up == nil {
+		return err
+	}
+	return up.Check(context.Background())
+}
+
+// StartFromSettings: the settings file taken and the wiki's stores read
+// from its folders by them (StartStores: a scan that fails stops the
+// start), the wiki's format checked
 // (a newer one stops the start) and what the start does with its users
 // (startKind: a wiki whose users were lost, or that had users in a layout
 // only Zonewiki 0.8 takes on, stops it), before git is set up; and the
@@ -84,11 +95,18 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	case err != nil:
 		oplog.Logf("the wiki folder's lock can't be had (%v): starting without it", err)
 	}
-	wk.Store.StartSettings(s)
+	if _, err := wk.Store.StartStores(s); err != nil { // the folders no one's: the scan logs them, left as they are
+		Fatal(err)
+	}
 	wk.Store.WarnNoLoginIgnored(nil, s)
 	format, kind, err := wk.startKind()
 	if err != nil {
 		Fatal(err)
+	}
+	if wk.Store.Layout() == place.SpaceStores { // its stores read now: folderError left them
+		if err := wk.storesCheck(); err != nil {
+			Fatal(err)
+		}
 	}
 	// No set before here (nil): a name gone and back while Zonewiki was
 	// down, its sweep having failed, isn't seen as new. A wiki named now

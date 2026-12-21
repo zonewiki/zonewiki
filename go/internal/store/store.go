@@ -249,7 +249,9 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 	if c.Sync = false; openStore == nil {
 		c.Caps = gitCaps(false)
 	}
-	st.Cfg = c
+	if err := st.TakeFolder(c); err != nil {
+		return nil, err
+	}
 	st.Current.Store(s)
 	return st, nil
 }

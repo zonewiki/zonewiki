@@ -303,7 +303,7 @@ var storageReadsToday = map[string]int{
 	// 6.1), no Store opened: each fails closed.
 	"format.go formatRun.adoptExcluded":                       1, // adopt's lock, so no adopt stages beside a format
 	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
-	"format.go formatRun.main":                                1, // the wiki's folder (LoadWiki)
+	"format.go formatRun.main":                                2, // the wiki's folder (LoadWiki), taken (TakeFolder)
 	"format.go formatRun.check":                               2, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start
 	"format.go formatRun.checkFormat":                         1, // the format and its journal (store.ReadFormatProgress)
 	"format.go formatRun.checkOlderStep":                      1, // 0.8's journal looked for
@@ -338,11 +338,11 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
 	"renamepairs.go pathThere":                                1, // whether a rename's source or target is there (Lstat)
 	"renamepairs.go madeFoldersOnly":                          1, // a rename's source that holds only folders MkdirAll made (walked)
-	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
+	"commands.go openConfig":                                  4, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does)
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                          1,
 	"commands.go userCommand.shareSettings":                   1, // the settings lock, shared (a flock), for user invite, reset and remove's writes of .zone beside the settings file
-	"eval.go evalConfig":                                      2, // OtherStoreError: the other store's files looked for, as the start does
+	"eval.go evalConfig":                                      3, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does)
 	"eval.go loadFloors":                                      1,
 	"eval.go loadQuestions":                                   1,
 	"eval.go newQueries":                                      2,
@@ -491,7 +491,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemakeprivate.go moveIntoPrivate":     1,
 	"internal/spaces/spaceprivate.go setPrivateTitle":         1,
 	"internal/wiki/startup.go MakeReady":                      1,
-	"internal/wiki/startup.go OpenFolder":                     1,
+	"internal/wiki/startup.go OpenFolder":                     2, // TakeFolder: its format file read, the layout set by it
 	"internal/wiki/startup.go folderError":                    2, // a format cut off in its switch (store.FormatCutOffIn, a free function of the folder, as the settings commands ask it), first, before the start writes anything
 	"internal/wiki/startup.go StartFromSettings":              2, // and the folder's lock (TakeFolderLock)
 	"internal/wiki/startup.go cutOffMove":                     1,

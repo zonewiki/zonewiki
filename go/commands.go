@@ -93,21 +93,29 @@ func formatCutOff(dir string) error {
 }
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none),
-// the folder checked first, as the start checks it: the other store's
-// wiki there is refused (OtherStoreError), before anything reads or
-// writes it.
+// the folder taken first, as the start takes it (TakeFolder: the other
+// store's wiki there refused, a format cut off, the layout its files
+// say), before anything reads or writes it; a wiki kept in a repository
+// per space has its settings put in effect and its stores read by them
+// (StartStores), as a start, so its spaces' folders are its own.
 func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, error) {
 	c, err := wk.Store.LoadWiki(getenv)
 	if err != nil {
 		return nil, err
 	}
-	wk.Store.Cfg = c
-	if err := wk.Store.OtherStoreError(); err != nil {
+	if err := wk.Store.TakeFolder(c); err != nil {
 		return nil, err
 	}
 	f, err := people.ReadConfigFile(wk.Store.ConfigPath())
 	if f == nil && err == nil {
 		f = settingsfile.Empty()
+	}
+	if err != nil || wk.Store.Layout() != place.SpaceStores {
+		return f, err
+	}
+	s, err := people.LoadSettings(f)
+	if err == nil {
+		_, err = wk.Store.StartStores(s)
 	}
 	return f, err
 }
@@ -919,11 +927,12 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	if err != nil {
 		return fail("%v", err)
 	}
-	wk.Store.Cfg = c
-	if err := wk.Store.OtherStoreError(); err != nil { // as the start: the other store's wiki is no one's to change here
+	if err := wk.Store.TakeFolder(c); err != nil { // as the start: the other store's wiki is no one's to change here
 		return fail("%v", err)
 	}
-	wk.Store.StartSettings(s)
+	if _, err := wk.Store.StartStores(s); err != nil {
+		return fail("%v", err)
+	}
 	if args[0] == "list" {
 		member := ""
 		if len(args) == 3 {
