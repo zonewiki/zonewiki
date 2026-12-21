@@ -160,7 +160,7 @@ func TestCommitDraftsCommitsZonewikisOwnTaskDraftAsZonewikis(t *testing.T) {
 	text := `[{"id":"t1","title":"Mend the fence","status":"open"}]` + "\n"
 	// As ArchiveOldClosed lands at start: by Zonewiki itself.
 	cn.PageStore()
-	if _, err := cn.TaskFiles.Land("", "Rewrite the task files", nil, storage.Landing{Writes: []storage.Write{{Rel: rel, Text: &text}}}); err == nil {
+	if _, err := cn.TaskFiles.Land("", "Rewrite the task files", nil, nil, storage.Landing{Writes: []storage.Write{{Rel: rel, Text: &text}}}); err == nil {
 		t.Fatal("Zonewiki's task landing's commit didn't fail")
 	}
 	fail = false

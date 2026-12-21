@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -1194,7 +1195,9 @@ func (tk *Tasks) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.List
 
 // applyListDelete writes what plan says, under the task files' lock the
 // caller still holds: the registries that change, then the tasks, in one
-// commit of the list's place, and the pins it drops from users' own
+// commit of the list's place (where its tasks go to a list kept in
+// another store, a part there in neutral words: listOwnStoreSays), and
+// the pins it drops from users' own
 // registries in Zonewiki's commits right after (listFilesApart); then,
 // once the delete is placed (committed or not), nobody follows the list
 // any more, whatever the unpins' landings do. Its landing's errors as
@@ -1213,13 +1216,31 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 		paths = append(paths, path...)
 	}
 	mine, theirs := tk.listFilesApart(user, l.Owner, paths)
-	err := listsLanded(tk.TaskFiles.WriteBothLocked(user, plan.Active, plan.Closed, commitwords.ListDeleted.Say(l.Name)+suffix, mine...))
+	msg := commitwords.ListDeleted.Say(l.Name) + suffix
+	err := listsLanded(tk.TaskFiles.WriteBothSaidLocked(user, plan.Active, plan.Closed, msg, tk.listOwnStoreSays(l.Owner, msg, suffix), mine...))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
 	err = errors.Join(err, tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil))
 	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
 	return n, err
+}
+
+// listOwnStoreSays: what each store's part of a list op landing across
+// stores says (taskfiles' in): msg, which names the list, in the store
+// of owner's registry (the list's place: its readers see the list),
+// TasksChanged with suffix in every other, whose readers may see none of
+// that place (a private list's tasks moved into the main space): the
+// way listMoveSequence words its parts per store. A place whose store
+// can't be told names the list in no part.
+func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg, suffix string) func(storage.StoreKey) string {
+	own, _, ok := place.StoreOf(tk.Layout(), tk.registryRel(owner))
+	return func(key storage.StoreKey) string {
+		if ok && string(key) == own {
+			return msg
+		}
+		return commitwords.TasksChanged.Say() + suffix
+	}
 }
 
 // listShareAsked: the private list user names ref, the group (cleanGroup)

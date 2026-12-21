@@ -256,7 +256,7 @@ func TestTaskMoveBack4b6PlannedAsAnUndo(t *testing.T) {
 				defer ac.TaskFiles.Unlock()
 				tl, err := ac.TaskFiles.PlanBothLocked(AsUser("alice"), []*Task{{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Back", Owner: taskmodel.SharedOwner()}}, nil)
 				mustDo(t, err)
-				d, err := ac.commitTasks("alice", "Undo", nil, storage.Landing{User: "alice", Message: "Undo", Writes: tl.Writes, Expect: tl.Expect, Placing: tl.Placing})
+				d, err := ac.commitTasks("alice", "Undo", nil, nil, storage.Landing{User: "alice", Message: "Undo", Writes: tl.Writes, Expect: tl.Expect, Placing: tl.Placing})
 				tl.Settle(d, err)
 				mustDo(t, err)
 			}()

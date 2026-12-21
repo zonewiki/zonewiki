@@ -28,8 +28,8 @@ func landingSaidWiki(t *testing.T, fail error) (*wiki.Wiki, string) {
 	wikitest.WithUsers(t, wk, "alice")
 	kept := filepath.Join(wk.Store.Cfg.Data, ".zone", "aside", "kept-7")
 	land := wk.Access.TaskFiles.Land
-	wk.Access.TaskFiles.Land = func(user, message string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
-		d, err := land(user, message, tasks, l)
+	wk.Access.TaskFiles.Land = func(user, message string, in func(storage.StoreKey) string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+		d, err := land(user, message, in, tasks, l)
 		if err == nil {
 			err = fmt.Errorf("%w: disk full; taking back: denied; the old files set aside are kept in %s", fail, kept)
 		}

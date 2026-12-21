@@ -254,6 +254,9 @@ type taskLanding struct {
 	at     map[string]int      // each rel's write in writes, its last
 	gains  int                 // how many of writes gain (writePlanned): those before the first loss
 	back   map[string][]string // the tasks it puts back where an open move took them from (givenBack)
+	// in: what each store's part says where its files lie in several
+	// stores (Land's in); nil: the message in every part.
+	in func(storage.StoreKey) string
 }
 
 // with: tl's writes and expects with what goes along with its tasks
@@ -691,7 +694,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	}
 	carried, carriedExpect, err := s.carry(tl, moved)
 	if err != nil {
-		s.landAlso(user, message, also) // refused before anything moved: also alone, as landOrAlso
+		s.landAlso(user, message, tl.in, also) // refused before anything moved: also alone, as landOrAlso
 		return "", err
 	}
 	regWrites, regExpect, rels, regs, err := s.alsoLanding(also)
@@ -715,7 +718,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || s.sequenceLeft(tl, err)): // only not committed: in place, answered so
 		return s.madeInPartAnswer(user, message, tl, regs, d, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
-		s.landAlso(user, message, also) // refused, or taken back whole: also alone, as landOrAlso
+		s.landAlso(user, message, tl.in, also) // refused, or taken back whole: also alone, as landOrAlso
 	}
 	if errors.Is(err, storage.ErrChanged) {
 		return "", ErrChanged
@@ -733,7 +736,7 @@ func (s *Store) landBack(tl *taskLanding, user, message string, touched Touches,
 	if err := s.giveBack(tl.back, true); err != nil {
 		return storage.Landed{}, err
 	}
-	d, err := s.Land(user, message, touched, l)
+	d, err := s.Land(user, message, tl.in, touched, l)
 	s.backRefused(tl, message, err)
 	if placedSome(err) {
 		s.closeGivenBack(l)
@@ -768,7 +771,7 @@ func (s *Store) backRefused(tl *taskLanding, message string, err error) {
 // landed alone now would fail that part's Expect: the loss left).
 func (s *Store) madeInPartAnswer(user asker.Asker, message string, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	if left := s.pendingPaths(regs); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
-		s.landAlso(user, message, left)
+		s.landAlso(user, message, tl.in, left)
 	}
 	if s.movedWhole(tl, d) {
 		oplog.Logf("%s: made, its old copies left or pending: %v", message, err)
@@ -939,7 +942,7 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 		return err
 	}
 	tl, err := s.writeLocked(user, s.Owners(user), tasks, nil, false)
-	_, err = s.landOrAlso(user, message, tl, err, also)
+	_, err = s.landOrAlso(user, message, nil, tl, err, also)
 	return err
 }
 
@@ -947,31 +950,41 @@ func (s *Store) WriteOpenLocked(user asker.Asker, tasks []*Task, message string,
 // owner and month) in one commit, by user; also: files written with them
 // (the lists' registries) that belong in that commit.
 func (s *Store) WriteBothLocked(user asker.Asker, active, closed []*Task, message string, also ...string) error {
+	return s.WriteBothSaidLocked(user, active, closed, message, nil, also...)
+}
+
+// WriteBothSaidLocked: WriteBothLocked, where its files lie in several
+// stores each store's part said in in's words for its store (Land's
+// in), also the registries committed alone where the tasks' write is
+// refused; nil: message in every part.
+func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, message string, in func(storage.StoreKey) string, also ...string) error {
 	if err := s.mayWrite(user); err != nil {
 		return err
 	}
 	tl, err := s.writeLocked(user, s.Owners(user), active, closed, true)
-	_, err = s.landOrAlso(user, message, tl, err, also)
+	_, err = s.landOrAlso(user, message, in, tl, err, also)
 	return err
 }
 
 // landOrAlso: landTasks of tl, or where its plan failed (err), also
 // alone, committed as they are (written before the plan was refused:
-// a registry), and err.
-func (s *Store) landOrAlso(user asker.Asker, message string, tl *taskLanding, err error, also []string) (string, error) {
+// a registry), and err; each store's part said in in's words (Land's
+// in; nil: message).
+func (s *Store) landOrAlso(user asker.Asker, message string, in func(storage.StoreKey) string, tl *taskLanding, err error, also []string) (string, error) {
 	if err == nil {
+		tl.in = in
 		return s.landTasks(user, message, tl, also)
 	}
 	s.Touched()
-	s.landAlso(user, message, also)
+	s.landAlso(user, message, in, also)
 	return "", err
 }
 
 // landAlso: also, files written above the store before a task write
 // that was refused, committed alone as they are (none: nothing), what
-// fails logged.
-func (s *Store) landAlso(user asker.Asker, message string, also []string) {
-	if _, err := s.landTasks(user, message, &taskLanding{}, also); err != nil {
+// fails logged; each store's part said in in's words (nil: message).
+func (s *Store) landAlso(user asker.Asker, message string, in func(storage.StoreKey) string, also []string) {
+	if _, err := s.landTasks(user, message, &taskLanding{in: in}, also); err != nil {
 		oplog.Logf("%s: the files written before it not committed: %v", message, err)
 	}
 }

@@ -176,11 +176,11 @@ func TestMadeInPartWriteAcrossStoresSavedWhereTheOldCopyIsHidden(t *testing.T) {
 		var moves []OpenMove
 		f.OpenMoves = func() ([]OpenMove, error) { return moves, nil }
 		land := f.Land
-		f.Land = func(user, message string, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		f.Land = func(user, message string, in func(storage.StoreKey) string, tasks Touches, l storage.Landing) (storage.Landed, error) {
 			gains := slices.DeleteFunc(slices.Clone(l.Writes), func(w storage.Write) bool { return !strings.HasPrefix(w.Rel, "spaces/~/alice/") })
 			left := slices.DeleteFunc(landedRels(l), func(rel string) bool { return strings.HasPrefix(rel, "spaces/~/alice/") })
 			l.Writes = gains
-			d, err := land(user, message, tasks, l)
+			d, err := land(user, message, in, tasks, l)
 			if err != nil {
 				return d, err
 			}

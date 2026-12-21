@@ -99,7 +99,7 @@ func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string) error {
 			for i, id := range ids {
 				touches[i] = taskfiles.Touch{ID: id, Rels: rels}
 			}
-			if _, err := tk.TaskFiles.Land(author, said, touches, storage.Landing{Also: rels}); err != nil { // logged by LandWrites
+			if _, err := tk.TaskFiles.Land(author, said, nil, touches, storage.Landing{Also: rels}); err != nil { // logged by LandWrites
 				errs = append(errs, err)
 			}
 		}

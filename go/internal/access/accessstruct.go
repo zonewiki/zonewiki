@@ -159,14 +159,16 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 // lie in several (a task moved between owners kept in two spaces'
 // stores) as a sequence of the kind store.SequenceTasks, cut at the
 // write's barriers into rounds (every store's gains before any loss),
-// each part said with message (a task's words name no rel) and naming
+// each part said with message (a task's words name no rel), or in's
+// words for its store where in is set (a list's delete: no part names
+// the list in a store whose readers may not see it), and naming
 // the tasks whose old or new copy is in its files (Touches.In: design
 // 13.11, task trailers per part). Its Landed: the parts' merged. Its errors as the
 // store says them: storage.ErrNotCommitted (pagefiles.WrittenAnyway)
 // where the files are in place, a sequence's made in part
 // (pagefiles.WrittenAnyway: the task in its new file, its old copy left
 // or taken away at the next start), any other where nothing is.
-func (ac *Access) commitTasks(user, message string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
+func (ac *Access) commitTasks(user, message string, in func(storage.StoreKey) string, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 	also := make([]string, len(l.Also))
 	for i, rel := range l.Also {
 		also[i] = filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
@@ -174,8 +176,13 @@ func (ac *Access) commitTasks(user, message string, tasks taskfiles.Touches, l s
 	landing := store.Landing{User: user, Message: history.WithTrailers(message, history.TaskTrailers(tasks.IDs())),
 		Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Also: also, Placing: l.Placing, AsksNoRoom: true}
 	s, err := ac.LandSequence(context.Background(), landing, store.Sequence{
-		Kind:  store.SequenceTasks,
-		Say:   func(store.SequencePart) string { return message },
+		Kind: store.SequenceTasks,
+		Say: func(p store.SequencePart) string {
+			if in != nil {
+				return in(p.Key)
+			}
+			return message
+		},
 		Tasks: tasks.In,
 	})
 	return s.Merged(), err

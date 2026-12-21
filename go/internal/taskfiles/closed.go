@@ -65,7 +65,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived string) err
 // refuses it, also committed alone (landOrAlso).
 func (s *Store) FileMendedLocked(user asker.Asker, message string, owners []Owner, mend func(t *Task), also ...string) error {
 	tl, err := s.fileOwners(owners, false, mend, nil)
-	_, err = s.landOrAlso(user, message, tl, err, also)
+	_, err = s.landOrAlso(user, message, nil, tl, err, also)
 	return err
 }
 

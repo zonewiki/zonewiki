@@ -123,7 +123,7 @@ func (tk *Tasks) MendTaskFiles() {
 	if len(m.writes) == 0 {
 		return
 	}
-	d, err := tk.TaskFiles.Land("", commitwords.TaskFilesMended.Say(), nil, storage.Landing{Writes: m.writes, Expect: m.expect,
+	d, err := tk.TaskFiles.Land("", commitwords.TaskFilesMended.Say(), nil, nil, storage.Landing{Writes: m.writes, Expect: m.expect,
 		Placing: func() func() {
 			tk.TaskFiles.Hold()
 			return tk.TaskFiles.Release
