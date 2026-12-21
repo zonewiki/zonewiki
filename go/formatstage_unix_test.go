@@ -533,13 +533,22 @@ func TestFormatStageRewritesTasksAndRegistries(t *testing.T) {
 	}
 }
 
-// Under umask 022, the stage's new .zone keeps each copied file's and
+// Under umask 022, and under 077 (which only a chmod after the create
+// widens back), the stage's new .zone keeps each copied file's and
 // folder's mode exactly, as the live wiki left it: its secrets (config,
 // grants, the spaces' member lists, secret_key) owner-only, a narrower
 // file narrow, usage/counts.json one a host may read, state/ as .zone.
 // A file State writes (a watch file, a draft re-keyed to its page's new
 // name, its new folders) is owner-only.
 func TestFormatStageStateModes(t *testing.T) {
+	for _, umask := range []int{0o022, 0o077} {
+		t.Run(fmt.Sprintf("umask %03o", umask), func(t *testing.T) { formatStageStateModesUnder(t, umask) })
+	}
+}
+
+// formatStageStateModesUnder: TestFormatStageStateModes, the live wiki
+// made under umask 022 and the format run under umask.
+func formatStageStateModesUnder(t *testing.T, umask int) {
 	defer syscall.Umask(syscall.Umask(0o022))
 	dir, getenv := formatFrameWiki(t)
 	for rel, text := range map[string]string{"grants": "{}", "secret_key": "key", "removed-users": "bob\n", "usage/counts.json": "{}",
@@ -580,7 +589,10 @@ func TestFormatStageStateModes(t *testing.T) {
 		}
 		return nil
 	}
-	if code, _, errs := formatStageRun(t, getenv, atStep, "--dry-run"); code != 0 {
+	syscall.Umask(umask)
+	code, _, errs := formatStageRun(t, getenv, atStep, "--dry-run")
+	syscall.Umask(0o022)
+	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	for rel, mode := range want {

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"zonewiki/internal/history"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -146,8 +147,8 @@ func formatSwitchFormatted(t *testing.T, dir string) {
 }
 
 // A real run switches: the spaces' repositories at their keys, the new
-// .zone in place (a file the stage writes in a folder of its own,
-// last-change/, too), the old .git, tree and .zone in the archive, the
+// .zone in place (the settings file owner-only, the last-change table
+// where its reader looks: formatSwitchLastChange), the old .git, tree and .zone in the archive, the
 // search index removed, about.json saying the renames; .zone keeps its
 // mode, the archive is owner-only. The summary says formatted.
 func TestFormatSwitchLaysOutTheWiki(t *testing.T) {
@@ -155,13 +156,7 @@ func TestFormatSwitchLaysOutTheWiki(t *testing.T) {
 	if err := os.Chmod(filepath.Join(dir, ".zone"), 0o751); err != nil {
 		t.Fatal(err)
 	}
-	at := func(step string) error {
-		if step == "verified" {
-			formatFrameWrite(t, dir, ".zone/format/state/last-change/main.json", "{}\n")
-		}
-		return nil
-	}
-	code, out, errs := formatStageRun(t, getenv, at, "--unserved", "--json")
+	code, out, errs := formatStageRun(t, getenv, nil, "--unserved", "--json")
 	if code != 0 || !strings.Contains(out, `"result":"formatted"`) {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
@@ -171,10 +166,8 @@ func TestFormatSwitchLaysOutTheWiki(t *testing.T) {
 			t.Errorf("archive: %s: %v", rel, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".zone/last-change/main.json")); err != nil {
-		t.Errorf("last-change: %v", err)
-	}
-	for rel, want := range map[string]fs.FileMode{".zone": 0o751, ".zone/archive": 0o700, formatSwitchArchive: 0o700, formatSwitchArchive + "/tree": 0o700, formatSwitchArchive + "/state": 0o700, formatSwitchArchive + "/about.json": 0o600} {
+	formatSwitchLastChange(t, dir)
+	for rel, want := range map[string]fs.FileMode{".zone": 0o751, ".zone/config": 0o600, ".zone/last-change/main.json": 0o600, ".zone/archive": 0o700, formatSwitchArchive: 0o700, formatSwitchArchive + "/tree": 0o700, formatSwitchArchive + "/state": 0o700, formatSwitchArchive + "/about.json": 0o600} {
 		if st, err := os.Stat(filepath.Join(dir, rel)); err != nil || st.Mode().Perm() != want {
 			t.Errorf("%s: mode %v (%v), want %v", rel, st.Mode().Perm(), err, want)
 		}
@@ -186,6 +179,22 @@ func TestFormatSwitchLaysOutTheWiki(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(dir, formatSwitchArchive, "about.json"))
 	if err := json.Unmarshal(b, &about); err != nil || about.Head == "" || len(about.Renames) < 8 {
 		t.Errorf("about.json %s (%v)", b, err)
+	}
+}
+
+// formatSwitchLastChange fails unless the switch put main's last-change
+// table where its reader looks (.zone/last-change/main.json, a
+// history.LastChangeTable) bound to main's first commit, a row for a.md.
+func formatSwitchLastChange(t *testing.T, dir string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, ".zone", history.LastChangeDir, "main.json"))
+	var table history.LastChangeTable
+	if err == nil {
+		err = json.Unmarshal(b, &table)
+	}
+	root, rerr := exec.Command("git", "-C", filepath.Join(dir, "main"), "rev-list", "--max-parents=0", "HEAD").Output()
+	if err != nil || rerr != nil || table.Root != strings.TrimSpace(string(root)) || table.Pages["a.md"].Sha == "" {
+		t.Errorf("last-change table %s (%v, %v), main's first commit %s", b, err, rerr, root)
 	}
 }
 
