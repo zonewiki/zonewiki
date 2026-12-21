@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -72,15 +73,14 @@ func Check(root, dir string) (Found, reformat.Refused) {
 // branch's ref (its file, else its packed-refs line) still says head;
 // else the head row's refusal, also when neither can be read (A8).
 func HeadStill(dir, branch, head string) error {
-	git := filepath.Join(dir, ".git")
-	now, err := headBranch(git)
+	now, err := headBranch(dir)
 	if err != nil {
 		return err
 	}
 	if now != branch {
 		return reformat.Refusal{Word: "head", Text: fmt.Sprintf(".git/HEAD names the branch %s now, not %s: run the adopt again", now, branch)}
 	}
-	id, err := branchHead(git, branch)
+	id, err := branchHead(dir, branch)
 	if err != nil {
 		return err
 	}
@@ -182,12 +182,12 @@ func (c *checker) gitDir() bool {
 
 // head: the head row: HEAD names a branch, and the branch has a commit.
 func (c *checker) head() {
-	branch, err := headBranch(c.git)
+	branch, err := headBranch(c.dir)
 	if err != nil {
 		c.add("head", err)
 		return
 	}
-	id, err := branchHead(c.git, branch)
+	id, err := branchHead(c.dir, branch)
 	if err != nil {
 		c.add("head", err)
 		return
@@ -211,7 +211,7 @@ func (c *checker) gitFiles() {
 	if len(c.list("replace", "refs/replace")) > 0 {
 		c.refuse("replace", ".git/refs/replace/ isn't empty: replace refs change what the history says")
 	}
-	if packed, err := packedRefs(c.git); err != nil {
+	if packed, err := packedRefs(c.dir); err != nil {
 		c.refuse("replace", "can't read .git/packed-refs: %v", err)
 	} else if bytes.Contains(packed, []byte(" refs/replace/")) {
 		c.refuse("replace", ".git/packed-refs holds replace refs, which change what the history says")
@@ -254,7 +254,7 @@ func (c *checker) there(word, rel string) bool {
 // read: the file .git/rel, nil where it isn't there; a read that fails
 // refuses under word.
 func (c *checker) read(word, rel string) []byte {
-	b, err := os.ReadFile(filepath.Join(c.git, filepath.FromSlash(rel)))
+	b, err := readPlain(c.dir, ".git/"+rel)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		c.refuse(word, "can't read .git/%s: %v", rel, err)
 	}
@@ -271,10 +271,11 @@ func (c *checker) list(word, rel string) []fs.DirEntry {
 	return es
 }
 
-// headBranch: the branch the repository git's HEAD names; else the head
-// row's refusal (detached, another namespace, unreadable).
-func headBranch(git string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(git, "HEAD"))
+// headBranch: the branch the HEAD of the folder dir's .git names; else
+// the head row's refusal (detached, another namespace, unreadable, read
+// through a symlink: readPlain).
+func headBranch(dir string) (string, error) {
+	b, err := readPlain(dir, ".git/HEAD")
 	if err != nil {
 		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/HEAD: %v", err)}
 	}
@@ -286,10 +287,11 @@ func headBranch(git string) (string, error) {
 }
 
 // branchHead: the commit the branch's ref says: its file, else its line
-// in packed-refs; else the head row's refusal, where neither says one or
-// one can't be read.
-func branchHead(git, branch string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(git, "refs", "heads", filepath.FromSlash(branch)))
+// in packed-refs, both of the folder dir's .git and read by readPlain;
+// else the head row's refusal, where neither says one or one can't be
+// read.
+func branchHead(dir, branch string) (string, error) {
+	b, err := readPlain(dir, ".git/refs/heads/"+branch)
 	switch {
 	case err == nil:
 		if id := strings.TrimRight(string(b), "\n"); objectID(id) {
@@ -299,7 +301,7 @@ func branchHead(git, branch string) (string, error) {
 	case !errors.Is(err, fs.ErrNotExist):
 		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/refs/heads/%s: %v", branch, err)}
 	}
-	packed, err := packedRefs(git)
+	packed, err := packedRefs(dir)
 	if err != nil {
 		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/packed-refs: %v", err)}
 	}
@@ -312,10 +314,10 @@ func branchHead(git, branch string) (string, error) {
 	return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("the branch %s has no commit", branch)}
 }
 
-// packedRefs: the repository git's packed-refs, nil where there is none;
-// an error where it can't be read.
-func packedRefs(git string) ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(git, "packed-refs"))
+// packedRefs: the packed-refs of the folder dir's .git, nil where there
+// is none; an error where it can't be read (readPlain).
+func packedRefs(dir string) ([]byte, error) {
+	b, err := readPlain(dir, ".git/packed-refs")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -342,4 +344,35 @@ func branchName(name string) bool {
 		}
 	}
 	return !strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 })
+}
+
+// readPlain: the file rel (a slash path) below the folder dir, read only
+// as a file in folders: each part on the way Lstat'ed a folder, the last a
+// regular file, and the file opened the one Lstat saw (os.SameFile), so
+// no symlink is followed, also one swapped in meanwhile. A part not there
+// is fs.ErrNotExist.
+func readPlain(dir, rel string) ([]byte, error) {
+	parts := strings.Split(rel, "/")
+	p := dir
+	var last fs.FileInfo
+	for i, part := range parts {
+		p = filepath.Join(p, part)
+		fi, err := os.Lstat(p)
+		if err != nil {
+			return nil, err
+		}
+		if file := i == len(parts)-1; file && !fi.Mode().IsRegular() || !file && !fi.IsDir() {
+			return nil, fmt.Errorf("%s is a symlink or another kind of file than git makes there", path.Join(parts[:i+1]...))
+		}
+		last = fi
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !os.SameFile(fi, last) {
+		return nil, fmt.Errorf("%s changed while it was read", rel)
+	}
+	return io.ReadAll(f)
 }

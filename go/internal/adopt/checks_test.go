@@ -119,9 +119,9 @@ func adoptWords(refused reformat.Refused) []string {
 }
 
 // TestAdoptFolderRefusals: each row of design-8 4.1 that reads files
-// refuses a folder with its word alone, and passes once mended.
+// refuses a folder with its word alone (a symlinked HEAD or ref: gitdir
+// by the walk, head by the read), and passes once mended.
 func TestAdoptFolderRefusals(t *testing.T) {
-	adoptPermsHold(t)
 	type step func(t *testing.T, f adoptFolder)
 	put := func(rel, text string) step { return func(t *testing.T, f adoptFolder) { f.write(t, rel, text) } }
 	dir := func(rel string) step { return func(t *testing.T, f adoptFolder) { f.mkdir(t, rel) } }
@@ -133,7 +133,7 @@ func TestAdoptFolderRefusals(t *testing.T) {
 	seam := func(set func(t *testing.T)) step { return func(t *testing.T, _ adoptFolder) { set(t) } }
 	noGitBrk, noGitMend := moved(".git", ".git-away")
 	cases := []struct {
-		name, word string
+		name, word string // word: the words refused, A-Z, space-separated
 		brk, mend  step
 	}{
 		{"no folder", "folder", func(t *testing.T, f adoptFolder) { _ = os.Rename(f.dir, f.dir+"-away") },
@@ -155,7 +155,10 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"another mount", "folder", seam(func(t *testing.T) {
 			adoptSeam(t, &sameMount, func(string, string) (bool, error) { return false, nil })
 		}), seam(func(t *testing.T) { adoptSeam(t, &sameMount, func(string, string) (bool, error) { return true, nil }) })},
-		{"not writable", "folder", func(t *testing.T, f adoptFolder) { f.chmod(t, ".", 0o500) },
+		{"not writable", "folder", func(t *testing.T, f adoptFolder) {
+			adoptPermsHold(t)
+			f.chmod(t, ".", 0o500)
+		},
 			func(t *testing.T, f adoptFolder) { f.chmod(t, ".", 0o700) }},
 		{"another user's", "owner", seam(func(t *testing.T) { adoptSeam(t, &euid, func() int { return os.Geteuid() + 1 }) }),
 			seam(func(t *testing.T) { adoptSeam(t, &euid, os.Geteuid) })},
@@ -200,6 +203,27 @@ func TestAdoptFolderRefusals(t *testing.T) {
 		{"nested any case", "nested", dir("notes/.GIT"), del("notes/.GIT")},
 		{"gitmodules", "submodules", put(".gitmodules", "[submodule \"x\"]\n"), del(".gitmodules")},
 		{"symlink", "special", link("notes/link.md"), del("notes/link.md")},
+		{"objects a symlink", "alternates gitdir", func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git/objects", "elsewhere-objects")
+			f.symlink(t, "../elsewhere-objects", ".git/objects")
+		}, func(t *testing.T, f adoptFolder) {
+			f.remove(t, ".git/objects")
+			f.rename(t, "elsewhere-objects", ".git/objects")
+		}},
+		{"ref file a symlink", "gitdir head", func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git/refs/heads/main", "elsewhere-ref")
+			f.symlink(t, "../../../elsewhere-ref", ".git/refs/heads/main")
+		}, func(t *testing.T, f adoptFolder) {
+			f.remove(t, ".git/refs/heads/main")
+			f.rename(t, "elsewhere-ref", ".git/refs/heads/main")
+		}},
+		{"HEAD a symlink", "gitdir head", func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git/HEAD", "elsewhere-HEAD")
+			f.symlink(t, "../elsewhere-HEAD", ".git/HEAD")
+		}, func(t *testing.T, f adoptFolder) {
+			f.remove(t, ".git/HEAD")
+			f.rename(t, "elsewhere-HEAD", ".git/HEAD")
+		}},
 		{"tasks", "tree", dir("_tasks"), del("_tasks")},
 		{"tasks any case", "tree", dir("_TASKS"), del("_TASKS")},
 		{"zone", "tree", dir(".zone"), del(".zone")},
@@ -217,7 +241,7 @@ func TestAdoptFolderRefusals(t *testing.T) {
 			}
 			tc.brk(t, f)
 			_, refused := Check(f.root, f.dir)
-			if words := adoptWords(refused); !slices.Equal(words, []string{tc.word}) {
+			if words := adoptWords(refused); !slices.Equal(words, strings.Fields(tc.word)) {
 				t.Fatalf("refused %v, want %s alone:\n%v", words, tc.word, refused)
 			}
 			tc.mend(t, f)
@@ -352,5 +376,84 @@ func TestAdoptUnsupportedSystemRefuses(t *testing.T) {
 	})
 	t.Run("writable", func(t *testing.T) {
 		unsupportedErr(t, "folder", func() { adoptSeam(t, &canWrite, func(string) error { return errors.ErrUnsupported }) })
+	})
+}
+
+// TestAdoptHeadStillReadsNoLink: HeadStill reads HEAD and the branch's
+// ref only as files of a .git folder: a .git, HEAD, ref or folder of
+// refs swapped for a symlink to a repository with the same ids refuses.
+func TestAdoptHeadStillReadsNoLink(t *testing.T) {
+	for name, swap := range map[string]func(t *testing.T, f adoptFolder){
+		".git": func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git", "real.git")
+			f.symlink(t, "real.git", ".git")
+		},
+		"HEAD": func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git/HEAD", "HEAD")
+			f.symlink(t, "../HEAD", ".git/HEAD")
+		},
+		"ref": func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git/refs/heads/main", "main")
+			f.symlink(t, "../../../main", ".git/refs/heads/main")
+		},
+		"refs folder": func(t *testing.T, f adoptFolder) {
+			f.rename(t, ".git/refs", "refs")
+			f.symlink(t, "../refs", ".git/refs")
+		},
+		"packed-refs": func(t *testing.T, f adoptFolder) {
+			f.remove(t, ".git/refs/heads/main")
+			f.write(t, "packed", adoptCommit+" refs/heads/main\n")
+			f.symlink(t, "../packed", ".git/packed-refs")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAdoptFolder(t)
+			if err := HeadStill(f.dir, "main", adoptCommit); err != nil {
+				t.Fatalf("HeadStill before the swap: %v", err)
+			}
+			swap(t, f)
+			var r reformat.Refusal
+			if err := HeadStill(f.dir, "main", adoptCommit); !errors.As(err, &r) || r.Word != "head" {
+				t.Errorf("HeadStill = %v, want a head refusal", err)
+			}
+		})
+	}
+}
+
+// TestAdoptSystemErrorsRefuse: an answer of the system that is an error
+// (not ErrUnsupported) refuses the row with what it couldn't read, and a
+// folder or .git that can't be Lstat'ed refuses.
+func TestAdoptSystemErrorsRefuse(t *testing.T) {
+	boom := errors.New("boom")
+	for name, set := range map[string]func(t *testing.T){
+		"mount":    func(t *testing.T) { adoptSeam(t, &sameMount, func(string, string) (bool, error) { return true, boom }) },
+		"writable": func(t *testing.T) { adoptSeam(t, &canWrite, func(string) error { return boom }) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			set(t)
+			f := newAdoptFolder(t)
+			_, refused := Check(f.root, f.dir)
+			if words := adoptWords(refused); !slices.Equal(words, []string{"folder"}) || !strings.Contains(refused.Error(), "can't read") {
+				t.Errorf("refused %v", refused)
+			}
+		})
+	}
+	t.Run("folder unreadable", func(t *testing.T) {
+		adoptPermsHold(t)
+		f := newAdoptFolder(t)
+		f.chmod(t, "..", 0)
+		_, refused := Check(f.root, f.dir)
+		if words := adoptWords(refused); !slices.Equal(words, []string{"folder"}) || !strings.Contains(refused.Error(), "can't read") {
+			t.Errorf("refused %v", refused)
+		}
+	})
+	t.Run(".git unreadable", func(t *testing.T) {
+		adoptPermsHold(t)
+		f := newAdoptFolder(t)
+		f.chmod(t, ".", 0o600)
+		_, refused := Check(f.root, f.dir)
+		if !slices.Contains(adoptWords(refused), "gitdir") || !strings.Contains(refused.Error(), "can't read .git") {
+			t.Errorf("refused %v", refused)
+		}
 	})
 }

@@ -23,7 +23,7 @@ import (
 func (c *checker) walk() (gitBytes, treeBytes int64) {
 	w := walker{c: c, me: euid(), found: map[string][]string{}}
 	_ = filepath.WalkDir(c.dir, w.entry)
-	for _, word := range []string{"owner", "nested", "special", "submodules", "tree"} {
+	for _, word := range []string{"owner", "gitdir", "nested", "special", "submodules", "tree"} {
 		if paths := w.found[word]; len(paths) > 0 {
 			c.refuse(word, "%s %s", treeSays[word], shown(paths))
 		}
@@ -61,6 +61,9 @@ func (w *walker) entry(p string, d fs.DirEntry, err error) error {
 	case d.Type().IsRegular():
 		w.treeBytes += info.Size()
 	}
+	if inGit && !d.Type().IsRegular() && !d.IsDir() {
+		w.found["gitdir"] = append(w.found["gitdir"], rel)
+	}
 	if inGit || rel == "." {
 		return nil
 	}
@@ -90,6 +93,7 @@ func (w *walker) owner(rel string, info fs.FileInfo) {
 // treeSays: what each of walk's rows says before the paths it names.
 var treeSays = map[string]string{
 	"owner":      "these belong to another user than the one Zonewiki runs as (chown -R them to it):",
+	"gitdir":     "a symlink or special file in .git, whose content git would read from elsewhere:",
 	"nested":     "a repository below the top (its files aren't the history's):",
 	"special":    "a symlink, pipe, socket or device, which a space doesn't hold:",
 	"submodules": "the history has submodules, whose files aren't in it:",
