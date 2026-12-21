@@ -116,7 +116,7 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 func (tk *Tasks) MendTaskFiles() {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), taken: map[string]bool{}}
+	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, taken: map[string]bool{}}
 	for _, h := range tk.taskFilesHomes(tk.taskFilesFound()) {
 		m.add(h)
 	}
@@ -221,9 +221,11 @@ func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
 type taskFilesMend struct {
 	files  storage.Files
 	layout place.StoreLayout
-	writes []storage.Write
-	expect []storage.Expect
-	taken  map[string]bool
+	// storeOf: the store a rel is kept in (store.Store.StoreOf)
+	storeOf func(rel string) (storage.StoreKey, string, bool)
+	writes  []storage.Write
+	expect  []storage.Expect
+	taken   map[string]bool
 }
 
 // add: the files of h go to h.to: each upload a move to its name there,
@@ -262,7 +264,7 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 		}
 		_, err := m.files.Stat(context.Background(), at)
 		if errors.Is(err, storage.ErrNotExist) {
-			if from, _, _ := place.StoreOf(m.layout, e.Rel); !sameStore(m.layout, from, at) {
+			if !m.sameStore(e.Rel, at) {
 				return false // no move crosses stores: it stays, the other mends land
 			}
 			m.taken[at] = true
@@ -284,10 +286,12 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 	}
 }
 
-// sameStore: the rel at lies in the store from.
-func sameStore(l place.StoreLayout, from, at string) bool {
-	into, _, _ := place.StoreOf(l, at)
-	return into == from
+// sameStore: the rels from and at lie in one store (storeOf); a rel in
+// no store is never in one with a rel in one.
+func (m *taskFilesMend) sameStore(from, at string) bool {
+	key, _, ok := m.storeOf(from)
+	into, _, intoOK := m.storeOf(at)
+	return key == into && ok == intoOK
 }
 
 // TaskFolderElsewhere: some space's folder other than owner's holds a

@@ -636,9 +636,9 @@ func (tk *Tasks) registryRel(owner access.Owner) string {
 // it as one, with the landing's own message.
 func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message, suffix string) *store.Sequence {
 	from, to := tk.registryRel(plan.l.Owner), tk.registryRel(plan.to)
-	away, _, _ := place.StoreOf(tk.Layout(), from)
+	away, _, _ := tk.StoreOf(from)
 	return &store.Sequence{Kind: store.SequenceMove, Pairs: [][2]string{{from, to}}, Say: func(p store.SequencePart) string {
-		if string(p.Key) == away {
+		if p.Key == away {
 			return commitwords.ListMovedAway.Say(plan.l.Name) + suffix
 		}
 		return message + suffix

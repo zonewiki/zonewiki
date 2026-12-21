@@ -48,7 +48,7 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	layout, err := st.folderLayout()
 	if err == nil && openStore != nil {
 		// A store that keeps a wiki whole: its one store "" on the new
-		// paths (layoutOf), no scan, as no folder is a store.
+		// paths (StoreOf), no scan, as no folder is a store.
 		st.setLayout(layout, []storage.StoreKey{""}, false, false, nil)
 		return nil
 	}

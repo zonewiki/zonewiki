@@ -327,7 +327,7 @@ func (st *Store) storeFor(l storage.Landing) (router.Key, error) {
 	if err != nil {
 		return "", err
 	}
-	key, err := router.New(st.layoutOf, keys, nil, storage.NameRules{}).For(l)
+	key, err := router.New(st.StoreOf, keys, nil, storage.NameRules{}).For(l)
 	return key, pagefiles.AcrossStores(err)
 }
 

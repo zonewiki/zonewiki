@@ -170,9 +170,9 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // links: never refused for good. An error where to or the open moves
 // can't be looked at.
 func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []storage.Expect, error) {
-	files, l := sh.FileStore(), sh.Layout()
-	from, _, _ := place.StoreOf(l, e.Rel)
-	if into, _, _ := place.StoreOf(l, to); from == into {
+	files := sh.FileStore()
+	from, _, fromOK := sh.StoreOf(e.Rel)
+	if into, _, intoOK := sh.StoreOf(to); from == into && fromOK == intoOK { // a rel in no store is never in one with a rel in one
 		return []storage.Write{{Rel: to, From: e.Rel, MayFail: true}}, nil, nil
 	}
 	copied := storage.Write{Rel: to, Body: bytesOf(files, e.Rel), Size: e.Size}

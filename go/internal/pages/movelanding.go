@@ -211,11 +211,11 @@ func (pg *Pages) movedAcross(folder bool, old, new, suffix string) *movedAcross 
 
 // movedAcrossSaid: the words of a move of old (a page's slug, a
 // folder's) to new whose parts say away and here, its stores asked of
-// the wiki's layout.
+// the store (StoreOf: on SQLite both the one store "").
 func (pg *Pages) movedAcrossSaid(old, new, away, here string) *movedAcross {
-	oldKey, _, _ := place.StoreOf(pg.Layout(), old+"/.")
-	newKey, _, _ := place.StoreOf(pg.Layout(), new+"/.")
-	return &movedAcross{old: old, lossMessage: away, gainMessage: here, oldKey: storage.StoreKey(oldKey), newKey: storage.StoreKey(newKey)}
+	oldKey, _, _ := pg.StoreOf(old + "/.")
+	newKey, _, _ := pg.StoreOf(new + "/.")
+	return &movedAcross{old: old, lossMessage: away, gainMessage: here, oldKey: oldKey, newKey: newKey}
 }
 
 // says: p is a part a's words are for: the one that only takes files
@@ -451,11 +451,11 @@ func (pg *Pages) moveLands(m moveFiles, plan UploadPlan, across bool) (files []s
 	return files, expect
 }
 
-// storeOfFile: the store the file path lies in, under the wiki's
-// layout; "" where none can be told.
-func (pg *Pages) storeOfFile(path string) string {
+// storeOfFile: the store the file path lies in, as the store says
+// (StoreOf); "" too where none can be told.
+func (pg *Pages) storeOfFile(path string) storage.StoreKey {
 	rel, _ := pg.WikiRel(path)
-	key, _, _ := place.StoreOf(pg.Layout(), filepath.ToSlash(rel))
+	key, _, _ := pg.StoreOf(filepath.ToSlash(rel))
 	return key
 }
 

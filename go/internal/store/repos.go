@@ -160,12 +160,12 @@ func (st *Store) tableErr() error {
 }
 
 // repoAt: the repository the wiki rel is kept in, under the wiki's
-// layout (layoutOf), and the rel inside it; false where it is no one's:
+// layout (StoreOf), and the rel inside it; false where it is no one's:
 // in no store, or in one not among the wiki's (storeKeys), for which no
 // repository is made, or where the table refuses (tableErr): its callers
 // write nothing then, and Draft says the writer can't be told.
 func (st *Store) repoAt(rel string) (*repo, string, bool) {
-	key, inner, ok := st.layoutOf(rel)
+	key, inner, ok := st.StoreOf(rel)
 	keys, err := st.storeKeys()
 	if !ok || err != nil || !slices.Contains(keys, key) {
 		return nil, "", false
@@ -216,15 +216,17 @@ func (st *Store) Repositories() ([]Repository, error) {
 	return out, nil
 }
 
-// layoutOf: the store a wiki rel is kept in under the wiki's layout
+// StoreOf: the store a wiki rel is kept in under the wiki's layout
 // (repos.layout), and the rel inside it; false where it is no one's:
 // place.StoreOf (a store per space's folder, git's), or, where the
 // build's store keeps a wiki whole (openStore: SQLite), place.KeptWholeOf
 // (the same paths, every rel in the one store ""). The path layout and
-// the stores are apart: Layout says the paths, layoutOf the store. The
+// the stores are apart: Layout says the paths, StoreOf the store. The
 // repositories (repoAt) and the router (newRouter) are both told it
-// here, never each their own.
-func (st *Store) layoutOf(rel string) (storage.StoreKey, string, bool) {
+// here, never each their own; so is every caller outside the store that
+// asks which store holds a rel (a move across stores, a commit's words),
+// never place.StoreOf, whose keys a wiki kept whole doesn't have.
+func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 	storeOf := place.StoreOf
 	if openStore != nil {
 		storeOf = place.KeptWholeOf
@@ -233,7 +235,7 @@ func (st *Store) layoutOf(rel string) (storage.StoreKey, string, bool) {
 	return storage.StoreKey(key), inner, ok
 }
 
-// Layout: the wiki's layout of paths (repos.layout), which layoutOf
+// Layout: the wiki's layout of paths (repos.layout), which StoreOf
 // reads too: place.SpaceStores in a wiki in ReposFormat and on SQLite,
 // place.OneStore in an older format's.
 func (st *Store) Layout() place.StoreLayout {
@@ -247,7 +249,7 @@ func (st *Store) Layout() place.StoreLayout {
 // SpaceStores none before the scan, never "" (the wiki's top, which no
 // store's repository is) but on a store that keeps a wiki whole
 // (TakeFolder's on SQLite); the table's error where it refuses
-// (tableErr), so no caller reads that as no stores. With layoutOf, the
+// (tableErr), so no caller reads that as no stores. With StoreOf, the
 // one source of the repositories' table and the router's (routerKeys).
 func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 	st.repos.Lock()

@@ -93,7 +93,7 @@ func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 }
 
 // newRouter: the router of the wiki's stores on rules: where a rel is
-// kept (layoutOf) and which stores there are (routerKeys), as the
+// kept (StoreOf) and which stores there are (routerKeys), as the
 // repositories are told it (repoAt: one source), each opened by
 // openKept; the table's error where it refuses. A store's Land refuses
 // (no git handed in): a write lands through the store's Land, which
@@ -103,7 +103,7 @@ func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
 	if err != nil {
 		return nil, err
 	}
-	return router.New(st.layoutOf, keys, st.openKept, rules), nil
+	return router.New(st.StoreOf, keys, st.openKept, rules), nil
 }
 
 // openKept: the store of key opened on rules: the git store of its
@@ -111,7 +111,7 @@ func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
 // Unversioned, whose Writers they name) and its answer to NoRepository;
 // or the store openStore names, whose pages have no files and whose
 // landings do what the git store's hooks do (diskless): the one store
-// "" alone (D5: SQLite keeps a wiki whole, on a space's paths: layoutOf
+// "" alone (D5: SQLite keeps a wiki whole, on a space's paths: StoreOf
 // puts every rel there). A store that can't be opened
 // (unopenableErr: listed, its folder without a repository) answers why,
 // before anything opens its folder.

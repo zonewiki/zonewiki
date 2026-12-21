@@ -130,7 +130,7 @@ func (st *Store) storesMissing(sl storage.Landing, one bool) []storage.StoreKey 
 	}
 	var all, missing []storage.StoreKey
 	for _, rel := range landingRels(sl) {
-		key, _, ok := st.layoutOf(rel)
+		key, _, ok := st.StoreOf(rel)
 		switch {
 		case !ok:
 			return nil

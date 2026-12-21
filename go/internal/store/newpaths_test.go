@@ -25,7 +25,12 @@ func TestGitNewPathsStorePerSpace(t *testing.T) {
 	if !newPathsInMainSpace(st, "main/x.md") {
 		t.Fatalf("layout %v: main/x.md isn't in main's space", st.Layout())
 	}
-	if key, inner, ok := st.layoutOf("main/x.md"); !ok || key != storage.StoreKey(place.MainSpaceName) || inner != "x.md" {
-		t.Errorf("layoutOf(main/x.md) = %q, %q, %v; want main's store, x.md", key, inner, ok)
+	for _, c := range []struct {
+		rel, key, inner string
+		ok              bool
+	}{{"main/x.md", place.MainSpaceName, "x.md", true}, {"dev/x.md", "dev", "x.md", true}, {"x.md", "", "", false}} {
+		if key, inner, ok := st.StoreOf(c.rel); ok != c.ok || key != storage.StoreKey(c.key) || inner != c.inner {
+			t.Errorf("StoreOf(%q) = %q, %q, %v; want %q, %q, %v", c.rel, key, inner, ok, c.key, c.inner, c.ok)
+		}
 	}
 }

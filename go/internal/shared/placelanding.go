@@ -479,24 +479,23 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 	// One commit per store, author and co-writers (the same writers in
 	// another order, the same last, make one), in the order they first
 	// come.
-	l := sh.Layout()
 	var keys, authors []string
 	byKey := map[string][]string{}
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
 			var d storage.Unversioned
-			var store string
+			var store storage.StoreKey
 			if rel, ok := sh.WikiRel(p); ok {
 				if d, err = sh.DraftHeld(ph, rel); err != nil {
 					return 0, PendingUnknown(err)
 				}
 				// A rel in no store is never pending, so its empty key joins no store's group.
-				store, _, _ = place.StoreOf(l, rel)
+				store, _, _ = sh.StoreOf(rel)
 			}
 			author := d.Writer()
 			others := slices.Sorted(slices.Values(d.Writers[:max(len(d.Writers)-1, 0)]))
-			key := strings.Join(append([]string{store, author}, others...), "\n") // neither a name nor a store's key holds a line break (place.UserNameRE)
+			key := strings.Join(append([]string{string(store), author}, others...), "\n") // neither a name nor a store's key holds a line break (place.UserNameRE)
 			if byKey[key] == nil {
 				keys, authors = append(keys, key), append(authors, author)
 			}

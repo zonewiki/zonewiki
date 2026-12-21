@@ -100,14 +100,14 @@ func TestSpacedCallersMayCarryTaskFiles(t *testing.T) {
 
 func TestSpacedCallersMendAdd(t *testing.T) {
 	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "Main/_tasks/files/t1/_assets/b.png")
-	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), taken: map[string]bool{}}
+	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, taken: map[string]bool{}}
 	m.add(&taskFilesAt{id: "t1", here: "main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
 		{Rel: "main/_tasks/files/t1/_assets/a.png", Kind: storage.KindTask},
 	}})
 	if len(m.writes) != 0 {
 		t.Errorf("main's upload of t1: %+v; want it to stay: no move crosses stores", m.writes)
 	}
-	m = taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), taken: map[string]bool{}}
+	m = taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, taken: map[string]bool{}}
 	m.add(&taskFilesAt{id: "t1", here: "Main/_tasks/files/t1", to: "dev/_tasks/files/t1", entries: []storage.Entry{
 		{Rel: "Main/_tasks/files/t1/_assets/b.png", Kind: storage.KindTask},
 	}})

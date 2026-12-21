@@ -293,7 +293,7 @@ func TestRoutedLandingInAStoreThatWontOpen(t *testing.T) {
 	}
 }
 
-// The wiki's layout (Layout) is the one layoutOf reads: OneStore for a
+// The wiki's layout (Layout) is the one StoreOf reads: OneStore for a
 // wiki kept whole, SpaceStores where a test splits it; each store's
 // folder is the same to the router (its Prefix) and to its repository
 // (place.StoreFolder).

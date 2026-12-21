@@ -46,9 +46,12 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 	rels := []string{"main/x.md", "~/alice/home/x.md", "dev/x.md"}
 	for _, rel := range rels {
 		newPathsSQLiteLand(t, st, rel, "# "+rel+"\n")
-		if key, inner, ok := st.layoutOf(rel); !ok || key != "" || inner != rel {
-			t.Errorf("layoutOf(%q) = %q, %q, %v; want the store \"\" and the rel itself", rel, key, inner, ok)
+		if key, inner, ok := st.StoreOf(rel); !ok || key != "" || inner != rel {
+			t.Errorf("StoreOf(%q) = %q, %q, %v; want the store \"\" and the rel itself", rel, key, inner, ok)
 		}
+	}
+	if key, inner, ok := st.StoreOf("x.md"); ok || key != "" || inner != "" {
+		t.Errorf("StoreOf(x.md) = %q, %q, %v; want no one's", key, inner, ok)
 	}
 	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	if keys := pages.Keys(); len(keys) != 1 || keys[0] != "" {

@@ -795,8 +795,8 @@ func (pg *Pages) untrackedOf(rels []string) []string {
 	layout := pg.Store.Layout()
 	byKey := map[storage.StoreKey][]string{}
 	for _, rel := range rels {
-		if key, _, ok := place.StoreOf(layout, rel); ok {
-			byKey[storage.StoreKey(key)] = append(byKey[storage.StoreKey(key)], rel)
+		if key, _, ok := pg.Store.StoreOf(rel); ok {
+			byKey[key] = append(byKey[key], rel)
 		}
 	}
 	var untracked []string
