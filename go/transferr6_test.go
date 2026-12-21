@@ -16,23 +16,14 @@ import (
 )
 
 // transferR6Wiki: a wiki with a page in main/ and one in dev/, on the
-// stores main and dev (Data/main, Data/dev, each its repository) where
-// split, else on one store (the old layout's, onestore-tests.md), set
+// stores main and dev (Data/main, Data/dev, each its repository), set
 // up. Skipped without git, or on another store.
-func transferR6Wiki(t *testing.T, split bool) *wiki.Wiki {
+func transferR6Wiki(t *testing.T) *wiki.Wiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
-	if !split {
-		wikitest.OnDiskOnly(t, "git repositories")
-		wk.Store.Cfg.Caps.History = true
-		if err := wk.Store.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
-		return wk
-	}
 	transferR6Dev(t, wk)
 	storetest.GitOn(t, wk.Store)
 	return wk
@@ -86,34 +77,12 @@ func transferR6Export(t *testing.T, wk *wiki.Wiki) (wikiarchive.Found, string) {
 	return found, filepath.Join(dir, wikiarchive.Top)
 }
 
-// A wiki kept whole exports its one repository at the top, as before:
-// the folder's repository, a file not committed named as git names it.
-func TestTransferR6OneStoreExportsTheTopRepository(t *testing.T) {
-	wk := transferR6Wiki(t, false)
-	if got, err := exportRepos(wk); err != nil || !slices.Equal(got, []exportRepo{{folder: "", dir: wk.Store.Cfg.Data, key: ""}}) {
-		t.Errorf("exportRepos: %+v", got)
-	}
-	found, top := transferR6Export(t, wk)
-	if !slices.Equal(found.Repos, []string{""}) {
-		t.Errorf("the archive's repositories: %q", found.Repos)
-	}
-	if _, err := os.Stat(filepath.Join(top, ".git", "HEAD")); err != nil {
-		t.Errorf("the top's history not in the archive: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "dev", "c.md"), []byte("# C\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := notInGit(wk); err != nil || !slices.Equal(got, []string{"dev/c.md"}) {
-		t.Errorf("notInGit: %q", got)
-	}
-}
-
 // A wiki on the stores main and dev exports each store's repository at
 // its folder, never the wiki's folder as "the" repository (it has none):
 // the archive lists both and holds each one's history; a file not
 // committed in dev is named from the wiki's folder.
 func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
-	wk := transferR6Wiki(t, true)
+	wk := transferR6Wiki(t)
 	data := wk.Store.Cfg.Data
 	want := []exportRepo{{folder: "dev", dir: filepath.Join(data, "dev"), key: "dev"}, {folder: "main", dir: filepath.Join(data, "main"), key: "main"}} // as the stores are read, by key
 	if got, err := exportRepos(wk); err != nil || !slices.Equal(got, want) {
@@ -140,7 +109,7 @@ func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 // ASCII, a '"' in a deeper part) is named as it is on disk, never as git's
 // quoted text ("\"q.md").
 func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
-	wk := transferR6Wiki(t, true)
+	wk := transferR6Wiki(t)
 	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
 	if err := os.MkdirAll(filepath.Join(dev, "a"), 0o777); err != nil {
 		t.Fatal(err)
@@ -160,7 +129,7 @@ func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
 // A git status that fails (a repository git can't read) is said as such,
 // never read as "nothing uncommitted": export warns it can't tell.
 func TestTransferR6NotInGitSaysAStatusThatFails(t *testing.T) {
-	wk := transferR6Wiki(t, true)
+	wk := transferR6Wiki(t)
 	head := filepath.Join(wk.Store.Cfg.Data, "dev", ".git", "HEAD")
 	if err := os.WriteFile(head, []byte("not a ref\n"), 0o666); err != nil {
 		t.Fatal(err)

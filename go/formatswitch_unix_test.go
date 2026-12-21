@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zonewiki/internal/people"
 
 	"zonewiki/internal/history"
 	"zonewiki/internal/store"
@@ -501,9 +502,11 @@ func formatSwitchMainIn(dir string, args ...string) int {
 // and so is an export, which would copy a half-switched folder.
 func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, true)
-	if code := userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, io.Discard); code != 0 {
-		t.Fatal("user add bob")
+	config, err := os.ReadFile(filepath.Join(dir, ".zone/config"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	formatFrameWrite(t, dir, ".zone/config", string(config)+"\n[user bob]\npassword = "+people.HashPassword("password")+"\n") // as 0.9's user add
 	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config")); code != formatExitSwitch {
 		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
 	}

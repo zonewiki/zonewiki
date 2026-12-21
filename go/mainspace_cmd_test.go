@@ -39,12 +39,11 @@ func TestTheFirstUserAddedWritesTheMainSpacesList(t *testing.T) {
 	}
 }
 
-// zonewiki user add of the first user asks what every naming door asks
-// (HadUsersBefore): with a folder holding a page in private/ it refuses in
-// the same words, before anything is written (no main space's file, the
+// zonewiki user add of the first user in a folder that holds files (a page in
+// private/) and is no wiki yet is refused, before anything is written (no main space's file, the
 // token kept, no line of it ending); else it writes the user, speaks of no
 // restart, and the wiki's old MCP token line goes with it.
-func TestTheFirstUserAddedAsksWhatANamingAsks(t *testing.T) {
+func TestTheFirstUserIsAddedToNoFolderOfFiles(t *testing.T) {
 	for _, folder := range []bool{true, false} {
 		wk := wiki.NewWiki()
 		dir := t.TempDir()
@@ -65,7 +64,7 @@ func TestTheFirstUserAddedAsksWhatANamingAsks(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(dir, people.ConfigName()))
 		_, mainErr := os.Stat(filepath.Join(dir, people.StateDirName, people.SpaceFilesDir, place.MainSpaceFile))
 		if folder {
-			if code == 0 || !strings.Contains(errs.String(), "Zonewiki 0.8") || !strings.Contains(errs.String(), "rename private/ and groups/") ||
+			if code == 0 || !strings.Contains(errs.String(), "isn't a wiki yet") || !strings.Contains(errs.String(), "private/") ||
 				string(b) != token || mainErr == nil || out.String() != "" {
 				t.Errorf("with private/alice/: %d, said %q %q, the file %q, the main space's file there %v", code, out.String(), errs.String(), b, mainErr == nil)
 			}

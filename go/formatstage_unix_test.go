@@ -161,9 +161,7 @@ func TestFormatStageSameShasTwice(t *testing.T) {
 func TestFormatNoTwoReposShareSha(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	for _, name := range []string{"garden", "empty1", "empty2"} {
-		if code := spaceMain(wiki.NewWiki(), []string{"add", name, "+alice:owns"}, getenv, io.Discard, io.Discard); code != 0 {
-			t.Fatal("space add", name)
-		}
+		formatFrameSpace(t, dir, name)
 	}
 	formatFrameWrite(t, dir, "spaces/garden/b.md", "# B\n")
 	formatFrameCommit(t, dir)
@@ -191,9 +189,7 @@ func TestFormatNoTwoReposShareSha(t *testing.T) {
 // one file, its history started as any other's.
 func TestFormatEmptySpaceGetsRepo(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
-	if code := spaceMain(wiki.NewWiki(), []string{"add", "garden", "+alice:owns"}, getenv, io.Discard, io.Discard); code != 0 {
-		t.Fatal("space add garden")
-	}
+	formatFrameSpace(t, dir, "garden")
 	var files, mainFiles string
 	at := func(step string) error {
 		if step == "verified" {

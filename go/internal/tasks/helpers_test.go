@@ -132,8 +132,7 @@ func askDigest(t *testing.T, err error) string {
 	return ask.Digest()
 }
 
-// b3cTaskFilesWiki: pastContentTaskPastWiki's task files as its upgrade
-// leaves them (pastContentTaskPastMove), landed through the wiki's store:
+// b3cTaskFilesWiki: tasks' files, each in its task's space's folder, landed through the wiki's store:
 // t-alice's in alice's folder, t-dev's in dev's, t-shared's and t-gone's
 // in the main space's.
 func b3cTaskFilesWiki(t *testing.T) *Tasks {
@@ -462,7 +461,11 @@ func listsContentOrdinaryGeneralYes(t *testing.T, op func(yes string) error) err
 
 func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 	{
-		cn := testTasks(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
+		pages := map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"}
+		if how == "empty folder made unreadable" { // no space any more: its page, asked by name alone, in no store
+			pages = nil
+		}
+		cn := testTasks(t, pages)
 		withUsers(t, cn, "alice", "bob")
 		ph := sharedtest.HoldPages(t, cn)
 		mustList(t, ph, cn, "alice", "todo", true)
@@ -738,26 +741,6 @@ func ownList(t *testing.T, ph shared.PagesHeld, cn *Tasks, user string) string {
 // oneTaskJSON, ownerholds_test.go).
 const ownerHoldsOneTask = `[{"id":"t1","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
 
-// pastContentCommitFiles writes each file (by its path in the wiki) and commits them
-// all, in alice's name.
-func pastContentCommitFiles(t *testing.T, cn *Tasks, msg string, files map[string]string) {
-	t.Helper()
-	var paths []string
-	for rel, text := range files {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
-	}
-	if err := cn.GitCommit("alice", msg, paths...); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func pastContentGitIn(t *testing.T, cn *Tasks, args ...string) string {
 	t.Helper()
 	r := storeGitMain(t, cn, args...)
@@ -765,12 +748,6 @@ func pastContentGitIn(t *testing.T, cn *Tasks, args ...string) string {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}
 	return strings.TrimSpace(r.Stdout)
-}
-
-// pastContentGitOut: what git says to args in the wiki, trimmed; nothing where it fails.
-func pastContentGitOut(cn *Tasks, args ...string) string {
-	out, _ := exec.Command("git", append([]string{"-C", filepath.Join(cn.Cfg.Data, "main")}, args...)...).Output()
-	return strings.TrimSpace(string(out))
 }
 
 // pastContentSyncWiki: a wiki with git and the user alice, her list made and a task
@@ -791,65 +768,6 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 	})
 	cn.Cfg.Sync = on
 	return cn, pastContentSelectiveSyncs(t, nil)
-}
-
-// pastContentTaskPastMove: what Zonewiki 0.8's move into spaces/ did to
-// pastContentTaskPastWiki, in one commit under its words: alice's and dev's tasks,
-// with their files, into their spaces' folders (the main task's and those
-// of the task deleted for good stay), and format 2; the format then, as
-// the move returned it.
-func pastContentTaskPastMove(t *testing.T, cn *Tasks) (int, error) {
-	t.Helper()
-	for from, to := range map[string]string{
-		"private/alice/_tasks/tasks.json":                layouttest.TasksFile(layouttest.Own("alice")),
-		"groups/dev/_tasks/tasks.json":                   layouttest.TasksFile(layouttest.Space("dev")),
-		layouttest.TaskFiles(layouttest.Main, "t-alice"): layouttest.TaskFiles(layouttest.Own("alice"), "t-alice"),
-		layouttest.TaskFiles(layouttest.Main, "t-dev"):   layouttest.TaskFiles(layouttest.Space("dev"), "t-dev"),
-	} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		pastContentGitIn(t, cn, "mv", from, to)
-	}
-	pastContentWriteRel(t, cn, ".zone-format", "2\n")
-	pastContentGitIn(t, cn, "add", "-A")
-	pastContentGitIn(t, cn, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
-	return cn.CheckWikiFormat()
-}
-
-// pastContentTaskPastWiki: a wiki with git and users (alice in dev, bob) whose
-// history holds every task's files in the main space's folder, as an
-// earlier Zonewiki kept them: alice's private task's (t-alice), dev's
-// (t-dev), the main task's (t-shared) and those of a task deleted for
-// good (t-gone), each task in its owner's tasks file of the earlier
-// layout; written by hand, in the format before spaces (1).
-// pastContentTaskPastMove then moves them as Zonewiki 0.8's move did.
-func pastContentTaskPastWiki(t *testing.T) *Tasks {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-	}
-	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", ""))
-	storetest.GitOn(t, cn.Store)
-	for rel, text := range map[string]string{
-		".zone-format": "1\n",
-		layouttest.TaskUpload(layouttest.Main, "t-alice", "scan.png"): "PNG",
-		layouttest.TaskUpload(layouttest.Main, "t-dev", "spec.txt"):   "spec",
-		layouttest.TaskUpload(layouttest.Main, "t-dev", "old.txt"):    "old",
-		layouttest.TaskUpload(layouttest.Main, "t-shared", "s.txt"):   "s",
-		layouttest.TaskUpload(layouttest.Main, "t-gone", "g.txt"):     "g",
-	} {
-		pastContentWriteRel(t, cn, rel, text)
-	}
-	pastContentTaskPastTasks(t, cn, "private/alice/_tasks/tasks.json", "t-alice")
-	pastContentTaskPastTasks(t, cn, "groups/dev/_tasks/tasks.json", "t-dev")
-	pastContentTaskPastTasks(t, cn, layouttest.TasksFile(layouttest.Main), "t-shared")
-	pastContentGitIn(t, cn, "add", "-A")
-	pastContentGitIn(t, cn, "commit", "-q", "-m", "Tasks and their files in the earlier layout")
-	return cn
 }
 
 // pendingListsLanded: a test's registry written (WriteListsOf: pending)
@@ -2050,18 +1968,6 @@ func pastContentSelectiveSyncs(t *testing.T, at func(path string)) func() []stri
 		mu.Lock()
 		defer mu.Unlock()
 		return slices.Clone(synced)
-	}
-}
-
-// pastContentTaskPastTasks writes a tasks file at rel in cn holding the task id.
-func pastContentTaskPastTasks(t *testing.T, cn *Tasks, rel, id string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := taskfiles.Write(p, []*access.Task{{ID: id, Title: "Task " + id, CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
-		t.Fatal(err)
 	}
 }
 

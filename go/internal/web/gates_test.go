@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -805,17 +806,18 @@ func TestSetupWithThePasswordInTheFileOnlyIsRefused(t *testing.T) {
 	}
 }
 
-// The naming's noshare write finds the file changed by another (the
-// reload takes nothing then): the form's own reload ends with the user
-// not in effect. The form says so with no session, and not with a
-// settings error from before (one not of this change), which GET /setup
-// shows in place of the form.
+// A settings error from before the form (a naming refused, a user's
+// commit in the wiki's history): GET /setup shows no form and says no
+// detail of it, POST gives no session and leaves the user out of effect.
+// Where the form's own reload ends with the user not in effect, it says
+// so, and not with that error.
 func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
-	wk, path := wikitest.ConfigWiki(t, "noshare = private/bob/\n")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
-	diary := "# P\n"
-	wikitest.ByHand(t, wk, "private/carol/diary.md", &diary)
+	storetest.GitOn(t, wk.Store)
+	page := "# P\n"
+	wikitest.LandTexts(t, wk, "maria", "By maria", map[string]*string{"main/p.md": &page})
 	if err := wk.Spaces.ChangeSettings("", func(f *settingsfile.File) error {
 		f.Set("carol", "password", people.HashPassword("carol-pw-1"))
 		return nil
@@ -825,23 +827,19 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 	stale := wk.Store.SettingsError()
 	var got *httptest.ResponseRecorder
 	logged := serverStateStderr(t, func() { got = setupSend(t, sv, nil, nil) })
-	if body := got.Body.String(); strings.Contains(body, "private/") || !strings.Contains(body, "log") ||
-		strings.Contains(body, `name="password"`) || !strings.Contains(logged, "private/") {
+	if body := got.Body.String(); strings.Contains(body, "maria") || !strings.Contains(body, "log") ||
+		strings.Contains(body, `name="password"`) || !strings.Contains(logged, "maria") {
 		t.Errorf("GET /setup with a settings error: %d %s, the log: %s", got.Code, body, logged)
 	}
-	wikitest.ByHand(t, wk, "private/carol/diary.md", nil)
-	var w *httptest.ResponseRecorder
-	wikitest.SetupNoshareMoved(t, wk, func() { w = setupSend(t, sv, setupAlice, nil) },
-		func() { setupAppend(t, path, "# moved\n") })
-	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || !strings.Contains(w.Body.String(), "send the form again") ||
-		strings.Contains(w.Body.String(), stale) {
+	w := setupSend(t, sv, setupAlice, nil)
+	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || strings.Contains(w.Body.String(), "maria") {
 		t.Errorf("POST /setup: %d, cookie %v, %s", w.Code, setupCookie(w), w.Body)
 	}
 	if wk.Store.LatestSettings().Users != nil {
 		t.Error("alice is in effect")
 	}
-	// The race's reload clears the stale error before the form looks, so
-	// the comparison is asked once more with it still recorded.
+	// The user not in effect after the form's own reload: said so, not
+	// with a settings error from before (one not of this change).
 	if said := setupNotInEffect(stale, stale); said == stale || !strings.Contains(said, "send the form again") {
 		t.Errorf("a settings error from before the change is said: %q", said)
 	}
@@ -884,27 +882,27 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 }
 
 // Before the naming, /setup says nothing of git's error (a server path)
-// where the history can't be read: the old format's naming asks it
-// (HadUsersBefore); a wiki of a repository per space never does
-// (NamingRefused). On onestore-tests.md, left as it was.
+// where the history can't be read, which the naming asks
+// (HadUsersBefore): the detail is in the log.
 func TestSetupSaysNoGitErrorsDetail(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a .git git can't read")
 	var w *httptest.ResponseRecorder
 	wk, _ := wikitest.ConfigWiki(t, "")
-	wk.Store.Cfg.Caps.History = true
+	storetest.GitOn(t, wk.Store)
 	sv := web(wk)
-	git := filepath.Join(wk.Store.Cfg.Data, ".git")
+	git := filepath.Join(wk.Store.Cfg.Data, "main", ".git")
 	if err := os.RemoveAll(git); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(git, 0o700); err != nil { // a history git can't read
 		t.Fatal(err)
 	}
-	for _, form := range []url.Values{nil, setupAlice} {
-		logged := serverStateStderr(t, func() { w = setupSend(t, sv, form, nil) })
-		if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest || !strings.Contains(logged, wk.Store.Cfg.Data) {
-			t.Errorf("/setup (form %v) with git's error: %d %s, the log: %s", form != nil, w.Code, w.Body, logged)
-		}
+	if w = setupSend(t, sv, nil, nil); strings.Contains(w.Body.String(), wk.Store.Cfg.Data) { // asks no git (NamingRefused)
+		t.Errorf("GET /setup with a history git can't read: %d %s", w.Code, w.Body)
+	}
+	logged := serverStateStderr(t, func() { w = setupSend(t, sv, setupAlice, nil) })
+	if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest || !strings.Contains(logged, "main") {
+		t.Errorf("POST /setup with git's error: %d %s, the log: %s", w.Code, w.Body, logged)
 	}
 	if wk.Store.LatestSettings().Users != nil {
 		t.Error("the wiki was named")

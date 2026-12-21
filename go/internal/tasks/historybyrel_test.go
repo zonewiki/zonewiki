@@ -83,18 +83,16 @@ func r5MarkHead(t *testing.T, tk *Tasks, key storage.StoreKey) storage.Version {
 	return v
 }
 
-// The tasks' checked mark with one store is today's file, one line with
-// the bare commit id; NoteTaskCommit moves it to Zonewiki's commit in the
+// The tasks' checked mark of a wiki kept in one store (SQLite's) is one
+// line with the bare version id; NoteTaskCommit moves it to Zonewiki's commit in the
 // same form.
 func TestR5MarkOfOneStoreIsTodaysFile(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
-		t.Skip("no git, or the wiki kept in another store")
+	if store.OpenerInUse() == nil {
+		t.Skip("git keeps a store per space (TestR5MarkHasALinePerStore)")
 	}
-	tk := testTasks(t, map[string]string{"a": "# A\n"})
+	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
-	if err := tk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storeByHand(t, tk, "main/b.md", storeText("# B\n")) // a version, for the head
 	tk.markTasksChecked(true)
 	head := r5MarkHead(t, tk, "")
 	if got, err := os.ReadFile(tk.TasksCheckedPath()); err != nil || string(got) != "2 users=true head="+string(head)+"\n" {

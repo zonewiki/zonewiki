@@ -64,6 +64,14 @@ func formatFrameWrite(t *testing.T, dir, rel, text string) {
 	}
 }
 
+// formatFrameSpace: the made space name, alice's, with its file as
+// Zonewiki 0.9's space add writes it (this release's refuses an older
+// wiki).
+func formatFrameSpace(t *testing.T, dir, name string) {
+	t.Helper()
+	formatFrameWrite(t, dir, ".zone/spaces/"+name, "members = alice:owns\n")
+}
+
 // formatFrameFormat: the frame's wiki says format text where a wiki in
 // it does: a number below 4, or none, in the old root file
 // (store.OldFormatFileName), as Zonewiki 0.9 writes it; 4 or more in
@@ -259,25 +267,11 @@ func TestFormatRefusesEachReason(t *testing.T) {
 		{"git broken", "git", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".git/HEAD", "nonsense\n") }, nil, nil},
 		{"kept aside", "aside", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/aside/kept-1/a.md", "# A\n") }, nil, nil},
 		{"reserved", "reserved", func(t *testing.T, dir string) {
-			if code := spaceMain(wiki.NewWiki(), []string{"add", "groups", "+alice:owns"}, func(k string) string {
-				if k == "ZONE_DATA" {
-					return dir
-				}
-				return ""
-			}, io.Discard, io.Discard); code != 0 {
-				t.Fatal("space add groups")
-			}
+			formatFrameSpace(t, dir, "groups")
 		}, nil, nil},
 		{"rename of no space", "rename", nil, []string{"--rename", "nosuch=x"}, nil},
 		{"rename onto a space", "collision", func(t *testing.T, dir string) {
-			if code := spaceMain(wiki.NewWiki(), []string{"add", "docs", "+alice:owns"}, func(k string) string {
-				if k == "ZONE_DATA" {
-					return dir
-				}
-				return ""
-			}, io.Discard, io.Discard); code != 0 {
-				t.Fatal("space add docs")
-			}
+			formatFrameSpace(t, dir, "docs")
 		}, []string{"--rename", "dev=docs"}, nil},
 		{"no users", "no-users", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/config", "") }, nil, nil},
 		{"settings unreadable", "settings", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/config", "[user\n") }, nil, nil},

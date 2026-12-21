@@ -78,31 +78,29 @@ func TestAPlainListNameInAPrivateSpaceWithAnUnreadableFileIsNoList(t *testing.T)
 	}
 }
 
-// A user's folder of space files that couldn't be listed and can again,
-// empty now, is read anew: her space folders are hers again, a plain name
-// there her own list, though the count of files is the same (none).
+// A user's folder of space files that couldn't be listed and can again is
+// read anew: her private space is there again, a plain name on its page
+// its own list, though the count of files is the same.
 func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	t.Parallel()
-	cn := testTasks(t, map[string]string{layouttest.Own("alice", "journal/day"): "# Day\n\n[[tasks: list=todo]]\n"})
+	cn := testTasks(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 	withUsers(t, cn, "alice", "bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	file := cn.StatePath(people.SpaceFilesDir, "~alice/journal")
-	if err := os.Remove(file); err != nil {
-		t.Fatal(err)
-	}
-	listsContentUnreadable(t, filepath.Dir(file))
+	listsContentJournalList(t, cn, "todo")
+	files := cn.StatePath(people.SpaceFilesDir, "~alice")
+	listsContentUnreadable(t, files)
 	cn.TakeSpacesNow()
-	alice, day := access.AsUser("alice"), layouttest.Own("alice", "journal/day")
+	alice, day := access.AsUser("alice"), layouttest.Private("alice", "journal", "day")
 	if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); ok {
 		t.Fatalf("unreadable: the plain name is %+v", l)
 	}
-	if err := os.Chmod(filepath.Dir(file), 0o700); err != nil {
+	if err := os.Chmod(files, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	cn.TakeSpacesNow()
-	if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); !ok || l.Owner != taskmodel.UserOwner("alice") {
+	if l, ok := cn.ListOnPage("todo", day, cn.TaskLists(alice)); !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("readable again: the plain name is %+v %v", l, ok)
 	}
 }

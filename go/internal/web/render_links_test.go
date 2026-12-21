@@ -72,18 +72,6 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 	}
 }
 
-// Under OneStore [[???]] keeps its missing link to /page/, as before. Its
-// subject is the wiki kept whole: not converted to a repository per space
-// (onestore-tests.md), so it fails on New's split wiki.
-func TestRenderLinksOneStoreMissingLinkKeepsItsPage(t *testing.T) {
-	sv, rq := renderLinksWiki(t, nil)
-	f := place.FromNowhere(place.OneStore)
-	want := `<a href="/page/" class="wikilink wikilink-missing">???</a>`
-	if got := sv.markdown(nil, "[[???]]", &render.Env{Wikilink: sv.wikilinker(rq, nil, f, "")}, true); got != want {
-		t.Errorf("[[???]] from %+v:\n got %s\nwant %s", f, got, want)
-	}
-}
-
 // A missing link's page offered in the page's own folder is the link's
 // name inside its space (M5): "x" for main/x, not main/x. Here the From
 // (main's, handed in) and the marking page (alice's own) are of two
