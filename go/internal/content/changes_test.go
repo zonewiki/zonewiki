@@ -257,8 +257,8 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 }
 
 // A list of the main space that alice makes pinned and deletes: each
-// commit holds the main space's files alone, and her pin goes in and out
-// of her own registry in Zonewiki's commit right after (listFilesApart),
+// commit is the main space's, and her pin goes in and out of her own
+// registry in Zonewiki's commit of her store right after (listFilesApart),
 // so the list's commits are named to everyone who saw the list, and the
 // pin's to her alone. Undo takes neither (a registry is no change it
 // undoes), so no undo leaves a pin without its list or the other way.
@@ -268,15 +268,16 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	apart := func(op, pin string) {
 		t.Helper()
-		if r := x5Show(t, cn, 1); !strings.HasPrefix(r, op+"\n") || strings.Contains(r, "spaces/") {
+		if r := listsContentStoreLog(t, cn, "main", 1); !strings.HasPrefix(r, op+"\n") {
 			t.Errorf("the list's commit:\n%s", r)
 		}
-		if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != pin+" ~/alice/home/_tasks/lists.json" {
+		if r := listsContentStoreLog(t, cn, "~/alice/home", 1); strings.Join(strings.Fields(r), " ") != pin+" _tasks/lists.json" {
 			t.Errorf("the pin's commit:\n%s", r)
 		}
-		for _, back := range []int{1, 0} {
-			if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, x5Back(t, cn, back)), "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
-				t.Errorf("the undo of %s's version %d back: %v, want refused as a registry's", op, back, err)
+		for _, key := range []string{"main", "~/alice/home"} {
+			v := storetest.HeadSHA(t, cn.Store, key) + "@" + key
+			if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), undoVersionsAt(t, v), "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
+				t.Errorf("the undo of %s's version in %s: %v, want refused as a registry's", op, key, err)
 			}
 		}
 	}
@@ -296,9 +297,9 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 	}
 }
 
-// A list of the main space bob pinned, renamed by alice: her commit holds
-// the main space's files alone, and bob's pin follows the new name in
-// Zonewiki's commit of his own registry right after (listFilesApart).
+// A list of the main space bob pinned, renamed by alice: her commit is
+// the main space's, and bob's pin follows the new name in Zonewiki's
+// commit of his own registry, in his store, right after (listFilesApart).
 func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -310,10 +311,10 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", ""); err != nil {
 		t.Fatal(err)
 	}
-	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #board to #plank\n") || strings.Contains(r, "spaces/") {
+	if r := listsContentStoreLog(t, cn, "main", 1); !strings.HasPrefix(r, "Rename list #board to #plank\n") {
 		t.Errorf("the list's commit:\n%s", r)
 	}
-	if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != "Re-point links and pins to a renamed list ~/bob/home/_tasks/lists.json" {
+	if r := listsContentStoreLog(t, cn, "~/bob/home", 1); strings.Join(strings.Fields(r), " ") != "Re-point links and pins to a renamed list _tasks/lists.json" {
 		t.Errorf("the pin's commit:\n%s", r)
 	}
 	if said := pastContentChangesSay(cn, "vera"); !strings.Contains(said, "Rename list #board to #plank") {

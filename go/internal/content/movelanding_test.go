@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
@@ -225,6 +226,7 @@ func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 // that file's earlier uncommitted change is committed in its writer's
 // name: alice's leftover in dev's list is never in Zonewiki's commit.
 func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
+	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
@@ -242,11 +244,12 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 	if err := create("See [[/main/x]]"); err != nil {
 		t.Fatal(err)
 	}
-	refuseCommits(t, cn)
+	dev := filepath.Join(cn.Cfg.Data, layouttest.Space("dev")) // the list's store, where refuseCommits locks main's
+	branchlocktest.Lock(t, dev)
 	if err := create("Leftover of alice's"); !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("alice's refused write: %v", err)
 	}
-	allowCommits(t, cn)
+	branchlocktest.Unlock(t, dev)
 	if err := moveLandingPage(ph, cn, "main/x", "main/x9", func() {}); err != nil {
 		t.Fatal(err)
 	}
