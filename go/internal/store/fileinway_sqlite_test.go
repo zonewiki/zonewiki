@@ -29,13 +29,13 @@ func TestASQLitePagePastAFileIsNoName(t *testing.T) {
 	st := testStore(t, nil)
 	pages := st.OpenPages(storage.NameRules{Page: all, File: all})
 	raw := "raw"
-	if _, err := st.LandWrites(context.Background(), Landing{Message: "Add raw", Writes: []storage.Write{{Rel: "raw", Text: &raw}}}); err != nil {
+	if _, err := st.LandWrites(context.Background(), Landing{Message: "Add raw", Writes: []storage.Write{{Rel: "main/raw", Text: &raw}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pages.PagePath(context.Background(), "raw/x"); !errors.Is(err, syscall.ENOTDIR) || errors.Is(err, storage.ErrNoFile) {
+	if _, err := pages.PagePath(context.Background(), "main/raw/x"); !errors.Is(err, syscall.ENOTDIR) || errors.Is(err, storage.ErrNoFile) {
 		t.Errorf("raw/x: %v; want ENOTDIR, not ErrNoFile", err)
 	}
-	for _, slug := range []string{"raw", "y", "other/y"} {
+	for _, slug := range []string{"main/raw", "main/y", "main/other/y"} {
 		if _, err := pages.PagePath(context.Background(), slug); !errors.Is(err, storage.ErrNoFile) {
 			t.Errorf("%s: %v; want ErrNoFile", slug, err)
 		}

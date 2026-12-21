@@ -48,7 +48,7 @@ func TestASQLiteLandRefusesWhereTheDraftCantBeRead(t *testing.T) {
 	st.OpenPages(rules)
 	text := "# Draft\n"
 	for _, user := range []string{"bob", "alice"} {
-		if _, err := st.LandWrites(ctx, Landing{User: user, Message: "Edit", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
+		if _, err := st.LandWrites(ctx, Landing{User: user, Message: "Edit", Draft: true, Writes: []storage.Write{{Rel: "main/a.md", Text: &text}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,7 +58,7 @@ func TestASQLiteLandRefusesWhereTheDraftCantBeRead(t *testing.T) {
 	other := "# Other\n"
 	for _, l := range []Landing{
 		{User: "alice", Message: "Save", Also: []string{filepath.Join(st.Cfg.Data, "a.md")}},
-		{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "a.md", Text: &other}}},
+		{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/a.md", Text: &other}}},
 		{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "b.md", Text: &other}}},
 	} {
 		if _, err := st.LandWrites(ctx, l); err == nil {
@@ -69,7 +69,7 @@ func TestASQLiteLandRefusesWhereTheDraftCantBeRead(t *testing.T) {
 	if err := r5WholeHistory(pages).Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err != nil || n != 0 {
 		t.Errorf("%d versions, %v; want none written", n, err)
 	}
-	if got, _, err := pages.Read(ctx, "a"); err != nil || got != text {
+	if got, _, err := pages.Read(ctx, "main/a"); err != nil || got != text {
 		t.Errorf("a.md: %q, %v; want the draft as it was", got, err)
 	}
 }

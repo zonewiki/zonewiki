@@ -44,7 +44,7 @@ func TestASQLiteLandingTellsItsCommit(t *testing.T) {
 	st.Committed = func(c Commit) { told = append(told, c) }
 	text := "# P\n\nfor [[~bob]]\n"
 	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Edit p",
-		Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "p.md"}}})
+		Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "main/p.md"}}})
 	if err != nil || d.Version == "" {
 		t.Fatalf("landed %+v, %v", d, err)
 	}
@@ -65,23 +65,26 @@ func TestASQLiteLandingTellsItsCommit(t *testing.T) {
 // are its own (Side), with no remote.
 func TestASQLiteStoreLandsNoFilesOnDisk(t *testing.T) {
 	st := openStoreSQLite(t)
-	p := filepath.Join(st.Cfg.Data, "p.md")
+	p := filepath.Join(st.Cfg.Data, "main", "p.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	text := "# Q\n"
 	for _, l := range []Landing{
 		{Message: "Add p", Paths: []string{p}},
-		{Message: "Add q", Writes: []storage.Write{{Rel: "q.md", Text: &text}}, Also: []string{p}},
+		{Message: "Add q", Writes: []storage.Write{{Rel: "main/q.md", Text: &text}}, Also: []string{p}},
 	} {
 		if _, err := st.LandWrites(context.Background(), l); err == nil || !strings.Contains(err.Error(), "not written") {
 			t.Errorf("%q: %v, want refused, not written", l.Message, err)
 		}
 	}
-	if _, _, err := st.OpenPages(storage.NameRules{}).Read(context.Background(), "q"); !errors.Is(err, storage.ErrNotExist) {
+	if _, _, err := st.OpenPages(storage.NameRules{}).Read(context.Background(), "main/q"); !errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("q written beside the refused files: %v", err)
 	}
-	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "q"); err == nil {
+	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "main/q"); err == nil {
 		t.Error("a SQLite page handed a file on disk")
 	}
 	if err := st.NoteFormat(3); err != nil {
@@ -122,7 +125,7 @@ func TestASQLiteLandingIsMadeAsGitsIs(t *testing.T) {
 	text := "# P\n"
 	land := func(user string) error {
 		_, err := st.LandWrites(context.Background(), Landing{User: user, Message: "Add p",
-			Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "p.md"}}})
+			Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}, Expect: []storage.Expect{{Rel: "main/p.md"}}})
 		return err
 	}
 	told := 0
@@ -137,7 +140,7 @@ func TestASQLiteLandingIsMadeAsGitsIs(t *testing.T) {
 	if err := land("alice"); !errors.Is(err, stop) || told != 0 {
 		t.Fatalf("stopped at commit: %v, %d told", err, told)
 	}
-	if _, _, err := st.OpenPages(storage.NameRules{}).Read(context.Background(), "p"); !errors.Is(err, storage.ErrNotExist) {
+	if _, _, err := st.OpenPages(storage.NameRules{}).Read(context.Background(), "main/p"); !errors.Is(err, storage.ErrNotExist) {
 		t.Fatalf("p written past the stop: %v", err)
 	}
 	st.Steps = nil
@@ -223,34 +226,34 @@ func TestASQLiteStoreLeftIsClosed(t *testing.T) {
 // read, never "no writer".
 func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 	st := openStoreSQLite(t)
-	if w, err := st.Writer("p.md"); w != "" || err != nil {
+	if w, err := st.Writer("main/p.md"); w != "" || err != nil {
 		t.Errorf("before anything: %q, %v", w, err)
 	}
 	text := "# P\n"
 	for _, l := range []Landing{
-		{User: "alice", Message: "Edit p", Draft: true, Writes: []storage.Write{{Rel: "p.md", Text: &text}}},
-		{User: "bob", Message: "Edit q", Draft: true, Writes: []storage.Write{{Rel: "q.md", Text: &text}}},
+		{User: "alice", Message: "Edit p", Draft: true, Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}},
+		{User: "bob", Message: "Edit q", Draft: true, Writes: []storage.Write{{Rel: "main/q.md", Text: &text}}},
 	} {
 		if _, err := st.LandWrites(context.Background(), l); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
+	if w, err := st.Writer("main/p.md"); w != "alice" || err != nil {
 		t.Errorf("p's writer: %q, %v", w, err)
 	}
-	if d, err := st.Draft("p.md"); err != nil || d.Rel != "p.md" || d.Writer() != "alice" || d.Since.IsZero() {
+	if d, err := st.Draft("main/p.md"); err != nil || d.Rel != "main/p.md" || d.Writer() != "alice" || d.Since.IsZero() {
 		t.Errorf("p's draft: %+v, %v; want alice's, with its time", d, err)
 	}
-	if d, err := st.Draft("x.md"); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
+	if d, err := st.Draft("main/x.md"); err != nil || !reflect.DeepEqual(d, storage.Unversioned{}) {
 		t.Errorf("a draft not there: %+v, %v; want the zero one", d, err)
 	}
-	if ws, err := st.Writers(); err != nil || len(ws) != 2 || ws["q.md"] != "bob" {
+	if ws, err := st.Writers(); err != nil || len(ws) != 2 || ws["main/q.md"] != "bob" {
 		t.Errorf("writers: %v, %v", ws, err)
 	}
-	if _, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Save p", Also: []string{filepath.Join(st.Cfg.Data, "p.md")}}); err != nil {
+	if _, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Save p", Also: []string{filepath.Join(st.Cfg.Data, "main/p.md")}}); err != nil {
 		t.Fatal(err)
 	}
-	if w, err := st.Writer("p.md"); w != "" || err != nil {
+	if w, err := st.Writer("main/p.md"); w != "" || err != nil {
 		t.Errorf("p's writer after its version: %q, %v", w, err)
 	}
 	st.Side().(*sqlitestore.Store).Close()
@@ -259,7 +262,7 @@ func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 	}
 	unopened := testStore(t, nil)
 	unopened.Cfg.Caps = openStore.Caps
-	if _, err := unopened.Writer("p.md"); err == nil {
+	if _, err := unopened.Writer("main/p.md"); err == nil {
 		t.Error("the writer of a store not opened read as none")
 	}
 }
@@ -272,7 +275,7 @@ func TestASQLiteVersionCarriesItsAuthorsEmail(t *testing.T) {
 	for i, user := range []string{"alice", Visitor, ""} {
 		text := "# P\n" + strings.Repeat("x\n", i)
 		if _, err := st.LandWrites(context.Background(), Landing{User: user, Message: "Edit p",
-			Writes: []storage.Write{{Rel: "p.md", Text: &text}}}); err != nil {
+			Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}}); err != nil {
 			t.Fatalf("%q's landing: %v", user, err)
 		}
 	}
