@@ -1,0 +1,363 @@
+// The intent of a space moved to another store key (Share…, Make
+// private): its folder is renamed with its .git, which is no set of
+// file writes and so no LandSequence. It lives beside the sequences'
+// intents, in .zone/sequences/<id>/intent.json of the kind "space",
+// with no parts: the two keys, the user, the direction, the space file
+// to write (opaque here) and the stage reached. While it is open the
+// store refuses whatever would write in either key before it is done:
+// a landing in the old key, one in the new before the stage "renamed",
+// a store made at either, a sequence naming either (spaceWaits,
+// storesMadeFor); and where an intent in the folder may be of the kind
+// and can't be read, every landing (never read as "none"). The start
+// of the sequences (FinishSequences) skips it: the spaces' start
+// finishes it.
+
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/storage"
+)
+
+// SequenceSpace: the kind of a space's intent.
+const SequenceSpace = "space"
+
+// spaceIntentFormat: the format of a space's intent.json written here.
+const spaceIntentFormat = 1
+
+// The stages of a space's intent, forward only: nothing of the rename
+// known done (redone from disk); the folder and the lists at the new
+// key, the settings swapped; the space's own commit in the new key
+// made (only the links elsewhere left).
+const (
+	SpaceStageStart   = ""
+	SpaceStageRenamed = "renamed"
+	SpaceStageOwn     = "own"
+)
+
+// The directions of a space's intent.
+const (
+	SpaceShare   = "share"
+	SpacePrivate = "private"
+)
+
+// SpaceIntent: a space's intent: its id (its folder's name, set where it
+// is written), who asked, when (set where written), the store key the
+// space leaves and the one it takes, the direction, the space file to
+// write (its caller's JSON, kept as it is) and the stage reached.
+type SpaceIntent struct {
+	ID        string
+	User      string
+	At        string
+	Old, New  storage.StoreKey
+	Direction string
+	File      json.RawMessage
+	Stage     string
+}
+
+// spaceIntentFile: a space's intent.json.
+type spaceIntentFile struct {
+	Format    int                 `json:"format"`
+	ID        string              `json:"id"`
+	Kind      string              `json:"kind"`
+	User      string              `json:"user"`
+	At        string              `json:"at"`
+	Rename    [2]storage.StoreKey `json:"rename"`
+	Direction string              `json:"direction"`
+	File      json.RawMessage     `json:"file"`
+	Stage     string              `json:"stage"`
+}
+
+// spaceStages: the stages in their order.
+var spaceStages = []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn}
+
+// intent: f as a SpaceIntent.
+func (f spaceIntentFile) intent() SpaceIntent {
+	return SpaceIntent{ID: f.ID, User: f.User, At: f.At, Old: f.Rename[0], New: f.Rename[1], Direction: f.Direction, File: f.File, Stage: f.Stage}
+}
+
+// check: why f can't be a space's intent, nil where it can.
+func (f spaceIntentFile) check() error {
+	switch {
+	case f.Format != spaceIntentFormat:
+		return fmt.Errorf("a space's intent of the format %d, not known", f.Format)
+	case f.Kind != SequenceSpace:
+		return fmt.Errorf("a space's intent of the kind %q", f.Kind)
+	case f.ID == "" || f.User == "":
+		return errors.New("a space's intent without its id or user")
+	case f.Rename[0] == "" || f.Rename[1] == "" || f.Rename[0] == f.Rename[1]:
+		return fmt.Errorf("a space's intent renaming %q to %q", f.Rename[0], f.Rename[1])
+	case f.Direction != SpaceShare && f.Direction != SpacePrivate:
+		return fmt.Errorf("a space's intent of the direction %q, not known", f.Direction)
+	case len(f.File) == 0:
+		return errors.New("a space's intent without its space file")
+	case !slices.Contains(spaceStages, f.Stage):
+		return fmt.Errorf("a space's intent at the stage %q, not known", f.Stage)
+	}
+	return nil
+}
+
+// names: whether f renames from or to key.
+func (f spaceIntentFile) names(key storage.StoreKey) bool { return slices.Contains(f.Rename[:], key) }
+
+// intentKind: the kind intent.json in dir says, read loosely (no field
+// refused), so that a space's intent is told from a part sequence's
+// where it can't be read whole; errNoIntent where there is none.
+func intentKind(dir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "intent.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", errNoIntent
+	}
+	if err != nil {
+		return "", err
+	}
+	var k struct {
+		Kind string `json:"kind"`
+	}
+	if err := json.Unmarshal(b, &k); err != nil {
+		return "", err
+	}
+	return k.Kind, nil
+}
+
+// readSpaceIntent: in.dir's intent.json read whole as a space's
+// (readSequence, which found its kind): an error where a field isn't
+// known, one is missing or its id isn't its folder's name.
+func readSpaceIntent(in *sequenceIntent) error {
+	var f spaceIntentFile
+	if err := readJSON(filepath.Join(in.dir, "intent.json"), &f); err != nil {
+		return err
+	}
+	if err := f.check(); err != nil {
+		return err
+	}
+	if f.ID != filepath.Base(in.dir) {
+		return fmt.Errorf("a space's intent of the id %q in the folder %q", f.ID, filepath.Base(in.dir))
+	}
+	in.space = &f
+	return nil
+}
+
+// openSpaceIntents: the space intents open in .zone/sequences; an
+// error wrapping storage.ErrSequenceUnread where the folder is there
+// and can't be listed, or an intent in it can't be read and is a
+// space's or of a kind that can't be told: never read as none. A part
+// sequence's intent that can't be read is openLosses' to refuse.
+func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
+	top := st.StatePath(sequencesFolder)
+	es, err := os.ReadDir(top)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", top, err, storage.ErrSequenceUnread)
+	}
+	var open []spaceIntentFile
+	for _, e := range es {
+		dir := filepath.Join(top, e.Name())
+		in, _, err := readSequence(st.Cfg.Data, dir)
+		switch {
+		case errors.Is(err, errNoIntent):
+			continue
+		case err == nil && in.space != nil:
+			open = append(open, *in.space)
+			continue
+		case err == nil:
+			continue
+		}
+		if kind, kerr := intentKind(dir); kerr != nil || kind == SequenceSpace {
+			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
+		}
+	}
+	return open, nil
+}
+
+// spaceWaits: a refusal, nothing written, of l where a store it lies
+// in (its writes', moves', expects', paths' and Also's rels) is one an
+// open space intent leaves, or takes before the stage "renamed"; for a
+// sequence (LandSequence), takes at any stage: storage.ErrSpaceMoving.
+// storage.ErrSequenceUnread where the intents can't be read
+// (openSpaceIntents).
+func (st *Store) spaceWaits(l Landing, sequence bool) error {
+	open, err := st.openSpaceIntents()
+	if err != nil || len(open) == 0 {
+		return err
+	}
+	rels := landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: l.Also})
+	if paths, err := st.pathRels(l.Message, l.Paths); err == nil {
+		rels = append(rels, paths...)
+	}
+	for _, rel := range rels {
+		key, _, ok := st.layoutOf(rel)
+		if !ok {
+			continue
+		}
+		for _, f := range open {
+			if key == f.Rename[0] || key == f.Rename[1] && (sequence || f.Stage == SpaceStageStart) {
+				return spaceRefusal(f, key)
+			}
+		}
+	}
+	return nil
+}
+
+// spaceRefusal: the refusal of a write in key while f is open.
+func spaceRefusal(f spaceIntentFile, key storage.StoreKey) error {
+	return fmt.Errorf("the store %q, in the open move of a space %s (%s to %s): %w: refused, nothing written", key, f.ID, f.Rename[0], f.Rename[1], storage.ErrSpaceMoving)
+}
+
+// spaceNamed: a refusal where an open space intent names one of keys
+// (a store about to be made there would be made over the move);
+// storage.ErrSequenceUnread where they can't be read.
+func (st *Store) spaceNamed(keys []storage.StoreKey) error {
+	open, err := st.openSpaceIntents()
+	if err != nil {
+		return err
+	}
+	for _, f := range open {
+		for _, key := range keys {
+			if f.names(key) {
+				return spaceRefusal(f, key)
+			}
+		}
+	}
+	return nil
+}
+
+// SequencesNaming: a refusal where an intent in .zone/sequences, in any
+// state and of any kind, names one of keys: a part in that store, or a
+// space's rename from or to it (storage.ErrSpaceMoving for a space's,
+// storage.ErrSequencePending for a part sequence's); one wrapping
+// storage.ErrSequenceUnread where the folder or an intent in it can't
+// be read. Nil where none does. A space's move asks it before it
+// writes its intent.
+func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
+	top := st.StatePath(sequencesFolder)
+	es, err := os.ReadDir(top)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused", top, err, storage.ErrSequenceUnread)
+	}
+	for _, e := range es {
+		in, _, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name()))
+		switch {
+		case errors.Is(err, errNoIntent):
+			continue
+		case err != nil:
+			return fmt.Errorf("the open sequence %s can't be read: %w: %w, refused", e.Name(), err, storage.ErrSequenceUnread)
+		case in.space != nil:
+			if i := slices.IndexFunc(keys, in.space.names); i >= 0 {
+				return spaceRefusal(*in.space, keys[i])
+			}
+			continue
+		}
+		for _, p := range in.f.Parts {
+			if slices.Contains(keys, p.Store) {
+				return fmt.Errorf("the store %q, in the open sequence %s: %w: refused", p.Store, in.f.ID, storage.ErrSequencePending)
+			}
+		}
+	}
+	return nil
+}
+
+// WriteSpaceIntent: si written as a new space's intent at the stage
+// SpaceStageStart (its id and time set here, both returned in it), its
+// folder made (0700) and synced, intent.json written durably; refused,
+// nothing written, where si isn't whole or an intent already names
+// either key (SequencesNaming). The caller holds the locks of the move.
+func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
+	f := spaceIntentFile{Format: spaceIntentFormat, ID: newSequenceID(), Kind: SequenceSpace, User: si.User,
+		At: time.Now().UTC().Format(time.RFC3339), Rename: [2]storage.StoreKey{si.Old, si.New}, Direction: si.Direction, File: si.File}
+	if si.Stage != SpaceStageStart || !json.Valid(si.File) {
+		return SpaceIntent{}, errors.New("a space's intent not at its start or with its space file not JSON: refused, nothing written")
+	}
+	if err := f.check(); err != nil {
+		return SpaceIntent{}, fmt.Errorf("%w: refused, nothing written", err)
+	}
+	if err := st.SequencesNaming(si.Old, si.New); err != nil {
+		return SpaceIntent{}, err
+	}
+	in := &sequenceIntent{top: st.Cfg.Data, dir: filepath.Join(st.StatePath(sequencesFolder), f.ID)}
+	if err := os.MkdirAll(filepath.Dir(in.dir), 0o700); err != nil {
+		return SpaceIntent{}, err
+	}
+	if err := os.Mkdir(in.dir, 0o700); err != nil { // never into another's folder, which a failure below would remove
+		return SpaceIntent{}, err
+	}
+	err := atomicfile.SyncDirs(in.top, in.dir)
+	if err == nil {
+		err = writeJSONDurable(filepath.Join(in.dir, "intent.json"), f)
+	}
+	if err != nil {
+		return SpaceIntent{}, errors.Join(fmt.Errorf("a space's intent: %w", err), in.remove())
+	}
+	return f.intent(), nil
+}
+
+// readSpaceIntentID: the space's intent id read whole; an error where
+// it isn't there, can't be read or isn't a space's.
+func (st *Store) readSpaceIntentID(id string) (*sequenceIntent, error) {
+	if id == "" || filepath.Base(id) != id {
+		return nil, fmt.Errorf("the space's intent %q isn't an open one", id)
+	}
+	in, _, err := readSequence(st.Cfg.Data, filepath.Join(st.StatePath(sequencesFolder), id))
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("the space's intent %s can't be read: %w", id, err)
+	case in.space == nil:
+		return nil, fmt.Errorf("the intent %s isn't a space's", id)
+	}
+	return in, nil
+}
+
+// SpaceIntentNow: the space's intent id as it is now on disk.
+func (st *Store) SpaceIntentNow(id string) (SpaceIntent, error) {
+	in, err := st.readSpaceIntentID(id)
+	if err != nil {
+		return SpaceIntent{}, err
+	}
+	return in.space.intent(), nil
+}
+
+// StageSpaceIntent: the space's intent id noted at stage, durably;
+// nothing written where it is there already, refused where stage is
+// before the one noted (forward only) or not known, or the intent
+// can't be read.
+func (st *Store) StageSpaceIntent(id, stage string) error {
+	in, err := st.readSpaceIntentID(id)
+	if err != nil {
+		return err
+	}
+	at, to := slices.Index(spaceStages, in.space.Stage), slices.Index(spaceStages, stage)
+	switch {
+	case to < 0 || to < at:
+		return fmt.Errorf("the space's intent %s at the stage %q can't go to %q", id, in.space.Stage, stage)
+	case to == at:
+		return nil
+	}
+	in.space.Stage = stage
+	return writeJSONDurable(filepath.Join(in.dir, "intent.json"), *in.space)
+}
+
+// RemoveSpaceIntent: the space's intent id removed, once its move is
+// done; refused where it can't be read whole (never an intent whose
+// state isn't known) or isn't at the stage SpaceStageOwn.
+func (st *Store) RemoveSpaceIntent(id string) error {
+	in, err := st.readSpaceIntentID(id)
+	if err != nil {
+		return err
+	}
+	if in.space.Stage != SpaceStageOwn {
+		return fmt.Errorf("the space's intent %s is at the stage %q: kept", id, in.space.Stage)
+	}
+	return in.remove()
+}

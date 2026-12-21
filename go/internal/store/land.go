@@ -123,8 +123,13 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 //
 // A landing that would take an old copy a sequence's loss still names
 // elsewhere is refused first (landWaits); a sequence's own parts and
-// the start land by landWrites, past it.
+// the start land by landWrites, past it. Before that, one in a store an
+// open space's move holds back (spaceWaits).
 func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, error) {
+	if err := st.spaceWaits(l, false); err != nil {
+		oplog.Logf("commit %q: %v", l.Message, err)
+		return storage.Landed{}, err
+	}
 	if l.places() {
 		if err := st.landWaits(l); err != nil {
 			oplog.Logf("commit %q: %v", l.Message, err)

@@ -64,6 +64,11 @@ var (
 	// to land can't be read, so none is never assumed. The caller tells
 	// its user to do it again after the next start.
 	ErrSequenceUnread = errors.New("the changes still to land at the next start can't be read")
+	// ErrSpaceMoving: a write refused, nothing written, as a store it
+	// lies in is a space's folder being moved to another key (Share…,
+	// Make private), or the key it moves to, not yet in place. The
+	// caller tells its user to do it again once the move is done.
+	ErrSpaceMoving = errors.New("a space it writes in is being moved")
 	// ErrSequenceLeft: the same refusal where it takes away or moves an
 	// old copy an earlier change left (refused as changed, or a write
 	// beside it failed): the page would be in two places. Always as a

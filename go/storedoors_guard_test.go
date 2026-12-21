@@ -97,6 +97,10 @@ var storeNotForDoors = []string{
 	// A move's own check's refusal of a name in no store (pages'
 	// HistoryAcrossRefused), in the store's words.
 	"MsgSequenceNoStore",
+	// A space's move to another key (WriteSpaceIntent): a door that wrote
+	// or staged its intent itself would hold a space's writes back, or let
+	// them through, while its folder moves.
+	"SequenceSpace", "SpaceIntent", "SpacePrivate", "SpaceShare", "SpaceStageOwn", "SpaceStageRenamed", "SpaceStageStart",
 	// A move's pairing (MovePairingOf): read by the history's words in
 	// the layers, which decide who is shown which side.
 	"MovePairing", "MoveSide",

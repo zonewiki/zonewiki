@@ -1,0 +1,351 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"zonewiki/internal/storage"
+)
+
+// spaceIntentWrite: a space's intent from old to new written by alice
+// (Share…), its space file a title; fatal where it is refused.
+func spaceIntentWrite(t *testing.T, st *Store, old, new storage.StoreKey) SpaceIntent {
+	t.Helper()
+	si, err := st.WriteSpaceIntent(SpaceIntent{User: "alice", Old: old, New: new, Direction: SpaceShare, File: json.RawMessage(`{"title":"Journal"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return si
+}
+
+// spaceIntentCompact: raw without its spaces (the intent is written
+// indented).
+func spaceIntentCompact(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := json.Compact(&b, raw); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// spaceIntentLand: text written to rel by alice (LandWrites).
+func spaceIntentLand(t *testing.T, st *Store, rel string) error {
+	t.Helper()
+	_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Write " + rel, AsksNoRoom: true, Writes: []storage.Write{routedText(rel, "# x\n")}})
+	return err
+}
+
+// spaceIntentFileAt: a hand-written intent.json of the folder id with
+// text.
+func spaceIntentFileAt(t *testing.T, st *Store, id, text string) {
+	t.Helper()
+	dir := st.StatePath(sequencesFolder, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "intent.json"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A space's intent reads back as written at each stage (its own read,
+// no parts), listed by OpenSequences with its keys and stage, forward
+// only; the start of the sequences leaves it as it is; it is removed
+// only at the stage "own"; no task move's call takes it for its own.
+func TestSpaceIntentRoundTripPerStage(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	si := spaceIntentWrite(t, st, "dev", "plans")
+	if si.ID == "" || si.At == "" || si.Stage != SpaceStageStart {
+		t.Fatalf("written %+v", si)
+	}
+	dir := st.StatePath(sequencesFolder, si.ID)
+	if fi, err := os.Stat(filepath.Join(dir, "intent.json")); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("intent.json: %v, %v", fi, err)
+	}
+	for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+		if err := st.StageSpaceIntent(si.ID, stage); err != nil {
+			t.Fatalf("%q: %v", stage, err)
+		}
+		if err := st.FinishSequences(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		got, err := st.SpaceIntentNow(si.ID)
+		want := si
+		want.Stage = stage
+		if err != nil || got.ID != want.ID || got.User != "alice" || got.At != want.At || got.Old != "dev" || got.New != "plans" ||
+			got.Direction != SpaceShare || spaceIntentCompact(t, got.File) != `{"title":"Journal"}` || got.Stage != stage {
+			t.Errorf("%q: read %+v, %v, want %+v", stage, got, err, want)
+		}
+		open, err := st.OpenSequences()
+		if err != nil || len(open) != 1 || open[0].Kind != SequenceSpace || open[0].Unreadable || !slices.Equal(open[0].Rename, []string{"dev", "plans"}) || open[0].Stage != stage || len(open[0].Parts) != 0 {
+			t.Errorf("%q: listed %+v, %v", stage, open, err)
+		}
+		if stage != SpaceStageOwn {
+			if err := st.RemoveSpaceIntent(si.ID); err == nil {
+				t.Errorf("%q: removed before its stage own", stage)
+			}
+		}
+	}
+	if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err == nil {
+		t.Error("staged back from own to renamed")
+	}
+	if err := st.CloseGivenBack(si.ID); err == nil {
+		t.Error("closed as a task move's")
+	}
+	if err := st.GiveBack(si.ID, []string{"t1"}, true); err == nil {
+		t.Error("given back as a task move's")
+	}
+	if err := st.RemoveSpaceIntent(si.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("its folder after removal: %v", err)
+	}
+}
+
+// A space's intent not whole (a field missing or not known, a stage not
+// known), or an intent.json whose kind can't be read, refuses every
+// landing and sequence as unread, is listed Unreadable, named by
+// SequencesNaming as unread, and the start keeps it; so does a folder
+// of the sequences that can't be listed.
+func TestSpaceIntentUnreadRefuses(t *testing.T) {
+	for name, text := range map[string]string{
+		"cut":        `{"format": 1, "id": "00000000000000bb", "kind": "space", "rename": ["dev"`,
+		"no rename":  `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "direction": "share", "file": {}, "stage": ""}`,
+		"field":      `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "plans"], "direction": "share", "file": {}, "stage": "", "more": 1}`,
+		"stage":      `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "plans"], "direction": "share", "file": {}, "stage": "later"}`,
+		"other id":   `{"format": 1, "id": "00000000000000cc", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "plans"], "direction": "share", "file": {}, "stage": ""}`,
+		"no json":    `not json`,
+		"new format": `{"format": 2, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "plans"], "direction": "share", "file": {}, "stage": ""}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			spaceIntentFileAt(t, st, "00000000000000bb", text)
+			if err := spaceIntentLand(t, st, "main/p.md"); !errors.Is(err, storage.ErrSequenceUnread) {
+				t.Errorf("a write in main answers %v, want unread", err)
+			}
+			sequenceWaitsRefused(t, st, main, dev, storage.ErrSequenceUnread)
+			if err := st.SequencesNaming("plans"); !errors.Is(err, storage.ErrSequenceUnread) {
+				t.Errorf("SequencesNaming answers %v, want unread", err)
+			}
+			if open, err := st.OpenSequences(); err != nil || len(open) != 1 || !open[0].Unreadable {
+				t.Errorf("listed %+v, %v", open, err)
+			}
+			if err := st.FinishSequences(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(st.StatePath(sequencesFolder, "00000000000000bb", "intent.json")); err != nil {
+				t.Errorf("the start took it away: %v", err)
+			}
+		})
+	}
+	t.Run("folder", func(t *testing.T) {
+		st, _, _, _ := routedStore(t)
+		top := st.StatePath(sequencesFolder)
+		if err := os.MkdirAll(filepath.Dir(top), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(top, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := spaceIntentLand(t, st, "main/p.md"); !errors.Is(err, storage.ErrSequenceUnread) {
+			t.Errorf("a write in main answers %v, want unread", err)
+		}
+		if err := st.SequencesNaming("plans"); !errors.Is(err, storage.ErrSequenceUnread) {
+			t.Errorf("SequencesNaming answers %v, want unread", err)
+		}
+		if _, err := st.WriteSpaceIntent(SpaceIntent{User: "alice", Old: "dev", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{}`)}); err == nil {
+			t.Error("an intent written beside sequences that can't be listed")
+		}
+	})
+}
+
+// While a space's intent from dev is open a write in dev is refused at
+// every stage, nothing written; a write in main lands; once the intent
+// is removed dev takes writes again.
+func TestSpaceIntentHoldsTheOldKey(t *testing.T) {
+	st, _, dev, _ := routedStore(t)
+	si := spaceIntentWrite(t, st, "dev", "plans")
+	for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+		if err := st.StageSpaceIntent(si.ID, stage); err != nil {
+			t.Fatal(err)
+		}
+		before := routedRepoState(t, dev)
+		if err := spaceIntentLand(t, st, "dev/p.md"); !errors.Is(err, storage.ErrSpaceMoving) {
+			t.Errorf("%q: a write in dev answers %v, want refused", stage, err)
+		}
+		if routedRepoState(t, dev) != before {
+			t.Errorf("%q: the refused write wrote in dev", stage)
+		}
+	}
+	if err := spaceIntentLand(t, st, "main/p.md"); err != nil {
+		t.Errorf("a write in main: %v", err)
+	}
+	if err := st.RemoveSpaceIntent(si.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceIntentLand(t, st, "dev/p.md"); err != nil {
+		t.Errorf("a write in dev after the move: %v", err)
+	}
+}
+
+// While a space's intent from ~/alice/journal to plans (both listed,
+// neither made) is open, a write to either makes no store and lands
+// nothing: refused at the start, and plans still made by no write
+// after "renamed" (the rename's to place it); a write to dev makes its
+// store as before.
+func TestSpaceIntentMakesNoStore(t *testing.T) {
+	st := firstWriteStore(t, true)
+	si := spaceIntentWrite(t, st, "~/alice/journal", "plans")
+	check := func(stage string) {
+		t.Helper()
+		for _, rel := range []string{"~/alice/journal/p.md", "plans/p.md"} {
+			if _, err := firstWriteLand(t, st, rel, "# p\n"); !errors.Is(err, storage.ErrSpaceMoving) {
+				t.Errorf("%q: %s answers %v, want refused", stage, rel, err)
+			}
+			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(filepath.Dir(rel)))); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%q: %s: its folder is there: %v", stage, rel, err)
+			}
+		}
+		if keys := takeFolderKeys(st); slices.Contains(keys, "plans") || slices.Contains(keys, "~/alice/journal") {
+			t.Errorf("%q: keys %q", stage, keys)
+		}
+		firstWriteTmpEmpty(t, st)
+	}
+	check(SpaceStageStart)
+	if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
+		t.Fatal(err)
+	}
+	check(SpaceStageRenamed)
+	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+		t.Errorf("a write to dev: %v", err)
+	}
+}
+
+// A write in the key a space's intent moves to is refused before the
+// stage "renamed" and lands from it on (the space's own commit, step 4).
+func TestSpaceIntentHoldsTheNewKeyUntilRenamed(t *testing.T) {
+	st, _, dev, _ := routedStore(t)
+	si := spaceIntentWrite(t, st, "~/alice/journal", "dev")
+	before := routedRepoState(t, dev)
+	if err := spaceIntentLand(t, st, "dev/p.md"); !errors.Is(err, storage.ErrSpaceMoving) {
+		t.Errorf("a write in dev before renamed answers %v, want refused", err)
+	}
+	if routedRepoState(t, dev) != before {
+		t.Error("the refused write wrote in dev")
+	}
+	if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceIntentLand(t, st, "dev/p.md"); err != nil {
+		t.Errorf("a write in dev after renamed: %v", err)
+	}
+}
+
+// A move across stores naming either key of an open space's intent is
+// refused at every stage, nothing written; one naming neither lands.
+func TestSpaceIntentRefusesASequence(t *testing.T) {
+	for _, keys := range [][2]storage.StoreKey{{"dev", "plans"}, {"plans", "dev"}} {
+		st, main, dev, _ := routedStore(t)
+		si := spaceIntentWrite(t, st, keys[0], keys[1])
+		for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+			if err := st.StageSpaceIntent(si.ID, stage); err != nil {
+				t.Fatal(err)
+			}
+			sequenceWaitsRefused(t, st, main, dev, storage.ErrSpaceMoving)
+		}
+	}
+	st, _, _, _ := routedStore(t)
+	spaceIntentWrite(t, st, "~/alice/journal", "plans")
+	l, seq := sequenceWaitsMove(t, st, "index", "again")
+	if _, err := st.LandSequence(t.Context(), l, seq); err != nil {
+		t.Errorf("a move naming neither key: %v", err)
+	}
+}
+
+// SequencesNaming refuses a key a part of an open sequence lands in (a
+// move stopped after its first part, any state) or a space's intent
+// renames from or to, and lets another go; a second space's intent
+// naming a key so held is refused, nothing written.
+func TestSpaceIntentSequencesNaming(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add d", Writes: []storage.Write{routedText("dev/d.md", "# d\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
+	if _, err := st.LandSequence(ctx, sequenceIntentMove(t, st), sequenceIntentMoveSays()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("the move answers %v, want stopped", err)
+	}
+	st.Steps = nil
+	for _, key := range []storage.StoreKey{"main", "dev"} {
+		if err := st.SequencesNaming("x", key); !errors.Is(err, storage.ErrSequencePending) {
+			t.Errorf("%s: %v, want refused as pending", key, err)
+		}
+	}
+	if err := st.SequencesNaming("plans", "~/alice/journal"); err != nil {
+		t.Errorf("keys no intent names: %v", err)
+	}
+	if _, err := st.WriteSpaceIntent(SpaceIntent{User: "alice", Old: "dev", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{}`)}); !errors.Is(err, storage.ErrSequencePending) {
+		t.Errorf("a space's intent from dev answers %v, want refused", err)
+	}
+	spaceIntentWrite(t, st, "~/alice/journal", "plans")
+	for _, key := range []storage.StoreKey{"plans", "~/alice/journal"} {
+		if err := st.SequencesNaming(key); !errors.Is(err, storage.ErrSpaceMoving) {
+			t.Errorf("%s: %v, want refused as a space's", key, err)
+		}
+	}
+	if _, err := st.WriteSpaceIntent(SpaceIntent{User: "alice", Old: "plans", New: "~/alice/plans", Direction: SpacePrivate, File: json.RawMessage(`{}`)}); !errors.Is(err, storage.ErrSpaceMoving) {
+		t.Errorf("a second space's intent from plans answers %v, want refused", err)
+	}
+	if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 2 {
+		t.Errorf("intents %v, want the move's and the space's", es)
+	}
+}
+
+// A space's intent not whole is refused before anything is written.
+func TestSpaceIntentWriteRefusesNotWhole(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	for _, si := range []SpaceIntent{
+		{User: "alice", Old: "dev", New: "dev", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+		{User: "alice", Old: "dev", New: "", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+		{User: "", Old: "dev", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+		{User: "alice", Old: "dev", New: "plans", Direction: "sideways", File: json.RawMessage(`{}`)},
+		{User: "alice", Old: "dev", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{`)},
+		{User: "alice", Old: "dev", New: "plans", Direction: SpaceShare},
+		{User: "alice", Old: "dev", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{}`), Stage: SpaceStageRenamed},
+	} {
+		if _, err := st.WriteSpaceIntent(si); err == nil {
+			t.Errorf("%+v written", si)
+		}
+	}
+	if _, err := os.Stat(st.StatePath(sequencesFolder)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the sequences' folder: %v", err)
+	}
+}
+
+// A part sequence's intent of the format before the space's kind reads
+// as before (OpenSequences lists its parts); one whose part file can't
+// be read refuses moves (openLosses), not a write in a store no space
+// moves (spaceWaits reads only what may be a space's).
+func TestSpaceIntentOlderFormatReads(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	openSequenceWrite(t, st, "aaaaaaaaaaaaaaaa", [2]string{partLanded, partPending})
+	open, err := st.OpenSequences()
+	if err != nil || len(open) != 1 || open[0].Kind != "tag" || open[0].Unreadable || len(open[0].Parts) != 2 || open[0].Rename != nil {
+		t.Fatalf("listed %+v, %v", open, err)
+	}
+	if err := os.Remove(filepath.Join(st.StatePath(sequencesFolder, "aaaaaaaaaaaaaaaa"), "part-2.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceIntentLand(t, st, "main/p.md"); err != nil {
+		t.Errorf("a write in main beside a part file not there: %v", err)
+	}
+	sequenceWaitsRefused(t, st, main, dev, storage.ErrSequenceUnread)
+}

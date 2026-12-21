@@ -139,6 +139,7 @@ type partExpect struct {
 type sequenceIntent struct {
 	top, dir string // the wiki's folder, the intent's
 	f        intentFile
+	space    *spaceIntentFile // where it is a space's (SequenceSpace): f is empty
 }
 
 // beginSequence: the intent of the sequence id of parts (l cut, with
@@ -474,6 +475,8 @@ func (st *Store) openLosses() ([]openLoss, error) {
 			continue
 		case err != nil:
 			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
+		case in.space != nil: // no files of its own to lose: spaceWaits holds its keys back
+			continue
 		}
 		for i, p := range in.f.Parts {
 			switch {
@@ -615,6 +618,8 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 		return in.remove()
 	case err != nil:
 		return err
+	case in.space != nil: // the spaces' start finishes it
+		return nil
 	case !st.Cfg.Caps.History:
 		return errors.New("the wiki's stores have no history, so what landed can't be told: nothing taken away")
 	}
@@ -927,9 +932,15 @@ var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // error where it or a part file can't be read, isn't as written (a
 // field not known, a part with no writes, an upload not marked by its
 // sha256: it can't be judged) or is of a format not known: a missing
-// part file is no missing intent.
+// part file is no missing intent. A space's intent (its kind
+// SequenceSpace) is read whole as one (readSpaceIntent) into in.space,
+// with no part files.
 func readSequence(top, dir string) (*sequenceIntent, []partFile, error) {
 	in := &sequenceIntent{top: top, dir: dir}
+	if kind, err := intentKind(dir); err == nil && kind == SequenceSpace {
+		// a space's has its own fields and no parts: read whole as one
+		return in, nil, readSpaceIntent(in)
+	}
 	switch err := readJSON(filepath.Join(dir, "intent.json"), &in.f); {
 	case errors.Is(err, os.ErrNotExist):
 		return in, nil, errNoIntent

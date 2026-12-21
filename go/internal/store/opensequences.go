@@ -27,6 +27,10 @@ type OpenSequence struct {
 	Unreadable   bool
 	Parts        []OpenPart
 	Back         []string // intentFile.Back: never shown
+	// Rename, Stage: a space's intent's (SequenceSpace, no parts): the
+	// key it leaves and the one it takes, and the stage reached.
+	Rename []string
+	Stage  string
 }
 
 // OpenPart: a part of an open sequence: its store, its state as
@@ -99,6 +103,10 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 			open = append(open, OpenSequence{ID: e.Name(), Unreadable: true})
 			continue
 		}
+		if f := in.space; f != nil {
+			open = append(open, OpenSequence{ID: e.Name(), Kind: f.Kind, At: f.At, Rename: []string{string(f.Rename[0]), string(f.Rename[1])}, Stage: f.Stage})
+			continue
+		}
 		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At, Back: in.f.Back}
 		stopped := false
 		for i, p := range in.f.Parts {
@@ -152,6 +160,9 @@ func (st *Store) CloseGivenBack(id string) error {
 	in, _, err := readSequence(st.Cfg.Data, filepath.Join(st.StatePath(sequencesFolder), id))
 	if err != nil {
 		return fmt.Errorf("the sequence %s's intent can't be read: %w", id, err)
+	}
+	if in.space != nil {
+		return fmt.Errorf("the sequence %s is a space's move, no move of tasks", id)
 	}
 	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() && p.State != partLeft }) {
 		return fmt.Errorf("the sequence %s has a part still to land", id)
