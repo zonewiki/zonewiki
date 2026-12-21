@@ -83,8 +83,9 @@ func cloneBesideUpkeep(st *Store, main *repo) string {
 
 // cloneBesideOnce: a clone as the client makes it, the advertisement
 // then the pack of its tip; "" where it was whole (its pack holds the
-// tip's history, git finds every object of it), or failed with git's
-// refusal of a want; what went wrong otherwise.
+// tip's history, git finds every object of it); what went wrong
+// otherwise, a refusal too: a tip advertised and then not served is
+// one upkeep lost.
 func cloneBesideOnce(t *testing.T, st *Store, tmp string) string {
 	var adv bytes.Buffer
 	if _, err := st.CloneRefs(t.Context(), "main", &adv); err != nil {
@@ -94,10 +95,7 @@ func cloneBesideOnce(t *testing.T, st *Store, tmp string) string {
 	tip := rest[4 : 4+40]
 	var out bytes.Buffer
 	if _, err := st.ClonePack(t.Context(), "main", cloneHostileWant(tip, "ofs-delta"), &out); err != nil {
-		if out.String() == pktLine("ERR upload-pack: not our ref "+tip) {
-			return ""
-		}
-		return "ClonePack: " + err.Error()
+		return "ClonePack: " + err.Error() // the branch only moves on: its old tip is served (TestCloneRefusedWantsAlike)
 	}
 	pack, ok := strings.CutPrefix(out.String(), "0008NAK\n")
 	if !ok {
@@ -117,7 +115,7 @@ func cloneBesideOnce(t *testing.T, st *Store, tmp string) string {
 }
 
 // Clones in a loop beside commits and every kind of upkeep: each is
-// whole or refused as not our ref, never a broken pack.
+// whole, never refused (the branch only moves on) nor a broken pack.
 func TestCloneBesideUpkeep(t *testing.T) {
 	st, main, _, _ := cloneStore(t)
 	var wg sync.WaitGroup

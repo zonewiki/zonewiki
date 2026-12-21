@@ -230,24 +230,34 @@ func TestCloneRefusedWantsAlike(t *testing.T) {
 // A v2 request is no request, whatever GIT_PROTOCOL the server was
 // started with (version=2 here, in a run of this test's binary of its
 // own): a v2 fetch of a hidden tip gets nothing, where the same git
-// without the clone's settings serves it.
+// without the clone's settings serves it. And no GIT_NAMESPACE of the
+// server's counts (x here): its HEAD and branch, the hidden commit,
+// are neither advertised nor served.
 func TestClonePinsV0(t *testing.T) {
 	if os.Getenv("ZONE_CLONE_HOSTILE_V2") == "" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestClonePinsV0$", "-test.count=1", "-test.v")
-		cmd.Env = append(os.Environ(), "ZONE_CLONE_HOSTILE_V2=1", "GIT_PROTOCOL=version=2")
+		cmd.Env = append(os.Environ(), "ZONE_CLONE_HOSTILE_V2=1", "GIT_PROTOCOL=version=2", "GIT_NAMESPACE=x")
 		out, err := cmd.CombinedOutput()
 		if strings.Contains(string(out), "--- SKIP") {
 			t.Skip(string(out))
 		}
 		if err != nil || !strings.Contains(string(out), "--- PASS") {
-			t.Fatalf("the run with GIT_PROTOCOL=version=2: %v\n%s", err, out)
+			t.Fatalf("the run with GIT_PROTOCOL=version=2 and GIT_NAMESPACE=x: %v\n%s", err, out)
 		}
 		return
 	}
-	st, main, _, _ := cloneStore(t)
+	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	hidden := cloneHostileCommit(t, d, "hidden")
 	cloneGit(t, d, "update-ref", "refs/heads/other", hidden)
+	cloneGit(t, d, "update-ref", "refs/namespaces/x/"+branch, hidden)
+	cloneGit(t, d, "symbolic-ref", "refs/namespaces/x/HEAD", "refs/namespaces/x/"+branch)
+	var adv bytes.Buffer
+	if _, err := st.CloneRefs(t.Context(), "main", &adv); err != nil || strings.Contains(adv.String(), hidden) {
+		t.Errorf("with GIT_NAMESPACE=x advertised %q, %v; want main's own branch, not %s", adv.String(), err, hidden)
+	}
+	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(hidden, "ofs-delta"))
+	cloneHostileRefused(t, out, err, hidden)
 	v2 := pktLine("command=fetch\n") + pktLine("object-format=sha1\n") + "0001" +
 		pktLine("want "+hidden+"\n") + pktLine("done\n") + "0000"
 	plain := exec.Command("git", "upload-pack", "--stateless-rpc", ".")
@@ -355,4 +365,93 @@ func TestCloneShallowAndUnshallow(t *testing.T) {
 	if all = slices.Compact(all); !slices.Equal(all, cloneObjects(t, d, branch)) {
 		t.Errorf("shallow and unshallow: %v, want the branch %v", all, cloneObjects(t, d, branch))
 	}
+}
+
+// cloneHostileFix2: why the tests of 9c's review round 1 (R1, R3, R4)
+// wait: what they ask of ClonePack is closed by rps-9b's second fix.
+const cloneHostileFix2 = "closed by 9b fix2"
+
+// cloneHostileSame: two answers (out and err of ClonePack) a client
+// can't tell apart: both refused with the same bytes, or both served
+// with the same objects.
+func cloneHostileSame(t *testing.T, what, outA string, errA error, outB string, errB error) {
+	t.Helper()
+	switch {
+	case (errA == nil) != (errB == nil):
+		t.Errorf("%s: one answered %q, %v; the other %q, %v", what, outA[:min(len(outA), 200)], errA, outB[:min(len(outB), 200)], errB)
+	case errA != nil && outA != outB:
+		t.Errorf("%s: refused with %q and with %q", what, outA, outB)
+	case errA == nil && !slices.Equal(cloneHostileObjects(t, outA), cloneHostileObjects(t, outB)):
+		t.Errorf("%s: served different objects", what)
+	}
+}
+
+// A want of a tree or a blob is refused as a hidden commit is: one of a
+// hidden branch's, of a commit no ref reaches, and of the branch's own
+// (the want is of commits only); no pack carries a hidden page.
+func TestCloneRefusesObjectWants(t *testing.T) {
+	t.Skip(cloneHostileFix2)
+	st, main, _, branch := cloneStore(t)
+	d := main.dir()
+	other := cloneHostileCommit(t, d, "other")
+	cloneGit(t, d, "update-ref", "refs/heads/other", other)
+	unreachable := cloneHostileCommit(t, d, "unreachable", branch)
+	for _, rev := range []string{other + "^{tree}", other + ":other.md", unreachable + "^{tree}", unreachable + ":unreachable.md", branch + "^{tree}", branch + ":index.md"} {
+		id := cloneGit(t, d, "rev-parse", rev)
+		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+		cloneHostileRefused(t, out, err, id)
+	}
+}
+
+// A have says nothing of what the repository holds beside the branch:
+// no ACK of a hidden tip, of a commit no ref reaches, nor of an id that
+// is nowhere; the branch is sent whole, as to a client with nothing.
+func TestCloneHidesHaves(t *testing.T) {
+	t.Skip(cloneHostileFix2)
+	st, main, _, branch := cloneStore(t)
+	d := main.dir()
+	tip := cloneGit(t, d, "rev-parse", branch)
+	other := cloneHostileCommit(t, d, "other")
+	cloneGit(t, d, "update-ref", "refs/heads/other", other)
+	haves := []string{other, cloneHostileCommit(t, d, "unreachable", branch), strings.Repeat("1234567890", 4)}
+	body := pktLine("want "+tip+" ofs-delta multi_ack_detailed\n") + "0000"
+	for _, id := range haves {
+		body += pktLine("have " + id + "\n")
+	}
+	out, err := cloneHostilePack(t, st, "main", body+pktLine("done\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range haves {
+		if strings.Contains(out, "ACK "+id) {
+			t.Errorf("have %s acknowledged: %q", id, out[:min(len(out), 300)])
+		}
+	}
+	if got := cloneHostileObjects(t, out, tip); !slices.Equal(got, cloneObjects(t, d, branch)) {
+		t.Errorf("the pack isn't the branch whole: %s", cloneHostileExtra(t, d, got, cloneObjects(t, d, branch)))
+	}
+}
+
+// A shallow line naming a hidden blob is answered as one naming an id
+// that is nowhere, and a deepen-not of a hidden branch as one of a
+// branch that doesn't exist: neither says what the repository holds.
+func TestCloneShallowNamesNothing(t *testing.T) {
+	t.Skip(cloneHostileFix2)
+	st, main, _, branch := cloneStore(t)
+	d := main.dir()
+	tip := cloneGit(t, d, "rev-parse", branch)
+	cloneGit(t, d, "update-ref", "refs/heads/other", cloneHostileCommit(t, d, "other", tip+"~1"))
+	blob := cloneGit(t, d, "rev-parse", "refs/heads/other:other.md")
+	ask := func(line string) (string, error) {
+		return cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta shallow deepen-not", line, "deepen 1"))
+	}
+	outA, errA := ask("shallow " + blob)
+	outB, errB := ask("shallow " + strings.Repeat("1234567890", 4))
+	cloneHostileSame(t, "shallow of a hidden blob and of a made-up id", outA, errA, outB, errB)
+	deepenNot := func(ref string) (string, error) {
+		return cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta shallow deepen-not", "deepen-not "+ref))
+	}
+	outA, errA = deepenNot("refs/heads/other")
+	outB, errB = deepenNot("refs/heads/nope")
+	cloneHostileSame(t, "deepen-not of a hidden branch and of none", outA, errA, outB, errB)
 }
