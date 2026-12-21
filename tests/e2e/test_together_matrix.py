@@ -296,7 +296,7 @@ def run_cell(doing, surface, place, together, wiki):
     elif doing == "dialog":
         alice.locator(".edit-bar .page-menu-btn").click()
         alice.get_by_role("menuitem", name="Rename…").click()
-        alice.locator("#page-rename-input").fill("plans-renamed")
+        alice.locator("#page-rename-input").fill("main/plans-renamed")
     elif doing == "undo":
         caret_at("Alpha tar")
         keys.type("XY")
@@ -317,7 +317,7 @@ def run_cell(doing, surface, place, together, wiki):
     if doing == "upload" and surface == "visual":
         # The visual editor saves nothing while a file uploads: bob's change
         # waits on the server until the file is in, and lands with her save.
-        save_elsewhere(bob, "plans", LANDS[place](wiki.read("plans")))
+        save_elsewhere(bob, "main/plans", LANDS[place](wiki.read("main/plans")))
         upload.let_go()
         editor.expect_text(re.compile(re.escape("word here.[notes.txt](_assets/notes.txt)")))
     # Typed (the dot says so): her auto-save went, held back, and merges;
@@ -334,13 +334,13 @@ def run_cell(doing, surface, place, together, wiki):
     selected = editor.selected_text()
     backward = editor.selection_backward()
     read_top = editor.text_top(READ) if doing == "scrolled" else None
-    page_then = wiki.read("plans")
+    page_then = wiki.read("main/plans")
     whole_mine = page_then.replace(section_of(page_then), mine) if surface == "section" else mine
 
     # bob's change lands.
     want_page = LANDS[place](whole_mine)
     if not (doing == "upload" and surface == "visual"):
-        bobs = save_elsewhere(bob, "plans", LANDS[place](page_then))
+        bobs = save_elsewhere(bob, "main/plans", LANDS[place](page_then))
     clash = typed and place in CLASHES
     if typed:
         with alice.expect_response("**/api/save/main/plans") as res:
@@ -372,22 +372,22 @@ def run_cell(doing, surface, place, together, wiki):
         # next save brings the change in, nothing lost.
         alice.wait_for_timeout(300)
         assert editor.text() == mine, "nothing lands while she composes"
-        assert wiki.read("plans") == want_page, "the page holds her typing and his change"
+        assert wiki.read("main/plans") == want_page, "the page holds her typing and his change"
         cdp.send("Input.insertText", {"text": "漢"})
         want, want_page = (t.replace("tarかget", "tar漢get") for t in (want, want_page))
         spot = spot._replace(before=spot.before.replace("か", "漢"), after=spot.after.replace("か", "漢"))
         editor.expect_text(want)
         expect(alice.locator(".conflict-banner")).to_have_count(0)
-        wait_until(alice, lambda: wiki.read("plans") == want_page)
+        wait_until(alice, lambda: wiki.read("main/plans") == want_page)
     else:
         editor.expect_text(want)
         expect(alice.locator(".conflict-banner")).to_have_count(0)
         if typed:
-            assert wiki.read("plans") == want_page, "the page holds her typing and his change"
+            assert wiki.read("main/plans") == want_page, "the page holds her typing and his change"
     if doing == "dialog":
         expect(alice.locator("#page-rename-dialog")).to_be_visible()
         expect(alice.locator("#page-rename-input")).to_be_focused()
-        expect(alice.locator("#page-rename-input")).to_have_value("plans-renamed")
+        expect(alice.locator("#page-rename-input")).to_have_value("main/plans-renamed")
         return
     expect(editor.locator).to_be_focused()
     if doing == "completion":
@@ -448,8 +448,8 @@ def kept_view_open(together, at="Alpha tar"):
 
 def kept_view_land(alice, bob, wiki, change):
     """bob saves change(the page), alice's editor asks and takes it."""
-    want = change(wiki.read("plans"))
-    bobs = save_elsewhere(bob, "plans", want)
+    want = change(wiki.read("main/plans"))
+    bobs = save_elsewhere(bob, "main/plans", want)
     alice.unroute("**/api/page-hash/main/**")
     ask_now(alice)
     expect(alice.locator("#section-file-hash")).to_have_value(bobs)

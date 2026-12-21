@@ -47,7 +47,7 @@ from playwright.sync_api import Error as PlaywrightError, expect
 
 from conftest import TEST_TIMEOUT
 from editor_driver import editor_focused, field_now, page_editor, selection_spot, switch_editor
-from tests import settings
+from tests import layout, settings
 
 FUZZ_PEOPLE = ["alice", "bob", "carol"]
 FUZZ_LETTERS = {"alice": "A", "bob": "B", "carol": "C"}
@@ -273,7 +273,7 @@ class FuzzRun:
     def __init__(self, case, new_page, wiki, plant=None, calm=False):
         self.case, self.seed = case, case["seed"]
         self.new_page, self.wiki = new_page, wiki
-        self.slug = f"plans{next(FUZZ_RUNS)}"
+        self.slug = layout.page(layout.MAIN, f"plans{next(FUZZ_RUNS)}")   # the wiki rel
         self.people = [FuzzPerson(i, spec) for i, spec in enumerate(case["people"])]
         self.rng = random.Random(f"{self.seed}:net")
         self.log = []           # successful saves: (who, anchors or "*", near)
@@ -787,7 +787,7 @@ class FuzzRun:
                     continue
                 if tok in self.excused:
                     if history is None:
-                        history = self.wiki.git("log", "-p", "--format=%s", "--", f"{self.slug}.md")
+                        history = self.wiki.git("log", "-p", "--format=%s", "--", f"{self.slug.removeprefix(layout.MAIN + '/')}.md")
                     if tok in history:
                         continue
                 raise FuzzFailure("1", p.name, f"{tok} is lost" + (" (a save of theirs had failed)" if p.failed_save else ""))

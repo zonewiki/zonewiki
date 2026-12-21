@@ -312,4 +312,4 @@ def test_a_save_after_undo_keeps_their_change(editors, wiki):
         alice.keyboard.press("Control+z")
     editor.expect_text(PAGE.replace("Second.", "Second. By Bob."))
     saved(alice)
-    assert wiki.read("plans") == PAGE.replace("Second.", "Second. By Bob.")
+    assert wiki.read("main/plans") == PAGE.replace("Second.", "Second. By Bob.")

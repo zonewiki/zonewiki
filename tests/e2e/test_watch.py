@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_ready
-from tests import settings
+from tests import layout, settings
 
 
 @pytest.fixture()
@@ -19,7 +19,7 @@ def alice(page, wiki, monkeypatch):
 
 
 def bobs_change(wiki, slug, text):
-    wiki.write(slug, text)
+    wiki.write(layout.page(layout.MAIN, slug), text)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", f"Update {slug}", "--author", "bob <bob@example.org>")
 

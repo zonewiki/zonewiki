@@ -192,11 +192,11 @@ def test_a_rename_from_the_editor_takes_the_unsaved_text_and_stays_in_it(page, w
     editor.caret_after("Old.")
     editor.type(" Typed.")   # no auto-save yet: it waits 2 s
     editor_menu_item(page, "Rename…")
-    page.locator("#page-rename-input").fill("jottings")
+    page.locator("#page-rename-input").fill("main/jottings")
     page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
     page.wait_for_url("**/edit/main/jottings")
     page_editor(page).expect_text("# Notes\n\nOld. Typed.\n")
-    assert wiki.read("jottings") == "# Notes\n\nOld. Typed.\n"
+    assert wiki.read("main/jottings") == "# Notes\n\nOld. Typed.\n"
 
 
 def test_a_refused_rename_comes_back_to_the_editor_with_its_dialog(page, wiki):
@@ -205,7 +205,7 @@ def test_a_refused_rename_comes_back_to_the_editor_with_its_dialog(page, wiki):
     page.goto("/edit/main/notes")
     page_editor(page)
     editor_menu_item(page, "Rename…")
-    page.locator("#page-rename-input").fill("taken")
+    page.locator("#page-rename-input").fill("main/taken")
     page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
     page.wait_for_url("**/edit/main/notes")
     dialog = page.locator("#page-rename-dialog")
@@ -225,7 +225,7 @@ def test_a_delete_from_the_editor_saves_the_text_first(page, wiki):
     editor_menu_item(page, "Delete…")
     page.locator("#page-delete-dialog").get_by_role("button", name="Delete").click()
     page.wait_for_url(lambda url: "/edit/main/notes" not in url)
-    assert not (wiki.root / "notes.md").exists()
+    assert not (wiki.root / "main/notes.md").exists()
     # The text deleted is the one typed: history has it.
     assert "Old. Typed." in wiki.git("log", "-p", "--all", "--", "notes.md")
 
@@ -251,7 +251,7 @@ def leave_with_text_typed(page, wiki, item, button, held=None, saves=None):
     editor.type(" Typed.")
     editor_menu_item(page, item)
     if item == "Rename…":
-        page.locator("#page-rename-input").fill("jottings")
+        page.locator("#page-rename-input").fill("main/jottings")
     dialog = page.get_by_role("dialog")
     dialog.get_by_role("button", name=button, exact=True).click()
     return posts
@@ -264,11 +264,11 @@ def test_a_rename_or_delete_cancelled_while_the_text_saves_is_not_sent(page, wik
     wait_until(page, lambda: held, settled=False)
     page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
     held[0].continue_()
-    wait_until(page, lambda: "Typed." in wiki.read("notes"))
+    wait_until(page, lambda: "Typed." in wiki.read("main/notes"))
     page.wait_for_timeout(300)
     assert posts == []
     expect(page).to_have_url(re.compile(r"/edit/main/notes$"))
-    assert not (wiki.root / "jottings.md").exists()
+    assert not (wiki.root / "main/jottings.md").exists()
 
 
 @pytest.mark.parametrize("item,button,_", LEAVING)
@@ -279,8 +279,8 @@ def test_a_rename_or_delete_is_not_sent_when_the_text_fails_to_save(page, wiki, 
     page.wait_for_timeout(300)
     assert posts == []
     expect(page).to_have_url(re.compile(r"/edit/main/notes$"))
-    assert wiki.read("notes") == "# Notes\n\nOld.\n"
-    assert not (wiki.root / "jottings.md").exists()
+    assert wiki.read("main/notes") == "# Notes\n\nOld.\n"
+    assert not (wiki.root / "main/jottings.md").exists()
 
 
 def test_ctrl_delete_in_the_editor_deletes_a_word_not_the_page(page, wiki):
@@ -462,10 +462,10 @@ def test_checkbox_toggle_offers_undo(page, wiki):
     page.locator(".task-list-item-checkbox").check()
     toast = page.locator(".task-undo-toast")
     expect(toast).to_contain_text("Checked “Call the plumber”")
-    wait_until(page, lambda: "- [x] Call the plumber" in wiki.read("todo"))
+    wait_until(page, lambda: "- [x] Call the plumber" in wiki.read("main/todo"))
     toast.get_by_role("button", name="Undo").click()
     expect(page.locator(".task-list-item-checkbox")).not_to_be_checked()
-    wait_until(page, lambda: "- [ ] Call the plumber" in wiki.read("todo"))
+    wait_until(page, lambda: "- [ ] Call the plumber" in wiki.read("main/todo"))
 
 
 def test_quick_undo_never_overtakes_the_toggle(page, wiki):
@@ -476,7 +476,7 @@ def test_quick_undo_never_overtakes_the_toggle(page, wiki):
     page.locator(".task-list-item-checkbox").check()
     page.locator(".task-undo-toast").get_by_role("button", name="Undo").click()
     page.wait_for_timeout(500)
-    assert "- [ ] Call the plumber" in wiki.read("todo")
+    assert "- [ ] Call the plumber" in wiki.read("main/todo")
 
 
 def test_a_tick_on_a_page_changed_since_finds_its_item(page, wiki):
@@ -486,8 +486,8 @@ def test_a_tick_on_a_page_changed_since_finds_its_item(page, wiki):
     page.goto("/page/main/todo")
     wiki.write("main/todo", "# Todo\n\n- [ ] New one\n- [ ] Call the plumber\n- [ ] Buy milk\n")
     page.locator(".task-list-item-checkbox").nth(1).check()
-    wait_until(page, lambda: "- [x] Buy milk" in wiki.read("todo"))
-    assert "- [ ] New one" in wiki.read("todo")
+    wait_until(page, lambda: "- [x] Buy milk" in wiki.read("main/todo"))
+    assert "- [ ] New one" in wiki.read("main/todo")
     wiki.write("main/todo", "# Todo\n\n- [ ] Call the plumber today\n")
     # A click, not check(): the app unticks the box again, and check() fails
     # when that happens before it looks.

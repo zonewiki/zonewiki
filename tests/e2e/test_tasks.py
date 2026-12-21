@@ -515,7 +515,7 @@ def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
     tabs_edit_save(page, name="Jobs")
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
     assert '"Jobs"' in own_tasks_file(wiki.root, "lists.json").read_text()
-    assert (wiki.root / "board.md").read_text() == "# Board\n\n[[tasks: list=mine]]\n"
+    assert (wiki.root / "main/board.md").read_text() == "# Board\n\n[[tasks: list=mine]]\n"
     page.goto("/tasks?list=mine")
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
     page.goto("/page/main/board")
@@ -539,7 +539,7 @@ def test_a_save_keeps_the_view_a_box_names_no_drawn_tab_by(page, wiki):
         dialog.locator("[name=tag]").fill("work")
         with page.expect_navigation():
             dialog.get_by_role("button", name="Save").click()
-        assert (wiki.root / f"{name}.md").read_text() == f"# Board\n\n[[tasks: {box} tag=work]]\n"
+        assert (wiki.root / f"main/{name}.md").read_text() == f"# Board\n\n[[tasks: {box} tag=work]]\n"
 
 
 def list_tabs_e_shared(page):
@@ -5129,9 +5129,9 @@ def test_page_and_tasks_checkboxes_stay_apart(page, wiki):
     tasks_box = open_details(page, "Pack").locator(".task-desc .task-list-item-checkbox")
     tasks_box.check()
     wait_until(page, lambda: task_by_title(page, "Pack")["description"].startswith("- [x] tent"))
-    assert "- [ ] book train" in wiki.read("trip")
+    assert "- [ ] book train" in wiki.read("main/trip")
     page.locator("article > ul .task-list-item-checkbox").check()
-    wait_until(page, lambda: "- [x] book train" in wiki.read("trip"))
+    wait_until(page, lambda: "- [x] book train" in wiki.read("main/trip"))
     assert task_by_title(page, "Pack")["description"].startswith("- [x] tent")
 
 
@@ -7254,7 +7254,7 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     expect(page.locator(".page-header h1")).to_have_text("List: food")
     open_tab(page, "open")
     expect(card(page, "Milk")).to_be_visible()
-    assert "list=food" in (wiki.root / "shop.md").read_text()
+    assert "list=food" in (wiki.root / "main/shop.md").read_text()
     assert task_by_title(page, "Milk")["tags"] == ["shop"]            # the tag of the old name is a tag
 
     # Delete…: the list goes, its tasks into the list chosen.
@@ -7430,7 +7430,7 @@ def test_rename_tag_dialog(page, wiki):
     open_tab(page, "open")
     expect(card(page, "Milk")).to_be_visible()
     expect(card(page, "Nails")).to_have_count(0)
-    assert "tag=food" in (wiki.root / "shop.md").read_text()
+    assert "tag=food" in (wiki.root / "main/shop.md").read_text()
 
 
 def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, page, wiki):
@@ -7475,7 +7475,7 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
         dialog.get_by_role("button", name="Save").click()
     # The list's own to the registry; the tab and the grouping, the page's, into its embed.
     assert '"new": "weekly,fresh"' in registry.read_text()
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=Cart group=none]]\n\nAfter.\n"
+    assert wiki.read("main/shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=Cart group=none]]\n\nAfter.\n"
     # The page opens as set: on Cart, as one list.
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Cart"])
     expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "false")
@@ -7484,10 +7484,10 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     open_list_settings(page)
     expect(dialog.locator("[name=view]")).to_have_value("Cart")
     expect(dialog.locator("[name=new]")).to_have_value("weekly,fresh")
-    before = registry.read_text(), wiki.read("shopping")
+    before = registry.read_text(), wiki.read("main/shopping")
     dialog.get_by_role("button", name="Save").click()
     expect(dialog).to_be_hidden()
-    assert (registry.read_text(), wiki.read("shopping")) == before
+    assert (registry.read_text(), wiki.read("main/shopping")) == before
     open_list_settings(page)
     dialog.locator("[name=group]").select_option("day")
     # (The list is pinned meanwhile, as its ⋯ menu's Pin does: no setting of this dialog.)
@@ -7495,8 +7495,8 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
     assert '"pinned": ["shop"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=Cart group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
-    before = registry.read_text(), wiki.read("shopping")
+    assert wiki.read("main/shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=Cart group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
+    before = registry.read_text(), wiki.read("main/shopping")
 
     # The list on /tasks has the same settings; there the tab is the list's own.
     page.goto("/tasks?list=shop")
@@ -7510,7 +7510,7 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
         dialog.get_by_role("button", name="Save").click()
     assert '"view": "Cart"' in registry.read_text()
     assert '"pinned": []' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
-    assert wiki.read("shopping") == before[1]                        # the page keeps its own tab
+    assert wiki.read("main/shopping") == before[1]                        # the page keeps its own tab
     # /tasks?list=shop opens on the list's own tab, Cart.
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Cart"])
     expect(page.locator(".tasks-place-pinned")).to_have_count(0)
@@ -7576,7 +7576,7 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     with phone.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
     assert '{"name": "shop", "new": "food", "owners": ["tester"], "tabs": [' in (wiki.root / layout.lists_file()).read_text()
-    assert "[[tasks: list=shop]]" in wiki.read("shopping")
+    assert "[[tasks: list=shop]]" in wiki.read("main/shopping")
 
 
 def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
@@ -7790,7 +7790,7 @@ def test_a_box_of_a_list_opens_on_default_in_its_dialog(page, wiki):
     expect(view).to_have_value("")
     view.select_option("Alpha")
     page.locator("#task-settings-modal").get_by_role("button", name="Save").click()
-    wait_until(page, lambda: "view=Alpha" in (wiki.root / "shopping.md").read_text())
+    wait_until(page, lambda: "view=Alpha" in (wiki.root / "main/shopping.md").read_text())
 
 
 def test_on_a_phone_the_descriptions_bar_shows_where_it_scrolls(new_page, wiki):

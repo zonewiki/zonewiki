@@ -57,7 +57,7 @@ def landed_undo(editor_surface, new_page, wiki, monkeypatch, playwright_driver, 
 
 def landed_undo_take(alice, editor, bob, text):
     """bob saves text; alice's editor, everything of hers saved, takes it live."""
-    save_elsewhere(bob, "plans", text)
+    save_elsewhere(bob, "main/plans", text)
     alice.unroute("**/api/page-hash/main/**")
     ask_now(alice)
     editor.expect_text(text)
@@ -76,7 +76,7 @@ def test_undo_takes_back_only_her_typing_after_a_change_landed(place, landed_und
     hers = LANDED_UNDO_PAGE.replace("tar", "tarXY", 1).replace("line one", "line one ZZ")
     editor.expect_text(hers)
     landed_undo_saved(alice)
-    assert wiki.read("plans") == hers
+    assert wiki.read("main/plans") == hers
 
     lands = LANDED_UNDO_PLACES[place]
     landed_undo_take(alice, editor, bob, lands(hers))
@@ -90,7 +90,7 @@ def test_undo_takes_back_only_her_typing_after_a_change_landed(place, landed_und
         keys.press("Control+z")
     editor.expect_text(lands(LANDED_UNDO_PAGE))
     landed_undo_saved(alice)
-    assert wiki.read("plans") == lands(LANDED_UNDO_PAGE)
+    assert wiki.read("main/plans") == lands(LANDED_UNDO_PAGE)
 
 
 # Where her Enter made room (an empty paragraph, which writes nothing).
@@ -121,4 +121,4 @@ def test_his_paragraph_where_her_enter_made_room_stays_his(place, landed_undo, w
         alice.keyboard.press("Control+z")
     editor.expect_text(lands(LANDED_UNDO_PAGE))
     landed_undo_saved(alice)
-    assert wiki.read("plans") == lands(LANDED_UNDO_PAGE)
+    assert wiki.read("main/plans") == lands(LANDED_UNDO_PAGE)
