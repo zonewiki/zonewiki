@@ -29,10 +29,10 @@ func TestAStartLogsCutPacksItCantTake(t *testing.T) {
 		t.Skip("root reads and writes any folder")
 	}
 	cn := importOpContent(t)
-	rel := ".git/objects/pack/tmp_pack_stuck"
+	rel := "main/.git/objects/pack/tmp_pack_stuck" // main's repository: none at the top
 	putFile(t, cn, rel, []byte("half"))
 	cutTempsOld(t, cn, rel)
-	packs := filepath.Join(cn.Cfg.Data, ".git", "objects", "pack")
+	packs := filepath.Join(cn.Cfg.Data, "main", ".git", "objects", "pack")
 	for mode, want := range map[os.FileMode]string{0o555: "can't take away " + filepath.Join(packs, "tmp_pack_stuck"), 0: "can't read " + packs} {
 		if err := os.Chmod(packs, mode); err != nil {
 			t.Fatal(err)
@@ -76,8 +76,8 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 		t.Skip("root reads and writes any folder")
 	}
 	putFile(t, cn, ".zone/aside/x2/0", []byte("a private file"))
-	putFile(t, cn, "notes/.n.md.tmp-3", []byte("cut"))
-	cutTempsOld(t, cn, "notes/.n.md.tmp-3")
+	putFile(t, cn, "main/notes/.n.md.tmp-3", []byte("cut"))
+	cutTempsOld(t, cn, "main/notes/.n.md.tmp-3")
 	stuck := filepath.Join(aside, "x2")
 	if err := os.Chmod(stuck, 0o555); err != nil {
 		t.Fatal(err)
@@ -87,7 +87,7 @@ func TestSweepAtStartClearsTheAsides(t *testing.T) {
 	if want := "can't take away " + stuck; !strings.Contains(logged, want) {
 		t.Errorf("the log says %q, want %q", logged, want)
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "notes", ".n.md.tmp-3")) {
+	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "main", "notes", ".n.md.tmp-3")) {
 		t.Error("the start stopped at the aside it couldn't clear: a temp file left")
 	}
 }

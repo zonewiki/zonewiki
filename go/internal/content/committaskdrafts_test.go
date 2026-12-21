@@ -10,9 +10,11 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -49,7 +51,7 @@ func taskDraftOfAlice(t *testing.T, cn *Content) (rel, path string) {
 	if _, err := taskDraftCreate(cn, "alice", "Sow the beans"); err == nil {
 		t.Fatal("the task write's commit didn't fail")
 	}
-	path = taskDraftsLeft(cn)["alice"]
+	path = taskDraftsLeft(t, cn)["alice"]
 	if path == "" {
 		t.Fatal("no task file left uncommitted as alice's")
 	}
@@ -71,7 +73,7 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	if must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "" {
 		t.Fatalf("CommitDrafts left %s uncommitted, or still notes it", rel)
 	}
-	got := cn.RunGit("log", "-1", "--format=%an%n%B", "--", rel).Stdout
+	got := taskDraftLog(t, cn, "%an%n%B", rel)
 	if !strings.HasPrefix(got, "alice\n") || !strings.Contains(got, "Task: "+beans) || strings.Contains(got, history.CommitMessage(rel)) {
 		t.Errorf("committed otherwise than as alice's task write naming %s:\n%s", beans, got)
 	}
@@ -79,7 +81,7 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	last := cn.RunGit("log", "-1", "--format=%an%n%B").Stdout
+	last := storetest.GitIn(t, cn.Store, layouttest.Own("bob"), "log", "-1", "--format=%an%n%B").Stdout
 	if !strings.HasPrefix(last, "bob\n") || !strings.Contains(last, "Task: "+peas.ID) || strings.Contains(last, beans) {
 		t.Errorf("bob's write carries more than bob's task %s:\n%s", peas.ID, last)
 	}
@@ -96,17 +98,35 @@ func taskDraftFailing(cn *Content, fail *bool) {
 	}
 }
 
-// taskDraftsLeft: the task files git has uncommitted, by DraftAuthor
-// (the paths).
-func taskDraftsLeft(cn *Content) map[string]string {
+// taskDraftsLeft: the task files git has uncommitted in any of the
+// wiki's repositories, by DraftAuthor (the paths).
+func taskDraftsLeft(t *testing.T, cn *Content) map[string]string {
+	t.Helper()
 	left := map[string]string{}
-	for _, line := range strings.Split(cn.RunGit("status", "--porcelain", "-uall").Stdout, "\n") {
-		if f := strings.TrimSpace(line); len(f) > 3 && tasksyntax.IsTaskFile(f[3:]) {
-			p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(f[3:]))
-			left[draftWriterOf(cn, p)] = p
+	repos, err := cn.Repositories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range repos {
+		for _, line := range strings.Split(storetest.GitIn(t, cn.Store, string(r.Key), "status", "--porcelain", "-uall").Stdout, "\n") {
+			if f := strings.TrimSpace(line); len(f) > 3 && tasksyntax.IsTaskFile(f[3:]) {
+				p := filepath.Join(r.Dir, filepath.FromSlash(f[3:]))
+				left[draftWriterOf(cn, p)] = p
+			}
 		}
 	}
 	return left
+}
+
+// taskDraftLog: git log -1 with format of the wiki rel, in the
+// repository of rel's store.
+func taskDraftLog(t *testing.T, cn *Content, format, rel string) string {
+	t.Helper()
+	key, inner, ok := place.StoreOf(cn.Layout(), rel)
+	if !ok {
+		t.Fatalf("%q is in no store", rel)
+	}
+	return storetest.GitIn(t, cn.Store, key, "log", "-1", "--format="+format, "--", inner).Stdout
 }
 
 func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
@@ -120,7 +140,7 @@ func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
 			t.Fatalf("%s's task write's commit didn't fail", user)
 		}
 	}
-	left := taskDraftsLeft(cn)
+	left := taskDraftsLeft(t, cn)
 	alicePath, bobPath := left["alice"], left["bob"]
 	if alicePath == "" || bobPath == "" || alicePath == bobPath {
 		t.Fatalf("not one task file left as alice's and one as bob's: %v", left)
@@ -140,7 +160,7 @@ func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
 		if must(cn.IsUncommitted(path)) {
 			t.Fatalf("%s's task draft %s left uncommitted", user, rel)
 		}
-		got := cn.RunGit("log", "-1", "--format=%an%n%B", "--", rel).Stdout
+		got := taskDraftLog(t, cn, "%an%n%B", rel)
 		if !strings.HasPrefix(got, user+"\n") {
 			t.Errorf("%s's task draft committed otherwise than as %s's:\n%s", user, user, got)
 		}
@@ -172,8 +192,8 @@ func TestCommitDraftsCommitsZonewikisOwnTaskDraftAsZonewikis(t *testing.T) {
 	if must(cn.IsUncommitted(path)) {
 		t.Fatalf("Zonewiki's task draft %s left uncommitted at the exit", rel)
 	}
-	zonewiki := cn.RunGit("log", "-1", "--format=%an", "--", "index.md").Stdout
-	if got := cn.RunGit("log", "-1", "--format=%an", "--", rel).Stdout; got != zonewiki {
+	zonewiki := taskDraftLog(t, cn, "%an", "main/index.md")
+	if got := taskDraftLog(t, cn, "%an", rel); got != zonewiki {
 		t.Errorf("Zonewiki's task draft committed by %q, not as Zonewiki's (%q)", got, zonewiki)
 	}
 	if _, err := taskDraftCreate(cn, "bob", "Plant the peas"); err != nil {
