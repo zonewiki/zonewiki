@@ -19,7 +19,7 @@ def _edit(page, wiki, text, sel_start, sel_end=None):
     after this write would bring its text back.
     """
     page.fmt_editors = getattr(page, "fmt_editors", 0) + 1
-    slug = "fmt" if page.fmt_editors == 1 else f"fmt-{page.fmt_editors}"
+    slug = "main/fmt" if page.fmt_editors == 1 else f"main/fmt-{page.fmt_editors}"
     wiki.write(slug, "# Fmt\n\n" + text)
     page.goto(f"/edit/{slug}")
     editor = page_editor(page)
@@ -140,14 +140,14 @@ def test_quote_toggles(page, wiki):
 
 
 def test_link_from_text_offers_pages(page, wiki):
-    wiki.write("target-page", "# Target\n")
+    wiki.write("main/target-page", "# Target\n")
     editor = _edit(page, wiki, "see the docs", 8, 12)
     _click(page, "link")
     assert _body(editor) == "see the [docs]()"
     item = page.locator(".wikilink-ac-item", has_text="target-page")
     expect(item).to_be_visible()
     item.click()
-    assert _body(editor) == "see the [docs](/page/target-page)"
+    assert _body(editor) == "see the [docs](/page/main/target-page)"
 
 
 def test_link_from_url_asks_for_the_text(page, wiki):
@@ -159,7 +159,7 @@ def test_link_from_url_asks_for_the_text(page, wiki):
 
 
 def test_wikilink_button(page, wiki):
-    wiki.write("target-page", "# Target\n")
+    wiki.write("main/target-page", "# Target\n")
     editor = _edit(page, wiki, "Target Page", 0, 11)
     _click(page, "wikilink")
     assert _body(editor) == "[[Target Page]]"
@@ -283,7 +283,7 @@ def test_task_list_dialog_cancelled_writes_nothing(page, wiki):
     field("list").press("Enter")
     assert _body(editor) == "Shopping\n\n[[tasks:]]"
     page.keyboard.press("Control+s")   # Done: to the page
-    page.wait_for_url("**/page/fmt")
+    page.wait_for_url("**/page/main/fmt")
     expect(page.locator(".tasks-app")).to_have_count(1)
 
 
@@ -365,7 +365,7 @@ def test_button_edit_is_auto_saved(page, wiki):
     _click(page, "bold")
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=5000)
-    assert wiki.read("fmt") == "# Fmt\n\n**word**"
+    assert wiki.read("main/fmt") == "# Fmt\n\n**word**"
     assert _body(editor) == "**word**"
 
 
@@ -420,9 +420,9 @@ def test_attach_to_a_private_page_keeps_the_file_private(page, wiki, monkeypatch
 
 
 def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):
-    wiki.write("fmt", "# Fmt\n")
+    wiki.write("main/fmt", "# Fmt\n")
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/edit/fmt")
+    phone.goto("/edit/main/fmt")
     bar = phone.locator("#format-bar")
     expect(bar).to_be_visible()
     assert box_of(phone.locator("#format-bar .fmt-btn").first)["height"] >= 40
@@ -438,9 +438,9 @@ def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):
 def test_bar_sits_close_above_the_textarea(new_page, wiki):
     # A phone: the editor's bar, which holds it, is above the text, with
     # no more than the page's file row between them.
-    wiki.write("fmt", "# Fmt\n")
+    wiki.write("main/fmt", "# Fmt\n")
     page = new_page(**TOUCH_PHONE)
-    page.goto("/edit/fmt")
+    page.goto("/edit/main/fmt")
     band = box_of(page.locator(".edit-bar:has(> #format-bar)"))
     ta = box_of(page_editor(page).locator)
     meta = box_of(page.locator(".page-file-row"))
@@ -450,9 +450,9 @@ def test_bar_sits_close_above_the_textarea(new_page, wiki):
 def test_whole_bar_fits_beside_the_preview_on_a_laptop(new_page, wiki):
     # Regression: at 1280px the editor (half the window, the preview beside
     # it) was too narrow for every button; the last ones had to be scrolled to.
-    wiki.write("fmt", "# Fmt\n")
+    wiki.write("main/fmt", "# Fmt\n")
     page = new_page(viewport={"width": 1280, "height": 800})
-    page.goto("/edit/fmt")
+    page.goto("/edit/main/fmt")
     bar = page.locator("#format-bar")
     assert bar.evaluate("b => b.scrollWidth <= b.clientWidth")
     expect(page.locator('#format-bar [data-fmt="wikilink"]')).to_have_text("[[]]")
@@ -462,9 +462,9 @@ def test_on_a_phone_done_stays_in_the_top_bar_while_the_preview_is_read(new_page
     """A phone's preview is under the text, past the editor's bar's reach:
     scrolled to its end, Done and ⋯ are still in the top bar's row and take
     a tap."""
-    wiki.write("fmt", "# Fmt\n" + "\nA line of text.\n" * 60)
+    wiki.write("main/fmt", "# Fmt\n" + "\nA line of text.\n" * 60)
     page = new_page(**TOUCH_PHONE)
-    page.goto("/edit/fmt")
+    page.goto("/edit/main/fmt")
     done, top = page.get_by_role("button", name="Done", exact=True), page.locator(".top-bar")
     at_rest = box_of(done)
     page.get_by_role("button", name="Preview").tap()
@@ -483,8 +483,8 @@ def test_the_bar_is_in_the_editors_bar_at_every_width(page, wiki):
     Done and ⋯, and narrowed to a phone's width alone in it, from side to
     side (Done is in the top bar's row there, above it), nothing wider
     than the window."""
-    wiki.write("fmt", "# Fmt\n")
-    page.goto("/edit/fmt")
+    wiki.write("main/fmt", "# Fmt\n")
+    page.goto("/edit/main/fmt")
     bar = page.locator("#format-bar")
     def in_the_band(phone=False):
         expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
@@ -545,14 +545,14 @@ def test_on_a_phone_the_bar_shows_where_it_scrolls(new_page, wiki):
     """The phone's formatting bar is wider than the screen: its edges with
     buttons beyond them fade under an arrow (js/scrollhint.js); a wide
     screen's bar fits, and shows none."""
-    wiki.write("fmt", "# Fmt\n")
+    wiki.write("main/fmt", "# Fmt\n")
     page = new_page(**TOUCH_PHONE)
-    page.goto("/edit/fmt")
+    page.goto("/edit/main/fmt")
     field = page_editor(page).locator
     field.focus()
     hint_scrolls(page, "#format-bar", field)
     wide = new_page(viewport={"width": 1440, "height": 900})
-    wide.goto("/edit/fmt")
+    wide.goto("/edit/main/fmt")
     expect(wide.locator("#format-bar")).to_be_visible()
     assert wide.locator("#format-bar").evaluate("b => b.scrollWidth <= b.clientWidth")
     expect(wide.locator(".scroll-hint:visible")).to_have_count(0)

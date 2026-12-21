@@ -17,39 +17,39 @@ from tests import settings
 
 def test_editors_say_who_else_is_editing(page, new_page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
-    wiki.write("garden", "# Garden\n\nRoses.\n\n## Setup\n\nBeds.\n")
+    wiki.write("main/garden", "# Garden\n\nRoses.\n\n## Setup\n\nBeds.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Garden")
     alice, bob = page, new_page()
     for pg, name in ((alice, "alice"), (bob, "bob")):
         pg.request.post("/login", form={"username": name, "password": "pw"})
 
-    bob.goto("/edit/garden?section=1")
+    bob.goto("/edit/main/garden?section=1")
     page_editor(bob).expect_text("## Setup\n\nBeds.")
     expect(bob.locator("#editing-note")).to_be_hidden()
     # A section's editor: its file row holds the note alone, so isn't seen.
     expect(bob.locator(".page-file-row")).to_be_hidden()
-    alice.goto("/edit/garden")
+    alice.goto("/edit/main/garden")
     # In the file row, beside "Changed …", not over the text.
     expect(alice.locator(".page-file-row #editing-note")).to_have_text("bob is editing ‘Setup’")
 
     # bob's editor asks again once he is at it: alice edits the whole page.
-    with bob.expect_response("**/api/page-hash/**", timeout=8000):
+    with bob.expect_response("**/api/page-hash/main/**", timeout=8000):
         bob.mouse.move(3, 3)
         bob.mouse.move(9, 9)
     expect(bob.locator("#editing-note")).to_have_text("alice is also editing")
     expect(bob.locator(".page-file-row")).to_be_visible()  # the note shows its row
 
     page_editor(bob).caret_after("Beds.")
-    with bob.expect_response("**/api/save/garden") as saved:
+    with bob.expect_response("**/api/save/main/garden") as saved:
         bob.keyboard.type(" And tulips.")
     assert saved.value.ok
 
     # alice leaves her editor for the page: bob's draft, bob still at it.
-    alice.goto("/page/garden")
+    alice.goto("/page/main/garden")
     note = alice.locator(".page-file-row .page-draft")
     expect(note).to_have_text("— bob is editing now · see changes")
-    expect(note.get_by_role("link", name="see changes")).to_have_attribute("href", "/diff-uncommitted/garden")
+    expect(note.get_by_role("link", name="see changes")).to_have_attribute("href", "/diff-uncommitted/main/garden")
 
 
 def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monkeypatch):
@@ -60,7 +60,7 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     field, nor its undo. A reader who may not write the page gets no line and no pill."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "carol": ("pw", "t3")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "crew"}, "bob": {"groups": "crew"}})
-    wiki.write("garden", "# Garden\n\nRoses.\n\nTulips.\n\nDaisies.\n")
+    wiki.write("main/garden", "# Garden\n\nRoses.\n\nTulips.\n\nDaisies.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Garden")
     path = wiki.root / layout.member_list("main")
@@ -72,10 +72,10 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     for pg, name in ((alice, "alice"), (bob, "bob"), (carol, "carol")):
         pg.request.post("/login", form={"username": name, "password": "pw"})
 
-    alice.goto("/edit/garden")
+    alice.goto("/edit/main/garden")
     mine = page_editor(alice)
     mine.expect_text("# Garden\n\nRoses.\n\nTulips.\n\nDaisies.\n")
-    bob.goto("/edit/garden")
+    bob.goto("/edit/main/garden")
     page_editor(bob).expect_text("# Garden\n\nRoses.\n\nTulips.\n\nDaisies.\n")
     page_editor(bob).caret_after("Tulips.")
     assert "at=4" in ask_now(bob).request.url
@@ -101,7 +101,7 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     expect(pill).to_have_attribute("data-line", "6")
 
     # alice types a line above: the pill stays beside Daisies. at once.
-    with alice.expect_response("**/api/save/garden") as saved:
+    with alice.expect_response("**/api/save/main/garden") as saved:
         mine.type("\nLilies.")
         expect(pill).to_have_attribute("data-line", "7")
     assert saved.value.ok
@@ -125,8 +125,8 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
 
     # carol reads the page alone: her question is refused, her view has no pill.
     held = alice.locator("#section-file-hash").input_value()
-    assert carol.request.post(f"/api/page-hash/garden?hash={held}&at=1").status == 403
-    carol.goto("/page/garden")
+    assert carol.request.post(f"/api/page-hash/main/garden?hash={held}&at=1").status == 403
+    carol.goto("/page/main/garden")
     expect(carol.locator(".page-content")).to_contain_text("Lilies.")
     expect(carol.locator(".place-pill")).to_have_count(0)
 
@@ -139,7 +139,7 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     expect(pill).to_have_attribute("data-line", "6")
 
     # bob leaves his editor: no pill.
-    bob.goto("/page/garden")
+    bob.goto("/page/main/garden")
     ask_now(alice)
     expect(pill).to_have_count(0)
 
@@ -174,16 +174,16 @@ def test_the_visual_editor_shows_the_pill_on_the_block_of_the_line(page, new_pag
     selection, her focus, the window's scroll, and her editor has no
     change to save."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
-    wiki.write("garden", GARDEN + FIELD)
+    wiki.write("main/garden", GARDEN + FIELD)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Garden")
     alice, bob = page, new_page()
     for pg, name in ((alice, "alice"), (bob, "bob")):
         pg.request.post("/login", form={"username": name, "password": "pw"})
-    alice.goto("/edit/garden")
+    alice.goto("/edit/main/garden")
     mine = page_editor(alice)
     mine.expect_text(GARDEN + FIELD)
-    bob.goto("/edit/garden")
+    bob.goto("/edit/main/garden")
     his = page_editor(bob)
     his.expect_text(GARDEN + FIELD)
 
@@ -220,7 +220,7 @@ def test_the_visual_editor_shows_the_pill_on_the_block_of_the_line(page, new_pag
     expect(pill).to_have_attribute("title", "bob")
     alice.set_viewport_size({"width": 1280, "height": 800})
 
-    bob.goto("/page/garden")
+    bob.goto("/page/main/garden")
     ask_now(alice)
     expect(pill).to_have_count(0)
     mine.expect_text(GARDEN + FIELD)
@@ -239,7 +239,7 @@ def _answer_with(pg, editing):
         body = res.json()
         body["editing"] = editing[0]
         route.fulfill(response=res, body=json.dumps(body))
-    pg.route("**/api/page-hash/**", answer)
+    pg.route("**/api/page-hash/main/**", answer)
 
 
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
@@ -249,15 +249,15 @@ def test_the_visual_pill_shows_a_line_on_its_block_or_not_at_all(page, wiki):
     code block's line, the last; a blank line between blocks, no line, or no
     block (an empty page) shows none. Two on one block share its pill; a
     name is text. Undo after a pill was laid takes back only the typing."""
-    wiki.write("garden", GARDEN)
-    wiki.write("empty", "")
+    wiki.write("main/garden", GARDEN)
+    wiki.write("main/empty", "")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Garden")
-    page.goto("/edit/garden")
+    page.goto("/edit/main/garden")
     mine = page_editor(page)
     mine.expect_text(GARDEN)
     mine.caret_after("Lilies.")
-    with page.expect_response("**/api/save/garden") as saved:
+    with page.expect_response("**/api/save/main/garden") as saved:
         mine.type(" Too.")
     assert saved.value.ok
     editing = [[]]
@@ -278,7 +278,7 @@ def test_the_visual_pill_shows_a_line_on_its_block_or_not_at_all(page, wiki):
     expect(pill.locator("b")).to_have_count(0)
 
     # Laying it was no step: one undo takes back the typing, the pill stays.
-    with page.expect_response("**/api/save/garden") as saved:
+    with page.expect_response("**/api/save/main/garden") as saved:
         mine.press("Control+z")
         mine.expect_text(GARDEN)
     assert saved.value.ok
@@ -291,7 +291,7 @@ def test_the_visual_pill_shows_a_line_on_its_block_or_not_at_all(page, wiki):
         ask_now(page)
         expect(pill).to_have_count(1)
 
-    page.goto("/edit/empty")
+    page.goto("/edit/main/empty")
     page_editor(page).expect_text("")
     editing[0] = [{"name": "bob", "line": 0}]
     ask_now(page)
@@ -312,10 +312,10 @@ def test_the_visual_caret_line_is_where_the_selection_starts_in_its_item(page, w
     is the item's (both ways), a selection's line is where it starts (as the
     markdown editor's selectionStart), and the empty last paragraph, which
     writes nothing, sends none."""
-    wiki.write("orchard", ORCHARD)
+    wiki.write("main/orchard", ORCHARD)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Orchard")
-    page.goto("/edit/orchard")
+    page.goto("/edit/main/orchard")
     mine = page_editor(page)
     mine.expect_text(ORCHARD)
     mine.caret_after("More app")
@@ -341,10 +341,10 @@ def test_the_visual_pill_stays_through_a_tick_a_save_and_a_switch(page, wiki):
     through a switch to markdown and back (shown on the surface shown
     only), a task item ticked (a transaction with one appended) and an
     auto-save of the block it is on (markSaved re-marks the block)."""
-    wiki.write("orchard", ORCHARD)
+    wiki.write("main/orchard", ORCHARD)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Orchard")
-    page.goto("/edit/orchard")
+    page.goto("/edit/main/orchard")
     mine = page_editor(page)
     mine.expect_text(ORCHARD)
     editing = [[{"name": "bob", "line": 7}]]
@@ -363,13 +363,13 @@ def test_the_visual_pill_stays_through_a_tick_a_save_and_a_switch(page, wiki):
 
     # No answers from here on: what keeps the pill is the editor alone.
     editing[0] = None
-    with page.expect_response("**/api/save/orchard") as saved:
+    with page.expect_response("**/api/save/main/orchard") as saved:
         page.locator(".zv-host li[data-checked] input").click()
     assert saved.value.ok
     page_editor(page)
     _visual_pill_beside(page, mine, "Roses here.")
     mine.caret_after("Roses")
-    with page.expect_response("**/api/save/orchard") as saved:
+    with page.expect_response("**/api/save/main/orchard") as saved:
         mine.type(" red")
     assert saved.value.ok
     page_editor(page)
@@ -387,10 +387,10 @@ def test_a_tint_lies_on_the_line_of_each_pill(page, wiki):
     shown and gone with its pill, over all the rows of a wrapped line.
     The tint takes no click (one on it puts the caret in its line) and is
     nothing of the markdown saved."""
-    wiki.write("garden", GARDEN_BEDS)
+    wiki.write("main/garden", GARDEN_BEDS)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Garden")
-    page.goto("/edit/garden")
+    page.goto("/edit/main/garden")
     mine = page_editor(page)
     mine.expect_text(GARDEN_BEDS)
     editing = [[{"name": "alice", "line": 4}, {"name": "bob", "line": 6}]]
@@ -416,10 +416,10 @@ def test_a_tint_lies_on_the_line_of_each_pill(page, wiki):
     spot = mine.caret_spot()
     assert spot.before + spot.after == "Tulips.", spot
     mine.press("Home")
-    with page.expect_response("**/api/save/garden") as saved:
+    with page.expect_response("**/api/save/main/garden") as saved:
         mine.type("Red ")
     assert saved.value.ok
-    assert wiki.read("garden") == GARDEN_BEDS.replace("Tulips.", "Red Tulips.")
+    assert wiki.read("main/garden") == GARDEN_BEDS.replace("Tulips.", "Red Tulips.")
 
     # Gone with the pills.
     editing[0] = [{"name": "bob", "line": 6}]

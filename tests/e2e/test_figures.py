@@ -32,8 +32,8 @@ print("still highlighted")
 
 
 def test_math_and_diagrams_render(page, wiki):
-    wiki.write("figures", FIGURES)
-    page.goto("/page/figures")
+    wiki.write("main/figures", FIGURES)
+    page.goto("/page/main/figures")
     article = page.locator("article.page-content")
     expect(article.locator(".math-inline .katex")).to_have_count(1)
     expect(article.locator(".math-display .katex-display")).to_have_count(2)   # $$ and ```math
@@ -49,18 +49,18 @@ def test_math_and_diagrams_render(page, wiki):
 
 
 def test_a_page_without_figures_loads_neither_library(page, wiki):
-    wiki.write("plain", "# Plain\n\nJust text, $5 and $6.\n\n```js\nlet a = 1;\n```\n")
+    wiki.write("main/plain", "# Plain\n\nJust text, $5 and $6.\n\n```js\nlet a = 1;\n```\n")
     loaded = []
     page.on("request", lambda r: loaded.append(r.url) if "/vendor/katex/" in r.url or "/vendor/mermaid/" in r.url else None)
-    page.goto("/page/plain")
+    page.goto("/page/main/plain")
     expect(page.locator("pre code.hljs")).to_have_count(1)
     page.wait_for_load_state("networkidle")
     assert loaded == []
 
 
 def test_a_broken_diagram_keeps_its_source(page, wiki):
-    wiki.write("broken", "# Broken\n\n```mermaid\nflowchart LR\n  A --> \n  ((\n```\n\n$\\frac{1}{$\n")
-    page.goto("/page/broken")
+    wiki.write("main/broken", "# Broken\n\n```mermaid\nflowchart LR\n  A --> \n  ((\n```\n\n$\\frac{1}{$\n")
+    page.goto("/page/main/broken")
     article = page.locator("article.page-content")
     expect(article.locator(".mermaid-error")).to_contain_text("Diagram:")
     expect(article.locator("pre code.language-mermaid")).to_contain_text("flowchart LR")
@@ -69,7 +69,7 @@ def test_a_broken_diagram_keeps_its_source(page, wiki):
 
 
 def test_editor_preview_renders_figures(page, wiki):
-    page.goto("/edit/preview-figures")
+    page.goto("/edit/main/preview-figures")
     page.keyboard.press("Control+End")
     page.keyboard.type("Area $\\pi r^2$\n\n```mermaid\nflowchart TD\n  A --> B\n```\n")
     preview = page.locator("#editor-preview")
@@ -85,8 +85,8 @@ def test_task_notes_render_math(page, wiki):
 
 
 def test_presentation_shows_figures(page, wiki):
-    wiki.write("deck", "# Deck\n\n## Formula\n\n$$\nE = mc^2\n$$\n\n## Flow\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")
-    page.goto("/page/deck")
+    wiki.write("main/deck", "# Deck\n\n## Formula\n\n$$\nE = mc^2\n$$\n\n## Flow\n\n```mermaid\nflowchart LR\n  A --> B\n```\n")
+    page.goto("/page/main/deck")
     expect(page.locator("article .mermaid-diagram svg")).to_have_count(1)
     page.keyboard.press("p")
     overlay = page.locator(".presentation-overlay")
@@ -103,28 +103,28 @@ MATH_BOXES = "# Boxes\n\n- [ ] first\n\n$$\n- [ ] not a box\n## not a heading\n$
 def test_display_math_is_no_checkbox_or_heading(page, wiki):
     # The preview's checkboxes and the page's agree with the source: a box
     # inside $$ is none, so the second box ticks "second".
-    wiki.write("boxes", MATH_BOXES)
-    page.goto("/edit/boxes")
+    wiki.write("main/boxes", MATH_BOXES)
+    page.goto("/edit/main/boxes")
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
     boxes.nth(1).click()
     ticked = re.escape(MATH_BOXES).replace(re.escape("- [ ] second"), re.escape("- [x] second") + " <!--d:[^>]*-->")
     page_editor(page).expect_text(re.compile("^" + ticked + "$"))   # its stamp: when it was ticked
     # The page view's (the server counts them).
-    wiki.write("boxes2", MATH_BOXES)
-    page.goto("/page/boxes2")
+    wiki.write("main/boxes2", MATH_BOXES)
+    page.goto("/page/main/boxes2")
     expect(page.locator(".page-content h2")).to_have_count(0)
     box = page.locator(".page-content .task-list-item-checkbox").nth(1)
     box.click()
     expect(box).to_be_checked()
     page.wait_for_load_state("networkidle")
-    assert wiki.read("boxes2").startswith(MATH_BOXES.replace("- [ ] second", "- [x] second").rstrip("\n"))
+    assert wiki.read("main/boxes2").startswith(MATH_BOXES.replace("- [ ] second", "- [x] second").rstrip("\n"))
 
 
 def test_preview_marks_the_block_after_display_math(page, wiki):
     text = "# Doc\n\nIntro\n\n$$\na\n\nb\n$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nAfter para\n"
-    wiki.write("doc", text)
-    page.goto("/edit/doc")
+    wiki.write("main/doc", text)
+    page.goto("/edit/main/doc")
     preview = page.locator("#editor-preview")
     expect(preview.locator(".mermaid-diagram svg")).to_have_count(1)
     page_editor(page).select(text.index("After para"), focus=True)
@@ -133,18 +133,18 @@ def test_preview_marks_the_block_after_display_math(page, wiki):
 
 
 def test_math_in_the_side_toc(new_page, wiki):
-    wiki.write("toc", "# Toc\n\n## Energy $E=mc^2$\n\ntext\n\n## Two\n\ntext\n\n## Three\n\ntext\n")
+    wiki.write("main/toc", "# Toc\n\n## Energy $E=mc^2$\n\ntext\n\n## Two\n\ntext\n\n## Three\n\ntext\n")
     page = new_page(viewport={"width": 1600, "height": 900})
-    page.goto("/page/toc")
+    page.goto("/page/main/toc")
     expect(page.locator(".rail-toc .math .katex")).to_have_count(1)
     expect(page.locator("article h2 .katex")).to_have_count(1)
 
 
 def test_a_section_link_stays_in_view_as_figures_render(page, wiki):
     filler = "Some text that fills the page.\n\n" * 6
-    wiki.write("long", "# Long\n\n```mermaid\nflowchart TD\n  A --> B --> C --> D --> E\n```\n\n$$\n\\sum_{i=1}^n \\frac{1}{i^2}\n$$\n\n"
+    wiki.write("main/long", "# Long\n\n```mermaid\nflowchart TD\n  A --> B --> C --> D --> E\n```\n\n$$\n\\sum_{i=1}^n \\frac{1}{i^2}\n$$\n\n"
                + filler + "## Target\n\n" + filler * 6)
-    page.goto("/page/long#target")
+    page.goto("/page/main/long#target")
     expect(page.locator("article .mermaid-diagram svg")).to_have_count(1)
     expect(page.locator("article .katex-display")).to_have_count(1)
     top = page.locator("#target").evaluate("h => h.getBoundingClientRect().top")
@@ -164,20 +164,20 @@ def test_a_diagram_makes_no_form(page, wiki):
     # which keep form controls: a form in a label posted to Zonewiki as the
     # reader with one click. A diagram's own %%{init}%% can't put them back,
     # and its labels keep the HTML they may have (bold, line breaks).
-    wiki.write("victim", "# Victim\n\nkeep me\n")
-    wiki.write("flow", "# Flow\n\n```mermaid\n"
+    wiki.write("main/victim", "# Victim\n\nkeep me\n")
+    wiki.write("main/flow", "# Flow\n\n```mermaid\n"
                '%%{init: {"dompurifyConfig": {"ADD_TAGS": ["form", "button"]}, "securityLevel": "loose"}}%%\n'
                "flowchart TD\n"
-               "  A[\"<form method='post' action='/delete/victim'><button id='go'>Approve</button></form>\"]"
-               " --> B[\"<b>bold</b><br>two <input name='x' formaction='/delete/victim'>"
+               "  A[\"<form method='post' action='/delete/main/victim'><button id='go'>Approve</button></form>\"]"
+               " --> B[\"<b>bold</b><br>two <input name='x' formaction='/delete/main/victim'>"
                " <span id='tasks-app' name='n'>s</span>\"]\n"
                "  B -- \"<button id='go2'>edge</button>\" --> C[\"<iframe srcdoc='x'></iframe>c\"]\n"
                "```\n")
-    page.goto("/page/flow")
+    page.goto("/page/main/flow")
     svg = page.locator("article.page-content .mermaid-diagram svg")
     expect(svg).to_have_count(1)
     expect(svg).to_contain_text("Approve")
     expect(svg.locator("b")).to_have_text("bold")
     expect(svg.locator("form, input, button, iframe, [action], [formaction], [srcdoc]")).to_have_count(0)
     expect(page.locator("#go, #go2, #tasks-app, [name='n']")).to_have_count(0)
-    assert (wiki.root / "victim.md").exists()
+    assert (wiki.root / "main/victim.md").exists()

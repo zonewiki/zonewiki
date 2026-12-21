@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 
 
 def commit_open_page(page, wiki, path, text="New text."):
-    wiki.write("garden", f"# Garden\n\n{text}\n")   # written, not committed
+    wiki.write("main/garden", f"# Garden\n\n{text}\n")   # written, not committed
     page.goto(path)
     page.once("dialog", lambda d: d.accept())
     button = page.locator(".commit-file-form button")
@@ -20,13 +20,13 @@ def commit_open_page(page, wiki, path, text="New text."):
 
 
 def test_commit_on_the_page_reloads_it(page, wiki):
-    commit_open_page(page, wiki, "/page/garden")
+    commit_open_page(page, wiki, "/page/main/garden")
     expect(page.locator(".page-changed")).not_to_contain_text("uncommitted")
-    assert page.url.endswith("/page/garden")
+    assert page.url.endswith("/page/main/garden")
 
 
 def test_commit_from_the_uncommitted_list_goes_back_to_it(page, wiki):
-    for path in ("/page/garden?from=uncommitted", "/diff-uncommitted/garden"):
+    for path in ("/page/main/garden?from=uncommitted", "/diff-uncommitted/main/garden"):
         commit_open_page(page, wiki, path, text=path)
         page.wait_for_url("**/uncommitted")
         expect(page.locator("h1")).to_be_visible()

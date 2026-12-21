@@ -22,8 +22,8 @@ def _svg_file(wiki, name, w, h):
 def _page(page, wiki, text):
     _svg_file(wiki, "wide.svg", 2400, 1200)
     _svg_file(wiki, "icon.svg", 24, 24)
-    wiki.write("fig", "# Fig\n\n" + text)
-    page.goto("/page/fig")
+    wiki.write("main/fig", "# Fig\n\n" + text)
+    page.goto("/page/main/fig")
     return page.locator("article.page-content")
 
 
@@ -151,15 +151,15 @@ def test_the_keyboard_opens_and_closes_it(page, wiki):
         page.keyboard.press("Escape")
         expect(_viewer(page)).to_be_hidden()
         expect(el).to_be_focused()
-    assert page.url.endswith("/page/fig")
+    assert page.url.endswith("/page/main/fig")
     article.locator("img").focus()
     page.keyboard.press("Tab")
     expect(article.locator(".mermaid-diagram")).to_be_focused()
 
 
 def test_a_linked_image_and_an_icon_are_left_alone(page, wiki):
-    wiki.write("there", "# There\n")
-    article = _page(page, wiki, "[![linked](/_assets/wide.svg)](/page/there)\n\nAn ![icon](/_assets/icon.svg) here, "
+    wiki.write("main/there", "# There\n")
+    article = _page(page, wiki, "[![linked](/_assets/wide.svg)](/page/main/there)\n\nAn ![icon](/_assets/icon.svg) here, "
                                 "![small](/_assets/wide.svg) not.\n")
     expect(article.get_by_alt_text("small")).to_have_class("enlargeable")
     for alt in ("linked", "icon"):
@@ -168,17 +168,17 @@ def test_a_linked_image_and_an_icon_are_left_alone(page, wiki):
     article.get_by_alt_text("icon").click()
     expect(_viewer(page)).to_have_count(0)
     article.get_by_alt_text("linked").click()
-    page.wait_for_url("**/page/there")
+    page.wait_for_url("**/page/main/there")
 
 
 def test_a_link_in_a_diagram_stays_a_link(page, wiki):
-    wiki.write("there", "# There\n")
-    article = _page(page, wiki, '```mermaid\nflowchart LR\n  A[Go there] --> B\n  click A href "/page/there"\n```\n')
+    wiki.write("main/there", "# There\n")
+    article = _page(page, wiki, '```mermaid\nflowchart LR\n  A[Go there] --> B\n  click A href "/page/main/there"\n```\n')
     article.locator(".mermaid-diagram svg a").first.click()
-    page.wait_for_url("**/page/there")
+    page.wait_for_url("**/page/main/there")
 
 
-@pytest.mark.parametrize("href", ["#far", "/page/fig#far"])
+@pytest.mark.parametrize("href", ["#far", "/page/main/fig#far"])
 def test_a_link_to_a_section_in_an_enlarged_diagram_closes_it(page, wiki, href):
     _page(page, wiki, f'```mermaid\nflowchart LR\n  A[Go far] --> B\n  click A href "{href}"\n```\n\n'
                       + "Filler.\n\n" * 80 + "## Far\n\n" + "Filler.\n\n" * 80)
@@ -187,7 +187,7 @@ def test_a_link_to_a_section_in_an_enlarged_diagram_closes_it(page, wiki, href):
     _viewer(page).locator("svg a").first.click()
     expect(_viewer(page)).to_be_hidden()
     expect(page.locator("article h2")).to_be_in_viewport()
-    assert page.url.endswith("/page/fig#far")
+    assert page.url.endswith("/page/main/fig#far")
 
 
 def test_text_selected_elsewhere_keeps_no_figure_from_opening(page, wiki):
@@ -237,8 +237,8 @@ def test_a_double_tap_opens_it_and_leaves_it_open(new_page, wiki):
 
 def test_the_editors_preview_opens_nothing(page, wiki):
     _svg_file(wiki, "wide.svg", 2400, 1200)
-    wiki.write("fig", "# Fig\n\n![Plan](/_assets/wide.svg)\n\n" + DIAGRAM)
-    page.goto("/edit/fig")
+    wiki.write("main/fig", "# Fig\n\n![Plan](/_assets/wide.svg)\n\n" + DIAGRAM)
+    page.goto("/edit/main/fig")
     preview = page.locator("#editor-preview")
     expect(preview.locator(".mermaid-diagram svg")).to_be_visible()
     preview.locator(".mermaid-diagram").click()
@@ -249,8 +249,8 @@ def test_the_editors_preview_opens_nothing(page, wiki):
 
 def test_a_slides_image_opens_and_escape_goes_back_to_the_slide(page, wiki):
     _svg_file(wiki, "wide.svg", 2400, 1200)
-    wiki.write("deck", "# Deck\n\n![Plan](/_assets/wide.svg)\n\n" + DIAGRAM)
-    page.goto("/page/deck")
+    wiki.write("main/deck", "# Deck\n\n![Plan](/_assets/wide.svg)\n\n" + DIAGRAM)
+    page.goto("/page/main/deck")
     expect(page.locator("article .mermaid-diagram.enlargeable")).to_have_count(1)
     page.keyboard.press("p")
     overlay = page.locator(".presentation-overlay")
@@ -360,7 +360,7 @@ def test_a_long_press_or_a_swipe_on_a_cards_figure_opens_nothing(new_page, wiki,
 def test_a_diagram_in_a_task_with_a_form_posts_nothing_enlarged(page, wiki):
     # The copy is the cleaned nodes, and the stage is rendered text to js/forms.js.
     article = _page(page, wiki, "```mermaid\nflowchart LR\n"
-                                "  A[\"<form method='post' action='/delete/fig'><button>Go</button></form>x\"] --> B\n```\n")
+                                "  A[\"<form method='post' action='/delete/main/fig'><button>Go</button></form>x\"] --> B\n```\n")
     article.locator(".mermaid-diagram svg").click()
     stage = _viewer(page).locator(".lightbox-stage[data-rendered]")
     expect(stage.locator("svg")).to_be_visible()

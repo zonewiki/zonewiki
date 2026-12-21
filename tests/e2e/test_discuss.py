@@ -22,7 +22,7 @@ def alice(page, wiki, monkeypatch):
     another user. A shared page, a page of the group, the shared list team."""
     monkeypatch.setattr(settings, "USERS", {name: ("pw", "") for name in ("alice", "bob")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
-    wiki.write("garden", GARDEN)
+    wiki.write("main/garden", GARDEN)
     wiki.write(layout.space("dev", "plan"), "# Plan\n\n## Goals\n\nShip.\n")
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
@@ -55,7 +55,7 @@ def select_soil(page):
 
 
 def test_discuss_makes_a_task_that_links_to_the_page(alice):
-    alice.goto("/page/garden")
+    alice.goto("/page/main/garden")
     expect(alice.locator("#task-backlinks")).to_have_count(0)
     modal = discuss(alice)
     # The link to the page is there; the point is the title.
@@ -87,13 +87,13 @@ def test_discuss_makes_a_task_that_links_to_the_page(alice):
     linked.click()
     expect(modal).to_be_visible()
     expect(modal.locator("#task-edit-title")).to_have_value("Is the soil still right?")
-    assert alice.url.endswith("/page/garden")
+    assert alice.url.endswith("/page/main/garden")
     alice.keyboard.press("Escape")
     expect(modal).to_be_hidden()
 
 
 def test_a_headings_bubble_discusses_its_section_and_quotes_the_selection(alice):
-    alice.goto("/page/garden")
+    alice.goto("/page/main/garden")
     # What is selected in the section goes along as a quote.
     select_soil(alice)
     beds = alice.locator("article h2#beds")
@@ -128,9 +128,9 @@ def test_a_headings_bubble_discusses_its_section_and_quotes_the_selection(alice)
 
 
 def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
-    alice.goto("/page/spaces/dev/plan")
+    alice.goto("/page/dev/plan")
     modal = discuss(alice)
-    task_notes(modal).expect_text("[[spaces/dev/plan]]\n")
+    task_notes(modal).expect_text("[[dev/plan]]\n")
     modal.locator("#task-edit-list").select_option("team")
     expect(modal.locator("#task-edit-target")).to_have_text(
         say.adds_to(say.MAIN_SEES, "team") + " That is more people than see the page (the space dev).")
@@ -138,7 +138,7 @@ def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
 
 def test_a_page_of_your_own_has_no_discuss(alice, wiki):
     wiki.write(layout.own("alice", "diary"), "# Diary\n\n## Monday\n\nMine.\n")
-    alice.goto("/page/spaces/~/alice/diary")
+    alice.goto("/page/~/alice/home/diary")
     alice.locator(".page-header .page-menu-btn").click()
     expect(alice.get_by_role("menuitem", name="Print…")).to_be_visible()
     expect(alice.get_by_role("menuitem", name="Discuss…")).to_have_count(0)

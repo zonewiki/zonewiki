@@ -22,12 +22,12 @@ def typed_end(typed, surface):
 
 @pytest.mark.both_surfaces
 def test_autosave_writes_file_without_commit(page, wiki, editor_surface):
-    wiki.write("notes", "# Notes\n\n")
+    wiki.write("main/notes", "# Notes\n\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     head = wiki.head()
 
-    page.goto("/edit/notes")
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     expect(editor.locator).to_be_focused()
     dot = page.locator("#save-dot")
@@ -39,12 +39,12 @@ def test_autosave_writes_file_without_commit(page, wiki, editor_surface):
 
     # Debounced ~2s after the last keystroke, then the dot clears.
     expect(dot).not_to_have_class("save-dot unsaved", timeout=5000)
-    assert wiki.read("notes").endswith(typed_end("typed in the browser", editor_surface))
+    assert wiki.read("main/notes").endswith(typed_end("typed in the browser", editor_surface))
     assert wiki.head() == head, "auto-save must not commit"
 
 
 def test_live_preview_renders_markdown(page, wiki):
-    page.goto("/edit/preview-me")
+    page.goto("/edit/main/preview-me")
     page.keyboard.press("Control+End")
     page.keyboard.type("**bold words**")
     preview = page.locator("#editor-preview")
@@ -57,38 +57,38 @@ def test_live_preview_renders_markdown(page, wiki):
 
 @pytest.mark.both_surfaces
 def test_done_commits_and_shows_page(page, wiki):
-    page.goto("/edit/fresh")
+    page.goto("/edit/main/fresh")
     page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("hello from done")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/fresh")
+    page.wait_for_url("**/page/main/fresh")
     expect(page.locator("article.page-content")).to_contain_text("hello from done")
     assert wiki.git("log", "-1", "--format=%s").strip() == "Update fresh"
 
 
 @pytest.mark.both_surfaces
 def test_ctrl_s_is_done(page, wiki):
-    page.goto("/edit/keyed")
+    page.goto("/edit/main/keyed")
     page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("saved by shortcut")
     page.keyboard.press("Control+s")
-    page.wait_for_url("**/page/keyed")
-    assert "saved by shortcut" in wiki.read("keyed")
+    page.wait_for_url("**/page/main/keyed")
+    assert "saved by shortcut" in wiki.read("main/keyed")
 
 
 @pytest.mark.both_surfaces
 def test_navigating_away_saves_pending_edit(page, wiki, editor_surface):
-    wiki.write("draft", "# Draft\n\n")
-    page.goto("/edit/draft")
+    wiki.write("main/draft", "# Draft\n\n")
+    page.goto("/edit/main/draft")
     page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("not yet auto-saved")
     # Leave well inside the 2s debounce: the pagehide beacon must catch it.
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.wait_for_timeout(300)
-    assert wiki.read("draft").endswith(typed_end("not yet auto-saved", editor_surface))
+    assert wiki.read("main/draft").endswith(typed_end("not yet auto-saved", editor_surface))
 
 
 def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
@@ -96,8 +96,8 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     whose 200 isn't the save's answer: the dot stays. Done's post, sent
     there too, isn't one either: the editor stays and says Not saved.
     The text goes with the save on leaving once signed in again."""
-    wiki.write("draft", "# Draft\n\n")
-    page.goto("/edit/draft")
+    wiki.write("main/draft", "# Draft\n\n")
+    page.goto("/edit/main/draft")
     page_editor(page)
     signed_in = page.context.cookies()
     page.context.clear_cookies()
@@ -109,31 +109,31 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     page.locator("button[form=editor-form]").click()
     expect(page.locator("#save-failed")).to_be_visible()
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
-    assert "/edit/draft" in page.url
+    assert "/edit/main/draft" in page.url
     page.context.add_cookies(signed_in)
     # Not settled first: the login page's answer, a failed save, is never read.
-    page.goto("/page/index", settled=False)
-    wait_until(page, lambda: wiki.read("draft").endswith("typed while signed out"))
+    page.goto("/page/main/index", settled=False)
+    wait_until(page, lambda: wiki.read("main/draft").endswith("typed while signed out"))
 
 
 def test_an_auto_save_that_fails_is_told_and_tried_again(page, wiki):
     """An auto-save with no answer (the network gone): the dot stays and
     Not saved says so, once; the save is tried again, and once Zonewiki
     answers the text is written and the notice goes."""
-    wiki.write("draft", "# Draft\n\n")
-    page.goto("/edit/draft")
+    wiki.write("main/draft", "# Draft\n\n")
+    page.goto("/edit/main/draft")
     page_editor(page)
-    page.route("**/api/save/**", lambda r: r.abort())
+    page.route("**/api/save/main/**", lambda r: r.abort())
     page.keyboard.press("Control+End")
     page.keyboard.type("typed offline")
     notice = page.locator("#save-failed")
     expect(notice).to_contain_text("Not saved: Zonewiki couldn’t be reached.", timeout=6000)
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
-    page.unroute("**/api/save/**")
+    page.unroute("**/api/save/main/**")
     # Tried again after 2 s, then 4 s: within 8 s of the notice.
     expect(notice).to_have_count(0, timeout=10000)
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved")
-    assert wiki.read("draft").endswith("typed offline")
+    assert wiki.read("main/draft").endswith("typed offline")
 
 
 @pytest.fixture()
@@ -181,8 +181,8 @@ def test_overlapping_autosaves_are_no_conflict(slow_saves, wiki, editor_surface)
     # It used to send the hash from before the first save and be refused:
     # "File was modified on disk while you were editing."
     page = slow_saves
-    wiki.write("notes", "# Notes\n\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n")
+    page.goto("/edit/main/notes")
     page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("one")
@@ -190,27 +190,27 @@ def test_overlapping_autosaves_are_no_conflict(slow_saves, wiki, editor_surface)
     page.keyboard.type(" two")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=10000)
     expect(page.locator(".conflict-banner")).to_have_count(0)
-    assert wiki.read("notes").endswith(typed_end("one two", editor_surface))
+    assert wiki.read("main/notes").endswith(typed_end("one two", editor_surface))
 
 
 @pytest.mark.both_surfaces
 def test_done_waits_for_autosave_in_flight(slow_saves, wiki, editor_surface):
     page = slow_saves
-    wiki.write("notes", "# Notes\n\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n")
+    page.goto("/edit/main/notes")
     page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("one")
     page.wait_for_timeout(2300)
     page.keyboard.type(" two")
     page.keyboard.press("Control+s")
-    page.wait_for_url("**/page/notes", timeout=10000)
-    assert wiki.read("notes").endswith(typed_end("one two", editor_surface))
+    page.wait_for_url("**/page/main/notes", timeout=10000)
+    assert wiki.read("main/notes").endswith(typed_end("one two", editor_surface))
     assert wiki.git("log", "-1", "--format=%s").strip() == "Update notes"
 
 
 def test_list_continuation(page, wiki):
-    page.goto("/edit/lists")
+    page.goto("/edit/main/lists")
     page.keyboard.press("Control+End")
     page.keyboard.type("- one")
     page.keyboard.press("Enter")
@@ -234,8 +234,8 @@ TRICKY_TASKS = (
 
 
 def test_preview_checkbox_toggles_matching_line(page, wiki):
-    wiki.write("tasks", TRICKY_TASKS)
-    page.goto("/edit/tasks")
+    wiki.write("main/tasks", TRICKY_TASKS)
+    page.goto("/edit/main/tasks")
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
     boxes.nth(0).click()
@@ -251,7 +251,7 @@ def test_preview_checkbox_toggles_matching_line(page, wiki):
     # A real edit: marks unsaved, auto-saves, and is undoable.
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=5000)
-    assert re.search(re.escape("- [x] second") + stamp, wiki.read("tasks"))
+    assert re.search(re.escape("- [x] second") + stamp, wiki.read("main/tasks"))
     editor.focus()
     page.keyboard.press("Control+z")
     page.keyboard.press("Control+z")
@@ -259,13 +259,13 @@ def test_preview_checkbox_toggles_matching_line(page, wiki):
 
 
 def test_page_checkbox_click_persists_matching_line(page, wiki):
-    wiki.write("tasks", TRICKY_TASKS)
-    page.goto("/page/tasks")
+    wiki.write("main/tasks", TRICKY_TASKS)
+    page.goto("/page/main/tasks")
     boxes = page.locator("article .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
-    with page.expect_response("**/api/toggle-checkbox/tasks"):
+    with page.expect_response("**/api/toggle-checkbox/main/tasks"):
         boxes.nth(0).click()
-    content = wiki.read("tasks")
+    content = wiki.read("main/tasks")
     assert "Press [x] to close." in content
     assert "- [ ] not a real task" in content
     assert "- [x] first [x] note" in content
@@ -283,8 +283,8 @@ PASTE = """(url) => {
 
 
 def test_url_paste_over_selection_wraps_it_and_undoes(page, wiki):
-    wiki.write("links", "# Links\n\n")
-    page.goto("/edit/links")
+    wiki.write("main/links", "# Links\n\n")
+    page.goto("/edit/main/links")
     editor = page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("see docs")
@@ -300,8 +300,8 @@ def test_url_paste_over_selection_wraps_it_and_undoes(page, wiki):
 
 
 def test_url_paste_asks_for_a_name_and_undoes(page, wiki):
-    wiki.write("links", "# Links\n\n")
-    page.goto("/edit/links")
+    wiki.write("main/links", "# Links\n\n")
+    page.goto("/edit/main/links")
     editor = page_editor(page)
     page.keyboard.press("Control+End")
     before = editor.text()
@@ -317,8 +317,8 @@ def test_url_paste_asks_for_a_name_and_undoes(page, wiki):
 
 
 def test_url_paste_in_task_notes_undoes(page, wiki):
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    page.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    page.goto("/page/main/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
     notes = task_notes(page)
     notes.click()
@@ -353,8 +353,8 @@ def undo_until(page, editor, value, tries=5):
 def test_an_upload_keeps_the_undo_history(page, wiki, how):
     # Paste, drop and attach once set the textarea's value: the link went
     # in, and Ctrl+Z had nothing left to undo, the typing before it neither.
-    wiki.write("files", "# Files\n\n")
-    page.goto("/edit/files")
+    wiki.write("main/files", "# Files\n\n")
+    page.goto("/edit/main/files")
     editor = page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("see")
@@ -372,8 +372,8 @@ def test_an_upload_keeps_the_undo_history(page, wiki, how):
 
 @pytest.mark.both_surfaces
 def test_a_file_dropped_on_the_editor_is_uploaded_and_linked(page, wiki):
-    wiki.write("files", "# Files\n\nsee\n")
-    page.goto("/edit/files")
+    wiki.write("main/files", "# Files\n\nsee\n")
+    page.goto("/edit/main/files")
     editor = page_editor(page)
     editor.caret_after("see")
     files = page.evaluate_handle("""() => {
@@ -391,20 +391,20 @@ def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki, editor_su
     # Written back untouched, a page's markdown would change (the visual
     # editor's own way of writing it): nothing is posted, nothing written.
     odd = "# Odd page\n\n* star item\n*  two spaces\n\n1) paren list\n\n__strong__ and *em*\n\n\nLast para.\n"
-    wiki.write("odd", odd)
+    wiki.write("main/odd", odd)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     posts = []
     page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "/api/save/" in r.url else None)
-    page.goto("/edit/odd")
+    page.goto("/edit/main/odd")
     editor = page_editor(page)
     assert isinstance(editor, VisualField) == (editor_surface == "visual")
     expect(editor.locator).to_be_focused()
     expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
-    page.goto("/page/odd")
+    page.goto("/page/main/odd")
     expect(page.locator(".page-header h1")).to_have_text("Odd page")
     assert posts == []
-    assert wiki.read("odd") == odd
+    assert wiki.read("main/odd") == odd
     assert wiki.git("status", "--porcelain") == ""
 
 
@@ -415,10 +415,10 @@ def test_the_preview_takes_the_side_columns_place(new_page, wiki):
     # the card.
     wide_table = "| " + " | ".join(f"Column {i} with a long header" for i in range(8)) + " |\n|" + "---|" * 8 + "\n"
     # Long, so the window scrolls the text and not the preview.
-    wiki.write("wide", "# Wide\n\n" + ("Words to fill a line. " * 30 + "\n\n") * 12 + wide_table)
-    wiki.write("other", "# Other\n\n[[wide]]\n")   # a backlink: the right column has something
+    wiki.write("main/wide", "# Wide\n\n" + ("Words to fill a line. " * 30 + "\n\n") * 12 + wide_table)
+    wiki.write("main/other", "# Other\n\n[[wide]]\n")   # a backlink: the right column has something
     page = new_page(viewport={"width": 2200, "height": 900})
-    page.goto("/edit/wide")
+    page.goto("/edit/main/wide")
     preview = page.locator("#editor-preview")
     expect(preview.locator("table")).to_be_visible()
     card, pane = box_of(page.locator(".page-col")), box_of(page.locator(".preview-pane"))
@@ -447,10 +447,10 @@ def test_date_snippets_use_local_time(new_page, wiki):
     # Regression: /date and /datetime took UTC's day and time
     # (toISOString), so shortly after midnight in Europe /date said
     # yesterday, and /datetime disagreed with /time.
-    wiki.write("notes", "# Notes\n\n")
+    wiki.write("main/notes", "# Notes\n\n")
     page = new_page(timezone_id="Pacific/Kiritimati")   # UTC+14
     page.clock.set_fixed_time("2026-03-22T23:30:00Z")  # there: 2026-03-23 13:30
-    page.goto("/edit/notes")
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.press("Control+End")
     for snippet in ("/date", " /datetime", " /time"):
@@ -462,10 +462,10 @@ def test_date_snippets_use_local_time(new_page, wiki):
 def test_task_notes_complete_page_links(page, wiki):
     # A task's notes and title complete [[ and [text]( like the editor
     # (one implementation, linkAutocomplete in zonewiki.js).
-    wiki.write("todo", "# Todo\n\n[[tasks:]]\n")
-    wiki.write("target-page", "# Target\n")
-    wiki.write("tangent", "# Tangent\n")
-    page.goto("/page/todo?view=open&group=none")
+    wiki.write("main/todo", "# Todo\n\n[[tasks:]]\n")
+    wiki.write("main/target-page", "# Target\n")
+    wiki.write("main/tangent", "# Tangent\n")
+    page.goto("/page/main/todo?view=open&group=none")
     page.locator("#task-add-btn").click()
     notes = task_notes(page)
     notes.click()
@@ -480,7 +480,7 @@ def test_task_notes_complete_page_links(page, wiki):
     page.keyboard.type(" or [docs](tan")
     expect(items).to_have_text(["tangent"])
     page.keyboard.press("Tab")
-    notes.expect_text("see [[target-page]] or [docs](/page/tangent")
+    notes.expect_text("see [[target-page]] or [docs](/page/main/tangent")
     expect(page.locator("#task-edit-modal")).to_be_visible()
 
 
@@ -488,8 +488,8 @@ def test_emoji_completion_in_the_editor(page, wiki):
     # `:name` offers emoji (the exact name first), picking one puts the
     # character itself in the file; a typed-out `:name:` turns into its
     # emoji. Not after a letter or digit (Note:, 10:30), nor in code.
-    wiki.write("notes", "# Notes\n\n")
-    page.goto("/edit/notes")
+    wiki.write("main/notes", "# Notes\n\n")
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.click()
     page.keyboard.press("Control+End")
@@ -554,8 +554,8 @@ def test_preview_ticks_the_box_the_server_rendered(page, wiki):
     ticks the line of that box (the server says where each one is): a
     "- [ ]" in a comment, raw HTML or indented code shows none and moves
     nothing, and letters outside ASCII before it don't either."""
-    wiki.write("hidden", HIDDEN_TASKS)
-    page.goto("/edit/hidden")
+    wiki.write("main/hidden", HIDDEN_TASKS)
+    page.goto("/edit/main/hidden")
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
     boxes.nth(0).click()
@@ -574,8 +574,8 @@ def test_preview_ticks_the_box_the_server_rendered(page, wiki):
 def test_checkbox_after_inline_code_at_a_lines_start(page, wiki):
     # ```x``` is inline code, no fence: the box below it counts, here as on the server.
     text = "# T\n\n```x``` y\n\n- [ ] box\n"
-    wiki.write("inline", text)
-    page.goto("/edit/inline")
+    wiki.write("main/inline", text)
+    page.goto("/edit/main/inline")
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(1)
     boxes.first.click()
@@ -586,30 +586,30 @@ def test_did_you_mean_points_the_link_at_the_page_of_that_name(page, wiki):
     """A missing link whose name is a page's elsewhere: its editor asks Did
     you mean; Link to points the link there and opens that page, and no
     page is made under the missing name. Write a new page dismisses it."""
-    wiki.write("journal/foo", "# Foo\n")
-    wiki.write("plans", "# Plans\n\nSee [[Foo]].\n")
+    wiki.write("main/journal/foo", "# Foo\n")
+    wiki.write("main/plans", "# Plans\n\nSee [[Foo]].\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
-    page.goto("/page/plans")
+    page.goto("/page/main/plans")
     page.locator("a.wikilink-missing", has_text="Foo").click()
-    page.wait_for_url("**/edit/foo?on=plans")
+    page.wait_for_url("**/edit/main/foo?on=main/plans")
     banner = page.locator("#same-name-banner")
-    expect(banner).to_contain_text("Did you mean journal/foo?")
+    expect(banner).to_contain_text("Did you mean main/journal/foo?")
     banner.get_by_role("button", name="Write a new page").click()
     expect(banner).to_have_count(0)
     page.reload()
-    page.locator("#same-name-banner").get_by_role("button", name="Link to journal/foo").click()
-    page.wait_for_url("**/page/journal/foo")
-    assert wiki.read("plans") == "# Plans\n\nSee [[journal/foo|Foo]].\n"
-    assert not (wiki.root / "foo.md").exists()
+    page.locator("#same-name-banner").get_by_role("button", name="Link to main/journal/foo").click()
+    page.wait_for_url("**/page/main/journal/foo")
+    assert wiki.read("main/plans") == "# Plans\n\nSee [[journal/foo|Foo]].\n"
+    assert not (wiki.root / "main/foo.md").exists()
 
 
 
-@pytest.mark.parametrize("url", ["/edit/broken", "/edit/broken?section=2"])
+@pytest.mark.parametrize("url", ["/edit/main/broken", "/edit/main/broken?section=2"])
 def test_done_that_git_fails_says_so(page, wiki, url):
     # Done whose commit git refuses (its branch locked) says so above the text,
     # for a section as for the whole page, and leaves the text as it is.
-    wiki.write("broken", "# Broken\n\n## Part\n\nold line\n")
+    wiki.write("main/broken", "# Broken\n\n## Part\n\nold line\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     head = wiki.head()
@@ -625,21 +625,21 @@ def test_done_that_git_fails_says_so(page, wiki, url):
     assert wiki.head() == head
     lock.unlink()
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/broken")
-    assert wiki.read("broken") == "# Broken\n\n## Part\n\nold line\n\nnew line"
+    page.wait_for_url("**/page/main/broken")
+    assert wiki.read("main/broken") == "# Broken\n\n## Part\n\nold line\n\nnew line"
 
 
 def _answer_done(page, **answer):
     # Done's POST answered as given (a proxy's page, say); the rest as it is.
-    page.route("**/edit/plain", lambda r: r.fulfill(**answer) if r.request.method == "POST" else r.continue_())
+    page.route("**/edit/main/plain", lambda r: r.fulfill(**answer) if r.request.method == "POST" else r.continue_())
 
 
 def test_done_answered_by_an_html_page_says_not_saved_in_its_own_words(page, wiki):
     # A proxy's 413 page is HTML: its markup isn't put into the banner.
-    wiki.write("plain", "# Plain\n")
+    wiki.write("main/plain", "# Plain\n")
     _answer_done(page, status=413, content_type="text/html",
                  body="<html><body><h1>413 Request Entity Too Large</h1></body></html>")
-    page.goto("/edit/plain")
+    page.goto("/edit/main/plain")
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#save-failed")).to_have_text(
         "⚠ Not saved: Zonewiki couldn’t write the page (its log says why). Your text is still here.")
@@ -650,9 +650,9 @@ def test_a_refused_done_leaves_the_caret_where_it_was(page, wiki, editor_surface
     # Ctrl+S refused: the text was read-only while Done's post was out;
     # writable again, it still has the focus and the caret, so typing
     # goes on where it stopped.
-    wiki.write("plain", "# Plain\n\nold")
+    wiki.write("main/plain", "# Plain\n\nold")
     _answer_done(page, status=413, content_type="text/plain", body="Too large.")
-    page.goto("/edit/plain")
+    page.goto("/edit/main/plain")
     editor = page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type(" one")
@@ -665,17 +665,17 @@ def test_a_refused_done_leaves_the_caret_where_it_was(page, wiki, editor_surface
 def test_enter_on_a_wikilink_whose_save_is_refused_stays_and_says_so(page, wiki):
     # The save before following a link refused: the editor stays with the
     # text, as Done does, instead of leaving it unsaved.
-    wiki.write("plain", "# Plain\n\nSee [[other]]")
-    wiki.write("other", "# Other\n")
+    wiki.write("main/plain", "# Plain\n\nSee [[other]]")
+    wiki.write("main/other", "# Other\n")
     _answer_done(page, status=413, content_type="text/plain", body="Too large.")
-    page.goto("/edit/plain")
+    page.goto("/edit/main/plain")
     page.keyboard.press("Control+End")
     page.keyboard.type(" now")
     for _ in range(7):
         page.keyboard.press("ArrowLeft")
     page.keyboard.press("Enter")
     expect(page.locator("#save-failed")).to_have_text("\u26a0 Not saved: Too large. Your text is still here.")
-    assert page.url.endswith("/edit/plain")
+    assert page.url.endswith("/edit/main/plain")
     page_editor(page).expect_text("# Plain\n\nSee [[other]] now")
 
 
@@ -683,28 +683,28 @@ def test_enter_on_a_wikilink_whose_conflict_turns_out_saved_follows_it(page, wik
     # The save before following a link is sent to the conflict page, but the
     # check after it saves without a clash: the link is followed then too,
     # and the text is on disk.
-    wiki.write("plain", "# Plain\n\nSee [[other]]")
-    wiki.write("other", "# Other\n")
-    _answer_done(page, status=302, headers={"Location": "/edit/plain?conflict=1"})
-    page.goto("/edit/plain")
+    wiki.write("main/plain", "# Plain\n\nSee [[other]]")
+    wiki.write("main/other", "# Other\n")
+    _answer_done(page, status=302, headers={"Location": "/edit/main/plain?conflict=1"})
+    page.goto("/edit/main/plain")
     page.keyboard.press("Control+End")
     page.keyboard.type(" now")
     for _ in range(7):
         page.keyboard.press("ArrowLeft")
     page.keyboard.press("Enter")
-    page.wait_for_url("**/page/other")
-    assert wiki.read("plain") == "# Plain\n\nSee [[other]] now"
+    page.wait_for_url("**/page/main/other")
+    assert wiki.read("main/plain") == "# Plain\n\nSee [[other]] now"
 
 
 def test_done_redirected_to_a_page_that_fails_was_saved(page, wiki):
     # Saved, then the page shown after it fails: that isn't "Not saved".
     # (Sent on anywhere but the page, it is: the login page, below.)
-    wiki.write("plain", "# Plain\n")
-    _answer_done(page, status=302, headers={"Location": "/page/plain"})
-    page.route("**/page/plain", lambda r: r.fulfill(status=500, content_type="text/html", body="<h1>Oops</h1>"))
-    page.goto("/edit/plain")
+    wiki.write("main/plain", "# Plain\n")
+    _answer_done(page, status=302, headers={"Location": "/page/main/plain"})
+    page.route("**/page/main/plain", lambda r: r.fulfill(status=500, content_type="text/html", body="<h1>Oops</h1>"))
+    page.goto("/edit/main/plain")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/plain")
+    page.wait_for_url("**/page/main/plain")
 
 
 # The caret's line in the editor, top and bottom in the window, measured
@@ -725,12 +725,12 @@ _AC_MOBILE_CARET_LINE = """ta => {
 
 
 def _ac_mobile_editor(new_page, wiki, height=520):
-    wiki.write("notes", "# Notes\n\n" + "line\n" * 60)
-    wiki.write("ideas", "# Ideas\n")
+    wiki.write("main/notes", "# Notes\n\n" + "line\n" * 60)
+    wiki.write("main/ideas", "# Ideas\n")
     for i in range(8):                        # a full list, 200px tall
-        wiki.write(f"idea-{i}", f"# Idea {i}\n")
+        wiki.write(f"main/idea-{i}", f"# Idea {i}\n")
     page = new_page(viewport={"width": 390, "height": height}, has_touch=True, is_mobile=True)
-    page.goto("/edit/notes")
+    page.goto("/edit/main/notes")
     editor = page_editor(page)
     editor.click()
     page.keyboard.press("Control+End")
@@ -853,9 +853,9 @@ def test_the_line_typed_on_stops_below_the_bars(new_page, wiki, width):
     to the window's top (a phone's format bar alone); a letter typed on a
     line under them scrolls it out from under them, and so does a line
     moved to with the arrows (the root's scroll padding, style.css)."""
-    wiki.write("long", "# Long\n\n" + "".join(f"## Part {i}\n\n" + "Words here. " * 60 + "\n\n" for i in range(8)))
+    wiki.write("main/long", "# Long\n\n" + "".join(f"## Part {i}\n\n" + "Words here. " * 60 + "\n\n" for i in range(8)))
     page = new_page(viewport={"width": width, "height": 800})
-    page.goto("/edit/long")
+    page.goto("/edit/main/long")
     field = markdown_field(page).locator
     field.click()
     field.evaluate("t => { const at = t.value.indexOf('## Part 4'); t.setSelectionRange(at, at); }")

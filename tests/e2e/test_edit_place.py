@@ -76,32 +76,32 @@ def _expect_offset(page, text, want, field=None, timeout=5.0):
 @pytest.mark.both_surfaces
 @pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["desktop", "phone"])
 def test_edit_and_done_keep_the_block_being_read(new_page, wiki, viewport):
-    wiki.write("long", BLOCKS)
+    wiki.write("main/long", BLOCKS)
     page = new_page(viewport=viewport)
-    page.goto("/page/long")
+    page.goto("/page/main/long")
     # 5px: a block at the top bar's edge is under the markdown editor's
     # formatting bar (the visual editor's toolbar on a wide screen) unless
     # the place is measured from that bar.
     _scroll_to(page, "Block 17", 5)
     page.keyboard.press("e")
-    page.wait_for_url("**/edit/long")
+    page.wait_for_url("**/edit/main/long")
     field = page_editor(page)
     _expect_offset(page, "Block 17", 5, field)
     _scroll_to(page, "Block 25", 60, field)
     page.keyboard.press("Control+s")   # Done, from where the text was scrolled to
-    page.wait_for_url("**/page/long")
+    page.wait_for_url("**/page/main/long")
     _expect_offset(page, "Block 25", 60)
 
 
 @pytest.mark.both_surfaces
 def test_a_block_gone_opens_the_editor_at_the_top(new_page, wiki):
-    wiki.write("long", BLOCKS)
+    wiki.write("main/long", BLOCKS)
     page = new_page(viewport=DESKTOP)
-    page.goto("/page/long")
+    page.goto("/page/main/long")
     _scroll_to(page, "Block 17", 37)
-    wiki.write("long", BLOCKS.replace("Block 17 says", "Something else says"))
+    wiki.write("main/long", BLOCKS.replace("Block 17 says", "Something else says"))
     page.locator(".page-header a.btn-head").click()
-    page.wait_for_url("**/edit/long")
+    page.wait_for_url("**/edit/main/long")
     page_editor(page)
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200))))")
     assert page.evaluate("window.scrollY") == 0
@@ -109,9 +109,9 @@ def test_a_block_gone_opens_the_editor_at_the_top(new_page, wiki):
 
 @pytest.mark.both_surfaces
 def test_the_editor_lists_its_own_headings(new_page, wiki):
-    wiki.write("release", TOC_PAGE)
+    wiki.write("main/release", TOC_PAGE)
     page = new_page(viewport=WIDE)
-    page.goto("/edit/release")
+    page.goto("/edit/main/release")
     field = page_editor(page)
     if page.locator(".preview-pane.visible").count():
         # Markdown's preview takes the columns' place; the list, not made
@@ -130,45 +130,45 @@ def test_the_editor_lists_its_own_headings(new_page, wiki):
     top = _offset(page, "## Part 3", field) + page.evaluate(f"() => {{ {PLACE_JS} return barLine(); }}") \
         if isinstance(field, MarkdownField) else box_of(page.locator(".ProseMirror > h2", has_text="Part 3"))["y"]
     assert abs(top - room) <= 4, (top, room)
-    assert page.url.endswith("/edit/release")
+    assert page.url.endswith("/edit/main/release")
     expect(toc.locator("a.active")).to_have_text("Part 3")
 
 
 @pytest.mark.both_surfaces
 def test_done_at_the_top_drops_a_place_kept_before(new_page, wiki):
-    wiki.write("long", BLOCKS)
+    wiki.write("main/long", BLOCKS)
     page = new_page(viewport=DESKTOP)
-    page.goto("/edit/long")
+    page.goto("/edit/main/long")
     field = page_editor(page)
     _scroll_to(page, "Block 20", 60, field)
     page.reload()   # leaving keeps the place for the view
     page_editor(page)
     page.evaluate("window.scrollTo(0, 0)")
     page.keyboard.press("Control+s")
-    page.wait_for_url("**/page/long")
+    page.wait_for_url("**/page/main/long")
     page.evaluate("() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 200)))")
     assert page.evaluate("window.scrollY") == 0
 
 
 def test_a_place_not_as_kept_is_none(new_page, wiki):
-    wiki.write("long", BLOCKS + "$$\nx^2\n$$\n")
+    wiki.write("main/long", BLOCKS + "$$\nx^2\n$$\n")
     page = new_page(viewport=DESKTOP)
-    page.add_init_script("""if (location.pathname === '/page/long') sessionStorage.setItem('zone_place',
-      JSON.stringify({ page: '/edit/long', to: 'view', i: 3, print: null, top: 5, at: Date.now() }));""")
-    page.goto("/edit/long")
+    page.add_init_script("""if (location.pathname === '/page/main/long') sessionStorage.setItem('zone_place',
+      JSON.stringify({ page: '/edit/main/long', to: 'view', i: 3, print: null, top: 5, at: Date.now() }));""")
+    page.goto("/edit/main/long")
     field = page_editor(page)
     _scroll_to(page, "Block 20", 60, field)
     page.keyboard.press("Control+s")
-    page.wait_for_url("**/page/long")
+    page.wait_for_url("**/page/main/long")
     expect(page.locator("article.page-content .math-display .katex").first).to_be_attached()
     assert page.evaluate("window.scrollY") == 0
 
 
 @pytest.mark.both_surfaces
 def test_the_editor_lists_no_contents_under_three_headings(new_page, wiki):
-    wiki.write("short", "# Short\n\n## One\n\nText.\n\n## Two\n\nMore.\n")
+    wiki.write("main/short", "# Short\n\n## One\n\nText.\n\n## Two\n\nMore.\n")
     page = new_page(viewport=WIDE)
-    page.goto("/edit/short")
+    page.goto("/edit/main/short")
     field = page_editor(page)
     if page.locator(".preview-pane.visible").count():
         page.keyboard.press("F2")

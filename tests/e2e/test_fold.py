@@ -43,8 +43,8 @@ def _fold(page, hid, alt=False):
 
 
 def test_fold_hides_the_section_up_to_the_next_heading(page, wiki):
-    path = wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    path = wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     one = page.locator("article #one .section-fold")
     expect(one).to_have_attribute("aria-expanded", "true")
     # A heading with nothing under it has no chevron.
@@ -78,8 +78,8 @@ def test_fold_hides_the_section_up_to_the_next_heading(page, wiki):
 
 
 def test_a_folded_subsection_stays_folded_inside_its_section(page, wiki):
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     _fold(page, "detail")
     expect(page.get_by_text("Detail text")).to_be_hidden()
     detail = page.locator("article #detail")
@@ -93,8 +93,8 @@ def test_a_folded_subsection_stays_folded_inside_its_section(page, wiki):
 
 
 def test_alt_click_and_z_fold_every_section(page, wiki):
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     _fold(page, "two", alt=True)
     for text in ("First text.", "Second text", "Third text."):
         expect(page.get_by_text(text)).to_be_hidden()
@@ -113,9 +113,9 @@ def test_alt_click_and_z_fold_every_section(page, wiki):
 
 
 def test_links_into_a_folded_section_unfold_it(new_page, wiki):
-    wiki.write("folds", FOLDS)
+    wiki.write("main/folds", FOLDS)
     page = new_page(viewport=BIG)
-    page.goto("/page/folds")
+    page.goto("/page/main/folds")
     page.keyboard.press("z")
     # The side TOC's link to a ###: it and its ## open.
     page.locator(".rail-toc a[href='#detail']").click()
@@ -137,8 +137,8 @@ def test_links_into_a_folded_section_unfold_it(new_page, wiki):
 
 
 def test_copying_a_folded_sections_link_keeps_it_folded(page, wiki):
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     _fold(page, "two")
     page.locator("article #two").hover()
@@ -148,8 +148,8 @@ def test_copying_a_folded_sections_link_keeps_it_folded(page, wiki):
 
 
 def test_search_highlight_in_a_folded_section_unfolds_it(page, wiki):
-    wiki.write("folds", FOLDS + "\nzebra again.\n")
-    page.goto("/page/folds?hl=zebra")
+    wiki.write("main/folds", FOLDS + "\nzebra again.\n")
+    page.goto("/page/main/folds?hl=zebra")
     expect(page.locator(".search-hl-bar")).to_contain_text("1 of 2")
     page.keyboard.press("z")
     expect(page.get_by_text("Second text")).to_be_hidden()
@@ -160,8 +160,8 @@ def test_search_highlight_in_a_folded_section_unfolds_it(page, wiki):
 
 
 def test_section_jump_skips_folded_headings(page, wiki):
-    wiki.write("folds", FOLDS + "\nFiller.\n" * 200)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS + "\nFiller.\n" * 200)
+    page.goto("/page/main/folds")
     _fold(page, "one")
     page.keyboard.press("]")
     expect(page).to_have_url(re.compile(r"#one$"))
@@ -170,8 +170,8 @@ def test_section_jump_skips_folded_headings(page, wiki):
 
 
 def test_presentation_and_print_show_folded_sections(page, wiki):
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     page.keyboard.press("z")
     page.keyboard.press("p")
     overlay = page.locator(".presentation-overlay")
@@ -192,8 +192,8 @@ def test_presentation_and_print_show_folded_sections(page, wiki):
 def test_p_while_presenting_opens_no_second_presentation(page, wiki):
     # p (or Present) while one shows opened another over it, and Esc then
     # left the first one on the screen, with no key to close it.
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     page.keyboard.press("p")
     overlay = page.locator(".presentation-overlay")
     expect(overlay).to_have_count(1)
@@ -206,8 +206,8 @@ def test_p_while_presenting_opens_no_second_presentation(page, wiki):
 
 
 def test_chevron_sits_in_the_margin_and_the_link_icon_after_the_heading(page, wiki):
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     h = page.locator("article #one")
     fold, link = h.locator(".section-fold"), h.locator(".heading-link")
     expect(fold).to_have_css("opacity", "0")
@@ -224,9 +224,9 @@ def test_chevron_sits_in_the_margin_and_the_link_icon_after_the_heading(page, wi
 
 @pytest.mark.parametrize("touch", [False, True])
 def test_chevron_on_phones_is_shown_after_the_heading(new_page, wiki, touch):
-    wiki.write("folds", FOLDS)
+    wiki.write("main/folds", FOLDS)
     page = new_page(**TOUCH_PHONE) if touch else new_page(viewport=PHONE)
-    page.goto("/page/folds")
+    page.goto("/page/main/folds")
     h = page.locator("article #one")
     fold = h.locator(".section-fold")
     expect(fold).not_to_have_css("opacity", "0")
@@ -242,8 +242,8 @@ def test_chevron_on_phones_is_shown_after_the_heading(new_page, wiki, touch):
 
 
 def test_folded_label_in_the_wavy_line_unfolds(page, wiki):
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     header = page.locator("article .section-header", has=page.locator("#two"))
     label = header.locator(".section-folded-label")
     expect(label).to_be_hidden()
@@ -265,13 +265,13 @@ def test_folded_label_in_the_wavy_line_unfolds(page, wiki):
     label.click()
     expect(page.get_by_text("Detail text")).to_be_visible()
     # Not part of the heading's text for search highlights.
-    page.goto("/page/folds?hl=folded")
+    page.goto("/page/main/folds?hl=folded")
     expect(page.locator(".search-hl-bar")).to_have_count(0)
 
 
 def test_presentation_edit_button_is_the_sections_pencil(page, wiki):
-    wiki.write("folds", FOLDS)
-    page.goto("/page/folds")
+    wiki.write("main/folds", FOLDS)
+    page.goto("/page/main/folds")
     pencil = page.locator(".section-edit-btn").first.get_attribute("href")
     assert "&h=" in pencil
     page.keyboard.press("p")
