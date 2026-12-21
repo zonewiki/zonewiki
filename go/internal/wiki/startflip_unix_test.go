@@ -123,7 +123,7 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 
 // A start on an empty folder makes a new wiki: its format file says 4,
 // and main/ is a repository.
-func TestStartNewWikiFileThenMainThroughStart(t *testing.T) {
+func TestStartNewWikiMainThenFileThroughStart(t *testing.T) {
 	startFlipSkipNoGit(t)
 	dir := t.TempDir()
 	if out, err := startKindChildRun(dir); err != nil {

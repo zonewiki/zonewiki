@@ -106,11 +106,18 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 // splitWikiError: why a folder without a format file isn't taken as one
 // store: it holds the users' folder of a store per space (~/) or a
 // store's folder with its own repository (main/.git, a space's), as a
-// wiki in ReposFormat whose format file went away does. Taken as one
+// wiki in ReposFormat whose format file went away does (not a main/ a new
+// wiki's start left before its format file: newWikiMainLeft). Taken as one
 // store, its spaces would read as not there and a start would make one
 // repository of them all. An error too where a folder can't be looked at.
 func (st *Store) splitWikiError() error {
-	if at, err := storeRepoIn(st.Cfg.Data, ""); at != "" || err != nil {
+	except := ""
+	if left, err := newWikiMainLeft(st.Cfg.Data); err != nil {
+		return formatMissing(st.Cfg.Data, string(mainStore), err)
+	} else if left {
+		except = string(mainStore) // a new wiki's, its start stopped before the format file
+	}
+	if at, err := storeRepoIn(st.Cfg.Data, except); at != "" || err != nil {
 		return formatMissing(st.Cfg.Data, at, err)
 	}
 	return nil

@@ -406,7 +406,8 @@ func (st *Store) StartFolderError() error {
 // Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
 // in the home folder makes ~/zonewiki, the default wiki) is told apart:
 // --init is never what it wants. A folder that can't be listed is
-// refused: what it holds can't be seen.
+// refused: what it holds can't be seen. A main/ a new wiki's start left
+// before its format file (newWikiMainLeft) is a new wiki's.
 func (st *Store) NewWikiError() error {
 	if st.Cfg.Init {
 		return nil
@@ -424,16 +425,9 @@ func (st *Store) NewWikiError() error {
 	if err != nil { // never "nothing there": the start would make it a wiki over what it can't see
 		return fmt.Errorf("%s can't be listed, to see whether it holds a wiki (%v)", st.Cfg.Data, err)
 	}
-	var names []string
-	for _, e := range entries {
-		if notNewWikisFile(e.Name()) {
-			continue
-		}
-		name := e.Name()
-		if e.IsDir() {
-			name += "/"
-		}
-		names = append(names, name)
+	names, err := notNewWikisEntries(st.Cfg.Data, entries)
+	if err != nil {
+		return err
 	}
 	if len(names) == 0 {
 		return nil
@@ -455,6 +449,29 @@ func (st *Store) NewWikiError() error {
 		"pages and %s. If that is what you want, start Zonewiki once with --init "+
 		"(or ZONE_INIT=1, in .env for the container); else set ZONE_DATA to an empty folder or to your wiki.",
 		st.Cfg.Data, shown, history)
+}
+
+// notNewWikisEntries: the names of the entries of the wiki's folder
+// data that are none of a new wiki's (notNewWikisFile, and a main/ a new
+// wiki's start left before its format file: newWikiMainLeft), a folder's
+// with a slash (NewWikiError).
+func notNewWikisEntries(data string, entries []os.DirEntry) ([]string, error) {
+	mainLeft, err := newWikiMainLeft(data)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if notNewWikisFile(e.Name()) || mainLeft && e.Name() == string(mainStore) {
+			continue
+		}
+		name := e.Name()
+		if e.IsDir() {
+			name += "/"
+		}
+		names = append(names, name)
+	}
+	return names, nil
 }
 
 // notNewWikisFile: name, in the wiki's folder, is none of a new wiki's
