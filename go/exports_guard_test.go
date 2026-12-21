@@ -148,6 +148,9 @@ func TestEveryPagesExportIsUsedAbove(t *testing.T) {
 	checkExportsUsedAbove(t, s, s.pages, "Pages", "internal/pages", "pagesNotUsedAbove", pagesNotUsedAbove)
 }
 
+// spaceRenameNotYetCalled: a step of a space's rename, before its caller.
+const spaceRenameNotYetCalled = "a step of a space's rename (Share…, Make private), called by the operation built after it"
+
 // tasksNotUsedAbove: the exported names of package tasks
 // (go/internal/tasks) that no file outside it but a test uses, in
 // contentNotUsedAbove's form, each with why it is exported all the same.
@@ -228,6 +231,10 @@ var tasksNotUsedAbove = map[string]string{
 	"tasksKind.Words":            throughKinds,
 
 	"Tasks.PlanZonewikisListRename": "Zonewiki's own rename of a list, for the start's step (go/internal/wiki) that renames a list named all or mine",
+
+	"Tasks.RekeyTasksMark":          spaceRenameNotYetCalled,
+	"Tasks.SpaceListFollowsMoved":   spaceRenameNotYetCalled,
+	"Tasks.SpaceRenamedTasksLocked": spaceRenameNotYetCalled,
 }
 
 // TestEveryTasksExportIsUsedAbove: TestEveryContentExportIsUsedAbove's

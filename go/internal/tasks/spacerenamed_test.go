@@ -1,0 +1,154 @@
+package tasks
+
+import (
+	"maps"
+	"os"
+	"slices"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
+)
+
+// spaceRenamedRun: SpaceRenamedTasksLocked of owner for user, landed
+// alone under the task lock, the page lock held (ph); how many writes it
+// planned.
+func spaceRenamedRun(t *testing.T, ph shared.PagesHeld, cn *Tasks, user access.Asker, owner access.Owner) int {
+	t.Helper()
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	tl, err := cn.SpaceRenamedTasksLocked(user, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tl.Writes) == 0 {
+		return 0
+	}
+	_, landed, err := cn.LandFiles(ph, user, nil, shared.FileWrites{Tasks: tl}, store.Landing{User: user.Name, Message: "Share this space"})
+	if tl.Settle != nil {
+		tl.Settle(landed.D, landed.Err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(tl.Writes)
+}
+
+// spaceRenamedSetUp: owner's registry with the list beds (owners: its
+// owners), and the task bed-1 in it as given.
+func spaceRenamedSetUp(t *testing.T, cn *Tasks, owner access.Owner, owners []string, task *access.Task) {
+	t.Helper()
+	cn.TaskFiles.Lock()
+	l := &taskfiles.List{Name: "beds", Owner: owner}
+	l.SetOwners(owners)
+	if _, err := pendingListsLanded(cn.TaskFiles, owner, &taskfiles.Registry{Lists: []*taskfiles.List{l}}); err != nil {
+		t.Fatal(err)
+	}
+	cn.TaskFiles.Unlock()
+	task.ID, task.Title, task.List, task.Owner = "bed-1", "Dig", "beds", owner
+	listsContentWriteTasks(t, cn, owner, task)
+}
+
+func spaceRenamedTask(t *testing.T, cn *Tasks, owner access.Owner) (*access.Task, []string) {
+	t.Helper()
+	open, _, err := cn.TaskFiles.OwnerTasksStrict(owner)
+	if err != nil || len(open) != 1 {
+		t.Fatalf("%s's tasks: %v, %v", owner, open, err)
+	}
+	return open[0], cn.TaskFiles.ReadLists(owner).Find("beds").Owners()
+}
+
+// A private space's tasks after Share… renamed it into the made space
+// garden: the list is alice's, the task shared by her and hers; a second
+// run plans nothing.
+func TestSpaceRenamedTasksAreSharedOnce(t *testing.T) {
+	cn := listsContentOpsWiki(t)
+	owner := taskmodel.SpaceOwner("garden")
+	spaceRenamedSetUp(t, cn, owner, nil, &access.Task{})
+	alice, ph := access.AsUser("alice"), sharedtest.HoldPages(t, cn)
+	if n := spaceRenamedRun(t, ph, cn, alice, owner); n == 0 {
+		t.Fatal("the first run planned nothing")
+	}
+	task, owners := spaceRenamedTask(t, cn, owner)
+	shares := 0
+	for _, h := range task.History {
+		if h.Event == "shared" && h.By == "alice" {
+			shares++
+		}
+	}
+	if task.Assignee != "alice" || shares != 1 || !slices.Equal(owners, []string{"alice"}) {
+		t.Fatalf("after Share: assignee %q, %d shared events, list owners %v", task.Assignee, shares, owners)
+	}
+	if n := spaceRenamedRun(t, ph, cn, alice, owner); n != 0 {
+		t.Fatalf("a second run planned %d writes", n)
+	}
+}
+
+// A made space's tasks after Make private renamed it into alice's private
+// space: no list owners, no one's to do or follow; a second run plans
+// nothing.
+func TestSpaceRenamedTasksAreMadePrivateOnce(t *testing.T) {
+	cn := listsContentOpsWiki(t)
+	writeSpace(t, cn, "~alice/garden", "title = Garden\n")
+	owner := taskmodel.PrivateSpaceOwner("alice", "garden")
+	spaceRenamedSetUp(t, cn, owner, []string{"alice", "bob"}, &access.Task{Assignee: "bob", Followers: []string{"bob", "alice"}})
+	alice, ph := access.AsUser("alice"), sharedtest.HoldPages(t, cn)
+	if n := spaceRenamedRun(t, ph, cn, alice, owner); n == 0 {
+		t.Fatal("the first run planned nothing")
+	}
+	task, owners := spaceRenamedTask(t, cn, owner)
+	if task.Assignee != "" || len(task.Followers) != 0 || len(owners) != 0 {
+		t.Fatalf("after Make private: assignee %q, followers %v, list owners %v", task.Assignee, task.Followers, owners)
+	}
+	if n := spaceRenamedRun(t, ph, cn, alice, owner); n != 0 {
+		t.Fatalf("a second run planned %d writes", n)
+	}
+}
+
+// The mark of the task files follows the store's new key, its commit
+// kept, the other lines as they were; a mark without the old key's line
+// is left as it is.
+func TestTasksMarkIsRekeyed(t *testing.T) {
+	cn := membersWiki(t)
+	mark := TasksCheckedMark(map[storage.StoreKey]storage.Version{"main": "aaa", "~alice/journal": "bbb"})
+	if err := os.WriteFile(cn.TasksCheckedPath(), []byte(mark), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	cn.RekeyTasksMark("~alice/journal", "journal")
+	b, _ := os.ReadFile(cn.TasksCheckedPath())
+	if want := TasksCheckedMark(map[storage.StoreKey]storage.Version{"main": "aaa", "journal": "bbb"}); string(b) != want {
+		t.Fatalf("the mark says %q, want %q", b, want)
+	}
+	cn.RekeyTasksMark("~alice/journal", "other")
+	if again, _ := os.ReadFile(cn.TasksCheckedPath()); string(again) != string(b) {
+		t.Fatalf("a mark without the old line changed: %q", again)
+	}
+}
+
+// A space's lists followed after its rename: by who sees it there, under
+// its new owner; anyone else lets go of them.
+func TestSpaceListFollowsStayWithWhoSeesTheSpace(t *testing.T) {
+	cn := listsContentOpsWiki(t)
+	from, to := taskmodel.SpaceOwner("garden"), taskmodel.PrivateSpaceOwner("alice", "garden")
+	other := shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "beds")
+	for _, user := range []string{"alice", "bob"} {
+		cn.ChangeWatches(user, func(w *shared.Watched) bool {
+			w.Lists = map[string]string{shared.ListFollowKey(from, "beds"): "2026-01-01", other: "2026-01-02"}
+			return true
+		})
+	}
+	cn.SpaceListFollowsMoved(from, to)
+	want := map[string]map[string]string{
+		"alice": {shared.ListFollowKey(to, "beds"): "2026-01-01", other: "2026-01-02"},
+		"bob":   {other: "2026-01-02"},
+	}
+	for user, lists := range want {
+		if got := cn.WatchesOf(user).Lists; !maps.Equal(got, lists) {
+			t.Errorf("%s follows %v, want %v", user, got, lists)
+		}
+	}
+}

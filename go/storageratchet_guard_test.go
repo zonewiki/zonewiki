@@ -429,6 +429,7 @@ var storageReadsToday = map[string]int{
 	"internal/tasks/tasksetup.go tasksUnchecked":              1,
 	"internal/tasks/tasksetup.go hasHistory":                  1,
 	"internal/tasks/tasksetup.go taskDirs":                    1,
+	"internal/tasks/spacerenamed.go RekeyTasksMark":           1, // .zone/tasks-checked, as tasksUnchecked reads it
 	"internal/shared/unversioned.go UncommittedFiles":         1, // each file's time on disk (UncommittedFileOf), as UncommittedEntries, pendingSaid and the commit routes had it
 	"internal/shared/watchfile.go ChangeWatches":              1,
 	"internal/shared/watchfile.go loadWatches":                1,
