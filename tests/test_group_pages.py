@@ -303,10 +303,14 @@ def test_a_folder_of_no_group_is_seen_by_no_one(client, wiki):
     client.live.stop()      # the next request starts it again, and a start logs what no one sees
     for who in ("alice", "dana"):
         sign_in(client, who)
-        for slug in (layout.space("ghosts", "x"), layout.space("orphans", "x"), layout.space("nothere", "y")):
-            assert client.get(f"/page/{slug}", headers=HOST).status_code in (400, 404), slug
+        # A no one's folder answers as a space that isn't there does, whatever the spelling
+        # (on format 4 that answer is 400; which one is the Y04/Y11 question, not this test's).
+        answers = {slug: client.get(f"/page/{slug}", headers=HOST).status_code
+                   for slug in (layout.space("ghosts", "x"), layout.space("orphans", "x"), layout.space("Ghosts", "x"),
+                                layout.space("GHOSTS", "x"), layout.space("nothere", "y"))}
+        assert set(answers.values()) == {answers[layout.space("nothere", "y")]}, answers
         listed = [p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()]
-        assert not any(s.startswith((layout.space("ghosts"), layout.space("orphans"))) for s in listed)
+        assert not any(s.startswith((layout.space("ghosts"), layout.space("orphans"), "Ghosts", "GHOSTS")) for s in listed)
     log = client.live.log.read_text()
     named = next(line for line in log.splitlines() if "no space's file names them" in line)
     assert layout.space("ghosts") in named and "--existing-folder" in named
@@ -406,8 +410,8 @@ def test_the_history_names_no_page_of_the_group_to_anyone_else(client, wiki):
     sign_in(client, "bob")
     body = client.get("/history/main/open-diary", headers=HOST).get_data(as_text=True)
     # Not even the kind of place it came from: Zonewiki's own words.
-    assert f"{layout.space('dev')}/" not in body and "a group&#39;s page" not in body and say.MOVED_IN in body
-    assert f"{layout.space('dev')}/" not in mcp(client, "bob", "history", slug="main/open-diary")
+    assert not names_the_space(body, layout.space("dev")) and "a group&#39;s page" not in body and say.MOVED_IN in body
+    assert not names_the_space(mcp(client, "bob", "history", slug="main/open-diary"), layout.space("dev"))
     # The versions from when it was the group's are the group's.
     assert before[:7] not in body
     sign_in(client, "carol")
@@ -471,12 +475,21 @@ def test_a_filtered_history_hides_the_same_names(client, wiki, folder, said):
     want = IN_FROM_ELSEWHERE    # the commit in his space names no other side of the move
     for filtered in ({}, {"watched": True}, {"under": "main/notes"}, {"watched": True, "under": "main/notes"}):
         text = mcp(client, "bob", "history", **filtered)
-        assert want in text and SECRET not in text and f"{folder}/" not in text, (filtered, text)
+        assert want in text and SECRET not in text and not names_the_space(text, folder), (filtered, text)
     for query in ("", "?watched=1", "?under=main/notes", "?watched=1&under=main/notes"):
         body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
-        assert want.replace("'", "&#39;") in body and SECRET not in body and f"{folder}/" not in body, query
+        assert want.replace("'", "&#39;") in body and SECRET not in body and not names_the_space(body, folder), query
     # Who sees the page reads its name, filtered or not.
     assert f"Moved from “{old}”" in mcp(client, "alice", "history", under="main/notes")
+
+
+def names_the_space(text, folder):
+    """Whether text names the space folder: as a path, a word of its own
+    (between tags, spaces or quotes, at a sentence's end), or as @folder.
+    Not as a part of another word (the build's "0.9.0-dev")."""
+    words = (f"{folder}/", f">{folder}<", f" {folder} ", f" {folder}.", f" {folder},", f"@{folder}",
+             f"“{folder}”", f'"{folder}"', f"&#34;{folder}&#34;", f"&quot;{folder}&quot;", f"'{folder}'", f"&#39;{folder}&#39;")
+    return any(w in text for w in words)
 
 
 # Names with what a sentence goes on with or ends a path at: " to ", a
@@ -494,12 +507,12 @@ def reads_to_bob(client, wants, folder):
     assert client.post("/watch", data={"folder": "main/notes", "on": "1"}, headers=HOST).status_code == 303
     for filtered in ({}, {"watched": True}, {"under": "main/notes"}, {"watched": True, "under": "main/notes"}):
         text = mcp(client, "bob", "history", limit=50, **filtered)
-        assert SECRET not in text and f"{folder}/" not in text, (filtered, text)
+        assert SECRET not in text and not names_the_space(text, folder), (filtered, text)
         for want in wants:
             assert want in text, (filtered, want, text)
     for query in ("", "?watched=1", "?under=main/notes", "?watched=1&under=main/notes"):
         body = client.get(f"/changes{query}", headers=HOST).get_data(as_text=True)
-        assert SECRET not in body and f"{folder}/" not in body, query
+        assert SECRET not in body and not names_the_space(body, folder), query
         for want in wants:
             assert want.replace("'", "&#39;") in body, (query, want)
 
@@ -543,7 +556,7 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
     reads_to_bob(client, [IN_FROM_ELSEWHERE], folder)
     # The moved page's own history starts with the move, in Zonewiki's words.
     page = client.get("/history/main/notes/moved-0/a", headers=HOST).get_data(as_text=True)
-    assert IN_FROM_ELSEWHERE in page and SECRET not in page and f"{folder}/" not in page
+    assert IN_FROM_ELSEWHERE in page and SECRET not in page and not names_the_space(page, folder)
     assert SECRET not in mcp(client, "bob", "history", slug="main/notes/moved-0/a")
     # Who sees the folder reads its name, filtered or not.
     assert "Move 2 pages" in mcp(client, "alice", "history", under="main/notes")
