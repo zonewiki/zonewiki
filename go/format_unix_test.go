@@ -370,14 +370,20 @@ func TestFormatDiskNeedCountsTheStage(t *testing.T) {
 // never to start Zonewiki on it (which would make the root a repository
 // over the spaces' own).
 func TestFormatAdvisesTheTombstoneBesideTheArchive(t *testing.T) {
-	dir, getenv := formatFrameWiki(t)
-	if err := os.Remove(filepath.Join(dir, store.FormatFileName)); err != nil {
-		t.Fatal(err)
-	}
-	formatFrameWrite(t, dir, ".zone/archive/format-3/git/HEAD", "ref: refs/heads/main\n")
-	code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
-	if code != formatExitRefused || !strings.Contains(errs, "write 4 into "+store.FormatFileName) || strings.Contains(errs, "start Zonewiki once") {
-		t.Errorf("exit %d, want 3 saying to write 4: %s", code, errs)
+	for _, format := range []string{"", "3\n"} {
+		dir, getenv := formatFrameWiki(t)
+		if format == "" {
+			if err := os.Remove(filepath.Join(dir, store.FormatFileName)); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			formatFrameWrite(t, dir, store.FormatFileName, format)
+		}
+		formatFrameWrite(t, dir, ".zone/archive/format-3/git/HEAD", "ref: refs/heads/main\n")
+		code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
+		if code != formatExitRefused || !strings.Contains(errs, "write 4 into "+store.FormatFileName) || strings.Contains(errs, "start Zonewiki once") || strings.Contains(errs, "move it away first") {
+			t.Errorf("format %q: exit %d, want 3 saying to write 4: %s", format, code, errs)
+		}
 	}
 }
 

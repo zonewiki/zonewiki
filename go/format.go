@@ -266,13 +266,14 @@ func (r *formatRun) refuse(word, text string, args ...any) {
 }
 
 // checkFormat: the wiki's format and the format's journal: refused below
-// 3 (beside the archive a switch leaves with what to write, as
-// store.FormatCutOffIn says, never "start it") or with 0.8's journal
-// there (an older step unfinished), above 4, with
-// a journal past the stage or any journal below 3 (the tombstone lost or
-// taken back), in 3 with an archive of an earlier format, in 4 without a
-// journal but with what a switch leaves only cut off (checkCutOff),
-// and a dry run in 4 with a journal. A real
+// 4 beside the archive a switch leaves (with what to write, as
+// store.FormatCutOffIn says: never "start it", nor "move it away" alone,
+// after which a start would make the root a repository over the
+// spaces'), below 3 otherwise ("start it"), with 0.8's journal there (an
+// older step unfinished), above 4, with a journal past the stage or any
+// journal below 3 (the tombstone lost or taken back), in 4 without a
+// journal but with what a switch leaves only cut off (checkCutOff), and a
+// dry run in 4 with a journal. A real
 // run in 4 with a journal takes the switch on (resuming). True for
 // format 4 with no journal: nothing to do.
 func (r *formatRun) checkFormat() bool {
@@ -302,7 +303,7 @@ func (r *formatRun) checkFormat() bool {
 		}
 		r.refuse("format", "the wiki is in format %d: start Zonewiki once on it, which takes it to format %d, then format it", p.Format, store.TabsFormat)
 	default:
-		r.checkArchive()
+		r.checkCutOff()
 	}
 	return false
 }
@@ -331,18 +332,6 @@ func (r *formatRun) checkCutOff() bool {
 		r.refuse("format", "%v", err)
 	}
 	return err != nil
-}
-
-// checkArchive: no archive of an earlier format where the switch puts
-// this one's (the format refuses rather than mix two).
-func (r *formatRun) checkArchive() {
-	archive := r.zonePath(formatArchiveDir)
-	switch there, err := formatThere(archive); {
-	case err != nil:
-		r.refuse("format", "%s can't be looked for (%v)", archive, err)
-	case there:
-		r.refuse("format", "%s is there, where the format keeps the wiki as it was: move it away first", archive)
-	}
 }
 
 // checkGit: the history P1 commits to and the archive keeps: git
