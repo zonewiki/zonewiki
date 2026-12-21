@@ -478,9 +478,14 @@ func formatSwitchMainIn(dir string, args ...string) int {
 // spaces' repositories at their keys, the old .zone not yet archived) is
 // refused with words that say to resume the format, and writes nothing:
 // a space it added to the old .zone would go to the archive with it. So
-// is one on a copy whose journal was lost (store.FormatCutOffIn).
+// is one on a copy whose journal was lost (store.FormatCutOffIn). The
+// user commands that write other files of .zone than the settings file
+// (an invite's or a reset's link, a removal's note) are refused alike.
 func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, true)
+	if code := userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, strings.NewReader("password\npassword\n"), io.Discard, io.Discard); code != 0 {
+		t.Fatal("user add bob")
+	}
 	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config"), "--unserved"); code != formatExitSwitch {
 		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
 	}
@@ -488,6 +493,12 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	var errs bytes.Buffer
 	if code := spaceMain(wiki.NewWiki(), []string{"add", "x", "+alice:owns"}, getenv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
 		t.Errorf("space add: exit %d: %s", code, errs.String())
+	}
+	for _, args := range [][]string{{"invite", "carol"}, {"reset", "alice"}, {"remove", "bob"}} {
+		errs.Reset()
+		if code := userMain(wiki.NewWiki(), args, getenv, strings.NewReader(""), io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
+			t.Errorf("user %s: exit %d: %s", args[0], code, errs.String())
+		}
 	}
 	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
 	lost, lostEnv := formatSwitchCopy(t, dir)

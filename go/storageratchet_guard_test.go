@@ -324,6 +324,7 @@ var storageReadsToday = map[string]int{
 	"commands.go openConfig":                                  3, // OtherStoreError: the other store's files looked for, as the start does
 	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
 	"commands.go userCommand.remove":                          1,
+	"commands.go userCommand.shareSettings":                   1, // the settings lock, shared (a flock), for user invite, reset and remove's writes of .zone beside the settings file
 	"eval.go evalConfig":                                      2, // OtherStoreError: the other store's files looked for, as the start does
 	"eval.go loadFloors":                                      1,
 	"eval.go loadQuestions":                                   1,
