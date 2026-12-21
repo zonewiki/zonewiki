@@ -137,26 +137,26 @@ TAB_BODIES = {
 
 # Route, method, path, request: carol on what is shared.
 WRITES = [
-    ("POST /edit/{slug...}", "POST", "/edit/plans", {"data": {"content": "# Carol\n"}}),
-    ("POST /api/save/{slug...}", "POST", "/api/save/plans", {"data": {"content": "# Carol\n"}}),
+    ("POST /edit/{slug...}", "POST", "/edit/main/plans", {"data": {"content": "# Carol\n"}}),
+    ("POST /api/save/{slug...}", "POST", "/api/save/main/plans", {"data": {"content": "# Carol\n"}}),
     # Notes who edits the page (in memory, told to its other editors), or drops that note (leaving=1).
-    ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/plans", {}),
-    ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/plans?leaving=1", {}),
+    ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/main/plans", {}),
+    ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/main/plans?leaving=1", {}),
     ("POST /new", "POST", "/new", {"data": {"slug": "carols-shared"}}),
     ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": "plans"}}),
     ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": "plans", "target": "x/garden"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": "renamed"}}),
-    ("POST /rename/{slug...}", "POST", "/rename/plans", {"data": {"new_name": layout.own("carol", "plans")}}),
+    ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "renamed"}}),
+    ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": layout.own("carol", "plans")}}),
     ("POST /move-folder/{path...}", "POST", "/move-folder/folder", {"data": {"space": "", "path": "carols"}}),
     ("POST /move-folder/{path...}", "POST", "/move-folder/folder", {"data": {"space": layout.own("carol"), "path": "folder"}}),
-    ("POST /delete/{slug...}", "POST", "/delete/plans", {}),
-    ("POST /restore/{rest...}", "POST", "/restore/plans/HEAD", {}),
-    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/plans/HEAD", {}),
+    ("POST /delete/{slug...}", "POST", "/delete/main/plans", {}),
+    ("POST /restore/{rest...}", "POST", "/restore/main/plans/HEAD", {}),
+    ("POST /restore-deleted/{rest...}", "POST", "/restore-deleted/main/plans/HEAD", {}),
     ("POST /changes/undo", "POST", "/changes/undo?sha=abcdef1", {}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "", "name": "carols"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "folder", "name": "carols"}}),
     ("POST /append/{slug...}", "POST", "/append/{note}", {"data": {"page": "plans", "heading": "Carol's"}}),
-    ("POST /api/toggle-checkbox/{slug...}", "POST", "/api/toggle-checkbox/plans", {"data": {"idx": "0"}}),
+    ("POST /api/toggle-checkbox/{slug...}", "POST", "/api/toggle-checkbox/main/plans", {"data": {"idx": "0"}}),
     ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "plans.md"}}),
     ("POST /api/commit-all", "POST", "/api/commit-all", {}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png"), "page": "plans"}}),
@@ -420,9 +420,9 @@ def test_the_assistant_of_who_also_writes_through_a_group_is_never_held_to_readi
 def test_who_reads_the_main_space_reads_it_and_is_told_why_not(client, member):
     """carol, who reads the main space, sees its pages and tasks; a write
     there is refused as one who reads it alone, to her and her assistant."""
-    assert "shared words" in client.get("/page/plans", headers=HOST).data.decode()
+    assert "shared words" in client.get("/page/main/plans", headers=HOST).data.decode()
     assert any(t["id"] == IDS["task"] for t in client.get("/api/tasks", headers=HOST).get_json())
-    resp = client.post("/api/save/plans", data={"content": "# C\n"}, headers=HOST)
+    resp = client.post("/api/save/main/plans", data={"content": "# C\n"}, headers=HOST)
     assert resp.status_code == 403 and READS_ALONE in resp.data.decode()
     assert READS_ALONE in mcp(client, "update_task", id=IDS["task"], title="C")
 
@@ -442,8 +442,8 @@ def test_who_reads_the_main_space_follows_pins_watches_and_is_told(client, membe
     assert "team" in json.dumps(kept.get("lists")) and "plans" in json.dumps(kept.get("watch")), kept
     assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, head) == []
     login(client, "alice")
-    assert client.post("/tell/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/plans?told=carol"
-    client.post("/edit/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
+    assert client.post("/tell/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/main/plans?told=carol"
+    client.post("/edit/main/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
     assert set(json.loads((wiki / ".zone/watch/carol.json").read_text())["mentions"]) == {"plans", "handbook"}
 
 
@@ -473,9 +473,9 @@ def test_her_assistant_is_pointed_only_to_lists_she_writes_in(request, client, m
 
 @pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
 def test_who_also_writes_through_a_group_writes(client, member):
-    assert client.post("/api/save/plans", data={"content": "# Carol\n"}, headers=HOST).status_code == 200
+    assert client.post("/api/save/main/plans", data={"content": "# Carol\n"}, headers=HOST).status_code == 200
     assert "Carol was here" in client.put(f"/api/tasks/{IDS['task']}", json={"title": "Carol was here"}, headers=HOST).get_data(as_text=True)
-    mcp(client, "append_to_page", slug="plans", content="Carol again")
+    mcp(client, "append_to_page", slug="main/plans", content="Carol again")
     assert (member / "plans.md").read_text() == "# Carol\n\nCarol again\n"
 
 
@@ -484,11 +484,11 @@ def test_an_upload_ticket_asks_her_role_again_when_spent(client, member):
     """A ticket upload_file handed carol while she wrote through crew is
     spent as she is in the space then: made to only read since, it uploads
     nothing."""
-    text = mcp(client, "upload_file", filename="late.txt", page="plans")
+    text = mcp(client, "upload_file", filename="late.txt", page="main/plans")
     ticket = re.search(r"Bearer (upload-[0-9a-f]{64})", text)[1]
     (member / layout.member_list("main")).write_text(AS_MEMBER["reads"][0])
     end = time.monotonic() + 5   # the list is taken up at most once a second
-    while client.post("/api/save/plans", data={"content": "# Probe\n"}, headers=HOST).status_code == 200:
+    while client.post("/api/save/main/plans", data={"content": "# Probe\n"}, headers=HOST).status_code == 200:
         assert time.monotonic() < end
         time.sleep(0.2)
     client.post("/logout", headers=HOST)
@@ -531,7 +531,7 @@ def test_a_viewers_token_uploads_nothing_and_reads_files(client, wiki):
 class TestWhatTheyAreTold:
 
     def test_a_shared_page_says_read_only(self, client, wiki):
-        resp = client.post("/api/save/plans", data={"content": "# C\n"}, headers=HOST)
+        resp = client.post("/api/save/main/plans", data={"content": "# C\n"}, headers=HOST)
         assert resp.status_code == 403 and READ_ONLY in resp.data.decode()
         assert client.post("/tasks/rename", data={"tag": "work", "new_name": "x"}, headers=HOST).status_code == 403
 
@@ -540,18 +540,18 @@ class TestWhatTheyAreTold:
         assert resp.status_code == 403 and READ_ONLY in resp.data.decode()
 
     def test_the_assistant_is_told_too(self, client, wiki):
-        assert READ_ONLY in mcp(client, "write_page", slug="plans", content="# C\n", overwrite=True)
+        assert READ_ONLY in mcp(client, "write_page", slug="main/plans", content="# C\n", overwrite=True)
         assert READ_ONLY in mcp(client, "update_task", id=IDS["task"], title="C")
 
     def test_the_refusal_tells_nothing_of_another_users_folder(self, client, wiki):
         """The gate refuses before the route looks: alice's folder answers as anywhere."""
         a = client.post(f"/api/save/{layout.own('alice', 'x')}", data={"content": "# C\n"}, headers=HOST)
-        b = client.post("/api/save/nothing-here", data={"content": "# C\n"}, headers=HOST)
+        b = client.post("/api/save/main/nothing-here", data={"content": "# C\n"}, headers=HOST)
         assert (a.status_code, a.data) == (b.status_code, b.data) == (403, b.data)
         assert client.get(f"/page/{layout.own('alice', 'x')}", headers=HOST).status_code == 404
 
     def test_she_reads_everything_shared(self, client, wiki):
-        assert "shared words" in client.get("/page/plans", headers=HOST).data.decode()
+        assert "shared words" in client.get("/page/main/plans", headers=HOST).data.decode()
         assert any(t["id"] == IDS["task"] for t in client.get("/api/tasks", headers=HOST).get_json())
 
     def test_her_assistant_reads_a_deleted_pages_history(self, client, wiki):
@@ -559,9 +559,9 @@ class TestWhatTheyAreTold:
         written, asks only that she sees it, not that she may write it."""
         git(wiki, "rm", "-q", "folder/a.md")
         git(wiki, "commit", "-qm", "Delete folder/a")
-        text = mcp(client, "history", slug="folder/a")
+        text = mcp(client, "history", slug="main/folder/a")
         assert "Versions of folder/a (deleted" in text and "Delete folder/a" in text
-        assert mcp(client, "read_guides", slug="folder/new-page").startswith("No guides apply to folder/new-page")
+        assert mcp(client, "read_guides", slug="main/folder/new-page").startswith("No guides apply to folder/new-page")
         assert "only your own folder" in mcp(client, "history", slug=layout.own("alice", "x"))
 
     def test_she_has_no_inbox_to_fill(self, client, wiki):
@@ -592,7 +592,7 @@ class TestWhatTheyAreTold:
         for place in ("", "mine", "list:alice/alices-secret", "list:private/alices-secret", "list:alices-secret"):
             if place:
                 client.set_cookie("zone-tasks-place", place)
-            body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
+            body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
             assert links(body) and set(links(body)) == {"/tasks"}, (place, links(body))
             page = client.get("/tasks", headers=HOST).get_data(as_text=True)
             assert "alices-secret" not in page and "Secret plan" not in page, place
@@ -603,14 +603,14 @@ class TestWhatTheyAreTold:
 class TestTheInterface:
 
     def test_a_page_offers_nothing_to_change(self, client, wiki):
-        body = client.get("/page/plans", headers=HOST).data.decode()
-        assert 'class="page-col read-only"' in body and 'href="/edit/plans"' not in body
+        body = client.get("/page/main/plans", headers=HOST).data.decode()
+        assert 'class="page-col read-only"' in body and 'href="/edit/main/plans"' not in body
         assert 'data-action="rename"' not in body and 'data-action="delete"' not in body
-        assert client.get("/edit/plans", headers=HOST).status_code == 403
-        assert client.get("/edit/new-page", headers=HOST).status_code == 403
+        assert client.get("/edit/main/plans", headers=HOST).status_code == 403
+        assert client.get("/edit/main/new-page", headers=HOST).status_code == 403
 
     def test_nothing_to_make(self, client, wiki):
-        body = client.get("/page/plans", headers=HOST).data.decode()
+        body = client.get("/page/main/plans", headers=HOST).data.decode()
         assert 'data-viewer="1"' in body
         assert 'data-module="private"' not in body and 'data-module="notes"' not in body
         assert client.get("/private", headers=HOST).status_code == 404
@@ -631,7 +631,7 @@ class TestTheInterface:
                        'id="task-import-modal"', "data-settings-"):
             assert writes not in html, writes
         (wiki / "team-page.md").write_text("# Team\n\n[[tasks: list=team]]\n")
-        html = client.get("/page/team-page", headers=HOST).data.decode()
+        html = client.get("/page/main/team-page", headers=HOST).data.decode()
         assert 'id="task-more-btn"' in html and 'data-writes="1"' not in html and "task-import" not in html
         out = client.get("/api/tasks/export?list=team", headers=HOST)
         assert out.status_code == 200 and {t["title"] for t in out.get_json()["tasks"]} == {"Shared task", "Done task"}
@@ -640,8 +640,8 @@ class TestTheInterface:
 
     def test_an_editor_sees_it_all(self, client, wiki):
         login(client, "alice")
-        body = client.get("/page/plans", headers=HOST).data.decode()
-        assert "read-only" not in body and 'href="/edit/plans"' in body and "data-viewer" not in body
+        body = client.get("/page/main/plans", headers=HOST).data.decode()
+        assert "read-only" not in body and 'href="/edit/main/plans"' in body and "data-viewer" not in body
 
 
 # ── Guides are an admin's to change, or the main space's owners' ─────────────
@@ -708,11 +708,11 @@ class TestGuidesAreAnAdmins:
             assert client.post(f"/api/save/{slug}", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
             assert client.get(f"/edit/{slug}", headers=HOST).status_code == 403
             assert MAIN_OWNERS in mcp(client, "write_page", token="bob-token", slug=slug, content="# Mine\n")
-        resp = client.post("/rename/plans", data={"new_name": "notes/agents"}, headers=HOST)
+        resp = client.post("/rename/main/plans", data={"new_name": "notes/agents"}, headers=HOST)
         assert resp.status_code == 403 and (guides / "plans.md").exists()
-        assert MAIN_OWNERS in mcp(client, "rename_page", token="bob-token", slug="tickets/t1", new_slug="tickets/claude")
+        assert MAIN_OWNERS in mcp(client, "rename_page", token="bob-token", slug="main/tickets/t1", new_slug="tickets/claude")
         # A folder with a guide in it moves with an admin only.
-        mcp(client, "rename_page", token="bob-token", slug="tickets/", new_slug="issues/")
+        mcp(client, "rename_page", token="bob-token", slug="main/tickets/", new_slug="issues/")
         assert shared_state(guides) == before
 
     def test_a_replace_across_pages_leaves_the_guides(self, client, guides):
@@ -726,7 +726,7 @@ class TestGuidesAreAnAdmins:
         assert "write a lot" in (guides / "plans.md").read_text()
 
     def test_an_editor_writes_the_other_pages_and_their_own_guide(self, client, guides):
-        assert client.post("/api/save/tickets/t1", data={"content": "# T1\n\nmine\n"}, headers=HOST).status_code == 200
+        assert client.post("/api/save/main/tickets/t1", data={"content": "# T1\n\nmine\n"}, headers=HOST).status_code == 200
         assert client.post(f"/api/save/{layout.own('bob', 'AGENTS')}", data={"content": "# Mine\n"}, headers=HOST).status_code == 200
         assert (guides / layout.own("bob", "AGENTS.md")).read_text() == "# Mine\n"
 
@@ -748,10 +748,10 @@ class TestGuidesAreAnAdmins:
         login_as = lambda name: client.post("/login", data={"username": name, "password": f"{name}-pw"}, headers=HOST)
         client.post("/logout", headers=HOST)
         login_as("alice")
-        assert client.post("/api/save/wiki-guide", data={"content": "# Guide\n\nnew\n"}, headers=HOST).status_code == 200
-        assert client.post("/api/save/tickets/later", data={"content": "# Later\n"}, headers=HOST).status_code == 200
-        assert "read-only" not in client.get("/page/wiki-guide", headers=HOST).data.decode()
-        out = mcp(client, "edit_page", token="alice-token", slug="tickets/style", old_text="keep it short", new_text="x")
+        assert client.post("/api/save/main/wiki-guide", data={"content": "# Guide\n\nnew\n"}, headers=HOST).status_code == 200
+        assert client.post("/api/save/main/tickets/later", data={"content": "# Later\n"}, headers=HOST).status_code == 200
+        assert "read-only" not in client.get("/page/main/wiki-guide", headers=HOST).data.decode()
+        out = mcp(client, "edit_page", token="alice-token", slug="main/tickets/style", old_text="keep it short", new_text="x")
         assert ADMINS_ONLY not in out and MAIN_OWNERS not in out
 
 @pytest.mark.parametrize("member", ["reads"], indirect=True)

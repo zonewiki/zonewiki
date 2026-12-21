@@ -38,7 +38,7 @@ def required(mail_wiki, monkeypatch):
     return mail_wiki
 
 
-def held(client, path="/page/index"):
+def held(client, path="/page/main/index"):
     """A GET of path is sent to the Notifications tab."""
     resp = client.get(path, headers=HOST)
     return resp.status_code == 302 and resp.headers["Location"] == "/notifications"
@@ -68,7 +68,7 @@ def test_a_user_without_an_address_is_held_until_they_confirm_one(client, requir
     resp = client.get("/api/pages", headers=HOST)
     assert resp.status_code == 403 and REQUIRED in resp.get_data(as_text=True)
     confirm(client, required, "bob", "bob@example.org")
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert client.get("/page/main/index", headers=HOST).status_code == 200
     assert save(client, "index", "# Mine\n").status_code in (200, 302)
     assert REQUIRED not in client.get("/notifications", headers=HOST).get_data(as_text=True)
 
@@ -82,20 +82,20 @@ def test_a_viewer_is_held_and_confirms(client, required):
     login(client, "carol")
     assert held(client)
     confirm(client, required, "carol", "carol@example.org")
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert client.get("/page/main/index", headers=HOST).status_code == 200
 
 
 def test_a_shared_account_and_one_with_an_address_are_not_held(client, required):
     for name in ("dan", "alice"):
         login(client, name)
-        assert client.get("/page/index", headers=HOST).status_code == 200
+        assert client.get("/page/main/index", headers=HOST).status_code == 200
 
 
 def test_signing_out_and_in_stay_open(client, required):
     login(client, "bob")
     assert client.post("/logout", headers=HOST).status_code in (302, 303)
     assert client.get("/login", headers=HOST).status_code == 200
-    assert client.get("/page/index", headers=HOST).headers["Location"].startswith("/login")
+    assert client.get("/page/main/index", headers=HOST).headers["Location"].startswith("/login")
 
 
 def test_an_assistant_goes_on_working_while_its_user_is_held(client, required):
@@ -117,7 +117,7 @@ def test_the_users_tab_says_who_has_no_address(client, required):
 
 def test_without_the_setting_nothing_is_held(client, mail_wiki):
     login(client, "bob")
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert client.get("/page/main/index", headers=HOST).status_code == 200
     assert REQUIRED not in client.get("/notifications", headers=HOST).get_data(as_text=True)
     login(client, "alice")
     assert ">no address</span>" not in client.get("/admin/users", headers=HOST).get_data(as_text=True)
@@ -129,7 +129,7 @@ NO_MAIL = "require-email = yes does nothing without mail"
 def test_a_start_without_mail_takes_it_and_holds_no_one(client, required, monkeypatch):
     monkeypatch.setattr(settings, "ENV", {})
     login(client, "bob")
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert client.get("/page/main/index", headers=HOST).status_code == 200
     assert NO_MAIL in client.live.log.read_text()
     login(client, "alice")
     assert ">no address</span>" not in client.get("/admin/users", headers=HOST).get_data(as_text=True)
@@ -152,12 +152,12 @@ def test_a_reload_without_mail_takes_it_and_holds_no_one(client, mail_wiki, monk
         time.sleep(0.1)
     assert NO_MAIL in client.live.log.read_text()
     assert client.get("/api/health", headers=HOST).status_code == 200
-    assert client.get("/page/index", headers=HOST).status_code == 200
+    assert client.get("/page/main/index", headers=HOST).status_code == 200
 
 
 def test_head_of_a_page_is_sent_on_as_a_get_is(client, required):
     login(client, "bob")
-    resp = client.head("/page/index", headers=HOST)
+    resp = client.head("/page/main/index", headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == "/notifications"
 
 

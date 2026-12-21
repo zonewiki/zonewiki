@@ -13,45 +13,45 @@ from tests.conftest import HOST, preview, rendered, write_page
 class TestWikilinks:
 
     def test_existing_page_link(self, client, wiki_dir):
-        write_page(wiki_dir, "target-page", "# Target Page\n")
+        write_page(wiki_dir, "main/target-page", "# Target Page\n")
         result = preview(client, "See [[target-page]]")
-        assert 'href="/page/target-page"' in result
+        assert 'href="/page/main/target-page"' in result
         assert 'wikilink-missing' not in result
 
     def test_missing_page_has_missing_class(self, client):
         result = preview(client, "See [[nonexistent-page]]")
         assert 'wikilink-missing' in result
-        assert 'href="/page/nonexistent-page"' in result
+        assert 'href="/page/main/nonexistent-page"' in result
 
     def test_pipe_alias(self, client, wiki_dir):
-        write_page(wiki_dir, "target", "# Target\n")
+        write_page(wiki_dir, "main/target", "# Target\n")
         result = preview(client, "See [[target|Custom Label]]")
         assert "Custom Label" in result
-        assert 'href="/page/target"' in result
+        assert 'href="/page/main/target"' in result
 
     def test_slugifies_page_name(self, client, wiki_dir):
-        write_page(wiki_dir, "my-page", "# My Page\n")
-        assert 'href="/page/my-page"' in preview(client, "See [[My Page]]")
+        write_page(wiki_dir, "main/my-page", "# My Page\n")
+        assert 'href="/page/main/my-page"' in preview(client, "See [[My Page]]")
 
     def test_multiple_wikilinks(self, client, wiki_dir):
-        write_page(wiki_dir, "page-a", "# A\n")
-        write_page(wiki_dir, "page-b", "# B\n")
+        write_page(wiki_dir, "main/page-a", "# A\n")
+        write_page(wiki_dir, "main/page-b", "# B\n")
         assert preview(client, "[[page-a]] and [[page-b]]").count("href=") == 2
 
     def test_html_special_chars_in_label_escaped(self, client, wiki_dir):
-        write_page(wiki_dir, "target", "# Target\n")
+        write_page(wiki_dir, "main/target", "# Target\n")
         result = preview(client, "[[target|A & B]]")
         assert ">A &amp; B</a>" in result
 
     def test_special_char_in_page_name(self, client, wiki_dir):
-        write_page(wiki_dir, "a-b", "# A & B\n")
-        assert 'href="/page/a-b"' in preview(client, "[[A & B]]")
+        write_page(wiki_dir, "main/a-b", "# A & B\n")
+        assert 'href="/page/main/a-b"' in preview(client, "[[A & B]]")
 
     def test_in_a_table_cell(self, client, wiki_dir):
         # A table splits its rows at |, not at a wikilink's.
-        write_page(wiki_dir, "target", "# Target\n")
+        write_page(wiki_dir, "main/target", "# Target\n")
         result = preview(client, "| Page | Note |\n|---|---|\n| [[target|The target]] | x |\n")
-        assert '<td><a href="/page/target" class="wikilink">The target</a></td>' in result
+        assert '<td><a href="/page/main/target" class="wikilink">The target</a></td>' in result
         assert result.count("<td>") == 2
 
     def test_not_in_an_html_attribute(self, client, wiki_dir):
@@ -64,27 +64,27 @@ class TestWikilinks:
         # an ordinary wikilink now, to a page named toc.
         result = preview(client, "[[toc]]\n\n## Section A\n\nbody\n")
         assert '<nav class="toc">' not in result
-        assert 'href="/page/toc" class="wikilink wikilink-missing"' in result
+        assert 'href="/page/main/toc" class="wikilink wikilink-missing"' in result
 
     def test_a_heading_that_starts_or_ends_with_a_sign_has_the_id_its_links_name(self, client, wiki_dir):
         """One function gives a heading's id (mdtext.HeadingID) and a
         [[page#Section]] link's anchor: "& more" is more on the page as in
         the link, where the page's own had a hyphen for the sign."""
-        write_page(wiki_dir, "faq", "# FAQ\n\n## & more\n\nx\n\n## What now ?\n\ny\n")
-        html = client.get("/page/faq", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/faq", "# FAQ\n\n## & more\n\nx\n\n## What now ?\n\ny\n")
+        html = client.get("/page/main/faq", headers=HOST).get_data(as_text=True)
         assert '<h2 id="more">' in html and '<h2 id="what-now">' in html
         link = preview(client, "[[faq#& more]] [[faq#What now ?]]")
-        assert 'href="/page/faq#more"' in link and 'href="/page/faq#what-now"' in link
+        assert 'href="/page/main/faq#more"' in link and 'href="/page/main/faq#what-now"' in link
 
     def test_section_links(self, client, wiki_dir):
         """[[Page#Section]]: a link to a heading on that page; [[#Section]]
         to one on this page."""
-        write_page(wiki_dir, "garden", "# Garden\n")
+        write_page(wiki_dir, "main/garden", "# Garden\n")
         out = preview(client, "[[Garden#Raised beds!]] [[Garden#Beds|beds]] [[#Notes]] [[Nowhere#Beds]]\n")
-        assert '<a href="/page/garden#raised-beds" class="wikilink">Garden › Raised beds!</a>' in out
-        assert '<a href="/page/garden#beds" class="wikilink">beds</a>' in out
+        assert '<a href="/page/main/garden#raised-beds" class="wikilink">Garden › Raised beds!</a>' in out
+        assert '<a href="/page/main/garden#beds" class="wikilink">beds</a>' in out
         assert '<a href="#notes" class="wikilink">Notes</a>' in out
-        assert '<a href="/page/nowhere#beds" class="wikilink wikilink-missing">' in out
+        assert '<a href="/page/main/nowhere#beds" class="wikilink wikilink-missing">' in out
 
 
 class TestImageWidths:
@@ -174,7 +174,7 @@ class TestRenderMd:
         assert '<h2 id="sources">Sources</h2>' in sources
         assert '>https://a.example/x</a>' in sources
         assert 'href="https://b.example"' in sources and '>Doc</a>' in sources
-        assert 'href="/page/index" class="wikilink"' in sources
+        assert 'href="/page/main/index" class="wikilink"' in sources
         assert "<b>raw</b>" in sources  # inline HTML, as in the body
 
     def test_sources_heading_id_kept_apart_from_the_pages_own(self, client):
@@ -182,8 +182,8 @@ class TestRenderMd:
         assert '<h2 id="sources-1">Sources</h2>' in result
 
     def test_sources_in_the_side_toc(self, client, wiki_dir):
-        write_page(wiki_dir, "src", "---\nsources: https://a.example\n---\n# T\n\n## A\n\n## B\n")
-        page = client.get("/page/src", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/src", "---\nsources: https://a.example\n---\n# T\n\n## A\n\n## B\n")
+        page = client.get("/page/main/src", headers=HOST).get_data(as_text=True)
         assert '<li><a href="#sources">Sources</a></li>\n</ul>' in page
 
     def test_no_sources_no_list(self, client):
@@ -198,27 +198,27 @@ def _breadcrumb(page: str) -> str:
 class TestBreadcrumb:
 
     def test_home_and_title(self, client, wiki_dir):
-        write_page(wiki_dir, "my-page", "# My Page\n")
-        page = client.get("/page/my-page", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/my-page", "# My Page\n")
+        page = client.get("/page/main/my-page", headers=HOST).get_data(as_text=True)
         bc = _breadcrumb(page)
         assert 'class="breadcrumb-home' in bc
         assert "<span>My Page</span>" in bc
-        assert 'data-slug="my-page"' in bc and 'data-title="My Page"' in bc
+        assert 'data-slug="main/my-page"' in bc and 'data-title="My Page"' in bc
 
     def test_nested_slug_shows_ancestor(self, client, wiki_dir):
-        write_page(wiki_dir, "journal/my-entry", "# My Entry\n")
-        page = client.get("/page/journal/my-entry", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/journal/my-entry", "# My Entry\n")
+        page = client.get("/page/main/journal/my-entry", headers=HOST).get_data(as_text=True)
         assert 'href="/folder/journal" class="crumb-folder">Journal</a>' in page
 
     def test_extra_crumb_with_url(self, client, wiki_dir):
-        write_page(wiki_dir, "my-page", "# My Page\n")
-        page = client.get("/edit/my-page", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/my-page", "# My Page\n")
+        page = client.get("/edit/main/my-page", headers=HOST).get_data(as_text=True)
         bc = _breadcrumb(page)
-        assert '<a href="/page/my-page">My Page</a>' in bc and "Edit" in bc
+        assert '<a href="/page/main/my-page">My Page</a>' in bc and "Edit" in bc
 
     def test_title_escaped(self, client, wiki_dir):
-        write_page(wiki_dir, "my-page", "# <script>alert(1)</script>\n")
-        page = client.get("/page/my-page", headers=HOST).get_data(as_text=True)
+        write_page(wiki_dir, "main/my-page", "# <script>alert(1)</script>\n")
+        page = client.get("/page/main/my-page", headers=HOST).get_data(as_text=True)
         assert "<script>alert" not in page
         assert "&lt;script&gt;" in page
 
@@ -262,7 +262,7 @@ class TestDirectivesInsideCode:
     def test_double_backtick_inline_code(self, client):
         html = preview(client, "``a ` [[x]]`` and [[y]]\n")
         assert "[[x]]" in html
-        assert 'href="/page/y"' in html
+        assert 'href="/page/main/y"' in html
 
     def test_tasks_directive_in_code_not_embedded(self, client):
         html = preview(client, "```\n[[tasks: tag=work]]\n```\n")
@@ -271,7 +271,7 @@ class TestDirectivesInsideCode:
 
     def test_directives_outside_code_still_work(self, client):
         html = preview(client, "## A\n\n`code` then [[link]]\n\n```\nx\n```\n\n[[tasks:]]\n")
-        assert 'href="/page/link"' in html
+        assert 'href="/page/main/link"' in html
         assert "tasks-app" in html
 
 
@@ -309,9 +309,9 @@ class TestAutolinks:
         assert "https://fenced.org" in html and 'href="https://fenced.org"' not in html
 
     def test_wikilinks_still_work_next_to_urls(self, client, wiki_dir):
-        write_page(wiki_dir, "garden", "# Garden\n")
+        write_page(wiki_dir, "main/garden", "# Garden\n")
         html = preview(client, "[[Garden]] https://example.com\n")
-        assert 'href="/page/garden"' in html
+        assert 'href="/page/main/garden"' in html
         assert '<a href="https://example.com" target="_blank" rel="noopener noreferrer">' in html
 
 
@@ -328,23 +328,23 @@ class TestCallouts:
         assert "<blockquote>" in html and "markdown-alert" not in html
 
     def test_wikilink_inside_callout(self, client, wiki_dir):
-        write_page(wiki_dir, "garden", "# Garden\n")
+        write_page(wiki_dir, "main/garden", "# Garden\n")
         html = preview(client, "> [!TIP]\n> See [[Garden]].\n")
-        assert "markdown-alert-tip" in html and 'href="/page/garden"' in html
+        assert "markdown-alert-tip" in html and 'href="/page/main/garden"' in html
 
 
 class TestExternalLinks:
     """Links to other sites open in a new tab; Zonewiki's own links don't."""
 
     def test_marked_in_rendered_pages(self, client):
-        out = preview(client, "[a](https://example.com) https://x.org www.y.org [p](/page/x) [[Home]] [m](mailto:a@b.c)\n")
+        out = preview(client, "[a](https://example.com) https://x.org www.y.org [p](/page/main/x) [[Home]] [m](mailto:a@b.c)\n")
         ext = ' target="_blank" rel="noopener noreferrer"'
         assert f'<a href="https://example.com"{ext}>a</a>' in out
         assert f'<a href="https://x.org"{ext}>' in out and f'<a href="http://www.y.org"{ext}>' in out
-        assert '<a href="/page/x">p</a>' in out and '<a href="mailto:a@b.c">m</a>' in out
+        assert '<a href="/page/main/x">p</a>' in out and '<a href="mailto:a@b.c">m</a>' in out
         assert out.count("_blank") == 3
 
     def test_full_url_to_leaf_itself_stays(self, client):
-        out = preview(client, "[me](http://localhost:5000/page/y) [other](http://other:5000/)\n")
-        assert '<a href="http://localhost:5000/page/y">me</a>' in out
+        out = preview(client, "[me](http://localhost:5000/page/main/y) [other](http://other:5000/)\n")
+        assert '<a href="http://localhost:5000/page/main/y">me</a>' in out
         assert '<a href="http://other:5000/" target="_blank"' in out

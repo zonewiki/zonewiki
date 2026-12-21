@@ -12,41 +12,41 @@ from tests.conftest import HOST, content_hash, content_hash, section_fields, wri
 
 
 # ===========================================================================
-# HTTP route tests — GET /edit/<slug>?section=N
+# HTTP route tests — GET /edit/main/<slug>?section=N
 # ===========================================================================
 
 class TestEditPageGetSection:
 
     def test_full_edit_shows_all_content(self, client, wiki_dir):
-        write_page(wiki_dir, "mypage", "# Title\n\n## A\n\nbody a\n\n## B\n\nbody b\n")
-        resp = client.get("/edit/mypage", headers=HOST)
+        write_page(wiki_dir, "main/mypage", "# Title\n\n## A\n\nbody a\n\n## B\n\nbody b\n")
+        resp = client.get("/edit/main/mypage", headers=HOST)
         assert resp.status_code == 200
         html = resp.data.decode()
         assert "body a" in html and "body b" in html
 
     def test_section_1_shows_only_that_section(self, client, wiki_dir):
-        write_page(wiki_dir, "sp", "Pre.\n\n## Alpha\n\nalpha body\n\n## Beta\n\nbeta body\n")
-        resp = client.get("/edit/sp?section=1", headers=HOST)
+        write_page(wiki_dir, "main/sp", "Pre.\n\n## Alpha\n\nalpha body\n\n## Beta\n\nbeta body\n")
+        resp = client.get("/edit/main/sp?section=1", headers=HOST)
         html = resp.data.decode()
         assert "alpha body" in html
         assert "beta body" not in html
 
     def test_section_2_shows_second_section(self, client, wiki_dir):
-        write_page(wiki_dir, "sp2", "pre\n\n## Alpha\n\nalpha\n\n## Beta\n\nbeta\n")
-        resp = client.get("/edit/sp2?section=2", headers=HOST)
+        write_page(wiki_dir, "main/sp2", "pre\n\n## Alpha\n\nalpha\n\n## Beta\n\nbeta\n")
+        resp = client.get("/edit/main/sp2?section=2", headers=HOST)
         html = resp.data.decode()
         assert "beta" in html
         assert "alpha" not in html or "Alpha" in html  # heading may appear
 
     def test_invalid_section_falls_back_to_full(self, client, wiki_dir):
-        write_page(wiki_dir, "fb", "pre\n\n## A\n\nbody\n")
-        resp = client.get("/edit/fb?section=99", headers=HOST)
+        write_page(wiki_dir, "main/fb", "pre\n\n## A\n\nbody\n")
+        resp = client.get("/edit/main/fb?section=99", headers=HOST)
         assert resp.status_code == 200  # no crash
 
     def test_section_embeds_hidden_fields(self, client, wiki_dir):
         content = "pre\n\n## A\n\nbody a\n\n## B\n\nbody b\n"
-        write_page(wiki_dir, "hf", content)
-        resp = client.get("/edit/hf?section=1", headers=HOST)
+        write_page(wiki_dir, "main/hf", content)
+        resp = client.get("/edit/main/hf?section=1", headers=HOST)
         html = resp.data.decode()
         assert 'id="section-file-hash"' in html
         assert 'id="section-start-char"' in html
@@ -55,13 +55,13 @@ class TestEditPageGetSection:
         assert content_hash(content) in html
 
     def test_section_preamble_not_shown(self, client, wiki_dir):
-        write_page(wiki_dir, "ph", "UNIQUE_PREAMBLE\n\n## A\n\nbody\n")
-        resp = client.get("/edit/ph?section=1", headers=HOST)
+        write_page(wiki_dir, "main/ph", "UNIQUE_PREAMBLE\n\n## A\n\nbody\n")
+        resp = client.get("/edit/main/ph?section=1", headers=HOST)
         assert "UNIQUE_PREAMBLE" not in resp.data.decode()
 
     def test_section_rename_delete_buttons_hidden(self, client, wiki_dir):
-        write_page(wiki_dir, "ns", "pre\n\n## A\n\nbody\n")
-        resp = client.get("/edit/ns?section=1", headers=HOST)
+        write_page(wiki_dir, "main/ns", "pre\n\n## A\n\nbody\n")
+        resp = client.get("/edit/main/ns?section=1", headers=HOST)
         html = resp.data.decode()
         # The ⋯ holds the switch alone: no Rename… or Delete… of one section.
         assert 'id="editor-switch-item"' in html
@@ -70,23 +70,23 @@ class TestEditPageGetSection:
 
     def test_conflict_query_param_ignored(self, client, wiki_dir):
         """?conflict=1 no longer renders a server-side banner (handled client-side)."""
-        write_page(wiki_dir, "cf", "# Title\n\nbody\n")
-        resp = client.get("/edit/cf?conflict=1", headers=HOST)
+        write_page(wiki_dir, "main/cf", "# Title\n\nbody\n")
+        resp = client.get("/edit/main/cf?conflict=1", headers=HOST)
         assert "conflict-banner" not in resp.data.decode()
 
 
 # ===========================================================================
-# HTTP route tests — POST /edit/<slug> (Done button)
+# HTTP route tests — POST /edit/main/<slug> (Done button)
 # ===========================================================================
 
 class TestSavePageSection:
 
     def test_section_save_merges_correctly(self, client, wiki_dir):
         original = "pre\n\n## Alpha\n\nold alpha\n\n## Beta\n\nold beta\n"
-        page = write_page(wiki_dir, "ss", original)
+        page = write_page(wiki_dir, "main/ss", original)
         fields = section_fields(client, "ss", 1)
         fields["content"] = "## Alpha\n\nnew alpha\n"
-        resp = client.post("/edit/ss", data=fields, headers=HOST)
+        resp = client.post("/edit/main/ss", data=fields, headers=HOST)
         assert resp.status_code in (301, 302, 303)
         saved = page.read_text(encoding="utf-8")
         assert "new alpha" in saved
@@ -95,51 +95,51 @@ class TestSavePageSection:
 
     def test_section_2_preserves_section_1(self, client, wiki_dir):
         original = "pre\n\n## One\n\none body\n\n## Two\n\ntwo body\n"
-        page = write_page(wiki_dir, "ss2", original)
+        page = write_page(wiki_dir, "main/ss2", original)
         fields = section_fields(client, "ss2", 2)
         fields["content"] = "## Two\n\nupdated two\n"
-        client.post("/edit/ss2", data=fields, headers=HOST)
+        client.post("/edit/main/ss2", data=fields, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "one body" in saved
         assert "updated two" in saved
 
     def test_full_page_save_no_section_fields(self, client, wiki_dir):
-        page = write_page(wiki_dir, "fs", "pre\n\n## A\n\nbody\n")
+        page = write_page(wiki_dir, "main/fs", "pre\n\n## A\n\nbody\n")
         new_content = "pre\n\n## A\n\nupdated body\n"
-        client.post("/edit/fs", data={"content": new_content}, headers=HOST)
+        client.post("/edit/main/fs", data={"content": new_content}, headers=HOST)
         assert page.read_text(encoding="utf-8") == new_content
 
     def test_hash_mismatch_redirects_with_conflict(self, client, wiki_dir):
         original = "pre\n\n## A\n\nbody\n"
-        write_page(wiki_dir, "hm", original)
+        write_page(wiki_dir, "main/hm", original)
         fields = section_fields(client, "hm", 1)
         fields["content"] = "## A\n\nnew body\n"
         fields["file_hash"] = "wrong_hash_value"
-        resp = client.post("/edit/hm", data=fields, headers=HOST)
+        resp = client.post("/edit/main/hm", data=fields, headers=HOST)
         assert resp.status_code in (301, 302, 303)
         assert "conflict=1" in resp.headers.get("Location", "")
 
     def test_preserves_preamble(self, client, wiki_dir):
         original = "KEEP_THIS_PREAMBLE\n\n## Sec\n\nold body\n"
-        page = write_page(wiki_dir, "kp", original)
+        page = write_page(wiki_dir, "main/kp", original)
         fields = section_fields(client, "kp", 1)
         fields["content"] = "## Sec\n\nnew body\n"
-        client.post("/edit/kp", data=fields, headers=HOST)
+        client.post("/edit/main/kp", data=fields, headers=HOST)
         assert "KEEP_THIS_PREAMBLE" in page.read_text(encoding="utf-8")
 
 
 # ===========================================================================
-# HTTP route tests — POST /api/save/<slug> (auto-save)
+# HTTP route tests — POST /api/save/main/<slug> (auto-save)
 # ===========================================================================
 
 class TestApiSaveSection:
 
     def test_section_save_merges_correctly(self, client, wiki_dir):
         original = "pre\n\n## X\n\nold x\n\n## Y\n\nold y\n"
-        page = write_page(wiki_dir, "as", original)
+        page = write_page(wiki_dir, "main/as", original)
         fields = section_fields(client, "as", 1)
         fields["content"] = "## X\n\nnew x\n"
-        resp = client.post("/api/save/as", data=fields, headers=HOST)
+        resp = client.post("/api/save/main/as", data=fields, headers=HOST)
         assert resp.status_code == 200
         saved = page.read_text(encoding="utf-8")
         assert "new x" in saved
@@ -147,10 +147,10 @@ class TestApiSaveSection:
 
     def test_returns_updated_anchors(self, client, wiki_dir):
         original = "pre\n\n## A\n\nbody a\n\n## B\n\nbody b\n"
-        write_page(wiki_dir, "ua", original)
+        write_page(wiki_dir, "main/ua", original)
         fields = section_fields(client, "ua", 1)
         fields["content"] = "## A\n\nlonger body for section a\n"
-        resp = client.post("/api/save/ua", data=fields, headers=HOST)
+        resp = client.post("/api/save/main/ua", data=fields, headers=HOST)
         assert resp.status_code == 200
         data = resp.get_json()
         assert "file_hash" in data
@@ -161,12 +161,12 @@ class TestApiSaveSection:
     def test_second_autosave_uses_returned_anchors(self, client, wiki_dir):
         """Simulates two consecutive auto-saves, the second using anchors from the first."""
         original = "pre\n\n## A\n\nbody a\n\n## B\n\nbody b\n"
-        page = write_page(wiki_dir, "chain", original)
+        page = write_page(wiki_dir, "main/chain", original)
 
         # First auto-save
         fields1 = section_fields(client, "chain", 1)
         fields1["content"] = "## A\n\nedit 1\n"
-        resp1 = client.post("/api/save/chain", data=fields1, headers=HOST)
+        resp1 = client.post("/api/save/main/chain", data=fields1, headers=HOST)
         assert resp1.status_code == 200
         anchors = resp1.get_json()
 
@@ -177,7 +177,7 @@ class TestApiSaveSection:
             "start_char": str(anchors["start_char"]),
             "end_char": str(anchors["end_char"]),
         }
-        resp2 = client.post("/api/save/chain", data=fields2, headers=HOST)
+        resp2 = client.post("/api/save/main/chain", data=fields2, headers=HOST)
         assert resp2.status_code == 200
         saved = page.read_text(encoding="utf-8")
         assert "edit 2" in saved
@@ -186,40 +186,40 @@ class TestApiSaveSection:
     def test_full_save_without_a_hash_answers_the_new_one(self, client, wiki_dir):
         # The editor's next save then goes from what this one wrote (a new
         # page's first save, Keep mine).
-        write_page(wiki_dir, "full", "old\n")
-        resp = client.post("/api/save/full", data={"content": "new\n"}, headers=HOST)
+        write_page(wiki_dir, "main/full", "old\n")
+        resp = client.post("/api/save/main/full", data={"content": "new\n"}, headers=HOST)
         assert resp.status_code == 200 and resp.get_json() == {"file_hash": content_hash("new\n")}
 
     def test_hash_mismatch_returns_409(self, client, wiki_dir):
         original = "pre\n\n## A\n\nbody\n"
-        write_page(wiki_dir, "c409", original)
+        write_page(wiki_dir, "main/c409", original)
         fields = section_fields(client, "c409", 1)
         fields["content"] = "## A\n\nnew\n"
         fields["file_hash"] = "wrong_hash_value"
-        resp = client.post("/api/save/c409", data=fields, headers=HOST)
+        resp = client.post("/api/save/main/c409", data=fields, headers=HOST)
         assert resp.status_code == 409
         assert resp.get_json()["error"] == "file_changed"
 
     def test_unchanged_content_returns_same_anchors(self, client, wiki_dir):
         original = "pre\n\n## A\n\nbody a\n\n## B\n\nbody b\n"
-        write_page(wiki_dir, "noop", original)
+        write_page(wiki_dir, "main/noop", original)
         fields = section_fields(client, "noop", 1)
         rng = (int(fields["start_char"]), int(fields["end_char"]))
         sec_text = original[rng[0]:rng[1]]
         fields["content"] = sec_text.rstrip('\n')
-        resp = client.post("/api/save/noop", data=fields, headers=HOST)
+        resp = client.post("/api/save/main/noop", data=fields, headers=HOST)
         assert resp.status_code == 200
         data = resp.get_json()
         assert data["file_hash"] == content_hash(original)
 
     def test_repeated_autosave_is_idempotent(self, client, wiki_dir):
         original = "pre\n\n## A\n\nbody a\n\n## B\n\nbody b\n"
-        page = write_page(wiki_dir, "idem", original)
+        page = write_page(wiki_dir, "main/idem", original)
         fields = section_fields(client, "idem", 1)
         rng = (int(fields["start_char"]), int(fields["end_char"]))
         fields["content"] = original[rng[0]:rng[1]].rstrip('\n')
         for _ in range(5):
-            client.post("/api/save/idem", data=fields, headers=HOST)
+            client.post("/api/save/main/idem", data=fields, headers=HOST)
         assert page.read_text(encoding="utf-8") == original
 
 
@@ -236,10 +236,10 @@ class TestLostSectionRegression:
             "## Second\n\nSecond body.\n\n"
             "## Third\n\nThird body.\n"
         )
-        page = write_page(wiki_dir, "lt1", original)
+        page = write_page(wiki_dir, "main/lt1", original)
         fields = section_fields(client, "lt1", 2)
         fields["content"] = "## Second\n\nUpdated second body.\n"
-        client.post("/edit/lt1", data=fields, headers=HOST)
+        client.post("/edit/main/lt1", data=fields, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "Third body." in saved
         assert "Updated second body." in saved
@@ -248,12 +248,12 @@ class TestLostSectionRegression:
     def test_section_not_lost_with_autosave_then_done(self, client, wiki_dir):
         """Auto-save fires, then Done. No section must disappear."""
         original = "preamble\n\n## A\n\na body\n\n## B\n\nb body\n\n## C\n\nc body\n"
-        page = write_page(wiki_dir, "al", original)
+        page = write_page(wiki_dir, "main/al", original)
 
         # Auto-save
         fields = section_fields(client, "al", 2)
         fields["content"] = "## B\n\nb body modified\n"
-        resp = client.post("/api/save/al", data=fields, headers=HOST)
+        resp = client.post("/api/save/main/al", data=fields, headers=HOST)
         assert resp.status_code == 200
         anchors = resp.get_json()
 
@@ -264,7 +264,7 @@ class TestLostSectionRegression:
             "start_char": str(anchors["start_char"]),
             "end_char": str(anchors["end_char"]),
         }
-        client.post("/edit/al", data=done_fields, headers=HOST)
+        client.post("/edit/main/al", data=done_fields, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "a body" in saved
         assert "b body final" in saved
@@ -274,12 +274,12 @@ class TestLostSectionRegression:
         """User adds a new ## heading in the editor, auto-save fires, then Done.
         The subsequent sections must survive."""
         original = "preamble\n\n## Old\n\nold content\n\n## After\n\nafter content\n"
-        page = write_page(wiki_dir, "ah", original)
+        page = write_page(wiki_dir, "main/ah", original)
 
         # Auto-save: user typed a new heading in their section
         fields = section_fields(client, "ah", 1)
         fields["content"] = "## Old-Part1\n\npart1\n\n## Old-Part2\n\npart2\n"
-        resp = client.post("/api/save/ah", data=fields, headers=HOST)
+        resp = client.post("/api/save/main/ah", data=fields, headers=HOST)
         assert resp.status_code == 200
         after_autosave = page.read_text(encoding="utf-8")
         assert "after content" in after_autosave, "Section 'After' lost during auto-save!"
@@ -292,7 +292,7 @@ class TestLostSectionRegression:
             "start_char": str(anchors["start_char"]),
             "end_char": str(anchors["end_char"]),
         }
-        client.post("/edit/ah", data=done_fields, headers=HOST)
+        client.post("/edit/main/ah", data=done_fields, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "merged content" in saved
         assert "after content" in saved, "Section 'After' was lost after Done!"
@@ -300,12 +300,12 @@ class TestLostSectionRegression:
     def test_multiple_autosaves_then_done(self, client, wiki_dir):
         """Multiple auto-saves followed by Done — all sections must survive."""
         original = "preamble\n\n## S1\n\ns1\n\n## S2\n\ns2\n\n## S3\n\ns3\n"
-        page = write_page(wiki_dir, "ms", original)
+        page = write_page(wiki_dir, "main/ms", original)
 
         # First auto-save
         fields = section_fields(client, "ms", 1)
         fields["content"] = "## S1\n\ns1 draft\n"
-        resp = client.post("/api/save/ms", data=fields, headers=HOST)
+        resp = client.post("/api/save/main/ms", data=fields, headers=HOST)
         anchors = resp.get_json()
 
         # Second auto-save
@@ -315,7 +315,7 @@ class TestLostSectionRegression:
             "start_char": str(anchors["start_char"]),
             "end_char": str(anchors["end_char"]),
         }
-        resp2 = client.post("/api/save/ms", data=fields2, headers=HOST)
+        resp2 = client.post("/api/save/main/ms", data=fields2, headers=HOST)
         anchors2 = resp2.get_json()
 
         # Done
@@ -325,7 +325,7 @@ class TestLostSectionRegression:
             "start_char": str(anchors2["start_char"]),
             "end_char": str(anchors2["end_char"]),
         }
-        client.post("/edit/ms", data=done_fields, headers=HOST)
+        client.post("/edit/main/ms", data=done_fields, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert saved.count("## S") == 3
         assert "s1 final" in saved
@@ -345,12 +345,12 @@ class TestForceSectionSave:
     def test_force_section_splices_into_current_file(self, client, wiki_dir):
         """Force-save splices section content into the current file on disk."""
         original = "pre\n\n## A\n\nold a\n\n## B\n\nold b\n"
-        page = write_page(wiki_dir, "fs1", original)
+        page = write_page(wiki_dir, "main/fs1", original)
         # Simulate: file changed on disk (some external edit to section B)
         modified = "pre\n\n## A\n\nold a\n\n## B\n\nmodified b\n"
         page.write_text(modified, encoding="utf-8")
         # Force-save section 1 (## A) with new content
-        resp = client.post("/api/save/fs1", data={
+        resp = client.post("/api/save/main/fs1", data={
             "content": "## A\n\nnew a\n",
             "force_section": "1",
             "section_heading": "## A",
@@ -366,8 +366,8 @@ class TestForceSectionSave:
         stripped, so the posted content has none. Force-save used to splice it
         in verbatim, gluing the next heading onto the last line
         ("new a## B"), which also destroyed that heading."""
-        page = write_page(wiki_dir, "fs-glue", "pre\n\n## A\n\nold a\n\n## B\n\nb\n")
-        resp = client.post("/api/save/fs-glue", data={
+        page = write_page(wiki_dir, "main/fs-glue", "pre\n\n## A\n\nold a\n\n## B\n\nb\n")
+        resp = client.post("/api/save/main/fs-glue", data={
             "content": "## A\n\nnew a",
             "force_section": "1",
             "section_heading": "## A",
@@ -380,8 +380,8 @@ class TestForceSectionSave:
 
     def test_force_section_returns_updated_anchors(self, client, wiki_dir):
         original = "pre\n\n## A\n\nbody a\n\n## B\n\nbody b\n"
-        write_page(wiki_dir, "fs2", original)
-        resp = client.post("/api/save/fs2", data={
+        write_page(wiki_dir, "main/fs2", original)
+        resp = client.post("/api/save/main/fs2", data={
             "content": "## A\n\nlonger body\n",
             "force_section": "1",
             "section_heading": "## A",
@@ -395,11 +395,11 @@ class TestForceSectionSave:
     def test_force_section_does_not_lose_any_section(self, client, wiki_dir):
         """With 4 sections, force-saving section 2 must keep all others intact."""
         original = "pre\n\n## S1\n\ns1\n\n## S2\n\ns2\n\n## S3\n\ns3\n"
-        page = write_page(wiki_dir, "fs3", original)
+        page = write_page(wiki_dir, "main/fs3", original)
         # Change file on disk (add content to S3)
         modified = "pre\n\n## S1\n\ns1\n\n## S2\n\ns2\n\n## S3\n\ns3 extended\n"
         page.write_text(modified, encoding="utf-8")
-        resp = client.post("/api/save/fs3", data={
+        resp = client.post("/api/save/main/fs3", data={
             "content": "## S2\n\nnew s2\n",
             "force_section": "2",
             "section_heading": "## S2",
@@ -413,8 +413,8 @@ class TestForceSectionSave:
     def test_force_section_never_lands_on_another_section(self, client, wiki_dir):
         """A section added above moves the numbers: the text goes where its
         heading is now, not over what has its old number."""
-        page = write_page(wiki_dir, "fs-moved", "## New\n\nn\n\n## A\n\na\n\n## B\n\nb\n")
-        resp = client.post("/api/save/fs-moved", data={
+        page = write_page(wiki_dir, "main/fs-moved", "## New\n\nn\n\n## A\n\na\n\n## B\n\nb\n")
+        resp = client.post("/api/save/main/fs-moved", data={
             "content": "## B\n\nmine", "force_section": "2", "section_heading": "## B",
         }, headers=HOST)
         assert resp.status_code == 200
@@ -428,14 +428,14 @@ class TestForceSectionSave:
     ])
     def test_force_section_refused_when_it_cant_be_told(self, client, wiki_dir, posted):
         text = "## A\n\na\n\n## Twin\n\nb\n\n## C\n\nc\n\n## Twin\n\nd\n"
-        page = write_page(wiki_dir, "fs4", text)
-        resp = client.post("/api/save/fs4", data={"content": "## X\n\nx\n", **posted}, headers=HOST)
+        page = write_page(wiki_dir, "main/fs4", text)
+        resp = client.post("/api/save/main/fs4", data={"content": "## X\n\nx\n", **posted}, headers=HOST)
         assert resp.status_code == 409 and resp.get_json()["error"] == "section_gone"
         assert page.read_text(encoding="utf-8") == text
 
     def test_force_section_picks_the_twin_at_its_number(self, client, wiki_dir):
-        page = write_page(wiki_dir, "fs-twin", "## Twin\n\na\n\n## Twin\n\nb\n")
-        client.post("/api/save/fs-twin", data={
+        page = write_page(wiki_dir, "main/fs-twin", "## Twin\n\na\n\n## Twin\n\nb\n")
+        client.post("/api/save/main/fs-twin", data={
             "content": "## Twin\n\nmine", "force_section": "2", "section_heading": "## Twin",
         }, headers=HOST)
         assert page.read_text(encoding="utf-8") == "## Twin\n\na\n\n## Twin\n\nmine\n"
@@ -443,8 +443,8 @@ class TestForceSectionSave:
     def test_force_section_zero_does_full_file_write(self, client, wiki_dir):
         """force_section=0 is below the valid range and falls through to a
         regular full-file write (no splice)."""
-        page = write_page(wiki_dir, "fs5", "pre\n\n## A\n\na\n")
-        resp = client.post("/api/save/fs5", data={
+        page = write_page(wiki_dir, "main/fs5", "pre\n\n## A\n\na\n")
+        resp = client.post("/api/save/main/fs5", data={
             "content": "replaced\n",
             "force_section": "0",
         }, headers=HOST)
@@ -455,9 +455,9 @@ class TestForceSectionSave:
         """After force-save resolves a conflict, regular auto-saves can resume
         using the returned anchors."""
         original = "pre\n\n## A\n\nold a\n\n## B\n\nold b\n"
-        page = write_page(wiki_dir, "fs6", original)
+        page = write_page(wiki_dir, "main/fs6", original)
         # Force-save section 1
-        resp = client.post("/api/save/fs6", data={
+        resp = client.post("/api/save/main/fs6", data={
             "content": "## A\n\nforced a\n",
             "force_section": "1",
             "section_heading": "## A",
@@ -465,7 +465,7 @@ class TestForceSectionSave:
         assert resp.status_code == 200
         anchors = resp.get_json()
         # Now do a regular section auto-save with the returned anchors
-        resp2 = client.post("/api/save/fs6", data={
+        resp2 = client.post("/api/save/main/fs6", data={
             "content": "## A\n\nforced a v2\n",
             "file_hash": anchors["file_hash"],
             "start_char": str(anchors["start_char"]),
@@ -487,9 +487,9 @@ class TestFullFileConflict:
     def test_full_file_save_with_hash_succeeds(self, client, wiki_dir):
         """Auto-save with correct hash writes and returns new hash."""
         original = "hello world\n"
-        page = write_page(wiki_dir, "ffc1", original)
+        page = write_page(wiki_dir, "main/ffc1", original)
         h = content_hash(original)
-        resp = client.post("/api/save/ffc1", data={
+        resp = client.post("/api/save/main/ffc1", data={
             "content": "hello world updated\n",
             "file_hash": h,
         }, headers=HOST)
@@ -502,11 +502,11 @@ class TestFullFileConflict:
     def test_full_file_save_hash_mismatch_returns_409(self, client, wiki_dir):
         """When file changed on disk, auto-save gets 409."""
         original = "original content\n"
-        page = write_page(wiki_dir, "ffc2", original)
+        page = write_page(wiki_dir, "main/ffc2", original)
         h = content_hash(original)
         # Simulate external edit
         page.write_text("externally modified\n", encoding="utf-8")
-        resp = client.post("/api/save/ffc2", data={
+        resp = client.post("/api/save/main/ffc2", data={
             "content": "my edit\n",
             "file_hash": h,
         }, headers=HOST)
@@ -518,13 +518,13 @@ class TestFullFileConflict:
     def test_full_file_save_returns_updated_hash_for_next_save(self, client, wiki_dir):
         """Returned hash can be used for the next auto-save."""
         original = "v1\n"
-        page = write_page(wiki_dir, "ffc3", original)
+        page = write_page(wiki_dir, "main/ffc3", original)
         h = content_hash(original)
-        resp1 = client.post("/api/save/ffc3", data={
+        resp1 = client.post("/api/save/main/ffc3", data={
             "content": "v2\n", "file_hash": h,
         }, headers=HOST)
         h2 = resp1.get_json()["file_hash"]
-        resp2 = client.post("/api/save/ffc3", data={
+        resp2 = client.post("/api/save/main/ffc3", data={
             "content": "v3\n", "file_hash": h2,
         }, headers=HOST)
         assert resp2.status_code == 200
@@ -533,10 +533,10 @@ class TestFullFileConflict:
     def test_full_file_done_conflict_redirects(self, client, wiki_dir):
         """Done POST with stale hash redirects to conflict page."""
         original = "original\n"
-        page = write_page(wiki_dir, "ffc4", original)
+        page = write_page(wiki_dir, "main/ffc4", original)
         h = content_hash(original)
         page.write_text("changed on disk\n", encoding="utf-8")
-        resp = client.post("/edit/ffc4", data={
+        resp = client.post("/edit/main/ffc4", data={
             "content": "my edit\n", "file_hash": h,
         }, headers=HOST)
         assert resp.status_code == 302
@@ -546,19 +546,19 @@ class TestFullFileConflict:
     def test_full_file_done_matching_hash_saves(self, client, wiki_dir):
         """Done POST with correct hash saves and redirects to page."""
         original = "hello\n"
-        page = write_page(wiki_dir, "ffc5", original)
+        page = write_page(wiki_dir, "main/ffc5", original)
         h = content_hash(original)
-        resp = client.post("/edit/ffc5", data={
+        resp = client.post("/edit/main/ffc5", data={
             "content": "updated\n", "file_hash": h,
         }, headers=HOST, follow_redirects=False)
         assert resp.status_code == 302
-        assert "/page/ffc5" in resp.headers["Location"]
+        assert "/page/main/ffc5" in resp.headers["Location"]
         assert page.read_text(encoding="utf-8") == "updated\n"
 
     def test_full_file_save_without_hash(self, client, wiki_dir):
         """No file_hash (a page new in the editor) → plain write, no conflict check."""
-        page = write_page(wiki_dir, "ffc6", "old\n")
-        resp = client.post("/api/save/ffc6", data={"content": "new\n"}, headers=HOST)
+        page = write_page(wiki_dir, "main/ffc6", "old\n")
+        resp = client.post("/api/save/main/ffc6", data={"content": "new\n"}, headers=HOST)
         assert resp.status_code == 200
         assert page.read_text(encoding="utf-8") == "new\n"
 
@@ -578,9 +578,9 @@ class TestSetextSections:
             "Alpha Section\n-------------\n\nalpha body\n\n"
             "Beta Section\n------------\n\nbeta body\n"
         )
-        write_page(wiki_dir, "setext_page", content)
+        write_page(wiki_dir, "main/setext_page", content)
         # The GET /edit route should serve section 1 correctly
-        resp = client.get("/edit/setext_page?section=1", headers=HOST)
+        resp = client.get("/edit/main/setext_page?section=1", headers=HOST)
         assert resp.status_code == 200
         html = resp.data.decode()
         assert "alpha body" in html
@@ -593,10 +593,10 @@ class TestSetextSections:
             "Alpha\n-----\n\nalpha body\n\n"
             "Beta\n----\n\nbeta body\n"
         )
-        page = write_page(wiki_dir, "setext_save", content)
+        page = write_page(wiki_dir, "main/setext_save", content)
         fields = section_fields(client, "setext_save", 1)
         fields["content"] = "Alpha\n-----\n\nUPDATED alpha body\n"
-        resp = client.post("/edit/setext_save", data=fields, headers=HOST)
+        resp = client.post("/edit/main/setext_save", data=fields, headers=HOST)
         assert resp.status_code in (301, 302, 303)
         saved = page.read_text(encoding="utf-8")
         assert "UPDATED alpha body" in saved, "Edit was silently dropped (data loss bug)"
@@ -612,10 +612,10 @@ class TestIndentedSections:
     def test_indented_section_save_does_not_drop(self, client, wiki_dir):
         """Indented ATX heading: edit must reach the correct section."""
         content = "preamble\n\n  ## Section A\n\nbody a\n\n  ## Section B\n\nbody b\n"
-        page = write_page(wiki_dir, "indented_page", content)
+        page = write_page(wiki_dir, "main/indented_page", content)
         fields = section_fields(client, "indented_page", 1)
         fields["content"] = "  ## Section A\n\nUPDATED body a\n"
-        resp = client.post("/edit/indented_page", data=fields, headers=HOST)
+        resp = client.post("/edit/main/indented_page", data=fields, headers=HOST)
         assert resp.status_code in (301, 302, 303)
         saved = page.read_text(encoding="utf-8")
         assert "UPDATED body a" in saved, "Edit was silently dropped"
@@ -649,10 +649,10 @@ class TestPencilOpensItsSection:
 
     def test_saving_a_section_leaves_the_frontmatter(self, client, wiki_dir):
         text = "---\ntags: a\ntldr: b\n---\n\n# T\n\n## One\n\none\n\n## Two\n\ntwo\n"
-        write_page(wiki_dir, "fmsave", text)
+        write_page(wiki_dir, "main/fmsave", text)
         fields = section_fields(client, "fmsave", 2)
         fields["content"] = "## Two\n\nnew"
-        resp = client.post("/edit/fmsave", data=fields, headers=HOST)
+        resp = client.post("/edit/main/fmsave", data=fields, headers=HOST)
         assert resp.status_code in (200, 302)
         assert (wiki_dir / "fmsave.md").read_text() == text.replace("two\n", "new\n")
 
@@ -677,7 +677,7 @@ class TestPencilOpensItsSection:
         # the text between them would not show.
         text = "# T\n---\n\n## One\n\nkept\n\n---\n\n## Two\n"
         self.check(client, wiki_dir, "rule", text, ["## One", "## Two"])
-        assert "kept" in client.get("/page/rule", headers=HOST).get_data(as_text=True)
+        assert "kept" in client.get("/page/main/rule", headers=HOST).get_data(as_text=True)
 
 
 class TestStalePencil:
@@ -689,7 +689,7 @@ class TestStalePencil:
         return html.unescape(hrefs[n - 1])
 
     def test_finds_its_section_after_one_was_added_above(self, client, wiki_dir):
-        page = write_page(wiki_dir, "st", "## A\n\nbody a\n\n## B\n\nbody b\n")
+        page = write_page(wiki_dir, "main/st", "## A\n\nbody a\n\n## B\n\nbody b\n")
         href = self.link(client, "st", 2)
         page.write_text("## New\n\nbody n\n\n## A\n\nbody a\n\n## B\n\nbody b\n")
         body = client.get(href, headers=HOST).get_data(as_text=True)
@@ -697,13 +697,13 @@ class TestStalePencil:
         assert 'id="section-heading" value="## B"' in body
 
     def test_opens_the_whole_page_when_its_section_is_gone(self, client, wiki_dir):
-        page = write_page(wiki_dir, "st2", "## A\n\nbody a\n\n## B\n\nbody b\n")
+        page = write_page(wiki_dir, "main/st2", "## A\n\nbody a\n\n## B\n\nbody b\n")
         href = self.link(client, "st2", 2)
         page.write_text("## A\n\nbody a\n\n## C\n\nbody c\n")
         body = client.get(href, headers=HOST).get_data(as_text=True)
         assert "body a" in body and "body c" in body and 'id="section-idx"' not in body
 
     def test_keeps_its_number_among_twins(self, client, wiki_dir):
-        write_page(wiki_dir, "st3", "## Twin\n\nbody a\n\n## Twin\n\nbody b\n")
+        write_page(wiki_dir, "main/st3", "## Twin\n\nbody a\n\n## Twin\n\nbody b\n")
         body = client.get(self.link(client, "st3", 2), headers=HOST).get_data(as_text=True)
         assert "body b" in body and "body a" not in body

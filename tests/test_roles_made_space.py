@@ -70,10 +70,10 @@ def make_wiki(client, git_wiki_dir, monkeypatch, members, carol):
     git(w, "add", "-A")
     git(w, "commit", "-qm", "The wiki")
     (w / HAND / "rules.md").write_text("# Rules\n\n- [ ] one\n\n[[gone]] #work\n\nby alice\n")
-    git(w, "commit", "-qam", "Update spaces/hand/rules")
+    git(w, "commit", "-qam", "Update hand/rules")
     IDS["edit"] = git(w, "rev-parse", "HEAD")
     git(w, "rm", "-q", f"{HAND}/old.md")
-    git(w, "commit", "-qm", "Delete spaces/hand/old")
+    git(w, "commit", "-qm", "Delete hand/old")
     IDS["deleted"] = git(w, "rev-parse", "HEAD")
     IDS["first"] = git(w, "rev-parse", "HEAD~2")
     login(client, "carol")
@@ -93,8 +93,8 @@ WRITES = [
     ("POST", "/link-new", {"data": {"slug": "gone", "on": f"{R}/rules"}}),
     ("POST", "/relink", {"data": {"slug": "gone", "on": f"{R}/rules", "target": "folder/gone"}}),
     ("POST", f"/rename/{R}/rules", {"data": {"new_name": "rules"}}),
-    ("POST", "/rename/plans", {"data": {"new_name": f"{R}/plans"}}),
-    ("POST", "/rename/folder", {"data": {"new_name": f"{R}/folder", "folder": "1"}}),
+    ("POST", "/rename/main/plans", {"data": {"new_name": f"{R}/plans"}}),
+    ("POST", "/rename/main/folder", {"data": {"new_name": f"{R}/folder", "folder": "1"}}),
     ("POST", f"/delete/{R}/rules", {}),
     ("POST", f"/restore/{R}/rules/{{first}}", {}),
     ("POST", f"/restore-deleted/{R}/old/{{deleted}}", {}),

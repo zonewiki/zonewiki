@@ -24,9 +24,9 @@ def journal(client, wiki):
     (wiki / layout.uploads(layout.own("alice", "journal"))).mkdir(parents=True)
     (wiki / layout.uploads(layout.own("alice", "journal"), "p.png")).write_bytes(PNG)
     (wiki / layout.own("alice", "journal", "day.md")).write_text(
-        "# Day\n\n![p](/spaces/~alice/journal/_assets/p.png)\n\n[[spaces/~/alice/secret]]\n")
+        "# Day\n\n![p](/spaces/~alice/journal/_assets/p.png)\n\n[[~/alice/home/secret]]\n")
     (wiki / layout.own("alice", "secret.md")).write_text("# Secret\n")
-    (wiki / layout.own("alice", "plans.md")).write_text("# Plans\n\n[[spaces/~/alice/journal/day]]\n")
+    (wiki / layout.own("alice", "plans.md")).write_text("# Plans\n\n[[~/alice/home/journal/day]]\n")
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     assert until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
@@ -55,9 +55,9 @@ def test_share_asks_who_will_see_and_bob_sees_the_pages_only_after_the_yes(clien
     assert not (wiki / layout.member_list("~alice/journal")).exists(), "the private space's file is left"
     # Her link follows as Move folder… makes it follow, though the made
     # space isn't in effect yet in the request that moves the pages.
-    assert "[[spaces/journal/day]]" in (wiki / layout.own("alice", "plans.md")).read_text(), "her link follows"
+    assert "[[journal/day]]" in (wiki / layout.own("alice", "plans.md")).read_text(), "her link follows"
     day = (wiki / layout.space("journal", "day.md")).read_text()
-    assert "[[spaces/~/alice/secret]]" in day, "a link to her personal page stays as written"
+    assert "[[~/alice/home/secret]]" in day, "a link to her personal page stays as written"
     shown = re.search(r"!\[p\]\(([^)]+)\)", day).group(1)
     assert shown != "/spaces/~alice/journal/_assets/p.png"
     sign_in(client, "bob")

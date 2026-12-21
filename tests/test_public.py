@@ -18,7 +18,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, write_page
 from tests.semantic import make_index
 
 REPO = Path(__file__).resolve().parent.parent
@@ -79,24 +79,25 @@ def wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     w = git_wiki_dir
-    (w / "index.md").write_text("# Home\n\nWelcome. See [[garden]].\n")
-    (w / "garden.md").write_text(
+    write_page(w, "main/index", "# Home\n\nWelcome. See [[garden]].\n")
+    write_page(w, "main/garden",
         f"# Garden\n\nBeds and paths.\n\n- [ ] water\n\n[[tasks: list=shop]]\n\nSee [[task:{TASK_ID[:8]}]] and "
-        "[[spaces/~/alice/diary]].\n\n## Later\n\nMore.\n")
-    (w / "2026-01-01_10-00-00_old-note.md").write_text("# Old note\n\nFrom before users.\n")
-    (w / "wiki-guide.md").write_text("# Guide\n\nHow this wiki is kept.\n")
+        "[[~/alice/home/diary]].\n\n## Later\n\nMore.\n")
+    write_page(w, "main/2026-01-01_10-00-00_old-note", "# Old note\n\nFrom before users.\n")
+    write_page(w, "main/wiki-guide", "# Guide\n\nHow this wiki is kept.\n")
     (w / layout.uploads()).mkdir(exist_ok=True)
     (w / layout.uploads(name="plan.png")).write_bytes(b"png")
-    (w / layout.own("alice")).mkdir(parents=True)
-    (w / layout.own("alice", "diary.md")).write_text(f"# Diary {SECRET}\n\n{SECRET} about the [[garden]].\n")
-    (w / layout.tasks(layout.own("alice"))).mkdir()
+    write_page(w, "~/alice/home/diary", f"# Diary {SECRET}\n\n{SECRET} about the [[garden]].\n")
+    (w / layout.tasks(layout.own("alice"))).mkdir(exist_ok=True)
     (w / layout.tasks_file(layout.own("alice"))).write_text(json.dumps([task(MINE_ID, f"Mine {SECRET}", ["shop"])]) + "\n")
     (w / layout.lists_file()).write_text('{"lists": [{"name": "shop"}], "pinned": ["shop"]}\n')
     (w / layout.list_dir(layout.MAIN, "shop")).mkdir(parents=True)
     (w / layout.tasks_file(list="shop")).write_text(
         json.dumps([{**task(TASK_ID, f"Buy {TASKWORD}", [TASKWORD]), "list": "shop"}]) + "\n")
-    git(w, "add", "-A")
-    git(w, "commit", "-q", "-m", "A wiki")
+    git(w / layout.MAIN, "add", "-A")
+    git(w / layout.MAIN, "commit", "-q", "-m", "A wiki")
+    git(w / layout.own("alice"), "add", "-A")
+    git(w / layout.own("alice"), "commit", "-q", "-m", "A wiki")
     return w
 
 
@@ -135,7 +136,7 @@ def request_for(route, wiki):
     """A request that reaches the route: its method and a path with every
     part filled in."""
     method, _, path = route.rpartition(" ")
-    sha = git(wiki, "rev-parse", "HEAD")
+    sha = git(wiki / layout.MAIN, "rev-parse", "HEAD")
     for part, value in (("{$}", ""), ("{slug...}", "garden"), ("{rest...}", f"garden/{sha}"), ("{path...}", "plan.png"),
                         ("{id}", TASK_ID), ("{cid}", "c0ffee01"), ("{name}", "bob"), ("{token}", "nosuchtoken"),
                         ("{user}", "alice"), ("{group}", "dev"), ("{space}", "~alice"), ("{sub}", "journal"), ("{file}", "photo.png"), ("{task}", TASK_ID), ("{name...}", "tasks")):
@@ -175,8 +176,8 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
         # A task file as what it holds: Zonewiki writes it in its own layout when it starts.
         return {p.relative_to(wiki).as_posix(): json.loads(p.read_bytes()) if p.suffix == ".json" else p.read_bytes()
                 for p in wiki.rglob("*") if p.is_file() and not p.relative_to(wiki).as_posix().startswith((".git/", ".zone/"))}
-    client.get("/page/index", headers=HOST)
-    before, head = state(), git(wiki, "rev-parse", "HEAD")
+    client.get("/page/main/index", headers=HOST)
+    before, head = state(), git(wiki / layout.MAIN, "rev-parse", "HEAD")
     for route in sorted(routes() - NO_LOGIN):
         method, path = request_for(route, wiki)
         if method == "GET":
@@ -184,20 +185,20 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
         for kwargs in ({"data": {"content": "# Changed\n", "slug": "made", "name": "made", "new_name": "moved", "idx": "0"}},
                        {"json": {"title": "Made", "ids": [TASK_ID], "text": "x", "completed": True}}):
             client.open(path, method=method, headers=HOST, **kwargs)
-    assert state() == before and git(wiki, "rev-parse", "HEAD") == head
+    assert state() == before and git(wiki / layout.MAIN, "rev-parse", "HEAD") == head
 
 
 # ── What a visitor reads ─────────────────────────────────────────────────────
 
 READS = [
-    "/page/index", "/page/garden", "/page/2026-01-01_10-00-00_old-note", "/page/spaces/~/alice/diary", "/page/nosuchpage",
-    "/api/page-preview/garden", "/api/page-preview/spaces/~/alice/diary",
+    "/page/main/index", "/page/main/garden", "/page/main/2026-01-01_10-00-00_old-note", "/page/~/alice/home/diary", "/page/main/nosuchpage",
+    "/api/page-preview/main/garden", "/api/page-preview/~/alice/home/diary",
     "/pages", "/api/pages", "/api/pages-list", "/folder/", "/folder/spaces/~/alice", "/folder/spaces",
     f"/search?q={TASKWORD}", f"/search?q={SECRET}", "/search?q=garden", "/search?q=shop",
     f"/api/search?q={TASKWORD}", f"/api/search?q={SECRET}", "/api/search?q=garden", "/api/search?q=buy",
-    "/history/garden", "/history/spaces/~/alice/diary", "/revision/garden/{sha}", "/diff/garden/{sha}",
-    "/revision/spaces/~/alice/diary/{sha}", "/diff/spaces/~/alice/diary/{sha}",
-    "/revision/_tasks/tasks.json/{sha}", "/diff/_tasks/tasks/{sha}", "/history/_tasks/tasks",
+    "/history/main/garden", "/history/~/alice/home/diary", "/revision/main/garden/{sha}", "/diff/main/garden/{sha}",
+    "/revision/~/alice/home/diary/{sha}", "/diff/~/alice/home/diary/{sha}",
+    "/revision/main/_tasks/tasks.json/{sha}", "/diff/main/_tasks/tasks/{sha}", "/history/main/_tasks/tasks",
     "/_assets/plan.png", "/uploads/main/plan.png", "/api/version", "/",
     "/uploads/~alice/photo.png",
 ]
@@ -205,7 +206,8 @@ READS = [
 
 @pytest.mark.parametrize("path", READS)
 def test_a_visitor_reads_no_task_and_no_private_page(client, wiki, mode, path):
-    resp = client.get(path.replace("{sha}", git(wiki, "rev-parse", "HEAD")), headers=HOST)
+    folder = layout.own("alice") if "alice" in path else layout.MAIN
+    resp = client.get(path.replace("{sha}", git(wiki / folder, "rev-parse", "HEAD")), headers=HOST)
     body = text(resp)
     # The query a search echoes is the visitor's own word, not the wiki's.
     for word in (SECRET, TASKWORD):
@@ -219,89 +221,89 @@ def test_a_visitor_reads_no_task_and_no_private_page(client, wiki, mode, path):
 
 
 def test_a_page_without_its_tasks(client, wiki, mode):
-    page = text(client.get("/page/garden", headers=HOST))
+    page = text(client.get("/page/main/garden", headers=HOST))
     assert "Beds and paths." in page and "Later" in page
     assert "tasks-app" not in page and "tasks-initial" not in page and "[[tasks:" not in page   # no task list
     assert "Linked tasks" not in page and 'class="task-ref task-ref-missing"' in page   # the reference names nothing
     assert 'data-visitor="1"' in page
-    assert '<a class="btn top-signin" href="/login?next=%2Fpage%2Fgarden">Sign in</a>' in page
+    assert '<a class="btn top-signin" href="/login?next=%2Fpage%2Fmain%2Fgarden">Sign in</a>' in page
     assert 'data-module="wiki"' in page
     for gone in ('data-module="tasks"', 'data-module="notes"', 'data-module="private"', "uncommitted-badge",
                  'action="/logout"', "signout-user", "module-menu", 'data-team="1"', "data-user=", "data-tasks-tags"):
         assert gone not in page, gone
     # The old note is a page like any other: nothing to move it with.
-    note = text(client.get("/page/2026-01-01_10-00-00_old-note", headers=HOST))
+    note = text(client.get("/page/main/2026-01-01_10-00-00_old-note", headers=HOST))
     assert "From before users." in note and "Move to wiki" not in note
     # The page list has the pages, not the views that want an account.
     slugs = {p["slug"] for p in client.get("/api/pages-list", headers=HOST).get_json()}
-    assert {"index", "garden"} <= slugs and not {"/tasks", "/notes", "_deleted"} & slugs
+    assert {"main/index", "main/garden"} <= slugs and not {"/tasks", "/notes", "_deleted"} & slugs
     assert not any(s.startswith("spaces/") for s in slugs)
 
 
 def test_a_wiki_to_read_offers_no_edit(client, wiki, view):
-    page = text(client.get("/page/garden", headers=HOST))
-    assert 'href="/edit/garden"' not in page and "read-only" in page and 'data-action="rename"' not in page
-    assert to_login(client.get("/edit/garden", headers=HOST))
-    assert to_login(client.post("/api/save/garden", data={"content": "# Mine now\n"}, headers=HOST))
-    assert "Beds and paths." in (wiki / "garden.md").read_text()
+    page = text(client.get("/page/main/garden", headers=HOST))
+    assert 'href="/edit/main/garden"' not in page and "read-only" in page and 'data-action="rename"' not in page
+    assert to_login(client.get("/edit/main/garden", headers=HOST))
+    assert to_login(client.post("/api/save/main/garden", data={"content": "# Mine now\n"}, headers=HOST))
+    assert "Beds and paths." in (wiki / "main/garden.md").read_text()
 
 
 # ── What a visitor writes, where visitors edit ───────────────────────────────
 
 def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
-    page = text(client.get("/page/garden", headers=HOST))
-    assert 'href="/edit/garden"' in page
+    page = text(client.get("/page/main/garden", headers=HOST))
+    assert 'href="/edit/main/garden"' in page
     assert 'data-action="rename"' not in page and 'data-action="delete"' not in page
-    editor = text(client.get("/edit/garden", headers=HOST))
+    editor = text(client.get("/edit/main/garden", headers=HOST))
     assert 'id="editor-textarea"' in editor and "Beds and paths." in editor
     for gone in ('data-action="rename"', 'data-action="delete"', 'id="page-delete-dialog"', "tasks-app", "task-settings-modal"):
         assert gone not in editor, gone
     # An auto-save, then Done: committed, by anonymous.
-    held = client.post("/api/page-hash/garden", headers=HOST).json["file_hash"]
-    assert client.post("/api/save/garden", data={"content": "# Garden\n\nNew beds.\n"}, headers=HOST).status_code == 200
+    held = client.post("/api/page-hash/main/garden", headers=HOST).json["file_hash"]
+    assert client.post("/api/save/main/garden", data={"content": "# Garden\n\nNew beds.\n"}, headers=HOST).status_code == 200
     # The editor's question whether the page changed: the page as it is now.
-    assert client.post("/api/page-hash/garden", query_string={"hash": held}, headers=HOST).json["content"] == "# Garden\n\nNew beds.\n"
-    assert (wiki / "garden.md").read_text() == "# Garden\n\nNew beds.\n"
-    resp = client.post("/edit/garden", data={"content": "# Garden\n\nNew beds, new paths.\n"}, headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/page/garden"
-    assert git(wiki, "log", "-1", "--format=%an <%ae> %s") == "anonymous <anonymous@zone> Update garden"
-    assert git(wiki, "status", "--porcelain", "--", "garden.md") == ""
+    assert client.post("/api/page-hash/main/garden", query_string={"hash": held}, headers=HOST).json["content"] == "# Garden\n\nNew beds.\n"
+    assert (wiki / "main/garden.md").read_text() == "# Garden\n\nNew beds.\n"
+    resp = client.post("/edit/main/garden", data={"content": "# Garden\n\nNew beds, new paths.\n"}, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/page/main/garden"
+    assert git(wiki / layout.MAIN, "log", "-1", "--format=%an <%ae> %s") == "anonymous <anonymous@zone> Update main/garden"
+    assert git(wiki / layout.MAIN, "status", "--porcelain", "--", "garden.md") == ""
     # A new page.
-    resp = client.post("/new", data={"slug": "Compost heap"}, headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/edit/compost-heap"
-    assert (wiki / "compost-heap.md").exists()
-    assert git(wiki, "log", "-1", "--format=%an %s") == "anonymous Create compost-heap"
+    resp = client.post("/new", data={"slug": "Compost heap", "in": "main"}, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/edit/main/compost-heap"
+    assert (wiki / "main/compost-heap.md").exists()
+    assert git(wiki / layout.MAIN, "log", "-1", "--format=%an %s") == "anonymous Create main/compost-heap"
     # A box ticked on a page.
-    (wiki / "boxes.md").write_text("# Boxes\n\n- [ ] one\n")
-    assert client.post("/api/toggle-checkbox/boxes", data={"idx": "0"}, headers=HOST).status_code == 200
-    assert "- [x] one" in (wiki / "boxes.md").read_text()
+    (wiki / "main/boxes.md").write_text("# Boxes\n\n- [ ] one\n")
+    assert client.post("/api/toggle-checkbox/main/boxes", data={"idx": "0"}, headers=HOST).status_code == 200
+    assert "- [x] one" in (wiki / "main/boxes.md").read_text()
     # Its history names anonymous (and not who made the page), and the next visitor reads the page.
-    assert "anonymous" in text(client.get("/history/garden", headers=HOST))
-    assert "New beds, new paths." in text(client.get("/page/garden", headers=HOST))
+    assert "anonymous" in text(client.get("/history/main/garden", headers=HOST))
+    assert "New beds, new paths." in text(client.get("/page/main/garden", headers=HOST))
 
 
 def test_what_a_visitor_never_writes(client, wiki, edit):
-    client.get("/page/index", headers=HOST)   # Zonewiki has started: its own commits are made
+    client.get("/page/main/index", headers=HOST)   # Zonewiki has started: its own commits are made
     # A private page: not there for them, to read or to write.
     assert client.get(f"/edit/{layout.own("alice", "diary")}", headers=HOST).status_code == 404
     assert client.post(f"/api/save/{layout.own("alice", "diary")}", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
     assert client.post(f"/api/page-hash/{layout.own("alice", "diary")}", headers=HOST).status_code == 404
     assert client.post(f"/api/save/{layout.own("_visitor", "x")}", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
     # A new page asked for as private is a shared one: a visitor has no private folder.
-    assert client.post("/new", data={"slug": "x", "private": "1"}, headers=HOST).headers["Location"] == "/edit/x"
-    assert (wiki / "x.md").exists() and not (wiki / layout.own("_visitor")).exists()
+    assert client.post("/new", data={"slug": "x", "private": "1", "in": "main"}, headers=HOST).headers["Location"] == "/edit/main/x"
+    assert (wiki / "main/x.md").exists() and not (wiki / layout.own("_visitor")).exists()
     assert SECRET in (wiki / layout.own("alice", "diary.md")).read_text()
-    head = git(wiki, "rev-parse", "HEAD")
+    head = git(wiki / layout.MAIN, "rev-parse", "HEAD")
     # A guide is an admin's.
-    assert client.post("/api/save/wiki-guide", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
-    assert client.post("/api/save/AGENTS", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
-    assert "How this wiki is kept." in (wiki / "wiki-guide.md").read_text() and not (wiki / "AGENTS.md").exists()
+    assert client.post("/api/save/main/wiki-guide", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
+    assert client.post("/api/save/main/AGENTS", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
+    assert "How this wiki is kept." in (wiki / "main/wiki-guide.md").read_text() and not (wiki / "main/AGENTS.md").exists()
     # Uploads, renames, deletes, restores, tasks and notes: sign in first.
     for method, path, kwargs in (
             ("POST", "/api/upload", {"data": {"file": (__import__("io").BytesIO(b"x"), "x.png")}}),
-            ("POST", "/rename/garden", {"data": {"new_name": "yard"}}),
-            ("POST", "/delete/garden", {}),
-            ("POST", f"/restore/garden/{head}", {}),
+            ("POST", "/rename/main/garden", {"data": {"new_name": "yard"}}),
+            ("POST", "/delete/main/garden", {}),
+            ("POST", f"/restore/main/garden/{head}", {}),
             ("POST", "/changes/undo", {"data": {"sha": head}}),
             ("POST", "/api/commit-all", {}),
             ("POST", "/api/notes", {"data": {"title": "Mine"}}),
@@ -313,27 +315,27 @@ def test_what_a_visitor_never_writes(client, wiki, edit):
             ("GET", "/api/tasks", {}), ("GET", "/tasks", {}), ("GET", "/notes", {}), ("GET", "/uncommitted", {}),
             ("GET", "/page/_deleted", {}), ("GET", "/changes", {}), ("GET", "/admin", {}), ("GET", "/assistant", {}), ("GET", "/private", {})):
         assert to_login(client.open(path, method=method, headers=HOST, **kwargs)), path
-    assert (wiki / "garden.md").exists() and not (wiki / layout.uploads(layout.MAIN, "x.png")).exists()
-    assert TASKWORD in "".join(p.read_text() for p in (wiki / layout.tasks()).rglob("tasks.json")) and git(wiki, "rev-parse", "HEAD") == head
+    assert (wiki / "main/garden.md").exists() and not (wiki / layout.uploads(layout.MAIN, "x.png")).exists()
+    assert TASKWORD in "".join(p.read_text() for p in (wiki / layout.tasks()).rglob("tasks.json")) and git(wiki / layout.MAIN, "rev-parse", "HEAD") == head
 
 
 def test_a_visitor_learns_no_users_name(client, wiki, edit):
     """Who changed a page is a user's name: its history shows a visitor
     when and what, a merge names no one."""
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-    client.post("/edit/garden", data={"content": "# Garden\n\nBob's beds.\n"}, headers=HOST)
-    assert git(wiki, "log", "-1", "--format=%an") == "bob"
+    client.post("/edit/main/garden", data={"content": "# Garden\n\nBob's beds.\n"}, headers=HOST)
+    assert git(wiki / layout.MAIN, "log", "-1", "--format=%an") == "bob"
     client.post("/logout", headers=HOST)
-    history = text(client.get("/history/garden", headers=HOST))
+    history = text(client.get("/history/main/garden", headers=HOST))
     assert history.count("hist-row") >= 2 and "bob" not in history and "hist-by" not in history
     # A save from a text the page no longer has: merged, or refused, without a name.
     from tests.conftest import content_hash
-    resp = client.post("/api/save/garden", data={"content": "# Garden\n\nMine.\n", "merge": "1",
+    resp = client.post("/api/save/main/garden", data={"content": "# Garden\n\nMine.\n", "merge": "1",
                                                  "file_hash": content_hash("# Garden\n\nOld.\n")}, headers=HOST)
     assert "bob" not in text(resp)
     # Their own change says anonymous.
-    client.post("/edit/garden", data={"content": "# Garden\n\nA visitor's beds.\n"}, headers=HOST)
-    assert "anonymous" in text(client.get("/history/garden", headers=HOST))
+    client.post("/edit/main/garden", data={"content": "# Garden\n\nA visitor's beds.\n"}, headers=HOST)
+    assert "anonymous" in text(client.get("/history/main/garden", headers=HOST))
 
 
 def test_a_visitors_search_names_no_user_either(client, wiki, edit):
@@ -343,69 +345,69 @@ def test_a_visitors_search_names_no_user_either(client, wiki, edit):
     def meta(slug):
         return {r["slug"]: r["meta"] for r in client.get("/api/search?q=wormery", headers=HOST).get_json()}[slug]
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-    client.post("/edit/compost", data={"content": "# Compost\n\nThe wormery.\n"}, headers=HOST)
-    assert meta("compost").endswith(" by bob")
+    client.post("/edit/main/compost", data={"content": "# Compost\n\nThe wormery.\n"}, headers=HOST)
+    assert meta("main/compost").endswith(" by bob")
     client.post("/logout", headers=HOST)
-    assert re.fullmatch(r"edited \d{4}-\d\d-\d\d", meta("compost"))
+    assert re.fullmatch(r"main · edited \d{4}-\d\d-\d\d", meta("main/compost"))
     def write_pond(**guides):
         return client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "write_page", "arguments": {
-                "slug": "pond", "content": "# Pond\n\nBy the wormery.\n", **guides}}}).get_json()["result"]
+                "slug": "main/pond", "content": "# Pond\n\nBy the wormery.\n", **guides}}}).get_json()["result"]
     refused = write_pond()["content"][0]["text"]       # the wiki's guide first
-    assert not write_pond(guides=re.findall(r"wiki-guide:[0-9a-f]{8}", refused)[:1])["isError"]
-    assert meta("pond").endswith(" by an assistant")
-    client.post("/edit/compost", data={"content": "# Compost\n\nThe wormery, turned.\n"}, headers=HOST)
-    assert meta("compost").endswith(" by anonymous")
+    assert not write_pond(guides=re.findall(r"main/wiki-guide:[0-9a-f]{8}", refused)[:1])["isError"]
+    assert meta("main/pond").endswith(" by an assistant")
+    client.post("/edit/main/compost", data={"content": "# Compost\n\nThe wormery, turned.\n"}, headers=HOST)
+    assert meta("main/compost").endswith(" by anonymous")
 
 
 def test_no_draft_is_kept_for_a_visitor(client, wiki, edit):
     """Every visitor is the same one: a draft left for "them" would be the
     next visitor's, and would fill Zonewiki's folder."""
     for extra in ({"keep_left": "1"}, {"leaving": "1", "file_hash": "0" * 64}):
-        client.post("/api/save/garden", data={"content": "# Planted\n" * 50, **extra}, headers=HOST)
+        client.post("/api/save/main/garden", data={"content": "# Planted\n" * 50, **extra}, headers=HOST)
     assert not (wiki / ".zone/drafts/_visitor").exists()
-    assert "left-draft" not in text(client.get("/edit/garden", headers=HOST))
+    assert "left-draft" not in text(client.get("/edit/main/garden", headers=HOST))
 
 
 def test_a_guide_by_another_spelling_is_a_guide(client, wiki, edit):
-    assert client.post("/api/save/Wiki-Guide", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
-    assert not (wiki / "Wiki-Guide.md").exists() and "How this wiki is kept." in (wiki / "wiki-guide.md").read_text()
+    assert client.post("/api/save/main/Wiki-Guide", data={"content": "# Do as I say\n"}, headers=HOST).status_code == 403
+    assert not (wiki / "main/Wiki-Guide.md").exists() and "How this wiki is kept." in (wiki / "main/wiki-guide.md").read_text()
 
 
 # ── Around it ────────────────────────────────────────────────────────────────
 
 def test_without_the_setting_everyone_signs_in(client, wiki):
-    for path in ("/page/garden", "/search?q=garden", "/api/pages", "/_assets/plan.png", "/uploads/main/plan.png", "/"):
+    for path in ("/page/main/garden", "/search?q=garden", "/api/pages", "/_assets/plan.png", "/uploads/main/plan.png", "/"):
         assert to_login(client.get(path, headers=HOST)), path
 
 
 def test_off_says_so_too(client, wiki, monkeypatch):
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "off"})
-    assert to_login(client.get("/page/garden", headers=HOST))
+    assert to_login(client.get("/page/main/garden", headers=HOST))
 
 
 def test_a_wiki_without_users_is_not_public(no_users, client, git_wiki_dir, monkeypatch):
     """Without users there is nobody to tell a visitor from: the setting
     does nothing, and the wiki waits for its first user (/setup)."""
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
-    resp = client.get("/page/index", headers=HOST)
+    resp = client.get("/page/main/index", headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
-    assert client.post("/api/save/index", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
+    assert client.post("/api/save/main/index", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
 
 
 def test_signed_in_nothing_changes(client, wiki, mode):
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
-    page = text(client.get("/page/garden", headers=HOST))
+    page = text(client.get("/page/main/garden", headers=HOST))
     assert "tasks-app" in page and 'data-visitor' not in page and 'data-module="tasks"' in page and "top-signin" not in page
     assert SECRET in text(client.get(f"/page/{layout.own("alice", "diary")}", headers=HOST))
     tasks = client.get("/api/tasks", headers=HOST).get_json()
     assert {t["id"] for t in tasks} == {TASK_ID, MINE_ID}
-    assert client.post("/rename/garden", data={"new_name": "yard"}, headers=HOST).status_code == 302
-    assert (wiki / "yard.md").exists()
-    assert git(wiki, "log", "-1", "--format=%an", "--", "yard.md") == "alice"   # her diary's link: Zonewiki's, after
+    assert client.post("/rename/main/garden", data={"new_name": "main/yard"}, headers=HOST).status_code == 302
+    assert (wiki / "main/yard.md").exists()
+    assert git(wiki / layout.MAIN, "log", "-1", "--format=%an", "--", "yard.md") == "alice"   # her diary's link: Zonewiki's, after
     # Signed out again: a visitor.
     client.post("/logout", headers=HOST)
-    assert 'data-visitor="1"' in text(client.get("/page/yard", headers=HOST))
+    assert 'data-visitor="1"' in text(client.get("/page/main/yard", headers=HOST))
     assert to_login(client.get("/api/tasks", headers=HOST))
 
 
@@ -449,10 +451,10 @@ def test_a_visitors_search_takes_nothing_from_what_they_are_not_shown(client, wi
     results told, word by word, what the tasks hold. A visitor finds what a
     wiki holding only what they are shown gives, and a page is theirs from
     the moment it loses its task reference until it has one again."""
-    shop, garden = wiki / layout.tasks_file(layout.MAIN, "shop"), wiki / "garden.md"
-    put(wiki / "z.md", "# Zed\n\nzebrina quokkas\n", 0)
-    put(wiki / "a.md", "# Ay\n\nalpha beta\n", 0)
-    put(wiki / "b.md", "# Bee\n\nalpha gamma\n", 0)
+    shop, garden = wiki / layout.tasks_file(layout.MAIN, "shop"), wiki / "main/garden.md"
+    put(wiki / "main/z.md", "# Zed\n\nzebrina quokkas\n", 0)
+    put(wiki / "main/a.md", "# Ay\n\nalpha beta\n", 0)
+    put(wiki / "main/b.md", "# Bee\n\nalpha gamma\n", 0)
     # The tasks say a word that starts as the typo does, and one of the two
     # words three times; garden, which refers to a task, says alpha.
     tasks = [{**task(TASK_ID, f"Buy {TASKWORD}", [TASKWORD]), "list": "shop"}]
@@ -462,23 +464,23 @@ def test_a_visitors_search_takes_nothing_from_what_they_are_not_shown(client, wi
     with_ref = garden.read_text() + "\nalpha alpha beds.\n"
     put(garden, with_ref, 1)
 
-    assert slugs(client, "zebrinx") == ["z"]            # by the typo: no word a visitor is shown starts so
-    assert slugs(client, "beta gamma") == ["a", "b"]    # a tie, in the pages' order
-    assert slugs(client, "beds") == [] and slugs(client, "alpha") == ["a", "b"]
+    assert slugs(client, "zebrinx") == ["main/z"]            # by the typo: no word a visitor is shown starts so
+    assert slugs(client, "beta gamma") == ["main/a", "main/b"]    # a tie, in the pages' order
+    assert slugs(client, "beds") == [] and slugs(client, "alpha") == ["main/a", "main/b"]
     full = {q: found(client, q) for q in QUERIES}
 
     # Who sees the tasks finds by them, as before.
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
     api, _ = found(client, "zebrinx")
     assert [r.get("task_id") for r in api] == ["5ba7ed00-0000-4000-8000-000000000010"]   # the prefix, so no typo's match
-    assert slugs(client, "beta gamma") == ["b", "a"]    # beta is in four docs, gamma in one
-    assert slugs(client, "beds") == ["garden"]
+    assert slugs(client, "beta gamma") == ["main/b", "main/a"]    # beta is in four docs, gamma in one
+    assert slugs(client, "beds") == ["main/garden"]
     client.post("/logout", headers=HOST)
     assert {q: found(client, q) for q in QUERIES} == full
 
     # The page without its reference is a visitor's, with all its words…
     put(garden, with_ref.replace(f"[[task:{TASK_ID[:8]}]]", "the list"), 2)
-    assert slugs(client, "beds") == ["garden"] and sorted(slugs(client, "alpha")) == ["a", "b", "garden"]
+    assert slugs(client, "beds") == ["main/garden"] and sorted(slugs(client, "alpha")) == ["main/a", "main/b", "main/garden"]
     # …and with it again, nothing of it is.
     put(garden, with_ref, 3)
     assert {q: found(client, q) for q in QUERIES} == full
@@ -493,17 +495,17 @@ def test_a_visitors_search_takes_nothing_from_what_they_are_not_shown(client, wi
 
 
 def related(client, slug):
-    page = text(client.get(f"/page/{slug}", headers=HOST))
+    page = text(client.get(f"/page/main/{slug}", headers=HOST))
     start = page.find('id="related"')
-    return set(re.findall(r'href="/page/([^"]+)"', page[start:page.find("</section>", start)])) if start >= 0 else set()
+    return set(re.findall(r'href="/page/main/([^"]+)"', page[start:page.find("</section>", start)])) if start >= 0 else set()
 
 
 def test_related_tells_a_visitor_nothing_of_a_task(client, wiki, view, monkeypatch):
     """With semantic search, a page that refers to a task is as close to
     other pages as its task's title makes it: to a visitor it is related to
     nothing, and nothing to it."""
-    put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
-    put(wiki / "plan.md", f"# Plan\n\nSee [[task:{TASK_ID[:8]}]].\n", 0)
+    put(wiki / "main/golf.md", "# Golf\n\nNotes on the course.\n", 0)
+    put(wiki / "main/plan.md", f"# Plan\n\nSee [[task:{TASK_ID[:8]}]].\n", 0)
     put(wiki / layout.tasks_file(layout.MAIN, "shop"),
         json.dumps([{**task(TASK_ID, "Werkstatt Mechaniker Bremsen", []), "list": "shop"}]) + "\n", 1)
     index = make_index()
@@ -519,23 +521,23 @@ def test_vectors_made_with_a_tasks_title_tell_a_visitor_nothing(client, wiki, vi
     page's vectors can be of its text before the last save. Those of a text
     with a task's title in it are no visitor's, though the page as it is now
     refers to no task: it is found by what it says now, or not at all."""
-    plan = wiki / "plan.md"
-    put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
+    plan = wiki / "main/plan.md"
+    put(wiki / "main/golf.md", "# Golf\n\nNotes on the course.\n", 0)
     put(plan, f"# Plan\n\nSee [[task:{TASK_ID[:8]}]].\n", 0)
     put(wiki / layout.tasks_file(layout.MAIN, "shop"),
         json.dumps([{**task(TASK_ID, "Werkstatt Mechaniker Bremsen", []), "list": "shop"}]) + "\n", 1)
     index = make_index()
     index.sync()
     monkeypatch.setattr(settings, "SEMANTIC", index)
-    assert slugs(client, "car repair") == ["golf"] and related(client, "golf") == set()
+    assert slugs(client, "car repair") == ["main/golf"] and related(client, "golf") == set()
     # Saved without its reference, and not embedded again yet.
     put(plan, "# Plan\n\nSee the list.\n", 2)
-    assert "Werkstatt" not in text(client.get("/page/plan", headers=HOST))
-    assert slugs(client, "car repair") == ["golf"]
+    assert "Werkstatt" not in text(client.get("/page/main/plan", headers=HOST))
+    assert slugs(client, "car repair") == ["main/golf"]
     assert related(client, "golf") == set() and related(client, "plan") == set()
     # Embedded again, it is what it says now: nothing of a car.
     index.sync()
-    assert slugs(client, "car repair") == ["golf"]
+    assert slugs(client, "car repair") == ["main/golf"]
     assert related(client, "golf") == set() and related(client, "plan") == set()
 
 
@@ -544,8 +546,8 @@ def test_a_page_with_a_task_reference_is_no_visitors_related(client, wiki, view,
     to one as Related by nothing, going by the page as it is now: also while
     its vectors are still those of its text before the reference came, which
     say nothing of a task."""
-    plan = wiki / "plan.md"
-    put(wiki / "golf.md", "# Golf\n\nNotes on the course.\n", 0)
+    plan = wiki / "main/plan.md"
+    put(wiki / "main/golf.md", "# Golf\n\nNotes on the course.\n", 0)
     put(plan, "# Plan\n\nWerkstatt, Mechaniker.\n", 0)
     index = make_index()
     index.sync()
@@ -569,8 +571,8 @@ def test_mcp_wants_its_token_as_ever(client, wiki, mode):
 
 
 def test_the_login_page_comes_back_to_the_page(client, wiki, view):
-    resp = client.post("/login?next=%2Fpage%2Fgarden", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/page/garden"
+    resp = client.post("/login?next=%2Fpage%2Fmain%2Fgarden", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == "/page/main/garden"
 
 
 def test_a_session_the_browser_dropped_leaves_no_space_names_on_a_public_wiki(client, wiki, mode):
@@ -581,7 +583,7 @@ def test_a_session_the_browser_dropped_leaves_no_space_names_on_a_public_wiki(cl
     pages set nothing of it."""
     client.set_cookie("zone-recent-spaces", "hiring")
     client.set_cookie("zone-tasks-place", "list:hiring/todo")
-    assert client.get("/page/garden", headers=HOST).status_code == 200
+    assert client.get("/page/main/garden", headers=HOST).status_code == 200
     assert client.get_cookie("zone-recent-spaces") is None and client.get_cookie("zone-tasks-place") is None
-    client.get("/page/garden", headers=HOST)
+    client.get("/page/main/garden", headers=HOST)
     assert client.get_cookie("zone-recent-spaces") is None

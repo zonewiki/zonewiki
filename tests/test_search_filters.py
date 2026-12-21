@@ -138,7 +138,7 @@ def test_an_index_that_cant_be_read_is_made_again(client, wiki):
     for who in ("alice", "bob", "carol"):
         sign_in(client, who)
         assert found(search(client, WORD)) == before[who], who
-    assert "/page/birds" in client.get("/search", query_string={"q": WORD}, headers=HOST).get_data(as_text=True)
+    assert "/page/main/birds" in client.get("/search", query_string={"q": WORD}, headers=HOST).get_data(as_text=True)
 
 
 def test_filters_alone_list_newest_first(client, wiki):
@@ -153,7 +153,7 @@ def test_filters_alone_list_newest_first(client, wiki):
 def test_operators_are_not_words(client, wiki):
     """They rank nothing and mark nothing: a shared page saying "in:dev" is
     not what in:dev finds, and an excerpt marks the words alone."""
-    write_page(wiki, "plain", "# Plain\n\nis:task in:dev, written out\n")
+    write_page(wiki, "main/plain", "# Plain\n\nis:task in:dev, written out\n")
     assert "plain" not in found(search(client, "in:dev"))
     assert "plain" not in found(search(client, "is:task"))
     excerpts = [r["excerpt"] for r in search(client, f"{WORD} in:dev")]
@@ -163,7 +163,7 @@ def test_operators_are_not_words(client, wiki):
 
 def test_the_search_page_and_unlinked_take_them_too(client, wiki):
     html = client.get("/search", query_string={"q": f"{WORD} in:dev"}, headers=HOST).get_data(as_text=True)
-    assert PAGES["group"] in html and "/page/birds" not in html
+    assert PAGES["group"] in html and "/page/main/birds" not in html
     unlinked = found(search(client, f"{WORD} is:note", unlinked=1))
     assert unlinked == {PAGES["private-note"]}
 
@@ -214,12 +214,12 @@ def test_the_page_list_says_which_pages_are_notes(client, wiki):
 def test_the_where_menu_lists_ones_own_groups(client, wiki):
     """The search modal's Where menu: Anywhere, the main space, Private and
     the spaces that are alice's; none of them for bob, who is in no group."""
-    html = client.get("/page/index", headers=HOST).get_data(as_text=True)
+    html = client.get("/page/main/index", headers=HOST).get_data(as_text=True)
     menu = re.search(r'<select id="modal-where".*?</select>', html, re.S).group(0)
     assert re.findall(r'<option value="([^"]*)"', menu) == ["", "main", "private", "dev"]
     assert '<option value="main">The main space</option>' in menu
     assert 'data-kind="task"' in html and 'data-kind="note"' in html
     sign_in(client, "bob")
-    html = client.get("/page/index", headers=HOST).get_data(as_text=True)
+    html = client.get("/page/main/index", headers=HOST).get_data(as_text=True)
     menu = re.search(r'<select id="modal-where".*?</select>', html, re.S).group(0)
     assert re.findall(r'<option value="([^"]*)"', menu) == ["", "main", "private"]

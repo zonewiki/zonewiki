@@ -75,7 +75,7 @@ def test_a_new_page_from_a_space_she_reads_isnt_offered_there(client, wiki):
     one she writes in, which says it is shared; the page isn't offered in
     dev, which she only reads, as it is in ops."""
     write_space(wiki, "main", "members = everyone\n")
-    body = client.get("/edit/brand-new", headers=HOST, query_string={"from": "group:dev"}).get_data(as_text=True)
-    assert "spaces/dev/brand-new" not in body
-    body = client.get("/edit/brand-new", headers=HOST, query_string={"from": "group:ops"}).get_data(as_text=True)
+    body = client.get("/edit/main/brand-new", headers=HOST, query_string={"from": "group:dev"}).get_data(as_text=True)
+    assert "dev/brand-new" not in body
+    body = client.get("/edit/main/brand-new", headers=HOST, query_string={"from": "group:ops"}).get_data(as_text=True)
     assert "link to <code>spaces/ops/brand-new</code> instead" in body
