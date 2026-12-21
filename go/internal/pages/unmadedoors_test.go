@@ -95,14 +95,25 @@ func unmadeDoorsUpload(t *testing.T, pg *Pages, f, name, text string, seen share
 		bytes.NewReader([]byte(text)), "", seen)
 }
 
-// An upload into a listed space not made yet makes its store and lands
-// (check F8).
+// An upload into a listed space not made yet by bob, no member, is
+// refused and makes nothing; alice's, a member's, makes its store and
+// lands (check F8).
 func TestUnmadeDoorsUploadMakesTheStore(t *testing.T) {
 	pg, _ := unmadeDoorsPages(t)
 	f := probetest.Spaces.Unmade
 	seen, there, err := pg.SeeUpload(access.SpacePlace(f), "a.txt")
 	if err != nil || there {
 		t.Fatalf("SeeUpload into %s: %v, there %v", f, err, there)
+	}
+	var bobs error
+	pg.WithPagesLocked(func(ph shared.PagesHeld) {
+		bobs = pg.StoreUpload(ph, probetest.Bob, access.SpacePlace(f), "a.txt", bytes.NewReader([]byte("bob\n")), "", seen)
+	})
+	if bobs == nil {
+		t.Errorf("bob's upload into %s landed", f)
+	}
+	if _, err := os.Lstat(filepath.Join(pg.Cfg.Data, filepath.FromSlash(f))); err == nil {
+		t.Errorf("%s appeared at bob's upload", f)
 	}
 	if err := unmadeDoorsUpload(t, pg, f, "a.txt", "hello\n", seen); err != nil {
 		t.Fatalf("upload into %s: %v", f, err)
@@ -210,5 +221,24 @@ func TestUnmadeDoorsNoDraftYet(t *testing.T) {
 	}
 	if _, err := pg.Draft(probetest.Spaces.Absent + "/x.md"); err == nil || errors.Is(err, storage.ErrNotExist) && !strings.Contains(err.Error(), "can't be told") {
 		t.Errorf("Draft in a place on no list: %v; want the writer untold", err)
+	}
+}
+
+// A stray folder at carol's home, whose store isn't made yet, fails her
+// visit of /private with an error (EnsurePrivateHome): nothing is made,
+// the folder is left as it was (review 6e-unmade 2, L2: a read there
+// fails closed).
+func TestUnmadeDoorsStrayFolderAtAHome(t *testing.T) {
+	pg, _ := unmadeDoorsPages(t)
+	stray := filepath.Join(pg.Cfg.Data, filepath.FromSlash(probetest.Homes.Unmade))
+	if err := os.MkdirAll(stray, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	slug, err := pg.EnsurePrivateHome(sharedtest.HoldPages(t, pg), access.AsUser("carol"), "")
+	if err == nil {
+		t.Errorf("carol's visit over a stray folder at her home: %q, no error", slug)
+	}
+	if ents, err := os.ReadDir(stray); err != nil || len(ents) != 0 {
+		t.Errorf("the stray folder: %v, %v; want it empty, as it was", ents, err)
 	}
 }
