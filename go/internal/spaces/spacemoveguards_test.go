@@ -108,6 +108,79 @@ func TestSpaceMoveNoFolderWritesTheFilesOnly(t *testing.T) {
 	}
 }
 
+// spaceMoveGuardRefusedUnwritten: Share… of ~alice/empty and Make
+// private of ops refused, nothing written: no intent,
+// both spaces' files as they were, neither made one in effect.
+func spaceMoveGuardRefusedUnwritten(t *testing.T, wk *spacesTestWiki) {
+	t.Helper()
+	if err := spaceMoveShare(t, wk, "empty"); err == nil {
+		t.Error("Share… of a space whose folder is unreadable went ahead")
+	}
+	alice := access.AsUser("alice")
+	alice.Under = wk.LatestSettings()
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.MakePrivateOp(ph, alice, "ops", wk.MakePrivateYes(alice, "ops")); err == nil {
+			t.Error("Make private of a space whose folder is unreadable went ahead")
+		}
+	})
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+		t.Errorf("intents left: %+v, %v", open, err)
+	}
+	for _, f := range []string{"empty", "~alice/ops"} {
+		if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, filepath.FromSlash(f))); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s's file: %v, want none", f, err)
+		}
+	}
+	for _, f := range []string{"~alice/empty", "ops"} {
+		if text, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, filepath.FromSlash(f))); err != nil || strings.Contains(string(text), people.EndedPrivate) {
+			t.Errorf("%s's file: %q, %v", f, text, err)
+		}
+	}
+	if wk.SpaceNameTaken("empty") || !wk.LatestSettings().Spaces().PrivateSpace("alice", "empty") {
+		t.Error("the private space empty moved")
+	}
+}
+
+// A plain file where a space's folder would be is never read as no
+// folder: Share… and Make private refuse it and write nothing, so the
+// pages behind it can't be left at the old key, unlisted.
+func TestSpaceMoveFolderNotAFolderRefused(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	spacesWriteSpace(t, wk, "~alice/empty", "title = Empty\n")
+	spacesWriteSpace(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
+	wk.TakeSpacesNow()
+	for _, key := range []string{"~/alice/empty", "ops"} {
+		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(key))
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("not a folder\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spaceMoveGuardRefusedUnwritten(t, wk)
+}
+
+// A space's folder that can't be looked at (here a plain file in its
+// path: ENOTDIR, not "not there") is an error, never no folder. Asked
+// of spaceMoveFolderThere itself: on the move's path the pages' check
+// (KeepPendingPages) refuses such a folder first.
+func TestSpaceMoveFolderUnreadableIsNoAnswer(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "~"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "~", "alice")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "~", "alice"), []byte("not a folder\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if there, err := wk.spaceMoveFolderThere("~/alice/empty"); err == nil || there {
+		t.Errorf("a folder behind a plain file: %v, %v; want an error", there, err)
+	}
+}
+
 // A move stopped once its spaces' files are written (the stage
 // "files") is finished by a start though the made space's members
 // edited its file since: the files are judged by the stage, never by
