@@ -65,3 +65,24 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 		t.Error("NoteDate, PrivateFolder")
 	}
 }
+
+// An append's section takes no anchor a heading has: a heading outside
+// code counts, its own code too, by anchor; one inside a fence doesn't.
+func TestHasSectionGoesByAnchorOutsideCode(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		text, heading string
+		want          bool
+	}{
+		{"# Beans\n", "Beans", true},
+		{"## beans ##\n", "Beans", true},
+		{"# `go` run\n", "`go` run", true},
+		{"```\n# Beans\n```\n", "Beans", false},
+		{"Beans\n", "Beans", false},
+		{"# Beans\n", "Peas", false},
+	} {
+		if got := hasSection(c.text, c.heading); got != c.want {
+			t.Errorf("hasSection(%q, %q) = %v", c.text, c.heading, got)
+		}
+	}
+}

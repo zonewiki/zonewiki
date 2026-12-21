@@ -270,7 +270,7 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, 
 	if err != nil {
 		return appendPlan{}, err
 	}
-	if sectionTaken(pageText, heading) {
+	if hasSection(pageText, heading) {
 		return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
 	}
 	uploads, err := pg.appendMoveAsked(slug, target, yes)
@@ -286,18 +286,6 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, 
 		return appendPlan{}, err
 	}
 	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt, uploads: uploads}, nil
-}
-
-// sectionTaken: whether pageText has a heading whose anchor is heading's.
-func sectionTaken(pageText, heading string) bool {
-	anchor := mdtext.SectionAnchor(heading)
-	masked, stash := mdtext.MaskCode(pageText) // no headings in code; a heading's own code counts
-	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
-		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
-			return true
-		}
-	}
-	return false
 }
 
 // appendSection: the note slug as the section heading of the page
@@ -343,6 +331,20 @@ func (pg *Pages) appendMoveAsked(slug, target, yes string) (UploadPlan, error) {
 		return UploadPlan{}, err
 	}
 	return plan, pg.LeavesAsked(pg.MoveQuestion(moves, plan.copied()), yes)
+}
+
+// hasSection: whether text has a heading outside code whose anchor is
+// heading's (a heading's own code counts), so a section of that name
+// would take the anchor of one already there.
+func hasSection(text, heading string) bool {
+	anchor := mdtext.SectionAnchor(heading)
+	masked, stash := mdtext.MaskCode(text)
+	for _, m := range headingTextRE.FindAllStringSubmatch(masked, -1) {
+		if mdtext.SectionAnchor(mdtext.UnmaskCode(m[1], stash)) == anchor {
+			return true
+		}
+	}
+	return false
 }
 
 // headingRefused: why heading can't be a note's section's heading, if
