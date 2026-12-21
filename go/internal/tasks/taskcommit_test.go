@@ -169,7 +169,9 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := strings.Split(strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "log", "--format=%s", head+"..HEAD").Stdout), "\n")
-	if len(log) != 2 || log[1] != commitwords.TasksUncommittedSaved.Say() {
+	// The move across spaces lands as a sequence: a commit of main's per
+	// round, all after the catch-up's.
+	if n := len(log); n < 2 || log[n-1] != commitwords.TasksUncommittedSaved.Say() || slices.Contains(log[:n-1], log[n-1]) {
 		t.Errorf("the move's commits, newest first: %q", log)
 	}
 	if left := must(cn.UncommittedFiles()); len(left) != 0 {
