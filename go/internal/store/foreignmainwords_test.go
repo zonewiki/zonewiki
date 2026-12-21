@@ -43,3 +43,32 @@ func TestForeignMainWordsWithoutFormat(t *testing.T) {
 		t.Errorf("dev off the list: %s", got)
 	}
 }
+
+// A folder without a format file whose .zone/repos can't be read
+// (malformed, or no file to read) beside a store's history is told so,
+// as the list's reader says it: never to write 4, nor that the history
+// is the person's own, since whose it is can't be told.
+func TestForeignMainWordsListUnreadable(t *testing.T) {
+	for _, list := range []string{"malformed", "folder"} {
+		data := t.TempDir()
+		for _, dir := range []string{filepath.Join(data, "main", ".git"), filepath.Join(data, ".zone")} {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var err error
+		if list == "malformed" {
+			err = os.WriteFile(reposListPath(data), []byte("main\n"), 0o600)
+		} else {
+			err = os.Mkdir(reposListPath(data), 0o700)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := formatMissing(data, "main", nil).Error()
+		if !strings.Contains(got, ".zone/"+ReposListName) || !strings.Contains(got, "can't be told") ||
+			strings.Contains(got, "write 4 into") || strings.Contains(got, ".git out") {
+			t.Errorf("the list %s: %s", list, got)
+		}
+	}
+}

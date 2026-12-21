@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os/exec"
 	"path"
@@ -40,5 +41,28 @@ func TestHomeLayoutRootOpensTheMainHome(t *testing.T) {
 		if w := gatesDo(t, h, "POST", "localhost", "/delete/"+a, header, url.Values{}); w.Code != http.StatusFound || w.Header().Get("Location") != "/page/"+c.home {
 			t.Errorf("%s deleted: %d %q, want the home %s", a, w.Code, w.Header().Get("Location"), c.home)
 		}
+	}
+}
+
+// The getting-started panel shows on the home as the wiki's layout keeps
+// it, main/index in format 4 (a bare index is no page there), to a user
+// who may write it, while it holds nothing below its title.
+func TestHomeLayoutGettingStartedOnTheMainHome(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
+	wikitest.OnSpaceStores(t, wk, "main")
+	wikitest.WithGroups(t, wk, nil, "alice")
+	sv := web(wk)
+	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/main/index", nil), "alice"))
+	if v := sv.gettingStarted(rq, "main/index", "# Home\n"); v == nil || !v.Examples {
+		t.Errorf("on main/index: %+v, want the panel with the examples", v)
+	}
+	if v := sv.gettingStarted(rq, "main/index", "# Home\n\nMine.\n"); v != nil {
+		t.Errorf("on main/index with a text: %+v, want none", v)
+	}
+	if v := sv.gettingStarted(rq, "index", "# Home\n"); v != nil {
+		t.Errorf("on index, no page in format 4: %+v, want none", v)
 	}
 }
