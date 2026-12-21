@@ -51,7 +51,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
                                                     "dana": {"role": "admin"}, "vera": {"groups": "dev", "role": "viewer"}})
     w = git_wiki_dir
     page = lambda slug, text: write_page(w, layout.page(GROUP, slug), text)
-    page("diary", f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[main/plans]].\n\n- [ ] Call\n")
+    page("diary", f"---\ntags: [{QUERY}-{SECRET}]\n---\n# Diary {SECRET}\n\n{QUERY} {SECRET} with [[/main/plans]].\n\n- [ ] Call\n")
     page("old", f"# Old {SECRET}\n\n{QUERY} {SECRET}\n")
     page("2026-10-27_09-00-00_idea", f"# Idea {SECRET}\n\n{QUERY} {SECRET}\n")
     page("deck", f"# Tasks {SECRET}\n\n[[tasks: list=team]]\n")
@@ -59,7 +59,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
     (w / layout.uploads(GROUP)).mkdir(parents=True, exist_ok=True)
     (w / layout.uploads(GROUP, "photo.png")).write_bytes(SECRET.encode())
     (w / layout.uploads(GROUP, f"{SECRET} Größe.pdf")).write_bytes(b"%PDF-1.4\n")   # a name git quotes without -z
-    write_page(w, layout.page(layout.MAIN, "plans"), f"# Plans\n\nSee [[{DIARY}]] and [[{DIARY}|the diary]].\n")
+    write_page(w, layout.page(layout.MAIN, "plans"), f"# Plans\n\nSee [[/{DIARY}]] and [[/{DIARY}|the diary]].\n")
     (w / layout.lists_file()).write_text('{\n  "lists": [\n    {"name": "team"}\n  ]\n}\n')
     git(w, "add", "-A")
     git(w, "commit", "-q", "-m", "The group's pages")
@@ -579,7 +579,7 @@ def test_a_move_commits_only_what_lay_where_it_writes(client, wiki):
     her commit carries only the move."""
     sign_in(client, "bob")
     assert client.post("/rename/main/plans", data={"new_name": "main/plan"}, headers=HOST).status_code == 302
-    assert "[[main/plan]]" in (wiki / f"{DIARY}.md").read_text()
+    assert "[[/main/plan]]" in (wiki / f"{DIARY}.md").read_text()
     assert f"Save {GROUP}/draft" not in git(wiki, "log", "--format=%an|%s", "-n5")
     assert "draft.md" in git(wiki, "status", "--porcelain")
     sign_in(client, "alice")
@@ -672,7 +672,7 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
     write_page(wiki, layout.page(layout.space("product"), "wide"), "# Wide\n")
     write_page(wiki, layout.page(layout.space("ops"), "other"), "# Other\n")
-    links = "[[dev/diary]] [[~/alice/home/own]] [[product/wide]] [[ops/other]] [[plans]] [[Brand New]]"
+    links = "[[/dev/diary]] [[/~/alice/home/own]] [[/product/wide]] [[/ops/other]] [[/main/plans]] [[Brand New]]"
 
     def marks(page):
         html = client.post("/api/preview", query_string={"page": page} if page else {}, data=links, headers=HOST).get_data(as_text=True)
@@ -684,25 +684,29 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     new = ("-missing", "")      # made in the page's own space, where she makes pages (tests/test_space_links_create.py)
     assert marks("main/plans") == {"diary": of("dev"), "own": private, "wide": of("product"), "other": of("ops"), "plans": plain,
                               "brand-new": ("-missing", "")}
-    assert set(marks("").values()) == {plain, ("-missing", "")}              # text on no page (a task's): nothing is marked
+    # Text on no page (a task's): nothing is marked; a bare name there is in no space, so it is no link.
+    assert marks("") == {"diary": plain, "own": plain, "wide": plain, "other": plain, "plans": plain}
     assert marks(layout.space("dev", "standup")) == {"diary": plain, "own": private, "wide": plain, "other": of("ops"), "plans": plain,
                                            "brand-new": new}
     assert marks(layout.space("product", "x")) == {"diary": of("dev"), "own": private, "wide": plain, "other": of("ops"), "plans": plain,
                                          "brand-new": new}
     assert marks(layout.own("alice", "x")) == {"diary": plain, "own": plain, "wide": plain, "other": plain, "plans": plain, "brand-new": new}
-    # The new page's link says where it was, and the editor offers the page in that folder.
+    # The new page's link goes to the page's own space and says where it was; an old link
+    # to the main space's page still has the editor offer the page in the group's folder.
     html = client.post("/api/preview", query_string={"page": layout.space("dev", "standup")}, data="[[Brand New]]", headers=HOST).get_data(as_text=True)
-    assert 'href="/page/main/brand-new?from=group:dev&amp;on=spaces%2Fdev%2Fstandup"' in html
+    assert 'href="/page/dev/brand-new?on=dev%2Fstandup"' in html
     assert client.get("/page/main/brand-new?from=group:dev", headers=HOST).headers["Location"] == "/edit/main/brand-new?from=group:dev"
     body = client.get("/edit/main/brand-new?from=group:dev", headers=HOST).get_data(as_text=True)
-    assert "For a page of @dev, link to <code>spaces/dev/brand-new</code> instead" in body
+    assert "For a page of @dev, link to <code>dev/brand-new</code> instead" in body
     # With the page the link is on, one click makes it the group's (POST /link-new).
-    (wiki / layout.space("dev", "standup.md")).write_text("# Standup\n\nSee [[Brand New]] and [[plans]].\n")
+    (wiki / layout.space("dev", "standup.md")).write_text("# Standup\n\nSee [[/main/brand-new]] and [[/main/plans]].\n")
     body = client.get("/edit/main/brand-new?from=group:dev&on=dev/standup", headers=HOST).get_data(as_text=True)
     assert 'action="/link-new"' in body and "Make it a page of @dev" in body
     assert 'action="/link-new"' not in client.get("/edit/main/brand-new?from=group:dev&on=ops/x", headers=HOST).get_data(as_text=True)
-    resp = client.post("/link-new", data={"slug": "brand-new", "on": layout.space("dev", "standup")}, headers=HOST)
-    assert resp.status_code == 303 and resp.headers["Location"] == f"/edit/{layout.space('dev', 'brand-new')}"
+    form = dict(re.findall(r'<input type="hidden" name="(slug|on)" value="([^"]*)"', body.split('action="/link-new"', 1)[1].split("</form>", 1)[0]))
+    assert form == {"slug": "main/brand-new", "on": layout.space("dev", "standup")}, form
+    resp = client.post("/link-new", data=form, headers=HOST)
+    assert resp.status_code == 303 and resp.headers["Location"] == f"/edit/{layout.space('dev', 'brand-new')}", resp.get_data(as_text=True)
     assert layout.space("dev", "brand-new") in (wiki / layout.space("dev", "standup.md")).read_text()
     for url in ("/edit/main/brand-new?from=group:design", "/edit/main/brand-new?from=group:", "/edit/main/plans?from=group:dev",
                 "/edit/dev/brand-new?from=group:dev"):                # not her group; no group; a page that is there; the group's already
@@ -710,7 +714,9 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert client.get("/page/main/brand-new?from=group:Dev%20x", headers=HOST).headers["Location"] == "/edit/main/brand-new"
     sign_in(client, "bob")              # to who doesn't see them, the targets are words
     html = client.post("/api/preview", data=links, headers=HOST).get_data(as_text=True)
-    assert html.count('class="wikilink-hidden"') == 4 and 'href="/page/main/spaces' not in html
+    assert html.count('class="wikilink-hidden"') == 4, html
+    for target in ("/page/dev", "/page/~/alice", "/page/product", "/page/ops"):
+        assert f'href="{target}' not in html, target
 
 
 def test_new_page_asks_whom_it_is_for(client, wiki):
