@@ -50,13 +50,13 @@ func TestHomeForNamesASpaceByItsHomeOnly(t *testing.T) {
 	withGroups(t, ac, nil, "alice:dev")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	for slug, want := range map[string]string{
-		"spaces/dev/index":             "group:dev",
-		"spaces/~/alice/index":         "private",
-		"spaces/~/alice/journal/index": "private:journal",
-		"index":                        "",
-		"spaces/dev/notes":             "",
-		"spaces/dev/notes/index":       "",
-		"spaces/~/alice/journal/day":   "",
+		"dev/index":                  "group:dev",
+		"~/alice/home/index":         "private",
+		"~/alice/home/journal/index": "private:journal",
+		"index":                      "",
+		"dev/notes":                  "",
+		"dev/notes/index":            "",
+		"~/alice/home/journal/day":   "",
 	} {
 		got, p := ac.HomeFor(slug)
 		if got != want {

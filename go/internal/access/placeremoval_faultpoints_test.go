@@ -25,11 +25,11 @@ func TestAPlaceFolderRemovalStoppedPartWayLeavesItWhole(t *testing.T) {
 	ac := movedGitOpsAccess(t)
 	files := []string{"a.md", "b.txt", "c/d.pdf", "_x/e.pdf", "f.md"}
 	for _, f := range files {
-		putTestFile(t, ac, "spaces/garden/"+f, "kept "+f)
+		putTestFile(t, ac, "garden/"+f, "kept "+f)
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "files"}} {
-		if r := ac.RunGit(args...); r.Code != 0 {
-			t.Fatalf("git %s: %s", args[0], r.Stderr)
+		if out, err := placeRemovalGit(ac, args...); err != nil {
+			t.Fatalf("git %s: %v %s", args[0], err, out)
 		}
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAPlaceFolderRemovalStoppedPartWayLeavesItWhole$", "-test.count=1", "-test.v")
@@ -39,11 +39,17 @@ func TestAPlaceFolderRemovalStoppedPartWayLeavesItWhole(t *testing.T) {
 		t.Fatalf("not failed at the third removal: %v\n%s", err, out)
 	}
 	for _, f := range append(files, "beds.md") {
-		if b, err := os.ReadFile(filepath.Join(ac.Cfg.Data, "spaces/garden", filepath.FromSlash(f))); err != nil || f != "beds.md" && string(b) != "kept "+f {
+		if b, err := os.ReadFile(filepath.Join(ac.Cfg.Data, "garden", filepath.FromSlash(f))); err != nil || f != "beds.md" && string(b) != "kept "+f {
 			t.Errorf("%s: %q, %v", f, b, err)
 		}
 	}
-	if r := ac.RunGit("status", "--porcelain"); r.Code != 0 || r.Stdout != "" {
-		t.Errorf("git status: %q %s", r.Stdout, r.Stderr)
+	if out, err := placeRemovalGit(ac, "status", "--porcelain"); err != nil || len(out) != 0 {
+		t.Errorf("git status: %q %v", out, err)
 	}
+}
+
+// placeRemovalGit: git run in garden's repository (the store's folder).
+func placeRemovalGit(ac *Access, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-C", filepath.Join(ac.Cfg.Data, "garden")}, args...)...)
+	return cmd.CombinedOutput()
 }

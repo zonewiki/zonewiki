@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -20,12 +21,9 @@ func movedGitOpsAccess(t *testing.T) *Access {
 		t.Skip("no git")
 	}
 	ac := opsAccess(t)
-	ac.Cfg.Caps.History = true
-	if err := ac.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, ac.Store, "garden")
 	beds := "# P\n" // as opsAccess wrote it
-	accessLandTexts(t, ac, "alice", "Save", map[string]*string{"spaces/garden/beds.md": &beds})
+	accessLandTexts(t, ac, "alice", "Save", map[string]*string{"garden/beds.md": &beds})
 	return ac
 }
 
@@ -51,8 +49,8 @@ func TestAnEndedSpacesTaskFilesAreClosedInItsPast(t *testing.T) {
 	t.Parallel()
 	ac := movedGitOpsAccess(t)
 	const id = "d9a38915-4ade-4ed2-a753-cba3d8032aff"
-	files := []string{"spaces/garden/_tasks/tasks.json", "spaces/garden/_tasks/files/" + id + "/a.txt"}
-	mainFiles := []string{"groups/garden/_tasks/tasks.json", "groups/garden/_tasks/files/" + id + "/a.txt"}
+	files := []string{"garden/_tasks/tasks.json", "garden/_tasks/files/" + id + "/a.txt"}
+	mainFiles := []string{"main/groups/garden/_tasks/tasks.json", "main/groups/garden/_tasks/files/" + id + "/a.txt"}
 	bob := AsUser("bob")
 	before := map[string]bool{}
 	for _, rel := range mainFiles {
@@ -86,13 +84,14 @@ func TestAnEndCountsThePagesPastAnAssetsThatIsNoFolder(t *testing.T) {
 	for _, name := range []string{"_assets", taskfiles.DirName} {
 		for _, kind := range []string{"file", "link"} {
 			ac := opsAccess(t)
-			at := filepath.Join(ac.Cfg.Data, "spaces/garden", name)
+			storetest.GitOn(t, ac.Store, "garden") // garden's hand-made folder, a listed store
+			at := filepath.Join(ac.Cfg.Data, "garden", name)
 			if kind == "file" {
-				putTestFile(t, ac, "spaces/garden/"+name, "not a folder")
+				putTestFile(t, ac, "garden/"+name, "not a folder")
 			} else if err := os.Symlink(t.TempDir(), at); err != nil {
 				t.Fatal(err)
 			}
-			if _, holds, _ := ac.FolderHolds("spaces/garden"); !holds {
+			if _, holds, _ := ac.FolderHolds("garden"); !holds {
 				t.Errorf("%s as a %s: beds.md isn't counted", name, kind)
 			}
 		}

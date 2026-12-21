@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -29,8 +30,7 @@ func movedGitAccess(t *testing.T) *Access {
 	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	ac.Cfg.Caps.History = true
-	ac.GitSetup()
+	storetest.GitOn(t, ac.Store)
 	return ac
 }
 
@@ -60,17 +60,17 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	t.Parallel()
 	ac, _ := configAccess(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
 	past := ac.PastSeer(AsUser("alice"))
-	if !past.At("spaces/dev/plan.md", "") {
-		t.Fatal("alice, in dev, doesn't see spaces/dev/plan.md")
+	if !past.At("dev/plan.md", "") {
+		t.Fatal("alice, in dev, doesn't see dev/plan.md")
 	}
 	if err := ac.SetSpaceMembers("", "dev", []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}); err != nil {
 		t.Fatal(err)
 	}
-	if ac.CanSeeInHistoryAt(AsUser("alice"), "spaces/dev/plan.md", "") {
+	if ac.CanSeeInHistoryAt(AsUser("alice"), "dev/plan.md", "") {
 		t.Fatal("alice still in dev once its list names bob alone")
 	}
-	if past.At("spaces/dev/plan.md", "") {
-		t.Error("the PastSeer still tells alice spaces/dev/plan.md, from the settings before")
+	if past.At("dev/plan.md", "") {
+		t.Error("the PastSeer still tells alice dev/plan.md, from the settings before")
 	}
 }
 
@@ -110,10 +110,7 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"lists":[{"name":"secretboard"}]}`), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	ac.Cfg.Caps.History = true
-	if err := ac.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, ac.Store)
 	sha := movedHeadSHA(t, ac)
 	if p := strings.TrimSpace(ac.RunGit("log", "-1", "--format=%P", sha).Stdout); p != "" {
 		t.Fatalf("HEAD has parents %q, want a first commit", p)
@@ -184,7 +181,7 @@ func TestTheHistorysPlaceIsTheLiveOne(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
 	withGroups(t, ac, nil, "alice:dev", "bob")
-	for _, rel := range []string{"index", "notes/x.md", "spaces/~/alice/x", "spaces/~/bob/x", "spaces/dev/x", "spaces/x_y/z", "spaces/~/ghost/x",
+	for _, rel := range []string{"index", "notes/x.md", "~/alice/home/x", "~/bob/home/x", "dev/x", "x_y/z", "~/ghost/home/x",
 		"spaces", "Spaces/~/Alice/x", "_tasks/tasks.json", ".zone/config", "privately/alice/x", "groupsx/dev/x"} {
 		if ac.HistoryPlaceOf(rel) != ac.PlaceOf(rel) {
 			t.Errorf("%s: the history's place isn't PlaceOf's", rel)
@@ -237,8 +234,7 @@ func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
 func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	ac.Cfg.Caps.History = true
-	ac.GitSetup()
+	storetest.GitOn(t, ac.Store)
 	withGroups(t, ac, nil, "alice:kit", "bob")
 	rels := []string{"ſpaces/kit/x.md", "spaces/Kit/y.md", "ſpaces/~bob/z.md"}
 	for _, rel := range rels {
@@ -267,7 +263,7 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 			}
 		}
 	}
-	if !ac.CanSeeInHistory(AsUser("bob"), "spaces/kit/w.md") || !ac.CanSeeInHistory(AsUser("bob"), "Spaces/Kit/w.md") {
+	if !ac.CanSeeInHistory(AsUser("bob"), "kit/w.md") || !ac.CanSeeInHistory(AsUser("bob"), "Spaces/Kit/w.md") {
 		t.Error("an ASCII spelling of the group's folder isn't the group's")
 	}
 }

@@ -18,10 +18,10 @@ import (
 
 func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	t.Parallel()
-	pages := map[string]string{"index": "# Home\n", "top": "# Top\n", "a/b/deep": "# Deep\n"}
+	pages := map[string]string{"main/index": "# Home\n", "main/top": "# Top\n", "main/a/b/deep": "# Deep\n"}
 	for _, skipped := range []string{"_assets/x", ".leaf/y", ".zone/y", ".git/objects/z", "a/_drafts/w", "a/.hidden/v"} {
 		if store.OpenerInUse() == nil { // another store's rules refuse these names
-			pages[skipped] = "# no\n"
+			pages["main/"+skipped] = "# no\n"
 		}
 	}
 	ac := testAccess(t, pages)
@@ -33,16 +33,16 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 		}
 	}
 	sort.Strings(slugs)
-	if !reflect.DeepEqual(slugs, []string{"a/b/deep", "index", "top"}) {
+	if !reflect.DeepEqual(slugs, []string{"main/a/b/deep", "main/index", "main/top"}) {
 		t.Errorf("pages %q", slugs)
 	}
 	// What IterPages skips no route reads or writes; a page named _x is fine.
-	for _, slug := range []string{".leaf/index/n", ".zone/index/n", ".git/n", "_tasks/n", "a/_drafts/n", "a/.hidden/n", "a/../.leaf/n"} {
+	for _, slug := range []string{"main/.leaf/index/n", "main/.zone/index/n", "main/.git/n", "main/_tasks/n", "main/a/_drafts/n", "main/a/.hidden/n", "main/a/../.leaf/n"} {
 		if accessOpens(ac, slug) {
 			t.Errorf("SafePath(%q) allowed", slug)
 		}
 	}
-	for _, slug := range []string{"_notes", "a/_notes"} {
+	for _, slug := range []string{"main/_notes", "main/a/_notes"} {
 		if !accessOpens(ac, slug) {
 			t.Errorf("SafePath(%q) refused", slug)
 		}
@@ -114,8 +114,8 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed only a disk has")
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"index": "# Home\n", "a/b": "# B\n", "c/d": "# D\n"})
-	accessUnlistable(t, ac.Cfg.Data, "c")
+	ac := testAccess(t, map[string]string{"main/index": "# Home\n", "main/a/b": "# B\n", "main/c/d": "# D\n"})
+	accessUnlistable(t, ac.Cfg.Data, "main/c")
 	if pages, err := ac.IterPagesStrict(); err == nil || len(pages) != 0 {
 		t.Errorf("a folder unlisted: %d pages, %v", len(pages), err)
 	}

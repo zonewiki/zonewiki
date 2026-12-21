@@ -21,13 +21,13 @@ func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 	writeSpace(t, ac, "~alice/e", "title = Alone\n")
 	writeSpace(t, ac, "dev", "title = team\nmembers = alice\n")
 	for slug, want := range map[string]string{
-		"spaces/~/alice/work/x": "private (work)",
-		"spaces/~/alice/a/x":    "Notes (a)",
-		"spaces/~/alice/b/x":    "notes (b)",
-		"spaces/~/alice/c/x":    "Wiki (c)",
-		"spaces/~/alice/d/x":    "Team (d)",
-		"spaces/~/alice/e/x":    "Alone",
-		"spaces/dev/x":          "team (dev)",
+		"~/alice/work/x": "private (work)",
+		"~/alice/a/x":    "Notes (a)",
+		"~/alice/b/x":    "notes (b)",
+		"~/alice/c/x":    "Wiki (c)",
+		"~/alice/d/x":    "Team (d)",
+		"~/alice/e/x":    "Alone",
+		"dev/x":          "team (dev)",
 	} {
 		if got := ac.PageMark(slug, AsUser("alice")).Label; got != want {
 			t.Errorf("%s: %q, want %q", slug, got, want)
@@ -51,10 +51,10 @@ func TestAMadeSpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
 	writeSpace(t, ac, "two", "members = alice:owns, bob\n")
 	stderrOf(t, func() { writeSpace(t, ac, "lost", "members alice\n") })
 	for slug, want := range map[string]Mark{
-		"spaces/solo/x": {Label: "Recipes", Href: "/groups/solo", Title: "Recipes: only you so far"},
-		"spaces/mine/x": {Label: "mine", Href: "/groups/mine", Title: "mine: only you so far"},
-		"spaces/two/x":  {Label: "two", Href: "/groups/two", Title: "two: alice and bob see this page"},
-		"spaces/lost/x": {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
+		"solo/x": {Label: "Recipes", Href: "/groups/solo", Title: "Recipes: only you so far"},
+		"mine/x": {Label: "mine", Href: "/groups/mine", Title: "mine: only you so far"},
+		"two/x":  {Label: "two", Href: "/groups/two", Title: "two: alice and bob see this page"},
+		"lost/x": {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
 	} {
 		if got := ac.PageMark(slug, AsUser("alice")); got != want {
 			t.Errorf("%s: %+v, want %+v", slug, got, want)
@@ -69,7 +69,7 @@ func TestInPrivateNamesThePrivateSpaces(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	journal, personal := PlaceName(ac.PlaceOf("spaces/~/alice/journal/x")), PlaceName(ac.PlaceOf("spaces/~/alice/x"))
+	journal, personal := PlaceName(ac.PlaceOf("~/alice/journal/x")), PlaceName(ac.PlaceOf("~/alice/home/x"))
 	if journal != "private/journal" || personal != "private" {
 		t.Fatalf("named %q and %q", journal, personal)
 	}
@@ -102,7 +102,7 @@ func TestNoTitleMakesTwoSpacesShowOneLabel(t *testing.T) {
 	writeSpace(t, ac, "~alice/c", "title = x\n")
 	writeSpace(t, ac, "dev", "title = X (c)\nmembers = alice\n")
 	labels := map[string]string{}
-	for _, slug := range []string{"spaces/~/alice/a/x", "spaces/~/alice/b/x", "spaces/~/alice/c/x", "spaces/dev/x"} {
+	for _, slug := range []string{"~/alice/a/x", "~/alice/b/x", "~/alice/c/x", "dev/x"} {
 		label := strings.ToLower(ac.PageMark(slug, AsUser("alice")).Label)
 		if other, ok := labels[label]; ok {
 			t.Errorf("%s and %s both show %q", other, slug, label)

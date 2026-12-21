@@ -12,7 +12,7 @@ import (
 // stray".
 func TestStrayFoldersCantBeListedIsAnError(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"spaces/nobody/x": "# X\n", "spaces/~/carol/c": "# C\n"})
+	ac := testAccess(t, map[string]string{"nobody/x": "# X\n", "~/carol/home/c": "# C\n"})
 	if got, err := ac.StraySpaces(); err != nil || len(got) != 1 {
 		t.Fatalf("StraySpaces before: %v %v", got, err)
 	}

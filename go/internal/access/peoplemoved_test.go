@@ -78,7 +78,7 @@ func peopleAccess(t *testing.T, seed uint64) *Access {
 	}
 	writeSpace(t, ac, "broken", "members = @dev:writes, alice:owns\nbogus = 1\n")
 	writeSpace(t, ac, "gone", "members = @dev:writes, alice:owns\nended = yes\n")
-	for _, slug := range []string{"index", "spaces/s0/index", "spaces/s1/notes", "spaces/~/alice/mine"} {
+	for _, slug := range []string{"index", "s0/index", "s1/notes", "~/alice/home/mine"} {
 		p := filepath.Join(ac.Cfg.Data, slug+".md")
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)

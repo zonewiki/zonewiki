@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -31,8 +32,7 @@ func taskMove4g1Access(t *testing.T) *Access {
 	ac := testAccess(t, map[string]string{"main/a": "# A\n", "dev/b": "# B\n"})
 	withGroups(t, ac, nil, "alice:dev", "bob")
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	ac.Cfg.Caps.History = true
-	mustDo(t, ac.GitSetup())
+	storetest.GitOn(t, ac.Store)
 	ac.HistoryKeys() // the pages opened: a landing asks them
 	mustDo(t, taskMove4g1Write(ac, taskmodel.SharedOwner(), "Moves"))
 	return ac

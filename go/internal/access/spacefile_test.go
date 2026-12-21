@@ -37,6 +37,15 @@ func spacesWiki(t *testing.T) *Access {
 // taken up as a running Zonewiki takes it up between requests.
 func writeSpace(t *testing.T, ac *Access, name, text string) {
 	t.Helper()
+	writeSpaceFile(t, ac, name, text)
+	if _, err := ac.StartStores(ac.Settings()); err != nil { // the space's store
+		t.Fatal(err)
+	}
+}
+
+// writeSpaceFile: writeSpace without the space's store: the file alone, taken up.
+func writeSpaceFile(t *testing.T, ac *Access, name, text string) {
+	t.Helper()
 	p := ac.StatePath(people.SpaceFilesDir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
@@ -155,11 +164,11 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 // nothing stops.
 func TestWhatCantBeReadIsNoOnes(t *testing.T) {
 	ac := spacesWiki(t)
-	writeTestPage(t, ac, "spaces/nofile/x.md")
-	if got := inSpace(t, ac, "nofile"); got != "" || ac.CanSee(AsUser("dana"), "spaces/nofile/x") {
+	writeTestPage(t, ac, "nofile/x.md")
+	if got := inSpace(t, ac, "nofile"); got != "" || ac.CanSee(AsUser("dana"), "nofile/x") {
 		t.Errorf("a folder with no file: %q", got)
 	}
-	if stray, err := ac.StraySpaces(); err != nil || !slices.Contains(stray, "spaces/nofile") {
+	if stray, err := ac.StraySpaces(); err != nil || !slices.Contains(stray, "nofile") {
 		t.Errorf("not named at start: %v %v", stray, err)
 	}
 	for _, text := range []string{
@@ -346,12 +355,12 @@ func TestAVisitorIsInNoMadeSpace(t *testing.T) {
 	ac := spacesWiki(t)
 	ac.Cfg.Public = store.PublicEdit
 	writeSpace(t, ac, "handbook", "members = everyone\n")
-	writePages(t, ac, "spaces/handbook/rules", "plans")
+	writePages(t, ac, "handbook/rules", "main/plans")
 	visitor := AsUser(store.Visitor)
-	if !ac.CanSee(visitor, "plans") || ac.CanSee(visitor, "spaces/handbook/rules") || ac.CanWrite(visitor, "spaces/handbook/rules") {
+	if !ac.CanSee(visitor, "main/plans") || ac.CanSee(visitor, "handbook/rules") || ac.CanWrite(visitor, "handbook/rules") {
 		t.Error("a visitor in a made space everyone is in")
 	}
-	if !ac.CanSee(AsUser("frank"), "spaces/handbook/rules") {
+	if !ac.CanSee(AsUser("frank"), "handbook/rules") {
 		t.Error("a user isn't in it")
 	}
 }

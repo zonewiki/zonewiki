@@ -139,10 +139,10 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 	}{
 		{"none", func(*testing.T, *Access) {}, false},
 		{"a made space's", func(t *testing.T, ac *Access) {
-			putTestFile(t, ac, "spaces/garden/_tasks/files/"+id+"/_assets/a.png", "png")
+			putTestFile(t, ac, "garden/_tasks/files/"+id+"/_assets/a.png", "png")
 		}, true},
 		{"a user's", func(t *testing.T, ac *Access) {
-			putTestFile(t, ac, "spaces/~/alice/_tasks/files/"+id+"/_assets/a.png", "png")
+			putTestFile(t, ac, "~/alice/home/_tasks/files/"+id+"/_assets/a.png", "png")
 		}, true},
 		{"through a link", func(t *testing.T, ac *Access) {
 			accessOnDiskOnly(t, "a task's folder behind a link only a disk has")
@@ -154,8 +154,8 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 		}, true},
 		{"a folder it can't look into", func(t *testing.T, ac *Access) {
 			accessOnDiskOnly(t, "a folder that can't be looked into (chmod) only a disk has")
-			putTestFile(t, ac, "spaces/garden/_tasks/files/other/_assets/a.png", "png")
-			modetest.Unreadable(t, filepath.Join(ac.Cfg.Data, "spaces/garden/_tasks/files"))
+			putTestFile(t, ac, "garden/_tasks/files/other/_assets/a.png", "png")
+			modetest.Unreadable(t, filepath.Join(ac.Cfg.Data, "garden/_tasks/files"))
 		}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -181,7 +181,7 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 		"_tasks/files/" + id + "/notes.txt",
 		"_tasks/files/" + id + "/_assets/sub/x.png",
 		"_tasks/files/" + id + "/_assets/.up.png.tmp-1",
-		"spaces/garden/_tasks/files/" + id + "/notes.txt",
+		"garden/_tasks/files/" + id + "/notes.txt",
 		"_tasks/files/" + id + "/inner/.git/HEAD",
 		"_tasks/files/" + id + "/.zone/x",
 	} {

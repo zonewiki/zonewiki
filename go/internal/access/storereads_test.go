@@ -56,12 +56,12 @@ func accessUnlistable(t *testing.T, dir, rel string) string {
 func TestSafePathOpensNothingItCantJudge(t *testing.T) {
 	accessOnDiskOnly(t, "SafePath is a path on disk, and a path too long to judge only a disk has")
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"index": "# Home\n"})
-	deep := accessUnlistable(t, ac.Cfg.Data, "notes")
+	ac := testAccess(t, map[string]string{"main/index": "# Home\n"})
+	deep := accessUnlistable(t, ac.Cfg.Data, "main/notes")
 	if p := ac.SafePath(deep); p != "" {
 		t.Errorf("SafePath of a path it can't judge: %d bytes", len(p))
 	}
-	if ac.SafePath("notes/new") == "" {
+	if ac.SafePath("main/notes/new") == "" {
 		t.Error("a page not there yet has no file")
 	}
 }
@@ -71,15 +71,15 @@ func TestSafePathOpensNothingItCantJudge(t *testing.T) {
 func TestFolderMoveRefusedWhereThePagesCantBeListed(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"spaces/dev/a": "# A\n"})
-	if err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops"); err != nil {
+	ac := testAccess(t, map[string]string{"dev/a": "# A\n"})
+	if err := ac.FolderMoveRefused(AsUser("alice"), "dev", "ops"); err != nil {
 		t.Fatalf("a folder listed whole: %v", err)
 	}
-	accessUnlistable(t, ac.Cfg.Data, "spaces/dev/z")
-	if err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops"); err == nil {
+	accessUnlistable(t, ac.Cfg.Data, "dev/z")
+	if err := ac.FolderMoveRefused(AsUser("alice"), "dev", "ops"); err == nil {
 		t.Error("a folder listed in part moves")
 	}
-	if paths, holds, _ := ac.FolderHolds("spaces/dev"); !holds {
+	if paths, holds, _ := ac.FolderHolds("dev"); !holds {
 		t.Errorf("a folder listed in part holds nothing: %q", paths)
 	}
 }
@@ -120,18 +120,18 @@ func TestAGuideThatCantBeReadGuardsWhatItMayPullIn(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	alice := AsUser("alice")
-	unreadGuideFile(t, ac, "wiki-guide.md", "# Guide\n\n@notes/style.md\n")
-	unreadGuideFile(t, ac, "notes/z.md", "# Z\n")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "wiki-guide.md")})
-	if ac.GuideRefused(alice, "notes/z") {
+	unreadGuideFile(t, ac, "main/wiki-guide.md", "# Guide\n\n@notes/style.md\n")
+	unreadGuideFile(t, ac, "main/notes/z.md", "# Z\n")
+	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md")})
+	if ac.GuideRefused(alice, "main/notes/z") {
 		t.Fatal("a page no guide pulls in is guarded")
 	}
-	unreadGuideLoop(t, ac, "notes/style.md")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "wiki-guide.md")})
-	if !ac.GuideRefused(alice, "notes/z") {
+	unreadGuideLoop(t, ac, "main/notes/style.md")
+	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md")})
+	if !ac.GuideRefused(alice, "main/notes/z") {
 		t.Error("a page the guide may pull in is written while the guide can't be read")
 	}
-	if !ac.CanSee(alice, "notes/z") {
+	if !ac.CanSee(alice, "main/notes/z") {
 		t.Error("who reads the page changed")
 	}
 }
@@ -146,17 +146,17 @@ func TestAGuideOfOnePlaceThatCantBeReadGuardsOnlyThatPlace(t *testing.T) {
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	alice, carol := AsUser("alice"), AsUser("carol")
-	unreadGuideFile(t, ac, "notes/z.md", "# Z\n")
-	unreadGuideFile(t, ac, "spaces/garden/AGENTS.md", "# G\n\n@style.md\n")
-	unreadGuideLoop(t, ac, "spaces/garden/style.md")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "spaces/garden/AGENTS.md")})
-	if !ac.GuideRefused(carol, "spaces/garden/z") {
+	unreadGuideFile(t, ac, "main/notes/z.md", "# Z\n")
+	unreadGuideFile(t, ac, "garden/AGENTS.md", "# G\n\n@style.md\n")
+	unreadGuideLoop(t, ac, "garden/style.md")
+	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "garden/AGENTS.md")})
+	if !ac.GuideRefused(carol, "garden/z") {
 		t.Error("a member writes a page of the place whose guide can't be read")
 	}
-	if ac.GuideRefused(alice, "spaces/garden/z") {
+	if ac.GuideRefused(alice, "garden/z") {
 		t.Error("who writes the guide no longer writes its place's pages")
 	}
-	if ac.GuideRefused(carol, "notes/z") {
+	if ac.GuideRefused(carol, "main/notes/z") {
 		t.Error("a guide of one place that can't be read guards the main space's pages")
 	}
 }
@@ -170,20 +170,20 @@ func TestAGuidesPullThatCantBeAPagesFilePullsNothing(t *testing.T) {
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	alice, carol := AsUser("alice"), AsUser("carol")
-	unreadGuideFile(t, ac, "notes/z.md", "# Z\n")
-	for _, dir := range []string{"spaces/~/bob/", "spaces/garden/"} {
+	unreadGuideFile(t, ac, "main/notes/z.md", "# Z\n")
+	for _, dir := range []string{"~/bob/home/", "garden/"} {
 		unreadGuideFile(t, ac, dir+"x.md/y.md", "# Y\n")
 		unreadGuideFile(t, ac, dir+"f.md", "# F\n")
 	}
 	for _, pull := range []string{"x.md", strings.Repeat("a", 300) + ".md", "f.md/y.md"} {
-		for _, dir := range []string{"spaces/~/bob/", "spaces/garden/"} {
+		for _, dir := range []string{"~/bob/home/", "garden/"} {
 			unreadGuideFile(t, ac, dir+"AGENTS.md", "# G\n\n@"+pull+"\n")
 			ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), dir+"AGENTS.md")})
 		}
-		if ac.GuideRefused(alice, "notes/z") {
+		if ac.GuideRefused(alice, "main/notes/z") {
 			t.Errorf("a pull of %.20s in bob's guide guards alice's page", pull)
 		}
-		if ac.GuideRefused(carol, "spaces/garden/z") {
+		if ac.GuideRefused(carol, "garden/z") {
 			t.Errorf("a pull of %.20s in the space's guide guards its pages", pull)
 		}
 	}
@@ -200,13 +200,13 @@ func TestAFolderTheGuidesCantListGuardsOnlyThePlacesThere(t *testing.T) {
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
 	writeSpace(t, ac, "shed", "members = alice:owns, carol:writes\n")
 	carol := AsUser("carol")
-	unreadGuideFile(t, ac, "spaces/shed/a.md", "# A\n")
-	accessUnlistable(t, ac.Cfg.Data, "spaces/garden/deep")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "spaces/garden/AGENTS.md")})
-	if !ac.GuideRefused(carol, "spaces/garden/z") {
+	unreadGuideFile(t, ac, "shed/a.md", "# A\n")
+	accessUnlistable(t, ac.Cfg.Data, "garden/deep")
+	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "garden/AGENTS.md")})
+	if !ac.GuideRefused(carol, "garden/z") {
 		t.Error("a member writes a page of a place whose guides can't all be listed")
 	}
-	if ac.GuideRefused(carol, "spaces/shed/z") || ac.GuideRefused(carol, "notes/z") {
+	if ac.GuideRefused(carol, "shed/z") || ac.GuideRefused(carol, "main/notes/z") {
 		t.Error("a folder of one place that can't be listed guards the others' pages")
 	}
 }
@@ -224,16 +224,16 @@ func TestAGuidesWriteIsRefusedWhileWhatItPullsCantBeRead(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
 	bob, text := AsUser("bob"), "# Guide\n\n@notes/style.md\n"
-	unreadGuideFile(t, ac, "wiki-guide.md", text)
-	unreadGuideFile(t, ac, "notes/style.md", "# S\n")
-	over := map[string]*string{filepath.Join(ac.WikiRoot(), "wiki-guide.md"): &text}
+	unreadGuideFile(t, ac, "main/wiki-guide.md", text)
+	unreadGuideFile(t, ac, "main/notes/style.md", "# S\n")
+	over := map[string]*string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md"): &text}
 	if err := ac.GuidePullsRefused(bob, over); err != nil {
 		t.Fatalf("a guide written as it is: %v", err)
 	}
-	if err := os.Remove(filepath.Join(ac.Cfg.Data, "notes", "style.md")); err != nil {
+	if err := os.Remove(filepath.Join(ac.Cfg.Data, "main", "notes", "style.md")); err != nil {
 		t.Fatal(err)
 	}
-	unreadGuideLoop(t, ac, "notes/style.md")
+	unreadGuideLoop(t, ac, "main/notes/style.md")
 	if err := ac.GuidePullsRefused(bob, over); err == nil || err.Error() != unreadGuideRefusal {
 		t.Errorf("a guide written while what it pulls can't be read: %v", err)
 	}
@@ -248,12 +248,12 @@ func TestAMoveOfAPageThatCantBeReadIsRefused(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
 	bob := AsUser("bob")
-	unreadGuideFile(t, ac, "notes/p.md", "# P\n")
-	moved := map[string]string{"notes/p": "notes/q", "notes/r": "notes/s"}
+	unreadGuideFile(t, ac, "main/notes/p.md", "# P\n")
+	moved := map[string]string{"main/notes/p": "main/notes/q", "main/notes/r": "main/notes/s"}
 	if err := ac.MovePullsRefused(bob, moved); err != nil {
 		t.Fatalf("a page read: %v", err)
 	}
-	unreadGuideFile(t, ac, "notes/r.md/x.md", "# X\n")
+	unreadGuideFile(t, ac, "main/notes/r.md/x.md", "# X\n")
 	if err := ac.MovePullsRefused(bob, moved); err == nil || err.Error() != unreadGuideRefusal {
 		t.Errorf("a move of a page that can't be read: %v", err)
 	}
@@ -267,10 +267,10 @@ func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	alice := AsUser("alice")
-	if target, _ := ac.SharedNewOffer(alice, "ideas", "private"); target != "spaces/~/alice/ideas" {
+	if target, _ := ac.SharedNewOffer(alice, "ideas", "private"); target != "~/alice/home/ideas" {
 		t.Fatalf("offered %q", target)
 	}
-	unreadGuideFile(t, ac, "spaces/~/alice/ideas.md/x.md", "# X\n")
+	unreadGuideFile(t, ac, "~/alice/home/ideas.md/x.md", "# X\n")
 	if target, _ := ac.SharedNewOffer(alice, "ideas", "private"); target != "" {
 		t.Errorf("offered %q where the store can't tell", target)
 	}
@@ -280,11 +280,11 @@ func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 // something: never taken for empty, though nothing is on disk.
 func TestFolderHoldsWhatTheStoreWontList(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"spaces/dev/a": "# A\n"})
-	if _, holds, _ := ac.FolderHolds("spaces/ops"); holds {
+	ac := testAccess(t, map[string]string{"dev/a": "# A\n"})
+	if _, holds, _ := ac.FolderHolds("ops"); holds {
 		t.Fatal("a folder not there holds something")
 	}
-	if _, holds, _ := ac.FolderHolds("spaces/ops/.git"); !holds {
+	if _, holds, _ := ac.FolderHolds("ops/.git"); !holds {
 		t.Error("a folder the store won't list is taken for empty")
 	}
 }
@@ -294,8 +294,8 @@ func TestFolderHoldsWhatTheStoreWontList(t *testing.T) {
 func TestSeenFoldersRefusesPastAnUnlistedPlace(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
-	for _, under := range []string{"spaces/zz", "spaces/~/zz"} {
-		ac := testAccess(t, map[string]string{"notes/a": "# A\n", "spaces/~/alice/a": "# A\n", "spaces/dev/a": "# A\n"})
+	for _, under := range []string{"main/zz", "~/zz/home"} {
+		ac := testAccess(t, map[string]string{"main/notes/a": "# A\n", "~/alice/home/a": "# A\n", "dev/a": "# A\n"})
 		if _, err := ac.SeenFolders(AsUser("alice")); err != nil {
 			t.Fatalf("listed whole: %v", err)
 		}

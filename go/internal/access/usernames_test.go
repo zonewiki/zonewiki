@@ -29,8 +29,8 @@ func TestAGroupsSpaceLeavesOutAnOwnerOfAKeptName(t *testing.T) {
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("owner", "groups = dev, zeta\n")+entriesUser("admins", "")+entriesUser("everyone", "")+
 		entriesUser("admin1", "role = admin\n")+"[group dev]\nowners = admins\n\n[group zeta]\nowners = everyone, owner\n")
-	writeTestPage(t, ac, "spaces/dev/roadmap.md")
-	if ac.CanSee(AsUser("admin1"), "spaces/dev/roadmap") {
+	writeTestPage(t, ac, "dev/roadmap.md")
+	if ac.CanSee(AsUser("admin1"), "dev/roadmap") {
 		t.Errorf("admin1, an admin in no group, sees dev: %v", ac.PlaceSeers(SpacePlace("dev")))
 	}
 	if got := membersOf(t, ac, "dev"); got != "@dev:writes" {

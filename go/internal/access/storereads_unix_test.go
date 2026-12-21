@@ -15,7 +15,7 @@ import (
 func TestUnseenAtTopRefusesPastASkippedPage(t *testing.T) {
 	accessOnDiskOnly(t, "a page that is a pipe only a disk has")
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"index": "# Home\n"})
+	ac := testAccess(t, map[string]string{"main/index": "# Home\n"})
 	if _, err := ac.UnseenAtTop(AsUser("alice")); err != nil {
 		t.Fatalf("listed whole: %v", err)
 	}
@@ -35,12 +35,12 @@ func TestAPageThatCantBeReadIsNoGuideUnread(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
-	unreadGuideFile(t, ac, "spaces/garden/AGENTS.md", "# G\n")
-	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "spaces", "garden", "pipe.md"), 0o600); err != nil {
+	unreadGuideFile(t, ac, "garden/AGENTS.md", "# G\n")
+	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "garden", "pipe.md"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "spaces/garden/AGENTS.md")})
-	if ac.GuideRefused(AsUser("carol"), "spaces/garden/z") {
+	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "garden/AGENTS.md")})
+	if ac.GuideRefused(AsUser("carol"), "garden/z") {
 		t.Error("a page that can't be read makes the space's pages its owners'")
 	}
 }
@@ -55,22 +55,22 @@ func TestAPipeByAGuidesNameIsAGuideUnread(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
-	unreadGuideFile(t, ac, "spaces/garden/x.md", "# X\n")
-	unreadGuideFile(t, ac, "notes/z.md", "# Z\n")
+	unreadGuideFile(t, ac, "garden/x.md", "# X\n")
+	unreadGuideFile(t, ac, "main/notes/z.md", "# Z\n")
 	carol := AsUser("carol")
-	for _, rel := range []string{"spaces/garden/AGENTS.md", "wiki-guide.md"} {
+	for _, rel := range []string{"garden/AGENTS.md", "main/wiki-guide.md"} {
 		if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel)), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), rel)})
 	}
-	if !ac.GuideRefused(carol, "spaces/garden/z") {
+	if !ac.GuideRefused(carol, "garden/z") {
 		t.Error("a pipe by a space's guide's name: its writer writes the space's pages")
 	}
-	if ac.GuideRefused(AsUser("alice"), "spaces/garden/z") {
+	if ac.GuideRefused(AsUser("alice"), "garden/z") {
 		t.Error("a pipe by a space's guide's name: its owner refused")
 	}
-	if !ac.GuideRefused(carol, "notes/z") {
+	if !ac.GuideRefused(carol, "main/notes/z") {
 		t.Error("a pipe by the wiki's guide's name: a writer of the main space writes its pages")
 	}
 }
@@ -80,8 +80,8 @@ func TestAPipeByAGuidesNameIsAGuideUnread(t *testing.T) {
 func TestIterPagesStrictListsPastAPipe(t *testing.T) {
 	accessOnDiskOnly(t, "a page that is a pipe only a disk has")
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"index": "# Home\n", "a/b": "# B\n"})
-	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "a", "pipe.md"), 0o600); err != nil {
+	ac := testAccess(t, map[string]string{"main/index": "# Home\n", "main/a/b": "# B\n"})
+	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "main", "a", "pipe.md"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	pages, err := ac.IterPagesStrict()
@@ -90,7 +90,7 @@ func TestIterPagesStrictListsPastAPipe(t *testing.T) {
 		slugs = append(slugs, p.Slug)
 	}
 	slices.Sort(slugs)
-	if err != nil || !slices.Equal(slugs, []string{"a/b", "index"}) {
+	if err != nil || !slices.Equal(slugs, []string{"main/a/b", "main/index"}) {
 		t.Errorf("listed %v, %v", slugs, err)
 	}
 }

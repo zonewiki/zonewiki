@@ -22,7 +22,7 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	if got := place.OneStore.OwnerFolder(journalOwner); got != "spaces/~/alice/journal" {
+	if got := place.OneStore.OwnerFolder(journalOwner); got != "spaces/~/alice/journal" { // the one tree's folder
 		t.Fatalf("OwnerFolder: %q", got)
 	}
 	want := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
@@ -32,10 +32,10 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 	if got, ok := want.TasksOwner(); got != journalOwner || !ok {
 		t.Errorf("tasksOwner of the journal's place: %q %v", got, ok)
 	}
-	if got, ok := ac.PlaceOf("spaces/~/alice/journal/_tasks/tasks.json").TasksOwner(); got != journalOwner || !ok {
+	if got, ok := ac.PlaceOf("~/alice/journal/_tasks/tasks.json").TasksOwner(); got != journalOwner || !ok {
 		t.Errorf("tasksOwner of the journal's task file: %q %v", got, ok)
 	}
-	if got, ok := ac.TaskFiles.FileOwner("spaces/~/alice/journal/_tasks/tasks.json"); got != journalOwner || !ok {
+	if got, ok := ac.TaskFiles.FileOwner("~/alice/journal/_tasks/tasks.json"); got != journalOwner || !ok {
 		t.Errorf("FileOwner: %q %v", got, ok)
 	}
 	alice := AsUser("alice")
@@ -45,10 +45,10 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := accessStat(ac, "spaces/~/alice/journal/_tasks/tasks.json"); err != nil {
+	if err := accessStat(ac, "~/alice/journal/_tasks/tasks.json"); err != nil {
 		t.Errorf("not written in the journal's folder: %v", err)
 	}
-	if err := accessStat(ac, "spaces/~/alice/_tasks/tasks.json"); err == nil {
+	if err := accessStat(ac, "~/alice/home/_tasks/tasks.json"); err == nil {
 		t.Error("written into alice's personal _tasks/")
 	}
 }
@@ -148,7 +148,7 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 				t.Errorf("%s: the journal's task is read as %q's", name, task.Owner)
 			}
 		}
-		if got := ac.TaskFiles.OpenOf(journalOwner); len(got) != 1 {
+		if got := ac.TaskFiles.OpenOf(journalOwner); len(got) != 0 { // no store of the space to keep them
 			t.Errorf("%s: the journal's file holds %d tasks", name, len(got))
 		}
 	}
@@ -160,7 +160,7 @@ func TestASpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
 	whileHeld(t, ac, func() {
-		writeSpace(t, ac, "garden", "members = alice:owns\n")
+		writeSpaceFile(t, ac, "garden", "members = alice:owns\n")
 	}, func() {
 		under := AsUser("alice")
 		under.Under = ac.LatestSettings()
@@ -210,7 +210,7 @@ func TestEveryOwnersTaskFilesAreTheStores(t *testing.T) {
 func TestATaskIdThatIsNoFolderKeepsNoFiles(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
-	if got, ok := ac.KeptFolder(place.PlaceOfTask("t1")); !ok || got != "_tasks/files/t1/_assets" {
+	if got, ok := ac.KeptFolder(place.PlaceOfTask("t1")); !ok || got != "main/_tasks/files/t1/_assets" {
 		t.Errorf("t1: %q %v", got, ok)
 	}
 	for _, id := range []string{"..", "../lists", "x/../../lists", ""} {
