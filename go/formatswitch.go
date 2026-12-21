@@ -140,15 +140,16 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	return r.switchOver(j, staged)
 }
 
-// stopped: a stop before the switch said, the stage removed; exit 4.
+// stopped: a stop before the switch said, the stage removed (or said
+// left where it can't be); exit 4.
 func (r *formatRun) stopped(err error) int {
-	r.unstage()
+	said := r.unstageSaid()
 	var stopped formatStopped
 	if !errors.As(err, &stopped) {
 		err = formatStop("error", "%v", err)
 	}
 	fmt.Fprintf(r.stderr, "stopped: %v\n", err)
-	r.summary(formatSummary{Result: "stopped"}, "stopped before the switch: the stage is removed, "+r.asWas())
+	r.summary(formatSummary{Result: "stopped"}, "stopped before the switch: "+said+", "+r.asWas())
 	return formatExitStaged
 }
 

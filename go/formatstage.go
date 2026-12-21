@@ -135,11 +135,19 @@ func (r *formatRun) onSignal() func() {
 			fmt.Fprintln(r.stderr, "zonewiki format: a signal in the switch: finishing the switch first, which is renames alone…")
 			select {} // the run ends when the switch does
 		}
-		r.unstage()
-		fmt.Fprintln(r.stderr, "stopped: signal: the format was stopped before the switch: the stage is removed, "+r.asWas())
+		fmt.Fprintln(r.stderr, "stopped: signal: the format was stopped before the switch: "+r.unstageSaid()+", "+r.asWas())
 	}, sigs...)
 	r.stop = stop
 	return done
+}
+
+// unstageSaid: unstage, and what it did as a stop says it: the stage
+// removed, or left at its path, which can be removed by hand.
+func (r *formatRun) unstageSaid() string {
+	if r.unstage() {
+		return "the stage is removed"
+	}
+	return "the stage " + r.stageDir() + " is left: remove it by hand"
 }
 
 // unstage: the stage and the journal removed, so the wiki is as it was

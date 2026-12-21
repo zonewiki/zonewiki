@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"zonewiki/internal/history"
+	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -623,5 +624,29 @@ func TestFormatSummarySaysNoshareAndDrafts(t *testing.T) {
 		if err != nil || !bytes.Contains(b, []byte(key)) {
 			t.Errorf("no %s in %s (%v)", key, b, err)
 		}
+	}
+}
+
+// A stop before the switch whose stage can't be removed says the stage
+// is left, by its path, and that it can be removed by hand; never that it
+// is removed.
+func TestFormatStoppedSaysAStageLeft(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	var out, errs bytes.Buffer
+	r, code := formatOptions([]string{"--unserved"}, &out, &errs)
+	if r == nil {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	r.atStep = func(s string) error {
+		if s == "verified" {
+			return formatStop("signal", "stopped at %s", s)
+		}
+		return nil
+	}
+	r.sys.removeAll = func(string) error { return errors.New("denied by the test") }
+	code = r.main(wiki.NewWiki(), getenv)
+	stage := filepath.Join(dir, ".zone", reformat.StageDirName)
+	if code != formatExitStaged || strings.Contains(out.String()+errs.String(), "the stage is removed") || !strings.Contains(out.String(), "the stage "+stage+" is left: remove it by hand") {
+		t.Errorf("exit %d: %s %s", code, out.String(), errs.String())
 	}
 }
