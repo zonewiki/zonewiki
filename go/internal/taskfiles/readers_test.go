@@ -153,7 +153,7 @@ func TestNoMayWriteRefuses(t *testing.T) {
 			t.Errorf("%s: a write of the lists went through", name)
 		}
 		f.Unlock()
-		if len(f.commits) != 0 || f.text(t, "_tasks/tasks.json") != "" || f.text(t, "spaces/~/alice/_tasks/lists.json") != "" {
+		if len(f.commits) != 0 || f.text(t, "main/_tasks/tasks.json") != "" || f.text(t, "~/alice/home/_tasks/lists.json") != "" {
 			t.Errorf("%s: something was written: %q", name, f.commits)
 		}
 	}
@@ -170,8 +170,8 @@ func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
 		if openWins {
 			open = `[{"id":"x","title":"X","history":[{"at":"2026-06-02T10:00:00Z","event":"edited"}]}]`
 		}
-		f.put(t, "spaces/~/alice/_tasks/tasks.json", open)
-		f.put(t, "spaces/~/alice/_tasks/closed.json", `[{"id":"x","title":"X","closed_at":"2026-06-01T10:00:00Z"}]`)
+		f.put(t, "~/alice/home/_tasks/tasks.json", open)
+		f.put(t, "~/alice/home/_tasks/closed.json", `[{"id":"x","title":"X","closed_at":"2026-06-01T10:00:00Z"}]`)
 		alice := asker.User("alice")
 		var copies []bool
 		for _, tk := range f.All(alice) {

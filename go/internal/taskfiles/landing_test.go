@@ -45,7 +45,7 @@ func landingCaught(f *fixture) *[]storage.Landing {
 // is left with none) and the file it goes to (rewritten) alike, though
 // both are kept parsed; never "not there, skip" nor "not there, write".
 func TestAPlannedFileThatCantBeOpenedRefusesTheWrite(t *testing.T) {
-	for _, rel := range []string{"_tasks/closed-2026-03.json", "spaces/~/alice/_tasks/closed-2026-03.json"} {
+	for _, rel := range []string{"main/_tasks/closed-2026-03.json", "~/alice/home/_tasks/closed-2026-03.json"} {
 		f := newStore(t, "alice")
 		f.write(t, "alice", nil, []*Task{task("m1", taskmodel.SharedOwner(), "2026-03-01T10:00:00"), task("a1", taskmodel.UserOwner("alice"), "2026-03-02T10:00:00")}, "Make")
 		files := f.Storage()
@@ -70,11 +70,11 @@ func TestATaskLandingExpectsWhatItRead(t *testing.T) {
 	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	shared, err := f.stat(f.root + "/_tasks/tasks.json")
+	shared, err := f.stat(f.root + "/main/_tasks/tasks.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	mine, err := f.stat(f.root + "/spaces/~/alice/_tasks/tasks.json")
+	mine, err := f.stat(f.root + "/~/alice/home/_tasks/tasks.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestATaskLandingExpectsWhatItRead(t *testing.T) {
 	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.UserOwner("alice"), ""), task("a1", taskmodel.SharedOwner(), ""), in("shop", task("n1", taskmodel.SharedOwner(), ""))}, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := []storage.Expect{{Rel: "_tasks/lists/shop/tasks.json"}, {Rel: "_tasks/tasks.json", At: shared.At}, {Rel: "spaces/~/alice/_tasks/tasks.json", At: mine.At}}
+	want := []storage.Expect{{Rel: "main/_tasks/lists/shop/tasks.json"}, {Rel: "main/_tasks/tasks.json", At: shared.At}, {Rel: "~/alice/home/_tasks/tasks.json", At: mine.At}}
 	got := slices.SortedFunc(slices.Values((*landings)[0].Expect), func(a, b storage.Expect) int { return cmpRel(a.Rel, b.Rel) })
 	if len(*landings) != 1 || !reflect.DeepEqual(got, want) || len((*landings)[0].Writes) != 5 {
 		t.Errorf("expected %+v,\nwant %+v; writes %+v", got, want, (*landings)[0].Writes)
@@ -120,7 +120,7 @@ func TestACatchUpsErrorRefusesTheWrite(t *testing.T) {
 func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
-	edit := func() { f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n") }
+	edit := func() { f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n") }
 	f.CatchUp = func([]string) error { edit(); return nil }
 	landings := landingCaught(f)
 	err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed", Owner: taskmodel.SharedOwner()}}, nil)
@@ -131,14 +131,14 @@ func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 	land := f.Land
 	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		time.Sleep(10 * time.Millisecond) // a stamp of another tick
-		f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand again"}]`+"\n")
+		f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "by hand again"}]`+"\n")
 		return land(user, message, in, tasks, l)
 	}
 	err = durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed", Owner: taskmodel.SharedOwner()}}, nil)
 	if !errors.Is(err, ErrCorrupt) || !errors.Is(err, storage.ErrChanged) {
 		t.Errorf("changed before it landed: %v", err)
 	}
-	if got := f.text(t, "_tasks/tasks.json"); got != `[{"id": "o1", "title": "by hand again"}]`+"\n" {
+	if got := f.text(t, "main/_tasks/tasks.json"); got != `[{"id": "o1", "title": "by hand again"}]`+"\n" {
 		t.Errorf("the hand edit was overwritten: %q", got)
 	}
 }
@@ -195,10 +195,10 @@ func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 	if got := slices.Sorted(slices.Values(gap)); !reflect.DeepEqual(got, []string{"o1", "o2", "s1"}) {
 		t.Errorf("a reader in the gap: %v", got)
 	}
-	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"o1", "o2"}) {
+	if got := f.ids(t, "main/_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"o1", "o2"}) {
 		t.Errorf("garden holds %v", got)
 	}
-	if c := f.commits[len(f.commits)-1]; c != "alice|Move|_tasks/lists.json _tasks/lists/garden/tasks.json _tasks/tasks.json" {
+	if c := f.commits[len(f.commits)-1]; c != "alice|Move|main/_tasks/lists.json main/_tasks/lists/garden/tasks.json main/_tasks/tasks.json" {
 		t.Errorf("committed %q", c)
 	}
 }
@@ -255,17 +255,17 @@ func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
 	}
 	f.Lock()
 	f.Hold()
-	f.put(t, "_tasks/lists/shop/tasks.json", text)
-	f.put(t, "_tasks/lists.json", "[]\n")
-	err = f.FileMendedLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
+	f.put(t, "main/_tasks/lists/shop/tasks.json", text)
+	f.put(t, "main/_tasks/lists.json", "[]\n")
+	err = f.FileMendedLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "main/_tasks", "lists.json"))
 	held := f.held
 	f.Unlock()
-	want := [][]string{{"_tasks/lists/garden/tasks.json", "_tasks/lists/shop/tasks.json", "_tasks/lists.json"}}
+	want := [][]string{{"main/_tasks/lists/garden/tasks.json", "main/_tasks/lists/shop/tasks.json", "main/_tasks/lists.json"}}
 	if err != nil || held || !reflect.DeepEqual(landed, want) || !reflect.DeepEqual(messages, []string{"Rename list #shop to #garden"}) {
 		t.Errorf("%v (held %v): landed %q %q", err, held, landed, messages)
 	}
-	if got := f.ids(t, "_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) || f.text(t, "_tasks/lists/shop/tasks.json") != "" {
-		t.Errorf("garden holds %v, shop %q", got, f.text(t, "_tasks/lists/shop/tasks.json"))
+	if got := f.ids(t, "main/_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) || f.text(t, "main/_tasks/lists/shop/tasks.json") != "" {
+		t.Errorf("garden holds %v, shop %q", got, f.text(t, "main/_tasks/lists/shop/tasks.json"))
 	}
 }
 
@@ -275,8 +275,8 @@ func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
 func TestFileMendedLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{in("shop", task("s1", taskmodel.SharedOwner(), ""))}, nil, "Make")
-	f.put(t, "_tasks/lists/shop/tasks.json", "not json")
-	f.put(t, "_tasks/lists.json", "[]\n")
+	f.put(t, "main/_tasks/lists/shop/tasks.json", "not json")
+	f.put(t, "main/_tasks/lists.json", "[]\n")
 	land := f.Land
 	var landed [][]string
 	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
@@ -284,9 +284,9 @@ func TestFileMendedLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
 		return land(user, message, in, tasks, l)
 	}
 	f.Lock()
-	err := f.FileMendedLocked(asker.User("alice"), "Rename", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
+	err := f.FileMendedLocked(asker.User("alice"), "Rename", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "main/_tasks", "lists.json"))
 	f.Unlock()
-	if !errors.Is(err, ErrCorrupt) || !reflect.DeepEqual(landed, [][]string{{"_tasks/lists.json"}}) {
+	if !errors.Is(err, ErrCorrupt) || !reflect.DeepEqual(landed, [][]string{{"main/_tasks/lists.json"}}) {
 		t.Errorf("%v: landed %q", err, landed)
 	}
 }
@@ -308,7 +308,7 @@ func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
 		},
 	}
 	for name, read := range reads {
-		for _, rel := range []string{"_tasks/tasks.json", "_tasks/closed.json"} {
+		for _, rel := range []string{"main/_tasks/tasks.json", "main/_tasks/closed.json"} {
 			f := newStore(t, "alice")
 			f.write(t, "alice", []*Task{task("s1", taskmodel.SharedOwner(), ""), task("s2", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), f.Now().Format("2006-01-02T15:04:05"))}, "Make")
 			f.Lock()
@@ -324,7 +324,7 @@ func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
 			err = f.WriteBothLocked(asker.User("alice"), active, closed, "Write")
 			f.Unlock()
 			refused := errors.Is(err, ErrCorrupt) && errors.Is(err, storage.ErrChanged)
-			if unread := name == "an open one" && rel == "_tasks/closed.json"; unread {
+			if unread := name == "an open one" && rel == "main/_tasks/closed.json"; unread {
 				refused = err == nil // a file the write neither read nor writes
 			}
 			if !refused || f.text(t, rel) != byHand {
@@ -342,13 +342,13 @@ func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
 func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
-	f.put(t, "_tasks/lists.json", "[]\n")
+	f.put(t, "main/_tasks/lists.json", "[]\n")
 	land := f.Land
 	var landed [][]string
 	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		if len(l.Writes) > 0 {
 			time.Sleep(10 * time.Millisecond) // a stamp of another tick
-			f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n")
+			f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n")
 		}
 		d, err := land(user, message, in, tasks, l)
 		if err == nil {
@@ -361,10 +361,10 @@ func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 	active, closed, err := f.ReadForWriteLocked(alice)
 	if err == nil {
 		active[0].Title = "Changed"
-		err = f.WriteBothLocked(alice, active, closed, "Delete a list", filepath.Join(f.root, "_tasks", "lists.json"))
+		err = f.WriteBothLocked(alice, active, closed, "Delete a list", filepath.Join(f.root, "main/_tasks", "lists.json"))
 	}
 	f.Unlock()
-	if !errors.Is(err, storage.ErrChanged) || !reflect.DeepEqual(landed, [][]string{{"_tasks/lists.json"}}) {
+	if !errors.Is(err, storage.ErrChanged) || !reflect.DeepEqual(landed, [][]string{{"main/_tasks/lists.json"}}) {
 		t.Errorf("refused: %v, landed %q", err, landed)
 	}
 }
@@ -375,7 +375,7 @@ func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 func TestAFileTheBasisCantLookAtRefusesIt(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("s1", taskmodel.SharedOwner(), "")}, nil, "Make")
-	TasksFilesUnreadable(t, f.lander, f.root, "_tasks/tasks.json")
+	TasksFilesUnreadable(t, f.lander, f.root, "main/_tasks/tasks.json")
 	f.Lock()
 	var err error
 	for _, o := range f.Owners(asker.User("alice")) {

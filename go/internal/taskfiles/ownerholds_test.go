@@ -30,13 +30,13 @@ func TestOwnerHoldsReadsTheFilesStrictly(t *testing.T) {
 	if held, err := f.OwnerHolds(garden); err != nil || held.Any() {
 		t.Fatalf("an empty space holds %+v, %v", held, err)
 	}
-	ownerHoldsPut(t, f, "spaces/garden/_tasks/lists/x/tasks.json", strings.Replace(ownerHoldsTask, `"title"`, `"list":"x","title"`, 1))
-	ownerHoldsPut(t, f, "spaces/garden/_tasks/tasks.json", strings.Replace(ownerHoldsTask, "t1", "t2", 1))
+	ownerHoldsPut(t, f, "garden/_tasks/lists/x/tasks.json", strings.Replace(ownerHoldsTask, `"title"`, `"list":"x","title"`, 1))
+	ownerHoldsPut(t, f, "garden/_tasks/tasks.json", strings.Replace(ownerHoldsTask, "t1", "t2", 1))
 	held, err := f.OwnerHolds(garden)
 	if err != nil || !slices.Equal(held.Lists, []string{"x"}) || held.Tasks != 2 || held.Loose != 1 || held.OneLoose() {
 		t.Errorf("a list folder with no entry: %+v, %v", held, err)
 	}
-	ownerHoldsPut(t, f, "spaces/garden/_tasks/lists.json", "{not json")
+	ownerHoldsPut(t, f, "garden/_tasks/lists.json", "{not json")
 	if _, err := f.OwnerHolds(garden); err == nil {
 		t.Error("an unreadable registry read as an answer")
 	}
@@ -51,7 +51,7 @@ func TestOwnerHoldsReadsTheFilesStrictly(t *testing.T) {
 // not read; on a store with no disk, the registry it can't read alone.
 func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
 	t.Parallel()
-	const dir = "spaces/garden/_tasks"
+	const dir = "garden/_tasks"
 	link := func(target, at string) func(t *testing.T, f *fixture) {
 		return func(t *testing.T, f *fixture) {
 			p := filepath.Join(f.root, at)
@@ -81,7 +81,7 @@ func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
 			ownerHoldsDo(t, os.WriteFile(filepath.Join(f.root, dir), nil, 0o644))
 		}},
 		{"linked task folder", dir + "/", link(t.TempDir(), dir)},
-		{"linked space folder", "spaces/garden/", link(t.TempDir(), "spaces/garden")},
+		{"linked space folder", "garden/", link(t.TempDir(), "garden")},
 		{"lists folder", dir + "/lists/", func(t *testing.T, f *fixture) {
 			ownerHoldsDo(t, os.MkdirAll(filepath.Join(f.root, dir, "lists/x"), 0o755))
 			ownerHoldsDo(t, os.Chmod(filepath.Join(f.root, dir, "lists"), 0))
@@ -133,7 +133,7 @@ func TestARegistrysStampIsTheStoresLook(t *testing.T) {
 	if reg, err := f.StrictRegistry(garden); err != nil || len(reg.Lists) != 0 {
 		t.Errorf("no registry read as %+v, %v", reg, err)
 	}
-	ownerHoldsPut(t, f, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"beds"}]}`)
+	ownerHoldsPut(t, f, "garden/_tasks/lists.json", `{"lists":[{"name":"beds"}]}`)
 	first, err := f.RegistryStamp(garden)
 	if first == "" || err != nil {
 		t.Fatalf("a registry: %q, %v", first, err)
@@ -142,10 +142,10 @@ func TestARegistrysStampIsTheStoresLook(t *testing.T) {
 		t.Errorf("the registry read as %+v, %v", reg, err)
 	}
 	if TasksFilesOnDisk {
-		ownerHoldsPut(t, f, "spaces/garden/_tasks/lists.json.new", `{"lists":[{"name":"weed"}]}`)
-		ownerHoldsDo(t, os.Rename(filepath.Join(f.root, "spaces/garden/_tasks/lists.json.new"), filepath.Join(f.root, "spaces/garden/_tasks/lists.json")))
+		ownerHoldsPut(t, f, "garden/_tasks/lists.json.new", `{"lists":[{"name":"weed"}]}`)
+		ownerHoldsDo(t, os.Rename(filepath.Join(f.root, "garden/_tasks/lists.json.new"), filepath.Join(f.root, "garden/_tasks/lists.json")))
 	} else {
-		ownerHoldsPut(t, f, "spaces/garden/_tasks/lists.json", `{"lists":[{"name":"weed"}]}`)
+		ownerHoldsPut(t, f, "garden/_tasks/lists.json", `{"lists":[{"name":"weed"}]}`)
 	}
 	if again, err := f.RegistryStamp(garden); again == first || err != nil {
 		t.Errorf("a registry put in its place: %q, %v", again, err)
@@ -154,8 +154,8 @@ func TestARegistrysStampIsTheStoresLook(t *testing.T) {
 		return // a link on the way: only a disk holds one
 	}
 	away := t.TempDir()
-	ownerHoldsDo(t, os.Rename(filepath.Join(f.root, "spaces/garden"), filepath.Join(away, "garden")))
-	ownerHoldsDo(t, os.Symlink(filepath.Join(away, "garden"), filepath.Join(f.root, "spaces/garden")))
+	ownerHoldsDo(t, os.Rename(filepath.Join(f.root, "garden"), filepath.Join(away, "garden")))
+	ownerHoldsDo(t, os.Symlink(filepath.Join(away, "garden"), filepath.Join(f.root, "garden")))
 	if stamp, err := f.RegistryStamp(garden); err == nil {
 		t.Errorf("a registry through a link: %q", stamp)
 	}

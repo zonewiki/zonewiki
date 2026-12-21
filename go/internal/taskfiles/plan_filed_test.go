@@ -52,13 +52,13 @@ func TestAPlannedFilingLandsWithTheRegistries(t *testing.T) {
 	if err != nil || len(regs) != 1 {
 		t.Fatal(regs, err)
 	}
-	before := f.text(t, "_tasks/tasks.json")
+	before := f.text(t, "main/_tasks/tasks.json")
 	tl, err := f.PlanFiledLocked([]Owner{taskmodel.SharedOwner()}, planFiledRetitle("Filed"))
-	if err != nil || len(tl.Writes) != 1 || f.text(t, "_tasks/tasks.json") != before {
+	if err != nil || len(tl.Writes) != 1 || f.text(t, "main/_tasks/tasks.json") != before {
 		t.Fatalf("planned: %v, %+v", err, tl.Writes)
 	}
 	tl, err = f.WithPendingLocked(tl, regs...)
-	if err != nil || len(tl.Writes) != 2 || tl.Writes[0].Rel != "_tasks/lists.json" || !tl.Writes[0].Durable {
+	if err != nil || len(tl.Writes) != 2 || tl.Writes[0].Rel != "main/_tasks/lists.json" || !tl.Writes[0].Durable {
 		t.Fatalf("with the registry: %v, %+v", err, tl.Writes)
 	}
 	d, lerr := f.lander.Land(context.Background(), storage.Landing{User: "alice", Message: "Rename", Writes: tl.Writes, Expect: tl.Expect, Placing: tl.Placing})
@@ -74,7 +74,7 @@ func TestAPlannedFilingRefusesAnUnreadableOwner(t *testing.T) {
 	f := newStore(t, "alice")
 	mine := taskmodel.UserOwner("alice")
 	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), ""), task("p1", mine, "")}, nil, "Make")
-	f.put(t, "spaces/~/alice/_tasks/tasks.json", "{not json\n")
+	f.put(t, "~/alice/home/_tasks/tasks.json", "{not json\n")
 	f.Lock()
 	defer f.Unlock()
 	tl, perr, lerr := planFiledLand(t, f, []Owner{taskmodel.SharedOwner(), mine}, planFiledRetitle("Filed"))
@@ -100,9 +100,9 @@ func TestPendingRegistriesAreTheOnlyOnesTakenAlong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.put(t, "_tasks/lists.json", "{}\n")
+	f.put(t, "main/_tasks/lists.json", "{}\n")
 	_, perr, lerr := planFiledLand(t, f, nil, nil, regs...)
-	if perr != nil || !errors.Is(lerr, storage.ErrChanged) || !f.Pending(regs...) || f.text(t, "_tasks/lists.json") != "{}\n" {
+	if perr != nil || !errors.Is(lerr, storage.ErrChanged) || !f.Pending(regs...) || f.text(t, "main/_tasks/lists.json") != "{}\n" {
 		t.Errorf("refused: %v, %v, pending %v", perr, lerr, f.Pending(regs...))
 	}
 }

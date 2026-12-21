@@ -214,7 +214,7 @@ func (f *fixture) filesOf(owner Owner, id string) string {
 func (f *fixture) look(t *testing.T) onDisk {
 	t.Helper()
 	d := onDisk{bytes: map[string]string{}, tasks: map[string][]held{}, files: map[string][]Owner{}}
-	err := f.lander.Files().Entries(context.Background(), storage.Under("_tasks", "spaces"), func(e storage.Entry) bool {
+	err := f.lander.Files().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
 		text, err := f.read(e.Rel)
 		if err != nil {
 			t.Fatal(err)

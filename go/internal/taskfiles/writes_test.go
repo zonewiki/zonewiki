@@ -35,7 +35,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 	if len(archives) != 31 {
 		t.Fatalf("%d closed files", len(archives))
 	}
-	if info, err := f.lander.Files().Stat(context.Background(), "_tasks/closed-2025-01.json"); err != nil || info.Size < 300_000 {
+	if info, err := f.lander.Files().Stat(context.Background(), "main/_tasks/closed-2025-01.json"); err != nil || info.Size < 300_000 {
 		t.Fatalf("a month's file isn't large: %v, %v", info, err)
 	}
 	// Each file's stamp, as the store gives it: another where it was
@@ -76,7 +76,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 			read = closed
 			return active, closed
 		})
-		check("a shared open task", before, "alice|Retitle|_tasks/tasks.json")
+		check("a shared open task", before, "alice|Retitle|main/_tasks/tasks.json")
 		// What the write was handed is what the files are known to hold.
 		byPath := map[string][]*Task{}
 		for _, x := range read {
@@ -95,7 +95,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 			active[2].Title += "!"
 			return active, closed
 		})
-		check("her open task", before, "alice|Hers|spaces/~/alice/_tasks/tasks.json")
+		check("her open task", before, "alice|Hers|~/alice/home/_tasks/tasks.json")
 		f.rewrite(t, "alice", "Nothing", func(active, closed []*Task) ([]*Task, []*Task) { return active, closed })
 		check("nothing", before)
 		f.Lock()
@@ -108,7 +108,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		check("the open tasks alone", before, "alice|Open only|_tasks/tasks.json")
+		check("the open tasks alone", before, "alice|Open only|main/_tasks/tasks.json")
 	}
 	// One closed task changes: its month's file, and no other.
 	before := stat()
@@ -118,7 +118,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 		return active, closed
 	})
 	month := f.ArchivePath(taskmodel.SharedOwner(), "2025-02") // day 400 of 2024-01-01 on
-	if !reflect.DeepEqual(f.commits, []string{"alice|Edit|_tasks/closed-2025-02.json"}) || !strings.Contains(f.text(t, "_tasks/closed-2025-02.json"), `"title": "Edited"`) {
+	if !reflect.DeepEqual(f.commits, []string{"alice|Edit|main/_tasks/closed-2025-02.json"}) || !strings.Contains(f.text(t, "main/_tasks/closed-2025-02.json"), `"title": "Edited"`) {
 		t.Errorf("a closed task's edit: %q", f.commits)
 	}
 	for p, at := range stat() {
@@ -133,7 +133,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 func TestACorruptFileRefusesTheWrite(t *testing.T) {
 	f := newStore(t)
 	for _, text := range []string{"", "{", `{"not": "a list"}`} {
-		f.put(t, "_tasks/tasks.json", text)
+		f.put(t, "main/_tasks/tasks.json", text)
 		f.Lock()
 		_, _, err := f.ReadForWriteLocked(asker.User(""))
 		f.Unlock()
@@ -146,12 +146,12 @@ func TestACorruptFileRefusesTheWrite(t *testing.T) {
 		if got := f.Open(asker.User("")); len(got) != 0 {
 			t.Errorf("%q read for showing: %v", text, got)
 		}
-		if got := f.text(t, "_tasks/tasks.json"); got != text {
+		if got := f.text(t, "main/_tasks/tasks.json"); got != text {
 			t.Errorf("the file changed: %q", got)
 		}
 	}
 	// A file that isn't there is an empty list, also for a write.
-	f.drop(t, "_tasks/tasks.json")
+	f.drop(t, "main/_tasks/tasks.json")
 	if got, err := f.ReadOpenStrict(asker.User("")); err != nil || len(got) != 0 {
 		t.Errorf("no file: %v %v", got, err)
 	}
@@ -175,7 +175,7 @@ func TestWhoMayWrite(t *testing.T) {
 	if err := f.WriteOpenLocked(asker.User("bob"), []*Task{task("a", taskmodel.UserOwner("alice"), "")}, "x"); err == nil || !strings.Contains(err.Error(), "alice") {
 		t.Errorf("alice's task in bob's write: %v", err)
 	}
-	if len(f.commits) != 0 || f.text(t, "_tasks/tasks.json") != "" || f.text(t, "spaces/~/alice/_tasks/tasks.json") != "" {
+	if len(f.commits) != 0 || f.text(t, "main/_tasks/tasks.json") != "" || f.text(t, "~/alice/home/_tasks/tasks.json") != "" {
 		t.Errorf("something was written: %q", f.commits)
 	}
 	// Without users no one has files of their own.
@@ -199,7 +199,7 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 	f.write(t, "alice", []*Task{in("shop", task("o1", taskmodel.SharedOwner(), "")), in("shop", task("o2", taskmodel.SharedOwner(), "")), task("i1", taskmodel.SharedOwner(), "")},
 		[]*Task{in("shop", task("c-now", taskmodel.SharedOwner(), "2026-06-01T09:00:00")), in("shop", task("c-may", taskmodel.SharedOwner(), "2026-05-02T09:00:00")),
 			in("shop", task("c-may2", taskmodel.SharedOwner(), "2026-05-03T09:00:00")), in("team", task("c-old", taskmodel.SharedOwner(), "2025-01-02T09:00:00"))}, "Write")
-	f.put(t, "_tasks/lists/team/closed-2024-01.json", "not json")
+	f.put(t, "main/_tasks/lists/team/closed-2024-01.json", "not json")
 	move := func(id string, closeIt bool, at string) func(active, closed []*Task) ([]*Task, []*Task) {
 		return func(active, closed []*Task) ([]*Task, []*Task) {
 			if closeIt {
@@ -234,16 +234,16 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 		}
 		return active, closed
 	})
-	if want := []string{"alice|Retitle|_tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"alice|Retitle|main/_tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	// It is completed: this month's file of its list takes it, beside what was there.
 	f.commits = nil
 	f.one(t, "alice", "o1", "Done", move("o1", true, "2026-06-01T10:00:00"))
-	if got := f.ids(t, "_tasks/lists/shop/closed.json"); !reflect.DeepEqual(got, []string{"c-now", "o1"}) {
+	if got := f.ids(t, "main/_tasks/lists/shop/closed.json"); !reflect.DeepEqual(got, []string{"c-now", "o1"}) {
 		t.Errorf("this month's closed tasks: %v", got)
 	}
-	if want := []string{"alice|Done|_tasks/lists/shop/closed.json _tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"alice|Done|main/_tasks/lists/shop/closed.json main/_tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	// A task of an archive changes: that archive, with its other task.
@@ -255,26 +255,26 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 		closed[0].Title = "Another"
 		return active, closed
 	})
-	if want := []string{"alice|Retitle|_tasks/lists/shop/closed-2026-05.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"alice|Retitle|main/_tasks/lists/shop/closed-2026-05.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	// It is reopened: out of its archive, which keeps the other; the last one out takes the file away.
 	f.one(t, "alice", "c-may", "Reopen", move("c-may", false, ""))
-	if got := f.ids(t, "_tasks/lists/shop/closed-2026-05.json"); !reflect.DeepEqual(got, []string{"c-may2"}) {
+	if got := f.ids(t, "main/_tasks/lists/shop/closed-2026-05.json"); !reflect.DeepEqual(got, []string{"c-may2"}) {
 		t.Errorf("May's archive: %v", got)
 	}
 	f.one(t, "alice", "c-may2", "Reopen", move("c-may2", false, ""))
-	if f.holdsAt(t, "_tasks/lists/shop/closed-2026-05.json") {
+	if f.holdsAt(t, "main/_tasks/lists/shop/closed-2026-05.json") {
 		t.Error("the emptied archive is still there")
 	}
-	if got := f.ids(t, "_tasks/lists/shop/tasks.json"); !reflect.DeepEqual(got, []string{"o2", "c-may", "c-may2"}) {
+	if got := f.ids(t, "main/_tasks/lists/shop/tasks.json"); !reflect.DeepEqual(got, []string{"o2", "c-may", "c-may2"}) {
 		t.Errorf("the open tasks: %v", got)
 	}
 	// Nothing else was touched, the file that can't be read included.
-	if got := f.ids(t, "_tasks/lists/team/closed-2025-01.json"); !reflect.DeepEqual(got, []string{"c-old"}) {
+	if got := f.ids(t, "main/_tasks/lists/team/closed-2025-01.json"); !reflect.DeepEqual(got, []string{"c-old"}) {
 		t.Errorf("another list's archive: %v", got)
 	}
-	if f.text(t, "_tasks/lists/team/closed-2024-01.json") != "not json" {
+	if f.text(t, "main/_tasks/lists/team/closed-2024-01.json") != "not json" {
 		t.Error("the unreadable archive was written")
 	}
 	// A task no file has: nothing read for it but the open ones, and the caller finds none.
@@ -302,7 +302,7 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 		[]*Task{in("shop", task("c-now", taskmodel.SharedOwner(), "2026-06-01T09:00:00")), in("shop", task("c-may", taskmodel.SharedOwner(), "2026-05-02T09:00:00")),
 			in("shop", task("c-may2", taskmodel.SharedOwner(), "2026-05-03T09:00:00")), in("shop", task("c-apr", taskmodel.SharedOwner(), "2026-04-02T09:00:00")),
 			in("team", task("c-old", taskmodel.SharedOwner(), "2025-01-02T09:00:00")), task("mine-old", taskmodel.UserOwner("alice"), "2025-03-02T09:00:00")}, "Write")
-	f.put(t, "_tasks/lists/team/closed-2024-01.json", "not json")
+	f.put(t, "main/_tasks/lists/team/closed-2024-01.json", "not json")
 	some := func(message string, named []string, want []string, change func(active, closed []*Task) ([]*Task, []*Task)) {
 		t.Helper()
 		f.commits = nil
@@ -336,14 +336,14 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 	}
 	// Open tasks only, of two owners: no closed file is read.
 	some("Open ones", []string{"o1", "mine"}, []string{}, retitle("o1", "mine"))
-	if want := []string{"alice|Open ones|_tasks/lists/shop/tasks.json spaces/~/alice/_tasks/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"alice|Open ones|main/_tasks/lists/shop/tasks.json ~/alice/home/_tasks/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	// An open one, two of one archive, one of another owner's and one nobody
 	// has: each file once, April's and the unreadable one not at all.
 	some("Mixed", []string{"i1", "c-may", "c-may2", "mine-old", "nope"}, []string{"c-may", "c-may2", "mine-old"},
 		retitle("i1", "c-may", "c-may2", "mine-old"))
-	if want := []string{"alice|Mixed|_tasks/tasks.json _tasks/lists/shop/closed-2026-05.json spaces/~/alice/_tasks/closed-2025-03.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"alice|Mixed|main/_tasks/tasks.json main/_tasks/lists/shop/closed-2026-05.json ~/alice/home/_tasks/closed-2025-03.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	// Tasks of two files are deleted: both files written without them, and
@@ -351,10 +351,10 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 	some("Delete", []string{"c-now", "c-may"}, []string{"c-now", "c-may", "c-may2"}, func(active, closed []*Task) ([]*Task, []*Task) {
 		return active, slices.DeleteFunc(closed, func(x *Task) bool { return x.ID == "c-now" || x.ID == "c-may" })
 	})
-	if got := f.ids(t, "_tasks/lists/shop/closed-2026-05.json"); !reflect.DeepEqual(got, []string{"c-may2"}) {
+	if got := f.ids(t, "main/_tasks/lists/shop/closed-2026-05.json"); !reflect.DeepEqual(got, []string{"c-may2"}) {
 		t.Errorf("May's archive: %v", got)
 	}
-	if f.holdsAt(t, "_tasks/lists/shop/closed.json") {
+	if f.holdsAt(t, "main/_tasks/lists/shop/closed.json") {
 		t.Error("the list's emptied closed.json is still there")
 	}
 	// One is closed and one reopened in one write: this month's file takes
@@ -379,20 +379,20 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 		}
 		return a, c
 	})
-	if got := f.ids(t, "_tasks/lists/shop/closed.json"); !reflect.DeepEqual(got, []string{"o1"}) {
+	if got := f.ids(t, "main/_tasks/lists/shop/closed.json"); !reflect.DeepEqual(got, []string{"o1"}) {
 		t.Errorf("this month's closed tasks: %v", got)
 	}
-	if got := f.ids(t, "_tasks/lists/shop/tasks.json"); !reflect.DeepEqual(got, []string{"c-may2"}) {
+	if got := f.ids(t, "main/_tasks/lists/shop/tasks.json"); !reflect.DeepEqual(got, []string{"c-may2"}) {
 		t.Errorf("the open tasks: %v", got)
 	}
 	// What the writes didn't name is as it was.
-	if got := f.ids(t, "_tasks/lists/shop/closed-2026-04.json"); !reflect.DeepEqual(got, []string{"c-apr"}) {
+	if got := f.ids(t, "main/_tasks/lists/shop/closed-2026-04.json"); !reflect.DeepEqual(got, []string{"c-apr"}) {
 		t.Errorf("April's archive: %v", got)
 	}
-	if got := f.ids(t, "_tasks/lists/team/closed-2025-01.json"); !reflect.DeepEqual(got, []string{"c-old"}) {
+	if got := f.ids(t, "main/_tasks/lists/team/closed-2025-01.json"); !reflect.DeepEqual(got, []string{"c-old"}) {
 		t.Errorf("another list's archive: %v", got)
 	}
-	if f.text(t, "_tasks/lists/team/closed-2024-01.json") != "not json" {
+	if f.text(t, "main/_tasks/lists/team/closed-2024-01.json") != "not json" {
 		t.Error("the unreadable archive was written")
 	}
 }
@@ -456,7 +456,7 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 	n := len(f.touched)
 	f.now = time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if len(f.touched) != n+1 || len(last()) != 0 || !strings.Contains(f.text(t, "_tasks/closed-2026-06.json"), `"d"`) {
+	if len(f.touched) != n+1 || len(last()) != 0 || !strings.Contains(f.text(t, "main/_tasks/closed-2026-06.json"), `"d"`) {
 		t.Errorf("archived: %v, commits %q", f.touched[n:], f.commits)
 	}
 	// Nothing lingers for the next write after one that wasn't committed.
@@ -528,12 +528,12 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 		}
 		return f.WriteOpenLocked(asker.User("alice"), changed, "Change")
 	}
-	if err := write(true); err != nil || slices.Contains(log, "catch up spaces/~/alice/_tasks/tasks.json") || len(log) != 1 {
+	if err := write(true); err != nil || slices.Contains(log, "catch up ~/alice/home/_tasks/tasks.json") || len(log) != 1 {
 		t.Errorf("a held write: %v, %v", err, log)
 	}
 	changed[1] = &Task{ID: "a1", Title: "Changed again", Owner: taskmodel.UserOwner("alice")}
 	log = nil
-	if err := write(false); err != nil || !reflect.DeepEqual(log, []string{"catch up spaces/~/alice/_tasks/tasks.json", "write spaces/~/alice/_tasks/tasks.json"}) {
+	if err := write(false); err != nil || !reflect.DeepEqual(log, []string{"catch up ~/alice/home/_tasks/tasks.json", "write ~/alice/home/_tasks/tasks.json"}) {
 		t.Errorf("a write: %v, %v", err, log)
 	}
 }
@@ -561,7 +561,7 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 	f.Lock()
 	err = f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), {ID: "a1", Title: "Changed", Owner: taskmodel.UserOwner("alice")}}, "Change")
 	f.Unlock()
-	if err != nil || !reflect.DeepEqual(asked, []string{"spaces/~/alice/_tasks/tasks.json"}) {
+	if err != nil || !reflect.DeepEqual(asked, []string{"~/alice/home/_tasks/tasks.json"}) {
 		t.Errorf("caught up: %v, %v", err, asked)
 	}
 }
@@ -591,7 +591,7 @@ func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
 	err = f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), "")}, []*Task{closed}, "Close")
 	f.Unlock()
 	slices.Sort(asked)
-	want := []string{"spaces/~/alice/_tasks/closed.json", "spaces/~/alice/_tasks/tasks.json"}
+	want := []string{"~/alice/home/_tasks/closed.json", "~/alice/home/_tasks/tasks.json"}
 	if err != nil || !reflect.DeepEqual(asked, want) {
 		t.Errorf("caught up: %v, %v, want %v", err, asked, want)
 	}

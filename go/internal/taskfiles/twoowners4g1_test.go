@@ -55,7 +55,7 @@ func TestTaskInTwoOwnersFilesAsReadAndWritten(t *testing.T) {
 	if got := twoOwners4g1Owners(f.Open(asker.User("alice"))); !slices.Equal(got, []string{"s1 " + shared.String(), "m1 " + mine.String()}) {
 		t.Errorf("after the next write alice lists %q: want m1 once, hers", got)
 	}
-	if ids := f.ids(t, "_tasks/tasks.json"); !slices.Equal(ids, []string{"s1"}) {
+	if ids := f.ids(t, "main/_tasks/tasks.json"); !slices.Equal(ids, []string{"s1"}) {
 		t.Errorf("the shared file holds %q after the next write", ids)
 	}
 }

@@ -103,7 +103,7 @@ func TestFindEachStrictFindsEachIDInOneRead(t *testing.T) {
 func TestTheStrictReadsReadEveryOwnersTasks(t *testing.T) {
 	f := newStore(t, "alice")
 	f.putTasks(t, f.OpenPath(taskmodel.UserOwner("alice")), []*Task{task("a1", taskmodel.UserOwner("alice"), "")})
-	f.put(t, "spaces/~/alice/_tasks/closed.json", `[{"id":"C2","title":"C","closed_at":"2026-06-01T10:00:00Z"}]`)
+	f.put(t, "~/alice/home/_tasks/closed.json", `[{"id":"C2","title":"C","closed_at":"2026-06-01T10:00:00Z"}]`)
 	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner()), []*Task{task("S1", taskmodel.SharedOwner(), "")})
 	got, err := f.EveryStrict()
 	if err != nil || !slices.Equal(ids(got), []string{"S1", "a1", "C2"}) {

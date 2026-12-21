@@ -8,7 +8,7 @@ func TestIsTaskFile(t *testing.T) {
 	for fp, want := range map[string]bool{
 		DirName + "/open.md":         true,
 		"alice/" + DirName + "/x.md": true,
-		"spaces/s/" + DirName + "/y": true,
+		"s/" + DirName + "/y":        true,
 		"notes/x.md":                 false,
 		"my" + DirName + "/x.md":     false,
 		DirName:                      false,

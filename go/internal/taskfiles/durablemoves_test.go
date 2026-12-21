@@ -95,8 +95,8 @@ func TestAMoveBetweenOwnersIsDurable(t *testing.T) {
 		closedAt string // the moved task's
 		want     []string
 	}{
-		{"rewritten", "", []string{"spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json durable"}},
-		{"removed", "2026-03-01T10:00:00", []string{"spaces/~/alice/_tasks/closed-2026-03.json durable", "_tasks/closed-2026-03.json removed durable"}},
+		{"rewritten", "", []string{"~/alice/home/_tasks/tasks.json durable", "main/_tasks/tasks.json durable"}},
+		{"removed", "2026-03-01T10:00:00", []string{"~/alice/home/_tasks/closed-2026-03.json durable", "main/_tasks/closed-2026-03.json removed durable"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newStore(t, "alice", "bob")
@@ -124,8 +124,8 @@ func TestAMoveBetweenOwnersIsDurable(t *testing.T) {
 				return // the folders' syncs are the git store's: a SQLite landing is one transaction
 			}
 			dirs := durableMovesFolders(synced())
-			mine := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "spaces/~/alice/_tasks/ ") })
-			shared := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "_tasks/ ") })
+			mine := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "~/alice/home/_tasks/ ") })
+			shared := slices.IndexFunc(dirs, func(d string) bool { return strings.HasPrefix(d, "main/_tasks/ ") })
 			if mine < 0 || shared < mine || strings.Contains(dirs[shared], "closed-2026-03.json") {
 				t.Errorf("synced folders %q: want alice's, then the shared one without the removed file", dirs)
 			}
@@ -146,9 +146,9 @@ func TestANewTaskFileIsDurable(t *testing.T) {
 		if err := durableMovesWrite(f, []*Task{task("a1", taskmodel.UserOwner("alice"), ""), task("a2", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 			t.Fatal(err)
 		}
-		want := [][]string{{"spaces/~/alice/_tasks/tasks.json durable"}, {"spaces/~/alice/_tasks/tasks.json"}}
+		want := [][]string{{"~/alice/home/_tasks/tasks.json durable"}, {"~/alice/home/_tasks/tasks.json"}}
 		if synced {
-			want[0][0] = "spaces/~/alice/_tasks/tasks.json"
+			want[0][0] = "~/alice/home/_tasks/tasks.json"
 		}
 		if got := landings(); !reflect.DeepEqual(got, want) {
 			t.Errorf("synced %v: landed %q, want %q", synced, got, want)
@@ -172,14 +172,14 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.UserOwner("alice"), ""), task("a1", taskmodel.SharedOwner(), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json durable"}
+	want := []string{"main/_tasks/tasks.json", "~/alice/home/_tasks/tasks.json durable", "main/_tasks/tasks.json", "~/alice/home/_tasks/tasks.json durable"}
 	if got := landings(); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Fatalf("swapped: landed %q, want %q", got, want)
 	}
-	if got := f.ids(t, "_tasks/tasks.json"); !reflect.DeepEqual(got, []string{"a1"}) {
+	if got := f.ids(t, "main/_tasks/tasks.json"); !reflect.DeepEqual(got, []string{"a1"}) {
 		t.Errorf("the shared file holds %v", got)
 	}
-	if got := f.ids(t, "spaces/~/alice/_tasks/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) {
+	if got := f.ids(t, "~/alice/home/_tasks/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) {
 		t.Errorf("alice's file holds %v", got)
 	}
 	// One owner's: o1 to the list shop and s2 from it, the barrier.
@@ -190,7 +190,7 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	if err := durableMovesWrite(f, []*Task{in("shop", task("o1", taskmodel.SharedOwner(), "")), task("s2", taskmodel.SharedOwner(), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := landings()[n], []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json durable", "_tasks/tasks.json", "_tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(got, want) {
+	if got, want := landings()[n], []string{"main/_tasks/tasks.json", "main/_tasks/lists/shop/tasks.json durable", "main/_tasks/tasks.json", "main/_tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("swapped in one owner's files: landed %q, want %q", got, want)
 	}
 	// o1 back from shop alone: shop only loses (left empty, removed), no
@@ -198,7 +198,7 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	if err := durableMovesWrite(f, []*Task{task("o1", taskmodel.SharedOwner(), ""), task("s2", taskmodel.SharedOwner(), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := landings()[n+1]; !reflect.DeepEqual(got, []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json removed"}) {
+	if got := landings()[n+1]; !reflect.DeepEqual(got, []string{"main/_tasks/tasks.json", "main/_tasks/lists/shop/tasks.json removed"}) {
 		t.Errorf("moved in one owner's files: landed %q", got)
 	}
 }
@@ -217,7 +217,7 @@ func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
 	was := atomicfile.SyncFile
 	var once atomic.Bool // the barrier's sync fails, the take-back's goes through
 	atomicfile.SyncFile = func(file *os.File) error {
-		if st, err := file.Stat(); err == nil && st.IsDir() && file.Name() == filepath.Join(f.root, "_tasks") && once.CompareAndSwap(false, true) {
+		if st, err := file.Stat(); err == nil && st.IsDir() && file.Name() == filepath.Join(f.root, "main/_tasks") && once.CompareAndSwap(false, true) {
 			return broken
 		}
 		return nil
@@ -227,10 +227,10 @@ func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
 	if !errors.Is(err, broken) || errors.Is(err, storage.ErrNotCommitted) {
 		t.Errorf("the move: %v, want %v, nothing written", err, broken)
 	}
-	if got := f.text(t, "_tasks/closed-2026-03.json"); !strings.Contains(got, `"m1"`) {
+	if got := f.text(t, "main/_tasks/closed-2026-03.json"); !strings.Contains(got, `"m1"`) {
 		t.Errorf("the shared archive lost the task: %q", got)
 	}
-	if got := f.text(t, "spaces/~/alice/_tasks/closed-2026-03.json"); got != "" {
+	if got := f.text(t, "~/alice/home/_tasks/closed-2026-03.json"); got != "" {
 		t.Errorf("alice's archive stayed: %q", got)
 	}
 }
@@ -248,7 +248,7 @@ func TestAFailedSyncFailsAMove(t *testing.T) {
 	if !errors.Is(err, broken) {
 		t.Errorf("the move: %v, want %v", err, broken)
 	}
-	if got := f.text(t, "_tasks/tasks.json"); !strings.Contains(got, `"m1"`) {
+	if got := f.text(t, "main/_tasks/tasks.json"); !strings.Contains(got, `"m1"`) {
 		t.Errorf("the shared file lost the task: %q", got)
 	}
 }
@@ -285,7 +285,7 @@ func TestASyncedWriteOfTwoOwnersHasABarrierOnlyForAMove(t *testing.T) {
 	if err := durableMovesWrite(f, []*Task{s1, a1, task("m1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := [][]string{{"_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json"}, {"spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json durable"}}
+	want := [][]string{{"main/_tasks/tasks.json", "~/alice/home/_tasks/tasks.json"}, {"~/alice/home/_tasks/tasks.json durable", "main/_tasks/tasks.json durable"}}
 	if got := landings(); !reflect.DeepEqual(got, want) {
 		t.Errorf("landed %q, want %q", got, want)
 	}
@@ -313,7 +313,7 @@ func TestAFailedFolderSyncFailsASyncedMove(t *testing.T) {
 	if !errors.Is(err, broken) {
 		t.Errorf("the move: %v, want %v", err, broken)
 	}
-	if got := f.text(t, "_tasks/tasks.json"); !strings.Contains(got, `"m1"`) {
+	if got := f.text(t, "main/_tasks/tasks.json"); !strings.Contains(got, `"m1"`) {
 		t.Errorf("the shared file lost the task: %q", got)
 	}
 }

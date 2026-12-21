@@ -23,9 +23,9 @@ func TestClosedByYear(t *testing.T) {
 	f.Unlock()
 	// A month's file put there by hand, beside Zonewiki's of that year, and
 	// another year only in such files; not Zonewiki's writes.
-	f.put(t, "_tasks/closed-2024-07.json", `[{"id": "yearfile", "title": "T", "closed_at": "2024-07-01T10:00:00"}]`)
-	f.put(t, "_tasks/closed-2022-07.json", `[{"id": "y22", "title": "T", "closed_at": "2022-07-01T10:00:00"}]`)
-	f.put(t, "spaces/~/alice/_tasks/closed-2021-07.json", `[{"id": "h21", "title": "T", "closed_at": "2021-07-01T10:00:00"}]`)
+	f.put(t, "main/_tasks/closed-2024-07.json", `[{"id": "yearfile", "title": "T", "closed_at": "2024-07-01T10:00:00"}]`)
+	f.put(t, "main/_tasks/closed-2022-07.json", `[{"id": "y22", "title": "T", "closed_at": "2022-07-01T10:00:00"}]`)
+	f.put(t, "~/alice/home/_tasks/closed-2021-07.json", `[{"id": "h21", "title": "T", "closed_at": "2021-07-01T10:00:00"}]`)
 	for year, want := range map[string][]string{"2026": {"now", "undated", "spring"}, "2024": {"older", "old", "yearfile"}, "2023": {"hers"},
 		"2022": {"y22"}, "2021": {"h21"}, "2025": {}, "2027": {}} {
 		if got := ids(f.ClosedInYear(asker.User("alice"), year)); !reflect.DeepEqual(got, want) {
@@ -83,7 +83,7 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	f := newStore(t)
 	f.now = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	f.write(t, "", []*Task{task("open", taskmodel.SharedOwner(), "")}, []*Task{task("nov", taskmodel.SharedOwner(), "2026-11-30T23:59:59"), task("dec", taskmodel.SharedOwner(), "2026-12-01T00:00:00")}, "Write")
-	if got := f.names(t); !reflect.DeepEqual(got, []string{"_tasks/closed-2026-11.json", "_tasks/closed.json", "_tasks/tasks.json"}) {
+	if got := f.names(t); !reflect.DeepEqual(got, []string{"main/_tasks/closed-2026-11.json", "main/_tasks/closed.json", "main/_tasks/tasks.json"}) {
 		t.Fatalf("in december: %v", got)
 	}
 	// The year turns; nothing is written.
@@ -106,13 +106,13 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 		active[0].ClosedAt = "2027-01-01T00:00:01"
 		return nil, append(closed, active[0])
 	})
-	for rel, want := range map[string]string{"_tasks/closed.json": "open", "_tasks/closed-2026-12.json": "dec", "_tasks/closed-2026-11.json": "nov"} {
+	for rel, want := range map[string]string{"main/_tasks/closed.json": "open", "main/_tasks/closed-2026-12.json": "dec", "main/_tasks/closed-2026-11.json": "nov"} {
 		if got := f.text(t, rel); !strings.Contains(got, `"id": "`+want+`"`) || strings.Count(got, `"id"`) != 1 {
 			t.Errorf("%s: %q, want only %s", rel, got, want)
 		}
 	}
 	// The files that gain a task are written before those that lose one.
-	if want := []string{"|Close|_tasks/closed-2026-12.json _tasks/closed.json _tasks/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"|Close|main/_tasks/closed-2026-12.json main/_tasks/closed.json main/_tasks/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
 	if got := ids(f.ClosedInYear(asker.User(""), "2027")); !reflect.DeepEqual(got, []string{"open"}) {
@@ -125,11 +125,11 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	f.now = time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
 	f.commits = nil
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if want := []string{"|Archive closed tasks|_tasks/closed-2027-01.json _tasks/closed.json"}; !reflect.DeepEqual(f.commits, want) {
+	if want := []string{"|Archive closed tasks|main/_tasks/closed-2027-01.json main/_tasks/closed.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("a start in february: %q, want %q", f.commits, want)
 	}
-	if f.text(t, "_tasks/closed.json") != "[]\n" || !strings.Contains(f.text(t, "_tasks/closed-2027-01.json"), `"id": "open"`) {
-		t.Errorf("after it: %q %q", f.text(t, "_tasks/closed.json"), f.text(t, "_tasks/closed-2027-01.json"))
+	if f.text(t, "main/_tasks/closed.json") != "[]\n" || !strings.Contains(f.text(t, "main/_tasks/closed-2027-01.json"), `"id": "open"`) {
+		t.Errorf("after it: %q %q", f.text(t, "main/_tasks/closed.json"), f.text(t, "main/_tasks/closed-2027-01.json"))
 	}
 	if got := ids(f.ClosedInYear(asker.User(""), "2027")); !reflect.DeepEqual(got, []string{"open"}) {
 		t.Errorf("2027, from february: %v", got)
@@ -141,10 +141,10 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	f.rewrite(t, "", "Back", func(active, closed []*Task) ([]*Task, []*Task) {
 		return active, append(closed, task("ahead", taskmodel.SharedOwner(), "2027-03-01T10:00:00"))
 	})
-	if got := f.ids(t, "_tasks/closed.json"); !reflect.DeepEqual(got, []string{"open", "ahead"}) {
+	if got := f.ids(t, "main/_tasks/closed.json"); !reflect.DeepEqual(got, []string{"open", "ahead"}) {
 		t.Errorf("closed.json with the clock set back: %v", got)
 	}
-	if got := f.names(t); !reflect.DeepEqual(got, []string{"_tasks/closed-2026-11.json", "_tasks/closed-2026-12.json", "_tasks/closed.json", "_tasks/tasks.json"}) {
+	if got := f.names(t); !reflect.DeepEqual(got, []string{"main/_tasks/closed-2026-11.json", "main/_tasks/closed-2026-12.json", "main/_tasks/closed.json", "main/_tasks/tasks.json"}) {
 		t.Errorf("the files with the clock set back: %v", got)
 	}
 	if got := ids(f.ClosedInYear(asker.User(""), "2027")); !reflect.DeepEqual(got, []string{"open", "ahead"}) {
@@ -173,20 +173,20 @@ func TestAnEmptiedArchiveIsRemoved(t *testing.T) {
 	}
 	f.commits = nil
 	reopen("s1") // not the last one: the file stays
-	if got := f.ids(t, "_tasks/closed-2026-03.json"); !reflect.DeepEqual(got, []string{"s2"}) {
+	if got := f.ids(t, "main/_tasks/closed-2026-03.json"); !reflect.DeepEqual(got, []string{"s2"}) {
 		t.Errorf("march after one left: %v", got)
 	}
 	reopen("s2")
 	reopen("a1")
 	reopen("s3")
-	if got := f.names(t); !reflect.DeepEqual(got, []string{"_tasks/closed.json", "_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json"}) {
+	if got := f.names(t); !reflect.DeepEqual(got, []string{"main/_tasks/closed.json", "main/_tasks/tasks.json", "~/alice/home/_tasks/tasks.json"}) {
 		t.Errorf("the files: %v", got)
 	}
-	if f.text(t, "_tasks/closed.json") != "[]\n" {
-		t.Errorf("closed.json: %q", f.text(t, "_tasks/closed.json"))
+	if f.text(t, "main/_tasks/closed.json") != "[]\n" {
+		t.Errorf("closed.json: %q", f.text(t, "main/_tasks/closed.json"))
 	}
-	want := []string{"alice|Reopen s1|_tasks/tasks.json _tasks/closed-2026-03.json", "alice|Reopen s2|_tasks/tasks.json _tasks/closed-2026-03.json",
-		"alice|Reopen a1|spaces/~/alice/_tasks/tasks.json spaces/~/alice/_tasks/closed-2025-03.json", "alice|Reopen s3|_tasks/tasks.json _tasks/closed.json"}
+	want := []string{"alice|Reopen s1|main/_tasks/tasks.json main/_tasks/closed-2026-03.json", "alice|Reopen s2|main/_tasks/tasks.json main/_tasks/closed-2026-03.json",
+		"alice|Reopen a1|~/alice/home/_tasks/tasks.json ~/alice/home/_tasks/closed-2025-03.json", "alice|Reopen s3|main/_tasks/tasks.json main/_tasks/closed.json"}
 	if !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q,\nwant %q", f.commits, want)
 	}
@@ -201,21 +201,21 @@ func TestAnEmptiedArchiveIsRemoved(t *testing.T) {
 		active[1].ClosedAt = "2026-03-02T10:00:00"
 		return slices.Delete(slices.Clone(active), 1, 2), append(closed, active[1])
 	})
-	if got := f.ids(t, "_tasks/closed-2026-03.json"); !reflect.DeepEqual(got, []string{"s2"}) {
+	if got := f.ids(t, "main/_tasks/closed-2026-03.json"); !reflect.DeepEqual(got, []string{"s2"}) {
 		t.Errorf("march again: %v", got)
 	}
 	if got := ids(f.ClosedInYear(asker.User("alice"), "2026")); !reflect.DeepEqual(got, []string{"s2"}) {
 		t.Errorf("2026: %v", got)
 	}
 	// An empty archive from before (Zonewiki left one when its last task went) goes at the start.
-	f.put(t, "_tasks/closed-2020-01.json", "[]\n")
-	f.put(t, "spaces/~/alice/_tasks/closed-2019-04.json", "[]")
+	f.put(t, "main/_tasks/closed-2020-01.json", "[]\n")
+	f.put(t, "~/alice/home/_tasks/closed-2019-04.json", "[]")
 	f.commits = nil
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if got := f.names(t); slices.Contains(got, "_tasks/closed-2020-01.json") || slices.Contains(got, "spaces/~/alice/_tasks/closed-2019-04.json") {
+	if got := f.names(t); slices.Contains(got, "main/_tasks/closed-2020-01.json") || slices.Contains(got, "~/alice/home/_tasks/closed-2019-04.json") {
 		t.Errorf("empty archives after a start: %v", got)
 	}
-	if len(f.commits) != 1 || !strings.HasSuffix(f.commits[0], "|_tasks/closed-2020-01.json spaces/~/alice/_tasks/closed-2019-04.json") {
+	if len(f.commits) != 1 || !strings.HasSuffix(f.commits[0], "|main/_tasks/closed-2020-01.json ~/alice/home/_tasks/closed-2019-04.json") {
 		t.Errorf("commits: %q", f.commits)
 	}
 }
@@ -229,15 +229,15 @@ func TestArchiveOldClosed(t *testing.T) {
 			task(id+"-new", owner, "2026-06-01T08:00:00"), task(id+"-undated", owner, "sometime")})
 	}
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	for rel, want := range map[string][]string{"_tasks/closed.json": {"s-new", "s-undated"}, "_tasks/closed-2025-02.json": {"s-old"}, "_tasks/closed-2026-02.json": {"s-spring"},
-		"spaces/~/alice/_tasks/closed.json": {"a-new", "a-undated"}, "spaces/~/alice/_tasks/closed-2025-02.json": {"a-old"},
-		"spaces/~/alice/_tasks/closed-2026-02.json": {"a-spring"}} {
+	for rel, want := range map[string][]string{"main/_tasks/closed.json": {"s-new", "s-undated"}, "main/_tasks/closed-2025-02.json": {"s-old"}, "main/_tasks/closed-2026-02.json": {"s-spring"},
+		"~/alice/home/_tasks/closed.json": {"a-new", "a-undated"}, "~/alice/home/_tasks/closed-2025-02.json": {"a-old"},
+		"~/alice/home/_tasks/closed-2026-02.json": {"a-spring"}} {
 		if got := f.ids(t, rel); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %v, want %v", rel, got, want)
 		}
 	}
-	want := "|Archive closed tasks|_tasks/closed-2025-02.json _tasks/closed-2026-02.json _tasks/closed.json" +
-		" spaces/~/alice/_tasks/closed-2025-02.json spaces/~/alice/_tasks/closed-2026-02.json spaces/~/alice/_tasks/closed.json"
+	want := "|Archive closed tasks|main/_tasks/closed-2025-02.json main/_tasks/closed-2026-02.json main/_tasks/closed.json" +
+		" ~/alice/home/_tasks/closed-2025-02.json ~/alice/home/_tasks/closed-2026-02.json ~/alice/home/_tasks/closed.json"
 	if len(f.commits) != 1 || f.commits[0] != want {
 		t.Errorf("commits: %q,\nwant one: %q", f.commits, want)
 	}
@@ -257,7 +257,7 @@ func TestArchiveOldClosed(t *testing.T) {
 		return
 	}
 	for _, name := range []string{"closed-2025.json", "completed.json", "closed-backup.json", "closed-2025-2.json", "closed-2025-02-01.json", "closed-25.json", "xclosed-2025.json", "closed-2025.json.bak"} {
-		f.put(t, "_tasks/"+name, `[{"id": "stray", "title": "T", "closed_at": "2001-01-01T10:00:00"}]`)
+		f.put(t, "main/_tasks/"+name, `[{"id": "stray", "title": "T", "closed_at": "2001-01-01T10:00:00"}]`)
 	}
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
 	if len(f.commits) != 1 || len(f.Archives(taskmodel.SharedOwner())) != 2 || slices.Contains(ids(f.All(asker.User(""))), "stray") {
@@ -274,7 +274,7 @@ func TestArchiveOldClosedAsksNobody(t *testing.T) {
 	f.MayWrite = func(asker.Asker, ...Owner) error { return errors.New("reads alone") }
 	f.putTasks(t, f.ClosedPath(taskmodel.SharedOwner()), []*Task{task("s-old", taskmodel.SharedOwner(), "2025-02-03T10:00:00")})
 	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if got := f.ids(t, "_tasks/closed-2025-02.json"); !reflect.DeepEqual(got, []string{"s-old"}) {
+	if got := f.ids(t, "main/_tasks/closed-2025-02.json"); !reflect.DeepEqual(got, []string{"s-old"}) {
 		t.Errorf("the archive holds %v", got)
 	}
 }
@@ -313,11 +313,11 @@ func TestIdleArchivesAreForgotten(t *testing.T) {
 // open one.
 func TestIsArchiveIsAnEarlierMonthsClosedFile(t *testing.T) {
 	for path, want := range map[string]bool{
-		"_tasks/closed-2026-03.json":                true,
-		"spaces/~/alice/_tasks/closed-2025-12.json": true,
-		"_tasks/closed.json":                        false,
-		"_tasks/tasks.json":                         false,
-		"_tasks/closed-2026-03.json.tmp":            false,
+		"main/_tasks/closed-2026-03.json":         true,
+		"~/alice/home/_tasks/closed-2025-12.json": true,
+		"main/_tasks/closed.json":                 false,
+		"main/_tasks/tasks.json":                  false,
+		"main/_tasks/closed-2026-03.json.tmp":     false,
 	} {
 		if got := IsArchive(path); got != want {
 			t.Errorf("IsArchive(%q) = %v, want %v", path, got, want)
@@ -329,8 +329,8 @@ func TestIsArchiveIsAnEarlierMonthsClosedFile(t *testing.T) {
 // waits to be filed; this month's don't, nor one of an owner not asked.
 func TestUnfiledFindsAnEarlierMonthInClosedJSON(t *testing.T) {
 	f := newStore(t, "alice")
-	f.put(t, "_tasks/closed.json", `[{"id":"s","title":"S","closed_at":"2026-06-01T10:00:00Z"}]`)
-	f.put(t, "spaces/~/alice/_tasks/closed.json", `[{"id":"a","title":"A","closed_at":"2026-05-31T10:00:00Z"}]`)
+	f.put(t, "main/_tasks/closed.json", `[{"id":"s","title":"S","closed_at":"2026-06-01T10:00:00Z"}]`)
+	f.put(t, "~/alice/home/_tasks/closed.json", `[{"id":"a","title":"A","closed_at":"2026-05-31T10:00:00Z"}]`)
 	shared, alice := []Owner{taskmodel.SharedOwner()}, []Owner{taskmodel.UserOwner("alice")}
 	if f.Unfiled(shared) || !f.Unfiled(alice) || !f.Unfiled(f.EveryOwner()) {
 		t.Errorf("unfiled: shared %v, alice %v, everyone %v; want alice's alone", f.Unfiled(shared), f.Unfiled(alice), f.Unfiled(f.EveryOwner()))

@@ -194,8 +194,8 @@ func TestListsPerOwner(t *testing.T) {
 	if err1 != nil || err2 != nil {
 		t.Fatal(err1, err2)
 	}
-	if !slices.Equal(p1, []string{filepath.Join(f.root, "_tasks", "lists.json")}) ||
-		!slices.Equal(p2, []string{filepath.Join(f.root, "spaces", "~", "alice", "_tasks", "lists.json")}) {
+	if !slices.Equal(p1, []string{filepath.Join(f.root, "main/_tasks", "lists.json")}) ||
+		!slices.Equal(p2, []string{filepath.Join(f.root, "~", "alice", "home", "_tasks", "lists.json")}) {
 		t.Errorf("written to %q and %q", p1, p2)
 	}
 	if l := f.ReadLists(taskmodel.UserOwner("alice")).Find("gifts"); l == nil || l.Owner != taskmodel.UserOwner("alice") || l.Settings["view"] != "open" {
@@ -234,7 +234,7 @@ func TestListsWriteRefused(t *testing.T) {
 // drop every list.
 func TestListsCorruptRefusesWrite(t *testing.T) {
 	f := newStore(t)
-	f.put(t, "_tasks/lists.json", "{ half")
+	f.put(t, "main/_tasks/lists.json", "{ half")
 	if _, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("read for a write: %v", err)
 	}
@@ -301,13 +301,13 @@ func TestARegistryReadUnderLockAfterItsWriteSeesIt(t *testing.T) {
 // its readers' caches told (Word).
 func TestAPendingRegistryNeverLandedLeavesTheFileAsItWas(t *testing.T) {
 	f := newStore(t, "alice")
-	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
+	f.put(t, "main/_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
 	before := f.Word(Everyone, []Place{{Owner: taskmodel.SharedOwner()}})
 	f.Lock()
 	if _, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.text(t, "_tasks/lists.json"); got != `{"lists": [{"name": "shop"}]}`+"\n" {
+	if got := f.text(t, "main/_tasks/lists.json"); got != `{"lists": [{"name": "shop"}]}`+"\n" {
 		t.Errorf("the file while pending: %q", got)
 	}
 	if !f.RegistryPending(taskmodel.SharedOwner()) || f.ReadLists(taskmodel.SharedOwner()).Find("garden") == nil {
@@ -331,18 +331,18 @@ func TestAPendingRegistryNeverLandedLeavesTheFileAsItWas(t *testing.T) {
 // the file's other paths as they are.
 func TestAPendingRegistryLandsExpectingTheFileAsItWas(t *testing.T) {
 	f := newStore(t, "alice")
-	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
+	f.put(t, "main/_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
 	f.Lock()
 	paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "by hand"}]}`+"\n")
+	f.put(t, "main/_tasks/lists.json", `{"lists": [{"name": "by hand"}]}`+"\n")
 	if err := f.CommitFilesLocked(asker.User("alice"), "Create list #garden", false, paths...); !errors.Is(err, storage.ErrChanged) {
 		t.Errorf("landed over a hand edit: %v", err)
 	}
 	f.Unlock()
-	if got := f.text(t, "_tasks/lists.json"); got != `{"lists": [{"name": "by hand"}]}`+"\n" {
+	if got := f.text(t, "main/_tasks/lists.json"); got != `{"lists": [{"name": "by hand"}]}`+"\n" {
 		t.Errorf("the hand edit: %q", got)
 	}
 	f.Lock()
@@ -351,7 +351,7 @@ func TestAPendingRegistryLandsExpectingTheFileAsItWas(t *testing.T) {
 		err = f.CommitFilesLocked(asker.User("alice"), "Create list #garden", false, paths...)
 	}
 	f.Unlock()
-	if err != nil || f.ReadLists(taskmodel.SharedOwner()).Find("garden") == nil || f.commits[len(f.commits)-1] != "alice|Create list #garden|_tasks/lists.json" {
+	if err != nil || f.ReadLists(taskmodel.SharedOwner()).Find("garden") == nil || f.commits[len(f.commits)-1] != "alice|Create list #garden|main/_tasks/lists.json" {
 		t.Errorf("landed: %v, %v", err, f.commits)
 	}
 }
@@ -362,11 +362,11 @@ func TestAPendingRegistryLandsExpectingTheFileAsItWas(t *testing.T) {
 // disk or committed before.
 func TestAMendedFilingLandsItsRegistryAndTasksAsOne(t *testing.T) {
 	f := newStore(t, "alice")
-	f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "loose"}, {"id": "s1", "title": "milk", "list": "shop"}]`+"\n")
-	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
+	f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "loose"}, {"id": "s1", "title": "milk", "list": "shop"}]`+"\n")
+	f.put(t, "main/_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
 	f.Lock()
 	paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "shop"}, {Name: "general"}}})
-	if err != nil || !f.Pending(paths...) || f.Pending(filepath.Join(f.root, "_tasks", "tasks.json")) {
+	if err != nil || !f.Pending(paths...) || f.Pending(filepath.Join(f.root, "main/_tasks", "tasks.json")) {
 		t.Fatalf("pending: %v, %v", paths, err)
 	}
 	n := len(f.commits)
@@ -379,10 +379,10 @@ func TestAMendedFilingLandsItsRegistryAndTasksAsOne(t *testing.T) {
 	if err != nil || len(f.commits) != n+1 {
 		t.Fatalf("the filing: %v, %v", err, f.commits[n:])
 	}
-	if c := f.commits[n]; !strings.HasPrefix(c, "|Put the shared tasks without a list in #general|_tasks/lists.json ") {
+	if c := f.commits[n]; !strings.HasPrefix(c, "|Put the shared tasks without a list in #general|main/_tasks/lists.json ") {
 		t.Errorf("committed %q", c)
 	}
-	if got := f.ids(t, "_tasks/lists/general/tasks.json"); !reflect.DeepEqual(got, []string{"o1"}) || f.ReadLists(taskmodel.SharedOwner()).Find("general") == nil {
+	if got := f.ids(t, "main/_tasks/lists/general/tasks.json"); !reflect.DeepEqual(got, []string{"o1"}) || f.ReadLists(taskmodel.SharedOwner()).Find("general") == nil {
 		t.Errorf("general holds %v, lists %+v", got, f.ReadLists(taskmodel.SharedOwner()).Lists)
 	}
 }

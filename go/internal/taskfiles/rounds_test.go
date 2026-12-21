@@ -29,16 +29,16 @@ func TestAFileThatLosesATaskAndCantBeReadRefuses(t *testing.T) {
 			x.List = "garden"
 		}
 	}
-	f.put(t, "_tasks/lists/shop/tasks.json", "{")
+	f.put(t, "main/_tasks/lists/shop/tasks.json", "{")
 	err = f.WriteBothLocked(asker.User("alice"), active, closed, "Move")
 	f.Unlock()
 	if !errors.Is(err, ErrCorrupt) {
 		t.Errorf("the write: %v", err)
 	}
-	if got := f.text(t, "_tasks/lists/shop/tasks.json"); got != "{" {
+	if got := f.text(t, "main/_tasks/lists/shop/tasks.json"); got != "{" {
 		t.Errorf("the unreadable file was overwritten: %q", got)
 	}
-	if got := f.text(t, "_tasks/lists/garden/tasks.json"); got != "" {
+	if got := f.text(t, "main/_tasks/lists/garden/tasks.json"); got != "" {
 		t.Errorf("the task's new file was written: %q", got)
 	}
 }
@@ -59,10 +59,10 @@ func TestAnOrdinaryChangeReadsAndWritesItsFileAlone(t *testing.T) {
 		}
 		return active, closed
 	})
-	if want := "alice|Retitle|_tasks/lists/shop/tasks.json"; len(f.commits) != 1 || f.commits[0] != want {
+	if want := "alice|Retitle|main/_tasks/lists/shop/tasks.json"; len(f.commits) != 1 || f.commits[0] != want {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
-	if f.KeepsParsed(filepath.Join(f.root, "_tasks/lists/shop/closed-2025-02.json")) {
+	if f.KeepsParsed(filepath.Join(f.root, "main/_tasks/lists/shop/closed-2025-02.json")) {
 		t.Error("an archive was read")
 	}
 }

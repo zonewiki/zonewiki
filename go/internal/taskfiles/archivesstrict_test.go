@@ -18,11 +18,11 @@ func archivesStrictStore(t *testing.T) *fixture {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), f.Now().Format("2006-01-02T15:04:05")), task("a1", taskmodel.SharedOwner(), "2026-02-03T09:00:00")}, "Make")
 	if !TasksFilesOnDisk { // no links in a store with no disk: an archive it can't read
-		f.put(t, "_tasks/closed-2025-01.json", "[]")
-		TasksFilesUnreadable(t, f.lander, f.root, "_tasks/closed-2025-01.json")
+		f.put(t, "main/_tasks/closed-2025-01.json", "[]")
+		TasksFilesUnreadable(t, f.lander, f.root, "main/_tasks/closed-2025-01.json")
 		return f
 	}
-	if err := os.Symlink("closed.json", filepath.Join(f.root, "_tasks", "closed-2025-01.json")); err != nil {
+	if err := os.Symlink("closed.json", filepath.Join(f.root, "main/_tasks", "closed-2025-01.json")); err != nil {
 		t.Fatal(err)
 	}
 	return f

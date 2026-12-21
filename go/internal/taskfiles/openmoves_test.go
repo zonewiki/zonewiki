@@ -29,14 +29,14 @@ func openMoves4g3IDs(tasks []*Task) string {
 // write asks again, and so does the next write.
 func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 	f := newStore(t, "alice")
-	path := filepath.Join(f.root, "_tasks", "tasks.json")
-	f.put(t, "_tasks/tasks.json", `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
+	path := filepath.Join(f.root, "main/_tasks", "tasks.json")
+	f.put(t, "main/_tasks/tasks.json", `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
 	var fail error
 	f.OpenMoves = func() ([]OpenMove, error) {
 		if fail != nil {
 			return nil, fail
 		}
-		return []OpenMove{{Placed: []string{"spaces/dev/_tasks/tasks.json"}, Open: []string{"_tasks/tasks.json"}, Moved: []string{"x"}}}, nil
+		return []OpenMove{{Placed: []string{"dev/_tasks/tasks.json"}, Open: []string{"main/_tasks/tasks.json"}, Moved: []string{"x"}}}, nil
 	}
 	strict := func(when, want string) {
 		t.Helper()
@@ -78,7 +78,7 @@ func TestOpenMovesHideTheOldCopyAndFailClosed(t *testing.T) {
 // operation asks again.
 func TestOpenMovesAskedOncePerRead(t *testing.T) {
 	f := newStore(t, "alice")
-	for id, rel := range map[string]string{"a": "_tasks/tasks.json", "b": "spaces/~/alice/_tasks/tasks.json"} {
+	for id, rel := range map[string]string{"a": "main/_tasks/tasks.json", "b": "~/alice/home/_tasks/tasks.json"} {
 		f.put(t, rel, `[{"id":"`+id+`","title":"A"}]`)
 	}
 	asked := 0
@@ -102,7 +102,7 @@ func TestOpenMovesAskedOncePerRead(t *testing.T) {
 func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 	for _, fail := range []error{fmt.Errorf("the sequence s1: %w", ErrMoveUnreadable), errors.New("the sequences can't be listed")} {
 		f := newStore(t, "alice")
-		for rel, body := range map[string]string{"_tasks/tasks.json": `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, "spaces/~/alice/_tasks/tasks.json": `[{"id":"x","title":"X moved"}]`} {
+		for rel, body := range map[string]string{"main/_tasks/tasks.json": `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, "~/alice/home/_tasks/tasks.json": `[{"id":"x","title":"X moved"}]`} {
 			f.put(t, rel, body)
 		}
 		f.OpenMoves = func() ([]OpenMove, error) { return nil, fail }
@@ -115,7 +115,7 @@ func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 		if n != 1 {
 			t.Errorf("%v: x read %d times, want once", fail, n)
 		}
-		_, err := f.ReadStrict(filepath.Join(f.root, "_tasks", "tasks.json"))
+		_, err := f.ReadStrict(filepath.Join(f.root, "main/_tasks", "tasks.json"))
 		if errors.Is(fail, ErrMoveUnreadable) != errors.Is(err, ErrMoveUnreadable) || err == nil {
 			t.Errorf("%v: a write's read answers %v", fail, err)
 		}
@@ -131,13 +131,13 @@ func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
 	for _, body := range []string{`[{"id":"a","title":"A"}]`, `not a task list`, `[{"id":"x","title":"X"}]`} {
 		f := newStore(t, "alice")
-		f.put(t, "_tasks/tasks.json", body)
+		f.put(t, "main/_tasks/tasks.json", body)
 		f.OpenMoves = func() ([]OpenMove, error) {
-			return []OpenMove{{ID: "s1", Open: []string{"_tasks/tasks.json", "_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}}}, nil
+			return []OpenMove{{ID: "s1", Open: []string{"main/_tasks/tasks.json", "main/_tasks/files/x/_assets/a.png"}, Moved: []string{"x"}}}, nil
 		}
 		var closed []string
 		f.CloseMove = func(id string) error { closed = append(closed, id); return nil }
-		f.closeGivenBack(storage.Landing{Writes: []storage.Write{{Rel: "_tasks/tasks.json"}}, Expect: []storage.Expect{{Rel: "_tasks/files/x/_assets/a.png"}}})
+		f.closeGivenBack(storage.Landing{Writes: []storage.Write{{Rel: "main/_tasks/tasks.json"}}, Expect: []storage.Expect{{Rel: "main/_tasks/files/x/_assets/a.png"}}})
 		if want := strings.HasPrefix(body, `[{"id":"a"`); want != (len(closed) == 1) {
 			t.Errorf("%s: closed %v, want closed %v", body, closed, want)
 		}
@@ -151,9 +151,9 @@ func TestOpenMoves4b5UnreadableFileKeepsTheMove(t *testing.T) {
 // it (its intent); CloseMove noted in *closed.
 func openMovesBackStore(t *testing.T, pending bool, fail string) (f *fixture, calls, closed *[]string) {
 	f = newStore(t, "alice")
-	f.put(t, "_tasks/tasks.json", `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
-	f.put(t, "spaces/~/alice/_tasks/tasks.json", `[{"id":"x","title":"X"}]`)
-	m := OpenMove{ID: "s1", Placed: []string{"spaces/~/alice/_tasks/tasks.json"}, Open: []string{"_tasks/tasks.json"}, Moved: []string{"x"}}
+	f.put(t, "main/_tasks/tasks.json", `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`)
+	f.put(t, "~/alice/home/_tasks/tasks.json", `[{"id":"x","title":"X"}]`)
+	m := OpenMove{ID: "s1", Placed: []string{"~/alice/home/_tasks/tasks.json"}, Open: []string{"main/_tasks/tasks.json"}, Moved: []string{"x"}}
 	if pending {
 		m.Pending = m.Open
 	}
@@ -193,7 +193,7 @@ func TestOpenMovesATaskMovedBackIsGivenBackAndItsMoveClosed(t *testing.T) {
 	if !slices.Equal(*calls, []string{"s1 x true"}) || !slices.Equal(*closed, []string{"s1"}) {
 		t.Errorf("given back %v, closed %v; want s1 x given and s1 closed", *calls, *closed)
 	}
-	if got := f.ids(t, "_tasks/tasks.json"); !slices.Equal(got, []string{"a", "x"}) {
+	if got := f.ids(t, "main/_tasks/tasks.json"); !slices.Equal(got, []string{"a", "x"}) {
 		t.Errorf("the shared file holds %v, want a x", got)
 	}
 	if tk := f.Find("x"); tk == nil || tk.Owner != taskmodel.SharedOwner() {
@@ -285,7 +285,7 @@ func TestOpenMovesWord(t *testing.T) {
 	if w := f.MovesWord(); w != "" {
 		t.Errorf("no open move: %q", w)
 	}
-	moves = []OpenMove{{ID: "s1", Open: []string{"_tasks/tasks.json"}, Moved: []string{"x"}}}
+	moves = []OpenMove{{ID: "s1", Open: []string{"main/_tasks/tasks.json"}, Moved: []string{"x"}}}
 	one := f.MovesWord()
 	moves[0].Moved = []string{"x", "y"}
 	if two := f.MovesWord(); one == "" || two == "" || one == two {

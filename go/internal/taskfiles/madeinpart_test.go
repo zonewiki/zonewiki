@@ -19,8 +19,8 @@ func (e madeInPartErr) Unwrap() error { return e.err }
 func (e madeInPartErr) Written() bool { return true }
 
 const (
-	madeInPartShared = "_tasks/tasks.json"
-	madeInPartAlice  = "spaces/~/alice/_tasks/tasks.json"
+	madeInPartShared = "main/_tasks/tasks.json"
+	madeInPartAlice  = "~/alice/home/_tasks/tasks.json"
 )
 
 // madeInPartStore: a store whose shared file holds a and x and alice's
@@ -111,7 +111,7 @@ func TestMadeInPartSequenceLeftOnlyWhereAnOpenMoveSaysSo(t *testing.T) {
 	}{
 		{"its loss open", madeInPartMove("x"), nil, notCommitted, true},
 		{"no open move", nil, nil, notCommitted, false},
-		{"another file open", []OpenMove{{ID: "s1", Open: []string{"_tasks/other.json"}}}, nil, notCommitted, false},
+		{"another file open", []OpenMove{{ID: "s1", Open: []string{"main/_tasks/other.json"}}}, nil, notCommitted, false},
 		{"not taken back", madeInPartMove("x"), nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrTakeBack)}, false},
 		{"the moves can't be told", madeInPartMove("x"), errors.New("the sequences can't be listed"), notCommitted, false},
 	} {
@@ -156,7 +156,7 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 		if got != c.want || !errors.Is(err, c.wantErr) || (c.wantErr == nil) != (err == nil) {
 			t.Errorf("%s: answered %q, %v; want %q, %v", c.name, got, err, c.want, c.wantErr)
 		}
-		landed := len(f.commits) > commits && strings.HasSuffix(f.commits[len(f.commits)-1], "|_tasks/lists.json")
+		landed := len(f.commits) > commits && strings.HasSuffix(f.commits[len(f.commits)-1], "|main/_tasks/lists.json")
 		if landed != c.landsRegs || f.Pending(paths...) == c.landsRegs {
 			t.Errorf("%s: the registry landed alone %v (pending %v), want landed %v", c.name, landed, f.Pending(paths...), c.landsRegs)
 		}
@@ -177,8 +177,8 @@ func TestMadeInPartWriteAcrossStoresSavedWhereTheOldCopyIsHidden(t *testing.T) {
 		f.OpenMoves = func() ([]OpenMove, error) { return moves, nil }
 		land := f.Land
 		f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
-			gains := slices.DeleteFunc(slices.Clone(l.Writes), func(w storage.Write) bool { return !strings.HasPrefix(w.Rel, "spaces/~/alice/") })
-			left := slices.DeleteFunc(landedRels(l), func(rel string) bool { return strings.HasPrefix(rel, "spaces/~/alice/") })
+			gains := slices.DeleteFunc(slices.Clone(l.Writes), func(w storage.Write) bool { return !strings.HasPrefix(w.Rel, "~/alice/home/") })
+			left := slices.DeleteFunc(landedRels(l), func(rel string) bool { return strings.HasPrefix(rel, "~/alice/home/") })
 			l.Writes = gains
 			d, err := land(user, message, in, tasks, l)
 			if err != nil {

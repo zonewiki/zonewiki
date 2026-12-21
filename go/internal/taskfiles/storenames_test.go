@@ -22,7 +22,7 @@ func TestAListFolderTheStoreWontNameKeepsItsTasks(t *testing.T) {
 	for _, list := range []string{"git~1", "zone~2", "zone~3."} {
 		t.Run(list, func(t *testing.T) {
 			f := newStore(t, "alice")
-			rel := "_tasks/lists/" + list + "/tasks.json"
+			rel := "main/_tasks/lists/" + list + "/tasks.json"
 			f.put(t, rel, `[{"id":"t1","title":"Kept","list":"`+list+`"}]`)
 			if open, _, err := f.OwnerTasksStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 				t.Errorf("read strictly: %v, %v; want ErrCorrupt", ids(open), err)
@@ -49,7 +49,7 @@ func TestAListFolderTheStoreWontNameKeepsItsTasks(t *testing.T) {
 		if err == nil {
 			t.Error("a write made a list folder the store won't name")
 		}
-		if _, err := os.Lstat(filepath.Join(f.root, "_tasks/lists/git~1")); err == nil {
+		if _, err := os.Lstat(filepath.Join(f.root, "main/_tasks/lists/git~1")); err == nil {
 			t.Error("the folder is there")
 		}
 	})
@@ -62,9 +62,9 @@ func TestAListFolderTheStoreWontNameKeepsItsTasks(t *testing.T) {
 func TestAScopedWriteKeepsALinkedArchive(t *testing.T) {
 	tasksFilesOnDiskOnly(t, "a linked archive, which a store with no disk never holds")
 	f := newStore(t, "alice", "bob")
-	f.put(t, "spaces/~/bob/_tasks/closed-2025-01.json", `[{"id":"bob2","title":"Bob's closed","closed_at":"2025-01-02T10:00:00"}]`)
-	f.put(t, "_tasks/closed.json", `[{"id":"c1","title":"Mine","created_at":"2026-06-01T09:00:00","closed_at":"2026-06-01T10:00:00"}]`)
-	throughStoreLink(t, f, "spaces/~/bob/_tasks/closed-2025-01.json", "_tasks/closed-2025-01.json")
+	f.put(t, "~/bob/home/_tasks/closed-2025-01.json", `[{"id":"bob2","title":"Bob's closed","closed_at":"2025-01-02T10:00:00"}]`)
+	f.put(t, "main/_tasks/closed.json", `[{"id":"c1","title":"Mine","created_at":"2026-06-01T09:00:00","closed_at":"2026-06-01T10:00:00"}]`)
+	throughStoreLink(t, f, "~/bob/home/_tasks/closed-2025-01.json", "main/_tasks/closed-2025-01.json")
 	f.Lock()
 	active, closed, err := f.ReadTasksForWriteLocked(asker.User("alice"), map[string]bool{"c1": true})
 	if err == nil {
@@ -79,10 +79,10 @@ func TestAScopedWriteKeepsALinkedArchive(t *testing.T) {
 	if !errors.Is(err, ErrCorrupt) {
 		t.Errorf("the write: %v; want ErrCorrupt", err)
 	}
-	if st, err := os.Lstat(filepath.Join(f.root, "_tasks/closed-2025-01.json")); err != nil || st.Mode()&os.ModeSymlink == 0 {
+	if st, err := os.Lstat(filepath.Join(f.root, "main/_tasks/closed-2025-01.json")); err != nil || st.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("the link is gone: %v", err)
 	}
-	if got := f.ids(t, "spaces/~/bob/_tasks/closed-2025-01.json"); !slices.Equal(got, []string{"bob2"}) {
+	if got := f.ids(t, "~/bob/home/_tasks/closed-2025-01.json"); !slices.Equal(got, []string{"bob2"}) {
 		t.Errorf("bob's archive holds %v", got)
 	}
 }

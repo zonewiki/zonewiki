@@ -33,18 +33,18 @@ func TestATaskFileReachedThroughALinkIsNoTask(t *testing.T) {
 	tasksFilesOnDiskOnly(t, "a link in a file's or folder's place, which only a disk holds")
 	bobs := `[{"id":"bob1","title":"Bob's own","created_at":"2026-01-01T10:00:00"}]`
 	for name, c := range map[string]struct{ target, link string }{
-		"the open tasks":  {"spaces/~/bob/_tasks/tasks.json", "_tasks/tasks.json"},
-		"a list's folder": {"spaces/~/bob/_tasks", "_tasks/lists/shop"},
-		"the lists":       {"spaces/~/bob/_tasks/lists", "_tasks/lists"},
-		"an archive":      {"spaces/~/bob/_tasks/closed-2025-01.json", "_tasks/closed-2025-01.json"},
-		"the _tasks":      {"spaces/~/bob/_tasks", "_tasks"},
+		"the open tasks":  {"~/bob/home/_tasks/tasks.json", "main/_tasks/tasks.json"},
+		"a list's folder": {"~/bob/home/_tasks", "main/_tasks/lists/shop"},
+		"the lists":       {"~/bob/home/_tasks/lists", "main/_tasks/lists"},
+		"an archive":      {"~/bob/home/_tasks/closed-2025-01.json", "main/_tasks/closed-2025-01.json"},
+		"the main/_tasks": {"~/bob/home/_tasks", "main/_tasks"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newStore(t, "alice", "bob")
-			for _, rel := range []string{"spaces/~/bob/_tasks/tasks.json", "spaces/~/bob/_tasks/lists/own/tasks.json"} {
+			for _, rel := range []string{"~/bob/home/_tasks/tasks.json", "~/bob/home/_tasks/lists/own/tasks.json"} {
 				f.put(t, rel, bobs)
 			}
-			f.put(t, "spaces/~/bob/_tasks/closed-2025-01.json", `[{"id":"bob2","title":"Bob's closed","closed_at":"2025-01-02T10:00:00"}]`)
+			f.put(t, "~/bob/home/_tasks/closed-2025-01.json", `[{"id":"bob2","title":"Bob's closed","closed_at":"2025-01-02T10:00:00"}]`)
 			throughStoreLink(t, f, c.target, c.link)
 			if open, closed, err := f.OwnerTasksStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 				t.Errorf("read strictly: %v, %v, %v", ids(open), ids(closed), err)
@@ -66,8 +66,8 @@ func TestATaskFileReachedThroughALinkIsNoTask(t *testing.T) {
 func TestARegistryReachedThroughALinkIsNone(t *testing.T) {
 	tasksFilesOnDiskOnly(t, "a link in a file's or folder's place, which only a disk holds")
 	f := newStore(t, "alice", "bob")
-	f.put(t, "spaces/~/bob/_tasks/lists.json", `{"lists":[{"name":"bobs-secret"}]}`)
-	throughStoreLink(t, f, "spaces/~/bob/_tasks/lists.json", "_tasks/lists.json")
+	f.put(t, "~/bob/home/_tasks/lists.json", `{"lists":[{"name":"bobs-secret"}]}`)
+	throughStoreLink(t, f, "~/bob/home/_tasks/lists.json", "main/_tasks/lists.json")
 	if r, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("read strictly: %+v, %v", r, err)
 	}
@@ -82,12 +82,12 @@ func TestARegistryReachedThroughALinkIsNone(t *testing.T) {
 func TestTheStampOfALinkedTaskFileNeverRepeats(t *testing.T) {
 	tasksFilesOnDiskOnly(t, "a link in a file's or folder's place, which only a disk holds")
 	f := newStore(t, "alice", "bob")
-	f.put(t, "spaces/~/bob/_tasks/tasks.json", `[]`)
-	throughStoreLink(t, f, "spaces/~/bob/_tasks/tasks.json", "_tasks/tasks.json")
+	f.put(t, "~/bob/home/_tasks/tasks.json", `[]`)
+	throughStoreLink(t, f, "~/bob/home/_tasks/tasks.json", "main/_tasks/tasks.json")
 	if a, b := f.Stamp(asker.User("alice")), f.Stamp(asker.User("alice")); a == b {
 		t.Errorf("the same word twice: %q", a)
 	}
-	if err := os.Remove(filepath.Join(f.root, "_tasks/tasks.json")); err != nil {
+	if err := os.Remove(filepath.Join(f.root, "main/_tasks/tasks.json")); err != nil {
 		t.Fatal(err)
 	}
 	if a, b := f.Stamp(asker.User("alice")), f.Stamp(asker.User("alice")); a != b {
@@ -101,18 +101,18 @@ func TestTheStampOfALinkedTaskFileNeverRepeats(t *testing.T) {
 // the others. Skipped where the process reads past permissions (root with
 // CAP_DAC_OVERRIDE); the folders on the git store only.
 func TestATaskFileTheStoreCantReadStaysAnError(t *testing.T) {
-	for name, rel := range map[string]string{"a file": "_tasks/lists/shop/tasks.json", "a list's folder": "_tasks/lists/shop",
-		"the lists": "_tasks/lists", "a registry": "_tasks/lists.json"} {
+	for name, rel := range map[string]string{"a file": "main/_tasks/lists/shop/tasks.json", "a list's folder": "main/_tasks/lists/shop",
+		"the lists": "main/_tasks/lists", "a registry": "main/_tasks/lists.json"} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.HasSuffix(rel, ".json") {
 				tasksFilesOnDiskOnly(t, "a folder the store can't list, which a store with no folders never holds")
 			}
 			f := newStore(t, "alice")
-			f.put(t, "_tasks/tasks.json", `[{"id":"in1","title":"Inbox"}]`)
-			f.put(t, "_tasks/lists/shop/tasks.json", `[{"id":"s1","title":"Shop"}]`)
-			f.put(t, "_tasks/lists.json", `{"lists":[{"name":"shop"}]}`)
+			f.put(t, "main/_tasks/tasks.json", `[{"id":"in1","title":"Inbox"}]`)
+			f.put(t, "main/_tasks/lists/shop/tasks.json", `[{"id":"s1","title":"Shop"}]`)
+			f.put(t, "main/_tasks/lists.json", `{"lists":[{"name":"shop"}]}`)
 			TasksFilesUnreadable(t, f.lander, f.root, rel)
-			if rel == "_tasks/lists.json" {
+			if rel == "main/_tasks/lists.json" {
 				if _, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 					t.Errorf("the registry read strictly: %v", err)
 				}

@@ -56,7 +56,7 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 	if err != nil || !free || !placing {
 		t.Errorf("%v: the view free before the landing %v, held while placing %v", err, free, placing)
 	}
-	if !strings.Contains(f.text(t, "_tasks/closed-2026-12.json"), `"id": "dec"`) {
+	if !strings.Contains(f.text(t, "main/_tasks/closed-2026-12.json"), `"id": "dec"`) {
 		t.Errorf("no archive of december")
 	}
 	if log := <-logged; !strings.Contains(log, archivedWords) || !strings.Contains(log, "index.lock exists") {

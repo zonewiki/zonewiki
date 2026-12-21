@@ -16,9 +16,9 @@ import (
 func TestFilesStampEachFileFromTheWalk(t *testing.T) {
 	t.Parallel()
 	f := newStore(t)
-	f.put(t, "_tasks/closed.json", `[]`)
+	f.put(t, "main/_tasks/closed.json", `[]`)
 	if TasksFilesOnDisk {
-		if err := os.Symlink("closed.json", filepath.Join(f.root, "_tasks", "tasks.json")); err != nil {
+		if err := os.Symlink("closed.json", filepath.Join(f.root, "main/_tasks", "tasks.json")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -34,7 +34,7 @@ func TestFilesStampEachFileFromTheWalk(t *testing.T) {
 		return out
 	}
 	first, second := at(), at()
-	st, err := f.lander.Files().Stat(context.Background(), "_tasks/closed.json")
+	st, err := f.lander.Files().Stat(context.Background(), "main/_tasks/closed.json")
 	if err != nil {
 		t.Fatal(err)
 	}
