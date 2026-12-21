@@ -6,7 +6,6 @@ package access
 
 import (
 	"zonewiki/internal/place"
-	"zonewiki/internal/store"
 )
 
 // seesTaskFilesPast: user may read what the history holds of the task
@@ -15,10 +14,11 @@ import (
 // that moved away, one deleted for good), and no one else, the task's
 // readers elsewhere neither: only that space's tasks' files are ever
 // committed there (a new task's dialog's wait in its uploader's own space,
-// taskFilesOwner). Never a visitor, who sees no task. The path and the
+// taskFilesOwner). Only who has an account (hasAccount): never a
+// visitor, who sees no task, nor a name with none. The path and the
 // commit (seesPathIn's rel and at) don't change the answer.
 func (ac *Access) seesTaskFilesPast(user Asker, _, id string, p place.Place, _ string) bool {
-	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) {
+	if !place.TaskFolderRE.MatchString(id) || !ac.hasAccount(user) {
 		return false
 	}
 	return ac.Sees(p, user)

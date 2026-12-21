@@ -130,6 +130,15 @@ func AccountGone(s *people.Settings, name string) bool {
 	return u == nil || u.Disabled
 }
 
+// hasAccount: user names an account that isn't disabled (AccountGone),
+// under the settings it is asked under; no settings, no account. Not a
+// visitor, nor Zonewiki's own "": what is kept of tasks is read only by
+// who has one (seesPathIn, seesTaskFilesPast).
+func (ac *Access) hasAccount(user Asker) bool {
+	s := ac.SettingsUnder(user)
+	return s != nil && !AccountGone(s, user.Name)
+}
+
 // SettingsUnder: the settings user is asked under: those it was put under
 // (UnderBoth), else those in effect. What the questions a write asks read
 // the settings through, so that asked again under a change they read it.
@@ -739,12 +748,13 @@ func (ac *Access) seesPathIn(user Asker, rel string, p place.Place, past bool, a
 		return ac.seesTaskFilesAt(user, id, p)
 	}
 	// Anything else, the main space's too, who is in its place (and the
-	// wiki's guide who is in the main space as well: Finds); and a visitor
-	// sees no task, so no task file's history either.
+	// wiki's guide who is in the main space as well: Finds); and what is
+	// kept of tasks only who has an account (hasAccount): a visitor sees
+	// no task, so no task file's history either.
 	if finds == nil {
-		return ac.Finds(p, user) && (user.Name != store.Visitor || !ac.inTasksFolder(rel))
+		return ac.Finds(p, user) && (!ac.inTasksFolder(rel) || ac.hasAccount(user))
 	}
-	return finds(p) && (user.Name != store.Visitor || !ac.inTasksFolder(rel))
+	return finds(p) && (!ac.inTasksFolder(rel) || ac.hasAccount(user))
 }
 
 // inPlaceTasks: rel is in the task folder of the place p (_tasks/ of its

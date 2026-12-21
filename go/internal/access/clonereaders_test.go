@@ -18,11 +18,12 @@ import (
 
 // cloneReadersKeys: the stores of cloneReadersAccess, each a repository
 // of its own with history.
-var cloneReadersKeys = []storage.StoreKey{"main", "dev", "garden", "broken", "~/alice/home", "~/bob/home", "~/alice/journal"}
+var cloneReadersKeys = []storage.StoreKey{"main", "dev", "garden", "broken", "ops", "~/alice/home", "~/bob/home", "~/alice/journal"}
 
 // cloneReadersAccess: spacesWiki on SpaceStores with history and clone =
 // yes, its spaces as cloneJudgeAccess has them (dev made, garden ended,
-// broken unreadable, alice's private journal); each store's history two
+// broken unreadable, alice's private journal), and the group ops's space,
+// which has no file; each store's history two
 // commits: a page, a task list and a task's file, then a page removed and
 // another added, so a path lies only in the past.
 func cloneReadersAccess(t *testing.T) *Access {
@@ -187,18 +188,25 @@ func cloneReadersAskers() map[string]Asker {
 // gives them, and whoever can't see one of them doesn't clone; the other
 // way round too, but for what is listed: paths in a hidden folder or
 // file (no one sees them in Zonewiki, every clone has the store's ignore
-// file); a name with no account, Zonewiki's own "" too, which the judge
-// refuses outright (AccountGone) where the history lets it read main's
-// (no door asks for one: a session or token names an account); and a private
-// space whose file is gone (F12: the history still gives it to its user,
-// and to their connections that have their private place, the judge,
-// following PlaceOf, to no one).
+// file), and a private space whose file is gone (F12: the history still
+// gives it to its user, and to their connections that have their private
+// place, the judge, following PlaceOf, to no one). A shared space whose
+// file is gone, and a group's space with none (ops), are read by the
+// same rule both ways; a key that is no store, as spelled, no one clones.
 func TestClonesStoreMatchesHistoryReaders(t *testing.T) {
 	ac := cloneReadersAccess(t)
-	cloneReadersCheck(t, ac, cloneReadersKeys, map[string]bool{"no user main": true, "Zonewiki itself main": true})
+	cloneReadersCheck(t, ac, cloneReadersKeys, nil)
+	for _, key := range []storage.StoreKey{"Dev", "~/Alice/home", "spaces/dev", "dev.git", "dev/", "ops/x"} {
+		for who, user := range cloneReadersAskers() {
+			if got := ac.ClonesStore(user, key); got.Verdict == Clones {
+				t.Errorf("%s clones %q, no store", who, key)
+			}
+		}
+	}
 	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice/journal")))
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "dev")))
 	ac.TakeSpacesNow()
-	cloneReadersCheck(t, ac, []storage.StoreKey{"~/alice/journal"}, map[string]bool{
+	cloneReadersCheck(t, ac, []storage.StoreKey{"dev", "~/alice/journal"}, map[string]bool{
 		"alice ~/alice/journal": true, "a read token ~/alice/journal": true,
 		"a connection with dev ~/alice/journal": true, "a connection with main ~/alice/journal": true,
 	})
@@ -227,9 +235,31 @@ func cloneReadersCheck(t *testing.T, ac *Access, keys []storage.StoreKey, known 
 				t.Errorf("%s clones %q but can't see %s in its history", who, key, refused)
 			case !clones && refused == "" && !known[who+" "+string(key)]:
 				t.Errorf("%s sees all of %q's history but doesn't clone it", who, key)
-			case !clones && refused != "" && known[who+" "+string(key)]:
-				t.Errorf("%s at %q, listed as known, can't see %s", who, key, refused)
+			case known[who+" "+string(key)] && (clones || refused != ""):
+				t.Errorf("%s at %q, listed as known: clones %v, can't see %q", who, key, clones, refused)
 			}
+		}
+	}
+}
+
+// Main's task lists and task files, now and in the past, are read only by
+// a name with an account that isn't disabled: not by a visitor, a name
+// with none, or Zonewiki's own "" (a door never asks for those; one that
+// did would be told nothing), though the pages beside them are main's to
+// every reader. alice, with her account, reads them all.
+func TestHistoryTasksNeedAnAccount(t *testing.T) {
+	ac := cloneReadersAccess(t)
+	sha := cloneReadersGit(t, filepath.Join(ac.Cfg.Data, "main"), "", "rev-parse", "HEAD")
+	for _, user := range []Asker{AsUser(store.Visitor), AsUser("stranger"), {}, AsUser("carol")} {
+		for _, rel := range []string{"main/_tasks/open.md", "main/_tasks/files/t1/scan.png"} {
+			if ac.CanSeeInHistoryAt(user, rel, sha) || ac.CanSeeInHistory(user, rel) || ac.CanSeePath(user, rel) {
+				t.Errorf("%q sees %s", user.Name, rel)
+			}
+		}
+	}
+	for _, rel := range []string{"main/_tasks/open.md", "main/_tasks/files/t1/scan.png", "main/new.md"} {
+		if !ac.CanSeeInHistoryAt(AsUser("alice"), rel, sha) || !ac.PastSeer(AsUser("alice")).At(rel, sha) {
+			t.Errorf("alice doesn't see %s", rel)
 		}
 	}
 }
