@@ -1122,8 +1122,8 @@ func (r *importRun) checkFormat() error {
 	case format > store.WikiFormat:
 		return newerFormatError(format, store.WikiFormat, store.FormatFileName)
 	case r.found.HasWikiFormat && format != r.found.WikiFormat:
-		return fmt.Errorf("the archive says the wiki's files are in format %d, and its %s says %d: which is right can't "+
-			"be told. Export the wiki again.", r.found.WikiFormat, store.FormatFileName, format)
+		return fmt.Errorf("the archive says the wiki's files are in format %d, and its format file says %d: which is right "+
+			"can't be told. Export the wiki again.", r.found.WikiFormat, format) // .zone/format or, up to format 3, .zone-format
 	}
 	return nil
 }

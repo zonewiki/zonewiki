@@ -152,7 +152,7 @@ func TestImportRefusesNewerFormatArchive(t *testing.T) {
 func TestImportRefusesFormatOtherThanItsFile(t *testing.T) {
 	file := transferFormatArchive(t, transferFormatWhole(t, 3), []string{""}, 2, "")
 	to := filepath.Join(t.TempDir(), "w")
-	if err := transferSpacesImport(t, file, to); err == nil || !strings.Contains(err.Error(), "says the wiki's files are in format 2, and its .zone-format says 3") {
+	if err := transferSpacesImport(t, file, to); err == nil || !strings.Contains(err.Error(), "says the wiki's files are in format 2, and its format file says 3") {
 		t.Errorf("an archive saying 2 of a wiki whose file says 3: %v", err)
 	}
 	if names := folderNames(t, to); len(names) != 0 {
