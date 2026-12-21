@@ -96,6 +96,7 @@ type formatRun struct {
 	rels    []string         // the files the wiki's head will have once P1 commits what is left: tracked or untracked, not ignored, there
 	bytes   int64            // their size together
 	sizes   map[string]int64 // each one's
+	left    []string         // the files git status says are left uncommitted (P1 commits them into the old .git)
 	plan    *reformat.Plan
 
 	stop           *transferStop                                                 // the stage's: its git calls and writes, ended by a signal (onInterruptExit)
@@ -361,9 +362,15 @@ func (r *formatRun) checkGit(wk *wiki.Wiki) {
 			r.refuse("git", "%s can't be looked for (%v)", name, err)
 		}
 	}
-	if res := r.sys.git(r.data, "status", "--porcelain", "-z"); res.Code != 0 {
+	res = r.sys.git(r.data, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+	if res.Code != 0 {
 		r.refuse("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
 		return
+	}
+	for _, entry := range strings.Split(res.Stdout, "\x00") {
+		if len(entry) > 3 {
+			r.left = append(r.left, entry[3:])
+		}
 	}
 	res = r.sys.git(r.data, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	switch {
@@ -550,26 +557,32 @@ func (r *formatRun) checkDisk() {
 	case err != nil:
 		r.refuse("disk", "the free space of %s can't be told (%v)", r.data, err)
 	case free < n.total():
-		r.refuse("disk", "the stage needs %d bytes free, but %s has %d: the files (%d), the objects of their first commits (%d, as much again: git's compression and reflinks can't be known ahead), .zone's files kept (%d) and a tenth more (%d)",
-			n.total(), r.data, free, n.files, n.objects, n.state, n.margin)
+		r.refuse("disk", "the stage needs %d bytes free, but %s has %d: the files (%d), the objects of their first commits (%d, as much again: git's compression and reflinks can't be known ahead), .zone's files kept (%d), the objects of the files left uncommitted, committed into the old history first (%d, their size), and a tenth more (%d)",
+			n.total(), r.data, free, n.files, n.objects, n.state, n.left, n.margin)
 	}
 }
 
 // formatNeed: the bytes the stage writes, by part: the wiki's files, the
 // git objects of each space's first commit (counted as the files' size
-// again), the copy of .zone's kept entries (copyState), and a tenth of
-// these more.
-type formatNeed struct{ files, objects, state, margin uint64 }
+// again), the copy of .zone's kept entries (copyState), the objects of
+// P1's commit of the files left uncommitted into the old .git (their
+// size), and a tenth of these more (which covers the last-change tables
+// too, a hundred bytes or so a page).
+type formatNeed struct{ files, objects, state, left, margin uint64 }
 
-func (n formatNeed) total() uint64 { return n.files + n.objects + n.state + n.margin }
+func (n formatNeed) total() uint64 { return n.files + n.objects + n.state + n.left + n.margin }
 
 // stageNeed: what the stage writes (formatNeed): the files' size from
 // checkFiles, the files of .zone the stage keeps (walkKeptState) summed,
 // those State sends to the archive alone too (the plan isn't made yet,
-// and more is the safe side). An entry that can't be looked at is an
+// and more is the safe side), and the sizes of the files left uncommitted
+// (one removed counts nothing). An entry that can't be looked at is an
 // error.
 func (r *formatRun) stageNeed() (formatNeed, error) {
 	n := formatNeed{files: uint64(r.bytes), objects: uint64(r.bytes)}
+	for _, rel := range r.left {
+		n.left += uint64(r.sizes[rel])
+	}
 	err := r.walkKeptState(func(_, _ string, d fs.DirEntry) error {
 		if !d.Type().IsRegular() {
 			return nil
@@ -580,7 +593,7 @@ func (r *formatRun) stageNeed() (formatNeed, error) {
 		}
 		return err
 	})
-	n.margin = (n.files + n.objects + n.state) / 10
+	n.margin = (n.files + n.objects + n.state + n.left) / 10
 	return n, err
 }
 

@@ -346,21 +346,30 @@ func TestFormatRefusesAnyLockError(t *testing.T) {
 // tenth more, enough before, refuses, since the first commits' objects
 // and .zone's copy come on top; the refusal names each part.
 func TestFormatDiskNeedCountsTheStage(t *testing.T) {
-	_, getenv := formatFrameWiki(t)
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, "dev/upload.bin", strings.Repeat("x", 1<<20)) // left uncommitted: P1 commits it into the old .git first
 	code, out, errs := formatFrameRun(t, getenv, nil, "--dry-run", "--json")
 	var s formatSummary
 	if err := json.Unmarshal([]byte(out), &s); code != 0 || err != nil || s.Bytes == 0 {
 		t.Fatalf("exit %d, %v: %s %s", code, err, out, errs)
 	}
-	filesOnly := uint64(s.Bytes) + uint64(s.Bytes)/10
-	room := func(sys *formatSystem) { sys.free = func(string) (uint64, error) { return filesOnly, nil } }
-	code, _, errs = formatFrameRun(t, getenv, room, "--dry-run")
-	if code != formatExitRefused || !strings.Contains(errs, "refused: disk: ") {
-		t.Fatalf("exit %d, want 3, disk: %s", code, errs)
-	}
-	for _, part := range []string{"the files", "their first commits", ".zone's files", "a tenth more"} {
-		if !strings.Contains(errs, part) {
-			t.Errorf("the refusal doesn't name %q: %s", part, errs)
+	var zone uint64 // all of .zone, more than the stage keeps of it, and less than the upload
+	_ = filepath.WalkDir(filepath.Join(dir, ".zone"), func(_ string, d fs.DirEntry, err error) error {
+		if st, e := d.Info(); err == nil && e == nil && d.Type().IsRegular() {
+			zone += uint64(st.Size())
+		}
+		return err
+	})
+	for _, free := range []uint64{uint64(s.Bytes) + uint64(s.Bytes)/10, (2*uint64(s.Bytes) + zone) * 11 / 10} {
+		room := func(sys *formatSystem) { sys.free = func(string) (uint64, error) { return free, nil } }
+		code, _, errs = formatFrameRun(t, getenv, room, "--dry-run")
+		if code != formatExitRefused || !strings.Contains(errs, "refused: disk: ") {
+			t.Fatalf("free %d: exit %d, want 3, disk: %s", free, code, errs)
+		}
+		for _, part := range []string{"the files", "their first commits", ".zone's files", "left uncommitted", "a tenth more"} {
+			if !strings.Contains(errs, part) {
+				t.Errorf("the refusal doesn't name %q: %s", part, errs)
+			}
 		}
 	}
 }
