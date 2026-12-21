@@ -177,10 +177,20 @@ def test_the_file_is_kept_out_of_git_and_never_shown(client, git_wiki_dir, monke
     assert until(lambda: "Change settings: add user carol" in client.live.log.read_text())
     assert "carol-pw" not in client.live.log.read_text() and "pbkdf2" not in client.live.log.read_text()
     assert git(main, "status", "--porcelain").strip() == ""
-    for path in ("/page/main/.zone/config", "/api/page-preview/main/.zone/config", "/edit/main/.zone/config",
-                 "/_assets/../.zone/config", "/page/main/.leaf/config", "/_assets/../.leaf/config"):
+    # Each probe aims at a file that is there on format 4: the wiki's settings and its
+    # format and repository list, and the main space's git settings.
+    for there in (config, git_wiki_dir / ".zone" / "format", git_wiki_dir / ".zone" / "repos", main / ".git" / "config"):
+        assert there.is_file(), there
+    for path in ("/page/.zone/config", "/api/page-preview/.zone/config", "/edit/.zone/config", "/_assets/../.zone/config",
+                 "/page/main/../.zone/config", "/page/main/%2E%2E/.zone/config", "/api/page-preview/main/../.zone/config",
+                 "/edit/main/../.zone/config", "/main/_assets/../../.zone/config",
+                 "/page/.zone/format", "/page/.zone/repos", "/page/main/../.zone/repos",
+                 "/page/main/.git/config", "/api/page-preview/main/.git/config", "/edit/main/.git/config",
+                 "/main/_assets/../.git/config", "/_assets/../main/.git/config",
+                 "/page/.leaf/config", "/_assets/../.leaf/config"):
         resp = client.get(path, headers=HOST)
-        assert resp.status_code in (400, 404) and b"pbkdf2" not in resp.data, path
+        assert resp.status_code in (400, 404) and b"pbkdf2" not in resp.data and b"repositoryformatversion" not in resp.data, path
+        assert not any(name in resp.data for name in (b"alice-token", b"carol-token", b"[core]")), path
     for path in ("/uncommitted", "/api/uncommitted"):
         body = client.get(path, headers=HOST).data.decode()
         assert ".zone" not in body, path
