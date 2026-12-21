@@ -76,7 +76,7 @@ func TestNameWikiFormat4NoNoshareStep(t *testing.T) {
 }
 
 // The format is noted by writing its file alone: no commit has it, and
-// the file is untracked, as in format 4 the top is no repository's.
+// no repository tracks it, as in format 4 .zone/ is no repository's.
 func TestNameWikiFormat4CommitsNothingAtRoot(t *testing.T) {
 	t.Parallel()
 	wk := spacesNamingWiki(t, 0, false)
@@ -84,7 +84,10 @@ func TestNameWikiFormat4CommitsNothingAtRoot(t *testing.T) {
 	if got := spacesGitIn(t, wk, "log", "--all", "--format=%s", "--", store.FormatFileName); got != "" {
 		t.Errorf("a commit of %s: %q", store.FormatFileName, got)
 	}
-	if got := spacesGitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); !strings.HasPrefix(got, "??") {
-		t.Errorf("%s not left untracked: %q", store.FormatFileName, got)
+	if got := spacesGitIn(t, wk, "ls-files", "--", store.FormatFileName); got != "" {
+		t.Errorf("%s tracked: %q", store.FormatFileName, got)
+	}
+	if _, err := os.Stat(wk.Store.FormatPath()); err != nil {
+		t.Errorf("%s not written: %v", store.FormatFileName, err)
 	}
 }
