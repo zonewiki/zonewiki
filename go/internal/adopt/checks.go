@@ -1,0 +1,345 @@
+// The checks of design-8 4.1 that read the folder's files, before the
+// stage (A1) and again under the settings lock (A8): the folder, its .git
+// and the branch HEAD names, without git and without parsing .git/config
+// (nothing of it survives the stage, so what it says needs no check).
+
+package adopt
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"zonewiki/internal/reformat"
+	"zonewiki/internal/store"
+)
+
+// The system's answers Check asks, which a test replaces to see a system
+// that can't answer (ErrUnsupported) or a file that is another user's.
+var (
+	freeBytes = store.FreeBytes
+	sameMount = store.SameMount
+	canWrite  = store.CanWrite
+	euid      = os.Geteuid
+)
+
+// unsupported: what a row says where the system can't answer it.
+const unsupported = "adopt is not supported on this system"
+
+// shownMax: how many paths a refusal names, as the format's list
+// (formatShownMax in go/format.go).
+const shownMax = 20
+
+// Found: what Check read of the folder: the branch its HEAD names and
+// that branch's commit, and the bytes of the regular files in its .git
+// and in its tree (the disk row's sum, which the stage needs about once
+// more).
+type Found struct {
+	Branch, Head        string
+	GitBytes, TreeBytes int64
+}
+
+// Check: every check of design-8 4.1 that reads files (the store and
+// format rows are the command's), of the folder dir (absolute) of the
+// wiki whose folder is root, each refusal with its row's word: folder,
+// owner, gitdir, head, busy, alternates, replace, grafts, nested,
+// submodules, special, tree, disk. All are collected; none passes on a
+// read that failed. Only a dir that isn't a folder stops the rest.
+func Check(root, dir string) (Found, reformat.Refused) {
+	c := &checker{dir: dir, git: filepath.Join(dir, ".git")}
+	if !c.folder(root) {
+		return Found{}, c.refused
+	}
+	gitOK := c.gitDir()
+	gitBytes, treeBytes := c.walk()
+	if gitOK {
+		c.head()
+		c.gitFiles()
+	}
+	c.disk(root, gitBytes+treeBytes)
+	if len(c.refused) > 0 {
+		return Found{}, c.refused
+	}
+	return Found{Branch: c.branch, Head: c.headID, GitBytes: gitBytes, TreeBytes: treeBytes}, nil
+}
+
+// HeadStill: nil where the folder dir's HEAD still names branch and the
+// branch's ref (its file, else its packed-refs line) still says head;
+// else the head row's refusal, also when neither can be read (A8).
+func HeadStill(dir, branch, head string) error {
+	git := filepath.Join(dir, ".git")
+	now, err := headBranch(git)
+	if err != nil {
+		return err
+	}
+	if now != branch {
+		return reformat.Refusal{Word: "head", Text: fmt.Sprintf(".git/HEAD names the branch %s now, not %s: run the adopt again", now, branch)}
+	}
+	id, err := branchHead(git, branch)
+	if err != nil {
+		return err
+	}
+	if id != head {
+		return reformat.Refusal{Word: "head", Text: fmt.Sprintf("the branch %s moved from %s to %s: run the adopt again", branch, head, id)}
+	}
+	return nil
+}
+
+// checker: one Check's folder and what it found and refused so far.
+type checker struct {
+	dir, git       string
+	branch, headID string
+	refused        reformat.Refused
+}
+
+func (c *checker) refuse(word, format string, args ...any) {
+	c.refused = append(c.refused, reformat.Refusal{Word: word, Text: fmt.Sprintf(format, args...)})
+}
+
+// add: err's refusal, a Refusal as it is, else under word.
+func (c *checker) add(word string, err error) {
+	var r reformat.Refusal
+	if errors.As(err, &r) {
+		c.refused = append(c.refused, r)
+		return
+	}
+	c.refuse(word, "%v", err)
+}
+
+// systemSays: a row's refusal for err from the system's answer about
+// what: unsupported, or the error. False for no error.
+func (c *checker) systemSays(word, what string, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, errors.ErrUnsupported):
+		c.refuse(word, "%s", unsupported)
+	default:
+		c.refuse(word, "can't read %s: %v", what, err)
+	}
+	return true
+}
+
+// folder: the folder row; false where dir is no folder at all, which no
+// other row can be read of.
+func (c *checker) folder(root string) bool {
+	fi, err := os.Lstat(c.dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		c.refuse("folder", "there is no folder %s", c.dir)
+		return false
+	case err != nil:
+		c.refuse("folder", "can't read %s: %v", c.dir, err)
+		return false
+	case fi.Mode()&fs.ModeSymlink != 0:
+		c.refuse("folder", "%s is a symlink: adopt the folder it names where it lies", c.dir)
+		return false
+	case !fi.IsDir():
+		c.refuse("folder", "%s is not a folder", c.dir)
+		return false
+	}
+	same, err := sameMount(c.dir, root)
+	if !c.systemSays("folder", "whether "+c.dir+" lies on the wiki's mount", err) && !same {
+		c.refuse("folder", "%s lies on another mount than the wiki's folder: the switch renames it, which can't cross mounts", c.dir)
+	}
+	c.systemSays("folder", "whether Zonewiki's user can write in "+c.dir, canWrite(c.dir))
+	return true
+}
+
+// gitDir: the gitdir row: .git a folder of its own, not a linked
+// worktree's, with its refs in files; false where .git is no folder.
+func (c *checker) gitDir() bool {
+	fi, err := os.Lstat(c.git)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		c.refuse("gitdir", "%s holds no .git: there is no history to adopt (make it a space with space add --existing-folder)", c.dir)
+		return false
+	case err != nil:
+		c.refuse("gitdir", "can't read .git: %v", err)
+		return false
+	case !fi.IsDir():
+		c.refuse("gitdir", ".git is a file or a symlink, a repository kept elsewhere (a linked worktree's, a submodule's): adopt that repository's own folder")
+		return false
+	}
+	for _, rel := range []string{"commondir", "reftable"} {
+		if c.there("gitdir", rel) {
+			c.refuse("gitdir", ".git/%s is there: %s", rel, map[string]string{
+				"commondir": "the repository is a linked worktree's",
+				"reftable":  "its refs aren't kept in files",
+			}[rel])
+		}
+	}
+	if len(c.list("gitdir", "worktrees")) > 0 {
+		c.refuse("gitdir", ".git/worktrees/ isn't empty: the repository has linked worktrees (git worktree prune, or remove them)")
+	}
+	return true
+}
+
+// head: the head row: HEAD names a branch, and the branch has a commit.
+func (c *checker) head() {
+	branch, err := headBranch(c.git)
+	if err != nil {
+		c.add("head", err)
+		return
+	}
+	id, err := branchHead(c.git, branch)
+	if err != nil {
+		c.add("head", err)
+		return
+	}
+	c.branch, c.headID = branch, id
+}
+
+// gitFiles: the busy, alternates, replace and grafts rows, each a file
+// or folder of .git that must not be there or must be empty.
+func (c *checker) gitFiles() {
+	for _, rel := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "index.lock"} {
+		if c.there("busy", rel) {
+			c.refuse("busy", ".git/%s is there: a merge, rebase, cherry-pick, revert or bisect isn't finished, or git runs there: finish it first", rel)
+		}
+	}
+	for _, rel := range []string{"objects/info/alternates", "objects/info/http-alternates"} {
+		if b := c.read("alternates", rel); len(bytes.TrimSpace(b)) > 0 {
+			c.refuse("alternates", ".git/%s isn't empty: the repository borrows objects from another (git repack -a, then remove it)", rel)
+		}
+	}
+	if len(c.list("replace", "refs/replace")) > 0 {
+		c.refuse("replace", ".git/refs/replace/ isn't empty: replace refs change what the history says")
+	}
+	if packed, err := packedRefs(c.git); err != nil {
+		c.refuse("replace", "can't read .git/packed-refs: %v", err)
+	} else if bytes.Contains(packed, []byte(" refs/replace/")) {
+		c.refuse("replace", ".git/packed-refs holds replace refs, which change what the history says")
+	}
+	for _, rel := range []string{"info/grafts", "shallow"} {
+		if c.there("grafts", rel) {
+			c.refuse("grafts", ".git/%s is there: the history is grafted or shallow, not whole", rel)
+		}
+	}
+	for _, e := range c.list("grafts", "objects/pack") {
+		if strings.HasSuffix(e.Name(), ".promisor") {
+			c.refuse("grafts", ".git/objects/pack/%s is there: a partial clone, whose objects aren't all here", e.Name())
+			break
+		}
+	}
+}
+
+// disk: the disk row: the room free in root for the stage, which holds
+// the history and the tree once more, and a tenth besides.
+func (c *checker) disk(root string, size int64) {
+	free, err := freeBytes(root)
+	if c.systemSays("disk", "the free room of "+root, err) {
+		return
+	}
+	if need := size + size/10; free < uint64(need) {
+		c.refuse("disk", "%d bytes are free in %s; the stage needs about %d", free, root, need)
+	}
+}
+
+// there: whether .git/rel is there; a read that fails refuses under word
+// and answers false (said already).
+func (c *checker) there(word, rel string) bool {
+	_, err := os.Lstat(filepath.Join(c.git, filepath.FromSlash(rel)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.refuse(word, "can't read .git/%s: %v", rel, err)
+	}
+	return err == nil
+}
+
+// read: the file .git/rel, nil where it isn't there; a read that fails
+// refuses under word.
+func (c *checker) read(word, rel string) []byte {
+	b, err := os.ReadFile(filepath.Join(c.git, filepath.FromSlash(rel)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.refuse(word, "can't read .git/%s: %v", rel, err)
+	}
+	return b
+}
+
+// list: the entries of the folder .git/rel, none where it isn't there; a
+// read that fails refuses under word.
+func (c *checker) list(word, rel string) []fs.DirEntry {
+	es, err := os.ReadDir(filepath.Join(c.git, filepath.FromSlash(rel)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		c.refuse(word, "can't read .git/%s: %v", rel, err)
+	}
+	return es
+}
+
+// headBranch: the branch the repository git's HEAD names; else the head
+// row's refusal (detached, another namespace, unreadable).
+func headBranch(git string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(git, "HEAD"))
+	if err != nil {
+		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/HEAD: %v", err)}
+	}
+	branch, ok := strings.CutPrefix(strings.TrimRight(string(b), "\n"), "ref: refs/heads/")
+	if !ok || !branchName(branch) {
+		return "", reformat.Refusal{Word: "head", Text: "HEAD names no branch (detached, or a ref outside refs/heads/): check out the branch to adopt"}
+	}
+	return branch, nil
+}
+
+// branchHead: the commit the branch's ref says: its file, else its line
+// in packed-refs; else the head row's refusal, where neither says one or
+// one can't be read.
+func branchHead(git, branch string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(git, "refs", "heads", filepath.FromSlash(branch)))
+	switch {
+	case err == nil:
+		if id := strings.TrimRight(string(b), "\n"); objectID(id) {
+			return id, nil
+		}
+		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf(".git/refs/heads/%s holds no commit id (a symbolic ref?)", branch)}
+	case !errors.Is(err, fs.ErrNotExist):
+		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/refs/heads/%s: %v", branch, err)}
+	}
+	packed, err := packedRefs(git)
+	if err != nil {
+		return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("can't read .git/packed-refs: %v", err)}
+	}
+	for line := range strings.Lines(string(packed)) {
+		id, name, ok := strings.Cut(strings.TrimRight(line, "\n"), " ")
+		if ok && name == "refs/heads/"+branch && objectID(id) {
+			return id, nil
+		}
+	}
+	return "", reformat.Refusal{Word: "head", Text: fmt.Sprintf("the branch %s has no commit", branch)}
+}
+
+// packedRefs: the repository git's packed-refs, nil where there is none;
+// an error where it can't be read.
+func packedRefs(git string) ([]byte, error) {
+	b, err := os.ReadFile(filepath.Join(git, "packed-refs"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return b, err
+}
+
+// objectID: s is a commit id as git writes one: 40 (SHA-1) or 64
+// (SHA-256) lower-case hex digits.
+func objectID(s string) bool {
+	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// branchName: name is a branch git could have made (after refs/heads/):
+// clean slash parts, none led by a dot or ending in .lock, none of the
+// characters git refuses in a ref.
+func branchName(name string) bool {
+	if name == "" || path.Clean(name) != name || strings.HasPrefix(name, "/") || strings.Contains(name, "@{") ||
+		strings.ContainsAny(name, " ~^:?*[\\\x7f") {
+		return false
+	}
+	for part := range strings.SplitSeq(name, "/") {
+		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 })
+}

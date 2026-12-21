@@ -105,6 +105,12 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Step
 var storeForMain = []string{"UseStore", "Opener", "SettingsIn",
 	"OpenerInUse", "FolderOwnerError", "SameMount", "CanWrite", "FreeBytes", "TabsFormat", "ReposFormat"}
 
+// storeForAdopt: what adopt's checks (internal/adopt, design-8 4.1) ask
+// of package store with no Store of their own, as the format does: the
+// folder on the root's mount (SameMount), one Zonewiki's user may write
+// in (CanWrite), and the room for the stage (FreeBytes).
+var storeForAdopt = []string{"SameMount", "CanWrite", "FreeBytes"}
+
 // storeForReformatTests: what the format's tests (internal/reformat) may
 // name of store: a wiki folder's settings read as the command reads them
 // (SettingsIn). Its code may not: the command hands it the settings; it

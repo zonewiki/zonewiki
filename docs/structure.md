@@ -175,6 +175,10 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     page's path, name, links, uploads): the four ask no wiki.
     internal/embeds: the kinds of embed in page text, a registry.
     internal/sqlitestore: SQLite, tag sqlitestore only.
+  - internal/adopt: the pure parts of `zonewiki space adopt` (a folder
+    holding a repository Zonewiki didn't make becomes a space): the checks
+    that read the folder's files, never with git (Check, HeadStill), the
+    compare, the fingerprint and the journal; the command is go/adopt.go.
 
 ## public/: the browser code
 

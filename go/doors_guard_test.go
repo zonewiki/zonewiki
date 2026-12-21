@@ -131,6 +131,7 @@ var doorsRules = []doorsRule{
 		grants: []doorsGrant{{list: "storeForWikitest", dir: "internal/wiki/wikitest", names: storeForWikitest},
 			{list: "storeForMain", dir: ".", names: storeForMain},
 			{list: "storeForMainTests", dir: ".", names: storeForMainTests, only: "_test.go"},
+			{list: "storeForAdopt", dir: "internal/adopt", names: storeForAdopt},
 			{list: "storeForReformatTests", dir: "internal/reformat", names: storeForReformatTests, only: "_test.go"},
 			// tagged: a file the faultpoints build doesn't take. That it is one
 			// only the tag sqlitestore builds rests on checkLayerFolderWithTests,

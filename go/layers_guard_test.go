@@ -196,6 +196,8 @@ func layerImportRules() []layerImportRule {
 			hint:      "What a write does above it, the wiki does after asking it."},
 		{dir: "internal/reformat", allowed: reformatImports, testAllowed: reformatTestImports, lists: "reformatImports, reformatTestImports",
 			hint: "The format's plan and rewrites are pure: what reads or writes the wiki's tree, git or the lock is the command's (go/format.go)."},
+		{dir: "internal/adopt", allowed: adoptImports, lists: "adoptImports",
+			hint: "Adopt's checks read the folder's files and nothing else: git, the stage, the locks and the space's file are the command's (go/adopt.go)."},
 		{dir: "internal/shared", zonefilesOK: true, allowed: sharedImports, testAllowed: sharedTestImports, lists: "sharedImports, sharedTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, test bool) string {
@@ -492,6 +494,17 @@ var reformatImports = map[string]string{
 	"zonewiki/internal/taskmodel":  "a followed list's owner read from its key (ParseOwner) and written renamed",
 	"zonewiki/internal/tasks":      "the tasks-checked mark's lines, read and written as a start does (TasksMarkHeads, TasksCheckedMark)",
 	"zonewiki/internal/tasksyntax": "a list's address read and its rename's paths through texts and registries (RenameListInText, RenameRefs), which the format takes",
+}
+
+// adoptImports: the packages of Zonewiki adopt's pure parts
+// (go/internal/adopt, design-8) import, each with why. They read a
+// folder's files, never with git and never through a Store: of store
+// only the system's answers the format asks too (storeForAdopt).
+var adoptImports = map[string]string{
+	"zonewiki/internal/reformat":  "a refusal's word and text, and all of a run's together (Refusal, Refused), as the format says them",
+	"zonewiki/internal/storage":   "the name a store keeps for itself at a folder's top (.zone in any spelling: CleanRel)",
+	"zonewiki/internal/store":     "the free room, the mount and whether Zonewiki's user may write (FreeBytes, SameMount, CanWrite), and the format file's name",
+	"zonewiki/internal/taskfiles": "the tasks' folder's name (DirName), which no space's top may hold",
 }
 
 // reformatTestImports: what the format's tests import besides: the

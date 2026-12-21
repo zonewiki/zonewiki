@@ -17,9 +17,11 @@ import (
 // gitDirFolders: the packages that speak of git's own folder, .git, by
 // name: the git store, which reads the history's stamp from it
 // (gitstore/history.go), gitrepo, which runs git in it, history, git's
-// formats, and the storage interface's name rules and contract, which refuse
-// it as a name (storage plan, DESIGN.md section 2: "the web's .git stats").
-var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "internal/history/", "internal/storage/"}
+// formats, the storage interface's name rules and contract, which refuse
+// it as a name (storage plan, DESIGN.md section 2: "the web's .git stats"),
+// and adopt's checks, which read a repository Zonewiki didn't make by its
+// files because no git may run on it (design-8 4.1): no store holds it.
+var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "internal/history/", "internal/storage/", "internal/adopt/"}
 
 // gitDirToday: the other files that write the name .git in a string
 // today, each with how many and why; the list only gets shorter, as each
