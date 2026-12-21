@@ -66,7 +66,9 @@ func (st *Store) rootRepoError() error {
 // repository made as a first write makes a store (newWikiMain), then the
 // format file written last (ReposFormat, durable) and the folder taken
 // again, a store per space now (TakeFolder); a wiki in ReposFormat
-// without main/ refused (mainMissing); s put in effect and the stores
+// without main/ refused (mainMissing); on a store that keeps a wiki
+// whole (openStore: SQLite) no repository, a new wiki's format file
+// written alone; s put in effect and the stores
 // read (StartStores), each root entry no store's said in the log
 // (logNoOnes). A stop before the file leaves no format file and main/
 // as made (newWikiMainLeft), or none, still a new wiki
@@ -86,8 +88,11 @@ func (st *Store) StartFolder(s *Settings) error {
 	}
 	switch {
 	case n == 0 && openStore != nil:
-		return fmt.Errorf("%s is a new wiki, which this Zonewiki keeps in a repository per space (format %d), and this "+
-			"build's store keeps a wiki whole: start the build with the git store on it", st.Cfg.Data, ReposFormat)
+		// A store that keeps a wiki whole: no repository to make; the
+		// format file says the new paths, as TakeFolder took it already.
+		if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+			return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
+		}
 	case n == 0:
 		if err := st.newWikiMain(); err != nil {
 			return err
@@ -98,7 +103,7 @@ func (st *Store) StartFolder(s *Settings) error {
 		if err := st.TakeFolder(st.Cfg); err != nil {
 			return err
 		}
-	case n == ReposFormat:
+	case n == ReposFormat && openStore == nil:
 		if err := st.mainMissing(); err != nil {
 			return err
 		}

@@ -374,7 +374,8 @@ func TestTakeFolderRepositoriesRefusedUnscanned(t *testing.T) {
 // A listed user's folder that is no folder (a link, a file) makes their
 // stores unopenable, not none; an unlisted user's is left. A .git that
 // can't be looked at, or a ~ that can't be listed, fails the scan; a
-// build whose store keeps a wiki whole refuses format 4.
+// build whose store keeps a wiki whole takes format 4 as its one store
+// "", no scan, and refuses format 3 (the old paths).
 func TestTakeFolderUserFolderNoFolder(t *testing.T) {
 	st := takeFolderStore(t, "4\n", true, "main/.git", "elsewhere/home/.git")
 	for _, u := range []string{"alice", "bob"} {
@@ -400,8 +401,15 @@ func TestTakeFolderUserFolderNoFolder(t *testing.T) {
 	}
 	set(t, &openStore, &Opener{})
 	whole := takeFolderStore(t, "4\n", false)
-	if err := whole.TakeFolder(whole.Cfg); err == nil {
-		t.Error("a build that keeps a wiki whole took format 4")
+	if err := whole.TakeFolder(whole.Cfg); err != nil || !slices.Equal(takeFolderKeys(whole), []storage.StoreKey{""}) {
+		t.Errorf("a build that keeps a wiki whole on format 4: %v, keys %q; want the one store \"\"", err, takeFolderKeys(whole))
+	}
+	if whole.Layout() != place.SpaceStores {
+		t.Errorf("a build that keeps a wiki whole on format 4: layout %v, want SpaceStores' paths", whole.Layout())
+	}
+	old := takeFolderStore(t, "3\n", false)
+	if err := old.TakeFolder(old.Cfg); err == nil {
+		t.Error("a build that keeps a wiki whole took format 3")
 	}
 }
 

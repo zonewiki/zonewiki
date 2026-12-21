@@ -46,6 +46,12 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	st.dropPagesLocked()
 	st.pageStore.Unlock()
 	layout, err := st.folderLayout()
+	if err == nil && openStore != nil {
+		// A store that keeps a wiki whole: its one store "" on the new
+		// paths (layoutOf), no scan, as no folder is a store.
+		st.setLayout(layout, []storage.StoreKey{""}, false, false, nil)
+		return nil
+	}
 	refused := err
 	if err == nil && layout == place.SpaceStores {
 		refused = errNotScanned
@@ -75,11 +81,13 @@ var errTaking = errors.New("the wiki's folder is being taken: its stores aren't 
 // its words come before any check that would speak of the .git the
 // switch moved away; a command's FormatRefusal (a format not served:
 // format 3 and older), so it refuses before it reads anything; then its
-// format file: SpaceStores in ReposFormat (refused by a
-// build whose store keeps a wiki whole), OneStore in an older format or
+// format file: SpaceStores in ReposFormat, OneStore in an older format or
 // none (a new wiki) where the folder shows no store per space
 // (splitWikiErrorIn); a format file that can't be read, or a newer
-// Zonewiki's format, refused, never read as one store.
+// Zonewiki's format, refused, never read as one store. A build whose
+// store keeps a wiki whole (openStore: SQLite) reads SpaceStores' paths
+// alone, a new wiki's too, and refuses an older format (the old paths:
+// no SQLite wiki was ever kept so, so none is moved).
 func (st *Store) folderLayout() (place.StoreLayout, error) {
 	if err := st.OtherStoreError(); err != nil {
 		return place.OneStore, err
@@ -99,10 +107,11 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 			"back from the history or a backup", FormatFileName, err)
 	case n > ReposFormat:
 		return place.OneStore, newerFormat(n)
-	case n == ReposFormat && openStore != nil:
-		return place.OneStore, fmt.Errorf("the wiki in %s is in format %d, a repository per space, which this build's "+
-			"store doesn't keep (it keeps a wiki whole): start the build with the git store on it", st.Cfg.Data, n)
-	case n == ReposFormat:
+	case openStore != nil && n != 0 && n != ReposFormat:
+		return place.OneStore, fmt.Errorf("the wiki in %s is in format %d, on the paths before format %d, which this "+
+			"build's store doesn't read (it keeps a wiki on a space's paths, in one store): start the build with the git "+
+			"store on it", st.Cfg.Data, n, ReposFormat)
+	case n == ReposFormat || openStore != nil:
 		return place.SpaceStores, nil
 	case n == 0:
 		return place.OneStore, splitWikiErrorIn(st.Cfg.Data)

@@ -105,15 +105,18 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 	var told []Commit
 	st.Committed = func(c Commit) { told = append(told, c) }
 	text := "# P\n"
-	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Edit p", Writes: []storage.Write{{Rel: "p.md", Text: &text}}})
+	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Edit p", Writes: []storage.Write{{Rel: "main/p.md", Text: &text}}})
 	if err != nil || d.Version != "7" || len(told) != 1 || told[0].User != "alice" || told[0].Sha.ID != "7" || !told[0].Tells {
 		t.Errorf("landed %+v, %v; told %+v", d, err, told)
 	}
-	p := filepath.Join(st.Cfg.Data, "p.md")
+	p := filepath.Join(st.Cfg.Data, "main", "p.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	for _, l := range []Landing{{Message: "Add p", Paths: []string{p}}, {Message: "Add q", Writes: []storage.Write{{Rel: "q.md", Text: &text}}, Also: []string{p}}} {
+	for _, l := range []Landing{{Message: "Add p", Paths: []string{p}}, {Message: "Add q", Writes: []storage.Write{{Rel: "main/q.md", Text: &text}}, Also: []string{p}}} {
 		if _, err := st.LandWrites(context.Background(), l); err == nil || !strings.Contains(err.Error(), "not written") {
 			t.Errorf("%q: %v, want refused, not written", l.Message, err)
 		}
@@ -121,11 +124,11 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 	if len(fake.landings) != 1 {
 		t.Errorf("the store was handed %d landings, want the one", len(fake.landings))
 	}
-	if _, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Save r", Also: []string{filepath.Join(st.Cfg.Data, "r.md")}}); err != nil ||
-		len(fake.landings) != 2 || !slices.Equal(fake.landings[1].Also, []string{"r.md"}) {
+	if _, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Save r", Also: []string{filepath.Join(st.Cfg.Data, "main", "r.md")}}); err != nil ||
+		len(fake.landings) != 2 || !slices.Equal(fake.landings[1].Also, []string{"main/r.md"}) {
 		t.Errorf("a draft's rel in Also: %v, handed %+v", err, fake.landings)
 	}
-	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "p"); err == nil {
+	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "main/p"); err == nil {
 		t.Error("a page handed a file on disk")
 	}
 	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "raw/x"); !errors.Is(err, syscall.ENOTDIR) {
@@ -460,11 +463,11 @@ func TestAStoreOtherThanGitsClosedPagesRefuse(t *testing.T) {
 		}})
 	st := testStore(t, nil)
 	pages := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
-	if _, _, err := pages.Read(context.Background(), "a"); !errors.Is(err, storage.ErrNotExist) || opened != 1 {
+	if _, _, err := pages.Read(context.Background(), "main/a"); !errors.Is(err, storage.ErrNotExist) || opened != 1 {
 		t.Fatalf("before ClosePages: %v, %d opened", err, opened)
 	}
 	st.ClosePages()
-	if _, _, err := pages.Read(context.Background(), "a"); !errors.Is(err, router.ErrClosed) {
+	if _, _, err := pages.Read(context.Background(), "main/a"); !errors.Is(err, router.ErrClosed) {
 		t.Errorf("Read after ClosePages: %v, want ErrClosed", err)
 	}
 	if err := pages.Names(context.Background(), storage.Whole(), func(string) bool { return true }); !errors.Is(err, router.ErrClosed) {

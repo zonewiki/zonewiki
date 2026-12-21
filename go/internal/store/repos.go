@@ -217,16 +217,25 @@ func (st *Store) Repositories() ([]Repository, error) {
 }
 
 // layoutOf: the store a wiki rel is kept in under the wiki's layout
-// (repos.layout, through place.StoreOf: the one mapping), and the rel
-// inside it; false where it is no one's. The repositories (repoAt) and
-// the router (newRouter) are both told it here, never each their own.
+// (repos.layout), and the rel inside it; false where it is no one's:
+// place.StoreOf (a store per space's folder, git's), or, where the
+// build's store keeps a wiki whole (openStore: SQLite), place.KeptWholeOf
+// (the same paths, every rel in the one store ""). The path layout and
+// the stores are apart: Layout says the paths, layoutOf the store. The
+// repositories (repoAt) and the router (newRouter) are both told it
+// here, never each their own.
 func (st *Store) layoutOf(rel string) (storage.StoreKey, string, bool) {
-	key, inner, ok := place.StoreOf(st.Layout(), rel)
+	storeOf := place.StoreOf
+	if openStore != nil {
+		storeOf = place.KeptWholeOf
+	}
+	key, inner, ok := storeOf(st.Layout(), rel)
 	return storage.StoreKey(key), inner, ok
 }
 
-// Layout: the wiki's layout of stores (repos.layout), which layoutOf
-// reads too: place.OneStore but in a test that splits the wiki.
+// Layout: the wiki's layout of paths (repos.layout), which layoutOf
+// reads too: place.SpaceStores in a wiki in ReposFormat and on SQLite,
+// place.OneStore in an older format's.
 func (st *Store) Layout() place.StoreLayout {
 	st.repos.Lock()
 	defer st.repos.Unlock()
@@ -236,7 +245,8 @@ func (st *Store) Layout() place.StoreLayout {
 // storeKeys: the wiki's stores, a copy: those a test set or the scan
 // found (repos.keys), or the one "" of a wiki kept whole; under
 // SpaceStores none before the scan, never "" (the wiki's top, which no
-// store's repository is); the table's error where it refuses
+// store's repository is) but on a store that keeps a wiki whole
+// (TakeFolder's on SQLite); the table's error where it refuses
 // (tableErr), so no caller reads that as no stores. With layoutOf, the
 // one source of the repositories' table and the router's (routerKeys).
 func (st *Store) storeKeys() ([]storage.StoreKey, error) {

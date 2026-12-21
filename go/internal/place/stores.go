@@ -17,12 +17,13 @@ import (
 type StoreLayout int
 
 const (
-	// OneStore: every rel is in the one store "" (today's wiki, and a
-	// wiki in SQLite always).
+	// OneStore: every rel is in the one store "" (a wiki in a format
+	// before the repository per space).
 	OneStore StoreLayout = iota
 	// SpaceStores: one store per space, a rel's first names say which:
 	// "~", a user's name and a private space's name, or a made space's
-	// name (or "main"), each followed by the rel inside it.
+	// name (or "main"), each followed by the rel inside it. The paths of
+	// a wiki kept whole in one store too (SQLite's: KeptWholeOf).
 	SpaceStores
 )
 
@@ -54,6 +55,18 @@ func StoreOf(l StoreLayout, rel string) (key, inner string, ok bool) {
 		return first, rest, true
 	}
 	return "", "", false
+}
+
+// KeptWholeOf: StoreOf for a wiki kept whole in one store on l's paths
+// (SQLite's, on SpaceStores' paths): the one store "" and the rel itself,
+// where StoreOf gives the rel a store; false where it is no one's under
+// l, as there. The paths are l's, the store one: a space's folder says
+// who sees a page, not where it is kept.
+func KeptWholeOf(l StoreLayout, rel string) (key, inner string, ok bool) {
+	if _, _, ok := StoreOf(l, rel); !ok {
+		return "", "", false
+	}
+	return "", rel, true
 }
 
 // StoreIgnoreFile: the file at a store's top that its history is set up
