@@ -24,8 +24,8 @@ x = 1
 
 
 def test_print_opens_the_print_dialog_named_after_the_page(page, wiki):
-    wiki.write("garden", PAGE)
-    page.goto("/page/garden")
+    wiki.write("main/garden", PAGE)
+    page.goto("/page/main/garden")
     # The print dialog can't be driven: note what it would have been given.
     page.evaluate("window.print = () => { window.printedAs = document.title; }")
     page.locator(".page-menu-btn").click()
@@ -37,9 +37,9 @@ def test_print_opens_the_print_dialog_named_after_the_page(page, wiki):
 
 
 def test_print_shows_the_page_alone(page, wiki):
-    wiki.write("garden", PAGE)
-    wiki.write("other", "# Other\n\nSee [[Garden]].\n")
-    page.goto("/page/garden")
+    wiki.write("main/garden", PAGE)
+    wiki.write("main/other", "# Other\n\nSee [[Garden]].\n")
+    page.goto("/page/main/garden")
     expect(page.locator(".breadcrumb")).to_be_visible()
     page.emulate_media(media="print")
     for hidden in (".breadcrumb", ".top-actions", ".page-header-actions", ".page-foot", ".rail-context",
@@ -61,9 +61,9 @@ def test_print_shows_the_page_alone(page, wiki):
 
 
 def test_print_is_light_on_a_dark_screen(new_page, wiki):
-    wiki.write("garden", PAGE)
+    wiki.write("main/garden", PAGE)
     page = new_page(color_scheme="dark")
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     dark = page.evaluate("getComputedStyle(document.body).color")
     page.emulate_media(media="print", color_scheme="dark")
     assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(255, 255, 255)"

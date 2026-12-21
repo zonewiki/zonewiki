@@ -120,7 +120,7 @@ def test_only_read_is_chosen_on_the_question_and_said_on_the_page(page, wiki, mo
         "code_verifier": VERIFIER}).json()
     call = page.request.post("/mcp", headers={"Authorization": f"Bearer {tokens['access_token']}"}, data={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": {"name": "write_page", "arguments": {"slug": "x", "content": "x"}}}).json()
+        "params": {"name": "write_page", "arguments": {"slug": "main/x", "content": "x"}}}).json()
     assert call["result"]["isError"] and "only reads" in call["result"]["content"][0]["text"]
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto("/assistant")
@@ -196,7 +196,7 @@ def test_change_opens_in_a_dialog_and_asks_the_password_only_to_give_more(page, 
     def writes():
         return not page.request.post("/mcp", headers={"Authorization": f"Bearer {access}"}, data={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-            "params": {"name": "write_page", "arguments": {"slug": "x", "content": "x"}}}).json()["result"]["isError"]
+            "params": {"name": "write_page", "arguments": {"slug": "main/x", "content": "x"}}}).json()["result"]["isError"]
 
     page.goto("/assistant")
     row = page.locator(".assistant-connections tbody tr")

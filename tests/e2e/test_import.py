@@ -15,7 +15,7 @@ from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, settle
 
 
 def test_upload_report_import_and_undo(page, wiki):
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("Control+p")
     page.locator("#modal-filter").fill("import")
     page.locator("#modal-page-list a", has_text="Import pages").first.click()
@@ -40,7 +40,7 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(page.get_by_role("heading", name="Links to nothing")).to_be_visible()
     expect(page.locator(".import-lines")).to_contain_text("[[Nowhere]]")
     page.screenshot(path=str(SCREENSHOT_DIR / "import-report.png"))
-    assert not (wiki.root / "my-vault").exists()
+    assert not (wiki.root / "main/my-vault").exists()
     # Import busy while it runs, no second click: seen with its post kept
     # back (a navigation under way holds every locator), then sent.
     apply = page.locator('form[action="/import/apply"]')
@@ -49,10 +49,10 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(page.get_by_role("button", name="Importing …")).to_be_disabled()
     expect(page.get_by_role("button", name="Cancel")).to_be_disabled()
     apply.evaluate("f => f.submit()")
-    page.wait_for_url("**/page/my-vault/index")
+    page.wait_for_url("**/page/main/my-vault/index")
     expect(page.locator("article h2", has_text="Links to nothing")).to_be_visible()
     page.locator("article a", has_text="Garden").first.click()
-    page.wait_for_url("**/page/my-vault/garden")
+    page.wait_for_url("**/page/main/my-vault/garden")
     expect(page.locator("article img")).to_have_attribute("src", layout.upload_url(layout.MAIN, "pic.png"))
     # Undone from Changes, whole: the pages, the file, the home's line.
     page.goto("/changes")
@@ -60,8 +60,8 @@ def test_upload_report_import_and_undo(page, wiki):
     expect(row).to_contain_text("Import 2 pages and 1 file from My Vault")
     row.get_by_role("button", name="Undo", exact=True).click()
     page.wait_for_url("**/changes?undone=**")
-    assert not (wiki.root / "my-vault/garden.md").exists() and not (wiki.root / layout.uploads(layout.MAIN, "pic.png")).exists()
-    assert "my-vault" not in wiki.read("index")
+    assert not (wiki.root / "main/my-vault/garden.md").exists() and not (wiki.root / layout.uploads(layout.MAIN, "pic.png")).exists()
+    assert "my-vault" not in wiki.read("main/index")
 
 
 
@@ -85,7 +85,7 @@ def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page
     made = page.request.post("/spaces", form={"name": "garden", "title": "The garden", "members": ""}, max_redirects=0)
     assert made.status == 303
     page.goto("/groups/garden")
-    page.wait_for_url("**/page/spaces/garden/index")
+    page.wait_for_url("**/page/garden/index")
     box = page.locator(".space-import")
     expect(box).to_contain_text("This space has no pages yet.")
     page.screenshot(path=str(SCREENSHOT_DIR / "space-import.png"))

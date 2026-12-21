@@ -231,7 +231,7 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     on a view of no one list is for the main space."""
     new_list(bob, "todo", "")                     # a list there is: the List field shows
     wiki.write(layout.space("recipes", "menu"), "# Menu\n\n## Soups\n\n[[tasks: tag=soup]]\n")
-    bob.goto("/page/spaces/recipes/menu")
+    bob.goto("/page/recipes/menu")
     bob.locator("#task-add-btn").click()
     expect(bob.locator("#task-edit-list")).to_have_value("recipes/general")    # the page's space's general
     bob.locator("#task-edit-list").select_option("")
@@ -244,7 +244,7 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     expect(bob.locator("#task-new-list-for")).to_have_value("group:recipes")
     bob.keyboard.press("Escape")
     bob.keyboard.press("Escape")
-    bob.goto("/page/spaces/recipes/menu")
+    bob.goto("/page/recipes/menu")
     bob.locator(".page-header .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()
     modal = bob.locator(".task-edit-modal[open]")
@@ -270,7 +270,7 @@ def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
     new_list(bob, "todo", "group:recipes")
     new_task(bob, "Soup", "recipes/todo")
     wiki.write(layout.space("recipes", "menu"), "# Menu\n\n[[tasks: view=open group=none]]\n")
-    bob.goto("/page/spaces/recipes/menu")
+    bob.goto("/page/recipes/menu")
     card(bob, "Soup").locator(".task-title").click(button="right")
     bob.get_by_role("menuitem", name="Move to list…").click()
     expect(bob.locator('.bulk-list-modal .bulk-list-row[data-list="recipes/todo"]')).to_be_visible()
@@ -293,10 +293,10 @@ def test_a_new_task_on_a_spaces_page_goes_to_its_general(bob, wiki):
     assert made["list"] == "recipes/general" and not made["private"], made
     bob.request.post("/logout")
     bob.request.post("/login", form={"username": "alice", "password": "pw"})
-    bob.goto("/page/spaces/recipes/menu")
+    bob.goto("/page/recipes/menu")
     expect(card(bob, "Buy saffron")).to_be_visible()
     wiki.write(layout.own("alice", "mine"), "# Mine\n\n[[tasks:]]\n")
-    bob.goto("/page/spaces/~/alice/mine")
+    bob.goto("/page/~/alice/home/mine")
     bob.locator("#task-add-btn").click()
     expect(modal.locator("#task-edit-list")).to_have_value("")
     expect(target).to_have_text(say.adds_to(say.ONLY_YOU))
@@ -309,7 +309,7 @@ def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
     three_todos(bob)
     new_list(bob, "zoo", "")
     wiki.write(layout.space("recipes", "menu"), "# Menu\n\nSoups.\n")
-    bob.goto("/page/spaces/recipes/menu")
+    bob.goto("/page/recipes/menu")
     bob.locator(".page-header .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()
     modal = bob.locator(".task-edit-modal[open]")
@@ -376,7 +376,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     expect(bob.locator("h1")).to_contain_text(label)
     # Discuss… on a page of recipes: its line names the space by its title.
     wiki.write(layout.space("recipes", "menu"), "# Menu\n\nSoups.\n")
-    bob.goto("/page/spaces/recipes/menu")
+    bob.goto("/page/recipes/menu")
     bob.locator(".page-header .page-menu-btn").click()
     bob.locator('#page-menu [data-action="discuss"]').click()
     discuss = bob.locator(".task-edit-modal[open]")

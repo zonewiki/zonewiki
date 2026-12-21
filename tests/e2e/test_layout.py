@@ -66,8 +66,8 @@ See [[index]] and [[missing page]].
 
 
 def seed(wiki, page):
-    wiki.write("stress", STRESS)
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/stress", STRESS)
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     today_tabs(page)   # the tasks-focus view's Today
     for title, extra in [("Short task", {}),
                          ("A task with a rather long title that should wrap on narrow screens",
@@ -88,11 +88,11 @@ def horizontal_overflow(page) -> int:
 
 
 VIEWS = [
-    ("page", "/page/stress", None),
-    ("editor", "/edit/stress", None),
-    ("tasks-all", "/page/tasks", "open"),
-    ("tasks-plan", "/page/tasks", "plan"),
-    ("tasks-focus", "/page/tasks", "focus"),
+    ("page", "/page/main/stress", None),
+    ("editor", "/edit/main/stress", None),
+    ("tasks-all", "/page/main/tasks", "open"),
+    ("tasks-plan", "/page/main/tasks", "plan"),
+    ("tasks-focus", "/page/main/tasks", "focus"),
 ]
 
 
@@ -113,29 +113,29 @@ def test_no_horizontal_scroll_on_phone(new_page, wiki, name, url, tab):
 
 def test_mobile_preview_button_only_on_phone(new_page, wiki):
     phone = new_page(viewport=PHONE)
-    phone.goto("/edit/index")
+    phone.goto("/edit/main/index")
     expect(phone.locator("#mobile-preview-btn")).to_be_visible()
     desktop = new_page(viewport=DESKTOP)
-    desktop.goto("/edit/index")
+    desktop.goto("/edit/main/index")
     expect(desktop.locator("#mobile-preview-btn")).to_be_hidden()
 
 
 def test_version_bottom_left_only_beside_the_column(new_page, wiki):
     wide = new_page(viewport=DESKTOP)
-    wide.goto("/page/index")
+    wide.goto("/page/main/index")
     build = wide.locator(".zone-build")
     expect(build).to_be_visible()
     expect(build).to_have_text(re.compile(r"^Zonewiki \d+\.\d+\.\d+"))
     box, col = box_of(build), box_of(wide.locator("main"))
     assert box["x"] < 20 and box["y"] + box["height"] > DESKTOP["height"] - 20, "bottom left"
     assert box["x"] + box["width"] < col["x"] + 40, "left of the text column"
-    wide.goto("/edit/index")
+    wide.goto("/edit/main/index")
     expect(wide.locator(".zone-build")).to_be_hidden()
     narrow = new_page(viewport={"width": 1000, "height": 700})
-    narrow.goto("/page/index")
+    narrow.goto("/page/main/index")
     expect(narrow.locator(".zone-build")).to_be_hidden()
     phone = new_page(viewport=PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     expect(phone.locator(".zone-build")).to_be_hidden()
 
 
@@ -173,15 +173,15 @@ def test_the_file_row_is_in_the_sheets_top_corners_above_the_title(new_page, wik
 def test_a_watched_page_says_so_after_changed_and_unwatches_at_a_click(new_page, wiki):
     """👁 Watching follows "Changed …" on its line at the row's end (on a
     phone too, inside the screen), and a click unwatches the page."""
-    wiki.write("orchard", "# Orchard\n\nApples.\n")
+    wiki.write("main/orchard", "# Orchard\n\nApples.\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     mark, changed = ".page-file-row .page-watched", ".page-file-row > .page-changed > span:first-child"
     end = lambda b: b["x"] + b["width"]
     for name, opts in (("wide", {"viewport": {"width": 1440, "height": 900}}), ("phone", TOUCH_PHONE)):
         pg = new_page(**opts)
-        pg.request.post("/watch", form={"page": "orchard", "on": "1"})
-        pg.goto("/page/orchard")
+        pg.request.post("/watch", form={"page": "main/orchard", "on": "1"})
+        pg.goto("/page/main/orchard")
         expect(pg.locator(mark)).to_have_text("👁 Watching")
         still(pg)
         m, c, card = box_of(pg.locator(mark)), box_of(pg.locator(changed)), box_of(pg.locator(".page-col"))
@@ -218,8 +218,8 @@ def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch)
 
 
 def test_tldr_toggle_reveals_text_below_tags(page, wiki):
-    wiki.write("stress", STRESS)
-    page.goto("/page/stress")
+    wiki.write("main/stress", STRESS)
+    page.goto("/page/main/stress")
     tldr = page.locator(".page-tldr")
     label = page.locator("label.tldr-label")
     expect(tldr).to_be_hidden()
@@ -233,9 +233,9 @@ def test_tldr_toggle_reveals_text_below_tags(page, wiki):
 
 def test_tldr_text_lines_up_with_the_row_beside_side_columns(new_page, wiki):
     # From 1320px the page column is wider than the text, which is centred in it.
-    wiki.write("stress", STRESS)
+    wiki.write("main/stress", STRESS)
     pg = new_page(viewport={"width": 1440, "height": 900})
-    pg.goto("/page/stress")
+    pg.goto("/page/main/stress")
     pg.locator("label.tldr-label").click()
     row = box_of(pg.locator(".page-meta-wrapper"))
     tldr = box_of(pg.locator(".page-tldr"))
@@ -276,8 +276,8 @@ def test_view_tab_labels_vertically_centred(new_page, wiki, viewport):
     # Regression: line-height 1.2 put all spare leading below the text, so
     # the labels sat visibly high (caps 1.3px above centre).
     pg = new_page(viewport=viewport)
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=none")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=none")
     for label, above, below in pg.evaluate(_TAB_TEXT_GAPS):
         assert abs(above - below) <= 1.0, f"{label}: {above:.1f}px above vs {below:.1f}px below"
 
@@ -303,8 +303,8 @@ def test_board_header_labels_vertically_centred(new_page, wiki, viewport):
     pg = new_page(viewport=viewport)
     pg.request.post("/api/tasks", data={"title": "Loose"})
     pg.request.post("/api/tasks", data={"title": "Started", "start_date": date.today().isoformat()})
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
-    pg.goto("/page/tasks?view=open&group=day")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
+    pg.goto("/page/main/tasks?view=open&group=day")
     pg.locator(".board-day-divider").first.wait_for()
     rows = pg.evaluate(_BOARD_HEADER_GAPS)
     assert len(rows) >= 9          # with cards (Unplanned, Today) and empty ones
@@ -315,9 +315,9 @@ def test_board_header_labels_vertically_centred(new_page, wiki, viewport):
 # ── Backlinks chip ("← N" at the top right) ──────────────────────────────────
 
 def _backlinked_page(wiki):
-    wiki.write("target", "# Target\n\n" + "Filler paragraph.\n\n" * 80)
-    wiki.write("alpha", "# Alpha\n\nSee [[target]].\n")
-    wiki.write("beta", "# Beta\n\nSee [[target]].\n")
+    wiki.write("main/target", "# Target\n\n" + "Filler paragraph.\n\n" * 80)
+    wiki.write("main/alpha", "# Alpha\n\nSee [[target]].\n")
+    wiki.write("main/beta", "# Beta\n\nSee [[target]].\n")
 
 
 def test_backlinks_chip_tap_opens_list_without_scrolling(new_page, wiki):
@@ -326,7 +326,7 @@ def test_backlinks_chip_tap_opens_list_without_scrolling(new_page, wiki):
     from conftest import TOUCH_PHONE
     _backlinked_page(wiki)
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/target")
+    phone.goto("/page/main/target")
     chip, tip = phone.locator(".bl-count"), phone.locator(".bl-tooltip")
     expect(chip).to_have_text("← 2")
     expect(tip).to_be_hidden()
@@ -342,12 +342,12 @@ def test_backlinks_chip_tap_opens_list_without_scrolling(new_page, wiki):
     expect(tip).to_be_hidden()
     chip.tap()
     tip.get_by_role("link", name="Beta").tap()  # and its links navigate
-    expect(phone).to_have_url(re.compile(r"/page/beta$"))
+    expect(phone).to_have_url(re.compile(r"/page/main/beta$"))
 
 
 def test_backlinks_chip_desktop_hover_and_click(page, wiki):
     _backlinked_page(wiki)
-    page.goto("/page/target")
+    page.goto("/page/main/target")
     tip = page.locator(".bl-tooltip")
     expect(tip).to_be_hidden()
     # The tooltip shows while the pointer is over the chip (CSS :hover), and
@@ -383,7 +383,7 @@ def test_tasks_all_tab_header_is_compact(new_page, wiki, ctx, rows):
     # a second one, and the field, asked for, on a third.
     pg = new_page(**ctx)
     seed(wiki, pg)
-    open_view(pg, "/page/tasks", "open")
+    open_view(pg, "/page/main/tasks", "open")
     phone = ctx is TOUCH_PHONE
     assert tasks_header_rows(pg, PHONE_HEADER_PARTS if phone else TASKS_HEADER_PARTS) == rows
     field = pg.locator("#task-filter-search")
@@ -413,8 +413,8 @@ def test_a_deep_path_fits_on_phone(new_page, wiki):
     # folder and the page stay.
     pg = new_page(**TOUCH_PHONE)
     pg.request.post("/api/tasks", data={"title": "Water plants", "start_date": _today()})
-    wiki.write("garden/raised-beds/vegetables/tomatoes/varieties", "# Heirloom tomato varieties\n")
-    pg.goto("/page/garden/raised-beds/vegetables/tomatoes/varieties")
+    wiki.write("main/garden/raised-beds/vegetables/tomatoes/varieties", "# Heirloom tomato varieties\n")
+    pg.goto("/page/main/garden/raised-beds/vegetables/tomatoes/varieties")
     expect(pg.locator(".breadcrumb > .crumb-more")).to_be_visible()
     still(pg)
     shown = pg.locator(".breadcrumb > :not(.breadcrumb-home, .breadcrumb-sep, .breadcrumb-right)").evaluate_all(
@@ -428,7 +428,7 @@ def test_a_deep_path_fits_on_phone(new_page, wiki):
 
     # A view after the page (its history) leaves the page and its nearest
     # folder in the row too; the "…" is left out for a screen reader.
-    pg.goto("/history/garden/raised-beds/vegetables/tomatoes/varieties")
+    pg.goto("/history/main/garden/raised-beds/vegetables/tomatoes/varieties")
     expect(pg.locator(".breadcrumb > .crumb-more")).to_be_visible()
     expect(pg.locator(".breadcrumb > .crumb-more")).to_have_attribute("aria-hidden", "true")
     still(pg)
@@ -457,9 +457,9 @@ def test_a_deep_path_fits_on_phone(new_page, wiki):
 ])
 def test_editor_toolbar_fits_on_phone_with_long_title(new_page, wiki, slug, title):
     # Regression: a long page title or slug pushed the Done button off-screen.
-    wiki.write(slug, f"# {title}\n\nText.\n")
+    wiki.write(layout.page(layout.MAIN, slug), f"# {title}\n\nText.\n")
     pg = new_page(**TOUCH_PHONE)
-    pg.goto(f"/edit/{slug}")
+    pg.goto(f"/edit/{layout.page(layout.MAIN, slug)}")
     assert horizontal_overflow(pg) <= 0
     done = box_of(pg.get_by_role("button", name="Done"))
     assert done["x"] >= 0 and done["x"] + done["width"] <= PHONE["width"], done
@@ -471,20 +471,20 @@ def test_a_folder_crumb_stays_after_other_pages(page, wiki):
     # Regression: the trail of visited pages took the breadcrumb's place, so
     # a page's folders could no longer be reached from it once the tab had
     # visited another page.
-    wiki.write("seeds", "# Seeds\n")
-    wiki.write("recipes/cakes/sponge", "# Sponge\n")
-    page.goto("/page/seeds")
-    page.goto("/page/recipes/cakes/sponge")
+    wiki.write("main/seeds", "# Seeds\n")
+    wiki.write("main/recipes/cakes/sponge", "# Sponge\n")
+    page.goto("/page/main/seeds")
+    page.goto("/page/main/recipes/cakes/sponge")
     page.locator(".breadcrumb").get_by_role("link", name="Cakes", exact=True).click()
-    expect(page).to_have_url(re.compile(r"/folder/recipes/cakes$"))
+    expect(page).to_have_url(re.compile(r"/folder/main/recipes/cakes$"))
     expect(page.locator("h1")).to_have_text("Cakes")
 
 
 def test_a_page_at_the_top_leads_to_the_top_folder(page, wiki):
-    wiki.write("seeds", "# Seeds\n")
-    page.goto("/page/seeds")
+    wiki.write("main/seeds", "# Seeds\n")
+    page.goto("/page/main/seeds")
     page.locator(".breadcrumb").get_by_role("link", name="The main space", exact=True).click()
-    expect(page).to_have_url(re.compile(r"/folder/$"))
+    expect(page).to_have_url(re.compile(r"/folder/main$"))
     expect(page.locator("h1")).to_have_text("The main space")
     expect(page.locator(".folder-pages").get_by_role("link", name="Seeds")).to_be_visible()
 
@@ -492,8 +492,8 @@ def test_a_page_at_the_top_leads_to_the_top_folder(page, wiki):
 def test_code_block_padding_survives_the_highlight_theme(page, wiki):
     # Regression: highlight.js's theme pads `pre code.hljs` by 1em, on top
     # of the pre's own padding.
-    wiki.write("code", "# Code\n\n```python\nprint('hi')\n```\n")
-    page.goto("/page/code")
+    wiki.write("main/code", "# Code\n\n```python\nprint('hi')\n```\n")
+    page.goto("/page/main/code")
     code = page.locator(".page-content pre code")
     expect(code).to_have_class(re.compile(r"\bhljs\b"))   # highlighted, from the local copy
     assert code.evaluate("c => getComputedStyle(c).paddingTop") == "0px"
@@ -528,14 +528,14 @@ short
 
 
 def _side_wiki(wiki):
-    wiki.write("release", LONG)
-    wiki.write("plans", "# Plans\n\nSee [[Release]].\n")
+    wiki.write("main/release", LONG)
+    wiki.write("main/plans", "# Plans\n\nSee [[Release]].\n")
 
 
 def test_side_columns_on_big_screens(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     toc, links = page.locator(".rail-toc"), page.locator(".rail-context")
     expect(toc).to_be_visible()
     expect(toc.locator("a")).to_have_count(7)                 # every ## and ###
@@ -561,11 +561,11 @@ def test_files_in_the_side_column_and_at_the_pages_end(new_page, wiki):
     others = ("beds.png", "budget.xlsx", "walk.mp4", "photos.zip", "seeds.bin")
     for name in others:
         (wiki.root / layout.uploads() / name).write_bytes(b"\x89PNG")
-    wiki.write("plans", f"# Plans\n\nThe [report](/_assets/{long_name}) and ![Beds](/_assets/beds.png), "
+    wiki.write("main/plans", f"# Plans\n\nThe [report](/_assets/{long_name}) and ![Beds](/_assets/beds.png), "
                + ", ".join(f"[{n}](/_assets/{n})" for n in others[1:]) + ".\n\nSee [[Release]].\n")
-    wiki.write("release", "# Release\n")
+    wiki.write("main/release", "# Release\n")
     page = new_page(viewport=BIG)
-    page.goto("/page/plans")
+    page.goto("/page/main/plans")
     files = page.locator(".rail-context .page-files")
     expect(files.locator("li")).to_have_count(6)
     expect(files.locator("a", has_text=long_name)).to_have_attribute("href", f"/_assets/{long_name}")
@@ -589,7 +589,7 @@ def test_files_in_the_side_column_and_at_the_pages_end(new_page, wiki):
 def test_side_toc_marks_the_section_being_read(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     active = page.locator(".rail-toc a.active")
     expect(active).to_have_text("Part 1")
     page.locator("#part-4").scroll_into_view_if_needed()
@@ -606,7 +606,7 @@ def test_side_toc_marks_the_section_being_read(new_page, wiki):
 def test_wide_code_and_tables_grow_short_ones_dont(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     text = box_of(page.locator(".page-content > p").first)
     short, long_ = (box_of(b) for b in page.locator(".page-content > pre").all())
     small, wide = (box_of(b) for b in page.locator(".page-content > table").all())
@@ -623,14 +623,14 @@ def test_a_pages_sheet_is_as_wide_as_other_views_unless_it_needs_room(new_page, 
     # A page with only text: its sheet as wide as Notes'. One with a wide code
     # block or table: the whole middle column, so they stay on the sheet.
     _side_wiki(wiki)
-    wiki.write("plain", "# Plain\n\nJust text, and [[Release]].\n")
+    wiki.write("main/plain", "# Plain\n\nJust text, and [[Release]].\n")
     page = new_page(viewport=BIG)
     page.goto("/notes")
     notes = box_of(page.locator(".sheet"))
-    page.goto("/page/plain")
+    page.goto("/page/main/plain")
     plain = box_of(page.locator(".page-col"))
     assert abs(plain["width"] - notes["width"]) < 1 and abs(plain["x"] - notes["x"]) < 1
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     expect(page.locator(".page-col")).to_have_class(re.compile(r"\bsheet-wide\b"))
     wide = box_of(page.locator(".page-col"))
     assert wide["width"] > notes["width"] + 100
@@ -642,7 +642,7 @@ def test_a_pages_sheet_is_as_wide_as_other_views_unless_it_needs_room(new_page, 
 def test_no_side_columns_below_1320(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport={"width": 1280, "height": 900})
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     expect(page.locator(".rail-left")).to_be_hidden()
     expect(page.locator(".rail-context")).to_be_hidden()
     expect(page.locator(".page-foot .backlinks a", has_text="Plans")).to_be_visible()
@@ -660,7 +660,7 @@ def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     rows = []
-    for url in ("/page/release", "/notes", "/tasks"):
+    for url in ("/page/main/release", "/notes", "/tasks"):
         page.goto(url)
         sw, ta = box_of(page.locator(".breadcrumb .module-switch")), box_of(page.locator(".top-actions"))
         h1 = box_of(page.locator("h1").first)
@@ -671,9 +671,9 @@ def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
 def test_editor_badges_clear_of_the_breadcrumb(page, wiki):
     # Regression: the badges, fixed at the top left, covered the start of
     # the editor's breadcrumb (the logo and the first crumb).
-    wiki.write("draft", "# Draft\n\nNot committed yet.\n")   # → uncommitted badge
+    wiki.write("main/draft", "# Draft\n\nNot committed yet.\n")   # → uncommitted badge
     page.set_viewport_size({"width": 1600, "height": 800})
-    page.goto("/edit/draft")
+    page.goto("/edit/main/draft")
     badge = page.locator("#uncommitted-badge")
     expect(badge).to_be_visible()
     b = box_of(badge)
@@ -690,9 +690,9 @@ def test_long_side_toc_fades_and_follows(new_page, wiki):
     # A TOC taller than the window scrolls in its column: a fade shows there
     # is more, and the section being read stays in view.
     text = "# Many\n\n" + "".join(f"## Section {i}\n\n" + "Text. " * 80 + "\n\n" for i in range(1, 41))
-    wiki.write("many", text)
+    wiki.write("main/many", text)
     page = new_page(viewport={"width": 1600, "height": 600})
-    page.goto("/page/many")
+    page.goto("/page/main/many")
     rail = page.locator(".rail-left")
     expect(rail).to_have_class(re.compile(r"\brail-more-below\b"))
     expect(rail).not_to_have_class(re.compile(r"\brail-more-above\b"))
@@ -708,7 +708,7 @@ def test_long_side_toc_fades_and_follows(new_page, wiki):
 def test_back_to_top_in_the_left_column(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
-    page.goto("/page/release#part-1")
+    page.goto("/page/main/release#part-1")
     top = page.locator(".rail-top")
     page.evaluate("window.scrollTo(0, 0)")
     expect(top).to_be_hidden()
@@ -716,7 +716,7 @@ def test_back_to_top_in_the_left_column(new_page, wiki):
     expect(top).to_be_visible()
     top.click()
     page.wait_for_function("() => window.scrollY === 0")
-    assert page.url.endswith("/page/release")      # no #hash left behind
+    assert page.url.endswith("/page/main/release")      # no #hash left behind
     expect(top).to_be_hidden()
 
 
@@ -726,7 +726,7 @@ def test_page_actions_stay_in_the_header_when_scrolled(new_page, wiki):
     # header, and scroll away with it.
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     actions = page.locator(".page-header-actions")
     before = box_of(actions)
     page.evaluate("window.scrollTo(0, 1500)")
@@ -742,8 +742,8 @@ def test_page_menu(page, wiki):
     # The header's ⋯: keyboard (↓/↑ wrap, Esc back to the ⋯), History,
     # Rename… in a dialog, Delete… in its confirmation dialog; Watch and
     # Move to space… too, and for the tester alone no Discuss… (a team's).
-    wiki.write("talk", "# Talk\n\n## One\n\nText.\n")
-    page.goto("/page/talk")
+    wiki.write("main/talk", "# Talk\n\n## One\n\nText.\n")
+    page.goto("/page/main/talk")
     more = page.locator(".page-header-actions").get_by_role("button", name="More actions")
     menu = page.locator("#page-menu")
     expect(menu).to_be_hidden()
@@ -767,18 +767,18 @@ def test_page_menu(page, wiki):
     menu.get_by_role("menuitem", name="Rename…").click()
     field = page.locator("#page-rename-input")
     expect(field).to_be_focused()
-    field.fill("speech")
+    field.fill("main/speech")
     page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
-    page.wait_for_url("**/page/speech")
-    assert (wiki.root / "speech.md").exists() and not (wiki.root / "talk.md").exists()
+    page.wait_for_url("**/page/main/speech")
+    assert (wiki.root / "main/speech.md").exists() and not (wiki.root / "main/talk.md").exists()
     # A taken name brings the dialog back with the error.
-    wiki.write("other", "# Other\n")
+    wiki.write("main/other", "# Other\n")
     more.click()
     menu.get_by_role("menuitem", name="Rename…").click()
-    field.fill("other")
+    field.fill("main/other")
     page.keyboard.press("Enter")
     expect(page.locator("#page-rename-dialog")).to_be_visible()
-    expect(page.locator("#page-rename-dialog")).to_contain_text('A page named "other" already exists')
+    expect(page.locator("#page-rename-dialog")).to_contain_text('A page named "main/other" already exists')
     expect(page).not_to_have_url(re.compile("rename_name"))   # waits: page.url may be a moment behind the dialog
     page.keyboard.press("Escape")
     # Delete… asks first.
@@ -786,17 +786,17 @@ def test_page_menu(page, wiki):
     menu.get_by_role("menuitem", name="Delete…").click()
     expect(page.locator("#page-delete-dialog")).to_be_visible()
     page.locator("#page-delete-dialog").get_by_role("button", name="Cancel").click()
-    assert (wiki.root / "speech.md").exists()
+    assert (wiki.root / "main/speech.md").exists()
     # History is a link.
     more.click()
-    expect(menu.get_by_role("menuitem", name="History")).to_have_attribute("href", "/history/speech")
+    expect(menu.get_by_role("menuitem", name="History")).to_have_attribute("href", "/history/main/speech")
 
 
 def test_section_jump_keys(page, wiki):
     # ] / [ step through the page's sections (any width), the anchor in the
     # URL; the side TOC follows. At the ends nothing happens.
     _side_wiki(wiki)
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     top = lambda hid: page.evaluate(f"document.getElementById('{hid}').getBoundingClientRect().top")
     page.keyboard.press("]")
     assert abs(top("part-1") - 40) < 2 and page.url.endswith("#part-1")
@@ -819,11 +819,11 @@ def test_wide_images_use_the_middle_column(new_page, wiki):
     for name, w in (("wide.svg", 1400), ("small.svg", 200)):
         (assets / name).write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="80">'
                                    f'<rect width="{w}" height="80" fill="#888"/></svg>')
-    wiki.write("pics", "# Pics\n\nSome text to measure the column by, long enough to fill a line of it.\n\n"
+    wiki.write("main/pics", "# Pics\n\nSome text to measure the column by, long enough to fill a line of it.\n\n"
                        "![wide](/_assets/wide.svg)\n\n![small](/_assets/small.svg)\n\n"
                        "In a sentence ![wide](/_assets/wide.svg) stays.\n\n[[tasks:]]\n")
     page = new_page(viewport=BIG)
-    page.goto("/page/pics")
+    page.goto("/page/main/pics")
     text = box_of(page.locator(".page-content > p").first)
     col = box_of(page.locator(".page-col"))
     imgs = page.locator(".page-content img")
@@ -841,16 +841,16 @@ def test_tasks_quicknote_and_wiki_content_share_one_width(new_page, wiki):
     # Every view's content has the text's width, on big screens and small:
     # a page's text, a task list embed on it, /tasks, Notes and search results.
     _side_wiki(wiki)
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     wiki.write(layout.own(settings.TEST_USER, "2026-10-01_09-00-00_note"), "# Note\n")   # the signed-in user's Notes
     # 1440: side columns, but less room than BIG; they used to squeeze the
     # page's text there.
     for viewport in (BIG, {"width": 1440, "height": 900}, {"width": 1100, "height": 900}):
         page = new_page(viewport=viewport)
         boxes = {}
-        page.goto("/page/release")
+        page.goto("/page/main/release")
         boxes["text"] = box_of(page.locator(".page-content"))
-        page.goto("/page/tasks")
+        page.goto("/page/main/tasks")
         boxes["embed"] = box_of(page.locator(".tasks-app"))
         page.goto("/tasks")
         boxes["tasks"] = box_of(page.locator(".tasks-app"))
@@ -863,9 +863,9 @@ def test_tasks_quicknote_and_wiki_content_share_one_width(new_page, wiki):
 
 
 def test_section_task_chip_opens_its_tasks(page, wiki):
-    wiki.write("garden", "# Garden\n\n## Beds\n\nSoil.\n")
+    wiki.write("main/garden", "# Garden\n\n## Beds\n\nSoil.\n")
     page.request.post("/api/tasks", data={"title": "Weed [[Garden#Beds]]"})
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     chip = page.locator(".section-header .section-tasks")
     expect(chip.locator("summary")).to_have_text("☑ 1")
     expect(chip.locator("ul")).to_be_hidden()
@@ -878,7 +878,7 @@ def test_section_task_chip_opens_its_tasks(page, wiki):
     modal = page.locator("#task-edit-modal")
     expect(modal).to_be_visible()
     expect(modal.locator("#task-edit-title")).to_have_value("Weed [[Garden#Beds]]")
-    assert page.url.endswith("/page/garden")
+    assert page.url.endswith("/page/main/garden")
 
 
 @pytest.mark.parametrize("width", [1920, 1000])
@@ -890,7 +890,7 @@ def test_top_row_is_one_aligned_row(new_page, wiki, monkeypatch, width):
     monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
     _side_wiki(wiki)                                   # uncommitted pages: the badge shows
     page = new_page(viewport={"width": width, "height": 700})
-    page.goto("/page/release")
+    page.goto("/page/main/release")
     expect(page.locator("#uncommitted-badge")).to_be_visible()
     centre = lambda sel: (lambda b: b["y"] + b["height"] / 2)(box_of(page.locator(sel).first))
     row = centre(".breadcrumb .module-switch")
@@ -910,8 +910,8 @@ def test_history_flow(page, wiki):
     # History lists versions; a row opens one, ← Older / Newer → step through
     # them, Restore asks first, and "What this save changed" shows the diff.
     for text in ("v1", "v2", "v3"):
-        page.request.post("/edit/talk", form={"content": f"# Talk\n\n{text}\n"})
-    page.goto("/history/talk")
+        page.request.post("/edit/main/talk", form={"content": f"# Talk\n\n{text}\n"})
+    page.goto("/history/main/talk")
     rows = page.locator(".hist-row")
     expect(rows).to_have_count(3)
     expect(rows.first.locator(".hist-badge")).to_have_text("Current")
@@ -927,12 +927,12 @@ def test_history_flow(page, wiki):
     page.once("dialog", lambda d: d.dismiss())
     page.get_by_role("button", name="Restore this version").click()
     expect(page.locator(".version-where")).to_contain_text("1 version back")
-    assert "v3" in wiki.read("talk")
+    assert "v3" in wiki.read("main/talk")
     page.once("dialog", lambda d: d.accept())
     page.get_by_role("button", name="Restore this version").click()
-    page.wait_for_url("**/page/talk")
-    assert "v2" in wiki.read("talk")
-    page.goto("/history/talk")
+    page.wait_for_url("**/page/main/talk")
+    assert "v2" in wiki.read("main/talk")
+    page.goto("/history/main/talk")
     expect(rows.first.locator(".hist-what")).to_contain_text("Restored the version of")
     rows.nth(1).get_by_role("link", name="Changes").click()
     expect(page.locator(".diff-view .diff-add")).to_have_text("+v3")
@@ -946,34 +946,34 @@ def test_move_quicknote_to_wiki(page, wiki):
     # typing.
     note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_alex-notes")   # the signed-in user's note
     wiki.write(note, "# Alex notes\n\nText.\n")
-    wiki.write("conversations/2026-07-08_debrief", "# Debrief\n")
-    wiki.write("conversations/index", "# Conversations\n")
+    wiki.write("main/conversations/2026-07-08_debrief", "# Debrief\n")
+    wiki.write("main/conversations/index", "# Conversations\n")
     page.goto(f"/page/{note}")
     page.locator(".page-header-actions").get_by_role("button", name="More actions").click()
     page.locator("#page-menu").get_by_role("menuitem", name="Move to wiki…").click()
     dialog = page.locator("#page-promote-dialog")
     expect(page.locator("#promote-name")).to_be_focused()
-    expect(page.locator("#promote-slug")).to_have_text("alex-notes")
+    expect(page.locator("#promote-slug")).to_have_text("main/alex-notes")
     link_from = page.locator("#promote-link-from")
     # No folder: the home page is suggested to link from.
-    expect(link_from).to_have_value("index")
+    expect(link_from).to_have_value("main/index")
     # A folder without an index page: none.
-    page.locator("#promote-folder").fill("journal")
+    page.locator("#promote-folder").fill("main/journal")
     expect(link_from).to_have_value("")
-    page.locator("#promote-folder").fill("conversations/")
+    page.locator("#promote-folder").fill("main/conversations/")
     # The folder's index page is suggested to link from.
-    expect(link_from).to_have_value("conversations/index")
+    expect(link_from).to_have_value("main/conversations/index")
     page.locator("#promote-name").fill("Alex sync")
     dialog.get_by_label("Keep the date").check()
-    expect(page.locator("#promote-slug")).to_have_text("conversations/2026-10-08_alex-sync")
+    expect(page.locator("#promote-slug")).to_have_text("main/conversations/2026-10-08_alex-sync")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     dialog.get_by_role("button", name="Move").click()
     # Out of the private space it asks first; the yes moves it.
     expect(dialog.locator(".rename-ask")).to_be_visible()
     dialog.get_by_role("button", name="Yes, move it").click()
     # The page to link from opens in the editor, the link in the clipboard.
-    page.wait_for_url("**/edit/conversations/index")
-    assert (wiki.root / "conversations" / "2026-10-08_alex-sync.md").exists()
+    page.wait_for_url("**/edit/main/conversations/index")
+    assert (wiki.root / "main/conversations/2026-10-08_alex-sync.md").exists()
     link = "[[conversations/2026-10-08_alex-sync|Alex notes]]"
     hint = page.locator(".paste-hint")
     expect(hint).to_contain_text("Link copied.")
@@ -994,16 +994,16 @@ def test_append_quicknote_to_page(page, wiki):
     # on the new section there.
     note = layout.own(settings.TEST_USER, "2026-10-08_14-03-11_alex-notes")   # the signed-in user's note
     wiki.write(note, "# Alex notes\n\nText.\n")
-    wiki.write("people/alex", "# Alex\n\nAbout.\n")
+    wiki.write("main/people/alex", "# Alex\n\nAbout.\n")
     page.goto(f"/page/{note}")
     page.locator(".page-header-actions").get_by_role("button", name="More actions").click()
     page.locator("#page-menu").get_by_role("menuitem", name="Append to page…").click()
     dialog = page.locator("#page-append-dialog")
     expect(page.locator("#append-page")).to_be_focused()
     expect(page.locator("#append-heading")).to_have_value("Alex notes (2026-10-08)")
-    page.locator("#append-page").fill("people/alex")
+    page.locator("#append-page").fill("main/people/alex")
     dialog.get_by_role("button", name="Append").click()
-    page.wait_for_url("**/page/people/alex#alex-notes-2026-10-08")
+    page.wait_for_url("**/page/main/people/alex#alex-notes-2026-10-08")
     expect(page.locator("#alex-notes-2026-10-08")).to_be_visible()
     assert not (wiki.root / f"{note}.md").exists()
     # A page that doesn't exist brings the dialog back with the error.
@@ -1011,11 +1011,11 @@ def test_append_quicknote_to_page(page, wiki):
     page.goto(f"/page/{note}")
     page.locator(".page-header-actions").get_by_role("button", name="More actions").click()
     page.locator("#page-menu").get_by_role("menuitem", name="Append to page…").click()
-    page.locator("#append-page").fill("nowhere")
+    page.locator("#append-page").fill("main/nowhere")
     page.keyboard.press("Enter")
     expect(dialog).to_be_visible()
     expect(dialog).to_contain_text("There is no page of that name")
-    expect(page.locator("#append-page")).to_have_value("nowhere")
+    expect(page.locator("#append-page")).to_have_value("main/nowhere")
     expect(page).not_to_have_url(re.compile("append_page"))   # waits: page.url may be a moment behind the dialog
 
 
@@ -1024,8 +1024,8 @@ def test_uncommitted_list_layout(new_page, wiki, width):
     # Commit All sits in the header, ending where the list ends (it was a
     # bare button under the list, at the window's edge from 1320px), and on
     # a phone the list fits the screen.
-    wiki.write("loose", "# Loose\n")
-    wiki.write("other-notes", "# Other notes with a longer title\n")
+    wiki.write("main/loose", "# Loose\n")
+    wiki.write("main/other-notes", "# Other notes with a longer title\n")
     page = new_page(viewport={"width": width, "height": 700})
     page.goto("/uncommitted")
     btn = box_of(page.locator(".page-header-actions #commit-all-btn"))
@@ -1038,8 +1038,8 @@ def test_uncommitted_list_layout(new_page, wiki, width):
 def test_heading_links_copy_page_and_section_urls(page, wiki):
     # A link icon after the title and each heading, hidden until hovered;
     # a click copies the page's or the section's URL.
-    wiki.write("linked", "# Linked\n\n## First part\n\nText.\n\n### A detail\n\nMore.\n")
-    page.goto("/page/linked")
+    wiki.write("main/linked", "# Linked\n\n## First part\n\nText.\n\n### A detail\n\nMore.\n")
+    page.goto("/page/main/linked")
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     title_link = page.locator(".page-header h1 .heading-link")
     section_link = page.locator("article h2#first-part .heading-link")
@@ -1069,8 +1069,8 @@ def test_rename_into_private_asks_first(page, wiki, monkeypatch):
     # A move to another space: the dialog comes back with the question, the name kept.
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
-    wiki.write("ideas", "# Ideas\n")
-    page.goto("/page/ideas")
+    wiki.write("main/ideas", "# Ideas\n")
+    page.goto("/page/main/ideas")
     page.locator(".page-header-actions").get_by_role("button", name="More actions").click()
     page.get_by_role("menuitem", name="Rename…").click()
     dialog = page.locator("#page-rename-dialog")
@@ -1080,7 +1080,7 @@ def test_rename_into_private_asks_first(page, wiki, monkeypatch):
     expect(dialog.locator(".rename-ask")).to_contain_text(say.same(space=say.personal("alice")))
     expect(dialog.locator("#page-rename-input")).to_have_value(layout.own("alice", "ideas"))
     expect(page).not_to_have_url(re.compile("rename_"))
-    assert (wiki.root / "ideas.md").exists()
+    assert (wiki.root / "main/ideas.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
     page.wait_for_url(f"**/page/{layout.own("alice", "ideas")}")
 
@@ -1107,9 +1107,9 @@ def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
     # uncommitted badge and the Search pill, and the "…" took the badge's
     # clicks. The badges and the top actions lie over the path's overflow.
     _side_wiki(wiki)
-    wiki.write("garden/beds/a-long-page-name-here", "# A long page name here\n")
+    wiki.write("main/garden/beds/a-long-page-name-here", "# A long page name here\n")
     page = new_page(viewport={"width": 641, "height": 700})
-    page.goto("/page/garden/beds/a-long-page-name-here")
+    page.goto("/page/main/garden/beds/a-long-page-name-here")
     for sel in ("#uncommitted-badge", ".top-search"):
         expect(page.locator(sel)).to_be_visible()
         # Every point of the box, across its centre line, is the item's own.

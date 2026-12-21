@@ -97,7 +97,7 @@ def test_the_column_comes_at_1024px_before_the_pages_side_columns(new_page, wiki
     page.goto("/tasks")
     expect(page.locator(".page-grid")).not_to_have_class(re.compile(r"\blists-grid\b"))
     expect(page.locator(".rail-lists")).to_be_hidden()
-    list_page(page, wiki, "shop", "# Shop\n\n[[tasks: list=shop pin=1]]\n")
+    list_page(page, wiki, "main/shop", "# Shop\n\n[[tasks: list=shop pin=1]]\n")
     make_list(page, "work")
     page.goto("/tasks?list=shop")
     rail, sheet = page.locator(".lists-rail"), page.locator(".sheet")

@@ -32,13 +32,13 @@ AFTER = ' src=x onerror=alert(1) '
     '<img src=', '<!-- draft\n\nmore', '<div title="x\n<p>text</p>\n', '<style>p{}\n\nx',
 ])
 def test_a_trusted_part_spoils_its_own_nodes_only(page, part, how):
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     got = page.evaluate(BUILD, [[part], AFTER, how])
     assert got == {"onerror": 0, "href": AFTER, "text": AFTER, "attrs": ["class", "href"]}
 
 
 def test_a_forged_placeholder_is_never_filled(page):
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     got = page.evaluate("""async () => {
       const { html, trusted, putHtml } = await import('/public/js/html.js');
       const forged = Array.from({ length: 2000 }, (_, i) => `<template data-trusted="${i}"></template>`).join('');
@@ -53,7 +53,7 @@ def test_a_forged_placeholder_is_never_filled(page):
 def test_a_placeholder_the_browser_keeps_no_element_for_is_refused(page, box):
     # In these the placeholder is text (or inert content), so the part would
     # be dropped without a word.
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     got = page.evaluate("""async box => {
       const { html, trusted, putHtml } = await import('/public/js/html.js');
       const strings = Object.assign([`<${box}>`, `</${box}>`], { raw: [`<${box}>`, `</${box}>`] });

@@ -27,7 +27,7 @@ def _overlap(a, b) -> bool:
 
 def test_search_button_on_phones(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     btn = phone.locator(".action-search")
     expect(btn).to_be_visible()
     box = box_of(btn)
@@ -37,7 +37,7 @@ def test_search_button_on_phones(new_page, wiki):
 
 def test_search_button_opens_search_and_steps_aside_while_typing(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     phone.locator(".action-search").tap()
     expect(phone.locator("#search-modal")).to_be_visible()
     # The search field has focus (keyboard up), so the button steps aside.
@@ -47,14 +47,14 @@ def test_search_button_opens_search_and_steps_aside_while_typing(new_page, wiki)
 def test_no_action_buttons_in_editor(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     # The keyboard and the visual editor's bar use its room.
-    phone.goto("/edit/index")
+    phone.goto("/edit/main/index")
     expect(phone.locator(".action-buttons")).to_be_hidden()
 
 
 def test_page_end_not_hidden_behind_search_button(new_page, wiki):
-    wiki.write("long", "# Long\n\n" + "Filler.\n\n" * 60 + "The last line.\n")
+    wiki.write("main/long", "# Long\n\n" + "Filler.\n\n" * 60 + "The last line.\n")
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/long")
+    phone.goto("/page/main/long")
     phone.evaluate("scrollTo(0, document.body.scrollHeight)")
     last = box_of(phone.get_by_text("The last line."))
     assert last["y"] + last["height"] <= box_of(phone.locator(".action-search"))["y"]
@@ -67,7 +67,7 @@ def test_page_end_not_hidden_behind_search_button(new_page, wiki):
 
 def test_phone_tab_bar_spans_the_bottom_edge(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     bar = phone.locator(".action-buttons")
     b = box_of(bar)
     assert b["x"] == 0 and b["width"] == 390 and abs(b["y"] + b["height"] - 844) < 1
@@ -95,7 +95,7 @@ def test_phone_tab_bar_spans_the_bottom_edge(new_page, wiki):
 
 def test_phone_tab_bar_marks_and_opens_modules(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     tab = lambda m: phone.locator(f".action-buttons .action-module[data-module={m}]")
     expect(tab("wiki")).to_have_attribute("aria-current", "page")
     tab("tasks").tap()
@@ -110,9 +110,9 @@ def test_phone_tab_bar_marks_and_opens_modules(new_page, wiki):
 def test_no_note_in_a_full_wiki(page, wiki, monkeypatch):
     """storage-max: the note isn't made, and an alert says why."""
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
-    (wiki.root / "_assets").mkdir(exist_ok=True)
-    (wiki.root / "_assets" / "big.bin").write_bytes(b"x" * 20_000)
-    page.goto("/page/index")
+    (wiki.root / layout.uploads()).mkdir(parents=True, exist_ok=True)
+    (wiki.root / layout.uploads(layout.MAIN, "big.bin")).write_bytes(b"x" * 20_000)
+    page.goto("/page/main/index")
     page.keyboard.press("c")
     page.keyboard.press("n")
     page.locator("#new-note-title").fill("Idea")
@@ -120,13 +120,13 @@ def test_no_note_in_a_full_wiki(page, wiki, monkeypatch):
         page.locator("#new-note-title").press("Enter")
     assert "The wiki is full:" in dialog.value.message
     dialog.value.accept()
-    expect(page).to_have_url(re.compile(r"/page/index$"))
+    expect(page).to_have_url(re.compile(r"/page/main/index$"))
 
 
 def test_a_note_git_fails_says_so(page, wiki):
     """A commit git refuses (its branch locked): an alert says the note wasn't saved."""
     lock = wiki.branch_lock()
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.keyboard.press("c")
     page.keyboard.press("n")
     page.locator("#new-note-title").fill("Idea")
@@ -134,7 +134,7 @@ def test_a_note_git_fails_says_so(page, wiki):
         page.locator("#new-note-title").press("Enter")
     assert dialog.value.message == "Not saved: Zonewiki couldn\u2019t write the note (its log says why)."
     dialog.value.accept()
-    expect(page).to_have_url(re.compile(r"/page/index$"))
+    expect(page).to_have_url(re.compile(r"/page/main/index$"))
     lock.unlink()
 
 
@@ -156,7 +156,7 @@ def test_notes_page_has_a_new_note_button(page, wiki):
 def test_note_creates_a_quicknote(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     # In every module, the wiki too: Note always means a note.
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     phone.locator(".action-new-note").tap()
     expect(phone.locator("#modal")).to_be_visible()
     # The title field has focus (keyboard up), so the bar steps aside.
@@ -174,14 +174,14 @@ def test_note_creates_a_quicknote(new_page, wiki):
 
 def test_task_adds_a_task_to_your_inbox_from_the_wiki(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
-    list_page(phone, wiki, "tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
-    phone.goto("/page/index")
+    list_page(phone, wiki, "main/tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
+    phone.goto("/page/main/index")
     phone.locator(".action-task").tap()
     modal = phone.locator(".task-edit-modal[open]")
     expect(modal).to_be_visible()
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")         # the Inbox, whatever is pinned
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
-    expect(phone).to_have_url(re.compile(r"/page/index$"))   # stays on the page
+    expect(phone).to_have_url(re.compile(r"/page/main/index$"))   # stays on the page
 
 
 def test_task_creates_a_task_in_the_tasks(new_page, wiki):
@@ -198,7 +198,7 @@ def _phone_with_twelve_due(new_page, width):
     for i in range(12):
         phone.request.post("/api/tasks", data={
             "title": f"Task {i}", "due_date": "2020-01-01", "start_date": date.today().isoformat()})
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     bar = phone.locator(".action-buttons")
     expect(bar.locator(".module-due")).to_have_text("12")
     return bar, bar.locator(".action-module[data-module=tasks]"), bar.locator(".module-due")
@@ -235,7 +235,7 @@ def test_a_two_digit_due_count_stays_clear_of_the_next_tabs_icon(new_page, wiki,
 def test_tasks_tab_shows_the_due_count(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/api/tasks", data={"title": "Pay rent", "due_date": date.today().isoformat()})
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     due = phone.locator(".action-buttons .module-due")
     expect(due).to_have_text("1")
     expect(due).to_be_visible()
@@ -326,7 +326,7 @@ def test_tab_bar_takes_taps_below_its_box(new_page, wiki):
 # New notes and tasks come from the keyboard; the bottom bar is the phone's.
 
 def test_top_actions_on_desktop(page, wiki):
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     expect(page.locator(".action-buttons")).to_be_hidden()
     # Search, the bell and the menu's button: sharing mode, used now and then, takes no room while off.
     expect(page.locator(".top-actions > *")).to_have_count(3)
@@ -371,7 +371,7 @@ def _clear_of_the_breadcrumb(page, box):
 def test_a_phone_has_the_bell_and_the_menus_button_alone_of_the_top_actions(new_page, wiki):
     # Search is in the bar.
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     expect(phone.locator(".top-actions > :visible")).to_have_count(2)
     expect(phone.locator(".top-actions .top-updates")).to_be_visible()
     expect(phone.locator(".top-actions .top-user")).to_be_visible()
@@ -380,7 +380,7 @@ def test_a_phone_has_the_bell_and_the_menus_button_alone_of_the_top_actions(new_
 
 
 def test_top_search_and_the_new_note_key(page, wiki):
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     page.locator(".top-search").click()
     expect(page.locator("#search-modal")).to_be_visible()
     page.keyboard.press("Escape")
@@ -406,8 +406,8 @@ def new_task(page):
 
 def _home(page, wiki, embed="[[tasks: list=task view=today pin=1]]"):
     """A pinned list and a page that shows it, and a page without tasks."""
-    list_page(page, wiki, "tasks", f"# My tasks\n\n{embed}\n")
-    wiki.write("garden", "# Garden\n\nBeds.\n")
+    list_page(page, wiki, "main/tasks", f"# My tasks\n\n{embed}\n")
+    wiki.write("main/garden", "# Garden\n\nBeds.\n")
 
 
 def test_new_task_stays_on_the_page(team15b_mate, page, wiki):
@@ -415,11 +415,11 @@ def test_new_task_stays_on_the_page(team15b_mate, page, wiki):
     # there, for a task in the Inbox that starts today (though a list is
     # pinned, and opens on Open); a toast says where the task went.
     _home(page, wiki, "[[tasks: list=task view=open group=none pin=1]]")
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     new_task(page)
     modal = page.locator(".task-edit-modal[open]")
     expect(modal).to_be_visible()
-    assert page.url.endswith("/page/garden")
+    assert page.url.endswith("/page/main/garden")
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
     expect(_tags(modal)).to_have_count(0)
@@ -469,7 +469,7 @@ def test_new_task_falls_back_to_my_tasks(page, wiki):
     # whose task goes into the Inbox.
     _home(page, wiki)
     page.route("**/api/tasks/headless", lambda route: route.fulfill(status=500, body="no"))
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     new_task(page)
     page.wait_for_url(re.compile(r"/tasks\?list=mine(&new=1)?$"))
     modal = page.locator(".task-edit-modal[open]")
@@ -481,13 +481,13 @@ def test_new_task_on_a_page_that_shows_a_list_goes_to_the_inbox(page, wiki):
     # c t is the same on every page: on one that shows a list (a pinned one
     # too) its task is still the Inbox's; the list's own "+ New" adds to the list.
     _home(page, wiki)
-    page.goto("/page/tasks")
+    page.goto("/page/main/tasks")
     new_task(page)
     modal = page.locator(".task-edit-modal[open]")
     expect(modal).to_be_visible()
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
     expect(modal.locator(".task-edit-target")).to_have_text("Adds to your Inbox: only you see it.")
-    assert page.url.endswith("/page/tasks")
+    assert page.url.endswith("/page/main/tasks")
     page.keyboard.press("Escape")
     page.locator("#task-add-btn").click()
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("task")
@@ -512,13 +512,13 @@ def test_new_task_on_a_tags_view_has_no_lists_tags_nor_the_views(team15b_mate, p
 
 
 def test_new_task_without_a_home_has_no_tags(team15b_mate, page, wiki):
-    wiki.write("garden", "# Garden\n")
-    page.goto("/page/garden")
+    wiki.write("main/garden", "# Garden\n")
+    page.goto("/page/main/garden")
     page.keyboard.press("c")
     page.keyboard.press("t")
     modal = page.locator(".task-edit-modal[open]")
     expect(modal).to_be_visible()
-    assert page.url.endswith("/page/garden")
+    assert page.url.endswith("/page/main/garden")
     expect(_tags(modal)).to_have_count(0)
     expect(modal.locator(".tag-chip-yours")).to_have_text("@" + settings.TEST_USER)   # the Inbox's: yours
 
@@ -527,7 +527,7 @@ def test_c_t_in_the_editor_goes_to_the_inbox(team15b_mate, page, wiki):
     # The editor has a hidden tasks: the modal opens right there, for a task
     # in the Inbox.
     _home(page, wiki, "[[tasks: list=work pin=1]]")
-    page.goto("/edit/garden")
+    page.goto("/edit/main/garden")
     page_editor(page).blur()
     page.keyboard.press("c")
     page.keyboard.press("t")
@@ -536,19 +536,19 @@ def test_c_t_in_the_editor_goes_to_the_inbox(team15b_mate, page, wiki):
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
     expect(_tags(modal)).to_have_count(0)
     expect(modal.locator(".tag-chip-yours")).to_have_text("@" + settings.TEST_USER)   # the Inbox's: yours
-    assert "/edit/garden" in page.url
+    assert "/edit/main/garden" in page.url
 
 
 def test_g_t_goes_to_my_tasks(page, wiki):
     _home(page, wiki)
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     page.keyboard.press("g")
     page.keyboard.press("t")
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(page.locator("h1")).to_have_text("My tasks")
     # None pinned any more (its redirect to the list not followed: no visit).
     assert page.request.post("/tasks/pin-list", form={"list": "task", "pin": "0"}, max_redirects=0).status == 302
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     page.keyboard.press("g")
     page.keyboard.press("t")
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))    # My tasks still: a pin decides nothing about it
@@ -556,12 +556,12 @@ def test_g_t_goes_to_my_tasks(page, wiki):
 
 
 def test_c_n_opens_a_new_note_and_g_n_g_a_go_to_notes_and_all_tasks(page, wiki):
-    wiki.write("garden", "# Garden\n")
-    page.goto("/page/garden")
+    wiki.write("main/garden", "# Garden\n")
+    page.goto("/page/main/garden")
     page.keyboard.press("c")
     page.keyboard.press("n")
     expect(page.locator("#modal")).to_be_visible()
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     page.keyboard.press("g")
     page.keyboard.press("n")
     page.wait_for_url("**/notes")
@@ -575,8 +575,8 @@ def test_c_n_opens_a_new_note_and_g_n_g_a_go_to_notes_and_all_tasks(page, wiki):
 # (with users two pills: Wiki · Private and Tasks · Notes).
 
 def test_desktop_breadcrumb_switches_modules(page, wiki):
-    wiki.write("garden", "# Garden\n\nBeds.\n")
-    page.goto("/page/garden")
+    wiki.write("main/garden", "# Garden\n\nBeds.\n")
+    page.goto("/page/main/garden")
     switch = page.locator(".breadcrumb .module-switch .module-link")
     expect(switch.locator(".module-label")).to_have_text(["Wiki", "Private", "Tasks", "Notes"])
     expect(switch.nth(0)).to_have_attribute("aria-current", "page")
@@ -595,8 +595,8 @@ def test_desktop_breadcrumb_switches_modules(page, wiki):
 def test_desktop_switcher_is_set_apart_from_the_trail(page, wiki):
     # The switcher is a control, not a crumb: bordered pill groups, then a
     # thin vertical divider instead of "›" before the pages.
-    wiki.write("garden", "# Garden\n")
-    page.goto("/page/garden")
+    wiki.write("main/garden", "# Garden\n")
+    page.goto("/page/main/garden")
     switch = page.locator(".breadcrumb .module-switch")
     groups = switch.locator(".module-group")   # Wiki · Private, Tasks · Notes
     expect(groups).to_have_count(2)
@@ -613,7 +613,7 @@ def test_desktop_switcher_is_set_apart_from_the_trail(page, wiki):
 def test_desktop_breadcrumb_tasks_link_shows_the_due_count(page, wiki):
     page.request.post("/api/tasks", data={"title": "Overdue", "due_date": "2020-01-01"})
     page.request.post("/api/tasks", data={"title": "Due today", "due_date": date.today().isoformat()})
-    page.goto("/page/index")
+    page.goto("/page/main/index")
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("2")
     expect(tasks.locator(".module-focus")).to_have_text("2")
@@ -628,7 +628,7 @@ def test_task_counts_are_in_the_page_before_any_script(page, wiki):
     page.request.post("/api/tasks", data={"title": "Water plants", "start_date": date.today().isoformat()})
     page.route("**/public/zonewiki.js", lambda route: route.abort())
     page.route("**/api/tasks/due-count", lambda route: route.abort())
-    page.goto("/page/index", ready=False)       # its script never runs
+    page.goto("/page/main/index", ready=False)       # its script never runs
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("1")
     expect(tasks.locator(".module-focus")).to_have_text("2")
@@ -651,17 +651,17 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
     # of a list left out of it (pinned or not) and counts as the Tasks module;
     # New task adds one to the Inbox, and it is no stop in the navigation
     # trail. A page that shows a list is a page like any other: of the wiki.
-    list_page(page, wiki, "tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
+    list_page(page, wiki, "main/tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
     make_list(page, "shop")
     make_list(page, "someday", private=True, pin=True)   # with users only a list of one's own is left out
     assert page.request.post("/api/tasks/settings", data={"list": "private/someday", "set": {"home": "off"}}).ok
-    wiki.write("garden", "# Garden\n\nBeds.\n")
+    wiki.write("main/garden", "# Garden\n\nBeds.\n")
     # A shared list's task is in My tasks once it is assigned to the signed-in user.
     for title, name, who in (("Milk", "shop", settings.TEST_USER), ("Pay rent", "task", settings.TEST_USER),
                              ("Learn the oboe", "private/someday", None)):
         assert page.request.post("/api/tasks", data={"title": title, "list": name, "due_date": date.today().isoformat(),
                                                      **({"assignee": who} if who else {})}).ok
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("2")   # not the task of the list left out
     tasks.click()
@@ -672,7 +672,7 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
     expect(modal).to_be_visible()
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
     page.keyboard.press("Escape")
-    page.goto("/page/tasks")
+    page.goto("/page/main/tasks")
     expect(page.locator("body")).to_have_attribute("data-module", "wiki")
     expect(tasks).not_to_have_attribute("aria-current", "page")
 
@@ -683,25 +683,25 @@ def test_tasks_comes_back_to_the_list_chosen(page, wiki):
     page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
     make_list(page, "shop", pin=True)
     make_list(page, "work")
-    wiki.write("garden", "# Garden\n")
-    page.goto("/page/garden")
+    wiki.write("main/garden", "# Garden\n")
+    page.goto("/page/main/garden")
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     tasks.click()
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     page.locator('.tasks-place[data-place="list:shop"]').click()
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     page.locator(".breadcrumb .module-link[data-module=wiki]").click()
-    page.wait_for_url(re.compile(r"/$|/page/index$"))
+    page.wait_for_url(re.compile(r"/$|/page/main/index$"))
     tasks.click()
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     expect(page.locator(".page-header h1")).to_have_text("List: shop")
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     expect(page.locator(".action-buttons .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=shop")
     page.keyboard.press("g")
     page.keyboard.press("t")
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     # A new task from anywhere still goes to the Inbox.
-    page.goto("/page/garden")
+    page.goto("/page/main/garden")
     new_task(page)
     expect(page.locator(".task-edit-modal[open] select[id^=task-edit-list]")).to_have_value("")
 
@@ -709,15 +709,15 @@ def test_tasks_comes_back_to_the_list_chosen(page, wiki):
 def test_editor_has_the_views_top_row(page, wiki):
     # The editor is in the page's frame: the module switcher and the top
     # actions as on the view.
-    page.goto("/edit/index")
+    page.goto("/edit/main/index")
     expect(page.locator(".breadcrumb .module-link[data-module=wiki] svg")).to_be_visible()
     expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_be_visible()
     expect(page.locator(".top-actions .top-search")).to_be_visible()
 
 
 def test_desktop_toast_clear_of_the_buttons(page, wiki):
-    wiki.write("todo", "# Todo\n\n- [ ] Call the plumber\n")
-    page.goto("/page/todo")
+    wiki.write("main/todo", "# Todo\n\n- [ ] Call the plumber\n")
+    page.goto("/page/main/todo")
     page.locator(".task-list-item-checkbox").check()
     toast = page.locator(".task-undo-toast")
     expect(toast).to_be_visible()
@@ -725,7 +725,7 @@ def test_desktop_toast_clear_of_the_buttons(page, wiki):
 
 
 def test_no_action_buttons_in_desktop_editor(page, wiki):
-    page.goto("/edit/index")
+    page.goto("/edit/main/index")
     expect(page.locator(".action-buttons")).to_be_hidden()
 
 
@@ -733,9 +733,9 @@ def test_no_action_buttons_in_desktop_editor(page, wiki):
 
 def test_badges_do_not_cover_breadcrumb_on_phone(new_page, wiki):
     # Regression: the fixed badges sat on top of "Zonewiki ›" on narrow screens.
-    wiki.write("draft", "# Draft\n\nNot committed yet.\n")   # → uncommitted badge
+    wiki.write("main/draft", "# Draft\n\nNot committed yet.\n")   # → uncommitted badge
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/draft")
+    phone.goto("/page/main/draft")
     badge = phone.locator("#uncommitted-badge")
     expect(badge).to_be_visible()
     _clear_of_the_crumbs(phone, badge)
@@ -758,11 +758,11 @@ def test_the_badge_coming_moves_nothing_on_phone(new_page, wiki):
     # users (Sign out already in that row) main's top padding shrank as it
     # came and moved the page up a whole rem. It is on the breadcrumb's row
     # now, which keeps its room.
-    wiki.write("draft", "# Draft\n\nNot committed yet.\n")   # → uncommitted badge
+    wiki.write("main/draft", "# Draft\n\nNot committed yet.\n")   # → uncommitted badge
     phone = new_page(**TOUCH_PHONE)
     held = []
     phone.route("**/api/uncommitted", lambda route: held.append(route))
-    phone.goto("/page/draft", settled=False)
+    phone.goto("/page/main/draft", settled=False)
     wait_until(phone, lambda: held, settled=False)
     badge = phone.locator("#uncommitted-badge")
     expect(badge).to_be_hidden()
@@ -782,9 +782,9 @@ def test_the_badge_coming_moves_nothing_on_phone(new_page, wiki):
 # ── Compact Plan board ───────────────────────────────────────────────────────
 
 def test_empty_sections_are_single_rows(page, wiki):
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     page.request.post("/api/tasks", data={"title": "Today's", "start_date": date.today().isoformat()})
-    page.goto("/page/tasks?view=open&group=none")
+    page.goto("/page/main/tasks?view=open&group=none")
     open_tab(page, "plan")
     empties = page.locator(".board-day-divider.board-day--empty")
     expect(empties).to_have_count(8)   # Tomorrow + five more days + Later + Unplanned
@@ -801,9 +801,9 @@ def test_empty_sections_are_single_rows(page, wiki):
 
 
 def test_empty_sections_are_finger_sized_on_touch(new_page, wiki):
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     phone = new_page(**TOUCH_PHONE)
-    phone.goto("/page/tasks?view=open&group=none")
+    phone.goto("/page/main/tasks?view=open&group=none")
     open_tab(phone, "plan")
     assert all(box_of(r)["height"] >= 40
                for r in phone.locator(".board-day--empty").all())
@@ -812,11 +812,11 @@ def test_empty_sections_are_finger_sized_on_touch(new_page, wiki):
 def test_board_layout_does_not_change_when_a_drag_starts(new_page, wiki):
     # Nothing may grow or shift when a card is picked up: the section you
     # aim at has to stay where it was.
-    wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/api/tasks", data={"title": "Water plants",
                                           "start_date": date.today().isoformat()})
-    phone.goto("/page/tasks?view=open&group=none")
+    phone.goto("/page/main/tasks?view=open&group=none")
     open_tab(phone, "plan")
     rows = phone.locator(".board-day-divider")
     before = [box_of(r) for r in rows.all()]
@@ -836,7 +836,7 @@ def test_sign_out_is_in_the_menu_on_a_phone(new_page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/login", form={"username": "alice", "password": "pw"})
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     expect(phone.locator(".signout-form")).to_have_count(0)
     expect(phone.get_by_role("button", name="Sign out")).to_be_hidden()
     phone.locator(".top-user").tap()
@@ -850,10 +850,10 @@ def test_the_menus_button_is_on_the_breadcrumbs_row_on_a_phone(new_page, wiki, m
     """A phone's page starts with the breadcrumb: no row above it. The round
     user button is at the row's right end, the breadcrumb clear of it."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
-    wiki.write("garden/beds/a-page-with-a-rather-long-name", "# A page with a rather long name for a phone's row\n")
+    wiki.write("main/garden/beds/a-page-with-a-rather-long-name", "# A page with a rather long name for a phone's row\n")
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/login", form={"username": "alice", "password": "pw"})
-    for url in ("/page/index", "/page/garden/beds/a-page-with-a-rather-long-name", "/tasks?list=mine", "/notes"):
+    for url in ("/page/main/index", "/page/main/garden/beds/a-page-with-a-rather-long-name", "/tasks?list=mine", "/notes"):
         phone.goto(url)
         btn = phone.locator(".top-user")
         expect(btn).to_be_visible()
@@ -876,9 +876,9 @@ def test_the_menus_button_is_on_the_breadcrumbs_row_on_a_phone(new_page, wiki, m
 def test_breadcrumb_crumbs_show_without_the_script(page, wiki):
     # The server draws the whole breadcrumb and no script changes it on a
     # wide row: its crumbs show from the first paint, its script or not.
-    wiki.write("garden/beds", "# Beds\n")
+    wiki.write("main/garden/beds", "# Beds\n")
     page.route("**/public/zonewiki.js", lambda route: route.abort())
-    page.goto("/page/garden/beds", ready=False)        # its script never runs
+    page.goto("/page/main/garden/beds", ready=False)        # its script never runs
     for name in ("Garden", "Beds"):
         crumb = page.locator(".breadcrumb > :is(a, span)", has_text=name)
         assert crumb.evaluate("el => getComputedStyle(el).visibility") == "visible", name
@@ -893,12 +893,12 @@ def test_the_user_button_opens_the_account_menu_on_a_phone(new_page, wiki, monke
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/login", form={"username": "bob", "password": "bob-pw"})
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     phone.locator(".top-user").tap()
     expect(phone.locator('.module-menu:not(.spaces-menu) [role="menuitem"]:visible')).to_have_text(["Changes", "Watched pages", "Settings", "Help", "Sign out"])   # no admin: no Admin
     phone.request.post("/logout")
     phone.request.post("/login", form={"username": "alice", "password": "pw"})   # an admin
-    phone.goto("/page/index")
+    phone.goto("/page/main/index")
     expect(phone.locator('.action-buttons [data-module="spaces"]')).to_have_count(0)   # in no space: no tab
     expect(phone.get_by_role("link", name="Admin")).to_be_hidden()                    # nothing of it in the page's top
     btn = phone.locator(".top-user")

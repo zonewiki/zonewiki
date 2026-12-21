@@ -21,13 +21,13 @@ def editors(page, new_page, wiki, monkeypatch):
     taking a change made elsewhere only at their own saves (took_live
     turns live changes on)."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
-    wiki.write("plans", PAGE)
+    wiki.write("main/plans", PAGE)
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "Plans")
     bob = new_page()
     for pg, name in ((page, "alice"), (bob, "bob")):
         pg.request.post("/login", form={"username": name, "password": "pw"})
-        pg.goto("/edit/plans")
+        pg.goto("/edit/main/plans")
         no_live_changes(pg)
     return page, bob
 
@@ -72,11 +72,11 @@ def test_an_idle_editor_takes_a_change_made_elsewhere(editors, wiki, editor_surf
     head = wiki.head()
     want = PAGE.replace("Second.", "Second. By Bob.")
     took_live(alice, want)
-    assert wiki.read("plans") == want
+    assert wiki.read("main/plans") == want
     assert wiki.head() == head
     type_after(alice, " By Alice.", "First.")
     saved(alice)
-    assert wiki.read("plans") == want.replace("First.", "First. By Alice.")
+    assert wiki.read("main/plans") == want.replace("First.", "First. By Alice.")
     expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
@@ -145,7 +145,7 @@ def test_a_merge_that_met_nothing_new_marks_the_visual_text_saved(editor_surface
         try { s.getText(); } finally { md.serialize = serialize; }
         return calls;
     }""")
-    assert (wiki.read("plans"), calls) == (PAGE.replace("First.", "First. Same."), 0)
+    assert (wiki.read("main/plans"), calls) == (PAGE.replace("First.", "First. Same."), 0)
 
 
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
@@ -172,21 +172,21 @@ def test_a_tint_that_fails_takes_the_change_all_the_same(editor_surface, editors
     expect(alice.locator(".zv-host .zv-fresh")).to_have_count(0)
     type_after(alice, " By Alice.", "First.")
     saved(alice)
-    assert wiki.read("plans") == want.replace("First.", "First. By Alice.")
+    assert wiki.read("main/plans") == want.replace("First.", "First. By Alice.")
 
 
 def test_an_idle_section_editor_takes_a_change_to_its_section(editors, wiki):
     """alice edits ## Two alone; bob changes the page: her section is the
     page's as it is now."""
     alice, bob = editors
-    alice.goto("/edit/plans?section=2")
+    alice.goto("/edit/main/plans?section=2")
     page_editor(alice).expect_text("## Two\n\nSecond.")
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
     took_live(alice, "## Two\n\nSecond. By Bob.")
     type_after(alice, " By Alice.", "By Bob.")
     saved(alice)
-    assert wiki.read("plans") == PAGE.replace("Second.", "Second. By Bob. By Alice.")
+    assert wiki.read("main/plans") == PAGE.replace("Second.", "Second. By Bob. By Alice.")
 
 
 @pytest.mark.both_surfaces
@@ -207,7 +207,7 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_su
     editor.expect_text(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
     expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     expect(alice.locator(".conflict-banner")).to_have_count(0)
-    assert wiki.read("plans") == editor.text()
+    assert wiki.read("main/plans") == editor.text()
     # Her cursor stayed where she typed.
     if editor_surface == "markdown":
         assert editor.caret() == editor.text().index("By Alice.") + len("By Alice.")
@@ -230,10 +230,10 @@ def test_both_adding_an_item_at_a_lists_end_is_no_clash(editors, wiki):
     the page and both editors hold bob's item, saved first, then hers."""
     alice, bob = editors
     listed = PAGE + "\n- one\n- two\n"
-    wiki.write("plans", listed)
+    wiki.write("main/plans", listed)
     wiki.git("commit", "-qam", "A list")
     for pg in editors:
-        pg.goto("/edit/plans")
+        pg.goto("/edit/main/plans")
     for pg, item in ((bob, "bob's"), (alice, "alice's")):
         page_editor(pg).caret_after("- two")
         page_editor(pg).insert("\n- " + item)
@@ -242,7 +242,7 @@ def test_both_adding_an_item_at_a_lists_end_is_no_clash(editors, wiki):
     page_editor(alice).expect_text(want)
     expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     expect(alice.locator(".conflict-banner")).to_have_count(0)
-    assert wiki.read("plans") == want
+    assert wiki.read("main/plans") == want
     took_live(bob, want, by="alice")
 
 
@@ -279,7 +279,7 @@ def test_a_section_editor_takes_no_note_for_another_section(editors, wiki):
     """bob changes ## One; alice's editor on ## Two takes the new hash and
     range alone: no note, and her next save is no merge."""
     alice, bob = editors
-    alice.goto("/edit/plans?section=2")
+    alice.goto("/edit/main/plans?section=2")
     page_editor(alice).expect_text("## Two\n\nSecond.")
     type_after(bob, " By Bob.", "First.")
     saved(bob)
@@ -287,10 +287,10 @@ def test_a_section_editor_takes_no_note_for_another_section(editors, wiki):
     no_merge_note(alice)
     page_editor(alice).expect_text("## Two\n\nSecond.")
     type_after(alice, " By Alice.", "Second.")
-    with alice.expect_response("**/api/save/plans") as res:
+    with alice.expect_response("**/api/save/main/plans") as res:
         pass
     assert not res.value.json().get("merged")
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. By Alice.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. By Alice.")
 
 
 def test_unsaved_typing_takes_a_change_in_other_lines_and_stays_unsaved(editors, wiki):
@@ -308,7 +308,7 @@ def test_unsaved_typing_takes_a_change_in_other_lines_and_stays_unsaved(editors,
     page_editor(alice).expect_text(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
     expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     expect(alice.locator("#save-dot")).to_have_class("save-dot unsaved")
-    assert wiki.read("plans") == PAGE.replace("Second.", "Second. By Bob.")
+    assert wiki.read("main/plans") == PAGE.replace("Second.", "Second. By Bob.")
 
 
 @pytest.mark.both_surfaces
@@ -340,7 +340,7 @@ def test_typing_on_takes_the_other_persons_lines_before_a_pause(editors, wiki, e
     saved(alice)
     want = PAGE.replace("First.", "First. ABC").replace("Second.", "Second.\n\nBob's line.")
     editor.expect_text(want)
-    assert wiki.read("plans") == want
+    assert wiki.read("main/plans") == want
     expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
@@ -370,7 +370,7 @@ def test_nothing_is_taken_while_a_composition_is_open(editors, wiki, editor_surf
     saved(alice)
     want = PAGE.replace("First.", "First. Aか!").replace("Second.", "Second.\n\nBob's line.")
     editor.expect_text(want)
-    assert wiki.read("plans") == want
+    assert wiki.read("main/plans") == want
 
 
 def test_a_take_in_a_section_editor_saves_into_the_right_place(editors, wiki):
@@ -380,10 +380,10 @@ def test_a_take_in_a_section_editor_saves_into_the_right_place(editors, wiki):
     is now, the page whole."""
     alice, bob = editors
     page = PAGE.replace("Second.", "Second.\n\nThird.\n\nFourth.")
-    wiki.write("plans", page)
+    wiki.write("main/plans", page)
     wiki.git("commit", "-qam", "Longer")
-    bob.goto("/edit/plans")
-    alice.goto("/edit/plans?section=2")
+    bob.goto("/edit/main/plans")
+    alice.goto("/edit/main/plans?section=2")
     page_editor(alice).expect_text("## Two\n\nSecond.\n\nThird.\n\nFourth.")
     type_after(bob, " By Bob, a longer line.", "First.")
     type_after(bob, "\n\nBob's line.", "Fourth.")
@@ -397,7 +397,7 @@ def test_a_take_in_a_section_editor_saves_into_the_right_place(editors, wiki):
     alice.unroute("**/api/save/**")
     alice.keyboard.type("B")
     saved(alice)
-    assert wiki.read("plans") == page.replace("First.", "First. By Bob, a longer line.") \
+    assert wiki.read("main/plans") == page.replace("First.", "First. By Bob, a longer line.") \
         .replace("Second.", "Second. AB").replace("Fourth.", "Fourth.\n\nBob's line.")
 
 
@@ -467,7 +467,7 @@ def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
     saved(alice)
     want = PAGE.replace("First.", "First. AB").replace("Second.", "Second. By Bob.")
     page_editor(alice).expect_text(want, timeout=10000)
-    assert wiki.read("plans") == want
+    assert wiki.read("main/plans") == want
 
 
 @pytest.fixture()
@@ -497,12 +497,12 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki, editor_surface):
     editor = page_editor(alice)
     editor.expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
     alice.wait_for_timeout(2500)
-    assert "By Alice" not in wiki.read("plans")      # not saved with the markers in
+    assert "By Alice" not in wiki.read("main/plans")      # not saved with the markers in
     resolved = PAGE.replace("First.", "First. By Bob and Alice.")
     editor.select_all()
     editor.insert(resolved)
     saved(alice)
-    assert wiki.read("plans") == resolved
+    assert wiki.read("main/plans") == resolved
     expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
@@ -525,10 +525,10 @@ def test_the_text_is_read_only_while_the_banner_shows(clash, wiki):
     assert editor.text() == held
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_have_count(0)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice.")
     type_after(alice, " Later.", "By Alice.")
     saved(alice)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice. Later.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice. Later.")
 
 
 @pytest.mark.both_surfaces
@@ -594,9 +594,9 @@ def test_keep_mine_of_changes_left_leaves_nothing_to_undo(editors, wiki):
     type_after(bob, " By Bob.", "First.")
     saved(bob)
     type_after(alice, " By Alice.", "First.")
-    alice.goto("/page/index")
-    wait_until(alice, (wiki.root / ".zone/drafts/alice/plans.json").exists)
-    alice.goto("/edit/plans")
+    alice.goto("/page/main/index")
+    wait_until(alice, (wiki.root / ".zone/drafts/alice/main/plans.json").exists)
+    alice.goto("/edit/main/plans")
     banner = alice.locator(".conflict-banner")
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_have_count(0)
@@ -614,7 +614,7 @@ def test_reload_theirs_keeps_mine_in_the_history(clash, wiki):
     banner.get_by_role("button", name="Reload theirs").click()
     page_editor(alice).expect_text(PAGE.replace("First.", "First. By Bob."))
     log = wiki.git("log", "--format=%an %s").splitlines()
-    assert log[:3] == ["alice Reload plans", "alice Set aside an edit of plans", "bob Save plans"]
+    assert log[:3] == ["alice Reload main/plans", "alice Set aside an edit of main/plans", "bob Save main/plans"]
     assert "First. By Alice." in wiki.git("show", "HEAD~1:plans.md")
 
 
@@ -623,15 +623,15 @@ def test_keep_mine_overwrites_with_theirs_in_git(clash, wiki):
     alice, _, banner = clash
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_have_count(0)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice.")
-    assert wiki.git("log", "-1", "--format=%an %s").strip() == "bob Save plans"
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice.")
+    assert wiki.git("log", "-1", "--format=%an %s").strip() == "bob Save main/plans"
     assert "First. By Bob." in wiki.git("show", "HEAD:plans.md")
     # Her editor saves on from what Keep mine wrote: no merge, no banner.
     type_after(alice, " Again.", "By Alice.")
     saved(alice)
     no_merge_note(alice)
     expect(alice.locator(".conflict-banner")).to_have_count(0)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice. Again.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice. Again.")
 
 
 @pytest.mark.both_surfaces
@@ -644,7 +644,7 @@ def test_done_on_a_clash_shows_the_banner_with_its_choices(editors):
     banner = alice.locator(".conflict-banner")
     expect(banner).to_contain_text("bob changed the same lines")
     expect(banner.get_by_role("button", name="Merge by hand")).to_be_visible()
-    assert "/edit/plans" in alice.url
+    assert "/edit/main/plans" in alice.url
 
 
 @pytest.mark.both_surfaces
@@ -655,11 +655,11 @@ def test_changes_left_in_conflict_come_back_on_the_next_visit(editors, wiki):
     type_after(bob, " By Bob.", "First.")
     saved(bob)
     type_after(alice, " By Alice.", "First.")
-    alice.goto("/page/index")                  # before her auto-save: the save on leaving
-    kept = wiki.root / ".zone/drafts/alice/plans.json"
+    alice.goto("/page/main/index")                  # before her auto-save: the save on leaving
+    kept = wiki.root / ".zone/drafts/alice/main/plans.json"
     wait_until(alice, kept.exists)
-    assert "By Alice" not in wiki.read("plans")
-    alice.goto("/edit/plans")
+    assert "By Alice" not in wiki.read("main/plans")
+    alice.goto("/edit/main/plans")
     banner = alice.locator(".conflict-banner")
     expect(banner).to_contain_text("You left changes here")
     expect(banner.get_by_role("button", name="Merge by hand")).to_be_visible()
@@ -668,7 +668,7 @@ def test_changes_left_in_conflict_come_back_on_the_next_visit(editors, wiki):
     fresh_seen(alice, lambda: banner.count() == 0)
     assert fresh_texts(alice) == []       # her own text: no tint
     alice.clock.resume()
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice.")
     assert not kept.exists()
     assert "First. By Bob." in wiki.git("show", "HEAD:plans.md")     # his, in git
 
@@ -687,12 +687,12 @@ def test_an_editor_left_open_never_saves_as_the_next_user_signed_in(editors, wik
     alice.get_by_role("button", name="Done").click()
     expect(failed).to_contain_text("no longer signed in as alice")
     settle(alice)
-    assert "/edit/plans" in alice.url
-    assert wiki.read("plans") == PAGE
-    assert not (wiki.root / ".zone/drafts/bob/plans.json").exists()
+    assert "/edit/main/plans" in alice.url
+    assert wiki.read("main/plans") == PAGE
+    assert not (wiki.root / ".zone/drafts/bob/main/plans.json").exists()
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
     alice.reload()
-    wait_until(alice, lambda: "First. By Alice." in wiki.read("plans"))
+    wait_until(alice, lambda: "First. By Alice." in wiki.read("main/plans"))
 
 
 def test_a_new_pages_done_under_another_users_session_stays_in_the_editor(editors, wiki):
@@ -702,18 +702,18 @@ def test_a_new_pages_done_under_another_users_session_stays_in_the_editor(editor
     text kept as her copy, never the refusal's page. Signed in again, the
     text is hers."""
     alice, _ = editors
-    alice.goto("/edit/fresh-idea")
+    alice.goto("/edit/main/fresh-idea")
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
     page_editor(alice).caret_after("Fresh")
     alice.keyboard.type(" words")
     alice.get_by_role("button", name="Done").click()      # before her auto-save
     expect(alice.locator("#save-failed")).to_contain_text("no longer signed in as alice")
-    assert "/edit/fresh-idea" in alice.url
-    assert alice.evaluate("Object.keys(localStorage).filter(k => k.startsWith('zone-copy|alice|fresh-idea|')).length") == 1
-    assert not (wiki.root / "fresh-idea.md").exists()
+    assert "/edit/main/fresh-idea" in alice.url
+    assert alice.evaluate("Object.keys(localStorage).filter(k => k.startsWith('zone-copy|alice|main%2Ffresh-idea|')).length") == 1
+    assert not (wiki.root / "main/fresh-idea.md").exists()
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
     alice.reload()
-    wait_until(alice, lambda: (wiki.root / "fresh-idea.md").exists() and " words" in wiki.read("fresh-idea"))
+    wait_until(alice, lambda: (wiki.root / "main/fresh-idea.md").exists() and " words" in wiki.read("main/fresh-idea"))
 
 def wait_for(pg, path):
     for _ in range(50):
@@ -731,10 +731,10 @@ def test_leaving_in_a_conflict_keeps_the_text(clash, wiki, state):
     alice, _, banner = clash
     if state == "markers left":
         banner.get_by_role("button", name="Merge by hand").click()
-    alice.goto("/page/index")
-    assert wait_for(alice, wiki.root / ".zone/drafts/alice/plans.json")
-    assert "By Alice" not in wiki.read("plans")
-    alice.goto("/edit/plans")
+    alice.goto("/page/main/index")
+    assert wait_for(alice, wiki.root / ".zone/drafts/alice/main/plans.json")
+    assert "By Alice" not in wiki.read("main/plans")
+    alice.goto("/edit/main/plans")
     expect(alice.locator(".conflict-banner")).to_contain_text("You left changes here")
 
 
@@ -743,16 +743,16 @@ def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     """The draft offered, merged by hand into other words: the auto-save
     names it (left_base), so it goes though the page doesn't hold its text."""
     alice, _, _ = clash
-    kept = wiki.root / ".zone/drafts/alice/plans.json"
-    alice.goto("/page/index")
+    kept = wiki.root / ".zone/drafts/alice/main/plans.json"
+    alice.goto("/page/main/index")
     assert wait_for(alice, kept)
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     banner = alice.locator(".conflict-banner")
     banner.get_by_role("button", name="Merge by hand").click()
     expect(banner).to_have_count(0)
     page_editor(alice).set_text(PAGE.replace("First.", "First. By Bob and Alice."))   # an input event
     saved(alice)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob and Alice.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Bob and Alice.")
     assert not kept.exists()
     expect(alice.locator("#left-draft-base")).to_have_count(0)
 
@@ -762,11 +762,11 @@ def test_merge_by_hand_before_the_visual_editor_loads_says_why(clash, wiki):
     """Merge by hand pressed while the visual editor is still loading: the
     page stays in markdown, and the note says why, as after a swap."""
     alice, _, _ = clash
-    alice.goto("/page/index")
-    assert wait_for(alice, wiki.root / ".zone/drafts/alice/plans.json")
+    alice.goto("/page/main/index")
+    assert wait_for(alice, wiki.root / ".zone/drafts/alice/main/plans.json")
     held = []
     alice.route("**/js/visual/surface.js*", lambda route: held.append(route))
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     banner = alice.locator(".conflict-banner")
     banner.get_by_role("button", name="Merge by hand").click()
     expect(banner).to_have_count(0)
@@ -798,7 +798,7 @@ def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     assert search.input_value() == ""
     want = PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob.")
     page_editor(alice).expect_text(want)
-    assert wiki.read("plans") == want
+    assert wiki.read("main/plans") == want
 
 
 @pytest.mark.parametrize("old,new", [
@@ -808,8 +808,8 @@ def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     ("", "x\n"),
 ])
 def test_replace_changed_lines(page, wiki, old, new):
-    wiki.write("plans", PAGE)
-    page.goto("/edit/plans")
+    wiki.write("main/plans", PAGE)
+    page.goto("/edit/main/plans")
     got = page.evaluate("""async ([old, text]) => {
         const { replaceChangedLines } = await import('/public/js/surface-markdown.js');
         const t = document.createElement('textarea');
@@ -931,8 +931,8 @@ def test_bands_that_cant_be_laid_leave_the_take_alone(editors, wiki):
 def test_lines_taken_out_at_the_end_band_below_the_last_line(page, wiki):
     """A text with no line break at its end loses its last line: the thin
     band lies below the line now last (line 2), not over it."""
-    wiki.write("plans", PAGE)
-    page.goto("/page/plans")
+    wiki.write("main/plans", PAGE)
+    page.goto("/page/main/plans")
     line = page.evaluate("""async () => {
         const { markdownSurface } = await import('/public/js/surface-markdown.js');
         const t = document.createElement('textarea');
@@ -964,8 +964,8 @@ def test_lines_taken_out_at_the_end_band_below_the_last_line(page, wiki):
      "s\n" + "\n".join(f"n{i}" for i in range(300)) + "\ne", [(1, 301, 1, 301)]),
 ])
 def test_changed_line_runs(page, wiki, old, new, runs):
-    wiki.write("plans", PAGE)
-    page.goto("/page/plans")
+    wiki.write("main/plans", PAGE)
+    page.goto("/page/main/plans")
     got = page.evaluate("""async ([old, text]) => {
         const { changedLineRuns } = await import('/public/js/linediff.js');
         return changedLineRuns(old, text).map(r => [r.from, r.to, r.oldFrom, r.oldTo]);
@@ -975,10 +975,10 @@ def test_changed_line_runs(page, wiki, old, new, runs):
 
 def section_clash(page, wiki, theirs):
     """An editor on ## Two, then the page changed to theirs, the same lines too."""
-    wiki.write("plans", PAGE)
+    wiki.write("main/plans", PAGE)
     no_live_changes(page)
-    page.goto("/edit/plans?section=2")
-    wiki.write("plans", theirs)
+    page.goto("/edit/main/plans?section=2")
+    wiki.write("main/plans", theirs)
     type_after(page, " Mine.", "Second.")
     banner = page.locator(".conflict-banner")
     expect(banner).to_be_visible()
@@ -991,7 +991,7 @@ def test_keep_mine_finds_its_section_after_one_was_added_above(page, wiki):
     banner = section_clash(page, wiki, theirs)
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_have_count(0)
-    assert wiki.read("plans") == theirs.replace("Second, theirs.", "Second. Mine.")
+    assert wiki.read("main/plans") == theirs.replace("Second, theirs.", "Second. Mine.")
 
 
 @pytest.mark.both_surfaces
@@ -1000,7 +1000,7 @@ def test_keep_mine_writes_nothing_when_its_section_is_gone(page, wiki):
     banner = section_clash(page, wiki, theirs)
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_contain_text("nothing was overwritten")
-    assert wiki.read("plans") == theirs
+    assert wiki.read("main/plans") == theirs
 
 
 # ── The visual editor: a merged text it can't show ────────────────────────────
@@ -1028,7 +1028,7 @@ def test_a_merge_the_visual_editor_cant_show_goes_into_markdown(editor_surface, 
     expect(alice.locator("#editor-note")).to_have_text(
         "This page has text the visual editor can’t show safely, so it is in markdown.")
     page_editor(alice).expect_text(want)
-    assert wiki.read("plans") == want
+    assert wiki.read("main/plans") == want
 
 
 LONG = ("# Plans\n\n" + "".join(f"Intro paragraph {i}.\n\n" for i in range(3)) + "## List\n\n"
@@ -1043,13 +1043,13 @@ def long_plans(page, new_page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
 
     def open_(text=LONG):
-        wiki.write("plans", text)
+        wiki.write("main/plans", text)
         wiki.git("add", "-A")
         wiki.git("commit", "-qm", "Plans")
         alice, bob = page, new_page()
         alice.request.post("/login", form={"username": "alice", "password": "pw"})
         bob.request.post("/login", form={"username": "bob", "password": "pw"})
-        alice.goto("/edit/plans")
+        alice.goto("/edit/main/plans")
         no_live_changes(alice)
         return alice, bob
     return open_
@@ -1057,7 +1057,7 @@ def long_plans(page, new_page, wiki, monkeypatch):
 
 def long_plans_take(alice, bob, text):
     """bob saves text onto plans, alice's editor takes it."""
-    save_elsewhere(bob.request, "plans", text)
+    save_elsewhere(bob.request, "main/plans", text)
     alice.unroute("**/api/page-hash/**")
     ask_now(alice)
     page_editor(alice).expect_text(text)
@@ -1181,10 +1181,10 @@ def test_signing_out_removes_the_copies(editors):
     alice.route("**/api/save/**", lambda route: route.abort())
     type_after(alice, " By Alice.", "First.")
     wait_until(alice, lambda: copy_keys(alice), settled=False)
-    alice.goto("/page/index")
+    alice.goto("/page/main/index")
     keys = copy_keys(alice)
-    assert len(keys) == 1 and keys[0].startswith("zone-copy|alice|plans|")
-    alice.evaluate("localStorage.setItem('zone-copy|bob|plans|x', JSON.stringify("
+    assert len(keys) == 1 and keys[0].startswith("zone-copy|alice|main%2Fplans|")
+    alice.evaluate("localStorage.setItem('zone-copy|bob|main%2Fplans|x', JSON.stringify("
                    "{v: 1, at: Date.now(), text: 'his', fields: []}))")
     alice.reload()
     assert copy_keys(alice) == keys
@@ -1217,12 +1217,12 @@ def test_signing_in_again_keeps_copies_again(editors):
     alice.wait_for_url(re.compile(r"/login"))
     assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") == "1"
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") is None
     alice.route("**/api/save/**", lambda route: route.abort())
     type_after(alice, " By Alice.", "First.")
     wait_until(alice, lambda: copy_keys(alice), settled=False)
-    assert copy_keys(alice)[0].startswith("zone-copy|alice|plans|")
+    assert copy_keys(alice)[0].startswith("zone-copy|alice|main%2Fplans|")
 
 
 def copy_left(pg, wiki, text, anchor, url=None):
@@ -1234,16 +1234,16 @@ def copy_left(pg, wiki, text, anchor, url=None):
     if url:
         pg.goto(url)
     type_after(pg, text, anchor)
-    before = wiki.read("plans")
+    before = wiki.read("main/plans")
     cookies = pg.context.cookies()
     pg.context.clear_cookies()
     try:
         pg.goto("/login")
     finally:
         pg.context.add_cookies(cookies)
-    pg.goto("/page/index")
+    pg.goto("/page/main/index")
     assert copy_keys(pg), "the save on leaving kept a copy"
-    assert wiki.read("plans") == before, "the save on leaving failed"
+    assert wiki.read("main/plans") == before, "the save on leaving failed"
 
 
 def copy_saves(pg):
@@ -1261,9 +1261,9 @@ def test_a_text_whose_save_failed_on_leaving_comes_back(editors, wiki, editor_su
     editor (reloaded with it); the copy is gone."""
     alice, _ = editors
     copy_left(alice, wiki, " By Alice.", "First.")
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     want = PAGE.replace("First.", "First. By Alice.")
-    wait_until(alice, lambda: wiki.read("plans") == want)
+    wait_until(alice, lambda: wiki.read("main/plans") == want)
     page_editor(alice).expect_text(want)
     expect(alice.locator(".conflict-banner")).to_have_count(0)
     assert copy_keys(alice) == []
@@ -1277,9 +1277,9 @@ def test_a_copy_of_a_page_changed_since_is_offered_with_the_banner(editors, wiki
     copy_left(alice, wiki, " By Alice.", "First.")
     type_after(bob, " By Bob.", "First.")
     saved(bob)
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     expect(alice.locator(".conflict-banner")).to_be_visible(timeout=8000)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Bob.")
     assert copy_keys(alice) == []
 
 
@@ -1288,9 +1288,9 @@ def test_a_copy_of_a_page_changed_since_in_other_lines_is_merged(editors, wiki):
     copy_left(alice, wiki, " By Alice.", "First.")
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     want = PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob.")
-    wait_until(alice, lambda: wiki.read("plans") == want)
+    wait_until(alice, lambda: wiki.read("main/plans") == want)
     page_editor(alice).expect_text(want)
     expect(alice.locator(".conflict-banner")).to_have_count(0)
     assert copy_keys(alice) == []
@@ -1298,9 +1298,9 @@ def test_a_copy_of_a_page_changed_since_in_other_lines_is_merged(editors, wiki):
 
 def test_a_sections_copy_goes_into_its_section(editors, wiki):
     alice, _ = editors
-    copy_left(alice, wiki, " By Alice.", "Second.", url="/edit/plans?section=2")
-    alice.goto("/edit/plans?section=2")
-    wait_until(alice, lambda: wiki.read("plans") == PAGE.replace("Second.", "Second. By Alice."))
+    copy_left(alice, wiki, " By Alice.", "Second.", url="/edit/main/plans?section=2")
+    alice.goto("/edit/main/plans?section=2")
+    wait_until(alice, lambda: wiki.read("main/plans") == PAGE.replace("Second.", "Second. By Alice."))
     page_editor(alice).expect_text("## Two\n\nSecond. By Alice.")
     assert copy_keys(alice) == []
 
@@ -1312,14 +1312,14 @@ def test_leaving_and_coming_back_reloads_nothing(editors, wiki):
     banner."""
     alice, _ = editors
     type_after(alice, " By Alice.", "First.")
-    alice.goto("/page/index")
+    alice.goto("/page/main/index")
     want = PAGE.replace("First.", "First. By Alice.")
-    wait_until(alice, lambda: wiki.read("plans") == want)
+    wait_until(alice, lambda: wiki.read("main/plans") == want)
     assert copy_keys(alice), "the save on leaving kept a copy"
     saves = copy_saves(alice)
     loads = []
     alice.on("framenavigated", lambda f: loads.append(f.url) if f == alice.main_frame else None)
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     page_editor(alice).expect_text(want)
     wait_until(alice, lambda: copy_keys(alice) == [])
     assert saves == [] and len(loads) == 1
@@ -1335,7 +1335,7 @@ def test_signing_out_posts_the_copies_first(editors, wiki):
     alice.locator(".top-user").click()
     alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice.")
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice.")
     assert copy_keys(alice) == []
 
 
@@ -1347,12 +1347,12 @@ def copy_bob_signs_in_here(alice, wiki):
     alone is pinned by tests/test_editsync.py.)"""
     saves = copy_saves(alice)
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
-    alice.goto("/edit/plans")
+    alice.goto("/edit/main/plans")
     page_editor(alice).expect_text(PAGE)
     settle(alice)
     assert copy_keys(alice) == []
     assert not any("By+Alice" in s or "By Alice" in s for s in saves)
-    assert "By Alice" not in wiki.read("plans")
+    assert "By Alice" not in wiki.read("main/plans")
 
 
 def test_another_user_after_sign_out_finds_no_copy(editors, wiki):
@@ -1380,7 +1380,7 @@ def test_a_user_without_access_any_more_is_shown_nothing(editors, wiki):
     one): her editor never opens there, so nothing is sent or shown."""
     alice, _ = editors
     wiki.write(layout.own("bob", "notes"), "# Notes\n\nHis.\n")
-    alice.evaluate("""localStorage.setItem('zone-copy|alice|' + encodeURIComponent('spaces/~/bob/notes') + '|x',
+    alice.evaluate("""localStorage.setItem('zone-copy|alice|' + encodeURIComponent('~/bob/home/notes') + '|x',
                       JSON.stringify({v: 1, at: Date.now(), text: '# Notes\\n\\nHers.\\n', fields: [['leaving', '1']]}))""")
     saves = copy_saves(alice)
     alice.goto(f"/edit/{layout.own("bob", "notes")}")
@@ -1396,15 +1396,15 @@ def test_a_visitor_keeps_no_copy(page, wiki, monkeypatch):
     browser stays, unsent)."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
-    wiki.write("plans", PAGE)
-    page.goto("/edit/plans")
-    page.evaluate("localStorage.setItem('zone-copy|alice|plans|x', JSON.stringify("
+    wiki.write("main/plans", PAGE)
+    page.goto("/edit/main/plans")
+    page.evaluate("localStorage.setItem('zone-copy|alice|main%2Fplans|x', JSON.stringify("
                   "{v: 1, at: Date.now(), text: 'hers', fields: []}))")
     type_after(page, " By Visitor.", "First.")
-    page.goto("/page/index")
-    assert copy_keys(page) == ["zone-copy|alice|plans|x"]
+    page.goto("/page/main/index")
+    assert copy_keys(page) == ["zone-copy|alice|main%2Fplans|x"]
     saves = copy_saves(page)
-    page.goto("/edit/plans")
+    page.goto("/edit/main/plans")
     settle(page)
-    page_editor(page).expect_text(wiki.read("plans"))
-    assert saves == [] and copy_keys(page) == ["zone-copy|alice|plans|x"]
+    page_editor(page).expect_text(wiki.read("main/plans"))
+    assert saves == [] and copy_keys(page) == ["zone-copy|alice|main%2Fplans|x"]
