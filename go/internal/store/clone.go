@@ -88,7 +88,10 @@ func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writ
 	// Last of the environment, so the server's own (GIT_PROTOCOL=
 	// version=2, a GIT_NAMESPACE) doesn't count: v0 only, and no
 	// namespace, whose refs the branch's hiding below wouldn't name.
-	call.Env = append(call.Env, "GIT_PROTOCOL=version=0", "GIT_NAMESPACE=", "GIT_NO_REPLACE_OBJECTS=1")
+	// No lazy fetch either: a partial clone's upload-pack fetched what it
+	// lacked from the promisor its config names (git before 2.43.4, or
+	// any git whose server environment says GIT_NO_LAZY_FETCH=0).
+	call.Env = append(call.Env, "GIT_PROTOCOL=version=0", "GIT_NAMESPACE=", "GIT_NO_REPLACE_OBJECTS=1", "GIT_NO_LAZY_FETCH=1")
 	args := append(cloneSettings(branch), "upload-pack", "--strict", "--stateless-rpc")
 	// The git folder by its path, which upload-pack enters itself in
 	// place of the GIT_DIR every call is given (TestCloneServesTheNamedFolder).
@@ -151,12 +154,13 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 	if dir == "" {
 		return gitrepo.Repo{}, "", "", ErrCloneNotThere
 	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
+	base, err := filepath.Abs(st.Cfg.Data)
+	abs, err2 := filepath.Abs(dir)
+	if err = errors.Join(err, err2); err != nil {
 		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
 	gd := filepath.Join(abs, ".git")
-	if err := cloneOwnObjects(gd); err != nil {
+	if err := cloneOwnObjects(base, gd); err != nil {
 		if errors.Is(err, ErrCloneNotThere) {
 			return gitrepo.Repo{}, "", "", err
 		}
@@ -170,20 +174,25 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 	return r, gd, branch, nil
 }
 
-// cloneOwnObjects: nil where the git folder gd holds its own objects and
-// refs: a folder (not a gitfile, not a link), with no commondir (a
-// linked worktree's) and no alternates. ErrCloneNotThere where gd isn't
-// there; any other error of a look (a folder that can't be read) is
-// refused like a borrowing found, never taken as "none".
-func cloneOwnObjects(gd string) error {
-	fi, err := os.Lstat(gd)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return ErrCloneNotThere
-	case err != nil:
+// cloneOwnObjects: nil where the repository of the git folder gd, in a
+// folder in the wiki's (base), holds its own objects and refs
+// (cloneFolders): of what git reads in gd, objects, objects/pack,
+// objects/info, refs, packed-refs and HEAD no link; no commondir (a
+// linked worktree's) and no alternates. Any error of a look but "not
+// there" (a folder that can't be read) is refused like a borrowing
+// found, never taken as "none".
+func cloneOwnObjects(base, gd string) error {
+	if err := cloneFolders(base, gd); err != nil {
 		return err
-	case !fi.IsDir():
-		return fmt.Errorf("its git folder is a %s, no folder of its own", fi.Mode().Type())
+	}
+	for _, rel := range []string{"objects", "objects/pack", "objects/info", "refs", "packed-refs", "HEAD"} {
+		fi, err := os.Lstat(filepath.Join(gd, filepath.FromSlash(rel)))
+		switch {
+		case err == nil && fi.Mode()&fs.ModeSymlink != 0:
+			return fmt.Errorf("it borrows from another repository (%s is a link)", rel)
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			return err
+		}
 	}
 	for _, rel := range []string{"commondir", "objects/info/alternates", "objects/info/http-alternates"} {
 		_, err := os.Lstat(filepath.Join(gd, filepath.FromSlash(rel)))
@@ -192,6 +201,31 @@ func cloneOwnObjects(gd string) error {
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return err
+		}
+	}
+	return nil
+}
+
+// cloneFolders: nil where gd and each folder between it and base (the
+// space's folder too) is a folder, no link and no gitfile.
+// ErrCloneNotThere where one isn't there.
+func cloneFolders(base, gd string) error {
+	rel, err := filepath.Rel(base, gd)
+	parts := strings.Split(rel, string(filepath.Separator))
+	if err != nil || len(parts) < 2 || !filepath.IsLocal(rel) {
+		return fmt.Errorf("its git folder %q is not in a folder of the wiki's (%v)", gd, err)
+	}
+	p := base
+	for _, part := range parts {
+		p = filepath.Join(p, part)
+		fi, err := os.Lstat(p)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return ErrCloneNotThere
+		case err != nil:
+			return err
+		case !fi.IsDir():
+			return fmt.Errorf("%s is a %s, no folder of its own", p, fi.Mode().Type())
 		}
 	}
 	return nil

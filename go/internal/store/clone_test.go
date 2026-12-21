@@ -3,12 +3,15 @@ package store
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"zonewiki/internal/storage"
 )
@@ -36,9 +39,10 @@ func cloneGit(t *testing.T, dir string, args ...string) string {
 }
 
 // cloneClientEnv: the environment of a git the test runs, without the
-// user's config and without asking for a password.
+// user's config, a namespace or asking for a password.
 func cloneClientEnv() []string {
-	return append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "GIT_NAMESPACE=") })
+	return append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
 }
 
 // cloneObjects: the ids of `git rev-list --objects` args in dir, sorted.
@@ -167,34 +171,73 @@ func TestCloneRefsAdvertisesOneBranch(t *testing.T) {
 	}
 }
 
-// Whatever GIT_PROTOCOL the server was started with (version=2 here, in
-// a run of this test's binary of its own), the advertisement is v0; the
-// same git asked without the clone's settings speaks v2, so the run
-// shows what it means to.
-func TestCloneRefsV0WhateverServerSays(t *testing.T) {
-	if os.Getenv("ZONE_CLONE_V2_SERVER") == "" {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestCloneRefsV0WhateverServerSays$", "-test.count=1", "-test.v")
-		cmd.Env = append(os.Environ(), "ZONE_CLONE_V2_SERVER=1", "GIT_PROTOCOL=version=2")
+// What the server was started with in its environment loses to the
+// clone's own (in a run of this test's binary of its own, given
+// GIT_PROTOCOL=version=2, GIT_NAMESPACE=elsewhere and
+// GIT_NO_LAZY_FETCH=0): the advertisement is v0, names HEAD and the
+// branch (not the namespace's, which has none), and a pack of a partial
+// clone fetches no missing object from its promisor. The same git
+// without the clone's environment speaks v2 and advertises no HEAD, so
+// the run shows what it means to.
+func TestCloneServerEnvLoses(t *testing.T) {
+	if os.Getenv("ZONE_CLONE_SERVER_ENV") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestCloneServerEnvLoses$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), "ZONE_CLONE_SERVER_ENV=1", "GIT_PROTOCOL=version=2", "GIT_NAMESPACE=elsewhere", "GIT_NO_LAZY_FETCH=0")
 		out, err := cmd.CombinedOutput()
 		if strings.Contains(string(out), "--- SKIP") {
 			t.Skip(string(out))
 		}
 		if err != nil || !strings.Contains(string(out), "--- PASS") {
-			t.Fatalf("the run with GIT_PROTOCOL=version=2: %v\n%s", err, out)
+			t.Fatalf("the run with the server's environment: %v\n%s", err, out)
 		}
 		return
 	}
-	st, main, _, _ := cloneStore(t)
+	st, main, _, branch := cloneStore(t)
 	if plain := cloneGit(t, main.dir(), "upload-pack", "--stateless-rpc", "--http-backend-info-refs", "."); !strings.Contains(plain, "version 2") {
 		t.Fatalf("git without the clone's settings speaks %q, want v2", plain)
+	}
+	plain := exec.Command("git", "upload-pack", "--stateless-rpc", "--http-backend-info-refs", ".")
+	plain.Dir, plain.Env = main.dir(), append(cloneClientEnv(), "GIT_PROTOCOL=version=0", "GIT_NAMESPACE=elsewhere")
+	if out, err := plain.Output(); err != nil || strings.Contains(string(out), " HEAD\x00") {
+		t.Fatalf("git in the namespace advertises %q (%v), want no HEAD", out, err)
 	}
 	var out bytes.Buffer
 	if _, err := st.CloneRefs(t.Context(), "main", &out); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "version 2") || !strings.Contains(out.String(), " HEAD\x00") {
-		t.Errorf("advertisement %q, want v0", out.String())
+	if got := cloneRefNames(t, out.String()); strings.Contains(out.String(), "version 2") || !slices.Equal(got, []string{"HEAD", branch}) {
+		t.Errorf("advertisement %q, want v0 with HEAD and %s", out.String(), branch)
 	}
+	blob := cloneMakePartial(t, main)
+	tip := cloneGit(t, main.dir(), "rev-parse", "HEAD")
+	if _, err := st.ClonePack(t.Context(), "main", pktLine("want "+tip+" ofs-delta\n")+"0000"+pktLine("done\n"), io.Discard); err == nil {
+		t.Error("ClonePack of a commit whose blob is missing succeeded")
+	}
+	missing := exec.Command("git", "cat-file", "-e", blob)
+	missing.Dir, missing.Env = main.dir(), append(cloneClientEnv(), "GIT_NO_LAZY_FETCH=1")
+	if missing.Run() == nil {
+		t.Errorf("the missing blob %s was fetched from the promisor", blob)
+	}
+}
+
+// cloneMakePartial: main made a partial clone whose promisor (a copy of
+// it) holds the blob of its index.md, which main no longer has; the
+// blob's id.
+func cloneMakePartial(t *testing.T, main *repo) string {
+	t.Helper()
+	promisor := filepath.Join(t.TempDir(), "p.git")
+	cloneGit(t, t.TempDir(), "clone", "-q", "--bare", main.dir(), promisor)
+	cloneGit(t, promisor, "config", "uploadpack.allowFilter", "true")
+	cloneGit(t, promisor, "config", "uploadpack.allowAnySHA1InWant", "true")
+	blob := cloneGit(t, main.dir(), "rev-parse", "HEAD:index.md")
+	if err := os.Remove(filepath.Join(main.dir(), ".git", "objects", blob[:2], blob[2:])); err != nil {
+		t.Fatalf("the blob isn't loose: %v", err)
+	}
+	for _, kv := range [][2]string{{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "origin"},
+		{"remote.origin.url", "file://" + promisor}, {"remote.origin.promisor", "true"}} {
+		cloneGit(t, main.dir(), "config", kv[0], kv[1])
+	}
+	return blob
 }
 
 // upload-pack serves the git folder it is named, not the one GIT_DIR
@@ -289,6 +332,15 @@ func TestCloneRefusesBorrowedObjects(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"objects a link":      func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "objects") },
+		"objects/pack a link": func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "objects/pack") },
+		"objects/info a link": func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "objects/info") },
+		"refs a link":         func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "refs") },
+		"packed-refs a link":  func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "packed-refs") },
+		"HEAD a link":         func(t *testing.T, gd, devGD string) { cloneLinkTo(t, gd, devGD, "HEAD") },
+		"the space's folder a link": func(t *testing.T, gd, devGD string) {
+			cloneLinkTo(t, filepath.Dir(gd), filepath.Dir(devGD), "")
+		},
 		"objects/info unreadable": func(t *testing.T, gd, _ string) {
 			info := filepath.Join(gd, "objects/info")
 			if err := os.Chmod(info, 0); err != nil {
@@ -308,6 +360,24 @@ func TestCloneRefusesBorrowedObjects(t *testing.T) {
 			borrow(t, filepath.Join(main.dir(), ".git"), filepath.Join(dev.dir(), ".git"))
 			cloneRefusedBoth(t, st, "main", ErrCloneRefused)
 		})
+	}
+}
+
+// cloneLinkTo: rel in gd replaced by a link to rel in other's (made
+// there where it isn't, as packed-refs may not be).
+func cloneLinkTo(t *testing.T, gd, other, rel string) {
+	t.Helper()
+	from, to := filepath.Join(gd, filepath.FromSlash(rel)), filepath.Join(other, filepath.FromSlash(rel))
+	if _, err := os.Lstat(to); errors.Is(err, os.ErrNotExist) {
+		if err := os.WriteFile(to, nil, 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.RemoveAll(from); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(to, from); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -357,14 +427,46 @@ func (w *cloneFailingWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// A write that fails (the client gone) stops git and is the error, with
-// the bytes that went out; it is never an answer sent whole.
+// A write that fails (the client gone) is the error, with the bytes
+// that went out, and stops git: a pack of 64 blobs of a MiB whose first
+// write fails ends in a fraction of the time the pack takes whole,
+// where git left to drain into nothing would take as long.
 func TestCloneStopsOnWriteError(t *testing.T) {
-	st, _, _, _ := cloneStore(t)
+	st, main, _, _ := cloneStore(t)
 	for _, ok := range []int{0, 10, 40} {
 		n, err := st.CloneRefs(t.Context(), "main", &cloneFailingWriter{ok: ok})
 		if !errors.Is(err, errCloneGone) || n != int64(ok) {
 			t.Errorf("after %d bytes: %d, %v; want the write's error", ok, n, err)
 		}
+	}
+	for f := range 64 {
+		blob := make([]byte, 1<<20)
+		for i := range blob {
+			blob[i] = byte((i+f)*2654435761>>13 ^ i>>7)
+		}
+		if err := os.WriteFile(filepath.Join(main.dir(), fmt.Sprintf("big%d.bin", f)), blob, 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cloneGit(t, main.dir(), "add", ".")
+	cloneGit(t, main.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "big")
+	cloneGit(t, main.dir(), "config", "pack.window", "0") // no delta search before the first byte
+	want := pktLine("want "+cloneGit(t, main.dir(), "rev-parse", "HEAD")+" ofs-delta\n") + "0000" + pktLine("done\n")
+	start := time.Now()
+	if _, err := st.ClonePack(t.Context(), "main", want, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	whole := time.Since(start)
+	if whole < 300*time.Millisecond {
+		t.Skipf("the whole pack took %v: too fast to tell a stopped git from a drained one", whole)
+	}
+	start = time.Now()
+	if _, err := st.ClonePack(t.Context(), "main", want, &cloneFailingWriter{ok: 8}); !errors.Is(err, errCloneGone) {
+		t.Fatalf("ClonePack: %v, want the write's error", err)
+	}
+	stopped := time.Since(start)
+	t.Logf("whole pack %v, stopped after a failed write %v", whole, stopped)
+	if stopped > whole/3 {
+		t.Errorf("a pack whose write failed took %v, the whole pack %v: git wasn't stopped", stopped, whole)
 	}
 }
