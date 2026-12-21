@@ -735,7 +735,8 @@ title = Journal
 ```
 
 It holds `title` alone, a line with no control or direction character, the name where it has none; any other key a space's file has is read as nothing: no member list, no `archived`, `listed` or `ended`.
-One that can't be read as a space's file (a key no space's file has, a section, an empty file) is said in the log and makes no space, and so is no file at all a name no private space may have (a temporary file of a write, `index`, a capital) or a folder or link in its place, without a word: its folder stays a folder of Private, as without it, and so do all of a user's when `.zone/spaces/` or their `~<user>/` can't be read (said in the log).
+One that can't be read as a space's file (a key no space's file has, a section, an empty file) is said in the log and makes no space, and so is no file at all a name no private space may have (a temporary file of a write, `index`, a capital) or a folder or link in its place, without a word.
+Without a file that is read, its folder is no one's: the file names the space's repository, so its user sees none of its pages in a list, a search, Changes or by their address, nothing on disk is touched, and the file written again gives them back; the same goes for all of a user's when `.zone/spaces/` or their `~<user>/` can't be read (said in the log).
 A private space is made by writing it and removed by taking it away; Share… takes it away after its folder has moved.
 It is never a line of `.zone/spaces.log`, which is an admin's file on the host, and `zonewiki space list` doesn't show it.
 It goes with `.zone/` into a backup and `zonewiki export`; `zonewiki import` writes it anew with its title alone, for a user of the imported settings only (Who is in each space in `docs/spec/deployment.md`).

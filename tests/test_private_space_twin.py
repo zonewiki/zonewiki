@@ -55,14 +55,17 @@ def test_another_users_private_space_answers_an_assistant_as_a_folder_without_it
 
 
 # What lists alice's pages: each of her journal's pages (diary, the deleted
-# old, the draft) is in it as often with the file as without.
+# old, the draft) is in it with the file, none without.
 HER_LISTS = [("/api/search", {"q": "zebracorn"}), ("/api/search", {"q": "in:private zebracorn"}), ("/api/pages", {}),
-             ("/api/pages-list", {}), ("/page/_deleted", {}), ("/changes", {}), ("/changes", {"under": layout.own("alice")}),
+             ("/api/pages-list", {}), ("/page/_deleted", {}), ("/changes", {}),
              ("/changes", {"under": JOURNAL}), (f"/history/{JOURNAL}/diary", {}), (f"/folder/{JOURNAL}", {})]
 
 
 @pytest.mark.parametrize(("path", "query"), [pytest.param(p, q, id=f"{p} {q}") for p, q in HER_LISTS])
-def test_her_pages_are_listed_as_before_the_file(client, git_wiki_dir, monkeypatch, path, query):
+def test_her_pages_are_listed_only_with_the_file(client, git_wiki_dir, monkeypatch, path, query):
+    """The file names the space's repository: without it the folder is no
+    one's, and no list, search, history or folder shows alice its pages,
+    while the files stay on disk; written again, it gives them back."""
     wiki = PLACE.wiki(git_wiki_dir, monkeypatch)
     sign_in(client, PLACE, "alice")
 
@@ -71,6 +74,13 @@ def test_her_pages_are_listed_as_before_the_file(client, git_wiki_dir, monkeypat
         return resp.status_code, len(re.findall(rf"{JOURNAL}/(?:diary|old|draft)\b", resp.data.decode(errors="replace")))
 
     there = found()
-    (wiki / layout.private_space_file("alice", "journal")).unlink()
+    assert there[0] == 200 and there[1] > 0
+    file = wiki / layout.private_space_file("alice", "journal")
+    text = file.read_bytes()
+    file.unlink()
     time.sleep(1.1)
-    assert there == found() and there[0] == 200 and there[1] > 0
+    asked = 200 if JOURNAL not in path else 404
+    assert found() == (asked, 0) and (wiki / JOURNAL / "diary.md").exists()
+    file.write_bytes(text)
+    time.sleep(1.1)
+    assert found() == there
