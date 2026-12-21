@@ -138,9 +138,10 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 	return found
 }
 
-// guidesFor: the guides for a page at slug: the wiki's first, then each
-// folder's on the way down to the page's, so a space's guide only for a
-// page or folder of that space. Those user may read: the wiki's, whoever
+// guidesFor: the guides for a page at slug: the wiki's first (those of
+// the main space's folder, for every slug), then each folder's on the
+// way down to the page's, so a space's guide only for a page or folder
+// of that space. Those user may read: the wiki's, whoever
 // they are, not the guide of a space they aren't in. Found and read in
 // the store (GuidesIn of each folder on the way): an error where
 // it couldn't list or read one, never "no guide".
@@ -154,9 +155,17 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 	wikiReading := tl.wk.Access.WikiGuideReading()
 	var spacesReading *access.GuideReading
 	var found []guide
+	// The main space's folder first, whatever the slug's way (under
+	// SpaceStores it passes main/ only for main's pages), then the
+	// folders on the way down, main's not twice.
+	folders := []string{main}
 	for depth := 0; depth <= len(parts); depth++ {
-		folder := strings.Join(parts[:depth], "/")
-		// A folder's guide; at the top also the page wiki-guide, first, in
+		if folder := strings.Join(parts[:depth], "/"); folder != main {
+			folders = append(folders, folder)
+		}
+	}
+	for _, folder := range folders {
+		// A folder's guide; in main's also the page wiki-guide, first, in
 		// any case as the write check reads it (GuidesIn). A folder
 		// the write creates holds none; a link is no page, so no guide.
 		guides, err := tl.wk.Pages.GuidesIn(folder)
@@ -363,7 +372,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// reads, whatever the main space's list says; a folder's of the page.
 	asked := slug
 	if folder == "" {
-		asked = path.Join(main, access.GuideSlug)
+		asked = tl.wikiGuideSlug()
 	}
 	if !tl.wk.Access.CanSee(user, asked) {
 		return "", ToolErr(tl.NotYours(folder+"/", user))
@@ -511,11 +520,18 @@ func rolesNote(roles []reached) string {
 	return said + ": file pages and make task lists only where they write."
 }
 
+// wikiGuideSlug: the page of the wiki's guide as the user writes it, in
+// the main space's folder: wiki-guide in one repository, main/wiki-guide
+// with a repository per space.
+func (tl *Tools) wikiGuideSlug() string {
+	return path.Join(tl.wk.Store.Layout().MainFolder(), access.GuideSlug)
+}
+
 // instructionsFor: base (the server's instructions, with what holds for
 // this user) and the wiki's guide, or the nudge to start one.
 func (tl *Tools) instructionsFor(base string) string {
-	guide := ""
-	if text, _, err := tl.wk.Access.PageStore().Read(context.Background(), access.GuideSlug); err == nil {
+	guide, slug := "", tl.wikiGuideSlug()
+	if text, _, err := tl.wk.Access.PageStore().Read(context.Background(), slug); err == nil {
 		guide = strings.TrimSpace(strings.ToValidUTF8(text, "\uFFFD"))
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		oplog.Logf("the wiki's guide couldn't be read: %v", err)
@@ -523,13 +539,13 @@ func (tl *Tools) instructionsFor(base string) string {
 	if guide == "" {
 		return base + "\n\nThis wiki has no guide yet. When the user tells you " +
 			"how they want it kept (where things go, which tags, page layouts, what stays " +
-			"private), offer to write that down on the page 'wiki-guide': it is shown to " +
+			"private), offer to write that down on the page '" + slug + "': it is shown to " +
 			"you at the start of every session."
 	}
-	guide = tasksyntax.CutRunes(guide, guideChars, "\n\n[… cut here: read_page \"wiki-guide\" for the rest]")
+	guide = tasksyntax.CutRunes(guide, guideChars, "\n\n[… cut here: read_page "+strconv.Quote(slug)+" for the rest]")
 	// Some clients cut the instructions (Claude Code at about 2 KB), and so
 	// the guide; the instructions point to read_guides, which gives it whole.
-	return base + "\n\nThe user's guide for this wiki (the page 'wiki-guide'; " +
+	return base + "\n\nThe user's guide for this wiki (the page '" + slug + "'; " +
 		"read_guides gives it too if this is cut). Follow it; where it differs from the advice " +
 		"above, it wins. When the user settles a new convention, offer to add it there.\n\n" + guide
 }

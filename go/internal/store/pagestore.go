@@ -13,6 +13,7 @@ import (
 	"slices"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -97,7 +98,8 @@ func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 // repositories are told it (repoAt: one source), each opened by
 // openKept, a page's name in a listed store not made yet given by
 // unmadePath, the way to a store's folder judged on every call
-// (storeWay); the table's error where it refuses. A store's Land refuses
+// (storeWay), a store's own .gitignore holding nothing of its space
+// (place.StoreKeeps); the table's error where it refuses. A store's Land refuses
 // (no git handed in): a write lands through the store's Land, which
 // hands it the options of now (lander).
 func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
@@ -105,7 +107,8 @@ func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
 	if err != nil {
 		return nil, err
 	}
-	return router.New(st.StoreOf, keys, st.openKept, rules).WithUnmade(st.unmadePath).WithWay(st.storeWay), nil
+	return router.New(st.StoreOf, keys, st.openKept, rules).WithUnmade(st.unmadePath).WithWay(st.storeWay).
+		WithKeeps(func(rel string) bool { return place.StoreKeeps(st.Layout(), rel) }), nil
 }
 
 // openKept: the store of key opened on rules: the git store of its

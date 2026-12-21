@@ -59,6 +59,9 @@ type Router struct {
 	// way: the way to a store's folder judged before every call handed
 	// to it (WithWay); nil: no way to judge (a test's stores).
 	way Way
+	// keeps: the files a store keeps for itself, which hold nothing of
+	// its space (WithKeeps); nil: every file holds something.
+	keeps Keeps
 
 	mu     sync.Mutex
 	opened map[Key]Entry
@@ -170,6 +173,26 @@ type Way func(key Key) error
 func (r *Router) WithWay(way Way) *Router {
 	r.way = way
 	return r
+}
+
+// Keeps: the wiki's rel is a file the store holding it keeps for
+// itself, no content of its space (the wiki hands in place.StoreKeeps
+// under its layout). A pure function.
+type Keeps func(rel string) bool
+
+// WithKeeps: r, its listing above the stores (Folders) counting no file
+// keeps names as something a store holds; set before r is handed out.
+func (r *Router) WithKeeps(keeps Keeps) *Router {
+	r.keeps = keeps
+	return r
+}
+
+// joinKey: the wiki's rel of the rel inner inside the store key.
+func joinKey(key Key, inner string) string {
+	if key == "" {
+		return inner
+	}
+	return folderOf(key) + "/" + inner
 }
 
 // Keys: the stores the wiki is kept in, as keys names them now.
@@ -626,7 +649,9 @@ func nextToward(under, key string) (string, bool) {
 // its top that holds one, a file at its top, or a task file, which lies
 // in a _tasks folder no page folder's rule takes: a removed private
 // space with its tasks alone still holds them); an error where it can't
-// say, never false then.
+// say, never false then. A file at its top that the store keeps for
+// itself (WithKeeps: a space's store's .gitignore, made with its
+// history) is none.
 func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
 	e, err := r.Store(key)
 	if err != nil {
@@ -637,8 +662,11 @@ func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
 		return err == nil, err
 	}
 	files, err := e.Raw.Files().List(ctx, "")
-	if err != nil || len(files) > 0 {
-		return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(files, func(f storage.FileInfo) bool { return r.keeps == nil || !r.keeps(joinKey(key, f.Rel)) }) {
+		return true, nil
 	}
 	tasks := false
 	err = e.Raw.Files().Entries(ctx, storage.Whole(), func(en storage.Entry) bool {

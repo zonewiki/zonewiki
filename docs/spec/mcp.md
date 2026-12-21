@@ -444,7 +444,7 @@ Tool descriptions stay in the model's context like the instructions, but aren't 
 Every link leading to no page, by page: `[[wikilinks]]` (`missingLinks`, the renderer's rule) and markdown links that resolve to a page slug (relative to the page's folder, `/page/` links too; `MdLinkMisses`; external links, anchors, folders and files such as `_assets/` aside), code aside.
 Each comes with the existing page it was probably meant for, if there is one, "(maybe [[journal/foo]]?)" (`linkGuess`):
 the one page whose last path part is the link's (`[[foo]]` or `[[old/foo]]` for `journal/foo`, a page moved into a folder),
-else, with none or several of that name, the closest slug (`textsearch.CloseMatches`, cutoff 0.8).
+else, with none or several of that name, the closest slug (`textsearch.CloseMatches`, cutoff 0.8) among the pages of the link's own space, measured by their names inside it (`place.StoreOf`): every rel starts with its space's key, which alone would make `main/cars/golf` close to `main/sports/golf`, and another space's page is never the closest guess (it still is the one page of that last name).
 Only pages the asker sees are guessed or counted: a private page of another user is never offered, nor makes a visible page of its name one of several.
 A guess is help to fix the link, not how links resolve: a wikilink is still a path from the wiki's root (Wikilinks in `docs/spec/rendering.md`).
 Writes name the new ones in a note in the same form (Wikilink check).
@@ -847,12 +847,13 @@ The user's conventions for the wiki, which every assistant is given: the wiki's 
 
 ### The wiki's guide
 
-The page `wiki-guide` (`GuideSlug`) holds the user's conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
+The page `wiki-guide` (`GuideSlug`) in the main space's folder (`main/wiki-guide` with a repository per space, `wikiGuideSlug`) holds the user's conventions for keeping the wiki: where things go, tags, page layouts, what stays private.
 Its text is appended to the `instructions` (`instructionsWithGuide`, which `HandleMCP` asks for only on `initialize`), after a line saying it wins over the general advice and that the model should offer to add conventions the user settles.
 So the model knows it before its first write, in every MCP client (a client-specific skill or rules file would reach only that client), and it is versioned and editable like any page.
 Read anew at each `initialize`: an edit shows from the next session.
 Over `guideChars` (8000) it is cut, with a pointer to read_page, since the instructions stay in the model's context all session.
 Without the page, the instructions instead nudge the model to offer starting one when the user describes conventions.
+Both name the page as the user writes it (`main/wiki-guide` with a repository per space).
 Every user's connection reads it, one given no space too; one without the main space only reads it, an admin's too (`WritesGuide`).
 It never counts as an orphan (list_pages).
 
@@ -860,7 +861,7 @@ It never counts as an orphan (list_pages).
 
 The user's instructions for writing the pages in a folder and its subfolders live in a `CLAUDE.md` or `AGENTS.md` in it (any case; `checkGuides`), the files coding assistants read, so one guide serves an assistant working on the files and one working through Zonewiki.
 `wiki-guide` and a `CLAUDE.md`/`AGENTS.md` at the root, each in any case (`GuideAtTop`, as the access check reads them), are the whole wiki's.
-The guides for a page (`guidesFor`) are the root's, then each folder's on the way down to the page's: a space's guide only for a page or folder of that space, and of those the asker reads.
+The guides for a page (`guidesFor`) are the wiki's first (the main space's folder's, for every page, one in `~/alice/home` too, whose way never passes `main/`), then each folder's on the way down to the page's, the main space's folder not twice: a space's guide only for a page or folder of that space, and of those the asker reads.
 They are found and read in the page store (`GuidesIn`, `GuidedFolders`), so a folder's guide applies on every store, SQLite's too, where no page has a file; a link is no guide, as it is no page.
 A line that is only `@other.md` is replaced by that page's text, relative to the guide's folder (`guideText`, Claude Code's import), where the write checks count that page as the guide's and the asker reads it; any other stays as written. The pages given are those the checks count, read as they read them (`PullsNearestFirst`, `GuideReading`): the wiki's guide from all its files at the top at once, a space's from all the spaces' guides at once, each page's lines read for what they pull in where it is fewer than 3 steps from the nearest of them, so a guide never shows a bare `@other.md` for a page that is the guide's. A page is put in at the first line that pulls it in where it isn't given yet; a line pulling in a page given already is left out.
 An import that isn't a page of the wiki stays as written, and so does one that pulls in nothing (a path with `?`, `#`, `[`, `(` or `%`, or one that leaves the wiki's folder on the way: Guides in `docs/spec/users.md`).

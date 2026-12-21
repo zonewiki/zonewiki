@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -112,7 +111,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 // otherwise (the module switcher), and the guide is read by the assistant,
 // so they never are.
 func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
-	return counts[slug] == 0 && !tl.wk.Pages.IsProtected(slug) && !strings.EqualFold(slug, access.GuideSlug) && !tl.wk.Access.IsQuicknote(slug)
+	return counts[slug] == 0 && !tl.wk.Pages.IsProtected(slug) && !strings.EqualFold(slug, tl.wikiGuideSlug()) && !tl.wk.Access.IsQuicknote(slug)
 }
 
 // listsPage: list_pages lists the page slug to user: one they may find,
@@ -258,7 +257,7 @@ func linkSuggestion(f place.From, rel string, all []string, byBase map[string][]
 		return ""
 	}
 	key := rel[:len(rel)-len(inner)] + mdtext.ToSlug(inner)
-	if link := place.LinkFor(f, "", linkGuess(key, all, byBase)); link != "" {
+	if link := place.LinkFor(f, "", linkGuess(f.Layout(), key, all, byBase)); link != "" {
 		return " (maybe [[" + link + "]]?)"
 	}
 	return ""
@@ -268,13 +267,29 @@ func linkSuggestion(f place.From, rel string, all []string, byBase map[string][]
 // for, among all, the pages the asker sees (byBase: them by their last
 // path part). The one page whose last path part is the link's comes
 // first, as for a page moved into a folder ([[foo]] for journal/foo);
-// with none or several, the closest slug, if one is close enough.
-func linkGuess(name string, all []string, byBase map[string][]string) string {
+// with none or several, the closest slug, if one is close enough, among
+// the pages of the link's own space (its store under l, StoreOf),
+// measured by their names inside it (every rel starts with its space's
+// key, which alone would bring two names of a space close); a page of
+// another space is no close guess.
+func linkGuess(l place.StoreLayout, name string, all []string, byBase map[string][]string) string {
 	if same := byBase[path.Base(name)]; len(same) == 1 {
 		return same[0]
 	}
-	if near := textsearch.CloseMatches(name, all, 1, 0.8); len(near) > 0 {
-		return near[0]
+	key, inner, ok := place.StoreOf(l, name)
+	if !ok {
+		return ""
+	}
+	byInner := map[string]string{}
+	var inners []string
+	for _, p := range all {
+		if k, in, ok := place.StoreOf(l, p); ok && k == key {
+			byInner[in] = p
+			inners = append(inners, in)
+		}
+	}
+	if near := textsearch.CloseMatches(inner, inners, 1, 0.8); len(near) > 0 {
+		return byInner[near[0]]
 	}
 	return ""
 }
