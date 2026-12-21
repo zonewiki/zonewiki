@@ -3,7 +3,7 @@ docs/spec/deployment.md): a wiki in format 3 of PAGES pages over several
 spaces (two users' private ones among them), tasks, a history of COMMITS
 commits and UPLOAD_MB MiB of uploads (random bytes, as photos don't
 compress), made in WORK/wiki by git and a start of Zonewiki (ZONE_INIT);
-then `zonewiki format --unserved` on it, watched every tenth of a second.
+then `zonewiki format` on it, watched every tenth of a second.
 
 It says the stage's time (the run's start to the tombstone, the root
 .zone-format written as 4), the switch's (the tombstone to the run's
@@ -280,11 +280,11 @@ def main():
     before = {"worktree_bytes": du(wiki) - du(wiki / ".git") - du(wiki / ".zone"), "git_bytes": du(wiki / ".git"),
               "zone_bytes": du(wiki / ".zone"), "free_bytes": free(wiki)}
     subprocess.run(["sync"])
-    say("zonewiki format --unserved")
+    say("zonewiki format")
     watch = Watch(wiki)
     watch.start()
     t0 = time.monotonic()
-    run = subprocess.Popen([binary, "format", "--unserved", "--json"], env=env(wiki), stdout=subprocess.PIPE,
+    run = subprocess.Popen([binary, "format", "--json"], env=env(wiki), stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, text=True)
     lines = []
     reader = threading.Thread(target=lambda: lines.extend(f"{time.monotonic() - t0:7.1f} {line}" for line in run.stderr))
