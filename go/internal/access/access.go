@@ -1373,23 +1373,13 @@ func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []p
 	return out
 }
 
-// storeOrSpace: key is a store's (stores) or a space's the settings have,
-// a made space's or a user's private one ("~/alice/journal"), its store
-// listed or not: a word seesStoreWord judges, as outside a URL ("ops/plan"
-// with no store hidden from everyone).
+// storeOrSpace: key is a store's (stores) or a place the settings have
+// (people's Names: the main space, a made space's or a user's private
+// one, "~/alice/journal", its store listed or not): a word seesStoreWord
+// judges, as outside a URL ("ops/plan" with no store hidden from
+// everyone).
 func (ac *Access) storeOrSpace(key string, stores map[storage.StoreKey]bool) bool {
-	if stores[storage.StoreKey(key)] {
-		return true
-	}
-	s := ac.Settings()
-	if s == nil {
-		return false
-	}
-	if rest, ok := strings.CutPrefix(key, place.UserMark+"/"); ok {
-		u, name, _ := strings.Cut(rest, "/")
-		return s.Spaces().PrivateKept(u, name) != nil
-	}
-	return s.Spaces().Space(key) != nil
+	return stores[storage.StoreKey(key)] || ac.Settings().Names(key)
 }
 
 // seesStoreWord: user may be shown the word w of the message of the

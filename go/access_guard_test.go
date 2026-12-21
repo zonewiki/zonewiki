@@ -1222,6 +1222,7 @@ var peopleForAnyone = map[string]string{
 	"NoGroupsWord":           "the word for no groups",
 	// Accounts, sign-in and tasks' assignees: about one user, not who is in a place.
 	"Settings.AuthOn":          "sign-in is on",
+	"Settings.Names":           "a key is a place the settings have (a space, a user's private space or folder): that it exists, not who is in it; what a commit message's word is judged by on both sides",
 	"Settings.Authenticate":    "a login checked against its user's password",
 	"Settings.UserByEmail":     "the account a confirmed mail address names, at the login and sign-up",
 	"Settings.SharedAccount":   "an account is shared (no password change)",

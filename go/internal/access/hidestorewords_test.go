@@ -430,23 +430,40 @@ func TestHideSourceNamesURLCharacterReferences(t *testing.T) {
 }
 
 // One rule names a hidden name on both sides: what a summary landing in
-// dev's store keeps of another store (place.StoreLayout.HideOtherStores,
-// the write side) is what the read side shows a reader who sees dev
-// alone (a connection narrowed to it), each path form and URL alike.
+// dev's store keeps of another place (place.StoreLayout.HideOtherStores
+// judging by the settings' places, people's Names, as store's land does:
+// the write side) is what the read side shows a reader who sees dev alone
+// (a connection narrowed to it), each path form and URL alike: a space
+// made but not written yet (ops), a path read cleaned, one inside dev's
+// own, a user's folder alone. A word of no place the settings name
+// ("client/server", "~/ghost", a trailer's "claude/web") lands as
+// written, and the read side shows it as it shows the summary itself.
 func TestHiddenAsOneRule(t *testing.T) {
 	ac := placeSpacedAccess(t)
+	writeSpace(t, ac, "ops", "title = Ops\n") // listed, no store
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home", "~/alice/journal"})
 	devOnly := Less{NoPrivate: true, Spaces: &[]string{"dev"}}.Asker("alice")
-	isStore := func(k string) bool { return slices.Contains(ac.HistoryKeys(), storage.StoreKey(k)) }
-	for _, msg := range []string{
-		"Edit dev/plan from ~/alice/journal/plan",
-		"Edit dev/plan from %7E/alice/journal/plan and spaces/~/alice/journal/x",
-		"Edit dev/plan, main/notes and main/_tasks/files/t1/scan.png",
-		"Edit dev/plan\n\nAssistant: claude\nSource: https://h/~alice/journal/x",
-		"Edit dev/plan\n\nAssistant: claude\nSource: https://en.wikipedia.org/wiki/x",
+	names := func(k string) bool { return ac.Settings().Names(k) }
+	for _, c := range []struct{ msg, written string }{
+		{"Edit dev/plan from ~/alice/journal/plan", ""},
+		{"Edit dev/plan from %7E/alice/journal/plan and spaces/~/alice/journal/x", ""},
+		{"Edit dev/plan, main/notes and main/_tasks/files/t1/scan.png", ""},
+		{"Edit dev/plan\n\nAssistant: claude\nSource: https://h/~alice/journal/x", ""},
+		{"Edit dev/plan from ops/plan and https://h/ops/plan", ""},
+		{"Edit dev/plan from dev/../main/x", ""},
+		{"Edit dev/plan from dev/notes/~/alice/home/salary", ""},
+		{"Edit dev/plan, ask ~/bob", ""},
+		{"Edit dev/plan\n\nAssistant: claude/web\nSource: https://en.wikipedia.org/wiki/x", "="},
+		{"Fix client/server bug and/or TCP/IP", "="},
+		{"Edit dev/plan, ask ~/ghost", "="},
 	} {
-		written, _ := place.SpaceStores.HideOtherStores(msg, "dev", isStore)
-		if read := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, msg, nil); written != read || written == msg && strings.Contains(msg, "alice") {
-			t.Errorf("%q: written %q, read %q", msg, written, read)
+		written, _ := place.SpaceStores.HideOtherStores(c.msg, "dev", names)
+		read := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, c.msg, nil)
+		if c.written == "=" && written != c.msg || c.written == "" && (written != read || written == c.msg) {
+			t.Errorf("%q: written %q, read %q", c.msg, written, read)
+		}
+		if again := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, written, nil); again != read {
+			t.Errorf("%q: written %q read as %q, the summary as %q", c.msg, written, again, read)
 		}
 	}
 }

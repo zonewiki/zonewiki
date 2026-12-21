@@ -5,6 +5,7 @@ package place
 
 import (
 	"html"
+	"path"
 	"slices"
 	"strings"
 	"unicode"
@@ -557,15 +558,69 @@ func hiddenSpans(l StoreLayout, msg string, words []JudgedWord) []hiddenSpan {
 			continue
 		}
 		span := hiddenSpan{w.Word.At, w.Word.At + len(w.Word.Word), l.HiddenAs(w.Word.Rel)}
-		if from, ok := userMarkBefore(msg, w.Word.At); ok && (n == 0 || from >= spans[n-1].to) {
-			span.from, span.as = from, l.HiddenAs(UserMark+"/"+w.Word.Rel)
-		} else if rel, ok := strings.CutPrefix(w.Word.Rel, "7e/"); ok && w.Word.At > 0 && msg[w.Word.At-1] == '%' &&
-			(n == 0 || w.Word.At-1 >= spans[n-1].to) {
-			span.from, span.as = w.Word.At-1, l.HiddenAs(UserMark+"/"+rel) // "%7E/alice/x" is "~/alice/x"
+		if from, rel, ok := markedUserRel(msg, w.Word); ok && (n == 0 || from >= spans[n-1].to) {
+			span.from, span.as = from, l.HiddenAs(rel)
 		}
 		spans = append(spans, span)
 	}
 	return spans
+}
+
+// markedUserRel: the user's path w of msg reads as where a user's mark
+// stands before it ("~/", "~", either after "spaces/": userMarkBefore),
+// or "%" where its rel starts "7e/" ("%7E/alice/x" is "~/alice/x"), and
+// where that mark starts; false for any other word.
+func markedUserRel(msg string, w StoreWord) (from int, rel string, ok bool) {
+	if from, ok := userMarkBefore(msg, w.At); ok {
+		return from, UserMark + "/" + w.Rel, true
+	}
+	if rel, ok := strings.CutPrefix(w.Rel, "7e/"); ok && w.At > 0 && msg[w.At-1] == '%' {
+		return w.At - 1, UserMark + "/" + rel, true
+	}
+	return w.At, w.Rel, false
+}
+
+// UserFolderWords: the users' folders text names alone ("~/bob", "~/bob/"
+// with nothing of a path after its "/": a path below one is a store's
+// word, or read as one), each from the "spaces/" before it where one is
+// ("spaces/~/bob", the old spelling), its Rel "~/<name>", its Store none.
+func UserFolderWords(text string) []StoreWord {
+	var out []StoreWord
+	mark := UserMark + "/"
+	for i := strings.Index(text, mark); i >= 0; i = nextIndex(text, mark, i) {
+		rest := text[i+len(mark):]
+		n := strings.IndexFunc(rest, func(r rune) bool { return !PathNameRune(r) && r != '-' })
+		if n < 0 {
+			n = len(rest)
+		}
+		name, end := rest[:n], i+len(mark)+n
+		if after, slash := strings.CutPrefix(rest[n:], "/"); slash {
+			// Its path goes on where a name's rune follows, past dots and
+			// dashes ("~/bob/.x"); a sentence's "." ends it ("~/bob/.").
+			if r, _ := utf8.DecodeRuneInString(strings.TrimLeft(after, "./-")); PathNameRune(r) || r == '~' || r == '\\' || r == '%' {
+				continue
+			}
+			end++
+		}
+		if name == "" {
+			continue
+		}
+		from := i
+		if strings.HasSuffix(ASCIILower(text[:i]), SpacesDir+"/") {
+			from -= len(SpacesDir) + 1
+		}
+		out = append(out, StoreWord{Word: text[from:end], At: from, Rel: mark + name})
+	}
+	return out
+}
+
+// nextIndex: where sub is found in s after the one found at i, -1 for
+// none.
+func nextIndex(s, sub string, i int) int {
+	if j := strings.Index(s[i+1:], sub); j >= 0 {
+		return i + 1 + j
+	}
+	return -1
 }
 
 // AddressJudge: how URLAddressHidden judges a URL's addresses for its
@@ -618,42 +673,84 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 }
 
 // HideOtherStores: text, landing in the store key under l, as the read
-// side shows it to a reader who sees key's store alone and no other
-// (design-9 open point 3c): each word of another store (OtherStoresWords,
-// so one read from within a word of key's own stays) and each URL holding
-// an address of one (URLAddressHidden: a store isStore names, a user's
-// folder but that of key's own user) hidden as HideJudged hides them, a
-// word of no store inside a URL or a shown word kept as there. And the
-// words hidden, for the log; none, and text as it is, under any layout
-// but SpaceStores. Where a summary lands, so a clone of key's history
-// gives no other store's names (store's Land).
-func (l StoreLayout) HideOtherStores(text, key string, isStore func(key string) bool) (string, []JudgedWord) {
+// side shows it to a reader who sees key's store alone (design-9 open
+// point 3c), judging each path by the places the settings name (names:
+// people's Settings.Names) and nothing else: each word (StoreWords, a
+// user's folder alone: UserFolderWords) whose path, read as its user's
+// mark or "%7E" before it says (markedUserRel) and cleaned
+// ("main/../dev/x" is dev's), lies in a place names knows other than
+// key's store (landHides), and each URL holding an address of one
+// (URLAddressHidden), hidden as HideJudged hides them, a word overlapping
+// a hidden one with it. A word of no place names knows ("client/server",
+// "~/ghost") is kept as written, so a summary loses only what names
+// another place; the read side still judges it per reader. And the
+// places hidden, each once, for the log; none, and text as it is, under
+// any layout but SpaceStores. Where a summary lands, so a clone of key's
+// history gives no other place's names (store's Land).
+func (l StoreLayout) HideOtherStores(text, key string, names func(key string) bool) (string, []string) {
 	if l != SpaceStores {
 		return text, nil
 	}
 	own := FoldName(key)
-	other := l.OtherStoresWords(text, key)
-	var words, hidden []JudgedWord
-	for _, w := range l.StoreWords(text) {
-		words = append(words, JudgedWord{Word: w, Hidden: slices.Contains(other, w)})
+	ownUser, _, _ := strings.Cut(strings.TrimPrefix(own, UserMark+"/"), "/")
+	if !strings.HasPrefix(own, UserMark+"/") {
+		ownUser = ""
+	}
+	var words []JudgedWord
+	places := map[StoreWord]string{}
+	judge := func(w StoreWord, rel string, placed bool) {
+		at, hides := landHides(rel, own, ownUser, names)
+		words, places[w] = append(words, JudgedWord{Word: w, Hidden: hides, Placed: placed}), at
+	}
+	for _, w := range UserFolderWords(text) {
+		judge(w, w.Rel, true)
 	}
 	urls := URLSpans(text)
-	j := AddressJudge{Kept: isStore, Sees: func(k string) bool { return k == own },
-		SeesUser: func(name string) bool { return strings.HasPrefix(own, UserMark+"/"+name+"/") }}
+	j := AddressJudge{Kept: names, Sees: func(k string) bool { return k == own },
+		SeesUser: func(name string) bool { return name == ownUser || !names(UserMark+"/"+name) }}
 	for _, u := range urls {
-		if rel, hide := URLAddressHidden(text[u.From:u.To], j); hide {
-			words = append(words, JudgedWord{Word: StoreWord{Word: text[u.From:u.To], At: u.From, Rel: rel}, Hidden: true, Placed: true})
+		if at, hide := URLAddressHidden(text[u.From:u.To], j); hide {
+			w := StoreWord{Word: text[u.From:u.To], At: u.From, Rel: at}
+			words, places[w] = append(words, JudgedWord{Word: w, Hidden: true, Placed: true}), at
 		}
 	}
+	for _, w := range l.StoreWords(text) {
+		// One starting in a URL is the URL's to judge (URLAddressHidden),
+		// unless its store, as spelled, is a place names knows: as the
+		// read side drops it (withoutNoStoreInsideShown).
+		_, rel, _ := markedUserRel(text, w)
+		judge(w, rel, !slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= w.At && w.At < u.To }))
+	}
+	// In the read side's order (access's hideStoreWords), so a part is
+	// named by the same word.
 	slices.SortStableFunc(words, func(a, b JudgedWord) int { return a.Word.At - b.Word.At })
-	words = withoutNoStoreInsideShown(words, isStore, urls)
-	for _, w := range words {
-		if w.Hidden {
-			hidden = append(hidden, w)
+	var hidden []string
+	for _, w := range withoutNoStoreInsideShown(words, names, urls) {
+		if w.Hidden && !slices.Contains(hidden, places[w.Word]) {
+			hidden = append(hidden, places[w.Word])
 		}
 	}
 	if len(hidden) == 0 {
 		return text, nil
 	}
-	return l.HideJudged(text, words, isStore, urls), hidden
+	return l.HideJudged(text, words, names, urls), hidden
+}
+
+// landHides: whether the path rel, cleaned, lies in a place names knows
+// other than the store own (of the user ownUser, "" for a space's), and
+// that place's key: a store's (StoreOf) names knows, or any path in a
+// user's folder names knows outside own, that folder alone too where it
+// isn't ownUser's ("~/bob").
+func landHides(rel, own, ownUser string, names func(string) bool) (string, bool) {
+	rel = path.Clean(rel)
+	if key, _, ok := StoreOf(SpaceStores, rel+"/."); ok && (key == own || names(key)) {
+		return key, key != own
+	}
+	rest, mine := strings.CutPrefix(rel, UserMark+"/")
+	user, _, below := strings.Cut(rest, "/")
+	folder := UserMark + "/" + user
+	if !mine || user == "" || !names(folder) {
+		return "", false
+	}
+	return folder, below || user != ownUser
 }

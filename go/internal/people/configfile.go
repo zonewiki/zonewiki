@@ -251,6 +251,26 @@ const defaultUploadMax = 100 << 20
 // were read: shared, read, never changed.
 func (s *Settings) Spaces() *spaceBook { return s.spaces }
 
+// Names: key is a place s has, its store made or not: the main space, a
+// made space ("dev"), a user's private space ("~/alice/journal") or a
+// user's folder ("~/alice"); false for any other key, and where s or its
+// spaces' files are not there. What a commit message's word is judged
+// by, at the read side (access's storeOrSpace, userFolderPlace) and the
+// write side (store's land, place.StoreLayout.HideOtherStores) alike.
+func (s *Settings) Names(key string) bool {
+	if s == nil {
+		return false
+	}
+	if rest, ok := strings.CutPrefix(key, place.UserMark+"/"); ok {
+		u, name, space := strings.Cut(rest, "/")
+		if !space {
+			return s.Users[u] != nil
+		}
+		return s.Spaces().PrivateKept(u, name) != nil
+	}
+	return key == place.MainSpaceName || s.Spaces().Space(key) != nil
+}
+
 // WithSpaceBook: a copy of the settings that carries the spaces' files book,
 // with a memo of its own (peopleMemo), so nothing worked out for s is
 // taken for it; s itself is left as it is. Everything else is s's own,

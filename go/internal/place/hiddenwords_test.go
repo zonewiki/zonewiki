@@ -1,6 +1,9 @@
 package place
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // percentDecoded decodes as often as the text still changes, up to its
 // rounds: twice encoded is read, five times is not (review 2 of 4b2, F3).
@@ -13,43 +16,68 @@ func TestPercentDecodedRounds(t *testing.T) {
 	}
 }
 
-// hideOtherStoresKeys: the stores HideOtherStores' tests' wiki keeps.
-func hideOtherStoresKeys(k string) bool {
-	return k == "main" || k == "dev" || k == "~/alice/journal"
+// hideOtherStoresNames: the places HideOtherStores' tests' settings
+// name: main, dev, alice's journal and the users alice and bob; ops,
+// client, ghost and the rest none.
+func hideOtherStoresNames(k string) bool {
+	return k == "main" || k == "dev" || k == "~/alice/journal" || k == "~/alice" || k == "~/bob"
 }
 
-// A text landing in main has every word of another store replaced as the
-// read side names it (a rel, "~/u/x", "%7E/u/x", "spaces/~/u/x", a URL
-// holding one), its own words and a URL naming none kept; the words
-// hidden handed back. Under OneStore nothing is replaced.
+// A text landing in main has every path of a place the settings name
+// other than main replaced as the read side names it (a rel, "~/u/x",
+// "%7E/u/x", "spaces/~/u/x", a URL holding one, a user's folder alone),
+// each judged by itself and as its path reads cleaned ("main/../dev/x" is
+// dev's; "dev/plan" in "main/dev/plan" and "~/alice/journal/x" in a path
+// of main are words of their own); the places hidden handed back. Its
+// own words, a URL naming none and a word of no place the settings name
+// ("client/server", "and/or", "ops/plan", "~/ghost", a trailer's
+// "claude/web") are kept as written. Under OneStore nothing is replaced.
 func TestHideOtherStores(t *testing.T) {
-	for _, c := range []struct{ text, want string }{
-		{"Edit dev/plan", "Edit a group's page"},
-		{"copied from ~/alice/journal/salary", "copied from a private page"},
-		{"copied from %7E/alice/journal/salary", "copied from a private page"},
-		{"copied from spaces/~/alice/journal/salary", "copied from a private page"},
-		{"Edit main/a\n\nSource: https://h/dev/plan", "Edit main/a\n\nSource: https://a group's page"},
-		{"Source: https://h/uploads/~alice/journal/x.png", "Source: https://a private page"},
-		{"Edit main/dev/plan", "Edit main/dev/plan"},
-		{"Source: https://en.wikipedia.org/wiki/x", "Source: https://en.wikipedia.org/wiki/x"},
-		{"Edit main/notes", "Edit main/notes"},
+	for _, c := range []struct {
+		text, want string
+		hidden     []string
+	}{
+		{"Edit dev/plan", "Edit a group's page", []string{"dev"}},
+		{"copied from ~/alice/journal/salary", "copied from a private page", []string{"~/alice/journal"}},
+		{"copied from %7E/alice/journal/salary", "copied from a private page", []string{"~/alice/journal"}},
+		{"copied from spaces/~/alice/journal/salary", "copied from a private page", []string{"~/alice/journal"}},
+		{"copied from ~/alice/home/salary", "copied from a private page", []string{"~/alice"}},
+		{"Edit main/a\n\nSource: https://h/dev/plan", "Edit main/a\n\nSource: https://a group's page", []string{"dev"}},
+		{"Source: https://h/uploads/~alice/journal/x.png", "Source: https://a private page", []string{"~/alice/journal"}},
+		{"Edit main/dev/plan", "Edit a private page", []string{"dev"}},
+		{"see main/../dev/x", "see a private page", []string{"dev"}},
+		{"see main/notes/~/alice/journal/salary", "see a private page", []string{"~/alice/journal"}},
+		{"ask ~/bob", "ask a private page", []string{"~/bob"}},
+		{"Source: https://en.wikipedia.org/wiki/x", "Source: https://en.wikipedia.org/wiki/x", nil},
+		{"Edit main/notes", "Edit main/notes", nil},
+		{"Fix client/server bug and/or TCP/IP", "Fix client/server bug and/or TCP/IP", nil},
+		{"Edit ops/plan, ask ~/ghost", "Edit ops/plan, ask ~/ghost", nil},
+		{"Edit main/a\n\nAssistant: claude/web\nCo-authored-by: Bob <bob@example.com>", "Edit main/a\n\nAssistant: claude/web\nCo-authored-by: Bob <bob@example.com>", nil},
 	} {
-		got, hidden := SpaceStores.HideOtherStores(c.text, "main", hideOtherStoresKeys)
-		if got != c.want || (got != c.text) != (len(hidden) > 0) {
-			t.Errorf("%q: %q, %v, want %q", c.text, got, hidden, c.want)
+		got, hidden := SpaceStores.HideOtherStores(c.text, "main", hideOtherStoresNames)
+		if got != c.want || !slices.Equal(hidden, c.hidden) {
+			t.Errorf("%q: %q, %q, want %q, %q", c.text, got, hidden, c.want, c.hidden)
 		}
 	}
-	if got, hidden := OneStore.HideOtherStores("Edit dev/plan", "", hideOtherStoresKeys); got != "Edit dev/plan" || hidden != nil {
+	if got, hidden := OneStore.HideOtherStores("Edit dev/plan", "", hideOtherStoresNames); got != "Edit dev/plan" || hidden != nil {
 		t.Errorf("OneStore: %q, %v", got, hidden)
 	}
 }
 
-// A text landing in alice's journal keeps its own words and a URL of
-// alice's own folder, and hides another user's.
+// A text landing in alice's journal keeps its own words, alice's folder
+// alone and a URL of alice's own folder, and hides another user's and
+// another folder of alice's.
 func TestHideOtherStoresPrivateKeepsOwn(t *testing.T) {
-	got, _ := SpaceStores.HideOtherStores("Edit ~/alice/journal/a from https://h/~alice/x and https://h/~bob/x", "~/alice/journal", hideOtherStoresKeys)
-	if want := "Edit ~/alice/journal/a from https://h/~alice/x and https://a private page"; got != want {
-		t.Errorf("%q, want %q", got, want)
+	for text, want := range map[string]string{
+		"Edit ~/alice/journal/a from https://h/~alice/x and https://h/~bob/x": "Edit ~/alice/journal/a from https://h/~alice/x and https://a private page",
+		"see ~/alice and ~/alice/home/x":                                      "see ~/alice and a private page",
+	} {
+		if got, _ := SpaceStores.HideOtherStores(text, "~/alice/journal", hideOtherStoresNames); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	if got, hidden := SpaceStores.HideOtherStores("see https://h/~alice/x", "~/alice/journal", hideOtherStoresNames); hidden != nil {
+		t.Errorf("own URL: %q, hidden %q", got, hidden)
 	}
 }
 

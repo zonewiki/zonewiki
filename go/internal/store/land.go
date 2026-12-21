@@ -347,26 +347,34 @@ func (st *Store) landingStore(l storage.Landing) (router.Key, string, error) {
 // 3c): message, landing in the store key, as it lands. Where it names a
 // rel of another store on a wiki a test split (otherStoresRefused), an
 // error, before anything is written: Zonewiki's own words never do.
-// Else each word of another store in it, trailers too (the Source
-// trailer among them), and each URL holding an address of one, replaced
-// as the read side shows it to who sees key's store alone
-// (place.StoreLayout.HideOtherStores), the log saying what was; so a
-// summary that names another store's page lands as "a private page",
-// and the history of key, a clone of it too, names none. Under OneStore
-// message as it is.
+// Else each path in it of a place the settings name other than key's
+// store (people's Settings.Names: a space made or not yet written, a
+// user's private space or folder), trailers too (the Source trailer
+// among them), and each URL holding an address of one, replaced as the
+// read side shows it to who sees key's store alone
+// (place.StoreLayout.HideOtherStores), the log naming the places, not
+// the words; so a summary that names another space's page lands as "a
+// private page", and the history of key, a clone of it too, names none.
+// A word of no place the settings name ("client/server", a trailer's
+// "claude/web") lands as written. Where the settings can't tell the
+// places (registryError) and a word needs judging, an error: nothing
+// lands raw. Under OneStore message as it is.
 func (st *Store) otherStoresNamed(message string, key router.Key) (string, error) {
 	if err := st.otherStoresRefused(message, key); err != nil {
 		return "", err
 	}
 	st.repos.Lock()
-	layout, keys := st.repos.layout, slices.Clone(st.repos.keys)
+	layout := st.repos.layout
 	st.repos.Unlock()
-	isStore := func(k string) bool {
-		return slices.ContainsFunc(keys, func(s storage.StoreKey) bool { return place.FoldName(string(s)) == k })
+	s := st.Settings()
+	unjudged := registryError(s)
+	names := func(k string) bool { return unjudged != nil || s.Names(k) }
+	landed, hidden := layout.HideOtherStores(message, string(key), names)
+	if len(hidden) > 0 && unjudged != nil {
+		return "", fmt.Errorf("commit %q in the store %q: %w, so whether it names another's path can't be told: nothing written", message, key, unjudged)
 	}
-	landed, hidden := layout.HideOtherStores(message, string(key), isStore)
-	if len(hidden) > 0 {
-		oplog.Logf("commit in the store %q: another store's words replaced, the first %q (of %q)", key, hidden[0].Word.Word, hidden[0].Word.Rel)
+	for _, at := range hidden {
+		oplog.Logf("commit in the store %q: a path of %q replaced", key, at)
 	}
 	return landed, nil
 }

@@ -51,7 +51,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -1296,37 +1295,14 @@ type userFolderWord struct {
 	known bool
 }
 
-// userFoldersIn: the users' folders msg names alone ("~/bob", "~/bob/"
-// with nothing of a path after its "/": a path below one is a store's
-// word, or read as one), each from the "spaces/" before it where one is
-// ("spaces/~/bob", the old spelling).
+// userFoldersIn: the users' folders msg names alone
+// (place.UserFolderWords), each with its place and whether the settings
+// have its user (userFolderPlace).
 func (ac *Access) userFoldersIn(msg string) []userFolderWord {
 	var out []userFolderWord
-	mark := place.UserMark + "/"
-	for i := strings.Index(msg, mark); i >= 0; i = nextIndex(msg, mark, i) {
-		rest := msg[i+len(mark):]
-		n := strings.IndexFunc(rest, func(r rune) bool { return !place.PathNameRune(r) && r != '-' })
-		if n < 0 {
-			n = len(rest)
-		}
-		name, end := rest[:n], i+len(mark)+n
-		if after, slash := strings.CutPrefix(rest[n:], "/"); slash {
-			// Its path goes on where a name's rune follows, past dots and
-			// dashes ("~/bob/.x"); a sentence's "." ends it ("~/bob/.").
-			if r, _ := utf8.DecodeRuneInString(strings.TrimLeft(after, "./-")); place.PathNameRune(r) || r == '~' || r == '\\' || r == '%' {
-				continue
-			}
-			end++
-		}
-		if name == "" {
-			continue
-		}
-		from := i
-		if strings.HasSuffix(place.ASCIILower(msg[:i]), place.SpacesDir+"/") {
-			from -= len(place.SpacesDir) + 1
-		}
-		of, known := ac.userFolderPlace(name)
-		out = append(out, userFolderWord{place.StoreWord{Word: msg[from:end], At: from, Rel: mark + name}, of, known})
+	for _, w := range place.UserFolderWords(msg) {
+		of, known := ac.userFolderPlace(strings.TrimPrefix(w.Rel, place.UserMark+"/"))
+		out = append(out, userFolderWord{w, of, known})
 	}
 	return out
 }
@@ -1334,15 +1310,5 @@ func (ac *Access) userFoldersIn(msg string) []userFolderWord {
 // userFolderPlace: the place of the user name's folder, and whether the
 // settings have the user (userFoldersIn, urlAddressHidden).
 func (ac *Access) userFolderPlace(name string) (place.Place, bool) {
-	s := ac.Settings()
-	return place.Place{Kind: place.OfUser, Name: name}, s != nil && s.Users[name] != nil
-}
-
-// nextIndex: where sub is found in s after the one found at i, -1 for
-// none.
-func nextIndex(s, sub string, i int) int {
-	if j := strings.Index(s[i+1:], sub); j >= 0 {
-		return i + 1 + j
-	}
-	return -1
+	return place.Place{Kind: place.OfUser, Name: name}, ac.Settings().Names(place.UserMark + "/" + name)
 }

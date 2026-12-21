@@ -450,3 +450,22 @@ func TestPeopleMoved(t *testing.T) {
 		t.Errorf("dev names no admins: came in %v, left %v", in, left)
 	}
 }
+
+// Names tells the places the settings have, their stores made or not:
+// the main space, a made space (one that can't be read too), a user's
+// private space and a user's folder; no other key, and nothing without
+// settings or their spaces' files.
+func TestSettingsNamesPlaces(t *testing.T) {
+	s, _ := peopleRolesSettings(t)
+	for key, want := range map[string]bool{
+		"main": true, "dev": true, "broken": true, "~/alice/journal": true, "~/alice": true, "~/bob": true,
+		"client": false, "~/alice/home": false, "~/ghost": false, "~/ghost/journal": false, "~/": false, "": false,
+	} {
+		if got := s.Names(key); got != want {
+			t.Errorf("%q: %v, want %v", key, got, want)
+		}
+	}
+	if (*Settings)(nil).Names("main") || s.WithSpaceBook(nil).Names("dev") {
+		t.Error("named without settings or their spaces' files")
+	}
+}
