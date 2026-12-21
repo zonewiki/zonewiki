@@ -15,9 +15,9 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, form_yes
+from tests.conftest import HOST, form_yes, space_of, write_page
 from tests.test_list_owners import write_space
-from tests.test_privacy import git
+from tests.test_git import git
 from tests.test_tasks_core import run_core
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")}
@@ -32,6 +32,13 @@ def mcp(client, tool, **args):
 
 def titles(client, **query):
     return sorted(t["title"] for t in client.get("/api/tasks", query_string=query, headers=HOST).get_json())
+
+
+def list_address_commit(wiki, message, *rels):
+    """The pages at these wiki rels (written, not committed) committed in their spaces."""
+    for space in dict.fromkeys(space_of(rel) for rel in rels):
+        git(wiki, "add", "-A", space=space)
+        git(wiki, "commit", "-qm", message, space=space)
 
 
 def init_list(body):
@@ -49,13 +56,11 @@ def wiki(client, git_wiki_dir, monkeypatch):
     (git_wiki_dir / ".zone/spaces").mkdir(parents=True, exist_ok=True)
     for space in ("recipes", "dev"):
         (git_wiki_dir / layout.member_list(space)).write_text("members = alice:owns\n")
-        (git_wiki_dir / layout.space(space)).mkdir(parents=True, exist_ok=True)
-    (git_wiki_dir / "board.md").write_text("# Board\n\n[[tasks: list=todo]]\n\n[[tasks: list=recipes/todo]]\n\n[go](/tasks?list=todo)\n")
-    (git_wiki_dir / layout.space("recipes", "menu.md")).write_text(
+    write_page(git_wiki_dir, "main/board", "# Board\n\n[[tasks: list=todo]]\n\n[[tasks: list=recipes/todo]]\n\n[go](/tasks?list=todo)\n")
+    write_page(git_wiki_dir, "recipes/menu",
         "# Menu\n\n[[tasks: list=todo]]\n\n[[tasks: list=main/todo]]\n\n[go](/tasks?list=recipes/todo)\n")
-    (git_wiki_dir / layout.space("dev", "plan.md")).write_text("# Plan\n\n[[tasks: list=todo]]\n")
-    git(git_wiki_dir, "add", "-A")
-    git(git_wiki_dir, "commit", "-qm", "Pages")
+    write_page(git_wiki_dir, "dev/plan", "# Plan\n\n[[tasks: list=todo]]\n")
+    list_address_commit(git_wiki_dir, "Pages", "main/board", "recipes/menu", "dev/plan")
     client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)
     for ref, form in (("todo", {}), ("recipes/todo", {"for": "group:recipes"}), ("dev/todo", {"for": "group:dev"}),
                       ("private/todo", {"private": "1"})):
@@ -96,8 +101,8 @@ def test_the_api_and_its_filter_take_the_address(client, wiki):
 
 
 def test_an_embed_reads_a_plain_name_in_its_pages_space(client, wiki):
-    board = client.get("/page/board", headers=HOST).get_data(as_text=True)
-    menu = client.get("/page/spaces/recipes/menu", headers=HOST).get_data(as_text=True)
+    board = client.get("/page/main/board", headers=HOST).get_data(as_text=True)
+    menu = client.get("/page/recipes/menu", headers=HOST).get_data(as_text=True)
     assert init_list(board) == ("todo", "main")
     assert init_list(menu) == ("recipes/todo", "recipes")
     assert 'data-init-list="todo"' in menu.split('data-init-list="recipes/todo"', 1)[1]     # main/todo: the main space's
@@ -109,17 +114,17 @@ def test_a_rename_re_points_only_what_names_that_list(client, wiki):
     stay, and so does the main page's recipes/todo, which bob reads, who
     isn't in recipes: text names a list anew only where every reader sees
     it."""
-    board = (wiki / "board.md").read_text()
+    board = (wiki / "main/board.md").read_text()
     assert client.post("/tasks/rename-list", data={"list": "recipes/todo", "new_name": "dishes"},
                        headers=HOST).headers["Location"] == "/tasks?list=recipes/dishes"
-    assert (wiki / "board.md").read_text() == board
+    assert (wiki / "main/board.md").read_text() == board
     assert (wiki / layout.space("recipes", "menu.md")).read_text() == \
         "# Menu\n\n[[tasks: list=dishes]]\n\n[[tasks: list=main/todo]]\n\n[go](/tasks?list=recipes/dishes)\n"
     assert (wiki / layout.space("dev", "plan.md")).read_text() == "# Plan\n\n[[tasks: list=todo]]\n"
     assert titles(client, list="recipes/dishes") == ["Recipes todo"] and titles(client, list="todo") == ["Main todo"]
     # The main space's renamed: its own page and the recipes page's main/todo.
     assert client.post("/tasks/rename-list", data={"list": "todo", "new_name": "chores"}, headers=HOST).status_code == 302
-    assert "[[tasks: list=chores]]" in (wiki / "board.md").read_text() and "(/tasks?list=chores)" in (wiki / "board.md").read_text()
+    assert "[[tasks: list=chores]]" in (wiki / "main/board.md").read_text() and "(/tasks?list=chores)" in (wiki / "main/board.md").read_text()
     assert "[[tasks: list=main/chores]]" in (wiki / layout.space("recipes", "menu.md")).read_text()
     assert (wiki / layout.space("dev", "plan.md")).read_text() == "# Plan\n\n[[tasks: list=todo]]\n"
 
@@ -131,7 +136,7 @@ def test_a_delete_takes_only_that_list(client, wiki):
     assert titles(client, list="dev/general") == ["Dev todo"]
     for ref in ("todo", "recipes/todo", "private/todo"):
         assert titles(client, list=ref) == [LISTS[ref]], ref
-    assert "[[tasks: list=todo]]" in (wiki / "board.md").read_text()
+    assert "[[tasks: list=todo]]" in (wiki / "main/board.md").read_text()
     assert "[[tasks: list=todo]]" in (wiki / layout.space("recipes", "menu.md")).read_text()
 
 
@@ -152,13 +157,13 @@ def test_a_rename_follows_in_a_space_the_renamer_isnt_in(client, wiki):
     in ops: in Zonewiki's commit, and her answer doesn't name the page."""
     write_space(wiki, "ops", "members = alice:owns\n")
     shelf = "# Shelf\n\n[[tasks: list=recipes/todo]]\n"
-    assert client.post("/api/save/spaces/ops/shelf", data={"content": shelf}, headers=HOST).status_code == 200
+    write_page(wiki, "ops/shelf", shelf)
     write_space(wiki, "recipes", "members = alice:owns, bob:writes\n")
     write_space(wiki, "ops", "members = bob:owns\n")
     said = mcp(client, "rename_task_list", list="recipes/todo", new_name="dishes", summary="x")
     assert "Renamed" in said and "shelf" not in said
     assert (wiki / layout.space("ops", "shelf.md")).read_text() == shelf.replace("todo", "dishes")
-    assert git(wiki, "log", "-1", "--format=%an %s", "--", layout.space("ops", "shelf.md")).endswith(say.REPOINT_RENAMED_LIST)
+    assert git(wiki, "log", "-1", "--format=%an %s", "--", "shelf.md", space="ops").strip().endswith(say.REPOINT_RENAMED_LIST)
 
 
 def test_an_assistants_list_move_asks_the_guides_of_the_pages_it_re_points(client, wiki):
@@ -167,17 +172,15 @@ def test_an_assistants_list_move_asks_the_guides_of_the_pages_it_re_points(clien
     writes nothing until it is given, and its answer says the move alone."""
     assert client.post("/tasks/new-list", data={"name": "jam", "private": "1"}, headers=HOST).status_code == 302
     pantry = "# Pantry\n\n[[tasks: list=jam]]\n"
-    (wiki / layout.own("alice")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.own("alice", "pantry.md")).write_text(pantry)
-    (wiki / "wiki-guide.md").write_text("# Guide\n\nWrite well.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Guide")
+    write_page(wiki, layout.own("alice", "pantry"), pantry)
+    write_page(wiki, "main/wiki-guide", "# Guide\n\nWrite well.\n")
+    list_address_commit(wiki, "Guide", layout.own("alice", "pantry"), "main/wiki-guide")
     asked = mcp(client, "rename_task_list", list="private/jam", new_name="recipes/jam")
     yes = re.search(r'confirm="([^"]+)"', asked).group(1)
-    head = git(wiki, "rev-parse", "HEAD")
+    head = git(wiki, "rev-parse", "HEAD", space=layout.own("alice"))
     refused = mcp(client, "rename_task_list", list="private/jam", new_name="recipes/jam", confirm=yes)
     assert refused.startswith("Nothing was written"), refused
-    assert git(wiki, "rev-parse", "HEAD") == head and (wiki / layout.own("alice", "pantry.md")).read_text() == pantry
+    assert git(wiki, "rev-parse", "HEAD", space=layout.own("alice")) == head and (wiki / layout.own("alice", "pantry.md")).read_text() == pantry
     ids = json.loads(refused.split("guides set to ", 1)[1].split("]", 1)[0] + "]")
     moved = mcp(client, "rename_task_list", list="private/jam", new_name="recipes/jam", confirm=yes, guides=ids)
     assert moved.startswith("Moved the list private/jam to recipes/jam") and "one commit" not in moved, moved
@@ -194,15 +197,15 @@ def test_a_list_shared_into_a_space_is_followed_where_its_readers_see_it(client,
                        headers=HOST)
     assert made.status_code == 201
     for slug, text in ((layout.own("alice", "pantry"), "# Pantry\n\n[[tasks: list=jam]]\n"),
-                       ("shelf", "# Shelf\n\n[[tasks: list=private/jam]]\n")):
+                       ("main/shelf", "# Shelf\n\n[[tasks: list=private/jam]]\n")):
         assert client.post(f"/api/save/{slug}", data={"content": text}, headers=HOST).status_code == 200
     assert form_yes(client, "/tasks/share-list", {"list": "private/jam", "for": "group:recipes"}).status_code == 302
     jam = client.get("/api/tasks", query_string={"list": "recipes/jam"}, headers=HOST).get_json()
     assert [t["description"] for t in jam] == ["[all](/tasks?list=recipes/jam)"]     # its own task, moved with it
     assert (wiki / layout.own("alice", "pantry.md")).read_text() == "# Pantry\n\n[[tasks: list=recipes/jam]]\n"
-    assert (wiki / "shelf.md").read_text() == "# Shelf\n\n[[tasks: list=private/jam]]\n"
-    assert git(wiki, "log", "-2", "--format=%s", "--name-only").startswith(
-        f"{say.REPOINT_MOVED_LIST}\n\nspaces/~/alice/pantry.md\nShare list #jam")
+    assert (wiki / "main/shelf.md").read_text() == "# Shelf\n\n[[tasks: list=private/jam]]\n"
+    assert git(wiki, "log", "-2", "--format=%s", "--name-only", space=layout.own("alice")).startswith(
+        f"{say.REPOINT_MOVED_LIST}\n\npantry.md\nMove list #jam out to another space\n\n_tasks/lists/jam/tasks.json\n")
 
 
 def editor_lists(client, slug):
@@ -218,7 +221,7 @@ def test_the_editor_offers_lists_as_the_page_names_them(client, wiki):
     main/todo, so what it writes into [[tasks: list=…]] shows the list
     picked."""
     assert editor_lists(client, layout.space("dev", "plan")) == ["main/todo", "private/todo", "recipes/todo", "todo"]
-    assert editor_lists(client, "board") == ["dev/todo", "private/todo", "recipes/todo", "todo"]
+    assert editor_lists(client, "main/board") == ["dev/todo", "private/todo", "recipes/todo", "todo"]
 
 
 def create_form(body):
@@ -232,16 +235,15 @@ def create_form(body):
     (layout.space("recipes", "shop"), "shopping", "recipes/shopping"),
     (layout.space("recipes", "shop"), "dev/shopping", "dev/shopping"),
     (layout.space("recipes", "shop"), "main/shopping", "shopping"),
-    ("board", "shopping", "shopping"),
-    ("board", "private/shopping", "private/shopping"),
+    ("main/board", "shopping", "shopping"),
+    ("main/board", "private/shopping", "private/shopping"),
 ])
 def test_the_button_of_a_missing_list_makes_the_list_the_embed_names(client, wiki, page, written, made):
     """[[tasks: list=…]] that no list has offers to make it: the list its
     address names on that page (a plain name in the page's space), so the
     embed then shows it."""
-    (wiki / f"{page}.md").write_text(f"# Shop\n\n[[tasks: list={written}]]\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Shop page")
+    write_page(wiki, page, f"# Shop\n\n[[tasks: list={written}]]\n")
+    list_address_commit(wiki, "Shop page", page)
     fields = create_form(client.get(f"/page/{page}", headers=HOST).get_data(as_text=True))
     assert fields, "the embed offers to make the list"
     resp = client.post("/tasks/new-list", data=fields, headers=HOST)
@@ -260,12 +262,11 @@ def test_the_tasks_page_of_a_missing_address_makes_that_list(client, wiki):
 def test_no_button_makes_a_list_in_a_space_one_isnt_in(client, wiki):
     """bob, in no made space, reads an embed of recipes/shopping on a main
     page as one of a space there is none of: no button, the same words."""
-    (wiki / "shop.md").write_text("# Shop\n\n[[tasks: list=recipes/shopping]]\n\n[[tasks: list=nospace/shopping]]\n\n[[tasks: list=shopping]]\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Shop page")
+    write_page(wiki, "main/shop", "# Shop\n\n[[tasks: list=recipes/shopping]]\n\n[[tasks: list=nospace/shopping]]\n\n[[tasks: list=shopping]]\n")
+    list_address_commit(wiki, "Shop page", "main/shop")
     client.post("/logout", headers=HOST)
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-    body = client.get("/page/shop", headers=HOST).get_data(as_text=True)
+    body = client.get("/page/main/shop", headers=HOST).get_data(as_text=True)
     missing = re.findall(r'<div class="tasks-no-list"[^>]*>(.*?)</div>', body, re.S)
     assert len(missing) == 3
     assert missing[0] == missing[1].replace("nospace", "recipes") and "<form" not in missing[0]
@@ -291,10 +292,9 @@ def test_the_assistant_is_given_an_embed_that_shows_the_list_on_any_page(client,
     space's as main/<name>."""
     out = mcp(client, "create_task_list", name="shopping", summary="x", **args)
     embed = re.search(r"\[\[tasks: list=[^\]]*\]\]", out).group(0)
-    for page in (layout.space("dev", "shop"), "shop", layout.own("alice", "shop")):
-        (wiki / f"{page}.md").write_text(f"# Shop\n\n{embed}\n")
-        git(wiki, "add", "-A")
-        git(wiki, "commit", "-qm", "Shop page")
+    for page in (layout.space("dev", "shop"), "main/shop", layout.own("alice", "shop")):
+        write_page(wiki, page, f"# Shop\n\n{embed}\n")
+        list_address_commit(wiki, "Shop page", page)
         assert init_list(client.get(f"/page/{page}", headers=HOST).get_data(as_text=True))[0] == made, (page, embed)
 
 

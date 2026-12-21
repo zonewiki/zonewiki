@@ -122,7 +122,7 @@ def test_without_the_docs(client, monkeypatch):
 def test_it_is_linked(client):
     names = [p["title"] for p in client.get("/api/pages-list").get_json()]
     assert "Help" in names
-    assert 'href="/help"' in client.get("/page/index").data.decode()   # the shortcuts dialog
+    assert 'href="/help"' in client.get("/page/main/index").data.decode()   # the shortcuts dialog
 
 
 # ── zone_help ────────────────────────────────────────────────────────────────

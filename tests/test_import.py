@@ -16,7 +16,9 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, notes_zip
+from tests.conftest import HOST, notes_zip, write_page
+from tests.test_git import git
+from tests.test_list_owners import write_space
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
@@ -29,6 +31,7 @@ def wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}, "carol": {"role": "viewer"},
                                                     "dana": {"role": "admin"}})
+    write_space(git_wiki_dir, "dev", "members = alice:owns\n")
     return git_wiki_dir
 
 
@@ -36,11 +39,6 @@ def sign_in(client, name):
     client.post("/logout", headers=HOST)
     assert client.post("/login", data={"username": name, "password": USERS[name][0]}, headers=HOST).status_code == 302
     return client
-
-
-def git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
-                          env=settings.GIT_ENV).stdout
 
 
 def upload(client, zip_bytes=None, name="My Vault.zip", follow=True, **fields):
@@ -71,7 +69,7 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
     assert resp.status_code == 200, body[:500]
     assert "Import “My Vault”" in body and "<strong>2 pages</strong>" in body and "<strong>1 file</strong>" in body
     assert "It is an Obsidian vault" in body   # its .obsidian/ left out, but seen
-    assert "<code>spaces/~/alice/my-vault/</code>" in body
+    assert "<code>~/alice/home/my-vault/</code>" in body
     # Nothing in the wiki yet; what waits is what was unpacked, never the zip.
     assert not (wiki / layout.own("alice", "my-vault")).exists()
     id = import_id(resp)
@@ -80,9 +78,9 @@ def test_a_private_import_shows_its_report_and_imports_on_import(client, wiki):
     assert json.loads((wiki / ".zone/imports" / id / "import.json").read_text())["user"] == "alice"
     resp = client.post("/import/apply", data={"id": id}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == f"/page/{layout.own("alice", "my-vault/index")}"
-    assert "[[spaces/~/alice/my-vault/roses|Roses]]" in (wiki / layout.own("alice", "my-vault/garden.md")).read_text()
+    assert "[[my-vault/roses|Roses]]" in (wiki / layout.own("alice", "my-vault/garden.md")).read_text()
     assert (wiki / layout.uploads(layout.own("alice"), "pic.png")).read_bytes() == b"\x89PNG\r\n\x1a\n"
-    assert git(wiki, "log", "-1", "--format=%s %an") == "Import 2 pages and 1 file from My Vault alice\n"
+    assert git(wiki, "log", "-1", "--format=%s %an", space=layout.own("alice")) == "Import 2 pages and 1 file from My Vault alice\n"
     assert waiting(wiki) == {}
     assert client.get(f"/page/{layout.own("alice", "my-vault/index")}", headers=HOST).status_code == 200
 
@@ -138,13 +136,13 @@ def test_the_report_is_the_uploads_not_converted_again(client, wiki):
     body = client.get(f"/import?id={id}", headers=HOST).get_data(as_text=True)
     assert "<strong>2 pages</strong>" in body and "Links to nothing" in body and "Nowhere" in body
     assert client.post("/import/apply", data={"id": id}, headers=HOST).status_code == 303
-    assert (wiki / "my-vault/tulips.md").exists()
+    assert (wiki / "main/my-vault/tulips.md").exists()
 
 
 def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
     sign_in(client, "alice")
     resp = upload(client, **{"for": "group:dev"})
-    assert "<code>spaces/dev/my-vault/</code>" in resp.get_data(as_text=True)
+    assert "<code>dev/my-vault/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).headers["Location"] == \
         f"/page/{layout.space("dev", "my-vault/index")}"
     assert (wiki / layout.space("dev", "my-vault/roses.md")).exists() and (wiki / layout.uploads(layout.space("dev"), "pic.png")).exists()
@@ -156,8 +154,8 @@ def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
     resp = upload(client, folder="Notes/From Home")
     assert "<code>notes/from-home/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
-    assert (wiki / "notes/from-home/garden.md").exists() and (wiki / layout.uploads(layout.MAIN, "pic.png")).exists()
-    assert "[[notes/from-home/index|My Vault]]" in (wiki / "index.md").read_text()
+    assert (wiki / "main/notes/from-home/garden.md").exists() and (wiki / layout.uploads(layout.MAIN, "pic.png")).exists()
+    assert "[[notes/from-home/index|My Vault]]" in (wiki / "main/index.md").read_text()
 
 
 def test_a_dokuwikis_data_folder_is_imported_as_one(client, wiki):
@@ -174,11 +172,11 @@ def test_a_dokuwikis_data_folder_is_imported_as_one(client, wiki):
     assert "Import “team”" in body and "It is a DokuWiki" in body
     assert "<strong>2 pages</strong>" in body and "<strong>1 file</strong>" in body
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
-    assert (wiki / "team/wiki/intro.md").read_text() == "# Intro\n![A pic|100](/_assets/pic.png) *hi*\n"
-    assert (wiki / "team/wiki/blocks.md").read_text() == (
+    assert (wiki / "main/team/wiki/intro.md").read_text() == "# Intro\n![A pic|100](/_assets/pic.png) *hi*\n"
+    assert (wiki / "main/team/wiki/blocks.md").read_text() == (
         "# blocks\n\n- one\n  1. two\n\n| A | B |\n|---|---|\n| 1 |  |\n\n```python\nx = 1\n```\n\n"
         "See[^1].\n\n[^1]: a note\n")
-    index = (wiki / "team/index.md").read_text()
+    index = (wiki / "main/team/index.md").read_text()
     assert index.startswith("# Team Wiki\nSee [[team/wiki/intro|Intro]].\n\nImported from a DokuWiki: 2 pages.")
     assert "## Lost on the way\n\n- `pages/wiki/blocks.txt`: `:::` or `||`, a merged table cell, is an empty cell\n" in index
 
@@ -191,7 +189,7 @@ def test_only_its_uploader_sees_applies_or_cancels_a_waiting_import(client, wiki
         assert client.post("/import/apply", data={"id": id}, headers=HOST).status_code == 404
         assert client.post("/import/cancel", data={"id": id}, headers=HOST).status_code == 404
         assert id not in client.get("/import", headers=HOST).get_data(as_text=True)
-    assert list(waiting(wiki)) == [id] and not (wiki / "my-vault").exists()
+    assert list(waiting(wiki)) == [id] and not (wiki / "main/my-vault").exists()
     sign_in(client, "alice")
     assert client.post("/import/apply", data={"id": id}, headers=HOST).status_code == 303
 
@@ -238,13 +236,12 @@ def test_a_refused_zip_leaves_nothing_waiting(client, wiki, zip_bytes, words):
     resp = upload(client, zip_bytes)
     body = resp.get_data(as_text=True)
     assert resp.status_code == 400 and words in body.replace("&#34;", '"'), body[:2000]
-    assert waiting(wiki) == {} and not (wiki / "my-vault").exists() and not (wiki.parent / "evil.md").exists()
+    assert waiting(wiki) == {} and not (wiki / "main/my-vault").exists() and not (wiki.parent / "evil.md").exists()
     assert 'enctype="multipart/form-data"' in body   # the form again, to try another
 
 
 def test_a_folder_there_already_is_refused(client, wiki):
-    (wiki / "my-vault").mkdir()
-    (wiki / "my-vault/old.md").write_text("# Old\n")
+    write_page(wiki, "main/my-vault/old", "# Old\n")
     sign_in(client, "alice")
     resp = upload(client)
     assert resp.status_code == 409 or resp.status_code == 400
@@ -291,7 +288,7 @@ def test_too_many_files_are_refused_and_it_says_what_to_do(client, wiki):
 
 
 def test_a_full_wiki_refuses_the_upload(client, wiki, monkeypatch):
-    (wiki / "big.md").write_text("# Big\n\n" + "x" * 5000)
+    (wiki / "main/big.md").write_text("# Big\n\n" + "x" * 5000)
     monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 6KB\n")
     sign_in(client, "alice")
     resp = upload(client, notes_zip({"a.md": "x" * 3000}))
@@ -325,7 +322,7 @@ def test_the_waiting_folder_goes_after_an_hour(client, wiki):
     data["at"] = (datetime.now(timezone.utc) - timedelta(minutes=61)).isoformat()
     meta.write_text(json.dumps(data))
     assert client.post("/import/apply", data={"id": id}, headers=HOST).status_code == 404
-    assert waiting(wiki) == {} and not (wiki / "my-vault").exists()
+    assert waiting(wiki) == {} and not (wiki / "main/my-vault").exists()
 
 
 def test_the_waiting_folder_goes_at_a_restart(client, wiki, monkeypatch):
@@ -341,8 +338,7 @@ def test_the_waiting_folder_goes_at_a_restart(client, wiki, monkeypatch):
 def test_an_import_refused_at_import_keeps_what_waits(client, wiki):
     sign_in(client, "alice")
     id = import_id(upload(client))
-    (wiki / "my-vault").mkdir()
-    (wiki / "my-vault/meanwhile.md").write_text("# Meanwhile\n")
+    write_page(wiki, "main/my-vault/meanwhile", "# Meanwhile\n")
     resp = client.post("/import/apply", data={"id": id}, headers=HOST)
     assert resp.status_code in (400, 409) and "is there already" in resp.get_data(as_text=True)
     assert list(waiting(wiki)) == [id]
@@ -359,20 +355,20 @@ def test_a_note_named_as_a_guide_becomes_no_guide(client, wiki):
         body = resp.get_data(as_text=True)
         assert "a page of that name would be a guide for assistants" in body.replace("&#39;", "'")
         assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
-        assert (wiki / f"{who}-vault/agents-.md").exists() and (wiki / f"{who}-vault/sub/claude-.md").exists()
-        assert not (wiki / f"{who}-vault/agents.md").exists()
-        assert f"[[{who}-vault/agents-|AGENTS]]" in (wiki / f"{who}-vault/a.md").read_text()
+        assert (wiki / f"main/{who}-vault/agents-.md").exists() and (wiki / f"main/{who}-vault/sub/claude-.md").exists()
+        assert not (wiki / f"main/{who}-vault/agents.md").exists()
+        assert f"[[{who}-vault/agents-|AGENTS]]" in (wiki / f"main/{who}-vault/a.md").read_text()
 
 
 def test_the_import_is_undone_whole(client, wiki):
     sign_in(client, "alice")
     resp = upload(client)
     client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST)
-    sha = git(wiki, "rev-parse", "HEAD").strip()
+    sha = git(wiki, "rev-parse", "HEAD").strip() + "@" + layout.MAIN
     resp = client.post("/changes/undo", data={"sha": sha}, headers=HOST)
     assert resp.status_code in (302, 303)
-    assert sorted(p.name for p in (wiki / "my-vault").rglob("*")) == [] and not (wiki / layout.uploads(layout.MAIN, "pic.png")).exists(), resp.headers
-    assert "my-vault" not in (wiki / "index.md").read_text()
+    assert sorted(p.name for p in (wiki / "main/my-vault").rglob("*")) == [] and not (wiki / layout.uploads(layout.MAIN, "pic.png")).exists(), resp.headers
+    assert "my-vault" not in (wiki / "main/index.md").read_text()
     # The empty folders the undo leaves are no clash: it can be imported again.
     resp = upload(client)
     assert resp.status_code == 200 and client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
