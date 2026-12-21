@@ -94,7 +94,7 @@ func TestImp9NewerFormatBesideTheFormatsArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := st.CheckWikiFormat()
-	if err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") || !strings.Contains(err.Error(), "snapshot taken before") ||
+	if err == nil || !strings.Contains(err.Error(), "a format this release") || !strings.Contains(err.Error(), "snapshot taken before") ||
 		!strings.Contains(err.Error(), "about.json") || strings.Contains(err.Error(), "import that archive") || strings.Contains(err.Error(), "revert the") {
 		t.Errorf("beside the format's archive: %v", err)
 	}

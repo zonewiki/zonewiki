@@ -100,20 +100,21 @@ func (st *Store) CheckWikiFormat() (int, error) {
 			"it again", FormatFileName, err, FormatFileName)
 	}
 	if n > WikiFormat {
-		return 0, st.newerFormatAdvice(newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), WikiFormat))
+		return 0, st.newerFormatAdvice(fmt.Sprintf("format %d (%s)", n, FormatFileName))
 	}
 	return n, nil
 }
 
-// newerFormatAdvice: CheckWikiFormat's refusal of a newer format (err),
-// with the way back the folder has: the commits that raised the format
+// newerFormatAdvice: CheckWikiFormat's refusal of a newer format (its files
+// in what), with the way back the folder has: the commits that raised the format
 // reverted, in the root's repository; without one, beside the archive
 // this Zonewiki's zonewiki format --unserved leaves (FormatArchiveDirName),
 // the way back from that format (deployment.md's Going back); without
 // either (a newer Zonewiki's archive imported, which keeps a repository
 // per space), that archive imported with the newer Zonewiki. A root or
 // an archive that can't be looked at gets err alone.
-func (st *Store) newerFormatAdvice(err error) error {
+func (st *Store) newerFormatAdvice(what string) error {
+	err := newerFormatError(what, WikiFormat)
 	root, gitErr := history.HasGitDir(st.Cfg.Data)
 	if gitErr != nil {
 		return err
@@ -124,9 +125,10 @@ func (st *Store) newerFormatAdvice(err error) error {
 	archive := filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(FormatArchiveDirName))
 	switch _, aErr := os.Lstat(archive); {
 	case aErr == nil:
-		return fmt.Errorf("%w. There is no repository at the root, so no commit to revert: zonewiki format switched this "+
+		return fmt.Errorf("the wiki's files are in %s, a format this release (%s) doesn't serve; it knows format %d and "+
+			"would misread them. There is no repository at the root, so no commit to revert: zonewiki format switched this "+
 			"folder and keeps the old wiki in %s. To go back, restore the snapshot taken before the format, or, without one, "+
-			"undo the renames its about.json lists, by hand (Going back in docs/spec/deployment.md)", err, archive)
+			"undo the renames its about.json lists, by hand (Going back in docs/spec/deployment.md)", what, Version, WikiFormat, archive)
 	case !errors.Is(aErr, fs.ErrNotExist):
 		return err
 	}
