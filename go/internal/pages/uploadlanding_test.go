@@ -22,7 +22,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
+	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
 	seen, there, err := cn.SeeUpload(main, "a.png")
 	if err != nil || there {
 		t.Fatalf("nothing there yet: %v %v", there, err)
@@ -67,7 +67,7 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
+	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
 	uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Main), 0)
 	want := msgUploadUnwritable.With("a.png").String()
@@ -95,7 +95,7 @@ func TestUploadLandingSizeUntoldRefuses(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	if err := cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("index"), "a.png", uploadLandingNoSeek{strings.NewReader("x")}, "", shared.UploadSeen{}); err == nil || errors.Is(err, storage.ErrBodySize) {
+	if err := cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("main/index"), "a.png", uploadLandingNoSeek{strings.NewReader("x")}, "", shared.UploadSeen{}); err == nil || errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("an upload whose size can't be told: %v", err)
 	}
 	if names := moveAssetNames(t, cn); len(names) != 0 {
@@ -111,7 +111,7 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 	for name, then := range map[string]func(t *testing.T, cn *Pages) func(){
 		"a file unread": func(*testing.T, *Pages) func() { return nil },
 		"a page meanwhile": func(t *testing.T, cn *Pages) func() {
-			return func() { putFile(t, cn, "vault/garden.md", []byte("# Theirs\n")) }
+			return func() { putFile(t, cn, "main/vault/garden.md", []byte("# Theirs\n")) }
 		},
 		"a file meanwhile": func(t *testing.T, cn *Pages) func() {
 			return func() { putFile(t, cn, layouttest.Uploads(layouttest.Main, "deck.pdf"), []byte("theirs")) }
@@ -125,13 +125,13 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 			cn := importOpContent(t)
 			ph := sharedtest.HoldPages(t, cn)
 			src := uploadLandingFS{MapFS: moveVaultFiles, at: "My Vault/deck.pdf", then: then(t, cn)}
-			if _, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", moveVaultPlan("vault"), src, "", ""); err == nil {
+			if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/vault", moveVaultPlan("main/vault"), src, "", ""); err == nil {
 				t.Fatal("imported")
 			}
 			if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "pic.png")); got != "" {
 				t.Errorf("a file of it left: %q", got)
 			}
-			if _, there := moveDataFile(t, cn, "vault/index.md"); there {
+			if _, there := moveDataFile(t, cn, "main/vault/index.md"); there {
 				t.Error("its index left")
 			}
 		})
@@ -147,7 +147,7 @@ func TestImportLandingNameUntoldRefuses(t *testing.T) {
 	cn := importOpContent(t)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "old.png"), []byte("x"))
 	uploadLandingLocked(t, cn, layouttest.Uploads(layouttest.Main), 0)
-	opts, err := cn.ImportOptions(access.AsUser("alice"), "vault")
+	opts, err := cn.ImportOptions(access.AsUser("alice"), "main/vault")
 	if err != nil {
 		t.Fatal(err)
 	}

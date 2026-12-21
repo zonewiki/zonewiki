@@ -16,8 +16,8 @@ import (
 // one is none.
 func TestUserFoldersHeldAreThoseWithSomethingIn(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{layouttest.Own("bob", "diary"): "# Diary\n", "notes": "# Notes\n"})
-	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces", "~", "carol"), 0o755); err != nil {
+	cn := testPages(t, map[string]string{layouttest.Own("bob", "diary"): "# Diary\n", "main/notes": "# Notes\n"})
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "~", "carol", "home"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	held, err := cn.UserFoldersHeld(context.Background())

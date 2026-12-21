@@ -12,9 +12,9 @@ import (
 // not have written the text pending.
 func TestASQLiteMergesOtherAuthorIsNoOneWhereTheWriterCantBeRead(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
-	writersLand(t, cn, "carol", "p.md", "# P\n", false)
-	writersLand(t, cn, "alice", "p.md", "# P\n\nalice's line\n", true)
-	path := filepath.Join(cn.Cfg.Data, "p.md")
+	writersLand(t, cn, "carol", "main/p.md", "# P\n", false)
+	writersLand(t, cn, "alice", "main/p.md", "# P\n\nalice's line\n", true)
+	path := filepath.Join(cn.Cfg.Data, "main/p.md")
 	if got := cn.OtherAuthor(path, "bob"); got != "alice" {
 		t.Errorf("the other author: %q, want alice", got)
 	}
@@ -30,12 +30,12 @@ func TestASQLiteMergesOtherAuthorIsNoOneWhereTheWriterCantBeRead(t *testing.T) {
 // git.
 func TestOnSQLiteNoshareReadsThePagesTags(t *testing.T) {
 	cn := writersOnSQLite(t)
-	writersLand(t, cn, "alice", "plain.md", "# Plain\n", false)
-	writersLand(t, cn, "alice", "secret.md", "---\ntags: [noshare]\n---\n# Secret\n", false)
+	writersLand(t, cn, "alice", "main/plain.md", "# Plain\n", false)
+	writersLand(t, cn, "alice", "main/secret.md", "---\ntags: [noshare]\n---\n# Secret\n", false)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
-	if cn.IsNoshare("plain") || !cn.IsNoshare("secret") || cn.IsNoshare("bad\nname") {
+	if cn.IsNoshare("main/plain") || !cn.IsNoshare("main/secret") || cn.IsNoshare("bad\nname") {
 		t.Errorf("noshare on SQLite: plain %v, secret %v, a bad name %v; want false, true, false",
-			cn.IsNoshare("plain"), cn.IsNoshare("secret"), cn.IsNoshare("bad\nname"))
+			cn.IsNoshare("main/plain"), cn.IsNoshare("main/secret"), cn.IsNoshare("bad\nname"))
 	}
 }
 
@@ -44,15 +44,15 @@ func TestOnSQLiteNoshareReadsThePagesTags(t *testing.T) {
 // folder), a folder can be watched, and a page field names the page.
 func TestOnSQLiteNameGatesTakeAPagesName(t *testing.T) {
 	cn := writersOnSQLite(t)
-	writersLand(t, cn, "alice", "notes/Ab.md", "# A\n", false)
+	writersLand(t, cn, "alice", "main/notes/Ab.md", "# A\n", false)
 	alice := access.AsUser("")
-	if paths, err := cn.CheckFolderPages(alice, "notes", "ideas", ""); err != nil || len(paths) != 1 {
+	if paths, err := cn.CheckFolderPages(alice, "main/notes", "main/ideas", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder's move on SQLite: %v, %v", paths, err)
 	}
-	if !cn.WatchesFolder(alice, "notes") {
+	if !cn.WatchesFolder(alice, "main/notes") {
 		t.Error("notes/ can't be watched on SQLite")
 	}
-	if got := cn.PageFromInput(alice, "/page/notes/Ab#top"); got != "notes/Ab" {
+	if got := cn.PageFromInput(alice, "/page/main/notes/Ab#top"); got != "main/notes/Ab" {
 		t.Errorf("a page field naming notes/Ab on SQLite: %q", got)
 	}
 }
@@ -63,10 +63,10 @@ func TestOwnNewPageWithAnUnreadableWriterIsNotOwn(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
 	ph := sharedtest.HoldPages(t, cn)
 	text := "# P\n\nalice's\n"
-	if err := cn.WriteDraft(ph, access.AsUser("alice"), draftSaveRead(cn, "p"), text, false); err != nil {
+	if err := cn.WriteDraft(ph, access.AsUser("alice"), draftSaveRead(cn, "main/p"), text, false); err != nil {
 		t.Fatal(err)
 	}
-	s := draftSaveRead(cn, "p")
+	s := draftSaveRead(cn, "main/p")
 	s.Text = text + "more\n"
 	if !cn.OwnNewPage(s, "alice") {
 		t.Fatal("alice's pending text, readable: not hers")

@@ -123,7 +123,7 @@ func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
 	if text, _, ok, err := cn.VersionText(t.Context(), now, entries, first); err != nil || !ok || text != "# A\none\n" {
 		t.Errorf("the version before: %q %v %v", text, ok, err)
 	}
-	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", ".git"), filepath.Join(cn.Cfg.Data, "main", ".git-away")); err != nil {
 		t.Fatal(err)
 	}
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, first); err == nil {
@@ -187,7 +187,7 @@ func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	})
 	versionsTestWrite(t, cn, "main/b.md", "# B\none\n", "Create b")
 	b := versionsTestWrite(t, cn, "main/b.md", "# B\ntwo\n", "Update b")
-	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", ".git"), filepath.Join(cn.Cfg.Data, "main", ".git-away")); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "main/b", b, ""); err == nil {

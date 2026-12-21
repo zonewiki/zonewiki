@@ -191,15 +191,12 @@ func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
 
 // TestPointIntoSpaceLeavesTextUnderSpaceStores: under SpaceStores a
 // page's bare link is its space's already, so the text stays as written
-// and nothing is pointed at; under OneStore it is pointed, as before.
+// and nothing is pointed at.
 func TestPointIntoSpaceLeavesTextUnderSpaceStores(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	slug, text := layouttest.Space("dev", "n"), "[[idea]]\n"
 	if got, to := cn.pointIntoSpaceIn(place.SpaceStores, slug, text); got != text || to != nil {
 		t.Errorf("SpaceStores: %q, %v; want the text as it is", got, to)
-	}
-	if got, _ := cn.pointIntoSpaceIn(place.OneStore, slug, text); got != "[[spaces/dev/idea|idea]]\n" {
-		t.Errorf("OneStore: %q", got)
 	}
 }

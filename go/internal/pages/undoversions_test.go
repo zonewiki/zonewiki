@@ -35,7 +35,7 @@ func undoVersionsAnswer(pg *Pages, user access.Asker, texts []string, keys ...st
 // isn't the wiki's is no change either, as the change is judged.
 func TestUndoVersionsRefusesBeforeAnyIsRead(t *testing.T) {
 	t.Parallel()
-	pg := testPages(t, map[string]string{"a": "# A\n"})
+	pg := testPages(t, map[string]string{"main/a": "# A\n"})
 	if _, err := pg.UndoVersions([]string{"abc1234"}); err == nil || err.Error() != MsgPageNoHistory.With().String() {
 		t.Errorf("no history: %v; want %q", err, MsgPageNoHistory.With())
 	}

@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // moveCutReader: an upload's body that fails after n bytes (a full disk, a
@@ -63,7 +64,7 @@ func moveAssetNames(t *testing.T, cn *Pages) []string {
 func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	main := cn.PlaceOf("index")
+	main := cn.PlaceOf("main/index")
 	body := bytes.Repeat([]byte("n"), 64<<10)
 	err := cn.StoreUpload(ph, access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", shared.UploadSeen{})
 	if err == nil {
@@ -99,7 +100,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 // offered for commit, and taken away at a start.
 func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 	cn := importOpContent(t)
-	main := cn.PlaceOf("index")
+	main := cn.PlaceOf("main/index")
 	temp := layouttest.Uploads(layouttest.Main, ".a.png.tmp-123")
 	putFile(t, cn, temp, []byte("half"))
 	if _, ok := cn.UploadPath(main, filepath.Base(temp)); ok {
@@ -121,8 +122,8 @@ func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 	cn := importOpContent(t)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, ".x.tmp-12"), []byte("kept"))
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
-	moveGitIn(t, cn, "add", "-f", layouttest.Uploads(layouttest.Main, ".x.tmp-12"))
-	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", layouttest.Uploads(layouttest.Main, ".x.tmp-12"))
+	moveGitIn(t, cn, "add", "-f", "_assets/.x.tmp-12")
+	moveGitIn(t, cn, "commit", "-q", "-m", "Keep it", "--", "_assets/.x.tmp-12")
 	cn.SweepAtStart(time.Now().Add(time.Minute))
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".x.tmp-12"))) {
 		t.Error("a start took away a file git tracks")
@@ -138,18 +139,18 @@ func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
 	storeOnDiskOnly(t, "a broken .git/index, and temp files on disk")
 	cn := importOpContent(t)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
-	putFile(t, cn, ".git/index", []byte("broken"))
+	putFile(t, cn, "main/.git/index", []byte("broken"))
 	cn.SweepAtStart(time.Now().Add(time.Minute))
 	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"))) {
 		t.Error("a start took away a file git couldn't say it doesn't track")
 	}
 }
 
-// moveGitIn: git's output of args in the wiki, failing the test where git
-// fails (wiki's gitIn, untrackstate_test.go).
+// moveGitIn: git's output of args in the main space's repository, failing
+// the test where git fails (wiki's gitIn, untrackstate_test.go).
 func moveGitIn(t *testing.T, cn *Pages, args ...string) string {
 	t.Helper()
-	r := cn.RunGit(args...)
+	r := storetest.GitIn(t, cn.Store, "main", args...)
 	if r.Code != 0 {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}

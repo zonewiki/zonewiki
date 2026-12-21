@@ -17,11 +17,11 @@ func TestARenameOfADirtyNameMovesItsLinks(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	storeLand(t, cn, "alice", "The link", map[string]string{layouttest.Space("dev", "links.md"): "See [[dev/x]].\n"})
+	storeLand(t, cn, "alice", "The link", map[string]string{layouttest.Space("dev", "links.md"): "See [[/dev/x]].\n"})
 	if _, _, err := cn.RenamePageOp(ph, alice, "ops/../dev/./x", "dev/./y2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "links.md"))); got != "See [[dev/y2]].\n" {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "links.md"))); got != "See [[/dev/y2]].\n" {
 		t.Errorf("the link: %q", got)
 	}
 	if log := movesLast(t, cn, layouttest.Space("dev", "y2.md")).Msg; strings.Contains(log, "..") || strings.Contains(log, "/./") {

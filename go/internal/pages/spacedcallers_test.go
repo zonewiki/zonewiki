@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // R7f: the pages' folder questions under SpaceStores, the OneStore
@@ -87,12 +88,8 @@ func spacedCallersPages(t *testing.T, pages map[string]string, keys ...storage.S
 
 // The guides of the main space's folder are main/wiki-guide first, then
 // its guide files, under SpaceStores; dev's are its own; the top, no
-// space's, has no wiki's guide. Under OneStore the top's are unchanged.
+// space's, has no wiki's guide.
 func TestSpacedCallersGuidesIn(t *testing.T) {
-	one := testPages(t, map[string]string{"wiki-guide": "# G\n", "AGENTS": "# A\n", "spaces/dev/AGENTS": "# D\n"})
-	if got, err := one.GuidesIn(""); err != nil || !slices.Equal(got, []string{"wiki-guide", "AGENTS"}) {
-		t.Errorf("OneStore: the top's guides %v, %v", got, err)
-	}
 	pg := spacedCallersPages(t, map[string]string{"main/wiki-guide": "# G\n", "main/AGENTS": "# A\n", "dev/AGENTS": "# D\n"}, "main", "dev")
 	for _, c := range []struct {
 		folder string
@@ -111,15 +108,9 @@ func TestSpacedCallersGuidesIn(t *testing.T) {
 }
 
 // A link to a missing shared page on a page of dev makes it in dev's
-// folder at its name in the main folder: "idea" in spaces/dev under
-// OneStore, main/idea as dev/idea under SpaceStores.
+// folder at its name in the main folder: main/idea as dev/idea.
 func TestSpacedCallersLinkNewTarget(t *testing.T) {
 	alice := access.AsUser("alice")
-	one := spacesWiki(t)
-	putFile(t, one, "spaces/dev/notes.md", []byte("# Notes\n"))
-	if target, group, err := one.LinkNewTarget(alice, "spaces/dev/notes", "idea"); err != nil || target != "spaces/dev/idea" || group != "dev" {
-		t.Errorf("OneStore: %q for %q, %v", target, group, err)
-	}
 	if store.OpenerInUse() != nil {
 		t.Skip("the wiki kept in another store")
 	}
@@ -149,13 +140,9 @@ func spacedCallersFoldersPages(t *testing.T) *Pages {
 	return pg
 }
 
-// The users' folders holding a page are their personal spaces' under
-// each layout: spaces/~/alice, ~/alice/home.
+// The users' folders holding a page are their personal spaces':
+// ~/alice/home.
 func TestSpacedCallersUserFoldersHeld(t *testing.T) {
-	one := testPages(t, map[string]string{"recipes/bread": "# Bread\n", "spaces/~/alice/diary": "# Diary\n"})
-	if held, err := one.UserFoldersHeld(context.Background()); err != nil || !maps.Equal(held, map[string]bool{"spaces/~/alice": true}) {
-		t.Errorf("OneStore: %v, %v", held, err)
-	}
 	pg := spacedCallersFoldersPages(t)
 	if held, err := pg.UserFoldersHeld(context.Background()); err != nil || !maps.Equal(held, map[string]bool{"~/alice/home": true, "~/bob/home": true}) {
 		t.Errorf("SpaceStores: %v, %v", held, err)
@@ -227,22 +214,17 @@ func TestSpacedCallersImportInto(t *testing.T) {
 // A start takes away the temp files cut-off uploads left in the uploads'
 // folders of the layout: dev/_assets and ~/alice/home/_assets under
 // SpaceStores (each store with its repository, which says what it
-// tracks: only with git, in a wiki on disk), spaces/dev/_assets under
-// OneStore.
+// tracks: only with git, in a wiki on disk).
 func TestSpacedCallersSweepAtStartGlobs(t *testing.T) {
-	one := testPages(t, map[string]string{"spaces/dev/roadmap": "# Roadmap\n"})
 	type sweep struct {
 		name  string
 		pg    *Pages
 		temps []string
 	}
-	cases := []sweep{{"OneStore", one, []string{"spaces/dev/_assets/.a.png.tmp-1"}}}
+	var cases []sweep
 	if _, err := exec.LookPath("git"); err == nil && store.OpenerInUse() == nil {
 		pg := spacedCallersFoldersPages(t)
-		pg.Cfg.Caps.History = true
-		if err := pg.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, pg.Store)
 		cases = append(cases, sweep{"SpaceStores", pg, []string{"dev/_assets/.a.png.tmp-1", "~/alice/home/_assets/.b.png.tmp-2"}})
 	}
 	for _, c := range cases {
@@ -281,13 +263,10 @@ func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
 	} {
 		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 		ph := sharedtest.HoldPages(t, cn)
-		cn.Cfg.Caps.History = true
 		writeTestPage(t, cn, "main/index.md")
 		writeTestPage(t, cn, path.Join(c.key, "index.md"))
 		cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", storage.StoreKey(c.key)})
-		if err := cn.GitSetup(); err != nil { // each store's repository, holding its first commit
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, cn.Store) // each store's repository, holding its first commit
 		for _, rel := range strings.Fields(c.files) {
 			writeTestPage(t, cn, rel)
 		}
@@ -303,19 +282,15 @@ func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
 }
 
 // A note's day is read from its slug as the wiki's layout files notes:
-// at the top of ~/alice/home under SpaceStores, of spaces/~/alice under
-// OneStore; a slug of the other layout, in another case or below a
-// folder is no note's.
+// at the top of ~/alice/home; a slug of the earlier layout
+// (spaces/~/alice), in another case or below a folder is no note's.
 func TestSpacedCallersNoteDate(t *testing.T) {
 	const stamp = "2026-10-27_09-30-00_idea"
-	one := testPages(t, map[string]string{"index": "# Home\n"})
 	pg := spacedCallersPages(t, map[string]string{"main/index": "# Home\n"}, "main")
 	for _, c := range []struct {
 		pg        *Pages
 		slug, day string
 	}{
-		{one, "spaces/~/alice/" + stamp, "2026-10-27"},
-		{one, "~/alice/home/" + stamp, ""},
 		{pg, "~/alice/home/" + stamp, "2026-10-27"},
 		{pg, "spaces/~/alice/" + stamp, ""},
 		{pg, stamp, ""},
@@ -329,9 +304,6 @@ func TestSpacedCallersNoteDate(t *testing.T) {
 	}
 	if got := pg.AppendHeading("~/alice/home/"+stamp, "Idea"); got != "Idea (2026-10-27)" {
 		t.Errorf("SpaceStores: AppendHeading %q", got)
-	}
-	if got := one.AppendHeading("spaces/~/alice/"+stamp, "Idea"); got != "Idea (2026-10-27)" {
-		t.Errorf("OneStore: AppendHeading %q", got)
 	}
 }
 

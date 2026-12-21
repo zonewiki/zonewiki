@@ -36,8 +36,8 @@ func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 		t.Error("an import's files went into a linked uploads' folder")
 	}
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	putFile(t, cn, "shown.md", []byte("# Shown\n\n![a](/_assets/a.png)\n"))
-	if plan, err := cn.PlanUploads(map[string]string{"shown": layouttest.Own("bob", "shown")}); err == nil {
+	putFile(t, cn, "main/shown.md", []byte("# Shown\n\n![a](_assets/a.png)\n"))
+	if plan, err := cn.PlanUploads(map[string]string{"main/shown": layouttest.Own("bob", "shown")}); err == nil {
 		t.Errorf("a move's copy planned into a linked uploads' folder: %q", copiesSaid(plan))
 	}
 	if names := uploadReadsNames(t, cn, layouttest.Uploads(layouttest.Own("alice"))); !slices.Equal(names, []string{"keep.png"}) {
@@ -59,8 +59,8 @@ func TestNoMoveCopyGoesOntoALinkAtItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	putFile(t, cn, "shown.md", []byte("# Shown\n\n![a](/_assets/a.png)\n"))
-	if plan, err := cn.PlanUploads(map[string]string{"shown": layouttest.Own("bob", "shown")}); err == nil {
+	putFile(t, cn, "main/shown.md", []byte("# Shown\n\n![a](_assets/a.png)\n"))
+	if plan, err := cn.PlanUploads(map[string]string{"main/shown": layouttest.Own("bob", "shown")}); err == nil {
 		t.Errorf("a move's copy planned onto a link at its name: %q", copiesSaid(plan))
 	}
 }

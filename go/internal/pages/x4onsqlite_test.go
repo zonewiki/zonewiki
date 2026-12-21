@@ -22,7 +22,7 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestUploadLandingRefusesWhatItCantLookAt")
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
+	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("kept"))
 	*fault = x4Unreadable(layouttest.Uploads(layouttest.Main))
 	want := msgUploadUnwritable.With("a.png").String()
@@ -49,12 +49,12 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 func TestOnSQLiteAVersionThatCantBeReadIsAnError(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestAVersionThatCantBeReadIsAnError")
 	cn := importOpContent(t)
-	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"a.md": nil})
-	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "a.md"}}
-	withGone := append([]history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "a.md"}}, entries...)
-	now := filepath.Join(cn.Cfg.Data, "a.md")
+	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	second := versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
+	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"main/a.md": nil})
+	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
+	withGone := append([]history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(gone)}, Path: "main/a.md"}}, entries...)
+	now := filepath.Join(cn.Cfg.Data, "main/a.md")
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, withGone, gone); err != nil || !ok || !deleted || text != "# A\ntwo\n" {
 		t.Fatalf("the deletion, all read: %q deleted %v ok %v %v", text, deleted, ok, err)
 	}
@@ -81,9 +81,9 @@ func TestOnSQLiteAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestAVersionsParentThatCantBeReadIsAnError")
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"a.md": nil})
-	now := filepath.Join(cn.Cfg.Data, "a.md")
+	versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"main/a.md": nil})
+	now := filepath.Join(cn.Cfg.Data, "main/a.md")
 	entries := must(cn.GitLog(now, 0))
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, gone); err != nil || !ok || !deleted || text != "# A\none\n" {
 		t.Fatalf("the deletion: %q deleted %v ok %v %v", text, deleted, ok, err)
@@ -93,16 +93,16 @@ func TestOnSQLiteAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 		t.Errorf("the change failing, read: %q deleted %v ok %v", text, deleted, ok)
 	}
 	*fault = nil
-	versionsTestWrite(t, cn, "b.md", "# B\none\n", "Create b")
-	b := versionsTestWrite(t, cn, "b.md", "# B\ntwo\n", "Update b")
+	versionsTestWrite(t, cn, "main/b.md", "# B\none\n", "Create b")
+	b := versionsTestWrite(t, cn, "main/b.md", "# B\ntwo\n", "Update b")
 	*fault = x4Failing("At", "Log", "Change", "Changes", "Head")
-	if _, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "b", b, ""); err == nil {
+	if _, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "main/b", b, ""); err == nil {
 		t.Error("the history failing: restored")
 	} else if _, refused := refusal.RefusalOf(err); refused {
 		t.Errorf("the history failing: refused, %v", err)
 	}
 	*fault = nil
-	if got := pageWritesText(t, cn, "b"); got != "# B\ntwo\n" {
+	if got := pageWritesText(t, cn, "main/b"); got != "# B\ntwo\n" {
 		t.Errorf("b holds %q", got)
 	}
 }
@@ -112,12 +112,12 @@ func TestOnSQLiteAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 func TestOnSQLiteTextBeforeTellsNoneFromCouldntRead(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestTextBeforeTellsNoneFromCouldntRead")
 	cn := importOpContent(t)
-	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
-	if text, err := cn.TextBefore(first, "b.md"); text != "" || err != nil {
+	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
+	if text, err := cn.TextBefore(first, "main/b.md"); text != "" || err != nil {
 		t.Errorf("b, not in it: %q %v", text, err)
 	}
 	*fault = x4FailingOn("At", first+":a.md")
-	if text, err := cn.TextBefore(first, "a.md"); err == nil {
+	if text, err := cn.TextBefore(first, "main/a.md"); err == nil {
 		t.Errorf("a text that can't be read read as %q", text)
 	}
 }
@@ -214,16 +214,16 @@ func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Caps.History = true
 	cn.PageStore()
-	files := placeLinks(t, cn, "x", "~alice")
+	files := placeLinks(t, cn, "/main/x", "~alice")
 	movesPage(t, cn, layouttest.Own("alice", "other.md"))
 	movesPage(t, cn, layouttest.Space("dev", "loose.md"))
-	writersLand(t, cn, "alice", layouttest.Own("alice", "links.md"), "See [[x]].\n\nHers.\n", true)
+	writersLand(t, cn, "alice", layouttest.Own("alice", "links.md"), "See [[/main/x]].\n\nHers.\n", true)
 	writersLand(t, cn, "alice", layouttest.Own("alice", "other.md"), "# P\n\nHers.\n", true)
 	writersLand(t, cn, "carol", layouttest.Space("dev", "loose.md"), "# P\n\nCarol's.\n", true)
-	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "main/x", "main/x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, files["~alice"]); got != "See [[x2]].\n\nHers.\n" {
+	if got := storeFile(t, cn, files["~alice"]); got != "See [[/main/x2]].\n\nHers.\n" {
 		t.Fatalf("her page: %q", got)
 	}
 	log, err := cn.GitLog(files["~alice"], 3)
