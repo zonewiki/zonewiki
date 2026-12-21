@@ -83,7 +83,9 @@ func (s *Store) PlanBothLocked(user asker.Asker, active, closed []*Task) (TaskLa
 // the files the tasks moved carry along after its writes (carry); the
 // tasks it puts back where an open move took them from given back
 // (giveBack: refused where that can't be noted), and no longer where
-// the caller's landing was refused whole (Settle: backRefused).
+// the caller's landing was refused whole (Settle: backRefused); a move
+// whose files it took over closed after (Settle: closeGivenBack), as
+// landBack does.
 func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) {
 	if err != nil {
 		s.Touched()
@@ -111,6 +113,9 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 		Settle: func(d storage.Landed, err error) {
 			s.settle(tl, d, err)
 			s.backRefused(tl, "a planned task write", err)
+			if placedSome(err) {
+				s.closeGivenBack(storage.Landing{Writes: writes, Expect: expect})
+			}
 		},
 		Touched: touched,
 	}, nil

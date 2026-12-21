@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -231,6 +232,38 @@ func TestTaskMoveBackAfterTheFirstLossIsLeft(t *testing.T) {
 			taskMove4g3Back(t, ac, "moved back")
 			taskMove4g3Edit(t, ac, "Stays, edited")
 			taskMove4g3Back(t, ac, "main written")
+			taskMove4g3Start(t, ac)
+			taskMove4g3Back(t, ac, "after the start")
+		})
+	}
+}
+
+// The same move back made as an undo makes it (PlanBothLocked: a
+// planned landing the caller lands): the tasks given back as it lands,
+// m1 read once, main's, and the first move, whose file it took over,
+// closed after.
+func TestTaskMoveBack4b6PlannedAsAnUndo(t *testing.T) {
+	for _, c := range taskMove4g3Stops {
+		t.Run(c.name, func(t *testing.T) {
+			ac, err := taskMove4g3Moved(t, c.stop)
+			mustDo(t, err)
+			if c.name == "pending" {
+				taskMove4g3Edit(t, ac, "Stays")
+				taskMove4g3Start(t, ac)
+			}
+			func() {
+				ac.TaskFiles.Lock()
+				defer ac.TaskFiles.Unlock()
+				tl, err := ac.TaskFiles.PlanBothLocked(AsUser("alice"), []*Task{{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Back", Owner: taskmodel.SharedOwner()}}, nil)
+				mustDo(t, err)
+				d, err := ac.commitTasks("alice", "Undo", nil, storage.Landing{User: "alice", Message: "Undo", Writes: tl.Writes, Expect: tl.Expect, Placing: tl.Placing})
+				tl.Settle(d, err)
+				mustDo(t, err)
+			}()
+			taskMove4g3Back(t, ac, "undone")
+			if es, _ := os.ReadDir(ac.StatePath("sequences")); len(es) != 0 {
+				t.Errorf("intents left after the undo: %v", es)
+			}
 			taskMove4g3Start(t, ac)
 			taskMove4g3Back(t, ac, "after the start")
 		})
