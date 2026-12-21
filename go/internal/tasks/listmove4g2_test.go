@@ -160,16 +160,23 @@ func TestListMoveAcrossStores(t *testing.T) {
 // A list's move across stores read between its parts (after dev's
 // part, before main's) shows its task once, dev's: the copy in the
 // gaining file wins while the sequence is live, though no open move
-// names it yet (taskfiles' live, P1 of 6e-crossread).
+// names it yet (taskfiles' live, P1 of 6e-crossread). bob, not in dev,
+// sees it once before the move and not at all between the parts.
 func TestListMoveAcrossStoresReadBetweenPartsSeesTheTaskOnce(t *testing.T) {
 	tk := listMove4g2Tasks(t)
+	withGroups(t, tk, nil, "alice:dev", "bob")
 	ph := sharedtest.HoldPages(t, tk)
 	task := listMove4g2Board(t, ph, tk)
+	if n := listMove4g2BetweenSeen(tk, "bob", task.ID); n != 1 {
+		t.Errorf("before the move bob sees the task %d times, want once", n)
+	}
 	var between []string
+	bobs := -1
 	tk.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepPart && strings.HasPrefix(l.Writes[0].Rel, "dev/") {
 			_, owner := listMove4g2Where(tk, task.ID)
 			between = append(between, owner)
+			bobs = listMove4g2BetweenSeen(tk, "bob", task.ID)
 		}
 		return nil
 	}
@@ -179,6 +186,20 @@ func TestListMoveAcrossStoresReadBetweenPartsSeesTheTaskOnce(t *testing.T) {
 	if dev := taskmodel.SpaceOwner("dev").String(); len(between) == 0 || slices.ContainsFunc(between, func(o string) bool { return o != dev }) {
 		t.Errorf("read between the parts, the task is %q's; want dev's alone", between)
 	}
+	if bobs != 0 {
+		t.Errorf("read between the parts, bob sees the task %d times, want not at all", bobs)
+	}
+}
+
+// listMove4g2BetweenSeen: how often the task id is in user's open tasks.
+func listMove4g2BetweenSeen(tk *Tasks, user, id string) int {
+	n := 0
+	for _, x := range tk.TaskFiles.Open(access.AsUser(user)) {
+		if x.ID == id {
+			n++
+		}
+	}
+	return n
 }
 
 // A list's move stopped after dev's part landed (a kill between them)
