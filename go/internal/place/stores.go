@@ -332,19 +332,16 @@ func TaskFileOf(rel string) (rest string, ok bool) {
 	return "", false
 }
 
-// userMarkBefore: where a user's mark that ends at at in msg starts: "~/"
-// or "~", with "spaces/" before it in any ASCII case; false where none
-// ends there.
+// userMarkBefore: where a user's mark that ends at at in msg starts: "~"
+// and any slashes and dots after it ("~/", "~//", "~/./", as a path
+// reads cleaned), with
+// "spaces/" before it in any ASCII case; false where none ends there.
 func userMarkBefore(msg string, at int) (int, bool) {
-	from := at
-	switch {
-	case strings.HasSuffix(msg[:at], UserMark+"/"):
-		from -= len(UserMark) + 1
-	case strings.HasSuffix(msg[:at], UserMark):
-		from -= len(UserMark)
-	default:
+	before := strings.TrimRight(msg[:at], "/.")
+	if !strings.HasSuffix(before, UserMark) {
 		return at, false
 	}
+	from := len(before) - len(UserMark)
 	if strings.HasSuffix(ASCIILower(msg[:from]), SpacesDir+"/") {
 		from -= len(SpacesDir) + 1
 	}
@@ -568,14 +565,14 @@ func hiddenSpans(l StoreLayout, msg string, words []JudgedWord) []hiddenSpan {
 
 // markedUserRel: the user's path w of msg reads as where a user's mark
 // stands before it ("~/", "~", either after "spaces/": userMarkBefore),
-// or "%" where its rel starts "7e/" ("%7E/alice/x" is "~/alice/x"), and
-// where that mark starts; false for any other word.
+// or "%" where its rel starts "7e" ("%7E/alice/x" and "%7Ealice/x" are
+// "~/alice/x"), and where that mark starts; false for any other word.
 func markedUserRel(msg string, w StoreWord) (from int, rel string, ok bool) {
 	if from, ok := userMarkBefore(msg, w.At); ok {
 		return from, UserMark + "/" + w.Rel, true
 	}
-	if rel, ok := strings.CutPrefix(w.Rel, "7e/"); ok && w.At > 0 && msg[w.At-1] == '%' {
-		return w.At - 1, UserMark + "/" + rel, true
+	if rel, ok := strings.CutPrefix(w.Rel, "7e"); ok && rel != "" && w.At > 0 && msg[w.At-1] == '%' {
+		return w.At - 1, UserMark + "/" + strings.TrimLeft(rel, "/"), true
 	}
 	return w.At, w.Rel, false
 }
@@ -679,7 +676,8 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 // point 3c), judging each path by the places the settings name (names:
 // people's Settings.Names) and nothing else: each word (StoreWords, a
 // user's folder alone: UserFolderWords) whose path, read as its user's
-// mark or "%7E" before it says (markedUserRel), as spelled or cleaned
+// mark or "%7E" before it says (markedUserRel) or without it, as spelled
+// or cleaned
 // ("main/../dev/x" is dev's, "main/x/../../dev/y" main's and dev's), lies
 // in a place names knows other than key's store (landHides), and each URL holding an address of one
 // (URLAddressHidden), hidden as HideJudged hides them, a word overlapping
@@ -700,12 +698,17 @@ func (l StoreLayout) HideOtherStores(text, key string, names func(key string) bo
 	}
 	var words []JudgedWord
 	places := map[StoreWord]string{}
-	judge := func(w StoreWord, rel string, placed bool) {
-		at, hides := landHides(rel, own, ownUser, names)
+	judge := func(w StoreWord, placed bool, rels ...string) {
+		at, hides := "", false
+		for _, rel := range rels {
+			if at, hides = landHides(rel, own, ownUser, names); hides {
+				break
+			}
+		}
 		words, places[w] = append(words, JudgedWord{Word: w, Hidden: hides, Placed: placed}), at
 	}
 	for _, w := range UserFolderWords(text) {
-		judge(w, w.Rel, true)
+		judge(w, true, w.Rel)
 	}
 	urls := URLSpans(text)
 	j := AddressJudge{Kept: names, Sees: func(k string) bool { return k == own },
@@ -720,8 +723,7 @@ func (l StoreLayout) HideOtherStores(text, key string, names func(key string) bo
 		// One starting in a URL is the URL's to judge (URLAddressHidden),
 		// unless its store, as spelled, is a place names knows: as the
 		// read side drops it (withoutNoStoreInsideShown).
-		_, rel, _ := markedUserRel(text, w)
-		judge(w, rel, !slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= w.At && w.At < u.To }))
+		judge(w, !slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= w.At && w.At < u.To }), wordReadings(text, w)...)
 	}
 	// In the read side's order (access's hideStoreWords), so a part is
 	// named by the same word.
@@ -736,6 +738,17 @@ func (l StoreLayout) HideOtherStores(text, key string, names func(key string) bo
 		return text, nil
 	}
 	return l.HideJudged(text, words, names, urls), hidden
+}
+
+// wordReadings: the paths the word w of text may be read as: as its
+// user's mark before it says (markedUserRel) and without the mark, as
+// "~/dev/plan" and "%7Edev/plan" are no user's path but dev's; its rel
+// alone where no mark stands before it.
+func wordReadings(text string, w StoreWord) []string {
+	if _, rel, marked := markedUserRel(text, w); marked {
+		return []string{rel, strings.TrimPrefix(rel, UserMark+"/")}
+	}
+	return []string{w.Rel}
 }
 
 // landHides: whether the path rel lies in a place names knows other than
