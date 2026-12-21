@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -25,7 +26,7 @@ func TestEvalRank(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
 	byHeading := map[string]*search.SearchDoc{}
 	for _, d := range wikitest.DocsOf(wk.Search.ChunkIndex(nil)) {
-		if d.Slug == "golf" {
+		if d.Slug == "main/golf" {
 			byHeading[d.Heading(wk.Search)] = d
 		}
 	}
@@ -36,12 +37,12 @@ func TestEvalRank(t *testing.T) {
 	for _, c := range []struct {
 		expect []string
 		want   int
-	}{{[]string{"golf"}, 1}, {[]string{"golf#werkstatt"}, 2}, {[]string{"golf#bremsen", "other"}, 0}} {
+	}{{[]string{"main/golf"}, 1}, {[]string{"main/golf#werkstatt"}, 2}, {[]string{"main/golf#bremsen", "main/other"}, 0}} {
 		if got := rankOf(wk, results, c.expect); got != c.want {
 			t.Errorf("%q: rank %d, want %d", c.expect, got, c.want)
 		}
 	}
-	task := &search.SearchDoc{Slug: "_tasks", Task: &access.Task{ID: "t1"}}
+	task := &search.SearchDoc{Slug: "main/_tasks", Task: &access.Task{ID: "t1"}}
 	if rankOf(wk, []*search.SearchDoc{task}, []string{"task:t1"}) != 1 {
 		t.Error("task target")
 	}
@@ -49,8 +50,8 @@ func TestEvalRank(t *testing.T) {
 
 func TestEvalRunRanksByKeywords(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
-	got := evalRun(wk, []question{{"Mechaniker Termin", []string{"golf#werkstatt"}},
-		{"Winterreifen", []string{"golf#werkstatt"}}, {"push commits", []string{"git-remote"}}}, 8)
+	got := evalRun(wk, []question{{"Mechaniker Termin", []string{"main/golf#werkstatt"}},
+		{"Winterreifen", []string{"main/golf#werkstatt"}}, {"push commits", []string{"main/git-remote"}}}, 8)
 	if !reflect.DeepEqual(got, []int{1, 0, 1}) {
 		t.Errorf("ranks %v", got)
 	}
@@ -58,17 +59,18 @@ func TestEvalRunRanksByKeywords(t *testing.T) {
 
 func TestEvalUnknownTargets(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
-	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "_tasks"), 0o777); err != nil {
+	open := wk.Access.TaskFiles.OpenPath(taskmodel.SharedOwner())
+	if err := os.MkdirAll(filepath.Dir(open), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(wk.Access.TaskFiles.OpenPath(taskmodel.SharedOwner()), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
-	bad := unknownTargets(wk, []question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
-		{"b", []string{"golfe", "golf#bremsen", "task:nope"}}})
+	_ = os.WriteFile(open, []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
+	bad := unknownTargets(wk, []question{{"a", []string{"main/golf", "main/golf#werkstatt", "task:t1"}},
+		{"b", []string{"main/golfe", "main/golf#bremsen", "task:nope"}}})
 	var first []string
 	for _, b := range bad {
 		first = append(first, strings.Fields(b)[0])
 	}
-	if !reflect.DeepEqual(first, []string{"golfe", "golf#bremsen", "task:nope"}) {
+	if !reflect.DeepEqual(first, []string{"main/golfe", "main/golf#bremsen", "task:nope"}) {
 		t.Errorf("unknown %q", bad)
 	}
 }
@@ -148,17 +150,18 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 
 func TestEvalCommand(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
+	storetest.GitOn(t, wk.Store) // evalMain configures it as a start on its folder does, with git where it is
 	t.Setenv("ZONE_DATA", wk.Store.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	f := filepath.Join(t.TempDir(), "q.json")
-	_ = os.WriteFile(f, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push", "expect": "nope"}, {"q": "open"}]`), 0o666)
+	_ = os.WriteFile(f, []byte(`[{"q": "Mechaniker", "expect": "main/golf"}, {"q": "push", "expect": "main/nope"}, {"q": "open"}]`), 0o666)
 	var out, errOut bytes.Buffer
 	if code := evalMain(wk, []string{f, "--k", "3"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut.String())
 	}
 	wikitest.ExpectIn(t, out.String(), "           keyword\nhit@1          1/2\nhit@3          1/2\nMRR           0.50\n",
 		"1 question(s) without targets skipped.")
-	wikitest.ExpectIn(t, errOut.String(), "Not in the wiki:\n  nope  (in: push)")
+	wikitest.ExpectIn(t, errOut.String(), "Not in the wiki:\n  main/nope  (in: push)")
 }
 
 func TestEvalFloors(t *testing.T) {
@@ -190,11 +193,12 @@ func TestEvalFloors(t *testing.T) {
 
 func TestEvalCommandHoldsAFloor(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
+	storetest.GitOn(t, wk.Store) // evalMain configures it as a start on its folder does, with git where it is
 	t.Setenv("ZONE_DATA", wk.Store.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	dir := t.TempDir()
 	q, floor := filepath.Join(dir, "q.json"), filepath.Join(dir, "floors.json")
-	_ = os.WriteFile(q, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push commits", "expect": "git-remote"}]`), 0o666)
+	_ = os.WriteFile(q, []byte(`[{"q": "Mechaniker", "expect": "main/golf"}, {"q": "push commits", "expect": "main/git-remote"}]`), 0o666)
 	run := func(floors string) (int, string) {
 		_ = os.WriteFile(floor, []byte(floors), 0o666)
 		var out, errOut bytes.Buffer
@@ -217,7 +221,7 @@ func TestEvalCommandHoldsAFloor(t *testing.T) {
 		t.Errorf("no floors: exit %d\n%s", code, out)
 	}
 	// A target that names nothing would lower the numbers unseen: a failure.
-	_ = os.WriteFile(q, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push commits", "expect": "nope"}]`), 0o666)
+	_ = os.WriteFile(q, []byte(`[{"q": "Mechaniker", "expect": "main/golf"}, {"q": "push commits", "expect": "main/nope"}]`), 0o666)
 	if code, out := run(`{"keyword": {"hit@1": 1}}`); code != 1 || !strings.Contains(out, "1 target(s) name nothing in the wiki") {
 		t.Errorf("an unknown target: exit %d\n%s", code, out)
 	}

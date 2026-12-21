@@ -67,12 +67,13 @@ func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 			t.Fatalf("add %s: %d %q", name, code, out)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "_tasks"), 0o755); err != nil {
+	startWikiFolder(t, wk)
+	if err := os.MkdirAll(filepath.Join(dir, "main", "_tasks"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	tasks := `[{"id": "a", "title": "One", "assignee": "bob"}, {"id": "b", "title": "Two", "assignee": "bob"},
 		{"id": "c", "title": "Done", "assignee": "bob", "closed_at": "2026-01-02T10:00:00"}, {"id": "d", "title": "Hers", "assignee": "carol"}]`
-	if err := os.WriteFile(filepath.Join(dir, "_tasks", "tasks.json"), []byte(tasks), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "main", "_tasks", "tasks.json"), []byte(tasks), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if code, out := run("", "disable", "bob"); code != 0 || !strings.Contains(out, "2 open tasks are assigned to bob") ||

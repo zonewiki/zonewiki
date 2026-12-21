@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -40,6 +41,7 @@ func TestUserCommands(t *testing.T) {
 	if code, out, _ := run("", "list"); code != 0 || !strings.Contains(out, "No users") {
 		t.Errorf("list, none: %d %q", code, out)
 	}
+	startWikiFolder(t, wk)
 	code, out, errs := run("s3cret-pw\ns3cret-pw\n", "add", "alice")
 	if code != 0 || !strings.Contains(out, "Added alice") || strings.Contains(out, "token") {
 		t.Fatalf("add: %d %q %q", code, out, errs)
@@ -83,10 +85,10 @@ func TestUserCommands(t *testing.T) {
 	if code, out, _ = run("", "list"); code != 0 || out != "  alice (admin)\n  bob (MCP token, read-only MCP token)\n" {
 		t.Errorf("list: %q", out)
 	}
-	_ = os.MkdirAll(filepath.Join(dir, "spaces", "~", "bob"), 0o777)
-	if code, out, _ = run("", "remove", "bob"); code != 0 || read().User("bob") != nil ||
-		!strings.Contains(out, "spaces/~/bob/") {
-		t.Errorf("remove: %d %q", code, out)
+	_ = os.MkdirAll(filepath.Join(dir, "~", "bob", "home"), 0o777)
+	if code, out, errs = run("", "remove", "bob"); code != 0 || read().User("bob") != nil ||
+		!strings.Contains(out, "~/bob/") {
+		t.Errorf("remove: %d %q %q", code, out, errs)
 	}
 	// Noted removed: no stranger signs up by the name (userNameHasHistory).
 	if b, err := os.ReadFile(filepath.Join(dir, ".zone", "removed-users")); err != nil || string(b) != "[\n  \"bob\"\n]\n" {
@@ -223,13 +225,13 @@ func TestNoLoginIsIgnored(t *testing.T) {
 		t.Errorf("user add on a file with no-login = yes: %d %q, no-login kept %v", code, errs, noLogin())
 	}
 	refused("a user")
-	// End to end: maria's commit in the history, her section then cut out
-	// by hand: the start is refused, not open.
+	// End to end: maria's commit in her own space, her section then cut
+	// out by hand: the start is refused, not open (her space's folder is
+	// there, which a wiki keeps for its users alone).
 	if _, err := exec.LookPath("git"); err == nil {
-		wk.Store.Cfg.Caps.History = true
-		wk.Store.GitSetup()
-		wikitest.WritePage(t, wk, "vacation.md")
-		wikitest.LandFiles(wk, "maria", "By maria", filepath.Join(dir, "vacation.md"))
+		storetest.GitOn(t, wk.Store)
+		vacation := "# Vacation\n"
+		wikitest.LandTexts(t, wk, "maria", "By maria", map[string]*string{"~/maria/home/vacation.md": &vacation})
 		f, _ := people.ReadConfigFile(wk.Store.ConfigPath())
 		f.RemoveUser("maria")
 		wikitest.Rewrite(t, wk.Store.ConfigPath(), f.Text()+"no-login = yes\n")
@@ -239,7 +241,7 @@ func TestNoLoginIsIgnored(t *testing.T) {
 			t.Fatal(err)
 		}
 		wk.Store.StartSettings(s)
-		if _, err := wk.Store.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		if _, err := wk.Store.StartKind(); err == nil || !strings.Contains(err.Error(), "the users' file is lost") {
 			t.Errorf("the users' sections cut out by hand: %v", err)
 		}
 	}
