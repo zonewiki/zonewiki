@@ -55,7 +55,7 @@ same-name-banner same-name-new
 save-dot save-failed search-modal search-mode section-end-char section-file-hash
 section-heading section-idx section-start-char shared-new-banner
 shared-new-keep shared-new-there space-new-banner space-new-on space-new-shared space-new-slug shortcuts-modal shortcuts-title
-tell-groups tell-people tell-people-field tag-rename-btn tag-rename-cancel tag-rename-dialog tag-rename-input
+tell-groups tell-people tell-people-field tag-rename-btn tag-rename-cancel tag-rename-dialog tag-rename-input tag-renamed-in-part
 tag-rename-submit task-add-btn task-closed-link task-cut
 task-deadline-cancel task-deadline-confirm task-deadline-modal
 task-deadline-text task-edit-assignee task-edit-assignee-field
