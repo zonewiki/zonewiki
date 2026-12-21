@@ -181,6 +181,9 @@ func TestSequenceWaitsLossFinishedWithOneCopyDeleted(t *testing.T) {
 		t.Fatalf("the move answers %v, want dev's loss pending", err)
 	}
 	st.Steps = nil
+	if sequenceFile(dev, "dev/f/b.md") == "" {
+		t.Fatal("dev/f/b.md taken away before the start, want dev's loss pending")
+	}
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Delete a", Writes: []storage.Write{{Rel: "dev/f/a.md"}}, Expect: []storage.Expect{stamp("dev/f/a.md")}}); err != nil {
 		t.Fatal(err)
 	}
@@ -341,5 +344,93 @@ func TestSequenceWaitsUnnotedAfterAFailedMayFail(t *testing.T) {
 	}
 	if sequenceFile(main, from) != "png" {
 		t.Error("the upload must stay in main")
+	}
+}
+
+// sequenceWaitsLeftIntent: an open intent whose dev gain landed and
+// whose loss of main/index.md was left with why.
+func sequenceWaitsLeftIntent(t *testing.T, st *Store, why string) {
+	t.Helper()
+	text := "# n\n"
+	sequenceWaitsIntent(t, st, []intentPart{{Store: "dev", State: partLanded, Version: "v"}, {Store: "main", State: partLeft, Why: why}},
+		[]partFile{{Store: "dev", Writes: []partWrite{{Rel: "dev/index.md", Text: &text}}}, {Store: "main", Writes: []partWrite{{Rel: "main/index.md"}}}})
+}
+
+// A refusal for a left loss names the old copy it would move and tells
+// a loss left behind a gain that didn't land whole (its copy may be the
+// only one) from one left as changed.
+func TestSequenceWaitsLeftNamesItsCopy(t *testing.T) {
+	for why, notWhole := range map[string]bool{"": false, whyGainFailed: true} {
+		t.Run(fmt.Sprint(notWhole), func(t *testing.T) {
+			st, _, _, _ := routedStore(t)
+			sequenceWaitsLeftIntent(t, st, why)
+			l, seq := sequenceWaitsMove(t, st, "index", "again")
+			_, err := st.LandSequence(t.Context(), l, seq)
+			if c := (*storage.LeftCopyError)(nil); !errors.As(err, &c) || c.Rel != "main/index.md" || c.NotWhole != notWhole || !errors.Is(err, storage.ErrSequenceLeft) {
+				t.Errorf("the move answers %v, want the left copy main/index.md, not whole %t", err, notWhole)
+			}
+		})
+	}
+}
+
+// A left loss holds back only a move of its old copies: a move whose
+// writes only edit the old copy (links re-pointed in it) goes.
+func TestSequenceWaitsLeftLetsAnEditOfItsCopyGo(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add other", Writes: []storage.Write{routedText("main/other.md", "# other\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	sequenceWaitsLeftIntent(t, st, "")
+	l, seq := sequenceWaitsMove(t, st, "other", "other")
+	l.Writes = append(l.Writes, routedText("main/index.md", "# main, its link re-pointed\n"))
+	l.Expect = append(l.Expect, storage.Expect{Rel: "main/index.md", At: sequenceIntentStamp(t, st, "main/index.md")})
+	if _, err := st.LandSequence(t.Context(), l, seq); err != nil || sequenceFile(dev, "dev/other.md") == "" || sequenceFile(main, "main/index.md") == "" {
+		t.Errorf("a move editing the left old copy: %v", err)
+	}
+}
+
+// A loss left behind a gain left (the walk stops at the gain for good)
+// is still cleared by the start once its old copy is removed: clearing
+// only notes what is gone; the gain stays left, the intent kept.
+func TestSequenceWaitsLeftClearedBehindALeftGain(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	text := "# n\n"
+	sequenceWaitsIntent(t, st, []intentPart{{Store: "dev", State: partLanded, Version: "v"}, {Store: "dev", State: partLeft, Why: whyUploadLost}, {Store: "main", State: partLeft, Why: whyGainFailed}},
+		[]partFile{{Store: "dev", Writes: []partWrite{{Rel: "dev/n.md", Text: &text}}}, {Store: "dev", Writes: []partWrite{{Rel: "dev/_uploads/p.png", Upload: strings.Repeat("ab", 32)}}},
+			{Store: "main", Writes: []partWrite{{Rel: "main/index.md"}}}})
+	at := sequenceIntentStamp(t, st, "main/index.md")
+	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Delete", Writes: []storage.Write{{Rel: "main/index.md"}}, Expect: []storage.Expect{{Rel: "main/index.md", At: at}}}); err != nil {
+		t.Fatal(err)
+	}
+	if log := finishStderr(t, func() { finishStart(t, st) }); !strings.Contains(log, "cleared") {
+		t.Errorf("the start's log %q, want the left loss cleared", log)
+	}
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft, partLanded}) {
+		t.Errorf("states %v, want the loss cleared, the gain left", sequenceIntentStates(f))
+	}
+}
+
+// A left loss whose store is no longer the wiki's, or whose store's
+// folder isn't there, is not cleared though its old copy doesn't read:
+// logged left, the intent kept.
+func TestSequenceWaitsLeftKeptWithoutItsStore(t *testing.T) {
+	for name, store := range map[string]storage.StoreKey{"not the wiki's": "gone", "folder missing": "dev"} {
+		t.Run(name, func(t *testing.T) {
+			st, _, dev, _ := routedStore(t)
+			text := "# n\n"
+			sequenceWaitsIntent(t, st, []intentPart{{Store: "main", State: partLanded, Version: "v"}, {Store: store, State: partLeft}},
+				[]partFile{{Store: "main", Writes: []partWrite{{Rel: "main/n.md", Text: &text}}}, {Store: store, Writes: []partWrite{{Rel: "dev/n.md"}}}})
+			if store == "dev" {
+				if err := os.Rename(dev.dir(), dev.dir()+".away"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if log := finishStderr(t, func() { finishStart(t, st) }); strings.Contains(log, "cleared") {
+				t.Errorf("the start's log %q, want the loss kept left", log)
+			}
+			if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
+				t.Errorf("states %v, want the loss left", sequenceIntentStates(f))
+			}
+		})
 	}
 }

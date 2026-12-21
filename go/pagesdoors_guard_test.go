@@ -24,8 +24,9 @@ var pagesForDoors = []string{
 	// A refusal a door tells apart (errors.Is) to send its code, not its
 	// words, back to the dialog: a move changed meanwhile, or waiting for
 	// the next start to finish an earlier one (or that unread), or held
-	// by old copies an earlier one left.
-	"ErrMoveChangedMeanwhile", "ErrMoveWaitsForStart", "ErrMoveWaitsUnread", "ErrMoveCopiesLeft",
+	// by old copies an earlier one left (as changed, or behind a new copy
+	// not landed whole).
+	"ErrMoveChangedMeanwhile", "ErrMoveWaitsForStart", "ErrMoveWaitsUnread", "ErrMoveCopiesLeft", "ErrMoveCopiesNotWhole",
 }
 
 // pagesNotForDoors: the rest of package pages' exported top-level names,

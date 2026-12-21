@@ -355,7 +355,7 @@ func moreLinksLeft(left ...error) error {
 			m = l
 		default:
 			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted,
-				oldLeft: m.oldLeft || l.oldLeft, oldPending: m.oldPending || l.oldPending, oldUnknown: m.oldUnknown || l.oldUnknown, oldAt: cmp.Or(m.oldAt, l.oldAt)}
+				oldLeft: m.oldLeft || l.oldLeft, oldNotWhole: m.oldNotWhole || l.oldNotWhole, oldPending: m.oldPending || l.oldPending, oldUnknown: m.oldUnknown || l.oldUnknown, oldAt: cmp.Or(m.oldAt, l.oldAt)}
 		}
 	}
 	if m == nil {
@@ -415,7 +415,8 @@ func leafErrors(errs []error) []error {
 // that links re-pointed in a place its reader sees aren't committed yet
 // (uncommitted: landTheirs), that an old copy was kept, as it changed
 // meanwhile or a write beside the new failed (oldLeft: the page twice
-// until the mover removes the old copy), that an old copy is taken away
+// until the mover removes the old copy; oldNotWhole for the latter, the
+// old copy then maybe the only one of a file), that an old copy is taken away
 // at the next start (oldPending), that whether it is taken away can't
 // be told (oldUnknown: the move's intent unreadable), or several of
 // these.
@@ -423,6 +424,7 @@ type LinksLeft struct {
 	err                             error
 	left, uncommitted               bool
 	oldLeft, oldPending, oldUnknown bool
+	oldNotWhole                     bool
 	oldAt                           string
 }
 
@@ -461,18 +463,19 @@ func OldCopy(err error) (at string, pending bool) {
 
 // OldCopiesKept: whether the move err answered, across stores, kept an
 // old copy at its old name for good (left: it changed meanwhile, or a
-// write beside the new failed), until the next start (pending), or
+// write beside the new failed, notWhole: the latter, so the old copy may
+// be the only one of a file), until the next start (pending), or
 // kept as far as can be told (unknown), with links left or with its own
 // commit failed (madeKeepingOld) alike: what goes on to remove the old
 // place (a space's end) stops there.
-func OldCopiesKept(err error) (left, pending, unknown bool) {
+func OldCopiesKept(err error) (left, notWhole, pending, unknown bool) {
 	var l *LinksLeft
 	if m := (*madeKeptOld)(nil); errors.As(err, &m) {
 		l = m.old
 	} else if !errors.As(err, &l) {
-		return false, false, false
+		return false, false, false, false
 	}
-	return l.oldLeft, l.oldPending, l.oldUnknown
+	return l.oldLeft, l.oldNotWhole, l.oldPending, l.oldUnknown
 }
 
 // madeKeptOld: a move made but not committed (made: WrittenAnyway) that

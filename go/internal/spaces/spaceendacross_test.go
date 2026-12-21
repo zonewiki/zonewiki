@@ -331,3 +331,16 @@ func TestSpaceEndUnnotedIntentKeepsTheSpace(t *testing.T) {
 		t.Errorf("a move again answers %v, main/old-dev-2/b %q, want %v and none", err, d.text("main/old-dev-2/b"), pages.ErrMoveWaitsUnread)
 	}
 }
+
+// An end whose move kept an old copy as a write beside the new copy
+// failed (the old one maybe the only copy of a file) tells to check the
+// new copy has everything before removing the old, not just to remove
+// it; one kept as changed meanwhile says remove it.
+func TestSpaceEndCopyLeftSaysWhyItWasKept(t *testing.T) {
+	d := twoRootsRefusedWiki(t)
+	for notWhole, want := range map[bool]message{true: msgSpaceEndCopyNotWhole, false: msgSpaceEndCopyLeft} {
+		if err := d.wk.Spaces.copiesLeftRefusal("dev", "old-dev", true, notWhole, false, nil); err == nil || err.Error() != want.With("dev/b", "").String() {
+			t.Errorf("not whole %t: %v, want %q", notWhole, err, want.With("dev/b", "").String())
+		}
+	}
+}

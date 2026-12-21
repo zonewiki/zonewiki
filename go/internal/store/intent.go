@@ -14,6 +14,7 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -420,15 +421,17 @@ type openLoss struct {
 	id   string
 	key  storage.StoreKey
 	left bool
+	why  string // where left, its part's Why
 	rels []string
 }
 
 // refusal: the refusal, nothing written, of a change that would take
-// files of o's elsewhere: storage.ErrSequenceLeft where o is left,
-// storage.ErrSequencePending where the next start lands it.
-func (o openLoss) refusal() error {
+// files of o's elsewhere: a storage.LeftCopyError naming rel, the old
+// copy it would take, where o is left; storage.ErrSequencePending where
+// the next start lands it.
+func (o openLoss) refusal(rel string) error {
 	if o.left {
-		return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, storage.ErrSequenceLeft)
+		return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, &storage.LeftCopyError{Rel: rel, NotWhole: o.why == whyGainFailed})
 	}
 	return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, storage.ErrSequencePending)
 }
@@ -467,7 +470,7 @@ func (st *Store) openLosses() ([]openLoss, error) {
 			case p.State != partPending && p.State != partLeft:
 				return nil, fmt.Errorf("the open sequence %s has its part %d %q, not known: %w, refused, nothing written", e.Name(), i+1, p.State, storage.ErrSequenceUnread)
 			}
-			if o := (openLoss{id: in.f.ID, key: p.Store, left: p.State == partLeft, rels: files[i].removals()}); len(o.rels) > 0 {
+			if o := (openLoss{id: in.f.ID, key: p.Store, left: p.State == partLeft, why: p.Why, rels: files[i].removals()}); len(o.rels) > 0 {
 				losses = append(losses, o)
 			}
 		}
@@ -479,21 +482,24 @@ func (st *Store) openLosses() ([]openLoss, error) {
 // where a store one of its parts takes files from (SequencePart.Loses)
 // holds an openLoss pending: what it holds is not yet as it will be, so
 // files taken from it now could be the loss's old copies, moved too (a
-// page twice); or where any of its writes takes away, moves or puts one
-// of a left openLoss's old copies (the hazard is the page landing twice;
-// other files of that store go). Its refusal (openLoss.refusal), or
+// page twice); or where any of its writes takes away or moves one of a
+// left openLoss's old copies (the hazard is the page landing twice;
+// other files of that store go, and an edit of the copy, a link
+// re-pointed in it, too). Its refusal (openLoss.refusal), or
 // storage.ErrSequenceUnread (openLosses).
 func (st *Store) sequenceWaits(parts []seqPart) error {
 	var from []storage.StoreKey
-	var touched []string // every rel a write of the sequence takes away, moves or puts
+	var away []string // every rel a write of the sequence takes away or moves
 	for _, p := range parts {
 		if p.Loses() {
 			from = append(from, p.Key)
 		}
 		for _, w := range p.l.Writes {
-			touched = append(touched, w.Rel)
-			if w.From != "" {
-				touched = append(touched, w.From)
+			switch {
+			case w.From != "":
+				away = append(away, w.From)
+			case w.Text == nil && w.Body == nil:
+				away = append(away, w.Rel)
 			}
 		}
 	}
@@ -505,8 +511,11 @@ func (st *Store) sequenceWaits(parts []seqPart) error {
 		return err
 	}
 	for _, o := range losses {
-		if o.left && slices.ContainsFunc(o.rels, func(rel string) bool { return slices.Contains(touched, rel) }) || !o.left && slices.Contains(from, o.key) {
-			return o.refusal()
+		switch rel := o.moved(away); {
+		case o.left && rel != "":
+			return o.refusal(rel)
+		case !o.left && slices.Contains(from, o.key):
+			return o.refusal("")
 		}
 	}
 	return nil
@@ -540,11 +549,20 @@ func (st *Store) landWaits(l Landing) error {
 		return err
 	}
 	for _, o := range losses {
-		if slices.ContainsFunc(o.rels, func(rel string) bool { return slices.Contains(away, rel) }) {
-			return o.refusal()
+		if rel := o.moved(away); rel != "" {
+			return o.refusal(rel)
 		}
 	}
 	return nil
+}
+
+// moved: the first of o's old copies among away, the rels a landing
+// takes away or moves; "" where none is.
+func (o openLoss) moved(away []string) string {
+	if i := slices.IndexFunc(o.rels, func(rel string) bool { return slices.Contains(away, rel) }); i >= 0 {
+		return o.rels[i]
+	}
+	return ""
 }
 
 // errLogged: finishSequence stopped where it logged why already (a gain
@@ -594,11 +612,29 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 	}
 	keys := st.storeKeys()
 	for i := range in.f.Parts {
-		if removed, err := st.finishPart(ctx, pages, in, i, files, keys); removed || err != nil {
+		removed, err := st.finishPart(ctx, pages, in, i, files, keys)
+		switch {
+		case errors.Is(err, errLogged): // a gain left: nothing after it lands, a loss left after it is still cleared
+			return cmp.Or(st.clearLeftAfter(ctx, pages, in, i, files, keys), err)
+		case removed || err != nil:
 			return err
 		}
 	}
 	return st.closeSequence(in)
+}
+
+// clearLeftAfter: each loss left after part i of in (a gain left, the
+// walk stopped there) judged again (clearLeft), as clearing lands
+// nothing; the first error where one can't be judged.
+func (st *Store) clearLeftAfter(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) error {
+	for j := i + 1; j < len(in.f.Parts); j++ {
+		if in.f.Parts[j].State == partLeft && files[j].loses() {
+			if err := st.clearLeft(ctx, pages, in, j, files[j], keys); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // finishPart: part i of in (files[i]) finished as finishSequence says,
@@ -607,7 +643,7 @@ func (st *Store) finishSequence(ctx context.Context, dir string) error {
 func (st *Store) finishPart(ctx context.Context, pages Pages, in *sequenceIntent, i int, files []partFile, keys []storage.StoreKey) (bool, error) {
 	p, f := in.f.Parts[i], files[i]
 	if p.State == partLeft && f.loses() {
-		return false, clearLeft(ctx, pages, in, i, f)
+		return false, st.clearLeft(ctx, pages, in, i, f, keys)
 	}
 	if judge, err := toJudge(in.f.ID, p, f); !judge {
 		return false, err
@@ -677,13 +713,19 @@ func (in *sequenceIntent) leave(i int, files []partFile, why string) error {
 }
 
 // clearLeft: part i of in, a loss left (f its file), judged again at
-// each start: noted in place, without a version, where none of the old
-// copies it takes away is there any more (removed by hand since, so the
-// move is complete: the intent then closes as closeSequence says), its
-// line logged; else logged left again (logLeft). An error where one
-// can't be read: the walk stops.
-func clearLeft(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile) error {
+// each start (keys the wiki's stores): noted in place, without a
+// version, where none of the old copies it takes away is there any more
+// (removed by hand since, so the move is complete: the intent then
+// closes as closeSequence says), its line logged; else logged left
+// again (logLeft), as also where its store is no longer one of keys or
+// its files no longer in it (leftWhy: its copies then can't be told
+// gone). An error where one can't be read (a store's folder missing
+// too): the walk stops.
+func (st *Store) clearLeft(ctx context.Context, pages Pages, in *sequenceIntent, i int, f partFile, keys []storage.StoreKey) error {
 	p := in.f.Parts[i]
+	if st.leftWhy(p, f, keys) != "" {
+		return logLeft(in.f.ID, p, f, p.Why)
+	}
 	for _, rel := range f.removals() {
 		now, err := sequenceRead(ctx, pages, rel)
 		switch {

@@ -93,7 +93,7 @@ func TestMoveDialogsSayAMoveHeldBack(t *testing.T) {
 	if err := d.wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "unread": pages.ErrMoveWaitsUnread, "left": pages.ErrMoveCopiesLeft} {
+	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "unread": pages.ErrMoveWaitsUnread, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole} {
 		if got := moveRefusedArg(refused); got != "&refused="+code {
 			t.Errorf("%v sends %q, want the code %s", refused, got, code)
 		}

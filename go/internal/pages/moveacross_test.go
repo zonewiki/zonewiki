@@ -9,6 +9,7 @@ package pages
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -401,8 +402,8 @@ func TestMoveAcrossStoresWaitsForALeftCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := movedAcrossHead(t, pg, "main")
-	if err := movedAcrossWaitsRename(pg, "dev/a", "main/a2"); !errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesLeft.With().String() {
-		t.Errorf("a move of the old copy left in dev answers %v, want %q", err, msgMoveCopiesLeft)
+	if err := movedAcrossWaitsRename(pg, "dev/a", "main/a2"); !errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesLeft.With(msgMoveCopyAt.With("dev/a").String()).String() {
+		t.Errorf("a move of the old copy left in dev answers %v, want it named", err)
 	}
 	// dev/a's edit by hand is saved first, as before any rename; nothing moves
 	if movedAcrossHead(t, pg, "main") != head || storePage(pg, "main/a2.md") != "" || storePage(pg, "dev/a.md") != "# A by hand\n" {
@@ -410,5 +411,18 @@ func TestMoveAcrossStoresWaitsForALeftCopy(t *testing.T) {
 	}
 	if err := movedAcrossWaitsRename(pg, "dev/x", "main/x2"); err != nil || storePage(pg, "main/x2.md") == "" {
 		t.Errorf("a move of another page out of dev: %v", err)
+	}
+}
+
+// A move refused as it would move an old copy left behind a new copy
+// not landed whole names the copy and tells to check the new copy
+// first; the refusal is ErrMoveCopiesNotWhole to a door.
+func TestMoveAcrossWaitsNamesACopyNotWhole(t *testing.T) {
+	err := moveWaits(fmt.Errorf("refused: %w", &storage.LeftCopyError{Rel: "dev/a.md", NotWhole: true}))
+	if !errors.Is(err, ErrMoveCopiesNotWhole) || errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesNotWhole.With(msgMoveCopyAt.With("dev/a").String()).String() {
+		t.Errorf("moveWaits answers %v, want the copy dev/a named, not whole", err)
+	}
+	if _, notWhole, _, _ := OldCopiesKept(oldCopiesKept(store.SequenceLanded{ID: "x", Stopped: true}, "dev/a")); !notWhole {
+		t.Error("a move stopped by a failed write beside it isn't said not whole")
 	}
 }

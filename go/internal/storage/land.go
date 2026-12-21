@@ -64,13 +64,31 @@ var (
 	// to land can't be read, so none is never assumed. The caller tells
 	// its user to do it again after the next start.
 	ErrSequenceUnread = errors.New("the changes still to land at the next start can't be read")
-	// ErrSequenceLeft: the same refusal where it takes away, moves or
-	// puts an old copy an earlier change left (refused as changed, or a
-	// write beside it failed): the page would be in two places. The
-	// caller tells its user to remove that old copy (the next start then
-	// clears the earlier change) or have an admin clear it.
+	// ErrSequenceLeft: the same refusal where it takes away or moves an
+	// old copy an earlier change left (refused as changed, or a write
+	// beside it failed): the page would be in two places. Always as a
+	// LeftCopyError, which names the copy and why it was left.
 	ErrSequenceLeft = errors.New("it takes away or moves an old copy an earlier change left")
 )
+
+// LeftCopyError: ErrSequenceLeft for the old copy at Rel (a wiki rel);
+// NotWhole where it was left as a part before it didn't land whole (the
+// copy may be the only one: its user checks the new copy has everything
+// before removing it), else as it changed meanwhile (its user may
+// remove it). The next start clears the earlier change once its old
+// copies are gone.
+type LeftCopyError struct {
+	Rel      string
+	NotWhole bool
+}
+
+// Error: the refusal, with the copy's rel.
+func (e *LeftCopyError) Error() string {
+	return fmt.Sprintf("%s (%s, not whole %t)", ErrSequenceLeft, e.Rel, e.NotWhole)
+}
+
+// Unwrap: ErrSequenceLeft.
+func (e *LeftCopyError) Unwrap() error { return ErrSequenceLeft }
 
 // Landing: what one Land puts in place: its writes in the order given,
 // the stamps they rest on, and as a version of who with what message, or
