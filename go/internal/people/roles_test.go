@@ -1,6 +1,7 @@
 package people
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -467,5 +468,35 @@ func TestSettingsNamesPlaces(t *testing.T) {
 	}
 	if (*Settings)(nil).Names("main") || s.WithSpaceBook(nil).Names("dev") {
 		t.Error("named without settings or their spaces' files")
+	}
+}
+
+// namesUnlookedEntry: a spaces' folder's entry whose file can't be
+// looked at (its Info fails as err says).
+type namesUnlookedEntry struct {
+	name string
+	err  error
+}
+
+func (e namesUnlookedEntry) Name() string               { return e.name }
+func (e namesUnlookedEntry) IsDir() bool                { return false }
+func (e namesUnlookedEntry) Type() fs.FileMode          { return 0 }
+func (e namesUnlookedEntry) Info() (fs.FileInfo, error) { return nil, e.err }
+
+// A space whose file can't be looked at is named all the same (fail
+// closed: a path in it is judged another place's, never landed raw);
+// one whose file went away, or a name no space has, is not.
+func TestSettingsNamesUnlookedSpace(t *testing.T) {
+	s, _ := peopleRolesSettings(t)
+	b := *s.Spaces()
+	b.unread.spaces = map[string]bool{}
+	for _, e := range []namesUnlookedEntry{{"hush", fs.ErrPermission}, {"gone", fs.ErrNotExist}, {"Caps", fs.ErrPermission}} {
+		if _, ok := b.spaceFileInfo(e); ok {
+			t.Errorf("%s: a space's file", e.name)
+		}
+	}
+	u := s.WithSpaceBook(&b)
+	if !u.Names("hush") || u.Names("gone") || u.Names("caps") || s.Names("hush") {
+		t.Errorf("hush %v, gone %v, caps %v, before %v", u.Names("hush"), u.Names("gone"), u.Names("caps"), s.Names("hush"))
 	}
 }

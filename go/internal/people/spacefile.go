@@ -27,6 +27,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -270,10 +271,13 @@ type spaceBook struct {
 
 // unlisted: whose private spaces' files can't be listed, so that their
 // folders name no list (PrivateUnread): every user's while the spaces'
-// folder itself can't be (all), else the users whose ~<user> can't be.
+// folder itself can't be (all), else the users whose ~<user> can't be;
+// and the made spaces whose file can't be looked at (spaces), no one's
+// but named all the same (Settings.Names).
 type unlisted struct {
-	all   bool
-	users map[string]bool
+	all    bool
+	users  map[string]bool
+	spaces map[string]bool
 }
 
 // keptSpace: a space's file as read, the file as it was then (to see it
@@ -297,12 +301,12 @@ func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		oplog.Logf("%s/%s can't be read (%v): every made space is no one's until it can", StateDirName, SpaceFilesDir, err)
 	}
-	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil && !errors.Is(err, os.ErrNotExist)}}
+	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil && !errors.Is(err, os.ErrNotExist), spaces: map[string]bool{}}}
 	same := old != nil
 	for _, e := range entries {
 		name := e.Name()
-		st, err := e.Info()
-		if !place.SpaceName(name) && name != place.MainSpaceFile || err != nil || !st.Mode().IsRegular() {
+		st, ok := b.spaceFileInfo(e)
+		if !ok {
 			continue
 		}
 		was := old.Space(name)
@@ -323,12 +327,33 @@ func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
 		}
 	}
 	same = b.loadPrivate(dir, entries, old, same)
-	if same && len(b.kept) == len(old.kept) && b.main == old.MainKept() {
+	if same && len(b.kept) == len(old.kept) && b.main == old.MainKept() && maps.Equal(b.unread.spaces, old.unread.spaces) {
 		return old
 	}
 	b.index()
 	b.stamp = b.stampOf()
 	return b
+}
+
+// spaceFileInfo: the file of the entry e of the spaces' files' folder,
+// and whether it is a space's (a made space's name or the main space's
+// file, a regular file). A made space's whose file can't be looked at
+// (but is there) is kept in b.unread.spaces and said in the log: no
+// one's, yet a space the settings name (Names), so its paths fail closed.
+func (b *spaceBook) spaceFileInfo(e fs.DirEntry) (fs.FileInfo, bool) {
+	name := e.Name()
+	if !place.SpaceName(name) && name != place.MainSpaceFile {
+		return nil, false
+	}
+	st, err := e.Info()
+	if err != nil {
+		if place.SpaceName(name) && !errors.Is(err, fs.ErrNotExist) {
+			oplog.Logf("%s/%s/%s can't be looked at (%v): the space is no one's until it can", StateDirName, SpaceFilesDir, name, err)
+			b.unread.spaces[name] = true
+		}
+		return nil, false
+	}
+	return st, st.Mode().IsRegular()
 }
 
 // loadPrivate: the users' private spaces' files into b, from the folders
@@ -545,7 +570,7 @@ func (b *spaceBook) stampOf() string {
 			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q\x00", place.UserMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken)
 		}
 	}
-	fmt.Fprintf(h, "unread %t %q\x00", b.unread.all, slices.Sorted(maps.Keys(b.unread.users)))
+	fmt.Fprintf(h, "unread %t %q %q\x00", b.unread.all, slices.Sorted(maps.Keys(b.unread.users)), slices.Sorted(maps.Keys(b.unread.spaces)))
 	return hex.EncodeToString(h.Sum(nil))
 }
 

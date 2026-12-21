@@ -568,7 +568,6 @@ var complexFuncs = map[string]int{
 	"internal/search/searchdocs.go seedChunkDocs":           17,
 	"internal/search/searchrank.go BestSections":            19,
 	"internal/spaces/settingsedit.go saveConfig":            19,
-	"internal/people/spacefile.go LoadSpaceBook":            17,
 	"internal/spaces/spaceops.go sightSaid":                 19,
 	"internal/spaces/spaceview.go SpacesChanges":            18,
 	"internal/tasks/tasklists.go listDeleteTarget":          19,

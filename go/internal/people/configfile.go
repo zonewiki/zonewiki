@@ -253,8 +253,9 @@ func (s *Settings) Spaces() *spaceBook { return s.spaces }
 
 // Names: key is a place s has, its store made or not: the main space, a
 // made space ("dev"), a user's private space ("~/alice/journal") or a
-// user's folder ("~/alice"); false for any other key, and where s or its
-// spaces' files are not there. What a commit message's word is judged
+// user's folder ("~/alice"), a made space whose file can't be looked at
+// (fail closed); false for any other key, and where s or its spaces'
+// files are not there. What a commit message's word is judged
 // by, at the read side (access's storeOrSpace, userFolderPlace) and the
 // write side (store's land, place.StoreLayout.HideOtherStores) alike.
 func (s *Settings) Names(key string) bool {
@@ -268,7 +269,7 @@ func (s *Settings) Names(key string) bool {
 		}
 		return s.Spaces().PrivateKept(u, name) != nil
 	}
-	return key == place.MainSpaceName || s.Spaces().Space(key) != nil
+	return key == place.MainSpaceName || s.Spaces().Space(key) != nil || s.Spaces() != nil && s.Spaces().unread.spaces[key]
 }
 
 // WithSpaceBook: a copy of the settings that carries the spaces' files book,
