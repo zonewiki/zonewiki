@@ -9,7 +9,8 @@ from tests.test_git import commit_messages, git, save
 
 def test_saved_page_runs_no_hook(client, wiki_dir, tmp_path):
     """A page saved: its commit is made, and neither the repository's
-    post-commit and pre-commit hooks nor its fsmonitor command left a mark."""
+    post-commit and pre-commit hooks nor its fsmonitor command left a mark;
+    a plain git's commit and status in the same folder leave them."""
     marks = tmp_path / "marks"
     marks.mkdir()
     hooks = wiki_dir / ".git" / "hooks"
@@ -22,3 +23,6 @@ def test_saved_page_runs_no_hook(client, wiki_dir, tmp_path):
     assert save(client, "garden", "# Garden\n\nBeds.\n").status_code in (302, 303)
     assert len(commit_messages(wiki_dir)) == before + 1
     assert sorted(p.name for p in marks.iterdir()) == []
+    git(wiki_dir, "commit", "-q", "--allow-empty", "-m", "Plain")  # the tests' git: hooks on
+    git(wiki_dir, "status")
+    assert sorted(p.name for p in marks.iterdir()) == ["fsmonitor", "post-commit", "pre-commit", "reference-transaction"]

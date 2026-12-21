@@ -78,9 +78,14 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 				return true
 			}
 		}
-		for _, rel := range l.Also {
-			if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, rel)); err != nil || strings.Contains(string(b), "SECRET") {
-				return true // unreadable: refused too, never taken for clean
+		for _, path := range l.Also { // paths, as Landing.Also holds them
+			b, err := os.ReadFile(path)
+			if err != nil { // refused for a wrong path, not SECRET: the test would prove nothing
+				t.Errorf("the landing's %s: %v", path, err)
+				return true
+			}
+			if strings.Contains(string(b), "SECRET") {
+				return true
 			}
 		}
 		return false
