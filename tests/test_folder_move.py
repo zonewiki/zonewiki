@@ -9,8 +9,8 @@ import html
 import re
 
 from tests import layout
-from tests.conftest import HOST
-from tests.test_space_moves import confirm_of, git, mcp, query, sign_in, wiki  # noqa: F401
+from tests.conftest import HOST, space_of
+from tests.test_space_moves import commit_all, confirm_of, git, mcp, query, sign_in, wiki  # noqa: F401
 
 
 def move(client, folder, space, path, **more):
@@ -28,57 +28,59 @@ def dialog(client, resp):
 
 
 def commit(wiki, files):
+    """The files (by path from the wiki's top) written and committed, in
+    the repository of each space they are in."""
     for name, text in files.items():
         (wiki / name).parent.mkdir(parents=True, exist_ok=True)
         (wiki / name).write_text(text)
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "More pages")
+    for space in sorted({space_of(name) for name in files}):
+        commit_all(wiki, "More pages", space)
 
 
 def test_the_folder_view_offers_the_spaces_she_writes_in(client, wiki):
-    body = client.get("/folder/notes", headers=HOST).get_data(as_text=True)
+    body = client.get("/folder/main/notes", headers=HOST).get_data(as_text=True)
     assert "Move folder…" in body
     options = re.findall(r'<option value="([^"]*)"( selected)?>', body.split('id="folder-move-space"', 1)[1].split("</select>", 1)[0])
-    assert options == [("", " selected"), (layout.space("dev"), ""), (layout.space("ops"), ""), (layout.own("alice"), "")], options
+    assert options == [(layout.MAIN, " selected"), (layout.space("dev"), ""), (layout.space("ops"), ""), (layout.own("alice"), "")], options
     assert 'id="folder-move-path" value="notes"' in body
     # Not a space's own folder, nor where she only reads, nor for a viewer.
     assert "Move folder…" not in client.get(f"/folder/{layout.space('dev')}", headers=HOST).get_data(as_text=True)
     sign_in(client, "vera")
-    assert "Move folder…" not in client.get("/folder/notes", headers=HOST).get_data(as_text=True)
+    assert "Move folder…" not in client.get("/folder/main/notes", headers=HOST).get_data(as_text=True)
 
 
 def test_a_move_to_other_people_asks_as_the_assistants_does_and_its_yes_moves(client, wiki):
-    commit(wiki, {"plans.md": "# Plans\n\nSee [[notes/a]].\n", layout.space("dev", "roadmap.md"): "# Roadmap\n\nSee [[notes/a]].\n"})
-    resp = move(client, "notes", layout.space("dev"), "notes")
-    assert query(resp, "move_to") == layout.space("dev", "notes") and (wiki / "notes/a.md").exists()
+    commit(wiki, {"main/plans.md": "# Plans\n\nSee [[notes/a]].\n", layout.space("dev", "roadmap.md"): "# Roadmap\n\nSee [[/main/notes/a]].\n"})
+    resp = move(client, "main/notes", layout.space("dev"), "notes")
+    assert query(resp, "move_to") == layout.space("dev", "notes") and (wiki / "main/notes/a.md").exists()
     asked, refused, yes = dialog(client, resp)
-    told = mcp(client, "alice", "rename_page", slug="notes/", new_slug=layout.space("dev", "notes"))
+    told = mcp(client, "alice", "rename_page", slug="main/notes/", new_slug=layout.space("dev", "notes"))
     assert asked and not refused and told.startswith(f"Not moved: {asked} ") and yes == confirm_of(told), (asked, told)
     # A yes to another folder, or to another question, asks again.
-    for wrong in ("spaces/dev/other#" + yes.split("#")[1], layout.space("dev", "notes"), "spaces/dev/notes#000000000000"):
-        assert dialog(client, move(client, "notes", layout.space("dev"), "notes", confirmed=wrong))[0] == asked, wrong
-    assert (wiki / "notes/a.md").exists()
-    resp = move(client, "notes", layout.space("dev"), "notes", confirmed=yes)
+    for wrong in ("dev/other#" + yes.split("#")[1], layout.space("dev", "notes"), "dev/notes#000000000000"):
+        assert dialog(client, move(client, "main/notes", layout.space("dev"), "notes", confirmed=wrong))[0] == asked, wrong
+    assert (wiki / "main/notes/a.md").exists()
+    resp = move(client, "main/notes", layout.space("dev"), "notes", confirmed=yes)
     assert resp.headers["Location"] == f"/folder/{layout.space('dev', 'notes')}"
-    assert (wiki / layout.space("dev", "notes/a.md")).exists() and not (wiki / "notes").exists()
-    assert git(wiki, "log", "-1", "--format=%s") == "Move notes/ to spaces/dev/notes/"
+    assert (wiki / layout.space("dev", "notes/a.md")).exists() and not (wiki / "main/notes").exists()
+    assert git(wiki, "log", "-1", "--format=%s") == "Move the folder main/notes/ to another space"
     # Links follow only where every reader sees where the pages went.
-    assert "[[spaces/dev/notes/a]]" in (wiki / layout.space("dev", "roadmap.md")).read_text()
-    assert "[[notes/a]]" in (wiki / "plans.md").read_text()
+    assert "[[/dev/notes/a]]" in (wiki / layout.space("dev", "roadmap.md")).read_text()
+    assert "[[notes/a]]" in (wiki / "main/plans.md").read_text()
 
 
 def test_a_folder_moved_in_its_space_asks_nothing(client, wiki):
-    resp = move(client, "notes", "", "papers")
-    assert resp.headers["Location"] == "/folder/papers" and (wiki / "papers/a.md").exists()
+    resp = move(client, "main/notes", layout.MAIN, "papers")
+    assert resp.headers["Location"] == "/folder/main/papers" and (wiki / "main/papers/a.md").exists()
 
 
 def test_a_yes_to_a_question_changed_since_asks_again(client, wiki):
-    resp = move(client, "notes", layout.space("dev"), "notes")
+    resp = move(client, "main/notes", layout.space("dev"), "notes")
     asked, _, yes = dialog(client, resp)
-    commit(wiki, {"notes/c.md": "# C\n"})
-    again, _, newer = dialog(client, move(client, "notes", layout.space("dev"), "notes", confirmed=yes))
-    assert again and newer != yes and (wiki / "notes/c.md").exists()
-    assert move(client, "notes", layout.space("dev"), "notes", confirmed=newer).headers["Location"] == f"/folder/{layout.space('dev', 'notes')}"
+    commit(wiki, {"main/notes/c.md": "# C\n"})
+    again, _, newer = dialog(client, move(client, "main/notes", layout.space("dev"), "notes", confirmed=yes))
+    assert again and newer != yes and (wiki / "main/notes/c.md").exists()
+    assert move(client, "main/notes", layout.space("dev"), "notes", confirmed=newer).headers["Location"] == f"/folder/{layout.space('dev', 'notes')}"
     assert (wiki / layout.space("dev", "notes/c.md")).exists()
 
 
@@ -87,8 +89,8 @@ def test_who_isnt_in_the_space_is_refused_as_for_a_space_that_isnt(client, wiki)
     alone) move into a space they aren't in: refused, in the words of a
     space no one has, nothing moved."""
     commit(wiki, {layout.space("ops", "sub/x.md"): "# X\n", layout.space("dev", "sub/y.md"): "# Y\n"})
-    for who, folder, space in (("bob", layout.space("ops", "sub"), "dev"), ("dana", "notes", "dev"),
-                               ("carol", layout.space("dev", "sub"), "ops"), ("bob", "notes", "dev")):
+    for who, folder, space in (("bob", layout.space("ops", "sub"), "dev"), ("dana", "main/notes", "dev"),
+                               ("carol", layout.space("dev", "sub"), "ops"), ("bob", "main/notes", "dev")):
         sign_in(client, who)
         there = move(client, folder, layout.space(space), "sub", confirmed=f"{layout.space(space)}/sub#0")
         none = move(client, folder, layout.space("nothere"), "sub", confirmed=f"{layout.space('nothere')}/sub#0")
@@ -96,7 +98,7 @@ def test_who_isnt_in_the_space_is_refused_as_for_a_space_that_isnt(client, wiki)
         said = dialog(client, there)
         assert said[1] and said == dialog(client, none) and space not in said[1], (who, said)
         assert query(there, "move_to") == layout.space(space, "sub")
-    assert (wiki / "notes/a.md").exists() and (wiki / layout.space("ops", "sub/x.md")).exists()
+    assert (wiki / "main/notes/a.md").exists() and (wiki / layout.space("ops", "sub/x.md")).exists()
 
 
 def test_a_folder_she_doesnt_see_is_no_folder(client, wiki):
@@ -104,7 +106,7 @@ def test_a_folder_she_doesnt_see_is_no_folder(client, wiki):
     isn't there."""
     commit(wiki, {layout.space("dev", "sub/y.md"): "# Y\n"})
     sign_in(client, "erin")
-    there, none = move(client, layout.space("dev", "sub"), "", "mine"), move(client, layout.space("nothere", "sub"), "", "mine")
+    there, none = move(client, layout.space("dev", "sub"), layout.MAIN, "mine"), move(client, layout.space("nothere", "sub"), layout.MAIN, "mine")
     assert there.status_code == none.status_code == 404
     assert there.get_data(as_text=True).replace("dev", "nothere") == none.get_data(as_text=True)
     assert (wiki / layout.space("dev", "sub/y.md")).exists()
@@ -112,8 +114,8 @@ def test_a_folder_she_doesnt_see_is_no_folder(client, wiki):
 
 def test_a_viewer_moves_nothing(client, wiki):
     sign_in(client, "vera")
-    resp = move(client, "notes", "", "papers")
-    assert resp.status_code == 403 and (wiki / "notes/a.md").exists()
+    resp = move(client, "main/notes", layout.MAIN, "papers")
+    assert resp.status_code == 403 and (wiki / "main/notes/a.md").exists()
 
 
 def test_a_spaces_own_folder_isnt_moved_by_hand(client, wiki):
@@ -122,7 +124,7 @@ def test_a_spaces_own_folder_isnt_moved_by_hand(client, wiki):
     asked or with a yes."""
     for folder in (layout.space("dev"), layout.own("alice")):
         commit(wiki, {f"{folder}/x.md": "# X\n"})
-        resp = move(client, folder, "", "elsewhere")
+        resp = move(client, folder, layout.MAIN, "elsewhere")
         assert resp.status_code == 400, (folder, resp.headers.get("Location"))
         assert (wiki / f"{folder}/x.md").exists()
 
@@ -134,13 +136,13 @@ def test_sharing_mode_moves_nothing_and_tells_nothing(client, wiki):
     Tell's is, before the move is tried (a form sent by hand moves no
     noshare page along, asked or not), and a link back with move_to puts no
     question."""
-    commit(wiki, {"notes/a.md": "---\ntags: noshare\n---\n# A\n"})
+    commit(wiki, {"main/notes/a.md": "---\ntags: noshare\n---\n# A\n"})
     client.set_cookie("zone-sharing", "1")
-    for space, path in (("", "papers"), (layout.space("dev"), "notes")):
-        resp = move(client, "notes", space, path)
+    for space, path in ((layout.MAIN, "papers"), (layout.space("dev"), "notes")):
+        resp = move(client, "main/notes", space, path)
         assert resp.status_code == 404, (space, resp.headers.get("Location"))
-    assert (wiki / "notes/a.md").exists() and not (wiki / "papers").exists()
-    body = client.get(f"/folder/notes?move_to={layout.space('dev', 'notes')}", headers=HOST).get_data(as_text=True)
+    assert (wiki / "main/notes/a.md").exists() and not (wiki / "main/papers").exists()
+    body = client.get(f"/folder/main/notes?move_to={layout.space('dev', 'notes')}", headers=HOST).get_data(as_text=True)
     assert "notes/a" not in body and "folder-move-dialog" not in body and "Move folder…" not in body
 
 
@@ -149,9 +151,9 @@ def test_a_top_folder_is_refused_alike_whatever_is_there(client, wiki):
     are refused by their names alone, the same bytes whether the space or
     its user is there, his or not."""
     sign_in(client, "bob")
-    answers = {folder: move(client, folder, "", "elsewhere")
-               for folder in ("", "spaces", "spaces/~", layout.space("dev"), layout.space("ops"), layout.space("nothere"),
-                              layout.own("alice"), layout.own("bob"), layout.own("nobody"), "Spaces/~/Alice")}
+    answers = {folder: move(client, folder, layout.MAIN, "elsewhere")
+               for folder in ("", "~", "~/bob", layout.MAIN, layout.space("dev"), layout.space("ops"), layout.space("nothere"),
+                              layout.own("alice"), layout.own("bob"), layout.own("nobody"), "Ops", "~/Alice/Home")}
     assert {(r.status_code, r.get_data()) for r in answers.values()} == {(400, answers[""].get_data())}, [(f, r.status_code) for f, r in answers.items() if r.status_code != 400]
     assert (wiki / layout.space("dev", "roadmap.md")).exists()
 
@@ -159,18 +161,20 @@ def test_a_top_folder_is_refused_alike_whatever_is_there(client, wiki):
 def test_an_empty_folder_name_is_refused_in_the_operations_words(client, wiki):
     """No folder given in the main space: the dialog opens again with the
     move's refusal, not as if nothing had been sent."""
-    resp = move(client, "notes", "", " / ")
-    assert query(resp, "move_to") == "" and dialog(client, resp)[1]
-    assert (wiki / "notes/a.md").exists()
+    resp = move(client, "main/notes", layout.MAIN, " / ")
+    assert query(resp, "move_to") == "" and dialog(client, resp)[1], resp.headers["Location"]
+    assert (wiki / "main/notes/a.md").exists()
 
 
 def test_a_top_folder_spelt_as_the_wiki_folds_it_is_refused_too(client, wiki):
-    """spaceſ/dev is dev's folder to the wiki (PlaceOf folds the top folder's
-    name as EqualFold does, ſ as s): refused as spaces/dev is, and the view
+    """opſ is ops's folder to the wiki (PlaceOf folds the top folder's
+    name as EqualFold does, ſ as s): refused as ops is, and the view
     offers no Move folder… there; a folder in it still moves."""
-    commit(wiki, {"spaceſ/dev/x.md": "# X\n", "spaceſ/dev/sub/y.md": "# Y\n"})
-    resp = move(client, "spaceſ/dev", "", "elsewhere")
+    for name in ("opſ/x.md", "opſ/sub/y.md"):
+        (wiki / name).parent.mkdir(parents=True, exist_ok=True)
+        (wiki / name).write_text("# X\n")
+    resp = move(client, "opſ", layout.MAIN, "elsewhere")
     assert resp.status_code == 400, resp.headers.get("Location")
-    assert (wiki / "spaceſ/dev/x.md").exists()
-    assert "Move folder…" not in client.get("/folder/spaceſ/dev", headers=HOST).get_data(as_text=True)
-    assert move(client, "spaceſ/dev/sub", layout.space("dev"), "sub2").status_code == 302
+    assert (wiki / "opſ/x.md").exists()
+    assert "Move folder…" not in client.get("/folder/opſ", headers=HOST).get_data(as_text=True)
+    assert move(client, "opſ/sub", layout.space("dev"), "sub2").status_code == 302
