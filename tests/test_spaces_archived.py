@@ -36,7 +36,7 @@ def archived_row(text, name="garden"):
 
 def commits(wiki):
     """Every commit of the main space's repository and the garden's."""
-    return [git(wiki / folder, "log", "--format=%H") for folder in (layout.MAIN, layout.space("garden"))]
+    return [git(wiki, "log", "--format=%H", space=folder) for folder in (layout.MAIN, layout.space("garden"))]
 
 
 def with_beds(client, wiki):
