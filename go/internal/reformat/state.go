@@ -109,7 +109,7 @@ func State(in StateIn) (StateOut, error) {
 	for _, n := range dropped {
 		out.Report.WatchesDropped += n
 	}
-	for _, step := range []func(StateIn, *StateOut) error{config, drafts, tasksChecked, spaceRenames, cleared} {
+	for _, step := range []func(StateIn, *StateOut) error{config, drafts, tasksChecked, spaceRenames, redirects, cleared} {
 		if err := step(in, &out); err != nil {
 			return StateOut{}, err
 		}
@@ -536,6 +536,32 @@ func grantsRenamed(in StateIn, out *StateOut, made map[string]string) error {
 	if !bytes.Equal(to, b) {
 		out.Write[grantsName] = to
 	}
+	return nil
+}
+
+// redirects: the redirect table (place.RedirectsName): a rule for each
+// space's old folder to its new store's folder (Moved's key, which the
+// run's renames are in), and one for spaces that blocks the main space's
+// rule over what the old layout read as no one's. Written only where the plan
+// moves a file, in this write with the rest.
+func redirects(in StateIn, out *StateOut) error {
+	moved := false
+	for rel := range in.Plan.old {
+		if _, ok := in.Plan.Moved(rel); ok {
+			moved = true
+			break
+		}
+	}
+	if !moved {
+		return nil
+	}
+	var lines []string
+	for _, sp := range in.Plan.Spaces {
+		lines = append(lines, place.RedirectsLine(sp.Old, sp.Key))
+	}
+	slices.Sort(lines)
+	lines = append(lines, place.RedirectsSpacesBlock())
+	out.Write[place.RedirectsName] = []byte(strings.Join(lines, ""))
 	return nil
 }
 

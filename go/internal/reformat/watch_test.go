@@ -241,7 +241,7 @@ func TestReformatWatchUnknownKeysKept(t *testing.T) {
 	file.WriteString("}")
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"watch/alice.json": file.String(),
 		"watch/bob.json": `{"watch": {}, "mail": ["x"]}`, "watch/carol.json": "", "watch/notes.txt": "{"})
-	if names := slices.Sorted(maps.Keys(out.Write)); !slices.Equal(names, []string{"watch/alice.json"}) {
+	if names := slices.Sorted(maps.Keys(out.Write)); !slices.Equal(names, []string{"redirects", "watch/alice.json"}) {
 		t.Errorf("written %v, want alice's alone", names)
 	}
 	text := string(out.Write["watch/alice.json"])
@@ -298,8 +298,8 @@ func TestReformatWatchUnreadableRefuses(t *testing.T) {
 // or asker (no "#", no "/") is kept as it is beside one that is re-keyed.
 func TestReformatWatchNullsAndBareKeysKept(t *testing.T) {
 	pl := reformatWatchPlan(t, nil)
-	if out := reformatWatchState(t, pl, map[string]string{}); len(out.Write) != 0 {
-		t.Errorf("no watch folder: written %v, want nothing", slices.Sorted(maps.Keys(out.Write)))
+	if out := reformatWatchState(t, pl, map[string]string{}); len(out.Write) != 1 || out.Write["redirects"] == nil {
+		t.Errorf("no watch folder: written %v, want the redirect table alone", slices.Sorted(maps.Keys(out.Write)))
 	}
 	w := reformatWatchOf(t, reformatWatchState(t, pl, map[string]string{"watch/alice.json": `{"watch": null, "seen": null,
 		"lists": {"bare": "t1", "@dev#x": "t2"}, "asks": {"bare": {"at": 1}, "dev/bob": {"at": 2}}}`}))

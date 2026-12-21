@@ -210,7 +210,7 @@ func TestReformatOldDraftArchiveOnly(t *testing.T) {
 		t.Errorf("archived drafts %v, want %v", got, archived)
 	}
 	written := []string{"drafts/_/~/alice/journal/a.json", "drafts/bob/devs/x.json", "drafts/carol/devs/x.json"}
-	if got := slices.Sorted(maps.Keys(out.Write)); !slices.Equal(got, written) {
+	if got := slices.Sorted(maps.Keys(out.Write)); !slices.Equal(got, append(slices.Clone(written), "redirects")) {
 		t.Errorf("written %v, want %v", got, written)
 	}
 	for _, name := range written[1:] {
@@ -321,7 +321,7 @@ func TestReformatGrantFollowsRename(t *testing.T) {
 func TestReformatStateClearedToArchive(t *testing.T) {
 	out := reformatWatchState(t, reformatWatchPlan(t, nil), map[string]string{"aside/3/x": "a", "tmp/y": "t", "imports/z": "i",
 		"task-files-mixed.json": "{}", "secret_key": "k", "usage/2026-12.json": "{}", "seen/alice.json": "{}"})
-	if want := []string{"aside", "imports", "task-files-mixed.json", "tmp"}; !slices.Equal(out.Archive, want) || out.Write != nil {
+	if want := []string{"aside", "imports", "task-files-mixed.json", "tmp"}; !slices.Equal(out.Archive, want) || len(out.Write) != 1 || out.Write["redirects"] == nil { // the redirect table is the one file written
 		t.Errorf("archive %v, written %v; want %v and nothing written", out.Archive, slices.Sorted(maps.Keys(out.Write)), want)
 	}
 }

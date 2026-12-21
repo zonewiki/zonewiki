@@ -376,3 +376,32 @@ func TestReformatPlanSpaceFolderItself(t *testing.T) {
 		t.Error("the top of a wiki with spaces holds none")
 	}
 }
+
+// The redirect table the format writes answers each path as Moved does,
+// orphans included, for the rows of the tests above (renamed spaces too).
+func TestRedirectsToEqualsMoved(t *testing.T) {
+	for _, renames := range []map[string]string{nil, {"dev": "devs", "~alice/journal": "diary"}} {
+		pl := reformatPlanOf(t, reformatPlanWiki(t), []string{"a.md"}, renames)
+		out, err := State(StateIn{Plan: pl, Old: fstest.MapFS{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		table, err := place.ParseRedirects(out.Write[place.RedirectsName])
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, old := range []string{
+			"notes/a.md", "index.md", "_tasks/open.json", "_assets/x.png", "spaces/dev/a.md", "spaces/dev/_tasks/open.json",
+			"spaces/~/alice/a.md", "spaces/~/alice/journal/a.md", "spaces/~/bob/journal/a.md", "spaces/~/ghost/a.md",
+			"spaces/main/a.md", "spaces/x_y/a.md", "spaces/a.md", "spaces/~/a.md", "spaces", "spaces/dev", ".", "../x.md", "/etc/passwd",
+			"Spaces/dev/x.md", "spaces/Dev/X.md", "ſpaces/dev/x.md", "spaces/~/Alice/x.md", "spaces/~/alice/Journal/x.md",
+			"spaces/~/alice/../bob/x.md", "spaces/dev/../../x.md", "spaces/lİft/x.md",
+		} {
+			want, wok := pl.Moved(old)
+			got, ok := table.To(old)
+			if got != want || ok != wok {
+				t.Errorf("renames %v: To(%q) = %q, %v; Moved = %q, %v", renames, old, got, ok, want, wok)
+			}
+		}
+	}
+}
