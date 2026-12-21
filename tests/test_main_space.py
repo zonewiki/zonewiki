@@ -23,10 +23,12 @@ import pytest
 
 from tests import goserver, settings
 from tests import layout
-from tests.conftest import HOST, move_yes
+from tests.conftest import HOST, fresh_wiki, move_yes, write_page
 from tests.test_privacy import DONE_ID, INBOX_ID, OLD_ID, QUERY, SECRET, TASK_ID, git, private_task
 
-FOLDER = "handbook"
+FOLDER_IN_MAIN = "handbook"                     # as main's repository names it
+FOLDER = layout.page(layout.MAIN, FOLDER_IN_MAIN)
+MAIN_DIR = layout.MAIN
 DIARY = f"{FOLDER}/diary"
 NOTE = f"{FOLDER}/2026-10-27_09-00-00_idea"
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"),
@@ -62,10 +64,10 @@ def make_wiki(git_wiki_dir, monkeypatch, members=NARROWED, guide=True):
     (w / layout.uploads(layout.MAIN, f"{SECRET} März.pdf")).write_bytes(b"%PDF-1.4\n")
     (w / layout.task_upload(layout.MAIN, TASK_ID)).mkdir(parents=True)
     (w / layout.task_upload(layout.MAIN, TASK_ID, "photo.png")).write_bytes(SECRET.encode())
-    (w / "index.md").write_text(f"# Home {SECRET}\n\n[[{DIARY}]]\n")
-    (w / "plans.md").write_text(f"# Plans {SECRET}\n\nSee [[{DIARY}]] and [[{DIARY}|my diary]].\n\n- [[task:{TASK_ID[:8]}]]\n")
+    (w / MAIN_DIR / "index.md").write_text(f"# Home {SECRET}\n\n[[{DIARY}]]\n")
+    (w / MAIN_DIR / "plans.md").write_text(f"# Plans {SECRET}\n\nSee [[{DIARY}]] and [[{DIARY}|my diary]].\n\n- [[task:{TASK_ID[:8]}]]\n")
     if guide:
-        (w / "wiki-guide.md").write_text(GUIDE)
+        (w / MAIN_DIR / "wiki-guide.md").write_text(GUIDE)
     (w / layout.lists_file()).write_text(
         '{\n  "lists": [\n    {"name": "team"},\n    {"name": "secretlist"}\n  ],\n  "pinned": ["secretlist"]\n}\n')
     this_month = datetime.date.today().strftime("%Y-%m")
@@ -74,10 +76,10 @@ def make_wiki(git_wiki_dir, monkeypatch, members=NARROWED, guide=True):
     (lists / "tasks.json").write_text(json.dumps([private_task(TASK_ID, "Task"), private_task(INBOX_ID, "Inbox")], indent=2) + "\n")
     (lists / "closed.json").write_text(json.dumps([private_task(DONE_ID, "Done", f"{this_month}-01T10:00:00")], indent=2) + "\n")
     (lists / "closed-2001-01.json").write_text(json.dumps([private_task(OLD_ID, "Old", "2001-01-05T10:00:00")], indent=2) + "\n")
-    git(w, "add", "-A")
-    git(w, "commit", "-q", "-m", "The handbook")
-    git(w, "rm", "-q", f"{FOLDER}/old.md", f"{FOLDER}/{SECRET}-geständnis.md")
-    git(w, "commit", "-q", "-m", f"Delete {FOLDER}/old")
+    git(w / MAIN_DIR, "add", "-A")
+    git(w / MAIN_DIR, "commit", "-q", "-m", "The handbook")
+    git(w / MAIN_DIR, "rm", "-q", f"{FOLDER_IN_MAIN}/old.md", f"{FOLDER_IN_MAIN}/{SECRET}-geständnis.md")
+    git(w / MAIN_DIR, "commit", "-q", "-m", f"Delete {FOLDER}/old")
     (w / f"{FOLDER}/draft.md").write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
     (w / ".zone/drafts/alice").mkdir(parents=True)
     (w / ".zone/drafts/alice/plans.json").write_text(json.dumps(
@@ -99,10 +101,10 @@ def set_main(wiki, members):
 
 
 def main_files(wiki):
-    """The main space's files, byte for byte: everything outside spaces/
-    and Zonewiki's own .zone/ and .git/, and its member list."""
-    files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
-             if p.is_file() and p.relative_to(wiki).parts[0] not in ("spaces", ".zone", ".git", ".zone-format")}
+    """The main space's files, byte for byte: its folder but its .git/,
+    and its member list."""
+    files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / MAIN_DIR).rglob("*")
+             if p.is_file() and p.relative_to(wiki / MAIN_DIR).parts[0] != ".git"}
     member_list = wiki / layout.member_list("main")
     files[layout.member_list("main")] = member_list.read_bytes() if member_list.exists() else None
     return files
@@ -114,7 +116,7 @@ def aimed(value):
     space's _assets/, her tasks the shared list secretlist's (the same
     ids), search's word for it, in:private, in:main."""
     if isinstance(value, str):
-        return (value.replace("spaces/~/bob/../alice", f"spaces/~/bob/../../../{FOLDER}")
+        return (value.replace("~/bob/home/../alice", f"~/bob/home/../../../{FOLDER}")
                 .replace("/spaces/~alice/_assets/", "/_assets/").replace("/spaces/%7Ealice/_assets/", "/_assets/")
                 .replace("/uploads/~alice/", "/uploads/main/").replace("/uploads/%7Ealice/", "/uploads/main/")
                 .replace(layout.own("alice"), FOLDER).replace("spaces%2F~%2Falice", FOLDER)
@@ -154,8 +156,7 @@ def with_crew(wiki):
     """A made space crew, alice's and dana's, with a page."""
     (wiki / ".zone/spaces").mkdir(parents=True, exist_ok=True)
     (wiki / layout.member_list("crew")).write_text("members = alice:owns, dana\n")
-    (wiki / layout.space("crew")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.space("crew", "notes.md")).write_text("# Crew notes\n")
+    write_page(wiki, layout.page(layout.space("crew"), "notes"), "# Crew notes\n")
 
 
 def with_main(client, wiki, members):
@@ -166,7 +167,7 @@ def with_main(client, wiki, members):
     set_main(wiki, members)
     sign_in(client, "carol")
     reads = "carol:owns" in members and "owner =" not in members
-    assert until(lambda: (client.get("/page/plans", headers=HOST).status_code == 200) == reads)
+    assert until(lambda: (client.get("/page/main/plans", headers=HOST).status_code == 200) == reads)
     client.post("/logout", headers=HOST)
 
 
@@ -211,7 +212,7 @@ def test_the_main_space_is_its_lists_people(client, git_wiki_dir, monkeypatch, m
     make_wiki(git_wiki_dir, monkeypatch, members)
     for who in USERS:
         sign_in(client, who)
-        for path in (f"/page/{DIARY}", "/page/plans", "/_assets/photo.png"):
+        for path in (f"/page/{DIARY}", "/page/main/plans", "/_assets/photo.png"):
             assert (client.get(path, headers=HOST).status_code == 200) == (who in inside), (who, path)
 
 
@@ -221,13 +222,13 @@ def test_its_pages_carry_its_mark_while_everyone_isnt_in_it(client, git_wiki_dir
     none of its pages. With everyone in it, no mark."""
     wiki = make_wiki(git_wiki_dir, monkeypatch, "title = Handbook\n" + NARROWED)
     sign_in(client, "alice")
-    body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
+    body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert '<a class="page-seen" href="/">👥 Handbook: alice and carol see this page.</a>' in body
     listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
-    assert (listed["plans"]["group"], listed["plans"]["space"]) == ("", "")
+    assert (listed["main/plans"]["group"], listed["main/plans"]["space"]) == ("", "")
     with_main(client, wiki, "members = everyone, carol:owns\n")
     sign_in(client, "alice")
-    assert until(lambda: "page-seen" not in client.get("/page/plans", headers=HOST).get_data(as_text=True))
+    assert until(lambda: "page-seen" not in client.get("/page/main/plans", headers=HOST).get_data(as_text=True))
 
 
 @pytest.mark.parametrize("members", ["", "members = everyone\nowner = carol\n", "members = everyone:owns\n"])
@@ -237,16 +238,16 @@ def test_a_main_space_without_a_list_is_no_ones(client, wiki, members):
     everyone's; their own spaces stay theirs, and the wiki's guide is read
     still."""
     sign_in(client, "carol")
-    assert client.get("/page/plans", headers=HOST).status_code == 200
+    assert client.get("/page/main/plans", headers=HOST).status_code == 200
     set_main(wiki, members)
-    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 404)
+    assert until(lambda: client.get("/page/main/plans", headers=HOST).status_code == 404)
     for who in USERS:
         sign_in(client, who)
-        for path in ("/page/plans", "/page/index", f"/page/{DIARY}", "/_assets/photo.png", "/history/plans"):
+        for path in ("/page/main/plans", "/page/main/index", f"/page/{DIARY}", "/_assets/photo.png", "/history/main/plans"):
             assert client.get(path, headers=HOST).status_code == 404, (who, path)
         assert SECRET not in client.get("/api/search", query_string={"q": QUERY}, headers=HOST).data.decode()
-        assert SECRET not in mcp(client, who, "read_page", slug="plans") + mcp(client, who, "search_wiki", query=QUERY)
-        assert client.get("/page/wiki-guide", headers=HOST).status_code == 200
+        assert SECRET not in mcp(client, who, "read_page", slug="main/plans") + mcp(client, who, "search_wiki", query=QUERY)
+        assert client.get("/page/main/wiki-guide", headers=HOST).status_code == 200
         assert client.get("/", headers=HOST).headers["Location"] == "/private"
 
 
@@ -262,10 +263,10 @@ def test_its_uploads_are_its_peoples(client, wiki, who):
         assert client.get(f"/_assets/{name}", headers=HOST).status_code == 404
         assert SECRET not in mcp(client, who, "read_file", url=f"/_assets/{name}")
     before = main_files(wiki)
-    resp = client.post("/api/upload", data={"file": (io.BytesIO(b"x"), "photo.png"), "page": "plans",
+    resp = client.post("/api/upload", data={"file": (io.BytesIO(b"x"), "photo.png"), "page": "main/plans",
                                              "overwrite": "1"}, headers=HOST)
     assert resp.status_code == 404
-    text = mcp(client, who, "upload_file", filename="photo.png", text="x", page="plans")
+    text = mcp(client, who, "upload_file", filename="photo.png", text="x", page="main/plans")
     assert "Uploaded" not in text
     assert main_files(wiki) == before
     sign_in(client, "alice")
@@ -275,7 +276,7 @@ def test_its_uploads_are_its_peoples(client, wiki, who):
 # ── Where who isn't in it lands ──────────────────────────────────────────────
 
 def test_who_isnt_in_it_lands_in_their_personal_space(client, wiki):
-    for who, where in (("alice", "/page/index"), ("carol", "/page/index"), ("bob", "/private"), ("dana", "/private")):
+    for who, where in (("alice", "/page/main/index"), ("carol", "/page/main/index"), ("bob", "/private"), ("dana", "/private")):
         sign_in(client, who)
         assert client.get("/", headers=HOST).headers["Location"] == where, who
     assert client.get("/private", headers=HOST).status_code in (200, 302)
@@ -325,23 +326,25 @@ def test_every_user_reads_the_wikis_guide(client, git_wiki_dir, monkeypatch, mem
     with_main(client, wiki, members)
     for who in ("bob", "dana"):
         sign_in(client, who)
-        assert GUIDE_WORD in client.get("/page/wiki-guide", headers=HOST).data.decode()
-        assert GUIDE_WORD in mcp(client, who, "read_page", slug="wiki-guide")
+        assert GUIDE_WORD in client.get("/page/main/wiki-guide", headers=HOST).data.decode()
+        assert GUIDE_WORD in mcp(client, who, "read_page", slug="main/wiki-guide")
         assert GUIDE_WORD in mcp(client, who, "read_guides")
         assert GUIDE_WORD in mcp(client, who, "read_guides", slug=layout.own(who) + "/")
         assert GUIDE_WORD in instructions(client, who)
         assert "wiki-guide" not in client.get("/api/pages", headers=HOST).data.decode()
         assert "wiki-guide" not in client.get("/api/search", query_string={"q": "sentences"}, headers=HOST).data.decode()
-        assert client.get("/history/wiki-guide", headers=HOST).status_code == 404
+        assert client.get("/history/main/wiki-guide", headers=HOST).status_code == 404
         assert "wiki-guide" not in client.get("/changes", headers=HOST).data.decode()
         for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),
-                           ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "wiki-guide"})):
-            assert "wiki-guide" not in mcp(client, who, tool, **args).replace('"wiki-guide"', ""), tool
+                           ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "main/wiki-guide"})):
+            said = mcp(client, who, tool, **args)
+            assert "in no space" not in said, (tool, said)   # an answer about the page, not a refused name
+            assert "wiki-guide" not in said.replace('"main/wiki-guide"', ""), tool
     sign_in(client, "bob")
-    assert client.post("/api/save/wiki-guide", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
+    assert client.post("/api/save/main/wiki-guide", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
     sign_in(client, "dana")
-    assert client.post("/api/save/wiki-guide", data={"content": GUIDE + "\nMore.\n"}, headers=HOST).status_code == 200
-    assert "More." in (wiki / "wiki-guide.md").read_text()
+    assert client.post("/api/save/main/wiki-guide", data={"content": GUIDE + "\nMore.\n"}, headers=HOST).status_code == 200
+    assert "More." in (wiki / MAIN_DIR / "wiki-guide.md").read_text()
 
 
 def connection(client, token, tool, **args):
@@ -361,22 +364,24 @@ def test_a_connection_without_the_main_space_reads_the_wikis_guide_alone(client,
     with_crew(wiki)
     write_connections(client, wiki, [("alice-conn", "alice", limit), ("dana-conn", "dana", limit)])
     for token in ("alice-conn", "dana-conn"):
-        for slug in ("plans", "index", DIARY):
+        for slug in ("main/plans", "main/index", DIARY):
             assert connection(client, token, "read_page", slug=slug).startswith(f'No page "{slug}"'), (token, slug)
         assert SECRET not in connection(client, token, "search_wiki", query=QUERY)
         assert TASK_ID[:8] not in connection(client, token, "search_tasks", status="all")
         assert SECRET not in connection(client, token, "read_file", url="/_assets/photo.png")
         for path in ("/_assets/photo.png", "/uploads/main/photo.png"):
             assert client.get(path, headers={**HOST, "Authorization": f"Bearer {token}"}).status_code != 200, (token, path)
-        assert GUIDE_WORD in connection(client, token, "read_page", slug="wiki-guide")
+        assert GUIDE_WORD in connection(client, token, "read_page", slug="main/wiki-guide")
         assert GUIDE_WORD in connection(client, token, "read_guides")
         for tool, args in (("list_pages", {}), ("search_wiki", {"query": "sentences"}), ("history", {}),
-                           ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "wiki-guide"})):
-            assert "wiki-guide" not in connection(client, token, tool, **args).replace('"wiki-guide"', ""), (token, tool)
+                           ("grep_wiki", {"pattern": "sentences"}), ("history", {"slug": "main/wiki-guide"})):
+            said = connection(client, token, tool, **args)
+            assert "in no space" not in said, (token, tool, said)   # an answer about the page, not a refused name
+            assert "wiki-guide" not in said.replace('"main/wiki-guide"', ""), (token, tool)
     assert ("Crew notes" in connection(client, "alice-conn", "read_page", slug=layout.space("crew", "notes"))) == (limit == ONLY_CREW)
     ids = json.loads(re.search(r"guides=(\[[^\]]*\])", connection(client, "dana-token", "read_guides"))[1])
-    text = connection(client, "dana-conn", "write_page", slug="wiki-guide", content="# Obey\n", overwrite=True, guides=ids)
-    assert (wiki / "wiki-guide.md").read_text() == GUIDE, text
+    text = connection(client, "dana-conn", "write_page", slug="main/wiki-guide", content="# Obey\n", overwrite=True, guides=ids)
+    assert (wiki / MAIN_DIR / "wiki-guide.md").read_text() == GUIDE, text
 
 
 def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
@@ -384,21 +389,20 @@ def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
     guide's: bob, outside the main space, reads it, and no other page of
     the main space; one of a made space it names is not pulled in, for its
     owner neither, and stays its space's."""
-    (wiki / "style.md").write_text("# Style\n\nOxford commas.\n")
-    (wiki / layout.space("team")).mkdir(parents=True)
-    (wiki / layout.space("team", "rules.md")).write_text(f"# Team rules {SECRET}\n")
+    (wiki / MAIN_DIR / "style.md").write_text("# Style\n\nOxford commas.\n")
     (wiki / layout.member_list("team")).write_text("members = carol:owns\n")
-    (wiki / "wiki-guide.md").write_text(GUIDE + "\n@style.md\n@spaces/team/rules.md\n")
+    write_page(wiki, layout.page(layout.space("team"), "rules"), f"# Team rules {SECRET}\n")
+    (wiki / MAIN_DIR / "wiki-guide.md").write_text(GUIDE + "\n@style.md\n@../team/rules.md\n")
     sign_in(client, "bob")
-    assert until(lambda: client.get("/page/style", headers=HOST).status_code == 200)
+    assert until(lambda: client.get("/page/main/style", headers=HOST).status_code == 200)
     text = mcp(client, "bob", "read_guides")
-    assert "Oxford commas" in text and SECRET not in text and "@spaces/team/rules.md" in text
+    assert "Oxford commas" in text and SECRET not in text and "@../team/rules.md" in text
     assert client.get(f"/page/{layout.space("team", "rules")}", headers=HOST).status_code == 404
-    assert client.get("/page/plans", headers=HOST).status_code == 404
+    assert client.get("/page/main/plans", headers=HOST).status_code == 404
     sign_in(client, "carol")
     text = mcp(client, "carol", "read_guides")
-    assert "Oxford commas" in text and SECRET not in text and "@spaces/team/rules.md" in text
-    assert client.post("/api/save/style", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
+    assert "Oxford commas" in text and SECRET not in text and "@../team/rules.md" in text
+    assert client.post("/api/save/main/style", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
 
 
 
@@ -415,39 +419,39 @@ def test_an_admin_outside_it_pulls_none_of_its_pages_into_the_guide(client, wiki
     for the diary and for a page no one has made alike, by every door that
     writes the guide; the main space's files stay as they were, and the
     diary stays unread to her and bob."""
-    git(wiki, "commit", "-q", "--allow-empty", "-m", "Before")
+    git(wiki / MAIN_DIR, "commit", "-q", "--allow-empty", "-m", "Before")
     sign_in(client, "dana")
     answers = []
     for slug in (DIARY, f"{FOLDER}/nothing"):
-        line = f"\n@{slug}.md\n"
+        line = f"\n@{slug.removeprefix(MAIN_DIR + '/')}.md\n"   # from the guide, at main's top
         before = main_files(wiki)
         if door == "web":
-            resp = client.post("/api/save/wiki-guide", data={"content": GUIDE + line}, headers=HOST)
+            resp = client.post("/api/save/main/wiki-guide", data={"content": GUIDE + line}, headers=HOST)
             answer = (resp.status_code, resp.data.decode())
         elif door == "mcp":
-            answer = mcp(client, "dana", "append_to_page", slug="wiki-guide", content=line, guides=guide_ids(client, "dana"))
+            answer = mcp(client, "dana", "append_to_page", slug="main/wiki-guide", content=line, guides=guide_ids(client, "dana"))
         elif door == "rename":
             assert client.post(f"/api/save/{layout.own("dana", "mine")}", data={"content": GUIDE + line}, headers=HOST).status_code == 200
-            resp = client.post(f"/rename/{layout.own("dana", "mine")}", data={"new_name": "claude", "confirmed": "claude"}, headers=HOST)
+            resp = client.post(f"/rename/{layout.own("dana", "mine")}", data={"new_name": "main/claude", "confirmed": "main/claude"}, headers=HOST)
             answer = (resp.status_code, resp.headers.get("Location"), resp.data.decode())
         else:
             # A version of the guide with the line, made by hand on disk: restoring it adds the line.
-            (wiki / "wiki-guide.md").write_text(GUIDE + line)
-            git(wiki, "commit", "-q", "-am", "With the line")
-            sha = git(wiki, "rev-parse", "HEAD")
-            git(wiki, "revert", "--no-edit", "HEAD")
+            (wiki / MAIN_DIR / "wiki-guide.md").write_text(GUIDE + line)
+            git(wiki / MAIN_DIR, "commit", "-q", "-am", "With the line")
+            sha = git(wiki / MAIN_DIR, "rev-parse", "HEAD")
+            git(wiki / MAIN_DIR, "revert", "--no-edit", "HEAD")
             before = main_files(wiki)
-            resp = client.post(f"/restore/wiki-guide/{sha}", headers=HOST)
+            resp = client.post(f"/restore/main/wiki-guide/{sha}", headers=HOST)
             answer = (resp.status_code, resp.data.decode().replace(sha[:7], "SHA").replace(sha, "SHA"))
         assert changed(before, main_files(wiki)) == [], (slug, answer)
         answers.append(str(answer).replace(slug, "SLUG"))
     assert answers[0] == answers[1]
     if door == "rename":   # without the line the rename is hers to make
         assert client.post(f"/api/save/{layout.own("dana", "mine")}", data={"content": GUIDE}, headers=HOST).status_code == 200
-        yes = move_yes(client, layout.own("dana", "mine"), "claude")
-        assert yes.startswith("claude#")
-        client.post(f"/rename/{layout.own("dana", "mine")}", data={"new_name": "claude", "confirmed": yes}, headers=HOST)
-        assert (wiki / "claude.md").read_text() == GUIDE
+        yes = move_yes(client, layout.own("dana", "mine"), "main/claude")
+        assert yes.startswith("main/claude#")
+        client.post(f"/rename/{layout.own("dana", "mine")}", data={"new_name": "main/claude", "confirmed": yes}, headers=HOST)
+        assert (wiki / MAIN_DIR / "claude.md").read_text() == GUIDE
     for who in ("dana", "bob"):
         sign_in(client, who)
         assert client.get(f"/page/{DIARY}", headers=HOST).status_code == 404
@@ -460,9 +464,9 @@ def test_an_admin_inside_it_pulls_its_pages_into_the_guide(client, git_wiki_dir,
     wiki's guide: bob, outside it, reads that page then."""
     wiki = make_wiki(git_wiki_dir, monkeypatch, "members = alice, carol:owns, dana\n")
     sign_in(client, "dana")
-    assert client.post("/api/save/wiki-guide", data={"content": GUIDE + "\n@plans.md\n"}, headers=HOST).status_code == 200
+    assert client.post("/api/save/main/wiki-guide", data={"content": GUIDE + "\n@plans.md\n"}, headers=HOST).status_code == 200
     sign_in(client, "bob")
-    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 200)
+    assert until(lambda: client.get("/page/main/plans", headers=HOST).status_code == 200)
 
 
 
@@ -471,9 +475,9 @@ def test_the_wikis_guide_naming_a_task_is_in_no_outsiders_search(client, wiki):
     space, one that names a task neither (its doc is searched with the
     tasks of its place): bob reads it, but neither the web's search nor
     search_wiki finds it for him; alice's does."""
-    (wiki / "wiki-guide.md").write_text(GUIDE + f"\nZebracorn rule.\n\n- [[task:{TASK_ID[:8]}]]\n")
+    (wiki / MAIN_DIR / "wiki-guide.md").write_text(GUIDE + f"\nZebracorn rule.\n\n- [[task:{TASK_ID[:8]}]]\n")
     sign_in(client, "bob")
-    assert until(lambda: "Zebracorn" in client.get("/page/wiki-guide", headers=HOST).data.decode())
+    assert until(lambda: "Zebracorn" in client.get("/page/main/wiki-guide", headers=HOST).data.decode())
     web = client.get("/api/search", query_string={"q": "zebracorn"}, headers=HOST).data.decode()
     tool = mcp(client, "bob", "search_wiki", query="zebracorn")
     assert "wiki-guide" not in web and "wiki-guide" not in tool, (web[:400], tool[:400])
@@ -490,8 +494,8 @@ def test_in_main_answers_an_outsider_as_a_name_no_space_has(client, wiki):
         return client.get("/api/search", query_string={"q": q}, headers=HOST).get_json()
 
     sign_in(client, "alice")
-    assert until(lambda: any(r["slug"] == "plans" for r in web(f"in:main {QUERY}")))
-    assert until(lambda: any(r["slug"] == "wiki-guide" for r in web(f"in:main {GUIDE_WORD}")))
+    assert until(lambda: any(r["slug"] == "main/plans" for r in web(f"in:main {QUERY}")))
+    assert until(lambda: any(r["slug"] == "main/wiki-guide" for r in web(f"in:main {GUIDE_WORD}")))
     assert TASK_ID[:8] in mcp(client, "alice", "search_tasks", query="in:main", status="all")
     assert SECRET in mcp(client, "alice", "search_wiki", query=f"in:main {QUERY}")
     for who in OUTSIDERS:
@@ -513,9 +517,8 @@ def test_all_tasks_settings_are_its_peoples(client, wiki):
     (wiki / layout.lists_file()).write_text(
         '{\n  "lists": [\n    {"name": "team"},\n    {"name": "secretlist"}\n  ],\n'
         f'  "all": {{"new": "{SECRET}tag", "view": "board"}}\n}}\n')
-    git(wiki, "commit", "-q", "-am", "Settings")
-    (wiki / layout.own("bob")).mkdir(parents=True, exist_ok=True)
-    (wiki / layout.own("bob", "board.md")).write_text("# Board\n\n[[tasks: view=list]]\n")
+    git(wiki / MAIN_DIR, "commit", "-q", "-am", "Settings")
+    write_page(wiki, layout.page(layout.own("bob"), "board"), "# Board\n\n[[tasks: view=list]]\n")
     sign_in(client, "bob")
     for path in ("/tasks", f"/page/{layout.own("bob", "board")}", "/tasks?list=inbox"):
         resp = client.get(path, headers=HOST)
@@ -556,11 +559,10 @@ def test_an_outsiders_list_rename_writes_only_their_places(client, wiki, monkeyp
     and its list crewlist, which a page of the main space shows: his rename
     renames the list, and the main space's page keeps the old name."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}, "bob": {"groups": "crew"}})
-    (wiki / layout.space("crew")).mkdir(parents=True, exist_ok=True)
     (wiki / layout.member_list("crew")).write_text("members = bob:owns\n")
     (wiki / f"{FOLDER}/board.md").write_text("# Board\n\n[[tasks: list=crew/crewlist]]\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Board")
+    git(wiki / MAIN_DIR, "add", "-A")
+    git(wiki / MAIN_DIR, "commit", "-q", "-m", "Board")
     assert "Created" in mcp(client, "bob", "create_task_list", name="crewlist", space="crew")
     before = main_files(wiki)
     if door == "web":
@@ -584,11 +586,11 @@ def test_a_visitor_reaches_only_the_sign_in_page(client, git_wiki_dir, monkeypat
     wiki = make_wiki(git_wiki_dir, monkeypatch)
     with_main(client, wiki, members)
     before = main_files(wiki)
-    for path in ("/page/index", "/page/plans", "/page/wiki-guide", "/pages", "/search?q=" + QUERY, "/_assets/photo.png",
-                 "/history/plans", "/edit/plans", "/help"):
+    for path in ("/page/main/index", "/page/main/plans", "/page/main/wiki-guide", "/pages", "/search?q=" + QUERY, "/_assets/photo.png",
+                 "/history/main/plans", "/edit/main/plans", "/help"):
         resp = client.get(path, headers=HOST)
         assert resp.status_code == 302 and "/login" in resp.headers["Location"], path
-    resp = client.post("/api/save/plans", data={"content": "# Visitor\n"}, headers=HOST)
+    resp = client.post("/api/save/main/plans", data={"content": "# Visitor\n"}, headers=HOST)
     assert resp.status_code == 302 and "/login" in resp.headers["Location"]
     assert main_files(wiki) == before
 
@@ -604,14 +606,14 @@ def test_a_visitor_reads_a_main_space_everyone_is_in(client, git_wiki_dir, monke
     page they read and don't write."""
     monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": public})
     wiki = make_wiki(git_wiki_dir, monkeypatch, f"members = everyone:{role}, admins:owns\n")
-    assert SECRET in client.get("/page/plans", headers=HOST).data.decode()
-    assert GUIDE_WORD in client.get("/page/wiki-guide", headers=HOST).data.decode()
+    assert SECRET in client.get("/page/main/plans", headers=HOST).data.decode()
+    assert GUIDE_WORD in client.get("/page/main/wiki-guide", headers=HOST).data.decode()
     edits = public == "edit" and role == "writes"
     before = main_files(wiki)
-    assert (client.post("/api/save/plans", data={"content": "# Visitor\n"}, headers=HOST).status_code == 200) == edits
+    assert (client.post("/api/save/main/plans", data={"content": "# Visitor\n"}, headers=HOST).status_code == 200) == edits
     if not edits:
-        for method, path, data in (("GET", "/edit/plans", None), ("POST", "/edit/plans", {"content": "# V\n"}),
-                                   ("POST", "/new", {"slug": "visitors"}), ("POST", "/api/toggle-checkbox/plans", {"idx": "0"})):
+        for method, path, data in (("GET", "/edit/main/plans", None), ("POST", "/edit/main/plans", {"content": "# V\n"}),
+                                   ("POST", "/new", {"slug": "main/visitors"}), ("POST", "/api/toggle-checkbox/main/plans", {"idx": "0"})):
             resp = client.open(path, method=method, data=data, headers=HOST)
             assert resp.status_code == 403 if public == "edit" else "/login" in resp.headers["Location"], path
         assert main_files(wiki) == before
@@ -619,27 +621,28 @@ def test_a_visitor_reads_a_main_space_everyone_is_in(client, git_wiki_dir, monke
 
 # ── Who writes its first list ────────────────────────────────────────────────
 
-def test_a_new_wiki_with_users_gets_the_first_list(no_users, client, wiki_dir, monkeypatch):
-    """A start that makes a wiki new (no .zone-format yet) with users writes
+def test_a_new_wiki_with_users_gets_the_first_list(no_users, client, monkeypatch, tmp_path_factory):
+    """A start that makes a wiki new (no format file yet) with users writes
     the main space's file, everyone:writes and admins:owns: its users are
     in it."""
     monkeypatch.setattr(goserver, "write_main_space", lambda config: None)
     monkeypatch.setattr(settings, "USERS", {"alice": USERS["alice"]})
-    (wiki_dir / "plans.md").write_text("# Plans\n")
-    (wiki_dir / ".zone-format").unlink()   # the fixture's start without users noted it: a new wiki has none
+    # The fixture's start, without users, made its wiki: the client's next
+    # request starts on a new one.
+    wiki_dir = fresh_wiki(monkeypatch, tmp_path_factory.mktemp("new"), {layout.page(layout.MAIN, "plans"): "# Plans\n"})
     assert not (wiki_dir / layout.member_list("main")).exists()
     sign_in(client, "alice")
-    assert client.get("/page/plans", headers=HOST).status_code == 200
+    assert client.get("/page/main/plans", headers=HOST).status_code == 200
     assert (wiki_dir / layout.member_list("main")).read_text() == "members = everyone:writes, admins:owns\n"
 
 
 def test_the_first_user_set_in_the_browser_is_in_it(no_users, client, wiki_dir, monkeypatch):
     """The first user set at /setup, in a wiki that ran without users, is in
     the main space from the first page they open."""
-    (wiki_dir / "plans.md").write_text("# Plans\n")
-    client.get("/page/plans", headers=HOST)   # the wiki runs, without users
+    (wiki_dir / MAIN_DIR / "plans.md").write_text("# Plans\n")
+    client.get("/page/main/plans", headers=HOST)   # the wiki runs, without users
     resp = client.post("/setup", data={"username": "alice", "password": "correct horse", "again": "correct horse"},
                        headers=HOST)
     assert resp.status_code == 303
     assert (wiki_dir / layout.member_list("main")).read_text() == "members = everyone:writes, admins:owns\n"
-    assert until(lambda: client.get("/page/plans", headers=HOST).status_code == 200)
+    assert until(lambda: client.get("/page/main/plans", headers=HOST).status_code == 200)
