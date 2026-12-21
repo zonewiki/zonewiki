@@ -6,7 +6,7 @@ and bring back an old version, a deleted page or the state before a change.
 
 ## Every change is a commit
 
-Your wiki is a git repository, and Zonewiki records each change as a git **commit**: a saved version with a time, a short message and an author.
+Each space of your wiki is a git repository, and Zonewiki records each change as a git **commit**: a saved version with a time, a short message and an author.
 These all make a commit:
 
 - **Done** in the editor

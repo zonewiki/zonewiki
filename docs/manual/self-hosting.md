@@ -51,17 +51,23 @@ On a Mac, `xcode-select --install` installs it (or `brew install git`); on Linux
 
 Your wiki is the folder `zonewiki` in your home folder, made at the first start; the terminal says where.
 To keep it elsewhere, name that folder in `ZONE_DATA` when you start Zonewiki; it must exist: `ZONE_DATA=~/Documents/wiki ./zonewiki`.
-To use a folder of Markdown notes you already have (kept in git or not), add `--init` the first time:
+To use a folder of Markdown notes you already have, add `--init` the first time:
 
 ```bash
 ZONE_DATA=~/Documents/notes ./zonewiki --init
 ```
+
+Zonewiki lists the files at the top of the folder and says it will move them into `main/`, the main space's folder, and asks you to confirm (`y`).
+Nothing is moved over anything, and a folder with a `.git` of its own at the top or inside what would move is refused: move that repository away first.
+If it stops half way, run `--init` again and it finishes.
 
 Zonewiki runs as long as the terminal is open; `Ctrl+C` stops it, and your wiki stays as it is.
 
 Zonewiki won't start, and says why, when:
 
 - the folder holds files but isn't a wiki yet, and you didn't add `--init` (so a typo can't make your home folder a wiki);
+- the folder is a wiki of Zonewiki 0.9 (format 3): back it up, run `zonewiki format` (`--dry-run` shows what it will do) and start again;
+- the folder has a `.git` at its top: in this release each space has a repository of its own and the wiki's folder has none, so move that repository away first;
 - the folder belongs to another user than the one Zonewiki runs as (with `sudo` that is root, even on your own folder): run it as the folder's owner, without `sudo`, or give it the folder with `chown -R`;
 - port 5080 is taken, often by a Zonewiki you started in another terminal: stop that one, or use another port, `./zonewiki --addr :5081`, and open <http://localhost:5081>;
 - another Zonewiki already runs on the same wiki folder: stop it, or give the second one its own folder in `ZONE_DATA`.
@@ -112,8 +118,9 @@ To run compose without it, see [Without run.sh](../spec/deployment.md#without-ru
 
 The wiki folder must exist before Zonewiki starts, so a typo can't create a new one.
 To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and start it the first time with `./run.sh up --init` (or `ZONE_INIT=1` in `.env`).
-Zonewiki makes it a git repository if it isn't one, and adds a home page.
-A folder inside another git repository must be in that repository's `.gitignore` first, or Zonewiki doesn't start.
+The container has no terminal to ask on, so `--init` refuses and names the files at the top: move them into a folder `main/` yourself, then start with `ZONE_INIT=1`.
+Zonewiki makes `main/` a git repository, the main space's.
+A wiki of Zonewiki 0.9 is taken over once with `zonewiki format`, after a backup of the folder (Upgrading from Zonewiki 0.9 in [the deployment spec](../spec/deployment.md)).
 What ends up in the folder: [Your data](your-data.md).
 
 ### On a NAS or server
@@ -397,10 +404,23 @@ Your wiki is never touched by an update: it lives in its own folder.
 Stop the old Zonewiki before you start the new one; `./run.sh update` does that for you.
 The version is shown in the shortcuts list (press `?`).
 
+### Upgrading from Zonewiki 0.9
+
+This release keeps each space in a git repository of its own (the wiki's folder is no repository), and it doesn't change a wiki's files when it starts: it refuses a wiki of 0.9 and says what to run.
+
+1. Stop Zonewiki and back up the whole wiki folder.
+2. Run `zonewiki format --dry-run` to see what it will do, then `zonewiki format`.
+3. Start Zonewiki.
+
+The old repository stays in the folder, under `.zone/archive/format-3/`, and `zonewiki format` is cut off safely: run it again and it finishes.
+0.9 refuses the folder afterwards; to go back to it, restore the backup.
+What the folder holds and where: [Your data](your-data.md).
+The steps in full: Upgrading from Zonewiki 0.9 in [the deployment spec](../spec/deployment.md).
+
 ### Upgrading from Zonewiki 0.8
 
-Start this release on the wiki: it takes a 0.8 wiki over by itself at the first start, and there is nothing to do beforehand.
-Only if 0.8's own first start on the wiki was cut off, start 0.8 once more first: this release refuses a wiki whose move into spaces/ is unfinished.
+A wiki of 0.8 (or 0.7) is taken to format 3 by Zonewiki 0.9, not by this release: start it once with 0.9, then follow the steps above.
+Only if 0.8's own first start on the wiki was cut off, start 0.8 once more first: Zonewiki 0.9 refuses a wiki whose move into spaces/ is unfinished.
 If that start stops halfway, the next start finishes it.
 
 What changes from 0.8:

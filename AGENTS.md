@@ -104,7 +104,7 @@ The test commands but `quick` run one at a time on a machine: a second one waits
 Zonewiki is at **http://localhost:5080**.
 The deployment's settings are in `.env` (gitignored, read once into `Cfg`); the wiki's own (users, MCP tokens …) in its settings file `.zone/config`, reloaded when it changes (`Settings()`).
 The wiki lives outside the repo, in `ZONE_DATA` (default `~/zonewiki`): pages at its root and in folders, uploads in `_assets/`, tasks in `_tasks/`, settings, indexes and caches in `.zone/` (`docs/spec/deployment.md`).
-Without the container: `(cd go && go build -o zonewiki .)` with Go 1.27 (`GOEXPERIMENT=simd` for full-speed semantic search); `zonewiki --help` lists its flags (two dashes), commands (`format`: The switch to format 4, `docs/spec/deployment.md`) and environment.
+Without the container: `(cd go && go build -o zonewiki .)` with Go 1.27 (`GOEXPERIMENT=simd` for full-speed semantic search); `zonewiki --help` lists its flags (two dashes), commands (`format`: The switch to format 4, `docs/spec/deployment.md`; a start refuses a wiki of format 3 and names it) and environment.
 
 ### Asking about the code
 
@@ -193,7 +193,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
 - **Sessions** are renewed only by `renewSession`, which keeps the id, never `setSession`, which makes a new id, so a sign-out in the browser would no longer end a copy of its cookie; signing out ends a session everywhere (Signing out in `docs/spec/security.md`).
 - **The settings file** `.zone/config` (hashes only), and all of `.zone/`, is never committed or shown, is written 0600, changes only between requests (`BetweenRequests`), and a broken reload keeps the settings before (The settings file is never shown in `docs/spec/security.md`).
 - **A page write is an operation in `go/internal/content/pageops*.go`**, under the page lock taken by the door alone (`WithPagesLocked`, whose `PagesHeld` every page write's path takes first; then `TaskFiles.Lock`, then `CommitMu`), keeping text not yet in git and returning `Land`'s error; code writing a task file calls `TaskFiles.Hold()` first (How a page write is made in `docs/spec/rendering.md`).
-- **The data format**: what Zonewiki keeps in git never changes so an older Zonewiki would misread it without raising `WikiFormat` with a start-up step (The data format in `docs/spec/deployment.md`).
+- **The data format**: what Zonewiki keeps in git never changes so an older Zonewiki would misread it without raising `WikiFormat` with a step a command takes (`zonewiki format`; a start never changes the files) (The data format in `docs/spec/deployment.md`).
 - The home page `index` always exists and can't be deleted or renamed; a rename re-points the links to a page as Who commits the links in `docs/spec/editor.md` says.
 - `ZONE_ALLOW_REMOTE` is the one knob for network access; the binary's default address stays loopback (Network access in `docs/spec/deployment.md`).
 

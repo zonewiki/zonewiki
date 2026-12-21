@@ -12,12 +12,12 @@ In it:
 |------|-------|--------|
 | Pages | Anywhere in the folder, `garden/roses.md` is the page `garden/roses` | Markdown |
 | Folders | Ordinary folders: a page's folder is the part of its name before the last `/` | Folders |
-| Notes | `2026-03-24_18-50-08_call-anna.md` at the top of your private folder, `spaces/~/<you>/` | Markdown |
-| Private pages | `spaces/~/<you>/` | Markdown |
-| A space's pages | `spaces/<name>/` | Markdown |
-| Uploads | `_assets/` at the top (a private page's in `spaces/~/<you>/_assets/`, a space's in `spaces/<name>/_assets/`) | The files as uploaded |
-| Tasks | `_tasks/` (your private ones in `spaces/~/<you>/_tasks/`, a space's lists in `spaces/<name>/_tasks/`) | JSON |
-| History | `.git/` | A git repository |
+| Notes | `2026-03-24_18-50-08_call-anna.md` at the top of your personal folder, `~/<you>/home/` | Markdown |
+| Private pages | `~/<you>/home/` (a private space of yours is `~/<you>/<name>/`) | Markdown |
+| A space's pages | `<name>/` (the main space's are in `main/`) | Markdown |
+| Uploads | `_assets/` in the space's folder (the main space's in `main/_assets/`, a space's in `<name>/_assets/`, yours in `~/<you>/home/_assets/`) | The files as uploaded |
+| Tasks | `_tasks/` in the space's folder (your private ones in `~/<you>/home/_tasks/`, a space's lists in `<name>/_tasks/`) | JSON |
+| History | `.git/` in each space's folder | One git repository per space |
 | The data format | `.zone/format` (a wiki from before Zonewiki 0.10: `.zone-format` at the top) | A number, kept out of git |
 | Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
 
@@ -27,9 +27,11 @@ A page is a `.md` file and nothing more.
 Its first `# Heading` is its title, and links between pages are `[[wikilinks]]` in the text.
 An image or file you upload goes into an `_assets/` folder and the page links to it by name.
 
-Where a page is kept decides who sees it: `spaces/~/<you>/` is yours, `spaces/<name>/` is that space's, and everything else is the main space's (see [Teams](teams.md)).
+Where a page is kept decides who sees it: `~/<you>/home/` is yours, `<name>/` is that space's, and `main/` is the main space's, at first everyone's (see [Teams](teams.md)).
 Who is in each space is kept in `.zone/spaces/`, outside the history.
-Everything outside `spaces/` is the main space's, at first everyone's: a top-level folder named `private` is not private.
+Each space is a git repository of its own, in its folder: the wiki's folder itself is not one, and a folder inside `main/` named `private` is not private.
+Zonewiki makes a space's repository when something is first written to the space.
+A `.git` that Zonewiki didn't make is not a space's history: Zonewiki doesn't run git in it.
 
 ### Tasks
 
@@ -64,16 +66,16 @@ It is in `.zone/`, in no repository: an older Zonewiki finds no format file at t
 A wiki from before keeps its format in `.zone-format` at the top, committed with its files, until `zonewiki format` moves it.
 Leave it as it is.
 
-A newer Zonewiki that changes how the files are kept brings a wiki up to date at its first start, before it shows anything, in commits of its own.
-If that fails, Zonewiki doesn't start, and its log names the file to mend; mend it and start again.
-To take such a change back, revert its commits in git (Undo doesn't).
+A newer Zonewiki that changes how the files are kept doesn't change them when it starts: it refuses a wiki in an older format and says what to run.
+From a wiki of Zonewiki 0.9 (format 3, one repository for the whole folder) that is `zonewiki format`, which gives each space a repository of its own; back the folder up first, and `zonewiki format --dry-run` shows what it will do.
+To take such a change back, restore the backup.
 
 If Zonewiki won't start because a newer Zonewiki wrote the files, start the newer one again.
 Going back to an older one: [The data format](../spec/deployment.md#the-data-format).
 
 ## Every change is a commit
 
-When the wiki folder is new to it, Zonewiki makes it a git repository and commits what is there.
+When the wiki folder is new to it, Zonewiki makes `main/` in it, a git repository for the main space.
 From then on every change made through Zonewiki is a commit: clicking **Done** in the editor, a new page, a rename or move, a delete, an upload, a change to a task.
 Each commit is in the name of whoever made the change.
 An assistant's commits are marked: **assistant** or **through Claude** in Zonewiki, and in git a message ending in `(MCP)` with a line `Assistant: Claude` (or `Assistant: MCP token`) below it.
@@ -106,7 +108,7 @@ A broken task file stops changes to its tasks until it is fixed, so no task is l
 ## Backups
 
 The wiki folder is the whole wiki; nothing of it is kept anywhere else.
-Back up the whole folder, including `.git/` and `.zone/`.
+Back up the whole folder, including each space's `.git/` and `.zone/`.
 If the machine crashes or loses power, the last seconds of changes can be lost, commits too: like git, Zonewiki doesn't wait for the disk on every write.
 
 | How | What you get |
