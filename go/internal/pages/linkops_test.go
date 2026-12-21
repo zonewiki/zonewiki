@@ -24,7 +24,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	alice, bob, vera := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("vera")
 	own := moveLinkPage(t, cn, layouttest.Own("alice", "notes"), "plan")
 	dev := moveLinkPage(t, cn, layouttest.Space("dev", "notes"), "plan")
-	main := moveLinkPage(t, cn, "notes", "plan")
+	main := moveLinkPage(t, cn, "main/notes", "plan")
 	writeTestPage(t, cn, layouttest.Own("alice", "there.md"))
 	moveLinkPage(t, cn, layouttest.Own("alice", "other"), "there")
 	before := map[string]string{own: storeFile(t, cn, own), dev: storeFile(t, cn, dev), main: storeFile(t, cn, main)}
@@ -38,7 +38,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	}{
 		{bob, layouttest.Own("alice", "notes"), "plan", refusal.RefusedNotFound, own, "bob doesn't see alice's private page"},
 		{vera, layouttest.Space("dev", "notes"), "plan", 0, dev, "vera reads dev alone"},
-		{alice, "notes", "plan", refusal.RefusedNotFound, main, "the main space's page is a shared one"},
+		{alice, "main/notes", "plan", refusal.RefusedNotFound, main, "the main space's page is a shared one"},
 		{alice, layouttest.Own("alice", "notes"), layouttest.Space("dev", "plan"), 0, own, "dev/plan is no shared page"},
 		{alice, layouttest.Own("alice", "other"), "there", 0, "", "~/alice/home/there is there already"},
 		{alice, layouttest.Own("alice", "missing"), "plan", refusal.RefusedNotFound, "", "no page on"},
@@ -159,34 +159,34 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 func TestSameNamePagesAreOnlyWhatTheUserSees(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
-	writePages(t, cn, "plan", layouttest.Space("dev", "plan"), layouttest.Space("far", "plan"), layouttest.Own("alice", "plan"), "secret/plan", layouttest.Space("dev", "plans"))
+	writePages(t, cn, "main/plan", layouttest.Space("dev", "plan"), layouttest.Space("far", "plan"), layouttest.Own("alice", "plan"), "main/secret/plan", layouttest.Space("dev", "plans"))
 	for _, c := range []struct {
 		user    string
 		sharing bool
 		limit   int
 		want    string
 	}{
-		{"alice", false, 9, "secret/plan " + layouttest.Space("dev", "plan") + " " + layouttest.Own("alice", "plan")},
+		{"alice", false, 9, "main/secret/plan " + layouttest.Space("dev", "plan") + " " + layouttest.Own("alice", "plan")},
 		{"alice", true, 9, layouttest.Space("dev", "plan") + " " + layouttest.Own("alice", "plan")},
-		{"alice", false, 1, "secret/plan"},
-		{"bob", false, 9, "secret/plan " + layouttest.Space("far", "plan")},
-		{"erin", false, 9, "secret/plan"},
+		{"alice", false, 1, "main/secret/plan"},
+		{"bob", false, 9, "main/secret/plan " + layouttest.Space("far", "plan")},
+		{"erin", false, 9, "main/secret/plan"},
 	} {
 		rq := &shared.Req{User: access.AsUser(c.user), Sharing: c.sharing}
-		if got := strings.Join(cn.SameNamePages(rq, "plan", c.limit), " "); got != c.want {
+		if got := strings.Join(cn.SameNamePages(rq, "main/plan", c.limit), " "); got != c.want {
 			t.Errorf("%s (sharing %v, limit %d): %q, want %q", c.user, c.sharing, c.limit, got, c.want)
 		}
 	}
 }
 
-// A rename keeps a link from the wiki's top one: [[/idea]] stays the shared
-// page on purpose (mdtext.TopLink), bare links stay bare.
+// A rename keeps a link from the wiki's top one: [[/main/idea]] stays the
+// main space's page on purpose (mdtext.TopLink), bare links stay bare.
 func TestRewritePageLinksKeepsALinkFromTheTop(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
-	text := "[[/idea|idea]], [[ /idea#s|x]], [[/idea]] and [[idea]]\n"
-	want := "[[/ideas/new|idea]], [[/ideas/new#s|x]], [[/ideas/new]] and [[ideas/new]]\n"
-	if got := cn.RewritePageLinks(text, "idea", "ideas/new", "notes", ""); got != want {
+	text := "[[/main/idea|idea]], [[ /main/idea#s|x]], [[/main/idea]] and [[idea]]\n"
+	want := "[[/main/ideas/new|idea]], [[/main/ideas/new#s|x]], [[/main/ideas/new]] and [[ideas/new]]\n"
+	if got := cn.RewritePageLinks(text, "main/idea", "main/ideas/new", "main/notes", ""); got != want {
 		t.Errorf("rename %q, want %q", got, want)
 	}
 }

@@ -45,7 +45,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"main/old-page": "# Old\n", "main/referencer": "# Ref\n\n[[old-page]]\n"})
 	ph := sharedtest.HoldPages(t, cn)
-	storeByHand(t, cn, taskfiles.DirName+"/tasks.json", storeText("{not json"))
+	storeByHand(t, cn, "main/"+taskfiles.DirName+"/tasks.json", storeText("{not json"))
 	from, to := filepath.Join(cn.Cfg.Data, "main", "old-page.md"), filepath.Join(cn.Cfg.Data, "main", "new-page.md")
 	got, linkErr, err := cn.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"main/old-page": "main/new-page"}, map[string]string{"main/new-page": to}, "Move", "main/new-page", "", nil, nil)
 	if err != nil || len(got) != 1 || storeFile(t, cn, to) == "" {
@@ -135,7 +135,7 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 	if n, some := summarized(); n+some != 0 {
 		t.Fatalf("%d summaries worked out for backlinks and titles, %d kept", n, some)
 	}
-	if l, _ := cn.ListFolder(&shared.Req{}, "", pagefiles.FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
+	if l, _ := cn.ListFolder(&shared.Req{}, "main", pagefiles.FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
 		t.Fatalf("listing: %+v", l.Pages)
 	}
 	if n, _ := summarized(); n != 2 {
@@ -166,12 +166,12 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 // spaces' folder: a page refused there is refused with a space's words, and
 // spaces/ itself is offered as no page's folder.
 func TestSpacesStaysTheSpacesFolderOnceTheUsersAreGone(t *testing.T) {
-	cn := testPages(t, map[string]string{layouttest.Space("dev", "plan"): "# Plan\n", "main/notes/a": "# A\n"})
+	cn := testPages(t, map[string]string{layouttest.Space("dev", "plan"): "# Plan\n", "notes/a": "# A\n"})
 	cn.Settings().Users = nil
 	if got := cn.NotYoursFolder(layouttest.Space("dev", "x")).String(); got != "that folder is in no space of yours" {
-		t.Errorf("dev/x refused with %q", got)
+		t.Errorf("spaces/dev/x refused with %q", got)
 	}
-	if got := cn.pageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "main/notes") {
+	if got := cn.pageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "notes") {
 		t.Errorf("the folders offered: %q", got)
 	}
 }
