@@ -121,8 +121,8 @@ func TestOnSQLiteAMoveOntoAGuidesPullOrIntoAnothersFolderIsRefused(t *testing.T)
 		"note moved onto the guide's pull": pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Space("garden"), "new", false, "", "x")),
 		"note moved into alice's folder":   pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Own("alice"), "stolen", false, "", "x")),
 	} {
-		if err == nil || strings.Contains(what, "alice's") && !strings.Contains(err.Error(), "another user's") {
-			t.Errorf("bob's %s: %v; want it refused, alice's folder as another user's", what, err)
+		if err == nil || strings.Contains(what, "alice's") && !strings.Contains(err.Error(), msgFolderNotYours.With().String()) {
+			t.Errorf("bob's %s: %v; want it refused, alice's folder as in no space of his", what, err)
 		}
 	}
 	if pageWritesText(t, cn, layouttest.Space("garden", "p")) != "# P\n" || pageWritesText(t, cn, note) != "Bob's note.\n" ||

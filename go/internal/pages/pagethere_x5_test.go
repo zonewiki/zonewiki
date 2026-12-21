@@ -101,8 +101,9 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 // A folder whose listing skipped a page is not moved: the check refuses
 // it, saying nothing of the page, and so does the move; its pages stay.
 // The refusal of what couldn't be read is said last, to who may move the
-// folder: to bob, who sees none of alice's pages, it is no folder, and of
-// spaces/~ he sees not all; listed whole, the folder moves.
+// folder: to bob, who sees none of alice's pages, it is no folder, nor is
+// spaces/~, no one's (the name gate, design 6e-probe, check F1); listed
+// whole, the folder moves.
 func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	cn, _, skip := x5FailingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -125,7 +126,7 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	_, err = cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~")
 	_, err = cn.CheckFolderPages(alice, layouttest.Own("alice", "f"), "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
 	*skip = ""

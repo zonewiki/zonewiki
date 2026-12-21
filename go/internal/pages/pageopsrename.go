@@ -24,13 +24,18 @@ func (pg *Pages) CheckRename(user access.Asker, slug, newSlug, yes string) (path
 	if path, err = pg.WritablePage(user, slug); err != nil {
 		return "", "", err
 	}
-	switch newPath = pg.PagePathKey(newSlug); {
+	switch {
 	case pg.IsProtected(slug):
 		err = refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotRenamed, slug)
 	case newSlug == slug:
 		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyCalled, slug)
 	default:
 		err = pg.CheckTarget(user, slug, newSlug, yes)
+	}
+	// The store is asked of the new name only once the gate let it pass
+	// (CheckTarget's nameRefusal; design 6e-probe).
+	if err == nil {
+		newPath = pg.PagePathKey(newSlug)
 	}
 	return path, newPath, err
 }
@@ -164,7 +169,11 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	// The source through the gate too (check F1): a folder of a place user
 	// doesn't see isn't listed, so the store's answer can't tell them
 	// whether it is there; to them it is none, as a name with a line break.
-	if pg.NameFor(user, folder+"/page") != access.NameKept {
+	// One they see that the store can't judge is told so, as the target.
+	switch pg.NameFor(user, folder+"/page") {
+	case access.NameUnkept:
+		return nil, pg.UnsafeRefusal(user, folder+"/page", folder, true)
+	case access.NameRefused, access.NameUnseen:
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	}
 	pages, listErr := pg.folderPages(context.Background(), folder)

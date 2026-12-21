@@ -1124,14 +1124,14 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageops.go EnsurePrivateHome":        1, // the user's own home, its name made from theirs
 		"internal/pages/pageops.go RefuseNotWritable":        1, // after ReadOnly (CanSee) of the same name
 		"internal/pages/pageops.go WritablePage":             1, // after CanWrite of the same name
-		"internal/pages/pageops.go makeHomeIn":               1, // after nameRefusal of the same name
+		"internal/pages/pageops.go makeHomeIn":               1, // after SafeSlug; whose home and whether user may make it its callers ask (the start's is Zonewiki's own)
 		"internal/pages/pageopsedit.go RelinkOp":             1, // part A2 (check F3): PageNamed before the link's place is asked
 		"internal/pages/pageopsedit.go RestoreDeletedOp":     1, // after CanWrite of the same name
 		"internal/pages/pageopsedit.go RestorePageOp":        1, // after CanWrite of the same name
 		"internal/pages/pageopsedit.go pageToWrite":          1, // after nameRefusal and CanWrite of the same name
 		"internal/pages/pageopsedit.go pointIntoSpaceIn":     1, // a link on a moved page, after PlaceOf(link).Shared(): the main space, which every reader sees
 		"internal/pages/pageopsimport.go importHome":         1, // the home of a folder checkImportFolder judged (nameRefusal)
-		"internal/pages/pageopsrename.go CheckRename":        1, // returned only with a nil error, after CheckTarget's nameRefusal (design 6e-probe, 4.2)
+		"internal/pages/pageopsrename.go CheckRename":        1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
 		"internal/pages/pageopsrename.go folderMoveTarget":   2, // after ReadOnly or CanWrite of the same name, the target folder gated by CheckFolderPages
 		"internal/pages/pageopsundo.go UndoFileRefusal":      1, // a file of the commit undone, from the history, not a typed name
 		"internal/pages/pages.go PageFromInput":              1, // part A2 (check F3): append's and promote's link-from

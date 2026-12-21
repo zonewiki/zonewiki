@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/probetest"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -60,17 +59,20 @@ func nameRefusalPages(t *testing.T) (*Pages, *probetest.Probe) {
 // TestAWriteToAnUnseenPlaceIsRefusedAlike: for bob, in none of the
 // probe's places, and alice's connection given the main space alone, each
 // write's target in a place of a triple (a page renamed or made there, a
-// folder moved there or from there, a home, an import, a note) is refused
+// folder moved there or from there, an import, a note; a home's door is
+// the wiki's TestAGroupHomeOfAnUnseenSpaceIsRefusedAlike) is refused
 // in one kind and one text at the three states once the place's name is
 // swapped, the store not asked of any, and nothing appears at the listed
 // or absent places; alice, who reads zqread alone, is told why she
 // writes nothing there.
 func TestAWriteToAnUnseenPlaceIsRefusedAlike(t *testing.T) {
 	pg, pr := nameRefusalPages(t)
-	ph := sharedtest.HoldPages(t, pg)
 	at := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	writes := map[string]func(who access.Asker, f string) error{
-		"rename": func(who access.Asker, f string) error { return pg.CheckTarget(who, "main/sub/p", f+"/x", "") },
+		"rename": func(who access.Asker, f string) error {
+			_, _, err := pg.CheckRename(who, "main/sub/p", f+"/x", "")
+			return err
+		},
 		"move a folder there": func(who access.Asker, f string) error {
 			_, err := pg.CheckFolderPages(who, "main/sub", f+"/moved", "")
 			return err
@@ -81,10 +83,6 @@ func TestAWriteToAnUnseenPlaceIsRefusedAlike(t *testing.T) {
 		},
 		"new page": func(who access.Asker, f string) error {
 			_, err := pg.pageToWrite(who, PageWrite{Slug: f + "/x", Text: "# X\n", IsNew: true})
-			return err
-		},
-		"home": func(who access.Asker, f string) error {
-			_, err := pg.MakeHomeOp(ph, who, f+"/index", "# Home\n")
 			return err
 		},
 		"import": func(who access.Asker, f string) error {
@@ -132,5 +130,21 @@ func TestAWriteToAnUnseenPlaceIsRefusedAlike(t *testing.T) {
 		if r, ok := refusal.RefusalOf(write()); !ok || r.Kind != refusal.RefusedReadOnly {
 			t.Errorf("%s into %s, alice reading it: %v", what, probetest.ReadOnly, write())
 		}
+	}
+}
+
+// A folder of a place alice is in but whose store can't be judged
+// (NameUnkept: zqlist, listed with no store) is told the same as the
+// source of a folder move as it is as the target, the store's answer,
+// not "no folder" (review R5).
+func TestAnUnjudgedFolderIsToldAlikeAsSourceAndTarget(t *testing.T) {
+	pg, _ := nameRefusalPages(t)
+	f := probetest.Spaces.Unmade + "/f"
+	_, from := pg.CheckFolderPages(probetest.Alice, f, "main/moved", "")
+	_, to := pg.CheckFolderPages(probetest.Alice, "main/sub", f, "")
+	rf, okf := refusal.RefusalOf(from)
+	rt, okt := refusal.RefusalOf(to)
+	if !okf || !okt || rf.Kind != rt.Kind || from.Error() != to.Error() {
+		t.Errorf("from %s: %v; to it: %v", f, from, to)
 	}
 }
