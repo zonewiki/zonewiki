@@ -324,15 +324,16 @@ func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path str
 	}
 }
 
-// SplitSeen: the commit sha's files (changes) as its reader sees them in the
-// history (CanSeeInHistoryAt), but where known says already. No files at
-// all: unknown, as no commit a door lists changed none.
-func SplitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, known map[string]bool) history.CommitSplit {
+// SplitSeen: the commit sha's files (changes) as the door shows them to
+// its reader (shows: CanSeeInHistoryAt, or ShownAt in sharing mode), but
+// where known says already. No files at all: unknown, as no commit a
+// door lists changed none.
+func SplitSeen(shows func(sha, path string) bool, sha string, changes []history.FileChange, known map[string]bool) history.CommitSplit {
 	s := history.CommitSplit{Unknown: len(changes) == 0}
 	for _, c := range changes {
 		sees, ok := known[c.Path]
 		if !ok {
-			sees = ps.At(c.Path, sha)
+			sees = shows(sha, c.Path)
 		}
 		if sees {
 			s.Seen = append(s.Seen, c)
@@ -479,13 +480,13 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, sharing bool, path string) (
 	// what each says to user.
 	splits := make([]history.CommitSplit, len(seen))
 	rn := &Renames{got: map[storage.VersionAt]map[string]string{}}
+	shown := pg.ShownAt(past, sharing)
 	for i, v := range seen {
-		if splits[i] = SplitSeen(past, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
+		if splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
 			rn.got[v.Sha] = v.renames
 		}
 	}
 	out := make([]history.GitEntry, len(seen))
-	shown := pg.ShownAt(past, sharing)
 	for i := range seen {
 		e := &seen[i].GitEntry
 		e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)

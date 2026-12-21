@@ -80,6 +80,12 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 	return entries, nil
 }
 
+// seenAt: whether the reader of past sees the file at path in the
+// commit sha (CanSeeInHistoryAt), as SplitSeen asks it.
+func seenAt(past *access.PastSeer) func(sha, path string) bool {
+	return func(sha, path string) bool { return past.At(path, sha) }
+}
+
 // watchedSee: of the files shown, the watched pages (w) alone.
 func watchedSee(w shared.Watched, shown func(sha, path string) bool) func(sha, path string) bool {
 	return func(sha, path string) bool {
@@ -109,7 +115,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bo
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = pages.SplitSeen(past, string(e.Sha.ID), allChanges(e), known); splits[i].AsksRenames() {
+		if splits[i] = pages.SplitSeen(seenAt(past), string(e.Sha.ID), allChanges(e), known); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
@@ -168,7 +174,7 @@ func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, pa
 // through what and its source too (CommitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
 func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) bool {
-	return !pages.SplitSeen(past, sha, changes, nil).Told()
+	return !pages.SplitSeen(seenAt(past), sha, changes, nil).Told()
 }
 
 // renamesOf: renames of the commits shas (those partSaid asks of:

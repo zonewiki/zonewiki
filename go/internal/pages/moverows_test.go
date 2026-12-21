@@ -234,3 +234,24 @@ func TestMoveRowFolderSaysHowManyNoLink(t *testing.T) {
 		}
 	}
 }
+
+// In sharing mode a page's History names no page that isn't shared: alice
+// renamed main/a, tagged noshare, to main/b in one store; sharing her
+// screen she reads at main/a the words of one who doesn't see main/b,
+// no name of it; without sharing, the rename.
+func TestMoveRowSharingRenameToNosharePage(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/a": "---\ntags: [noshare]\n---\n# A\n"})
+	alice := access.AsUser("alice")
+	if _, _, err := pg.RenamePageOp(sharedtest.HoldPages(t, pg), alice, "main/a", "main/b", "", yesTo(pg, alice, "main/a", "main/b")); err != nil {
+		t.Fatal(err)
+	}
+	for _, sharing := range []bool{false, true} {
+		log, err := pg.PageLog(alice, sharing, filepath.Join(pg.Cfg.Data, "main", "a.md"))
+		if err != nil || len(log) == 0 {
+			t.Fatalf("PageLog(alice, %v, main/a.md): %v", sharing, err)
+		}
+		if names := strings.Contains(log[0].Msg, "main/b"); names == sharing {
+			t.Errorf("alice, sharing %v, reads main/a's newest row %q (%q)", sharing, history.VersionLabel(log[0], log), log[0].Msg)
+		}
+	}
+}

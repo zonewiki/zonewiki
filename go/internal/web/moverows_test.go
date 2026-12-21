@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -79,11 +80,12 @@ func TestMoveRowAtDoorsNoNameForUnseenSide(t *testing.T) {
 
 // In sharing mode a row names the other side of a move only where that
 // side shows too: alice moved dev/s, tagged noshare, to ops/s, and ops/t
-// to dev/t, ops a noshare folder. Sharing her screen she reads at dev/s
-// and dev/t, and in Changes, the one-sided words, no name of ops's and
-// no link to it.
+// to dev/t, ops a noshare folder, and renamed dev/r, tagged noshare, to
+// dev/q in one store. Sharing her screen she reads at dev/s and dev/t,
+// and in Changes, the one-sided words, no name of ops's and no link to
+// it; at dev/r no name of dev/q, nor in Changes.
 func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
-	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n"})
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
 	d.wk.Store.Cfg.Caps.History = true
 	if err := d.wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -93,11 +95,15 @@ func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 			t.Fatalf("the move of %s/%s: %d", m[0], m[1], w.Code)
 		}
 	}
+	if w := d.do("alice", "POST", "/rename/dev/r", url.Values{"new_name": {"dev/q"}}); w.Code != http.StatusFound || d.text("dev", "q") == "" {
+		t.Fatalf("the rename of dev/r: %d %s", w.Code, w.Header().Get("Location"))
+	}
 	d.wk.Store.Settings().NoshareFolder = []string{"ops/"}
 	cookie := gateSession(t, d.wk, "alice").String() + "; " + sharingCookie + "=1"
 	for target, has := range map[string][]string{
 		"/history/dev/s": {"Moved to another space"},
 		"/history/dev/t": {"Moved in from another space"},
+		"/history/dev/r": nil,
 		"/changes":       {"Move the page dev/s to another space", "Move the page dev/t in from another space"},
 	} {
 		w := gatesDo(t, d.h, "GET", "localhost", target, http.Header{"Cookie": {cookie}}, nil)
@@ -111,7 +117,7 @@ func TestMoveRowSharingNoNameOfNoshareSide(t *testing.T) {
 				t.Errorf("alice's %s, sharing, doesn't say %q", target, s)
 			}
 		}
-		for _, s := range []string{"ops/s", "ops/t"} {
+		for _, s := range []string{"ops/s", "ops/t", "dev/q"} {
 			if i := strings.Index(body, s); i >= 0 {
 				t.Errorf("alice's %s, sharing, names %s: %s", target, s, body[max(0, i-200):min(len(body), i+50)])
 			}
