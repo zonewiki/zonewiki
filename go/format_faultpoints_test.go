@@ -27,6 +27,14 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 		os.Exit(formatSwitchMainIn(dir, "--unserved"))
 	}
 	template, _ := formatSwitchWiki(t, true)
+	// A main space's folder ~ and alice's private page: the rename of ~
+	// into the archive comes before the one that makes ~/alice for
+	// ~/alice/home, so a kill once that folder is made leaves ~ there
+	// again (formatRefilled's folders alone).
+	for rel, text := range map[string]string{"~/note.md": "# Note\n", "spaces/~/alice/p.md": "# P\n"} {
+		formatFrameWrite(t, template, rel, text)
+	}
+	formatFrameCommit(t, template)
 	ref, getenv := formatSwitchCopy(t, template)
 	if code, out, errs := formatStageRun(t, getenv, nil, "--unserved"); code != 0 {
 		t.Fatalf("unkilled: exit %d: %s %s", code, out, errs)

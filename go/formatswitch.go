@@ -313,6 +313,9 @@ func (r *formatRun) switchRename(rs []formatRename, i int) error {
 	if err := os.MkdirAll(filepath.Dir(to), mode); err != nil {
 		return err
 	}
+	if err := r.switchPoint("rename "+rn.From+" (its folder made)", filepath.Dir(rn.To)); err != nil {
+		return err
+	}
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}
