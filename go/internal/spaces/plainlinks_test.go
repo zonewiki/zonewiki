@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -96,15 +97,18 @@ func TestPlainLinksEndAsksThem(t *testing.T) {
 
 // A yes to End's question is to the links it listed: one put or taken out
 // since asks End's question anew, of the links as they are now, and
-// nothing is written; the yes to that ends the space.
+// nothing is written; the yes to that ends the space. One past the eight
+// the question names, its words the same, too.
 func TestPlainLinksEndChangedAsksAnew(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]struct{ text, lists string }{
-		"put":   {"# X\n\n[[missing]] [[gone]]\n", ": [[missing]], [[gone]]."},
-		"taken": {"# X\n\nnone\n", ""},
+	const eight = "# X\n\n[[a]] [[b]] [[c]] [[d]] [[e]] [[f]] [[g]] [[h]] "
+	for name, c := range map[string]struct{ was, text, lists string }{
+		"put":      {"# X\n\n[[missing]]\n", "# X\n\n[[missing]] [[gone]]\n", ": [[missing]], [[gone]]."},
+		"taken":    {"# X\n\n[[missing]]\n", "# X\n\nnone\n", ""},
+		"not said": {eight + "[[i]]\n", eight + "[[j]]\n", ", [[h]]"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := plainLinksWiki(t, map[string]string{"dev/x": "# X\n\n[[missing]]\n", "main/z": "# Z\n"})
+			w := plainLinksWiki(t, map[string]string{"dev/x": c.was, "main/z": "# Z\n"})
 			ask := plainLinksEndAsk(t, w, "")
 			if err := os.WriteFile(filepath.Join(w.Cfg.Data, "dev", "x.md"), []byte(c.text), 0o600); err != nil {
 				t.Fatal(err)
@@ -141,7 +145,8 @@ func TestPlainLinksEndMoveBound(t *testing.T) {
 }
 
 // A page that can't be read refuses the end, before its question and
-// after its yes: never asked, nor ended, as though it had no links.
+// after its yes: never asked, nor ended, as though it had no links, and
+// in words that say what to do, naming the folder and not the page.
 func TestPlainLinksEndUnreadPageRefuses(t *testing.T) {
 	spacesOnDiskOnly(t, "a page whose mode keeps it from being read")
 	t.Parallel()
@@ -152,8 +157,9 @@ func TestPlainLinksEndUnreadPageRefuses(t *testing.T) {
 		t.Fatalf("not listed, so refused before it is read: %v, %v", moves, err)
 	}
 	for _, confirmed := range []string{"", yes} {
-		if err := plainLinksEnd(w, confirmed); err == nil || errors.As(err, new(*shared.AskError)) {
-			t.Errorf("confirmed %q: %v, want refused", confirmed, err)
+		err := plainLinksEnd(w, confirmed)
+		if want := pages.MsgFolderMoveUnread.With("dev").String(); !spacesRefusedWith(err, refusal.RefusedInvalid) || err.Error() != want {
+			t.Errorf("confirmed %q: %v, want refused: %s", confirmed, err, want)
 		}
 	}
 	if got, _ := spacesPageText(t, w, "main/old-dev/k"); got != "" {

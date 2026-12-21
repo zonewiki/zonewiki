@@ -348,7 +348,7 @@ func (sps *Spaces) spaceTasks(sp people.Space, sees bool) (access.OwnerHeld, err
 // which the people of the space they go to, who may never have been in
 // it, would read; and where the uploads its pages show can't go along or
 // a page can't be read for the links the move writes as their words
-// (MoveAskPlain, into end.plain), before the end's question lists them.
+// (endPlain, into end.plain), before the end's question lists them.
 func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText string) error {
 	if !sps.Sees(end.place, user) {
 		return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndOutside)
@@ -380,12 +380,25 @@ func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText st
 	if err != nil {
 		return err
 	}
-	_, plain, err := sps.MoveAskPlain(user, moved)
+	plain, err := sps.endPlain(user, end.from, moved)
 	if err != nil {
 		return err
 	}
 	end.to, end.toTitle, end.folder, end.plain = tp, tsp.Title, folder, plain
 	return nil
+}
+
+// endPlain: the links the pages moved out of folder write as their words
+// (MoveAskPlain). A page that can't be read, the one error of it that is
+// no refusal, is logged and refused as a listing that isn't whole
+// (folderMoves), without its name.
+func (sps *Spaces) endPlain(user access.Asker, folder string, moved map[string]string) (map[string][]string, error) {
+	_, plain, err := sps.MoveAskPlain(user, moved)
+	if _, refused := refusal.RefusalOf(err); err != nil && !refused {
+		oplog.Logf("ending: reading the pages of %s/: %v", folder, err)
+		return nil, refusal.Refuse(pagespkg.MsgFolderMoveUnread, folder)
+	}
+	return plain, err
 }
 
 // endAsk: what an end asks first: what becomes of the pages, and who

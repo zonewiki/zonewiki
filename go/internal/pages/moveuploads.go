@@ -85,7 +85,7 @@ func takesUploads(l place.StoreLayout, from, to place.Place) bool {
 
 // UploadsRefused: why the pages moved (a slug and its new one) can't take
 // the uploads they show along (planUploads), nil when they can. Asked by
-// the moves' checks beside MovePullsRefused and by a space's end, so that
+// the moves' checks beside MovePullsRefused (a space's end asks it with its links, MoveAskPlain), so that
 // such a move is refused before its question is asked, and again by the
 // move's write (moveWithLinks) before anything is written, for every door.
 func (pg *Pages) UploadsRefused(moved map[string]string) error {
