@@ -76,10 +76,11 @@ var subjectSayFields = map[string]string{"Sequence": "Say"}
 // which the guard doesn't read: ChangePageOp (through changePage, which
 // ChangePagePointsOp shares) puts its action before the page's name, and
 // their callers (the tests among them) give it words of their own.
-// LandSequence says each part with its Sequence's Say, read where the
-// Sequence is made (subjectSayFields); replayPart (the start's) lands
-// again the message a part's file recorded, said so by LandSequence.
-var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence", "replayPart"}
+// LandSequence says each part with its Sequence's Say (in sayParts),
+// read where the Sequence is made (subjectSayFields); replayPart (the
+// start's) lands again the message a part's file recorded, said so by
+// LandSequence.
+var subjectsLeft = []string{"ChangePageOp", "changePage", "LandSequence", "sayParts", "replayPart"}
 
 // subjectSayers: functions that return a said subject; subjectPassers:
 // those whose result is said when their argument at the index is (a

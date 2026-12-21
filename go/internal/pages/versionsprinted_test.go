@@ -27,10 +27,10 @@ func TestVersionsPrintedUndoMessageNamesNoStore(t *testing.T) {
 		}
 	}
 	// Across stores, each part names the changes of its store; a part
-	// with none (task files alone) names none of them, only their count.
+	// with none (task files alone) names none of them, nor their count.
 	both := &UndoPlan{Commits: []undoCommit{{Sha: storage.VersionAt{Store: "dev", ID: a}, subject: "Edit b"}, {Sha: storage.VersionAt{Store: "main", ID: b}, subject: "Edit a"}}}
 	for key, want := range map[storage.StoreKey]string{"dev": commitwords.ChangeUndone.Say(string(a[:7]), "Edit b"),
-		"main": commitwords.ChangeUndone.Say(string(b[:7]), "Edit a"), "ops": commitwords.ChangesUndone.Say("2", "made in other spaces")} {
+		"main": commitwords.ChangeUndone.Say(string(b[:7]), "Edit a"), "ops": commitwords.OthersUndone.Say()} {
 		if got := both.MessageIn(key); got != want {
 			t.Errorf("the part in %s: %q; want %q", key, got, want)
 		}

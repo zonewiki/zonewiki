@@ -632,7 +632,9 @@ func (tk *Tasks) registryRel(owner access.Owner) string {
 // paired by the two registries; the part in the store it goes to said
 // in message (the op's own words, which name only that place: its
 // store's own), the part it leaves in ListMovedAway, naming neither the
-// place nor its group; neither with the landing's suffix (its summary
+// place nor its group, and a part in any other store (a page of the
+// place kept apart from its registry) in MovedListPointed, which names
+// neither either; none with the landing's suffix (its summary
 // and source: LandSequence keeps only who wrote it). In one store LandSequence lands
 // it as one, with the landing's own message.
 func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message string) *store.Sequence {
@@ -642,11 +644,11 @@ func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message string) *store.S
 
 // listMoveSays: the words of each part of a list's move (listMoveSequence)
 // from the registry rel from to the registry rel to, kept where storeOf
-// says (Store.StoreOf): the old store's part ListMovedAway, every other
-// message. Fail closed: where the old store can't be told, message in
-// the new store's part alone, TasksChanged in every other (the old
-// store's readers may not see the new place), and TasksChanged in every
-// part where neither can.
+// says (Store.StoreOf): the old store's part ListMovedAway, the new
+// store's message, a third's (embeds re-pointed there) MovedListPointed,
+// which names neither place. Fail closed: where the old store can't be
+// told, TasksChanged in every part but the new store's (the old store's
+// readers may not see the new place).
 func listMoveSays(storeOf func(string) (storage.StoreKey, string, bool), from, to, name, message string) func(store.SequencePart) string {
 	away, _, awayOK := storeOf(from)
 	there, _, thereOK := storeOf(to)
@@ -654,8 +656,10 @@ func listMoveSays(storeOf func(string) (storage.StoreKey, string, bool), from, t
 		switch {
 		case awayOK && p.Key == away:
 			return commitwords.ListMovedAway.Say(name)
-		case awayOK, thereOK && p.Key == there:
+		case thereOK && p.Key == there:
 			return message
+		case awayOK:
+			return commitwords.MovedListPointed.Say()
 		}
 		return commitwords.TasksChanged.Say()
 	}

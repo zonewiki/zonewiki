@@ -483,9 +483,9 @@ func (p *UndoPlan) Message() string { return undoMessage(p.Commits) }
 
 // MessageIn: the message of the undo's part in the store key (a
 // sequence's, store.SequenceUndo): the changes made there; where none is
-// (a part of task files alone), how many were undone, made in other
-// spaces, naming none of them (another space's hashes and subjects are
-// none of this one's history).
+// (a part of task files alone), OthersUndone, naming none of them nor
+// how many (another space's hashes, subjects and count are none of this
+// one's history).
 func (p *UndoPlan) MessageIn(key storage.StoreKey) string {
 	var in []undoCommit // a loop, not a func: the commitwords guard reads every return in a sayer as its message
 	for _, c := range p.Commits {
@@ -494,7 +494,7 @@ func (p *UndoPlan) MessageIn(key storage.StoreKey) string {
 		}
 	}
 	if len(in) == 0 {
-		return commitwords.ChangesUndone.Say(strconv.Itoa(len(p.Commits)), "made in other spaces")
+		return commitwords.OthersUndone.Say()
 	}
 	return undoMessage(in)
 }
