@@ -64,7 +64,7 @@ func ParseRedirects(b []byte) (Redirects, error) {
 // cleanFolder: whether s is a folder as the table spells it: "" or names
 // between single slashes.
 func cleanFolder(s string) bool {
-	return s == "" || path.Clean(s) == s && !strings.HasPrefix(s, "/") && s != "." && s != ".." && !strings.HasPrefix(s, "../")
+	return s == "" || !strings.ContainsAny(s, "\r") && path.Clean(s) == s && !strings.HasPrefix(s, "/") && s != "." && s != ".." && !strings.HasPrefix(s, "../")
 }
 
 // RedirectsLine: the rule of the old folder to the new (to "" blocks),

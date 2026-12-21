@@ -95,7 +95,8 @@ type StateIn struct {
 // folders and links moved (config), the drafts re-keyed and rewritten
 // (drafts), the tasks-checked mark said per repo (tasksChecked), a
 // renamed space's file, log line and connections' limits renamed
-// (spaceRenames), and what a start clears goes to the archive (cleared);
+// (spaceRenames), the redirect table written where a file moves
+// (redirects), and what a start clears goes to the archive (cleared);
 // every other file is copied as it is. An error names the file that
 // can't be carried over, and the run stops on it: never read as none.
 func State(in StateIn) (StateOut, error) {

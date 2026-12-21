@@ -13,7 +13,7 @@ func TestRedirectsParse(t *testing.T) {
 	if _, err := ParseRedirects(nil); err != nil {
 		t.Errorf("empty file: %v", err)
 	}
-	for _, bad := range []string{"spaces/dev", "a\tb\tc\n", "\tmain\n\n", "/a\tb\n", "a\t/b\n", "a/\tb\n", "a//b\tc\n", "..\tb\n", "a\tb\na\tc\n", "A\tb\na\tc\n"} {
+	for _, bad := range []string{"spaces/dev", "a\tb\tc\n", "\tmain\n\n", "/a\tb\n", "a\t/b\n", "a/\tb\n", "a//b\tc\n", "..\tb\n", "a\tb\na\tc\n", "A\tb\na\tc\n", "a\tb\r\n"} {
 		if _, err := ParseRedirects([]byte(bad)); err == nil {
 			t.Errorf("%q parsed", bad)
 		}
