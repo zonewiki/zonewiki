@@ -141,6 +141,9 @@ func TestGolden(t *testing.T) {
 		// is no page of main's, so its two such cases keep their /page/x.
 		check("rewrite_to_section", text, wk.Pages.RewritePageLinks(text, "main/x", "main/y", "main/"+slug, "New Heading"), c["rewrite_to_section"])
 		rebased, _ := wk.Pages.RebaseLinks(text, "main/"+slug, "main/moved/page", map[string]string{"main/folder/a": "main/z/a"})
+		// With a repository per space a raw-HTML src, an image's and a
+		// reference definition's destination are rebased too (rebaseLinks): the
+		// four such cases say so, where they were recorded as left.
 		check("rebase_links", text, rebased, c["rebase_links"])
 		check("add_frontmatter_tags", text, mdtext.AddFrontmatterTags(text, []string{"new", "A"}), c["add_frontmatter_tags"])
 		section, tags := mdtext.NoteAsSection(text, "Heading")

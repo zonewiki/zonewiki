@@ -59,6 +59,9 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 // there kept.
 func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	wk := gardenWiki(t)
+	page := "# Beds\n"
+	// garden's store is made by its first write, which a hand's file there before refuses.
+	wikitest.LandTexts(t, wk, "alice", "garden's first page", map[string]*string{layouttest.Space("garden", "beds.md"): &page})
 	beds := wk.Access.PlaceOf(layouttest.Space("garden", "beds"))
 	seen, taken, err := wk.Pages.SeeUpload(beds, "a.png")
 	if taken || err != nil {
