@@ -244,12 +244,13 @@ func commitFiles(t *testing.T, r Repo, call Call, first, n int) {
 }
 
 // A commit doesn't pack, even in a repository set to pack at the first
-// loose object (its own config says gc.auto = 1): the environment's setting
-// wins. The same commit without that environment does pack, so the test
-// would notice.
+// loose object (its own config says gc.auto = 1, and maintenance.strategy
+// gc: git 2.56's default, geometric, packs by another measure): the
+// environment's setting wins. The same commit without that environment
+// does pack, so the test would notice.
 func TestACommitDoesNotPack(t *testing.T) {
 	r := repo(t)
-	for _, kv := range [][2]string{{"gc.auto", "1"}, {"gc.autoDetach", "false"}, {"maintenance.autoDetach", "false"}} {
+	for _, kv := range [][2]string{{"gc.auto", "1"}, {"maintenance.strategy", "gc"}, {"gc.autoDetach", "false"}, {"maintenance.autoDetach", "false"}} {
 		must(t, r, Call{}, "config", kv[0], kv[1])
 	}
 	// git counts the loose objects by one of their 256 folders: enough of
