@@ -104,7 +104,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 		oplog.Logf("a move by %s, nothing moved: %v", user.Name, err)
 		return nil, nil, moveNotWritten(moves)
 	}
-	repointed, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
+	repointed, _, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
 		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, repointTo)
 	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr, old), nil
 }
@@ -579,10 +579,12 @@ type theirLinks struct {
 // of the places whose landing failed, or one of whose task files
 // couldn't be read, that user sees (each logged; of one they don't,
 // being told would say that a page or a task there linked), nil for
-// none. Under the task files' lock.
-func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks, to string) (written []string, err error) {
+// none. left: whether any of that happened, in a place user sees or not
+// (what a caller that must finish the job asks, never what it tells).
+// Under the task files' lock.
+func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks, to string) (written []string, left bool, err error) {
 	if err := pg.CheckHeld(ph, "landTheirs"); err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
@@ -608,7 +610,8 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 			p.Tasks = append(p.Tasks, f)
 		}
 	}
-	left := &LinksLeft{left: listErr != nil}
+	said := &LinksLeft{left: listErr != nil}
+	left = listErr != nil
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
 		// The place's words by the store of its first file, right for
@@ -624,17 +627,18 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 				continue
 			}
 			oplog.Logf("%s: %v", message, e)
+			left = true
 			if pg.Sees(p, user) {
 				told = append(told, e)
-				left.uncommitted = left.uncommitted || pagefiles.WrittenAnyway(e)
-				left.left = left.left || !pagefiles.WrittenAnyway(e)
+				said.uncommitted = said.uncommitted || pagefiles.WrittenAnyway(e)
+				said.left = said.left || !pagefiles.WrittenAnyway(e)
 			}
 		}
 	}
-	if left.err = errors.Join(told...); left.err == nil {
-		return written, nil
+	if said.err = errors.Join(told...); said.err == nil {
+		return written, left, nil
 	}
-	return written, left
+	return written, left, said
 }
 
 // repointedSaid: the subject of Zonewiki's landing that re-points the

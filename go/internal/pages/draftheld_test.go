@@ -43,7 +43,7 @@ func TestDraftsRefuseAnotherWikisLock(t *testing.T) {
 func TestLandingTheirLinksRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	cn, other := testPages(t, nil), testPages(t, nil)
-	if _, err := cn.landTheirs(sharedtest.HoldPages(t, other), access.Asker{}, theirLinks{mine: func(access.Owner) bool { return true }}, "Re-point"); err == nil {
+	if _, _, err := cn.landTheirs(sharedtest.HoldPages(t, other), access.Asker{}, theirLinks{mine: func(access.Owner) bool { return true }}, "Re-point"); err == nil {
 		t.Error("landed under another wiki's lock")
 	}
 }

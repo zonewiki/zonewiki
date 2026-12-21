@@ -7,6 +7,7 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
@@ -27,13 +28,31 @@ func rekeyedSlug(slug, old, new string) (string, bool) {
 	return new + "/" + rest, true
 }
 
+// rekeyedFolderHref: href, an address of the store old's folder itself
+// ("/page/old", "/page/old/") or of a folder listing in it
+// ("/folder/old", "/folder/old/…"), as the same address in new; ok false
+// for any other. No page answers the first (a store's folder is none),
+// but a reader follows it as the space's: it names old as much as a
+// page's address does.
+func rekeyedFolderHref(href, old, new string) (string, bool) {
+	if rest, ok := strings.CutPrefix(href, "/page/"+old); ok && (rest == "" || rest == "/") {
+		return "/page/" + new + rest, true
+	}
+	if rest, ok := strings.CutPrefix(href, "/folder/"+old); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		return "/folder/" + new + rest, true
+	}
+	return "", false
+}
+
 // rekeyLinks: text, whose links resolve from f and whose readers are
 // those of readers' place, with every link that names a rel of the store
 // old (a wikilink by any rel it may name, place.LinkCandidates, no page
 // asked; a markdown link by place.ResolveHref) pointed at the same rel of
 // new, in its own form (place.LinkFor, place.HrefFor), its anchor, words
 // and title kept; an unlabelled wikilink keeps its words where not every
-// reader sees new (keepWords, asked under s). A link f can't write the new
+// reader sees new (keepWords, asked under s). A link to old's folder
+// itself ([[/old]], rekeyedFolderHref's) is pointed at new's the same way,
+// "/"-led as it was written. A link f can't write the new
 // rel for stays as written, so does code. Every destination the render
 // reads is walked (WalkFormatLinks), as rebaseLinks walks them under
 // SpaceStores, the only layout whose stores are spaces.
@@ -41,6 +60,15 @@ func (pg *Pages) rekeyLinks(s *people.Settings, text string, f place.From, reade
 	link := func(m string) string {
 		l := mdtext.ParseWikilink(m)
 		page := strings.TrimSpace(l.Page)
+		if folder, slash := strings.CutSuffix(page, "/"); strings.EqualFold(folder, "/"+old) {
+			l.Page = place.IndexOf(new) // a page of new's place, which keepWords asks for
+			l = pg.keepWords(s, l, m, readers)
+			l.Page = "/" + new
+			if slash {
+				l.Page += "/"
+			}
+			return l.String()
+		}
 		for _, c := range place.LinkCandidates(f, page) {
 			n, ok := rekeyedSlug(c, old, new)
 			if !ok {
@@ -58,6 +86,9 @@ func (pg *Pages) rekeyLinks(s *people.Settings, text string, f place.From, reade
 		return m
 	}
 	href := func(href string) (string, bool) {
+		if out, ok := rekeyedFolderHref(href, old, new); ok {
+			return out, true
+		}
 		target, form, ok := place.ResolveHref(f, href)
 		if !ok {
 			return "", false
@@ -94,11 +125,20 @@ func (pg *Pages) rekeyedPlace(key string) place.Place { return pg.PlaceOf(key + 
 // page of new whose text names its own store by its old key (an
 // absolute address of itself, "/old/…", "/page/old/…"), with those links
 // pointed at new (rekeyedPageText); the stamp each was read at, by path,
-// which its write expects; and the pages that couldn't be read or listed,
-// which keep their links. For the operation's one commit in new, beside
-// the home text and the tasks (whose texts RekeyedTaskText gives).
-func (pg *Pages) OwnAddressWrites(user access.Asker, old, new string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
-	return pg.rekeyedWrites(user, old, new, func(slug string) bool { return strings.HasPrefix(slug, new+"/") })
+// which its write expects; and err, the pages that couldn't be read or
+// listed, which keep their links (nil for none). For the operation's one
+// commit in new, beside the home text and the tasks (whose texts
+// RekeyedTaskText gives). Each write may fail (MayFail: a hand edit after
+// the read refuses it), so step 4 is done, and its stage may advance,
+// only where err is nil and every write landed; else a rerun reads the
+// pages again. Under the page lock, so the read and the landing are one
+// view.
+func (pg *Pages) OwnAddressWrites(ph shared.PagesHeld, user access.Asker, old, new string) ([]pagefiles.FileWrite, map[string]storage.Stamp, error) {
+	if err := pg.CheckHeld(ph, "OwnAddressWrites"); err != nil {
+		return nil, nil, err
+	}
+	files, at, errs := pg.rekeyedWrites(user, old, new, func(slug string) bool { return strings.HasPrefix(slug, new+"/") })
+	return files, at, errors.Join(errs...)
 }
 
 // rekeyedWrites: the pages whose slugs take says yes to, each read and
@@ -135,11 +175,16 @@ func (pg *Pages) rekeyedWrites(user access.Asker, old, new string, take func(slu
 // place (landTheirs), in words that name nothing (MovedLinksPointed:
 // new lies in another store than any file it writes). Elsewhere the
 // links keep the old address (docs/spec/spaces.md, What a move does to
-// links). written: the files placed; err: landTheirs' and linkErrors'
-// LinksLeft of what user sees, nil for none. Under the page lock.
-func (pg *Pages) RepointRekeyed(ph shared.PagesHeld, user access.Asker, old, new string) (written []string, err error) {
+// links). written: the files placed; left: whether anything wasn't
+// re-pointed, in a place user sees or not (a file unread or unlisted, a
+// landing refused or not committed), so the operation's intent may be
+// removed only where left is false, and stays for a rerun where it is
+// true or err is not nil; err: landTheirs' and linkErrors' LinksLeft of
+// what user sees, nil for none (what they are told, never whether step 5
+// is done). Under the page lock.
+func (pg *Pages) RepointRekeyed(ph shared.PagesHeld, user access.Asker, old, new string) (written []string, left bool, err error) {
 	if err := pg.CheckHeld(ph, "RepointRekeyed"); err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	own := pg.rekeyedPlace(new)
 	into := pg.FollowsInto(user, []place.Place{own})
@@ -152,7 +197,7 @@ func (pg *Pages) RepointRekeyed(ph shared.PagesHeld, user access.Asker, old, new
 		}
 		return pg.RekeyedTaskText(user, owner, text, old, new)
 	}
-	written, theirErr := pg.landTheirs(ph, user, theirLinks{pages: files, at: at, rewrite: rewrite,
+	written, theirLeft, theirErr := pg.landTheirs(ph, user, theirLinks{pages: files, at: at, rewrite: rewrite,
 		mine: func(access.Owner) bool { return false }}, new+"/")
-	return written, moreLinksLeft(pg.linkErrors(user, errs), theirErr)
+	return written, theirLeft || len(leafErrors(errs)) > 0, moreLinksLeft(pg.linkErrors(user, errs), theirErr)
 }
