@@ -234,10 +234,14 @@ func (r *repo) noteSetUp() {
 // history to read. A repository gone from under the running server is no
 // proof of none: false, and its history's reads fail (H2). A key not
 // among the wiki's stores has none. An error where .git can't be looked
-// at, and for a store that can't be opened (noRepositoryIn). The one
+// at, where the table of stores refuses (tableErr), and for a store that
+// can't be opened (noRepositoryIn). The one
 // rule for a live repository: a store's history (its Log),
 // the tasks' mark and zonewiki export ask it (repo.noRepositoryIn).
 func (st *Store) NoRepository(key storage.StoreKey) (bool, error) {
+	if err := st.tableErr(); err != nil {
+		return false, err
+	}
 	if !slices.Contains(st.storeKeys(), key) {
 		return true, nil
 	}

@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -23,32 +25,91 @@ import (
 )
 
 // TakeFolder: the wiki's folder cfg names taken by the store: Cfg set,
-// the other store's wiki there refused (OtherStoreError) before anything
-// is read, and the layout of its stores as its format file says:
-// SpaceStores in ReposFormat, with no keys until the settings are in
-// effect and scanStores reads them; OneStore in any other format, as
-// before. A format file that can't be read is refused, never read as
-// one store. With SplitStores (a test's) the one setter of the layout.
+// and the layout of its stores as its files say (folderLayout):
+// SpaceStores, its table refusing every read and write until the
+// settings are in effect and scanStores reads it (errNotScanned);
+// OneStore, as before. Where the folder is refused, its error, and the
+// table refuses with it: nothing of a folder taken before stays with
+// the new Cfg. With SplitStores (a test's) the one setter of the layout.
 func (st *Store) TakeFolder(cfg *Config) error {
 	st.Cfg = cfg
+	layout, err := st.folderLayout()
+	refused := err
+	if err == nil && layout == place.SpaceStores {
+		refused = errNotScanned
+	}
+	st.setLayout(layout, nil, false, refused)
+	return err
+}
+
+// errNotScanned: why a wiki kept in a store per space refuses every read
+// and write between TakeFolder and its first scan (scanStores).
+var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read from its folders once its settings are in effect")
+
+// folderLayout: the layout of the stores in the wiki's folder: the other
+// store's wiki there refused first (OtherStoreError), before anything is
+// read; then its format file: SpaceStores in ReposFormat (refused by a
+// build whose store keeps a wiki whole), OneStore in an older format or
+// none (a new wiki) where the folder shows no store per space
+// (splitWikiError); a format file that can't be read, or a newer
+// Zonewiki's format, refused, never read as one store.
+func (st *Store) folderLayout() (place.StoreLayout, error) {
 	if err := st.OtherStoreError(); err != nil {
-		return err
+		return place.OneStore, err
 	}
 	n, err := st.ReadWikiFormat()
+	switch {
+	case err != nil:
+		return place.OneStore, fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it "+
+			"back from the history or a backup", FormatFileName, err)
+	case n > ReposFormat:
+		return place.OneStore, fmt.Errorf("the wiki's files are in format %d (%s), which a newer Zonewiki wrote; this one "+
+			"(%s) knows format %d and would misread them. Start the newer Zonewiki", n, FormatFileName, Version, ReposFormat)
+	case n == ReposFormat && openStore != nil:
+		return place.OneStore, fmt.Errorf("the wiki in %s is in format %d, a repository per space, which this build's "+
+			"store doesn't keep (it keeps a wiki whole): start the build with the git store on it", st.Cfg.Data, n)
+	case n == ReposFormat:
+		return place.SpaceStores, nil
+	case n == 0:
+		return place.OneStore, st.splitWikiError()
+	}
+	return place.OneStore, nil
+}
+
+// splitWikiError: why a folder without a format file isn't taken as one
+// store: it holds the users' folder of a store per space (~/) or a
+// store's folder with its own repository (main/.git, a space's), as a
+// wiki in ReposFormat whose format file went away does. Taken as one
+// store, its spaces would read as not there and a start would make one
+// repository of them all. An error too where a folder can't be looked at.
+func (st *Store) splitWikiError() error {
+	data := st.Cfg.Data
+	users, _ := place.SpaceStores.UsersFolder()
+	if _, err := os.Lstat(filepath.Join(data, filepath.FromSlash(users))); !errors.Is(err, fs.ErrNotExist) {
+		return formatMissing(data, users, err)
+	}
+	top, err := os.ReadDir(data)
 	if err != nil {
-		return fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it back from "+
-			"the history (git checkout -- %s)", FormatFileName, err, FormatFileName)
+		return err
 	}
-	layout := place.OneStore
-	if n == ReposFormat {
-		if openStore != nil {
-			return fmt.Errorf("the wiki in %s is in format %d, a repository per space, which this build's store "+
-				"doesn't keep (it keeps a wiki whole): start the build with the git store on it", cfg.Data, n)
+	for _, f := range storeFoldersIn(top, "", "") {
+		dir := filepath.Join(data, filepath.FromSlash(f.key))
+		if git, err := history.HasGitDir(dir); git || err != nil {
+			return formatMissing(data, f.key, err)
 		}
-		layout = place.SpaceStores
 	}
-	st.setLayout(layout, nil, false)
 	return nil
+}
+
+// formatMissing: splitWikiError's words for the folder data whose entry
+// at says it keeps a store per space (or couldn't be looked at: err).
+func formatMissing(data, at string, err error) error {
+	if err != nil {
+		return fmt.Errorf("%s has no %s, and %s in it can't be looked at (%v), so whether it is a wiki kept in a "+
+			"repository per space can't be told: make it readable", data, FormatFileName, at, err)
+	}
+	return fmt.Errorf("%s has no %s, but %s in it is a store of a wiki kept in a repository per space: put %s back "+
+		"(git log in main/ has it; it says %d) rather than start the wiki as one store", data, FormatFileName, at, FormatFileName, ReposFormat)
 }
 
 // scanStores: the table of the wiki's stores read from its folders
@@ -56,20 +117,42 @@ func (st *Store) TakeFolder(cfg *Config) error {
 // (the registry); nothing under any other layout, whose one store needs
 // no scan. It runs once the settings are in effect, as the registry (the
 // spaces' files: StartSettings) is read with them, and again after
-// anything that makes or ends a store. A failed scan is an error and
-// leaves the table as it was: never no stores.
+// anything that makes or ends a store. A first scan that fails leaves
+// the table refusing, with its why; a later one leaves the table as it
+// was: never no stores. A table changed drops the pages opened on the
+// one before (a store become unopenable reads and lands no more); a
+// scan the folder was taken again during (gen) writes nothing.
 func (st *Store) scanStores() error {
-	if st.Layout() != place.SpaceStores {
+	st.repos.Lock()
+	layout, gen := st.repos.layout, st.repos.gen
+	st.repos.Unlock()
+	if layout != place.SpaceStores {
 		return nil
 	}
-	keys, unopenable, err := st.storesOnDisk(st.Settings())
-	if err != nil {
-		return err
-	}
+	keys, unopenable, err := st.storesOnDisk(st.Cfg.Data, st.Settings())
+	st.pageStore.Lock()
+	defer st.pageStore.Unlock()
 	st.repos.Lock()
-	defer st.repos.Unlock()
-	st.repos.keys, st.repos.unopenable = keys, unopenable
-	return nil
+	changed := false
+	switch {
+	case st.repos.gen != gen:
+		err = errors.New("the wiki's folder was taken again while its stores were read")
+	case err != nil && st.repos.refused != nil:
+		st.repos.refused = err
+	case err == nil:
+		changed = st.repos.refused != nil || !slices.Equal(keys, st.repos.keys) || !sameKeys(unopenable, st.repos.unopenable)
+		st.repos.keys, st.repos.unopenable, st.repos.refused = keys, unopenable, nil
+	}
+	st.repos.Unlock()
+	if changed {
+		st.dropPagesLocked()
+	}
+	return err
+}
+
+// sameKeys: a and b name the same keys.
+func sameKeys(a, b map[storage.StoreKey]error) bool {
+	return maps.EqualFunc(a, b, func(x, y error) bool { return (x == nil) == (y == nil) })
 }
 
 // storesOnDisk: the stores whose folders lie at the wiki's top, in ~/
@@ -79,59 +162,74 @@ func (st *Store) scanStores() error {
 // why in unopenable); a repository no one's is logged; anything else is
 // no key. An error where a folder can't be listed or looked at, or the
 // registry can't be read (registryError): never fewer stores.
-func (st *Store) storesOnDisk(s *Settings) ([]storage.StoreKey, map[storage.StoreKey]error, error) {
+func (st *Store) storesOnDisk(data string, s *Settings) ([]storage.StoreKey, map[storage.StoreKey]error, error) {
 	if err := registryError(s); err != nil {
 		return nil, nil, err
 	}
-	found, err := storeFolders(st.Cfg.Data)
+	found, err := storeFolders(data)
 	if err != nil {
 		return nil, nil, err
 	}
 	var keys []storage.StoreKey
 	unopenable := map[storage.StoreKey]error{}
 	for _, f := range found {
-		dir := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.StoreFolder(f.key)))
-		listed, err := storeListed(s, f)
-		switch {
-		case err != nil:
-			return nil, nil, err
-		case listed && !f.dir:
-			return nil, nil, fmt.Errorf("%s, the folder of the store %q, is no folder: move it away", dir, f.key)
-		case !f.dir:
+		dir := filepath.Join(data, filepath.FromSlash(place.StoreFolder(f.key)))
+		if f.userNoFolder {
+			keys = append(keys, userNoFolder(s, f, dir, unopenable)...)
 			continue
 		}
-		git, err := history.HasGitDir(dir)
-		switch {
-		case err != nil:
+		key, err := st.storeOnDisk(s, f, dir, unopenable)
+		if err != nil {
 			return nil, nil, err
-		case listed && !git && st.Cfg.Caps.History:
-			unopenable[storage.StoreKey(f.key)] = fmt.Errorf("the store %q has no repository in its folder %s. "+
-				"Restore it from a backup, or move the folder away", f.key, dir)
-			oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
-		case !listed && git:
-			oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
-			continue
-		case !listed:
-			continue
 		}
-		keys = append(keys, storage.StoreKey(f.key))
+		if key {
+			keys = append(keys, storage.StoreKey(f.key))
+		}
 	}
 	return keys, unopenable, nil
+}
+
+// storeOnDisk: f, at dir, is a key (storesOnDisk's rules), its why in
+// unopenable where it can't be opened; an error where it can't be told.
+func (st *Store) storeOnDisk(s *Settings, f storeFolder, dir string, unopenable map[storage.StoreKey]error) (bool, error) {
+	listed, err := storeListed(s, f)
+	switch {
+	case err != nil:
+		return false, err
+	case listed && !f.dir:
+		return false, fmt.Errorf("%s, the folder of the store %q, is no folder: move it away", dir, f.key)
+	case !f.dir:
+		return false, nil
+	}
+	git, err := history.HasGitDir(dir)
+	switch {
+	case err != nil:
+		return false, err
+	case listed && !git && st.Cfg.Caps.History:
+		unopenable[storage.StoreKey(f.key)] = fmt.Errorf("the store %q has no repository in its folder %s. "+
+			"Restore it from a backup, or move the folder away", f.key, dir)
+		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
+	case !listed && git:
+		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
+	}
+	return listed, nil
 }
 
 // storeFolder: an entry of the wiki's folders whose name is a store's
 // key (key), whether it is a folder, and in a user's folder the user's
 // name and the entry's (user, name; "" at the wiki's top).
 type storeFolder struct {
-	key        string
-	dir        bool
-	user, name string
+	key          string
+	dir          bool
+	user, name   string
+	userNoFolder bool // the user's folder itself is no folder (a link, a file): key their personal space's
 }
 
 // storeFolders: the entries at the wiki's top (data), in its users'
 // folder (UsersFolder: ~/) and in each user's there (PrivateStoresFolder)
 // whose names are a store's key under SpaceStores (storeKeyOf), A–Z
-// within each listing; an error where any of them can't be listed (a
+// within each listing, and a user's there that is no folder (a link, a
+// file: userNoFolder); an error where any of them can't be listed (a
 // users' folder not there: no user's stores).
 func storeFolders(data string) ([]storeFolder, error) {
 	top, err := os.ReadDir(data)
@@ -146,7 +244,11 @@ func storeFolders(data string) ([]storeFolder, error) {
 	}
 	for _, u := range users {
 		folder, ok := place.SpaceStores.PrivateStoresFolder(u.Name())
-		if !u.IsDir() || !ok || !place.UserNameRE.MatchString(u.Name()) {
+		switch {
+		case !ok || !place.UserNameRE.MatchString(u.Name()):
+			continue
+		case !u.IsDir():
+			found = append(found, storeFolder{key: place.SpaceStores.UserFolder(u.Name()), user: u.Name(), userNoFolder: true})
 			continue
 		}
 		entries, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(folder)))
@@ -167,9 +269,34 @@ func storeFoldersIn(entries []os.DirEntry, folder, user string) []storeFolder {
 		key := path.Join(folder, e.Name())
 		if storeKeyOf(key) {
 			out = append(out, storeFolder{key: key, dir: e.IsDir(), user: user, name: e.Name()})
+		} else if low := strings.ToLower(e.Name()); low != e.Name() && storeKeyOf(path.Join(folder, low)) {
+			oplog.Logf("%s differs from a store's folder (%s) in case alone: no store's, left as it is", key, path.Join(folder, low))
 		}
 	}
 	return out
+}
+
+// userNoFolder: the keys of f's user, whose folder (dir's parent) is no
+// folder: their personal space's and their private spaces' that s lists,
+// each unopenable with why; none, logged, for a user s doesn't list.
+func userNoFolder(s *Settings, f storeFolder, dir string, unopenable map[storage.StoreKey]error) []storage.StoreKey {
+	folder := filepath.Dir(dir)
+	if s.Users[f.user] == nil {
+		oplog.Logf("%s is no folder, and of no user listed in the settings: left as it is", folder)
+		return nil
+	}
+	keys := []storage.StoreKey{storage.StoreKey(f.key)}
+	for _, name := range s.Spaces().PrivateNames(f.user) {
+		if k, ok := place.SpaceStores.PrivateSpaceFolder(f.user, name); ok {
+			keys = append(keys, storage.StoreKey(k))
+		}
+	}
+	for _, k := range keys {
+		unopenable[k] = fmt.Errorf("the store %q can't be opened: %s, the folder of %s's stores, is no folder "+
+			"(a link or a file). Put the folder back", k, folder, f.user)
+		oplog.Logf("%v", unopenable[k])
+	}
+	return keys
 }
 
 // storeKeyOf: folder is a store's key under SpaceStores, as place.StoreOf

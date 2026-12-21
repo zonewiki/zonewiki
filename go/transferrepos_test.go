@@ -45,7 +45,10 @@ func TestTransferReposUsersFilesFromWhereTheyAre(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	repos := exportRepos(wk)
+	repos, err := exportRepos(wk)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(repos) != 1 || repos[0].folder != "" || repos[0].dir != data {
 		t.Fatalf("repos = %+v", repos)
 	}

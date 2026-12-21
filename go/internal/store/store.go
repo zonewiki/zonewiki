@@ -47,8 +47,11 @@ type Store struct {
 	// layout (place.StoreOf's), and keys, those a start sets up and packs
 	// (none: the one ""), and whether a message naming another store's
 	// rel is refused (namesRefused, a test's split wiki: otherStoresNamed),
-	// and why each key that can't be opened can't (unopenable: listed,
-	// its folder without a repository; scanStores).
+	// why each key that can't be opened can't (unopenable: listed, its
+	// folder without a repository; scanStores), why the table refuses
+	// every read and write (refused: the folder not taken, its stores not
+	// scanned yet, or its first scan failed), and how many times it was
+	// set (gen: a scan begun before writes over no newer table).
 	// Its own lock, held over the table alone.
 	repos struct {
 		sync.Mutex
@@ -56,6 +59,8 @@ type Store struct {
 		keys         []storage.StoreKey
 		namesRefused bool
 		unopenable   map[storage.StoreKey]error
+		refused      error
+		gen          uint64
 		by           map[storage.StoreKey]*repo
 	}
 

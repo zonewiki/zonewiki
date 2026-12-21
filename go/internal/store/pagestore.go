@@ -56,6 +56,9 @@ type Pages interface {
 func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
+	if err := st.tableErr(); err != nil {
+		return unopened{err} // the stores not told yet: never "no page there"
+	}
 	ps := &st.pageStore
 	if ps.pages != nil && ps.data == st.Cfg.Data {
 		return ps.pages

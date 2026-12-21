@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -193,38 +194,210 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 	})
 }
 
-// A wiki in any format but ReposFormat stays one store, as before: its
-// folders aren't scanned, its one key is ""; a format file that can't be
-// read is refused, never read as one store.
+// A wiki in an older format stays one store, as before: its folders
+// aren't scanned, its one key is "". No format file is one store only
+// where the folder shows no store per space (a new wiki, or one kept
+// whole in its root repository); over a store's repository (main/.git, a
+// space's) or the users' folder ~/ it is refused, as are a newer
+// Zonewiki's format and a format file that can't be read: never one
+// store, whose start would make one repository of every space's files.
 func TestTakeFolderFormat3StaysOneStore(t *testing.T) {
-	for _, format := range []string{"", "3\n", "1\n", "5\n"} {
-		st := takeFolderStore(t, format, true, "main/.git", "dev/.git")
-		if format == "" {
-			if err := os.Remove(st.FormatPath()); err != nil {
+	for _, c := range []struct {
+		name, format string
+		dirs         []string
+		refused      bool
+	}{
+		{"format 3", "3\n", []string{"main/.git", "dev/.git"}, false},
+		{"format 1", "1\n", []string{"main/.git"}, false},
+		{"no format file, a new folder", "", nil, false},
+		{"no format file, the root's repository", "", []string{".git", "dev"}, false},
+		{"no format file over main's repository", "", []string{".git", "main/.git"}, true},
+		{"no format file over a space's repository", "", []string{"dev/.git"}, true},
+		{"no format file over the users' folder", "", []string{"~/alice/home"}, true},
+		{"no format file, a store's .git can't be looked at", "", []string{"dev"}, true},
+		{"a newer Zonewiki's format", "5\n", []string{"main/.git"}, true},
+		{"a format file that says four", "four\n", nil, true},
+		{"a format file that can't be read", "loop", nil, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := takeFolderStore(t, c.format, true, c.dirs...)
+			if c.format == "" || c.format == "loop" {
+				if err := os.Remove(st.FormatPath()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.format == "loop" {
+				takeFolderLoop(t, st.FormatPath())
+			}
+			if strings.Contains(c.name, "can't be looked at") {
+				takeFolderLoop(t, filepath.Join(st.Cfg.Data, "dev", ".git"))
+			}
+			err := st.TakeFolder(st.Cfg)
+			if c.refused {
+				if err == nil {
+					t.Fatalf("taken, layout %v, keys %q; want refused", st.Layout(), st.storeKeys())
+				}
+				takeFolderRefusesAll(t, st)
+				return
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		if err := takeFolderScan(t, st); err != nil {
-			t.Fatalf("format %q: %v", format, err)
-		}
-		if st.Layout() != place.OneStore || !slices.Equal(st.storeKeys(), []storage.StoreKey{""}) {
-			t.Errorf("format %q: layout %v, keys %q; want one store", format, st.Layout(), st.storeKeys())
-		}
+			st.StartSettings(st.Settings())
+			if err := st.scanStores(); err != nil {
+				t.Fatal(err)
+			}
+			if st.Layout() != place.OneStore || !slices.Equal(st.storeKeys(), []storage.StoreKey{""}) {
+				t.Errorf("layout %v, keys %q; want one store", st.Layout(), st.storeKeys())
+			}
+		})
 	}
-	st := takeFolderStore(t, "four\n", true, "main/.git")
-	if err := st.TakeFolder(st.Cfg); err == nil {
-		t.Errorf("a format file that says four: taken, layout %v", st.Layout())
-	}
-	if err := os.WriteFile(st.FormatPath(), []byte("4\n"), 0o666); err != nil {
+}
+
+// takeFolderLoop: a link at path to itself, which nothing can follow,
+// root neither (ELOOP), so that what reads it fails.
+func takeFolderLoop(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(st.FormatPath(), 0); err != nil {
+	if err := os.Symlink(filepath.Base(path), path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.ReadFile(st.FormatPath()); err == nil {
-		t.Log("the format file reads without permission (root): its unreadable case not checked")
-	} else if err := st.TakeFolder(st.Cfg); err == nil {
-		t.Errorf("an unreadable format file: taken, layout %v", st.Layout())
+}
+
+// takeFolderRefusesAll: st's table refuses every read and write with
+// why: a page's read is no "not there", its history no "none", no
+// store is a key.
+func takeFolderRefusesAll(t *testing.T, st *Store) {
+	t.Helper()
+	p := st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	if _, _, err := p.Read(context.Background(), "main/index"); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Read: %v, want why the stores can't be told", err)
+	}
+	for _, key := range []storage.StoreKey{"", "main"} {
+		if none, err := st.NoRepository(key); err == nil {
+			t.Errorf("NoRepository(%q): %v, nil error; want refused", key, none)
+		}
+	}
+	if keys := st.storeKeys(); len(keys) != 0 {
+		t.Errorf("keys %q, want none", keys)
+	}
+}
+
+// Between TakeFolder and the first scan, and after a first scan that
+// failed, the table refuses every read and write; a scan that succeeds
+// opens it. A folder refused leaves nothing of the one taken before.
+func TestTakeFolderUnscannedRefuses(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	takeFolderRefusesAll(t, st)
+	st.StartSettings(st.Settings())
+	withUsers(t, st, "alice")
+	takeFolderLoop(t, filepath.Join(st.Cfg.Data, place.UserMark))
+	if err := st.scanStores(); err == nil {
+		t.Fatal("a scan of a ~ that can't be listed: nil error")
+	}
+	takeFolderRefusesAll(t, st)
+	if err := os.Remove(filepath.Join(st.Cfg.Data, place.UserMark)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.scanStores(); err != nil {
+		t.Fatal(err)
+	}
+	if none, err := st.NoRepository("main"); none || err != nil {
+		t.Errorf("NoRepository(main) after the scan: %v, %v", none, err)
+	}
+	other := takeFolderStore(t, "four\n", true)
+	st.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
+	if err := st.TakeFolder(other.Cfg); err == nil {
+		t.Fatal("a format file that says four: taken")
+	}
+	takeFolderRefusesAll(t, st)
+}
+
+// Repositories refuses where the table does: never none, which an
+// export would take for a wiki of nothing to copy.
+func TestTakeFolderRepositoriesRefusedUnscanned(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git")
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if repos, err := st.Repositories(); err == nil {
+		t.Errorf("Repositories before the scan: %+v, nil error", repos)
+	}
+}
+
+// A listed user's folder that is no folder (a link, a file) makes their
+// stores unopenable, not none; an unlisted user's is left. A .git that
+// can't be looked at, or a ~ that can't be listed, fails the scan; a
+// build whose store keeps a wiki whole refuses format 4.
+func TestTakeFolderUserFolderNoFolder(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "elsewhere/home/.git")
+	for _, u := range []string{"alice", "bob"} {
+		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, place.UserMark), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join("..", "elsewhere"), filepath.Join(st.Cfg.Data, place.UserMark, u)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[storage.StoreKey]bool{"~/alice/home": true, "~/alice/journal": true, "~/bob/home": false} {
+		if got := slices.Contains(st.storeKeys(), key) && st.unopenableErr(key) != nil; got != want {
+			t.Errorf("%q a key that can't be opened: %v, want %v (keys %q)", key, got, want, st.storeKeys())
+		}
+	}
+	gitLoop := takeFolderStore(t, "4\n", true, "main")
+	takeFolderLoop(t, filepath.Join(gitLoop.Cfg.Data, "main", ".git"))
+	if err := takeFolderScan(t, gitLoop); err == nil {
+		t.Errorf("a .git that can't be looked at: nil error, keys %q", gitLoop.storeKeys())
+	}
+	set(t, &openStore, &Opener{})
+	whole := takeFolderStore(t, "4\n", false)
+	if err := whole.TakeFolder(whole.Cfg); err == nil {
+		t.Error("a build that keeps a wiki whole took format 4")
+	}
+}
+
+// A rescan that makes an opened store unopenable drops it: it reads no
+// more.
+func TestTakeFolderRescanDropsOpenedStore(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "plans/.git")
+	writePage(t, st, "plans/p.md")
+	if err := takeFolderScan(t, st); err != nil {
+		t.Fatal(err)
+	}
+	rules := storage.NameRules{Page: func(string) bool { return true }}
+	if _, _, err := st.OpenPages(rules).Read(context.Background(), "plans/p"); err != nil {
+		t.Fatalf("Read before: %v", err)
+	}
+	if err := os.Remove(filepath.Join(st.Cfg.Data, "plans", ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.scanStores(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.OpenPages(rules).Read(context.Background(), "plans/p"); err == nil {
+		t.Error("Read after plans lost its repository: nil error, want why it can't be opened")
+	}
+}
+
+// A folder whose name differs from a store's in case alone is said in
+// the log, not taken silently for none.
+func TestTakeFolderCaseOnlyFolderLogged(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true, "main/.git", "Dev/.git")
+	var err error
+	log := finishStderr(t, func() { err = takeFolderScan(t, st) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(log, "Dev differs from a store's folder (dev) in case alone") {
+		t.Errorf("log %q", log)
 	}
 }
 
@@ -241,7 +414,11 @@ func TestTakeFolderListedFolderAlwaysAKey(t *testing.T) {
 		t.Errorf("keys %q, want %q", got, want)
 	}
 	var folders []storage.StoreKey
-	for _, r := range st.Repositories() {
+	repos, err := st.Repositories()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range repos {
 		folders = append(folders, r.Key)
 	}
 	if !slices.Equal(folders, want) {

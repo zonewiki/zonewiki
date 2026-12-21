@@ -63,7 +63,7 @@ func transferR6Export(t *testing.T, wk *wiki.Wiki) (wikiarchive.Found, string) {
 // the folder's repository, a file not committed named as git names it.
 func TestTransferR6OneStoreExportsTheTopRepository(t *testing.T) {
 	wk := transferR6Wiki(t, false)
-	if got := exportRepos(wk); !slices.Equal(got, []exportRepo{{folder: "", dir: wk.Store.Cfg.Data, key: ""}}) {
+	if got, err := exportRepos(wk); err != nil || !slices.Equal(got, []exportRepo{{folder: "", dir: wk.Store.Cfg.Data, key: ""}}) {
 		t.Errorf("exportRepos: %+v", got)
 	}
 	found, top := transferR6Export(t, wk)
@@ -76,7 +76,7 @@ func TestTransferR6OneStoreExportsTheTopRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "dev", "c.md"), []byte("# C\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got := notInGit(wk); !slices.Equal(got, []string{"dev/c.md"}) {
+	if got, err := notInGit(wk); err != nil || !slices.Equal(got, []string{"dev/c.md"}) {
 		t.Errorf("notInGit: %q", got)
 	}
 }
@@ -89,7 +89,7 @@ func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 	wk := transferR6Wiki(t, true)
 	data := wk.Store.Cfg.Data
 	want := []exportRepo{{folder: "main", dir: filepath.Join(data, "main"), key: "main"}, {folder: "dev", dir: filepath.Join(data, "dev"), key: "dev"}}
-	if got := exportRepos(wk); !slices.Equal(got, want) {
+	if got, err := exportRepos(wk); err != nil || !slices.Equal(got, want) {
 		t.Errorf("exportRepos: %+v, want %+v", got, want)
 	}
 	found, top := transferR6Export(t, wk)
@@ -104,7 +104,7 @@ func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, "dev", "c.md"), []byte("# C\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if got := notInGit(wk); !slices.Equal(got, []string{"dev/c.md"}) {
+	if got, err := notInGit(wk); err != nil || !slices.Equal(got, []string{"dev/c.md"}) {
 		t.Errorf("notInGit: %q", got)
 	}
 }

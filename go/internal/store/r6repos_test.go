@@ -45,11 +45,11 @@ func TestR6NoRepositoryOfEachStore(t *testing.T) {
 func TestR6RepositoriesOfEachStore(t *testing.T) {
 	st, main, dev := perRepoStore(t, false)
 	want := []Repository{{Key: "main", Folder: "main", Dir: main.dir()}, {Key: "dev", Folder: "dev", Dir: dev.dir()}}
-	if got := st.Repositories(); !slices.Equal(got, want) {
+	if got, err := st.Repositories(); err != nil || !slices.Equal(got, want) {
 		t.Errorf("two stores: %+v, want %+v", got, want)
 	}
 	whole := testStore(t, nil)
-	if got := whole.Repositories(); !slices.Equal(got, []Repository{{Key: "", Folder: "", Dir: whole.Cfg.Data}}) {
+	if got, err := whole.Repositories(); err != nil || !slices.Equal(got, []Repository{{Key: "", Folder: "", Dir: whole.Cfg.Data}}) {
 		t.Errorf("one store: %+v", got)
 	}
 }

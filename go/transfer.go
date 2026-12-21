@@ -234,7 +234,11 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err := wk.Store.OwnerError(); err != nil { // before any git, as the start (WikiFolderError)
 		return err
 	}
-	for _, repo := range exportRepos(wk) {
+	repos, err := exportRepos(wk)
+	if err != nil {
+		return err
+	}
+	for _, repo := range repos {
 		if none, err := wk.Store.NoRepository(repo.key); err != nil {
 			return err
 		} else if none {
@@ -302,20 +306,29 @@ type exportRepo struct {
 }
 
 // exportRepos: the wiki's repositories (store.Repositories): the one at
-// the top of a wiki kept whole, else each store's at its folder.
-func exportRepos(wk *wiki.Wiki) []exportRepo {
+// the top of a wiki kept whole, else each store's at its folder; an
+// error where the store can't tell them (never none).
+func exportRepos(wk *wiki.Wiki) ([]exportRepo, error) {
 	var out []exportRepo
-	for _, r := range wk.Store.Repositories() {
+	repos, err := wk.Store.Repositories()
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range repos {
 		out = append(out, exportRepo{folder: r.Folder, dir: r.Dir, key: r.Key})
 	}
-	return out
+	return out, nil
 }
 
 // cloneWiki: the wiki's repositories cloned into the export's folder, each
 // at its folder, the top's first.
 func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
-	r.repos = exportRepos(wk)
+	repos, err := exportRepos(wk)
+	if err != nil {
+		return err
+	}
+	r.repos = repos
 	for _, repo := range r.repos {
 		// --no-local: as a client fetches it, not a copy of the repository's
 		// files, which Zonewiki packs and prunes while it runs. The clone's
@@ -403,7 +416,9 @@ func (r *exportRun) writeArchive() error {
 // report: what the command says when the archive is written: what changes
 // it is without, on stderr, and what it holds.
 func (r *exportRun) report(wk *wiki.Wiki) {
-	if pending := notInGit(wk); len(pending) > 0 {
+	if pending, err := notInGit(wk); err != nil {
+		fmt.Fprintf(r.stderr, "zonewiki export: which files hold changes not committed yet, and so aren't in the export, can't be told: %v\n", err)
+	} else if len(pending) > 0 {
 		fmt.Fprintf(r.stderr, "zonewiki export: %s that aren't committed yet, and those changes aren't in the export: %s. "+
 			"Zonewiki commits a page's text at Done or at its next change: open and save what should come along, then export again.\n",
 			history.Counted(len(pending), "file holds changes", "files hold changes"), shownNames(pending))
@@ -469,10 +484,15 @@ func writeArchiveFile(path, dir string, repos []string) (int64, error) {
 // of its repositories, named from the wiki's folder (an
 // auto-save not committed, an edit on disk, a new file): a clone, and so
 // an export, is without them. Read without taking git's locks (no git
-// call does: gitrepo), which a running Zonewiki's commits need.
-func notInGit(wk *wiki.Wiki) []string {
+// call does: gitrepo), which a running Zonewiki's commits need. An
+// error where the repositories can't be told.
+func notInGit(wk *wiki.Wiki) ([]string, error) {
+	repos, err := exportRepos(wk)
+	if err != nil {
+		return nil, err
+	}
 	var names []string
-	for _, repo := range exportRepos(wk) {
+	for _, repo := range repos {
 		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "--untracked-files=all")
 		for _, line := range strings.Split(r.Stdout, "\n") {
 			if len(line) > 3 {
@@ -484,7 +504,7 @@ func notInGit(wk *wiki.Wiki) []string {
 			}
 		}
 	}
-	return names
+	return names, nil
 }
 
 // printableWriter: what the host's commands say (export, import),

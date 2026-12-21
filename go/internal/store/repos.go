@@ -105,25 +105,42 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 // than the one it lands in is refused from now on (otherStoresNamed), so
 // every test on such a wiki checks Zonewiki's words.
 func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) {
-	st.setLayout(layout, keys, true)
+	st.setLayout(layout, keys, true, nil)
 }
 
 // setLayout: the wiki kept from now on in the stores keys under layout,
 // none of them unopenable, a message naming another store's rel refused
-// or not (namesRefused); the pages opened again at the next call
-// (OpenPages), the router before closed. SplitStores and TakeFolder
-// alone call it.
-func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused bool) {
-	st.repos.Lock()
-	st.repos.layout, st.repos.keys, st.repos.namesRefused = layout, slices.Clone(keys), namesRefused
-	st.repos.unopenable = nil
-	st.repos.Unlock()
+// or not (namesRefused), every read and write refused with why where
+// refused isn't nil (tableErr); the pages opened again at the next call
+// (OpenPages), the router before closed, in one step under both tables'
+// locks (pageStore's first), so no OpenPages between keeps the old
+// router. SplitStores and TakeFolder alone call it.
+func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused bool, refused error) {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
+	st.repos.Lock()
+	st.repos.layout, st.repos.keys, st.repos.namesRefused = layout, slices.Clone(keys), namesRefused
+	st.repos.unopenable, st.repos.refused = nil, refused
+	st.repos.gen++
+	st.repos.Unlock()
+	st.dropPagesLocked()
+}
+
+// dropPagesLocked: the router closed and the pages opened again at the
+// next call (OpenPages); pageStore's lock held.
+func (st *Store) dropPagesLocked() {
 	if st.pageStore.router != nil {
 		closeRouter(st.pageStore.router)
 	}
 	st.pageStore.data, st.pageStore.pages, st.pageStore.router = "", nil, nil
+}
+
+// tableErr: why the table of stores refuses every read and write
+// (repos.refused); nil where it answers.
+func (st *Store) tableErr() error {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	return st.repos.refused
 }
 
 // repoAt: the repository the wiki rel is kept in, under the wiki's
@@ -159,8 +176,12 @@ type Repository struct {
 }
 
 // Repositories: the wiki's repositories, in the order of their keys
-// (storeKeys): the one at the wiki's folder of a wiki kept whole.
-func (st *Store) Repositories() []Repository {
+// (storeKeys): the one at the wiki's folder of a wiki kept whole. An
+// error where the table refuses (tableErr): never none.
+func (st *Store) Repositories() ([]Repository, error) {
+	if err := st.tableErr(); err != nil {
+		return nil, err
+	}
 	var out []Repository
 	for _, r := range st.allRepos() {
 		folder := ""
@@ -169,7 +190,7 @@ func (st *Store) Repositories() []Repository {
 		}
 		out = append(out, Repository{Key: r.key, Folder: folder, Dir: r.dir()})
 	}
-	return out
+	return out, nil
 }
 
 // layoutOf: the store a wiki rel is kept in under the wiki's layout
@@ -192,11 +213,15 @@ func (st *Store) Layout() place.StoreLayout {
 // storeKeys: the wiki's stores, a copy: those a test set or the scan
 // found (repos.keys), or the one "" of a wiki kept whole; under
 // SpaceStores none before the scan, never "" (the wiki's top, which no
-// store's repository is). With layoutOf, the one source of the
-// repositories' table and the router's.
+// store's repository is); none where the table refuses (tableErr), so
+// no start's GitSetup or pack reaches a store then. With layoutOf, the
+// one source of the repositories' table and the router's.
 func (st *Store) storeKeys() []storage.StoreKey {
 	st.repos.Lock()
 	defer st.repos.Unlock()
+	if st.repos.refused != nil {
+		return nil
+	}
 	if len(st.repos.keys) == 0 && st.repos.layout != place.SpaceStores {
 		return []storage.StoreKey{""}
 	}
