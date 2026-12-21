@@ -176,6 +176,7 @@ func TestFormatRefusalIn(t *testing.T) {
 		{"served before the file", "", "", true, "format 0 (" + OldFormatFileName + "; 0: none, from before the file)"},
 		{"imported before the file", "", "imported", false, "format 0 (" + OldFormatFileName + "; 0: none, from before the file)"},
 		{"newer", "5\n", "", false, "format 5 (" + FormatFileName + "), which a newer Zonewiki wrote"},
+		{"newer cut off", "5\n", "switch", false, "format 5 (" + FormatFileName + "), which a newer Zonewiki wrote"},
 		{"format file unreadable", "four\n", "", false, "how far a format of the wiki got can't be read"},
 		{"cut off", "4\n", "switch", false, "cut off in its switch (format 4, its journal says switch): run zonewiki format again to finish it"},
 	} {
