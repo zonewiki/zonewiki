@@ -148,17 +148,20 @@ func TestImportRefusesNewerFormatArchive(t *testing.T) {
 }
 
 // An old archive (its list says no format) of a wiki kept whole whose
-// format file (.zone-format) can't be read is refused saying "its
+// format file (.zone-format) can't be read, or says a format a wiki kept
+// whole never has (4 and up, newer ones too), is refused saying "its
 // format file", not .zone/format, which a whole wiki doesn't have.
 func TestImportNamesAWholeWikisFormatFile(t *testing.T) {
-	whole := transferFormatWhole(t, 0)
-	transferSpacesWrite(t, whole, map[string]string{store.OldFormatFileName: "four\n"})
-	transferSpacesGit(t, whole, "add", "-A")
-	transferSpacesGit(t, whole, "commit", "-q", "-m", "format")
-	file := transferFormatArchive(t, whole, []string{""}, 3, `{"format":2,"repos":[{"folder":""}]}`)
-	err := transferSpacesImport(t, file, filepath.Join(t.TempDir(), "w"))
-	if err == nil || !strings.Contains(err.Error(), "the archive's format file can't be read") {
-		t.Errorf("a .zone-format that can't be read: %v", err)
+	for _, says := range []string{"four", strconv.Itoa(store.ReposFormat), strconv.Itoa(store.WikiFormat + 1)} {
+		whole := transferFormatWhole(t, 0)
+		transferSpacesWrite(t, whole, map[string]string{store.OldFormatFileName: says + "\n"})
+		transferSpacesGit(t, whole, "add", "-A")
+		transferSpacesGit(t, whole, "commit", "-q", "-m", "format")
+		file := transferFormatArchive(t, whole, []string{""}, 3, `{"format":2,"repos":[{"folder":""}]}`)
+		err := transferSpacesImport(t, file, filepath.Join(t.TempDir(), "w"))
+		if err == nil || !strings.Contains(err.Error(), "the archive's format file can't be read") {
+			t.Errorf("a .zone-format saying %s: %v", says, err)
+		}
 	}
 }
 

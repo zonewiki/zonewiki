@@ -1110,20 +1110,20 @@ func (r *importRun) writeState() error {
 }
 
 // checkFormat: the format of the wiki kept whole in the archive, from its
-// format file in its repository: one a newer Zonewiki wrote is refused,
-// and so is one other than the archive's list says (archiveFormat).
+// format file in its repository (.zone-format: its .zone/ is dropped
+// before, fetchHistory), refused where it can't be read, which takes in one
+// saying format 4 or more (ReadFormatIn), a newer Zonewiki's too, so
+// none read here is newer than WikiFormat; and refused where it is
+// other than the archive's list says (archiveFormat).
 func (r *importRun) checkFormat() error {
 	format, err := store.ReadFormatIn(r.wiki)
 	if err != nil {
-		return fmt.Errorf("the archive's format file can't be read (%v).", err) // .zone/format or, up to format 3, .zone-format
+		return fmt.Errorf("the archive's format file can't be read (%v).", err)
 	}
 	r.format = format
-	switch {
-	case format > store.WikiFormat:
-		return newerFormatError(format, store.WikiFormat, "its format file")
-	case r.found.HasWikiFormat && format != r.found.WikiFormat:
+	if r.found.HasWikiFormat && format != r.found.WikiFormat {
 		return fmt.Errorf("the archive says the wiki's files are in format %d, and its format file says %d: which is right "+
-			"can't be told. Export the wiki again.", r.found.WikiFormat, format) // .zone/format or, up to format 3, .zone-format
+			"can't be told. Export the wiki again.", r.found.WikiFormat, format)
 	}
 	return nil
 }
