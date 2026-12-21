@@ -167,8 +167,8 @@ func TestStartRefusesRootGitFormat4(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.StartFolderError(); err == nil || !strings.Contains(err.Error(), "no repository holds another") {
-		t.Errorf("a new wiki with a root .git: %v, want refused", err)
+	if err := st.StartFolderError(); err == nil || !strings.Contains(err.Error(), "zonewiki space adopt") || strings.Contains(err.Error(), "--init") {
+		t.Errorf("a new wiki with a root .git: %v, want refused naming zonewiki space adopt, not --init", err)
 	}
 }
 
