@@ -1,8 +1,8 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
-. 2148/2613 82.2%
-internal/access 2435/2805 86.8%
-internal/adopt 367/380 96.6%
+. 2490/2952 84.3%
+internal/access 2463/2832 87.0%
+internal/adopt 551/586 94.0%
 internal/asker 9/10 90.0%
 internal/atomicfile 175/189 92.6%
 internal/branchlocktest 10/13 76.9%
@@ -10,8 +10,8 @@ internal/commitwords 43/54 79.6%
 internal/content 738/794 92.9%
 internal/embeds 34/34 100.0%
 internal/encoder 600/609 98.5%
-internal/gitrepo 223/241 92.5%
-internal/gitstore 1851/1969 94.0%
+internal/gitrepo 238/260 91.5%
+internal/gitstore 1853/1972 94.0%
 internal/history 402/495 81.2%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 27/27 100.0%
@@ -25,10 +25,10 @@ internal/pagefiles 219/296 74.0%
 internal/pages 3679/4143 88.8%
 internal/people 979/1043 93.9%
 internal/place 661/662 99.8%
-internal/reformat 575/579 99.3%
+internal/reformat 828/836 99.0%
 internal/refusal 0/8 0.0%
 internal/render 1160/1209 95.9%
-internal/router 586/645 90.9%
+internal/router 586/646 90.7%
 internal/router/routertest 0/52 0.0%
 internal/said 0/2 0.0%
 internal/search 836/997 83.9%
@@ -36,20 +36,20 @@ internal/semantic 516/600 86.0%
 internal/settingsfile 151/158 95.6%
 internal/shared 712/1199 59.4%
 internal/shared/sharedtest 42/43 97.7%
-internal/spaces 2041/2369 86.2%
+internal/spaces 2029/2357 86.1%
 internal/storage 391/393 99.5%
 internal/storage/storagetest 0/1541 0.0%
-internal/store 2784/3102 89.7%
+internal/store 3095/3445 89.8%
 internal/taskfiles 1722/1824 94.4%
 internal/tasklogic 430/601 71.5%
 internal/taskmodel 205/212 96.7%
-internal/tasks 2649/3387 78.2%
+internal/tasks 2677/3423 78.2%
 internal/tasksyntax 754/863 87.4%
 internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 5450/7358 74.1%
-internal/wiki 308/419 73.5%
+internal/web 5511/7414 74.3%
+internal/wiki 312/425 73.4%
 internal/wiki/wikitest 163/460 35.4%
-internal/wikiarchive 291/306 95.1%
+internal/wikiarchive 298/312 95.5%
