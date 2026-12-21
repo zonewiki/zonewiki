@@ -143,11 +143,14 @@ type GuideReading struct {
 	unlisted   error
 	failedIn   map[place.Place]bool
 	unlistedIn []string
+	// layout: the one the reading was read under, whose folders
+	// unlistedIn names.
+	layout place.StoreLayout
 }
 
 // unread: the reading may have missed what a guide of p pulls in.
 func (r GuideReading) unread(p place.Place) bool {
-	folder, ok := p.Folder()
+	folder, ok := r.layout.Folder(p)
 	below := func(f string) bool { return ok && strings.HasPrefix(folder+"/", f+"/") }
 	return r.unlisted != nil || r.failedIn[p] || slices.ContainsFunc(r.unlistedIn, below)
 }
@@ -238,7 +241,7 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 		return inside && guidePullable(l, slashJoin(l.MainFolder(), filepath.ToSlash(rel)))
 	}
 	steps := PullsNearestFirst(root, slices.Collect(maps.Keys(tops)), textOf, pulls)
-	return GuideReading{tops, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn}
+	return GuideReading{tops, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, l}
 }
 
 // errNoGuideRoot: the wiki's guide has no folder under the layout of the

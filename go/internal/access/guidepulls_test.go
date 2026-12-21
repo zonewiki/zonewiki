@@ -274,9 +274,10 @@ func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 }
 
 // guideReadingOf: the reading of what r kept, as spaceGuidesReading makes
-// it, with no guide read: its unlisted, failedIn and unlistedIn.
+// it, with no guide read: its unlisted, failedIn and unlistedIn, under
+// the layout of the time.
 func guideReadingOf(r guideReader) GuideReading {
-	return GuideReading{unlisted: r.unlisted, failedIn: r.failedIn, unlistedIn: r.unlistedIn}
+	return GuideReading{unlisted: r.unlisted, failedIn: r.failedIn, unlistedIn: r.unlistedIn, layout: r.ac.Layout()}
 }
 
 // A guides listing that skipped a user's folder (spelled otherwise on
@@ -324,5 +325,26 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 		if g := guideReadingOf(n); g.unread(garden) || g.unread(bobs) || g.unreadAny() {
 			t.Errorf("keep(%v): a place unread", err)
 		}
+	}
+}
+
+// Under SpaceStores a guides listing that skipped a user's folder (~/Bob,
+// spelled otherwise, no store's own) leaves that user's places below it
+// unread, their personal space and a private space alike, as their folders
+// lie there (~/bob/home, ~/bob/proj), and no other user's: the reading
+// asks the folder of the layout it was read under, not OneStore's.
+func TestGuideReadingKeepsWhatTheListingMissedOnSpaceStores(t *testing.T) {
+	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", ""))
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/bob/home", "~/bob/proj", "~/bobby/proj"})
+	r := guideReader{ac: ac, placeOf: ac.PlaceOf}
+	r.keep(&storage.Skipped{Entries: []string{"~/Bob: denied"}, Folders: []string{"~/Bob"}}, func(string) bool { return false })
+	g := guideReadingOf(r)
+	for _, p := range []place.Place{{Kind: place.OfUser, Name: "bob"}, {Kind: place.OfUser, Name: "bob", Space: "proj"}} {
+		if !g.unread(p) {
+			t.Errorf("%+v, below the skipped folder, read", p)
+		}
+	}
+	if p := (place.Place{Kind: place.OfUser, Name: "bobby", Space: "proj"}); g.unread(p) {
+		t.Errorf("%+v, not below the skipped folder, unread", p)
 	}
 }

@@ -399,7 +399,7 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	for _, s := range starts {
 		start[s] = true
 	}
-	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls, r.unlisted, r.failedIn, r.unlistedIn}
+	return GuideReading{start, PullsNearestFirst(root, starts, textOf, pulls), pulls, r.unlisted, r.failedIn, r.unlistedIn, l}
 }
 
 // samePlace: the files a and b (absolute, resolved) are in the wiki
@@ -1482,12 +1482,19 @@ func ReplaceName(msg, name, as string) string {
 }
 
 // SpaceTop: folder is a space's own folder or one above it, which Move
-// folder… doesn't move: by its names alone (SpaceTopByName), and a private
-// space's folder once user finds it there (privateTop, user's own place):
-// to anyone else that is a folder of a user's, not there for them, so what
-// they are answered is a missing folder's, as for any other of it.
+// folder… doesn't move: by its names alone (SpaceTopByName), and user's
+// own private space's folder (OwnPrivateTop).
 func (ac *Access) SpaceTop(user Asker, folder string) bool {
-	return ac.SpaceTopByName(folder) || ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
+	return ac.SpaceTopByName(folder) || ac.OwnPrivateTop(user, folder)
+}
+
+// OwnPrivateTop: folder is a private space's own folder (privateTop) and
+// the space is user's own: to anyone else that is a folder of a user's,
+// not there for them, so what they are answered is a missing folder's, as
+// for any other of it. By the name's shape and the asker alone, under
+// either layout (SpaceTopByName is true of it too under SpaceStores).
+func (ac *Access) OwnPrivateTop(user Asker, folder string) bool {
+	return ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)
 }
 
 // IsQuicknote: slug is a note (the layout's QuicknoteRE) at the top of a
