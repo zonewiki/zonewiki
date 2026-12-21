@@ -63,7 +63,7 @@ func TestAScopeCoversItsFoldersOnly(t *testing.T) {
 		{Under("a/b"), []string{"a/b/x"}, []string{"a/x", "a/bc/x"}, []string{"a", "a/b", "a/b/c"}, []string{"a/c", "b"}},
 		{In(""), []string{"x"}, []string{"a/x"}, nil, []string{"a"}},
 		{In("a"), []string{"a/x"}, []string{"x", "a/b/x"}, []string{"a"}, []string{"a/b", "b"}},
-		{Whole().But("spaces"), []string{"x", "a/x"}, []string{"spaces", "spaces/x", "spaces/a/x"}, []string{"a"}, []string{"spaces", "spaces/a"}},
+		{Whole().But("dev"), []string{"x", "a/x"}, []string{"dev", "dev/x", "dev/a/x"}, []string{"a"}, []string{"dev", "dev/a"}},
 		{In("").But("x"), []string{"y"}, []string{"x", "a/y"}, nil, []string{"a"}},
 		{Under("a").And(In("")), []string{"a/x", "x"}, []string{"b/x"}, []string{"a"}, []string{"b"}},
 		{Under("a").But("a/b").And(Under("a/b/c")), []string{"a/x", "a/b/c/x"}, []string{"a/b/x"}, []string{"a/b", "a/b/c"}, []string{"a/b/d"}},
