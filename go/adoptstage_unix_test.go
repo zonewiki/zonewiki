@@ -131,9 +131,16 @@ func TestAdoptStageSameSha(t *testing.T) {
 	var shas []string
 	for range 2 {
 		cutOff("dev")
-		code, out, errs := adoptFrameRun(getenv, "dev", "--dry-run", "--json")
-		if code != 0 {
-			t.Fatalf("adopt: %d %s %s", code, out, errs)
+		var date []byte
+		code, out, errs := adoptStageRun(t, getenv, func(step string) error {
+			var err error
+			if step == "staged" {
+				date, err = exec.Command("git", "-C", filepath.Join(adopt.StageDir(dir, 1), "repo"), "log", "-1", "--format=%at %ct").Output()
+			}
+			return err
+		}, "dev", "--dry-run", "--json")
+		if code != 0 || string(date) != "1700000000 1700000000\n" {
+			t.Fatalf("adopt: %d %s %s, dated %q", code, out, errs, date)
 		}
 		shas = append(shas, adoptStageSummary(t, out).Adopted)
 		adoptStageLeftNothing(t, dir)
