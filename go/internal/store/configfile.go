@@ -127,7 +127,7 @@ func (st *Store) takeSettingsLock(shared bool) (unlock func(), err error) {
 			st.FormatHeld()
 		}
 	}
-	unlock, err = lockFileSaid(path+".lock", shared, held)
+	unlock, err = lockFileSaid(path+".lock", shared, true, held)
 	if err != nil {
 		return nil, err
 	}

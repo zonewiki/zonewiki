@@ -19,7 +19,7 @@ func LockFile(path string) (unlock func(), err error) { return func() {}, nil }
 func LockFileNow(path string) (unlock func(), err error) { return nil, errors.ErrUnsupported }
 
 // lockFileSaid: LockFile, none, never waiting.
-func lockFileSaid(path string, shared bool, held func()) (unlock func(), err error) {
+func lockFileSaid(path string, shared, wait bool, held func()) (unlock func(), err error) {
 	return func() {}, nil
 }
 

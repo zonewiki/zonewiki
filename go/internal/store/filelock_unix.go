@@ -13,29 +13,19 @@ import (
 
 // LockFile takes an exclusive lock on path (made if missing), held until
 // unlock: the settings commands, one at a time (commands.go).
-func LockFile(path string) (unlock func(), err error) { return lockFileSaid(path, false, nil) }
+func LockFile(path string) (unlock func(), err error) { return lockFileSaid(path, false, true, nil) }
 
 // LockFileNow: LockFile without waiting: ErrLockTaken where another
 // holds the lock (another process, or another open of path in this one).
 func LockFileNow(path string) (unlock func(), err error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, ErrLockTaken
-		}
-		return nil, err
-	}
-	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }, nil
+	return lockFileSaid(path, false, false, nil)
 }
 
 // lockFileSaid: LockFile, shared where shared (beside other shared
 // holders, never beside an exclusive one); where another holds it so that
-// it must wait, held (nil: nothing) is called once before it waits.
-func lockFileSaid(path string, shared bool, held func()) (unlock func(), err error) {
+// it must wait, held (nil: nothing) is called once before it waits, or,
+// where not wait, ErrLockTaken.
+func lockFileSaid(path string, shared, wait bool, held func()) (unlock func(), err error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
@@ -45,7 +35,10 @@ func lockFileSaid(path string, shared bool, held func()) (unlock func(), err err
 		how = syscall.LOCK_SH
 	}
 	err = syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
-	if errors.Is(err, syscall.EWOULDBLOCK) {
+	switch {
+	case errors.Is(err, syscall.EWOULDBLOCK) && !wait:
+		err = ErrLockTaken
+	case errors.Is(err, syscall.EWOULDBLOCK):
 		if held != nil {
 			held()
 		}
