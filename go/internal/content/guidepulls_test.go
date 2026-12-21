@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -23,10 +24,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Content {
 	t.Helper()
 	cn, _ := configContent(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	if git {
-		cn.Cfg.Caps.History = true
-		if err := cn.GitSetup(); err != nil {
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, cn.Store)
 	}
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, cn, "ops", "members = dana:owns\n")

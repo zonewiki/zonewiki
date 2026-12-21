@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // x5MoveOne: the page file from moved to to in one version of user's
@@ -44,10 +45,7 @@ func TestAMoveSeenFromOneSideIsToldAsThatSide(t *testing.T) {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}
 	cn, _ := configContent(t, user("alice")+user("bob"))
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Skip("no git")
-	}
+	storetest.GitOn(t, cn.Store, "~/alice/home", "~/bob/home")
 	storeLand(t, cn, "alice", "Create pages", map[string]string{
 		"main/plan.md": "# Plan\n", layouttest.Own("alice", "hideout.md"): "# Hideout\n",
 	})

@@ -69,8 +69,7 @@ func TestCommitDrafts(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
 	for _, rel := range []string{"p.md", "q.md"} {
 		writeTestPage(t, cn, rel)
@@ -98,8 +97,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	path := filepath.Join(cn.Cfg.Data, "uploads", "x.png")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)

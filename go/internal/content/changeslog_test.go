@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // changesLogWiki: a wiki whose history has what a list of changes must
@@ -31,10 +32,7 @@ func changesLogWiki(t *testing.T) *Content {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	wikiZoneForLogs(t, cn)
 	base := time.Now().Add(-30*24*time.Hour - 7*time.Minute)
 	step := 0
@@ -46,7 +44,7 @@ func changesLogWiki(t *testing.T) *Content {
 			author = at
 		}
 		cmd := exec.Command("git", args...)
-		cmd.Dir = cn.Cfg.Data
+		cmd.Dir = filepath.Join(cn.Cfg.Data, "main")
 		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=Zonewiki",
 			"GIT_COMMITTER_EMAIL=zone@zone", "GIT_AUTHOR_DATE="+author, "GIT_COMMITTER_DATE="+at)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -55,7 +53,7 @@ func changesLogWiki(t *testing.T) *Content {
 	}
 	write := func(rel string) {
 		t.Helper()
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+		p := filepath.Join(cn.Cfg.Data, "main", filepath.FromSlash(rel))
 		old, _ := os.ReadFile(p)
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
@@ -75,7 +73,7 @@ func changesLogWiki(t *testing.T) *Content {
 	commit("", "Create top", "top.md", "x/a.md")
 	commit("2020-01-02T23:30:00+09:00", "Update a\nfrom a remote", "x/a.md", "secret/s.md")
 	commit("", "Update b (MCP)"+history.CommitTrailers("Claude", "https://example.org/x"), "x/b.md")
-	commit("", history.WithTrailers("Update task", []string{"Task: 1"}), layouttest.TasksFile(layouttest.Main), "top.md")
+	commit("", history.WithTrailers("Update task", []string{"Task: 1"}), strings.TrimPrefix(layouttest.TasksFile(layouttest.Main), "main/"), "top.md")
 	commit("", "Save state", ".zone/state.json")
 	git("", "rm", "-q", "--cached", ".zone/state.json")
 	git("", "commit", "-q", "-m", history.UntrackMessage)
@@ -101,7 +99,7 @@ func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
 	storeOnDiskOnly(t, "compares with git log --all")
 	cn := changesLogWiki(t)
 	hide := func(sha, path string) bool {
-		return !strings.HasPrefix(path, "secret/") && !strings.HasPrefix(path, ".zone/")
+		return !strings.HasPrefix(path, "main/secret/") && !strings.HasPrefix(path, "main/.zone/")
 	}
 	noAssistant := func(e history.LogEntry) bool { return !e.ByAssistant() }
 	day := time.Now().Add(-30*24*time.Hour + 8*time.Hour).Format("2006-01-02")
@@ -118,13 +116,13 @@ func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
 		{"a few", "", nil, 3, hide, nil},
 		{"one", "", nil, 1, hide, nil},
 		{"kept", "", nil, 50, hide, noAssistant},
-		{"a folder", "", []string{"x/"}, 50, hide, nil},
-		{"a hidden folder", "", []string{"secret/"}, 50, hide, nil},
-		{"watched", "", []string{"top.md", "x/sub/", "x/b.md"}, 50, hide, nil},
-		{"a page at the top", "", []string{"top.md"}, 50, hide, nil},
-		{"a page and none", "", []string{"x/none.md"}, 50, hide, nil},
+		{"a folder", "", []string{"main/x/"}, 50, hide, nil},
+		{"a hidden folder", "", []string{"main/secret/"}, 50, hide, nil},
+		{"watched", "", []string{"main/top.md", "main/x/sub/", "main/x/b.md"}, 50, hide, nil},
+		{"a page at the top", "", []string{"main/top.md"}, 50, hide, nil},
+		{"a page and none", "", []string{"main/x/none.md"}, 50, hide, nil},
 		{"since", day, nil, 50, hide, nil},
-		{"since, a folder", day, []string{"x/"}, 2, hide, nil},
+		{"since, a folder", day, []string{"main/x/"}, 2, hide, nil},
 		{"since no such day", "2026-13-01", nil, 50, hide, nil},
 		{"none", "", nil, 0, hide, nil},
 	} {
@@ -152,7 +150,8 @@ func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
 	}
 }
 
-// changesLogOracle: the wiki's log as git's own log of everything gave it
+// changesLogOracle: the main space's log as git's own log of everything
+// in its repository gave it, its files and versions named as the wiki's
 // (store.GitLogAll's loop, git asked for more until limit are found, twice
 // as many each time): what changesLog, which reads the history's Log, is
 // held to. A history Log built to the same ask would only restate
@@ -166,11 +165,30 @@ func changesLogOracle(cn *Content, since string, paths []string, limit int, see 
 		batch = max(2*limit, 50)
 	}
 	asked := history.PathsOf(paths)
+	var inMain []string
+	for _, p := range paths {
+		inMain = append(inMain, strings.TrimPrefix(p, "main/"))
+	}
+	git := func(args ...string) store.GitResult { // in the wiki's zone, as Zonewiki runs it (ZoneEnv)
+		cmd := exec.Command("git", args...)
+		cmd.Dir = filepath.Join(cn.Cfg.Data, "main")
+		cmd.Env = append(os.Environ(), cn.ZoneEnv()...)
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		code := 0
+		if err := cmd.Run(); err != nil {
+			code = -1
+			if exit, ok := err.(*exec.ExitError); ok {
+				code = exit.ExitCode()
+			}
+		}
+		return store.GitResult{Stdout: stdout.String(), Stderr: stderr.String(), Code: code}
+	}
 	var entries []history.LogEntry
 	for skip := 0; len(entries) < limit; skip, batch = skip+batch, 2*batch {
-		r := cn.RunGit(history.LogAllArgs(since, paths, batch, skip)...)
+		r := git(history.LogAllArgs(since, inMain, batch, skip)...)
 		if r.Code != 0 {
-			if any := cn.RunGit("rev-list", "-n1", "--all"); any.Code == 0 && strings.TrimSpace(any.Stdout) == "" {
+			if any := git("rev-list", "-n1", "--all"); any.Code == 0 && strings.TrimSpace(any.Stdout) == "" {
 				return nil, nil
 			}
 			return nil, fmt.Errorf("git couldn't give the wiki's log (exit %d): %s", r.Code, strings.TrimSpace(r.Stderr))
@@ -181,11 +199,14 @@ func changesLogOracle(cn *Content, since string, paths []string, limit int, see 
 			if len(parts) != 14 {
 				continue
 			}
-			e := history.LogEntry{Sha: storage.VersionAt{ID: storage.Version(parts[0])}, Time: parts[1], Rel: parts[2], Author: cn.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[13],
+			e := history.LogEntry{Sha: storage.VersionAt{Store: "main", ID: storage.Version(parts[0])}, Time: parts[1], Rel: parts[2], Author: cn.CommitAuthor(parts[3]), Email: parts[4], Msg: parts[13],
 				CommitMark: history.CommitMarkOf(parts[6], parts[7], parts[8], parts[9], parts[10]), TaskMark: history.TaskMarkOf(parts[11], parts[12])}
 			e.At, _ = strconv.ParseInt(parts[5], 10, 64)
 			for i := 0; i+1 < len(record.Fields); i += 2 {
 				kind, n := record.Fields[i], record.Fields[i+1]
+				if n != "" {
+					n = "main/" + n
+				}
 				switch {
 				case n == "" || kind == "":
 				case !asked.Takes(n):
@@ -232,12 +253,12 @@ func changesLogUnclocked(entries []history.LogEntry) {
 	}
 }
 
-// changesLogGit: git run in cn's wiki as alice (an author's name and
+// changesLogGit: git run in the main space's repository as alice (an author's name and
 // address Zonewiki writes for her), its output trimmed.
 func changesLogGit(t *testing.T, cn *Content, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
-	cmd.Dir = cn.Cfg.Data
+	cmd.Dir = filepath.Join(cn.Cfg.Data, "main")
 	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=alice", "GIT_AUTHOR_EMAIL=alice@zone", "GIT_COMMITTER_NAME=alice", "GIT_COMMITTER_EMAIL=alice@zone")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -258,20 +279,14 @@ func changesLogEntry(t *testing.T, cn *Content, user string, of history.ChangesO
 	return history.LogEntry{}, false
 }
 
-// What the list of changes leaves out or hides of a commit, now that it
-// reads the history itself, it leaves out and hides as before, each in
-// its own way: Zonewiki's own untrack commit, made by hand as alice
-// through an assistant, is told with no author and no assistant; in
-// sharing mode a commit that changed a page for sharing and one not is
-// not listed at all; a merge a remote brought is not listed (git's log
-// gave it no files), though its side line's commits are; a folder's list
-// names none of a commit's files outside the folder.
-func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
+// Zonewiki's own untrack commit, made by hand as alice through an
+// assistant, is told with no author and no assistant. Its subject is the
+// wiki kept whole, whose .zone/ was once in git (rps-6e-m/onestore-tests.md):
+// not converted.
+func TestChangesLogTellsTheUntrackCommitAsZonewikis(t *testing.T) {
 	storeOnDiskOnly(t, "git rm --cached of .zone/state.json")
 	t.Parallel()
 	cn := importOpContent(t)
-	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
-
 	pastContentWriteRel(t, cn, ".zone/state.json", "{}")
 	changesLogGit(t, cn, "add", "-f", ".zone/state.json")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Save state")
@@ -281,9 +296,22 @@ func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
 	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, untrack); !ok || e.Author != "" || e.ByAssistant() || e.Msg != history.UntrackMessage {
 		t.Errorf("the untrack commit: listed %v as %+v", ok, e)
 	}
+}
 
-	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
-	pastContentWriteRel(t, cn, "sec.md", "---\ntags: [noshare]\n---\n# Sec\n")
+// What the list of changes leaves out or hides of a commit, now that it
+// reads the history itself, it leaves out and hides as before, each in
+// its own way: in sharing mode a commit that changed a page for sharing and one not is
+// not listed at all; a merge a remote brought is not listed (git's log
+// gave it no files), though its side line's commits are; a folder's list
+// names none of a commit's files outside the folder.
+func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
+	storeOnDiskOnly(t, "commits and a merge by hand in git")
+	t.Parallel()
+	cn := importOpContent(t)
+	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
+
+	pastContentWriteRel(t, cn, "main/pub.md", "# Pub\n")
+	pastContentWriteRel(t, cn, "main/sec.md", "---\ntags: [noshare]\n---\n# Sec\n")
 	changesLogGit(t, cn, "add", "pub.md", "sec.md")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Create pub and sec")
 	both := headSHA(t, cn)
@@ -295,13 +323,13 @@ func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
 	}
 
 	changesLogGit(t, cn, "checkout", "-q", "-b", "side")
-	pastContentWriteRel(t, cn, "x/side.md", "# Side\n")
+	pastContentWriteRel(t, cn, "main/x/side.md", "# Side\n")
 	changesLogGit(t, cn, "add", "x/side.md")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Create x/side")
 	side := headSHA(t, cn)
 	changesLogGit(t, cn, "checkout", "-q", "-")
-	pastContentWriteRel(t, cn, "x/main.md", "# Main\n\nand top\n")
-	pastContentWriteRel(t, cn, "top.md", "# Top\n")
+	pastContentWriteRel(t, cn, "main/x/main.md", "# Main\n\nand top\n")
+	pastContentWriteRel(t, cn, "main/top.md", "# Top\n")
 	changesLogGit(t, cn, "add", "x/main.md", "top.md")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Create x/main and top")
 	mainSha := headSHA(t, cn)
@@ -313,7 +341,7 @@ func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
 	if _, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, side); !ok {
 		t.Error("the side line's commit isn't listed")
 	}
-	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{Under: "x"}, mainSha); !ok || !reflect.DeepEqual(e.Files, []string{"x/main.md"}) {
+	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{Under: "main/x"}, mainSha); !ok || !reflect.DeepEqual(e.Files, []string{"main/x/main.md"}) {
 		t.Errorf("x's list: listed %v with the files %q", ok, e.Files)
 	}
 }
@@ -330,21 +358,22 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	pastContentCommitPage(t, cn, "main/p.md", "# P\n\nfirst\n", "Create p")
 	edit := pastContentCommitPage(t, cn, "main/p.md", "# P\n\nsecond\n", "Save p")
 	listed := must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
-	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[storage.VersionAt{ID: storage.Version(edit)}]; !offered {
+	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[storage.VersionAt{Store: "main", ID: storage.Version(edit)}]; !offered {
 		t.Fatalf("no undo offered of %s: %+v", edit, listed)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit), "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, edit+"@main"), "", nil); err != nil {
 		t.Fatal(err)
 	}
-	undo := headSHA(t, cn)
+	head := headSHA(t, cn)
+	undo := head + "@main"
 	if cn.UndoneSaid(alice, "", undo) == "" {
 		t.Fatal("nothing said of the undo")
 	}
 	listed = must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
 	t.Run("git fails", func(t *testing.T) {
 		failingGit(t, "log")
-		for _, of := range []history.ChangesOf{{}, {Under: "x"}, {Since: "2020-01-01"}} {
+		for _, of := range []history.ChangesOf{{}, {Under: "main/x"}, {Since: "2020-01-01"}} {
 			if entries, err := cn.WikiChanges(alice, of, 10); err == nil {
 				t.Errorf("%+v: no error: %+v", of, entries)
 			}
@@ -363,11 +392,11 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	})
 	t.Run("git can't resolve", func(t *testing.T) {
 		failingGit(t, "rev-parse")
-		if said := cn.UndoneSaid(alice, "", undo[:7]); said != "" {
+		if said := cn.UndoneSaid(alice, "", head[:7]+"@main"); said != "" {
 			t.Errorf("said of the undo: %q", said)
 		}
 	})
-	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
+	if err := os.Rename(filepath.Join(cn.Cfg.Data, "main", ".git"), filepath.Join(cn.Cfg.Data, "main", ".git-away")); err != nil {
 		t.Fatal(err)
 	}
 	if entries, err := cn.WikiChanges(alice, history.ChangesOf{}, 10); err == nil {
@@ -384,11 +413,11 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	pastContentCommitPage(t, cn, "main/p.md", "# P\n", "Create p")
 	changesLogGit(t, cn, "commit", "-q", "--allow-empty", "-m", "Nothing")
 	empty := headSHA(t, cn)
-	if latest := cn.RecentCommits(cn.HistoryKeys()); latest.Has(storage.VersionAt{ID: storage.Version(empty)}) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
+	if latest := cn.RecentCommits(cn.HistoryKeys()); latest.Has(storage.VersionAt{Store: "main", ID: storage.Version(empty)}) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
 		t.Errorf("the latest: %+v", latest)
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, empty), "", nil); err == nil {
+	if _, err := cn.UndoChangesOp(ph, alice, undoVersionsAt(t, empty+"@main"), "", nil); err == nil {
 		t.Error("the commit of no file undone")
 	}
 }
@@ -401,10 +430,10 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "a git log cut short")
 	cn := importOpContent(t)
-	pastContentWriteRel(t, cn, "a.md", "# A\n")
-	pastContentWriteRel(t, cn, "secret/b.md", "# B\n")
+	pastContentWriteRel(t, cn, "main/a.md", "# A\n")
+	pastContentWriteRel(t, cn, "main/secret/b.md", "# B\n")
 	for _, args := range [][]string{{"add", "-f", "a.md", "secret/b.md"}, {"-c", "user.name=a", "-c", "user.email=a@zone", "commit", "-q", "-m", "Update both"}} {
-		if r := cn.RunGit(args...); r.Code != 0 {
+		if r := storetest.GitIn(t, cn.Store, "main", args...); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 	}
@@ -421,7 +450,7 @@ func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	see := func(sha, path string) bool { return !strings.HasPrefix(path, "secret/") }
+	see := func(sha, path string) bool { return !strings.HasPrefix(path, "main/secret/") }
 	if entries, err := cn.changesLog("", nil, 1, see, nil); err == nil {
 		t.Errorf("a log git cut short (exit 128) read as whole: %+v", entries)
 	}
@@ -430,16 +459,16 @@ func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 // A watched path that is no rel once cleaned (a hand-edited watch file's
 // "/x/" or "x/../") is left out: the other paths are listed as without
 // it, never an error for the whole list (review b6-4b1b1 F3). One that
-// cleans to a rel ("./top.md", "x/../top.md") is that rel, as git's
+// cleans to a rel ("./main/top.md", "main/x/../top.md") is that rel, as git's
 // literal pathspec read it.
 func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
 	cn := x3ChangesLogWiki(t)
-	want, err := cn.changesLog("", []string{"top.md"}, 50, nil, nil)
+	want, err := cn.changesLog("", []string{"main/top.md"}, 50, nil, nil)
 	if err != nil || len(want) == 0 {
-		t.Fatalf("top.md alone: %v, %d rows", err, len(want))
+		t.Fatalf("main/top.md alone: %v, %d rows", err, len(want))
 	}
 	changesLogUnclocked(want)
-	got, err := cn.changesLog("", []string{"/x/", "top.md", "x/../", "/top.md"}, 50, nil, nil)
+	got, err := cn.changesLog("", []string{"/x/", "main/top.md", "x/../", "/main/top.md"}, 50, nil, nil)
 	changesLogUnclocked(got)
 	if err != nil || changesLogRows(got) != changesLogRows(want) {
 		t.Errorf("with paths that are no clean rel: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))
@@ -447,7 +476,7 @@ func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
 	if got, err := cn.changesLog("", []string{"/x/", "x/../"}, 50, nil, nil); err != nil || len(got) != 0 {
 		t.Errorf("only paths that are no clean rel: %v, %d rows", err, len(got))
 	}
-	got, err = cn.changesLog("", []string{"./top.md", "x/../top.md"}, 50, nil, nil)
+	got, err = cn.changesLog("", []string{"./main/top.md", "main/x/../top.md"}, 50, nil, nil)
 	changesLogUnclocked(got)
 	if err != nil || changesLogRows(got) != changesLogRows(want) {
 		t.Errorf("paths that clean to top.md: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))
@@ -491,14 +520,11 @@ func x3ChangesLogWiki(t *testing.T) *Content {
 		return changesLogWiki(t)
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	wikiZoneForLogs(t, cn)
-	storeLand(t, cn, "alice", "Create top", map[string]string{"top.md": "more\n", "x/a.md": "more\n"})
-	storeLand(t, cn, "alice", "Update b", map[string]string{"x/b.md": "more\n"})
-	storeLand(t, cn, "alice", "Main edit", map[string]string{"top.md": "more\nmore\n"})
+	storeLand(t, cn, "alice", "Create top", map[string]string{"main/top.md": "more\n", "main/x/a.md": "more\n"})
+	storeLand(t, cn, "alice", "Update b", map[string]string{"main/x/b.md": "more\n"})
+	storeLand(t, cn, "alice", "Main edit", map[string]string{"main/top.md": "more\nmore\n"})
 	return cn
 }
 
@@ -509,7 +535,7 @@ func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 	storeOnDiskOnly(t, "a commit by hand of two files")
 	t.Parallel()
 	cn := importOpContent(t)
-	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
+	pastContentWriteRel(t, cn, "main/pub.md", "# Pub\n")
 	pastContentWriteRel(t, cn, layouttest.Own("bob", "mine.md"), "# Mine\n")
 	changesLogGit(t, cn, "add", "pub.md", layouttest.Own("bob", "mine.md"))
 	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))
@@ -536,7 +562,7 @@ func TestChangesByTakesACoWrittenVersionOnlySeenWhole(t *testing.T) {
 	storeOnDiskOnly(t, "a commit by hand of two files")
 	t.Parallel()
 	cn := importOpContent(t)
-	pastContentWriteRel(t, cn, "pub.md", "# Pub\n")
+	pastContentWriteRel(t, cn, "main/pub.md", "# Pub\n")
 	pastContentWriteRel(t, cn, layouttest.Own("bob", "mine.md"), "# Mine\n")
 	changesLogGit(t, cn, "add", "pub.md", layouttest.Own("bob", "mine.md"))
 	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))

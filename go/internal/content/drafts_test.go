@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // Who wrote a draft is the asker's to say, not the settings' list of
@@ -23,10 +24,7 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	if cn.Settings().Users != nil {
 		t.Fatal("the settings list users")
 	}
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	t.Cleanup(func() { cn.ForgetDrafts("main/p.md", "main/q.md", "main/r.md") })
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, rel) }
 	for _, rel := range []string{"main/p.md", "main/q.md", "main/r.md"} {

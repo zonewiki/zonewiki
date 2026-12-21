@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // Whether an assistant wrote a commit is its trailer's to say, not its
@@ -29,8 +30,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
+	storetest.GitOn(t, cn.Store)
 	commit := func(rel, message string) {
 		t.Helper()
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -146,10 +146,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}
 	cn, _ := configContent(t, user("alice")+user("bob"))
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Skip("no git")
-	}
+	storetest.GitOn(t, cn.Store, "~/alice/home", "~/bob/home")
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	pages := []string{layouttest.Own("alice", "a.md"), layouttest.Own("alice", "b.md"), layouttest.Uploads(layouttest.Own("alice"), "f.png"), layouttest.Own("bob", "c.md"), layouttest.Own("bob", "d.md"), layouttest.Own("bob", "e.md")}
 	var made, moved []string
@@ -340,8 +337,8 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	sha := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
-	if r := cn.RunGit("revert", "--no-edit", sha); r.Code != 0 {
+	sha := headSHA(t, cn)
+	if r := storetest.GitIn(t, cn.Store, "main", "-c", "user.name=alice", "-c", "user.email=alice@zone", "revert", "--no-edit", sha); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "dev") || !strings.Contains(said, "Change tasks") {
@@ -392,12 +389,13 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := "# Plans\n\nSee [it](/tasks?list=" + ref + ").\n"
-	pastContentWriteWikiFiles(t, cn, "Plans", "plans.md", link, layouttest.Space("dev", "plans.md"), link)
+	pastContentWriteWikiFiles(t, cn, "Plans", "main/plans.md", link)
+	pastContentWriteWikiFiles(t, cn, "Plans", layouttest.Space("dev", "plans.md"), link)
 	before := pastContentChangesSay(cn, "bob")
 	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), ref, "plank", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md")); got != link {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "plans.md")); got != link {
 		t.Errorf("the main space's page reads:\n%s", got)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); got != strings.Replace(link, ref, "dev/plank", 1) {
@@ -447,10 +445,7 @@ func pastContentPastWiki(t *testing.T) *Content {
 	cn, _ := configContent(t, user("alice", "groups = dev, ops\n")+user("bob", "groups = ops\n")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+user("dan", ""))
 	cn.Cfg.Public = store.PublicView
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Skip("no git")
-	}
+	storetest.GitOn(t, cn.Store)
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	write := func(msg string, rels ...string) {
 		t.Helper()
@@ -635,10 +630,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice")
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Skip("no git")
-	}
+	storetest.GitOn(t, cn.Store, "~/alice/home")
 	var paths []string
 	for _, rel := range []string{"main/p.md", layouttest.Own("alice", "x.md")} {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))

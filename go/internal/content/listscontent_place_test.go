@@ -115,8 +115,10 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		}
 	}
 	embed, link := "# P\n\n[[tasks: list=board]]\n", "# P\n\n[go](/tasks?list=board)\n"
-	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", embed, layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n",
-		layouttest.Own("alice", "mine.md"), link, layouttest.Own("bob", "mine.md"), link)
+	listsContentWriteWikiFiles(t, cn, "Pages", "main/plans.md", embed)
+	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Space("dev", "plans.md"), "# P\n\n[[tasks: list=main/board]]\n")
+	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Own("alice", "mine.md"), link)
+	listsContentWriteWikiFiles(t, cn, "Pages", layouttest.Own("bob", "mine.md"), link)
 	before := listsContentChangesSay(cn, "bob")
 	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
