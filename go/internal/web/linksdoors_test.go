@@ -26,7 +26,10 @@ import (
 )
 
 // linksDoorsLayouts: the layouts each test of this file runs under.
-var linksDoorsLayouts = []place.StoreLayout{place.OneStore, place.SpaceStores}
+// SpaceStores alone: New makes a wiki of a repository per space, and
+// the OneStore rows (kept below, on onestore-tests.md) are the old
+// layout's, which no helper makes with pages.
+var linksDoorsLayouts = []place.StoreLayout{place.SpaceStores}
 
 // linksDoors: a wiki under one layout behind its doors (no git unless a
 // test sets it up): alice in
