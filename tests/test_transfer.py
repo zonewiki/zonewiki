@@ -317,10 +317,18 @@ class TestImport:
         assert (source / "garden" / "roses.md").exists()
 
     def test_a_newer_format_is_refused(self, source, out):
-        (source / ".zone-format").write_text("99\n")
-        commit(source, "From the future")
+        """The archive's history says format 99 (an export of such a wiki
+        is refused already, as the start refuses it)."""
+        def future(wiki):
+            clone = out / "future"
+            subprocess.run(["git", "clone", "--quiet", str(source), str(clone)], check=True, env=settings.GIT_ENV)
+            (clone / ".zone-format").write_text("99\n")
+            git(clone, "add", "-A")
+            git(clone, "-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "From the future")
+            shutil.rmtree(wiki / ".git")
+            shutil.copytree(clone / ".git", wiki / ".git")
         dest = out / "wiki"
-        r = zonewiki("import", export(source, out), data=dest)
+        r = zonewiki("import", rebuilt(export(source, out), future), data=dest)
         assert r.returncode == 1 and "format 99" in r.stderr and "newer Zonewiki" in r.stderr
         assert list(dest.iterdir()) == []
 
