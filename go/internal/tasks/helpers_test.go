@@ -915,8 +915,9 @@ func storeRepoDirs(t *testing.T, cn *Tasks) []string {
 }
 
 // registryFailopenContent: alice's list secretboard, made in dev with a task,
-// deleted into main's board; the delete's commit in main's store (where
-// its tasks land, which bob reads), its files (wiki rels) and message.
+// deleted into main's board; the delete's commit of dev's registry (dev
+// is the list's own store, the one part of the delete that names it:
+// main's part says no list's name), its files (wiki rels) and message.
 func registryFailopenContent(t *testing.T) (*Tasks, string, []string, string) {
 	t.Helper()
 	cn := importOpContent(t)
@@ -933,11 +934,11 @@ func registryFailopenContent(t *testing.T) (*Tasks, string, []string, string) {
 			}
 		}
 	})
-	sha := storetest.HeadSHA(t, cn.Store, "main")
-	files := strings.Fields(storeKeyRels("main", storeGitMain(t, cn, "diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout))
+	sha := strings.TrimSpace(storetest.GitIn(t, cn.Store, "dev", "log", "-1", "--format=%H", "--", "_tasks/lists.json").Stdout)
+	files := strings.Fields(storeKeyRels("dev", storetest.GitIn(t, cn.Store, "dev", "diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout))
 	msg := "Delete list #secretboard"
-	if got := strings.TrimSpace(storeGitMain(t, cn, "log", "-1", "--format=%s").Stdout); got != msg {
-		t.Fatalf("the last commit says %q, want %q", got, msg)
+	if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "dev", "log", "-1", "--format=%s", sha).Stdout); got != msg {
+		t.Fatalf("dev's commit of its registry says %q, want %q", got, msg)
 	}
 	return cn, sha, files, msg
 }

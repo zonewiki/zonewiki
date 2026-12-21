@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -46,27 +47,29 @@ func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 }
 
 // A list's name stays hidden when git can't show the registries it would
-// be read from: a failing git is never read as "no lists there". Not
+// be read from: a failing git is never read as "no lists there". The
+// commit read is the delete's in dev's store, the list's own and the one
+// part of the delete that names it (main's names no list). Not
 // parallel: failingGit changes PATH.
 func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 	storeOnDiskOnly(t, "git show failing")
 	cn, sha, files, msg := registryFailopenContent(t)
 	hidden := access.MsgListChangedHidden.With().String()
-	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "main", ID: storage.Version(sha)}, msg, files); got != hidden {
+	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != hidden {
 		t.Errorf("bob, git working: %q, want %q", got, hidden)
 	}
-	if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "main", ID: storage.Version(sha)}, msg, files); got != msg {
+	if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != msg {
 		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
 	}
 	failingGit(t, "show")
-	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "main", ID: storage.Version(sha)}, msg, files); got != hidden {
+	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != hidden {
 		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
 	}
-	if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "main", ID: storage.Version(sha)}, msg, files); got != msg {
+	if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != msg {
 		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
 	}
 	failingGit(t, "")
-	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "main", ID: storage.Version(sha)}, msg, files); got != hidden {
+	if got := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != hidden {
 		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
 	}
 }
@@ -83,16 +86,16 @@ func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn, sha, files, msg := registryFailopenContent(t)
-			rel, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
-			id := strings.TrimSpace(storeGitMain(t, cn, "rev-parse", object(sha, strings.TrimPrefix(rel, "main/"))).Stdout)
-			obj := filepath.Join(cn.Cfg.Data, "main", ".git", "objects", id[:2], id[2:])
+			rel, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
+			id := strings.TrimSpace(storetest.GitIn(t, cn.Store, "dev", "rev-parse", object(sha, strings.TrimPrefix(rel, "dev/"))).Stdout)
+			obj := filepath.Join(cn.Cfg.Data, "dev", ".git", "objects", id[:2], id[2:])
 			if err := os.Remove(obj); err != nil {
 				t.Fatalf("the registry's %s isn't a loose object: %v", name, err)
 			}
-			if got, hidden := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "main", ID: storage.Version(sha)}, msg, files), access.MsgListChangedHidden.With().String(); got != hidden {
+			if got, hidden := cn.HideCommitNames(access.AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files), access.MsgListChangedHidden.With().String(); got != hidden {
 				t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
 			}
-			if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "main", ID: storage.Version(sha)}, msg, files); got != msg {
+			if got := cn.HideCommitNames(access.AsUser("alice"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, files); got != msg {
 				t.Errorf("alice (in dev): %q, want %q", got, msg)
 			}
 		})
