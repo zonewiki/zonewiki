@@ -136,12 +136,13 @@ func TestStreamSkipsHooks(t *testing.T) {
 }
 
 // The settings' count is their number and each one's index its place,
-// sync's key after the base's; and neither a Repo's nor a call's own
-// environment drops one or puts another in its place, nor keeps a
-// GIT_CONFIG_PARAMETERS, which git would read after them.
+// the hook events' after the others, sync's key after the base's; and
+// neither a Repo's nor a call's own environment drops one or puts another
+// in its place, nor keeps a GIT_CONFIG_PARAMETERS, which git would read
+// after them.
 func TestBaseEnvCountMatchesPairs(t *testing.T) {
 	base := map[string]string{
-		"GIT_CONFIG_COUNT":   "9",
+		"GIT_CONFIG_COUNT":   fmt.Sprint(9 + len(noHooksEvents)),
 		"GIT_CONFIG_KEY_0":   "maintenance.autoDetach",
 		"GIT_CONFIG_VALUE_0": "false",
 		"GIT_CONFIG_KEY_1":   "gc.autoDetach",
@@ -161,7 +162,12 @@ func TestBaseEnvCountMatchesPairs(t *testing.T) {
 		"GIT_CONFIG_KEY_8":   "log.showSignature",
 		"GIT_CONFIG_VALUE_8": "false",
 	}
-	synced := map[string]string{"GIT_CONFIG_COUNT": "10", "GIT_CONFIG_KEY_9": "core.fsync", "GIT_CONFIG_VALUE_9": "all"}
+	for i, e := range noHooksEvents {
+		base[fmt.Sprintf("GIT_CONFIG_KEY_%d", 9+i)] = "hook." + e + ".enabled"
+		base[fmt.Sprintf("GIT_CONFIG_VALUE_%d", 9+i)] = "false"
+	}
+	n := 9 + len(noHooksEvents)
+	synced := map[string]string{"GIT_CONFIG_COUNT": fmt.Sprint(n + 1), fmt.Sprintf("GIT_CONFIG_KEY_%d", n): "core.fsync", fmt.Sprintf("GIT_CONFIG_VALUE_%d", n): "all"}
 	for _, sync := range []bool{false, true} {
 		r := Repo{Dir: t.TempDir(), Sync: sync, Env: []string{"GIT_CONFIG_KEY_4=core.pager", "GIT_CONFIG_VALUE_4=x", "GIT_CONFIG_PARAMETERS='core.hookspath'='/y'"}}
 		env, err := r.env(Call{Env: []string{"GIT_CONFIG_COUNT=0", "GIT_CONFIG_PARAMETERS='core.fsmonitor'='x'"}})
@@ -302,6 +308,10 @@ func TestArgsCantSetTheSettings(t *testing.T) {
 		{"--config-env", "gc.auto=HOME", "status"},
 		{"--config-env=include.path=HOME", "status"},
 		{"-c", "alias.ci=-c core.hooksPath=" + hooks + " commit", "ci", "-q", "-m", "A"},
+		{"-c", "hook.pre-commit.enabled=true", "commit", "-q", "-m", "A"},
+		{"-c", "Hook.x.Event=pre-commit", "status"},
+		{"-c", "hook.x.command=true", "status"},
+		{"--config-env=hook.x.enabled=HOME", "status"},
 	}
 	for _, o := range others {
 		cases = append(cases, append(slices.Clone(o), "commit", "-q", "-m", "A"))
@@ -331,5 +341,114 @@ func TestArgsCantSetTheSettings(t *testing.T) {
 	noHooksPlain(t, r, configEnv(basePairs), "-c", "core.hooksPath="+hooks, "commit", "-q", "-m", "A")
 	if got := noHooksMarks(t, marks); !slices.Contains(got, "post-commit") {
 		t.Fatalf("plain git left %q, no post-commit: the test notices nothing", got)
+	}
+}
+
+// noHooksEvents: every hook event git 2.56.1 knows, as its githooks list
+// gives them (Documentation/githooks.adoc; the names `git hook list`
+// takes, where it refuses another as an unknown hook event).
+var noHooksEvents = []string{"applypatch-msg", "pre-applypatch", "post-applypatch",
+	"pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit",
+	"pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive", "update",
+	"proc-receive", "post-receive", "post-update", "reference-transaction",
+	"push-to-checkout", "pre-auto-gc", "post-rewrite", "sendemail-validate",
+	"fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist", "p4-post-changelist",
+	"p4-pre-submit", "post-index-change"}
+
+// noHooksConfigEvents: the config-based hooks the test of them sets, the
+// ones a commit, a checkout and an update-ref run.
+var noHooksConfigEvents = []string{"pre-commit", "post-commit", "commit-msg", "reference-transaction", "post-checkout"}
+
+// noHooksConfigRepo: a repository with config-based hooks (hook.<name>.event
+// and hook.<name>.command) for noHooksConfigEvents, each leaving a mark
+// in the folder it returns: in its own config ("repo-<event>") and in the
+// file its Env names as GIT_CONFIG_GLOBAL ("global-<event>").
+func noHooksConfigRepo(t *testing.T) (Repo, string) {
+	t.Helper()
+	r, marks := noHooksRepo(t, false)
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	var conf strings.Builder
+	for _, e := range noHooksConfigEvents {
+		must(t, r, Call{}, "config", "hook.repo-"+e+".event", e)
+		must(t, r, Call{}, "config", "hook.repo-"+e+".command", fmt.Sprintf("touch '%s'", filepath.Join(marks, "repo-"+e)))
+		fmt.Fprintf(&conf, "[hook \"global-%s\"]\n\tevent = %[1]s\n\tcommand = touch '%s'\n", e, filepath.Join(marks, "global-"+e))
+	}
+	if err := os.WriteFile(global, []byte(conf.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.Env = []string{"GIT_CONFIG_GLOBAL=" + global}
+	return r, marks
+}
+
+// Of the config-based hooks a repository's config or the user's names, none
+// runs at a commit, a checkout or an update-ref through Run, synced or not;
+// a plain git with every other setting (core.hooksPath=/dev/null among
+// them) runs each one.
+func TestRunSkipsConfigHooks(t *testing.T) {
+	for _, sync := range []bool{false, true} {
+		r, marks := noHooksConfigRepo(t)
+		r.Sync = sync
+		for _, args := range [][]string{{"add", "a.md"}, {"commit", "-q", "-m", "A"}, {"checkout", "-q", "-b", "b"}, {"update-ref", "refs/heads/c", "HEAD"}} {
+			must(t, r, Call{}, args...)
+		}
+		if got := noHooksMarks(t, marks); len(got) != 0 {
+			t.Errorf("Sync %v: ran %q", sync, got)
+		}
+		others := slices.DeleteFunc(slices.Clone(basePairs), func(p configPair) bool { return strings.HasPrefix(p.key, "hook.") })
+		env := append(configEnv(others), r.Env...)
+		for _, args := range [][]string{{"commit", "-q", "--allow-empty", "-m", "B"}, {"checkout", "-q", "-b", "d"}, {"update-ref", "refs/heads/e", "HEAD"}} {
+			noHooksPlain(t, r, env, args...)
+		}
+		got := noHooksMarks(t, marks)
+		if len(got) == 0 && !noHooksConfigKnown(t, r) {
+			t.Skip("this git has no config-based hooks: nothing to turn off")
+		}
+		for _, e := range noHooksConfigEvents {
+			for _, want := range []string{"repo-" + e, "global-" + e} {
+				if !slices.Contains(got, want) {
+					t.Fatalf("plain git left %q, not %s: the test notices nothing", got, want)
+				}
+			}
+		}
+	}
+}
+
+// noHooksConfigKnown: whether r's git has config-based hooks, which came
+// with its `git hook list`.
+func noHooksConfigKnown(t *testing.T, r Repo) bool {
+	t.Helper()
+	res := r.Run(context.Background(), Call{Timeout: time.Minute}, "hook", "list", "pre-commit")
+	return !strings.Contains(res.Stderr, "usage:") && !strings.Contains(res.Stderr, "unknown subcommand")
+}
+
+// Every event of git's hook list is turned off (hook.<event>.enabled=false
+// among the settings) and no other hook.* key is set; and where git has a
+// hook list of its own, each one is an event it knows, as it doesn't a
+// made-up one.
+func TestHookEventsGuard(t *testing.T) {
+	var keys []string
+	for _, p := range basePairs {
+		if strings.HasPrefix(p.key, "hook.") {
+			keys = append(keys, p.key+"="+p.value)
+		}
+	}
+	var want []string
+	for _, e := range noHooksEvents {
+		want = append(want, "hook."+e+".enabled=false")
+	}
+	slices.Sort(keys)
+	slices.Sort(want)
+	if !slices.Equal(keys, want) {
+		t.Errorf("hook settings:\n got  %q\n want %q", keys, want)
+	}
+	r := repo(t)
+	if !noHooksConfigKnown(t, r) {
+		t.Skip("this git has no hook list to check the events against")
+	}
+	for _, e := range append(slices.Clone(noHooksEvents), "no-such-event") {
+		known := !strings.Contains(r.Run(context.Background(), Call{Timeout: time.Minute}, "hook", "list", e).Stderr, "unknown hook event")
+		if known != (e != "no-such-event") {
+			t.Errorf("git knows %s: %v", e, known)
+		}
 	}
 }

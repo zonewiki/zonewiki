@@ -1045,12 +1045,14 @@ A failure while matching is said without git's words (`grep_wiki` in `docs/spec/
 
 ### No hook, fsmonitor or signing of a repository's runs
 
-Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one), has `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`, `tag.gpgSign=false` and `log.showSignature=false` in its environment (`basePairs` in `go/internal/gitrepo`), given after a caller's own environment so that none drops them.
-So a hook, in the repository's `hooks/` folder or one its config names, an fsmonitor command and a `gpg.program`, whoever put them there (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), run no command as Zonewiki's user.
-A caller can't turn one back on: a `GIT_CONFIG_PARAMETERS` in its `Repo.Env` or `Call.Env` is left out, and a `-c` or `--config-env` naming one of the keys is refused before git runs (`settingInArgs`).
+Every git Zonewiki runs, on any repository (the wiki's, a staged or imported one), has `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `commit.gpgSign=false`, `tag.gpgSign=false`, `log.showSignature=false` and `hook.<event>.enabled=false` for every event of git's hook list (`hookEvents`) in its environment (`basePairs` in `go/internal/gitrepo`), given after a caller's own environment so that none drops them.
+`core.hooksPath` reaches only a hook folder; a config-based hook (`hook.<name>.event` and `hook.<name>.command`, git 2.5x, in the repository's config, the user's or the system's) runs under it, and only its event's `enabled=false` stops it.
+git has no key for all events, so each is named, also those no command of Zonewiki's runs today; a git without config-based hooks (the tools image's 2.43) ignores the keys.
+So a hook, in the repository's `hooks/` folder, one its config names or a config-based one, an fsmonitor command and a `gpg.program`, whoever put them there (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), run no command as Zonewiki's user.
+A caller can't turn one back on: a `GIT_CONFIG_PARAMETERS` in its `Repo.Env` or `Call.Env` is left out, and a `-c` or `--config-env` naming one of the keys, or any key of the `hook` section, is refused before git runs (`settingInArgs`).
 What no fixed key turns off, a filter driver (`filter.<name>.clean` and `smudge`, named by any driver name in `.gitattributes` or `info/attributes`) and the other keys that name a command, rests on no config but the wiki's and the host's own (`~/.gitconfig`, the system's) reaching git: an import never unpacks the archive's (An imported archive, below), and Zonewiki takes up no folder's `.git` but the wiki's own.
 Not built yet: adopting a folder that has its own `.git` (step 8, piece 8d) is to refuse one whose config names a filter, gpg or another command; until it does, nothing adopts such a folder.
-Tests: `TestRunSkipsHooksAndFsmonitor`, `TestSyncRunSkipsHooksAndFsmonitor`, `TestStreamSkipsHooks`, `TestRunSignsNothing`, `TestEnvConfigParametersDontWin`, `TestArgsCantSetTheSettings` and `TestBaseEnvCountMatchesPairs` in `go/internal/gitrepo`, `tests/test_git_hooks.py`.
+Tests: `TestRunSkipsHooksAndFsmonitor`, `TestSyncRunSkipsHooksAndFsmonitor`, `TestStreamSkipsHooks`, `TestRunSignsNothing`, `TestEnvConfigParametersDontWin`, `TestArgsCantSetTheSettings`, `TestBaseEnvCountMatchesPairs`, `TestRunSkipsConfigHooks` and `TestHookEventsGuard` in `go/internal/gitrepo` (the config-based hooks' test skips on a git without them, as the tools image's 2.43), `tests/test_git_hooks.py`.
 
 ### An imported archive
 

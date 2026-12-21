@@ -73,13 +73,16 @@ type configPair struct{ key, value string }
 // fsmonitor, no signing: what a repository's config or its hooks/ folder
 // names (a post-commit push, an fsmonitor command, hooks git init copied
 // from the host's init.templateDir, a gpg.program a commit, a tag or a
-// log's signature runs) never runs, whoever put it there; a hook folder
-// that isn't one (/dev/null) has no hook in it. A filter driver has no
-// key that turns every one off: today only the wiki's own config and the
-// host's reach git (an import never unpacks an archive's config); that
-// adopting a folder with its own .git refuses one naming a filter, gpg or
-// another command is step 8's piece 8d, not built yet.
-var basePairs = []configPair{
+// log's signature runs) never runs, whoever put it there. A hook folder
+// that isn't one (/dev/null) has no hook in it; a config-based hook
+// (hook.<name>.event and hook.<name>.command, in the repository's config,
+// the user's or the system's), which core.hooksPath doesn't reach, is
+// turned off by its event (hookEvents). A filter driver has no key that
+// turns every one off: today only the wiki's own config and the host's
+// reach git (an import never unpacks an archive's config); that adopting
+// a folder with its own .git refuses one naming a filter, gpg or another
+// command is step 8's piece 8d, not built yet.
+var basePairs = append([]configPair{
 	{"maintenance.autoDetach", "false"},
 	{"gc.autoDetach", "false"},
 	{"gc.auto", "0"},
@@ -89,6 +92,31 @@ var basePairs = []configPair{
 	{"commit.gpgSign", "false"},
 	{"tag.gpgSign", "false"},
 	{"log.showSignature", "false"},
+}, hookEventsOff()...)
+
+// hookEvents: every hook event git knows (git 2.56's githooks list), each
+// turned off with hook.<event>.enabled=false, which beats a hook's own
+// hook.<name>.enabled. git has no key that turns every event off, so each
+// is named, the ones no command of Zonewiki's runs today as well: a call
+// added later opens no hole. With no hook enabled hook.jobs and
+// hook.<name>.parallel have nothing to run. A git older than config-based
+// hooks (the tools image's 2.43) ignores the keys, as it does any it
+// doesn't know.
+var hookEvents = []string{"applypatch-msg", "pre-applypatch", "post-applypatch",
+	"pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit",
+	"pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive", "update",
+	"proc-receive", "post-receive", "post-update", "reference-transaction",
+	"push-to-checkout", "pre-auto-gc", "post-rewrite", "sendemail-validate",
+	"fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist", "p4-post-changelist",
+	"p4-pre-submit", "post-index-change"}
+
+// hookEventsOff: hook.<event>.enabled=false for each of hookEvents.
+func hookEventsOff() []configPair {
+	var pairs []configPair
+	for _, e := range hookEvents {
+		pairs = append(pairs, configPair{"hook." + e + ".enabled", "false"})
+	}
+	return pairs
 }
 
 // syncPairs: what a Repo that syncs adds to basePairs (core.fsync=all).
@@ -106,7 +134,8 @@ func configEnv(pairs []configPair) []string {
 
 // settingInArgs: an error when args give git one of the settings
 // (basePairs, syncPairs) before its command, with -c or --config-env,
-// which git takes over GIT_CONFIG_COUNT: a call can't turn a hook back on.
+// which git takes over GIT_CONFIG_COUNT: a call can't turn a hook back on
+// or name one of its own.
 // Each -c and --config-env among git's options counts, wherever it stands
 // (gitValueOptions' values are skipped, not read as the command), and
 // none may give a key that would set one from elsewhere (settingIn).
@@ -138,8 +167,9 @@ var gitValueOptions = []string{"-C", "--git-dir", "--work-tree", "--namespace", 
 
 // argsSections: the config sections a call's -c can't name: include and
 // includeIf load another file, whose settings git takes over
-// GIT_CONFIG_COUNT.
-var argsSections = []string{"include", "includeif"}
+// GIT_CONFIG_COUNT, and hook names a config-based hook (its command, its
+// event) or turns one back on.
+var argsSections = []string{"include", "includeif", "hook"}
 
 // settingIn: the key of a -c or --config-env value (key=value) when it is
 // one of the settings or in one of argsSections, or an alias git reads
