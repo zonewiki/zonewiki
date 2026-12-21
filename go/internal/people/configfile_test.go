@@ -431,7 +431,7 @@ func TestCloneSettingChangeListed(t *testing.T) {
 	if got := SettingsChange(a, b); got != "Change settings: clone" {
 		t.Errorf("change: %q", got)
 	}
-	if !slices.Contains(ConfigKeys, "clone") || !slices.Contains(HostKeys, "clone") {
-		t.Error("clone is a known key and the host's: an import leaves it out")
+	if !slices.Contains(ConfigKeys, "clone") || slices.Contains(HostKeys, "clone") {
+		t.Error("clone is a known key, and not the host's: an import carries it")
 	}
 }

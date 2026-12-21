@@ -177,3 +177,13 @@ func TestAnImportWithoutUsersSaysHowToAddThem(t *testing.T) {
 		}
 	}
 }
+
+// An import carries the clone setting, as it does mcp-oauth: it is the
+// wiki's, not the host's.
+func TestImportedSettingsKeepTheCloneSetting(t *testing.T) {
+	t.Parallel()
+	out, _, left, err := importedSettings("clone = yes\noauth-log = yes\n", false)
+	if err != nil || !strings.Contains(out, "clone = yes") || slices.Contains(left, "clone") || !slices.Contains(left, "oauth-log") {
+		t.Errorf("clone: %q %v %v", out, left, err)
+	}
+}

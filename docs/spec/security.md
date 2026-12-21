@@ -696,7 +696,7 @@ It writes a value only for the parameters known to carry none; a code, a verifie
 It goes only to stderr, where Zonewiki's other output goes, and no route serves it.
 `tests/test_oauth.py` (`TestOAuthLog`) holds that a whole connect leaves none of its secrets in the log.
 
-## Cloning a space
+## A space's clone
 
 ### Off by default
 

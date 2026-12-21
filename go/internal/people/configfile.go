@@ -90,7 +90,7 @@ var ConfigKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "b
 // (require-email, which needs the host's mail). An import leaves them in the archive
 // (transfer.go): the host a wiki moves to has its own.
 var HostKeys = []string{"hosts", "base-url", "git-remote", "trusted-proxies", "storage-max", "imprint", "privacy", "oauth-log",
-	"require-email", "clone"}
+	"require-email"}
 
 // UsersOnlyKeys: the settings an import with --users-only still takes,
 // besides the users and the groups: how the wiki reads, which whoever runs
