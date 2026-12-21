@@ -666,9 +666,8 @@ class TestUntrustedArchive:
         dest = out / "wiki"
         r = zonewiki("import", old_archive(old_source, out), data=dest)   # its state has none of them
         assert r.returncode == 0, r.stderr
-        for name, text in planted.items():
-            at = dest / ".zone" / name
-            assert not at.exists() or at.read_text() != text, name
+        for name in planted:   # in no form, one rewritten as an import writes a space's file neither
+            assert not (dest / ".zone" / name).exists(), name
         assert (dest / ".zone" / "config").exists()
 
     def test_zonewikis_own_names_in_the_history_as_links_or_files(self, old_source, out):
