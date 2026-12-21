@@ -51,21 +51,21 @@ func historyWriteAnew(t *testing.T, p string) {
 func TestGitstoreHistoryStampMovesWithTheLogAndTheIndex(t *testing.T) {
 	t.Parallel()
 	st := gitstoreWith(t, storagetest.Rules(), map[string]string{
-		"notes/a.md": "# A\n", ".git/logs/HEAD": "0 1 commit\n", ".git/index": "DIRC",
+		"main/notes/a.md": "# A\n", ".git/logs/HEAD": "0 1 commit\n", ".git/index": "DIRC",
 	})
 	ctx := context.Background()
 	first := historyStampOf(t, st)
 	if again := historyStampOf(t, st); again != first {
 		t.Errorf("unchanged: %s, then %s", first, again)
 	}
-	page, err := st.Stat(ctx, "notes/a")
+	page, err := st.Stat(ctx, "main/notes/a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(st.root, "notes", "a.md"), []byte("# Bee\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(st.root, "main", "notes", "a.md"), []byte("# Bee\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if now, err := st.Stat(ctx, "notes/a"); err != nil || now.At == page.At {
+	if now, err := st.Stat(ctx, "main/notes/a"); err != nil || now.At == page.At {
 		t.Errorf("the page's stamp after a hand edit: %v %v", now.At, err)
 	}
 	if now := historyStampOf(t, st); now != first {
@@ -102,7 +102,7 @@ func TestGitstoreHistoryStampMovesWithTheLogAndTheIndex(t *testing.T) {
 // looked at (here a link to itself), a context ended.
 func TestGitstoreHistoryStampFailsWhereItCantTell(t *testing.T) {
 	t.Parallel()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"notes/a.md": "# A\n"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/notes/a.md": "# A\n"})
 	ctx := context.Background()
 	if at, err := st.Stamp(ctx); !errors.Is(err, fs.ErrNotExist) || !at.IsZero() {
 		t.Errorf("no repository: %v %v", at, err)

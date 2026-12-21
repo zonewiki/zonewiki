@@ -28,13 +28,13 @@ func TestGitstoreHoldsTheGrepContract(t *testing.T) {
 // out ErrBadScope.
 func TestGitstoreGrepPathspecs(t *testing.T) {
 	t.Parallel()
-	got, err := grepPathspecs(storage.Under("a[1]*?", "notes").And(storage.In("").But("private", "x*")).And(storage.In("notes/n")).And(storage.Whole()))
-	want := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**", `:(glob)a\[1]\*\?/**/*.md`, ":(glob)notes/**/*.md",
-		":(glob)*.md", ":(exclude,glob)private.md", `:(exclude,glob)x\*.md`, ":(glob)notes/n/*.md", ":(glob)**/*.md"}
+	got, err := grepPathspecs(storage.Under("main/a[1]*?", "main/notes").And(storage.In("main").But("main/private", "main/x*")).And(storage.In("main/notes/n")).And(storage.Whole()))
+	want := []string{":(exclude,glob)**/_*/**", ":(exclude,glob)**/.*/**", `:(glob)main/a\[1]\*\?/**/*.md`, ":(glob)main/notes/**/*.md",
+		":(glob)main/*.md", ":(exclude,glob)main/private.md", `:(exclude,glob)main/x\*.md`, ":(glob)main/notes/n/*.md", ":(glob)**/*.md"}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("%q, %v; want %q", got, err, want)
 	}
-	for _, in := range []storage.Scope{storage.Under("notes").But("notes/x"), storage.Whole().But("spaces")} {
+	for _, in := range []storage.Scope{storage.Under("main/notes").But("main/notes/x"), storage.Whole().But("dev")} {
 		if got, err := grepPathspecs(in); got != nil || !errors.Is(err, storage.ErrBadScope) {
 			t.Errorf("%q, %v; want ErrBadScope", got, err)
 		}
@@ -61,25 +61,25 @@ func grepGitAnswer(code int, stderr string, rows ...[3]string) gitrepo.Result {
 func TestGitstoreGrepReadsGitsAnswer(t *testing.T) {
 	t.Parallel()
 	st := gitstoreWith(t, storagetest.Rules(), nil)
-	in := storage.In("notes").And(storage.In("").But("spaces"))
-	rows := [][3]string{{"notes/b.md", "2", "find"}, {"notes/deep/c.md", "1", "find"}, {"_x/a.md", "1", "find"}, {"notes/a.md", "3", "find"},
-		{"spaces.md", "1", "find"}, {"notes/a.txt", "1", "find"}, {"a.md", "1", "find"}, {"notes/a.md", "1", "find"}}
-	want := "[{a 1 find} {notes/a 1 find} {notes/a 3 find} {notes/b 2 find}]"
+	in := storage.In("main/notes").And(storage.In("main").But("main/spaces"))
+	rows := [][3]string{{"main/notes/b.md", "2", "find"}, {"main/notes/deep/c.md", "1", "find"}, {"main/_x/a.md", "1", "find"}, {"main/notes/a.md", "3", "find"},
+		{"main/spaces.md", "1", "find"}, {"main/notes/a.txt", "1", "find"}, {"main/a.md", "1", "find"}, {"main/notes/a.md", "1", "find"}}
+	want := "[{main/a 1 find} {main/notes/a 1 find} {main/notes/a 3 find} {main/notes/b 2 find}]"
 	if hits, err := st.grepRead(grepGitAnswer(0, "", rows...), in); err != nil || fmt.Sprint(hits) != want {
 		t.Errorf("%v, %v; want %s", hits, err, want)
 	}
-	warned := "warning: could not open directory 'other/locked/': Permission denied\nwarning: could not open directory 'notes/locked/': Permission denied\n" +
-		"warning: could not open directory 'notes/long/ddd\n" // cut short: too long a path to say whole
-	hits, err := st.grepRead(grepGitAnswer(0, warned, rows...), storage.Under("notes"))
+	warned := "warning: could not open directory 'main/other/locked/': Permission denied\nwarning: could not open directory 'main/notes/locked/': Permission denied\n" +
+		"warning: could not open directory 'main/notes/long/ddd\n" // cut short: too long a path to say whole
+	hits, err := st.grepRead(grepGitAnswer(0, warned, rows...), storage.Under("main/notes"))
 	var sk *storage.Skipped
-	if !errors.As(err, &sk) || !reflect.DeepEqual(sk.Folders, []string{"notes/locked", "notes/long/ddd"}) || len(hits) != 4 {
+	if !errors.As(err, &sk) || !reflect.DeepEqual(sk.Folders, []string{"main/notes/locked", "main/notes/long/ddd"}) || len(hits) != 4 {
 		t.Errorf("a folder it couldn't open: %v, %v", hits, err)
 	}
-	if hits, err := st.grepRead(grepGitAnswer(1, warned), storage.Under("spaces")); hits != nil || err != nil {
+	if hits, err := st.grepRead(grepGitAnswer(1, warned), storage.Under("main/spaces")); hits != nil || err != nil {
 		t.Errorf("folders outside the scope: %v, %v", hits, err)
 	}
 	for name, r := range map[string]gitrepo.Result{
-		"a page it couldn't read": grepGitAnswer(0, "error: failed to stat 'notes/b.md': Permission denied\n", rows...),
+		"a page it couldn't read": grepGitAnswer(0, "error: failed to stat 'main/notes/b.md': Permission denied\n", rows...),
 		"a warning and more":      grepGitAnswer(1, warned+"fatal: out of memory\n"),
 		"git didn't start":        grepGitAnswer(1, `exec: "git": executable file not found in $PATH`),
 		"git failed":              grepGitAnswer(128, "fatal: not a git repository", rows...),
@@ -101,14 +101,14 @@ func TestGitstoreGrepReadsGitsAnswer(t *testing.T) {
 // a grep that doesn't go into the folder hears nothing of it.
 func TestGitstoreGrepSkipsAFolderItCantOpen(t *testing.T) {
 	t.Parallel()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"a.md": "find me\n", "notes/a.md": "find me\n"})
-	gitstoreUnlistable(t, st, "notes/long")
-	hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "find", In: storage.Under("notes")})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/a.md": "find me\n", "main/notes/a.md": "find me\n"})
+	gitstoreUnlistable(t, st, "main/notes/long")
+	hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "find", In: storage.Under("main/notes")})
 	var sk *storage.Skipped
-	if !errors.As(err, &sk) || len(sk.Folders) != 1 || !strings.HasPrefix(sk.Folders[0], "notes/long/") || fmt.Sprint(hits) != "[{notes/a 1 find me}]" {
-		t.Errorf("%v, %v; want notes/a's hit and a Skipped of notes/long/…", hits, err)
+	if !errors.As(err, &sk) || len(sk.Folders) != 1 || !strings.HasPrefix(sk.Folders[0], "main/notes/long/") || fmt.Sprint(hits) != "[{main/notes/a 1 find me}]" {
+		t.Errorf("%v, %v; want main/notes/a's hit and a Skipped of main/notes/long/…", hits, err)
 	}
-	if hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "find", In: storage.In("")}); err != nil || fmt.Sprint(hits) != "[{a 1 find me}]" {
+	if hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "find", In: storage.In("main")}); err != nil || fmt.Sprint(hits) != "[{main/a 1 find me}]" {
 		t.Errorf("the top: %v, %v", hits, err)
 	}
 }
@@ -119,14 +119,14 @@ func TestGitstoreGrepIgnoresACommittedGitattributes(t *testing.T) {
 	t.Parallel()
 	dir, _ := historyMovedRepo(t, "alice")
 	historyGitWrite(t, dir, ".gitattributes", "*.md binary\n")
-	historyGitWrite(t, dir, "a.md", "needle\n")
+	historyGitWrite(t, dir, "main/a.md", "needle\n")
 	historyGitRun(t, dir, "alice", time.Now(), "add", "-A")
 	historyGitRun(t, dir, "alice", time.Now(), "commit", "-q", "-m", "Attributes")
 	st, err := Open(dir, storagetest.Rules(), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "needle", In: storage.In("")}); err != nil || fmt.Sprint(hits) != "[{a 1 needle}]" {
+	if hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "needle", In: storage.In("main")}); err != nil || fmt.Sprint(hits) != "[{main/a 1 needle}]" {
 		t.Errorf("%v, %v", hits, err)
 	}
 }
@@ -134,7 +134,7 @@ func TestGitstoreGrepIgnoresACommittedGitattributes(t *testing.T) {
 // A git that can't start is a GrepError, never "nothing matched". Not
 // parallel: it sets PATH.
 func TestGitstoreGrepWithoutGitIsAnError(t *testing.T) {
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"a.md": "find me\n"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/a.md": "find me\n"})
 	t.Setenv("PATH", t.TempDir())
 	hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "find", In: storage.In("")})
 	if ge := (*storage.GrepError)(nil); hits != nil || !errors.As(err, &ge) || ge.TimedOut || ge.Pattern != "" {

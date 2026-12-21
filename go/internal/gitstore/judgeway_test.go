@@ -21,9 +21,9 @@ import (
 // there is there to be made, at its own path.
 func TestGitstoreJudgeWayRefusesAnUnreadablePart(t *testing.T) {
 	t.Parallel()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n", "notes/deep/b.md": "# B\n", "notes/file": "x"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/index.md": "# Home\n", "main/notes/a.md": "# A\n", "main/notes/deep/b.md": "# B\n", "main/notes/file": "x"})
 	ctx := context.Background()
-	for _, slug := range []string{"notes/file/x", "notes/file/x/y"} {
+	for _, slug := range []string{"main/notes/file/x", "main/notes/file/x/y"} {
 		if _, err := st.PagePath(ctx, slug); !errors.Is(err, storage.ErrNotExist) || !errors.Is(err, syscall.ENOTDIR) {
 			t.Errorf("PagePath(%q) through a file: %v", slug, err)
 		}
@@ -37,10 +37,10 @@ func TestGitstoreJudgeWayRefusesAnUnreadablePart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(elsewhere, filepath.Join(st.root, "notes", "link")); err != nil {
+	if err := os.Symlink(elsewhere, filepath.Join(st.root, "main", "notes", "link")); err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"notes/link/x", "notes/link/x/y"} {
+	for _, slug := range []string{"main/notes/link/x", "main/notes/link/x/y"} {
 		if p, err := st.PagePath(ctx, slug); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("PagePath(%q) through a link under a plain way: %q, %v", slug, p, err)
 		}
@@ -48,24 +48,24 @@ func TestGitstoreJudgeWayRefusesAnUnreadablePart(t *testing.T) {
 			t.Errorf("Stat(%q) through a link under a plain way: %v", slug, err)
 		}
 	}
-	if p, err := st.PagePath(ctx, "new/deeper/c"); err != nil || p != filepath.Join(st.root, "new", "deeper", "c.md") {
+	if p, err := st.PagePath(ctx, "main/new/deeper/c"); err != nil || p != filepath.Join(st.root, "main", "new", "deeper", "c.md") {
 		t.Errorf("PagePath of a page to be made: %q, %v", p, err)
 	}
-	if err := os.Symlink("loop", filepath.Join(st.root, "loop")); err != nil {
+	if err := os.Symlink("loop", filepath.Join(st.root, "main", "loop")); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := st.PagePath(ctx, "loop/c"); err == nil || errors.Is(err, storage.ErrNotExist) {
+	if p, err := st.PagePath(ctx, "main/loop/c"); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("PagePath through a link loop: %q, %v", p, err)
 	}
-	notes := filepath.Join(st.root, "notes")
+	notes := filepath.Join(st.root, "main", "notes")
 	if err := os.Chmod(notes, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(notes, 0o755) })
-	if _, err := os.Lstat(filepath.Join(notes, "a.md")); err == nil {
+	if _, err := os.Lstat(filepath.Join(notes, "main/a.md")); err == nil {
 		t.Skip("the folder made unreadable can still be looked into (a user who reads every folder): the test asks nothing")
 	}
-	for _, slug := range []string{"notes/a", "notes/deep/b", "notes/none"} {
+	for _, slug := range []string{"main/notes/a", "main/notes/deep/b", "main/notes/none"} {
 		if _, err := st.Stat(ctx, slug); err == nil || errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Stat(%q): %v", slug, err)
 		}

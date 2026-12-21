@@ -17,14 +17,14 @@ import (
 func historyLinesRepo(t *testing.T) (string, storage.History, storage.Version) {
 	t.Helper()
 	text := "# A\nsome text that stays the same\nand more of it\nand more\n"
-	dir, h := historyMovedRepo(t, "alice", "a.md")
+	dir, h := historyMovedRepo(t, "alice", "main/a.md")
 	historyGitRun(t, dir, "x", time.Now(), "config", "diff.external", "echo EXTERNAL")
 	historyGitWrite(t, dir, ".gitattributes", "*.md -diff\n")
-	historyGitWrite(t, dir, "a.md", text)
+	historyGitWrite(t, dir, "main/a.md", text)
 	historyGitRun(t, dir, "alice", time.Now(), "add", "-A")
 	historyGitRun(t, dir, "alice", time.Now(), "commit", "-q", "-m", "Change a")
-	historyGitRun(t, dir, "alice", time.Now(), "mv", "a.md", "b.md")
-	historyGitWrite(t, dir, "b.md", text+"one line more\n")
+	historyGitRun(t, dir, "alice", time.Now(), "mv", "main/a.md", "main/b.md")
+	historyGitWrite(t, dir, "main/b.md", text+"one line more\n")
 	historyGitRun(t, dir, "alice", time.Now(), "commit", "-q", "-am", "Move a")
 	v, err := h.Head(t.Context())
 	if err != nil {
@@ -41,17 +41,17 @@ func TestGitstoreLogCountsAMoveAsARenameOfItsOwnText(t *testing.T) {
 	t.Parallel()
 	_, h, moved := historyLinesRepo(t)
 	var got []storage.FileChange
-	err := h.Log(t.Context(), storage.LogAsk{Rel: "b.md", Max: 1, Files: true, Moves: true, Lines: true}, func(c storage.Change) bool {
+	err := h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md", Max: 1, Files: true, Moves: true, Lines: true}, func(c storage.Change) bool {
 		if c.ID == moved {
 			got = c.Files
 		}
 		return false
 	})
-	if err != nil || len(got) != 1 || got[0].From != "a.md" || got[0].Added != 1 || got[0].Deleted != 0 {
+	if err != nil || len(got) != 1 || got[0].From != "main/a.md" || got[0].Added != 1 || got[0].Deleted != 0 {
 		t.Errorf("b.md's move: %+v %v, want from a.md +1 -0", got, err)
 	}
-	err = h.Log(t.Context(), storage.LogAsk{Rel: "a.md", Before: moved, Max: 1, Files: true, Lines: true}, func(c storage.Change) bool {
-		got = slices.DeleteFunc(c.Files, func(f storage.FileChange) bool { return f.Rel != "a.md" })
+	err = h.Log(t.Context(), storage.LogAsk{Rel: "main/a.md", Before: moved, Max: 1, Files: true, Lines: true}, func(c storage.Change) bool {
+		got = slices.DeleteFunc(c.Files, func(f storage.FileChange) bool { return f.Rel != "main/a.md" })
 		return false
 	})
 	if err != nil || len(got) != 1 || got[0].Added != 3 || got[0].Deleted != 1 {
@@ -74,7 +74,7 @@ func TestGitstoreLogWhoseMoveCantBeCountedFails(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	seen := 0
-	err = h.Log(t.Context(), storage.LogAsk{Rel: "b.md", Files: true, Moves: true, Lines: true}, func(storage.Change) bool {
+	err = h.Log(t.Context(), storage.LogAsk{Rel: "main/b.md", Files: true, Moves: true, Lines: true}, func(storage.Change) bool {
 		seen++
 		return true
 	})
@@ -92,7 +92,7 @@ func TestGitstoreLogCountsLinesOfTheVersionsItHandsOut(t *testing.T) {
 	s := h.(*Store)
 	revs := []string{"HEAD"}
 	var newest string
-	if err := h.Log(t.Context(), storage.LogAsk{Rel: "a.md", Max: 1}, func(c storage.Change) bool { newest = string(c.ID); return true }); err != nil || newest == "" {
+	if err := h.Log(t.Context(), storage.LogAsk{Rel: "main/a.md", Max: 1}, func(c storage.Change) bool { newest = string(c.ID); return true }); err != nil || newest == "" {
 		t.Fatalf("the newest version: %q, %v", newest, err)
 	}
 	for _, c := range []struct {
@@ -100,10 +100,10 @@ func TestGitstoreLogCountsLinesOfTheVersionsItHandsOut(t *testing.T) {
 		ids  map[string]bool
 		want int
 	}{
-		{storage.LogAsk{Rel: "a.md"}, nil, 3},
-		{storage.LogAsk{Rel: "a.md", Max: 1}, nil, 1},
-		{storage.LogAsk{Rel: "a.md", Author: "nobody"}, map[string]bool{}, 0},
-		{storage.LogAsk{Rel: "a.md", Author: "somebody", Max: 3}, map[string]bool{newest: true}, 1},
+		{storage.LogAsk{Rel: "main/a.md"}, nil, 3},
+		{storage.LogAsk{Rel: "main/a.md", Max: 1}, nil, 1},
+		{storage.LogAsk{Rel: "main/a.md", Author: "nobody"}, map[string]bool{}, 0},
+		{storage.LogAsk{Rel: "main/a.md", Author: "somebody", Max: 3}, map[string]bool{newest: true}, 1},
 	} {
 		got, err := s.lineCounts(t.Context(), nil, revs, c.ask, c.ids)
 		if err != nil || len(got) != c.want {

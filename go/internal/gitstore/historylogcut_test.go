@@ -19,9 +19,9 @@ func TestGitstoreLogCutShortWithinTheLastCommitFails(t *testing.T) {
 	if err != nil {
 		t.Skip("no git")
 	}
-	dir, h := historyMovedRepo(t, "alice", "old.md")
+	dir, h := historyMovedRepo(t, "alice", "main/old.md")
 	historyGitWrite(t, dir, "main/a.md", "# A\n")
-	historyGitWrite(t, dir, "secret/b.md", "# B\n")
+	historyGitWrite(t, dir, "main/secret/b.md", "# B\n")
 	historyGitRun(t, dir, "alice", time.Now(), "add", "-A")
 	historyGitRun(t, dir, "alice", time.Now(), "commit", "-q", "-m", "Update both")
 	ask := storage.LogAsk{In: storage.Whole(), Files: true}

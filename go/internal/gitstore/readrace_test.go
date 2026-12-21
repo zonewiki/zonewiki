@@ -17,17 +17,17 @@ import (
 // or judges again. The writer swaps by renames, as a hand on the disk
 // could; the reader reads for a while.
 func TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen(t *testing.T) {
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"a.md": "mine\n"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/a.md": "mine\n"})
 	outside := filepath.Join(t.TempDir(), "secret.md")
 	if err := os.WriteFile(outside, []byte("secret\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	page := filepath.Join(st.root, "a.md")
+	page := filepath.Join(st.root, "main/a.md")
 	var stop atomic.Bool
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		link, file := filepath.Join(st.root, "l"), filepath.Join(st.root, "f")
+		link, file := filepath.Join(st.root, "main", "l"), filepath.Join(st.root, "main", "f")
 		for !stop.Load() {
 			_ = os.Symlink(outside, link)
 			_ = os.Rename(link, page)
@@ -39,7 +39,7 @@ func TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen(t *testing.T) {
 	ctx := context.Background()
 	reads := 0
 	for end := time.Now().Add(time.Second); time.Now().Before(end); reads++ {
-		if text, _, err := st.Read(ctx, "a"); err == nil && text != "mine\n" {
+		if text, _, err := st.Read(ctx, "main/a"); err == nil && text != "mine\n" {
 			t.Fatalf("read %q through a link swapped in, after %d reads", text, reads)
 		}
 	}
@@ -50,12 +50,12 @@ func TestGitstoreReadsNoLinkSwappedInBetweenItsLookAndItsOpen(t *testing.T) {
 // look at the path and its open) never has the page read through the
 // link: Read and Texts read the file in the wiki's own folders or fail.
 func TestGitstoreReadsNoFolderSwappedForALinkOnTheWay(t *testing.T) {
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"d/a.md": "mine\n"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/d/a.md": "mine\n"})
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "a.md"), []byte("secret\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	dir, kept := filepath.Join(st.root, "d"), filepath.Join(st.root, "kept")
+	dir, kept := filepath.Join(st.root, "main", "d"), filepath.Join(st.root, "main", "kept")
 	var stop atomic.Bool
 	done := make(chan struct{})
 	go func() {
@@ -71,10 +71,10 @@ func TestGitstoreReadsNoFolderSwappedForALinkOnTheWay(t *testing.T) {
 	ctx := context.Background()
 	reads := 0
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); reads++ {
-		if text, _, err := st.Read(ctx, "d/a"); err == nil && text != "mine\n" {
+		if text, _, err := st.Read(ctx, "main/d/a"); err == nil && text != "mine\n" {
 			t.Fatalf("Read: %q through a folder swapped for a link, after %d reads", text, reads)
 		}
-		_ = st.Texts(ctx, storage.Under("d"), func(_ storage.PageInfo, text string) bool {
+		_ = st.Texts(ctx, storage.Under("main/d"), func(_ storage.PageInfo, text string) bool {
 			if text != "mine\n" {
 				t.Fatalf("Texts: %q through a folder swapped for a link, after %d reads", text, reads)
 			}

@@ -102,7 +102,7 @@ func TestGitstoreHistoryReadWhoseLogFailsIsNoMissingVersion(t *testing.T) {
 func TestGitstoreHistoryReadOfANonCommitIdIsNoVersion(t *testing.T) {
 	t.Parallel()
 	dir, h, v := historyLinesRepo(t)
-	for _, of := range []string{"^{tree}", ":b.md"} {
+	for _, of := range []string{"^{tree}", ":main/b.md"} {
 		id := storage.Version(historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(v)+of))
 		for _, ask := range []storage.LogAsk{
 			{Rel: "main/b.md", Upto: id},

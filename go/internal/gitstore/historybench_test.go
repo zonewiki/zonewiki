@@ -31,7 +31,7 @@ func historyBenchEnv(b *testing.B) (dir string, commits, files int) {
 }
 
 // historyBenchRepo: in dir (where it has no .git yet), a wiki whose first
-// commit imports files pages (pages/p<i>.md) and whose next commits each
+// commit imports files pages (main/pages/p<i>.md) and whose next commits each
 // change one of them, by git fast-import, then a commit-graph as the
 // wiki's packing writes.
 func historyBenchRepo(b *testing.B, dir string, commits, files int) {
@@ -47,12 +47,12 @@ func historyBenchRepo(b *testing.B, dir string, commits, files int) {
 	}
 	commit(0, func() {
 		for i := range files {
-			fmt.Fprintf(&in, "M 100644 inline pages/p%d.md\ndata <<END\n# P%d\nline\nEND\n", i, i)
+			fmt.Fprintf(&in, "M 100644 inline main/pages/p%d.md\ndata <<END\n# P%d\nline\nEND\n", i, i)
 		}
 	})
 	for n := 1; n < commits; n++ {
 		commit(n, func() {
-			fmt.Fprintf(&in, "M 100644 inline pages/p%d.md\ndata <<END\n# P\nchange %d\nEND\n", n%files, n)
+			fmt.Fprintf(&in, "M 100644 inline main/pages/p%d.md\ndata <<END\n# P\nchange %d\nEND\n", n%files, n)
 		})
 	}
 	for _, args := range [][]string{{"init", "-q", "-b", "main", dir}, {"-C", dir, "fast-import", "--quiet"}, {"-C", dir, "reset", "-q", "--hard", "main"},
@@ -82,7 +82,7 @@ func BenchmarkGitstoreHistory(b *testing.B) {
 	}
 	for name, ask := range map[string]storage.LogAsk{
 		"ChangesFirstPage": {In: storage.Whole(), Files: true, Max: 50},
-		"PageHistory":      {Rel: "pages/p1.md", Files: true, Moves: true, Lines: true, Max: 50},
+		"PageHistory":      {Rel: "main/pages/p1.md", Files: true, Moves: true, Lines: true, Max: 50},
 	} {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {

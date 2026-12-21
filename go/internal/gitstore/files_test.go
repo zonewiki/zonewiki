@@ -22,7 +22,7 @@ func gitFilesWiki(t *testing.T) *Store {
 	t.Helper()
 	alice, bob := layouttest.Uploads(layouttest.Own("alice")), layouttest.Own("bob")
 	st := gitstoreWith(t, storagetest.Rules(), map[string]string{alice + "/secret.png": "alice's", bob + "/p.md": "# P\n",
-		layouttest.Uploads(layouttest.Main, "logo.png"): "png", layouttest.Uploads(layouttest.Main, "dir.png/x.md"): "a folder at an upload's name", "notes/x.pdf": "pdf", "notes/.git": "gitdir: elsewhere"})
+		layouttest.Uploads(layouttest.Main, "logo.png"): "png", layouttest.Uploads(layouttest.Main, "dir.png/x.md"): "a folder at an upload's name", "main/notes/x.pdf": "pdf", "main/notes/.git": "gitdir: elsewhere"})
 	for link, to := range map[string]string{bob + "/_assets": filepath.Join(st.root, alice), layouttest.Uploads(layouttest.Main, "linked.png"): filepath.Join(st.root, alice, "secret.png"),
 		layouttest.Uploads(layouttest.Main, "dangling.png"): filepath.Join(st.root, "none")} {
 		if err := os.Symlink(to, filepath.Join(st.root, filepath.FromSlash(link))); err != nil {
@@ -54,7 +54,7 @@ func TestGitstoreFilesGoThroughNoLink(t *testing.T) {
 	}
 	for link, to := range map[string]string{layouttest.Uploads(layouttest.Own("dave")): filepath.Join(st.root, layouttest.Uploads(layouttest.Own("erin"))),
 		layouttest.Space("dev"): "/nonexistent-outside", layouttest.Own("tofile"): outsideFile, layouttest.Own("throughfile"): filepath.Join(outsideFile, "x"),
-		layouttest.Own("chain"): "../tofile/home", layouttest.Own("bob", "tofile"): filepath.Join(st.root, "notes", "x.pdf")} {
+		layouttest.Own("chain"): "../tofile/home", layouttest.Own("bob", "tofile"): filepath.Join(st.root, "main", "notes", "x.pdf")} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(st.root, filepath.FromSlash(link))), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -108,7 +108,7 @@ func TestGitstoreFilesListNoLink(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{layouttest.Uploads(layouttest.Main, "logo.png")}) {
 		t.Errorf("List _assets: %q, %v; want logo.png alone", got, err)
 	}
-	if infos, err := st.Files().List(ctx, "notes/x.pdf"); err != nil || infos != nil {
+	if infos, err := st.Files().List(ctx, "main/notes/x.pdf"); err != nil || infos != nil {
 		t.Errorf("List of a file: %v, %v; want none (nothing lies in it)", infos, err)
 	}
 }
@@ -120,7 +120,7 @@ func TestGitstoreFilesListNoLinkOnWay(t *testing.T) {
 	t.Parallel()
 	st, ctx := gitFilesWiki(t), context.Background()
 	for link, to := range map[string]string{layouttest.Own("carol"): filepath.Join(st.root, "~", "alice", "home"),
-		layouttest.Space("dev"): filepath.Join(st.root, "notes", "x.pdf"), layouttest.Space("ops"): "/nonexistent-outside"} {
+		layouttest.Space("dev"): filepath.Join(st.root, "main", "notes", "x.pdf"), layouttest.Space("ops"): "/nonexistent-outside"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(st.root, filepath.FromSlash(link))), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -162,7 +162,7 @@ func TestGitstoreFilesEntriesNameLinks(t *testing.T) {
 	want := map[string]storage.Kind{layouttest.Uploads(layouttest.Own("alice"), "secret.png"): storage.KindUpload, layouttest.Own("bob", "p.md"): storage.KindPage,
 		layouttest.Uploads(layouttest.Own("bob")): storage.KindLink, layouttest.Uploads(layouttest.Main, "logo.png"): storage.KindUpload, layouttest.Uploads(layouttest.Main, "dir.png/x.md"): storage.KindUpload,
 		layouttest.Uploads(layouttest.Main, "linked.png"): storage.KindLink, layouttest.Uploads(layouttest.Main, "dangling.png"): storage.KindLink, layouttest.Uploads(layouttest.Main, "pipe.png"): storage.KindUpload,
-		"notes/x.pdf": storage.KindOther}
+		"main/notes/x.pdf": storage.KindOther}
 	var sk *storage.Skipped
 	if !errors.As(err, &sk) || !slices.Equal(sk.Folders, []string{layouttest.Uploads(layouttest.Own("carol"))}) {
 		t.Errorf("err %v; want a Skipped naming carol's folder", err)
@@ -186,14 +186,14 @@ func TestGitstoreFilesEntriesNameLinks(t *testing.T) {
 func TestGitstoreFilesEntriesNameWhatTheStoreWontName(t *testing.T) {
 	t.Parallel()
 	st := gitstoreWith(t, storagetest.Rules(), map[string]string{layouttest.TasksFile(layouttest.Main, "git~1"): "[]", layouttest.TasksFile(layouttest.Main, "shop"): "[]",
-		layouttest.ListDir(layouttest.Main, "shop") + "/ZONE~1": "x", "notes/.git/config": "an inner repository", "other/git~2/x.md": "# X\n"})
+		layouttest.ListDir(layouttest.Main, "shop") + "/ZONE~1": "x", "main/notes/.git/config": "an inner repository", "main/other/git~2/x.md": "# X\n"})
 	var got []string
-	err := st.Files().Entries(context.Background(), storage.Under(layouttest.ListsDir(layouttest.Main), "notes"), func(e storage.Entry) bool {
+	err := st.Files().Entries(context.Background(), storage.Under(layouttest.ListsDir(layouttest.Main), "main/notes"), func(e storage.Entry) bool {
 		got = append(got, e.Rel)
 		return true
 	})
 	var sk *storage.Skipped
-	if !errors.As(err, &sk) || len(sk.Entries) != 3 || !slices.Equal(slices.Sorted(slices.Values(sk.Folders)), []string{layouttest.ListDir(layouttest.Main, "git~1"), "notes/.git"}) {
+	if !errors.As(err, &sk) || len(sk.Entries) != 3 || !slices.Equal(slices.Sorted(slices.Values(sk.Folders)), []string{layouttest.ListDir(layouttest.Main, "git~1"), "main/notes/.git"}) {
 		t.Errorf("err %v; want a Skipped naming git~1, ZONE~1 and notes/.git, the folders among its folders", err)
 	}
 	if slices.Sort(got); !slices.Equal(got, []string{layouttest.TasksFile(layouttest.Main, "shop")}) {
@@ -215,7 +215,7 @@ func TestGitstoreFilesEntriesWalkFromTheScope(t *testing.T) {
 		slices.Sort(got)
 		return got, err
 	}
-	for _, in := range []storage.Scope{storage.Under(layouttest.Space("none", "x")), storage.Under("notes/x.pdf/y")} {
+	for _, in := range []storage.Scope{storage.Under(layouttest.Space("none", "x")), storage.Under("main/notes/x.pdf/y")} {
 		if got, err := list(in); err != nil || len(got) != 0 {
 			t.Errorf("%+v: %q, %v; want nothing", in, got, err)
 		}

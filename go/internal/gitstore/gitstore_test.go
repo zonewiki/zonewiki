@@ -48,7 +48,7 @@ func TestGitstoreHoldsThePagesContract(t *testing.T) {
 // for the failure tests.
 func gitstoreFails(t *testing.T) *Store {
 	t.Helper()
-	return gitstoreWith(t, storagetest.Rules(), map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n"})
+	return gitstoreWith(t, storagetest.Rules(), map[string]string{"main/index.md": "# Home\n", "main/notes/a.md": "# A\n"})
 }
 
 // gitstoreUnlistable: a folder in st's wiki at rel that no one can list,
@@ -129,13 +129,13 @@ func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 	t.Parallel()
 	st := gitstoreFails(t)
 	ctx := context.Background()
-	if err := os.Mkdir(filepath.Join(st.root, "notes", "dir.md"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(st.root, "main", "notes", "dir.md"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(st.root, "notes", "file"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(st.root, "main", "notes", "file"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, slug := range []string{"notes/file/x", "notes/file/x/y"} {
+	for _, slug := range []string{"main/notes/file/x", "main/notes/file/x/y"} {
 		if _, _, err := st.Read(ctx, slug); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Read(%q) through a file: %v", slug, err)
 		}
@@ -143,7 +143,7 @@ func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 			t.Errorf("Exists(%q) through a file: %v, %v", slug, there, err)
 		}
 	}
-	for _, slug := range []string{"notes/dir"} {
+	for _, slug := range []string{"main/notes/dir"} {
 		if _, _, err := st.Read(ctx, slug); err == nil || errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("Read(%q): %v", slug, err)
 		}
@@ -154,27 +154,27 @@ func TestGitstoreReadsFailWhereAFileIsNoPage(t *testing.T) {
 			t.Errorf("Exists(%q): %v, %v", slug, there, err)
 		}
 	}
-	if got, err := st.Folders(ctx, "notes/file"); err == nil {
+	if got, err := st.Folders(ctx, "main/notes/file"); err == nil {
 		t.Errorf("Folders through a file: %q", got)
 	}
 	// Which can be no page's file says so: a folder, a file on the way.
-	for slug, want := range map[string]error{"notes/dir": syscall.EISDIR, "notes/file/x": syscall.ENOTDIR} {
+	for slug, want := range map[string]error{"main/notes/dir": syscall.EISDIR, "main/notes/file/x": syscall.ENOTDIR} {
 		if _, _, err := st.Read(ctx, slug); !errors.Is(err, want) {
 			t.Errorf("Read(%q): %v, not %v", slug, err, want)
 		}
 	}
 	// And so does the open, where a folder took the file's place after
 	// Read's look at it (here asked straight).
-	if _, _, err := st.readFile("notes/dir"); !errors.Is(err, syscall.EISDIR) {
+	if _, _, err := st.readFile("main/notes/dir"); !errors.Is(err, syscall.EISDIR) {
 		t.Errorf("readFile of a folder: %v, not %v", err, syscall.EISDIR)
 	}
-	sock := filepath.Join(st.root, "notes", "s.md")
+	sock := filepath.Join(st.root, "main", "notes", "s.md")
 	l, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Skipf("no unix socket at %s: %v", sock, err)
 	}
 	defer l.Close()
-	if _, _, err := st.Read(ctx, "notes/s"); err == nil || errors.Is(err, storage.ErrNotExist) {
+	if _, _, err := st.Read(ctx, "main/notes/s"); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("Read of a socket: %v", err)
 	}
 	if err := st.Texts(ctx, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err == nil {
@@ -284,10 +284,10 @@ func TestGitstoreStopsAtTheContextsEnd(t *testing.T) {
 	st := gitstoreFails(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := st.Read(ctx, "index"); !errors.Is(err, context.Canceled) {
+	if _, _, err := st.Read(ctx, "main/index"); !errors.Is(err, context.Canceled) {
 		t.Errorf("Read: %v", err)
 	}
-	if _, err := st.Stat(ctx, "index"); !errors.Is(err, context.Canceled) {
+	if _, err := st.Stat(ctx, "main/index"); !errors.Is(err, context.Canceled) {
 		t.Errorf("Stat: %v", err)
 	}
 	if err := st.Names(ctx, storage.Whole(), func(string) bool { return true }); !errors.Is(err, context.Canceled) {
@@ -325,10 +325,10 @@ func TestGitstoreOpensOnlyAFolderWithRules(t *testing.T) {
 		t.Errorf("opened a folder whose links can't be followed, at %s", st.root)
 	}
 	wiki := filepath.Join(dir, "wiki")
-	if err := os.MkdirAll(filepath.Join(wiki, "notes"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(wiki, "main", "notes"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(wiki, "notes", "a.md"), []byte("# A\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(wiki, "main", "notes", "a.md"), []byte("# A\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(wiki, filepath.Join(dir, "current")); err != nil {
@@ -338,7 +338,7 @@ func TestGitstoreOpensOnlyAFolderWithRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := st.Read(context.Background(), "notes/a"); err != nil {
+	if _, _, err := st.Read(context.Background(), "main/notes/a"); err != nil {
 		t.Errorf("a page of a wiki opened through a link: %v", err)
 	}
 }
@@ -349,11 +349,11 @@ func TestGitstoreStampsAPageWrittenAnew(t *testing.T) {
 	t.Parallel()
 	st := gitstoreFails(t)
 	ctx := context.Background()
-	before, err := st.Stat(ctx, "notes/a")
+	before, err := st.Stat(ctx, "main/notes/a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := filepath.Join(st.root, "notes", "a.md")
+	p := filepath.Join(st.root, "main", "notes", "a.md")
 	tmp := p + ".new"
 	if err := os.WriteFile(tmp, []byte("# Z\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -364,7 +364,7 @@ func TestGitstoreStampsAPageWrittenAnew(t *testing.T) {
 	if err := os.Rename(tmp, p); err != nil {
 		t.Fatal(err)
 	}
-	after, err := st.Stat(ctx, "notes/a")
+	after, err := st.Stat(ctx, "main/notes/a")
 	if err != nil || after.At == before.At || after.Size != before.Size || !after.Modified.Equal(before.Modified) {
 		t.Errorf("before %+v, after %+v, %v", before, after, err)
 	}
@@ -379,8 +379,8 @@ func TestGitstoreStampsAPageWrittenAnew(t *testing.T) {
 func TestGitstoreListingsSkipWhatTheyCantRead(t *testing.T) {
 	t.Parallel()
 	st := gitstoreFails(t)
-	gitstoreUnlistable(t, st, "notes/locked")
-	l, err := net.Listen("unix", filepath.Join(st.root, "notes", "s.md"))
+	gitstoreUnlistable(t, st, "main/notes/locked")
+	l, err := net.Listen("unix", filepath.Join(st.root, "main", "notes", "s.md"))
 	if err != nil {
 		t.Skipf("no unix socket: %v", err)
 	}
@@ -398,10 +398,10 @@ func TestGitstoreListingsSkipWhatTheyCantRead(t *testing.T) {
 		var got []string
 		err := list(context.Background(), func(slug string) bool { got = append(got, slug); return true })
 		var sk *storage.Skipped
-		if !errors.As(err, &sk) || len(sk.Entries) != 2 || !slices.Equal(sk.Pages, []string{"notes/s"}) || len(sk.Folders) != 1 {
+		if !errors.As(err, &sk) || len(sk.Entries) != 2 || !slices.Equal(sk.Pages, []string{"main/notes/s"}) || len(sk.Folders) != 1 {
 			t.Errorf("%s past a socket and a folder it can't list: %v", name, err)
 		}
-		if slices.Sort(got); !slices.Equal(got, []string{"index", "notes/a"}) {
+		if slices.Sort(got); !slices.Equal(got, []string{"main/index", "main/notes/a"}) {
 			t.Errorf("%s handed out %q", name, got)
 		}
 		ended, cancel := context.WithCancel(context.Background())

@@ -95,12 +95,12 @@ func TestGitstoreLogFoldsFoldersLiterallyAndTakesLeafAuthors(t *testing.T) {
 // error, never the move read as a removal.
 func TestGitstoreDeletedOfAFileWhereItsMoveCantBeRead(t *testing.T) {
 	t.Parallel()
-	dir, h := historyMovedRepo(t, "alice", "main/p.md", "d/x.md")
-	historyGitRun(t, dir, "x", time.Now(), "mv", "main/p.md", "q.md")
-	historyGitWrite(t, dir, "d/y.md", "# Y\n")
+	dir, h := historyMovedRepo(t, "alice", "main/p.md", "main/d/x.md")
+	historyGitRun(t, dir, "x", time.Now(), "mv", "main/p.md", "main/q.md")
+	historyGitWrite(t, dir, "main/d/y.md", "# Y\n")
 	historyGitRun(t, dir, "x", time.Now(), "add", "-A")
 	historyGitRun(t, dir, "x", time.Now(), "commit", "-q", "-m", "Move p, add d/y")
-	tree := historyGitRun(t, dir, "x", time.Now(), "rev-parse", "HEAD:d")
+	tree := historyGitRun(t, dir, "x", time.Now(), "rev-parse", "HEAD:main/d")
 	if err := os.Remove(filepath.Join(dir, ".git", "objects", tree[:2], tree[2:])); err != nil {
 		t.Fatal(err)
 	}

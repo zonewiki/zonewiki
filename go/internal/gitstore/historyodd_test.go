@@ -79,22 +79,22 @@ func historyOddMerged(t *testing.T) (*Store, storage.Version) {
 	t.Helper()
 	at := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
 	h, _ := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
-		{User: "alice", Message: "base", At: at, Put: map[string]string{"d/x.md": "x\n", "other.md": "o\n", "gone.md": "g\n"}},
+		{User: "alice", Message: "base", At: at, Put: map[string]string{"main/d/x.md": "x\n", "main/other.md": "o\n", "main/gone.md": "g\n"}},
 	}, nil)
 	st := h.(*Store)
 	git := func(args ...string) string { return historyGitRun(t, st.root, "alice", at.Add(time.Hour), args...) }
 	git("checkout", "-q", "-b", "side")
-	historyGitWrite(t, st.root, "d/x.md", "x on the side\n")
-	git("rm", "-q", "gone.md")
+	historyGitWrite(t, st.root, "main/d/x.md", "x on the side\n")
+	git("rm", "-q", "main/gone.md")
 	git("add", "-A")
 	git("commit", "-q", "-m", "side")
 	side := git("rev-parse", "HEAD")
 	git("checkout", "-q", "main")
-	historyGitWrite(t, st.root, "other.md", "o changed\n")
+	historyGitWrite(t, st.root, "main/other.md", "o changed\n")
 	git("add", "-A")
 	git("commit", "-q", "-m", "main")
 	git("merge", "-q", "-s", "ours", "--no-commit", "side")
-	git("rm", "-q", "other.md")
+	git("rm", "-q", "main/other.md")
 	git("commit", "-q", "-m", "merged")
 	return st, storage.Version(side)
 }
@@ -118,7 +118,7 @@ func TestGitstoreAFoldersLogFollowsGitsSimplifiedHistory(t *testing.T) {
 		}
 		return got
 	}
-	if got := ids(storage.LogAsk{In: storage.Under("d")}); len(got) != 1 || slices.Contains(got, side) {
+	if got := ids(storage.LogAsk{In: storage.Under("main/d")}); len(got) != 1 || slices.Contains(got, side) {
 		t.Errorf("d's log: %v, want the base alone (not the side's %s)", got, side)
 	}
 	if got := ids(storage.LogAsk{In: storage.Whole()}); len(got) != 4 || !slices.Contains(got, side) {
@@ -131,7 +131,7 @@ func TestGitstoreAFoldersLogFollowsGitsSimplifiedHistory(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(removed) != 1 || removed[0] != string(side)+" gone.md" {
+	if len(removed) != 1 || removed[0] != string(side)+" main/gone.md" {
 		t.Errorf("the removals: %v, want the side's of gone.md alone", removed)
 	}
 }

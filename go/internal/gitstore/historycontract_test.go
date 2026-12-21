@@ -150,7 +150,7 @@ func TestGitstoreHistoryWithoutItsRepositoryIsAnError(t *testing.T) {
 	t.Parallel()
 	outer := t.TempDir()
 	historyGitRun(t, outer, "x", time.Now(), "init", "-q", "-b", "main")
-	historyGitWrite(t, outer, "wiki/a.md", "a\n")
+	historyGitWrite(t, outer, "wiki/main/a.md", "a\n")
 	historyGitRun(t, outer, "x", time.Now(), "add", "-A")
 	historyGitRun(t, outer, "x", time.Now(), "commit", "-q", "-m", "outer")
 	st, err := Open(filepath.Join(outer, "wiki"), storagetest.Rules(), Options{})
@@ -287,7 +287,7 @@ func historyDamagedOuter(t *testing.T, outer string) (string, string) {
 	sha := historyGitRun(t, outer, "x", time.Now(), "rev-parse", "HEAD")
 	wiki := filepath.Join(outer, "wiki")
 	historyGitRun(t, outer, "x", time.Now(), "init", "-q", "-b", "main", wiki)
-	historyGitWrite(t, wiki, "a.md", "a\n")
+	historyGitWrite(t, wiki, "main/a.md", "a\n")
 	historyGitRun(t, wiki, "x", time.Now(), "add", "-A")
 	historyGitRun(t, wiki, "x", time.Now(), "commit", "-q", "-m", "wiki")
 	return wiki, sha
