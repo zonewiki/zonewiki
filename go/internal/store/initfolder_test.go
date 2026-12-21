@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 )
@@ -184,10 +185,9 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 
 // A stop after any step leaves what the next start with --init finishes:
 // after one entry moved (the rest asked for again and moved), after
-// main/'s git init without a commit (made again in place), after main's
-// first commit without the format file (refused as a wiki without its
-// file where --init isn't given; with it, the file written, no second
-// commit).
+// main's first commit, listed, without the format file (refused as a
+// wiki without its file where --init isn't given; with it, the file
+// written, no second commit).
 func TestInitCutOffFinishedByNextStart(t *testing.T) {
 	stop := errors.New("killed")
 	for _, at := range []Step{stepInitMoved, stepInitMade} {
@@ -217,12 +217,52 @@ func TestInitCutOffFinishedByNextStart(t *testing.T) {
 		}
 		initFolderMade(t, st, "1", "a.md", "x.md", "z.md")
 	}
-	st := initFolderStore(t, "main/a.md")
-	initFolderGit(t, st, "main", "init", "-q")
-	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+}
+
+// initFolderRepos: st's .zone/repos as it is ("" where there is none).
+func initFolderRepos(t *testing.T, st *Store) string {
+	t.Helper()
+	b, err := os.ReadFile(reposListPath(st.Cfg.Data))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
-	initFolderMade(t, st, "1", "a.md")
+	return string(b)
+}
+
+// A main/.git --init didn't make and list is refused, never listed:
+// one whose first commit says Zonewiki made it for main (anyone can
+// write that), and one without a commit (a git init, a stop inside
+// MakeSpaceRepo's, or a .git with its own config planted): the refusal
+// says how to go on, and .zone/repos, main/.git and the format file
+// are as they were.
+func TestInitRefusesAMainHistoryItDidntList(t *testing.T) {
+	for _, forged := range []bool{true, false} {
+		st := initFolderStore(t, "main/a.md")
+		if forged {
+			main := filepath.Join(st.Cfg.Data, "main")
+			run := SpaceRepoRun{Git: func(env []string, args ...string) GitResult { return st.initGitEnv(main, env, args...) }}
+			if _, err := MakeSpaceRepo(main, "main", time.Now().Unix(), run); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			initFolderGit(t, st, "main", "init", "-q")
+		}
+		before := initFolderRepos(t, st)
+		err := st.InitFolder(initFolderAsk(new(string)))
+		if err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") || !strings.Contains(err.Error(), "main/.git") ||
+			!strings.Contains(err.Error(), "zonewiki space adopt") {
+			t.Errorf("forged %v: %v", forged, err)
+		}
+		if got := initFolderRepos(t, st); got != before {
+			t.Errorf("forged %v: .zone/repos %q, was %q", forged, got, before)
+		}
+		if _, err := os.Lstat(st.FormatPath()); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("forged %v: the format file: %v", forged, err)
+		}
+		if ok, err := history.HasGitDir(filepath.Join(st.Cfg.Data, "main")); !ok || err != nil {
+			t.Errorf("forged %v: main/.git gone (%v)", forged, err)
+		}
+	}
 }
 
 // A name main/ gets after the question (made by something else while the
@@ -292,7 +332,7 @@ func TestInitFormatTempCutOffFinished(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || strings.Contains(err.Error(), ".git away") || !strings.Contains(err.Error(), "late.md") {
+	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || strings.Contains(err.Error(), "isn't on") || !strings.Contains(err.Error(), "late.md") {
 		t.Errorf("a file at the top beside main's first commit: %v", err)
 	}
 	if err := os.Remove(late); err != nil {

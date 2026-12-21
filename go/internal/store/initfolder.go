@@ -43,15 +43,16 @@ type InitAsk func(question string) (yes, asked bool)
 // where the top holds nothing but .zone (the start's S7 makes main/).
 // What a stop leaves, each finished by the next start with --init:
 // entries part moved (asked again for the rest; a file linked into
-// main/ and not yet taken from the top moved on), main/ without .git or
-// with one without a commit (made again in place), main/.git with
-// Zonewiki's first commit and no format file (the file written; its
-// temp dropped first). A refusal, never a guess: the other store's wiki
-// or a format cut off (TakeFolder's first two checks), a .git at the top
-// or at any depth of an entry to move, an older wiki's folders, an entry
-// main/ holds already (asked again right at each move: nothing is
-// moved over), main/ not a folder, or main/.git with a history not
-// begun by Zonewiki. The caller takes the folder again (TakeFolder)
+// main/ and not yet taken from the top moved on), main/ without .git
+// (made in place), main/.git made and listed on .zone/repos and no
+// format file (the file written; its temp dropped first). A refusal,
+// never a guess: the other store's wiki or a format cut off
+// (TakeFolder's first two checks), a .git at the top or at any depth of
+// an entry to move, an older wiki's folders, an entry main/ holds
+// already (asked again right at each move: nothing is moved over),
+// main/ not a folder, or a main/.git not on .zone/repos (--init lists
+// only the one it made: a stop between making and listing it is refused
+// too, initForeignMain). The caller takes the folder again (TakeFolder)
 // after it.
 func (st *Store) InitFolder(ask InitAsk) error {
 	if skip, err := st.initSkipped(); skip || err != nil {
@@ -79,9 +80,6 @@ func (st *Store) InitFolder(ask InitAsk) error {
 		if err := st.initMakeMain(main); err != nil {
 			return err
 		}
-	}
-	if err := st.initListMain(main); err != nil {
-		return err
 	}
 	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
@@ -183,12 +181,13 @@ func initGitIn(data, name string) (string, error) {
 }
 
 // initMainState: what main/ holds for InitFolder: "" nothing there,
-// "files" a folder without a history (or one a stop left without a
-// commit: made again in place), "ours" a history whose first commit
-// Zonewiki made for main (a stop before the format file); refused: an
-// entry there that is no folder, a history not Zonewiki's, or one beside
-// entries still at the top (top: moved means made after). An error where
-// it can't be looked at.
+// "files" a folder without a history, "ours" one whose history is on
+// .zone/repos (made and listed by an --init stopped before the format
+// file); refused: an entry there that is no folder, a history not on
+// the list (initForeignMain: --init lists only what it made, so it is no
+// run's of its own, whatever its commits say), or one beside entries
+// still at the top (top: moved means made after). An error where it, or
+// the list, can't be read: never a history taken as ours.
 func (st *Store) initMainState(main string, top []string) (string, error) {
 	info, err := os.Lstat(main)
 	switch {
@@ -203,27 +202,29 @@ func (st *Store) initMainState(main string, top []string) (string, error) {
 	if err != nil || !git {
 		return "files", err
 	}
-	if !st.Cfg.Caps.History {
-		return "", fmt.Errorf("%s has a history (.git), and git isn't installed (not on PATH) to read it: install git", main)
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return "", err
 	}
-	commits := st.initGit(main, "rev-list", "-n1", "--all")
-	if commits.Code != 0 {
-		return "", fmt.Errorf("the history in %s can't be read (%s): mend it, or remove %s/.git, then start again with --init",
-			main, strings.TrimSpace(commits.Stderr), main)
-	}
-	if strings.TrimSpace(commits.Stdout) == "" {
-		return "files", nil // git init and no commit: a stop in MakeSpaceRepo
-	}
-	first := st.initGit(main, "log", "--max-parents=0", "--format=%an %(trailers:key="+history.SpaceTrailerKey+",valueonly,separator=)", "HEAD")
-	if first.Code != 0 || strings.TrimSpace(first.Stdout) != AppName+" "+string(mainStore) {
-		return "", fmt.Errorf("%s has a history (.git) Zonewiki didn't begin: --init makes main/ a history of its own "+
-			"and takes no other on. Move %s/.git away, then start again with --init", main, main)
+	if _, listed := list[string(mainStore)]; !listed {
+		return "", st.initForeignMain(main)
 	}
 	if len(top) > 0 {
-		return "", fmt.Errorf("%s holds %s at its top beside main/'s first commit, which Zonewiki made: move them into "+
+		return "", fmt.Errorf("%s holds %s at its top beside main/'s history, which Zonewiki made: move them into "+
 			"main/ or out of the folder, then start again with --init, which finishes the wiki", st.Cfg.Data, strings.Join(top, ", "))
 	}
 	return "ours", nil
+}
+
+// initForeignMain: the refusal of a main/.git that isn't on .zone/repos:
+// --init takes no history on, not even one begun by Zonewiki (a first
+// commit anyone can write, or a stop before this run listed its own),
+// and says how to go on: without the history, or with it adopted.
+func (st *Store) initForeignMain(main string) error {
+	return fmt.Errorf("%s has a history (.git) that isn't on .zone/%s, the list of the repositories Zonewiki made, "+
+		"so --init doesn't take it on: remove %s/.git (the files stay, and --init makes them main's first commit), "+
+		"or move %s out of the folder and adopt it after as a made space (zonewiki space adopt), "+
+		"then start again with --init", main, ReposListName, main, main)
 }
 
 // initMove: the entries top moved into main (made where it isn't
@@ -309,35 +310,30 @@ func initLinked(from, to string) bool {
 // initMakeMain: main made the main space's repository in place
 // (MakeSpaceRepo: its files Zonewiki's first commit; the folder alone
 // without git), git given the whole history's time (history.JoinTimeout:
-// a folder of many files), then the test's stop asked (stepInitMade).
+// a folder of many files), and put on .zone/repos by its first commit as
+// a new wiki's start puts it, under the settings lock taken for both
+// (ListRepos: the one way a history becomes ours, so only one this run
+// made is listed), then the test's stop asked (stepInitMade). A stop
+// between the two leaves a history not listed: refused by the next
+// --init (initForeignMain).
 func (st *Store) initMakeMain(main string) error {
+	unlock, err := st.ShareSettings()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	run := SpaceRepoRun{}
 	if st.Cfg.Caps.History {
 		run.Git = func(env []string, args ...string) GitResult { return st.initGitEnv(main, env, args...) }
 	}
-	if _, err := MakeSpaceRepo(main, string(mainStore), time.Now().Unix(), run); err != nil {
-		return fmt.Errorf("main/'s first commit can't be made (%v): mend that and start again with --init, which makes it again", err)
+	sha, err := MakeSpaceRepo(main, string(mainStore), time.Now().Unix(), run)
+	if err != nil {
+		return fmt.Errorf("main/'s first commit can't be made (%v): mend that, remove %s/.git if git made it, and start again with --init", err, main)
+	}
+	if err := ListRepos(st.Cfg.Data, false, RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}); err != nil {
+		return fmt.Errorf("main/ can't be put on .zone/%s (%v): mend that, remove %s/.git, and start again with --init", ReposListName, err, main)
 	}
 	return st.landStep(stepInitMade, Landing{})
-}
-
-// initListMain: main/'s repository put on .zone/repos (listMade) as a
-// new wiki's start puts it, by its first commit ("" without git), before
-// the format file, so a stop between the two leaves it listed again by
-// the next --init, never a wiki whose main space isn't opened.
-func (st *Store) initListMain(main string) error {
-	sha := ""
-	if st.Cfg.Caps.History {
-		r := st.initGit(main, "rev-list", "--max-parents=0", "HEAD")
-		sha = strings.TrimSpace(r.Stdout)
-		if r.Code != 0 || sha == "" {
-			return fmt.Errorf("main/'s first commit can't be read (git exit %d: %s): mend that and start again with --init", r.Code, strings.TrimSpace(r.Stderr))
-		}
-	}
-	if err := st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}); err != nil {
-		return fmt.Errorf("main/ can't be put on .zone/%s (%v): mend that and start again with --init", ReposListName, err)
-	}
-	return nil
 }
 
 // initGit: git run in dir for InitFolder.
