@@ -472,6 +472,37 @@ func TestAdoptChecksListingPersonalListed(t *testing.T) {
 	}
 }
 
+// At AdoptListing a .zone/repos that can't be read is no listing: a
+// personal key's user row still runs and refuses (L1, fail-closed).
+func TestAdoptChecksListingUnreadableListRefuses(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	adoptPut(t, wk, ".zone/adopt.json", `{"key":"~/zed/home","step":"switch","listed":true}`)
+	adoptPut(t, wk, ".zone/"+store.ReposListName, "not a list\n")
+	if r := wk.AdoptSpaceChecks("~/zed/home", "", nil, AdoptListing); len(r) == 0 {
+		t.Error("~/zed/home beside a list that can't be read: its user no one's, passed")
+	}
+}
+
+// At AdoptListing a space's file that can't be looked at (its folder
+// shut) is not there: a made space's rows still run and refuse (L1,
+// fail-closed).
+func TestAdoptChecksListingFileUnseenRefuses(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	adoptPut(t, wk, ".zone/adopt.json", `{"key":"barn","step":"switch","listed":true}`)
+	adoptPut(t, wk, ".zone/spaces/barn", "members = alice:owns\n")
+	shut := filepath.Join(wk.Cfg.Data, ".zone", "spaces")
+	nameTakenLock(t, shut)
+	if _, err := os.Lstat(filepath.Join(shut, "barn")); err == nil {
+		t.Skip("this user looks into every folder (root)")
+	}
+	gone := []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "carol", Role: people.SpaceWrites}}
+	if r := wk.AdoptSpaceChecks("barn", "", gone, AdoptListing); len(r) == 0 {
+		t.Error("barn, its file not lookable: its entries passed")
+	}
+}
+
 // A13's door writes what is missing and leaves a file there as it is
 // (left, no log line): a made space's and a private space's; a personal
 // space has none, and nothing is written.
