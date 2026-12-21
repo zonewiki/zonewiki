@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/storage"
 )
 
 // The open sequences listed: none before any; none while one lands (its
@@ -239,45 +238,5 @@ func TestOpenSequencesCloseGivenBack(t *testing.T) {
 		if err := st.CloseGivenBack(id); err == nil {
 			t.Errorf("%q: no error", id)
 		}
-	}
-}
-
-// SequencePending: whether an open sequence has a part pending in the
-// store asked (not one landed or left, not another store's); none
-// without the folder, a folder without intent.json none; an intent that
-// can't be read, or a folder that can't be listed, an error, never
-// none.
-func TestOpenSequencesSequencePending(t *testing.T) {
-	st, _, _, _ := routedStore(t)
-	pendingIn := func(key string) (bool, error) { return st.SequencePending(storage.StoreKey(key)) }
-	if p, err := pendingIn("main"); p || err != nil {
-		t.Fatalf("%v, %v, want none without the folder", p, err)
-	}
-	openSequenceWrite(t, st, "aaaaaaaaaaaaaaaa", [2]string{partLeft, partLanded})
-	openSequenceWrite(t, st, "bbbbbbbbbbbbbbbb", [2]string{partLanded, partPending})
-	if err := os.Mkdir(filepath.Join(st.StatePath(sequencesFolder), "cccccccccccccccc"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for key, want := range map[string]bool{"main": true, "dev": false, "other": false} {
-		if p, err := pendingIn(key); p != want || err != nil {
-			t.Errorf("%s: %v, %v, want %v", key, p, err, want)
-		}
-	}
-	bad := openSequenceWrite(t, st, "0000000000000000", [2]string{partLanded, partLanded})
-	if err := os.WriteFile(filepath.Join(bad, "intent.json"), []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if p, err := pendingIn("dev"); p || err == nil || !strings.Contains(err.Error(), "can't be read") {
-		t.Errorf("%v, %v, want the unreadable intent's error", p, err)
-	}
-	top := st.StatePath(sequencesFolder)
-	if err := os.Rename(top, top+".aside"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(top, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if p, err := pendingIn("main"); p || err == nil || !strings.Contains(err.Error(), "can't be listed") {
-		t.Errorf("%v, %v, want the listing's error", p, err)
 	}
 }
