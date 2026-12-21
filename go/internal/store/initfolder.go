@@ -81,20 +81,23 @@ func (st *Store) InitFolder(ask InitAsk) error {
 			return err
 		}
 	}
-	if err := st.madeWikiFormat(); err != nil {
+	if err := st.madeWikiFormat(made != "ours"); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
 	}
 	return nil
 }
 
-// madeWikiFormat: the format file of a wiki this start made written
-// (ReposFormat, durable), its last step, and the wiki noted as made by
-// this start (madeWiki), so its users are named now (StartKind).
-func (st *Store) madeWikiFormat() error {
+// madeWikiFormat: the format file of a new wiki written (ReposFormat,
+// durable), its last step; made: this start made main's repository
+// (initMakeMain, newWikiMain), so the wiki is noted as made by this
+// start (madeWiki) and its users are named now (StartKind). A main/
+// found made (a stop before the file, or a wiki that lost it) is never
+// taken as made now: a missing file says nothing about whose wiki it is.
+func (st *Store) madeWikiFormat(made bool) error {
 	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
 		return err
 	}
-	st.madeWiki = true
+	st.madeWiki = made
 	return nil
 }
 

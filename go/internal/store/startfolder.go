@@ -93,10 +93,11 @@ func (st *Store) StartFolder(s *Settings) error {
 			return err
 		}
 	case n == 0:
-		if err := st.newWikiMain(); err != nil {
+		made, err := st.newWikiMain()
+		if err != nil {
 			return err
 		}
-		if err := st.madeWikiFormat(); err != nil {
+		if err := st.madeWikiFormat(made); err != nil {
 			return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
 		}
 		if err := st.TakeFolder(st.Cfg); err != nil {
@@ -169,21 +170,22 @@ func (st *Store) storeNewWikiError() error {
 // newWikiMain: a new wiki's main/ made the main space's repository in
 // .zone/tmp, as a first write makes a store (storeMadeIn), renamed into
 // place (placeStore) and listed (listMade); kept where a stop left it made
-// (newWikiMainLeft), refused where it holds more.
-func (st *Store) newWikiMain() error {
+// (newWikiMainLeft), refused where it holds more; made: this call made
+// it (false for one kept).
+func (st *Store) newWikiMain() (bool, error) {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
 	if _, err := os.Lstat(main); err == nil {
 		left, err := newWikiMainLeft(st.Cfg.Data)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if !left {
-			return fmt.Errorf("%s holds more than a new wiki's repository, and the wiki has no %s: put the file back "+
+			return false, fmt.Errorf("%s holds more than a new wiki's repository, and the wiki has no %s: put the file back "+
 				"(git log in main/ has it), or move main/ away", main, FormatFileName)
 		}
-		return nil
+		return false, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return false, err
 	}
 	l := Landing{Message: "Make the main space's store of a new wiki"}
 	tmp, made, sha, err := st.storeMadeIn(mainStore, repoByStart, l)
@@ -200,10 +202,10 @@ func (st *Store) newWikiMain() error {
 		os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the next start's to clear (dropStoreTemps)
 	}
 	if err != nil {
-		return fmt.Errorf("the main space's repository of the new wiki can't be made (%v): mend that and start again", err)
+		return false, fmt.Errorf("the main space's repository of the new wiki can't be made (%v): mend that and start again", err)
 	}
 	oplog.Logf("made the main space's store at %s for the new wiki", main)
-	return nil
+	return true, nil
 }
 
 // newWikiMainLeft: the folder data's main/ is what a new wiki's start

@@ -1,6 +1,8 @@
 package store
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -37,6 +39,56 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 		}
 		if kind, err := again.StartKind(); kind != Named || err != nil {
 			t.Errorf("%v: the next start's StartKind %v, %v; want Named", files, kind, err)
+		}
+	}
+}
+
+// A wiki --init made earlier that lost its format file, started again
+// with --init (ZONE_INIT=1 left in .env), is not made by this start:
+// --init writes the file back and the start reads the wiki as named
+// (Named), as before madeWiki. Neither refused for a user's commit in
+// main nor named again where main has none (its first list written
+// over a main that had none would open it to everyone).
+func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
+	for _, userCommit := range []bool{true, false} {
+		st := initFolderStore(t, "notes.md")
+		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.TakeFolder(st.Cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.StartFolder(st.Settings()); err != nil {
+			t.Fatal(err)
+		}
+		if userCommit {
+			main := st.repoOf(mainStore)
+			if err := os.WriteFile(filepath.Join(main.dir(), "idea.md"), []byte("# Idea\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"add", "idea.md"}, {"commit", "-q", "-m", "Idea", "--author=alice <alice@zone>"}} {
+				if r := main.RunGit(args...); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+			}
+		}
+		if err := os.Remove(st.FormatPath()); err != nil {
+			t.Fatal(err)
+		}
+		again := testStore(t, nil)
+		again.Cfg = st.Cfg
+		withUsers(t, again, "alice")
+		if err := again.InitFolder(func(string) (bool, bool) { return true, true }); err != nil {
+			t.Fatal(err)
+		}
+		if err := again.TakeFolder(again.Cfg); err != nil {
+			t.Fatal(err)
+		}
+		if err := again.StartFolder(again.Settings()); err != nil {
+			t.Fatal(err)
+		}
+		if kind, err := again.StartKind(); kind != Named || err != nil {
+			t.Errorf("a user's commit %v: StartKind %v, %v; want Named", userCommit, kind, err)
 		}
 	}
 }
