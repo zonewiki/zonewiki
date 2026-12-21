@@ -225,9 +225,9 @@ func formatRefusalWiki(t *testing.T, format, journal string, key bool) string {
 	return dir
 }
 
-// wikiBeforeFormatFile: a session key or an import's file that can't be
+// filesWithoutFormat: a session key or an import's file that can't be
 // looked for is an error, never read as no wiki before the file.
-func TestWikiBeforeFormatFileUnreadable(t *testing.T) {
+func TestFilesWithoutFormatUnreadable(t *testing.T) {
 	dir := formatRefusalWiki(t, "", "", false)
 	zone := filepath.Join(dir, ".zone")
 	if err := os.Chmod(zone, 0o000); err != nil {
@@ -237,8 +237,8 @@ func TestWikiBeforeFormatFileUnreadable(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(zone, "secret_key")); !os.IsPermission(err) {
 		t.Skip("a folder without permissions can still be looked into (root)")
 	}
-	if old, err := wikiBeforeFormatFile(dir); err == nil || old || !strings.Contains(err.Error(), "can't be looked for, to see whether the wiki is from before .zone-format") {
-		t.Errorf("wikiBeforeFormatFile = %v, %v; want an error", old, err)
+	if old, names, err := filesWithoutFormat(dir); err == nil || old || names != nil || !strings.Contains(err.Error(), "can't be looked for, to see whether the wiki is from before .zone-format") {
+		t.Errorf("filesWithoutFormat = %v, %v, %v; want an error", old, names, err)
 	}
 }
 
@@ -286,4 +286,45 @@ func TestFormatCutOffOneCheck(t *testing.T) {
 // formatRefusalSame: both nil, or both errors saying the same.
 func formatRefusalSame(a, b error) bool {
 	return a == nil && b == nil || a != nil && b != nil && a.Error() == b.Error()
+}
+
+// A wiki from before .zone-format that has neither a session key nor an
+// import's file (a 0.8 wiki cloned from its repository: .zone is out of
+// git) is no new wiki: FormatRefusalIn refuses it, as NewWikiError's
+// listing does at a start, and names Zonewiki 0.9; so do the commands'
+// TakeFolder and settings lock. Only .zone and an empty .git pass.
+func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
+	dir := formatRefusalWiki(t, "", "", false)
+	for _, rel := range []string{".git/HEAD", "home.md", "spaces/dev/b.md"} {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := "if it is a wiki of an older Zonewiki, from before .zone-format, start it once with Zonewiki 0.9, then run zonewiki format"
+	err := FormatRefusalIn(dir)
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "home.md, spaces/") {
+		t.Fatalf("FormatRefusalIn = %v, want %q", err, want)
+	}
+	st := testStore(t, nil)
+	st.FormatRefusal = FormatRefusalIn
+	cfg := *st.Cfg
+	cfg.Data = dir
+	if got := st.TakeFolder(&cfg); !formatRefusalSame(got, err) {
+		t.Errorf("TakeFolder = %v, want %v", got, err)
+	}
+	if got := st.NewWikiError(); !formatRefusalSame(got, err) {
+		t.Errorf("NewWikiError = %v, want the same words %v", got, err)
+	}
+	for _, rel := range []string{"home.md", "spaces"} {
+		if err := os.RemoveAll(filepath.Join(dir, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := FormatRefusalIn(dir); err != nil {
+		t.Errorf("FormatRefusalIn on .zone and .git alone = %v, want nil", err)
+	}
 }

@@ -415,46 +415,80 @@ func (st *Store) NewWikiError() error {
 	if _, err := os.Lstat(st.FormatPath()); err == nil {
 		return nil
 	}
-	if old, _ := wikiBeforeFormatFile(st.Cfg.Data); old {
-		return nil // an older Zonewiki started here, or zonewiki import made it from an archive of before .zone-format
+	old, names, err := filesWithoutFormat(st.Cfg.Data)
+	if err != nil {
+		return err // never "nothing there": what can't be looked for or listed may be a wiki
 	}
-	entries, err := os.ReadDir(st.Cfg.Data)
+	if old {
+		return nil // an older Zonewiki started here, or zonewiki import made it
+	}
+	return filesWithoutFormatError(st.Cfg.Data, names)
+}
+
+// filesWithoutFormat: what the folder dir, without .zone-format, holds
+// (NewWikiError, FormatRefusalIn): old where it is a wiki from before
+// the file, one a Zonewiki served (only a start writes .zone/secret_key,
+// SecretKey) or zonewiki import made from an archive of before it
+// (.zone/imported, ImportedName); else its entries but those a new wiki
+// may have (notNewWikisFile), a folder's with a slash. An error where
+// either file can't be looked for or the folder can't be listed.
+func filesWithoutFormat(dir string) (old bool, names []string, err error) {
+	for _, path := range []string{secretKeyPath(dir), filepath.Join(StateDirIn(dir), ImportedName)} {
+		switch _, err := os.Lstat(path); {
+		case err == nil:
+			return true, nil, nil
+		case !errors.Is(err, fs.ErrNotExist):
+			return false, nil, fmt.Errorf("%s can't be looked for, to see whether the wiki is from before %s (%v)", path, FormatFileName, err)
+		}
+	}
+	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil // a new wiki's folder, not made yet
+		return false, nil, nil // a new wiki's folder, not made yet
 	}
 	if err != nil { // never "nothing there": the start would make it a wiki over what it can't see
-		return fmt.Errorf("%s can't be listed, to see whether it holds a wiki (%v)", st.Cfg.Data, err)
+		return false, nil, fmt.Errorf("%s can't be listed, to see whether it holds a wiki (%v)", dir, err)
 	}
-	names, err := notNewWikisEntries(st.Cfg.Data, entries)
+	names, err = notNewWikisEntries(dir, entries)
 	if err != nil {
-		return err
+		return false, nil, err
 	}
+	return false, names, nil
+}
+
+// filesWithoutFormatError: why the folder dir, without .zone-format but
+// holding names (filesWithoutFormat), isn't taken as a wiki: nil where
+// it holds none. Zonewiki's own checkout is told apart; else it may be a
+// folder of notes (--init makes it a wiki) or a wiki of an older Zonewiki
+// from before the file, cloned without its .zone (Zonewiki 0.9 takes it
+// on first).
+func filesWithoutFormatError(dir string, names []string) error {
 	if len(names) == 0 {
 		return nil
 	}
-	if isSourceCheckout(st.Cfg.Data) {
+	if isSourceCheckout(dir) {
 		return fmt.Errorf("%s is Zonewiki's source code (a checkout of its repository), not a wiki. "+
 			"Set ZONE_DATA to your wiki's folder, an empty one for a new wiki; "+
-			"~/zonewiki is the wiki's default, so clone Zonewiki under another name.", st.Cfg.Data)
+			"~/zonewiki is the wiki's default, so clone Zonewiki under another name.", dir)
 	}
 	shown := strings.Join(names[:min(len(names), 3)], ", ")
 	if len(names) > 3 {
 		shown += fmt.Sprintf(" and %d more", len(names)-3)
 	}
 	history := "the first commit of its history"
-	if pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
+	if pagefiles.IsDir(filepath.Join(dir, ".git")) {
 		history = "Zonewiki commits its changes to the git repository there"
 	}
-	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet. Zonewiki would make it one: its files become the wiki's "+
+	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files become the wiki's "+
 		"pages and %s. If that is what you want, start Zonewiki once with --init "+
-		"(or ZONE_INIT=1, in .env for the container); else set ZONE_DATA to an empty folder or to your wiki.",
-		st.Cfg.Data, shown, history)
+		"(or ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s, start it once with "+
+		"Zonewiki 0.9, then run zonewiki format; else set ZONE_DATA to an empty folder or to your wiki.",
+		dir, shown, FormatFileName, history, FormatFileName)
 }
 
 // notNewWikisEntries: the names of the entries of the wiki's folder
 // data that are none of a new wiki's (notNewWikisFile, and a main/ a new
 // wiki's start left before its format file: newWikiMainLeft), a folder's
-// with a slash (NewWikiError).
+// with a slash (filesWithoutFormat).
 func notNewWikisEntries(data string, entries []os.DirEntry) ([]string, error) {
 	mainLeft, err := newWikiMainLeft(data)
 	if err != nil {

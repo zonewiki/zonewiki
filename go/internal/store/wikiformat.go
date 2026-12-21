@@ -63,7 +63,11 @@ const FirstFormat = 1
 const FormatFileName = ".zone-format"
 
 // FormatPath: the wiki's format file (FormatFileName) in its folder.
-func (st *Store) FormatPath() string { return filepath.Join(st.Cfg.Data, FormatFileName) }
+func (st *Store) FormatPath() string { return FormatPathIn(st.Cfg.Data) }
+
+// FormatPathIn: the format file (FormatFileName) of the wiki in the
+// folder dir, the one place that says where it is.
+func FormatPathIn(dir string) string { return filepath.Join(dir, FormatFileName) }
 
 // formatRE: what the file says, a number (and a newline).
 var formatRE = regexp.MustCompile(`^[0-9]{1,9}$`)

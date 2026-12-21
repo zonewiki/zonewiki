@@ -20,7 +20,7 @@ var storeForDoors = []string{
 	"SpacesFormat",
 	// Pure functions, and the errors a held folder or file lock is (constants, told by errors.Is).
 	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
-	"ServerZone", "StateDirIn", "TrimNewlines",
+	"ServerZone", "StateDirIn", "TrimNewlines", "FormatPathIn",
 	// An import's wiki's format file, written in its stage (no wiki's store yet).
 	"WriteFormatFile",
 	// Locks of a file (waiting, or not: adopt's) and of the wiki's folder, which main and a transfer take.

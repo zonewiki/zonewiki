@@ -39,7 +39,7 @@ type FormatProgress struct {
 // where the format file or the journal can't be read, or the journal
 // names no step it knows: never read as "no format there".
 func ReadFormatProgress(dir string) (FormatProgress, error) {
-	n, err := ReadFormatFile(filepath.Join(dir, FormatFileName))
+	n, err := ReadFormatFile(FormatPathIn(dir))
 	if err != nil {
 		return FormatProgress{}, fmt.Errorf("%s can't be read: %w", FormatFileName, err)
 	}
@@ -82,6 +82,12 @@ func FormatCutOffIn(dir string) error {
 		return err
 	}
 	p, err := ReadFormatProgress(dir)
+	return formatCutOff(dir, p, err)
+}
+
+// formatCutOff: FormatCutOffIn of the wiki in dir by its progress p as
+// read once (ReadFormatProgress, err its error).
+func formatCutOff(dir string, p FormatProgress, err error) error {
 	switch {
 	case err != nil:
 		return fmt.Errorf("how far a format of the wiki got can't be read (%w)", err)
@@ -104,23 +110,22 @@ func FormatCutOffIn(dir string) error {
 // FormatRefusalIn: why neither a start nor a command but zonewiki format
 // (and an import into an empty folder) opens the wiki in dir, the one
 // check of design-6e's S3 that the start and the commands ask (the
-// commands by Store.FormatRefusal): a format cut off in its switch
-// (FormatCutOffIn), then the format its .zone-format says. Refused: a
-// file that can't be read, a newer Zonewiki's format, format 3 (named
-// to zonewiki format), formats 1 and 2 and a wiki served before the file
-// (start it once with Zonewiki 0.9 first): one served before the file
-// or imported from an archive of before it (wikiBeforeFormatFile), or
-// either file that can't be looked for. Nil in ReposFormat, and in a
-// folder with none of them (a new wiki, whose folder the start judges
-// after).
+// commands by Store.FormatRefusal). Its format file and journal read
+// once (ReadFormatProgress), so a format writing between two reads can't
+// pass a folder half-switched: a format cut off in its switch, or
+// progress that can't be read (formatCutOff); then the format: a newer
+// Zonewiki's refused; format 3 named to zonewiki format; formats 1 and 2,
+// and a folder without the file that is a wiki from before it or holds
+// files (filesWithoutFormat, as NewWikiError judges it), sent to Zonewiki
+// 0.9 first (filesWithoutFormatError's words where it holds files); a
+// folder that can't be looked at refused. Nil in ReposFormat, and for a
+// folder that holds nothing of a wiki's (a new wiki).
 func FormatRefusalIn(dir string) error {
-	if err := FormatCutOffIn(dir); err != nil {
+	p, err := ReadFormatProgress(dir)
+	if err := formatCutOff(dir, p, err); err != nil {
 		return err
 	}
-	n, err := ReadFormatFile(filepath.Join(dir, FormatFileName))
-	switch {
-	case err != nil:
-		return fmt.Errorf("%s can't be read (%v), so how the wiki's files are kept is unknown: take it back from a backup", FormatFileName, err)
+	switch n := p.Format; {
 	case n > ReposFormat:
 		return newerFormat(n)
 	case n == ReposFormat:
@@ -131,30 +136,14 @@ func FormatRefusalIn(dir string) error {
 	case n > 0:
 		return formatTooOld(n)
 	}
-	switch old, err := wikiBeforeFormatFile(dir); {
+	switch old, names, err := filesWithoutFormat(dir); {
 	case err != nil:
 		return err
 	case old:
 		return formatTooOld(0)
+	default:
+		return filesWithoutFormatError(dir, names)
 	}
-	return nil
-}
-
-// wikiBeforeFormatFile: whether the folder dir, without .zone-format,
-// holds a wiki from before the file: one a Zonewiki served (only a
-// start writes .zone/secret_key, SecretKey) or zonewiki import made
-// from an archive of before it (.zone/imported, ImportedName). An error
-// where either can't be looked for: never read as no wiki.
-func wikiBeforeFormatFile(dir string) (bool, error) {
-	for _, path := range []string{secretKeyPath(dir), filepath.Join(StateDirIn(dir), ImportedName)} {
-		switch _, err := os.Lstat(path); {
-		case err == nil:
-			return true, nil
-		case !errors.Is(err, fs.ErrNotExist):
-			return false, fmt.Errorf("%s can't be looked for, to see whether the wiki is from before %s (%v)", path, FormatFileName, err)
-		}
-	}
-	return false, nil
 }
 
 // newerFormat: why a wiki in format n, above ReposFormat, isn't opened:
