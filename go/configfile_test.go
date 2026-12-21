@@ -642,6 +642,43 @@ func TestUserLinks(t *testing.T) {
 	}
 }
 
+// A removal ends the user's open link (and connections) under the same
+// settings lock as the note of their name, before the settings are
+// saved: a save that then fails, or a format that takes the lock between
+// the save and a later take, leaves no link of theirs open. Seen here by
+// a save that is refused (the last admin removed).
+func TestUserRemoveEndsLinkBeforeTheSave(t *testing.T) {
+	wk := wiki.NewWiki()
+	dir := t.TempDir()
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	run := func(input string, args ...string) (int, string) {
+		t.Helper()
+		var errs bytes.Buffer
+		code := userMain(wk, args, getenv, strings.NewReader(input), io.Discard, &errs)
+		return code, errs.String()
+	}
+	for _, args := range [][]string{{"add", "alice"}, {"add", "bob"}} {
+		if code, errs := run("password\npassword\n", args...); code != 0 {
+			t.Fatalf("%v: %s", args, errs)
+		}
+	}
+	if code, errs := run("", "reset", "alice"); code != 0 {
+		t.Fatalf("reset alice: %s", errs)
+	}
+	if code, errs := run("", "remove", "alice"); code == 0 {
+		t.Fatalf("remove the last admin went through: %s", errs)
+	}
+	links, err := wk.Spaces.ReadLinks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range links {
+		if l.User == "alice" {
+			t.Errorf("alice's link is still there: %+v", links)
+		}
+	}
+}
+
 func TestConfigCommands(t *testing.T) {
 	wk := wiki.NewWiki()
 	dir := t.TempDir()

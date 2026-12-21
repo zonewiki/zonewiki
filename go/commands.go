@@ -669,11 +669,21 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory): noted first, and a name that can't be
 	// noted isn't removed (noted and still a user is the same as before).
+	// Their assistants' connections and an open link of theirs (an invite
+	// not taken, a reset), no way in for whoever is added by that name
+	// later, end under the same lock, before the save: a save refused, or
+	// a format that takes the lock after it, leaves none of them open.
 	unlock, ok := c.shareSettings(wk)
 	if !ok {
 		return 1
 	}
 	err := wk.Spaces.NoteRemoved(c.name)
+	if err == nil {
+		_, _ = wk.Access.RevokeGrantsOf(c.name) // grants.go; a failure is logged, and the start's sweep ends them
+		if _, lerr := wk.Spaces.RevokeLink(c.name); lerr != nil {
+			fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, lerr)
+		}
+	}
 	unlock()
 	if err != nil {
 		return c.fail("%v", wiki.RemovalNotNoted(c.name, err))
@@ -686,17 +696,6 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, people.ConfigName())
 	if note := wk.Tasks.HandOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
-	}
-	if unlock, ok := c.shareSettings(wk); ok {
-		_, _ = wk.Access.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)
-		// An open link of theirs (an invite not taken, a reset) is no way in for
-		// whoever is added by that name later: gone, as the admin page's Remove does.
-		if _, err := wk.Spaces.RevokeLink(c.name); err != nil {
-			fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
-		}
-		unlock()
-	} else {
-		fmt.Fprintf(c.stderr, "%s's connections and open link couldn't be ended: run zonewiki user remove %s again once the format is done\n", c.name, c.name)
 	}
 	l := wk.Store.Layout()
 	var dirs []string
