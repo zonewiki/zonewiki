@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -331,10 +332,13 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	if folder != "" && !tl.wk.Access.PageNamed(folder+"/page") {
 		return "", ToolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
 	}
+	// The wiki's guides are those of the main space's folder: the wiki's
+	// top in one repository, main/ with a repository per space.
+	main := tl.wk.Store.Layout().MainFolder()
 	var slug string
 	switch {
 	case folder == "":
-		slug = "page"
+		slug = path.Join(main, "page")
 	case strings.HasSuffix(raw, "/") || slices.ContainsFunc(tl.wk.Access.VisiblePages(user), func(p wiki.PageFile) bool {
 		return strings.HasPrefix(p.Slug, folder+"/")
 	}):
@@ -348,7 +352,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// reads, whatever the main space's list says; a folder's of the page.
 	asked := slug
 	if folder == "" {
-		asked = access.GuideSlug
+		asked = path.Join(main, access.GuideSlug)
 	}
 	if !tl.wk.Access.CanSee(user, asked) {
 		return "", ToolErr(tl.NotYours(folder+"/", user))
