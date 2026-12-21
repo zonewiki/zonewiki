@@ -806,6 +806,24 @@ func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 	return place.Place{}, false
 }
 
+// storePlace: the place whose store's folder (place.StoreFolder) is key
+// under the wiki's layout of the time, exactly as spelled: under
+// SpaceStores the main space's "main", a made space's "dev", a user's
+// "~/alice/home", a private space's "~/alice/journal" while its file is
+// there. ok false for any other key (one that only folds to a place's,
+// "Dev"; a path into a store; of no user; no one's), and the place then
+// no one's: what it gives is PlaceOf's answer, never a place PlaceOf
+// wouldn't give. Whether key is a store at all is the store's table's to
+// say (Repositories), not this.
+func (ac *Access) storePlace(key storage.StoreKey) (place.Place, bool) {
+	l, folder := ac.Layout(), place.StoreFolder(string(key))
+	p := ac.PlaceOf(folder + "/x")
+	if got, ok := l.Folder(p); ok && folder != "" && got == folder {
+		return p, true
+	}
+	return place.Place{}, false
+}
+
 // UploadAt: the place and file an address of an upload names, in any form
 // it is served under (place.ParseUploadPath of a decoded URL path): the
 // main space's ("/uploads/main/x", "/_assets/x"), a task's, or a user's,

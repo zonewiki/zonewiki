@@ -1,0 +1,219 @@
+package access
+
+import (
+	"errors"
+	"os"
+	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// cloneJudgeAccess: spacesWiki on SpaceStores with clone = yes: dev made
+// (alice owns, bob writes, frank reads, vera, a viewer, and carol,
+// disabled, write), garden ended (alice owns, bob writes), broken a space
+// file that can't be read, alice's private space journal with its file;
+// the table holds those, main, alice's and bob's own, ghost's (no user)
+// and Dev (a key in another case).
+func cloneJudgeAccess(t *testing.T) *Access {
+	t.Helper()
+	ac := spacesWiki(t)
+	ac.Settings().Clone = true
+	writeSpace(t, ac, "dev", "members = alice:owns, bob:writes, frank:reads, vera:writes, carol:writes\n")
+	writeSpace(t, ac, "garden", "members = alice:owns, bob:writes\nended = yes\n")
+	writeSpace(t, ac, "broken", "title = \"broken\n[\n")
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "garden", "broken", "Dev",
+		"~/alice/home", "~/bob/home", "~/alice/journal", "~/ghost/home", "dev%2Fx", "dev.git"})
+	return ac
+}
+
+// cloneJudgeCase: an asker, a key, and what the judge answers.
+type cloneJudgeCase struct {
+	who  string
+	user Asker
+	key  storage.StoreKey
+	want CloneAnswer
+}
+
+// cloneJudgeCheck: each case's answer is the one wanted.
+func cloneJudgeCheck(t *testing.T, ac *Access, cases []cloneJudgeCase) {
+	t.Helper()
+	for _, c := range cases {
+		if got := ac.ClonesStore(c.user, c.key); got != c.want {
+			t.Errorf("%s at %q: %+v, want %+v", c.who, c.key, got, c.want)
+		}
+	}
+}
+
+var (
+	cloneYes   = CloneAnswer{Verdict: Clones}
+	cloneNo    = CloneAnswer{}
+	cloneEnded = CloneAnswer{Verdict: CloneClosed, Why: msgCloneEnded}
+)
+
+// The judge's table (design-9 section 5): who clones which store, who
+// finds it not there, and who is told it is closed, every kind of asker at
+// every kind of key.
+func TestClonesStoreTable(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	alice := AsUser("alice")
+	cloneJudgeCheck(t, ac, []cloneJudgeCase{
+		{"the owner", alice, "dev", cloneYes},
+		{"a member", AsUser("bob"), "dev", cloneYes},
+		{"a reader", AsUser("frank"), "dev", cloneYes},
+		{"a viewer", AsUser("vera"), "dev", cloneYes},
+		{"an admin outside", AsUser("dana"), "dev", cloneNo},
+		{"a visitor", AsUser(store.Visitor), "dev", cloneNo},
+		{"a disabled member", AsUser("carol"), "dev", cloneNo},
+		{"no user", AsUser("stranger"), "main", cloneNo},
+		{"Zonewiki itself", Asker{}, "main", cloneNo},
+		{"a read token", Asker{Name: "alice", ReadOnly: true}, "dev", cloneYes},
+		{"a connection with the space", alice.WithSpaces([]string{"main", "dev"}), "dev", cloneYes},
+		{"a connection without it", alice.WithSpaces([]string{"main"}), "dev", cloneNo},
+		{"a connection without private", Asker{Name: "alice", NoPrivate: true}, "~/alice/home", cloneNo},
+		{"a connection without private, at main", Asker{Name: "alice", NoPrivate: true}, "main", cloneYes},
+		{"a visitor at main", AsUser(store.Visitor), "main", cloneNo},
+		{"an admin at main", AsUser("dana"), "main", cloneYes},
+		{"a viewer at main", AsUser("vera"), "main", cloneYes},
+		{"a disabled user at main", AsUser("carol"), "main", cloneNo},
+		{"the owner of an ended space", alice, "garden", cloneEnded},
+		{"a member of an ended space", AsUser("bob"), "garden", cloneEnded},
+		{"one outside an ended space", AsUser("frank"), "garden", cloneNo},
+		{"an admin at an ended space", AsUser("dana"), "garden", cloneNo},
+		{"anyone at a broken space file", alice, "broken", cloneNo},
+		{"an admin at a broken space file", AsUser("dana"), "broken", cloneNo},
+		{"the user, own space", alice, "~/alice/home", cloneYes},
+		{"another user's own space", alice, "~/bob/home", cloneNo},
+		{"an admin at a user's own space", AsUser("dana"), "~/alice/home", cloneNo},
+		{"another user at a private space", AsUser("bob"), "~/alice/journal", cloneNo},
+		{"no one's folder", alice, "~/ghost/home", cloneNo},
+		{"a key in another case", alice, "Dev", cloneNo},
+		{"an escaped slash", alice, "dev%2Fx", cloneNo},
+		{"a .git suffix", alice, "dev.git", cloneNo},
+		{"a made space before its first write", alice, "ops", cloneNo},
+		{"the wiki's folder", alice, "", cloneNo},
+		{"a path into a store", alice, "dev/x", cloneNo},
+		{"the main space's file name", alice, "spaces/dev", cloneNo},
+	})
+	// TODO(6e E1c): the private space's own row, alice cloning
+	// ~/alice/journal, on E1c's layouttest.Private; the join fills it in.
+	// Its file gone (or broken), the private space is no one's (PlaceOf),
+	// so not there, even to its user, whose history still has it (F12).
+	writeSpace(t, ac, "~alice/journal", "title = \"broken\n[\n")
+	cloneJudgeCheck(t, ac, []cloneJudgeCase{{"the user, a broken private space file", alice, "~/alice/journal", cloneNo}})
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice/journal")))
+	ac.TakeSpacesNow()
+	cloneJudgeCheck(t, ac, []cloneJudgeCase{{"the user, a private space whose file is gone", alice, "~/alice/journal", cloneNo}})
+}
+
+// A narrowed main space: who isn't in its list doesn't find main's store,
+// an admin outside neither; who is in it clones it.
+func TestClonesStoreNarrowedMain(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	writeSpace(t, ac, place.MainSpaceFile, "members = alice, frank:owns\n")
+	cloneJudgeCheck(t, ac, []cloneJudgeCase{
+		{"in the list", AsUser("alice"), "main", cloneYes},
+		{"its owner", AsUser("frank"), "main", cloneYes},
+		{"outside the list", AsUser("bob"), "main", cloneNo},
+		{"an admin outside the list", AsUser("dana"), "main", cloneNo},
+	})
+}
+
+// Under one store the wiki is no space's store: nothing is cloned, the
+// wiki's whole folder ("") least of all.
+func TestClonesStoreOneStoreNoOne(t *testing.T) {
+	ac := spacesWiki(t)
+	ac.Settings().Clone = true
+	writeSpace(t, ac, "dev", "members = alice:owns\n")
+	keys := []storage.StoreKey{"", "main", "spaces/dev", "spaces/~/alice"}
+	// A table that lists the places' folders too, as no one store has:
+	// still nothing, as the layout isn't SpaceStores.
+	ac.SplitStores(place.OneStore, keys)
+	for _, key := range keys {
+		for _, user := range []Asker{AsUser("dana"), AsUser("alice")} {
+			if got := ac.ClonesStore(user, key); got != cloneNo {
+				t.Errorf("one store, %s at %q: %+v", user.Name, key, got)
+			}
+		}
+	}
+}
+
+// storePlace reads a store's key as spelled: the place whose store's
+// folder it is, never one it only folds to or a path into one, nor the
+// wiki's whole folder.
+func TestStorePlaceAsSpelled(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	for key, want := range map[storage.StoreKey]place.Place{
+		"main": place.Everyone(), "dev": ac.PlaceOf("dev/x"), "~/alice/home": ac.PlaceOf("~/alice/home/x"),
+		"~/alice/journal": ac.PlaceOf("~/alice/journal/x"), "ops": ac.PlaceOf("ops/x"),
+	} {
+		if got, ok := ac.storePlace(key); !ok || got != want || got.Kind == place.OfNoOne {
+			t.Errorf("storePlace(%q) = %+v %v, want %+v", key, got, ok, want)
+		}
+	}
+	for _, key := range []storage.StoreKey{"", "Dev", "MAIN", "dev/x", "main/x", "dev/", "/dev", "dev%2Fx", "dev.git",
+		"~/ghost/home", "~/alice", "~/Alice/home", "~/alice/home/journal", "spaces/dev", "_tasks", ".", ".."} {
+		if got, ok := ac.storePlace(key); ok || got.Kind != place.OfNoOne {
+			t.Errorf("storePlace(%q) = %+v %v, want no one's", key, got, ok)
+		}
+	}
+	ac.SplitStores(place.OneStore, nil)
+	if got, ok := ac.storePlace(""); ok {
+		t.Errorf("one store, the wiki's folder: %+v", got)
+	}
+}
+
+// A wiki kept in another store (store.OpenerInUse()) clones nothing, its
+// keys listed or not. Not parallel: the opener is the process's.
+func TestClonesStoreOtherOpenerNoOne(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	before := store.OpenerInUse()
+	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+		return nil, errors.New("not opened")
+	}})
+	t.Cleanup(func() { store.UseStore(before) })
+	if got := ac.ClonesStore(AsUser("alice"), "dev"); got != cloneNo {
+		t.Errorf("another store: %+v", got)
+	}
+}
+
+// With the setting clone off, the default, no one clones anything, the
+// owner of a space and an admin at main neither; asked under the
+// settings the asker was put under (Asker.Under), not those in effect.
+func TestClonesStoreSettingOff(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	on := ac.Settings()
+	off := *on
+	off.Clone = false
+	for _, user := range []Asker{AsUser("alice"), {Name: "alice", Under: &off}} {
+		if got := ac.ClonesStore(user, "dev"); (got == cloneYes) != (user.Under == nil) {
+			t.Errorf("%+v under clone %v: %+v", user.Name, user.Under == nil, got)
+		}
+	}
+	on.Clone = false
+	if got := ac.ClonesStore(AsUser("dana"), "main"); got != cloneNo {
+		t.Errorf("clone off, an admin at main: %+v", got)
+	}
+}
+
+// A table of stores that holds no space's key (a split wiki whose stores
+// weren't read: the wiki's folder alone) gives not there, never every key
+// a place has: the table is the store's, not the places'.
+func TestClonesStoreUnreadableTableNotThere(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	ac.SplitStores(place.SpaceStores, nil)
+	for _, key := range []storage.StoreKey{"", "main", "dev", "~/alice/home"} {
+		if got := ac.ClonesStore(AsUser("alice"), key); got != cloneNo {
+			t.Errorf("no table, %q: %+v", key, got)
+		}
+	}
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main"})
+	if got := ac.ClonesStore(AsUser("alice"), "dev"); got != cloneNo {
+		t.Errorf("dev not in the table: %+v", got)
+	}
+	if got := ac.ClonesStore(AsUser("alice"), "main"); got != cloneYes {
+		t.Errorf("main in the table: %+v", got)
+	}
+}

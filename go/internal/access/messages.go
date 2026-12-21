@@ -166,3 +166,11 @@ const (
 	MsgSpaceEndedClosed  said.Message = "%s has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)."
 	MsgSpaceEndedPrivate said.Message = "%s has ended: its owner closed it for good, so it can't be restored and nothing in it changes."
 )
+
+// What a clone of a space's history is told where the judge closes it
+// (ClonesStore), to one who is in the space: it ended; it can't be read now
+// (a space whose file can't be read).
+const (
+	msgCloneEnded  said.Message = "this space is ended: its history can't be cloned"
+	msgCloneNotNow said.Message = "this space's history can't be cloned now"
+)

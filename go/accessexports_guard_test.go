@@ -176,6 +176,11 @@ var accessForDoors = []string{
 	// forms (6a2): the routes of uploads, and read_file's and a page's
 	// Files' UploadFile, ask it before Sees.
 	"Access.UploadAt",
+	// The judge of a clone of a space's history (step 9): the door to
+	// /git/ asks it once per request and answers by its verdict, the words
+	// of a closed one in git's ERR line.
+	"Access.ClonesStore", "CloneAnswer", "CloneAnswer.Verdict", "CloneAnswer.Why",
+	"CloneVerdict", "CloneNotThere", "CloneClosed", "Clones",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
