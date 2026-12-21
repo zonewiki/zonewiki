@@ -73,10 +73,11 @@ func (st *Store) rootRepoError() error {
 // that the next start finishes; never the file without main/. Its error
 // stops the start.
 func (st *Store) StartFolder(s *Settings) error {
-	if err := st.listPlacedStores(""); err != nil {
+	kept, err := st.listPlacedStores("")
+	if err != nil {
 		return err
 	}
-	if err := st.dropStoreTemps(); err != nil {
+	if err := st.dropStoreTemps(kept); err != nil {
 		return err
 	}
 	n, err := st.ReadWikiFormat()
@@ -130,13 +131,18 @@ func (st *Store) newWikiMain() error {
 	}
 	l := Landing{Message: "Make the main space's store of a new wiki"}
 	tmp, made, sha, err := st.storeMadeIn(mainStore, repoByStart, l)
+	unlisted := false
 	if err == nil {
 		var placed bool
 		if placed, err = st.placeStore(mainStore, made, main, l); placed {
-			err = errors.Join(err, st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}))
+			if lerr := st.listMade(RepoMade{Key: string(mainStore), How: repoByStart, Sha: sha}); lerr != nil {
+				unlisted, err = true, errors.Join(err, lerr)
+			}
 		}
 	}
-	os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the next start's to clear (dropStoreTemps)
+	if !unlisted { // in place and off the list: its temp folder is what lists it later (listPlacedStores)
+		os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the next start's to clear (dropStoreTemps)
+	}
 	if err != nil {
 		return fmt.Errorf("the main space's repository of the new wiki can't be made (%v): mend that and start again", err)
 	}
@@ -203,11 +209,12 @@ func (st *Store) mainMissing() error {
 
 // dropStoreTemps: the temp folders in .zone/tmp of stores a stop cut off
 // on their first write (storeTempPrefix: never in place, no one's),
-// removed at the start, under the folder's lock; nothing else there is
-// touched. An error where .zone/tmp isn't a folder (a symlink isn't
-// followed), can't be listed or one can't be removed: the start stops
-// rather than leave it unsaid.
-func (st *Store) dropStoreTemps() error {
+// removed at the start, under the folder's lock, but those kept (a
+// cut-off first write listPlacedStores couldn't judge); nothing else
+// there is touched. An error where .zone/tmp isn't a folder (a symlink
+// isn't followed), can't be listed or one can't be removed: the start
+// stops rather than leave it unsaid.
+func (st *Store) dropStoreTemps(kept map[string]bool) error {
 	tmp := st.StatePath("tmp")
 	fi, err := os.Lstat(tmp)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -222,7 +229,7 @@ func (st *Store) dropStoreTemps() error {
 		return fmt.Errorf("%s can't be listed, to clear what a stop cut off there: %v", tmp, err)
 	}
 	for _, e := range es {
-		if !strings.HasPrefix(e.Name(), storeTempPrefix) {
+		if !strings.HasPrefix(e.Name(), storeTempPrefix) || kept[e.Name()] {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(tmp, e.Name())); err != nil {

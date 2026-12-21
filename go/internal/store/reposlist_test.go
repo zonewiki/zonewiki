@@ -316,7 +316,7 @@ func TestReposFirstWriteListsOncePlaced(t *testing.T) {
 
 // reposCutBeforeListing: st left as a stop between a first write's rename
 // into place and its listing leaves it: plans/.git there, off the list,
-// its temp folder in .zone/tmp empty. A scan then gives no key.
+// its temp folder in .zone/tmp holding only its key. A scan then gives no key.
 func reposCutBeforeListing(t *testing.T) *Store {
 	t.Helper()
 	st := firstWriteStore(t, true)
@@ -326,7 +326,11 @@ func reposCutBeforeListing(t *testing.T) *Store {
 	if err := ListRepos(st.Cfg.Data, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(st.StatePath("tmp"), storeTempName(repoByWrite, "plans")+"1"), 0o700); err != nil {
+	tmp, err := os.MkdirTemp(st.StatePath("tmp"), storeTempName(repoByWrite, "plans")+"*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := markStoreTemp(tmp, "plans"); err != nil {
 		t.Fatal(err)
 	}
 	st.rescanStores()
@@ -362,5 +366,136 @@ func TestReposCutBeforeListingStartFinishes(t *testing.T) {
 	firstWriteTmpEmpty(t, st)
 	if !slices.Contains(takeFolderKeys(st), "plans") {
 		t.Errorf("keys %q, want plans", takeFolderKeys(st))
+	}
+}
+
+// A first write whose repository is in place but whose listing fails
+// (here the list is a folder for a moment) keeps its temp folder in
+// .zone/tmp, so the next first write of the key lists it and lands,
+// rather than finding Zonewiki's own repository off the list for good.
+func TestReposListingFailedKeepsTemp(t *testing.T) {
+	st := firstWriteStore(t, true)
+	list := filepath.Join(st.Cfg.Data, ".zone", ReposListName)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepSyncStore {
+			if err := os.Remove(list); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(list, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return nil
+	}
+	if _, err := firstWriteLand(t, st, "plans/p.md", "x\n"); err == nil {
+		t.Fatal("the first write landed with its listing failed")
+	}
+	st.Steps = nil
+	if es, err := os.ReadDir(st.StatePath("tmp")); err != nil || len(es) != 1 {
+		t.Fatalf(".zone/tmp holds %v (%v), want the plans temp folder", es, err)
+	}
+	if err := os.Remove(list); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := firstWriteLand(t, st, "plans/q.md", "y\n"); err != nil {
+		t.Fatalf("the next write: %v", err)
+	}
+	if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
+		t.Errorf("plans listed %+v, want by write", got)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// A first write of a store whose key is longer than half a name's 255
+// bytes (a private space of a user of a 200-letter name) makes, lists
+// and lands it: its temp folder's name stays short whatever the key.
+func TestReposFirstWriteLongKey(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	user := strings.Repeat("long", 50)
+	st := takeFolderStore(t, "4\n", true)
+	p := filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("~"+user+"/journal")))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("title = Journal\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	st.StartSettings(st.Settings())
+	withUsers(t, st, "alice", user)
+	if _, err := st.scanStores(); err != nil {
+		t.Fatal(err)
+	}
+	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
+	key := "~/" + user + "/journal"
+	if _, err := firstWriteLand(t, st, key+"/p.md", "x\n"); err != nil {
+		t.Fatalf("the first write of a %d-byte key: %v", len(key), err)
+	}
+	if got := reposListOf(t, st)[key]; got.How != repoByWrite {
+		t.Errorf("%s listed %+v, want by write", key, got)
+	}
+	firstWriteTmpEmpty(t, st)
+}
+
+// The start leaves a cut-off first write's temp folder that it can't
+// judge (its key folder's .git or the temp folder itself can't be read,
+// or its key file names a key not of its name), rather than dropping the only mark that its repository is to be
+// listed; once readable, the next start lists it.
+func TestReposStartKeepsTempItCantRead(t *testing.T) {
+	for _, c := range []string{".git", "temp", "key"} {
+		t.Run(c, func(t *testing.T) {
+			if c == "temp" && os.Getuid() == 0 {
+				t.Skip("root reads any folder")
+			}
+			st := reposCutBeforeListing(t)
+			es, err := os.ReadDir(st.StatePath("tmp"))
+			if err != nil || len(es) != 1 {
+				t.Fatalf(".zone/tmp holds %v (%v)", es, err)
+			}
+			tmp := filepath.Join(st.StatePath("tmp"), es[0].Name())
+			git := filepath.Join(st.Cfg.Data, "plans", ".git")
+			hidden := git + "-away"
+			unread, mend := func() error { return os.Chmod(tmp, 0o000) }, func() error { return os.Chmod(tmp, 0o700) }
+			if c == "key" {
+				unread = func() error { return os.WriteFile(filepath.Join(tmp, storeTempKeyFile), []byte("dev"), 0o600) }
+				mend = func() error { return markStoreTemp(tmp, "plans") }
+			}
+			if c == ".git" {
+				unread = func() error {
+					if err := os.Rename(git, hidden); err != nil {
+						return err
+					}
+					return os.Symlink(filepath.Join(st.Cfg.Data, "nowhere"), git)
+				}
+				mend = func() error {
+					if err := os.Remove(git); err != nil {
+						return err
+					}
+					return os.Rename(hidden, git)
+				}
+			}
+			if err := unread(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
+			_ = st.StartFolder(st.Settings())
+			if _, err := os.Lstat(tmp); err != nil {
+				t.Fatalf("the start dropped the temp folder it couldn't judge: %v", err)
+			}
+			if err := mend(); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.StartFolder(st.Settings()); err != nil {
+				t.Fatal(err)
+			}
+			if got := reposListOf(t, st)["plans"]; got.How != repoByWrite {
+				t.Errorf("plans listed %+v, want by write", got)
+			}
+			firstWriteTmpEmpty(t, st)
+		})
 	}
 }

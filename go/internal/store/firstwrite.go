@@ -11,6 +11,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -182,8 +183,9 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 // (placeStore), then put on the list of those Zonewiki made, how it came
 // by how (listMade), and the key into the table (keyMade). In place
 // before it is listed, so a scan in between sees a repository off the
-// list (no key); a stop in between leaves its temp folder, which the
-// next first write of the key or start finishes (listPlacedStores).
+// list (no key); a stop in between, or a listing that fails, leaves its
+// temp folder, which the next first write of the key or start finishes
+// (listPlacedStores).
 func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 	r := st.repoOf(key)
 	r.making.Lock()
@@ -193,7 +195,7 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 	}
 	dir := r.dir()
 	if info, err := os.Lstat(dir); err == nil {
-		if err := st.listPlacedStores(key); err != nil {
+		if _, err := st.listPlacedStores(key); err != nil {
 			return err
 		}
 		return st.storeThere(key, dir, info.IsDir())
@@ -204,16 +206,21 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 	if err == nil {
 		err = st.storeUnlisted(key)
 	}
+	unlisted := false
 	if err == nil {
 		var placed bool
 		if placed, err = st.placeStore(key, made, dir, l); placed {
-			err = errors.Join(err, st.listMade(RepoMade{Key: string(key), How: how, Sha: sha}))
+			if lerr := st.listMade(RepoMade{Key: string(key), How: how, Sha: sha}); lerr != nil {
+				unlisted, err = true, errors.Join(err, lerr)
+			}
 		}
 	}
 	if err == nil {
 		err = st.keyMade(key, nil)
 	}
-	os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the start's to clear (.zone/tmp)
+	if !unlisted { // in place and off the list: its temp folder is what lists it later
+		os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the start's to clear (.zone/tmp)
+	}
 	if err != nil {
 		return err
 	}
@@ -226,10 +233,11 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 
 // storeMadeIn: the store key's repository made in made, a new folder
 // (its mode as any store folder's) in a new temp folder tmp in .zone/tmp,
-// named by how it comes and its key (storeTempName) (MakeSpaceRepo: by Zonewiki now; the folder alone without git), then
-// the test's stop asked (stepMakeStore); tmp, to be removed once made is
-// put in place or err isn't nil ("" where none was made); its first
-// commit (sha, "" without git).
+// named by how it comes and its key (storeTempName) (MakeSpaceRepo: by
+// Zonewiki now; the folder alone without git), the key then written
+// beside it (markStoreTemp), then the test's stop asked (stepMakeStore);
+// tmp, to be removed once made is put in place and listed or err isn't
+// nil ("" where none was made); its first commit (sha, "" without git).
 func (st *Store) storeMadeIn(key storage.StoreKey, how string, l Landing) (tmp, made, sha string, err error) {
 	root := st.StatePath("tmp")
 	if err := os.MkdirAll(root, 0o777); err != nil {
@@ -246,6 +254,9 @@ func (st *Store) storeMadeIn(key storage.StoreKey, how string, l Landing) (tmp, 
 		}
 	}
 	if sha, err = MakeSpaceRepo(made, string(key), time.Now().Unix(), run); err != nil {
+		return tmp, made, sha, err
+	}
+	if err = markStoreTemp(tmp, key); err != nil {
 		return tmp, made, sha, err
 	}
 	return tmp, made, sha, st.landStep(stepMakeStore, l)
@@ -265,72 +276,118 @@ func (st *Store) listMade(m RepoMade) error {
 
 // storeTempName: the start of the name of the temp folder in .zone/tmp
 // the store key's repository is made in, how it comes by how: the
-// prefix, how, the key in hex (storeTempOf reads them back).
+// prefix, how, the key's digest (storeKeyDigest; storeTempOf reads them
+// back), of one length whatever the key's (a name has 255 bytes at most).
 func storeTempName(how string, key storage.StoreKey) string {
-	return storeTempPrefix + how + "-" + hex.EncodeToString([]byte(key)) + "-"
+	return storeTempPrefix + how + "-" + storeKeyDigest(key) + "-"
 }
 
-// storeTempOf: how and the key a temp folder's name (storeTempName) holds;
-// not ok where it holds none of the list's (an older name).
-func storeTempOf(name string) (how string, key storage.StoreKey, ok bool) {
+// storeKeyDigest: the store key's digest in a temp folder's name
+// (storeTempName): the first 16 bytes of its SHA-256, in hex.
+func storeKeyDigest(key storage.StoreKey) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:16])
+}
+
+// storeTempOf: how and the key's digest a temp folder's name
+// (storeTempName) holds; not ok where it holds none (an older name).
+func storeTempOf(name string) (how, digest string, ok bool) {
 	rest, _ := strings.CutPrefix(name, storeTempPrefix)
 	f := strings.SplitN(rest, "-", 3)
-	if len(f) != 3 || !repoHowOK(f[0]) {
+	if len(f) != 3 || !repoHowOK(f[0]) || len(f[1]) != 2*16 {
 		return "", "", false
 	}
-	b, err := hex.DecodeString(f[1])
-	if err != nil || !repoKeyOK(string(b)) {
-		return "", "", false
-	}
-	return f[0], storage.StoreKey(b), true
+	return f[0], f[1], true
 }
 
-// listPlacedStores: each store a stop cut off on its first write between
-// its rename into place and its listing (makeStore) put on the list now,
-// only key's where key isn't "" (the start: all): its temp folder in
-// .zone/tmp (storeTempName) empty, its repository renamed out, and a .git
-// at the key's folder that the list doesn't hold. The temp folder removed
-// once listed, so a folder put there later is never taken for it. An
-// error where .zone/tmp or the list can't be read, or the list not
-// written; a temp folder that can't be read is left (no line).
-func (st *Store) listPlacedStores(key storage.StoreKey) error {
+// storeTempKeyFile: the file in a first write's temp folder holding its
+// store key, written once its repository is made there (markStoreTemp).
+const storeTempKeyFile = "key"
+
+// markStoreTemp: the store key written into its temp folder tmp
+// (storeTempKeyFile), durable, so that once the repository beside it is
+// renamed out, the folder says which key to list (placedStoreOf).
+func markStoreTemp(tmp string, key storage.StoreKey) error {
+	return atomicfile.WriteDurable(filepath.Join(tmp, storeTempKeyFile), string(key), 0o600)
+}
+
+// placedStoreOf: the key whose repository the temp folder tmp (its
+// name's digest digest) saw made and renamed out (placed): its one entry
+// the key file, holding a key of that digest, and a .git at the key's
+// folder. Not placed where it holds anything else or nothing (the
+// repository not made, or not renamed out) or the folder no .git; an
+// error where tmp, the file or the .git can't be read, or the file names
+// a key not of the name (nothing listed by it).
+func (st *Store) placedStoreOf(tmp, digest string) (key storage.StoreKey, placed bool, err error) {
+	es, err := os.ReadDir(tmp)
+	if err != nil || len(es) != 1 || es[0].Name() != storeTempKeyFile || !es[0].Type().IsRegular() {
+		return "", false, err
+	}
+	b, err := os.ReadFile(filepath.Join(tmp, storeTempKeyFile))
+	if err != nil {
+		return "", false, err
+	}
+	if key = storage.StoreKey(b); !repoKeyOK(string(key)) || storeKeyDigest(key) != digest {
+		return "", false, fmt.Errorf("%s names %q, no store of its name's", tmp, b)
+	}
+	placed, err = history.HasGitDir(filepath.Join(st.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(key)))))
+	return key, placed, err
+}
+
+// listPlacedStores: each store a stop or a failed listing cut off on its
+// first write between its rename into place and its listing (makeStore)
+// put on the list now, only key's where key isn't "" (the start: all):
+// its temp folder in .zone/tmp placed (placedStoreOf), its .git one the
+// list doesn't hold. The temp folder removed once
+// listed, so a folder put there later is never taken for it. An error
+// where .zone/tmp or the list can't be read, or the list not written;
+// a temp folder that can't be judged (it, its key file or the key's
+// .git can't be read) is an error where key isn't "", else left, logged
+// and among kept (the start's dropStoreTemps leaves it too).
+func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, err error) {
 	root := st.StatePath("tmp")
 	es, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
+		return nil, fmt.Errorf("%s can't be listed, to finish what a stop cut off there: %v", root, err)
 	}
 	list, err := readReposList(st.Cfg.Data)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	kept = map[string]bool{}
 	for _, e := range es {
-		how, k, ok := storeTempOf(e.Name())
-		if !ok || key != "" && k != key {
+		how, digest, ok := storeTempOf(e.Name())
+		if !ok || key != "" && digest != storeKeyDigest(key) {
 			continue
 		}
 		tmp := filepath.Join(root, e.Name())
-		dir := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(k))))
-		if in, err := os.ReadDir(tmp); err != nil || len(in) != 0 {
+		k, placed, err := st.placedStoreOf(tmp, digest)
+		if err != nil && key != "" {
+			return nil, err
+		}
+		if err != nil {
+			kept[e.Name()] = true
+			oplog.Logf("left %s, of a store a stop may have cut off on its first write: %v", tmp, err)
 			continue
 		}
-		if git, err := history.HasGitDir(dir); !git || err != nil {
+		if !placed {
 			continue
 		}
 		if _, listed := list[string(k)]; !listed {
 			if err := st.listMade(RepoMade{Key: string(k), How: how}); err != nil {
-				return err
+				return nil, err
 			}
-			oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after %s was in place", k,
-				people.StateDirName, ReposListName, dir)
+			oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after it was in place", k,
+				people.StateDirName, ReposListName)
 		}
-		if err := os.Remove(tmp); err != nil {
-			return err
+		if err := os.RemoveAll(tmp); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	return kept, nil
 }
 
 // storeUnlisted: nil where the settings in effect now list the store key
