@@ -52,7 +52,7 @@ type CloneAnswer struct {
 //  1. the wiki is not on SpaceStores, or is kept in another store
 //     (store.OpenerInUse()): not there;
 //  2. key is not in the store's own table of repositories (Repositories;
-//     an empty table holds none), or no place's store exactly as spelled
+//     an empty table or a refused one holds none), or no place's store exactly as spelled
 //     (storePlace): not there;
 //  3. user can't sign in (a visitor, no account, a disabled one:
 //     AccountGone) or doesn't find the place (Finds; a connection not
@@ -111,6 +111,8 @@ func (ac *Access) Clone(ctx context.Context, user Asker, key storage.StoreKey, p
 
 // storeListed: key is one of the wiki's repositories, as the store's own
 // table has it (Repositories), not as a place's folder would make it.
+// A table refused (Repositories' error) lists none.
 func (ac *Access) storeListed(key storage.StoreKey) bool {
-	return slices.ContainsFunc(ac.Repositories(), func(r store.Repository) bool { return r.Key == key })
+	repos, err := ac.Repositories()
+	return err == nil && slices.ContainsFunc(repos, func(r store.Repository) bool { return r.Key == key })
 }

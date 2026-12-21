@@ -332,11 +332,15 @@ func cloneSettings(branch string) []string {
 // folder) and the branch its HEAD names. ErrCloneNotThere for a key not
 // among the wiki's repositories (Repositories: an empty table too), the wiki's
 // folder itself, or a folder without .git; ErrCloneRefused, with the
-// cause, where it borrows (cloneOwnObjects) or HEAD names no branch
+// cause, where the store table is refused (Repositories' error), it borrows (cloneOwnObjects) or HEAD names no branch
 // with a commit (cloneBranch).
 func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.Repo, string, string, error) {
+	repos, err := st.Repositories()
+	if err != nil {
+		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+	}
 	dir := ""
-	for _, r := range st.Repositories() {
+	for _, r := range repos {
 		if r.Key == key && key != "" {
 			dir = r.Dir
 		}

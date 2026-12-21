@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -261,6 +263,29 @@ func TestClonesStoreUnreadableTableNotThere(t *testing.T) {
 	}
 	if got := ac.clonesStore(AsUser("alice"), "main"); !reflect.DeepEqual(got, cloneYes) {
 		t.Errorf("main in the table: %+v", got)
+	}
+}
+
+// A store table refused (a start's TakeFolder before its scan) lists
+// no store: every key is not there, never read past the refusal.
+func TestClonesStoreRefusedTableNotThere(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	if got := ac.clonesStore(AsUser("alice"), "main"); !reflect.DeepEqual(got, cloneYes) {
+		t.Fatalf("main before the refusal: %+v", got)
+	}
+	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, store.FormatFileName), []byte(strconv.Itoa(store.ReposFormat)+"\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.TakeFolder(ac.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ac.Repositories(); err == nil {
+		t.Fatal("the store table isn't refused")
+	}
+	for _, key := range []storage.StoreKey{"main", "dev"} {
+		if got := ac.clonesStore(AsUser("alice"), key); !reflect.DeepEqual(got, cloneNo) {
+			t.Errorf("%q with the table refused: %+v", key, got)
+		}
 	}
 }
 

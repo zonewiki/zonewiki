@@ -452,6 +452,20 @@ func TestCloneRefusesUnlistedKey(t *testing.T) {
 	cloneRefusedBoth(t, whole, "", ErrCloneNotThere)
 }
 
+// A store table refused (a start's TakeFolder before its scan) refuses a
+// clone of a listed key, with the table's cause; never not there, which
+// would say the store is gone, nor a clone of a table it can't read.
+func TestCloneRefusesUnreadTable(t *testing.T) {
+	st, _, _, _ := cloneStore(t)
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, FormatFileName), []byte("4\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.TakeFolder(st.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	cloneRefusedBoth(t, st, "main", ErrCloneRefused)
+}
+
 // The refusal is the service header, a flush and one ERR pkt, byte for
 // byte, why on one line. (That git prints it as its remote error is the
 // door's test, which clones with git over HTTP.)
