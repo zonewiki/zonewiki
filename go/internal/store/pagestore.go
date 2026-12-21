@@ -148,19 +148,18 @@ func (st *Store) openBare(key router.Key, _ string, rules storage.NameRules) (st
 
 // routedPages: the router r as Pages, its store "" opened now where it
 // is one (its error where it can't be: the wiki's folder as before the
-// router). Where the store "" is the only one, its grep is handed on
-// (grepPagesOf): the git store's git grep, as before the router.
+// router). Its grep (Router.Grep: each store's own) is handed on where
+// its stores are git's; the store openStore names has none of its own
+// (diskless), so a router of it is handed out without (grepless): Go's
+// regexp over every store, never two engines in one answer.
 func routedPages(r *router.Router) (Pages, error) {
-	keys := r.Keys()
-	if !slices.Contains(keys, "") {
-		return r, nil
+	if slices.Contains(r.Keys(), "") {
+		if _, err := r.Store(""); err != nil {
+			return nil, err
+		}
 	}
-	e, err := r.Store("")
-	if err != nil {
-		return nil, err
-	}
-	if g, ok := storage.GrepperOf(e.Raw); ok && len(keys) == 1 {
-		return grepPagesOf{r, g}, nil
+	if openStore != nil {
+		return grepless{r}, nil
 	}
 	return r, nil
 }
@@ -189,11 +188,8 @@ func (st *Store) keptHistory() (storage.History, bool) {
 	return e.Raw, true
 }
 
-// grepPagesOf: the router with its one store's grep (storage.Grepper).
-type grepPagesOf struct {
-	*router.Router
-	storage.Grepper
-}
+// grepless: the router's Pages without its grep (storage.Grepper).
+type grepless struct{ Pages }
 
 // errSeveralStores: the history of the whole wiki asked where it is kept
 // in several stores (history): each store has its own.

@@ -5,6 +5,7 @@
 package router
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -485,31 +486,70 @@ func (r *Router) isClosed() bool {
 
 // Names: the page names within in of every store it reaches.
 func (r *Router) Names(ctx context.Context, in storage.Scope, see func(string) bool) error {
-	return r.fanOut(in, func(st storage.Store, more *bool) error {
-		return st.Names(ctx, in, func(slug string) bool { *more = see(slug); return *more })
+	return r.fanOut(in, func(e Entry, more *bool) error {
+		return e.Store.Names(ctx, in, func(slug string) bool { *more = see(slug); return *more })
 	})
 }
 
 // List: the pages within in of every store it reaches.
 func (r *Router) List(ctx context.Context, in storage.Scope, see func(storage.PageInfo) bool) error {
-	return r.fanOut(in, func(st storage.Store, more *bool) error {
-		return st.List(ctx, in, func(p storage.PageInfo) bool { *more = see(p); return *more })
+	return r.fanOut(in, func(e Entry, more *bool) error {
+		return e.Store.List(ctx, in, func(p storage.PageInfo) bool { *more = see(p); return *more })
 	})
 }
 
 // Texts: the pages and their texts within in of every store it reaches.
 func (r *Router) Texts(ctx context.Context, in storage.Scope, see func(storage.PageInfo, string) bool) error {
-	return r.fanOut(in, func(st storage.Store, more *bool) error {
-		return st.Texts(ctx, in, func(p storage.PageInfo, text string) bool { *more = see(p, text); return *more })
+	return r.fanOut(in, func(e Entry, more *bool) error {
+		return e.Store.Texts(ctx, in, func(p storage.PageInfo, text string) bool { *more = see(p, text); return *more })
 	})
 }
+
+// Grep: the lines of the pages in ask.In matching ask.Pattern
+// (storage.Grepper) of every store ask.In reaches, asked in keys' order
+// under one storage.GrepTimeout: each store's own grep given its part of
+// the scope, its hits in the wiki's names (renamed's Grep), all of them
+// by slug, then line, as Grepper's (keys' order isn't: main-x/a comes
+// before main/a). A store whose
+// Raw has no grep of its own fails the whole (errNoGrep), never Go's
+// regexp beside another store's grep in one answer: the wiki hands a
+// router of such stores out without its grep. Any store's error is the
+// whole's (fanOut's failed), no hits; their skips joined, with the hits
+// of what could be read.
+func (r *Router) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepHit, error) {
+	ctx, cancel := context.WithTimeout(ctx, storage.GrepTimeout)
+	defer cancel()
+	var hits []storage.GrepHit
+	err := r.fanOut(ask.In, func(e Entry, _ *bool) error {
+		if _, ok := storage.GrepperOf(e.Raw); !ok {
+			return errNoGrep
+		}
+		g, ok := storage.GrepperOf(e.Store)
+		if !ok {
+			return errNoGrep
+		}
+		found, err := g.Grep(ctx, ask)
+		hits = append(hits, found...)
+		return err
+	})
+	if err != nil && !storage.OnlySkipped(err) {
+		return nil, err
+	}
+	slices.SortStableFunc(hits, func(a, b storage.GrepHit) int {
+		return cmp.Or(strings.Compare(a.Slug, b.Slug), cmp.Compare(a.Number, b.Number))
+	})
+	return hits, err
+}
+
+// errNoGrep: a store asked to grep that has no grep of its own (Grep).
+var errNoGrep = errors.New("the store has no grep of its own")
 
 // fanOut: ask of each store in reaches, in keys' order, until one's
 // see answered false (more): their skips joined (storage.Skipped, each
 // without the store's name, its entries the wiki's rels; the store ""'s
 // error as it is); any other error, or a store that can't be opened, the
 // whole call's (failed).
-func (r *Router) fanOut(in storage.Scope, ask func(st storage.Store, more *bool) error) error {
+func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) error {
 	more := true
 	var skips []error
 	for _, key := range r.keys() {
@@ -523,7 +563,7 @@ func (r *Router) fanOut(in storage.Scope, ask func(st storage.Store, more *bool)
 		}
 		e, err := r.Store(key)
 		if err == nil {
-			err = ask(e.Store, &more)
+			err = ask(e, &more)
 		}
 		if err == nil {
 			continue
@@ -793,7 +833,7 @@ func (f routerFiles) List(ctx context.Context, folder string) ([]storage.FileInf
 
 // Entries: the entries within in of every store it reaches.
 func (f routerFiles) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
-	return f.r.fanOut(in, func(st storage.Store, more *bool) error {
-		return st.Files().Entries(ctx, in, func(e storage.Entry) bool { *more = see(e); return *more })
+	return f.r.fanOut(in, func(at Entry, more *bool) error {
+		return at.Store.Files().Entries(ctx, in, func(e storage.Entry) bool { *more = see(e); return *more })
 	})
 }
