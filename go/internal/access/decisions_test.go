@@ -109,12 +109,16 @@ func TestCanSeeInHistoryAtAndThePastSeerAgree(t *testing.T) {
 	ac.Settings().Users["gus"] = &people.User{Name: "gus"}
 	mine := "# Mine\n"
 	accessLandTexts(t, ac, "bob", "Save", map[string]*string{"~/bob/home/x.md": &mine})
-	sha := movedHeadSHA(t, ac)
 	for rel, want := range map[string]map[string]bool{
 		"garden/beds.md":  {"alice": true, "bob": true, "frank": true, "vera": true, "gus": false, "carol": false, "visitor": false},
 		"~/bob/home/x.md": {"bob": true, "alice": false, "dana": false, "gus": false, "visitor": false},
 		".zone/config":    {"alice": false, "dana": false},
 	} {
+		key, _, _ := place.StoreOf(place.SpaceStores, rel)
+		if key == "" { // in no store: asked at main's
+			key = place.MainSpaceName
+		}
+		sha := movedHeadSHA(t, ac, key)
 		if rel == ".zone/config" {
 			want["bob"] = false // no row allowed: no one reads the settings file in the past
 			for who, w := range want {

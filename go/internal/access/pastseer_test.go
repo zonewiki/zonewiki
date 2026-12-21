@@ -33,8 +33,9 @@ func movedGitAccess(t *testing.T) *Access {
 	return ac
 }
 
-// movedHeadSHA, a copy of the wiki tests' headSHA: the commit HEAD names.
-func movedHeadSHA(t *testing.T, ac *Access) string {
+// movedHeadSHA: the commit HEAD names in the repository of the store key
+// (in another store than git's, the wiki's one history's head).
+func movedHeadSHA(t *testing.T, ac *Access, key string) string {
 	t.Helper()
 	if store.OpenerInUse() != nil {
 		h, err := ac.HistoryIn("")
@@ -47,7 +48,7 @@ func movedHeadSHA(t *testing.T, ac *Access) string {
 		}
 		return string(v)
 	}
-	return strings.TrimSpace(ac.RunGit("rev-parse", "HEAD").Stdout)
+	return storetest.HeadSHA(t, ac.Store, key)
 }
 
 // What a PastSeer asked once is asked anew once other settings are in

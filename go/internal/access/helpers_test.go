@@ -235,8 +235,11 @@ func opsAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := membersWiki(t)
 	ac.Settings().Users["frank"] = &people.User{Name: "frank"}
-	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
+	writeSpaceFile(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	writeTestPage(t, ac, "garden/beds.md")
+	if _, err := ac.StartStores(ac.Settings()); err != nil { // garden's store, its page in it
+		t.Fatal(err)
+	}
 	return ac
 }
 

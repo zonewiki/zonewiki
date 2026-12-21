@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // putTestFile writes text to rel in wk's data, for a test.
@@ -40,6 +41,7 @@ func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
 	accessOnDiskOnly(t, "a folder behind a link only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
+	storetest.GitOn(t, ac.Store, "garden") // the link lies where a store's folder does
 	outside := t.TempDir()
 	mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
 	garden := filepath.Join(ac.Cfg.Data, "garden")
