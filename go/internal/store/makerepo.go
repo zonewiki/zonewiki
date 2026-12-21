@@ -17,12 +17,16 @@ import (
 	"zonewiki/internal/place"
 )
 
-// RepoMakeError: why MakeSpaceRepo stopped, Kind "stage" for the folder
-// and "git" for the repository, Err its words (a stop of the caller's
-// Writing passes through as it is).
+// RepoMakeError: why MakeSpaceRepo stopped. Kind says at which step:
+// "folder" (the folder or its .gitignore can't be made: Cause that
+// error), "init" (git init fails:
+// Cause git's words) or "git" (a later git step); Err its words, which
+// name no caller's step, so a caller may say them in its own (the
+// format's stage: stageRepos).
 type RepoMakeError struct {
-	Kind string
-	Err  error
+	Kind  string
+	Err   error
+	Cause error
 }
 
 // Error: the words of Err.
@@ -67,7 +71,7 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 		return folderErr
 	})
 	if folderErr != nil {
-		return "", &RepoMakeError{"stage", fmt.Errorf("the folder of %s can't be made (%v)", key, folderErr)}
+		return "", &RepoMakeError{"folder", fmt.Errorf("the folder of %s can't be made (%w)", key, folderErr), folderErr}
 	}
 	if err != nil {
 		return "", err
@@ -76,7 +80,8 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 		return "", nil
 	}
 	if res := run.Git(nil, "init", "-q"); res.Code != 0 {
-		return "", &RepoMakeError{"git", fmt.Errorf("git init in the stage of %s fails: %s", key, strings.TrimSpace(res.Stderr))}
+		cause := errors.New(strings.TrimSpace(res.Stderr))
+		return "", &RepoMakeError{"init", fmt.Errorf("git init in the folder of %s fails: %w", key, cause), cause}
 	}
 	if err := writing(func() error { history.ExcludeState(dir); return nil }); err != nil {
 		return "", err
@@ -84,16 +89,16 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
 	for _, args := range [][]string{{"config", "user.email", "zonewiki@localhost"}, {"config", "user.name", AppName}, {"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
 		if res := run.Git(ZonewikiCommitter(at), args...); res.Code != 0 {
-			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout))}
+			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout)), nil}
 		}
 	}
 	res := run.Git(nil, "rev-parse", "HEAD")
 	if res.Code != 0 {
-		return "", &RepoMakeError{"git", fmt.Errorf("the first commit of %s can't be read: %s", key, strings.TrimSpace(res.Stderr))}
+		return "", &RepoMakeError{"git", fmt.Errorf("the first commit of %s can't be read: %s", key, strings.TrimSpace(res.Stderr)), nil}
 	}
 	sha := strings.TrimSpace(res.Stdout)
 	if sha == "" {
-		return "", &RepoMakeError{"git", fmt.Errorf("the first commit of %s can't be read: git printed nothing", key)}
+		return "", &RepoMakeError{"git", fmt.Errorf("the first commit of %s can't be read: git printed nothing", key), nil}
 	}
 	return sha, nil
 }

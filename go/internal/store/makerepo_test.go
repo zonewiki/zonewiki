@@ -101,7 +101,7 @@ func TestMakeSpaceRepoRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := MakeSpaceRepo(filepath.Join(file, "a"), "a", 1, SpaceRepoRun{})
-	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "stage" {
+	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "folder" {
 		t.Fatalf("a folder under a file: %v", err)
 	}
 	dir := filepath.Join(t.TempDir(), "a")

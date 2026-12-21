@@ -476,6 +476,22 @@ func copyFormatFile(from, to string, perm fs.FileMode, sync bool) error {
 	return closeFormatFile(out, err, sync)
 }
 
+// formatRepoStop: the format's words for err, why the repository of
+// the space key can't be made in the stage (store.RepoMakeError, said
+// as before the maker moved to store); any other error as it is.
+func formatRepoStop(key string, err error) error {
+	var made *store.RepoMakeError
+	switch {
+	case !errors.As(err, &made):
+		return err
+	case made.Kind == "folder":
+		return formatStop("stage", "%s", made.Err)
+	case made.Kind == "init":
+		return formatStop("git", "git init in the stage of %s fails: %v", key, made.Cause)
+	}
+	return formatStop("git", "%s", made.Err)
+}
+
 // stageRepos: P4: each row of the spaces table a repository in the stage,
 // one with no file too: git init, the exclude rules and a .gitignore
 // where it has none (as gitSetup makes them), and one commit of all its
@@ -492,11 +508,8 @@ func (r *formatRun) stageRepos(at int64) (map[string]string, error) {
 			Git:     func(env []string, args ...string) store.GitResult { return r.git(dir, env, args...) },
 			Writing: r.writing,
 		})
-		var made *store.RepoMakeError
-		if errors.As(err, &made) {
-			return nil, formatStop(made.Kind, "%s", made.Err)
-		} else if err != nil {
-			return nil, err
+		if err != nil {
+			return nil, formatRepoStop(sp.Key, err)
 		}
 		shas[sp.Key] = sha
 	}
