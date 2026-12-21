@@ -53,6 +53,17 @@ var (
 	// place in part. The caller does as for
 	// ErrNotCommitted and tells its user the change is in part written.
 	ErrTakeBack = errors.New("a failed write could not be taken back")
+	// ErrSequencePending: a change across stores refused, nothing
+	// written, as a store it takes files from still has a part of an
+	// earlier one to land at the next start (a loss whose old copies
+	// the start takes away: moved now, they would land twice). The
+	// caller tells its user the earlier change finishes at the next
+	// start, then to do it again.
+	ErrSequencePending = errors.New("a store it takes files from has a part of an earlier change to land at the next start")
+	// ErrSequenceUnread: the same refusal where the earlier changes still
+	// to land can't be read, so none is never assumed. The caller tells
+	// its user to do it again after the next start.
+	ErrSequenceUnread = errors.New("the changes still to land at the next start can't be read")
 )
 
 // Landing: what one Land puts in place: its writes in the order given,

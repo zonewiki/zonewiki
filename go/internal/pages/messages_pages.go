@@ -106,6 +106,12 @@ const (
 	// failed landing of an empty move).
 	msgMoveNotWrittenNoPage message = "nothing was moved: the move couldn't be written"
 	msgMoveChangedMeanwhile message = "Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."
+	// msgMoveWaitsForStart: the move takes pages from a store an earlier
+	// move, stopped or kept, still takes old copies from at the next
+	// start (storage.ErrSequencePending); msgMoveWaitsUnread: where that
+	// can't be read (storage.ErrSequenceUnread).
+	msgMoveWaitsForStart message = "Nothing was moved: an earlier move out of there finishes at Zonewiki's next start. Move it again after that start."
+	msgMoveWaitsUnread   message = "Nothing was moved: whether an earlier move out of there is finished can't be told. Move it again after Zonewiki's next start."
 )
 
 // Renaming a tag (CheckTagRename).

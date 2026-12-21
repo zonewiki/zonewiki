@@ -405,22 +405,34 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 	return nil
 }
 
-// SequencePending: whether an open sequence (its intent, kept for the
-// next start: FinishSequences) has a part in the store key still to
-// land (pending): what that store holds is then not yet as it will be
-// after the start, so what would take its files elsewhere waits (a
-// space's end by a move: a loss's old copies, which the start takes
-// away, would be moved too, the pages twice). An error where the open
-// sequences, or an intent of theirs, can't be read: never read as
-// "none". A folder without intent.json is none (nothing landed).
-func (st *Store) SequencePending(key storage.StoreKey) (bool, error) {
+// sequenceWaits: a refusal before anything of a sequence is written
+// where a store one of its parts takes files from (SequencePart.Loses)
+// has a part of an open sequence (its intent, kept for the next start:
+// FinishSequences) still to land: what that store holds is not yet as
+// it will be after the start, so files taken from it now could be a
+// loss's old copies, which the start takes away, moved too (a page
+// twice). storage.ErrSequencePending then, storage.ErrSequenceUnread
+// where the open sequences, or an intent of theirs, can't be read:
+// never read as none. A folder without intent.json is none (nothing
+// landed). Page writes run one at a time (the pages' lock), so the
+// open sequence is one stopped or kept, not one landing beside it.
+func (st *Store) sequenceWaits(parts []seqPart) error {
+	var from []storage.StoreKey
+	for _, p := range parts {
+		if p.Loses() {
+			from = append(from, p.Key)
+		}
+	}
+	if len(from) == 0 {
+		return nil
+	}
 	top := st.StatePath(sequencesFolder)
 	es, err := os.ReadDir(top)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return false, nil
+		return nil
 	case err != nil:
-		return false, fmt.Errorf("the open sequences in %s can't be listed: %w", top, err)
+		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", top, err, storage.ErrSequenceUnread)
 	}
 	for _, e := range es {
 		var f intentFile
@@ -428,13 +440,15 @@ func (st *Store) SequencePending(key storage.StoreKey) (bool, error) {
 		case errors.Is(err, os.ErrNotExist):
 			continue
 		case err != nil:
-			return false, fmt.Errorf("the open sequence %s can't be read: %w", e.Name(), err)
+			return fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
 		}
-		if slices.ContainsFunc(f.Parts, func(p intentPart) bool { return p.Store == key && p.State == partPending }) {
-			return true, nil
+		for _, p := range f.Parts {
+			if p.State == partPending && slices.Contains(from, p.Store) {
+				return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", p.Store, f.ID, storage.ErrSequencePending)
+			}
 		}
 	}
-	return false, nil
+	return nil
 }
 
 // errLogged: finishSequence stopped where it logged why already (a gain

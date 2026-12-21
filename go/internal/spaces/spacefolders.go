@@ -62,11 +62,6 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 	if err := sps.FolderMoveRefused(user, from, folder); err != nil {
 		return nil, err
 	}
-	// A loss of from's still to land at the next start (an end before,
-	// stopped or kept): its old copies would move too, the pages twice.
-	if kept := sps.copiesPending(from); kept != copiesGone {
-		return nil, sps.copiesLeftRefusal(from, folder, kept, nil)
-	}
 	if len(paths) > 0 {
 		keep := func() error {
 			_, err := sps.KeepPendingPages(ph, paths, from+"/")
@@ -80,17 +75,8 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			oplog.Logf("%s: %s", doing, pages.ErrLogDetail(err))
 		}
 		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
-		kept := copiesGone
-		switch left, pending := pages.OldCopiesKept(uncommitted); {
-		case left:
-			kept = copiesLeft
-		case pending:
-			kept = copiesPending
-		default: // the move's answer said none: its intent, where kept, says what the start does
-			kept = sps.copiesPending(from)
-		}
-		if kept != copiesGone {
-			return nil, sps.copiesLeftRefusal(from, folder, kept, uncommitted) // the space keeps the copy, open
+		if left, pending := pages.OldCopiesKept(uncommitted); left || pending {
+			return nil, sps.copiesLeftRefusal(from, folder, left, uncommitted) // the space keeps the copy, open
 		}
 	}
 	// What else is left is deleted with the folder, but for its task folder
@@ -106,47 +92,17 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 	return uncommitted, nil
 }
 
-// copiesKept: what a space's end by a move left of from's pages at
-// their old names: nothing (copiesGone), a copy for good (copiesLeft:
-// changed meanwhile, or a write beside the new failed), copies the next
-// start takes away (copiesPending), or what can't be told
-// (copiesUnknown), never read as nothing.
-type copiesKept int
-
-const (
-	copiesGone copiesKept = iota
-	copiesLeft
-	copiesPending
-	copiesUnknown
-)
-
-// copiesPending: whether from's store has a part of an open sequence
-// still to land at the next start (store's SequencePending):
-// copiesPending, copiesUnknown where that can't be read, else
-// copiesGone.
-func (sps *Spaces) copiesPending(from string) copiesKept {
-	key, _, _ := place.StoreOf(sps.Layout(), from+"/page")
-	switch pending, err := sps.SequencePending(storage.StoreKey(key)); {
-	case err != nil:
-		oplog.Logf("ending the space %s: %v", from, err)
-		return copiesUnknown
-	case pending:
-		return copiesPending
-	}
-	return copiesGone
-}
-
 // copiesLeftRefusal: the answer to an end whose move across stores kept
-// old copies in from (kept, as copiesKept says, never copiesGone), or
-// that found copies the next start takes away before it moved: the
-// copies named as the folder lists them now (from itself where it lists
-// none), nothing after the move done, so the space holds them, open,
-// until it is ended again: once they are checked (copiesLeft), after the
-// next start (else). uncommitted: what the move answered too; where a
-// commit of it failed (storage.ErrNotCommitted) the answer says the pages in folder
-// aren't committed. Who ends a space by moving its pages is in it, so
-// sees the names.
-func (sps *Spaces) copiesLeftRefusal(from, folder string, kept copiesKept, uncommitted error) error {
+// old copies in from (pages.OldCopiesKept, whatever else it answered):
+// the pages moved, the copies named as the folder lists them now (from
+// itself where it lists none), and nothing after the move was done, so
+// the space holds them, open, until it is ended again: once they are
+// checked where one is left (changed meanwhile), after the next start,
+// which takes them away, where none is. uncommitted: what the move
+// answered too; where a commit of it failed (storage.ErrNotCommitted)
+// the answer says the pages in folder aren't committed. Who ends a
+// space by moving its pages is in it, so sees the names.
+func (sps *Spaces) copiesLeftRefusal(from, folder string, left bool, uncommitted error) error {
 	paths, _, _ := sps.FolderHolds(from)
 	var names []string
 	for _, p := range paths {
@@ -161,13 +117,10 @@ func (sps *Spaces) copiesLeftRefusal(from, folder string, kept copiesKept, uncom
 	if errors.Is(uncommitted, storage.ErrNotCommitted) {
 		note = msgSpaceEndCopyNotCommitted.With(folder).String()
 	}
-	switch kept {
-	case copiesLeft:
+	if left {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyLeft, strings.Join(names, ", "), note)
-	case copiesPending:
-		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyPending, strings.Join(names, ", "), note)
 	}
-	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyUnknown, strings.Join(names, ", "), note)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyPending, strings.Join(names, ", "), note)
 }
 
 // deletePlaceFolder deletes the pages of a place's folder (paths:

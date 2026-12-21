@@ -94,6 +94,10 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 			oplog.Logf("a move by %s: %v", user.Name, err)
 			return nil, nil, ErrMoveChangedMeanwhile
 		}
+		if waits := moveWaits(err); waits != nil {
+			oplog.Logf("a move by %s: %v", user.Name, err)
+			return nil, nil, waits
+		}
 		if _, ok := refusal.RefusalOf(err); ok || err == firstErr { // what first said, as it said it
 			return nil, nil, err
 		}
@@ -110,6 +114,29 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 // (MoveWithLinks): a refusal its dialog can't put again from the names
 // alone, which a door tells apart with errors.Is.
 var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
+
+// ErrMoveWaitsForStart, ErrMoveWaitsUnread: a move across stores
+// refused, nothing moved, as a store it takes pages from has a part of
+// an earlier move still to land at the next start, or that can't be
+// read (moveWaits): refusals a door tells apart with errors.Is.
+var (
+	ErrMoveWaitsForStart = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
+	ErrMoveWaitsUnread   = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsUnread)
+)
+
+// moveWaits: the refusal of a move whose landing answered err, where
+// the store refused it as a store it takes pages from waits for the
+// next start (storage.ErrSequencePending, ErrSequenceUnread); nil for
+// any other.
+func moveWaits(err error) error {
+	switch {
+	case errors.Is(err, storage.ErrSequencePending):
+		return ErrMoveWaitsForStart
+	case errors.Is(err, storage.ErrSequenceUnread):
+		return ErrMoveWaitsUnread
+	}
+	return nil
+}
 
 // moveSequence: the sequence a move of pairs (its files, from, to) is
 // landed as where they lie in several stores, its parts said by across

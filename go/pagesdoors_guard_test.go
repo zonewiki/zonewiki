@@ -22,8 +22,9 @@ var pagesForDoors = []string{
 	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "OldCopy", "Partly",
 	"PendingNote", "PendingPagesNote", "TagRenamedInPartSaid", "UndoRefusedNames", "UploadedMeanwhile",
 	// A refusal a door tells apart (errors.Is) to send its code, not its
-	// words, back to the dialog: a move changed meanwhile.
-	"ErrMoveChangedMeanwhile",
+	// words, back to the dialog: a move changed meanwhile, or waiting for
+	// the next start to finish an earlier one (or that unread).
+	"ErrMoveChangedMeanwhile", "ErrMoveWaitsForStart", "ErrMoveWaitsUnread",
 }
 
 // pagesNotForDoors: the rest of package pages' exported top-level names,

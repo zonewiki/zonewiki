@@ -137,8 +137,9 @@ func appendNew(to, rels []string) []string {
 // a part whose message doesn't read back as marked with the id
 // (CommitMarkOfMessage: another mark in Say's words, the mark after a
 // cut line), a part whose co-writers can't be named (coWriterLines), an Expect
-// that doesn't hold or can't be read now and an intent that can't be
-// written (beginSequence: the intent in .zone/sequences, written before
+// that doesn't hold or can't be read now, a store it takes files from
+// with a part of an open sequence still to land (sequenceWaits) and an
+// intent that can't be written (beginSequence: the intent in .zone/sequences, written before
 // the first part, noted after each, removed after the last). How a
 // part's failure is answered: landParts. While it lands, its id is
 // noted live, so OpenSequences doesn't list its intent. FinishSequences,
@@ -180,6 +181,9 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 		}
 	}
 	if err := st.sequenceAsked(l, parts); err != nil {
+		return SequenceLanded{}, err
+	}
+	if err := st.sequenceWaits(parts); err != nil {
 		return SequenceLanded{}, err
 	}
 	in, err := st.beginSequence(ctx, s.ID, seq, l, parts)
@@ -244,7 +248,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 			left, in.f.Parts[i].Why = lossesAfter(parts, i), whyWriteFailed
 		}
 		if err := in.note(i, state, d.Version, left, whyGainFailed); err != nil {
-			return pagefiles.MadeInPart("a change across stores made in part", err)
+			return s.unnoted(parts, i, len(left) > 0, err)
 		}
 		if err := st.landStep(StepPart, p.l); err != nil {
 			return err
@@ -261,6 +265,23 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", errors.Join(held...))
 	}
 	return errors.Join(held...)
+}
+
+// unnoted: landParts' answer where the note after parts[i] failed
+// (err), the parts after it not landed, in the intent as written before
+// (pending): for the start to land. Where each of them loses (and no
+// MayFail write failed: stopped, they would be noted left), their
+// stores are Pending in s, the change made, its old copies taken away
+// at the next start, as a failed loss's; else made in part.
+func (s *SequenceLanded) unnoted(parts []seqPart, i int, stopped bool, err error) error {
+	rest := parts[i+1:]
+	if stopped || len(rest) == 0 || slices.ContainsFunc(rest, func(p seqPart) bool { return !p.Loses() }) {
+		return pagefiles.MadeInPart("a change across stores made in part", err)
+	}
+	for _, p := range rest {
+		s.Pending = append(s.Pending, p.Key)
+	}
+	return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", err)
 }
 
 // partState: the state in the intent of parts[i], p, whose landing

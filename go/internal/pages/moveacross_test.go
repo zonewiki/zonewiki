@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -281,5 +282,92 @@ func TestMoveAcrossStoresWithoutHistoryRefusedByChecks(t *testing.T) {
 	}
 	if _, err := pg.CheckFolderPages(alice, "main/notes", "main/kept", folderYes(pg, alice, "main/notes", "main/kept")); err != nil {
 		t.Errorf("a folder moved within main: %v", err)
+	}
+}
+
+// movedAcrossWaitsLocked: do under the page writes' lock, taken for it
+// alone, as a door takes it (HoldPages holds it to the test's end).
+func movedAcrossWaitsLocked(pg *Pages, do func(ph shared.PagesHeld) error) error {
+	var err error
+	pg.WithPagesLocked(func(ph shared.PagesHeld) { err = do(ph) })
+	return err
+}
+
+// movedAcrossWaitsRename: alice's rename of slug to newSlug, as
+// movedAcrossRename, under movedAcrossWaitsLocked.
+func movedAcrossWaitsRename(pg *Pages, slug, newSlug string) error {
+	alice := access.AsUser("alice")
+	return movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
+		_, _, err := pg.RenamePageOp(ph, alice, slug, newSlug, "", yesTo(pg, alice, slug, newSlug))
+		return err
+	})
+}
+
+// movedAcrossWaitsStopped: the move first stopped after its gain in
+// main, before dev's loss (a kill), dev's loss pending for the start.
+func movedAcrossWaitsStopped(t *testing.T, pg *Pages, first func() error) {
+	t.Helper()
+	pg.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return errors.New("killed")
+		}
+		return nil
+	}
+	if err := first(); err == nil {
+		t.Fatal("the stopped move answers no error")
+	}
+	pg.Steps = nil
+}
+
+// movedAcrossWaitsRefused: again, a move out of dev while its loss is
+// pending, refused in the fixed words, nothing written in main or dev.
+func movedAcrossWaitsRefused(t *testing.T, pg *Pages, again func() error) {
+	t.Helper()
+	heads := []string{movedAcrossHead(t, pg, "main"), movedAcrossHead(t, pg, "dev")}
+	if err := again(); !errors.Is(err, ErrMoveWaitsForStart) || err.Error() != msgMoveWaitsForStart.With().String() {
+		t.Errorf("a move out of dev before the start answers %v, want %q", err, msgMoveWaitsForStart)
+	}
+	if movedAcrossHead(t, pg, "main") != heads[0] || movedAcrossHead(t, pg, "dev") != heads[1] {
+		t.Error("the refused move committed")
+	}
+	if err := pg.FinishSequences(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A page moved out of dev into main while dev's loss of an earlier
+// move of it is pending (stopped before it) is refused, nothing
+// written: main has the page once after the start, and a move out of
+// dev then lands.
+func TestMoveAcrossStoresWaitsForAPendingLoss(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n"})
+	movedAcrossWaitsStopped(t, pg, func() error { return movedAcrossWaitsRename(pg, "dev/a", "main/a") })
+	movedAcrossWaitsRefused(t, pg, func() error { return movedAcrossWaitsRename(pg, "dev/a", "main/a2") })
+	if storePage(pg, "main/a.md") == "" || storePage(pg, "main/a2.md") != "" || storePage(pg, "dev/a.md") != "" {
+		t.Errorf("after the start main/a %q, main/a2 %q, dev/a %q: want main/a alone", storePage(pg, "main/a.md"), storePage(pg, "main/a2.md"), storePage(pg, "dev/a.md"))
+	}
+	if err := movedAcrossWaitsRename(pg, "dev/x", "main/x2"); err != nil || storePage(pg, "main/x2.md") == "" {
+		t.Errorf("a move out of dev after the start: %v", err)
+	}
+}
+
+// The same of a folder moved out of dev into main.
+func TestMoveFolderAcrossStoresWaitsForAPendingLoss(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"dev/notes/n": "# N\n", "dev/later/l": "# L\n"})
+	alice := access.AsUser("alice")
+	move := func(from, to string) error {
+		return movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
+			_, _, _, err := pg.MoveFolderOp(ph, alice, from, to, "", folderYes(pg, alice, from, to))
+			return err
+		})
+	}
+	movedAcrossWaitsStopped(t, pg, func() error { return move("dev/notes", "main/notes") })
+	movedAcrossWaitsRefused(t, pg, func() error { return move("dev/notes", "main/notes2") })
+	if storePage(pg, "main/notes/n.md") == "" || storePage(pg, "main/notes2/n.md") != "" || storePage(pg, "dev/notes/n.md") != "" {
+		t.Errorf("after the start main/notes/n %q, main/notes2/n %q, dev/notes/n %q: want main/notes/n alone",
+			storePage(pg, "main/notes/n.md"), storePage(pg, "main/notes2/n.md"), storePage(pg, "dev/notes/n.md"))
+	}
+	if err := move("dev/later", "main/later"); err != nil || storePage(pg, "main/later/l.md") == "" {
+		t.Errorf("a folder move out of dev after the start: %v", err)
 	}
 }

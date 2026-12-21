@@ -489,7 +489,8 @@ func TestSequenceLossFailedStaysPending(t *testing.T) {
 
 // A note of the intent that fails (a folder, not empty, put where
 // intent.json is rewritten) stops the sequence before its next part:
-// dev's gain landed, main's loss not, the change said made in part.
+// dev's gain landed, main's loss not, left to the start: main Pending,
+// the change said made.
 func TestSequenceNoteFailedStopsBeforeNextPart(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
@@ -507,8 +508,8 @@ func TestSequenceNoteFailedStopsBeforeNextPart(t *testing.T) {
 		return nil
 	}
 	s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if err == nil || !pagefiles.WrittenAnyway(err) || len(s.Parts) != 1 {
-		t.Errorf("%+v, %v, want stopped after part 1", s, err)
+	if err == nil || !pagefiles.WrittenAnyway(err) || len(s.Parts) != 1 || !slices.Equal(s.Pending, []storage.StoreKey{"main"}) {
+		t.Errorf("%+v, %v, want stopped after part 1, main pending", s, err)
 	}
 	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "# main\n" {
 		t.Error("dev's gain must be landed, main's loss not")
