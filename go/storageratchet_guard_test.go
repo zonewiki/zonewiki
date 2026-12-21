@@ -314,7 +314,7 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.checkDevice":                         2, // the root and .zone, what they link to (the listings: formatSystem.readDir)
 	"format.go formatRun.checkFiles":                          3, // each file to stage looked at and opened, a link followed
 	"format.go formatRun.makePlan":                            1, // the settings (SettingsIn)
-	"format.go formatRun.sayStatus":                           2, // how far a format got, and whether a start would refuse it as cut off (store.FormatCutOffIn)
+	"format.go formatRun.sayStatus":                           3, // how far a format got, and whether a start would refuse it as cut off (store.FormatCutOffIn) or as a newer layout (OtherStoreError)
 	"formatreaders.go formatRun.checkReaders":                 1, // the settings the stage wrote (SettingsAt), read for the readers check
 	"formatstage.go copyFormatFile":                           2, // the format's stage (P3): a file of a stopped wiki copied into it
 	"formatstage.go createFormatFile":                         1, // a page, its links rewritten, made new in the stage
@@ -328,7 +328,7 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stageRepos":                     1, // each space's folder in the stage made, its .gitignore looked for
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
 	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
-	"formatswitch.go formatRun.abortMain":                     1, // --abort: whether a stage is there to remove
+	"formatswitch.go formatRun.abortMain":                     2, // --abort: a newer layout refused first (OtherStoreError), then whether a stage is there to remove
 	"formatswitch.go formatRun.checkStagedState":              2, // the staged state walked and each file read, to parse it before the switch
 	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
 	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed

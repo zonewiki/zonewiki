@@ -38,7 +38,8 @@ func newerLayoutFolder(t *testing.T, st *Store, entries ...string) {
 // A folder in a newer Zonewiki's layout is refused by the check every
 // door asks first (OtherStoreError), in the newer format's words: its
 // format file in .zone (a file, a symlink), or a repository in main/
-// with neither a format file nor a repository at the root. A folder
+// with neither a format file nor a repository at the root, or a newer
+// Zonewiki's format stage (.zone/format-stage), whatever else. A folder
 // .zone/format, this Zonewiki's own format stage, and its wikis are not.
 func TestANewerLayoutIsRefusedAtEveryDoor(t *testing.T) {
 	t.Parallel()
@@ -48,6 +49,8 @@ func TestANewerLayoutIsRefusedAtEveryDoor(t *testing.T) {
 		"a symlink .zone/format":            {".zone/format->"},
 		"a repository per space, no format": {"main/.git/", "dev/.git/", ".zone/secret_key"},
 		"a .git file in main, no format":    {"main/.git"},
+		"a newer Zonewiki's stage":          {".zone/format-stage/"},
+		"a newer stage beside a journal":    {".zone/format-stage/", ".zone/format.json", "main/.git/"},
 	} {
 		newerLayoutFolder(t, st, entries...)
 		if err := st.OtherStoreError(); err == nil || !strings.Contains(err.Error(), "which a newer Zonewiki wrote") {
@@ -62,6 +65,7 @@ func TestANewerLayoutIsRefusedAtEveryDoor(t *testing.T) {
 		"format 4 in its format file":       {"main/.git/", FormatFileName},
 		"a page folder main, no repository": {"main/index.md", ".zone/secret_key"},
 		"a switch cut off, its format lost": {"main/.git/", ".zone/format.json"},
+		"a file named main":                 {"main"},
 	} {
 		newerLayoutFolder(t, st, entries...)
 		if err := st.OtherStoreError(); err != nil {

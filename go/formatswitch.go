@@ -362,9 +362,13 @@ func formatRenameError(rn formatRename) error {
 // can't be removed); refused (exit 3) once
 // the tombstone is written or the journal says switch or done, and where
 // another Zonewiki holds the folder.
-func (r *formatRun) abortMain(lockErr error) int {
+func (r *formatRun) abortMain(wk *wiki.Wiki, lockErr error) int {
 	if lockErr != nil {
 		r.refuse("running", "the folder's lock can't be had (%v): stop the Zonewiki that holds it first", lockErr)
+		return r.sayRefused()
+	}
+	if err := wk.Store.OtherStoreError(); err != nil { // a newer Zonewiki's .zone/format is no stage to remove
+		r.refuse("store", "%v", err)
 		return r.sayRefused()
 	}
 	p, err := store.ReadFormatProgress(r.data)

@@ -37,9 +37,13 @@ func newerLayoutListing(t *testing.T, dir string) []string {
 // or a symlink), in the newer format's words, and writes nothing there:
 // no git init, no format file, no _assets.
 func TestAStartRefusesANewerLayoutAndWritesNothing(t *testing.T) {
-	for _, format := range []string{"file", "symlink"} {
+	for _, format := range []string{"file", "symlink", "file, no repository in main/"} {
 		dir := t.TempDir()
-		for _, p := range []string{".zone", "main/.git", "dev/.git", "spaces"} {
+		folders := []string{".zone", "main/.git", "dev/.git", "spaces"}
+		if strings.HasSuffix(format, "main/") {
+			folders = []string{".zone", "spaces"} // the format file alone refuses
+		}
+		for _, p := range folders {
 			if err := os.MkdirAll(filepath.Join(dir, p), 0o777); err != nil {
 				t.Fatal(err)
 			}
@@ -48,7 +52,7 @@ func TestAStartRefusesANewerLayoutAndWritesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 		var err error
-		if format == "file" {
+		if strings.HasPrefix(format, "file") {
 			err = os.WriteFile(filepath.Join(dir, ".zone", "format"), []byte("4\n"), 0o666)
 		} else {
 			err = os.Symlink(filepath.Join(dir, "nowhere"), filepath.Join(dir, ".zone", "format"))

@@ -194,14 +194,14 @@ func (r *formatRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 	_ = wk.Store.TakeFolder(c) // the format judges the folder itself (check, --status); a folder refused leaves the store's table refusing
 	r.data, r.sync = c.Data, c.Sync
 	if r.status {
-		return r.sayStatus()
+		return r.sayStatus(wk)
 	}
 	lock, err := r.sys.lock(r.data)
 	if err == nil {
 		defer lock.Close()
 	}
 	if r.abort {
-		return r.abortMain(err)
+		return r.abortMain(wk, err)
 	}
 	if r.check(wk, err) {
 		r.summary(formatSummary{Result: "already"}, "the wiki is in format %d already: nothing to do", store.ReposFormat)
@@ -808,7 +808,7 @@ const formatNewerWords = "the wiki is in format %d, which a newer Zonewiki wrote
 // "done" too, the archive beside a format below 4, asked first; and a
 // format above 4; its words on stderr), 4 (a stage cut off) to match; 1
 // where they can't be read.
-func (r *formatRun) sayStatus() int {
+func (r *formatRun) sayStatus(wk *wiki.Wiki) int {
 	p, err := store.ReadFormatProgress(r.data)
 	if err != nil {
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
@@ -821,6 +821,10 @@ func (r *formatRun) sayStatus() int {
 		fmt.Fprintf(r.stdout, "format %d, journal %s\n", p.Format, p.Journal)
 	}
 	if err := store.FormatCutOffIn(r.data); err != nil { // what a start refuses: the tombstone beside a journal, a journal past the stage, ...
+		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
+		return formatExitSwitch
+	}
+	if err := wk.Store.OtherStoreError(); err != nil { // what a start refuses too: a newer Zonewiki's layout, ...
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
 		return formatExitSwitch
 	}
