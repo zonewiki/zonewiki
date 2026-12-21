@@ -171,7 +171,7 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "..") || strings.Contains(err.Error(), "fired") || storePage(cn, note+".md") == "" {
 		t.Fatalf("an append climbing into another space: %v, the note there %v", err, storePage(cn, note+".md") != "")
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Own("alice", "bob-is-fired/../x"), "Idea", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Own("alice", "bob-is-fired/../x"), "Idea", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	for f, want := range map[string]string{
