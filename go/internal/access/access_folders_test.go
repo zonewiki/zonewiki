@@ -30,76 +30,48 @@ func TestANoteIsInTheUsersFolderAsSpelled(t *testing.T) {
 	}
 }
 
-// The task store keeps each owner's files where it always did, and reads
-// an owner back from a path as it did: Zonewiki tells it where
-// (OwnerFolder, FolderOwner), with or without users, whatever the name;
-// but for a private space's folder, which is now that space's.
+// The task store keeps each owner's files in the folder of their space's
+// store, and reads an owner back from such a path alone: Zonewiki tells it
+// where (OwnerFolder, FolderOwner), with or without users, whatever the
+// name. An owner no store keeps is filed in the folder no one's files are
+// in, and a file of no owner's is the zero Owner's, never the shared one's.
 func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	// What the store built itself when it was told the folders' names.
-	wasDir := func(owner string) string {
-		base := ac.Cfg.Data
-		if g, ok := strings.CutPrefix(owner, "@"); ok && g != "" {
-			base = filepath.Join(base, "spaces", g)
-		} else if strings.Contains(owner, "/") {
-			base = filepath.Join(base, "spaces", "~") // the other change: a "/" in no private space's spelling is no one's (OwnerFolder)
-		} else if owner != "" {
-			base = filepath.Join(base, "spaces", "~", owner)
-		}
-		return filepath.Join(base, "_tasks")
+	folders := map[string]string{"": "main", "alice": "~/alice/home", "carol": "~/carol/home", "alice/journal": "~/alice/journal",
+		"@dev": "dev", "@ops": "ops", "private": "~/private/home", "groups": "~/groups/home"}
+	for _, owner := range []string{"Alice", "@", "@@dev", "@Not_A_Group", "@dev/../alice", "a/../../x", "../x", "x y", "@ſ", "alice/",
+		"@dev/", "alice/home", "@main"} {
+		folders[owner] = place.NoOwnersFolder
 	}
-	wasOwner := func(rel string) (string, bool) {
-		parts := strings.Split(rel, "/")
-		dir := parts[:len(parts)-1]
-		if n := len(dir); n >= 3 && dir[n-2] == "lists" && dir[n-3] == "_tasks" {
-			dir = dir[:n-2]
-		}
-		switch {
-		case len(dir) == 1 && dir[0] == "_tasks":
-			return "", true
-		case len(dir) == 4 && dir[3] == "_tasks" && dir[0] == "spaces" && dir[1] == "~" && dir[2] != "" && dir[2][0] != '@':
-			return dir[2], true
-		case len(dir) == 5 && dir[4] == "_tasks" && strings.Join(dir[:4], "/") == "~/alice/home/sub":
-			return "alice/sub", true // the one change: a private space's folder is that space's (FolderOwner)
-		case len(dir) == 3 && dir[2] == "_tasks" && dir[0] == "spaces" && dir[1] != "" && dir[1][0] != '~':
-			return "@" + dir[1], true
-		}
-		return "", false
-	}
-	owners := []string{"", "alice", "carol", "Alice", "@dev", "@ops", "@", "@@dev", "@Not_A_Group", "@dev/../alice",
-		"a/../../x", "../x", "x y", "@ſ", "private", "groups", "alice/", "@dev/"}
-	var rels []string
-	for _, folder := range []string{"", "~/alice/home", "~/carol/home", "spaces/~/@dev", "spaces/~", "spaces/~alice", "spaces/", "spaces", "dev",
-		"spaces/Not_A_Group", "alice", "Spaces/~/alice", "SPACES/dev", "spaceſ/dev", "notes/x", "~/alice/home/sub",
-		"dev/sub", "x/~/alice/home", "notes", "private/alice", "groups/dev"} {
-		for _, file := range []string{"_tasks/tasks.json", "_tasks/closed.json", "_tasks/lists/l/tasks.json",
-			"_tasks/lists/diary/closed-2025-01.json"} {
-			rels = append(rels, strings.TrimPrefix(folder+"/"+file, "/"))
-		}
-	}
+	files := []string{"_tasks/tasks.json", "_tasks/closed.json", "_tasks/lists/l/tasks.json", "_tasks/lists/diary/closed-2025-01.json"}
 	for _, users := range []bool{false, true} {
 		if users {
 			withGroups(t, ac, nil, "alice:dev", "bob")
 		} else {
 			ac.Settings().Users = nil
 		}
-		for _, owner := range owners {
-			if got, want := ac.TaskFiles.Dir(taskmodel.ParseOwner(owner)), wasDir(owner); got != want {
-				t.Errorf("users %v, %q: %s, was %s", users, owner, got, want)
+		for spelled, folder := range folders {
+			owner := taskmodel.ParseOwner(spelled)
+			if got, want := ac.TaskFiles.Dir(owner), filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder), "_tasks"); got != want {
+				t.Errorf("users %v, %q: %s, want %s", users, spelled, got, want)
+			}
+			if folder == place.NoOwnersFolder {
+				continue
+			}
+			for _, file := range files {
+				if got, ok := ac.TaskFiles.FileOwner(folder + "/" + file); !ok || got != owner {
+					t.Errorf("users %v, %s/%s: %q %v, want %q", users, folder, file, got, ok, spelled)
+				}
 			}
 		}
-		for _, rel := range rels {
-			got, ok := ac.TaskFiles.FileOwner(rel)
-			// The third change: a file of no owner's is the zero Owner's,
-			// no one's, where it was the shared owner's.
-			want, wok := wasOwner(rel)
-			wantOwner := taskmodel.Owner{}
-			if wok {
-				wantOwner = taskmodel.ParseOwner(want)
-			}
-			if got != wantOwner || ok != wok {
-				t.Errorf("users %v, %s: %q %v, was %q %v", users, rel, got, ok, wantOwner, wok)
+		for _, folder := range []string{"", place.NoOwnersFolder, "spaces", "spaces/dev", "spaces/~/alice", "~", "~/alice", "~alice", "Dev", "~/Alice/home",
+			"~/alice/Home", "~/@dev/home", "Not_A_Group", "ſhed", "main/x", "dev/sub", "~/alice/home/sub", "x/~/alice/home", "main/private/alice", "main/groups/dev"} {
+			for _, file := range files {
+				rel := strings.TrimPrefix(folder+"/"+file, "/")
+				if got, ok := ac.TaskFiles.FileOwner(rel); ok || got != (Owner{}) {
+					t.Errorf("users %v, %s: %q's, want no one's", users, rel, got)
+				}
 			}
 		}
 	}

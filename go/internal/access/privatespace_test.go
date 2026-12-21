@@ -180,33 +180,34 @@ func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 	}
 }
 
-// Move folder…'s refusal of a space's own folder knows a private space's
-// once its user finds it: to anyone else it is a folder like the others of
-// alice's, which their move then finds not there.
+// Move folder…'s refusal of a space's own folder goes by the folder's name
+// alone, whoever asks and whether the space is there or not: so its answer
+// tells no one which private spaces alice has.
 func TestAPrivateSpacesTopIsASpacesTop(t *testing.T) {
 	ac := spacesWiki(t)
-	if ac.SpaceTop(AsUser("alice"), "spaces/~/alice/journal") {
-		t.Error("without a file")
+	check := func(when string) {
+		t.Helper()
+		for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana"), {Name: "alice", NoPrivate: true}} {
+			for folder, want := range map[string]bool{
+				"~/alice/journal":      true,
+				"~/alice/other":        true, // no space of hers
+				"~/alice/Journal":      false,
+				"~/alice/journal/a":    false,
+				"~/alice/home/journal": false, // a folder of her personal space
+				"~/alice/home":         true,
+				"~/alice":              true,
+				"dev":                  true,
+				"main/notes":           false,
+			} {
+				if got := ac.SpaceTop(who, folder); got != want {
+					t.Errorf("%s, %+v: SpaceTop(%s) = %v", when, who, folder, got)
+				}
+			}
+		}
 	}
+	check("without a file")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	for folder, want := range map[string]bool{
-		"spaces/~/alice/journal":   true,
-		"Spaces/~/alice/Journal":   true,
-		"spaces/~/alice/journal/a": false,
-		"spaces/~/alice/other":     false,
-		"spaces/~/alice":           true,
-		"spaces/dev":               true,
-		"notes":                    false,
-	} {
-		if got := ac.SpaceTop(AsUser("alice"), folder); got != want {
-			t.Errorf("%s: %v", folder, got)
-		}
-	}
-	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), {Name: "alice", NoPrivate: true}} {
-		if ac.SpaceTop(who, "spaces/~/alice/journal") {
-			t.Errorf("%+v finds it a space's top", who)
-		}
-	}
+	check("with its file")
 }
 
 // The setter's name check: a file named index, or a name only a page or

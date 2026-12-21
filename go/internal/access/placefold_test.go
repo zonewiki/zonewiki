@@ -1,13 +1,16 @@
 package access
 
-// One case fold for a space's and a user's folder name (B6.8f): PlaceOf
-// reads a folder as a name's exactly where the store's Taken counts the
-// folder as that name (EqualFold), so a space or user made on a name that
-// isn't taken never reads pages already lying there.
+// A space's and a user's folder name (B6.8f): PlaceOf reads a folder as a
+// name's only where it is spelled so, and then the scan of the stores'
+// folders, by which a new space's name is taken (spacePlaceOnDisk), lists
+// it: a space made on a name that isn't taken never reads pages already
+// lying there, in another case or a look-alike's folder neither.
 
 import (
+	"slices"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // placeFoldFolders: folder names in other cases and look-alikes: the
@@ -20,29 +23,26 @@ var placeFoldFolders = []string{"lift", "LIFT", "lİft", "lıft", "Kiln", "ſh
 var placeFoldNames = []string{"lift", "kiln", "shed"}
 
 func TestPlaceOfReadsAFolderAsTheNameTakenCountsIt(t *testing.T) {
+	accessOnDiskOnly(t, "a folder of a name no space may have")
 	t.Parallel()
 	for _, f := range placeFoldFolders {
-		ac := testAccess(t, map[string]string{"spaces/" + f + "/p": "# P\n", "spaces/~/" + f + "/p": "# P\n"})
-		withUsers(t, ac, placeFoldNames...)
-		space, user := ac.PlaceOf("spaces/"+f+"/p"), ac.PlaceOf("spaces/~/"+f+"/p")
+		ac := testAccess(t, nil)
+		putTestFile(t, ac, f+"/p.md", "# P\n")
+		putTestFile(t, ac, "~/"+f+"/home/p.md", "# P\n")
+		found, err := ac.StoreFoldersOnDisk() // before there is a space or a user of the name
+		mustDo(t, err)
+		withGroups(t, ac, nil, "lift:lift", "kiln:kiln", "shed:shed")
+		space, user := ac.PlaceOf(f+"/p"), ac.PlaceOf("~/"+f+"/home/p")
 		for _, n := range placeFoldNames {
-			if read, taken := space == SpacePlace(n), ac.FolderLies(place.OneStore.SpaceFolder(n)); read != taken {
-				t.Errorf("spaces/%s/p: read as space %s's %v (%+v), name taken %v", f, n, read, space, taken)
-			}
-			if read, taken := user == (place.Place{Kind: place.OfUser, Name: n}), ac.FolderLies(place.OneStore.UserFolder(n)); read != taken {
-				t.Errorf("spaces/~/%s/p: read as user %s's %v (%+v), name taken %v", f, n, read, user, taken)
+			for folder, read := range map[string]bool{
+				place.SpaceStores.SpaceFolder(n): space == SpacePlace(n),
+				place.SpaceStores.UserFolder(n):  user == place.Place{Kind: place.OfUser, Name: n},
+			} {
+				listed := slices.ContainsFunc(found, func(on store.StoreFolderOnDisk) bool { return on.Key == folder })
+				if read != (f == n) || listed != read {
+					t.Errorf("the folder %s read as %s: %v, listed as it on disk %v", f, folder, read, listed)
+				}
 			}
 		}
-	}
-}
-
-// A private space's home is in its folder as PlaceOf folds the folder's
-// name: spaces/~/alice/ſcrap/ is the folder of alice's space scrap.
-func TestAPrivateSpacesHomeIsInItsFolderAsPlaceOfFoldsIt(t *testing.T) {
-	ac := testAccess(t, map[string]string{"spaces/~/alice/ſcrap/day": "# Day\n"})
-	withUsers(t, ac, "alice")
-	writeSpace(t, ac, "~alice/scrap", "title = Scrap\n")
-	if got := ac.PrivateSpaceHome(AsUser("alice"), "scrap"); got != "spaces/~/alice/ſcrap/index" {
-		t.Errorf("home %q, want spaces/~/alice/ſcrap/index", got)
 	}
 }

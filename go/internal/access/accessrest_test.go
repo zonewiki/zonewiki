@@ -1,7 +1,6 @@
 package access
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,8 +8,6 @@ import (
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
-	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -199,51 +196,5 @@ func TestATaskFolderIsAnywhereWhereTheFoldersCantBeListed(t *testing.T) {
 	ac.Cfg.Data = accessRestNotDir(t)
 	if !ac.TaskFolderAnywhere("t-none") {
 		t.Error("a list that failed: nowhere")
-	}
-}
-
-// accessRestOtherStore: the wiki's pages answered through another store's
-// path (store.OpenerInUse() set): the store already opened stands in for
-// it, so strayEntries and madeSpaces read what that store holds, not the
-// disk. Not parallel: the opener is the process's.
-func accessRestOtherStore(t *testing.T, ac *Access) {
-	t.Helper()
-	ac.wikiPages() // opened now, kept for the folder
-	before := store.OpenerInUse()
-	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
-		return nil, errors.New("opened again")
-	}})
-	t.Cleanup(func() { store.UseStore(before) })
-}
-
-// In another store, what lies stray in spaces/ and the made spaces are
-// read from the store (its folders, the files lying directly there): a
-// user's folder of no user, a loose file, a space of no one's; where it
-// can't be opened, each is the error, never "none".
-func TestStrayAndMadeSpacesInAnotherStore(t *testing.T) {
-	ac := testAccess(t, map[string]string{"spaces/~/carol/c": "# C\n", "spaces/garden/x": "# X\n", "spaces/~/alice/a": "# A\n"})
-	withUsers(t, ac, "alice")
-	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, "spaces", "loose.md"), []byte("# Loose\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, "spaces", "empty"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	accessRestOtherStore(t, ac)
-	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"spaces/~/carol"}) {
-		t.Errorf("StrayPrivate: %v, %v", got, err)
-	}
-	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"spaces/garden", "spaces/loose.md"}) {
-		t.Errorf("StraySpaces: %v, %v", got, err)
-	}
-	if got, err := ac.madeSpaces(); err != nil || !slices.Equal(got, []string{"garden"}) {
-		t.Errorf("madeSpaces: %v, %v", got, err)
-	}
-	ac.Cfg.Data = t.TempDir() // opened again on another folder: refused
-	if got, err := ac.StrayPrivate(); err == nil {
-		t.Errorf("StrayPrivate: none stray, %v", got)
-	}
-	if got, err := ac.madeSpaces(); err == nil {
-		t.Errorf("madeSpaces: none, %v", got)
 	}
 }

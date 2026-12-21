@@ -158,20 +158,6 @@ func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
 	}
 }
 
-// movedWritePage, a copy of the wiki tests' write: the file rel holds
-// text; its path.
-func movedWritePage(t *testing.T, ac *Access, rel, text string) string {
-	t.Helper()
-	p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
 // HistoryPlaceOf differs from PlaceOf only in how it reads spaces/, so the
 // doors that read the past ask the rule of the doors to what is on disk
 // everywhere else; without users it is everyone's, as PlaceOf. A task's
@@ -226,46 +212,25 @@ func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
 	}
 }
 
-// What the history holds in spaces/ is read with A–Z folded alone, as the
-// name check (GroupNameTaken, :(icase) in git) finds it: a spelling it
-// can't find (ſpaces/kit/, spaces/Kit/ with a Kelvin sign) is no one's in
-// the history, so a new group of the name reads none of an old one's
-// past; likewise a user's folder.
+// What the history holds in a space's folder is that space's only as the
+// folder is spelled: in another case or a look-alike (a Kelvin sign, ſ)
+// it is no one's, so a new group of the name reads none of an old
+// folder's past; likewise a user's folder.
 func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	ac.Cfg.Caps.History = true
-	ac.GitSetup()
-	withGroups(t, ac, nil, "alice:kit", "bob")
-	rels := []string{"ſpaces/kit/x.md", "spaces/Kit/y.md", "ſpaces/~bob/z.md"}
-	for _, rel := range rels {
-		if store.OpenerInUse() != nil { // the store's own versions; a "~" out of place its rules refuse
-			if !strings.Contains(rel, "~") {
-				text := "# Old secret\n"
-				accessLandTexts(t, ac, "alice", "Create", map[string]*string{rel: &text})
-				accessLandTexts(t, ac, "alice", "Delete", map[string]*string{rel: nil})
-			}
-			continue
-		}
-		p := movedWritePage(t, ac, rel, "# Old secret\n")
-		if err := ac.GitCommit("alice", "Create", p); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.RemoveAll(filepath.Join(ac.Cfg.Data, strings.SplitN(rel, "/", 2)[0])); err != nil {
-			t.Fatal(err)
-		}
-		_ = ac.GitCommit("alice", "Delete", p)
-	}
-	withGroups(t, ac, nil, "alice", "bob:kit")
-	for _, rel := range rels {
-		for _, who := range []string{"alice", "bob"} {
+	withGroups(t, ac, nil, "alice", "bob:kit", "kim")
+	for _, rel := range []string{"Kit/x.md", "KIT/x.md", "\u212ait/y.md", "spaces/kit/x.md", "~/Bob/home/z.md", "~/\u212aim/home/z.md", "~/bob/Home/z.md"} {
+		for _, who := range []string{"alice", "bob", "kim"} {
 			if ac.CanSeeInHistory(AsUser(who), rel) {
 				t.Errorf("%s reads the history at %s", who, rel)
 			}
 		}
 	}
-	if !ac.CanSeeInHistory(AsUser("bob"), "spaces/kit/w.md") || !ac.CanSeeInHistory(AsUser("bob"), "Spaces/Kit/w.md") {
-		t.Error("an ASCII spelling of the group's folder isn't the group's")
+	for rel, who := range map[string]string{"kit/w.md": "bob", "~/bob/home/w.md": "bob", "~/kim/home/w.md": "kim"} {
+		if !ac.CanSeeInHistory(AsUser(who), rel) || ac.CanSeeInHistory(AsUser("alice"), rel) {
+			t.Errorf("the history at %s isn't %s's alone", rel, who)
+		}
 	}
 }
 

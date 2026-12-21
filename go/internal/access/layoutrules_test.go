@@ -10,14 +10,13 @@ import (
 )
 
 // The name rules the store keeps from its first open read the layout on
-// every call: the rules handed before a flip answer the new layout's
-// after it, as Access.SafeSlug does; the free SafeSlug stays OneStore's.
+// every call, as Access.SafeSlug does: the rules handed before a flip
+// name nothing under a layout that is neither, and a space's paths again
+// once it is SpaceStores.
 func TestLayoutRulesFollowAFlipAfterTheFirstOpen(t *testing.T) {
 	ac := spacesWiki(t)
 	ac.PageStore() // the first OpenPages
 	rules := ac.pageRules()
-	oneStore := map[string]bool{"spaces/~/alice/x": true, "~/alice/home/x": false, "index": true}
-	spaced := map[string]bool{"spaces/~/alice/x": false, "~/alice/home/x": true, "main/index": true}
 	check := func(when string, want map[string]bool) {
 		t.Helper()
 		for slug, ok := range want {
@@ -32,8 +31,7 @@ func TestLayoutRulesFollowAFlipAfterTheFirstOpen(t *testing.T) {
 			}
 		}
 	}
-	check("OneStore", oneStore)
-	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
+	spaced := map[string]bool{"spaces/~/alice/x": false, "~/alice/home/x": true, "main/index": true}
 	check("SpaceStores", spaced)
 	ac.SplitStores(place.StoreLayout(9), nil)
 	if rules.PageOK("~/alice/home/x") || rules.PageOK("spaces/~/alice/x") {
@@ -44,6 +42,8 @@ func TestLayoutRulesFollowAFlipAfterTheFirstOpen(t *testing.T) {
 			t.Errorf("a layout that is neither: FileOK(%q)", rel)
 		}
 	}
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev", "~/alice/home"})
+	check("SpaceStores again", spaced)
 }
 
 // _tasks/ at the top is the shared owner's under OneStore alone: under

@@ -70,23 +70,25 @@ func TestGuidePullRefusesOwnFolders(t *testing.T) {
 	}
 }
 
-// The name spaces at the top is kept nowhere, with users or not yet,
-// and private/ and groups/ are main-space folders as notes/ is.
+// What lies in no store's folder by its name (the top, the old spaces/)
+// is kept nowhere, with users or not yet; private/ and groups/ are
+// main-space folders as notes/ is, and a user's folder is somewhere,
+// whether there is the user or not.
 func TestKeptNowhereWithoutUsers(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	if !ac.KeptNowhere("Spaces.md") {
-		t.Error("not named yet, spaces.md is somewhere")
-	}
-	withUsers(t, ac, "alice")
-	if !ac.KeptNowhere("Spaces.md") || !ac.KeptNowhere("spaces") {
-		t.Error("spaces.md is somewhere")
-	}
-	for _, rel := range []string{"notes/x.md", "Private/x.md", "private.md", "groups/dev/x.md", "~/alice/home/x.md"} {
-		if ac.KeptNowhere(rel) {
-			t.Errorf("%s is nowhere", rel)
+	check := func(when string) {
+		t.Helper()
+		for rel, want := range map[string]bool{"Spaces.md": true, "spaces": true, "notes": true, "index.md": true,
+			"main/notes/x.md": false, "main/Private/x.md": false, "main/private.md": false, "main/groups/dev/x.md": false, "~/alice/home/x.md": false} {
+			if got := ac.KeptNowhere(rel); got != want {
+				t.Errorf("%s: KeptNowhere(%q) = %v, want %v", when, rel, got, want)
+			}
 		}
 	}
+	check("not named yet")
+	withUsers(t, ac, "alice")
+	check("with users")
 }
 
 // accessCoverAccess, a copy of the wiki tests' accessCoverWiki without its
@@ -110,8 +112,9 @@ func TestNewListSpacesOnlyWritable(t *testing.T) {
 	}
 }
 
-// spaces/ and spaces/~ hold places: who has one there sees into them, a
-// visitor, who has none, doesn't; a space's folder only who is in it.
+// The top, ~ and a user's folder there hold places: who has one there
+// sees into them, a visitor, who has none, doesn't; a space's folder only
+// who is in it, and the old spaces/ no one.
 func TestSeesInHoldingFolder(t *testing.T) {
 	t.Parallel()
 	ac := accessCoverAccess(t)
@@ -119,10 +122,11 @@ func TestSeesInHoldingFolder(t *testing.T) {
 		user, folder string
 		want         bool
 	}{
-		{"alice", "spaces", true},
-		{"bob", "spaces/~", true},
-		{store.Visitor, "spaces", false},
-		{store.Visitor, "spaces/~", false},
+		{"alice", "~", true},
+		{"bob", "~/bob", true},
+		{store.Visitor, "~", false},
+		{store.Visitor, "~/alice", false},
+		{"alice", "spaces", false},
 		{"alice", "dev", true},
 		{"bob", "dev", false},
 	} {
@@ -141,20 +145,5 @@ func TestKeepsUnsavedReadOnly(t *testing.T) {
 	}
 	if !ac.KeepsUnsaved(AsUser("alice")) {
 		t.Error("a writer keeps no unsaved files")
-	}
-}
-
-// An address's folder outside spaces/ is no place's.
-func TestAddressedPlaceOutsideSpaces(t *testing.T) {
-	t.Parallel()
-	ac := accessCoverAccess(t)
-	if p, ok := ac.AddressedPlace("notes/dev"); ok {
-		t.Errorf("notes/dev is a place: %+v", p)
-	}
-	if p, ok := ac.AddressedPlace(""); !ok || p != place.Everyone() {
-		t.Errorf("the main space's: %+v %v", p, ok)
-	}
-	if p, ok := ac.AddressedPlace("dev"); !ok || p.Name != "dev" {
-		t.Errorf("dev's: %+v %v", p, ok)
 	}
 }

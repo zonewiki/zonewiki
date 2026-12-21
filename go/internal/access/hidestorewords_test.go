@@ -104,35 +104,16 @@ func TestHiddenAsGroupPageOnSpaceStores(t *testing.T) {
 	}
 }
 
-// Under OneStore the names of a message are hidden as before the layouts:
-// privateNameRE's reading, a store's word ("dev/plan", "~/alice/home/x")
-// no name at all.
-func TestHidePrivateNamesOneStoreUnchanged(t *testing.T) {
-	ac := spacesWiki(t)
-	v := storage.VersionAt{ID: hidePrivateNamesCommit.ID}
-	for msg, want := range map[string]string{
-		"Move spaces/dev/plan and spaces/~/alice/x to notes": "Move a group's page and a private page to notes",
-		"Move dev/plan and ~/alice/home/x to notes":          "Move dev/plan and ~/alice/home/x to notes",
-		"Upload _tasks/files/t1/scan.png":                    "Upload _tasks/files/t1/scan.png",
-	} {
-		if got := ac.HideCommitNames(AsUser("bob"), v, msg, nil); got != want {
-			t.Errorf("%q: %q, want %q", msg, got, want)
-		}
-	}
-	if got := ac.HideCommitNames(AsUser("bob"), v, "Edit x", nil); got != "Edit x" {
-		t.Errorf("a plain message: %q", got)
-	}
-	if !strings.Contains(ac.HideCommitNames(AsUser("alice"), v, "Move spaces/dev/plan", nil), "spaces/dev/plan") {
-		t.Error("alice, in dev, is not shown dev's page")
-	}
-}
-
-// A layout that is neither hides all of a message that may name a path.
+// A layout that is neither hides all of a message that may name a path,
+// and all of a Source.
 func TestHidePrivateNamesUnknownLayoutHidesAll(t *testing.T) {
 	ac := spacesWiki(t)
 	ac.SplitStores(place.StoreLayout(9), nil)
 	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Edit main/x", nil); got != "a private page" {
 		t.Errorf("%q", got)
+	}
+	if got := ac.HideSourceNames(AsUser("alice"), hidePrivateNamesCommit, "https://host/x"); got != "a private page" {
+		t.Errorf("a Source: %q", got)
 	}
 }
 
@@ -216,22 +197,6 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 	}
 	if got := ac.HideSourceNames(mainOnly, hidePrivateNamesCommit, "https://host/dev/plan"); got != "https://a group's page" {
 		t.Errorf("alice narrowed to main: %q", got)
-	}
-}
-
-// Under OneStore a Source is shown as written, its names too (as before
-// the stores: design-4 section 8); a layout that is neither hides it all.
-func TestHideSourceNamesOneStoreUnchanged(t *testing.T) {
-	ac := spacesWiki(t)
-	v := storage.VersionAt{ID: hidePrivateNamesCommit.ID}
-	for _, src := range []string{"https://host/spaces/~/alice/x", "spaces/dev/plan", "https://en.wikipedia.org/wiki/Foo"} {
-		if got := ac.HideSourceNames(AsUser("bob"), v, src); got != src {
-			t.Errorf("%q: %q", src, got)
-		}
-	}
-	ac.SplitStores(place.StoreLayout(9), nil)
-	if got := ac.HideSourceNames(AsUser("alice"), v, "https://host/x"); got != "a private page" {
-		t.Errorf("a layout that is neither: %q", got)
 	}
 }
 

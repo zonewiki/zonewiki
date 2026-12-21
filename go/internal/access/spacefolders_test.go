@@ -15,8 +15,9 @@ import (
 var spaceFoldersJSON []byte
 
 // Every row of testdata/spacefolders.json is what LinkedFolder answers of
-// the rel's place, in a wiki with dev and alice's journal, as kept on one
-// store and split into a store per space.
+// the rel's place, in a wiki with dev and alice's journal: in the old
+// layout as zonewiki format reads it (OneStorePlaceOf), and on a store per
+// space.
 func TestSpaceFoldersTable(t *testing.T) {
 	var table struct {
 		Rows []struct {
@@ -26,21 +27,13 @@ func TestSpaceFoldersTable(t *testing.T) {
 	if err := json.Unmarshal(spaceFoldersJSON, &table); err != nil || len(table.Rows) == 0 {
 		t.Fatalf("the table: %v", err)
 	}
-	one := spacesWiki(t)
-	writeSpace(t, one, "~alice/journal", "title = Journal\n")
-	split := placeSpacedAccess(t)
+	ac := placeSpacedAccess(t)
 	for _, r := range table.Rows {
-		for _, c := range []struct {
-			ac   *Access
-			l    place.StoreLayout
-			want string
-		}{{one, place.OneStore, r.One}, {split, place.SpaceStores, r.Spaces}} {
-			if c.ac.Layout() != c.l {
-				t.Fatalf("the wiki is on %v, want %v", c.ac.Layout(), c.l)
-			}
-			if got := c.l.LinkedFolder(c.ac.PlaceOf(r.Rel)); got != c.want {
-				t.Errorf("%v %q: %q, want %q", c.l, r.Rel, got, c.want)
-			}
+		if got := place.OneStore.LinkedFolder(OneStorePlaceOf(ac.Settings(), r.Rel)); got != r.One {
+			t.Errorf("OneStore %q: %q, want %q", r.Rel, got, r.One)
+		}
+		if got := ac.Layout().LinkedFolder(ac.PlaceOf(r.Rel)); got != r.Spaces {
+			t.Errorf("SpaceStores %q: %q, want %q", r.Rel, got, r.Spaces)
 		}
 	}
 }

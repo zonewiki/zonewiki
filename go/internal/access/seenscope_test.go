@@ -3,29 +3,26 @@ package access
 import (
 	"slices"
 	"testing"
-	"zonewiki/internal/place"
 )
 
 // What the grep is told to read (SeenScope) holds no file user may not
-// see: with users, the pages at the wiki's top that are no one's (a page
-// named spaces; one named private or groups is the main space's) are left
-// out of the top, as the folders of places they don't see are never
-// named; before naming the same.
+// see: a file at the wiki's top, in no space's folder, is no one's, with
+// users or not yet, nor is another user's or a space's she isn't in; a
+// page of main named private, groups or spaces is the main space's.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
-	ac := testAccess(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
-		place.OneStore.UserFolder("alice") + "/x": "# X\n", place.OneStore.UserFolder("bob") + "/y": "# Y\n", "notes/a": "# A\n"})
-	if in, err := ac.SeenScope(AsUser("alice")); err != nil || in.Covers("spaces") || !in.Covers("index") {
+	ac := testAccess(t, map[string]string{"main/index": "# I\n", "main/private": "# P\n", "main/Groups": "# G\n", "main/spaces": "# S\n",
+		"~/alice/home/x": "# X\n", "~/bob/home/y": "# Y\n", "main/notes/a": "# A\n"})
+	if in, err := ac.SeenScope(AsUser("alice")); err != nil || in.Covers("spaces") || in.Covers("index") || !in.Covers("main/index") {
 		t.Errorf("not named yet: %v", err)
 	}
-	withUsers(t, ac, "alice", "bob")
+	withGroups(t, ac, nil, "alice", "bob:dev")
 	in, err := ac.SeenScope(AsUser("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A page named private or groups is the main space's, as index is.
-	for rel, want := range map[string]bool{"index": true, "private": true, "Groups": true, "notes/a": true, place.OneStore.UserFolder("alice") + "/x": true,
-		"spaces": false, place.OneStore.UserFolder("bob") + "/y": false, place.OneStore.SpaceFolder("x"): false} {
+	for rel, want := range map[string]bool{"main/index": true, "main/private": true, "main/Groups": true, "main/spaces": true,
+		"main/notes/a": true, "~/alice/home/x": true, "index": false, "spaces": false, "~/bob/home/y": false, "dev/x": false} {
 		if in.Covers(rel) != want {
 			t.Errorf("%s: covered %v, want %v", rel, !want, want)
 		}
