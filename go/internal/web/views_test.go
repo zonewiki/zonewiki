@@ -28,13 +28,13 @@ func TestInitialFunc(t *testing.T) {
 // list the pages (backlinks, task lists, the Tasks home, wikilinks …).
 func TestPageViewWalksOnce(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"index": "# Home\n", "a": "# A\n\n[[b]] [[missing]]\n\n[[tasks: list=work]]\n",
-		"b": "# B\n\n[[a]]\n", "todo": "# Todo\n\n[[tasks: pin=1]]\n",
+		"main/index": "# Home\n", "main/a": "# A\n\n[[b]] [[missing]]\n\n[[tasks: list=work]]\n",
+		"main/b": "# B\n\n[[a]]\n", "main/todo": "# Todo\n\n[[tasks: pin=1]]\n",
 	})
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
 	before := wk.Access.PageWalks.Load()
-	req, _ := http.NewRequest("GET", srv.URL+"/page/a", nil)
+	req, _ := http.NewRequest("GET", srv.URL+"/page/main/a", nil)
 	req.Host = "localhost:5000" // the Host check's
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -56,12 +56,13 @@ func TestPageViewWalksOnce(t *testing.T) {
 // counted: the walk of the page's own folders, and of the main space's
 // pages for the top (FoundFolder), which ends at the first one found.
 func TestNewPageEditorWalksNone(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"index": "---\ntags: [noshare]\n---\n# Home\n",
-		"secret/soup": "# Soup\n", layouttest.Space("dev", "a"): "# A\n"})
+	wk := wikitest.New(t, map[string]string{"main/index": "---\ntags: [noshare]\n---\n# Home\n",
+		"main/secret/soup": "# Soup\n", layouttest.Space("dev", "a"): "# A\n"})
+	wikitest.WithGroups(t, wk, nil, "alice:dev")
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	for _, at := range [][2]string{{"/edit/secret/new-page", ""}, {"/edit/secret/deep/new-page", ""}, {"/edit/nowhere/new-page", ""},
-		{"/edit/new-page", ""}, {"/edit/nowhere/new-page", "1"}, {"/edit/new-page", "1"}} {
+	for _, at := range [][2]string{{"/edit/main/secret/new-page", ""}, {"/edit/main/secret/deep/new-page", ""}, {"/edit/main/nowhere/new-page", ""},
+		{"/edit/main/new-page", ""}, {"/edit/main/nowhere/new-page", "1"}, {"/edit/main/new-page", "1"}} {
 		path, sharing := at[0], at[1]
 		before := wk.Access.PageWalks.Load()
 		req, _ := http.NewRequest("GET", srv.URL+path, nil)
@@ -99,7 +100,8 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 		if _, err := wk.Spaces.MakeSpaceOnHost(name, e, false); err != nil {
 			t.Fatal(err)
 		}
-		wikitest.WritePage(t, wk, layouttest.Space(name, "notes.md"))
+		notes := "# P\n" // landed, so the store Zonewiki made keeps it
+		wikitest.LandTexts(t, wk, "alice", "notes", map[string]*string{layouttest.Space(name, "notes.md"): &notes})
 	}
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
@@ -129,8 +131,8 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 // search_wiki's alike.
 func TestSearchWalksOnce(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
-		"index": "# Home\n", "a": "# A\n\nApples here.\n\n## More\n\nApples there.\n\n[[tasks: list=work]]\n",
-		"b": "# B\n\nPears and apples.\n",
+		"main/index": "# Home\n", "main/a": "# A\n\nApples here.\n\n## More\n\nApples there.\n\n[[tasks: list=work]]\n",
+		"main/b": "# B\n\nPears and apples.\n",
 	})
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
@@ -237,8 +239,9 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
 		t.Fatal(err)
 	}
-	wikitest.WritePage(t, wk, layouttest.Space("garden", "notes.md"))
-	garden, ok := wk.Access.PlaceAt(place.OneStore.SpaceFolder("garden"))
+	notes := "# P\n" // landed, so the store Zonewiki made keeps it
+	wikitest.LandTexts(t, wk, "alice", "notes", map[string]*string{layouttest.Space("garden", "notes.md"): &notes})
+	garden, ok := wk.Access.PlaceAt(place.SpaceStores.SpaceFolder("garden"))
 	if !ok {
 		t.Fatal("no place of the space garden")
 	}
@@ -285,7 +288,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		session := gateSession(t, wk, "alice")
 		session.Name = sessionCookieName(ask(https, ""))
 		r := ask(https, "")
-		r.URL.Path, r.Host = "/page/spaces/garden/notes", "localhost:5000"
+		r.URL.Path, r.Host = "/page/garden/notes", "localhost:5000"
 		r.AddCookie(session)
 		w = httptest.NewRecorder()
 		sv.NewHandler().ServeHTTP(w, r)
@@ -300,7 +303,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		// on).
 		for _, cookies := range []string{"zone-sharing=1", prefix + "zone-sharing=1", "__Host-zone-sharing=0; zone-sharing=1", "zone-sharing=0", ""} {
 			r := ask(https, cookies)
-			r.URL.Path, r.Host = "/page/spaces/garden/notes", "localhost:5000"
+			r.URL.Path, r.Host = "/page/garden/notes", "localhost:5000"
 			r.AddCookie(session)
 			w = httptest.NewRecorder()
 			sv.NewHandler().ServeHTTP(w, r)

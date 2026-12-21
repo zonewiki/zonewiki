@@ -27,7 +27,7 @@ func storeReadsEnded(r *http.Request) *http.Request {
 // without pages.
 func TestAViewWhosePagesCantBeListedFails(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"a": "# A\n", "b": "# B\n\n[[a]]\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "main/b": "# B\n\n[[main/a]]\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)
 	for _, c := range []struct {
@@ -35,7 +35,7 @@ func TestAViewWhosePagesCantBeListedFails(t *testing.T) {
 		handle    func(http.ResponseWriter, *http.Request)
 	}{
 		{"/api/pages-list", "", sv.apiPagesList},
-		{"/page/a", "a", sv.viewPage},
+		{"/page/main/a", "main/a", sv.viewPage},
 		{"/tasks?list=groceries", "", sv.tasksPage},
 	} {
 		r := storeReadsEnded(httptest.NewRequest("GET", c.url, nil))
@@ -61,7 +61,8 @@ func TestAViewWhosePagesCantBeListedFails(t *testing.T) {
 func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
-	wk := wikitest.New(t, nil)
+	// The stores made first, so the folder in a home's place is in one.
+	wk := wikitest.New(t, map[string]string{"~/alice/home/x": "# X\n", "main/team/x": "# X\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:team")
 	sv := web(wk)
 	home := sv.wk.Access.PrivateSpaceHome(access.AsUser("alice"), "")
@@ -89,16 +90,16 @@ func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
-	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n"})
 	wikitest.WithUsers(t, wk, "alice")
-	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "b.md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main", "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
-	if got, _, _ := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "b", "", ""); got != "That page couldn't be read just now" {
+	if got, _, _ := sv.appendAsk(access.AsUser("alice"), "main/notes/2026-01-01-x", "main/b", "", ""); got != "That page couldn't be read just now" {
 		t.Errorf("b: %q", got)
 	}
-	if got, _, _ := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "c", "", ""); got != "There is no page of that name" {
+	if got, _, _ := sv.appendAsk(access.AsUser("alice"), "main/notes/2026-01-01-x", "main/c", "", ""); got != "There is no page of that name" {
 		t.Errorf("c: %q", got)
 	}
 }
@@ -124,16 +125,16 @@ func (c *storeReadsOnce) Err() error {
 // before it going well.
 func TestAViewWhoseListingAloneFailsFails(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"a": "# A\n", "b": "# B\n\n[[a]]\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "main/b": "# B\n\n[[main/a]]\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)
 	ctx := &storeReadsOnce{Context: context.Background()}
-	r := withUser(httptest.NewRequest("GET", "/page/a", nil).WithContext(ctx), "alice")
-	r.SetPathValue("slug", "a")
+	r := withUser(httptest.NewRequest("GET", "/page/main/a", nil).WithContext(ctx), "alice")
+	r.SetPathValue("slug", "main/a")
 	w := httptest.NewRecorder()
 	sv.viewPage(w, r)
 	if w.Code != http.StatusInternalServerError || ctx.looks.Load() < 2 {
-		t.Errorf("/page/a, its listing failing alone: %d after %d looks, %.200s", w.Code, ctx.looks.Load(), w.Body.String())
+		t.Errorf("/page/main/a, its listing failing alone: %d after %d looks, %.200s", w.Code, ctx.looks.Load(), w.Body.String())
 	}
 }
 
@@ -141,16 +142,16 @@ func TestAViewWhoseListingAloneFailsFails(t *testing.T) {
 // its place) is no page to link from: no link is offered on a guess.
 func TestANoteIsLinkedFromNoPageThatCantBeLookedAt(t *testing.T) {
 	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n"})
 	wikitest.WithUsers(t, wk, "alice")
-	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "b.md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main", "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	sv, alice := web(wk), access.AsUser("alice")
-	if got, ok := sv.linkFrom(alice, "note", "b"); ok || got != "" {
+	if got, ok := sv.linkFrom(alice, "note", "main/b"); ok || got != "" {
 		t.Errorf("linkFrom(b): %q, %v", got, ok)
 	}
-	if got, ok := sv.linkFrom(alice, "note", "a"); !ok || got != "a" {
+	if got, ok := sv.linkFrom(alice, "note", "main/a"); !ok || got != "main/a" {
 		t.Errorf("linkFrom(a): %q, %v", got, ok)
 	}
 }
