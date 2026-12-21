@@ -5,17 +5,24 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
-// A start of a wiki without git archives the closed tasks of an earlier
+// A start of a wiki without git, kept in a store per space, archives the closed tasks of an earlier
 // month in every store: the main space's (a shared list's) and alice's
 // home (her own, in no list), each into its month's archive, nothing
 // left in this month's file.
 func TestArchiveStoresStartWithoutGit(t *testing.T) {
 	t.Parallel()
-	cn := testTasks(t, nil)
+	if store.OpenerInUse() != nil {
+		t.Skip("the wiki kept in another store: the stores split on disk")
+	}
+	cn := testTasks(t, map[string]string{"main/a": "# A\n", "~/alice/home/b": "# B\n"})
+	cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/home"})
 	if cn.Cfg.Caps.History {
 		t.Fatal("the fixture keeps a history: this is the start without git")
 	}
