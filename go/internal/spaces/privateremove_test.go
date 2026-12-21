@@ -17,6 +17,7 @@ import (
 
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -253,6 +254,7 @@ func TestTheStartWritesNothingIntoARemovedPrivateSpace(t *testing.T) {
 	if err := removeAsked(t, ph, wk); err != nil {
 		t.Fatal(err)
 	}
+	storetest.GitOn(t, wk.Store, "~/alice/home") // alice's personal space, its first write made
 	hand := `[{"id":"j1","title":"milk","list":"errands"}]`
 	own := filepath.Join(wk.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
 	for _, f := range []string{filepath.Join(dir, "tasks.json"), own} {
@@ -305,6 +307,7 @@ func TestEndOverAStrayListEntryNamesItOnlyToTheSpace(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
+	storetest.GitOn(t, wk.Store, "dev") // a space's folder is there with its repository
 	dir := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("dev")), "lists")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)

@@ -700,10 +700,10 @@ func TestAnEndMovesItsPagesToASpaceTheAskerWritesIn(t *testing.T) {
 		t.Errorf("an admin outside moved its pages: %v", err)
 	}
 	folder, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-garden")
-	if err != nil || folder != "old-garden" {
+	if err != nil || folder != "main/old-garden" {
 		t.Fatalf("%q: %v", folder, err)
 	}
-	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "old-garden/beds.md")) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden"))) {
+	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "main/old-garden/beds.md")) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))) {
 		out, _ := exec.Command("find", wk.Cfg.Data, "-not", "-path", "*/.git*").Output()
 		t.Errorf("the page didn't move:\n%s", out)
 	}

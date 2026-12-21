@@ -32,7 +32,13 @@ func spacesNameGateWiki(t *testing.T) (*spacesTestWiki, *probetest.Probe) {
 	spacesWithUsers(t, wk, probetest.Users()...)
 	wk.Store.Settings().JoinGroups()
 	var keys []storage.StoreKey
-	for _, k := range probetest.Lay(t, wk.Store.Cfg.Data, func(name, text string) { spacesWriteSpace(t, wk, name, text) }) {
+	for _, k := range probetest.Lay(t, wk.Store.Cfg.Data, func(name, text string) {
+		if name == probetest.Spaces.Unmade || name == "~alice/zplist" { // listed, never written to: no store of theirs is there
+			spaceFileAlone(t, wk, name, text)
+			return
+		}
+		spacesWriteSpace(t, wk, name, text)
+	}) {
 		keys = append(keys, storage.StoreKey(k))
 	}
 	wk.Content.SplitStores(place.SpaceStores, keys)

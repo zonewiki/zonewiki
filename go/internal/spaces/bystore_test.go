@@ -16,6 +16,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -63,6 +64,33 @@ func spacesByHandRepo(t *testing.T, wk *spacesTestWiki, rel string) {
 	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key))); errors.Is(err, fs.ErrNotExist) {
 		storetest.GitOn(t, wk.Store, storage.StoreKey(key))
 	}
+}
+
+// spaceFileAlone: the space name's file is text, written past Zonewiki
+// and taken up, its store not made: a space made and never written to
+// yet, or, where its store is there, its file changed alone
+// (spacesWriteSpace makes the store's repository too).
+func spaceFileAlone(t *testing.T, wk *spacesTestWiki, name, text string) {
+	t.Helper()
+	p := wk.StatePath(people.SpaceFilesDir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.TakeSpacesNow()
+}
+
+// privateFileGone: the file of alice's private space name taken away and
+// the change taken up, as Remove takes it: its folder and what is in it
+// stay.
+func privateFileGone(t *testing.T, wk *spacesTestWiki, name string) {
+	t.Helper()
+	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice", name)); err != nil {
+		t.Fatal(err)
+	}
+	wk.TakeSpacesNow()
 }
 
 // spacesPathByHand: the file at path (in the wiki's folder) holds text as

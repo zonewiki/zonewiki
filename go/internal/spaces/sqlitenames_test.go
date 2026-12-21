@@ -6,7 +6,7 @@ package spaces
 import (
 	"context"
 	"testing"
-	"zonewiki/internal/place"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -56,11 +56,11 @@ func TestASQLiteWikiKeepsANameWithAPastTaken(t *testing.T) {
 		t.Fatal("taken before anything names them")
 	}
 	text := "# Notes\n"
-	spacesSQLiteLand(t, wk, "carol", "ideas.md", &text)
-	spacesSQLiteLand(t, wk, "", place.OneStore.UserFolder("dave")+"/plan.md", &text)
-	spacesSQLiteLand(t, wk, "", place.OneStore.UserFolder("dave")+"/plan.md", nil)
-	spacesSQLiteLand(t, wk, "", place.OneStore.SpaceFolder("garden")+"/plan.md", &text)
-	spacesSQLiteLand(t, wk, "", place.OneStore.SpaceFolder("garden")+"/plan.md", nil)
+	spacesSQLiteLand(t, wk, "carol", "main/ideas.md", &text)
+	spacesSQLiteLand(t, wk, "", layouttest.Own("dave", "plan.md"), &text)
+	spacesSQLiteLand(t, wk, "", layouttest.Own("dave", "plan.md"), nil)
+	spacesSQLiteLand(t, wk, "", layouttest.Space("garden", "plan.md"), &text)
+	spacesSQLiteLand(t, wk, "", layouttest.Space("garden", "plan.md"), nil)
 	if !wk.userNameHasHistory("carol") {
 		t.Error("carol's version: her name is free to sign up with")
 	}

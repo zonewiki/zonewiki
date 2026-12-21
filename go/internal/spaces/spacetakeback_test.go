@@ -526,7 +526,7 @@ func TestMakePrivateOfAFolderWithNoRepository(t *testing.T) {
 	for name, page := range map[string]bool{"empty": false, "with a page": true} {
 		t.Run(name, func(t *testing.T) {
 			wk := spaceMoveWiki(t)
-			spacesWriteSpace(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
+			spaceFileAlone(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
 			if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "ops"), 0o755); err != nil {
 				t.Fatal(err)
 			}

@@ -66,9 +66,8 @@ func spaceMoveGuardGrant(t *testing.T, wk *spacesTestWiki, client string, noPriv
 // Make private lets a connection's limit go of it as an end does.
 func TestSpaceMoveNoFolderWritesTheFilesOnly(t *testing.T) {
 	wk := spaceMoveWiki(t)
-	spacesWriteSpace(t, wk, "~alice/empty", "title = Empty\n")
-	spacesWriteSpace(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
-	wk.TakeSpacesNow()
+	spaceFileAlone(t, wk, "~alice/empty", "title = Empty\n")
+	spaceFileAlone(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
 	spaceMoveGuardGrant(t, wk, "opsonly", false, "ops")
 	if err := spaceMoveShare(t, wk, "empty"); err != nil {
 		t.Fatalf("Share… of a space never written: %v", err)
@@ -146,9 +145,8 @@ func spaceMoveGuardRefusedUnwritten(t *testing.T, wk *spacesTestWiki) {
 // pages behind it can't be left at the old key, unlisted.
 func TestSpaceMoveFolderNotAFolderRefused(t *testing.T) {
 	wk := spaceMoveWiki(t)
-	spacesWriteSpace(t, wk, "~alice/empty", "title = Empty\n")
-	spacesWriteSpace(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
-	wk.TakeSpacesNow()
+	spaceFileAlone(t, wk, "~alice/empty", "title = Empty\n")
+	spaceFileAlone(t, wk, "ops", "title = Ops\nmembers = alice:owns\n")
 	for _, key := range []string{"~/alice/empty", "ops"} {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(key))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {

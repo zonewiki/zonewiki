@@ -37,8 +37,9 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, wk *spacesTestWiki)) {
 	}
 }
 
-// A folder of the space's name in alice's Private holding a page is in
-// the way of making the space private; an empty name isn't.
+// A folder of the space's name in alice's Private holding a page (what
+// Remove leaves of a private space of hers) is in the way of making the
+// space private; an empty name isn't.
 func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
 		alice := access.AsUser("alice")
@@ -46,8 +47,11 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 		if err := wk.folderInTheWay(alice, sp, p); err != nil {
 			t.Fatalf("no folder in Private yet: %v", err)
 		}
+		spacesWriteSpace(t, wk, "~alice/shed", "title = Mine\n")
+		wk.PageStore() // opened anew, the stores read again
 		text := "# Mine\n"
 		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "mine.md"), &text)
+		privateFileGone(t, wk, "shed")
 		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("a folder of pages in Private: %v, want refused as there", err)
 		}
@@ -57,19 +61,25 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 	})
 }
 
-// A place's folder never moves into a folder holding a page. The
-// folder's name is judged without a file (PageNamed), so the check is
-// reached on SQLite too, where no page has a file on disk.
+// A place's folder never moves into a folder holding a page, here one of
+// alice's private space barn. The folder's name is judged without a file
+// (PageNamed), so the check is reached on SQLite too, where no page has a
+// file on disk.
 func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
+		spacesWriteSpace(t, wk, "~alice/barn", "title = Barn\n")
+		wk.PageStore() // opened anew, the stores read again
 		text := "# Old\n"
-		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "old.md"), &text)
+		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "barn", "old/x.md"), &text)
 		var err error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
-			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Private("alice", "shed"), []string{layouttest.Space("shed", "plan.md")}, nil, "Move", "Out", "Left", "moving")
+			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Private("alice", "barn", "old"), []string{layouttest.Space("shed", "plan.md")}, nil, "Move", "Out", "Left", "moving")
 		})
 		if !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)
+		}
+		if !spacesThere(t, wk, layouttest.Space("shed", "plan.md")) {
+			t.Error("a page moved")
 		}
 	})
 }
