@@ -157,3 +157,25 @@ func TestImportLandingNameUntoldRefuses(t *testing.T) {
 		t.Errorf("not said as a refusal: %v", err)
 	}
 }
+
+// A name the store keeps for itself (.git, .zone, as any file system
+// reads them: GIT~1 is .git's short name) is refused as a bad name by
+// every door, the question and the write alike, never answered "not
+// there": the store's rules (storage.NameRules.CleanRel) refuse it at any
+// depth, so a question that asked the store would read its refusal as
+// nothing there.
+func TestUploadLandingOwnNamesAreBadNames(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
+	for _, name := range []string{".git", ".zone", ".GIT", "GIT~1", "git~12", "ZONE~1"} {
+		want := msgUploadBadName.With(name).String()
+		if _, there, err := cn.SeeUpload(main, name); err == nil || err.Error() != want {
+			t.Errorf("the question of %q: there %v, %v", name, there, err)
+		}
+		if err := cn.StoreUpload(ph, alice, main, name, strings.NewReader("x"), "", shared.UploadSeen{}); err == nil || err.Error() != want {
+			t.Errorf("the write of %q: %v", name, err)
+		}
+	}
+}
