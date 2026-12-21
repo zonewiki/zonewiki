@@ -141,16 +141,10 @@ func TestSpaceStoresSlugRefusesAClimb(t *testing.T) {
 		if got := place.SpaceStores.Slug(name); got != "" {
 			t.Errorf("SpaceStores.Slug(%q) = %q, want \"\" (refused)", name, got)
 		}
-		if !place.SpaceStores.Climbs(name) || place.OneStore.Climbs(name) {
-			t.Errorf("Climbs(%q): SpaceStores %v, OneStore %v; want true, false", name, place.SpaceStores.Climbs(name), place.OneStore.Climbs(name))
-		}
 	}
 	for name, want := range map[string]string{"main/a..b": "main/a-b", "main/...": "main", "dev/.x": "dev/x", "dev/": "dev"} {
 		if got := place.SpaceStores.Slug(name); got != want {
 			t.Errorf("SpaceStores.Slug(%q) = %q, want %q", name, got, want)
-		}
-		if place.SpaceStores.Climbs(name) {
-			t.Errorf("SpaceStores.Climbs(%q): true, want false", name)
 		}
 	}
 	for _, name := range []string{"ops/../dev/diary", "main/./a", " .. /a"} {

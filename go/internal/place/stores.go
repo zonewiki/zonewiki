@@ -96,10 +96,10 @@ func StoreFolder(key string) string { return key }
 // followed by nothing a slug keeps is the key. The name is trimmed of
 // spaces first; one led by "~" that is no private space's (~/Alice/x,
 // ~/alice/home /x, ~alice/journal/x) is "", refused, never slugged into another space's
-// names (alice/home/x); so is one with a part "." or ".." (Climbs), never
+// names (alice/home/x); so is one with a part "." or ".." (climbs), never
 // slugged into another page's name (ops/../dev/diary as ops/dev/diary).
 func (l StoreLayout) Slug(name string) string {
-	if l.Climbs(name) {
+	if l.climbs(name) {
 		return ""
 	}
 	if l == SpaceStores {
@@ -117,11 +117,11 @@ func (l StoreLayout) Slug(name string) string {
 	return mdtext.ToSlug(name)
 }
 
-// Climbs: under SpaceStores, a part of the typed name (spaces trimmed)
+// climbs: under SpaceStores, a part of the typed name (spaces trimmed)
 // is "." or "..", which Slug refuses rather than drop (ToSlug's way: a
 // typed ops/../dev/diary would land as ops/dev/diary, another page);
 // under OneStore false, its slugs as released.
-func (l StoreLayout) Climbs(name string) bool {
+func (l StoreLayout) climbs(name string) bool {
 	return l == SpaceStores && slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool {
 		part = strings.TrimSpace(part)
 		return part == "." || part == ".."

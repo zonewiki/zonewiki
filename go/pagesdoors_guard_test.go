@@ -21,6 +21,10 @@ var pagesForDoors = []string{
 	// some spaces only.
 	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "OldCopy", "Partly",
 	"PendingNote", "PendingPagesNote", "TagRenamedInPartSaid", "UndoRefusedNames", "UploadedMeanwhile",
+	// A pure function of a typed name: the refusal of one the layout's
+	// Slug slugs to nothing (a climb, "!!!"), which the web's new page,
+	// rename and Move folder… say rather than slug it into another name.
+	"NameUnusable",
 	// A refusal a door tells apart (errors.Is) to send its code, not its
 	// words, back to the dialog: a move changed meanwhile, or waiting for
 	// the next start to finish an earlier one (or that unread), or held

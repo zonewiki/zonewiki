@@ -132,17 +132,17 @@ func TestImportIntoAPrivateSpace(t *testing.T) {
 	if got := wk.ImportFor(bob, "private:journal", ""); got != "" {
 		t.Errorf("bob, of alice's journal: For %q, want none", got)
 	}
-	if got := wk.ImportFolder(alice, "private:journal", "", "My Vault.zip"); got != "spaces/~/alice/journal/my-vault" {
+	if got := typedImportFolder(t, wk, alice, "private:journal", "", "My Vault.zip"); got != "spaces/~/alice/journal/my-vault" {
 		t.Errorf("folder %q", got)
 	}
-	if got := wk.ImportFolder(alice, "private:journal", "spaces/~/alice/journal/notes", "x.zip"); got != "spaces/~/alice/journal/notes" {
+	if got := typedImportFolder(t, wk, alice, "private:journal", "spaces/~/alice/journal/notes", "x.zip"); got != "spaces/~/alice/journal/notes" {
 		t.Errorf("a typed folder in it: %q", got)
 	}
 	for _, c := range []struct {
 		user access.Asker
 		who  string
 	}{{bob, "private:journal"}, {alice, "private:diary"}, {alice, "private:"}} {
-		if got := wk.ImportFolder(c.user, c.who, "", "My Vault.zip"); got != "" {
+		if got := typedImportFolder(t, wk, c.user, c.who, "", "My Vault.zip"); got != "" {
 			t.Errorf("%s, %s: folder %q, want none", c.user.Name, c.who, got)
 		}
 	}
@@ -169,4 +169,15 @@ func TestImportIntoAPrivateSpace(t *testing.T) {
 			t.Errorf("%s, for=%q private=%q: %q, %v; want %q, refused %v", c.user.Name, c.who, c.private, got, err, c.want, c.refused)
 		}
 	}
+}
+
+// typedImportFolder: wk.ImportFolder's folder, the test failed where it
+// refuses the name.
+func typedImportFolder(t *testing.T, wk *Wiki, user access.Asker, who, typed, zip string) string {
+	t.Helper()
+	folder, err := wk.ImportFolder(user, who, typed, zip)
+	if err != nil {
+		t.Fatalf("ImportFolder(%q, %q): %v", who, typed, err)
+	}
+	return folder
 }

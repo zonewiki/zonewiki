@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -1340,6 +1341,9 @@ func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 // question's digest: a question changed by the time it is sent asks again.
 func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown, ask, confirm, refused string) {
 	newSlug := sv.wk.Store.Layout().Slug(strings.TrimSpace(name))
+	if newSlug == "" && strings.TrimSpace(name) != "" {
+		return name, "", "", pages.NameUnusable(name).Error() // a climb, "!!!": said, never slugged into another name
+	}
 	if newSlug == "" || newSlug == slug {
 		return name, "", "", ""
 	}

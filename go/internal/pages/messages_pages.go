@@ -233,3 +233,7 @@ const (
 	msgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
 	msgUploadedMeanwhile message = "a file named %q was uploaded there meanwhile: nothing was written"
 )
+
+// msgNameUnusable: a typed page's or folder's name that slugs to nothing
+// (NameUnusable).
+const msgNameUnusable message = "%q can't be a page's or folder's name: name one like my-notes or projects/my-notes"

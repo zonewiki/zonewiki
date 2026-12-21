@@ -110,6 +110,17 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 
 func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.StatusBadRequest) }
 
+// nameUnusablePage: 400 for a typed name the layout slugs to nothing (a
+// climb, "!!!"), saying so quoting it (pages.NameUnusable), never slugged
+// into another name; a bare Bad Request where nothing was typed.
+func nameUnusablePage(w http.ResponseWriter, typed string) {
+	if strings.TrimSpace(typed) == "" {
+		badRequestPage(w)
+		return
+	}
+	http.Error(w, pages.NameUnusable(typed).Error(), http.StatusBadRequest)
+}
+
 // badPageName: 400 for a slug SafePath refuses, with the reason where it
 // is a name a person may have typed (NameRefusedIn under the store's layout).
 func (sv *Server) badPageName(w http.ResponseWriter, slug string) {

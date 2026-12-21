@@ -57,7 +57,7 @@ func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		slug = folder + "/" + slug
 	}
 	if slug == "" {
-		badRequestPage(w)
+		nameUnusablePage(w, raw)
 		return
 	}
 	// A page by that name is there already: it opens in the editor.
@@ -89,6 +89,12 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	}
 	// Slug (mdtext.ToSlug) keeps underscores, so note timestamps survive a rename.
 	newSlug := sv.wk.Store.Layout().Slug(strings.TrimSpace(raw))
+	if newSlug == "" && strings.TrimSpace(raw) != "" {
+		// A name the layout slugs to nothing (a climb, "!!!"): back to the
+		// dialog, which says why from the name (renameAsk), nothing renamed.
+		http.Redirect(w, r, back+"?rename_name="+quote(raw), http.StatusFound)
+		return
+	}
 	if newSlug == "" {
 		newSlug = slug
 	}

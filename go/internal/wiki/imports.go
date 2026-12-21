@@ -22,6 +22,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -250,33 +251,32 @@ func (wk *Wiki) ImportSpace(user access.Asker, who, private string) (string, err
 const ImportForPrivate = "private:"
 
 // importFolderNamed: the folder an import's name says, before its
-// place: the one typed, as a slug, else one named after the zip, else
-// imported-notes; "" for a typed "~" name that is no private space's,
-// or one with a climb (the layout's Slug refuses both: Climbs), never the
-// zip's folder instead.
-func (wk *Wiki) importFolderNamed(typed, zip string) string {
-	folder := wk.Store.Layout().Slug(typed)
-	if folder == "" && (strings.HasPrefix(strings.TrimSpace(typed), place.UserMark) || wk.Store.Layout().Climbs(typed)) {
-		return ""
+// place: the one typed, as a slug (the layout's Slug), else one named
+// after the zip, else imported-notes. A typed name that slugs to nothing
+// (a "~" that is no private space's, a climb, "!!!") is refused quoting
+// it, never the zip's folder instead.
+func (wk *Wiki) importFolderNamed(typed, zip string) (string, error) {
+	if typed = strings.TrimSpace(typed); typed != "" {
+		if folder := wk.Store.Layout().Slug(typed); folder != "" {
+			return folder, nil
+		}
+		return "", pages.NameUnusable(typed)
 	}
-	if folder == "" {
-		folder = mdtext.ToSlug(strings.TrimSuffix(pagefiles.BaseName(zip), filepath.Ext(zip)))
+	if folder := mdtext.ToSlug(strings.TrimSuffix(pagefiles.BaseName(zip), filepath.Ext(zip))); folder != "" {
+		return folder, nil
 	}
-	if folder == "" {
-		folder = "imported-notes"
-	}
-	return folder
+	return "imported-notes", nil
 }
 
 // ImportFolder: the folder an import goes into: the one typed, else one
 // named after the zip, as a slug, in the place For says (as /new puts a
 // page there); "" for a private space For names that the user hasn't
-// (any more), or a typed name the layout refuses (Slug), which
-// ImportOptions refuses.
-func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
-	folder := wk.importFolderNamed(typed, zip)
-	if folder == "" {
-		return ""
+// (any more), which ImportOptions refuses. A typed name that slugs to
+// nothing is refused (importFolderNamed).
+func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) (string, error) {
+	folder, err := wk.importFolderNamed(typed, zip)
+	if err != nil {
+		return "", err
 	}
 	g, isGroup := strings.CutPrefix(who, "group:")
 	space, isPrivateSpace := strings.CutPrefix(who, ImportForPrivate)
@@ -297,7 +297,7 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 		// which the folder's check refuses: never the main space's.
 		own := strings.TrimSuffix(wk.Access.PrivateSpaceHome(user, space), "/"+place.IndexPage)
 		if space == "" || own == "" {
-			return ""
+			return "", nil
 		}
 		if !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
@@ -307,7 +307,7 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 			folder = own + "/" + folder
 		}
 	}
-	return folder
+	return folder, nil
 }
 
 // NewImportID: a waiting import's id, the name of its folder (Dir): 16

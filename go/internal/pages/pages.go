@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -501,6 +502,15 @@ func (pg *Pages) pageFolders(rq *shared.Req) []string {
 		delete(set, spaces)
 	}
 	return slices.Sorted(maps.Keys(set))
+}
+
+// NameUnusable: the refusal of a typed page's or folder's name that the
+// layout's Slug slugs to nothing (a climb, a "~" that is no private
+// space's, "!!!"), quoting it, spaces trimmed: said where the doors that
+// slug a typed name would otherwise fall back to another name or say
+// nothing.
+func NameUnusable(typed string) error {
+	return refusal.Refuse(msgNameUnusable, strings.TrimSpace(typed))
 }
 
 // PageFromInput: the slug a page field names for user: a slug,

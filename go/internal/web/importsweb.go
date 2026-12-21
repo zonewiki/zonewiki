@@ -175,8 +175,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	wi.Folder = sv.wk.ImportFolder(user, v.For, v.Folder, zipName)
-	opts, err := sv.wk.Pages.ImportOptions(user, wi.Folder)
+	opts, err := sv.importOptions(user, v, &wi, zipName)
 	if err != nil {
 		sv.importFailed(w, r, v, err)
 		return
@@ -239,6 +238,18 @@ type importTooBigKey struct{}
 // zipTooLarge: the refusal of a zip over max (upload-max).
 func zipTooLarge(max int64) error {
 	return refusal.RefuseAs(refusal.RefusedTooLarge, wiki.MsgImportZipTooLarge, store.FormatSize(max))
+}
+
+// importOptions: the folder the upload goes into, put in wi (ImportFolder:
+// a typed name that slugs to nothing is refused, quoting it), and the
+// import's options there (ImportOptions, which judges the folder).
+func (sv *Server) importOptions(user access.Asker, v *importView, wi *wiki.WaitingImport, zipName string) (mdimport.Options, error) {
+	folder, err := sv.wk.ImportFolder(user, v.For, v.Folder, zipName)
+	if err != nil {
+		return mdimport.Options{}, err
+	}
+	wi.Folder = folder
+	return sv.wk.Pages.ImportOptions(user, folder)
 }
 
 // importChosen: the upload's Space and folder into v, and its refusal: a

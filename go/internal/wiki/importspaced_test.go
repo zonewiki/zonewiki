@@ -3,6 +3,8 @@ package wiki_test
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
@@ -33,28 +35,26 @@ func TestImportSpacedLandsInThePrivateSpacesStore(t *testing.T) {
 	}
 	wk.Access.TakeSpacesNow()
 	alice := access.AsUser("alice")
-	folder := wk.ImportFolder(alice, "private:journal", "", "My Vault.zip")
+	folder := typedImportFolder(t, wk, alice, "private:journal", "", "My Vault.zip")
 	if folder != "~/alice/journal/my-vault" {
 		t.Fatalf("folder %q, want ~/alice/journal/my-vault", folder)
 	}
-	if got := wk.ImportFolder(alice, "private:Journal", "", "My Vault.zip"); got != "" {
+	if got := typedImportFolder(t, wk, alice, "private:Journal", "", "My Vault.zip"); got != "" {
 		t.Errorf("private:Journal: folder %q, want none", got)
 	}
 	for _, typed := range []string{"~/Alice/journal/v", " ~/alice/journal /v", "~/zed"} {
-		if got := wk.ImportFolder(alice, "", typed, "x.zip"); got != "" {
-			t.Errorf("%q typed: folder %q, want none", typed, got)
-		}
+		typedImportFolderRefused(t, wk, alice, "", typed)
 	}
-	if got := wk.ImportFolder(alice, "group:dev", "", "x.zip"); got != "dev/x" {
+	if got := typedImportFolder(t, wk, alice, "group:dev", "", "x.zip"); got != "dev/x" {
 		t.Errorf("group:dev: folder %q, want dev/x", got)
 	}
 	for typed, want := range map[string]string{"": "main/x", "main/notes": "main/notes", "notes": "main/notes"} {
-		if got := wk.ImportFolder(alice, "", typed, "x.zip"); got != want {
+		if got := typedImportFolder(t, wk, alice, "", typed, "x.zip"); got != want {
 			t.Errorf("the main space, %q typed: folder %q, want %s", typed, got, want)
 		}
 	}
 	importR7hLand(t, wk, alice, folder)
-	importR7hLand(t, wk, alice, wk.ImportFolder(alice, "", "", "x.zip"))
+	importR7hLand(t, wk, alice, typedImportFolder(t, wk, alice, "", "", "x.zip"))
 	data := wk.Store.Cfg.Data
 	for _, rel := range []string{"~/alice/journal/my-vault/garden.md", "~/alice/journal/my-vault/index.md", "main/x/garden.md", "main/x/index.md"} {
 		if _, err := os.Stat(filepath.Join(data, filepath.FromSlash(rel))); err != nil {
@@ -88,19 +88,39 @@ func importR7hLand(t *testing.T, wk *wiki.Wiki, user access.Asker, folder string
 	}
 }
 
-// Under SpaceStores a typed folder with a climb ("." or "..") is no
-// folder at all, which ImportOptions refuses: never the zip's folder
-// instead, nor the name slugged without the climb (main/dev/notes).
+// Under SpaceStores a typed folder with a climb ("." or "..") or one
+// that slugs to nothing ("!!!") is refused, quoting what was typed: never
+// the zip's folder instead, nor the name slugged without the climb
+// (main/dev/notes).
 func TestImportSpacedRefusesATypedClimb(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.OnSpaceStores(t, wk, "main", "~/alice/home")
 	alice := access.AsUser("alice")
-	for _, typed := range []string{"ops/../dev/notes", "main/./notes", " .. /notes"} {
+	for _, typed := range []string{"ops/../dev/notes", "main/./notes", " .. /notes", "!!!", "-"} {
 		for _, who := range []string{"", "private"} {
-			if got := wk.ImportFolder(alice, who, typed, "x.zip"); got != "" {
-				t.Errorf("%q typed, for %q: folder %q, want none", typed, who, got)
-			}
+			typedImportFolderRefused(t, wk, alice, who, typed)
 		}
 	}
+}
+
+// typedImportFolderRefused: ImportFolder refuses the typed folder, quoting
+// it (spaces trimmed), and names none.
+func typedImportFolderRefused(t *testing.T, wk *wiki.Wiki, user access.Asker, who, typed string) {
+	t.Helper()
+	folder, err := wk.ImportFolder(user, who, typed, "x.zip")
+	if want := strconv.Quote(strings.TrimSpace(typed)) + " can't be a page's or folder's name"; folder != "" || err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("%q typed, for %q: folder %q, %v; want none, refused saying %s", typed, who, folder, err, want)
+	}
+}
+
+// typedImportFolder: wk.ImportFolder's folder, the test failed where it
+// refuses the name.
+func typedImportFolder(t *testing.T, wk *wiki.Wiki, user access.Asker, who, typed, zip string) string {
+	t.Helper()
+	folder, err := wk.ImportFolder(user, who, typed, zip)
+	if err != nil {
+		t.Fatalf("ImportFolder(%q, %q): %v", who, typed, err)
+	}
+	return folder
 }
