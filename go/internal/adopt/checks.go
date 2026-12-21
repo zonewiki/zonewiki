@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"zonewiki/internal/reformat"
 	"zonewiki/internal/store"
@@ -372,7 +373,7 @@ func readPlain(dir, rel string) ([]byte, error) {
 		}
 		last = fi
 	}
-	f, err := os.Open(p)
+	f, err := openPlain(p)
 	if err != nil {
 		return nil, err
 	}
@@ -381,4 +382,37 @@ func readPlain(dir, rel string) ([]byte, error) {
 		return nil, fmt.Errorf("%s changed while it was read", rel)
 	}
 	return io.ReadAll(f)
+}
+
+// openPlain: the file or folder p opened to read without waiting
+// (O_NONBLOCK), so a pipe no one writes to, planted or swapped in where a
+// file was, is refused at once rather than waited on for ever; refused
+// too where what was opened is no regular file or folder.
+func openPlain(p string) (*os.File, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err == nil && !fi.Mode().IsRegular() && !fi.IsDir() {
+		err = fmt.Errorf("%s is a pipe, socket or device, no file git makes", p)
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// plainFS: the folder as an fs.FS whose files and folders open as
+// openPlain opens them.
+type plainFS string
+
+// Open: the slash path name below the folder, opened by openPlain; an
+// fs.ErrInvalid where name is no path fs.FS takes.
+func (d plainFS) Open(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	return openPlain(filepath.Join(string(d), filepath.FromSlash(name)))
 }

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"strings"
 	"time"
 
@@ -29,7 +28,13 @@ import (
 // one of those files can't be read, or HEAD names no branch: never a
 // fingerprint of less.
 func Fingerprint(folder string) (string, error) {
-	f, err := fingerprintTree(os.DirFS(folder), time.Now())
+	return fingerprintAt(folder, time.Now())
+}
+
+// fingerprintAt: Fingerprint of folder as at now, its files opened as
+// openPlain opens them (a pipe planted in .git refused, not waited on).
+func fingerprintAt(folder string, now time.Time) (string, error) {
+	f, err := fingerprintTree(plainFS(folder), now)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", folder, err)
 	}
