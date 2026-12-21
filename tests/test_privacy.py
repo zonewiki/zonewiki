@@ -593,7 +593,13 @@ def test_an_old_shared_note_goes_into_private_only_once_asked(alice, wiki):
 
 
 def test_append_moves_a_private_note_out(alice, wiki):
-    resp = alice.post(f"/append/{NOTE}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
+    form = {"page": "main/plans", "heading": "Idea"}
+    resp = alice.post(f"/append/{NOTE}", data=form, headers=HOST)
+    assert "append_page=main%2Fplans" in resp.headers["Location"] and (wiki / f"{NOTE}.md").exists()     # asked first
+    body = alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+    m = re.search(r'name="confirmed" value="([^"]*)"', body)
+    assert "Yes, append it" in body and m
+    resp = alice.post(f"/append/{NOTE}", data={**form, "confirmed": html.unescape(m.group(1))}, headers=HOST)
     assert resp.headers["Location"] == "/page/main/plans#idea"
     assert SECRET in (wiki / "main/plans.md").read_text() and not (wiki / f"{NOTE}.md").exists()
 

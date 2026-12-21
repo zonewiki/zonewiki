@@ -1033,11 +1033,13 @@ def test_a_hand_made_swap_between_two_spaces_is_told_in_zonewikis_words(client, 
     assert changes_what(seen["carol changes"])[0] == say.moved_out_page(layout.space("dev", "roadmap")) + "; " + IN
 
 
-def test_who_sees_neither_space_reads_only_the_page_they_see_changed(client, wiki):
+def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki):
     """Hand-made commits move run from ops to dev (one in each space's
     repository) and change plans in the main space's, whose message names
-    the move. erin, in neither space, reads that plans changed, nothing of
-    a move."""
+    the move. erin, in neither space, sees the main space's store, so she
+    reads its commit as it was written (Gernot, 2026-12-21: a commit made
+    by hand is shown as written to whoever sees its store, no rewording at
+    read time); of ops' and dev's commits she reads nothing."""
     ops, dev = layout.space("ops"), layout.space("dev")
     (wiki / dev / "run.md").write_bytes((wiki / ops / "run.md").read_bytes())
     git(wiki, "rm", "-q", "run.md", space=ops)
@@ -1047,17 +1049,19 @@ def test_who_sees_neither_space_reads_only_the_page_they_see_changed(client, wik
     commit_all(wiki, f"Tidy up: move {ops}/run to {dev}/run, and main/plans")
     tool = mcp(client, "erin", "history")
     row = next(line for line in tool.splitlines() if "plans" in line and "|" in line)
-    assert " | Update main/plans | main/plans" in row and "Moved" not in row and "Tidy" not in row and "run" not in row, row
-    assert f"{ops}/" not in tool and f"{dev}/" not in tool, tool
+    assert f" | Tidy up: move {ops}/run to {dev}/run, and main/plans | main/plans" in row, row
+    assert f"@{ops}" not in tool and f"@{dev}" not in tool, tool
     assert review_history(client, "erin", "main/plans").count('<span class="hist-what">Edited') == 1
 
 
-def test_an_odd_name_in_a_commit_that_is_no_move_is_hidden(client, wiki):
+def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
     """A hand-made commit in the main space's repository changes plans, and
     its message names a page of ops whose name has quotes, parentheses and
     a comma (that page's own commits are in ops' repository): carol, in
-    dev, reads plans' commit without the name, in Changes, the tool and the
-    page's history."""
+    dev and the main space, reads plans' commit as it was written, the name
+    whole on one line, in Changes and the tool (a commit made by hand is
+    shown as written to whoever sees its store: Gernot, 2026-12-21); of
+    ops' own commits she reads nothing."""
     ops = layout.space("ops")
     name = "(ocelot) in “a” 'b' \"c\", one"
     (wiki / ops / f"{name}.md").write_text("# X\n")
@@ -1069,8 +1073,9 @@ def test_an_odd_name_in_a_commit_that_is_no_move_is_hidden(client, wiki):
     tool = mcp(client, "carol", "history")
     web = review_changes(client, "carol")
     hist = review_history(client, "carol", "main/plans")
-    assert "ocelot" not in tool + web + hist, tool
-    assert changes_what(web)[0] == "Update main/plans" and " | Update main/plans | main/plans" in tool, (changes_what(web)[:2], tool)
+    said = f"Edit {ops}/{name} and main/plans"
+    assert said in changes_what(web) and f" | {said} | main/plans" in tool, (changes_what(web)[:2], tool)
+    assert "main/plans" in hist and f"@{ops}" not in tool and "Odd" not in tool + web, tool
 
 
 def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):

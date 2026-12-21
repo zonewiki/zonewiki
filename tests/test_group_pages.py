@@ -711,16 +711,15 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert client.get("/page/main/brand-new?from=group:dev", headers=HOST).headers["Location"] == "/edit/main/brand-new?from=group:dev"
     body = client.get("/edit/main/brand-new?from=group:dev", headers=HOST).get_data(as_text=True)
     assert "For a page of @dev, link to <code>dev/brand-new</code> instead" in body
-    # With the page the link is on, one click makes it the group's (POST /link-new).
-    (wiki / layout.space("dev", "standup.md")).write_text("# Standup\n\nSee [[/main/brand-new]] and [[/main/plans]].\n")
-    body = client.get("/edit/main/brand-new?from=group:dev&on=dev/standup", headers=HOST).get_data(as_text=True)
-    assert 'action="/link-new"' in body and "Make it a page of @dev" in body
+    # The group's page links the main space's page from the wiki's top ([[/main/brand-new]]: from dev
+    # a bare link names dev's own page), and a link from the top is to that page on purpose: POST
+    # /link-new doesn't point it into the group's folder (mdtext.MaskTopLinks), the page stays as written.
+    standup = "# Standup\n\nSee [[/main/brand-new]] and [[/main/plans]].\n"
+    (wiki / layout.space("dev", "standup.md")).write_text(standup)
     assert 'action="/link-new"' not in client.get("/edit/main/brand-new?from=group:dev&on=ops/x", headers=HOST).get_data(as_text=True)
-    form = dict(re.findall(r'<input type="hidden" name="(slug|on)" value="([^"]*)"', body.split('action="/link-new"', 1)[1].split("</form>", 1)[0]))
-    assert form == {"slug": "main/brand-new", "on": layout.space("dev", "standup")}, form
-    resp = client.post("/link-new", data=form, headers=HOST)
-    assert resp.status_code == 303 and resp.headers["Location"] == f"/edit/{layout.space('dev', 'brand-new')}", resp.get_data(as_text=True)
-    assert layout.space("dev", "brand-new") in (wiki / layout.space("dev", "standup.md")).read_text()
+    resp = client.post("/link-new", data={"slug": "main/brand-new", "on": layout.space("dev", "standup")}, headers=HOST)
+    assert resp.status_code == 400, (resp.status_code, resp.headers.get("Location"))
+    assert (wiki / layout.space("dev", "standup.md")).read_text() == standup and not (wiki / layout.space("dev", "brand-new.md")).exists()
     for url in ("/edit/main/brand-new?from=group:design", "/edit/main/brand-new?from=group:", "/edit/main/plans?from=group:dev",
                 "/edit/dev/brand-new?from=group:dev"):                # not her group; no group; a page that is there; the group's already
         assert "shared-new-banner" not in client.get(url, headers=HOST).get_data(as_text=True), url

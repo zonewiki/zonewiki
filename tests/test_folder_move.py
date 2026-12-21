@@ -166,15 +166,16 @@ def test_an_empty_folder_name_is_refused_in_the_operations_words(client, wiki):
     assert (wiki / "main/notes/a.md").exists()
 
 
-def test_a_top_folder_spelt_as_the_wiki_folds_it_is_refused_too(client, wiki):
-    """opſ names ops's folder to the wiki (PlaceOf folds the top folder's
-    name as EqualFold does, ſ as s): its move is refused as ops's is, the
-    same bytes, and the view offers no Move folder… there; a folder in it,
-    spelt so, still moves."""
+def test_a_top_folder_spelt_as_the_wiki_folds_it_is_no_space(client, wiki):
+    """A space's top is told by its name's exact bytes on format 4
+    (place.StoreOf): opſ (ops as EqualFold folds it, ſ as s) names no
+    space, so its move, and that of a folder in it, answers the 404 of a
+    folder that isn't there, as it would with no ops at all; nothing of ops
+    moves, and its view offers no Move folder…"""
     commit(wiki, {layout.space("ops", "x.md"): "# X\n", layout.space("ops", "sub/y.md"): "# Y\n"})
-    resp, as_ops = move(client, "opſ", layout.MAIN, "elsewhere"), move(client, layout.space("ops"), layout.MAIN, "elsewhere")
-    assert (resp.status_code, resp.get_data()) == (400, as_ops.get_data()), resp.headers.get("Location")
-    assert (wiki / layout.space("ops", "x.md")).exists() and not (wiki / "main/elsewhere").exists()
+    for folder in ("opſ", "opſ/sub"):
+        resp = move(client, folder, layout.MAIN, "elsewhere")
+        assert resp.status_code == 404, (folder, resp.status_code, resp.headers.get("Location"))
+    assert (wiki / layout.space("ops", "x.md")).exists() and (wiki / layout.space("ops", "sub/y.md")).exists()
+    assert not (wiki / "main/elsewhere").exists()
     assert "Move folder…" not in client.get("/folder/opſ", headers=HOST).get_data(as_text=True)
-    assert move(client, "opſ/sub", layout.space("dev"), "sub2").status_code == 302
-    assert (wiki / layout.space("dev", "sub2/y.md")).exists() and not (wiki / layout.space("ops", "sub")).exists()
