@@ -597,32 +597,6 @@ func (st *Store) StoreFoldersOnDisk() ([]StoreFolderOnDisk, error) {
 	return out, nil
 }
 
-// UnmadeStoreAt: what lies on disk at the place of the store key under
-// SpaceStores before it is made (a space's folder at the wiki's top),
-// which no store of the table keeps, so the page store can't tell it:
-// there, an entry at the place (a folder, empty or not, a file, a link)
-// or one that can't be looked at (never "nothing there"); folder, a real
-// folder there whose top can be read, one a store could be made on.
-// Under another layout neither: the one store sees its folders.
-func (st *Store) UnmadeStoreAt(key storage.StoreKey) (there, folder bool) {
-	st.repos.Lock()
-	data, spaced := st.Cfg.Data, st.repos.layout == place.SpaceStores
-	st.repos.Unlock()
-	if !spaced {
-		return false, false
-	}
-	dir := filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(key))))
-	info, err := os.Lstat(dir)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return false, false
-	case err != nil || !info.IsDir():
-		return true, false
-	}
-	_, err = os.ReadDir(dir)
-	return true, err == nil
-}
-
 // storeFoldersIn: those of entries, a listing of the folder ("" the
 // wiki's top, or the user's PrivateStoresFolder), whose names there are
 // a store's key.

@@ -71,18 +71,19 @@ func TestSpaceCommand(t *testing.T) {
 	if _, out, _ := run("list", "--member", "bob"); !strings.Contains(out, "garden") {
 		t.Errorf("bob's spaces: %q", out)
 	}
-	// A folder in spaces/ that no space's file is of: taken, and the
-	// refusal says how to give it one; --existing-folder does.
-	if err := os.MkdirAll(filepath.Join(dir, "spaces", "stray"), 0o777); err != nil {
+	// A space's folder that no space's file is of: taken; on format 4
+	// --existing-folder can't make the space on it (no repository would
+	// be made there), so the refusal doesn't point there either.
+	if err := os.MkdirAll(filepath.Join(dir, "stray"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "spaces", "stray", "page.md"), []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errs := run("add", "stray", "+alice:owns"); code != 1 || !strings.Contains(errs, "zonewiki space add stray --existing-folder") || file("stray") != "" {
+	if code, _, errs := run("add", "stray", "+alice:owns"); code != 1 || strings.Contains(errs, "--existing-folder") || file("stray") != "" {
 		t.Errorf("a leftover folder, unasked: %d %q", code, errs)
 	}
-	if code, out, errs := run("add", "stray", "--existing-folder", "+alice:owns"); code != 0 || out != "stray: alice:owns (alice).\n" {
+	if code, out, errs := run("add", "stray", "--existing-folder", "+alice:owns"); code != 1 || file("stray") != "" {
 		t.Errorf("a leftover folder taken: %d %q %q", code, out, errs)
 	}
 	if code, _, errs := run("add", "nowhere", "--existing-folder", "+alice:owns"); code != 1 || file("nowhere") != "" {

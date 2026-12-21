@@ -38,11 +38,11 @@ func addStrayFile(dir, name string) string {
 
 // zonewiki space add on a format-4 wiki over what lies at the space's
 // place, a top folder of its name, that no space's file is of: whatever
-// lies there (a folder holding only a link, an empty folder, a link) takes
-// the name, refused as formats 1-3 refuse a folder in the way, not taken
-// for free because no store keeps it yet. A folder that can't be read, or
-// a link, is no folder to make the space on with --existing-folder
-// either. Where nothing lies, the space is made.
+// lies there (a folder holding only a link, an empty folder, a link, a
+// folder that can't be read) takes the name, not taken for free because
+// no store keeps it yet. None is a folder to make the space on with
+// --existing-folder (no repository would be made in it), so the refusal
+// doesn't point there. Where nothing lies, the space is made.
 func TestSpaceAddStrayFolderOnDisk(t *testing.T) {
 	dir, run := addStrayWiki(t)
 	mk := func(rel string) string {
@@ -61,8 +61,11 @@ func TestSpaceAddStrayFolderOnDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"linky", "bare"} {
-		if code, _, errs := run("add", name, "+alice:owns"); code != 1 || !strings.Contains(errs, "zonewiki space add "+name+" --existing-folder") || addStrayFile(dir, name) != "" {
+		if code, _, errs := run("add", name, "+alice:owns"); code != 1 || strings.Contains(errs, "--existing-folder") || addStrayFile(dir, name) != "" {
 			t.Errorf("%s, unasked: %d %q", name, code, errs)
+		}
+		if code, _, errs := run("add", name, "--existing-folder", "+alice:owns"); code != 1 || addStrayFile(dir, name) != "" {
+			t.Errorf("%s, with --existing-folder: %d %q", name, code, errs)
 		}
 	}
 	for _, args := range [][]string{{"add", "linked", "+alice:owns"}, {"add", "linked", "--existing-folder", "+alice:owns"}} {

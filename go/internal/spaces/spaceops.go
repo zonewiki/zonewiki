@@ -41,6 +41,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -112,8 +113,7 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
 	folder := sps.Layout().SpaceFolder(name)
-	there, _ := sps.spacePlaceOnDisk(name)
-	return there || sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
+	return sps.spacePlaceOnDisk(name) || sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
 		sps.grantsName(name) || sps.watchesName(name)
 }
 
@@ -693,12 +693,13 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 // is one to take (docs/spec/users.md). Taken folds case, so an empty one
 // counts only where nothing the store lists lies at another case of its
 // path (spacePathOtherCase). One it couldn't see all of is none to take.
-// Under SpaceStores the space's place is a top folder no store keeps
-// yet, so the disk tells (spacePlaceOnDisk), never the store.
+// Where git keeps a store per space (the stores apart: no store "",
+// which holds a wiki kept whole, OneStore's or SQLite's) none: its
+// place is a top folder no store keeps, and a space made on it would get
+// no repository there, so a store that can't be opened.
 func (sps *Spaces) spaceFolderHolds(name string) bool {
-	if sps.Layout() == place.SpaceStores {
-		_, folder := sps.spacePlaceOnDisk(name)
-		return folder
+	if !slices.Contains(sps.HistoryKeys(), "") {
+		return false
 	}
 	rel := sps.Layout().SpaceFolder(name)
 	held, notFolder, err := sps.FolderUse(rel)
@@ -708,15 +709,20 @@ func (sps *Spaces) spaceFolderHolds(name string) bool {
 	return held || sps.FolderLies(rel) && !sps.spacePathOtherCase(rel)
 }
 
-// spacePlaceOnDisk: under SpaceStores, what lies on disk at the space
-// name's place, its folder at the wiki's top (store's UnmadeStoreAt): no
-// store keeps that folder before the space is made, so the page store's
-// "nothing there" is no answer. there: anything at its place, or what
-// can't be looked at; folder: a real folder there whose top can be read,
-// one to make the space on. Under OneStore neither: the store sees
-// spaces/<name>.
-func (sps *Spaces) spacePlaceOnDisk(name string) (there, folder bool) {
-	return sps.UnmadeStoreAt(storage.StoreKey(sps.Layout().SpaceFolder(name)))
+// spacePlaceOnDisk: under SpaceStores, something lies on disk at the
+// space name's place, its folder at the wiki's top (a folder, empty or
+// not, a file, a link), as the scan of the stores' folders lists it
+// (store's StoreFoldersOnDisk), or the listing failed. No store keeps
+// that folder before the space is made, so a store's "nothing there" is
+// no answer. On SQLite, whose database keeps the pages, it only refuses
+// more. A folder differing in case alone is no store's (the scan logs it)
+// and doesn't count. Under OneStore false: the store sees spaces/<name>.
+func (sps *Spaces) spacePlaceOnDisk(name string) bool {
+	if sps.Layout() != place.SpaceStores {
+		return false
+	}
+	found, err := sps.StoreFoldersOnDisk()
+	return err != nil || slices.ContainsFunc(found, func(f store.StoreFolderOnDisk) bool { return f.User == "" && f.Key == name })
 }
 
 // spacePathOtherCase: a folder holding something, or a file, lies at a

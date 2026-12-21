@@ -495,7 +495,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":     1,
 	"internal/spaces/spacemakeprivate.go moveIntoPrivate":     1,
 	"internal/spaces/spaceprivate.go setPrivateTitle":         1,
-	"internal/spaces/spaceops.go spacePlaceOnDisk":            1, // the space's place before its store is made (store.UnmadeStoreAt): no store keeps it, so a store's "nothing there" would take a stray folder free
+	"internal/spaces/spaceops.go spacePlaceOnDisk":            1, // the space's place before its store is made (store.StoreFoldersOnDisk, the scan's own listing): no store keeps it, so a store's "nothing there" would take a stray folder free
 	"internal/wiki/startup.go MakeReady":                      1,
 	"internal/wiki/startup.go OpenFolder":                     4, // TakeFolder: its format file read, the layout set by it; under --init, InitFolder and TakeFolder again
 	"internal/wiki/startup.go folderError":                    3, // the format's cut-off temps dropped, then its one check (store.FormatRefusalIn, a free function of the folder, as the commands ask it), under the lock, before the start writes anything
