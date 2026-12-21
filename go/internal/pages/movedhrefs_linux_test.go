@@ -28,9 +28,7 @@ func movedHrefsFolder(t *testing.T, big bool) (*Pages, map[string]string) {
 	for rel, s := range texts {
 		movesPutFile(t, cn, layouttest.Space("dev", rel), []byte(s))
 	}
-	if err := cn.GitCommit("alice", "Pages", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
+	movesCommitAll(t, cn, "alice", "Pages")
 	return cn, texts
 }
 
@@ -47,17 +45,17 @@ func TestAFolderMovesRewrittenLinksLandWithItsRenames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for rel, w := range map[string]string{"g/f/a.md": "![a](../../_assets/a.png)\n", "g/f/sub/b.md": "<img src=\"../../../_assets/b.png\">\n"} {
-		if got := gitOf(t, cn, "show", "HEAD:"+layouttest.Space("dev", rel)); got != w {
+		if got := gitOf(t, cn, layouttest.Space("dev"), "show", "HEAD:"+rel); got != w {
 			t.Errorf("%s as committed: %q, want %q", rel, got, w)
 		}
 	}
-	names := gitOf(t, cn, "show", "--name-status", "--format=", "HEAD")
+	names := gitOf(t, cn, layouttest.Space("dev"), "show", "--name-status", "--format=", "HEAD")
 	for _, rel := range []string{"f/a.md", "f/sub/b.md"} {
-		if !strings.Contains(names, "D\t"+layouttest.Space("dev", rel)) && !strings.Contains(names, layouttest.Space("dev", rel)+"\t") {
+		if !strings.Contains(names, "D\t"+rel) && !strings.Contains(names, rel+"\t") {
 			t.Errorf("%s isn't renamed in the commit that writes its links:\n%s", rel, names)
 		}
 	}
-	if st := gitOf(t, cn, "status", "--porcelain"); strings.TrimSpace(st) != "" {
+	if st := gitOf(t, cn, layouttest.Space("dev"), "status", "--porcelain"); strings.TrimSpace(st) != "" {
 		t.Errorf("left outside the commit: %s", st)
 	}
 }
@@ -74,7 +72,7 @@ func TestAFolderMoveStoppedPartWayLeavesEachPagesLinksAsTheyWere(t *testing.T) {
 	}
 	cn, texts := movedHrefsFolder(t, true)
 	ph := sharedtest.HoldPages(t, cn)
-	head := gitOf(t, cn, "rev-parse", "HEAD")
+	head := gitOf(t, cn, layouttest.Space("dev"), "rev-parse", "HEAD")
 	alice := access.AsUser("alice")
 	from, to := layouttest.Space("dev", "f"), layouttest.Space("dev", "g/f")
 	var err error
@@ -88,11 +86,11 @@ func TestAFolderMoveStoppedPartWayLeavesEachPagesLinksAsTheyWere(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "g"))); err == nil {
-		if out := gitOf(t, cn, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(out) != "" {
+		if out := gitOf(t, cn, layouttest.Space("dev"), "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(out) != "" {
 			t.Errorf("left outside git: %s", out)
 		}
 	}
-	if gitOf(t, cn, "rev-parse", "HEAD") != head {
+	if gitOf(t, cn, layouttest.Space("dev"), "rev-parse", "HEAD") != head {
 		t.Error("committed")
 	}
 }

@@ -21,10 +21,10 @@ func TestAMovesDestinationMadeMeanwhileIsNotOverwritten(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "x.md", []byte("# X\n"))
-	err := moveLandingPage(ph, cn, "x", "y", func() { putFile(t, cn, "y.md", []byte("by hand\n")) })
-	if err == nil || moveLandingFile(cn, "y.md") != "by hand\n" || moveLandingFile(cn, "x.md") != "# X\n" {
-		t.Errorf("moved onto a page made meanwhile: %v; y %q, x %q", err, moveLandingFile(cn, "y.md"), moveLandingFile(cn, "x.md"))
+	putFile(t, cn, "main/x.md", []byte("# X\n"))
+	err := moveLandingPage(ph, cn, "main/x", "main/y", func() { putFile(t, cn, "main/y.md", []byte("by hand\n")) })
+	if err == nil || moveLandingFile(cn, "main/y.md") != "by hand\n" || moveLandingFile(cn, "main/x.md") != "# X\n" {
+		t.Errorf("moved onto a page made meanwhile: %v; y %q, x %q", err, moveLandingFile(cn, "main/y.md"), moveLandingFile(cn, "main/x.md"))
 	}
 }
 
@@ -36,9 +36,9 @@ func TestAFileThatComesWhereACopyGoesAfterThePlanStopsTheMove(t *testing.T) {
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() { putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("bob's")) })
-	if err == nil || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")) != "bob's" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
+	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/main/_assets/a.png)\n"))
+	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() { putFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("bob's")) })
+	if err == nil || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")) != "bob's" || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Errorf("moved past a file that came where its copy goes: %v; the file %q", err, moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "a.png")))
 	}
 }
@@ -51,11 +51,11 @@ func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	putFile(t, cn, "main/x.md", []byte("# X\n\n![a](/main/_assets/a.png)\n"))
 	src := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "a.png")
 	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
-	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() { _ = os.Chmod(src, 0) })
-	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
+	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() { _ = os.Chmod(src, 0) })
+	if err == nil || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Errorf("moved with an upload it couldn't copy: %v", err)
 	}
 	if _, serr := os.Lstat(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "a.png"))); serr == nil {
@@ -71,15 +71,15 @@ func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	putFile(t, cn, "a/b/x.md", []byte("# X\n"))
-	putFile(t, cn, "a/b/b/x.md", []byte("# BX\n"))
-	storeMirror(t, cn, "a/b/x.md", "a/b/b/x.md")
-	_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "a/b", "a", "Move", "", nil, nil)
+	putFile(t, cn, "main/a/b/x.md", []byte("# X\n"))
+	putFile(t, cn, "main/a/b/b/x.md", []byte("# BX\n"))
+	storeMirror(t, cn, "main/a/b/x.md", "main/a/b/b/x.md")
+	_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "main/a/b", "main/a", "Move", "", nil, nil)
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 		t.Errorf("a chain: %v", err)
 	}
-	if moveLandingFile(cn, "a/b/x.md") != "# X\n" || moveLandingFile(cn, "a/b/b/x.md") != "# BX\n" || moveLandingFile(cn, "a/x.md") != "" {
-		t.Errorf("after a refused chain: a/b/x %q, a/b/b/x %q", moveLandingFile(cn, "a/b/x.md"), moveLandingFile(cn, "a/b/b/x.md"))
+	if moveLandingFile(cn, "main/a/b/x.md") != "# X\n" || moveLandingFile(cn, "main/a/b/b/x.md") != "# BX\n" || moveLandingFile(cn, "main/a/x.md") != "" {
+		t.Errorf("after a refused chain: a/b/x %q, a/b/b/x %q", moveLandingFile(cn, "main/a/b/x.md"), moveLandingFile(cn, "main/a/b/b/x.md"))
 	}
 }
 
@@ -89,16 +89,14 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, layouttest.Uploads(layouttest.Main, "big.bin"), make([]byte, 4096))
-	putFile(t, cn, "x.md", []byte("# X\n\n[b](/_assets/big.bin)\n"))
-	if err := storeCommit(t, cn, "alice", "Big", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, cn, "main/x.md", []byte("# X\n\n[b](/main/_assets/big.bin)\n"))
+	movesCommitAll(t, cn, "alice", "Big")
 	freshUsage(t, cn)
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 100
 	cn.Current.Store(&s)
-	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() {})
-	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
+	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() {})
+	if err == nil || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"), "big.bin")) != "" {
 		t.Errorf("copies past the room: %v", err)
 	}
 }
@@ -111,13 +109,13 @@ func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
 	for _, text := range []string{"# X\n", "# X\n\n[[a/y]]\n"} {
 		cn := moveWiki(t)
 		ph := sharedtest.HoldPages(t, cn)
-		putFile(t, cn, "a/x.md", []byte(text))
-		putFile(t, cn, "a/y.md", []byte("# Y\n"))
-		putFile(t, cn, "b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
-		storeMirror(t, cn, "a/x.md", "a/y.md", "b/x.md")
-		_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "a", "b", "Move", "", nil, nil)
-		if err == nil || moveLandingFile(cn, "b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "a/x.md") != text {
-			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "b/x.md"), moveLandingFile(cn, "a/x.md"))
+		putFile(t, cn, "main/a/x.md", []byte(text))
+		putFile(t, cn, "main/a/y.md", []byte("# Y\n"))
+		putFile(t, cn, "main/b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
+		storeMirror(t, cn, "main/a/x.md", "main/a/y.md", "main/b/x.md")
+		_, _, err := cn.moveFolder(ph, access.AsUser("alice"), "main/a", "main/b", "Move", "", nil, nil)
+		if err == nil || moveLandingFile(cn, "main/b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "main/a/x.md") != text {
+			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "main/b/x.md"), moveLandingFile(cn, "main/a/x.md"))
 		}
 	}
 }
@@ -133,7 +131,7 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 		cn, files := gitMoveWiki(t, "~alice")
 		ph := sharedtest.HoldPages(t, cn)
 		const hand = "by hand [[x]]\n"
-		err := moveLandingPageAs(ph, cn, mover, "x", "x2", func() {
+		err := moveLandingPageAs(ph, cn, mover, "main/x", "main/x2", func() {
 			storeByHandAt(t, cn, files["~alice"], hand)
 		})
 		if got := storeFile(t, cn, files["~alice"]); got != hand {
@@ -143,11 +141,11 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 		if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 			t.Errorf("%s is told: %v", mover, err)
 		}
-		if e := movesLast(t, cn, "x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || string(e.Sha.ID) != storeHead(t, cn) {
+		if e := movesLast(t, cn, "main/x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || string(e.Sha.ID) != storeHead(t, cn) {
 			t.Errorf("%s's move isn't the last version: %s %q", mover, e.Author, e.Msg)
 		}
 		if store.OpenerInUse() == nil {
-			if got := gitOf(t, cn, "log", "-1", "--format=%an|%s", "--name-only"); !strings.HasPrefix(got, mover+"|Move") || !strings.Contains(got, "x2.md") {
+			if got := gitOf(t, cn, layouttest.Main, "log", "-1", "--format=%an|%s", "--name-only"); !strings.HasPrefix(got, mover+"|Move") || !strings.Contains(got, "x2.md") {
 				t.Errorf("%s's move isn't the last commit:\n%s", mover, got)
 			}
 		}
@@ -173,13 +171,11 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				bad := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
 				if failure == "unread" {
 					storeByHandAt(t, cn, bad, "{not json [[x]]\n")
-					if err := storeCommit(t, cn, "alice", "Break", cn.Cfg.Data); err != nil {
-						t.Fatal(err)
-					}
+					storeCommitByStore(t, cn, "alice", "Break", bad)
 				} else {
 					gitRefuses(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
 				}
-				err := moveLandingPageAs(ph, cn, mover, "x", "x2", func() {})
+				err := moveLandingPageAs(ph, cn, mover, "main/x", "main/x2", func() {})
 				l := (*LinksLeft)(nil)
 				if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 					t.Errorf("%s, %s: told %v", failure, mover, err)
@@ -214,4 +210,24 @@ func TestAMoveNotWrittenOfNoPagesIsToldNotPanicked(t *testing.T) {
 			t.Errorf("told by a page of no name: %v", err)
 		}
 	}
+}
+
+// movesCommitAll commits, as user with message, what is in the main
+// space's folder and dev's (gitMoveWiki's two repositories), each in its
+// own: what a commit of the whole wiki's folder was on one store.
+func movesCommitAll(t *testing.T, cn *Pages, user, message string) {
+	t.Helper()
+	var paths []string
+	for _, key := range []string{layouttest.Main, layouttest.Space("dev")} {
+		entries, err := os.ReadDir(filepath.Join(cn.Cfg.Data, key))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.Name() != ".git" {
+				paths = append(paths, filepath.Join(cn.Cfg.Data, key, e.Name()))
+			}
+		}
+	}
+	storeCommitByStore(t, cn, user, message, paths...)
 }
