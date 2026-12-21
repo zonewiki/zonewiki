@@ -282,7 +282,7 @@ func (st *Store) placeStore(key storage.StoreKey, made, dir string, l Landing) e
 // or no key. Nothing at dir is renamed over or changed.
 func (st *Store) storeThere(key storage.StoreKey, dir string, isDir bool) error {
 	unopenable := map[storage.StoreKey]error{}
-	isKey, _, err := st.storeOnDisk(st.Settings(), storeFolderOf(key, isDir), dir, unopenable)
+	isKey, _, err := storeOnDisk(st.Settings(), storeFolderOf(key, isDir), dir, st.Cfg.Caps.History, unopenable)
 	switch {
 	case err != nil:
 		return err
