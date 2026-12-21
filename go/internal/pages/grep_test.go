@@ -113,3 +113,18 @@ func x3GrepRefusesWhereTheStoreCantList(t *testing.T) {
 	}
 	*fail = ""
 }
+
+// Under SpaceStores a search while the store table refuses (a start's
+// TakeFolder before its scan) is refused, never "no hits": what it would
+// read can't be listed.
+func TestGrepRefusedStoreTable(t *testing.T) {
+	pg := r5SplitPages(t)
+	alice := access.AsUser("alice")
+	if hits, err := pg.GrepPages(alice, "B", false); err != nil || len(hits) == 0 {
+		t.Fatalf("before the refusal: %d hits, %v", len(hits), err)
+	}
+	cutTempsJoin18Refuse(t, pg)
+	if hits, err := pg.GrepPages(alice, "B", false); err == nil {
+		t.Errorf("with the table refused: %d hits, no error", len(hits))
+	}
+}

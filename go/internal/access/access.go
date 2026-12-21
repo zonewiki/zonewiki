@@ -1049,7 +1049,7 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 // error, and none of them: what reads them refuses (the grep).
 func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 	if ac.Layout() == place.SpaceStores {
-		return ac.seenStores(user), nil
+		return ac.seenStores(user)
 	}
 	var out []string
 	main := ac.PlaceOf("page") // the main space's, whose folder is the wiki's top
@@ -1079,19 +1079,25 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 }
 
 // seenStores: SeenFolders under SpaceStores, the folder of each store the
-// wiki is kept in (HistoryKeys) whose place user sees, by its key alone:
-// no store is listed for it, so a store of a place they don't see, one
-// that can't be listed too, is never looked at (a tag's rename isn't
-// refused for it); a seen store that can't be listed is the error of
-// what then lists it.
-func (ac *Access) seenStores(user Asker) []string {
+// wiki is kept in (the store's table, Repositories) whose place user
+// sees, by its key alone: no store is listed for it, so a store of a
+// place they don't see, one that can't be listed too, is never looked at
+// (a tag's rename isn't refused for it); a seen store that can't be
+// listed is the error of what then lists it. The table's error where it
+// refuses (before the start's scan, a scan that failed, a folder being
+// taken), never no folders: the grep would answer no hits.
+func (ac *Access) seenStores(user Asker) ([]string, error) {
+	repos, err := ac.Repositories()
+	if err != nil {
+		return nil, err
+	}
 	var out []string
-	for _, key := range ac.HistoryKeys() {
-		if key != "" && ac.Sees(ac.PlaceOf(string(key)+"/page"), user) {
-			out = append(out, string(key))
+	for _, r := range repos {
+		if r.Key != "" && ac.Sees(ac.PlaceOf(r.Folder+"/page"), user) {
+			out = append(out, r.Folder)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // seenPlacesIn: the folders in dir (spaces/ as on disk) whose place user

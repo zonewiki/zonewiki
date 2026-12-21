@@ -6,10 +6,12 @@ package access
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // accessUnlistable: below the folder rel of the wiki in dir a chain of
@@ -301,5 +303,27 @@ func TestSeenFoldersRefusesPastAnUnlistedPlace(t *testing.T) {
 		if got, err := ac.SeenFolders(AsUser("alice")); err == nil {
 			t.Errorf("%s unlisted: %q", under, got)
 		}
+	}
+}
+
+// Under SpaceStores the folders a user sees are the store table's: while
+// it refuses (a start's TakeFolder before its scan), its error, never no
+// folders (the grep would answer no hits).
+func TestSeenFoldersRefusedStoreTable(t *testing.T) {
+	ac := listingsSpacedAccess(t)
+	if got, err := ac.SeenFolders(AsUser("alice")); err != nil || len(got) == 0 {
+		t.Fatalf("before the refusal: %q, %v", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, store.FormatFileName), []byte(strconv.Itoa(store.ReposFormat)+"\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.TakeFolder(ac.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ac.Repositories(); err == nil {
+		t.Fatal("the store table isn't refused")
+	}
+	if got, err := ac.SeenFolders(AsUser("alice")); err == nil {
+		t.Errorf("with the table refused: %q, no error", got)
 	}
 }
