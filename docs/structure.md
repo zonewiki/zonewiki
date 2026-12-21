@@ -110,11 +110,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **internal/store**: land.go, openstore.go, gitstore.go, repos.go,
   pagehistory.go, versionreads.go, commits.go,
   configfile.go, config.go, mail.go, spool.go,
-  usage.go, storage.go, throttle.go, secret.go, wikiformat.go; the start
-  of a folder in format 4 (one repository per space): takefolder.go (the
-  lock, then the format check), startfolder.go (a new wiki, the folder's
-  checks), initfolder.go (--init), reposlist.go (.zone/repos, the
-  repositories Zonewiki made), formatprogress.go (a format cut off).
+  usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
 - **internal/access**: the access layer Shared embeds (*Access, ac;
   accessstruct.go): place.go (which place a path is; what a place is and
   where it is kept are internal/place), membership.go (who is in one for
