@@ -29,8 +29,9 @@ var storeForDoors = []string{
 	// and journal, read with no Store; they make, open and write
 	// nothing), the journal's name and steps and the stage's folder,
 	// which the format command writes and reformat's stage leaves out,
-	// and the cut-off check a start and the settings commands share.
-	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatJournalName", "FormatStageDirName", "FormatArchiveDirName",
+	// the cut-off check the format and an import ask, and the check of
+	// the format a start and the commands share (FormatRefusalIn).
+	"FormatProgress", "ReadFormatProgress", "FormatCutOffIn", "FormatRefusalIn", "FormatJournalName", "FormatStageDirName", "FormatArchiveDirName",
 	"FormatJournalNone", "FormatJournalStage", "FormatJournalSwitch", "FormatJournalDone",
 	// The /git/ door's (step 9): the refusal it writes, and the errors of
 	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is),

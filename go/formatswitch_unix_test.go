@@ -492,17 +492,17 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	}
 	cut := formatStageSnapshot(t, dir)
 	var errs bytes.Buffer
-	if code := spaceMain(wiki.NewWiki(), []string{"add", "x", "+alice:owns"}, getenv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
+	if code := spaceMain(wiki.NewWiki(), []string{"add", "x", "+alice:owns"}, getenv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format again") {
 		t.Errorf("space add: exit %d: %s", code, errs.String())
 	}
 	for _, args := range [][]string{{"invite", "carol"}, {"reset", "alice"}, {"remove", "bob"}} {
 		errs.Reset()
-		if code := userMain(wiki.NewWiki(), args, getenv, strings.NewReader(""), io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
+		if code := userMain(wiki.NewWiki(), args, getenv, strings.NewReader(""), io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format again") {
 			t.Errorf("user %s: exit %d: %s", args[0], code, errs.String())
 		}
 	}
 	errs.Reset()
-	if code := exportMain(wiki.NewWiki(), []string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, getenv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format --unserved again") {
+	if code := exportMain(wiki.NewWiki(), []string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, getenv, io.Discard, &errs); code == 0 || !strings.Contains(errs.String(), "run zonewiki format again") {
 		t.Errorf("export: exit %d: %s", code, errs.String())
 	}
 	formatFrameSame(t, cut, formatStageSnapshot(t, dir))

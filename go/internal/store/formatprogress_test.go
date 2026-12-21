@@ -155,3 +155,89 @@ func TestFormatCutOffIn(t *testing.T) {
 		})
 	}
 }
+
+// FormatRefusalIn: a format cut off in its switch first (FormatCutOffIn's
+// words, which no longer name --unserved), then the number: only format
+// 4 and a folder with neither format file nor session key pass; format
+// 3 names zonewiki format, 1, 2 and a wiki served before the file name
+// Zonewiki 0.9; a newer format and a file that can't be read refuse.
+func TestFormatRefusalIn(t *testing.T) {
+	for _, c := range []struct {
+		name, format, journal string
+		key                   bool
+		want                  string // "" where nothing is refused
+	}{
+		{"format 4", "4\n", "", false, ""},
+		{"new wiki", "", "", false, ""},
+		{"format 3", "3\n", "", false, "files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Back the folder up, then run zonewiki format"},
+		{"format 3 staging", "3\n", "stage", false, "in format 3; this Zonewiki keeps"},
+		{"format 2", "2\n", "", true, "format 2 (.zone-format; 0: none, from before the file), older than zonewiki format takes on: start it once with Zonewiki 0.9"},
+		{"format 1", "1\n", "", false, "format 1 (.zone-format"},
+		{"served before the file", "", "", true, "format 0 (.zone-format; 0: none, from before the file)"},
+		{"imported before the file", "", "imported", false, "format 0 (.zone-format; 0: none, from before the file)"},
+		{"newer", "5\n", "", false, "format 5 (.zone-format), which a newer Zonewiki wrote"},
+		{"format file unreadable", "four\n", "", false, "how far a format of the wiki got can't be read"},
+		{"cut off", "4\n", "switch", false, "cut off in its switch (format 4, its journal says switch): run zonewiki format again to finish it"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := formatRefusalWiki(t, c.format, c.journal, c.key)
+			err := FormatRefusalIn(dir)
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("FormatRefusalIn = %v, want %q", err, c.want)
+			}
+			if err != nil && strings.Contains(err.Error(), "--unserved") {
+				t.Errorf("FormatRefusalIn names --unserved: %v", err)
+			}
+		})
+	}
+}
+
+// formatRefusalWiki: a wiki's folder for FormatRefusalIn's tests: .zone,
+// the format file saying format ("" none), the journal at step journal
+// ("" none; ImportedName: an import's file instead), and a session key
+// where key.
+func formatRefusalWiki(t *testing.T, format, journal string, key bool) string {
+	t.Helper()
+	dir := t.TempDir()
+	zone := filepath.Join(dir, ".zone")
+	files := map[string]string{}
+	if format != "" {
+		files[filepath.Join(dir, FormatFileName)] = format
+	}
+	switch journal {
+	case "":
+	case ImportedName: // not a journal: the file an import leaves
+		files[filepath.Join(zone, ImportedName)] = ""
+	default:
+		files[filepath.Join(zone, FormatJournalName)] = `{"step":"` + journal + `"}`
+	}
+	if key {
+		files[filepath.Join(zone, "secret_key")] = strings.Repeat("k", 64)
+	}
+	if err := os.Mkdir(zone, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range files {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// wikiBeforeFormatFile: a session key or an import's file that can't be
+// looked for is an error, never read as no wiki before the file.
+func TestWikiBeforeFormatFileUnreadable(t *testing.T) {
+	dir := formatRefusalWiki(t, "", "", false)
+	zone := filepath.Join(dir, ".zone")
+	if err := os.Chmod(zone, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(zone, 0o700) })
+	if _, err := os.Lstat(filepath.Join(zone, "secret_key")); !os.IsPermission(err) {
+		t.Skip("a folder without permissions can still be looked into (root)")
+	}
+	if old, err := wikiBeforeFormatFile(dir); err == nil || old || !strings.Contains(err.Error(), "can't be looked for, to see whether the wiki is from before .zone-format") {
+		t.Errorf("wikiBeforeFormatFile = %v, %v; want an error", old, err)
+	}
+}

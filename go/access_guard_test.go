@@ -2500,7 +2500,7 @@ var layerMembersToday = map[string]bool{
 	". Store.LockSettingsForFormat":              true, // a format holds the settings lock from its start to its end (6c3a; the commands' test holds it so): a lock, no access
 	". Store.ShareSettings":                      true, // zonewiki user invite, reset and remove write the links, the removed users' names and the grants under the settings lock, shared, so they wait for a format and refuse one cut off (userCommand.shareSettings): a lock, no access
 	". Store.FormatHeld":                         true, // the settings commands say once that they wait for a running format (sayFormatWait): a word, no access
-	". Store.FormatCutOff":                       true, // the settings commands refuse, under the settings lock, where a format was cut off in its switch (formatCutOff): a refusal, no access
+	". Store.FormatRefusal":                      true, // the commands refuse, under the settings lock, where the wiki's format isn't served (store.FormatRefusalIn): a refusal, no access
 	". Store.Settings":                           true,
 	". Store.SettingsError":                      true,
 	". Store.StartSettings":                      true,

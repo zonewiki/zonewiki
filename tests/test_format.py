@@ -276,7 +276,7 @@ def test_format_killed_then_resumed(wiki, format_faultpoints, monkeypatch, tmp_p
     assert format_is(cut) == "4\n" and (cut / ".zone/format.json").exists()
     assert len([e for e in (cut / ARCHIVE / "tree").iterdir()]) == 1, "the first root entry is not moved yet"
     code, out, err = format_start()
-    assert code != 0 and CUT_OFF in err and "zonewiki format --unserved" in err, err
+    assert code != 0 and CUT_OFF in err and "run zonewiki format again" in err, err
     before = format_files(cut)
     code, out, err = format_cmd("--abort")
     assert code == 3 and "refused: format:" in err and format_files(cut) == before, (out, err)
@@ -319,7 +319,7 @@ def test_previous_release_refuses_formatted_wiki(wiki, format_faultpoints, monke
                          lambda copy, at: format_is(copy) == "4\n")
     assert json.loads((cut / ".zone/format.json").read_text())["step"] == "stage"
     code, out, err = format_start()
-    assert code != 0 and CUT_OFF in err and "zonewiki format --unserved" in err, err
+    assert code != 0 and CUT_OFF in err and "run zonewiki format again" in err, err
     monkeypatch.setattr(settings, "ZONE_DATA", wiki)
     assert format_cmd("--unserved", *RENAME)[0] == 0
     code, out, err = format_start()

@@ -74,22 +74,12 @@ A password and an MCP token are a user's: zonewiki user add NAME, user passwd NA
 // wait without a word.
 //
 // And once they hold it, they refuse where a format was cut off in its
-// switch (formatCutOff), before they write anything.
+// switch (store.FormatCutOffIn), whose resume would move a settings or
+// space's file written now into the archive, before they write anything.
 func sayFormatWait(wk *wiki.Wiki, stderr io.Writer) {
 	var once sync.Once
 	wk.Store.FormatHeld = func() { once.Do(func() { fmt.Fprintln(stderr, "waiting for a running format") }) }
-	wk.Store.FormatCutOff = func() error { return formatCutOff(wk.Store.Cfg.Data) }
-}
-
-// formatCutOff: why a settings command refuses on the wiki in dir: a
-// format cut off in its switch (store.FormatCutOffIn), whose resume would
-// move a settings or space's file written now into the archive, or
-// whose state can't be read. Nil otherwise.
-func formatCutOff(dir string) error {
-	if err := store.FormatCutOffIn(dir); err != nil {
-		return fmt.Errorf("nothing is changed: %w", err)
-	}
-	return nil
+	wk.Store.FormatRefusal = store.FormatCutOffIn
 }
 
 // openConfig: the wiki (cfg) and its settings file (empty if there is none),

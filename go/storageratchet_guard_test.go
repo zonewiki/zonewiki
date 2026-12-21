@@ -310,7 +310,7 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.checkFormat":                         1, // the format and its journal (store.ReadFormatProgress)
 	"format.go formatRun.checkOlderStep":                      1, // 0.8's journal looked for
 	"format.go formatRun.checkCutOff":                         1, // a format cut off in its switch (store.FormatCutOffIn): the stage left with the journal lost, or the archive with the tombstone lost
-	"commands.go formatCutOff":                                1, // a format cut off in its switch (store.FormatCutOffIn: the format file, the journal, the stage), which the settings commands refuse
+	"commands.go sayFormatWait":                               1, // the wiki's format not served (store.FormatRefusalIn: the format file, the journal, the stage, the session key), which the settings commands refuse
 	"format.go formatRun.checkGit":                            2, // .git and git's own marks of a merge or a rebase
 	"format.go formatRun.checkAside":                          1,
 	"format.go formatRun.checkDevice":                         2, // the root and .zone, what they link to (the listings: formatSystem.readDir)

@@ -29,7 +29,7 @@ func NewToken() string {
 // (a crash of the host can leave one of its full length with zeros) is never
 // taken: a new key is made and written over it, synced to disk.
 func SecretKey(dataDir string) []byte {
-	path := filepath.Join(StateDirIn(dataDir), "secret_key")
+	path := secretKeyPath(dataDir)
 	if b, err := os.ReadFile(path); err == nil {
 		if k := strings.TrimSpace(string(b)); len(k) >= 32 && !strings.ContainsRune(k, 0) {
 			return []byte(k)
@@ -45,3 +45,8 @@ func SecretKey(dataDir string) []byte {
 	}
 	return key
 }
+
+// secretKeyPath: SecretKey's file in the wiki in dataDir, which only a
+// start writes (so a wiki without .zone-format but with it was served:
+// FormatRefusalIn).
+func secretKeyPath(dataDir string) string { return filepath.Join(StateDirIn(dataDir), "secret_key") }

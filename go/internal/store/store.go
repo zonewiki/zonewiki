@@ -167,13 +167,14 @@ type Store struct {
 	// "waiting for a running format" (commands.go). Set before the first
 	// take, never changed after.
 	FormatHeld func()
-	// FormatCutOff: what LockSettings and ShareSettings ask once they
-	// hold the lock (nil: nothing): an error where a format was cut off
-	// in its switch, which a settings command refuses on, the lock let
-	// go; the format holds the lock throughout and takes it again to
-	// resume, so no window opens between the check and the write
+	// FormatRefusal: what LockSettings and ShareSettings ask of the
+	// wiki's folder once they hold the lock (nil: nothing): an error
+	// where its format isn't served (FormatRefusalIn: cut off in its
+	// switch, format 3 or older), which a command refuses on, the lock
+	// let go; the format holds the lock throughout and takes it again
+	// to resume, so no window opens between the check and the write
 	// (commands.go). Set before the first take, never changed after.
-	FormatCutOff func() error
+	FormatRefusal func(dir string) error
 	// The wait for the requests running (BeginRequest, EndRequest,
 	// BetweenRequests: a change takes effect only when none is): FlightMu
 	// locks InFlight, the requests running, waiting and waits; flightDone,

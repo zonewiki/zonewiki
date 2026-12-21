@@ -556,7 +556,7 @@ func TestFormatStatusJSON(t *testing.T) {
 		t.Errorf("unknown step as text: exit %d, %q", code, out)
 	}
 	formatFrameWrite(t, dir, ".zone/format.json", `{"step":"done"}`)
-	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format --unserved again") {
+	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format again") {
 		t.Errorf("done as text: exit %d, want 5 saying what to run: %s", code, errs)
 	}
 	formatFrameWrite(t, dir, ".zone/format.json", `{"step":"stage"}`)

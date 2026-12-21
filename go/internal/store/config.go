@@ -410,11 +410,8 @@ func (st *Store) NewWikiError() error {
 	if _, err := os.Lstat(st.FormatPath()); err == nil {
 		return nil
 	}
-	if _, err := os.Lstat(filepath.Join(StateDirIn(st.Cfg.Data), "secret_key")); err == nil {
-		return nil // an older Zonewiki started here
-	}
-	if _, err := os.Lstat(filepath.Join(StateDirIn(st.Cfg.Data), ImportedName)); err == nil {
-		return nil // zonewiki import made it, from an archive of before .zone-format
+	if old, _ := wikiBeforeFormatFile(st.Cfg.Data); old {
+		return nil // an older Zonewiki started here, or zonewiki import made it from an archive of before .zone-format
 	}
 	entries, err := os.ReadDir(st.Cfg.Data)
 	if err != nil {
