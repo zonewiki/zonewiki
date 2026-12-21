@@ -88,10 +88,8 @@ func (st *Store) StartFolder(s *Settings) error {
 	}
 	switch {
 	case n == 0 && openStore != nil:
-		// A store that keeps a wiki whole: no repository to make; the
-		// format file says the new paths, as TakeFolder took it already.
-		if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
-			return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
+		if err := st.storeNewWiki(); err != nil {
+			return err
 		}
 	case n == 0:
 		if err := st.newWikiMain(); err != nil {
@@ -113,6 +111,42 @@ func (st *Store) StartFolder(s *Settings) error {
 		return err
 	}
 	return st.logNoOnes(noOnes)
+}
+
+// storeNewWiki: a new wiki on a store that keeps a wiki whole
+// (openStore: SQLite): no repository to make; the format file written,
+// saying the new paths, as TakeFolder took it already, where the store
+// holds nothing (storeNewWikiError): written before StartKind, it must
+// not make a wiki that had users one in format 4 never named.
+func (st *Store) storeNewWiki() error {
+	if err := st.storeNewWikiError(); err != nil {
+		return err
+	}
+	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
+	}
+	return nil
+}
+
+// storeNewWikiError: why the store openStore names, in a folder without
+// a format file, is no new wiki: it holds a folder (main's too) or a
+// user's version (storeHeldBeyondMain), as a database copied without
+// its .zone-format does; nil where it holds nothing. An error where it
+// can't be read: never "nothing there".
+func (st *Store) storeNewWikiError() error {
+	at, err := st.storeHeldBeyondMain()
+	if err == nil && at == "" {
+		at, err = st.storeFirstFolder("")
+	}
+	switch {
+	case err != nil:
+		return fmt.Errorf("%s in %s can't be read (%v), to see whether it is a new wiki: make it readable", DBName, st.Cfg.Data, err)
+	case at != "":
+		return fmt.Errorf("%s holds %s (in %s) but has no %s, so it isn't a new wiki: put the format file back "+
+			"(%d for a wiki on a space's paths) and its settings with it, or set ZONE_DATA to an empty folder",
+			st.Cfg.Data, at, DBName, FormatFileName, ReposFormat)
+	}
+	return nil
 }
 
 // newWikiMain: a new wiki's main/ made the main space's repository in

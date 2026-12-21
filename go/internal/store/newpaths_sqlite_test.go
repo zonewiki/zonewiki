@@ -15,7 +15,13 @@ import (
 // made; the test fails where it doesn't land.
 func newPathsSQLiteLand(t *testing.T, st *Store, rel, text string) storage.Landed {
 	t.Helper()
-	d, err := st.LandWrites(context.Background(), Landing{User: "alice", Message: "Edit " + rel,
+	return newPathsSQLiteLandBy(t, st, "alice", rel, text)
+}
+
+// newPathsSQLiteLandBy: newPathsSQLiteLand by user ("": Zonewiki).
+func newPathsSQLiteLandBy(t *testing.T, st *Store, user, rel, text string) storage.Landed {
+	t.Helper()
+	d, err := st.LandWrites(context.Background(), Landing{User: user, Message: "Edit " + rel,
 		Writes: []storage.Write{{Rel: rel, Text: &text}}, Expect: []storage.Expect{{Rel: rel}}})
 	if err != nil || d.Version == "" {
 		t.Fatalf("landing %s: %+v, %v", rel, d, err)
@@ -112,5 +118,67 @@ func TestSQLiteVersionStoreIsRoot(t *testing.T) {
 	}
 	if key, _, err := pages.HistoryAt("main/x.md"); err != nil || key != "" {
 		t.Errorf("HistoryAt(main/x.md) = %q, %v; want the store \"\"", key, err)
+	}
+}
+
+// A SQLite wiki in format 4 whose settings name no user lost its users'
+// file where its store holds a user's or a made space's folder, or a
+// user's version: StartKind refuses, never "not named yet" (which would
+// make /setup's first visitor its admin). Main's pages by Zonewiki alone
+// are a wiki not named yet.
+func TestSQLiteReposLostUsersAsksTheStore(t *testing.T) {
+	for _, c := range []struct{ user, rel string }{
+		{"", "~/bob/home/plan.md"}, {"", "garden/plan.md"}, {"alice", "main/ideas.md"},
+	} {
+		st := openStoreSQLite(t)
+		newPathsSQLiteLandBy(t, st, c.user, c.rel, "# Plan\n")
+		if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+			t.Fatal(err)
+		}
+		if kind, err := st.StartKind(); err == nil {
+			t.Errorf("%s by %q: kind %v, nil error; want the users' file said lost", c.rel, c.user, kind)
+		}
+	}
+	st := openStoreSQLite(t)
+	newPathsSQLiteLandBy(t, st, "", "main/home.md", "# Home\n")
+	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
+		t.Errorf("main by Zonewiki alone: %v, %v; want not named yet", kind, err)
+	}
+}
+
+// A SQLite start on a new wiki (no format file, nothing in its store)
+// writes format 4, makes no repository and keeps the new paths in the one
+// store ""; the next start on format 4 goes through. A store that holds
+// pages without a format file is no new wiki: refused, no format written,
+// so its kind is never judged as format 4's.
+func TestSQLiteStartFolderNewWiki(t *testing.T) {
+	st := openStoreSQLite(t)
+	for i := range 2 {
+		if err := st.StartFolder(st.Settings()); err != nil {
+			t.Fatalf("start %d: %v", i+1, err)
+		}
+		if n, err := st.ReadWikiFormat(); err != nil || n != ReposFormat {
+			t.Errorf("start %d: format %d, %v; want %d", i+1, n, err, ReposFormat)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "main")); err == nil {
+		t.Error("main/ made on a SQLite wiki")
+	}
+	if !newPathsInMainSpace(st, "main/x.md") {
+		t.Errorf("layout %v after the start, want the new paths", st.Layout())
+	}
+	if keys, err := st.storeKeys(); err != nil || len(keys) != 1 || keys[0] != "" {
+		t.Errorf("keys %q, %v; want the one store \"\"", keys, err)
+	}
+	held := openStoreSQLite(t)
+	newPathsSQLiteLandBy(t, held, "", "~/bob/home/plan.md", "# Plan\n")
+	if err := held.StartFolder(held.Settings()); err == nil {
+		t.Error("a store holding pages without a format file started as a new wiki")
+	}
+	if n, err := held.ReadWikiFormat(); err != nil || n != 0 {
+		t.Errorf("format %d, %v after the refusal; want none written", n, err)
 	}
 }

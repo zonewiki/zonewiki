@@ -303,3 +303,19 @@ func TestIsStoreKeyNamesTheStoresFoldersAlone(t *testing.T) {
 		}
 	}
 }
+
+// A wiki kept whole on SpaceStores' paths (SQLite's) keeps every rel a
+// space holds in the one store "", the rel itself; a rel StoreOf gives
+// no store is no one's there too.
+func TestKeptWholeOf(t *testing.T) {
+	for _, rel := range []string{"main/x", "~/a/home/x", "dev/x"} {
+		if key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel); !ok || key != "" || inner != rel {
+			t.Errorf("KeptWholeOf(%q) = %q, %q, %v; want \"\", %q", rel, key, inner, ok, rel)
+		}
+	}
+	for _, rel := range []string{"top.md", "~/a/home", "spaces/x", "~/A!/home/x", "main"} {
+		if key, inner, ok := place.KeptWholeOf(place.SpaceStores, rel); ok {
+			t.Errorf("KeptWholeOf(%q) = %q, %q; want no one's", rel, key, inner)
+		}
+	}
+}

@@ -6,6 +6,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -124,14 +125,21 @@ func (st *Store) StartKind() (StartKind, error) {
 // reposLostUsers: why a wiki in ReposFormat whose settings name no user
 // lost its users' file: the users' folder (~/) is there, or a made
 // space's folder (a store the table keys but main, or a repository no
-// one's at the root); nil with main alone, or nothing: a wiki not named
+// one's at the root); on a store that keeps a wiki whole (openStore:
+// SQLite) the store is asked (storeHeldBeyondMain), as its folders are
+// no store's; nil with main alone, or nothing: a wiki not named
 // yet (NotNamed). An error where a folder can't be looked at.
 func (st *Store) reposLostUsers() error {
-	at, err := storeRepoIn(st.Cfg.Data, string(mainStore))
+	at, err := "", error(nil)
+	if openStore != nil {
+		at, err = st.storeHeldBeyondMain()
+	} else {
+		at, err = storeRepoIn(st.Cfg.Data, string(mainStore))
+	}
 	if err != nil {
 		return fmt.Errorf("%s in %s can't be looked at (%v), to see whether the wiki had users: make it readable", at, st.Cfg.Data, err)
 	}
-	if at == "" {
+	if at == "" && openStore == nil {
 		keys, err := st.storeKeys()
 		if err != nil {
 			return err
@@ -147,6 +155,37 @@ func (st *Store) reposLostUsers() error {
 		"as a wiki with users keeps its users' spaces (~/) and its made spaces: the users' file is lost. "+
 		"Restore %s from a backup, or add a user (zonewiki user add NAME)",
 		ReposFormat, FormatFileName, people.ConfigName(), at, people.ConfigName())
+}
+
+// storeHeldBeyondMain: what the store openStore names holds that says a
+// wiki had users: the first folder at its top but main's (a user's
+// folder ~, a made space's), or else a user's version ("a version by
+// alice"); "" where it holds main's pages by Zonewiki alone, or nothing.
+// An error where it can't be read: never "nothing there".
+func (st *Store) storeHeldBeyondMain() (string, error) {
+	s, done, err := st.openedStore()
+	switch {
+	case err != nil:
+		return DBName, err
+	case s == nil:
+		return "", nil // no database: nothing in it
+	}
+	defer done()
+	folders, err := s.Folders(context.Background(), "")
+	if err != nil {
+		return ".", err
+	}
+	slices.Sort(folders)
+	if i := slices.IndexFunc(folders, func(f string) bool { return f != string(mainStore) }); i >= 0 {
+		return folders[i], nil
+	}
+	switch user, err := st.usersInHistory(); {
+	case err != nil:
+		return "its history", err
+	case user != "":
+		return "a version by " + user, nil
+	}
+	return "", nil
 }
 
 // HadUsersBefore: why a wiki in format 0 or 1 whose settings name users

@@ -1394,9 +1394,14 @@ func (ac *Access) storeOrSpace(key string, stores map[storage.StoreKey]bool) boo
 // (CanSeeInHistoryAt, at v in v's own store, as now in another's, which
 // has no version v). A store's key alone ("dev/") is asked as its home.
 // Every failed step hides it: a store that isn't there, a rel of no
-// one's place, one that isn't clean.
+// one's place, one that isn't clean. On a wiki kept whole on a space's
+// paths (SQLite's: stores holds "", which no store per space has) every
+// word's store is "", its place judged as anywhere.
 func (ac *Access) seesStoreWord(user Asker, v storage.VersionAt, w place.StoreWord, stores map[storage.StoreKey]bool) bool {
 	key := storage.StoreKey(w.Store)
+	if stores[""] {
+		key = ""
+	}
 	if !stores[key] {
 		return false
 	}
