@@ -43,10 +43,16 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 
 // folderError: why Zonewiki doesn't use the wiki's folder, asked before it
 // writes anything there (.zone/, _assets/), so a folder it won't use is
-// left as it was: the store's own check (Upkeep's Check: the git store's
-// WikiFolderError), then the start's (StartFolderError: the other store's
-// wiki there, an import cut off, a new wiki's files).
+// left as it was: first a format cut off in its switch
+// (store.FormatCutOffIn: only zonewiki format may open it, and the
+// checks after it would speak of the .git it moved away), then the
+// store's own check (Upkeep's Check: the git store's WikiFolderError),
+// then the start's (StartFolderError: the other store's wiki there, an
+// import cut off, a new wiki's files).
 func (wk *Wiki) folderError() error {
+	if err := store.FormatCutOffIn(wk.Store.Cfg.Data); err != nil {
+		return err
+	}
 	up, err := wk.upkeep()
 	if err != nil {
 		return err
@@ -327,9 +333,8 @@ func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
 
 // startKind: what StartFromSettings asks of the wiki before git is set up:
 // the temp files of a cut-off write of .zone-format dropped, a move into
-// spaces/ cut off (cutOffMove), its format (CheckWikiFormat, which
-// refuses a format cut off in its switch) and what the start is to do
-// with its users (StartKind); an error stops the start.
+// spaces/ cut off (cutOffMove), its format (CheckWikiFormat) and what the
+// start is to do with its users (StartKind); an error stops the start.
 func (wk *Wiki) startKind() (int, store.StartKind, error) {
 	wk.Store.DropFormatTemps()
 	if err := wk.cutOffMove(); err != nil {

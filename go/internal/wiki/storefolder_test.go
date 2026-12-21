@@ -90,3 +90,33 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 		t.Errorf("a new SQLite wiki's folder (its database made) refused as holding files: %v", err)
 	}
 }
+
+// A start refuses a wiki whose format was cut off in its switch, its
+// tombstone (.zone-format 4) or its journal lost too: the journal past the
+// stage, or format 4 with the stage there and no journal; asked first of
+// the folder (folderError), before the start writes anything there (the
+// uploads' folder, which a switch past its root renames moved into the
+// archive) or its git checks speak of the .git moved away
+// (store.FormatCutOffIn).
+func TestStartRefusesAFormatCutOff(t *testing.T) {
+	wk := testWiki(t, nil)
+	moved := map[string]string{".zone/archive/format-3/git/": "", ".zone/archive/format-3/tree/index.md": "# Home\n", ".zone/format/new/": ""}
+	for _, c := range []struct{ name, format, journal string }{
+		{"switch", "4\n", `{"step":"switch"}`},
+		{"tombstone lost, switch", "3\n", `{"step":"switch"}`},
+		{"tombstone lost, done", "3\n", `{"step":"done"}`},
+		{"journal lost", "4\n", ""},
+	} {
+		files := map[string]string{store.FormatFileName: c.format}
+		for k, v := range moved {
+			files[k] = v
+		}
+		if c.journal != "" {
+			files[".zone/"+store.FormatJournalName] = c.journal
+		}
+		storeFolderWiki(t, wk, files)
+		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "cut off in its switch") {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}

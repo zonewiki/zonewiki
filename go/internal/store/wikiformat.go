@@ -88,13 +88,10 @@ func ReadFormatFile(path string) (int, error) {
 }
 
 // CheckWikiFormat: the wiki's format, or why Zonewiki won't start on it: a
-// format cut off in its switch (FormatCutOffIn: only zonewiki format may
-// open it), a file it can't read, or a format a newer Zonewiki wrote,
-// whose files this one would misread and write over.
+// file it can't read, or a format a newer Zonewiki wrote, whose files this
+// one would misread and write over. A format cut off in its switch the
+// start refused before (FormatCutOffIn, in the wiki's folderError).
 func (st *Store) CheckWikiFormat() (int, error) {
-	if err := FormatCutOffIn(st.Cfg.Data); err != nil {
-		return 0, err
-	}
 	n, err := st.ReadWikiFormat()
 	if err != nil {
 		return 0, fmt.Errorf("%s can't be read (%v). It says which format the wiki's files are in: take it back "+
