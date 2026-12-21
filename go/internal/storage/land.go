@@ -64,6 +64,11 @@ var (
 	// to land can't be read, so none is never assumed. The caller tells
 	// its user to do it again after the next start.
 	ErrSequenceUnread = errors.New("the changes still to land at the next start can't be read")
+	// ErrSequenceLeft: the same refusal where the store holds old copies
+	// an earlier change left (refused as changed, or a write beside it
+	// failed), kept for an admin. The caller tells its user an admin has
+	// to clear them first.
+	ErrSequenceLeft = errors.New("a store it takes files from holds old copies an earlier change left, for an admin")
 )
 
 // Landing: what one Land puts in place: its writes in the order given,

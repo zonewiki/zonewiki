@@ -405,17 +405,83 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 	return nil
 }
 
+// openLoss: a part of an open sequence (its intent, kept: FinishSequences)
+// that takes files away and isn't in place: pending, for the next start,
+// or left (refused as changed, or after a failed MayFail write), for an
+// admin. Until it is gone, the old copies it names (rels) are still in
+// its store, and nothing may take them elsewhere: the page would be in
+// two places for good.
+type openLoss struct {
+	id   string
+	key  storage.StoreKey
+	left bool
+	rels []string
+}
+
+// refusal: the refusal, nothing written, of a change that would take
+// files of o's elsewhere: storage.ErrSequenceLeft where o is left,
+// storage.ErrSequencePending where the next start lands it.
+func (o openLoss) refusal() error {
+	if o.left {
+		return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, storage.ErrSequenceLeft)
+	}
+	return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", o.key, o.id, storage.ErrSequencePending)
+}
+
+// openLosses: every openLoss of the open sequences, a part's rels the
+// writes of its part file that remove (no text, no From, no upload). An
+// error wrapping storage.ErrSequenceUnread where the open sequences, an
+// intent or a part file of theirs can't be read: never read as none. A
+// folder without intent.json is none (nothing landed). Page writes run
+// one at a time (the pages' lock), so an open sequence is one stopped or
+// kept, never one landing beside the caller.
+func (st *Store) openLosses() ([]openLoss, error) {
+	top := st.StatePath(sequencesFolder)
+	es, err := os.ReadDir(top)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", top, err, storage.ErrSequenceUnread)
+	}
+	var losses []openLoss
+	for _, e := range es {
+		dir := filepath.Join(top, e.Name())
+		var f intentFile
+		switch err := readJSON(filepath.Join(dir, "intent.json"), &f); {
+		case errors.Is(err, os.ErrNotExist):
+			continue
+		case err != nil:
+			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
+		}
+		for i, p := range f.Parts {
+			if p.State != partPending && p.State != partLeft {
+				continue
+			}
+			var pf partFile
+			if err := readJSON(filepath.Join(dir, fmt.Sprintf("part-%d.json", i+1)), &pf); err != nil {
+				return nil, fmt.Errorf("the open sequence %s, its part %d, can't be read: %w: %w, refused, nothing written", e.Name(), i+1, err, storage.ErrSequenceUnread)
+			}
+			o := openLoss{id: f.ID, key: p.Store, left: p.State == partLeft}
+			for _, w := range pf.Writes {
+				if w.Text == nil && w.From == "" && w.Upload == "" {
+					o.rels = append(o.rels, w.Rel)
+				}
+			}
+			if len(o.rels) > 0 {
+				losses = append(losses, o)
+			}
+		}
+	}
+	return losses, nil
+}
+
 // sequenceWaits: a refusal before anything of a sequence is written
 // where a store one of its parts takes files from (SequencePart.Loses)
-// has a part of an open sequence (its intent, kept for the next start:
-// FinishSequences) still to land: what that store holds is not yet as
-// it will be after the start, so files taken from it now could be a
-// loss's old copies, which the start takes away, moved too (a page
-// twice). storage.ErrSequencePending then, storage.ErrSequenceUnread
-// where the open sequences, or an intent of theirs, can't be read:
-// never read as none. A folder without intent.json is none (nothing
-// landed). Page writes run one at a time (the pages' lock), so the
-// open sequence is one stopped or kept, not one landing beside it.
+// holds an openLoss: what it holds is not yet as it will be, so files
+// taken from it now could be the loss's old copies, moved too (a page
+// twice). Its refusal (openLoss.refusal), or storage.ErrSequenceUnread
+// (openLosses).
 func (st *Store) sequenceWaits(parts []seqPart) error {
 	var from []storage.StoreKey
 	for _, p := range parts {
@@ -426,26 +492,48 @@ func (st *Store) sequenceWaits(parts []seqPart) error {
 	if len(from) == 0 {
 		return nil
 	}
-	top := st.StatePath(sequencesFolder)
-	es, err := os.ReadDir(top)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil
-	case err != nil:
-		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused, nothing written", top, err, storage.ErrSequenceUnread)
+	losses, err := st.openLosses()
+	if err != nil {
+		return err
 	}
-	for _, e := range es {
-		var f intentFile
-		switch err := readJSON(filepath.Join(top, e.Name(), "intent.json"), &f); {
-		case errors.Is(err, os.ErrNotExist):
-			continue
-		case err != nil:
-			return fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
+	for _, o := range losses {
+		if slices.Contains(from, o.key) {
+			return o.refusal()
 		}
-		for _, p := range f.Parts {
-			if p.State == partPending && slices.Contains(from, p.Store) {
-				return fmt.Errorf("the store %q, in the open sequence %s: %w: refused, nothing written", p.Store, f.ID, storage.ErrSequencePending)
-			}
+	}
+	return nil
+}
+
+// landWaits: a refusal before anything of l, a landing in one store, is
+// written where it moves (From) an old copy an openLoss names, or takes
+// one away while putting a file (a rename whose text changes): the page
+// would stay in two places once the loss lands or is cleared. A removal
+// alone is let through: the start finds the copy gone. Its refusal
+// (openLoss.refusal), or storage.ErrSequenceUnread (openLosses); no read
+// where l moves and removes nothing.
+func (st *Store) landWaits(l Landing) error {
+	var away []string
+	puts := false // a write that puts or moves a file
+	for _, w := range l.Writes {
+		switch {
+		case w.From != "":
+			away, puts = append(away, w.From), true
+		case w.Text == nil && w.Body == nil:
+			away = append(away, w.Rel)
+		default:
+			puts = true
+		}
+	}
+	if len(away) == 0 || !puts {
+		return nil
+	}
+	losses, err := st.openLosses()
+	if err != nil {
+		return err
+	}
+	for _, o := range losses {
+		if slices.ContainsFunc(o.rels, func(rel string) bool { return slices.Contains(away, rel) }) {
+			return o.refusal()
 		}
 	}
 	return nil
@@ -723,7 +811,7 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 		}
 		l.Writes = append(l.Writes, storage.Write{Rel: w.Rel, Text: w.Text, From: w.From, Durable: w.Durable, MayFail: w.MayFail})
 	}
-	d, err := st.LandWrites(ctx, l)
+	d, err := st.landWrites(ctx, l)
 	state := partLanded
 	switch {
 	case errors.Is(err, storage.ErrNotCommitted):

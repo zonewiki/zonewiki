@@ -75,8 +75,8 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 			oplog.Logf("%s: %s", doing, pages.ErrLogDetail(err))
 		}
 		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
-		if left, pending := pages.OldCopiesKept(uncommitted); left || pending {
-			return nil, sps.copiesLeftRefusal(from, folder, left, uncommitted) // the space keeps the copy, open
+		if left, pending, unknown := pages.OldCopiesKept(uncommitted); left || pending || unknown {
+			return nil, sps.copiesLeftRefusal(from, folder, left, unknown, uncommitted) // the space keeps the copy, open
 		}
 	}
 	// What else is left is deleted with the folder, but for its task folder
@@ -97,12 +97,14 @@ func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, 
 // the pages moved, the copies named as the folder lists them now (from
 // itself where it lists none), and nothing after the move was done, so
 // the space holds them, open, until it is ended again: once they are
-// checked where one is left (changed meanwhile), after the next start,
-// which takes them away, where none is. uncommitted: what the move
+// checked where one is left (changed meanwhile, or a write beside the
+// new failed) and an admin cleared the earlier move, after the next start
+// where none is (unknown: whether the start takes them away can't be
+// told). uncommitted: what the move
 // answered too; where a commit of it failed (storage.ErrNotCommitted)
 // the answer says the pages in folder aren't committed. Who ends a
 // space by moving its pages is in it, so sees the names.
-func (sps *Spaces) copiesLeftRefusal(from, folder string, left bool, uncommitted error) error {
+func (sps *Spaces) copiesLeftRefusal(from, folder string, left, unknown bool, uncommitted error) error {
 	paths, _, _ := sps.FolderHolds(from)
 	var names []string
 	for _, p := range paths {
@@ -117,8 +119,11 @@ func (sps *Spaces) copiesLeftRefusal(from, folder string, left bool, uncommitted
 	if errors.Is(uncommitted, storage.ErrNotCommitted) {
 		note = msgSpaceEndCopyNotCommitted.With(folder).String()
 	}
-	if left {
+	switch {
+	case left:
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyLeft, strings.Join(names, ", "), note)
+	case unknown:
+		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyUnknown, strings.Join(names, ", "), note)
 	}
 	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceEndCopyPending, strings.Join(names, ", "), note)
 }

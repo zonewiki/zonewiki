@@ -371,3 +371,39 @@ func TestMoveFolderAcrossStoresWaitsForAPendingLoss(t *testing.T) {
 		t.Errorf("a folder move out of dev after the start: %v", err)
 	}
 }
+
+// Inside dev, while its loss of dev/a is pending, a rename of dev/a is
+// refused in the same words, nothing written, so the page can't stay in
+// dev and main both.
+func TestMoveAcrossStoresWaitsRenameInsideTheStore(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n"})
+	movedAcrossWaitsStopped(t, pg, func() error { return movedAcrossWaitsRename(pg, "dev/a", "main/a") })
+	movedAcrossWaitsRefused(t, pg, func() error { return movedAcrossWaitsRename(pg, "dev/a", "dev/a2") })
+	if storePage(pg, "main/a.md") == "" || storePage(pg, "dev/a2.md") != "" || storePage(pg, "dev/a.md") != "" {
+		t.Errorf("after the start main/a %q, dev/a2 %q, dev/a %q: want main/a alone", storePage(pg, "main/a.md"), storePage(pg, "dev/a2.md"), storePage(pg, "dev/a.md"))
+	}
+}
+
+// A move whose old copy was left (changed by hand between the parts:
+// kept, for an admin) holds back a move out of that store, in its own
+// words, nothing written.
+func TestMoveAcrossStoresWaitsForALeftCopy(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n"})
+	pg.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			pg.Steps = nil
+			return os.WriteFile(filepath.Join(pg.Cfg.Data, "dev", "a.md"), []byte("# A by hand\n"), 0o600)
+		}
+		return nil
+	}
+	if _, err := Partly(movedAcrossWaitsRename(pg, "dev/a", "main/a")); err != nil {
+		t.Fatal(err)
+	}
+	heads := []string{movedAcrossHead(t, pg, "main"), movedAcrossHead(t, pg, "dev")}
+	if err := movedAcrossWaitsRename(pg, "dev/x", "main/x2"); !errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesLeft.With().String() {
+		t.Errorf("a move out of dev with a copy left answers %v, want %q", err, msgMoveCopiesLeft)
+	}
+	if movedAcrossHead(t, pg, "main") != heads[0] || movedAcrossHead(t, pg, "dev") != heads[1] || storePage(pg, "main/x2.md") != "" {
+		t.Error("the refused move wrote something")
+	}
+}

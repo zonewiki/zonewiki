@@ -118,7 +118,22 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // all (an ErrBusy try never called it), its func once after it. A
 // version names the co-writers of the drafts it takes in (coWriterLines);
 // where they can't be read nothing is written.
-func (st *Store) LandWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
+//
+// A landing that would take an old copy a sequence's loss still names
+// elsewhere is refused first (landWaits); a sequence's own parts and
+// the start land by landWrites, past it.
+func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, error) {
+	if l.places() {
+		if err := st.landWaits(l); err != nil {
+			oplog.Logf("commit %q: %v", l.Message, err)
+			return storage.Landed{}, err
+		}
+	}
+	return st.landWrites(ctx, l)
+}
+
+// landWrites: LandWrites, but for landWaits.
+func (st *Store) landWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
 	message := l.Message
 	defer func() {
 		if err != nil {

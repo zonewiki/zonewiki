@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/history"
@@ -75,13 +76,16 @@ func (p SequencePart) Loses() bool { return p.Removes }
 // where it was. Left: the stores whose part takes files away and was
 // refused as one wasn't as read (storage.ErrChanged): the file stays,
 // never tried again; Pending: those whose part failed otherwise, kept
-// in the intent for the start.
+// in the intent for the start; Unknown: those not landed after a note
+// of the intent failed, whose intent doesn't read back with them pending
+// (unnoted): what the start does with them can't be told.
 type SequenceLanded struct {
 	ID      string
 	Parts   []storage.Landed
 	Stopped bool
 	Left    []storage.StoreKey
 	Pending []storage.StoreKey
+	Unknown []storage.StoreKey
 }
 
 // InPart: err, LandSequence's answer with s, says the change is made
@@ -90,7 +94,7 @@ type SequenceLanded struct {
 // some without a version (storage.ErrNotCommitted, as one store answers
 // it), nor where nothing landed.
 func (s SequenceLanded) InPart(err error) bool {
-	return s.ID != "" && pagefiles.WrittenAnyway(err) && (len(s.Left)+len(s.Pending) > 0 || !errors.Is(err, storage.ErrNotCommitted))
+	return s.ID != "" && pagefiles.WrittenAnyway(err) && (len(s.Left)+len(s.Pending)+len(s.Unknown) > 0 || !errors.Is(err, storage.ErrNotCommitted))
 }
 
 // Merged: the parts' Landed as one: the first part's Version and
@@ -233,7 +237,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 			err = st.landStep(StepLand, p.l)
 		}
 		if err == nil {
-			d, err = st.LandWrites(ctx, p.l)
+			d, err = st.landWrites(ctx, p.l)
 		}
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
@@ -248,7 +252,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 			left, in.f.Parts[i].Why = lossesAfter(parts, i), whyWriteFailed
 		}
 		if err := in.note(i, state, d.Version, left, whyGainFailed); err != nil {
-			return s.unnoted(parts, i, len(left) > 0, err)
+			return s.unnoted(in, parts, i, len(left) > 0, err)
 		}
 		if err := st.landStep(StepPart, p.l); err != nil {
 			return err
@@ -268,18 +272,33 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 }
 
 // unnoted: landParts' answer where the note after parts[i] failed
-// (err), the parts after it not landed, in the intent as written before
-// (pending): for the start to land. Where each of them loses (and no
-// MayFail write failed: stopped, they would be noted left), their
-// stores are Pending in s, the change made, its old copies taken away
-// at the next start, as a failed loss's; else made in part.
-func (s *SequenceLanded) unnoted(parts []seqPart, i int, stopped bool, err error) error {
-	rest := parts[i+1:]
-	if stopped || len(rest) == 0 || slices.ContainsFunc(rest, func(p seqPart) bool { return !p.Loses() }) {
-		return pagefiles.MadeInPart("a change across stores made in part", err)
+// (err), the parts after it not landed. Where a MayFail write failed
+// (stopped) the losses after it are left, Stopped. Otherwise each later
+// part that loses is Pending where the intent reads back with it
+// pending (the start lands it), else Unknown: what the start does with
+// it can't be told (the intent gone or unreadable: the start can't
+// finish it). The change is made, its old copies taken away at the next
+// start, where every later part loses and is Pending; else made in part.
+func (s *SequenceLanded) unnoted(in *sequenceIntent, parts []seqPart, i int, stopped bool, err error) error {
+	if stopped {
+		s.Stopped = true
+		return pagefiles.MadeInPart("a change across stores made in part, a write beside it failed", err)
 	}
-	for _, p := range rest {
-		s.Pending = append(s.Pending, p.Key)
+	var f intentFile
+	readErr := readJSON(filepath.Join(in.dir, "intent.json"), &f)
+	gains := false
+	for j := i + 1; j < len(parts); j++ {
+		switch {
+		case !parts[j].Loses():
+			gains = true
+		case readErr == nil && j < len(f.Parts) && f.Parts[j].State == partPending:
+			s.Pending = append(s.Pending, parts[j].Key)
+		default:
+			s.Unknown = append(s.Unknown, parts[j].Key)
+		}
+	}
+	if gains || len(s.Unknown) > 0 || len(s.Pending) == 0 {
+		return pagefiles.MadeInPart("a change across stores made in part", err)
 	}
 	return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", err)
 }

@@ -115,18 +115,20 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 // alone, which a door tells apart with errors.Is.
 var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
 
-// ErrMoveWaitsForStart, ErrMoveWaitsUnread: a move across stores
-// refused, nothing moved, as a store it takes pages from has a part of
-// an earlier move still to land at the next start, or that can't be
-// read (moveWaits): refusals a door tells apart with errors.Is.
+// ErrMoveWaitsForStart, ErrMoveWaitsUnread, ErrMoveCopiesLeft: a move
+// refused, nothing moved, as it takes pages from a store, or moves an
+// old copy, an earlier move's loss still names: to land at the next
+// start, unreadable, or left for an admin (moveWaits): refusals a door
+// tells apart with errors.Is.
 var (
 	ErrMoveWaitsForStart = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
 	ErrMoveWaitsUnread   = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsUnread)
+	ErrMoveCopiesLeft    = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft)
 )
 
 // moveWaits: the refusal of a move whose landing answered err, where
 // the store refused it as a store it takes pages from waits for the
-// next start (storage.ErrSequencePending, ErrSequenceUnread); nil for
+// next start (storage.ErrSequencePending, ErrSequenceUnread, ErrSequenceLeft); nil for
 // any other.
 func moveWaits(err error) error {
 	switch {
@@ -134,6 +136,8 @@ func moveWaits(err error) error {
 		return ErrMoveWaitsForStart
 	case errors.Is(err, storage.ErrSequenceUnread):
 		return ErrMoveWaitsUnread
+	case errors.Is(err, storage.ErrSequenceLeft):
+		return ErrMoveCopiesLeft
 	}
 	return nil
 }
@@ -438,15 +442,16 @@ func (pg *Pages) storeOfFile(path string) string {
 // move's old name (one that changed meanwhile, refused as such, or one
 // not taken away as a write beside the new ones failed: Stopped; either
 // for good, its intent kept for an admin, left to the mover to remove)
-// or is taken away at the next start (Pending); nil where every old
+// or is taken away at the next start (Pending), or can't be told
+// (Unknown: unnoted); nil where every old
 // name is taken away, or the move wasn't landed as a sequence.
 func oldCopiesKept(s store.SequenceLanded, at string) error {
-	left, pending := len(s.Left) > 0 || s.Stopped, len(s.Pending) > 0
-	if !left && !pending {
+	left, pending, unknown := len(s.Left) > 0 || s.Stopped, len(s.Pending) > 0, len(s.Unknown) > 0
+	if !left && !pending && !unknown {
 		return nil
 	}
-	err := fmt.Errorf("a move %s kept old copies: left in %q (stopped %t), pending in %q", s.ID, s.Left, s.Stopped, s.Pending)
-	return &LinksLeft{err: err, oldLeft: left, oldPending: pending, oldAt: at}
+	err := fmt.Errorf("a move %s kept old copies: left in %q (stopped %t), pending in %q, unknown in %q", s.ID, s.Left, s.Stopped, s.Pending, s.Unknown)
+	return &LinksLeft{err: err, oldLeft: left, oldPending: pending, oldUnknown: unknown, oldAt: at}
 }
 
 // moverWritesTasks: owner's task files are the mover's to re-point in

@@ -132,7 +132,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // folderMoveAsk), by the code the door sends back to the dialog
 // (refused=): a fixed list, said in fixed words, so a link puts no words
 // of its own in a dialog.
-var moveRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "unread": pages.ErrMoveWaitsUnread}
+var moveRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "unread": pages.ErrMoveWaitsUnread, "left": pages.ErrMoveCopiesLeft}
 
 // moveRefusedArg: the query argument that sends err's code in
 // moveRefusals back to a dialog ("&refused=changed"); "" for any other.

@@ -289,9 +289,10 @@ func TestSpaceEndPendingCopyRefusesAMoveBeforeTheStart(t *testing.T) {
 }
 
 // An end whose intent can't be noted after main's gain (intent.json
-// made a folder: the loss never runs, left to the start) keeps the
-// space and dev/b and says the start takes the copy away; a move again
-// is refused, as what the start lands can't be read, nothing moved.
+// made a folder: the loss never runs, and the start can't read it)
+// keeps the space and dev/b and says what becomes of the copy can't be
+// told; a move again is refused, as what the start lands can't be read,
+// nothing moved.
 func TestSpaceEndUnnotedIntentKeepsTheSpace(t *testing.T) {
 	d := twoRootsRefusedWiki(t)
 	d.wk.Content.Steps = func(step store.Step, l store.Landing) error {
@@ -311,14 +312,14 @@ func TestSpaceEndUnnotedIntentKeepsTheSpace(t *testing.T) {
 		return nil
 	}
 	err := spaceEndAcross(d)
-	if want := msgSpaceEndCopyPending.With("dev/b", "").String(); err == nil || err.Error() != want {
+	if want := msgSpaceEndCopyUnknown.With("dev/b", "").String(); err == nil || err.Error() != want {
 		t.Errorf("the end answers %v, want %q", err, want)
 	}
 	if d.text("dev/b") == "" || d.text("main/old-dev/b") == "" {
 		t.Errorf("b in dev %q and main %q, want both", d.text("dev/b"), d.text("main/old-dev/b"))
 	}
 	if sp, _ := d.wk.Spaces.spaceOf("dev"); sp.Ended {
-		t.Error("dev is ended though its copy is still there")
+		t.Error("dev is ended though what becomes of its copy can't be told")
 	}
 	d.wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		err = twoRootsRefusedYes(t, func(yes string) error {

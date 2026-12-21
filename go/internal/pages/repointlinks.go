@@ -355,7 +355,7 @@ func moreLinksLeft(left ...error) error {
 			m = l
 		default:
 			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted,
-				oldLeft: m.oldLeft || l.oldLeft, oldPending: m.oldPending || l.oldPending, oldAt: cmp.Or(m.oldAt, l.oldAt)}
+				oldLeft: m.oldLeft || l.oldLeft, oldPending: m.oldPending || l.oldPending, oldUnknown: m.oldUnknown || l.oldUnknown, oldAt: cmp.Or(m.oldAt, l.oldAt)}
 		}
 	}
 	if m == nil {
@@ -416,12 +416,14 @@ func leafErrors(errs []error) []error {
 // (uncommitted: landTheirs), that an old copy was kept, as it changed
 // meanwhile or a write beside the new failed (oldLeft: the page twice
 // until the mover removes the old copy), that an old copy is taken away
-// at the next start (oldPending), or several of these.
+// at the next start (oldPending), that whether it is taken away can't
+// be told (oldUnknown: the move's intent unreadable), or several of
+// these.
 type LinksLeft struct {
-	err                 error
-	left, uncommitted   bool
-	oldLeft, oldPending bool
-	oldAt               string
+	err                             error
+	left, uncommitted               bool
+	oldLeft, oldPending, oldUnknown bool
+	oldAt                           string
 }
 
 func (e *LinksLeft) Error() string {
@@ -434,6 +436,7 @@ func (e *LinksLeft) Error() string {
 		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
 		{e.oldLeft, fmt.Sprintf("its old copy is still at “%s”, as it changed meanwhile or a write beside it failed: check it, and remove it there", e.oldAt)},
 		{e.oldPending, fmt.Sprintf("its old copy at “%s” is taken away at Zonewiki's next start", e.oldAt)},
+		{e.oldUnknown, fmt.Sprintf("whether its old copy at “%s” is taken away can't be told: check it after Zonewiki's next start", e.oldAt)},
 	} {
 		if w.on {
 			said = append(said, w.said)
@@ -458,17 +461,18 @@ func OldCopy(err error) (at string, pending bool) {
 
 // OldCopiesKept: whether the move err answered, across stores, kept an
 // old copy at its old name for good (left: it changed meanwhile, or a
-// write beside the new failed) or until the next start (pending), with
-// links left or with its own commit failed (madeKeepingOld) alike: what
-// goes on to remove the old place (a space's end) stops there.
-func OldCopiesKept(err error) (left, pending bool) {
+// write beside the new failed), until the next start (pending), or
+// kept as far as can be told (unknown), with links left or with its own
+// commit failed (madeKeepingOld) alike: what goes on to remove the old
+// place (a space's end) stops there.
+func OldCopiesKept(err error) (left, pending, unknown bool) {
 	var l *LinksLeft
 	if m := (*madeKeptOld)(nil); errors.As(err, &m) {
 		l = m.old
 	} else if !errors.As(err, &l) {
-		return false, false
+		return false, false, false
 	}
-	return l.oldLeft, l.oldPending
+	return l.oldLeft, l.oldPending, l.oldUnknown
 }
 
 // madeKeptOld: a move made but not committed (made: WrittenAnyway) that

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
@@ -80,4 +81,29 @@ func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 	}
 	moveChangedSaid(d, where)
 	linksDoorsTexts(d, map[string]string{"ops/f/c": "", "dev/f/c": "# C\n", "ops/o": "# O\n\nby hand\n"})
+}
+
+// The rename and Move folder… dialogs say each refusal of a move held
+// back by an earlier one (refused=pending, unread, left) in its fixed
+// words, as the door's code sends them back (with history, and ops/o
+// linking both, each move asks).
+func TestMoveDialogsSayAMoveHeldBack(t *testing.T) {
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "dev/f/c": "# C\n", "ops/o": "[[{dev/c}]] [[{dev/f/c}]]\n"})
+	d.wk.Store.Cfg.Caps.History = true
+	if err := d.wk.Store.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "unread": pages.ErrMoveWaitsUnread, "left": pages.ErrMoveCopiesLeft} {
+		if got := moveRefusedArg(refused); got != "&refused="+code {
+			t.Errorf("%v sends %q, want the code %s", refused, got, code)
+		}
+		for _, where := range []string{
+			"/page/" + d.rel("dev", "c") + "?rename_name=" + d.rel("ops", "c") + "&refused=" + code,
+			"/folder/" + d.rel("dev", "f") + "?move_to=" + quote(d.rel("ops", "f")) + "&refused=" + code,
+		} {
+			if body := html.UnescapeString(d.do("alice", "GET", where, nil).Body.String()); !strings.Contains(body, refused.Error()) {
+				t.Errorf("the dialog at %s doesn't say %q: %.300s", where, refused.Error(), body)
+			}
+		}
+	}
 }
