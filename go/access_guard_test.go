@@ -243,11 +243,23 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 		}
 	}
 	now := s.outside(nil, func(n ast.Node) bool { return s.of(n, "Store", "Settings") })
+	mixed := map[string][]string{}
 	for where := range s.outside(nil, func(n ast.Node) bool { return s.of(n, "Access", "SettingsUnder") }) {
 		if now[where] != nil {
-			t.Errorf("%s reads the settings through SettingsUnder and Settings both (%s): read them through SettingsUnder alone", where, strings.Join(now[where], ", "))
+			mixed[where] = now[where]
 		}
 	}
+	holdTo(t, nil, mixed, readsBothSets, "reads the settings through SettingsUnder and Settings both",
+		"Read them through SettingsUnder alone.")
+}
+
+// readsBothSets: the functions that read the settings in effect (Settings)
+// beside the set their asker is put under (SettingsUnder), each for its
+// reason, with the number of its reads of Settings. ClonesStore: the setting
+// clone is the host's switch to stop clones, so it must be on in both sets
+// (fail closed); members and roles it still reads from the asker's set alone.
+var readsBothSets = map[string]int{
+	"internal/access/clone.go ClonesStore": 1,
 }
 
 // The files a guard doesn't count, each for its own rule. accessFile:
