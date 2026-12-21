@@ -389,7 +389,7 @@ func (ac *Access) mainTitle() string {
 
 // PageSeenBy: a line saying who sees the page slug, when it isn't everyone
 // (a made space's by its title and its member list as written, with the
-// people it comes to)
+// people it comes to, and its folder as the wiki's layout keeps it)
 // ("" for a page of a main space everyone is in): what an assistant must
 // know before it quotes the page elsewhere, or links to it from a page more
 // people read.
@@ -414,7 +414,7 @@ func (ac *Access) PageSeenBy(slug string) string {
 // PageSeenBy says it of a page: "the space Wiki, the main space
 // (everyone who uses the wiki)" or, narrowed, "(alice and carol)"; "the
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
-// private list, in spaces/~/alice/)".
+// private list, in spaces/~/alice/)", ~/alice/home/ in format 4.
 func (ac *Access) ListSeenBy(owner Owner) string {
 	p := ac.OwnerPlace(owner)
 	who := strings.TrimSuffix(strings.TrimSuffix(ac.WhoSees(p), " sees"), " see")
