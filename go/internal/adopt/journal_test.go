@@ -156,6 +156,7 @@ func TestAdoptJournalFieldsChecked(t *testing.T) {
 		{"an archive of another adopt", func(j *Journal) { j.Archive = ".zone/archive/adopted/~-alice-journal-1" }},
 		{"an archive of another key", func(j *Journal) { j.Archive = ".zone/archive/adopted/dev-1766300000" }},
 		{"an archive in a stage", func(j *Journal) { j.Step = JournalStage }},
+		{"listed in a stage", func(j *Journal) { j.Step, j.Archive, j.Listed = JournalStage, "", true }},
 		{"a key that is no store's", func(j *Journal) { j.Key = "../dev" }},
 		{"a key of the spaces' folder", func(j *Journal) { j.Key = "spaces" }},
 		{"a folder that is no store's", func(j *Journal) { j.Folder = "~/alice/../journal" }},

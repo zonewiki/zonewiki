@@ -471,6 +471,12 @@ func TestAdoptSpaceFileLeavesOneThere(t *testing.T) {
 	leftPrivate, errPrivate := wk.AdoptSpaceFileOnHost(h, "~/alice/journal", "Journal", nil)
 	leftHome, errHome := wk.AdoptSpaceFileOnHost(h, "~/alice/home", "", nil)
 	leftBarn, errBarn := wk.AdoptSpaceFileOnHost(h, "barn", "The barn", entries(t, wk, "alice:owns"))
+	if _, err := wk.AdoptSpaceFileOnHost(h, "main", "", nil); err == nil || !strings.Contains(err.Error(), "no space's folder adopt takes") {
+		t.Errorf("the main space's file written by adopt: %v", err)
+	}
+	if _, err := wk.AdoptSpaceFileOnHost(h, "a/../b", "", nil); err == nil || !strings.Contains(err.Error(), "no space's folder adopt takes") {
+		t.Errorf("a key that is no store's: written: %v", err)
+	}
 	h.Unlock()
 	if !strings.Contains(leftMade, "differ") || errMade != nil || !strings.Contains(leftPrivate, "the adopt's") || errPrivate != nil {
 		t.Errorf("made %q %v, private %q %v; want both left, garden's members said to differ", leftMade, errMade, leftPrivate, errPrivate)
