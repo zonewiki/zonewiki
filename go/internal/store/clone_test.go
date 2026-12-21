@@ -485,6 +485,44 @@ func TestCloneRefusedPkt(t *testing.T) {
 	}
 }
 
+// The refusal of a pack's request is one ERR pkt alone, as the answer's
+// first line, which git prints as its remote error; why on one line.
+func TestClonePackRefusedPkt(t *testing.T) {
+	var out bytes.Buffer
+	if err := ClonePackRefused(&out, "this space is\nended"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "001cERR this space is ended\n"; out.String() != want {
+		t.Errorf("ClonePackRefused wrote %q, want %q", out.String(), want)
+	}
+}
+
+// A request asking what isn't served (deepen-not, any other kind, no
+// pkt-line) is ErrCloneNotServed, not a repository that can't be served,
+// with nothing written; and none of its errors, which go to the log,
+// quotes what the request said beside the kinds git's protocol knows:
+// a made-up kind, a want of a made-up id, bytes that are no pkt-line.
+func TestCloneNotServedQuotesNoRequest(t *testing.T) {
+	st, main, _, _ := cloneStore(t)
+	tip := cloneGit(t, main.dir(), "rev-parse", "HEAD")
+	var out bytes.Buffer
+	n, err := st.ClonePack(t.Context(), "main", pktLine("want "+tip+"\n")+pktLine("deepen-not refs/heads/x\n")+"0000", &out)
+	if !errors.Is(err, ErrCloneNotServed) || errors.Is(err, ErrCloneRefused) || n != 0 || out.Len() != 0 || !strings.Contains(err.Error(), `"deepen-not"`) {
+		t.Errorf("deepen-not: %d %q %v", n, out.String(), err)
+	}
+	for _, body := range []string{
+		pktLine("want "+tip+"\n") + pktLine("secret-word x\n") + "0000",
+		pktLine("want secret-word\n") + "0000" + pktLine("done\n"),
+		"secret-word",
+	} {
+		out.Reset()
+		_, err := st.ClonePack(t.Context(), "main", body, &out)
+		if err == nil || strings.Contains(err.Error(), "secr") || strings.Contains(err.Error(), "word") {
+			t.Errorf("%q: %v", body, err)
+		}
+	}
+}
+
 // cloneFailingWriter: a writer that takes ok bytes, then fails.
 type cloneFailingWriter struct{ ok int }
 

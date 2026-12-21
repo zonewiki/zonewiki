@@ -356,3 +356,22 @@ func TestCloneRunsOnlyWhenJudged(t *testing.T) {
 		}
 	}
 }
+
+// cloneUnreadable: a pack request whose reading fails, as a body that
+// breaks off does (neither the end nor too long).
+type cloneUnreadable struct{}
+
+var errCloneUnreadable = errors.New("the body broke off")
+
+func (cloneUnreadable) Read([]byte) (int, error) { return 0, errCloneUnreadable }
+
+// A member's pack request that can't be read is that error, and the
+// store runs on nothing: no byte written.
+func TestCloneUnreadablePackRunsNothing(t *testing.T) {
+	ac := cloneJudgeAccess(t)
+	var out bytes.Buffer
+	ans, n, err := ac.Clone(context.Background(), AsUser("bob"), "dev", cloneUnreadable{}, &out)
+	if ans.Verdict != Clones || !errors.Is(err, errCloneUnreadable) || n != 0 || out.Len() != 0 {
+		t.Errorf("an unreadable pack request: %+v %d %v %q", ans, n, err, out.String())
+	}
+}

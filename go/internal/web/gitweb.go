@@ -8,10 +8,14 @@
 package web
 
 import (
+	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
@@ -31,14 +35,58 @@ const (
 	gitPackType    = "application/x-git-upload-pack-result"
 )
 
+// The slots of packs being sent (design-9 section 6): at most
+// gitSlotsAll at once in the whole wiki and gitSlotsEach by user; one
+// asked for while they are taken waits gitSlotsRetry (Retry-After).
+const (
+	gitSlotsAll   = 2
+	gitSlotsEach  = 1
+	gitSlotsRetry = 30 * time.Second
+)
+
+// gitSlots: the packs being sent now, in all and by user, counted in
+// memory only: nothing of it is stored, a start begins with none.
+type gitSlots struct {
+	sync.Mutex
+	all    int
+	byUser map[string]int
+}
+
+// take: a slot for a pack of user's, and the function that gives it back;
+// ok false: none free (no slot taken).
+func (s *gitSlots) take(user string) (free func(), ok bool) {
+	s.Lock()
+	defer s.Unlock()
+	if s.all >= gitSlotsAll || s.byUser[user] >= gitSlotsEach {
+		return nil, false
+	}
+	if s.byUser == nil {
+		s.byUser = map[string]int{}
+	}
+	s.all++
+	s.byUser[user]++
+	return func() {
+		s.Lock()
+		defer s.Unlock()
+		s.all--
+		if s.byUser[user]--; s.byUser[user] <= 0 {
+			delete(s.byUser, user)
+		}
+	}, true
+}
+
 // gitDoor: GET and POST /git/{repo...}. In order: the token (401 without
 // a right one, before anything is looked up, so a space that isn't there
 // and a wrong token can't be told apart; wrong ones counted as at /mcp);
 // the route (gitRoute); then the judge and the store's run in one call
-// (Access.Clone), answered by its verdict and the run's end.
+// (Access.Clone), answered by its verdict and the run's end; a pack's
+// request first has its body unpacked (gitBody) and takes a slot
+// (gitSlots: 429 while none is free; an advertisement takes none).
 // Whatever isn't a clone of a space the asker clones is the not-there
 // twin (gitNotThere), byte for byte the same; a space they are in that is
-// closed is told why in git's words (gitRefused). No answer is kept.
+// closed is told why in git's words (gitRefused). No answer is kept;
+// each pack and each failed run writes a log line (gitLogged), a
+// refusal none.
 func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	r, ok := sv.gitAsker(w, r)
@@ -53,48 +101,93 @@ func (sv *Server) gitDoor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body io.Reader // nil: the advertisement
-	kind := gitRefsType
 	if pack {
-		if r.Header.Get("Content-Encoding") != "" {
-			// Git gzips a long list of haves; until the door unpacks it
-			// (design-9 section 3), it is refused rather than handed to
-			// git as it came, the same for every path.
-			http.Error(w, "Unsupported Media Type", http.StatusUnsupportedMediaType)
+		if body, ok = gitBody(w, r); !ok {
 			return
 		}
-		body, kind = r.Body, gitPackType
+		free, ok := sv.gitSlots.take(userOf(r).Name)
+		if !ok {
+			w.Header().Set("Retry-After", store.Itoa(int(gitSlotsRetry.Seconds())))
+			http.Error(w, "Too Many Requests: other clones are being sent", http.StatusTooManyRequests)
+			return
+		}
+		defer free()
 	}
-	out := newGitFlusher(w, kind)
+	out := newGitFlusher(w, pack)
+	start := sv.wk.Store.Now()
 	ans, n, err := sv.wk.Access.Clone(r.Context(), userOf(r), key, body, out)
 	switch ans.Verdict {
 	case access.Clones:
-		gitEnded(w, out, key, n, err)
+		if pack || err != nil {
+			gitLogged(r, key, n, sv.wk.Store.Now().Sub(start), err)
+		}
+		gitEnded(w, out, n, err)
 	case access.CloneClosed:
-		gitRefused(w, ans.Why.String())
+		gitRefused(w, pack, ans.Why.String())
 	default:
 		gitNotThere(w)
 	}
 }
 
-// gitEnded answers what the store's run ended in (Access.Clone), n bytes written to out.
-// Once anything went out, the answer is under way: it ends where it
-// stopped (the client reports an early end), and a refusal after it would
-// only be garbage in the pack. Before that, a store that has no such
-// repository is the not-there twin, and any other failure (a repository
-// that can't be served, git failing or giving nothing) refuses in git's
-// words, the cause in the log.
-func gitEnded(w http.ResponseWriter, out *gitFlusher, key storage.StoreKey, n int64, err error) {
+// gitBody: the body of r, a pack's request, as git sent it: as it came,
+// or gzip unpacked (git gzips a long list of haves) and read at most
+// bodyMax unpacked (past it the read fails as one past the body limit
+// does: 413, gitEnded). Another encoding is 415, a gzip body that isn't
+// one 400, before any lookup, the same for every path. ok false:
+// answered.
+func gitBody(w http.ResponseWriter, r *http.Request) (io.Reader, bool) {
+	switch r.Header.Get("Content-Encoding") {
+	case "":
+		return r.Body, true
+	case "gzip":
+		z, err := gzip.NewReader(r.Body)
+		if err != nil {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return nil, false
+		}
+		return http.MaxBytesReader(w, z, bodyMax), true
+	}
+	http.Error(w, "Unsupported Media Type", http.StatusUnsupportedMediaType)
+	return nil, false
+}
+
+// gitLogged: the log's line of a pack, or of a run that failed: who (the
+// asker's user, the connection's name when one), which store, the bytes
+// written, the seconds, and how it ended (err nil: done; else the
+// error, git's stderr in it bounded by the store). Never the token, a
+// header or what the request said (the store's errors quote none of it).
+func gitLogged(r *http.Request, key storage.StoreKey, n int64, took time.Duration, err error) {
+	who := fmt.Sprintf("%q", userOf(r).Name)
+	if via := viaOf(r); via != "" {
+		who += fmt.Sprintf(" via %q", via)
+	}
+	ended := "done"
+	if err != nil {
+		ended = "ended: " + err.Error()
+	}
+	oplog.Logf("clone of %q by %s: %d bytes in %.1fs, %s", key, who, n, took.Seconds(), ended)
+}
+
+// gitEnded answers what the store's run ended in (Access.Clone), n
+// bytes written to out. Once anything went out, the answer is under
+// way: it ends where it stopped (the client reports an early end), and
+// a refusal after it would only be garbage in the pack. Before that, a
+// store that has no such repository is the not-there twin; a pack's
+// request past bodyMax (as sent or unpacked) is 413; one asking what
+// isn't served is told so; any other failure (a repository that can't
+// be served, a body that can't be read, git failing or giving nothing)
+// refuses in git's words, the cause in the log (gitLogged).
+func gitEnded(w http.ResponseWriter, out *gitFlusher, n int64, err error) {
 	switch {
-	case err == nil:
-	case out.wrote:
-		oplog.Logf("clone of %q ended after %d bytes: %v", key, n, err)
+	case err == nil, out.wrote:
 	case errors.Is(err, store.ErrCloneNotThere):
 		gitNotThere(w)
 	case tooLarge(err):
 		tooLargeError(w, bodyMax) // the wants and haves, past bodyMax
+	case errors.Is(err, store.ErrCloneNotServed):
+		gitRefused(w, out.pack, store.MsgCloneNotServed.With().String())
 	default:
-		oplog.Logf("clone of %q refused: %v", key, err)
-		gitRefused(w, store.MsgCloneNotNow.With().String())
+		gitRefused(w, out.pack, store.MsgCloneNotNow.With().String())
 	}
 }
 
@@ -171,33 +264,46 @@ func gitNotThere(w http.ResponseWriter) {
 	http.Error(w, "Not Found", http.StatusNotFound)
 }
 
-// gitRefused: a clone refused with why, to one who is in the space: the
-// advertisement git prints as "remote error: <why>" (store.CloneRefused).
-func gitRefused(w http.ResponseWriter, why string) {
+// gitRefused: a clone refused with why, to one who is in the space, as
+// the answer git reads at that request and prints as "remote error:
+// <why>": the advertisement's (store.CloneRefused), or a pack's (pack:
+// store.ClonePackRefused, where the advertisement's would be a protocol
+// error and the words lost).
+func gitRefused(w http.ResponseWriter, pack bool, why string) {
+	if pack {
+		w.Header().Set("Content-Type", gitPackType)
+		_ = store.ClonePackRefused(w, why) // a client gone: nothing more to say
+		return
+	}
 	w.Header().Set("Content-Type", gitRefsType)
-	_ = store.CloneRefused(w, why) // a client gone: nothing more to say
+	_ = store.CloneRefused(w, why)
 }
 
 // gitFlusher: the response, flushed after every write, so git's
 // keepalives and each part of a pack reach the client as they come (a
 // proxy or the server's buffer holding them back would trip the client's
 // and noStalls' timeouts). wrote: a write was tried, so the status and
-// maybe part of the answer have gone out. kind: the Content-Type, set
-// on the first write, so an answer that isn't git's keeps its own.
+// maybe part of the answer have gone out. pack: the answer is a pack's,
+// not the advertisement; its Content-Type is set on the first write, so
+// an answer that isn't git's keeps its own.
 type gitFlusher struct {
 	w     http.ResponseWriter
 	rc    *http.ResponseController
-	kind  string
+	pack  bool
 	wrote bool
 }
 
-func newGitFlusher(w http.ResponseWriter, kind string) *gitFlusher {
-	return &gitFlusher{w: w, rc: http.NewResponseController(w), kind: kind}
+func newGitFlusher(w http.ResponseWriter, pack bool) *gitFlusher {
+	return &gitFlusher{w: w, rc: http.NewResponseController(w), pack: pack}
 }
 
 func (f *gitFlusher) Write(p []byte) (int, error) {
 	if !f.wrote {
-		f.w.Header().Set("Content-Type", f.kind)
+		kind := gitRefsType
+		if f.pack {
+			kind = gitPackType
+		}
+		f.w.Header().Set("Content-Type", kind)
 	}
 	f.wrote = true
 	n, err := f.w.Write(p)

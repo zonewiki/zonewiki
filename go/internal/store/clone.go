@@ -38,6 +38,13 @@ const (
 	// error says why, for the log; the door answers CloneRefused.
 	// Nothing was written.
 	ErrCloneRefused storeError = "store can't be cloned now"
+	// ErrCloneNotServed: the request of a pack asks what a clone doesn't
+	// serve (a deepen-not, git's --shallow-exclude; a kind of line or a
+	// place of one not served; bytes that are no request). The error
+	// says which kind, never more of what the request said; the door
+	// answers ClonePackRefused with MsgCloneNotServed. Nothing was
+	// written.
+	ErrCloneNotServed storeError = "the request asks what a clone doesn't serve"
 )
 
 const (
@@ -69,7 +76,7 @@ func (st *Store) CloneRefs(ctx context.Context, key storage.StoreKey, out io.Wri
 func (st *Store) ClonePack(ctx context.Context, key storage.StoreKey, body string, out io.Writer) (int64, error) {
 	req, err := cloneRequest(body)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+		return 0, fmt.Errorf("%w: %q: %w", ErrCloneNotServed, key, err)
 	}
 	return st.cloneRun(ctx, key, out, nil, gitrepo.Call{Timeout: clonePackTimeout}, req)
 }
@@ -110,6 +117,11 @@ var cloneServedWords = map[string]bool{
 	"have": false, "done": false,
 }
 
+// cloneRefusedWords: the kinds of a v0 request's line git sends that
+// aren't served, which an error may name; any other word is what the
+// request said, never quoted (the error goes to the log).
+var cloneRefusedWords = map[string]bool{"deepen-not": true, "filter": true}
+
 // cloneCaps: the capabilities of a want line passed on to git, the
 // name before a "=" (agent=x). Any other is dropped: git takes
 // include-tag with a value too (include-tag=1), and include-tag sends
@@ -131,8 +143,10 @@ func cloneServed(line string, flushed bool) (string, error) {
 	switch {
 	case line == "":
 		return line, nil
+	case !ok && !cloneRefusedWords[word]:
+		return "", errors.New("the request has a line of a kind git doesn't send")
 	case !ok || before == flushed || (word == "done" && line != "done"):
-		return "", fmt.Errorf("the request asks %q, which isn't served", word)
+		return "", fmt.Errorf("the request asks %q, which isn't served there", word)
 	case word == "want":
 		f := strings.Fields(line)
 		kept := slices.Clone(f[:min(2, len(f))]) // "want" and the id
@@ -153,7 +167,7 @@ func cloneServed(line string, flushed bool) (string, error) {
 func clonePkt(rest string) (line, next string, err error) {
 	n, err := strconv.ParseUint(rest[:min(4, len(rest))], 16, 16)
 	if err != nil || len(rest) < 4 || (n > 0 && n < 4) || int(n) > len(rest) || n > clonePktMax {
-		return "", "", fmt.Errorf("the request has no pkt-line at %q", rest[:min(4, len(rest))])
+		return "", "", errors.New("the request has no pkt-line where one should start")
 	}
 	if n == 0 {
 		return "", rest[4:], nil
@@ -248,6 +262,16 @@ func CloneRefused(out io.Writer, why string) error {
 	return err
 }
 
+// ClonePackRefused writes the answer that refuses a pack's request with
+// why, which git prints as "remote error: <why>": one pkt "ERR <why>"
+// (why on one line), where git reads its first line of the pack's
+// answer. (CloneRefused's service header would be a protocol error
+// there, and the words would be lost.)
+func ClonePackRefused(out io.Writer, why string) error {
+	_, err := io.WriteString(out, pktLine("ERR "+strings.Join(strings.Fields(why), " ")+"\n"))
+	return err
+}
+
 // pktLine: s as one pkt-line of git's protocol (its length in four hex
 // digits, the four counted, then s).
 func pktLine(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
@@ -272,7 +296,9 @@ func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writ
 		call.Input = body
 		if why != "" {
 			n, err := io.WriteString(out, pktLine("ERR "+why))
-			return int64(n), errors.Join(fmt.Errorf("clone of %q: %s", key, why), err)
+			// The log is told the refusal, not the want: what a
+			// request said is never logged.
+			return int64(n), errors.Join(fmt.Errorf("clone of %q: a want the branch doesn't reach", key), err)
 		}
 	}
 	// Last of the environment, so the server's own (GIT_PROTOCOL=

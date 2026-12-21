@@ -29,3 +29,9 @@ const msgSequenceNoStore said.Message = "This change reaches a place that none o
 // (ErrCloneRefused: HEAD on no branch with a commit, borrowed objects,
 // git failing before its first byte): the /git/ door's CloneRefused words.
 const MsgCloneNotNow said.Message = "this space's history can't be cloned now"
+
+// MsgCloneNotServed: what a fetch or clone is told, to one who clones the
+// space, whose request asks what isn't served (ErrCloneNotServed: git's
+// --shallow-exclude above all, the one such request git's client makes):
+// the /git/ door's ClonePackRefused words.
+const MsgCloneNotServed said.Message = "a space's history is cloned without --shallow-exclude: this request asks for what isn't served"

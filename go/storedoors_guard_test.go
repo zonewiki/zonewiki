@@ -35,7 +35,8 @@ var storeForDoors = []string{
 	// The /git/ door's (step 9): the refusal it writes, and the errors of
 	// CloneRefs and ClonePack it tells apart (constants, told by errors.Is),
 	// and the words of a refusal by the store (a catalog key).
-	"CloneRefused", "ErrCloneNotThere", "ErrCloneRefused", "MsgCloneNotNow",
+	"ClonePackRefused", "CloneRefused", "ErrCloneNotServed", "ErrCloneNotThere", "ErrCloneRefused",
+	"MsgCloneNotNow", "MsgCloneNotServed",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,

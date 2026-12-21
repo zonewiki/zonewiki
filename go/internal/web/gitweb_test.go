@@ -117,6 +117,20 @@ func gitDoorRefused(t *testing.T, why string) string {
 	return b.String()
 }
 
+// gitDoorRefusedAs: the refusal with why as the answer of kind gives
+// it: the advertisement's (gitRefsType), or a pack's ERR pkt alone.
+func gitDoorRefusedAs(t *testing.T, kind, why string) string {
+	t.Helper()
+	if kind == gitRefsType {
+		return gitDoorRefused(t, why)
+	}
+	var b bytes.Buffer
+	if err := store.ClonePackRefused(&b, why); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
 // No token, the same 401 on every path under /git/, before anything is
 // looked up: a real space, a made-up one, a path that is neither route.
 func TestGitDoorNoAuth401(t *testing.T) {
@@ -204,14 +218,15 @@ func TestGitDoorNotThereTwins(t *testing.T) {
 	gitDoorSame(t, "clone off", d.do("GET", gitDoorRefs("dev"), "alice-token", nil, ""), want)
 }
 
-// A space its member clones no more (ended) answers the advertisement
-// that refuses in git's words, on either request.
+// A space its member clones no more (ended) answers the refusal in
+// git's words, on either request each in its own form: the
+// advertisement's, and the ERR pkt alone of a pack's answer.
 func TestGitDoorClosedErr(t *testing.T) {
 	d := gitDoorWiki(t)
-	want := gitDoorRefused(t, "this space is ended: its history can't be cloned")
-	for _, w := range []*httptest.ResponseRecorder{d.do("GET", gitDoorRefs("garden"), "alice-token", nil, ""),
-		d.do("POST", "/git/garden/git-upload-pack", "alice-token", gitDoorPackType, "0000")} {
-		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != gitRefsType || w.Body.String() != want ||
+	why := "this space is ended: its history can't be cloned"
+	for kind, w := range map[string]*httptest.ResponseRecorder{gitRefsType: d.do("GET", gitDoorRefs("garden"), "alice-token", nil, ""),
+		gitPackType: d.do("POST", "/git/garden/git-upload-pack", "alice-token", gitDoorPackType, "0000")} {
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != kind || w.Body.String() != gitDoorRefusedAs(t, kind, why) ||
 			w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("ended: %d %v %q", w.Code, w.Header(), w.Body)
 		}
@@ -234,10 +249,10 @@ func TestGitDoorStoreRefusalErr(t *testing.T) {
 	if out, err := exec.Command("git", "-C", dir, "update-ref", "--no-deref", "HEAD", strings.TrimSpace(string(out))).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	want := gitDoorRefused(t, "this space's history can't be cloned now")
-	for _, w := range []*httptest.ResponseRecorder{d.do("GET", gitDoorRefs("dev"), "alice-token", nil, ""),
-		d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, "0000")} {
-		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != gitRefsType || w.Body.String() != want {
+	why := "this space's history can't be cloned now"
+	for kind, w := range map[string]*httptest.ResponseRecorder{gitRefsType: d.do("GET", gitDoorRefs("dev"), "alice-token", nil, ""),
+		gitPackType: d.do("POST", "/git/dev/git-upload-pack", "alice-token", gitDoorPackType, "0000")} {
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != kind || w.Body.String() != gitDoorRefusedAs(t, kind, why) {
 			t.Errorf("HEAD detached: %d %v %q", w.Code, w.Header(), w.Body)
 		}
 	}
@@ -247,22 +262,22 @@ func TestGitDoorStoreRefusalErr(t *testing.T) {
 // refusal is written after it, whatever the error; before it, the store's
 // refusal is told, and a repository that isn't there is the 404 twin.
 func TestGitDoorFailedMidwayEndsThere(t *testing.T) {
-	for _, err := range []error{errors.New("git upload-pack failed"), store.ErrCloneRefused, store.ErrCloneNotThere} {
+	for _, err := range []error{errors.New("git upload-pack failed"), store.ErrCloneRefused, store.ErrCloneNotServed, store.ErrCloneNotThere} {
 		w := httptest.NewRecorder()
-		out := newGitFlusher(w, gitPackType)
+		out := newGitFlusher(w, true)
 		n, _ := out.Write([]byte("0008NAK\n"))
-		gitEnded(w, out, "dev", int64(n), err)
+		gitEnded(w, out, int64(n), err)
 		if w.Body.String() != "0008NAK\n" || w.Code != http.StatusOK {
 			t.Errorf("%v after a write: %d %q", err, w.Code, w.Body)
 		}
 	}
 	w := httptest.NewRecorder()
-	gitEnded(w, newGitFlusher(w, gitPackType), "dev", 0, errors.New("git upload-pack answered nothing"))
-	if w.Body.String() != gitDoorRefused(t, "this space's history can't be cloned now") {
+	gitEnded(w, newGitFlusher(w, true), 0, errors.New("git upload-pack answered nothing"))
+	if w.Body.String() != gitDoorRefusedAs(t, gitPackType, "this space's history can't be cloned now") {
 		t.Errorf("a failure before a write: %q", w.Body)
 	}
 	w = httptest.NewRecorder()
-	gitEnded(w, newGitFlusher(w, gitPackType), "dev", 0, store.ErrCloneNotThere)
+	gitEnded(w, newGitFlusher(w, true), 0, store.ErrCloneNotThere)
 	if w.Code != http.StatusNotFound || w.Body.String() != "Not Found\n" {
 		t.Errorf("not there before a write: %d %q", w.Code, w.Body)
 	}
@@ -345,7 +360,7 @@ func TestGitDoorFlushes(t *testing.T) {
 	release := make(chan struct{})
 	sv := web(wikitest.New(t, nil)) // here: a t.Fatal in making it ends the test, not the handler's goroutine
 	srv := httptest.NewServer(noStalls(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		out := newGitFlusher(&policyWriter{ResponseWriter: w, sv: sv}, gitPackType)
+		out := newGitFlusher(&policyWriter{ResponseWriter: w, sv: sv}, true)
 		_, _ = out.Write([]byte("0005\x02"))
 		<-release
 		_, _ = out.Write([]byte("0000"))
@@ -378,17 +393,20 @@ func TestGitDoorFlushes(t *testing.T) {
 
 // Through a real git over HTTP: alice clones dev, and the clone holds its
 // branch, and so do alice's read token and vera's, a viewer's (the gates
-// let a read-only asker's POST of a pack through); an ended space's clone fails with git's "remote error" and the
-// words; bob's clone of dev fails as a space that isn't there.
+// let a read-only asker's POST of a pack through); an ended space's
+// clone fails with git's "remote error" and the words, and so does a
+// clone with --shallow-exclude, which the pack's refusal tells (git
+// prints an ERR pkt there too); bob's clone of dev fails as a space that
+// isn't there.
 func TestGitDoorRealClone(t *testing.T) {
 	d := gitDoorWiki(t)
 	srv := httptest.NewServer(d.h)
 	defer srv.Close()
 	home := t.TempDir()
-	clone := func(token, key string) (string, error) {
+	clone := func(token, key string, flags ...string) (string, error) {
 		dir := filepath.Join(t.TempDir(), "clone")
 		url := strings.Replace(srv.URL, "http://", "http://git:"+token+"@", 1) + "/git/" + key
-		cmd := exec.Command("git", "clone", url, dir)
+		cmd := exec.Command("git", append(append([]string{"clone"}, flags...), url, dir)...)
 		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}
 		out, err := cmd.CombinedOutput()
 		return dir + "\n" + string(out), err
@@ -408,6 +426,9 @@ func TestGitDoorRealClone(t *testing.T) {
 	}
 	if out, err := clone("alice-token", "garden"); err == nil || !strings.Contains(out, "remote error: this space is ended: its history can't be cloned") {
 		t.Errorf("the ended space: %v %s", err, out)
+	}
+	if out, err := clone("alice-token", "dev", "--shallow-exclude=main"); err == nil || !strings.Contains(out, "remote error: "+store.MsgCloneNotServed.With().String()) {
+		t.Errorf("a clone with --shallow-exclude: %v %s", err, out)
 	}
 	if out, err := clone("bob-token", "dev"); err == nil || !strings.Contains(out, "not found") {
 		t.Errorf("bob's clone of dev: %v %s", err, out)

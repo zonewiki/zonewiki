@@ -99,6 +99,9 @@ type Server struct {
 	// slowed down as one guessing passwords: "taken" tells that a space of
 	// the name is or was.
 	spaceNameThrottle *store.Throttle
+	// gitSlots: the packs the /git/ door sends now (gitweb.go); its own
+	// lock.
+	gitSlots gitSlots
 }
 
 // newServer: a server of wk, with what it keeps made.
