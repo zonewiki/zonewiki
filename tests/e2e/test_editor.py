@@ -607,15 +607,13 @@ def test_did_you_mean_points_the_link_at_the_page_of_that_name(page, wiki):
 
 @pytest.mark.parametrize("url", ["/edit/broken", "/edit/broken?section=2"])
 def test_done_that_git_fails_says_so(page, wiki, url):
-    # Done whose commit git refuses (a hook here) says so above the text,
+    # Done whose commit git refuses (its branch locked) says so above the text,
     # for a section as for the whole page, and leaves the text as it is.
     wiki.write("broken", "# Broken\n\n## Part\n\nold line\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
     head = wiki.head()
-    hook = wiki.root / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o755)
+    lock = wiki.branch_lock()
     page.goto(url)
     page.keyboard.press("Control+End")
     page.keyboard.type("\nnew line")
@@ -625,7 +623,7 @@ def test_done_that_git_fails_says_so(page, wiki, url):
     assert page.url.endswith(url)
     page_editor(page).expect_text(re.compile(r"old line\n\nnew line$"))
     assert wiki.head() == head
-    hook.unlink()
+    lock.unlink()
     page.get_by_role("button", name="Done").click()
     page.wait_for_url("**/page/broken")
     assert wiki.read("broken") == "# Broken\n\n## Part\n\nold line\n\nnew line"

@@ -124,10 +124,8 @@ def test_no_note_in_a_full_wiki(page, wiki, monkeypatch):
 
 
 def test_a_note_git_fails_says_so(page, wiki):
-    """A commit git refuses (a hook here): an alert says the note wasn't saved."""
-    hook = wiki.root / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o755)
+    """A commit git refuses (its branch locked): an alert says the note wasn't saved."""
+    lock = wiki.branch_lock()
     page.goto("/page/index")
     page.keyboard.press("c")
     page.keyboard.press("n")
@@ -137,6 +135,7 @@ def test_a_note_git_fails_says_so(page, wiki):
     assert dialog.value.message == "Not saved: Zonewiki couldn\u2019t write the note (its log says why)."
     dialog.value.accept()
     expect(page).to_have_url(re.compile(r"/page/index$"))
+    lock.unlink()
 
 
 def test_notes_page_has_a_new_note_button(page, wiki):

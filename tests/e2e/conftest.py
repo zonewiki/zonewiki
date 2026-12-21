@@ -141,6 +141,15 @@ class Wiki:
     def head(self) -> str:
         return self.git("rev-parse", "HEAD").strip()
 
+    def branch_lock(self) -> Path:
+        """Make git refuse every commit here until the returned lock is
+        removed: Zonewiki's git runs no hook (a failing pre-commit was the
+        way), so the branch's ref is locked, as another git moving it
+        would (go/internal/branchlocktest)."""
+        lock = self.root / ".git" / (self.git("symbolic-ref", "HEAD").strip() + ".lock")
+        lock.write_text("")
+        return lock
+
 
 _EMBED_RE = re.compile(r"\[\[tasks:\s*([^\]]*)\]\]", re.I)
 
