@@ -255,11 +255,11 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 
 // readsBothSets: the functions that read the settings in effect (Settings)
 // beside the set their asker is put under (SettingsUnder), each for its
-// reason, with the number of its reads of Settings. ClonesStore: the setting
+// reason, with the number of its reads of Settings. clonesStore: the setting
 // clone is the host's switch to stop clones, so it must be on in both sets
 // (fail closed); members and roles it still reads from the asker's set alone.
 var readsBothSets = map[string]int{
-	"internal/access/clone.go ClonesStore": 1,
+	"internal/access/clone.go clonesStore": 1,
 }
 
 // The files a guard doesn't count, each for its own rule. accessFile:
@@ -2512,8 +2512,6 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.Cfg":                     true,
 	"internal/web Store.CheckRoom":               true,
 	"internal/web Store.Clock":                   true,
-	"internal/web Store.ClonePack":               true, // the /git/ door's pack, asked only after access's ClonesStore said Clones for the same asker and key (gitDoor): no access given
-	"internal/web Store.CloneRefs":               true, // the /git/ door's advertisement, the same
 	"internal/web Store.CountUsage":              true,
 	"internal/web Store.Current":                 true,
 	"internal/web Store.EndRequest":              true,

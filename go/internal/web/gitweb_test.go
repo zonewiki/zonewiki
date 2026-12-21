@@ -26,9 +26,10 @@ import (
 
 // gitDoorSide: a wiki on the stores main, dev and garden (each its own
 // repository with a commit) behind its doors, with clone on: alice owns
-// dev and garden, which is ended; bob is in neither; carol is disabled.
-// Tokens: alice's MCP token "alice-token" and read token "alice-read",
-// bob's "bob-token", carol's "carol-token". Skipped without git, or where
+// dev and garden, which is ended; bob is in neither; carol, in dev, is
+// disabled; vera, a viewer, reads dev. Tokens: alice's MCP token
+// "alice-token" and read token "alice-read", bob's "bob-token", carol's
+// "carol-token", vera's "vera-token". Skipped without git, or where
 // the wiki is kept in another store.
 type gitDoorSide struct {
 	t  *testing.T
@@ -48,13 +49,14 @@ func gitDoorWiki(t *testing.T) *gitDoorSide {
 	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
+	wikitest.WithUsers(t, wk, "alice", "bob", "carol", "vera")
 	s := wk.Store.Settings()
 	s.Clone = true
 	s.Users["alice"].MCPToken, s.Users["alice"].MCPReadToken = people.HashToken("alice-token"), people.HashToken("alice-read")
 	s.Users["bob"].MCPToken = people.HashToken("bob-token")
 	s.Users["carol"].MCPToken, s.Users["carol"].Disabled = people.HashToken("carol-token"), true
-	gitDoorSpaceFile(t, wk, "dev", "members = alice:owns, carol:writes\n")
+	s.Users["vera"].MCPToken, s.Users["vera"].Role = people.HashToken("vera-token"), people.RoleViewer
+	gitDoorSpaceFile(t, wk, "dev", "members = alice:owns, carol:writes, vera:reads\n")
 	gitDoorSpaceFile(t, wk, "garden", "members = alice:owns\nended = yes\n")
 	sv := web(wk)
 	return &gitDoorSide{t: t, wk: wk, sv: sv, h: sv.NewHandler()}
@@ -247,7 +249,7 @@ func TestGitDoorStoreRefusalErr(t *testing.T) {
 func TestGitDoorFailedMidwayEndsThere(t *testing.T) {
 	for _, err := range []error{errors.New("git upload-pack failed"), store.ErrCloneRefused, store.ErrCloneNotThere} {
 		w := httptest.NewRecorder()
-		out := newGitFlusher(w)
+		out := newGitFlusher(w, gitPackType)
 		n, _ := out.Write([]byte("0008NAK\n"))
 		gitEnded(w, out, "dev", int64(n), err)
 		if w.Body.String() != "0008NAK\n" || w.Code != http.StatusOK {
@@ -255,15 +257,22 @@ func TestGitDoorFailedMidwayEndsThere(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	gitEnded(w, newGitFlusher(w), "dev", 0, errors.New("git upload-pack answered nothing"))
+	gitEnded(w, newGitFlusher(w, gitPackType), "dev", 0, errors.New("git upload-pack answered nothing"))
 	if w.Body.String() != gitDoorRefused(t, "this space's history can't be cloned now") {
 		t.Errorf("a failure before a write: %q", w.Body)
 	}
 	w = httptest.NewRecorder()
-	gitEnded(w, newGitFlusher(w), "dev", 0, store.ErrCloneNotThere)
+	gitEnded(w, newGitFlusher(w, gitPackType), "dev", 0, store.ErrCloneNotThere)
 	if w.Code != http.StatusNotFound || w.Body.String() != "Not Found\n" {
 		t.Errorf("not there before a write: %d %q", w.Code, w.Body)
 	}
+}
+
+// A disabled user's token is no way in, though carol is in dev: the 401
+// of a wrong token, byte for byte.
+func TestGitDoorDisabledUser401(t *testing.T) {
+	d := gitDoorWiki(t)
+	gitDoorSame(t, "a disabled user's token", d.do("GET", gitDoorRefs("dev"), "carol-token", nil, ""), d.do("GET", gitDoorRefs("dev"), "", nil, ""))
 }
 
 // A session is no way in: alice's session cookie alone gets the 401.
@@ -334,8 +343,9 @@ func TestTokenAskerSameAsMCP(t *testing.T) {
 // keepalive) reaches the client while the rest is still to come.
 func TestGitDoorFlushes(t *testing.T) {
 	release := make(chan struct{})
+	sv := web(wikitest.New(t, nil)) // here: a t.Fatal in making it ends the test, not the handler's goroutine
 	srv := httptest.NewServer(noStalls(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		out := newGitFlusher(&policyWriter{ResponseWriter: w, sv: web(wikitest.New(t, nil))})
+		out := newGitFlusher(&policyWriter{ResponseWriter: w, sv: sv}, gitPackType)
 		_, _ = out.Write([]byte("0005\x02"))
 		<-release
 		_, _ = out.Write([]byte("0000"))
@@ -367,7 +377,8 @@ func TestGitDoorFlushes(t *testing.T) {
 }
 
 // Through a real git over HTTP: alice clones dev, and the clone holds its
-// branch; an ended space's clone fails with git's "remote error" and the
+// branch, and so do alice's read token and vera's, a viewer's (the gates
+// let a read-only asker's POST of a pack through); an ended space's clone fails with git's "remote error" and the
 // words; bob's clone of dev fails as a space that isn't there.
 func TestGitDoorRealClone(t *testing.T) {
 	d := gitDoorWiki(t)
@@ -389,6 +400,11 @@ func TestGitDoorRealClone(t *testing.T) {
 	dir, _, _ := strings.Cut(out, "\n")
 	if b, err := os.ReadFile(filepath.Join(dir, "b.md")); err != nil || string(b) != "# B\n" {
 		t.Errorf("the clone's b.md: %q %v", b, err)
+	}
+	for _, token := range []string{"alice-read", "vera-token"} {
+		if out, err := clone(token, "dev"); err != nil {
+			t.Errorf("the clone of dev with %s: %v %s", token, err, out)
+		}
 	}
 	if out, err := clone("alice-token", "garden"); err == nil || !strings.Contains(out, "remote error: this space is ended: its history can't be cloned") {
 		t.Errorf("the ended space: %v %s", err, out)

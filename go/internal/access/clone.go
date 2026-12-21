@@ -5,6 +5,8 @@
 package access
 
 import (
+	"context"
+	"io"
 	"slices"
 	"zonewiki/internal/place"
 	"zonewiki/internal/said"
@@ -12,7 +14,7 @@ import (
 	"zonewiki/internal/store"
 )
 
-// CloneVerdict: what the judge says of a clone (ClonesStore). The zero
+// CloneVerdict: what the judge says of a clone (clonesStore). The zero
 // value is CloneNotThere, so an answer not filled in clones nothing.
 type CloneVerdict int
 
@@ -35,7 +37,7 @@ type CloneAnswer struct {
 	Why     said.Said
 }
 
-// ClonesStore: may user clone the history of the store key, all its
+// clonesStore: may user clone the history of the store key, all its
 // commits (design-9 section 5), judged once under one set of settings
 // (Asker.Under; those in effect when it wasn't put under any):
 //
@@ -64,7 +66,7 @@ type CloneAnswer struct {
 // It fails closed: whatever can't be read is not there. A private space
 // whose file is gone is no one's to PlaceOf, so not there even to its
 // user, though their history still shows it (HistoryPlaceOf).
-func (ac *Access) ClonesStore(user Asker, key storage.StoreKey) CloneAnswer {
+func (ac *Access) clonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 	s, now := ac.SettingsUnder(user), ac.Settings()
 	user.Under = s
 	if s == nil || !s.Clone || now == nil || !now.Clone || ac.Layout() != place.SpaceStores || store.OpenerInUse() != nil || !ac.storeListed(key) {
@@ -81,6 +83,30 @@ func (ac *Access) ClonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 		return CloneAnswer{}
 	}
 	return CloneAnswer{Verdict: Clones}
+}
+
+// Clone: a clone's request of the store key, for user: the advertisement
+// (pack nil) or the pack for the wants and haves pack holds (at most the
+// web's body limit), written to out as git gives it, with how many bytes
+// were written and the store's error (store.CloneRefs, ClonePack). The
+// store runs only once the judge (clonesStore) says Clones for this user
+// and key; for any other answer nothing is read or written, and the door
+// answers by it. A pack that can't be read is the error, nothing written.
+func (ac *Access) Clone(ctx context.Context, user Asker, key storage.StoreKey, pack io.Reader, out io.Writer) (CloneAnswer, int64, error) {
+	ans := ac.clonesStore(user, key)
+	if ans.Verdict != Clones {
+		return ans, 0, nil
+	}
+	if pack == nil {
+		n, err := ac.CloneRefs(ctx, key, out)
+		return ans, n, err
+	}
+	body, err := io.ReadAll(pack)
+	if err != nil {
+		return ans, 0, err
+	}
+	n, err := ac.ClonePack(ctx, key, string(body), out)
+	return ans, n, err
 }
 
 // storeListed: key is one of the wiki's repositories, as the store's own

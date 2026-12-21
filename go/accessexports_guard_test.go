@@ -176,10 +176,10 @@ var accessForDoors = []string{
 	// forms (6a2): the routes of uploads, and read_file's and a page's
 	// Files' UploadFile, ask it before Sees.
 	"Access.UploadAt",
-	// The judge of a clone of a space's history (step 9): the door to
-	// /git/ asks it once per request and answers by its verdict, the words
-	// of a closed one in git's ERR line.
-	"Access.ClonesStore", "CloneAnswer", "CloneAnswer.Verdict", "CloneAnswer.Why",
+	// A clone of a space's history (step 9): the door to /git/ asks once
+	// per request, the judge and the store's run in one call, and answers
+	// by its verdict, the words of a closed one in git's ERR line.
+	"Access.Clone", "CloneAnswer", "CloneAnswer.Verdict", "CloneAnswer.Why",
 	"CloneVerdict", "CloneNotThere", "CloneClosed", "Clones",
 }
 

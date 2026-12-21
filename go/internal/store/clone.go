@@ -3,7 +3,7 @@
 // the door's /git/ routes (CloneRefs, ClonePack) and their refusal
 // (CloneRefused). Only the branch HEAD names and what it reaches leaves
 // the repository (design-9 sections 3, 4 and 6). Who may clone is
-// access's (ClonesStore); this finds the repository, checks it can be
+// access's (Access.Clone); this finds the repository, checks it can be
 // served alone and runs git upload-pack. Nothing is written to the
 // repository and no lock is taken: a write never waits for a clone.
 
