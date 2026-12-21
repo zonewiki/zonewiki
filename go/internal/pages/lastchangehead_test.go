@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // A head git couldn't read when the scan of who changed the pages starts
@@ -18,7 +19,7 @@ import (
 func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 	storeOnDiskOnly(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "p.md", "alice", "Update p")
+	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "rev-parse")
@@ -28,7 +29,7 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 			}
 		}
 	})
-	wantWho(t, "git again", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
+	wantWho(t, "git again", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
 }
 
 // A head git couldn't read when the repository moved leaves who changed
@@ -36,17 +37,17 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 	storeOnDiskOnly(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "p.md", "alice", "Update p")
+	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
-	wantWho(t, "scanned", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
-	commitPage(t, cn, "p.md", "bob", "Update p again")
+	wantWho(t, "scanned", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
+	commitPage(t, cn, "main/p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "rev-parse")
 		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil {
 			t.Errorf("the head failed: known, p %q", whoOfP(t, cn, by))
 		}
 	})
-	wantWho(t, "git again", whoFor(t, cn, alice, "p"), map[string]string{"p": "by bob"})
+	wantWho(t, "git again", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by bob"})
 }
 
 // A request that ended before its pages were listed starts no scan of
@@ -55,25 +56,25 @@ func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 // (review B4.3a1 M1). The next request's scan knows them.
 func TestLastCommitsTakeNoListingOfAnEndedRequest(t *testing.T) {
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "p.md", "alice", "Update p")
+	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	cn.WhoChanged(&shared.Req{User: alice, Ctx: ended})
-	wantWho(t, "after an ended request", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
-	commitPage(t, cn, "p.md", "bob", "Update p again")
+	wantWho(t, "after an ended request", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
+	commitPage(t, cn, "main/p.md", "bob", "Update p again")
 	cn.WhoChanged(&shared.Req{User: alice, Ctx: ended})
-	wantWho(t, "moved, after an ended request", whoFor(t, cn, alice, "p"), map[string]string{"p": "by bob"})
+	wantWho(t, "moved, after an ended request", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by bob"})
 }
 
 // whoOfP: what by says of p.md's last change.
 func whoOfP(t *testing.T, cn *Pages, by func(string, time.Time) string) string {
 	t.Helper()
-	st, err := cn.PageStore().Stat(context.Background(), "p")
+	st, err := cn.PageStore().Stat(context.Background(), "main/p")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return by("p", st.Modified)
+	return by("main/p", st.Modified)
 }
 
 // The scan reads the repository the wiki was in when it started, though
@@ -82,9 +83,9 @@ func whoOfP(t *testing.T, cn *Pages, by func(string, time.Time) string) string {
 // goroutine runs only once the test waits for it, after the move.
 func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "p.md", "alice", "Update p")
+	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	other := lastCommitsWiki(t)
-	commitPage(t, other, "p.md", "bob", "Update p")
+	commitPage(t, other, "main/p.md", "bob", "Update p")
 	data, pages := cn.Cfg.Data, (&shared.Req{User: access.AsUser("alice")}).PageFiles(cn.Shared)
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	lc := &cn.LastCommits
@@ -97,7 +98,7 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	<-done
 	cn.Cfg.Data = data
 	lc.RLock()
-	c, ok := lc.Pages["p.md"]
+	c, ok := lc.Pages["main/p.md"]
 	lc.RUnlock()
 	if !ok || c.Author != "alice" {
 		t.Errorf("p's last commit: %+v %v", c, ok)
@@ -111,16 +112,16 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
 	storeOnDiskOnly(t, "a history rewritten by git reset")
 	cn := lastCommitsWiki(t)
-	commitPage(t, cn, "p.md", "alice", "Update p")
+	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
-	wantWho(t, "scanned", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
-	commitPage(t, cn, "p.md", "bob", "Update p again")
-	wantWho(t, "moved", whoFor(t, cn, alice, "p"), map[string]string{"p": "by bob"})
-	if r := cn.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
+	wantWho(t, "scanned", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
+	commitPage(t, cn, "main/p.md", "bob", "Update p again")
+	wantWho(t, "moved", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by bob"})
+	if r := storetest.GitIn(t, cn.Store, "main", "reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	past := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "p.md"), past, past); err != nil {
+	if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "main", "p.md"), past, past); err != nil {
 		t.Fatal(err)
 	}
 	lc := &cn.LastCommits
@@ -136,5 +137,5 @@ func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
 	if started {
 		t.Error("a scan started on a listing that failed")
 	}
-	wantWho(t, "rewritten", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
+	wantWho(t, "rewritten", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
 }

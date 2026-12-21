@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/store/storetest"
 )
 
 // A search by who sees no folder (frank, outside a narrowed main space)
@@ -15,9 +16,8 @@ import (
 func TestGrepOfWhoSeesNoFolderReadsNoPage(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	p := filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "diary.md")
+	storetest.GitOn(t, cn.Store)
+	p := filepath.Join(cn.Cfg.Data, "~", "alice", "home", "diary.md")
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}

@@ -109,14 +109,14 @@ func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
 		movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), n), []byte(n))
 	}
 	from, to := layouttest.Space("dev", "y"), layouttest.Space("ops", "sub/x2")
-	movesPutFile(t, cn, from+".md", []byte("[a](/spaces/dev/_assets/Scan [2] copy.pdf) [e](/spaces/dev/_assets/smile :) b.png)\n"+
-		"[t](/spaces/dev/_assets/p q.pdf (v1)) [b](_assets/a (1 b.pdf) [r](_assets/r ].pdf) [c](_assets/x y.pdf (title))\n"))
+	movesPutFile(t, cn, from+".md", []byte("[a](/dev/_assets/Scan [2] copy.pdf) [e](/dev/_assets/smile :) b.png)\n"+
+		"[t](/dev/_assets/p q.pdf (v1)) [b](_assets/a (1 b.pdf) [r](_assets/r ].pdf) [c](_assets/x y.pdf (title))\n"))
 	alice := access.AsUser("alice")
 	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to)); err != nil {
 		t.Fatal(err)
 	}
-	want := "[a](/spaces/ops/_assets/Scan%20%5B2%5D%20copy.pdf) [e](/spaces/ops/_assets/smile%20%3A%29%20b.png)\n" +
-		"[t](/spaces/ops/_assets/p%20q.pdf (v1)) [b](../_assets/a%20%281%20b.pdf) [r](../_assets/r%20%5D.pdf) [c](../_assets/x%20y.pdf (title))\n"
+	want := "[a](/ops/_assets/Scan%20%5B2%5D%20copy.pdf) [e](/ops/_assets/smile%20%3A%29%20b.png)\n" +
+		"[t](/ops/_assets/p%20q.pdf (v1)) [b](../_assets/a%20%281%20b.pdf) [r](../_assets/r%20%5D.pdf) [c](../_assets/x%20y.pdf (title))\n"
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 		t.Errorf("moved: %q, want %q", got, want)
 	}
@@ -166,7 +166,7 @@ func TestAMoveRefusesABracketedNameItCantLookAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	from := layouttest.Space("dev", "y")
-	movesPutFile(t, cn, from+".md", []byte("[a](/spaces/dev/_assets/Scan [2] c.pdf)\n"))
+	movesPutFile(t, cn, from+".md", []byte("[a](/dev/_assets/Scan [2] c.pdf)\n"))
 	if plan, err := cn.PlanUploads(map[string]string{from: layouttest.Space("ops", "y")}); err == nil {
 		t.Errorf("planned, copies %q", copiesSaid(plan))
 	}

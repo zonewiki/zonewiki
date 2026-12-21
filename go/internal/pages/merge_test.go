@@ -3,6 +3,7 @@ package pages
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pastContentMergePage: a content with git and the users alice and bob,
@@ -19,15 +21,15 @@ import (
 func pastContentMergePage(t *testing.T, now string) (*Pages, string) {
 	t.Helper()
 	cn := testPages(t, nil)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
+	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	withUsers(t, cn, "alice", "bob")
-	path := filepath.Join(cn.Cfg.Data, "p.md")
+	storetest.GitOn(t, cn.Store)
+	path := filepath.Join(cn.Cfg.Data, "main", "p.md")
 	if store.OpenerInUse() != nil { // bob's draft, landed as one: no version made
 		cn.PageStore()
-		if _, err := cn.Land(store.Landing{User: "bob", Message: "Update p", Draft: true, Writes: []storage.Write{{Rel: "p.md", Text: &now}}}); err != nil {
+		if _, err := cn.Land(store.Landing{User: "bob", Message: "Update p", Draft: true, Writes: []storage.Write{{Rel: "main/p.md", Text: &now}}}); err != nil {
 			t.Fatal(err)
 		}
 		return cn, path
@@ -36,7 +38,7 @@ func pastContentMergePage(t *testing.T, now string) (*Pages, string) {
 		t.Fatal(err)
 	}
 	cn.NoteDraft(path, "bob")
-	t.Cleanup(func() { cn.ForgetDrafts("p.md") })
+	t.Cleanup(func() { cn.ForgetDrafts("main/p.md") })
 	return cn, path
 }
 
@@ -51,7 +53,7 @@ func TestMergeSaveKeepsBothSidesOfAConflict(t *testing.T) {
 	theirs := "# P\n\none, bob's\ntwo\nthree\n"
 	cn, path := pastContentMergePage(t, theirs)
 	alice := access.AsUser("alice")
-	s := &EditorSave{Slug: "p", Path: path, Text: "# P\n\none, alice's\ntwo\nthree\n", FileHash: cn.KeepGivenBase(base), Current: &theirs}
+	s := &EditorSave{Slug: "main/p", Path: path, Text: "# P\n\none, alice's\ntwo\nthree\n", FileHash: cn.KeepGivenBase(base), Current: &theirs}
 	m, ok := cn.MergeSave(s, alice)
 	if !ok || m.Clean || m.By != "bob" || m.SentHash != "" {
 		t.Fatalf("a conflict: ok %v, clean %v, by %q, sent %q", ok, m.Clean, m.By, m.SentHash)
@@ -90,7 +92,7 @@ func TestMergeSaveOfASectionFindsItAgain(t *testing.T) {
 	theirs := "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb\n"
 	cn, path := pastContentMergePage(t, theirs)
 	start := strings.Index(base, "## B")
-	s := &EditorSave{Slug: "p", Path: path, Text: "## B\n\nb, alice's\n", FileHash: cn.KeepGivenBase(base),
+	s := &EditorSave{Slug: "main/p", Path: path, Text: "## B\n\nb, alice's\n", FileHash: cn.KeepGivenBase(base),
 		Section: true, Start: start, End: len(base), Current: &theirs}
 	m, ok := cn.MergeSave(s, access.AsUser("alice"))
 	if !ok || !m.Clean || m.Content != "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb, alice's\n" {
@@ -542,10 +544,10 @@ func TestOwnNewPageByItsWriter(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	bobs := "# Home\n\nbob's line\n"
-	if err := cn.WriteDraft(ph, access.AsUser("bob"), draftSaveRead(cn, "index"), bobs, false); err != nil {
+	if err := cn.WriteDraft(ph, access.AsUser("bob"), draftSaveRead(cn, "main/index"), bobs, false); err != nil {
 		t.Fatal(err)
 	}
-	s := draftSaveRead(cn, "index")
+	s := draftSaveRead(cn, "main/index")
 	s.Text = bobs + "\nmore\n"
 	if !cn.OwnNewPage(s, "bob") {
 		t.Error("bob's own pending text: not his")

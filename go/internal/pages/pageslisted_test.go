@@ -17,20 +17,20 @@ import (
 func TestPageThereKeepsAFailureApart(t *testing.T) {
 	storeOnDiskOnly(t, "a folder named as a page's file")
 	t.Parallel()
-	cn := testPages(t, map[string]string{"a": "# A\n"})
-	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "b.md"), 0o777); err != nil {
+	cn := testPages(t, map[string]string{"main/a": "# A\n"})
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "main", "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if there, err := cn.PageThere(nil, "a"); !there || err != nil {
+	if there, err := cn.PageThere(nil, "main/a"); !there || err != nil {
 		t.Errorf("a: %v, %v", there, err)
 	}
-	if there, err := cn.PageThere(nil, "none"); there || err != nil {
+	if there, err := cn.PageThere(nil, "main/none"); there || err != nil {
 		t.Errorf("none: %v, %v", there, err)
 	}
-	if there, err := cn.PageThere(nil, "b"); there || err == nil || IsNoPage(err) {
+	if there, err := cn.PageThere(nil, "main/b"); there || err == nil || IsNoPage(err) {
 		t.Errorf("b, a folder: %v, %v", there, err)
 	}
-	if _, err := cn.PageText(nil, "none"); !IsNoPage(err) {
+	if _, err := cn.PageText(nil, "main/none"); !IsNoPage(err) {
 		t.Errorf("the text of none: %v", err)
 	}
 	if IsNoPage(errors.New("x")) || IsNoPage(context.Canceled) || !IsNoPage(storage.ErrNotExist) {
@@ -43,7 +43,7 @@ func TestPageThereKeepsAFailureApart(t *testing.T) {
 // that failed as a whole is an error, and seeds nothing.
 func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"a": "# A\n", "n/b": "# B\n"})
+	cn := testPages(t, map[string]string{"main/a": "# A\n", "main/n/b": "# B\n"})
 	rq := &shared.Req{}
 	got, err := cn.ListedFacts(rq)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
 			t.Errorf("%s: facts %+v", p.Slug, p.Info)
 		}
 	}
-	if !slices.Contains(slugs, "a") || !slices.Contains(slugs, "n/b") {
+	if !slices.Contains(slugs, "main/a") || !slices.Contains(slugs, "main/n/b") {
 		t.Errorf("listed %v", slugs)
 	}
 	if len(rq.Files) != len(got) {

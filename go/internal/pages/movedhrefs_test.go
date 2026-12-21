@@ -95,13 +95,13 @@ func TestAPageMovedToAnotherSpaceLinksItsCopiesRelatively(t *testing.T) {
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("not a"))
-	movesPutFile(t, cn, "x.md", []byte("![a](_assets/a.png) <img src=\"_assets/b.png\"> [g](_assets/gone.png) [o](/spaces/ops/_assets/o.png)\n"))
+	movesPutFile(t, cn, "x.md", []byte("![a](_assets/a.png) <img src=\"_assets/b.png\"> [g](_assets/gone.png) [o](/ops/_assets/o.png)\n"))
 	alice := access.AsUser("alice")
 	to := layouttest.Space("dev", "sub/x")
 	if _, _, err := cn.RenamePageOp(ph, alice, "x", to, "", yesTo(cn, alice, "x", to)); err != nil {
 		t.Fatal(err)
 	}
-	want := "![a](../_assets/a-2.png) <img src=\"../_assets/b.png\"> [g](/uploads/main/gone.png) [o](/spaces/ops/_assets/o.png)\n"
+	want := "![a](../_assets/a-2.png) <img src=\"../_assets/b.png\"> [g](/uploads/main/gone.png) [o](/ops/_assets/o.png)\n"
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 		t.Errorf("the moved page: %q, want %q", got, want)
 	}

@@ -17,24 +17,24 @@ import (
 // alone (and goes from the cache), and sharing mode hides the page.
 func TestCachesByStampServeNothingWithoutAStamp(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/a": "# Alpha\n\n[[b]]\n"})
-	if e := cn.PageMetaEntryOf("notes/a"); e.Title != "Alpha" {
+	cn := testPages(t, map[string]string{"main/notes/a": "# Alpha\n\n[[b]]\n"})
+	if e := cn.PageMetaEntryOf("main/notes/a"); e.Title != "Alpha" {
 		t.Fatalf("title %q", e.Title)
 	}
-	if cn.IsNoshare("notes/a") {
+	if cn.IsNoshare("main/notes/a") {
 		t.Fatal("notes/a is noshare")
 	}
-	metaStampNoFile(t, cn, "notes/a")
-	if e := cn.PageMetaEntryOf("notes/a"); e.Title == "Alpha" || e.Targets["b"] {
+	metaStampNoFile(t, cn, "main/notes/a")
+	if e := cn.PageMetaEntryOf("main/notes/a"); e.Title == "Alpha" || e.Targets["main/b"] {
 		t.Errorf("the cached entry served without a stamp: %+v", e)
 	}
 	cn.MetaMu.Lock()
-	_, kept := cn.MetaCache["notes/a"]
+	_, kept := cn.MetaCache["main/notes/a"]
 	cn.MetaMu.Unlock()
 	if kept {
 		t.Error("the entry of a page whose stamp can't be read stays cached")
 	}
-	if !cn.IsNoshare("notes/a") {
+	if !cn.IsNoshare("main/notes/a") {
 		t.Error("the cached noshare answer served without a stamp")
 	}
 }
@@ -46,8 +46,8 @@ func TestCachesByStampServeNothingWithoutAStamp(t *testing.T) {
 // or without.
 func TestSharingModeHidesAPageTheStoreWontRead(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/index": "# Notes\n"})
-	dir := filepath.Join(cn.Cfg.Data, "lost+found")
+	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
+	dir := filepath.Join(cn.Cfg.Data, "main", "lost+found")
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestSharingModeHidesAPageTheStoreWontRead(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, name+".md"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		slug := "lost+found/" + name
+		slug := "main/lost+found/" + name
 		if _, named := cn.SafeSlug(slug); !named {
 			t.Fatalf("SafeSlug refuses %s: the test asks nothing", slug)
 		}
@@ -74,7 +74,7 @@ func TestPageMetaFillsThroughTexts(t *testing.T) {
 	// SQLite's rows end on the context's Done, which database/sql watches
 	// from a goroutine of its own: no Err between pages to fail at.
 	storeOnDiskOnly(t, "a listing failed after its pages by its context's Err, asked between pages by git's walk alone")
-	cn := testPages(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n"})
+	cn := testPages(t, map[string]string{"main/a": "# A\n\n[[b]]\n", "main/b": "# B\n"})
 	ctx, count := context.Background(), &metaStampEnding{Context: context.Background(), left: 1 << 30}
 	if err := cn.PageStore().Texts(count, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestPageMetaFillsThroughTexts(t *testing.T) {
 		t.Fatalf("%d entries kept of a listing that failed", n)
 	}
 	cn.fillPageMeta(ctx)
-	for _, slug := range []string{"a", "b"} {
+	for _, slug := range []string{"main/a", "main/b"} {
 		pi, err := cn.PageStore().Stat(ctx, slug)
 		if err != nil {
 			t.Fatal(err)
@@ -98,10 +98,10 @@ func TestPageMetaFillsThroughTexts(t *testing.T) {
 			t.Errorf("%s: kept %v, at %v, now %v", slug, ok, e.At, pi.At)
 		}
 	}
-	if !cn.MetaCache["a"].Targets["b"] {
-		t.Errorf("a's targets %v", cn.MetaCache["a"].Targets)
+	if !cn.MetaCache["main/a"].Targets["main/b"] {
+		t.Errorf("a's targets %v", cn.MetaCache["main/a"].Targets)
 	}
-	delete(cn.MetaCache, "b")
+	delete(cn.MetaCache, "main/b")
 	if cn.fillPageMeta(ctx); len(cn.MetaCache) != 1 {
 		t.Errorf("a filled cache filled again: %d entries", len(cn.MetaCache))
 	}
@@ -112,12 +112,12 @@ func TestPageMetaFillsThroughTexts(t *testing.T) {
 // its stamp.
 func TestSharingModeHidesAPageTaggedSinceItWasAsked(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/a": "# A\n"})
-	if cn.IsNoshare("notes/a") {
+	cn := testPages(t, map[string]string{"main/notes/a": "# A\n"})
+	if cn.IsNoshare("main/notes/a") {
 		t.Fatal("notes/a is noshare before its tag")
 	}
-	storeByHand(t, cn, "notes/a.md", storeText("---\ntags: noshare\n---\n# A\n"))
-	if !cn.IsNoshare("notes/a") {
+	storeByHand(t, cn, "main/notes/a.md", storeText("---\ntags: noshare\n---\n# A\n"))
+	if !cn.IsNoshare("main/notes/a") {
 		t.Error("notes/a tagged noshare since it was asked: still for sharing")
 	}
 }
@@ -126,14 +126,14 @@ func TestSharingModeHidesAPageTaggedSinceItWasAsked(t *testing.T) {
 // sharing: hidden, and nothing is kept, so it shows again once it reads.
 func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/plain": "# Plain\n"})
-	if !cn.noshareIn(metaStampUnread{cn.PageStore()}, "notes/plain") {
+	cn := testPages(t, map[string]string{"main/notes/plain": "# Plain\n"})
+	if !cn.noshareIn(metaStampUnread{cn.PageStore()}, "main/notes/plain") {
 		t.Error("a page whose read failed is for sharing")
 	}
-	if _, kept := cn.NoshareCache["notes/plain"]; kept {
+	if _, kept := cn.NoshareCache["main/notes/plain"]; kept {
 		t.Error("a failed read is kept")
 	}
-	if cn.IsNoshare("notes/plain") {
+	if cn.IsNoshare("main/notes/plain") {
 		t.Error("readable: still hidden")
 	}
 }
@@ -143,17 +143,17 @@ func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
 // ask judges by the new tags.
 func TestSharingModeKeepsNoAnswerOfOldSettings(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/a": "---\ntags: private\n---\n# A\n"})
+	cn := testPages(t, map[string]string{"main/notes/a": "---\ntags: private\n---\n# A\n"})
 	reads := metaStampSwapReads{Pages: cn.PageStore(), during: func() {
 		s := *cn.Settings()
 		s.NoshareTags = map[string]bool{"private": true}
 		cn.Current.Store(&s)
 		cn.ForgetSettingsCaches()
 	}}
-	if cn.noshareIn(reads, "notes/a") {
+	if cn.noshareIn(reads, "main/notes/a") {
 		t.Fatal("hidden by the old settings' tags")
 	}
-	if !cn.IsNoshare("notes/a") {
+	if !cn.IsNoshare("main/notes/a") {
 		t.Error("the old settings' answer kept past their change")
 	}
 }
@@ -163,14 +163,14 @@ func TestSharingModeKeepsNoAnswerOfOldSettings(t *testing.T) {
 // without it.
 func TestAFolderKeepsNoSummaryOnAnotherEntry(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"a": "# A\n\nFirst.\n"})
-	e := cn.PageMetaEntryOf("a")
+	cn := testPages(t, map[string]string{"main/a": "# A\n\nFirst.\n"})
+	e := cn.PageMetaEntryOf("main/a")
 	other := storage.MakeStamp(1, 2, 3)
-	cn.MetaCache["a"] = pagefiles.PageMetaEntry{At: other, Title: "Other"}
-	if got := cn.folderSummary(context.Background(), "a", e); got != "First." {
+	cn.MetaCache["main/a"] = pagefiles.PageMetaEntry{At: other, Title: "Other"}
+	if got := cn.folderSummary(context.Background(), "main/a", e); got != "First." {
 		t.Errorf("summary %q", got)
 	}
-	if c := cn.MetaCache["a"]; c.Summarized || c.At != other {
+	if c := cn.MetaCache["main/a"]; c.Summarized || c.At != other {
 		t.Errorf("the other entry holds %q (summarized %v)", c.Summary, c.Summarized)
 	}
 }
@@ -179,19 +179,19 @@ func TestAFolderKeepsNoSummaryOnAnotherEntry(t *testing.T) {
 // its caller listed: the page changed between the two.
 func TestPageMetaKeepsTheStampOfTheTextRead(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"a": "# A\n"})
+	cn := testPages(t, map[string]string{"main/a": "# A\n"})
 	ctx := context.Background()
-	listed, err := cn.PageStore().Stat(ctx, "a")
+	listed, err := cn.PageStore().Stat(ctx, "main/a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	storeByHand(t, cn, "a.md", storeText("# Again\n"))
-	now, err := cn.PageStore().Stat(ctx, "a")
+	storeByHand(t, cn, "main/a.md", storeText("# Again\n"))
+	now, err := cn.PageStore().Stat(ctx, "main/a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := cn.MetaAt(ctx, "a", listed.At); e.Title != "Again" || e.At != now.At || cn.MetaCache["a"].At != now.At {
-		t.Errorf("entry %q at %v, kept at %v; the text read is at %v", e.Title, e.At, cn.MetaCache["a"].At, now.At)
+	if e := cn.MetaAt(ctx, "main/a", listed.At); e.Title != "Again" || e.At != now.At || cn.MetaCache["main/a"].At != now.At {
+		t.Errorf("entry %q at %v, kept at %v; the text read is at %v", e.Title, e.At, cn.MetaCache["main/a"].At, now.At)
 	}
 }
 
@@ -199,12 +199,12 @@ func TestPageMetaKeepsTheStampOfTheTextRead(t *testing.T) {
 // folder lists it (its file made a folder) is left out, no blank row.
 func TestAFolderLeavesOutAPageItCantStamp(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/x": "# X\n", "notes/y": "# Y\n"})
+	cn := testPages(t, map[string]string{"main/notes/x": "# X\n", "main/notes/y": "# Y\n"})
 	rq := &shared.Req{}
 	rq.PageFiles(cn.Shared)
-	metaStampNoFile(t, cn, "notes/x")
-	l, _ := cn.ListFolder(rq, "notes", pagefiles.FolderAsk{})
-	if got := pastContentSlugsOf(l); !slices.Equal(got, []string{"notes/y"}) {
+	metaStampNoFile(t, cn, "main/notes/x")
+	l, _ := cn.ListFolder(rq, "main/notes", pagefiles.FolderAsk{})
+	if got := pastContentSlugsOf(l); !slices.Equal(got, []string{"main/notes/y"}) {
 		t.Errorf("listed %v", got)
 	}
 }
@@ -214,16 +214,16 @@ func TestAFolderLeavesOutAPageItCantStamp(t *testing.T) {
 func TestFillPageMetaKeepsAskedEntry(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "an entry put meanwhile from the listing's context's Err, asked between pages by git's walk alone")
-	cn := testPages(t, map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"})
-	ctx := &fillPageMetaAsking{Context: context.Background(), cn: cn, slug: "a"}
+	cn := testPages(t, map[string]string{"main/a": "# A\n", "main/b": "# B\n", "main/c": "# C\n"})
+	ctx := &fillPageMetaAsking{Context: context.Background(), cn: cn, slug: "main/a"}
 	cn.fillPageMeta(ctx)
 	if !ctx.asked {
 		t.Fatal("the walk never asked its context's Err: the test asks nothing")
 	}
-	if e := cn.MetaCache["a"]; e.Title != "Asked" {
+	if e := cn.MetaCache["main/a"]; e.Title != "Asked" {
 		t.Errorf("the entry asked meanwhile replaced by the fill's: %+v", e)
 	}
-	for slug, title := range map[string]string{"b": "B", "c": "C"} {
+	for slug, title := range map[string]string{"main/b": "B", "main/c": "C"} {
 		if e := cn.MetaCache[slug]; e.Title != title {
 			t.Errorf("%s: entry %+v", slug, e)
 		}
@@ -236,7 +236,7 @@ func TestFillPageMetaKeepsAskedEntry(t *testing.T) {
 func TestFillPageMetaFreesOnce(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]int{"pages": 1, "none": 0} {
-		pages := map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"}
+		pages := map[string]string{"main/a": "# A\n", "main/b": "# B\n", "main/c": "# C\n"}
 		if want == 0 {
 			pages = map[string]string{}
 		}
@@ -264,7 +264,7 @@ func TestFillPageMetaFreesOnce(t *testing.T) {
 func TestFillPageMetaFailedFreesNothing(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a listing failed after its pages by its context's Err, asked between pages by git's walk alone")
-	cn := testPages(t, map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"})
+	cn := testPages(t, map[string]string{"main/a": "# A\n", "main/b": "# B\n", "main/c": "# C\n"})
 	freed := 0
 	cn.freeOS = func() { freed++ }
 	count := &metaStampEnding{Context: context.Background(), left: 1 << 30}

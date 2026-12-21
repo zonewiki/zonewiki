@@ -15,13 +15,13 @@ func TestPageReadsRefuseAnUploadPlanTheyCantRead(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
 	cn := spacesWiki(t)
 	writeSpace(t, cn, "dev", "members = alice:owns\n")
-	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "p.md"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "main", "p.md"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if plan, err := cn.PlanUploads(map[string]string{"p": layouttest.Space("dev", "p")}); err == nil {
+	if plan, err := cn.PlanUploads(map[string]string{"main/p": layouttest.Space("dev", "p")}); err == nil {
 		t.Errorf("a page that can't be read planned: %+v", plan)
 	}
-	if _, err := cn.PlanUploads(map[string]string{"gone": layouttest.Space("dev", "gone")}); err != nil {
+	if _, err := cn.PlanUploads(map[string]string{"main/gone": layouttest.Space("dev", "gone")}); err != nil {
 		t.Errorf("a page that isn't there refused the plan: %v", err)
 	}
 }

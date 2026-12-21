@@ -16,8 +16,8 @@ import (
 // IsNoshare, HiddenPage and the folder's list.
 func noshareUnreadAsk(cn *Pages) (noshare, hidden, listed bool) {
 	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
-	l, _ := cn.ListFolder(rq, "notes", pagefiles.FolderAsk{})
-	return cn.IsNoshare("notes/plain"), cn.HiddenPage(rq, "notes/plain"), slices.Contains(pastContentSlugsOf(l), "notes/plain")
+	l, _ := cn.ListFolder(rq, "main/notes", pagefiles.FolderAsk{})
+	return cn.IsNoshare("main/notes/plain"), cn.HiddenPage(rq, "main/notes/plain"), slices.Contains(pastContentSlugsOf(l), "main/notes/plain")
 }
 
 // A page whose file can't be read (its file, or its folder, unreadable)
@@ -32,9 +32,9 @@ func TestSharingModeHidesAPageItCantRead(t *testing.T) {
 	for _, what := range []string{"file", "folder"} {
 		t.Run(what, func(t *testing.T) {
 			t.Parallel()
-			cn := testPages(t, map[string]string{"notes/index": "# Notes\n", "notes/plain": "# Plain\n\nNothing secret.\n"})
+			cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n", "main/notes/plain": "# Plain\n\nNothing secret.\n"})
 			withUsers(t, cn, "alice")
-			p := filepath.Join(cn.Cfg.Data, "notes", "plain.md")
+			p := filepath.Join(cn.Cfg.Data, "main", "notes", "plain.md")
 			if what == "folder" {
 				p = filepath.Dir(p)
 			}
@@ -56,11 +56,11 @@ func TestSharingModeHidesAPageItCantRead(t *testing.T) {
 // answer of a page without the noshare tag: there is nothing to read.
 func TestSharingModeJudgesAPageWithNoFileByItsFolder(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/index": "# Notes\n"})
-	if cn.IsNoshare("notes/gone") {
+	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
+	if cn.IsNoshare("main/notes/gone") {
 		t.Error("a page with no file is noshare outside a noshare folder")
 	}
-	if !cn.IsNoshare("secret/gone") {
+	if !cn.IsNoshare("main/secret/gone") {
 		t.Error("a page with no file in a noshare folder is shared")
 	}
 }
@@ -73,24 +73,24 @@ func TestSharingModeJudgesAPageWithNoFileByItsFolder(t *testing.T) {
 func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
 	storeOnDiskOnly(t, "a folder named as a page's file")
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/index": "# Notes\n"})
+	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
 	withUsers(t, cn, "alice")
-	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "notes", "dir.md"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "main", "notes", "dir.md"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	// A path, whose read fails.
-	if cn.SafePath("notes/dir") == "" {
+	if cn.SafePath("main/notes/dir") == "" {
 		t.Fatal("notes/dir: no path")
 	}
 	for range 2 {
-		if !cn.IsNoshare("notes/dir") || !cn.HiddenPage(rq, "notes/dir") {
-			t.Errorf("notes/dir: noshare %v, hidden %v", cn.IsNoshare("notes/dir"), cn.HiddenPage(rq, "notes/dir"))
+		if !cn.IsNoshare("main/notes/dir") || !cn.HiddenPage(rq, "main/notes/dir") {
+			t.Errorf("notes/dir: noshare %v, hidden %v", cn.IsNoshare("main/notes/dir"), cn.HiddenPage(rq, "main/notes/dir"))
 		}
 	}
 	// The folder made a plain page of the same mtime: shown, so the
 	// failed read was not kept for that mtime.
-	dir := filepath.Join(cn.Cfg.Data, "notes", "dir.md")
+	dir := filepath.Join(cn.Cfg.Data, "main", "notes", "dir.md")
 	st, err := os.Stat(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
 	if err := os.Chtimes(dir, st.ModTime(), st.ModTime()); err != nil {
 		t.Fatal(err)
 	}
-	if cn.IsNoshare("notes/dir") || cn.HiddenPage(rq, "notes/dir") {
+	if cn.IsNoshare("main/notes/dir") || cn.HiddenPage(rq, "main/notes/dir") {
 		t.Error("notes/dir readable at the same mtime: still hidden (the failure kept)")
 	}
 }
@@ -118,7 +118,7 @@ func x3SharingModeHidesAPageTheStoreCantRead(t *testing.T) {
 		t.Run(op, func(t *testing.T) {
 			cn, fail := x3FailingWiki(t, "", nil)
 			withUsers(t, cn, "alice")
-			storeLand(t, cn, "alice", "Create", map[string]string{"notes/index.md": "# Notes\n", "notes/plain.md": "# Plain\n\nNothing secret.\n"})
+			storeLand(t, cn, "alice", "Create", map[string]string{"main/notes/index.md": "# Notes\n", "main/notes/plain.md": "# Plain\n\nNothing secret.\n"})
 			*fail = op + " notes/plain"
 			if noshare, hidden, listed := noshareUnreadAsk(cn); !noshare || !hidden || listed {
 				t.Errorf("%s fails: noshare %v, hidden %v, listed %v", op, noshare, hidden, listed)
@@ -137,26 +137,26 @@ func x3SharingModeHidesAPageTheStoreCantRead(t *testing.T) {
 // is on the way (SQLite's ENOTDIR since b6-8b3y).
 func TestSharingModeHidesAPagePastAFile(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"notes/index": "# Notes\n"})
+	cn := testPages(t, map[string]string{"main/notes/index": "# Notes\n"})
 	withUsers(t, cn, "alice")
-	storeLand(t, cn, "alice", "Add a file", map[string]string{"notes/file": "x"})
+	storeLand(t, cn, "alice", "Add a file", map[string]string{"main/notes/file": "x"})
 	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	for range 2 {
-		if !cn.IsNoshare("notes/file/x") || !cn.HiddenPage(rq, "notes/file/x") {
-			t.Errorf("notes/file/x: noshare %v, hidden %v", cn.IsNoshare("notes/file/x"), cn.HiddenPage(rq, "notes/file/x"))
+		if !cn.IsNoshare("main/notes/file/x") || !cn.HiddenPage(rq, "main/notes/file/x") {
+			t.Errorf("notes/file/x: noshare %v, hidden %v", cn.IsNoshare("main/notes/file/x"), cn.HiddenPage(rq, "main/notes/file/x"))
 		}
 	}
 }
 
 func TestHiddenPageAndSharing(t *testing.T) {
 	t.Parallel()
-	cn := testPages(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testPages)
+	cn := testPages(t, map[string]string{"main/secret/x": "# X\n"}) // noshare secret/ (testPages)
 	withUsers(t, cn, "alice")
 	alice, aliceSharing := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	if cn.HiddenPage(alice, layouttest.Own("alice", "x")) || !cn.HiddenPage(&shared.Req{User: access.AsUser("bob")}, layouttest.Own("alice", "x")) {
 		t.Error("private")
 	}
-	if cn.HiddenPage(alice, "secret/x") || !cn.HiddenPage(aliceSharing, "secret/x") || !cn.HiddenPage(aliceSharing, layouttest.Own("bob", "x")) {
+	if cn.HiddenPage(alice, "main/secret/x") || !cn.HiddenPage(aliceSharing, "main/secret/x") || !cn.HiddenPage(aliceSharing, layouttest.Own("bob", "x")) {
 		t.Error("sharing")
 	}
 	if cn.HiddenPage(nil, layouttest.Own("bob", "x")) {

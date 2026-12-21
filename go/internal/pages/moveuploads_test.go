@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // A start that finds more temp-like files in the uploads folders than fit
@@ -37,10 +38,7 @@ func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testPages(t, nil)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, cn.Store)
 	tracked := filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main), "kept.png")
 	if err := os.MkdirAll(filepath.Dir(tracked), 0o777); err != nil {
 		t.Fatal(err)
@@ -88,8 +86,8 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
-		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
+	want := "![a](/dev/_assets/a.png) ![again](/dev/_assets/a.png) ![b](/dev/_assets/b-2.png) " +
+		"![b2](/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
 	if out := takenTextOf(t, cn, plan, "x", layouttest.Space("dev", "x"), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
@@ -190,21 +188,21 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, f), []byte(f))
 	}
 	for text, want := range map[string]string{
-		"![a](/_assets/a.png)\n":                                 "![a](/spaces/dev/_assets/a.png)\n",
-		"![a](/_assets/a.png \"t\")\n":                           "![a](/spaces/dev/_assets/a.png \"t\")\n",
-		"[a](</_assets/a.png>)\n":                                "[a](</spaces/dev/_assets/a.png>)\n",
-		"<img src=\"/_assets/a.png\">\n":                         "<img src=\"/spaces/dev/_assets/a.png\">\n",
-		"<a href='/_assets/a.png'>a</a>\n":                       "<a href='/spaces/dev/_assets/a.png'>a</a>\n",
-		"[x]: /_assets/a.png\n\n[x]\n":                           "[x]: /spaces/dev/_assets/a.png\n\n[x]\n",
-		"| h |\n|---|\n| ![a](/_assets/a.png) |\n":               "| h |\n|---|\n| ![a](/spaces/dev/_assets/a.png) |\n",
-		"<img src=/_assets/a.png>\n":                             "<img src=/spaces/dev/_assets/a.png>\n",
-		"[p](/_assets/doc.pdf#page=2)\n":                         "[p](/spaces/dev/_assets/doc.pdf#page=2)\n",
-		"[v](/_assets/a.png?v=2)\n":                              "[v](/spaces/dev/_assets/a.png?v=2)\n",
-		"[Deck](</_assets/My Deck.pdf>)\n":                       "[Deck](</spaces/dev/_assets/My%20Deck.pdf>)\n",
-		"[Deck](/_assets/My Deck.pdf)\n":                         "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
-		"[Deck](/_assets/My%20Deck.pdf)\n":                       "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
-		"<img srcset=\"/_assets/a.png 1x,/_assets/b.png 2x\">\n": "<img srcset=\"/spaces/dev/_assets/a.png 1x,/spaces/dev/_assets/b.png 2x\">\n",
-		"[w](https://wiki.example.org/_assets/a.png)\n":          "[w](https://wiki.example.org/spaces/dev/_assets/a.png)\n",
+		"![a](/_assets/a.png)\n":                                 "![a](/dev/_assets/a.png)\n",
+		"![a](/_assets/a.png \"t\")\n":                           "![a](/dev/_assets/a.png \"t\")\n",
+		"[a](</_assets/a.png>)\n":                                "[a](</dev/_assets/a.png>)\n",
+		"<img src=\"/_assets/a.png\">\n":                         "<img src=\"/dev/_assets/a.png\">\n",
+		"<a href='/_assets/a.png'>a</a>\n":                       "<a href='/dev/_assets/a.png'>a</a>\n",
+		"[x]: /_assets/a.png\n\n[x]\n":                           "[x]: /dev/_assets/a.png\n\n[x]\n",
+		"| h |\n|---|\n| ![a](/_assets/a.png) |\n":               "| h |\n|---|\n| ![a](/dev/_assets/a.png) |\n",
+		"<img src=/_assets/a.png>\n":                             "<img src=/dev/_assets/a.png>\n",
+		"[p](/_assets/doc.pdf#page=2)\n":                         "[p](/dev/_assets/doc.pdf#page=2)\n",
+		"[v](/_assets/a.png?v=2)\n":                              "[v](/dev/_assets/a.png?v=2)\n",
+		"[Deck](</_assets/My Deck.pdf>)\n":                       "[Deck](</dev/_assets/My%20Deck.pdf>)\n",
+		"[Deck](/_assets/My Deck.pdf)\n":                         "[Deck](/dev/_assets/My%20Deck.pdf)\n",
+		"[Deck](/_assets/My%20Deck.pdf)\n":                       "[Deck](/dev/_assets/My%20Deck.pdf)\n",
+		"<img srcset=\"/_assets/a.png 1x,/_assets/b.png 2x\">\n": "<img srcset=\"/dev/_assets/a.png 1x,/dev/_assets/b.png 2x\">\n",
+		"[w](https://wiki.example.org/_assets/a.png)\n":          "[w](https://wiki.example.org/dev/_assets/a.png)\n",
 		"[r](https://example.com/go?to=/_assets/a.png)\n":        "[r](https://example.com/go?to=/_assets/a.png)\n",
 		"[o](https://example.com/_assets/a.png)\n":               "[o](https://example.com/_assets/a.png)\n",
 		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",

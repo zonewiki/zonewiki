@@ -22,29 +22,29 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	commitPage(t, cn, "a.md", "bob", "Update a")
+	commitPage(t, cn, "main/a.md", "bob", "Update a")
 	commitPage(t, cn, layouttest.Own("bob", "b.md"), "bob", "Update b")
-	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
+	storeByHand(t, cn, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
 	head := storeHead(t, cn)
-	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
+	ok := []PageWrite{{Slug: "main/a", Text: "# A\n\nnew\n"}, {Slug: "main/fresh", Text: "# Fresh\n", IsNew: true}}
 	for _, c := range []struct {
 		name string
 		bad  PageWrite
 		kind refusal.Refusal
 	}{
-		{"a new page that is there", PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
-		{"a page that isn't there", PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
+		{"a new page that is there", PageWrite{Slug: "main/a", Text: "x", IsNew: true}, refusal.RefusedExists},
+		{"a page that isn't there", PageWrite{Slug: "main/missing", Text: "x"}, refusal.RefusedNotFound},
 		{"another user's private page", PageWrite{Slug: layouttest.Own("bob", "b"), Text: "x"}, refusal.RefusedNotFound},
 		{"a new page in another user's folder", PageWrite{Slug: layouttest.Own("bob", "c"), Text: "x", IsNew: true}, refusal.RefusedNotFound},
 		{"a new page in a hidden folder", PageWrite{Slug: layouttest.Uploads(layouttest.Main, "c"), Text: "x", IsNew: true}, refusal.RefusedInvalid},
-		{"a page named twice", PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
+		{"a page named twice", PageWrite{Slug: "main/fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
 		_, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Pages: pages, Message: "Write", What: "pages"})
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+		if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
 		if now := storeHead(t, cn); now != head {
@@ -60,7 +60,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
-	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "a.md")), "typed, not saved") {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
@@ -82,11 +82,11 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 	t.Parallel()
 	for name, move := range map[string]func(ph shared.PagesHeld, cn *Pages) (bool, error){
 		"a rename": func(ph shared.PagesHeld, cn *Pages) (bool, error) {
-			_, kept, err := cn.RenamePageOp(ph, access.AsUser("owner"), "notes/a", "notes/b", "", "")
+			_, kept, err := cn.RenamePageOp(ph, access.AsUser("owner"), "main/notes/a", "main/notes/b", "", "")
 			return kept, err
 		},
 		"a folder's move": func(ph shared.PagesHeld, cn *Pages) (bool, error) {
-			_, _, kept, err := cn.MoveFolderOp(ph, access.AsUser("owner"), "notes", "kept", "", "")
+			_, _, kept, err := cn.MoveFolderOp(ph, access.AsUser("owner"), "main/notes", "main/kept", "", "")
 			return kept == 1, err
 		},
 		"a note appended": func(ph shared.PagesHeld, cn *Pages) (bool, error) {
@@ -95,16 +95,16 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 			if err != nil {
 				return false, err
 			}
-			_, _, keptPage, err := cn.AppendQuicknote(ph, access.AsUser("owner"), note, "notes/a", "Idea", "", noteAcrossAppendYes(cn, access.AsUser("owner"), note, "notes/a", "Idea"))
+			_, _, keptPage, err := cn.AppendQuicknote(ph, access.AsUser("owner"), note, "main/notes/a", "Idea", "", noteAcrossAppendYes(cn, access.AsUser("owner"), note, "main/notes/a", "Idea"))
 			return keptPage, err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cn := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
+			cn := pullsWiki(t, true, map[string]string{"main/notes/a.md": "# A\n"})
 			ph := sharedtest.HoldPages(t, cn)
-			x2OffDisk(t, cn, "notes/a.md", "diary.md")
+			x2OffDisk(t, cn, "main/notes/a.md", "main/diary.md")
 			writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
-			if err := cn.WriteDraft(ph, access.AsUser("dana"), draftSaveRead(cn, "notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
+			if err := cn.WriteDraft(ph, access.AsUser("dana"), draftSaveRead(cn, "main/notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}
 			kept, err := move(ph, cn)
@@ -112,7 +112,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 				t.Fatal(err)
 			}
 			log := x2Log(t, cn)
-			if !kept || !strings.Contains(log, "dana Save notes/") {
+			if !kept || !strings.Contains(log, "dana Save main/notes/") {
 				t.Errorf("kept %v; log:\n%s", kept, log)
 			}
 		})

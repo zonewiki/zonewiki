@@ -103,7 +103,7 @@ func movedAcrossSaid(t *testing.T, pg *Pages, from, to storage.StoreKey, lost, g
 // re-pointed; main's commit says it came in, dev's that it left, each
 // naming its own store's name alone.
 func TestMovePageAcrossStores(t *testing.T) {
-	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n\n![p](/spaces/dev/_assets/p.png)\n", "main/c": "# C\n\n[[/dev/a]]\n"})
+	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n\n![p](/dev/_assets/p.png)\n", "main/c": "# C\n\n[[/dev/a]]\n"})
 	putFile(t, pg, "dev/_assets/p.png", []byte("png"))
 	if err := movedAcrossRename(t, pg, "dev/a", "main/a"); err != nil {
 		t.Fatal(err)

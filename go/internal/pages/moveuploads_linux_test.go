@@ -113,7 +113,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 	var err error
 	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "moved"), "", yes) })
 	var we *pagefiles.WriteError
-	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") ||
+	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“dev/moved” can't be written where it goes") ||
 		strings.Contains(err.Error(), cn.Cfg.Data) {
 		t.Errorf("the mover is told %v", err)
 	}
@@ -199,7 +199,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	var err error
 	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", layouttest.Space("dev", "moved"), "", yes) })
 	var we *pagefiles.WriteError
-	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") {
+	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“dev/moved” can't be written where it goes") {
 		t.Errorf("the mover is told %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "x.md")); string(got) != text {

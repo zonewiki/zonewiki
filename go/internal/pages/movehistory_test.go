@@ -37,8 +37,8 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
-	first := moveCommitText(t, cn, "alice", layouttest.Space("dev", "p.md"), "# P\n\nfirst dev words\n", "Create spaces/dev/p")
-	moveCommitText(t, cn, "carol", layouttest.Space("dev", "p.md"), "# P\n\nsecond dev words\n", "Update spaces/dev/p")
+	first := moveCommitText(t, cn, "alice", layouttest.Space("dev", "p.md"), "# P\n\nfirst dev words\n", "Create dev/p")
+	moveCommitText(t, cn, "carol", layouttest.Space("dev", "p.md"), "# P\n\nsecond dev words\n", "Update dev/p")
 	never := moveCommitText(t, cn, "alice", "other.md", "# Other\n", "Create other")
 	moveRenameAsked(t, ph, cn, alice, layouttest.Space("dev", "p"), layouttest.Space("ops", "p"))
 	for _, u := range []access.Asker{alice, bob} {
@@ -86,11 +86,11 @@ func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
-	one := moveCommitText(t, cn, "carol", layouttest.Space("dev", "p.md"), "# P\n\ndev one\n", "Create spaces/dev/p")
+	one := moveCommitText(t, cn, "carol", layouttest.Space("dev", "p.md"), "# P\n\ndev one\n", "Create dev/p")
 	moveRenameAsked(t, ph, cn, alice, layouttest.Space("dev", "p"), layouttest.Space("ops", "p"))
-	secret := moveCommitText(t, cn, "bob", layouttest.Space("ops", "p.md"), "# P\n\nops secret\n", "Update spaces/ops/p")
+	secret := moveCommitText(t, cn, "bob", layouttest.Space("ops", "p.md"), "# P\n\nops secret\n", "Update ops/p")
 	moveRenameAsked(t, ph, cn, alice, layouttest.Space("ops", "p"), layouttest.Space("dev", "p"))
-	moveCommitText(t, cn, "carol", layouttest.Space("dev", "p.md"), "# P\n\ndev two\n", "Update spaces/dev/p")
+	moveCommitText(t, cn, "carol", layouttest.Space("dev", "p.md"), "# P\n\ndev two\n", "Update dev/p")
 	for _, u := range []access.Asker{alice, carol} {
 		log := logOf(cn, u, layouttest.Space("dev", "p.md"))
 		if len(log) != 4 || !hasSha(log, one) || hasSha(log, secret) {
@@ -121,7 +121,7 @@ func TestARenameInsideASpaceKeepsItsHistory(t *testing.T) {
 	cn := moveHistoryContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	one := moveCommitText(t, cn, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create spaces/dev/p")
+	one := moveCommitText(t, cn, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create dev/p")
 	moveRenameAsked(t, ph, cn, alice, layouttest.Space("dev", "p"), layouttest.Space("dev", "q"))
 	if log := logOf(cn, alice, layouttest.Space("dev", "q.md")); len(log) != 2 || !hasSha(log, one) || log[1].Path != layouttest.Space("dev", "p.md") {
 		t.Errorf("the renamed page's versions: %+v", log)

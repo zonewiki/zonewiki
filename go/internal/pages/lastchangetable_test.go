@@ -126,22 +126,29 @@ func TestLastChangeVisitorToldNoMore(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		t.Skip("the wiki kept in another store: the format is the git store's")
 	}
-	commitPage(t, before, "p.md", "alice", "Update p")
-	commitPage(t, before, "q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
-	commitPage(t, before, "r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
-	commitPage(t, before, "v.md", store.Visitor, "Update v")
-	commitPage(t, before, "c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
-	byHand(t, before, "h.md", "carol")
+	commitPage(t, before, "main/p.md", "alice", "Update p")
+	commitPage(t, before, "main/q.md", "bob", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
+	commitPage(t, before, "main/r.md", "alice", "Update r (MCP)"+history.CommitTrailers("", ""))
+	commitPage(t, before, "main/v.md", store.Visitor, "Update v")
+	commitPage(t, before, "main/c.md", "bob", "Update c (MCP)\n\n"+history.CommitTrailers("Claude", "")[2:]+"\n"+storage.CoWriterTrailer("carol"))
+	byHand(t, before, "main/h.md", "carol")
 	slugs := []string{"p", "q", "r", "v", "c", "h"}
+	mainSlugs := func() []string {
+		var out []string
+		for _, s := range slugs {
+			out = append(out, "main/"+s)
+		}
+		return out
+	}
 	readers := []access.Asker{access.AsUser("alice"), access.AsUser(store.Visitor)}
 	was := map[string]map[string]string{}
 	for _, who := range readers {
-		was[who.Name] = whoFor(t, before, who, slugs...)
+		was[who.Name] = whoFor(t, before, who, mainSlugs()...)
 	}
 	rows, pages := map[string]history.LastChange{}, map[string]string{}
 	before.LastCommits.RLock()
 	for _, s := range slugs {
-		rows[s+".md"] = history.LastChangeOf(before.LastCommits.Pages[s+".md"])
+		rows[s+".md"] = history.LastChangeOf(before.LastCommits.Pages["main/"+s+".md"])
 		pages["main/"+s] = "# P\n"
 	}
 	before.LastCommits.RUnlock()
@@ -149,20 +156,14 @@ func TestLastChangeVisitorToldNoMore(t *testing.T) {
 	after := lastChangeTableSplit(t, pages)
 	lastChangeTableWrite(t, after, "main", lastChangeTableRoot(t, after, "main/p.md"), rows, "")
 	for _, who := range readers {
-		now := whoFor(t, after, who, func() []string {
-			var out []string
-			for _, s := range slugs {
-				out = append(out, "main/"+s)
-			}
-			return out
-		}()...)
+		now := whoFor(t, after, who, mainSlugs()...)
 		for _, s := range slugs {
-			if now["main/"+s] != was[who.Name][s] {
-				t.Errorf("%s is told %q of %s after the format, %q before", who.Name, now["main/"+s], s, was[who.Name][s])
+			if now["main/"+s] != was[who.Name]["main/"+s] {
+				t.Errorf("%s is told %q of %s after the format, %q before", who.Name, now["main/"+s], s, was[who.Name]["main/"+s])
 			}
 		}
 	}
-	if was[store.Visitor]["p"] != "" || was["alice"]["c"] != "by bob through Claude and carol" {
+	if was[store.Visitor]["main/p"] != "" || was["alice"]["main/c"] != "by bob through Claude and carol" {
 		t.Errorf("before the format: %v", was)
 	}
 }
@@ -175,7 +176,7 @@ func TestLastChangeOneStoreUnchanged(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	pg := testPages(t, map[string]string{"first": "# F\n"})
+	pg := testPages(t, map[string]string{"main/first": "# F\n"})
 	pg.Cfg.Caps.History = true
 	if err := pg.GitSetup(); err != nil {
 		t.Fatal(err)
