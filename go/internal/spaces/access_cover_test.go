@@ -115,8 +115,8 @@ func TestHistoryHidesAListNameByTheFilesWithoutACommit(t *testing.T) {
 }
 
 // A list moved out of dev into the main space, in the words Zonewiki writes
-// for that move: bob, who reads the main space, reads them, though the
-// commit wrote dev's registry too. Any other message naming it (a revert
+// for that move: bob, who reads the main space, reads them in its
+// commit of the move (its repository's; dev's has its own). Any other message naming it (a revert
 // quoting the move) says only that a list changed. A list moved the other
 // way, into dev, is hidden from bob in the same words.
 func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
@@ -133,9 +133,10 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	if _, err := wk.SetListPlaceOp(ph, alice, "dev/moving", "", spacesAskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	out := storetest.HeadSHA(t, wk.Store, "dev")
+	into, out := storetest.HeadSHA(t, wk.Store, "main"), storetest.HeadSHA(t, wk.Store, "dev")
 	msg := commitwords.ListMovedTo.Say("moving", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
-	accessCoverSays(t, wk, "dev", out, msg, []string{dev}, map[string]string{"bob": msg, "alice": msg})
+	main := accessCoverRegistry(t, wk, taskmodel.SharedOwner())
+	accessCoverSays(t, wk, "main", into, msg, []string{main}, map[string]string{"bob": msg, "alice": msg})
 	revert := `Revert "` + msg + `"`
 	accessCoverSays(t, wk, "dev", out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})
 

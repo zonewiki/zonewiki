@@ -103,10 +103,10 @@ func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
 	}
 }
 
-// A folder spelt with the dotted capital I (spaces/lİft/), which
+// A folder spelt with the dotted capital I (lİft/, on disk), which
 // strings.ToLower makes lift but EqualFold doesn't, doesn't take the name
 // lift (B6.8f): a space made on it, with or without --existing-folder on
-// an empty spaces/lift, never reads its pages, which stay no one's.
+// an empty lift/, never reads its pages, which stay no one's.
 func TestASpaceMadeOnANameReadsNoPageOfALookAlikeFolder(t *testing.T) {
 	for _, existing := range []bool{false, true} {
 		t.Run(map[bool]string{false: "new", true: "existing-folder"}[existing], func(t *testing.T) {
@@ -116,8 +116,8 @@ func TestASpaceMadeOnANameReadsNoPageOfALookAlikeFolder(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				text := "# Stranger\n"
-				spacesSQLiteLand(t, wk, "alice", layouttest.Space("lİft", "p.md"), &text)
+				spacesOnDiskOnly(t, "a folder no space names holding a page, which no store but a disk keeps")
+				spacesByHand(t, wk, layouttest.Space("lİft", "p.md"), "# Stranger\n")
 				if _, err := wk.MakeSpaceOnHost("lift", entries(t, wk, "alice:owns"), existing); err == nil {
 					if p := wk.PlaceOf(layouttest.Space("lİft", "p")); p == access.SpacePlace("lift") || wk.CanSee(access.AsUser("alice"), layouttest.Space("lİft", "p")) {
 						t.Errorf("space lift (existing folder %v) made over spaces/lİft/'s page: %+v", existing, p)
@@ -133,8 +133,8 @@ func TestASpaceMadeOnANameReadsNoPageOfALookAlikeFolder(t *testing.T) {
 func TestTheGuidesPulledPagesAreCountedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
 		notes, guide := "# Notes\n", "# Guide\n@notes.md\n@gone.md\n"
-		spacesSQLiteLand(t, wk, "alice", "notes.md", &notes)
-		spacesSQLiteLand(t, wk, "alice", "wiki-guide.md", &guide)
+		spacesSQLiteLand(t, wk, "alice", "main/notes.md", &notes)
+		spacesSQLiteLand(t, wk, "alice", "main/wiki-guide.md", &guide)
 		if n := wk.guidePulledPages(); n != 1 {
 			t.Errorf("pulled pages there: %d, want 1", n)
 		}

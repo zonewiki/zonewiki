@@ -116,8 +116,11 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 		mustDo(t, os.WriteFile(filepath.Join(outside, "kept.md"), []byte("# Kept\n"), 0o644))
 		at := filepath.Join(wk.Cfg.Data, c.link)
 		if c.link == layouttest.Space("garden") {
-			mustDo(t, os.Rename(filepath.Join(at, "beds.md"), filepath.Join(outside, "beds.md")))
-			mustDo(t, os.Rename(filepath.Join(at, ".git"), filepath.Join(outside, ".git"))) // its repository with it
+			entries, err := os.ReadDir(at) // its pages, task folder and repository go with it
+			mustDo(t, err)
+			for _, e := range entries {
+				mustDo(t, os.Rename(filepath.Join(at, e.Name()), filepath.Join(outside, e.Name())))
+			}
 			mustDo(t, os.Remove(at))
 		}
 		mustDo(t, os.Symlink(outside, at))

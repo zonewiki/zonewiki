@@ -23,7 +23,7 @@ import (
 func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesGitOpsWiki(t)
-	spacesPutTestFile(t, wk, layouttest.Space("garden", "beds.md"), "# Beds\n\n![a](/garden/_assets/a.png)\n")
+	spacesPutTestFile(t, wk, layouttest.Space("garden", "beds.md"), "# Beds\n\n![a](/spaces/garden/_assets/a.png)\n")
 	if err := spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			if text := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); !strings.Contains(text, "/garden/_assets/a.png") {
+			if text := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); !strings.Contains(text, "/spaces/garden/_assets/a.png") {
 				t.Errorf("beds restored reads %q", text)
 			}
 			if path, ok := wk.UploadPath(wk.PlaceOf(layouttest.Space("garden", "beds")), "a.png"); !ok || spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, path)) != "png" {

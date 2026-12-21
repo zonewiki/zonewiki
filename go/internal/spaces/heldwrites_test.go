@@ -121,23 +121,23 @@ func TestARaiseWaitsAndADemotionHoldsAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, path := spacesConfig(t, userSection("alice", "")+userSection("bob", "role = viewer\n")+userSection("dana", "role = admin\n"))
 	bob, dana := access.AsUser("bob"), access.AsUser("dana")
-	if wk.CanWrite(bob, "soup") || !wk.CanWrite(dana, access.GuideSlug) || !wk.AdminWrites(dana) {
+	if wk.CanWrite(bob, "main/soup") || !wk.CanWrite(dana, "main/"+access.GuideSlug) || !wk.AdminWrites(dana) {
 		t.Fatal("before the change: bob writes, or dana doesn't")
 	}
 	whileHeld(t, wk, func() {
 		writeSettings(t, wk, path, userSection("alice", "role = viewer\n")+userSection("bob", "")+userSection("dana", ""))
 	}, func() {
-		if wk.CanWrite(bob, "soup") {
+		if wk.CanWrite(bob, "main/soup") {
 			t.Error("bob writes before the swap")
 		}
-		if wk.CanWrite(dana, access.GuideSlug) || wk.AdminWrites(dana) {
+		if wk.CanWrite(dana, "main/"+access.GuideSlug) || wk.AdminWrites(dana) {
 			t.Error("dana writes the guide or passes the admin's gates")
 		}
 		if wk.MayWriteTasks(access.AsUser("alice")) == nil {
 			t.Error("alice, a viewer now, writes tasks")
 		}
 	})
-	if !wk.CanWrite(bob, "soup") {
+	if !wk.CanWrite(bob, "main/soup") {
 		t.Error("bob doesn't write after the swap")
 	}
 }
