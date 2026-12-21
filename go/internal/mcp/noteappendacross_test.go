@@ -124,3 +124,26 @@ func TestFileNoteAppendNamesTheLinksWrittenPlain(t *testing.T) {
 		t.Errorf("dev/x reads %q, %v", page, err)
 	}
 }
+
+// A link put into the note after the question was asked is no yes to the
+// append: the confirm of the earlier question asks again, with a fresh
+// confirm, and dev/x doesn't change.
+func TestFileNoteAppendConfirmBeforeALinkAsksAgain(t *testing.T) {
+	text := "# Idea\n\nSee [[plan|the plan]].\n"
+	wk, note, call := fileNoteAcrossWikiWith(t, &text)
+	target := layouttest.Space("dev", "x")
+	_, err := call(target, "")
+	yes := fileNoteAcrossConfirm(err)
+	if yes == "" {
+		t.Fatalf("an append into dev without confirm: %v; want the question", err)
+	}
+	wikitest.WritePageNow(t, wk, note, "# Idea\n\nSee [[plan|the plan]] [[late]].\n")
+	got, err := call(target, yes)
+	again := fileNoteAcrossConfirm(err)
+	if again == "" || again == yes {
+		t.Fatalf("the old confirm after a link was put in: %q, %v; want asked again with a fresh confirm", got, err)
+	}
+	if page, _, rerr := wk.Access.PageStore().Read(context.Background(), target); rerr != nil || page != "# X\n" {
+		t.Errorf("dev/x reads %q, %v; want it unchanged", page, rerr)
+	}
+}
