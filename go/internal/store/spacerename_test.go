@@ -162,6 +162,25 @@ func TestSpaceRenameRefusesUnknownStates(t *testing.T) {
 	}
 }
 
+// A folder or a last-change table that can't be looked at (an error
+// other than not there: here a file where a folder of its path should
+// be, as root reads past a folder's mode) is refused, never read as not
+// there.
+func TestSpaceRenameRefusesWhatCantBeLookedAt(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "f")
+	must(0, os.WriteFile(file, nil, 0o600))
+	if there, err := folderThere(filepath.Join(file, "x")); err == nil {
+		t.Errorf("a folder under a file: there %v, no error", there)
+	}
+	st, _ := spaceRenameWiki(t)
+	lc := st.StatePath("last-change")
+	must(0, os.Rename(lc, filepath.Join(t.TempDir(), "lc")))
+	must(0, os.WriteFile(lc, nil, 0o600))
+	if err := st.renameLastChange("dev", spaceRenameJournal); err == nil {
+		t.Error("a last-change table under a file: nothing to do")
+	}
+}
+
 // renameRepo carries old's line to new with its how and first commit,
 // judged from the list: done where new alone is on it; refused where
 // both are (new taken), where neither is and new's folder holds a .git,
@@ -302,7 +321,8 @@ func TestSpaceSwapNowSaysAFailedScan(t *testing.T) {
 }
 
 // The claim waits, holding no lock, while a pack runs, and refuses
-// once it ran too long; where a pack began while the locks were taken,
+// once it ran too long (each claim given 5 s before the test fails, not
+// left to hang); where a pack began while the locks were taken,
 // it lets them go and claims after; its release unmarks the pack and
 // lets the locks go.
 func TestSpacePackClaim(t *testing.T) {
@@ -327,8 +347,13 @@ func TestSpacePackClaim(t *testing.T) {
 	} else {
 		st.CommitMu.Unlock()
 	}
-	if err := <-done; err == nil || takes.Load() != 0 {
-		t.Fatalf("claimed beside a running pack: %v, %d takes", err, takes.Load())
+	select {
+	case err := <-done:
+		if err == nil || takes.Load() != 0 {
+			t.Fatalf("claimed beside a running pack: %v, %d takes", err, takes.Load())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the claim beside a running pack didn't refuse once it ran too long (%d takes)", takes.Load())
 	}
 	dev.packing.Lock()
 	dev.packing.Running = false
@@ -347,7 +372,23 @@ func TestSpacePackClaim(t *testing.T) {
 		}
 		return let, err
 	}
-	release, err := st.claimSpacePack("dev", time.Second, began)
+	type claimed struct {
+		release func()
+		err     error
+	}
+	got := make(chan claimed, 1)
+	go func() {
+		release, err := st.claimSpacePack("dev", time.Second, began)
+		got <- claimed{release, err}
+	}()
+	var release func()
+	var err error
+	select {
+	case c := <-got:
+		release, err = c.release, c.err
+	case <-time.After(5 * time.Second):
+		t.Fatal("the claim didn't come back after the pack that began ended")
+	}
 	if err != nil || takes.Load() != 2 || lets.Load() != 1 || !dev.packRunning() {
 		t.Fatalf("claim: %v, %d takes, %d lets, running %v", err, takes.Load(), lets.Load(), dev.packRunning())
 	}
