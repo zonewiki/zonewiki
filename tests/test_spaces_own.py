@@ -104,7 +104,6 @@ def garden(client, wiki):
     sign_in(client, "alice")
     resp = make(client, "garden", "bob", "The garden")
     assert resp.status_code == 303 and resp.headers["Location"] == "/groups/garden?made", body(resp)[:500]
-    make_space_repo(wiki, layout.space("garden"))   # a space made while running has no repository yet (rule 7: the server makes none)
     assert until(lambda: client.get("/groups/garden", headers=HOST).status_code == 302)
     return resp
 
@@ -125,7 +124,7 @@ def test_whoever_may_write_makes_a_space_and_owns_it(client, wiki):
     resp = client.get("/groups/garden", headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.space("garden", "index")}"
     assert (wiki / layout.space("garden", "index.md")).read_text().startswith("# The garden\n\n_What is this space for?")
-    assert git(wiki, "log", "-1", "--format=%an") == "alice"
+    assert git(wiki, "log", "-1", "--format=%an", space=layout.space("garden")) == "alice"
     row = page(client).split('data-space="garden"', 1)[1].split("</li>", 1)[0]
     assert "The garden" in row and "bob:writes, alice:owns" in row and "alice, bob" in row and "you own it" in row
     assert 'action="/spaces/garden/members"' in row and "Leave…" not in row       # the last owner doesn't leave
@@ -163,7 +162,7 @@ def test_the_names_a_space_cant_have(client, wiki):
         assert resp.status_code == 400 and "can't be a space's name" in body(resp), name
     resp = make(client, "attic")
     assert resp.status_code == 409 and "The name attic is taken" in body(resp)
-    assert "onlythem" not in body(resp) and layout.space("attic") not in body(resp)
+    assert "onlythem" not in body(resp) and layout.space("attic") + "/" not in body(resp)
     assert not (wiki / layout.member_list("attic")).exists()
     resp = make(client, "dev")                         # the fixtures' space of the group dev
     assert resp.status_code == 409 and "is taken" in body(resp)
@@ -532,9 +531,9 @@ def test_a_made_space_that_is_no_group_has_lists(client, wiki):
 def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     """carol (in dev) makes the list beds in the main space, moves it to
     the space dev and renames it plots there. bob, in the main space but not
-    in dev, read beds made; of the move, which wrote dev's files too, he
-    reads in Zonewiki's words that tasks changed, not which list nor
-    where: not by the name it had, nor by its new one."""
+    in dev, read beds made; of the move he reads the main space's part,
+    that beds, a list he saw, went to another space: not which, nor the
+    name it has there."""
     sign_in(client, "carol")
     assert client.post("/tasks/new-list", data={"name": "beds"}, headers=HOST).status_code == 302
     resp = form_yes(client, "/tasks/list-for", {"list": "beds", "for": "group:dev"})
@@ -547,8 +546,9 @@ def test_a_list_moved_to_a_space_stays_unnamed_once_renamed(client, wiki):
     sign_in(client, "bob")
     changes = page(client, "/changes")
     said = re.findall(r'class="changes-what">([^<]*)<', changes)
-    assert "Create list #beds" in said and say.CHANGE_TASKS in said, said
-    assert not [m for m in said if "Move" in m or "Rename" in m or "plots" in m or " dev" in m], said
+    assert "Create list #beds" in said and "Move list #beds out to another space" in said, said
+    assert not [m for m in said if "Rename" in m or "plots" in m or re.search(r"\bdev\b", m)], said
+    assert "plots" not in changes
     sign_in(client, "carol")                               # in dev: she reads them whole
     changes = page(client, "/changes")
     assert "#beds" in changes and "#plots" in changes

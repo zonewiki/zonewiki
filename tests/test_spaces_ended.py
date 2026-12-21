@@ -18,7 +18,7 @@ import pytest
 
 from tests import layout
 from tests import said as say
-from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, write_page
+from tests.conftest import HOST, append_yes, confirm_of, make_space_repo, move_yes, notes_zip, write_page
 from tests.test_oauth import asking, register
 from tests.test_spaces_own import USERS, body, garden, git, make, page, sign_in, space_file, until, wiki, write_space  # noqa: F401
 
@@ -201,10 +201,8 @@ def test_end_keeps_its_files_closed_and_restore_brings_them_back(client, wiki):
     assert until(lambda: client.get(layout.upload_url("garden", "a.png"), headers=HOST).status_code == 200)
 
     assert make(client, "shed", "bob", "The shed").status_code == 303
-    make_space_repo(wiki, layout.space("shed"))   # a space made while running has no repository yet (rule 7)
-    time.sleep(1.2)                               # the repository list is looked at again at most once a second
-    (wiki / layout.uploads(layout.space("shed"), "b.pdf")).parent.mkdir(parents=True, exist_ok=True)
-    (wiki / layout.uploads(layout.space("shed"), "b.pdf")).write_bytes(b"pdf")
+    sent = lambda: client.post("/api/upload", data={"file": (BytesIO(b"pdf"), "b.pdf"), "page": layout.space("shed", "index")}, headers=HOST).status_code
+    assert until(lambda: sent() in (200, 409)) and (wiki / layout.uploads(layout.space("shed"), "b.pdf")).read_bytes() == b"pdf"
     resp = client.post("/spaces/shed/end", headers=HOST)
     assert say.end_files_stay("The shed") in plain(body(resp)) and "holds nothing" not in body(resp)
 
@@ -301,7 +299,6 @@ def test_its_pages_moved_out_tell_its_members_nothing_of_where(client, wiki):
     resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\ntomatoes\n"}, headers=HOST)
     assert resp.status_code in (302, 303)
     assert client.post("/spaces", data={"name": "yard", "title": "The yard", "members": ""}, headers=HOST).status_code == 303
-    make_space_repo(wiki, layout.space("yard"))   # a space made while running has no repository yet (rule 7)
     assert until(lambda: client.get("/groups/yard", headers=HOST).status_code == 302)
     data = {"pages": "move", "to": "yard", "folder": "hidden-beds"}
     resp = client.post("/spaces/garden/end", data=data, headers=HOST)
@@ -511,10 +508,20 @@ def note(client):
 
 
 def imported(client):
-    resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "v.zip"), "folder": layout.space("garden", "vault")}, headers=HOST,
+    resp = client.post("/import", data={"file": (BytesIO(notes_zip()), "v.zip"), "folder": "vault", "for": "group:garden"}, headers=HOST,
                        follow_redirects=True)   # to its report, or the form refused
     ids = set(re.findall(r'name="id" value="([0-9a-f]{32})"', resp.get_data(as_text=True)))
     return client.post("/import/apply", data={"id": ids.pop()}, headers=HOST) if len(ids) == 1 else resp
+
+
+def appended(client):
+    slug, form = note(client), {"page": BEDS, "heading": "H"}
+    return client.post(f"/append/{slug}", data={**form, "confirmed": append_yes(client, slug, **form)}, headers=HOST)
+
+
+def note_filed(client, who):
+    args = {"slug": note(client), "page": BEDS}
+    return tool(client, who, "file_note", **args, confirm=confirm_of(tool(client, who, "file_note", **args)))
 
 
 def promoted(client):
@@ -546,7 +553,7 @@ DOORS = {
     "commit a file": lambda c, w, who: c.post("/api/commit-file", json={"filepath": f"{LOOSE}.md"}, headers=HOST),
     "commit all": lambda c, w, who: c.post("/api/commit-all", headers=HOST),
     "import": lambda c, w, who: imported(c),
-    "append a note": lambda c, w, who: c.post(f"/append/{note(c)}", data={"page": BEDS, "heading": "H"}, headers=HOST),
+    "append a note": lambda c, w, who: appended(c),
     "promote a note": lambda c, w, who: promoted(c),
     "embed's settings": lambda c, w, who: c.post("/api/tasks/settings", json={"page": BEDS, "index": 0, "was": "tag=seedy",
                                                                              "set": {"view": "open"}}, headers=HOST),
@@ -563,7 +570,7 @@ DOORS = {
     "undo_changes": lambda c, w, who: tool(c, who, "undo_changes", versions=f"{commit_of(w, 'two')}@{GARDEN}"),
     "undo_changes a delete": lambda c, w, who: tool(c, who, "undo_changes", versions=f"{commit_of(w, 'gone')}@{GARDEN}"),
     "upload_file": lambda c, w, who: tool(c, who, "upload_file", filename="a.txt", text="x", page=BEDS),
-    "file_note": lambda c, w, who: tool(c, who, "file_note", slug=note(c), page=BEDS),
+    "file_note": lambda c, w, who: note_filed(c, who),
     "rename_task_tag": lambda c, w, who: tool(c, who, "rename_task_tag", tag="seedy", new_tag="sown"),
     "create_task_list": lambda c, w, who: tool(c, who, "create_task_list", name="seeds", space="garden"),
 }

@@ -116,7 +116,7 @@ def test_an_import_into_a_private_space_goes_into_it_and_links_from_its_home(cli
     applied = client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST)
     assert applied.status_code == 303
     assert (wiki / layout.private("alice", "journal", "my-vault/a.md")).exists()
-    assert "[[~/alice/journal/my-vault/index|" in (wiki / layout.private("alice", "journal", "index.md")).read_text()
+    assert "[[my-vault/index|" in (wiki / layout.private("alice", "journal", "index.md")).read_text()
     assert offer(client, layout.page(layout.private("alice", "journal"), "index")) is None
 
 

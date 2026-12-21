@@ -149,12 +149,15 @@ def test_sharing_mode_moves_nothing_and_tells_nothing(client, wiki):
 def test_a_top_folder_is_refused_alike_whatever_is_there(client, wiki):
     """bob, in ops alone: a space's own folder, and the folders above it,
     are refused by their names alone, the same bytes whether the space or
-    its user is there, his or not."""
+    its user is there, his or not. So is a name in another case, which is
+    no space's: 404 with ops there or not."""
     sign_in(client, "bob")
     answers = {folder: move(client, folder, layout.MAIN, "elsewhere")
                for folder in ("", "~", "~/bob", layout.MAIN, layout.space("dev"), layout.space("ops"), layout.space("nothere"),
-                              layout.own("alice"), layout.own("bob"), layout.own("nobody"), "Ops", "~/Alice/Home")}
+                              layout.own("alice"), layout.own("bob"), layout.own("nobody"))}
     assert {(r.status_code, r.get_data()) for r in answers.values()} == {(400, answers[""].get_data())}, [(f, r.status_code) for f, r in answers.items() if r.status_code != 400]
+    answers = {folder: move(client, folder, layout.MAIN, "elsewhere") for folder in ("Nothere", "Ops", "Dev", "~/Alice/Home", "~/Nobody/Home")}
+    assert {(r.status_code, r.get_data()) for r in answers.values()} == {(404, answers["Nothere"].get_data())}, [(f, r.status_code) for f, r in answers.items()]
     assert (wiki / layout.space("dev", "roadmap.md")).exists()
 
 

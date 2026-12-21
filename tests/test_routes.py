@@ -17,7 +17,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import (HOST, backlinks, content_hash, create_task, list_page, make_list, preview, promote_yes,
+from tests.conftest import (HOST, append_yes, backlinks, content_hash, create_task, list_page, make_list, preview, promote_yes,
                             section_fields, task_backlinks, write_page)
 from tests.goserver import binary, password_hash
 
@@ -2915,7 +2915,7 @@ class TestVersion:
         # Its main space's folder is the repository; none at the wiki's top.
         main = made / layout.MAIN
         assert f"made the main space's store at {main} for the new wiki" in r.stderr, r.stderr
-        assert (main / "index.md").exists() and (made / layout.uploads()).is_dir()
+        assert (main / "index.md").exists()
         assert (main / ".git").is_dir() and not (made / ".git").exists()
         assert re.search(rf"^Open http://localhost:\d+ in a browser\. The wiki is {re.escape(str(made))}$", r.stdout, re.M)
         (main / "notes.md").write_text("# Notes\n", encoding="utf-8")
@@ -3089,17 +3089,18 @@ class TestVersion:
 
     def test_settings_written_before_the_first_start_need_no_init(self, tmp_path):
         # zonewiki user add before the first start writes .zone/config:
-        # the folder holds no files of its own yet.
+        # the folder holds no files of its own yet (_assets/ an older
+        # start made is none).
         (tmp_path / ".zone").mkdir()
         (tmp_path / ".zone" / "config").write_text("", encoding="utf-8")
-        (tmp_path / layout.uploads()).mkdir(parents=True)
+        (tmp_path / "_assets").mkdir()
         r = self._start(tmp_path, home=tmp_path)
         assert r.returncode == 0, r.stderr
 
     def test_starts_with_an_empty_wiki_folder(self, tmp_path):
         r = self._start(tmp_path)
         assert r.returncode == 0, r.stderr
-        assert (tmp_path / layout.MAIN / "index.md").exists() and (tmp_path / layout.uploads()).is_dir()
+        assert (tmp_path / layout.MAIN / "index.md").exists()
 
 
 class TestUsage:
@@ -3333,7 +3334,7 @@ class TestPromotePage:
         moved = wiki_dir / "main/conversations" / "2026-10-08_alex-sync.md"
         assert moved.read_text(encoding="utf-8") == "# Meeting with Alex\n\nnotes\n"
         text = ref.read_text(encoding="utf-8")
-        assert "[[conversations/2026-10-08_alex-sync]]" in text
+        assert "[[/main/conversations/2026-10-08_alex-sync]]" in text   # from the top, as it was written
         assert "(/page/main/conversations/2026-10-08_alex-sync#a)" in text
         # It left Notes list.
         body = client.get("/notes", headers=HOST).get_data(as_text=True)
@@ -3368,7 +3369,7 @@ class TestPromotePage:
         assert index.read_text(encoding="utf-8") == "# Conversations\n\n- [[conversations/old]]\n"
         body = client.get(loc, headers=HOST).get_data(as_text=True)
         hint = body.split('<div class="paste-hint"', 1)[1].split("</div>", 1)[0]
-        assert 'data-link="[[conversations/alex-sync|Alex sync]]"' in hint
+        assert 'data-link="[[/main/conversations/alex-sync|Alex sync]]"' in hint
         assert "Link copied." in hint
         # Without the clipboard (copied missing) the hint says to copy it.
         body = client.get("/edit/main/conversations/index?paste=main/conversations/alex-sync",
@@ -3386,7 +3387,7 @@ class TestPromotePage:
         form = {"name": "Notes", "folder": layout.MAIN, "link_from": "main/hub"}
         resp = client.post(f"/promote/{QUICKNOTE}", data={**form, "confirmed": promote_yes(client, QUICKNOTE, **form)}, headers=HOST)
         assert resp.headers["Location"] == "/page/main/notes"
-        assert hub.read_text(encoding="utf-8") == "# Hub\n\nSee [[notes]].\n"
+        assert hub.read_text(encoding="utf-8") == "# Hub\n\nSee [[/main/notes]].\n"
 
     def test_promote_refuses_an_unknown_link_page(self, client, wiki_dir):
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
@@ -3427,8 +3428,8 @@ class TestAppendToPage:
         page = write_page(wiki_dir, "main/people/alex", "# Alex\n\nAbout Alex.\n")
         ref = write_page(wiki_dir, "main/ref", f"See [[/{QUICKNOTE}]], [[/{QUICKNOTE}#Next|next]] "
                                           f"and [it](/page/{QUICKNOTE}).\n")
-        resp = client.post(f"/append/{QUICKNOTE}", headers=HOST,
-                           data={"page": "/page/main/people/alex", "heading": "Alex 1:1 (2026-10-08)"})
+        form = {"page": "/page/main/people/alex", "heading": "Alex 1:1 (2026-10-08)"}   # a page of the main space: asked first
+        resp = client.post(f"/append/{QUICKNOTE}", headers=HOST, data={**form, "confirmed": append_yes(client, QUICKNOTE, **form)})
         assert resp.headers["Location"] == "/page/main/people/alex#alex-11-2026-10-08"
         assert not (wiki_dir / f"{QUICKNOTE}.md").exists()
         assert page.read_text(encoding="utf-8") == (
@@ -3436,7 +3437,7 @@ class TestAppendToPage:
             "## Alex 1:1 (2026-10-08)\n\nnotes\n\n### Next\n\nsteps\n")
         # Links follow to the section; one with its own anchor keeps it.
         assert ref.read_text(encoding="utf-8") == (
-            "See [[people/alex#Alex 1:1 (2026-10-08)]], [[people/alex#Next|next]] "
+            "See [[/main/people/alex#Alex 1:1 (2026-10-08)]], [[/main/people/alex#Next|next]] "
             "and [it](/page/main/people/alex#alex-11-2026-10-08).\n")
         body = client.get("/page/main/people/alex", headers=HOST).get_data(as_text=True)
         assert 'id="alex-11-2026-10-08"' in body
@@ -3494,7 +3495,8 @@ class TestAppendToPage:
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
         write_page(wiki_dir, "main/garden", "# Garden\n")
         client.post("/api/tasks", json={"title": f"Follow up [[/{QUICKNOTE}]]"}, headers=HOST)
-        client.post(f"/append/{QUICKNOTE}", data={"page": "main/garden", "heading": "Notes"}, headers=HOST)
+        form = {"page": "main/garden", "heading": "Notes"}
+        client.post(f"/append/{QUICKNOTE}", data={**form, "confirmed": append_yes(client, QUICKNOTE, **form)}, headers=HOST)
         titles = [t["title"] for t in client.get("/api/tasks", headers=HOST).get_json()]
         assert titles == ["Follow up [[/main/garden#Notes]]"]
 

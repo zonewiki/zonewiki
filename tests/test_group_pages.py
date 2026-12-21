@@ -609,7 +609,7 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     """The page menu: every space she writes in but the page's own, each
     with its question; each choice is the ordinary rename, and the yes."""
     (wiki / layout.own("alice", "notes")).mkdir(parents=True)
-    (wiki / layout.own("alice", "notes/idea.md")).write_text(f"# Idea\n\n![a]({layout.upload_url('~alice', 'a.png')}) and [[plans]].\n")
+    (wiki / layout.own("alice", "notes/idea.md")).write_text(f"# Idea\n\n![a]({layout.upload_url('~alice', 'a.png')}) and [[/main/plans]].\n")
     (wiki / layout.uploads(layout.own("alice"))).mkdir()
     (wiki / layout.uploads(layout.own("alice"), "a.png")).write_bytes(b"hers")
     make_space_repo(wiki, layout.own("alice"))
@@ -625,8 +625,10 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
     assert say.gains(None, "@dev", "dev", say.sees("alice"), "carol and vera") in body
     # Into the group: its members see it, with the file it shows.
-    assert client.post(f"/rename/{layout.own('alice', 'notes', 'idea')}", data={"from": "page", "share_to": share_choice(body, layout.space("dev", "notes/idea"))},
-                       headers=HOST).status_code == 302
+    resp = client.post(f"/rename/{layout.own('alice', 'notes', 'idea')}", data={"from": "page", "share_to": share_choice(body, layout.space("dev", "notes/idea"))},
+                       headers=HOST)
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.space('dev', 'notes/idea')}", (
+        resp.headers["Location"], re.findall(r'class="(?:rename-error|modal-error|page-notice)[^"]*">([^<]*)', client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)))
     assert layout.upload_url("dev", "a.png") in (wiki / layout.space("dev", "notes/idea.md")).read_text()
     assert (wiki / layout.uploads(layout.space("dev"), "a.png")).read_bytes() == b"hers" and (wiki / layout.uploads(layout.own("alice"), "a.png")).exists()
     sign_in(client, "carol")
@@ -1114,9 +1116,9 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
     hers = mcp(client, "alice", "write_page", slug=layout.own("alice", "own"), content="# Own\n")
     assert say.page_seen_own("alice", layout.own("alice")) in hers
     # Moved out to everyone, the line goes; its refusal the other way says why.
-    moved = rename(client, "alice", f"{GROUP}/retro", "retro")
+    moved = rename(client, "alice", f"{GROUP}/retro", "main/retro")
     assert "Renamed page" in moved and say.SEEN_BY not in moved
-    assert say.loses() in rename(client, "alice", "retro", f"{GROUP}/retro", confirm="")      # back, asked first
+    assert say.loses() in rename(client, "alice", "main/retro", f"{GROUP}/retro", confirm="")      # back, asked first
     # Who isn't in the group is told what is theirs, not what there is.
     refused = mcp(client, "bob", "write_page", slug=f"{GROUP}/sneak", content="# Sneak\n")
     assert "you are in no space" in refused and not (wiki / GROUP / "sneak.md").exists()

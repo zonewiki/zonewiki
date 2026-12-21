@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, content_hash, fresh_wiki, make_list, move_yes, share_choice, write_page
+from tests.conftest import HOST, append_yes, content_hash, fresh_wiki, make_list, move_yes, share_choice, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -984,7 +984,8 @@ class TestDrafts:
             client.post("/rename/main/golf", data={"new_name": "main/golfing"}, headers=HOST)
         else:
             note = client.post("/api/notes", data={"title": "Idea"}, headers=HOST).get_json()["slug"]
-            client.post(f"/append/{note}", data={"page": "main/plans", "heading": "Idea"}, headers=HOST)
+            form = {"page": "main/plans", "heading": "Idea"}   # out of her own space: asked first
+            client.post(f"/append/{note}", data={**form, "confirmed": append_yes(client, note, **form)}, headers=HOST)
         with_line = [author for author, diff in self.commits(bobs_draft) if "+Bob's line." in diff]
         assert with_line == ["bob"]
 

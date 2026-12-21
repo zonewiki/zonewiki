@@ -141,8 +141,8 @@ class TestRendering:
 
 class TestLinkedTasks:
     def test_inline_task_is_not_repeated_under_linked_tasks(self, client, wiki_dir):
-        shown = task(client, title="Shown inline", description="see [[main/notes]]")
-        other = task(client, title="Only linked", description="see [[main/notes]]")
+        shown = task(client, title="Shown inline", description="see [[/main/notes]]")
+        other = task(client, title="Only linked", description="see [[/main/notes]]")
         write_page(wiki_dir, "main/notes", f"# Notes\n\n[[task:{shown['id'][:8]}]]\n")
         linked = view(client).split('id="task-backlinks"', 1)[1]
         assert "Only linked" in linked and "Shown inline" not in linked

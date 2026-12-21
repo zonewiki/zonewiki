@@ -152,7 +152,7 @@ def test_a_groups_import_and_one_into_the_shared_wiki(client, wiki):
     assert resp.status_code == 400 and "choose another Space" in resp.get_data(as_text=True)
     assert waiting(wiki) == {}
     resp = upload(client, folder="Notes/From Home")
-    assert "<code>notes/from-home/</code>" in resp.get_data(as_text=True)
+    assert "<code>main/notes/from-home/</code>" in resp.get_data(as_text=True)
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
     assert (wiki / "main/notes/from-home/garden.md").exists() and (wiki / layout.uploads(layout.MAIN, "pic.png")).exists()
     assert "[[notes/from-home/index|My Vault]]" in (wiki / "main/index.md").read_text()

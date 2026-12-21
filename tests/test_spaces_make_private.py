@@ -30,12 +30,12 @@ def shed(wiki, members="alice:owns", lists=False):
     (wiki / layout.member_list("shed")).write_text(f"title = {TITLE}\nmembers = {members}\n")
     (wiki / layout.space("shed")).mkdir(parents=True)
     (wiki / layout.space("shed", "beds.md")).write_text("# Beds\n\nRaised.\n")
-    (wiki / layout.space("shed", "plan.md")).write_text("# Plan\n\n[[shed/beds]]\n")
+    (wiki / layout.space("shed", "plan.md")).write_text("# Plan\n\n[[beds]]\n")
     if lists:
         (wiki / layout.tasks(layout.space("shed"))).mkdir()
         (wiki / layout.lists_file(layout.space("shed"))).write_text('{\n  "lists": [\n    {"name": "todo"}\n  ]\n}\n')
     make_space_repo(wiki, layout.space("shed"))     # its files the first commit, as a space started with them has it
-    write_page(wiki, layout.page(layout.own("alice"), "notes"), "# Notes\n\n[[shed/beds]]\n")
+    write_page(wiki, layout.page(layout.own("alice"), "notes"), "# Notes\n\n[[/shed/beds]]\n")
     git(wiki, "add", "-A", space=layout.own("alice"))
     git(wiki, "commit", "-q", "-m", "The shed", space=layout.own("alice"))
     time.sleep(1.2)                                 # the repository list is looked at again at most once a second

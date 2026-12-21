@@ -15,7 +15,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, make_space_repo
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", ""), "carol": ("carol-pw", "")}
 BASE = "http://localhost:5000"
@@ -1079,6 +1079,7 @@ def test_no_way_in_of_a_removed_user_is_let_in(client, users, wiki_dir, monkeypa
     (wiki_dir / layout.uploads(layout.own("bob"))).mkdir(parents=True)
     (wiki_dir / layout.own("bob", "diary.md")).write_text(f"# Diary\n\n{REMOVED_WORD}\n")
     (wiki_dir / layout.uploads(layout.own("bob"), "note.txt")).write_text(REMOVED_WORD)
+    make_space_repo(wiki_dir, layout.own("bob"))
     page = login(client, "alice").post("/admin/users/bob/reset", headers=HOST).data.decode()
     link = re.search(r'<code class="users-link">https?://[^/]+(/welcome/[0-9a-f]{64})</code>', page).group(1)
     login(client, "bob")

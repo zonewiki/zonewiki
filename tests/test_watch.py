@@ -261,8 +261,10 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     assert watch(alice, page="main/../etc/passwd").status_code == 404
     assert watch(alice, folder=layout.tasks()).status_code == 404
     assert watching(wiki_dir, "alice") is None
-    # A folder is watched whatever is in it, and tells nothing of what she doesn't see.
-    assert watch(alice, folder=layout.own("bob")).status_code == 303
+    # A folder she doesn't see is none to watch, as one of no user.
+    his, none = watch(alice, folder=layout.own("bob")), watch(alice, folder=layout.own("nobody"))
+    assert (his.status_code, his.data) == (none.status_code, none.data) and his.status_code == 404
+    assert watching(wiki_dir, "alice") is None
     watch(alice, page="main/plan")
     as_user(alice, "bob", layout.own("bob", "diary"), "# Diary\n\nDear diary.\n")
     assert count(alice) == 0 and [pages for _, _, pages in watched_rows(alice)] == [["main/plan"]]
@@ -274,7 +276,7 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     assert alice.post("/rename/main/plan", data={"new_name": layout.own("bob", "plan"), "confirmed": yes},
                       headers=HOST).headers["Location"] == f"/page/{layout.own('bob', 'plan')}"
     # Her watch of it is dropped: under its old name it would lead nowhere, under the new name a place not hers.
-    assert sorted(watching(wiki_dir, "alice")) == ["~/bob/home/"]
+    assert not watching(wiki_dir, "alice")
     save(alice, layout.own("bob", "plan"), "# Plan\n\nSecret now.\n")
     login(alice, "alice")
     assert count(alice) == 0

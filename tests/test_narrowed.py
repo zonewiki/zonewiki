@@ -77,10 +77,16 @@ def without_private(client, private_wiki):
     return connect(client, "alice", "alice-pw", see=["space:main"])
 
 
+def unquoted(text, args):
+    """text without the folder that was asked for, quoted without its last
+    "/" as read_guides quotes it ("dev" for dev/); its name anywhere else stays."""
+    return text.replace(json.dumps(args["slug"].rstrip("/")), "") if args.get("slug", "").endswith("/") else text
+
+
 @pytest.mark.parametrize("tool,args", ids(HERS.mcp_reads))
 def test_without_the_private_place_it_reads_nothing_private(client, private_wiki, without_private, tool, args):
     text = call(client, without_private, tool, **args)
-    named = text.replace(args.get("slug", "\0"), "").replace(f"[[/{P.DIARY}", "")
+    named = unquoted(text, args).replace(args.get("slug", "\0"), "").replace(f"[[/{P.DIARY}", "")
     assert P.SECRET not in text and layout.own("alice") not in named
     assert P.TASK_ID[:8] not in text.replace(f"[[task:{P.TASK_ID[:8]}]]", "") and "secretlist" not in text
     assert P.sha(private_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
@@ -198,7 +204,7 @@ def without_the_group(client, group_wiki):
 @pytest.mark.parametrize("tool,args", ids(ITS.mcp_reads))
 def test_without_the_group_it_reads_nothing_of_it(client, group_wiki, without_the_group, tool, args):
     text = call(client, without_the_group, tool, **{k: ITS.fill(v, group_wiki) if isinstance(v, str) else v for k, v in args.items()})
-    named = text.replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[/{G.DIARY}", "")
+    named = unquoted(text, args).replace(args.get("slug", "\0"), "").replace(args.get("url", "\0"), "").replace(f"[[/{G.DIARY}", "")
     assert G.SECRET not in text and layout.space("dev") not in named
     assert G.sha(group_wiki)[:7] not in text or tool == "history" and not args, "the diary's versions"
 
@@ -283,11 +289,12 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
         text, refused = errors(client, access, "watch_page", slug=slug)
         assert not refused and f"the folder {slug}" in text and watches() == sorted(hers + [slug]), text
         assert not errors(client, access, "watch_page", slug=slug, watch=False)[1] and watches() == hers
-    # A connection given everything is alice: a folder is watched whatever is in it, and hers is unwatched.
-    assert not errors(client, full, "watch_page", slug="~/bob/home/")[1]
+    # A connection given everything is alice: a folder she doesn't see is none to it as well, and hers is unwatched.
+    none(full, "~/bob/home/")
+    none(full, "~/nobody/home/")
     assert not errors(client, full, "watch_page", slug="~/alice/home/", watch=False)[1]
     assert not errors(client, full, "watch_page", slug="ops/", watch=False)[1]
-    assert watches() == ["~/bob/home/"]
+    assert watches() == []
 
 
 def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group_wiki, monkeypatch):
