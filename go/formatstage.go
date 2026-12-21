@@ -143,14 +143,18 @@ func (r *formatRun) onSignal() func() {
 }
 
 // unstage: the stage and the journal removed, so the wiki is as it was
-// (but for P1's commit); what can't be removed said.
-func (r *formatRun) unstage() {
-	if err := os.RemoveAll(r.stageDir()); err != nil {
+// (but for P1's commit); what can't be removed said, and false then.
+func (r *formatRun) unstage() (removed bool) {
+	removed = true
+	if err := r.sys.removeAll(r.stageDir()); err != nil {
 		fmt.Fprintf(r.stderr, "zonewiki format: the stage %s can't be removed (%v): remove it by hand\n", r.stageDir(), err)
+		removed = false
 	}
 	if err := os.Remove(r.journalPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		fmt.Fprintf(r.stderr, "zonewiki format: the journal %s can't be removed (%v): remove it by hand\n", r.journalPath(), err)
+		removed = false
 	}
+	return removed
 }
 
 // going: nil where the run may take its next step; a stop where it was

@@ -551,3 +551,16 @@ func TestFormatResumeRefusesABadJournal(t *testing.T) {
 		formatFrameSame(t, before, formatStageSnapshot(t, dir))
 	}
 }
+
+// --abort whose stage can't be removed says so and exits 1, never
+// "aborted: the wiki is as it was" with the stage still there.
+func TestFormatAbortSaysAStageLeft(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, true)
+	formatFrameWrite(t, dir, ".zone/format/new/main/a.md", "x")
+	code, out, errs := formatFrameRun(t, getenv, func(sys *formatSystem) {
+		sys.removeAll = func(string) error { return errors.New("denied by the test") }
+	}, "--abort")
+	if code != formatExitFailed || strings.Contains(out, "as it was") || !strings.Contains(errs, "denied by the test") {
+		t.Errorf("exit %d: %s %s", code, out, errs)
+	}
+}

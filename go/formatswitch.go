@@ -407,7 +407,8 @@ func formatRenameError(rn formatRename) error {
 }
 
 // abortMain: --abort: a stage cut off and its journal removed, the wiki
-// as it was (exit 0; said so where there is none); refused (exit 3) once
+// as it was (exit 0; said so where there is none; exit 1 where either
+// can't be removed); refused (exit 3) once
 // the tombstone is written or the journal says switch or done, and where
 // another Zonewiki holds the folder.
 func (r *formatRun) abortMain(lockErr error) int {
@@ -430,7 +431,10 @@ func (r *formatRun) abortMain(lockErr error) int {
 		fmt.Fprintln(r.stdout, "format: nothing to abort: no format was cut off")
 		return 0
 	}
-	r.unstage()
+	if !r.unstage() {
+		fmt.Fprintln(r.stderr, "zonewiki format: not aborted in full: what is said above is still there; the wiki's own files are as they were")
+		return formatExitFailed
+	}
 	fmt.Fprintln(r.stdout, "format: aborted: the stage and the journal are removed, the wiki is as it was")
 	return 0
 }

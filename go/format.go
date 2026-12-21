@@ -61,18 +61,19 @@ const formatShownMax = 20
 // its place (a lock that fails, a folder on another file system, a file
 // root could read): formatOS's the system's own.
 type formatSystem struct {
-	lock     func(dir string) (*os.File, error)
-	free     func(dir string) (uint64, error)
-	device   func(a, b string) (bool, error)
-	canWrite func(path string) error
-	readDir  func(dir string) ([]os.DirEntry, error)
-	open     func(path string) (*os.File, error)
-	git      func(dir string, args ...string) store.GitResult
+	lock      func(dir string) (*os.File, error)
+	free      func(dir string) (uint64, error)
+	device    func(a, b string) (bool, error)
+	canWrite  func(path string) error
+	readDir   func(dir string) ([]os.DirEntry, error)
+	open      func(path string) (*os.File, error)
+	removeAll func(path string) error
+	git       func(dir string, args ...string) store.GitResult
 }
 
 // formatOS: the system's own answers: the store's and git's.
 func formatOS() formatSystem {
-	return formatSystem{lock: store.LockFolder, free: store.FreeBytes, device: store.SameMount, canWrite: store.CanWrite, readDir: os.ReadDir, open: os.Open,
+	return formatSystem{lock: store.LockFolder, free: store.FreeBytes, device: store.SameMount, canWrite: store.CanWrite, readDir: os.ReadDir, open: os.Open, removeAll: os.RemoveAll,
 		git: func(dir string, args ...string) store.GitResult {
 			return transferGit(nil, gitrepo.Repo{Dir: dir}, args...)
 		}}
