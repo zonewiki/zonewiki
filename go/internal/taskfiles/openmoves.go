@@ -17,6 +17,7 @@ import (
 	"sync"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 )
 
 // OpenMove: a sequence of task landings whose intent is open: its id,
@@ -153,7 +154,7 @@ func (m OpenMove) supersedes(rel string) bool {
 // move superseded them (a task moved back), by the move's id: given
 // back (GiveBack) as the write lands, so the move no longer hides the
 // copy put back, nor, once it closes, is its old copy read. Refused
-// (errMoveUnfinished) where the file still holds the move's old copy
+// (ErrMoveUnfinished) where the file still holds the move's old copy
 // and the start may still take it away (Pending): the move back waits
 // for that start; once its loss is left, or its file no longer holds
 // the task (a write dropped it), the write takes the old copy's place.
@@ -177,7 +178,7 @@ func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 				switch {
 				case !slices.Contains(m.Moved, t.ID):
 				case slices.Contains(m.Pending, rel) && s.idsIn([]string{rel})[t.ID]:
-					return nil, errMoveUnfinished
+					return nil, ErrMoveUnfinished
 				default:
 					if back == nil {
 						back = map[string][]string{}
@@ -190,9 +191,74 @@ func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 	return back, nil
 }
 
-// errMoveUnfinished: givenBack's refusal: a task moved back into a file
-// whose earlier move away the next start is to finish.
-var errMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
+// ErrMoveUnfinished: givenBack's refusal, and Carry's (OldCopyAt): a
+// task moved back into a file, or its upload to a place, whose earlier
+// move away the next start is to finish.
+var ErrMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
+
+// OldCopyAt: whether the file rel is one an open move took the task's
+// copy from (a file of a part of it not in place: supersedes), and
+// whether the start may still take it away (Pending); an error where
+// the open moves can't be told. Carry asks it of a file in the way of
+// an upload moved back.
+func (s *Store) OldCopyAt(rel string) (open, pending bool, err error) {
+	moves, err := s.moving()
+	if err != nil {
+		return false, false, err
+	}
+	for _, m := range moves {
+		if m.supersedes(rel) {
+			open = true
+			pending = pending || slices.Contains(m.Pending, rel)
+		}
+	}
+	return open, pending, nil
+}
+
+// closeGivenBack: after the landing l, made in whole or in part, each
+// open move that is left nothing to do closed (CloseMove): the start may
+// land none of its parts (Pending empty), l took over every file it
+// left (each of its Open rels one l writes or rests on: a task file a
+// task was given back into, an old upload a task moved back reuses or
+// keeps beside its own: carriedUpload), and none of those files holds a
+// task it moved and still hides (Moved, without those given back): its
+// left parts' files are the tasks' again, no admin's to take away.
+// Logged where that fails (the move stays open, as it was).
+func (s *Store) closeGivenBack(l storage.Landing) {
+	if s.CloseMove == nil {
+		return
+	}
+	s.forgetMoves(false)
+	defer s.forgetMoves(false)
+	moves, err := s.moving()
+	if err != nil {
+		return
+	}
+	took := map[string]bool{}
+	for _, w := range l.Writes {
+		took[w.Rel] = true
+	}
+	for _, e := range l.Expect {
+		took[e.Rel] = true
+	}
+	for _, m := range moves {
+		if len(m.Open) == 0 || len(m.Pending) > 0 || !allIn(m.Open, took) {
+			continue
+		}
+		held := s.idsIn(m.Open)
+		if slices.ContainsFunc(m.Moved, func(id string) bool { return held[id] }) {
+			continue
+		}
+		if err := s.CloseMove(m.ID); err != nil {
+			oplog.Logf("task files: the move %s, whose files a move back took over, stays open: %v", m.ID, err)
+		}
+	}
+}
+
+// allIn: every one of rels is in set.
+func allIn(rels []string, set map[string]bool) bool {
+	return !slices.ContainsFunc(rels, func(r string) bool { return !set[r] })
+}
 
 // giveBack: back (givenBack) noted in each move's intent (GiveBack),
 // given or, where the write was refused whole, no longer; the moves

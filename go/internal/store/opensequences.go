@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"zonewiki/internal/oplog"
 )
 
 // OpenSequence: an intent in .zone/sequences: its id (its folder's
@@ -133,6 +134,32 @@ func (st *Store) GiveBack(id string, ids []string, given bool) error {
 	if err := writeJSONDurable(path, f); err != nil {
 		return fmt.Errorf("the sequence %s's intent can't be written: %w", id, err)
 	}
+	return nil
+}
+
+// CloseGivenBack: the open sequence id's intent removed, without a
+// pairing, where none of its parts is pending (each in place or left)
+// and a later landing took over the files it left, hiding nothing any
+// more (its caller's to tell, under the task files' lock: the task
+// store's closeGivenBack): nothing of it is left to land or to hide, and
+// the files its left parts were to take away are the tasks' again, no
+// admin's to remove; logged. An error, the intent kept, where
+// it can't be read or removed, is being landed, or a part is pending.
+func (st *Store) CloseGivenBack(id string) error {
+	if st.sequenceLive(id) || id == "" || filepath.Base(id) != id {
+		return fmt.Errorf("the sequence %q isn't an open one", id)
+	}
+	in, _, err := readSequence(st.Cfg.Data, filepath.Join(st.StatePath(sequencesFolder), id))
+	if err != nil {
+		return fmt.Errorf("the sequence %s's intent can't be read: %w", id, err)
+	}
+	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() && p.State != partLeft }) {
+		return fmt.Errorf("the sequence %s has a part still to land", id)
+	}
+	if err := in.remove(); err != nil {
+		return fmt.Errorf("the sequence %s's intent can't be removed: %w", id, err)
+	}
+	oplog.Logf("a change across stores, %s: its files taken over by a move back, its intent closed", id)
 	return nil
 }
 

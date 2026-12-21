@@ -38,10 +38,10 @@ func taskSwap4g1Shared(t *testing.T) *Shared {
 }
 
 // taskSwap4g1Write: m1 written as m's, d1 as d's, by alice.
-func taskSwap4g1Write(sh *Shared, m, d taskmodel.Owner) error {
+func taskSwap4g1Write(sh *Shared, m, d taskmodel.Owner, more ...*access.Task) error {
 	sh.TaskFiles.Lock()
 	defer sh.TaskFiles.Unlock()
-	return sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "m1", Title: "M", Owner: m}, {ID: "d1", Title: "D", Owner: d}}, "Move tasks to another space")
+	return sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), append([]*access.Task{{ID: "m1", Title: "M", Owner: m}, {ID: "d1", Title: "D", Owner: d}}, more...), "Move tasks to another space")
 }
 
 // taskSwap4g1State: each store's head and status, and every file below
@@ -286,6 +286,88 @@ func TestTaskCarryingUploadsRemovalLandsAfterAnEdit(t *testing.T) {
 			if got := sh.TaskFiles.Find("m1"); got == nil || got.Title != "M edited" {
 				t.Errorf("m1 is %+v, want dev's edited copy", got)
 			}
+		}
+	}
+}
+
+// A task carrying an upload moved back into the space it left while
+// that move's removal of the old upload is unfinished: refused with true
+// words while the start may still take the old upload away (pending:
+// main's task file written since, the old copy dropped from it); once
+// that removal is left (the start found the old upload changed), the
+// move back is made: the old upload, the same task's, is reused where
+// its bytes are the moving one's, else kept beside under a free name
+// with the moved one at the name the task links; dev's copy goes, and
+// the earlier move's intent is closed.
+func TestTaskMoveBack4g3UploadStillThere(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		sh := taskSwap4g1Shared(t)
+		restore := taskCarry4g3Unwritable(t, sh, "main/_tasks/files/m1/_assets")
+		err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
+		restore()
+		if err != nil {
+			t.Fatalf("the move answers %v, want it saved", err)
+		}
+		sh.TaskFiles.Lock()
+		err = sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "s1", Title: "S", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "M", Owner: taskmodel.SpaceOwner("dev")}, {ID: "d1", Title: "D", Owner: taskmodel.SpaceOwner("dev")}}, "Add a task")
+		sh.TaskFiles.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s1 := &access.Task{ID: "s1", Title: "S", Owner: taskmodel.SharedOwner()}
+		err = taskSwap4g1Write(sh, taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), s1)
+		if err == nil || !strings.Contains(err.Error(), "isn't finished yet") {
+			t.Fatalf("the move back while the removal is pending answers %v, want the unfinished move's words", err)
+		}
+		data := sh.Cfg.Data
+		old, aside, copied := filepath.Join(data, "main/_tasks/files/m1/_assets/a.png"), filepath.Join(data, "main/_tasks/files/m1/_assets/a-2.png"), filepath.Join(data, "dev/_tasks/files/m1/_assets/a.png")
+		moving, err := os.ReadFile(copied)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(old, []byte("changed by hand"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sh.TaskFiles.Lock()
+		err = sh.FinishSequences(t.Context()) // the removal left: the old upload changed
+		sh.TaskFiles.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if es, _ := os.ReadDir(sh.StatePath("sequences")); len(es) != 1 {
+			t.Fatalf("intents after the start: %v, want the left one", es)
+		}
+		if !changed { // its bytes back as they were: the same as the moving one's
+			if err := os.WriteFile(old, moving, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := taskSwap4g1Write(sh, taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), s1); err != nil {
+			t.Fatalf("changed %v: the move back after the removal was left answers %v, want it made", changed, err)
+		}
+		if b, err := os.ReadFile(old); err != nil || string(b) != string(moving) {
+			t.Errorf("changed %v: main's a.png is %q (%v), want the moved upload", changed, b, err)
+		}
+		if b, err := os.ReadFile(aside); changed != (err == nil) || changed && string(b) != "changed by hand" {
+			t.Errorf("changed %v: the old upload beside it is %q (%v)", changed, b, err)
+		}
+		if _, err := os.Stat(copied); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("changed %v: dev's copy %v, want it gone", changed, err)
+		}
+		if es, _ := os.ReadDir(sh.StatePath("sequences")); len(es) != 0 {
+			t.Errorf("changed %v: intents left after the move back: %v", changed, es)
+		}
+		n := 0
+		for _, tk := range sh.TaskFiles.Every() {
+			if tk.ID == "m1" {
+				n++
+				if tk.Owner != taskmodel.SharedOwner() {
+					t.Errorf("changed %v: m1 is %v's", changed, tk.Owner)
+				}
+			}
+		}
+		if n != 1 {
+			t.Errorf("changed %v: m1 read %d times, want once", changed, n)
 		}
 	}
 }

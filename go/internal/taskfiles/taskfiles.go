@@ -133,6 +133,10 @@ type Store struct {
 	// back into the file it was to take them from (given), or no longer;
 	// an error where it can't be. nil: none (one store).
 	GiveBack func(id string, ids []string, given bool) error
+	// CloseMove: the open move id closed, its files taken over by a move
+	// back and none of its parts the start's to land (closeGivenBack); an
+	// error where it can't be. nil: none (one store).
+	CloseMove func(id string) error
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
 	// Synced: a written file's bytes go to disk before its rename

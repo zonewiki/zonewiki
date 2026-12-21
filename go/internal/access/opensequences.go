@@ -133,3 +133,9 @@ func movedIDs(parts []store.OpenPart) []string {
 func (ac *Access) giveTaskBack(id string, ids []string, given bool) error {
 	return ac.GiveBack(id, ids, given)
 }
+
+// closeTaskMove: the task store's CloseMove: the open move id closed
+// (store.CloseGivenBack).
+func (ac *Access) closeTaskMove(id string) error {
+	return ac.CloseGivenBack(id)
+}

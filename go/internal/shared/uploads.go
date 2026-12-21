@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -120,17 +122,25 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 			continue
 		}
 		var stays []string
+		var carryErr error
 		err := files.Entries(context.Background(), storage.Under(src), func(e storage.Entry) bool {
 			if name, ok := l.UploadIn(e.Rel, pagefiles.UploadFolderPart); e.Kind == storage.KindLink || !ok || !pagefiles.UploadNamed(name) {
 				stays = append(stays, e.Rel)
 			} else {
-				w, x := carriedUpload(files, l, e, dest+strings.TrimPrefix(e.Rel, src))
+				var w []storage.Write
+				var x []storage.Expect
+				w, x, carryErr = sh.carriedUpload(e, dest+strings.TrimPrefix(e.Rel, src))
 				writes, expect = append(writes, w...), append(expect, x...)
 			}
-			return true
+			return carryErr == nil
 		})
+		if _, ok := refusal.RefusalOf(carryErr); ok {
+			return nil, nil, carryErr
+		} else if err == nil {
+			err = carryErr
+		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("the files of the task %s can't all be listed to go with it: %w", m.ID, err)
+			return nil, nil, fmt.Errorf("the files of the task %s can't all be listed or looked at to go with it: %w", m.ID, err)
 		}
 		if len(stays) > 0 {
 			oplog.Logf("the files of the task %s that are no uploads stay in %s/: %v", m.ID, src, stays)
@@ -150,13 +160,59 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // first part: store.LandSequence) and no task lands without its files;
 // a removal that fails leaves its part pending, the intent open, for the
 // start to land again (or left, for an admin, where the file changed).
-func carriedUpload(files storage.Files, l place.StoreLayout, e storage.Entry, to string) ([]storage.Write, []storage.Expect) {
+// A file at to that an open move of the task was to take away (moved
+// back: taskfiles.Store.OldCopyAt) is the same task's old upload:
+// while the start may still take it away the move back is refused
+// (ErrMoveUnfinished); once that removal is left, it stays, as it is
+// where its bytes are e's (nothing copied), else beside under a free
+// name (movedAside), e's bytes at to, the name the task links. An
+// error where to or the open moves can't be looked at.
+func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []storage.Expect, error) {
+	files, l := sh.FileStore(), sh.Layout()
 	from, _, _ := place.StoreOf(l, e.Rel)
 	if into, _, _ := place.StoreOf(l, to); from == into {
-		return []storage.Write{{Rel: to, From: e.Rel, MayFail: true}}, nil
+		return []storage.Write{{Rel: to, From: e.Rel, MayFail: true}}, nil, nil
 	}
-	body := func(w io.Writer) error {
-		in, err := files.Open(context.Background(), e.Rel)
+	copied := storage.Write{Rel: to, Body: bytesOf(files, e.Rel), Size: e.Size}
+	removed, listed := storage.Write{Rel: e.Rel}, storage.Expect{Rel: e.Rel, At: e.At}
+	there, err := files.Stat(context.Background(), to)
+	if errors.Is(err, storage.ErrNotExist) {
+		return []storage.Write{copied, removed}, []storage.Expect{{Rel: to}, listed}, nil
+	} else if err != nil {
+		return nil, nil, err
+	}
+	old, pending, err := sh.TaskFiles.OldCopyAt(to)
+	switch {
+	case err != nil:
+		return nil, nil, err
+	case pending:
+		return nil, nil, taskfiles.ErrMoveUnfinished
+	case !old: // a file there since: refused as changed, nothing written
+		return []storage.Write{copied, removed}, []storage.Expect{{Rel: to}, listed}, nil
+	}
+	same, err := SameUploadBytes(files, e.Rel, to)
+	if err != nil {
+		return nil, nil, err
+	}
+	stays := storage.Expect{Rel: to, At: there.At}
+	if same {
+		oplog.Logf("the task's upload %s moved back finds its old copy there, the same bytes: kept", to)
+		return []storage.Write{removed}, []storage.Expect{stays, listed}, nil
+	}
+	aside, err := movedAside(files, to)
+	if err != nil {
+		return nil, nil, err
+	}
+	oplog.Logf("the task's upload %s moved back finds its old copy there, other bytes: that one kept as %s", to, aside)
+	// Bodies both, read as they are placed in this order (taskLanding.with):
+	// the old bytes beside before the moving ones take their name.
+	return []storage.Write{{Rel: aside, Body: bytesOf(files, to), Size: there.Size}, copied, removed}, []storage.Expect{{Rel: aside}, stays, listed}, nil
+}
+
+// bytesOf: a Body copying the bytes of the file rel (carriedUpload).
+func bytesOf(files storage.Files, rel string) func(io.Writer) error {
+	return func(w io.Writer) error {
+		in, err := files.Open(context.Background(), rel)
 		if err != nil {
 			return err
 		}
@@ -164,7 +220,23 @@ func carriedUpload(files storage.Files, l place.StoreLayout, e storage.Entry, to
 		_, err = io.Copy(w, in)
 		return err
 	}
-	return []storage.Write{{Rel: to, Body: body, Size: e.Size}, {Rel: e.Rel}}, []storage.Expect{{Rel: to}, {Rel: e.Rel, At: e.At}}
+}
+
+// movedAside: a free name beside rel (its stem, "-2", "-3"…, its
+// suffix, as MendTaskFiles names one), for an old upload kept beside a
+// moved one (carriedUpload); an error where a name can't be looked at.
+func movedAside(files storage.Files, rel string) (string, error) {
+	ext := pagefiles.Suffix(path.Base(rel))
+	stem := strings.TrimSuffix(rel, ext)
+	for n := 2; ; n++ {
+		at := stem + "-" + strconv.Itoa(n) + ext
+		_, err := files.Stat(context.Background(), at)
+		if errors.Is(err, storage.ErrNotExist) {
+			return at, nil
+		} else if err != nil {
+			return "", err
+		}
+	}
 }
 
 // KeptRel: file in a place's uploads, as its path in the wiki where it is

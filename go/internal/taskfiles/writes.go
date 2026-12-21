@@ -724,7 +724,8 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 }
 
 // landBack: l landed (Land) with the tasks tl puts back where an open
-// move took them from given back first (giveBack): refused, nothing
+// move took them from given back first (giveBack), a move whose files
+// it took over closed after (closeGivenBack): refused, nothing
 // landed, where that can't be noted; and noted no longer where the
 // landing was refused whole (the tasks where they were, the old copies
 // hidden again), logged where that fails.
@@ -734,6 +735,9 @@ func (s *Store) landBack(tl *taskLanding, user, message string, touched Touches,
 	}
 	d, err := s.Land(user, message, touched, l)
 	s.backRefused(tl, message, err)
+	if placedSome(err) {
+		s.closeGivenBack(l)
+	}
 	return d, err
 }
 

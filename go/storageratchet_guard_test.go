@@ -322,6 +322,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/grants.go RevokeGrants":                  1,
 	"internal/access/guides.go PullTarget":                    1,
 	"internal/access/opensequences.go openTaskMoves":          1, // .zone/sequences listed (store.OpenSequences) for the task files' open moves: Zonewiki's own state, no store's file
+	"internal/access/opensequences.go closeTaskMove":          1, // an intent in .zone/sequences removed (store.CloseGivenBack) once a move back took over its files: Zonewiki's own state, no store's file
 	"internal/access/opensequences.go giveTaskBack":           1, // an intent in .zone/sequences read and written (store.GiveBack) for a task moved back: Zonewiki's own state, no store's file
 	"internal/access/opensequences.go OpenSequencesSeen":      1, // .zone/sequences listed (store.OpenSequences) for the admin page's notice: Zonewiki's own state, no store's file
 	"internal/access/pagepaths.go WikiRoot":                   1,

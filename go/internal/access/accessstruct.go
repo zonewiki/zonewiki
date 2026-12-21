@@ -145,6 +145,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Carry:       carry,
 		OpenMoves:   ac.openTaskMoves,
 		GiveBack:    ac.giveTaskBack,
+		CloseMove:   ac.closeTaskMove,
 		Now:         func() time.Time { return ac.Now() },
 		Synced:      func() bool { return ac.Cfg.Sync },
 	}
