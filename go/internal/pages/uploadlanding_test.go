@@ -179,3 +179,20 @@ func TestUploadLandingOwnNamesAreBadNames(t *testing.T) {
 		}
 	}
 }
+
+// A page or folder named as a store's own folder (.git, git~1, .git's
+// short name) is refused as a name no page can have, before the store is
+// asked, never with the store's own error (the "~" rule and the dot
+// folder rule answer first; PagePart refuses them too).
+func TestPageOwnNamesAreBadNames(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	alice := access.AsUser("alice")
+	for _, slug := range []string{"git~1", "notes/GIT~1/p", "notes/.git", "notes/\u200c.git", ".zone"} {
+		err := cn.CreatePageOp(ph, alice, slug, "# x\n", "")
+		if _, ok := refusal.RefusalOf(err); !ok || strings.Contains(err.Error(), "store's rules") {
+			t.Errorf("a page %q: %v", slug, err)
+		}
+	}
+}

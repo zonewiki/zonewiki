@@ -34,3 +34,31 @@ func TestUploadFolderPartIsAPageFoldersName(t *testing.T) {
 		}
 	}
 }
+
+// A name the stores keep for themselves (.git, .zone, as any file system
+// reads them: in any case, with a code point one ignores, as an 8.3 short
+// name) is neither an upload's nor a page's or folder's name, as the
+// stores' rules have it (storage.NameRules.CleanRel); a name that merely
+// looks like one is.
+func TestStoresOwnNamesAreNoNames(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"GIT~1", "git~12", "ZONE~1", "Zone~3", "\u200c.git", "\ufeff.git",
+		"gi\u200ct~1", "\u200bGIT~1", "GIT~1\u200b"} {
+		if UploadNamed(name) {
+			t.Errorf("UploadNamed(%q) takes it", name)
+		}
+		if PagePart(name) {
+			t.Errorf("PagePart(%q) takes it", name)
+		}
+	}
+	for _, name := range []string{".git", ".zone", ".GIT"} {
+		if PagePart(name) {
+			t.Errorf("PagePart(%q) takes it", name)
+		}
+	}
+	for _, name := range []string{"git~1.png", "git~", "git~x", "gitignore"} {
+		if !UploadNamed(name) || !PagePart(name) {
+			t.Errorf("%q refused: upload %v, page %v", name, UploadNamed(name), PagePart(name))
+		}
+	}
+}

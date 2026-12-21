@@ -11,7 +11,6 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
-	"zonewiki/internal/storage"
 )
 
 // UnsavedFile: an upload folder of a task not yet saved: who uploaded to
@@ -187,15 +186,13 @@ func UploadFolderPart(part string) bool {
 // UploadNamed: name is one an upload can have (UploadPath): one plain
 // part, no '/' nor '\\' nor NUL, no line break or other control
 // character (as a page's name: SafePath), not a dot file ("..", ".git"
-// and friends), no end in '.' or ' ' and no device's name (plainPart),
-// and no name a store keeps for itself in a space's folder as any file
-// system reads it (storage.NameRules.CleanRel: GIT~1, .git's short name),
-// which the store would refuse at its place, a question of it read as
-// nothing there. A ':' stays: screenshots are named by the time, and
-// Zonewiki runs on no system that minds.
+// and friends), no end in '.' or ' ', no device's name and no name a
+// store keeps for itself (plainPart: GIT~1, .git's short name). A ':'
+// stays: screenshots are named by the time, and Zonewiki runs on no system
+// that minds.
 func UploadNamed(name string) bool {
 	return name != "" && !strings.ContainsAny(name, "/\\\x00") && !strings.ContainsFunc(name, mdtext.BadNameRune) &&
-		!strings.HasPrefix(name, ".") && plainPart(name) && storage.NameRules{BelowTop: true}.CleanRel(name)
+		!strings.HasPrefix(name, ".") && plainPart(name)
 }
 
 // BaseName is a slash-separated path's last part ("" for ".").

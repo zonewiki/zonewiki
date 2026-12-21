@@ -146,6 +146,7 @@ func TestSafeSlugVerdicts(t *testing.T) {
 		`private\alice\diary`: "", "private./alice/diary": "", "private /alice/diary": "", "odd./x": "", "dots.": "",
 		"notes/a ": "", `"quoted`: "", "nul": "", "aux/x": "", "notes/aux": "", "a:b": "", "notes:x/a": "",
 		"Café/Über straße": "Café/Über straße", "日本/ページ": "日本/ページ", "a/b\u200b": "a/b\u200b", "a\nb": "", "a/..x": "a/..x", "a/..b/c": "",
+		"git~1": "", "a/GIT~1/b": "", "a/.git": "", "a/\u200c.git": "", "zone~2/x": "",
 	} {
 		got, ok := safeSlug(place.OneStore, slug)
 		if got != want || ok != (want != "") {
