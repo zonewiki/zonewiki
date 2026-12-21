@@ -149,6 +149,27 @@ func TestAdoptRefusesFormatJournal(t *testing.T) {
 	}
 }
 
+// TestAdoptRefusesANewerFormat: on a wiki in a format a newer Zonewiki
+// wrote, a dry run, --status and --abort are refused with the word
+// format in the newer format's words, not as one below 4 that zonewiki
+// format takes on, and --abort removes nothing (adopt's journal and a
+// stage there kept).
+func TestAdoptRefusesANewerFormat(t *testing.T) {
+	dir, getenv := adoptFrameWiki(t)
+	formatFrameWrite(t, dir, store.FormatFileName, "5\n")
+	formatFrameWrite(t, dir, ".zone/"+adopt.JournalName, `{"key":"dev","step":"stage"}`)
+	formatFrameWrite(t, dir, ".zone/adopt/1/x", "x")
+	before := adoptStageSnapshot(t, dir)
+	for _, args := range [][]string{{"dev", "--dry-run"}, {"--status"}, {"--abort"}} {
+		code, _, errs := adoptFrameRun(getenv, args...)
+		if code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" || !strings.Contains(errs, "format 5, which a newer Zonewiki wrote") ||
+			strings.Contains(errs, "zonewiki format") {
+			t.Errorf("adopt %q: %d %q, want the newer format refused", args, code, errs)
+		}
+	}
+	formatFrameSame(t, before, adoptStageSnapshot(t, dir))
+}
+
 // TestAdoptRefusesWhileAnotherHoldsLock: while another holds adopt's
 // lock, a dry run, --status and --abort are each refused at once
 // ("another adopt runs", exit 3), and run once it is free.

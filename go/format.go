@@ -808,7 +808,7 @@ const formatNewerWords = "the wiki is in format %d, which a newer Zonewiki wrote
 // format above 4; its words on stderr), 4 (a stage cut off) to match; 1
 // where they can't be read.
 func (r *formatRun) sayStatus(wk *wiki.Wiki) int {
-	if err := wk.Store.OtherStoreError(); err != nil { // what a start refuses too, asked before the format is read: a newer Zonewiki's layout (its journal has this one's name), ...
+	if err := wk.Store.OtherStoreError(); err != nil { // what a start refuses too, asked before the format is read: the other store's wiki, ...
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
 		return formatExitSwitch
 	}

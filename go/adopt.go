@@ -246,6 +246,8 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 	switch {
 	case err != nil:
 		r.refuse("format", "%v", err)
+	case p.Format > store.ReposFormat:
+		r.refuse("format", formatNewerWords, p.Format)
 	case p.Format != store.ReposFormat:
 		r.refuse("format", "the wiki is in format %d: adopt makes a space a repository of its own, which needs format %d (zonewiki format)", p.Format, store.ReposFormat)
 	case p.Journal != store.FormatJournalNone:

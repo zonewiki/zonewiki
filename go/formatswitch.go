@@ -385,14 +385,15 @@ func formatRenameError(rn formatRename) error {
 // abortMain: --abort: a stage cut off and its journal removed, the wiki
 // as it was (exit 0; said so where there is none; exit 1 where either
 // can't be removed); refused (exit 3) once
-// the tombstone is written or the journal says switch or done, and where
-// another Zonewiki holds the folder.
+// the tombstone is written or the journal says switch or done, on a
+// format a newer Zonewiki wrote (nothing removed), and where another
+// Zonewiki holds the folder.
 func (r *formatRun) abortMain(wk *wiki.Wiki, lockErr error) int {
 	if lockErr != nil {
 		r.refuse("running", "the folder's lock can't be had (%v): stop the Zonewiki that holds it first", lockErr)
 		return r.sayRefused()
 	}
-	if err := wk.Store.OtherStoreError(); err != nil { // a newer Zonewiki's .zone/format is no stage to remove
+	if err := wk.Store.OtherStoreError(); err != nil { // the other store's wiki has no stage of this command's to remove
 		r.refuse("store", "%v", err)
 		return r.sayRefused()
 	}
@@ -400,6 +401,8 @@ func (r *formatRun) abortMain(wk *wiki.Wiki, lockErr error) int {
 	switch {
 	case err != nil:
 		r.refuse("format", "%v", err)
+	case p.Format > store.ReposFormat: // a newer Zonewiki's: neither its stage nor this release's to remove
+		r.refuse("format", formatNewerWords, p.Format)
 	case p.Format >= store.ReposFormat || p.Journal == store.FormatJournalSwitch || p.Journal == store.FormatJournalDone:
 		r.refuse("format", "the format is in its switch (format %d, journal %s), from which the command has no way back: run zonewiki format again to finish it, or restore the snapshot taken before", p.Format, p.Journal)
 	}

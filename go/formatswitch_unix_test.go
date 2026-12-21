@@ -351,6 +351,24 @@ func TestFormatKillInsideP10EveryPair(t *testing.T) {
 	}
 }
 
+// On a wiki in a format a newer Zonewiki wrote, --abort is refused in
+// the newer format's words (exit 3), never as this release's switch to
+// finish, and removes nothing: its stage and journal are the newer
+// Zonewiki's, if they are anyone's.
+func TestFormatAbortRefusesANewerFormat(t *testing.T) {
+	dir := t.TempDir()
+	formatFrameWrite(t, dir, store.FormatFileName, "5\n")
+	formatFrameWrite(t, dir, ".zone/format-journal.json", `{"from":4,"to":5,"step":"stage","at":`+formatStageAt+`}`)
+	formatFrameWrite(t, dir, ".zone/format-stage/new/main/a.md", "x")
+	before := adoptStageSnapshot(t, dir)
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	code, out, errs := formatFrameRun(t, getenv, nil, "--abort")
+	if code != formatExitRefused || !strings.Contains(errs, "format 5, which a newer Zonewiki wrote") || strings.Contains(errs, "in its switch") {
+		t.Errorf("--abort: exit %d: %s %s", code, out, errs)
+	}
+	formatFrameSame(t, before, adoptStageSnapshot(t, dir))
+}
+
 // --abort removes a stage cut off and its journal (exit 0), says so
 // where there is none, and is refused (exit 3, nothing changed) once the
 // switch began: there is no way back by the command then.
