@@ -164,11 +164,20 @@ func editReposList(data string, edit func(map[string]RepoMade)) error {
 }
 
 // foreignRepoErr: why the store key's folder dir, holding a repository
-// that isn't on the list, is no key and is never written to; for main/
-// initForeignMain's words, as adopt takes no repository in as main.
+// that isn't on the list of a wiki with its format file, is no key and
+// is never written to. For main/ adopt takes no repository in as main
+// and --init skips a wiki with the file, so it says what leads
+// somewhere there: the list back from a backup where the history is the
+// wiki's own, or main/ moved out (adopted as another space if wanted)
+// and the wiki's main/ taken back. Without the file, formatMissing
+// gives --init's words (initForeignMain).
 func foreignRepoErr(key, dir string) error {
 	if key == string(mainStore) {
-		return initForeignMain(dir)
+		return fmt.Errorf("%s holds a repository that isn't on %s/%s, the list of the repositories Zonewiki made, so "+
+			"the main space isn't opened and nothing runs there: if it is this wiki's main space, take %s/%s back from "+
+			"a backup; otherwise move %s out of the folder (zonewiki space adopt takes it in as another space) and take "+
+			"the wiki's main/ back from a backup or where it was moved", dir, people.StateDirName, ReposListName,
+			people.StateDirName, ReposListName, dir)
 	}
 	return fmt.Errorf("%s holds a repository Zonewiki didn't make (not in %s/%s), so the store %q isn't opened and nothing "+
 		"runs there: take its history in with zonewiki space adopt %s, or move the folder away", dir, people.StateDirName,
