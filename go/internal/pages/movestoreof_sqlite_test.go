@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // On SQLite, which keeps the wiki whole in its one store "", a page
@@ -83,5 +85,53 @@ func TestOnSQLiteAMoveBetweenSpacesHidesTheOtherAtTheDoor(t *testing.T) {
 		if msg, label := moveRowsNewest(t, cn, "bob", path); strings.Contains(msg, "dev/") || strings.Contains(label, "dev/") {
 			t.Errorf("bob reads %s's newest row %q (%q), naming dev", path, msg, label)
 		}
+	}
+}
+
+// storeOfNewestSaid: the whole stored message of the newest version of
+// the page rel in SQLite's one store, as alice's history finds it.
+func storeOfNewestSaid(t *testing.T, cn *Pages, rel string) string {
+	t.Helper()
+	log, err := cn.PageLog(access.AsUser("alice"), false, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+	if err != nil || len(log) == 0 {
+		t.Fatalf("%s's history: %v, %d rows", rel, err, len(log))
+	}
+	return movedAcrossHeadOf(t, cn, "", log[0].Sha)
+}
+
+// storeOfWiki: SQLite on the new paths, alice in dev, her home's page p
+// linking to b.
+func storeOfWiki(t *testing.T) *Pages {
+	t.Helper()
+	cn := writersOnSQLite(t)
+	if err := cn.StartFolder(cn.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	withGroups(t, cn, nil, "alice:dev", "bob")
+	writersLand(t, cn, "alice", "main/b.md", "# B\n", false)
+	writersLand(t, cn, "alice", "dev/b.md", "# B\n", false)
+	writersLand(t, cn, "alice", "~/alice/home/p.md", "# P\n\nSee [[/main/b]].\n", false)
+	return cn
+}
+
+// On SQLite, where every space is in the one store, the words of a
+// re-point and of a relink are still asked of spaces (place.StoreOf):
+// a page of alice's home whose link follows main/b into dev, and one
+// relinked to dev's page, land in words that name nothing of dev.
+func TestOnSQLiteLinksAcrossSpacesAreSaidAsAnotherSpace(t *testing.T) {
+	cn := storeOfWiki(t)
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	if _, _, err := cn.RenamePageOp(ph, alice, "main/b", "dev/c", "", yesTo(cn, alice, "main/b", "dev/c")); err != nil {
+		t.Fatalf("the move: %v", err)
+	}
+	if got := storeOfNewestSaid(t, cn, "~/alice/home/p.md"); !strings.HasPrefix(got, commitwords.MovedLinksPointed.Say()) {
+		t.Errorf("the re-point says %q, want %q", got, commitwords.MovedLinksPointed.Say())
+	}
+	writersLand(t, cn, "alice", "~/alice/home/q.md", "# Q\n\nSee [[b]].\n", false)
+	if err := cn.pointLinksOp(ph, alice, "~/alice/home/q", "~/alice/home/b", "dev/b"); err != nil {
+		t.Fatalf("the relink: %v", err)
+	}
+	if got := storeOfNewestSaid(t, cn, "~/alice/home/q.md"); !strings.HasPrefix(got, commitwords.LinkedToOtherSpace.Say()) {
+		t.Errorf("the relink says %q, want %q", got, commitwords.LinkedToOtherSpace.Say())
 	}
 }
