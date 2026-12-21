@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -78,19 +80,30 @@ func listRenameLandingNothing(t *testing.T, cn *Tasks) {
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "board") {
 		t.Errorf("bob's pins %v: re-pointed to a list that isn't there", pins)
 	}
-	if log := x1Subjects(t, cn); strings.Contains(log, "Re-point") || strings.Contains(log, "Rename list") {
-		t.Errorf("committed:\n%s", log)
+	for _, c := range listRenameLandingVersions(t, cn) { // every store's
+		if strings.Contains(c.Message, "Re-point") || strings.Contains(c.Message, "Rename list") {
+			t.Errorf("committed: %q", c.Message)
+		}
 	}
 	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "plans.md"))); !strings.Contains(b, "main/board") {
 		t.Errorf("dev's page re-pointed: %q", b)
 	}
 }
 
-// listRenameLandingOnePlace: each of Zonewiki's commits of the rename
-// holds the files of one place.
+// listRenameLandingOnePlace: each of Zonewiki's commits of the rename,
+// in every store's history, holds the files of one place.
 func listRenameLandingOnePlace(t *testing.T, cn *Tasks) {
 	t.Helper()
-	all := x1VersionFiles(t, cn, "Re-point links and pins")
+	var all [][]string
+	for _, c := range listRenameLandingVersions(t, cn) {
+		if strings.HasPrefix(c.Message, "Re-point links and pins") {
+			var files []string
+			for _, f := range c.Files {
+				files = append(files, f.Rel)
+			}
+			all = append(all, files)
+		}
+	}
 	if len(all) == 0 {
 		t.Fatal("no commit of another place")
 	}
@@ -105,6 +118,26 @@ func listRenameLandingOnePlace(t *testing.T, cn *Tasks) {
 			t.Errorf("a commit holds %v, of places %v", files, places)
 		}
 	}
+}
+
+// listRenameLandingVersions: the versions of every store's history, with
+// their files (the wiki's rels).
+func listRenameLandingVersions(t *testing.T, cn *Tasks) []storage.Change {
+	t.Helper()
+	var out []storage.Change
+	for _, key := range cn.HistoryKeys() {
+		h, err := cn.HistoryIn(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+			out = append(out, c)
+			return true
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
 }
 
 // A rename whose own landing is refused by a hand edit after its read
@@ -260,12 +293,13 @@ func TestARenameRefusesPagesItCantList(t *testing.T) {
 		t.Fatalf("planned %v, %d pages", err, len(plan.Pages))
 	}
 	plan.Pages = nil
-	if err := os.Chmod(cn.Cfg.Data, 0o311); err != nil {
+	mainDir := filepath.Join(cn.Cfg.Data, "main") // the main space's store, where the list's pages are
+	if err := os.Chmod(mainDir, 0o311); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(cn.Cfg.Data, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(mainDir, 0o755) })
 	err = plan.scanPages(cn, alice)
-	if err := os.Chmod(cn.Cfg.Data, 0o755); err != nil {
+	if err := os.Chmod(mainDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err == nil || !strings.Contains(err.Error(), "can't be listed") || len(plan.Pages) != 0 {

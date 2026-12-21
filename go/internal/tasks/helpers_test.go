@@ -1878,6 +1878,39 @@ func x5Commit(t testing.TB, cn *Tasks, back int) (string, []string) {
 	return subject, strings.Fields(rest)
 }
 
+// storeChangeIn: the version back versions before the last of the store
+// key's history, with its files (the wiki's rels), on every store.
+func storeChangeIn(t testing.TB, cn *Tasks, key storage.StoreKey, back int) storage.Change {
+	t.Helper()
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cs []storage.Change
+	if err := h.Log(context.Background(), storage.LogAsk{In: storage.Whole(), Max: back + 1, Files: true}, func(c storage.Change) bool {
+		cs = append(cs, c)
+		return true
+	}); err != nil || len(cs) <= back {
+		t.Fatalf("%s's history, %d back: %d versions, %v", key, back, len(cs), err)
+	}
+	return cs[back]
+}
+
+// x5CommitIn: x5Commit of the store key's history (storeChangeIn): the
+// subject of the version back versions before its last and the files it
+// changed (the wiki's rels), in the order of their names.
+func x5CommitIn(t testing.TB, cn *Tasks, key storage.StoreKey, back int) (string, []string) {
+	t.Helper()
+	c := storeChangeIn(t, cn, key, back)
+	subject, _, _ := strings.Cut(c.Message, "\n")
+	var rels []string
+	for _, f := range c.Files {
+		rels = append(rels, f.Rel)
+	}
+	slices.Sort(rels)
+	return subject, rels
+}
+
 // x5Show: the version back versions before the wiki's last as git show
 // --name-only --format=%s shows it: its subject, a blank line, the files
 // it changed one a line in the order of their names (storeHeadFiles); on

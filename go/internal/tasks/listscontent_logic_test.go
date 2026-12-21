@@ -221,6 +221,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, map[string]string{})
 	withUsers(t, cn, "alice", "bob")
+	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "bob", "Errand", false)
 	private := jsonobj.Obj{}

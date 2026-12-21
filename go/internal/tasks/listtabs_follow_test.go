@@ -77,8 +77,9 @@ func TestARenameKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	if got := listTabsFollowText(t, cn, bob); !strings.Contains(got, want) || strings.Contains(got, "board") {
 		t.Errorf("bob's registry:\n%s", got)
 	}
-	if got := x1LogNames(t, cn, 1); strings.Join(strings.Fields(got), " ") != "Re-point links and pins to a renamed list ~/bob/home/_tasks/lists.json" {
-		t.Errorf("the tabs' commit:\n%s", got)
+	// bob's registry is in his own store.
+	if subject, files := x5CommitIn(t, cn, "~/bob/home", 0); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{"~/bob/home/_tasks/lists.json"}) {
+		t.Errorf("the tabs' commit: %q %v", subject, files)
 	}
 }
 

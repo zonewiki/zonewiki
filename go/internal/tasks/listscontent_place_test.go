@@ -271,11 +271,9 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"main/notes":                     "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/todo]] [go](/tasks?list=todo)\n",
 		layouttest.Space("dev", "notes"): "# Dev\n\n[[tasks: list=todo]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/todo)\n",
 	}
-	texts := map[string]string{}
-	for slug, text := range pages {
-		texts[slug+".md"] = text
+	for slug, text := range pages { // one landing per space's store
+		storeLand(t, cn, "alice", "Pages that name the lists", map[string]string{slug + ".md": text})
 	}
-	storeLand(t, cn, "alice", "Pages that name the lists", texts)
 	var done *listRename
 	var err error
 	done, err = cn.RenameListOp(ph, alice, "dev/todo", "doing", "")

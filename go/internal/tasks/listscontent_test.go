@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -189,11 +190,12 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	if _, ok := cn.TaskLists(alice)["market"]; !ok || openByID(cn, "alice")[milk.ID].List != "market" {
 		t.Error("the list or its task wasn't renamed")
 	}
-	if subject, files := x5Commit(t, cn, 0); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{layouttest.Own("bob", "notes.md")}) {
+	// Zonewiki's commit of bob's page lands in his own store; the rename's in main's.
+	if subject, files := x5CommitIn(t, cn, "~/bob/home", 0); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{layouttest.Own("bob", "notes.md")}) {
 		t.Errorf("Zonewiki's commit: %q %v", subject, files)
 	}
-	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #shop to #market (test)\n") || !strings.Contains(r, "\nshopping.md") || strings.Contains(r, "~bob") {
-		t.Errorf("the rename's commit: %q", r)
+	if subject, files := x5CommitIn(t, cn, "main", 0); subject != "Rename list #shop to #market (test)" || !slices.Contains(files, "main/shopping.md") || slices.ContainsFunc(files, func(f string) bool { return strings.Contains(f, "bob") }) {
+		t.Errorf("the rename's commit: %q %v", subject, files)
 	}
 	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "main", "shopping.md"))) {
 		t.Error("a page the rename wrote isn't committed")
@@ -255,9 +257,10 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 	if got := cn.PinnedLists(access.AsUser("bob"), cn.TaskLists(access.AsUser("bob"))); len(got) != 0 {
 		t.Errorf("bob still pins it: %v", listsContentRefsOf(got))
 	}
-	// bob's pin goes in Zonewiki's commit of his own registry, right after the delete's.
-	pin, _ := x5Commit(t, cn, 0)
-	deleted, _ := x5Commit(t, cn, 1)
+	// bob's pin goes in Zonewiki's commit of his own registry, in his own
+	// store; the delete's is main's last.
+	pin, _ := x5CommitIn(t, cn, "~/bob/home", 0)
+	deleted, _ := x5CommitIn(t, cn, "main", 0)
 	if subjects := pin + "\n" + deleted + "\n"; subjects != "Unpin a deleted list\nDelete list #shop (test)\n" {
 		t.Errorf("the delete's commits: %q", subjects)
 	}
@@ -270,6 +273,7 @@ func TestDeleteList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
+	storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history
 	ph := sharedtest.HoldPages(t, cn)
 	for _, l := range []struct {
 		name    string

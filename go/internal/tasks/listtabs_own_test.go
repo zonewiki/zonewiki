@@ -222,11 +222,12 @@ func TestOwnListTabsSaveCommits(t *testing.T) {
 	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Mine")); err != nil {
 		t.Fatal(err)
 	}
-	head := storeHead(t, cn)
-	if got := x1HeadCommit(t, cn); got != "alice\n"+commitwords.OwnListTabsChanged.Say("shop") {
-		t.Errorf("the commit: %q", got)
+	// Her own tabs are in her registry, in her own store.
+	c := storeChangeIn(t, cn, "~/alice/home", 0)
+	if subject, _, _ := strings.Cut(c.Message, "\n"); c.Author+"\n"+subject != "alice\n"+commitwords.OwnListTabsChanged.Say("shop") {
+		t.Errorf("the commit: %q %q", c.Author, subject)
 	}
-	if err := cn.SetOwnListTabs(alice, "shop", ownListTabsSaveSet("Mine"), ownListTabsSaveSet("Mine")); err != nil || storeHead(t, cn) != head {
+	if err := cn.SetOwnListTabs(alice, "shop", ownListTabsSaveSet("Mine"), ownListTabsSaveSet("Mine")); err != nil || storeChangeIn(t, cn, "~/alice/home", 0).ID != c.ID {
 		t.Errorf("the same tabs again: %v", err)
 	}
 }
