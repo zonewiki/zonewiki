@@ -105,7 +105,7 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := moveHistoryContent(t)
 	bob := access.AsUser("bob")
-	moveCommitText(t, cn, "alice", layouttest.Own("alice", "main/f/a.md"), "# A\n", "Create a")
+	moveCommitText(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", "Create a")
 	moveCommitText(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", "Create b")
 	pageThereBlocked(t, cn, "a socket by its name", layouttest.Own("alice", "f/m"))
 	_, err := cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "main/g", "")

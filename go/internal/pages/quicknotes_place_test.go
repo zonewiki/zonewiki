@@ -34,12 +34,14 @@ func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 			t.Errorf("%q lists notes: %v", nameless.Name, got)
 		}
 	}
-	if entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "main")); len(entries) == 0 {
-		t.Fatal("the main space's folder unread")
-	} else {
+	for _, dir := range []string{"", "main"} { // the wiki's top and the main space's
+		entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, dir))
+		if len(entries) == 0 {
+			t.Fatalf("the folder %q unread", dir)
+		}
 		for _, e := range entries {
 			if e.Name() != "2026-01-01_10-00-00_old.md" && filepath.Ext(e.Name()) == ".md" && e.Name() != "diary.md" {
-				t.Errorf("a note at the main space's top: %s", e.Name())
+				t.Errorf("a note in %q: %s", dir, e.Name())
 			}
 		}
 	}

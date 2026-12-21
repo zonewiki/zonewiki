@@ -22,15 +22,15 @@ import (
 func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writersLand(t, cn, "alice", layouttest.Space("garden", "main/notes.md"), "# Notes\n\nOne.\n", false)
-	writersLand(t, cn, "alice", layouttest.Space("garden", "main/notes.md"), "# Notes\n\nKept.\n", false)
-	writersLand(t, cn, "alice", layouttest.Space("garden", "main/gone.md"), "# Gone\n", false)
-	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Delete gone", Writes: []storage.Write{{Rel: layouttest.Space("garden", "main/gone.md")}}}); err != nil {
+	writersLand(t, cn, "alice", layouttest.Space("garden", "notes.md"), "# Notes\n\nOne.\n", false)
+	writersLand(t, cn, "alice", layouttest.Space("garden", "notes.md"), "# Notes\n\nKept.\n", false)
+	writersLand(t, cn, "alice", layouttest.Space("garden", "gone.md"), "# Gone\n", false)
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Delete gone", Writes: []storage.Write{{Rel: layouttest.Space("garden", "gone.md")}}}); err != nil {
 		t.Fatal(err)
 	}
 	writersLand(t, cn, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@notes.md\n@new.md\n@gone.md\n", false)
-	notes, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "main/notes.md")), 10)
-	gone, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "main/gone.md")), 1)
+	notes, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "notes.md")), 10)
+	gone, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "gone.md")), 1)
 	if len(notes) != 2 || len(gone) != 1 {
 		t.Fatalf("versions: notes %d, gone %d", len(notes), len(gone))
 	}
