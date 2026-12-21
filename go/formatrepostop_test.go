@@ -20,8 +20,8 @@ func formatRepoStopRun(t *testing.T, atStep func(string) error) *formatRun {
 }
 
 // A repository the stage can't make stops it in the format's own words,
-// as before the maker moved to store: the folder's failure as the
-// stage's, git init's as git's in the stage.
+// as before the maker moved to store: the folder's failure and a signal
+// at the folder's step as the stage's, git init's as git's in the stage.
 func TestFormatStageReposStopWords(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -53,6 +53,23 @@ func TestFormatStageReposStopWords(t *testing.T) {
 		stop, ok := err.(formatStopped)
 		if !ok || stop.word != "git" || !strings.HasPrefix(stop.text, "git init in the stage of a fails: ") || stop.text == "git init in the stage of a fails: " {
 			t.Errorf("err %#v, want git's words for git init in the stage", err)
+		}
+	})
+	t.Run("a signal at the folder", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		r := formatRepoStopRun(t, func(step string) error {
+			if step == "repo a" {
+				cancel()
+			}
+			return nil
+		})
+		r.stop.ctx = ctx
+		_, err := r.stageRepos(1700000000)
+		if want := "stage: the folder of a can't be made (signal: stopped)"; err == nil || err.Error() != want {
+			t.Errorf("err %v, want %q", err, want)
+		}
+		if _, err := os.Lstat(r.stageDir("new", "a")); !os.IsNotExist(err) {
+			t.Errorf("the folder was made after the signal: %v", err)
 		}
 	})
 }

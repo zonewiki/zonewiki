@@ -18,8 +18,8 @@ import (
 )
 
 // RepoMakeError: why MakeSpaceRepo stopped. Kind says at which step:
-// "folder" (the folder or its .gitignore can't be made: Cause that
-// error), "init" (git init fails:
+// "folder" (the folder or its .gitignore can't be made, or the caller's
+// Writing stopped it there: Cause that error), "init" (git init fails:
 // Cause git's words) or "git" (a later git step); Err its words, which
 // name no caller's step, so a caller may say them in its own (the
 // format's stage: stageRepos).
@@ -59,22 +59,15 @@ func ZonewikiCommitter(at int64) []string {
 // commit of all its files by Zonewiki at at (commitwords.
 // SpaceHistoryStarted, the key in a trailer, so no two repositories
 // share a sha). Its first sha, "" without git. A *RepoMakeError for a
-// failure; run's own errors pass through.
+// failure, a stop of run's Writing at the folder's step too (as the
+// format said it); one at the exclude rules' passes through as it is.
 func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) {
 	writing := run.Writing
 	if writing == nil {
 		writing = func(write func() error) error { return write() }
 	}
-	var folderErr error
-	err := writing(func() error {
-		folderErr = makeSpaceFolder(dir)
-		return folderErr
-	})
-	if folderErr != nil {
-		return "", &RepoMakeError{"folder", fmt.Errorf("the folder of %s can't be made (%w)", key, folderErr), folderErr}
-	}
-	if err != nil {
-		return "", err
+	if err := writing(func() error { return makeSpaceFolder(dir) }); err != nil {
+		return "", &RepoMakeError{"folder", fmt.Errorf("the folder of %s can't be made (%w)", key, err), err}
 	}
 	if run.Git == nil {
 		return "", nil
