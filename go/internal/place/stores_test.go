@@ -66,6 +66,36 @@ func TestStoreOfReadsASpaceFromARelsNames(t *testing.T) {
 // (mdtext.ToSlug, unchanged); under SpaceStores the space's key as
 // written (StoreOf) and the rest slugged, the whole slugged where its
 // names are no space's (design-6b, Facts), and "" (refused) for a name
+
+// StoreKeeps: under SpaceStores the .gitignore at a store's top, its
+// history's, and nothing else (one deeper in the space, or at the
+// wiki's top, outside every store, is content or no store's); under
+// OneStore nothing, the wiki's top being no space's folder.
+func TestStoreKeepsItsIgnoreFileAlone(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		rel    string
+		spaces bool
+	}{
+		{"dev/.gitignore", true},
+		{"main/.gitignore", true},
+		{"~/alice/journal/.gitignore", true},
+		{"dev/notes/.gitignore", false},
+		{"dev/gitignore", false},
+		{"dev/idea.md", false},
+		{".gitignore", false},
+		{"spaces/.gitignore", false},
+		{"~/alice/.gitignore", false},
+	} {
+		if got := place.StoreKeeps(place.SpaceStores, c.rel); got != c.spaces {
+			t.Errorf("SpaceStores %s: %v, want %v", c.rel, got, c.spaces)
+		}
+		if place.StoreKeeps(place.OneStore, c.rel) {
+			t.Errorf("OneStore %s: kept, want none", c.rel)
+		}
+	}
+}
+
 // led by "~" that is no private space's.
 func TestSlugCutsTheSpaceKeyFirst(t *testing.T) {
 	t.Parallel()
