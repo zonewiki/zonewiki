@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -21,7 +22,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/tasksyntax"
 )
 
 // StoreRename: a space's store renamed by Share… or Make private: its
@@ -83,24 +83,6 @@ func cutFoldedPrefix(s, prefix string) (string, bool) {
 	return s[len(prefix):], true
 }
 
-// listRefs: how a list's address in a text read in a space as own reads
-// it (whose private/ it is) is rewritten by r: one that names a list of
-// From names the list of the same name of To, as the space it is read in
-// writes it (ListRefOn; a text of From's own is read in To now); any
-// other stays.
-func (r StoreRename) listRefs(own access.Owner) func(ref string, home access.Owner) string {
-	return func(ref string, home access.Owner) string {
-		owner, name, ok := tasksyntax.AddressedList(ref, home, own)
-		if !ok || owner != r.From {
-			return ref
-		}
-		if home == r.From {
-			home = r.To
-		}
-		return tasksyntax.ListRefOn(r.To, name, home)
-	}
-}
-
 // textOwner: whose lists a text of owner's place names as written: a
 // text of new's own was written in old (From's), any other where it is.
 func (r StoreRename) textOwner(owner access.Owner) access.Owner {
@@ -120,8 +102,9 @@ func (r StoreRename) textOwner(owner access.Owner) access.Owner {
 // reader sees new (keepWords, asked under s). A link to old's folder
 // itself ([[/old]], rekeyedFolderHref's) is pointed at new's the same way,
 // "/"-led as it was written; so is an upload's absolute address
-// (rekeyedUploadHref) and a list's address that names one of From's
-// (listRefs: an embed's, a /tasks?list= link's). A link f can't write the
+// (rekeyedUploadHref), and a list's address that names one of From's (an
+// embed's, a /tasks?list= link's) by the kinds (Kinds.Rewrite, a move
+// whose Space is r's: the tasks' kind renames it). A link f can't write the
 // new rel for stays as written, so does code. Every destination the render
 // reads is walked (WalkFormatLinks), as rebaseLinks walks them under
 // SpaceStores, the only layout whose stores are spaces.
@@ -173,8 +156,8 @@ func (pg *Pages) rekeyLinks(s *people.Settings, text string, f place.From, reade
 		out := place.HrefFor(f, n, form)
 		return out, out != ""
 	}
-	own := r.textOwner(owner)
-	return tasksyntax.RenameListInText(WalkFormatLinks(text, link, href, func(string) {}), own, r.listRefs(own))
+	lists := embeds.SpaceRename{From: r.From.String(), To: r.To.String(), Home: r.textOwner(owner).String()}
+	return pg.Kinds.Rewrite(WalkFormatLinks(text, link, href, func(string) {}), embeds.Move{Space: &lists})
 }
 
 // rekeyedPageText: the page slug's text with its links to the store

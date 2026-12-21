@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -47,8 +48,13 @@ func (tasksKind) Refs(args string) []embeds.Ref {
 }
 
 // Rewrite: the text of the page m.Slug, which moves to m.NewSlug (or of
-// a note appended to it), with its lists kept (listsKept).
+// a note appended to it), with its lists kept (listsKept); a text that
+// sees a space's store renamed whole (m.Space) with the lists it names of
+// the space's renamed (spaceListsRenamed).
 func (k tasksKind) Rewrite(text string, m embeds.Move) string {
+	if m.Space != nil {
+		return spaceListsRenamed(text, *m.Space)
+	}
 	return k.cn.listsKept(text, m.Slug, m.NewSlug)
 }
 
@@ -129,5 +135,25 @@ func (tk *Tasks) listsKept(text, slug, newSlug string) string {
 			return ref
 		}
 		return tasksyntax.ListRefOn(from, a.Name, to)
+	})
+}
+
+// spaceListsRenamed: text, whose plain list names are read in r.Home's
+// space, with every list's address it names of r.From's (an embed's, a
+// /tasks?list= link's: tasksyntax.RenameListInText) naming the list of the
+// same name of r.To, as the space it is read in writes it (ListRefOn; a
+// text read in From's space is read in To's now); any other stays, and
+// so does code. Computed from r alone, so a second run changes nothing.
+func spaceListsRenamed(text string, r embeds.SpaceRename) string {
+	from, to, own := taskmodel.ParseOwner(r.From), taskmodel.ParseOwner(r.To), taskmodel.ParseOwner(r.Home)
+	return tasksyntax.RenameListInText(text, own, func(ref string, home access.Owner) string {
+		owner, name, ok := tasksyntax.AddressedList(ref, home, own)
+		if !ok || owner != from {
+			return ref
+		}
+		if home == from {
+			home = to
+		}
+		return tasksyntax.ListRefOn(to, name, home)
 	})
 }

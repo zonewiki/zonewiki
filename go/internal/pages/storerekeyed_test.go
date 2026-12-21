@@ -93,13 +93,12 @@ func storeRekeyedLanded(t *testing.T, pg *Pages, ph shared.PagesHeld, r StoreRen
 // keep the old address, nothing committed there. A second run of
 // either changes nothing.
 //
-// So do an upload's absolute address, a folder's address in another case
-// or with a fragment, and a list's address of dev's (an embed's, a
-// /tasks?list= link's); a plain list name elsewhere, main's list and
-// dev2's addresses stay.
+// So do an upload's absolute address and a folder's address in another
+// case or with a fragment; dev2's addresses stay. (A list's address is
+// the tasks' kind's to re-point, and the test pages know no kinds:
+// spaces' TestSpaceMove tests it.)
 func TestStoreRekeyedMakePrivatePointsOwnAndAlices(t *testing.T) {
-	const devLists = "![i](/uploads/dev/i.png#z) [h](/page/DEV#top) [[/dev2/x]] [k](/uploads/dev2/i.png)\n\n" +
-		"[[tasks: list=todo]] [[tasks: list=dev/todo]] [t](/tasks?list=dev/todo) [[tasks: list=main/todo]]\n"
+	const devLists = "![i](/uploads/dev/i.png#z) [h](/page/DEV#top) [[/dev2/x]] [k](/uploads/dev2/i.png)\n"
 	const (
 		devD  = "# D\n\n[[/dev/b]] [x](/page/dev/b#s) [[b]] [y](b.md) `[[/dev/b]]` [[/dev]] [f](/folder/dev)\n" + devLists
 		mainC = "# C\n\n[[/dev/b]] [z](/page/dev/b) [[/dev|Dev]] [f](/folder/dev/sub)\n" + devLists
@@ -117,7 +116,7 @@ func TestStoreRekeyedMakePrivatePointsOwnAndAlices(t *testing.T) {
 		t.Fatalf("step 4 wrote %v, want ~/alice/dev/d.md alone", got)
 	}
 	if got, want := storePage(pg, "~/alice/dev/d.md"), "# D\n\n[[/~/alice/dev/b]] [x](/page/~/alice/dev/b#s) [[b]] [y](b.md) `[[/dev/b]]` [[/~/alice/dev]] [f](/folder/~/alice/dev)\n"+
-		"![i](/uploads/~alice/dev/i.png#z) [h](/page/~/alice/dev#top) [[/dev2/x]] [k](/uploads/dev2/i.png)\n\n[[tasks: list=todo]] [[tasks: list=todo]] [t](/tasks?list=private/dev/todo) [[tasks: list=main/todo]]\n"; got != want {
+		"![i](/uploads/~alice/dev/i.png#z) [h](/page/~/alice/dev#top) [[/dev2/x]] [k](/uploads/dev2/i.png)\n"; got != want {
 		t.Errorf("the space's own page holds %q, want %q", got, want)
 	}
 	alice := access.AsUser("alice")
@@ -125,7 +124,7 @@ func TestStoreRekeyedMakePrivatePointsOwnAndAlices(t *testing.T) {
 		t.Fatal(left, err)
 	}
 	if got, want := storePage(pg, "~/alice/home/n.md"), "# N\n\n[[/~/alice/dev/b|B]] [y](/page/~/alice/dev/b) [[/~/alice/dev|Dev]] [f](/folder/~/alice/dev/sub#s) [g](/page/~/alice/dev/)\n"+
-		"![i](/uploads/~alice/dev/i.png#z) [h](/page/~/alice/dev#top) [[/dev2/x]] [k](/uploads/dev2/i.png)\n\n[[tasks: list=todo]] [[tasks: list=private/dev/todo]] [t](/tasks?list=private/dev/todo) [[tasks: list=main/todo]]\n"; got != want {
+		"![i](/uploads/~alice/dev/i.png#z) [h](/page/~/alice/dev#top) [[/dev2/x]] [k](/uploads/dev2/i.png)\n"; got != want {
 		t.Errorf("alice's personal space holds %q, want %q", got, want)
 	}
 	for rel, want := range map[string]string{"main/c.md": mainC, "~/bob/home/m.md": bobM} {
@@ -152,14 +151,12 @@ func TestStoreRekeyedMakePrivatePointsOwnAndAlices(t *testing.T) {
 // After Share… (~/alice/dev → dev, members alice and bob) alice's links
 // and bob's follow, since both see the made space; a task's link in
 // alice's personal space too; the space's own "/"-led address of itself
-// points at dev. alice's upload address and her private/dev list's
-// address follow, as the space's own page's (read as written in
-// alice's private space); bob's private/dev/todo, his own, stays.
+// points at dev. alice's upload address follows.
 func TestStoreRekeyedSharePointsMembers(t *testing.T) {
 	keys := []storage.StoreKey{"main", "~/alice/dev", "~/alice/home", "~/bob/home"}
-	pg := storeRekeyedPages(t, keys, map[string]string{"~/alice/dev/b": "# B\n", "~/alice/dev/d": "# D\n\n[[/~/alice/dev/b]] [[tasks: list=private/dev/todo]]\n",
-		"~/alice/home/n": "# N\n\n[[/~/alice/dev/b|B]] ![i](/uploads/~alice/dev/i.png) [[tasks: list=private/dev/todo]]\n",
-		"~/bob/home/m":   "# M\n\n[z](/page/~/alice/dev/b) [[tasks: list=private/dev/todo]]\n"})
+	pg := storeRekeyedPages(t, keys, map[string]string{"~/alice/dev/b": "# B\n", "~/alice/dev/d": "# D\n\n[[/~/alice/dev/b]]\n",
+		"~/alice/home/n": "# N\n\n[[/~/alice/dev/b|B]] ![i](/uploads/~alice/dev/i.png)\n",
+		"~/bob/home/m":   "# M\n\n[z](/page/~/alice/dev/b)\n"})
 	withGroups(t, pg, nil, "alice", "bob")
 	writeSpace(t, pg, "~alice/dev", "title = Dev\n")
 	storeRekeyedMove(t, pg, "~/alice/dev", "dev", "main", "dev", "~/alice/home", "~/bob/home")
@@ -171,14 +168,14 @@ func TestStoreRekeyedSharePointsMembers(t *testing.T) {
 	if got := storeRekeyedLanded(t, pg, ph, devShared); len(got) != 1 {
 		t.Fatalf("step 4 wrote %v, want dev/d.md", got)
 	}
-	if got, want := storePage(pg, "dev/d.md"), "# D\n\n[[/dev/b]] [[tasks: list=todo]]\n"; got != want {
+	if got, want := storePage(pg, "dev/d.md"), "# D\n\n[[/dev/b]]\n"; got != want {
 		t.Errorf("the space's own page holds %q, want %q", got, want)
 	}
 	if _, left, err := pg.RepointRekeyed(ph, access.AsUser("alice"), devShared); err != nil || left {
 		t.Fatal(left, err)
 	}
-	for rel, want := range map[string]string{"~/alice/home/n.md": "# N\n\n[[/dev/b|B]] ![i](/uploads/dev/i.png) [[tasks: list=dev/todo]]\n",
-		"~/bob/home/m.md": "# M\n\n[z](/page/dev/b) [[tasks: list=private/dev/todo]]\n"} {
+	for rel, want := range map[string]string{"~/alice/home/n.md": "# N\n\n[[/dev/b|B]] ![i](/uploads/dev/i.png)\n",
+		"~/bob/home/m.md": "# M\n\n[z](/page/dev/b)\n"} {
 		if got := storePage(pg, rel); got != want {
 			t.Errorf("%s holds %q, want %q", rel, got, want)
 		}

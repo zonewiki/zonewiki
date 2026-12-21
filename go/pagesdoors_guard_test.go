@@ -63,6 +63,9 @@ var pagesNotForDoors = []string{
 	"ErrLogDetail", "ErrOrElse", "OldCopiesKept",
 	// The bases an edit's merge keeps, their count and size.
 	"BaseBytes", "BaseCount",
+	// A space's store renamed whole by Share… or Make private (its keys
+	// and owners), which content's steps hand the pages' re-pointing.
+	"StoreRename",
 	// A deleted page as the list has it, a page as a listing has it.
 	"DeletedPage", "PageListed",
 	// Who else edits a page, which the web hands on as JSON unnamed.
@@ -86,7 +89,7 @@ var pagesForLayers = map[string][]string{
 		"UndoAsk", "UndoBatch", "UndoPlan", "UploadPlan", "MsgPageChangedMeanwhile", "MsgPageNoHistory", "MsgTagRenameBadName",
 		"MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged", "MsgTagRenameWhich",
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
-		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage"},
+		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage", "StoreRename"},
 	"internal/spaces": {"ErrLogDetail", "ErrOrElse", "LinksLeft", "OldCopiesKept", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
 		"MsgFolderDeleteUnread", "MsgFolderMoveNotYours", "MsgFolderMoveUnread"},
 	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref", "LeftDraft"},

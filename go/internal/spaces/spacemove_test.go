@@ -65,9 +65,10 @@ func spaceMoveWiki(t *testing.T) *spacesTestWiki {
 			t.Fatalf("%s: %v", rel, err)
 		}
 	}
-	elsewhere := "# N\n\n[[/dev/plan]] [[/~/alice/garden/plan]]\n"
-	for _, rel := range []string{"~/alice/notes/n.md", "main/n.md"} {
-		if _, err := wk.Land(store.Landing{User: "alice", Message: "Write " + rel, Writes: []storage.Write{{Rel: rel, Text: &elsewhere}}}); err != nil {
+	elsewhere := "# N\n\n[[/dev/plan]] [[/~/alice/garden/plan]]\n\n" + spaceMoveListsElsewhere
+	for rel, text := range map[string]string{"~/alice/notes/n.md": elsewhere, "main/n.md": elsewhere,
+		"dev/lists.md": "[[tasks: list=board]] [[tasks: list=dev/board]]\n", "~/alice/garden/lists.md": "[[tasks: list=private/garden/todo]]\n"} {
+		if _, err := wk.Land(store.Landing{User: "alice", Message: "Write " + rel, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 			t.Fatalf("%s: %v", rel, err)
 		}
 	}
@@ -82,6 +83,10 @@ func spaceMoveWiki(t *testing.T) *spacesTestWiki {
 	}
 	return wk
 }
+
+// spaceMoveListsElsewhere: the lists' addresses of dev's and of alice's
+// garden that the pages outside them name (embeds, a /tasks?list= link).
+const spaceMoveListsElsewhere = "[[tasks: list=dev/board]] [[tasks: list=private/garden/todo]] [t](/tasks?list=dev/board)\n"
 
 // spaceMoveTasks: owner's list name (owned by owners) holding tasks,
 // committed.
@@ -112,8 +117,9 @@ func spaceMoveTasks(t *testing.T, wk *spacesTestWiki, owner access.Owner, name s
 // spaceMoveElsewhereAt: after the move old → new: the link to old's page
 // in alice's other private space n re-pointed to new, main's kept, the
 // space's own page's link to itself re-pointed; alice's watch of the
-// page carried.
-func spaceMoveElsewhereAt(t *testing.T, wk *spacesTestWiki, old, new string) {
+// page carried. n's lists' addresses are lists (spaceMoveListsElsewhere
+// as the move leaves it in n), the space's own lists page's ownLists.
+func spaceMoveElsewhereAt(t *testing.T, wk *spacesTestWiki, old, new, lists, ownLists string) {
 	t.Helper()
 	read := func(slug string) string {
 		text, _, err := wk.PageStore().Read(context.Background(), slug)
@@ -125,8 +131,14 @@ func spaceMoveElsewhereAt(t *testing.T, wk *spacesTestWiki, old, new string) {
 	if got := read("~/alice/notes/n"); !strings.Contains(got, "[[/"+new+"/plan]]") || strings.Contains(got, "[[/"+old+"/plan]]") {
 		t.Errorf("alice's notes: %q", got)
 	}
-	if got := read("main/n"); !strings.Contains(got, "[[/"+old+"/plan]]") {
+	if got := read("~/alice/notes/n"); !strings.HasSuffix(got, "\n\n"+lists) {
+		t.Errorf("alice's notes' lists: %q, want %q", got, lists)
+	}
+	if got := read("main/n"); !strings.Contains(got, "[[/"+old+"/plan]]") || !strings.HasSuffix(got, "\n\n"+spaceMoveListsElsewhere) {
 		t.Errorf("main's page re-pointed: %q", got)
+	}
+	if got := read(new + "/lists"); got != ownLists {
+		t.Errorf("the space's own lists: %q, want %q", got, ownLists)
 	}
 	if got := read(new + "/plan"); got != "# Plan\n\n[[/"+new+"/plan]]\n" {
 		t.Errorf("the space's own page: %q", got)
@@ -252,7 +264,9 @@ func TestSpaceMoveMakePrivate(t *testing.T) {
 	if text, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "dev")); err != nil || !strings.Contains(string(text), people.EndedPrivate) {
 		t.Errorf("dev's file: %q, %v", text, err)
 	}
-	spaceMoveElsewhereAt(t, wk, "dev", "~/alice/dev")
+	spaceMoveElsewhereAt(t, wk, "dev", "~/alice/dev",
+		"[[tasks: list=private/dev/board]] [[tasks: list=private/garden/todo]] [t](/tasks?list=private/dev/board)\n",
+		"[[tasks: list=board]] [[tasks: list=board]]\n")
 	spaceMoveListAt(t, wk, taskmodel.PrivateSpaceOwner("alice", "dev"), "board", nil, "", nil, "~/alice/dev")
 	if w := wk.WatchesOf("alice"); len(w.Lists) != 1 || w.Lists[shared.ListFollowKey(taskmodel.PrivateSpaceOwner("alice", "dev"), "board")] == "" {
 		t.Errorf("alice's follows: %v", w.Lists)
@@ -281,7 +295,8 @@ func TestSpaceMoveShare(t *testing.T) {
 	if _, err := os.Stat(wk.StatePath(people.SpaceFilesDir, "garden")); err != nil {
 		t.Errorf("the made file: %v", err)
 	}
-	spaceMoveElsewhereAt(t, wk, "~/alice/garden", "garden")
+	spaceMoveElsewhereAt(t, wk, "~/alice/garden", "garden",
+		"[[tasks: list=dev/board]] [[tasks: list=garden/todo]] [t](/tasks?list=dev/board)\n", "[[tasks: list=todo]]\n")
 	spaceMoveListAt(t, wk, taskmodel.SpaceOwner("garden"), "todo", []string{"alice"}, "alice", nil, "garden")
 	// A private space of the old name is made anew, its repository fresh.
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
