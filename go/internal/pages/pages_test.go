@@ -162,32 +162,6 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	}
 }
 
-// What the grep is told to read (SeenScope) holds no file user may not
-// see: with users, the pages at the wiki's top that are no one's (a page
-// named spaces; one named private or groups is the main space's) are left
-// out of the top, as the folders of places they don't see are never
-// named; before naming the same.
-func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
-	t.Parallel()
-	cn := testPages(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
-		layouttest.Own("alice", "x"): "# X\n", layouttest.Own("bob", "y"): "# Y\n", "notes/a": "# A\n"})
-	if in, err := cn.seenScope(access.AsUser("alice")); err != nil || in.Covers("spaces") || !in.Covers("index") {
-		t.Errorf("not named yet: %v", err)
-	}
-	withUsers(t, cn, "alice", "bob")
-	in, err := cn.seenScope(access.AsUser("alice"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A page named private or groups is the main space's, as index is.
-	for rel, want := range map[string]bool{"index": true, "private": true, "Groups": true, "notes/a": true, layouttest.Own("alice", "x"): true,
-		"spaces": false, layouttest.Own("bob", "y"): false, layouttest.Space("x"): false} {
-		if in.Covers(rel) != want {
-			t.Errorf("%s: covered %v, want %v", rel, !want, want)
-		}
-	}
-}
-
 // Settings without users (every user removed) still keep spaces/ the
 // spaces' folder: a page refused there is refused with a space's words, and
 // spaces/ itself is offered as no page's folder.

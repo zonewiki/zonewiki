@@ -1,6 +1,6 @@
 // Grep over the pages a user sees (GrepPages): the store's grep given only
-// the folders and top pages user may read (SeenScope): git's where git is
-// installed, a store's own (the SQLite store's), else Go's regexp over
+// the folders and top pages user may read (access.SeenScope): git's where
+// git is installed, a store's own (the SQLite store's), else Go's regexp over
 // the store's texts.
 
 package pages
@@ -14,36 +14,6 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// seenScope: what the grep reads for user: the folders of SeenFolders,
-// each with all below it, and where the wiki's top is one, the pages
-// there but those user doesn't see (UnseenAtTop: a page named spaces is
-// no one's), left out. No folder: the zero Scope, which reads nothing. A
-// listing that failed is the error, never fewer folders or fewer pages
-// left out: the grep is refused.
-func (pg *Pages) seenScope(user access.Asker) (storage.Scope, error) {
-	folders, err := pg.SeenFolders(user)
-	if err != nil {
-		return storage.Scope{}, err
-	}
-	var in storage.Scope
-	top := false
-	for _, f := range folders {
-		if f == "" {
-			top = true
-		} else {
-			in = in.And(storage.Under(f))
-		}
-	}
-	if !top {
-		return in, nil
-	}
-	unseen, err := pg.UnseenAtTop(user)
-	if err != nil {
-		return storage.Scope{}, err
-	}
-	return in.And(storage.In("").But(unseen...)), nil
-}
-
 // GrepPages: every line of every page user sees matching a regex, by
 // slug, then line. Where git is installed the store's own grep (git grep
 // --no-index: pages not yet committed count too, in its own process,
@@ -55,13 +25,13 @@ func (pg *Pages) seenScope(user access.Asker) (storage.Scope, error) {
 //
 // The regex never reads a file user may not see: the store is given only
 // the folders of SeenFolders and the pages at the top user sees
-// (SeenScope). Hits it doesn't return still tell: a pattern that gives up
+// (access.SeenScope). Hits it doesn't return still tell: a pattern that gives up
 // on a line holding a word (PCRE's match limit, or the timeout) is an
 // error only where that word is, so a search over everything, its hits
 // filtered after, read other users' pages a guess at a time.
 func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]storage.GrepHit, error) {
 	slugs := pg.VisibleSlugs(user)
-	in, err := pg.seenScope(user)
+	in, err := pg.SeenScope(user)
 	if err != nil {
 		oplog.Logf("the folders to grep couldn't be listed: %v", err)
 		return nil, refusal.Refuse(msgGrepUnlisted)
