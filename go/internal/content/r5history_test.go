@@ -40,11 +40,11 @@ func r5StoreOf(t testing.TB, cn *Content, rel string) (key, inner string) {
 	return key, inner
 }
 
-// r5ChangesOf: the history's Changes of the versions ids (of
-// r5History's store), by id, moves found or not, as store's CommitsChanges and
+// r5ChangesOf: the history's Changes of the versions ids of
+// the store key, by id, moves found or not, as store's CommitsChanges and
 // CommitsRenames read them before R5; fails the test where the history
 // couldn't say.
-func (cn *Content) r5ChangesOf(t *testing.T, ids []string, moves bool) map[string]storage.Change {
+func (cn *Content) r5ChangesOf(t *testing.T, key storage.StoreKey, ids []string, moves bool) map[string]storage.Change {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
 	defer cancel()
@@ -53,7 +53,11 @@ func (cn *Content) r5ChangesOf(t *testing.T, ids []string, moves bool) map[strin
 		vs = append(vs, storage.Version(id))
 	}
 	out := map[string]storage.Change{}
-	if err := cn.r5History().Changes(ctx, vs, storage.ChangesAsk{Moves: moves}, func(c storage.Change) bool {
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Changes(ctx, vs, storage.ChangesAsk{Moves: moves}, func(c storage.Change) bool {
 		out[string(c.ID)] = c
 		return true
 	}); err != nil {

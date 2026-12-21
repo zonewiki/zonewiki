@@ -279,25 +279,6 @@ func changesLogEntry(t *testing.T, cn *Content, user string, of history.ChangesO
 	return history.LogEntry{}, false
 }
 
-// Zonewiki's own untrack commit, made by hand as alice through an
-// assistant, is told with no author and no assistant. Its subject is the
-// wiki kept whole, whose .zone/ was once in git (rps-6e-m/onestore-tests.md):
-// not converted.
-func TestChangesLogTellsTheUntrackCommitAsZonewikis(t *testing.T) {
-	storeOnDiskOnly(t, "git rm --cached of .zone/state.json")
-	t.Parallel()
-	cn := importOpContent(t)
-	pastContentWriteRel(t, cn, ".zone/state.json", "{}")
-	changesLogGit(t, cn, "add", "-f", ".zone/state.json")
-	changesLogGit(t, cn, "commit", "-q", "-m", "Save state")
-	changesLogGit(t, cn, "rm", "-q", "--cached", ".zone/state.json")
-	changesLogGit(t, cn, "commit", "-q", "-m", history.UntrackMessage+history.CommitTrailers("Claude", "https://example.org/x"))
-	untrack := headSHA(t, cn)
-	if e, ok := changesLogEntry(t, cn, "alice", history.ChangesOf{}, untrack); !ok || e.Author != "" || e.ByAssistant() || e.Msg != history.UntrackMessage {
-		t.Errorf("the untrack commit: listed %v as %+v", ok, e)
-	}
-}
-
 // What the list of changes leaves out or hides of a commit, now that it
 // reads the history itself, it leaves out and hides as before, each in
 // its own way: in sharing mode a commit that changed a page for sharing and one not is
@@ -536,10 +517,11 @@ func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 	storeOnDiskOnly(t, "a commit by hand of two files")
 	t.Parallel()
 	cn := importOpContent(t)
+	cn.Cfg.Public = store.PublicView // a visitor sees main's page, no task's file
 	pastContentWriteRel(t, cn, "main/pub.md", "# Pub\n")
-	pastContentWriteRel(t, cn, layouttest.Own("bob", "mine.md"), "# Mine\n")
-	changesLogGit(t, cn, "add", "pub.md", layouttest.Own("bob", "mine.md"))
-	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))
+	pastContentWriteRel(t, cn, "main/_tasks/files/t1/_assets/a.txt", "a")
+	changesLogGit(t, cn, "add", "pub.md", "_tasks/files/t1/_assets/a.txt")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and a file\n\n"+storage.CoWriterTrailer("carol"))
 	sha := headSHA(t, cn)
 	for _, c := range []struct {
 		user string
@@ -548,7 +530,7 @@ func TestChangesLogTellsCoWritersWithTheCommitsWords(t *testing.T) {
 	}{
 		{"bob", history.ChangesOf{}, []string{"carol"}},
 		{"bob", history.ChangesOf{Sharing: true}, []string{"carol"}},
-		{"alice", history.ChangesOf{}, nil},
+		{store.Visitor, history.ChangesOf{}, nil},
 	} {
 		if e, ok := changesLogEntry(t, cn, c.user, c.of, sha); !ok || !reflect.DeepEqual(e.With, c.want) {
 			t.Errorf("to %s (%+v): listed %v with %q, want %q", c.user, c.of, ok, e.With, c.want)
@@ -563,15 +545,16 @@ func TestChangesByTakesACoWrittenVersionOnlySeenWhole(t *testing.T) {
 	storeOnDiskOnly(t, "a commit by hand of two files")
 	t.Parallel()
 	cn := importOpContent(t)
+	cn.Cfg.Public = store.PublicView // a visitor sees main's page, no task's file
 	pastContentWriteRel(t, cn, "main/pub.md", "# Pub\n")
-	pastContentWriteRel(t, cn, layouttest.Own("bob", "mine.md"), "# Mine\n")
-	changesLogGit(t, cn, "add", "pub.md", layouttest.Own("bob", "mine.md"))
-	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and mine\n\n"+storage.CoWriterTrailer("carol"))
+	pastContentWriteRel(t, cn, "main/_tasks/files/t1/_assets/a.txt", "a")
+	changesLogGit(t, cn, "add", "pub.md", "_tasks/files/t1/_assets/a.txt")
+	changesLogGit(t, cn, "commit", "-q", "-m", "Save pub and a file\n\n"+storage.CoWriterTrailer("carol"))
 	sha := headSHA(t, cn)
 	for _, c := range []struct {
 		user string
 		want bool
-	}{{"bob", true}, {"alice", false}} {
+	}{{"bob", true}, {store.Visitor, false}} {
 		if _, ok := changesLogEntry(t, cn, c.user, history.ChangesOf{By: "carol"}, sha); ok != c.want {
 			t.Errorf("by=carol to %s: listed %v, want %v", c.user, ok, c.want)
 		}

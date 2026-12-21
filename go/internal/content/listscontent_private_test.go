@@ -16,17 +16,18 @@ import (
 // address the editor offers, a rename of the space's list rewriting it
 // (and one of her personal list of the name not), and a move of a page
 // between the space and her personal space keeping what it shows (named
-// there by the other space's folder: they are two stores).
+// there by the list's address: they are two spaces).
 func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	t.Parallel()
-	cn := testContent(t, map[string]string{
-		layouttest.Private("alice", "journal", "day"):  "# Day\n\n[[tasks: list=todo]]\n",
-		layouttest.Private("alice", "journal", "away"): "# Away\n\n[[tasks: list=todo]]\n",
-		layouttest.Own("alice", "note"):                "# Note\n\n[[tasks: list=todo]]\n",
-	})
+	cn := testContent(t, nil)
 	withUsers(t, cn, "alice", "bob")
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	storetest.GitOn(t, cn.Store) // a page's move between her two spaces needs their histories
+	storetest.GitOn(t, cn.Store, "~/alice/home", "~/alice/journal") // a page's move between her two spaces needs their histories
+	storeLand(t, cn, "alice", "Create the journal's pages", map[string]string{
+		layouttest.Private("alice", "journal", "day.md"):  "# Day\n\n[[tasks: list=todo]]\n",
+		layouttest.Private("alice", "journal", "away.md"): "# Away\n\n[[tasks: list=todo]]\n",
+	})
+	storeLand(t, cn, "alice", "Create note", map[string]string{layouttest.Own("alice", "note.md"): "# Note\n\n[[tasks: list=todo]]\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "todo", true)
 	listsContentJournalList(t, cn, "todo")
@@ -65,13 +66,13 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if _, _, err := cn.RenamePageOp(ph, alice, layouttest.Own("alice", "note"), layouttest.Private("alice", "journal", "note"), "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, layouttest.Private("alice", "journal", "note")); !strings.Contains(text, "[[/~/alice/home/tasks: list=chores]]") {
+	if text, _ := x1PageText(cn, layouttest.Private("alice", "journal", "note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
 		t.Errorf("a move into the journal: %s", text)
 	}
 	if _, _, err := cn.RenamePageOp(ph, alice, day, layouttest.Own("alice", "day"), "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := x1PageText(cn, layouttest.Own("alice", "day")); !strings.Contains(text, "[[/~/alice/journal/tasks: list=days]]") {
+	if text, _ := x1PageText(cn, layouttest.Own("alice", "day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
 		t.Errorf("a move out of the journal: %s", text)
 	}
 }

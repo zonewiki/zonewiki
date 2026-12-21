@@ -1,37 +1,16 @@
 package content
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
-
-// x5MoveOne: the page file from moved to to in one version of user's
-// with message: on git renamed on disk and committed (git's rename
-// detection finds the move), on another store landed as a move.
-func x5MoveOne(t *testing.T, cn *Content, user, message, from, to string) {
-	t.Helper()
-	if store.OpenerInUse() != nil {
-		x5Moves(t, cn, user, message, []string{from}, func(string) string { return to })
-		return
-	}
-	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
-	if err := os.MkdirAll(filepath.Dir(at(to)), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(at(from), at(to)); err != nil {
-		t.Fatal(err)
-	}
-	if err := storeCommit(t, cn, user, message, at(from), at(to)); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // A move of which bob sees one side only reads to him in Changes as what
 // he sees: a page moved out of the main space into alice's own is named
@@ -46,19 +25,34 @@ func TestAMoveSeenFromOneSideIsToldAsThatSide(t *testing.T) {
 	}
 	cn, _ := configContent(t, user("alice")+user("bob"))
 	storetest.GitOn(t, cn.Store, "~/alice/home", "~/bob/home")
-	storeLand(t, cn, "alice", "Create pages", map[string]string{
-		"main/plan.md": "# Plan\n", layouttest.Own("alice", "hideout.md"): "# Hideout\n",
-	})
-	x5MoveOne(t, cn, "alice", "Move plan to ~/alice/home/plan", "plan.md", layouttest.Own("alice", "plan.md"))
-	if said := strings.Split(pastContentChangesSay(cn, "bob"), "\n")[0]; said != commitwords.PageMovedOut.Say("plan") {
-		t.Errorf("bob reads the move out as %q, want %q", said, commitwords.PageMovedOut.Say("plan"))
+	storeLand(t, cn, "alice", "Create main/plan", map[string]string{"main/plan.md": "# Plan\n"})
+	storeLand(t, cn, "alice", "Create hideout", map[string]string{layouttest.Own("alice", "hideout.md"): "# Hideout\n"})
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	move := func(from, to string) {
+		t.Helper()
+		_, _, asked := cn.RenamePageOp(ph, alice, from, to, "", "")
+		if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", askDigest(t, asked)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	x5MoveOne(t, cn, "alice", "Move ~/alice/home/hideout to idea", layouttest.Own("alice", "hideout.md"), "idea.md")
-	said := pastContentChangesSay(cn, "bob")
-	if first := strings.Split(said, "\n")[0]; first != commitwords.MovedInMessage {
-		t.Errorf("bob reads the move in as %q, want %q", first, commitwords.MovedInMessage)
+	told := func(want string) { // the newest row's words
+		t.Helper()
+		said := pastContentChangesSay(cn, "bob")
+		if first, _, _ := strings.Cut(said, "\n"); first != want {
+			t.Errorf("bob reads %q, want %q", first, want)
+		}
+		if strings.Contains(said, "hideout") || strings.Contains(said, "alice") {
+			t.Errorf("bob's Changes name the side he doesn't see:\n%s", said)
+		}
 	}
-	if strings.Contains(said, "hideout") || strings.Contains(said, "alice") {
-		t.Errorf("bob's Changes name the side he doesn't see:\n%s", said)
+	// The move is a version of each space's own repository, main's part in
+	// its words; in a wiki kept in one store it is one, told in part.
+	out, in := commitwords.PageMovedAway.Say("main/plan"), commitwords.PageMovedHere.Say("main/idea")
+	if store.OpenerInUse() != nil {
+		out, in = commitwords.PageMovedOut.Say("main/plan"), commitwords.MovedInMessage
 	}
+	move("main/plan", layouttest.Own("alice", "plan"))
+	told(out)
+	move(layouttest.Own("alice", "hideout"), "main/idea")
+	told(in)
 }

@@ -2,9 +2,9 @@ package content
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -136,52 +136,47 @@ func pastContentChangesSay(cn *Content, user string) string {
 	return strings.Join(out, "\n")
 }
 
-// One commit moving pages in two personal spaces, alice's two and a file
-// and bob's three: each reads how many of their own moved, pages and
-// files apart, never the other's (What a commit says to whom in
+// One commit moving two pages, an upload and a task's file of the main
+// space: a visitor, who sees no task's file, reads how many of what they
+// see moved, pages and files apart, never the rest; alice, who sees all,
+// reads its own words (What a commit says to whom in
 // docs/spec/rendering.md).
 func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	t.Parallel()
-	user := func(name string) string {
-		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
-	}
-	cn, _ := configContent(t, user("alice")+user("bob"))
-	storetest.GitOn(t, cn.Store, "~/alice/home", "~/bob/home")
+	cn := importOpContent(t)
+	cn.Cfg.Public = store.PublicView
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
-	pages := []string{layouttest.Own("alice", "a.md"), layouttest.Own("alice", "b.md"), layouttest.Uploads(layouttest.Own("alice"), "f.png"), layouttest.Own("bob", "c.md"), layouttest.Own("bob", "d.md"), layouttest.Own("bob", "e.md")}
-	var made, moved []string
-	for _, rel := range pages {
-		_ = os.MkdirAll(filepath.Dir(at(rel)), 0o777)
-		if err := os.WriteFile(at(rel), []byte("# "+rel+"\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		made = append(made, at(rel))
-	}
-	if store.OpenerInUse() != nil { // the upload with the pages, in one version
+	to := map[string]string{"main/a.md": "main/moved/a.md", "main/b.md": "main/moved/b.md", "main/_assets/f.png": "main/_assets/moved/f.png",
+		"main/_tasks/files/t1/_assets/s.png": "main/_tasks/files/t2/_assets/s.png"}
+	rels := slices.Sorted(maps.Keys(to))
+	if store.OpenerInUse() != nil { // the files with the pages, in one version
 		var writes []storage.Write
-		for _, rel := range pages {
+		for _, rel := range rels {
 			writes = append(writes, storage.Write{Rel: rel, Text: storeText("# " + rel + "\n")})
 		}
 		storeLandByHand(t, cn, "alice", "Create pages", writes)
-	} else if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
-		t.Fatal(err)
-	}
-	if store.OpenerInUse() != nil {
-		x5Moves(t, cn, "alice", "Move pages", pages, func(rel string) string { return path.Join(path.Dir(rel), "moved", path.Base(rel)) })
+		x5Moves(t, cn, "alice", "Move the secret and more", rels, func(rel string) string { return to[rel] })
 	} else {
-		for _, rel := range pages {
-			to := filepath.Join(filepath.Dir(at(rel)), "moved", filepath.Base(rel))
-			_ = os.MkdirAll(filepath.Dir(to), 0o777)
-			if err := os.Rename(at(rel), to); err != nil {
+		var made, moved []string
+		for _, rel := range rels {
+			pastContentWriteRel(t, cn, rel, "# "+rel+"\n")
+			made = append(made, at(rel))
+		}
+		if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
+			t.Fatal(err)
+		}
+		for _, rel := range rels {
+			_ = os.MkdirAll(filepath.Dir(at(to[rel])), 0o777)
+			if err := os.Rename(at(rel), at(to[rel])); err != nil {
 				t.Fatal(err)
 			}
-			moved = append(moved, at(rel), to)
+			moved = append(moved, at(rel), at(to[rel]))
 		}
-		if err := storeCommit(t, cn, "alice", "Move pages", moved...); err != nil {
+		if err := storeCommit(t, cn, "alice", "Move the secret and more", moved...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for name, want := range map[string]string{"alice": "Move 2 pages and 1 file", "bob": "Move 3 pages"} {
+	for name, want := range map[string]string{"alice": "Move the secret and more", store.Visitor: "Move 2 pages and 1 file"} {
 		if said := strings.Split(pastContentChangesSay(cn, name), "\n")[0]; said != want {
 			t.Errorf("%s reads %q, want %q", name, said, want)
 		}
@@ -418,22 +413,19 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 
 // pastContentCommitsChangesOneByOne: what CommitsChanges (now FilesOf of each Change) answered before it kept a
 // set per commit, for TestThePastIsToldAlikeAskedOncePerPlace: each file
-// looked for among those listed already.
-func pastContentCommitsChangesOneByOne(cn *Content, shas []string) map[string][]history.FileChange {
+// of the store key's commits, by its name in the wiki, looked for among
+// those listed already.
+func pastContentCommitsChangesOneByOne(t *testing.T, cn *Content, key string, shas []string) map[string][]history.FileChange {
+	t.Helper()
 	out := map[string][]history.FileChange{}
-	r := cn.RunGitIn(history.GitTimeout, strings.Join(shas, "\n")+"\n", "diff-tree", "--stdin", "--root", "-m", "-r", "--name-status", "--no-renames", "-z")
-	parts := strings.Split(r.Stdout, "\x00")
-	sha := ""
-	for i := 0; i < len(parts); i++ {
-		switch p := strings.TrimSpace(parts[i]); {
-		case p == "":
-		case history.ShaRE.MatchString(p) && len(p) >= 40:
-			sha = p
-		case i+1 < len(parts) && sha != "":
-			if path := parts[i+1]; !slices.ContainsFunc(out[sha], func(c history.FileChange) bool { return c.Path == path }) {
-				out[sha] = append(out[sha], history.FileChange{Path: path, Kind: p[0]})
+	for _, sha := range shas {
+		r := r5GitIn(t, cn, key, "diff-tree", "--root", "-m", "-r", "--name-status", "--no-renames", "--no-commit-id", "-z", sha)
+		parts := strings.Split(r.Stdout, "\x00")
+		for i := 0; i+1 < len(parts); i += 2 {
+			path := key + "/" + parts[i+1]
+			if !slices.ContainsFunc(out[sha], func(c history.FileChange) bool { return c.Path == path }) {
+				out[sha] = append(out[sha], history.FileChange{Path: path, Kind: parts[i][0]})
 			}
-			i++
 		}
 	}
 	return out
@@ -442,11 +434,11 @@ func pastContentCommitsChangesOneByOne(cn *Content, shas []string) map[string][]
 // pastContentPastWiki: a history of several spaces, as TestThePastIsToldAlikeAskedOncePerPlace
 // reads it: alice in dev and ops, bob in ops, carol an admin in neither,
 // vera a viewer in dev, dan in none; commits in the main space, each
-// space and private places, one in all of them at once, a guide, an upload,
-// tasks and a task's files, pages moved between places, a merge, the old
-// layout's folders, files at places that are few people's or no one's
-// (an ended space, one that can't be read, folders in another case,
-// another's personal space), and one commit of 1,200 files across them all.
+// space and private places, some in all of them at once (one in each
+// store), a guide, an upload, tasks and a task's files, pages moved within
+// a space, a merge in dev, main's folders private/ and groups/, files at
+// places that are few people's (an ended space, another's personal
+// space), and an import of 1,200 files across them all.
 func pastContentPastWiki(t *testing.T) *Content {
 	t.Helper()
 	user := func(name, more string) string {
@@ -455,11 +447,11 @@ func pastContentPastWiki(t *testing.T) *Content {
 	cn, _ := configContent(t, user("alice", "groups = dev, ops\n")+user("bob", "groups = ops\n")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+user("dan", ""))
 	cn.Cfg.Public = store.PublicView
-	storetest.GitOn(t, cn.Store)
+	storetest.GitOn(t, cn.Store, "dev", "ops", "~/alice/home", "~/bob/home", "~/carol/home")
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	write := func(msg string, rels ...string) {
 		t.Helper()
-		var paths []string
+		byStore := map[string][]string{} // a commit is one store's
 		for _, rel := range rels {
 			if err := os.MkdirAll(filepath.Dir(at(rel)), 0o777); err != nil {
 				t.Fatal(err)
@@ -467,10 +459,13 @@ func pastContentPastWiki(t *testing.T) *Content {
 			if err := os.WriteFile(at(rel), []byte("# "+rel+"\n\n"+msg+"\n"), 0o666); err != nil {
 				t.Fatal(err)
 			}
-			paths = append(paths, at(rel))
+			key, _ := r5StoreOf(t, cn, rel)
+			byStore[key] = append(byStore[key], at(rel))
 		}
-		if err := storeCommit(t, cn, "alice", msg, paths...); err != nil {
-			t.Fatal(err)
+		for _, key := range slices.Sorted(maps.Keys(byStore)) {
+			if err := storeCommit(t, cn, "alice", msg, byStore[key]...); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	move := func(from, to string) {
@@ -483,44 +478,42 @@ func pastContentPastWiki(t *testing.T) *Content {
 			t.Fatal(err)
 		}
 	}
-	write("Create private/alice/old", "private/alice/old.md")
-	write("Create groups/dev/old", "groups/dev/old.md")
-	write("Create plan", "plan.md")
+	write("Create main/private/alice/old", "main/private/alice/old.md")
+	write("Create main/groups/dev/old", "main/groups/dev/old.md")
+	write("Create main/plan", "main/plan.md")
 	write("Create dev/plan", layouttest.Space("dev", "plan.md"))
 	write("Create ops/run", layouttest.Space("ops", "run.md"))
 	write("Create ~/alice/home/diary", layouttest.Own("alice", "diary.md"))
 	write("Create ~/bob/home/b", layouttest.Own("bob", "b.md"))
-	write("Update the guides", "AGENTS.md", layouttest.Space("dev", "AGENTS.md"))
+	write("Update the guides", "main/AGENTS.md", layouttest.Space("dev", "AGENTS.md"))
 	write("Upload dev/_assets/chart.png", layouttest.Uploads(layouttest.Space("dev"), "chart.png"))
 	write("Update task", layouttest.TasksFile(layouttest.Space("dev")), layouttest.TaskUpload(layouttest.Space("dev"), "t-dev", "a.txt"), layouttest.TaskUpload(layouttest.Main, "t-main", "b.txt"))
-	write("Update dev/plan, ops/run, ~/alice/home/diary and plan",
-		layouttest.Space("dev", "plan.md"), layouttest.Space("ops", "run.md"), layouttest.Own("alice", "diary.md"), "plan.md")
-	move(layouttest.Space("dev", "plan.md"), layouttest.Space("ops", "plan.md"))
-	move(layouttest.Own("alice", "diary.md"), "diary.md")
-	move(layouttest.Space("ops", "plan.md"), layouttest.Space("ops", "plans/plan.md"))
-	// Files whose place shares a key with another's or is no one's: an
-	// ended space, one whose file can't be read, one without a file, a
-	// user there is none of, folders in another case, the old layout's
-	// folder of a space there is, another's personal space with an
-	// upload, a guide and a task's files in it.
-	writeSpace(t, cn, "gone", "members = alice:owns\nended = yes\n")
-	writeSpace(t, cn, "broken", "members = alice:owns\nbogus = 1\n")
-	write("Create pages at places that are few people's", layouttest.Space("gone", "x.md"), layouttest.Space("broken", "x.md"), layouttest.Space("nosuch", "x.md"),
-		layouttest.Own("ghost", "x.md"), "Spaces/Dev/x.md", layouttest.Space("DEV", "y.md"), "private/Alice/x.md", layouttest.Own("Bob", "x.md"), "groups/ops/x.md",
+	write("Update dev/plan, ops/run, ~/alice/home/diary and main/plan",
+		layouttest.Space("dev", "plan.md"), layouttest.Space("ops", "run.md"), layouttest.Own("alice", "diary.md"), "main/plan.md")
+	move(layouttest.Space("dev", "plan.md"), layouttest.Space("dev", "plans/plan.md"))
+	move(layouttest.Own("alice", "diary.md"), layouttest.Own("alice", "old/diary.md"))
+	move("main/plan.md", "main/plans/plan.md")
+	// Files whose place shares a key with another's: an ended space,
+	// another's personal space with an upload, a guide and a task's files
+	// in it, and main's folders of the old layout's names.
+	writeSpace(t, cn, "gone", "members = alice:owns\n")
+	storetest.GitOn(t, cn.Store, "gone")
+	write("Create pages at places that are few people's", layouttest.Space("gone", "x.md"), "main/private/Alice/x.md", "main/groups/ops/x.md",
 		layouttest.Uploads(layouttest.Own("bob"), "up.png"), layouttest.Own("bob", "AGENTS.md"), layouttest.TaskUpload(layouttest.Own("bob"), "t-b", "c.txt"), layouttest.TasksFile(layouttest.Own("bob")))
+	writeSpace(t, cn, "gone", "members = alice:owns\nended = yes\n")
 	var many []string
 	for i := range 1200 {
-		many = append(many, []string{"import", layouttest.Space("dev", "import"), layouttest.Space("ops", "import"), layouttest.Own("alice", "import"), layouttest.Own("bob", "import"),
+		many = append(many, []string{"main/import", layouttest.Space("dev", "import"), layouttest.Space("ops", "import"), layouttest.Own("alice", "import"), layouttest.Own("bob", "import"),
 			layouttest.Own("carol", "import")}[i%6]+fmt.Sprintf("/p%04d.md", i))
 	}
-	write("Import 1,200 pages", append(many, "plan.md", layouttest.Space("ops", "run.md"))...)
-	// A merge: a commit on a side branch, one on main, then both joined.
-	head := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
-	write("Update ops/run", layouttest.Space("ops", "run.md"))
-	side := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
-	cn.RunGit("reset", "-q", "--hard", head)
+	write("Import 1,200 pages", append(many, "main/plans/plan.md", layouttest.Space("ops", "run.md"))...)
+	// A merge: a commit on a side branch, one on dev's own, then both joined.
+	head := storetest.HeadSHA(t, cn.Store, "dev")
+	write("Update dev/plans/plan", layouttest.Space("dev", "plans/plan.md"))
+	side := storetest.HeadSHA(t, cn.Store, "dev")
+	r5GitIn(t, cn, "dev", "reset", "-q", "--hard", head)
 	write("Update dev/import/p0001", layouttest.Space("dev", "import/p0001.md"))
-	if r := cn.RunGit("merge", "-q", "--no-ff", "-m", "Merge", side); r.Code != 0 {
+	if r := r5GitIn(t, cn, "dev", "merge", "-q", "--no-ff", "-m", "Merge", side); r.Code != 0 {
 		t.Fatalf("the merge: %s", r.Stderr)
 	}
 	return cn
@@ -551,17 +544,28 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	storeOnDiskOnly(t, "counts git log and rev-list calls, .gitignore")
 	t.Parallel()
 	cn := pastContentPastWiki(t)
-	shas := strings.Fields(cn.RunGit("rev-list", "--all").Stdout)
+	var shas, pages []string
 	changes := map[string][]history.FileChange{}
-	for id, c := range cn.r5ChangesOf(t, shas, false) {
-		if files := store.FilesOf(c); len(files) > 0 {
-			changes[id] = files
+	for _, k := range cn.HistoryKeys() {
+		key, own := string(k), map[string][]history.FileChange{}
+		in := strings.Fields(r5GitIn(t, cn, key, "rev-list", "--all").Stdout)
+		for id, c := range cn.r5ChangesOf(t, k, in, false) {
+			if files := store.FilesOf(c); len(files) > 0 {
+				own[id] = files
+			}
+		}
+		if want := pastContentCommitsChangesOneByOne(t, cn, key, in); !reflect.DeepEqual(own, want) {
+			t.Errorf("the commits' files in %s: %v, want %v", key, own, want)
+		}
+		maps.Copy(changes, own)
+		shas = append(shas, in...)
+		for _, page := range strings.Fields(r5GitIn(t, cn, key, "log", "--format=", "--name-only", "--all", "--", "*.md").Stdout) {
+			pages = append(pages, key+"/"+page)
 		}
 	}
-	if want := pastContentCommitsChangesOneByOne(cn, shas); !reflect.DeepEqual(changes, want) {
-		t.Errorf("the commits' files: %v, want %v", changes, want)
+	if len(cn.HistoryKeys()) < 7 { // main, dev, ops, gone and three users' at least
+		t.Fatalf("the wiki's stores: %q", cn.HistoryKeys())
 	}
-	pages := strings.Fields(cn.RunGit("log", "--format=", "--name-only", "--all", "--", "*.md").Stdout)
 	slices.Sort(pages)
 	pages = slices.Compact(pages)
 	for name, a := range map[string]access.Asker{"alice": access.AsUser("alice"), "bob": access.AsUser("bob"), "carol": access.AsUser("carol"), "vera": access.AsUser("vera"),
@@ -632,46 +636,42 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 	}
 }
 
-// Once every user is gone from the settings, the history still tells a
-// commit's words only to who sees all its files: a reader who sees one page
-// of a commit that also wrote alice's own folder reads it without them,
-// as with users; Changes the same.
+// Once every user is gone from the settings, the history still tells
+// nothing of a space no one reads: a commit in alice's own space is in no
+// one's Changes nor its page's history, and one of main that names a page
+// of hers is told without the name, as with users.
 func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice")
 	storetest.GitOn(t, cn.Store, "~/alice/home")
-	var paths []string
-	for _, rel := range []string{"main/p.md", layouttest.Own("alice", "x.md")} {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		_ = os.MkdirAll(filepath.Dir(p), 0o777)
-		if err := os.WriteFile(p, []byte("# "+rel+"\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
-	}
-	if err := storeCommit(t, cn, "alice", "Write the quokkasecret plan", paths...); err != nil {
-		t.Fatal(err)
-	}
+	hers := layouttest.Own("alice", "x.md")
+	pastContentWriteWikiFiles(t, cn, "Write the quokkasecret plan", hers, "# X\n")
+	pastContentWriteWikiFiles(t, cn, "Write main/p from "+layouttest.Own("alice", "quokkasecret"), "main/p.md", "# P\n")
 	cn.Settings().Users = nil
-	for _, a := range []access.Asker{{}, access.AsUser("bob")} {
+	for _, a := range []access.Asker{{}, access.AsUser("bob"), access.AsUser("alice")} {
 		log := must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, "main/p.md")))
-		if len(log) == 0 {
-			t.Errorf("%q is told no history of p: the test asks nothing", a.Name)
+		changes := must(cn.WikiChanges(a, history.ChangesOf{}, 10))
+		if len(log) == 0 || len(changes) == 0 {
+			t.Errorf("%q is told no history of p, or no Changes: the test asks nothing", a.Name)
 		}
 		for _, e := range log {
 			if strings.Contains(e.Msg, "quokkasecret") {
 				t.Errorf("%q reads p's history: %q", a.Name, e.Msg)
 			}
 		}
-		for _, e := range must(cn.WikiChanges(a, history.ChangesOf{}, 10)) {
-			if strings.Contains(e.Msg, "quokkasecret") {
-				t.Errorf("%q reads Changes: %q", a.Name, e.Msg)
+		for _, e := range changes {
+			if strings.Contains(e.Msg, "quokkasecret") || slices.Contains(e.Files, hers) {
+				t.Errorf("%q reads Changes: %q of %q", a.Name, e.Msg, e.Files)
 			}
+		}
+		if log := must(cn.PageLog(a, false, filepath.Join(cn.Cfg.Data, filepath.FromSlash(hers)))); len(log) != 0 {
+			t.Errorf("%q reads the history of alice's page: %+v", a.Name, log)
 		}
 	}
 	// Zonewiki itself, which may see all, still reads the words: the test asks something.
-	if log := must(cn.changesLog("", nil, 4, nil, nil)); len(log) == 0 || !strings.Contains(log[0].Msg, "quokkasecret") {
-		t.Fatalf("the commit: %+v", log)
+	log := must(cn.changesLog("", nil, 10, nil, nil))
+	if !slices.ContainsFunc(log, func(e history.LogEntry) bool { return e.Msg == "Write the quokkasecret plan" }) {
+		t.Fatalf("the commits: %+v", log)
 	}
 }

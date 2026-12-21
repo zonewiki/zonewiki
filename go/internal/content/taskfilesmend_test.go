@@ -2,122 +2,51 @@ package content
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
-// pastContentTaskPastWiki: a wiki with git and users (alice in dev, bob) whose
-// history holds every task's files in the main space's folder, as an
-// earlier Zonewiki kept them: alice's private task's (t-alice), dev's
-// (t-dev), the main task's (t-shared) and those of a task deleted for
-// good (t-gone), each task in its owner's tasks file of the earlier
-// layout; written by hand, in the format before spaces (1).
-// pastContentTaskPastMove then moves them as Zonewiki 0.8's move did.
-func pastContentTaskPastWiki(t *testing.T) *Content {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-	}
-	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", ""))
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	for rel, text := range map[string]string{
-		".zone-format":                          "1\n",
-		"_tasks/files/t-alice/_assets/scan.png": "PNG",
-		"_tasks/files/t-dev/_assets/spec.txt":   "spec",
-		"_tasks/files/t-dev/_assets/old.txt":    "old",
-		"_tasks/files/t-shared/_assets/s.txt":   "s",
-		"_tasks/files/t-gone/_assets/g.txt":     "g",
-	} {
-		pastContentWriteRel(t, cn, rel, text)
-	}
-	pastContentTaskPastTasks(t, cn, "private/alice/_tasks/tasks.json", "t-alice")
-	pastContentTaskPastTasks(t, cn, "groups/dev/_tasks/tasks.json", "t-dev")
-	pastContentTaskPastTasks(t, cn, "_tasks/tasks.json", "t-shared")
-	pastContentGitIn(t, cn, "add", "-A")
-	pastContentGitIn(t, cn, "commit", "-q", "-m", "Tasks and their files in the earlier layout")
-	return cn
-}
-
-// pastContentTaskPastTasks writes a tasks file at rel in cn holding the task id.
-func pastContentTaskPastTasks(t *testing.T, cn *Content, rel, id string) {
-	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := taskfiles.Write(p, []*access.Task{{ID: id, Title: "Task " + id, CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// pastContentTaskPastMove: what Zonewiki 0.8's move into spaces/ did to
-// pastContentTaskPastWiki, in one commit under its words: alice's and dev's tasks,
-// with their files, into their spaces' folders (the main task's and those
-// of the task deleted for good stay), and format 2; the format then, as
-// the move returned it.
-func pastContentTaskPastMove(t *testing.T, cn *Content) (int, error) {
-	t.Helper()
-	for from, to := range map[string]string{
-		"private/alice/_tasks/tasks.json": "spaces/~/alice/_tasks/tasks.json",
-		"groups/dev/_tasks/tasks.json":    "spaces/dev/_tasks/tasks.json",
-		"_tasks/files/t-alice":            "spaces/~/alice/_tasks/files/t-alice",
-		"_tasks/files/t-dev":              "spaces/dev/_tasks/files/t-dev",
-	} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		pastContentGitIn(t, cn, "mv", from, to)
-	}
-	pastContentWriteRel(t, cn, ".zone-format", "2\n")
-	pastContentGitIn(t, cn, "add", "-A")
-	pastContentGitIn(t, cn, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
-	return cn.CheckWikiFormat()
-}
-
-// Where the spaces' folders can't be listed (the users' folder is no folder
-// here, or one the host can't read), whether another space's folder holds
-// a task's files can't be told: a task restored into the main space is
-// skipped, never handed files it may not take.
+// Where the users' stores can't be listed (~ is no folder here, or one
+// the host can't read), whether another space's folder holds a task's
+// files can't be told: a task restored into the main space is skipped,
+// never handed files it may not take.
 func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 	storeOnDiskOnly(t, "a folder whose mode keeps it unlisted, and one a file took the place of; SQLite's case: TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed")
 	t.Parallel()
-	cn := pastContentTaskPastWiki(t)
-	if _, err := pastContentTaskPastMove(t, cn); err != nil {
-		t.Fatal(err)
+	cn := testContent(t, map[string]string{layouttest.Own("alice", "x"): "# X\n"})
+	withUsers(t, cn, "alice")
+	pastContentWriteRel(t, cn, layouttest.TaskUpload(layouttest.Own("alice"), "t-alice", "scan.png"), "PNG")
+	if !cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) || cn.TaskFolderElsewhere("t-free", taskmodel.SharedOwner()) {
+		t.Fatal("with every store listed, alice's task's files aren't elsewhere, or an id's of none are")
 	}
-	users := filepath.Join(cn.Cfg.Data, "spaces", "~")
+	users := filepath.Join(cn.Cfg.Data, "~")
+	unlisted := func(how string) {
+		t.Helper()
+		for _, id := range []string{"t-alice", "t-free"} {
+			if !cn.TaskFolderElsewhere(id, taskmodel.SharedOwner()) {
+				t.Errorf("%s: a task restored into the main space under %s is let through while ~ can't be listed", how, id)
+			}
+		}
+	}
 	if modetest.FolderModeHolds(t) {
 		if err := os.Chmod(users, 0); err != nil {
 			t.Fatal(err)
 		}
-		if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
-			t.Error("a task restored into the main space under t-alice takes up alice's files while spaces/~/ can't be listed")
-		}
+		unlisted("no mode")
 		_ = os.Chmod(users, 0o755)
 	}
 	if err := os.Rename(users, users+"-away"); err != nil || os.WriteFile(users, nil, 0o644) != nil {
-		t.Fatal("spaces/~ as a file")
+		t.Fatal("~ as a file")
 	}
-	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
-		t.Error("a task restored into the main space under t-alice is let through while spaces/~ can't be listed")
-	}
+	unlisted("a file")
 }
 
 // Where a space's folder of tasks' files can't be looked into (the main
@@ -150,15 +79,6 @@ func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
 		t.Error("a task is created under an id while _tasks/files can't be looked into")
 	}
-}
-
-func pastContentGitIn(t *testing.T, cn *Content, args ...string) string {
-	t.Helper()
-	r := cn.RunGit(args...)
-	if r.Code != 0 {
-		t.Fatalf("git %v: %s", args, r.Stderr)
-	}
-	return strings.TrimSpace(r.Stdout)
 }
 
 func pastContentWriteRel(t *testing.T, cn *Content, rel, text string) {
