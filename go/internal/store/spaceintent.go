@@ -254,7 +254,7 @@ func (st *Store) spaceWaits(l Landing) error {
 	}
 	var keys []storage.StoreKey
 	for _, rel := range landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: also}) {
-		key, _, ok := st.layoutOf(rel)
+		key, _, ok := st.StoreOf(rel)
 		if !ok {
 			return pagefiles.SpaceMoving(fmt.Errorf("commit %q: %s lies in no store, while a space's move is open: %w: refused, nothing written", l.Message, rel, storage.ErrSpaceMoving))
 		}

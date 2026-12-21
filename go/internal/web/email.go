@@ -186,7 +186,7 @@ func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // mailChoicesUnread: why a user's choices weren't kept.
-const mailChoicesUnread = "Your choices weren't saved: the file this wiki keeps them in can't be read. Tell whoever runs this wiki: its log says why."
+const mailChoicesUnread = "Your choices weren't saved: the file this wiki keeps them in couldn't be read, or couldn't be saved. Tell whoever runs this wiki: its log says why."
 
 // emailPage: GET /notifications.
 func (sv *Server) emailPage(w http.ResponseWriter, r *http.Request) {

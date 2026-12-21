@@ -297,7 +297,7 @@ func (sv *Server) editorChoiceRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // editorChoiceUnread: why the editor chosen wasn't kept.
-const editorChoiceUnread = "Your choice of editor wasn't kept: the file this wiki keeps it in can't be read. " +
+const editorChoiceUnread = "Your choice of editor wasn't kept: the file this wiki keeps it in couldn't be read, or couldn't be saved. " +
 	"Tell whoever runs this wiki: its log says why."
 
 // newPageOffer: what the editor of a new page offers besides making it

@@ -220,3 +220,18 @@ func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 		t.Errorf("without the file: %d %q", w.Code, w.Header().Get("Location"))
 	}
 }
+
+// Mail choices whose file can't be written (a folder in its place) are
+// refused as not saved, not as a file that can't be read.
+func TestMailChoicesNotWrittenSayNotSaved(t *testing.T) {
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
+	editorChoiceUnwritable(t, wk, "alice")
+	r := httptest.NewRequest("POST", "/notifications", strings.NewReader("mail=assigned"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	web(wk).mailChoicesRoute(w, withUser(r, "alice"))
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "couldn&#39;t be saved") {
+		t.Errorf("unwritable: %d %q", w.Code, w.Body)
+	}
+}

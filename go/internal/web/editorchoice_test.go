@@ -70,6 +70,23 @@ func editorChoiceSame(t *testing.T, path, text string) {
 	}
 }
 
+// editorChoiceUnwritable: user's watches loaded (editorChoiceWatches),
+// then their file swapped for a folder, so the next change, taken from
+// memory, can't be written over it (root or not).
+func editorChoiceUnwritable(t *testing.T, wk *wiki.Wiki, user string) {
+	t.Helper()
+	path := editorChoiceFile(t, wk, user, editorChoiceWatches)
+	if !wk.Shared.ChangeWatches(user, func(*shared.Watched) bool { return false }) {
+		t.Fatalf("%s's watches weren't loaded", user)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
 const editorChoiceWatches = `{"watch": {"notes": 1}, "mail": ["digest"], "later": {"x": 1}}`
 
 // A choice goes into the file of who is signed in, whatever user the form
@@ -207,7 +224,7 @@ func TestEditorChoiceOverTheWikisDefault(t *testing.T) {
 		}
 	}
 	w := editorChoiceDo(t, wk, h, "alice", "POST", "/api/editor-choice", url.Values{"editor": {"markdown"}}, nil)
-	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "can't be read") {
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "couldn't be read") {
 		t.Errorf("unreadable: %d %s", w.Code, w.Body)
 	}
 	editorChoiceSame(t, alice, "{not json")
@@ -236,5 +253,15 @@ func TestEditorChoiceWaitsForAConfirmedAddress(t *testing.T) {
 	}
 	if _, err := os.Stat(wk.Shared.WatchPath("bob")); !os.IsNotExist(err) {
 		t.Errorf("bob's file: %v", err)
+	}
+}
+
+// A choice whose file can't be written (a folder in its place) is refused as not saved, not as a file that can't be read.
+func TestEditorChoiceNotWrittenSaysNotSaved(t *testing.T) {
+	wk, h, _ := editorChoiceWiki(t, "")
+	editorChoiceUnwritable(t, wk, "alice")
+	w := editorChoiceDo(t, wk, h, "alice", "POST", "/api/editor-choice", url.Values{"editor": {"markdown"}}, nil)
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "couldn't be saved") {
+		t.Errorf("unwritable: %d %s", w.Code, w.Body)
 	}
 }
