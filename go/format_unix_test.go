@@ -555,6 +555,16 @@ func TestFormatStatusJSON(t *testing.T) {
 	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format --unserved again") {
 		t.Errorf("done as text: exit %d, want 5 saying what to run: %s", code, errs)
 	}
+	formatFrameWrite(t, dir, ".zone/format.json", `{"step":"stage"}`)
+	formatFrameWrite(t, dir, ".zone/archive/format-3/git/HEAD", "ref: refs/heads/main\n")
+	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "write 4 into") {
+		t.Errorf("a stage beside the archive: exit %d, want 5 as the start refuses: %s", code, errs)
+	}
+	newer, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, newer, store.FormatFileName, "5\n")
+	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "newer Zonewiki") {
+		t.Errorf("format 5: exit %d, want 5 as the start refuses: %s", code, errs)
+	}
 }
 
 // A wiki in format 4 with no format's journal is formatted already: exit

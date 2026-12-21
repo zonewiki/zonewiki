@@ -130,7 +130,7 @@ func formatOptions(args []string, stdout, stderr io.Writer) (*formatRun, int) {
 	fl.SetOutput(stderr)
 	fl.BoolVar(&r.dryRun, "dry-run", false, "check and report what a run would do, and change nothing")
 	fl.BoolVar(&r.json, "json", false, "say the summary (or --status) as one JSON object")
-	fl.BoolVar(&r.status, "status", false, "say the wiki's format and how far a format got: exit 0, 4 (cut off before the switch) or 5 (in it)")
+	fl.BoolVar(&r.status, "status", false, "say the wiki's format and how far a format got: exit 0, 4 (cut off before the switch) or 5 (in it, or anything else a start refuses)")
 	fl.BoolVar(&r.abort, "abort", false, "remove a format cut off before its switch: its stage and journal")
 	fl.BoolVar(&r.unserved, "unserved", false, "run though no released Zonewiki serves a wiki in format 4 yet")
 	fl.DurationVar(&r.maxTime, "max-time", 0, "stop before the switch (exit 4) where the run would take longer than `duration`")
@@ -294,7 +294,7 @@ func (r *formatRun) checkFormat() bool {
 	case p.Format == store.ReposFormat:
 		r.resuming = true
 	case p.Format > store.ReposFormat:
-		r.refuse("format", "the wiki is in format %d, which a newer Zonewiki wrote", p.Format)
+		r.refuse("format", formatNewerWords, p.Format)
 	case p.Journal == store.FormatJournalSwitch || p.Journal == store.FormatJournalDone || (p.Format < store.TabsFormat && p.Journal != store.FormatJournalNone):
 		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format --unserved again, which finishes the switch; else check the wiki, then remove %s by hand",
 			p.Journal, store.FormatFileName, p.Format, store.ReposFormat, store.ReposFormat, r.journalPath())
@@ -761,10 +761,15 @@ func formatPage(rel string) bool {
 	return true
 }
 
+// formatNewerWords: a format above 4 refused (the start refuses it too,
+// store.CheckWikiFormat).
+const formatNewerWords = "the wiki is in format %d, which a newer Zonewiki wrote"
+
 // sayStatus: --status: the wiki's format and its format's journal, exit
-// 0, or 4 (a stage cut off) or 5 (what a start refuses as a switch cut
-// off, store.FormatCutOffIn: the tombstone written, a journal past the
-// stage, "done" too; its words, what to run, on stderr) to match; 1
+// 0, or 5 (what a start refuses as a switch cut off,
+// store.FormatCutOffIn: the tombstone written, a journal past the stage,
+// "done" too, the archive beside a format below 4, asked first; and a
+// format above 4; its words on stderr), 4 (a stage cut off) to match; 1
 // where they can't be read.
 func (r *formatRun) sayStatus() int {
 	p, err := store.ReadFormatProgress(r.data)
@@ -778,11 +783,15 @@ func (r *formatRun) sayStatus() int {
 	} else {
 		fmt.Fprintf(r.stdout, "format %d, journal %s\n", p.Format, p.Journal)
 	}
-	if p.Journal == store.FormatJournalStage && p.Format < store.ReposFormat {
-		return formatExitStaged
-	}
 	if err := store.FormatCutOffIn(r.data); err != nil { // what a start refuses: the tombstone beside a journal, a journal past the stage, ...
 		fmt.Fprintf(r.stderr, "zonewiki format: %v\n", err)
+		return formatExitSwitch
+	}
+	switch {
+	case p.Journal == store.FormatJournalStage && p.Format < store.ReposFormat:
+		return formatExitStaged
+	case p.Format > store.ReposFormat:
+		fmt.Fprintf(r.stderr, "zonewiki format: "+formatNewerWords+"\n", p.Format)
 		return formatExitSwitch
 	}
 	return 0
