@@ -64,26 +64,26 @@ func TestJoinsTheVersionNamesBothWritersOnGitAndSQLite(t *testing.T) {
 	cn := idleDraftsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	joinsInTurns(t, cn, ph, "main/p")
-	if got := joinsLast(t, cn, "p.md"); got != "carol: Make" {
+	if got := joinsLast(t, cn, "main/p.md"); got != "carol: Make" {
 		t.Errorf("saves in turns made a version: %q", got)
 	}
 	joinsSave(t, cn, ph, "alice", "main/p", "# p\n\ndone\n", true)
-	log, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, "p.md"), 3)
-	if got := joinsLast(t, cn, "p.md"); got != "alice: Update p with bob" || len(log) != 2 {
+	log, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, "main/p.md"), 3)
+	if got := joinsLast(t, cn, "main/p.md"); got != "alice: Update main/p with bob" || len(log) != 2 {
 		t.Errorf("Done's version: %q, of %d; want alice's naming bob, the second", got, len(log))
 	}
 	joinsInTurns(t, cn, ph, "main/t")
 	joinsInTurns(t, cn, ph, "main/h")
-	if err := cn.CommitIdleDraft(ph, "t.md", time.Now().Add(time.Hour)); err != nil {
+	if err := cn.CommitIdleDraft(ph, "main/t.md", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if got := joinsLast(t, cn, "t.md"); got != "alice: Save t with bob" {
+	if got := joinsLast(t, cn, "main/t.md"); got != "alice: Save main/t with bob" {
 		t.Errorf("the idle save's version: %q, want alice's naming bob", got)
 	}
 	if err := cn.CommitDrafts(ph); err != nil {
 		t.Fatal(err)
 	}
-	if got := joinsLast(t, cn, "h.md"); got != "alice: Save h with bob" {
+	if got := joinsLast(t, cn, "main/h.md"); got != "alice: Save main/h with bob" {
 		t.Errorf("the exit's version: %q, want alice's naming bob", got)
 	}
 }

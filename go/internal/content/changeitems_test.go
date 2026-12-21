@@ -70,9 +70,9 @@ func TestChangeItemsOfACommit(t *testing.T) {
 		e.Tasks, e.MoreTasks = named, more
 		return e
 	}
-	items := cn.ChangeItems(history.LogEntry{Sha: sha, Files: []string{"garden.md", up, "garden.md"}, Across: history.MovedAcross{Slug: "dev/garden", Away: true}}, ct)
+	items := cn.ChangeItems(history.LogEntry{Sha: sha, Files: []string{"main/garden.md", up, "main/garden.md"}, Across: history.MovedAcross{Slug: "dev/garden", Away: true}}, ct)
 	want := []history.ChangeItem{
-		{Label: "garden", Href: mdtext.PathURL("diff", "garden") + "/c1"},
+		{Label: "main/garden", Href: mdtext.PathURL("diff", "main/garden") + "/c1"},
 		{Label: up},
 		{Label: "dev/garden", Href: mdtext.PathURL("page", "dev/garden")},
 	}
@@ -196,7 +196,11 @@ func TestChangeItemsUndoLeftOutTasks(t *testing.T) {
 		t.Errorf("%+v, want a's title out of what was undone, b's and the other kept", p.Done)
 	}
 	p = plan()
-	if names := cn.undoLeftOut(p, writes, partTasks, nil, []storage.StoreKey{""}); names != nil || len(p.Done.TasksBack) != 1 {
+	key, _, err := cn.HistoryOfRel(fileA) // the task files' store, as undoLeftOut reads it
+	if err != nil {
+		t.Fatal(err)
+	}
+	if names := cn.undoLeftOut(p, writes, partTasks, nil, []storage.StoreKey{key}); names != nil || len(p.Done.TasksBack) != 1 {
 		t.Errorf("its store pending: %q, %+v, want none left out", names, p.Done)
 	}
 	p = plan()

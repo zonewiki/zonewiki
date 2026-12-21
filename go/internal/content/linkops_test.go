@@ -88,7 +88,7 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := plan.VisibleSlugs(cn, alice); !slices.Contains(got, "board") || slices.Contains(got, layouttest.Own("bob", "list")) {
-		t.Errorf("alice is told of %v: board, never bob's private page", got)
+	if got := plan.VisibleSlugs(cn, alice); !slices.Contains(got, "main/board") || slices.Contains(got, layouttest.Own("bob", "list")) {
+		t.Errorf("alice is told of %v: main/board, never bob's private page", got)
 	}
 }
