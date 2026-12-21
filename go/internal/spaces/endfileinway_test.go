@@ -60,7 +60,7 @@ func TestAnEndsMoveSaysTheRestIsLeftWhereItCantGoWhole(t *testing.T) {
 	spacesPutFile(t, wk, layouttest.Space("garden", "notes.txt"), []byte("notes"))
 	paths, _, _ := wk.FolderHolds(layouttest.Space("garden"))
 	uncommitted, err := wk.moveFolderInto(ph, alice, layouttest.Space("garden"), layouttest.Space("shed", "beds"), paths, "moved", "out", "left", "ending")
-	if err != nil || !strings.HasPrefix(fmt.Sprint(uncommitted), "The pages moved, but nothing else of spaces/garden was deleted") {
+	if err != nil || !strings.HasPrefix(fmt.Sprint(uncommitted), "The pages moved, but nothing else of garden was deleted") {
 		t.Errorf("the move: %v, %v", uncommitted, err)
 	}
 	for rel, want := range map[string]bool{layouttest.Space("shed", "beds/beds.md"): true, layouttest.Space("garden", "beds.md"): false, layouttest.Space("garden", "notes.txt"): true} {

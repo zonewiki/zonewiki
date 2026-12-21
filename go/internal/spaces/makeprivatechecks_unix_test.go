@@ -71,7 +71,7 @@ func TestMakePrivateAgainsListingOfTheSpaceRefusesWhatItSkipped(t *testing.T) {
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-		spacesPutFile(t, wk, layouttest.Own("alice", "shed/beds.md"), []byte("# Beds\n"))
+		spacesPutFile(t, wk, layouttest.Private("alice", "shed", "beds.md"), []byte("# Beds\n"))
 		alice := access.AsUser("alice")
 		sp, p := privateChecksSpace(t, wk, "shed")
 		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); !again || err != nil {
@@ -95,7 +95,7 @@ func TestMakePrivateAgainsListingOfTheFolderInPrivateRefusesWhatItSkipped(t *tes
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	sp, p := privateChecksSpace(t, wk, "shed")
-	privateChecksSocket(t, wk, layouttest.Own("alice", "shed/deep/odd.md"))
+	privateChecksSocket(t, wk, layouttest.Private("alice", "shed", "deep/odd.md"))
 	if again, _, _, err := wk.makePrivateAgain(access.AsUser("alice"), sp, p); again || err == nil {
 		t.Errorf("past the entry skipped: again %v, %v", again, err)
 	}
@@ -108,7 +108,7 @@ func TestMakePrivatesFolderInTheWayRefusesWhatItSkipped(t *testing.T) {
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
 		sp, p := privateChecksSpace(t, wk, "shed")
-		skip(t, wk, layouttest.Own("alice", "shed/odd.md"))
+		skip(t, wk, layouttest.Private("alice", "shed", "odd.md"))
 		if err := wk.folderInTheWay(access.AsUser("alice"), sp, p); err == nil {
 			t.Error("a folder whose listing skipped an entry is none in the way")
 		}
@@ -177,7 +177,7 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				_, err = wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
 			})
-			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), layouttest.Own("alice", "journal")) || strings.Contains(err.Error(), wk.Cfg.Data) {
+			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), layouttest.Private("alice", "journal")) || strings.Contains(err.Error(), wk.Cfg.Data) {
 				t.Errorf("%s: %v", folder, err)
 			}
 			if text, _ := spacesPageText(t, wk, layouttest.Own("alice", folder, "day")); !strings.Contains(text, "[[tasks: list=todo]]") {
@@ -194,7 +194,7 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 		return
 	}
 	for _, top := range []string{layouttest.Own("alice"), "spaces/~"} {
-		wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", "journal/day"): "# Day\n\n[[tasks: list=todo]]\n"})
+		wk := listNamesWiki(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(top))
 		if err := os.Chmod(dir, 0o311); err != nil {
 			t.Fatal(err)
@@ -222,7 +222,7 @@ func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	for _, locked := range []string{"aaa", "other", "other/deep"} {
-		wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", "journal/day"): "# Day\n\n[[tasks: list=todo]]\n"})
+		wk := listNamesWiki(t, map[string]string{layouttest.Private("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			spacesMustList(ph, t, wk, "alice", "todo", true)
 		})

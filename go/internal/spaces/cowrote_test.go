@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // signupCoWroteTaken: a name that only co-wrote a version (bob, in the
@@ -19,7 +20,7 @@ func signupCoWroteTaken(t *testing.T, wk *spacesTestWiki) {
 	for i, user := range []string{"bob", "alice"} {
 		text := "# Plan\n" + string(rune('a'+i)) + "\n"
 		if _, err := wk.LandWrites(ctx, store.Landing{User: user, Message: "Edit plan", Draft: true,
-			Writes: []storage.Write{{Rel: "plan.md", Text: &text}}}); err != nil {
+			Writes: []storage.Write{{Rel: "main/plan.md", Text: &text}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -28,7 +29,7 @@ func signupCoWroteTaken(t *testing.T, wk *spacesTestWiki) {
 	}
 	text := "# Plan\ndone\n"
 	if _, err := wk.LandWrites(ctx, store.Landing{User: "alice", Message: "Update plan",
-		Writes: []storage.Write{{Rel: "plan.md", Text: &text}}}); err != nil {
+		Writes: []storage.Write{{Rel: "main/plan.md", Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
 	if !wk.authoredBy("bob") || !wk.authoredBy("alice") {
@@ -47,8 +48,7 @@ func TestASignupNameIsTakenWhereItOnlyCoWrote(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := testSpaces(t, nil)
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
+	storetest.GitOn(t, wk.Store)
 	signupCoWroteTaken(t, wk)
 }
 

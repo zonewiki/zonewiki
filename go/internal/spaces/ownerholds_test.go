@@ -48,7 +48,7 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 			layouttest.ListsFile(layouttest.Space("garden")):      "{not json",
 			layouttest.TasksFile(layouttest.Space("garden"), "x"): oneTaskJSON,
 		}},
-		{"unreadable tasks in no list", "spaces/garden/_tasks/ can't be read", map[string]string{layouttest.TasksFile(layouttest.Space("garden")): "{not json"}},
+		{"unreadable tasks in no list", "garden/_tasks/ can't be read", map[string]string{layouttest.TasksFile(layouttest.Space("garden")): "{not json"}},
 	} {
 		wk := spacesOpsWiki(t)
 		for rel, text := range c.files {
@@ -106,8 +106,8 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 	for _, c := range []struct {
 		name, link, want string
 	}{
-		{"linked space folder", layouttest.Space("garden"), "spaces/garden/ can't be read"},
-		{"linked task folder", layouttest.Tasks(layouttest.Space("garden")), "spaces/garden/_tasks/ can't be read"},
+		{"linked space folder", layouttest.Space("garden"), "garden/ can't be read"},
+		{"linked task folder", layouttest.Tasks(layouttest.Space("garden")), "garden/_tasks/ can't be read"},
 		{"linked folder among its pages", layouttest.Space("garden", "sub"), ""},
 	} {
 		wk := spacesOpsWiki(t)
@@ -214,7 +214,7 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	if yes := spacesRestoreSpaceYes(wk, alice, "garden"); yes != "" {
 		t.Errorf("a yes to restore: %q", yes)
 	}
-	if err := wk.RestoreSpaceOp(alice, "garden", ""); err == nil || !strings.Contains(err.Error(), "spaces/garden/_tasks/ can't be read") {
+	if err := wk.RestoreSpaceOp(alice, "garden", ""); err == nil || !strings.Contains(err.Error(), "garden/_tasks/ can't be read") {
 		t.Errorf("restored: %v", err)
 	}
 	if !mustSpace(t, wk, "garden").Ended {

@@ -212,7 +212,7 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	spacesWriteTestPage(t, wk, layouttest.Own("alice", "shed/hay.md"))
+	spacesWriteTestPage(t, wk, layouttest.Private("alice", "shed", "hay.md"))
 	var ask *shared.AskError
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) ||
@@ -226,7 +226,7 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 	if task := shedTasks(t, wk, shedPrivate)["t1"]; task == nil || task.List != "tools" {
 		t.Errorf("t1: %+v", task)
 	}
-	if text, _ := spacesPageText(t, wk, layouttest.Own("alice", "shed/hay")); text != "# P\n" || wk.PrivateSpaceTitle(alice, "shed") != "My shed" {
+	if text, _ := spacesPageText(t, wk, layouttest.Private("alice", "shed", "hay")); text != "# P\n" || wk.PrivateSpaceTitle(alice, "shed") != "My shed" {
 		t.Errorf("the private space changed: %q %q", text, wk.PrivateSpaceTitle(alice, "shed"))
 	}
 	if sp, _ := wk.Space("shed"); !sp.Ended || !sp.EndedPrivate {
@@ -249,8 +249,8 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 		spacesMustList(ph, t, wk, "alice", "errands", true)
 		spacesMustList(ph, t, wk, "alice", "tools", true)
 	})
-	spacesWriteTestPage(t, wk, layouttest.Own("alice", "shed/mine.md"))
-	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Own("alice", "shed/mine.md")), text, 0o666)
+	spacesWriteTestPage(t, wk, layouttest.Private("alice", "shed", "mine.md"))
+	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "shed", "mine.md")), text, 0o666)
 	return wk
 }
 
@@ -263,7 +263,7 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 // the private space there, and the embed still shows her personal list.
 func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	wk := makePrivateResumeOwnFolder(t, "# Mine\n\n[[tasks: list=errands]]\n")
-	alice, page := access.AsUser("alice"), layouttest.Own("alice", "shed/mine")
+	alice, page := access.AsUser("alice"), layouttest.Private("alice", "shed", "mine")
 	before := filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "spaces"))
 	var err error
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -311,7 +311,7 @@ func TestMakePrivateAgainResumesAFolderOfCarriedOrNoLists(t *testing.T) {
 	if err := makePrivateNow(t, wk, access.AsUser("alice"), "shed"); err != nil {
 		t.Fatal(err)
 	}
-	page := layouttest.Own("alice", "shed/mine")
+	page := layouttest.Private("alice", "shed", "mine")
 	if got, _ := spacesPageText(t, wk, page); got != text {
 		t.Errorf("rewritten: %q", got)
 	}

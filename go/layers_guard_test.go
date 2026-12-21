@@ -1302,6 +1302,7 @@ var spacesTestImports = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/jsonobj":           "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
 	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, its stores made repositories as a start with git makes them (GitOn)",
 }
 
 // wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)

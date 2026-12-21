@@ -105,7 +105,7 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.TaskFiles.Dir(shedPrivate); got != filepath.Join(wk.Cfg.Data, layouttest.Own("alice", "shed/_tasks")) {
+	if got := wk.TaskFiles.Dir(shedPrivate); got != filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "shed", "_tasks")) {
 		t.Fatalf("the private space's task folder: %s", got)
 	}
 	tasks := shedTasks(t, wk, shedPrivate)
@@ -147,7 +147,7 @@ func TestMakePrivateCarriesTheListsWithoutAssigneesOrFollowers(t *testing.T) {
 			t.Errorf("bob has the list %s", ref)
 		}
 	}
-	plan := layouttest.Own("alice", "shed/plan")
+	plan := layouttest.Private("alice", "shed", "plan")
 	if l, ok := wk.ListOnPage("todo", plan, lists); !ok || l.Owner != shedPrivate {
 		t.Errorf("the plan's todo shows %+v %v", l, ok)
 	}
@@ -237,7 +237,7 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			}
 			if want := "Only me"; strings.HasPrefix(name, "her removed") || name == "a kept list of the name" {
 				if strings.Contains(name, "unreadable") || strings.Contains(name, "file lists/todo") {
-					want = "spaces/~/alice/shed/_tasks/"
+					want = "~/alice/home/shed/_tasks/"
 				}
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal doesn't say %q: %v", want, err)

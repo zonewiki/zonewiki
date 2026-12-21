@@ -9,7 +9,6 @@ package spaces
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
@@ -18,6 +17,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -38,12 +38,12 @@ func accessCoverRegistry(t *testing.T, wk *spacesTestWiki, owner access.Owner) s
 	return rel
 }
 
-// accessCoverSays: msg of the commit sha, hidden the files user doesn't
+// accessCoverSays: msg of the commit sha of the store key, hidden the files user doesn't
 // see, as each of the users reads it, against what each is to read.
-func accessCoverSays(t *testing.T, wk *spacesTestWiki, sha, msg string, hidden []string, want map[string]string) {
+func accessCoverSays(t *testing.T, wk *spacesTestWiki, key storage.StoreKey, sha, msg string, hidden []string, want map[string]string) {
 	t.Helper()
 	for user, w := range want {
-		if got := wk.HideCommitNames(access.AsUser(user), storage.VersionAt{ID: storage.Version(sha)}, msg, hidden); got != w {
+		if got := wk.HideCommitNames(access.AsUser(user), storage.VersionAt{Store: key, ID: storage.Version(sha)}, msg, hidden); got != w {
 			t.Errorf("%q (commit %.8s) to %s: %q, want %q", msg, sha, user, got, w)
 		}
 	}
@@ -63,27 +63,27 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	if _, err := wk.CreateListOp(ph, alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	made := spacesHeadSHA(t, wk)
+	made := storetest.HeadSHA(t, wk.Store, "dev")
 	msg := "Make list #secretplan"
-	accessCoverSays(t, wk, made, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
+	accessCoverSays(t, wk, "dev", made, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 
 	if _, err := wk.RenameListOp(ph, alice, "dev/secretplan", "plainname", ""); err != nil {
 		t.Fatal(err)
 	}
-	renamed := spacesHeadSHA(t, wk)
+	renamed := storetest.HeadSHA(t, wk.Store, "dev")
 	msg = "Rename list #secretplan" // its old name alone, which no list has today
 	if wk.NamesListUnseen(access.AsUser("bob"), msg) {
 		t.Fatalf("the old name is still a list's today; the test asks nothing of the commit's registries")
 	}
-	accessCoverSays(t, wk, renamed, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
+	accessCoverSays(t, wk, "dev", renamed, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 	// A name no registry of the commit had is no list of dev's: shown.
 	other := "Rename list #nothere to #elsewhere"
-	accessCoverSays(t, wk, renamed, other, []string{dev}, map[string]string{"bob": other, "alice": other})
+	accessCoverSays(t, wk, "dev", renamed, other, []string{dev}, map[string]string{"bob": other, "alice": other})
 
 	if _, err := wk.DeleteListOp(ph, alice, "dev/plainname", "", false, "", ""); err != nil { // empty: asks nothing
 		t.Fatal(err)
 	}
-	deleted := spacesHeadSHA(t, wk)
+	deleted := storetest.HeadSHA(t, wk.Store, "dev")
 	if deleted == renamed {
 		t.Fatal("the delete made no commit")
 	}
@@ -91,7 +91,7 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	if wk.NamesListUnseen(access.AsUser("bob"), msg) {
 		t.Fatal("the deleted list's name is still a list's today")
 	}
-	accessCoverSays(t, wk, deleted, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
+	accessCoverSays(t, wk, "dev", deleted, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 }
 
 // Without a commit (HideNames) any file of a place whose tasks the reader
@@ -106,12 +106,12 @@ func TestHistoryHidesAListNameByTheFilesWithoutACommit(t *testing.T) {
 	main := accessCoverRegistry(t, wk, taskmodel.SharedOwner())
 	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	msg := "Rename list #anything to #else"
-	accessCoverSays(t, wk, "", msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
-	accessCoverSays(t, wk, "", msg, []string{main}, map[string]string{"bob": msg, "alice": msg})
+	accessCoverSays(t, wk, "", "", msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
+	accessCoverSays(t, wk, "", "", msg, []string{main}, map[string]string{"bob": msg, "alice": msg})
 	spacesMustList(ph, t, wk, "alice", "board", false)
-	made := spacesHeadSHA(t, wk)
+	made := storetest.HeadSHA(t, wk.Store, "main")
 	board := "Make list #board"
-	accessCoverSays(t, wk, made, board, []string{main}, map[string]string{"bob": board, "vera": board})
+	accessCoverSays(t, wk, "main", made, board, []string{main}, map[string]string{"bob": board, "vera": board})
 }
 
 // A list moved out of dev into the main space, in the words Zonewiki writes
@@ -133,30 +133,30 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	if _, err := wk.SetListPlaceOp(ph, alice, "dev/moving", "", spacesAskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	out := spacesHeadSHA(t, wk)
+	out := storetest.HeadSHA(t, wk.Store, "dev")
 	msg := commitwords.ListMovedTo.Say("moving", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
-	accessCoverSays(t, wk, out, msg, []string{dev}, map[string]string{"bob": msg, "alice": msg})
+	accessCoverSays(t, wk, "dev", out, msg, []string{dev}, map[string]string{"bob": msg, "alice": msg})
 	revert := `Revert "` + msg + `"`
-	accessCoverSays(t, wk, out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})
+	accessCoverSays(t, wk, "dev", out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})
 
 	spacesMustList(ph, t, wk, "alice", "beds", false)
 	_, asked = wk.SetListPlaceOp(ph, alice, "beds", "dev", "", "")
 	if _, err := wk.SetListPlaceOp(ph, alice, "beds", "dev", spacesAskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	in := spacesHeadSHA(t, wk)
+	in := storetest.HeadSHA(t, wk.Store, "dev")
 	if _, err := wk.RenameListOp(ph, alice, "dev/beds", "plots", ""); err != nil { // no list is called beds today
 		t.Fatal(err)
 	}
 	msg = commitwords.ListMovedTo.Say("beds", tasksyntax.PlaceWords(taskmodel.SpaceOwner("dev")).String())
-	accessCoverSays(t, wk, in, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
+	accessCoverSays(t, wk, "dev", in, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 }
 
-// When spaces/ can't be listed, no made space's list names are known: a
+// When the wiki's folder can't be listed, no made space's list names are known: a
 // message that may name a list ("#") is hidden from every reader, as when
 // the commit's registries can't be read, not read as naming none of a
 // space's lists. The failed listing isn't kept as the answer: once
-// spaces/ reads again, bob reads a message naming no list of dev's, and
+// it reads again, bob reads a message naming no list of dev's, and
 // alice dev's.
 func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
@@ -170,15 +170,15 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	}
 	msg, other := "Make list #secretplan", "Make list #nothere"
 	if got := wk.HideNames(bob, msg, nil); got != hiddenMsg {
-		t.Fatalf("spaces/ listed: %q to bob, want it hidden", got)
+		t.Fatalf("the spaces listed: %q to bob, want it hidden", got)
 	}
 	kept := wk.SpaceLists.Load()
-	spaces := filepath.Join(wk.Cfg.Data, place.SpacesDir)
+	spaces := wk.Cfg.Data // each space is a folder of it
 	unreadable(t, spaces)
 	for _, user := range []access.Asker{alice, bob} {
 		for _, m := range []string{msg, other} {
 			if got := wk.HideNames(user, m, nil); got != hiddenMsg {
-				t.Errorf("spaces/ unlisted: %q to %s reads %q, want it hidden", m, user.Name, got)
+				t.Errorf("the spaces unlisted: %q to %s reads %q, want it hidden", m, user.Name, got)
 			}
 		}
 	}

@@ -47,7 +47,7 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 			t.Fatalf("no folder in Private yet: %v", err)
 		}
 		text := "# Mine\n"
-		spacesSQLiteLand(t, wk, "alice", layouttest.Own("alice", "shed/mine.md"), &text)
+		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "mine.md"), &text)
 		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("a folder of pages in Private: %v, want refused as there", err)
 		}
@@ -63,10 +63,10 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
 		text := "# Old\n"
-		spacesSQLiteLand(t, wk, "alice", layouttest.Own("alice", "shed/old.md"), &text)
+		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "old.md"), &text)
 		var err error
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
-			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Own("alice", "shed"), []string{layouttest.Space("shed", "plan.md")}, "Move", "Out", "Left", "moving")
+			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), layouttest.Space("shed"), layouttest.Private("alice", "shed"), []string{layouttest.Space("shed", "plan.md")}, "Move", "Out", "Left", "moving")
 		})
 		if !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)

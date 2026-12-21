@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // endKeepsUploadsGarden: gitOpsWiki with garden's beds showing a.png, an
@@ -21,7 +23,7 @@ import (
 func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesGitOpsWiki(t)
-	spacesPutTestFile(t, wk, layouttest.Space("garden", "beds.md"), "# Beds\n\n![a](/spaces/garden/_assets/a.png)\n")
+	spacesPutTestFile(t, wk, layouttest.Space("garden", "beds.md"), "# Beds\n\n![a](/garden/_assets/a.png)\n")
 	if err := spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +104,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			if text := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); !strings.Contains(text, "/spaces/garden/_assets/a.png") {
+			if text := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); !strings.Contains(text, "/garden/_assets/a.png") {
 				t.Errorf("beds restored reads %q", text)
 			}
 			if path, ok := wk.UploadPath(wk.PlaceOf(layouttest.Space("garden", "beds")), "a.png"); !ok || spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, path)) != "png" {
@@ -200,7 +202,7 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	spacesPutTestFile(t, wk, layouttest.Uploads(layouttest.Space("garden"), "a.png"), "png")
 	endFilesCommitted(t, wk)
 	sp, _ := wk.Space("garden")
-	mk := makePrivate{space: sp, from: layouttest.Space("garden"), to: layouttest.Own("frank", "garden")}
+	mk := makePrivate{space: sp, from: layouttest.Space("garden"), to: layouttest.Private("frank", "garden")}
 	end := func(user access.Asker) (err error) {
 		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			path, unlock, lockErr := wk.LockSpaceFile("garden")
@@ -216,7 +218,7 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 		t.Fatal("ended by frank")
 	}
 	endKeepsUploadsCheck(t, wk, true, layouttest.Uploads(layouttest.Space("garden"), "a.png"), layouttest.Space("garden", "beds.md"))
-	mk.to = layouttest.Own("alice", "garden")
+	mk.to = layouttest.Private("alice", "garden")
 	if err := end(access.AsUser("alice")); err != nil {
 		t.Fatal(err)
 	}
@@ -330,8 +332,5 @@ func endFilesCommitted(t *testing.T, wk *spacesTestWiki) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store)
 }

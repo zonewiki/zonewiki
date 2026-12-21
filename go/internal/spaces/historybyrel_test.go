@@ -19,7 +19,7 @@ func TestHistoryByRelAsksUnkeptOfEachFilesStore(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	w := testSpaces(t, map[string]string{"main/a": "# A\n", "dev/kept": "# Kept\n", "top": "# Top\n"})
+	w := testSpaces(t, map[string]string{"main/a": "# A\n", "main/dev/kept": "# Kept\n", "main/top": "# Top\n"})
 	w.Content.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
 	w.Content.Cfg.Caps.History = true
 	if err := w.Content.GitSetup(); err != nil {

@@ -9,12 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // An end that deletes the pages, where the space's listing skipped an
@@ -49,7 +51,7 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 		if err != nil && (strings.Contains(err.Error(), wk.Cfg.Data) || strings.Contains(err.Error(), "odd")) {
 			t.Errorf("End: the answer names the host's folder or the entry: %v", err)
 		}
-		if got, err := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, "spaces", "garden", "beds.md")); string(got) != string(edited) {
+		if got, err := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, "garden", "beds.md")); string(got) != string(edited) {
 			t.Errorf("beds.md: %q, %v; the edit not kept", got, err)
 		}
 		if sp, _ := wk.Space("garden"); sp.Ended {
@@ -71,19 +73,16 @@ func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
 	for _, rel := range []string{"_notes/x.md", ".hidden/x.md", "notes.txt"} {
 		for _, committed := range []bool{false, true} {
 			wk := spacesOpsWiki(t)
-			wk.Cfg.Caps.History = true
-			if err := wk.GitSetup(); err != nil {
-				t.Fatal(err)
-			}
+			storetest.GitOn(t, wk.Store)
 			spacesPutFile(t, wk, layouttest.Space("garden", rel), []byte("not yet in git\n"))
 			if committed {
-				wk.RunGit("add", "-A")
-				if r := wk.RunGit("commit", "-q", "-m", "x"); r.Code != 0 {
+				storetest.GitIn(t, wk.Store, "garden", "add", "-A")
+				if r := storetest.GitIn(t, wk.Store, "garden", "commit", "-q", "-m", "x"); r.Code != 0 {
 					t.Fatal(r.Stderr)
 				}
 			}
 			_, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", "")
-			_, kept := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "garden", filepath.FromSlash(rel)))
+			_, kept := os.Lstat(filepath.Join(wk.Cfg.Data, "garden", filepath.FromSlash(rel)))
 			sp, _ := wk.Space("garden")
 			want := msgSpaceEndUnkept.With(layouttest.Space("garden")).String()
 			switch {

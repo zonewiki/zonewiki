@@ -7,13 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/layouttest"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // endUnkeptWiki: the space solo, alice's alone, holding the page a.md
@@ -29,10 +30,7 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 		spacesPutFile(t, wk, layouttest.Space("solo", rel), []byte("kept\n"))
 	}
 	if git {
-		wk.Cfg.Caps.History = true
-		if err := wk.GitSetup(); err != nil { // commits what is there
-			t.Fatal(err)
-		}
+		storetest.GitOn(t, wk.Store) // commits what is there
 	}
 	if !kept {
 		spacesPutFile(t, wk, layouttest.Space("solo", rel), []byte("not in git\n"))
@@ -47,7 +45,7 @@ var endUnkeptOps = []struct {
 	name, to string
 	do       func(t *testing.T, wk *spacesTestWiki) error
 }{
-	{"make private", layouttest.Own("alice", "solo"), func(t *testing.T, wk *spacesTestWiki) error {
+	{"make private", layouttest.Private("alice", "solo"), func(t *testing.T, wk *spacesTestWiki) error {
 		return makePrivateNow(t, wk, access.AsUser("alice"), "solo")
 	}},
 	{"end by move", layouttest.Space("shed", "old"), func(t *testing.T, wk *spacesTestWiki) error {
@@ -95,8 +93,8 @@ func endUnkeptUpFront(t *testing.T, admin bool, want string) {
 			err := op.do(t, wk)
 			wk.TakeSpacesNow()
 			sp, _ := wk.Space("solo")
-			_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "solo", filepath.FromSlash(c.rel)))
-			_, page := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "solo", "a.md"))
+			_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "solo", filepath.FromSlash(c.rel)))
+			_, page := os.Lstat(filepath.Join(wk.Cfg.Data, "solo", "a.md"))
 			_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(op.to), "a.md"))
 			switch {
 			case c.kept && (err != nil || !sp.Ended || moved != nil || file == nil):
@@ -122,14 +120,14 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 		t.Skip("no git")
 	}
 	want := msgSpaceEndUnkept.With(layouttest.Space("solo")).String()
-	upload := filepath.Join("spaces", "solo", layouttest.Uploads(layouttest.Main), "a.png")
+	upload := filepath.FromSlash(layouttest.Uploads(layouttest.Space("solo"), "a.png"))
 	for _, c := range []struct{ git, kept bool }{{true, false}, {false, false}, {true, true}} {
-		wk := endUnkeptWiki(t, c.git, c.kept, layouttest.Uploads(layouttest.Main, "a.png"))
+		wk := endUnkeptWiki(t, c.git, c.kept, "_assets/a.png")
 		err := makePrivateNow(t, wk, access.AsUser("alice"), "solo")
 		wk.TakeSpacesNow()
 		sp, _ := wk.Space("solo")
 		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, upload))
-		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "solo", "a.md"))
+		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Own("alice", "solo", "a.md"))))
 		switch {
 		case !c.kept && (err == nil || err.Error() != want):
 			t.Errorf("git %v, not kept: told %v, not %q", c.git, err, want)
@@ -138,14 +136,14 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 		case c.kept && (err != nil || !sp.Ended || moved != nil || file == nil):
 			t.Errorf("kept: %v, ended %v, moved %v, upload left %v", err, sp.Ended, moved, file)
 		case c.kept:
-			out, err := exec.Command("git", "-C", wk.Cfg.Data, "log", "--format=%h", "--", filepath.ToSlash(upload)).Output()
-			if err != nil || len(strings.Fields(string(out))) < 2 {
-				t.Errorf("the deleted upload's history: %q, %v", out, err)
+			out := storetest.GitIn(t, wk.Store, "solo", "log", "--format=%h", "--", "_assets/a.png")
+			if out.Code != 0 || len(strings.Fields(out.Stdout)) < 2 {
+				t.Errorf("the deleted upload's history: %q, %d", out.Stdout, out.Code)
 			}
 		}
 	}
 	for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
-		wk := endUnkeptWiki(t, true, false, layouttest.Uploads(layouttest.Main, "a.png"))
+		wk := endUnkeptWiki(t, true, false, "_assets/a.png")
 		if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "solo", pages, "shed", "old"); err != nil {
 			t.Errorf("end by %s: %v", pages, err)
 		}
@@ -168,12 +166,12 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 		t.Skip("no git")
 	}
 	for _, admin := range []bool{false, true} {
-		wk := endUnkeptWiki(t, true, true, layouttest.Uploads(layouttest.Main, "a.png"))
+		wk := endUnkeptWiki(t, true, true, "_assets/a.png")
 		alice := access.AsUser("alice")
-		want := msgMakePrivateUnkept.With(layouttest.Own("alice", "solo"), layouttest.Space("solo")).String()
+		want := msgMakePrivateUnkept.With(layouttest.Private("alice", "solo"), layouttest.Space("solo")).String()
 		if admin {
 			wk.Settings().Users["alice"].Role = people.RoleAdmin
-			want = msgMakePrivateUnkeptAdmin.With(layouttest.Own("alice", "solo"), layouttest.Space("solo")).String()
+			want = msgMakePrivateUnkeptAdmin.With(layouttest.Private("alice", "solo"), layouttest.Space("solo")).String()
 		}
 		var mk makePrivate
 		var err error
@@ -194,8 +192,8 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 			t.Errorf("admin %v: told %q, not %q", admin, re.Text(), want)
 		}
 		sp, _ := wk.Space("solo")
-		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "solo", layouttest.Uploads(layouttest.Main), "b.png"))
-		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "solo", "a.md"))
+		_, file := os.Lstat(filepath.Join(wk.Cfg.Data, "solo", "_assets", "b.png"))
+		_, moved := os.Lstat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Own("alice", "solo", "a.md"))))
 		if file != nil || moved != nil || sp.Ended {
 			t.Errorf("admin %v: upload %v, moved %v, ended %v", admin, file, moved, sp.Ended)
 		}
@@ -252,7 +250,7 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	wk := endUnkeptWiki(t, false, false, layouttest.Uploads(layouttest.Main, "a.png"))
+	wk := endUnkeptWiki(t, false, false, "_assets/a.png")
 	var err error
 	if log := spacesStderrOf(t, func() { wk.MakePrivateYes(access.AsUser("alice"), "solo") }); strings.Contains(log, "a.png") {
 		t.Errorf("the offer logged %q", log)
@@ -270,7 +268,7 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 	if err == nil || err.Error() != msgSpaceEndUnkept.With(layouttest.Space("solo")).String() || strings.Contains(err.Error(), wk.Cfg.Data) {
 		t.Errorf("told %v", err)
 	}
-	if !strings.Contains(log, "the history can't say which files of spaces/solo/ it keeps: ") {
+	if !strings.Contains(log, "the history can't say which files of solo/ it keeps: ") {
 		t.Errorf("git's error not logged: %q", log)
 	}
 }
