@@ -24,22 +24,22 @@ func TestOnSQLiteANoteIsMadeAppendedAndMoved(t *testing.T) {
 	if err != nil || !strings.Contains(pageWritesText(t, cn, note), "Plant the beans.") {
 		t.Fatalf("note %q: %v, %q", note, err, pageWritesText(t, cn, note))
 	}
-	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "notes", "Beans", "", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/notes", "Beans", "", ""); err != nil {
 		t.Fatalf("append: %v", err)
 	}
-	if got := pageWritesText(t, cn, "notes"); !strings.Contains(got, "## Beans") || !strings.Contains(got, "Plant the beans.") || pageWritesText(t, cn, note) != "" {
+	if got := pageWritesText(t, cn, "main/notes"); !strings.Contains(got, "## Beans") || !strings.Contains(got, "Plant the beans.") || pageWritesText(t, cn, note) != "" {
 		t.Errorf("after the append: notes %q, the note %q", got, pageWritesText(t, cn, note))
 	}
 	text = "Water them.\n"
 	if note, err = cn.CreateQuicknote(ph, alice, "water", &text, ""); err != nil {
 		t.Fatal(err)
 	}
-	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nSee [["+note+"]].\n", false)
-	moved, _, err := cn.MoveQuicknote(ph, alice, note, "", "watering", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "watering", "")))
-	if err != nil || moved != "watering" || !strings.Contains(pageWritesText(t, cn, moved), "Water them.") || pageWritesText(t, cn, note) != "" {
+	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nSee [["+note+"]].\n", false)
+	moved, _, err := cn.MoveQuicknote(ph, alice, note, "main", "watering", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "main/watering", "")))
+	if err != nil || moved != "main/watering" || !strings.Contains(pageWritesText(t, cn, moved), "Water them.") || pageWritesText(t, cn, note) != "" {
 		t.Fatalf("move: %q, %v, %q", moved, err, pageWritesText(t, cn, moved))
 	}
-	if got := pageWritesText(t, cn, "notes"); !strings.Contains(got, "[[watering") {
+	if got := pageWritesText(t, cn, "main/notes"); !strings.Contains(got, "[[main/watering") {
 		t.Errorf("the link to the note: %q", got)
 	}
 }
@@ -48,17 +48,17 @@ func TestOnSQLiteANoteIsMadeAppendedAndMoved(t *testing.T) {
 func TestOnSQLiteAPageIsRenamedItsLinksFollowing(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	writersLand(t, cn, "alice", "plan.md", "# Plan\n\nSee [[notes]].\n", false)
-	if _, _, err := cn.CheckRename(access.AsUser("alice"), "notes", "journal", ""); err != nil {
+	writersLand(t, cn, "alice", "main/plan.md", "# Plan\n\nSee [[notes]].\n", false)
+	if _, _, err := cn.CheckRename(access.AsUser("alice"), "main/notes", "main/journal", ""); err != nil {
 		t.Fatalf("check: %v", err)
 	}
-	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "notes", "journal", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "main/notes", "main/journal", "", ""); err != nil {
 		t.Fatalf("rename: %v", err)
 	}
-	if pageWritesText(t, cn, "journal") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "notes") != "" {
-		t.Errorf("journal %q, notes %q", pageWritesText(t, cn, "journal"), pageWritesText(t, cn, "notes"))
+	if pageWritesText(t, cn, "main/journal") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "main/notes") != "" {
+		t.Errorf("journal %q, notes %q", pageWritesText(t, cn, "main/journal"), pageWritesText(t, cn, "main/notes"))
 	}
-	if got := pageWritesText(t, cn, "plan"); !strings.Contains(got, "[[journal") {
+	if got := pageWritesText(t, cn, "main/plan"); !strings.Contains(got, "[[journal") {
 		t.Errorf("the link: %q", got)
 	}
 }
@@ -69,13 +69,13 @@ func TestOnSQLiteAnImportLandsWithItsHome(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, err := cn.ImportOp(ph, alice, "vault", moveVaultPlan("vault"), moveVaultFiles, "My Vault", ""); err != nil {
+	if _, err := cn.ImportOp(ph, alice, "main/vault", moveVaultPlan("main/vault"), moveVaultFiles, "My Vault", ""); err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	if pageWritesText(t, cn, "vault/garden") == "" || pageWritesText(t, cn, "vault/deep/notes") == "" {
+	if pageWritesText(t, cn, "main/vault/garden") == "" || pageWritesText(t, cn, "main/vault/deep/notes") == "" {
 		t.Error("the import's pages aren't there")
 	}
-	if home := pageWritesText(t, cn, "index"); !strings.Contains(home, "My Vault") {
+	if home := pageWritesText(t, cn, "main/index"); !strings.Contains(home, "My Vault") {
 		t.Errorf("the home page: %q", home)
 	}
 }
@@ -84,11 +84,11 @@ func TestOnSQLiteAnImportLandsWithItsHome(t *testing.T) {
 // list shown keeps what it was handed.
 func TestGuidedFoldersGivesWhatItFoundBesideASkip(t *testing.T) {
 	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return guidedFoldersSkipping{s} })
-	writersLand(t, cn, "alice", "a/AGENTS.md", "# A\n", false)
+	writersLand(t, cn, "alice", "main/a/AGENTS.md", "# A\n", false)
 	got, err := cn.GuidedFolders()
 	var skipped *storage.Skipped
-	if !errors.As(err, &skipped) || !slices.Contains(got, "a") {
-		t.Errorf("%v, %v; want a with the Skipped", got, err)
+	if !errors.As(err, &skipped) || !slices.Contains(got, "main/a") {
+		t.Errorf("%v, %v; want main/a with the Skipped", got, err)
 	}
 }
 
@@ -145,7 +145,7 @@ func TestOnSQLiteANoteWhereThePageCantBeLookedAtIsRefused(t *testing.T) {
 	for what, op := range map[string]func() error{
 		"a note": func() error { _, err := cn.CreateQuicknote(ph, alice, "more", nil, ""); return err },
 		"an append": func() error {
-			_, err := cn.appendAsked(alice, note, cn.PagePathKey(note), "notes", "Beans", "")
+			_, err := cn.appendAsked(alice, note, cn.PagePathKey(note), "main/notes", "Beans", "")
 			return err
 		},
 	} {
@@ -154,7 +154,7 @@ func TestOnSQLiteANoteWhereThePageCantBeLookedAtIsRefused(t *testing.T) {
 		}
 	}
 	*fail = false
-	if pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, note) == "" {
+	if pageWritesText(t, cn, "main/notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, note) == "" {
 		t.Error("a page was written")
 	}
 	err = cn.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
@@ -176,13 +176,13 @@ func TestOnSQLiteARenameWhereTheNewNameCantBeLookedAtIsRefused(t *testing.T) {
 	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return pageWritesMovesStatFails{Store: s, slug: failing} })
 	ph := sharedtest.HoldPages(t, cn)
 	configTake(t, cn, entriesUser("alice", ""))
-	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nOne.\n", false)
-	*failing = "journal"
-	if err := pageWritesErr(cn.RenamePageOp(ph, access.AsUser("alice"), "notes", "journal", "", "")); !errors.Is(err, errPageWritesFailing) {
+	writersLand(t, cn, "alice", "main/notes.md", "# Notes\n\nOne.\n", false)
+	*failing = "main/journal"
+	if err := pageWritesErr(cn.RenamePageOp(ph, access.AsUser("alice"), "main/notes", "main/journal", "", "")); !errors.Is(err, errPageWritesFailing) {
 		t.Errorf("the rename: %v; want the store's error", err)
 	}
 	*failing = ""
-	if pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "journal") != "" {
+	if pageWritesText(t, cn, "main/notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "main/journal") != "" {
 		t.Error("the page was renamed")
 	}
 }

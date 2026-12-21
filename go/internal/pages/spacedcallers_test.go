@@ -330,8 +330,7 @@ func TestSpacedCallersPlacesScope(t *testing.T) {
 
 // Under SpaceStores no folder is spaces/: what is kept nowhere ("notes"
 // at the top, "Dev/x", "~/alice", "spaces/x") is said without naming
-// spaces/, the slug read as spelled. Under OneStore spaces/ is named, in
-// any case, as before.
+// spaces/, the slug read as spelled.
 func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 	pg := spacedCallersPages(t, map[string]string{
 		"main/index": "# Home\n", "dev/roadmap": "# Roadmap\n", "~/alice/home/diary": "# Diary\n",
@@ -345,15 +344,6 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 	}
 	if got := pg.NotYoursFolder("dev/x").String(); got != "that folder is in no space of yours" {
 		t.Errorf("NotYoursFolder(dev/x) = %q", got)
-	}
-	pg.SplitStores(place.OneStore, []storage.StoreKey{""})
-	for _, slug := range []string{"spaces", "Spaces"} {
-		if why, ok := pg.NoOnesFolder(slug); !ok || !strings.HasPrefix(why.String(), "spaces/ holds only") {
-			t.Errorf("OneStore: NoOnesFolder(%q) = %q, %v", slug, why.String(), ok)
-		}
-	}
-	if got := pg.NotYoursFolder("Spaces/Dev/../dev/x").String(); got != "that folder is in no space of yours" {
-		t.Errorf("OneStore: NotYoursFolder = %q", got)
 	}
 }
 

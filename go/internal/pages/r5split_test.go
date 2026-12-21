@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // r5SplitPages: test pages on two roots, the stores main and dev
@@ -28,10 +29,7 @@ func r5SplitPages(t *testing.T) *Pages {
 	}
 	pg := testPages(t, map[string]string{"main/a": "# A\n", "main/c": "# C\n", "dev/b": "# B\n", "dev/d": "# D\n"})
 	pg.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "dev"})
-	pg.Cfg.Caps.History = true
-	if err := pg.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, pg.Store)
 	if keys := pg.HistoryKeys(); !slices.Equal(keys, []storage.StoreKey{"main", "dev"}) {
 		t.Fatalf("HistoryKeys: %q", keys)
 	}
