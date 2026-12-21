@@ -137,6 +137,12 @@ func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(ac.Layo
 // the disk's rules itself (no link on the way, the name read as written).
 // Under a layout that is neither OneStore nor SpaceStores no name is one
 // (UserMarkPlaced refuses every "~"; the router opens no store).
+// A '"' is refused at the start of the whole slug only, never at a
+// store's top (main/"x) or in a deeper part: it keeps a page apart from
+// git's quoted text, which cleanPath refuses, and cleanPath is handed the
+// wiki's own name (the router's, key first), never a store's; every
+// other reader of git's names lists them with -z. Without -z git quotes
+// a '"' wherever it stands, so no place of it is safer than another.
 func safeSlug(l place.StoreLayout, slug string) (string, bool) {
 	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
 		return "", false

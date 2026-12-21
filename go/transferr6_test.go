@@ -132,6 +132,27 @@ func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 	}
 }
 
+// A file not committed whose name git quotes without -z (a letter outside
+// ASCII, a '"' in a deeper part) is named as it is on disk, never as git's
+// quoted text ("\"q.md").
+func TestTransferR6NotInGitNamesQuotedNamesAsTheyAre(t *testing.T) {
+	wk := transferR6Wiki(t, true)
+	dev := filepath.Join(wk.Store.Cfg.Data, "dev")
+	if err := os.MkdirAll(filepath.Join(dev, "a"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"Kündigung.md", `a/"q.md`} {
+		if err := os.WriteFile(filepath.Join(dev, filepath.FromSlash(rel)), []byte("# X\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := notInGit(wk)
+	slices.Sort(got)
+	if want := []string{"dev/Kündigung.md", `dev/a/"q.md`}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("notInGit: %q, %v, want %q", got, err, want)
+	}
+}
+
 // A store without its repository (listed, its folder without .git: one
 // the folder's scan can't open) refuses the export, though the other
 // store has one: never a backup without it.

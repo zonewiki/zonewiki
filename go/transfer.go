@@ -543,10 +543,12 @@ func notInGit(wk *wiki.Wiki) ([]string, error) {
 	}
 	var names []string
 	for _, repo := range repos {
-		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "--untracked-files=all")
-		for _, line := range strings.Split(r.Stdout, "\n") {
-			if len(line) > 3 {
-				name := strings.TrimSpace(line[3:])
+		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md");
+		// no renames, so each entry is one name.
+		r := transferGit(nil, gitrepo.Repo{Dir: repo.dir}, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
+		for _, entry := range strings.Split(r.Stdout, "\x00") {
+			if len(entry) > 3 {
+				name := entry[3:]
 				if repo.folder != "" {
 					name = repo.folder + "/" + name
 				}
