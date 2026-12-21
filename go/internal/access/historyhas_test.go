@@ -7,15 +7,17 @@ package access
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
-// historyHasAccess: an Access whose wiki GitSetup made a repository in.
+// historyHasAccess: an Access whose stores GitOn made repositories
+// (each its own: main's, dev's where the test made the space).
 func historyHasAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := testAccess(t, nil)
@@ -23,13 +25,26 @@ func historyHasAccess(t *testing.T) *Access {
 	return ac
 }
 
-// historyHasGit runs git in ac's wiki as x <x@zone>, failing the test
-// where it fails.
-func historyHasGit(t *testing.T, ac *Access, args ...string) string {
+// historyHasDev: an Access with the space dev (alice owns it), a store
+// of its own (its folder made), no git set up yet.
+func historyHasDev(t *testing.T) *Access {
 	t.Helper()
-	r := ac.RunGitEnv(time.Minute, "", nil, append([]string{"-c", "user.name=x", "-c", "user.email=x@zone"}, args...)...)
+	ac := testAccess(t, nil)
+	writeSpace(t, ac, "dev", "members = alice:owns\n")
+	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "dev"), 0o777))
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	return ac
+}
+
+// historyHasGit runs git in the repository of the store key (main, dev)
+// as x <x@zone>, failing the test where it fails.
+func historyHasGit(t *testing.T, ac *Access, key string, args ...string) string {
+	t.Helper()
+	r := storetest.GitIn(t, ac.Store, key, append([]string{"-c", "user.name=x", "-c", "user.email=x@zone"}, args...)...)
 	if r.Code != 0 {
-		t.Fatalf("git %v: %s", args, r.Stderr)
+		t.Fatalf("git %v in %s: %s", args, key, r.Stderr)
 	}
 	return strings.TrimSpace(r.Stdout)
 }
@@ -42,21 +57,34 @@ func historyHasAuthor(ac *Access, user string) bool {
 // A version by its author, or one in a folder in any case (the folder's
 // name literal: "*" is no pattern); a user who committed only as Zonewiki
 // wrote it from 2026-10-27 to 10-31 (name@leaf) has one too, one by hand
-// elsewhere doesn't. A repository made by hand with no commit has no past.
+// elsewhere doesn't. main's and dev's repositories made by hand (git init,
+// put on the list of the repositories Zonewiki made) with no commit have
+// no past.
 func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 	accessOnDiskOnly(t, "a repository made by git init and commits by hand with authors only git has")
 	t.Parallel()
-	ac := testAccess(t, nil)
+	ac := historyHasDev(t)
 	ac.Cfg.Caps.History = true
-	historyHasGit(t, ac, "init", "-q")
+	for _, key := range []string{"main", "dev"} {
+		if out, err := exec.Command("git", "-C", filepath.Join(ac.Cfg.Data, key), "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("git init in %s: %v %s", key, err, out)
+		}
+		mustDo(t, store.ListRepos(ac.Cfg.Data, false, store.RepoMade{Key: key, How: store.RepoByFormat}))
+	}
+	dev := filepath.Join(ac.Cfg.Data, "dev")
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
 	ac.SetCommitter()
 	if ac.FolderHasHistory("Dev") || historyHasAuthor(ac, "") {
 		t.Error("no commit yet: a past")
 	}
-	p := filepath.Join(ac.Cfg.Data, "spaces", "dev", "x.md")
-	mustDo(t, os.MkdirAll(filepath.Dir(p), 0o777))
+	p := filepath.Join(dev, "x.md")
 	mustDo(t, os.WriteFile(p, []byte("# X\n"), 0o666))
 	mustDo(t, ac.GitCommit("alice", "Save x", p))
+	if historyHasGit(t, ac, "dev", "log", "--format=%an", "--", "x.md") != "alice" {
+		t.Fatal("alice's commit isn't dev's")
+	}
 	for user, want := range map[string]bool{"alice": true, "bob": false} {
 		if got := historyHasAuthor(ac, user); got != want {
 			t.Errorf("by %s: %v", user, got)
@@ -65,13 +93,13 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 	for _, c := range []struct {
 		folders []string
 		want    bool
-	}{{[]string{"Spaces/DEV"}, true}, {[]string{"spaces/*"}, false}, {[]string{"ops", "dev"}, true}, {[]string{"de"}, false}} {
+	}{{[]string{"DEV"}, true}, {[]string{"dev/*"}, false}, {[]string{"ops", "dev"}, true}, {[]string{"de"}, false}, {[]string{"main"}, false}} {
 		if got := ac.FolderHasHistory(c.folders...); got != c.want {
 			t.Errorf("FolderHasHistory(%q) = %v", c.folders, got)
 		}
 	}
 	for _, author := range []string{"carol <carol@leaf>", "dave <dave@example.org>"} {
-		historyHasGit(t, ac, "commit", "-q", "--allow-empty", "-m", "Save y", "--author="+author)
+		historyHasGit(t, ac, "dev", "commit", "-q", "--allow-empty", "-m", "Save y", "--author="+author)
 	}
 	if !historyHasAuthor(ac, "carol") {
 		t.Error("carol@leaf's commit: none")
@@ -110,46 +138,50 @@ func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 
 // A user's commit that changed no file (an empty one, by hand or from a
 // remote) counts where no folder is asked, and with folders a file at a
-// folder's own name, in any case; never "no past" for either.
+// folder's own name in a space's store, in any case; never "no past" for
+// either.
 func TestHistoryHasAnEmptyCommitAndAFileAtAFoldersName(t *testing.T) {
 	accessOnDiskOnly(t, "an empty commit and a file at a folder's name, by git commands, only git has")
 	t.Parallel()
-	ac := historyHasAccess(t)
-	historyHasGit(t, ac, "commit", "-q", "--allow-empty", "--author=mallory <mallory@zone>", "-m", "empty")
+	ac := historyHasDev(t)
+	storetest.GitOn(t, ac.Store)
+	historyHasGit(t, ac, "main", "commit", "-q", "--allow-empty", "--author=mallory <mallory@zone>", "-m", "empty")
 	if !historyHasAuthor(ac, "mallory") {
-		t.Error("mallory's empty commit: none")
+		t.Error("mallory's empty commit in main: none")
 	}
-	mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, "Users"), []byte("x\n"), 0o644))
-	historyHasGit(t, ac, "add", "Users")
-	historyHasGit(t, ac, "commit", "-q", "--author=eve <eve@zone>", "-m", "a file")
-	for folder, want := range map[string]bool{"users": true, "users/eve": false, "user": false} {
+	mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, "dev", "Users"), []byte("x\n"), 0o644))
+	historyHasGit(t, ac, "dev", "add", "Users")
+	historyHasGit(t, ac, "dev", "commit", "-q", "--author=eve <eve@zone>", "-m", "a file")
+	for folder, want := range map[string]bool{"dev/users": true, "dev/users/eve": false, "dev/user": false, "main/users": false} {
 		if got := ac.FolderHasHistory(folder); got != want {
 			t.Errorf("FolderHasHistory(%s) = %v, want %v", folder, got, want)
 		}
 	}
 }
 
-// A folder with no repository, where none was set up (a command before
-// the first start), has no past; without git none either. Once GitSetup
-// found the repository, a .git gone (moved away, a link to itself or to
-// nothing: a volume gone) is no proof of none: a past (H2). A .git that
-// can't be looked at is one where none was set up too.
+// A space's folder with no repository, where none was set up (a command
+// before the first start), has no past; without git none either. Once
+// GitSetup found dev's repository, its .git gone (moved away, a link to
+// itself or to nothing: a volume gone) is no proof of none: a past (H2),
+// for dev's folder and for the whole wiki's authors, while main's
+// repository is still there. A .git that can't be looked at is one where
+// none was set up too.
 func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 	accessOnDiskOnly(t, ".git gone, linked or unreadable only git has")
 	t.Parallel()
-	ac := testAccess(t, nil)
+	ac := historyHasDev(t)
 	ac.Cfg.Caps.History = true
-	if ac.FolderHasHistory("dev") || historyHasAuthor(ac, "alice") {
+	if ac.FolderHasHistory("dev/notes") || historyHasAuthor(ac, "alice") {
 		t.Error("no repository, none set up: a past")
 	}
-	dotGit := filepath.Join(ac.Cfg.Data, ".git")
+	dotGit := filepath.Join(ac.Cfg.Data, "dev", ".git")
 	mustDo(t, os.Symlink(".git", dotGit))
-	if !ac.FolderHasHistory("dev") {
+	if !ac.FolderHasHistory("dev/notes") {
 		t.Error("a .git that can't be looked at, none set up: no past")
 	}
 	mustDo(t, os.Remove(dotGit))
-	mustDo(t, ac.GitSetup())
-	if ac.FolderHasHistory("dev") || historyHasAuthor(ac, "alice") {
+	storetest.GitOn(t, ac.Store)
+	if ac.FolderHasHistory("dev/notes") || historyHasAuthor(ac, "alice") {
 		t.Fatal("a history that names neither: a past")
 	}
 	mustDo(t, os.Rename(dotGit, dotGit+"-away"))
@@ -157,46 +189,60 @@ func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 		if link != "" {
 			mustDo(t, os.Symlink(link, dotGit))
 		}
-		if !ac.FolderHasHistory("dev") || !historyHasAuthor(ac, "alice") {
-			t.Errorf(".git %s: no past", name)
+		if !ac.FolderHasHistory("dev/notes") || !historyHasAuthor(ac, "alice") {
+			t.Errorf("dev/.git %s: no past", name)
+		}
+		if ac.FolderHasHistory("main/notes") {
+			t.Errorf("dev/.git %s: a past in main, whose repository is there", name)
 		}
 		if link != "" {
 			mustDo(t, os.Remove(dotGit))
 		}
 	}
 	ac.Cfg.Caps.History = false
-	if ac.FolderHasHistory("dev") {
+	if ac.FolderHasHistory("dev/notes") {
 		t.Error("without git: a past")
 	}
 }
 
-// A log the history can't give (here HEAD's object damaged) is no proof of
-// no past (H6).
+// A log the history can't give (here HEAD's object damaged in main's
+// repository, then in dev's) is no proof of no past (H6), for that
+// store's folder and the whole wiki's authors.
 func TestHistoryHasAPastWhereTheLogFails(t *testing.T) {
 	accessOnDiskOnly(t, "a damaged git object only git has")
 	t.Parallel()
-	ac := historyHasAccess(t)
-	head := historyHasGit(t, ac, "rev-parse", "HEAD")
-	obj := filepath.Join(ac.Cfg.Data, ".git", "objects", head[:2], head[2:])
-	_ = os.Chmod(obj, 0o644)
-	mustDo(t, os.WriteFile(obj, []byte("junk"), 0o644))
-	if !ac.FolderHasHistory("dev") || !historyHasAuthor(ac, "alice") {
-		t.Error("a log the history couldn't give: no past")
+	for _, key := range []string{"main", "dev"} {
+		t.Run(key, func(t *testing.T) {
+			ac := historyHasDev(t)
+			storetest.GitOn(t, ac.Store)
+			if ac.FolderHasHistory(key+"/notes") || historyHasAuthor(ac, "alice") {
+				t.Fatal("a history that names neither: a past")
+			}
+			head := storetest.HeadSHA(t, ac.Store, key)
+			obj := filepath.Join(ac.Cfg.Data, key, ".git", "objects", head[:2], head[2:])
+			_ = os.Chmod(obj, 0o644)
+			mustDo(t, os.WriteFile(obj, []byte("junk"), 0o644))
+			if !ac.FolderHasHistory(key+"/notes") || !historyHasAuthor(ac, "alice") {
+				t.Error("a log the history couldn't give: no past")
+			}
+		})
 	}
 }
 
-// A store set up with git whose pages couldn't be opened (here the wiki's
-// folder gone after GitSetup, before its pages were first opened) has no
-// History to ask: no proof of no past, so a past.
+// A store set up with git whose pages couldn't be opened (here dev's
+// folder gone after GitOn) has no History to ask: no proof of no past,
+// so a past.
 func TestHistoryHasAPastWhereTheStoreCouldntBeOpened(t *testing.T) {
+	accessOnDiskOnly(t, "a space's folder gone from the disk")
 	t.Parallel()
-	ac := testAccess(t, nil)
-	ac.Cfg.Caps.History = true
-	ac.Cfg.Data = filepath.Join(t.TempDir(), "wiki")
-	mustDo(t, os.Mkdir(ac.Cfg.Data, 0o777))
-	mustDo(t, ac.GitSetup())
-	mustDo(t, os.Rename(ac.Cfg.Data, ac.Cfg.Data+"-away"))
-	if !ac.FolderHasHistory("dev") || !historyHasAuthor(ac, "alice") {
+	ac := historyHasDev(t)
+	storetest.GitOn(t, ac.Store)
+	if ac.FolderHasHistory("dev/notes") || historyHasAuthor(ac, "alice") {
+		t.Fatal("a history that names neither: a past")
+	}
+	dev := filepath.Join(ac.Cfg.Data, "dev")
+	mustDo(t, os.Rename(dev, dev+"-away"))
+	if !ac.FolderHasHistory("dev/notes") || !historyHasAuthor(ac, "alice") {
 		t.Error("a store that couldn't be opened: no past")
 	}
 }

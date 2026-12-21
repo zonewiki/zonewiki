@@ -84,7 +84,7 @@ func TestNoOnesPlaceAtEveryLookup(t *testing.T) {
 	}
 }
 
-// spaces/lost/: a name a space can have, with no space's file: the
+// lost/: a name a space can have, with no space's file: the
 // space lost's place, which has no members, so no asker (an admin, one
 // named lost) reads, writes or reads the past of anything there, nor of its
 // tasks; its uploads are its own folder's, never another place's.
@@ -92,7 +92,7 @@ func TestASpaceNoOneIsInIsSeenByNoOne(t *testing.T) {
 	t.Parallel()
 	ac := noOnesWiki(t)
 	askers := append([]Asker{AsUser("lost")}, noOnesAskers...)
-	for _, rel := range []string{"lost/x", "lost/_assets/photo.png", "lost/AGENTS.md", "spaces/Lost/x"} {
+	for _, rel := range []string{"lost/x", "lost/_assets/photo.png", "lost/AGENTS.md"} {
 		p := ac.PlaceOf(rel)
 		if p.Kind != place.OfSpace || p.Name != "lost" {
 			t.Errorf("PlaceOf(%q): %+v, not the space lost's", rel, p)
@@ -102,6 +102,17 @@ func TestASpaceNoOneIsInIsSeenByNoOne(t *testing.T) {
 		}
 		for _, a := range askers {
 			if ac.Sees(p, a) || ac.Sees(ac.HistoryPlaceOf(rel), a) || ac.CanSeeInHistory(a, rel) || ac.CanWrite(a, rel) {
+				t.Errorf("%+v reads, reads the past of, or writes %s", a, rel)
+			}
+		}
+	}
+	// Its name in another case is no store's key: no one's, not lost's.
+	for _, rel := range []string{"Lost/x", "LOST/_assets/photo.png"} {
+		if p := ac.PlaceOf(rel); p != (place.Place{}) {
+			t.Errorf("PlaceOf(%q): %+v, not no one's", rel, p)
+		}
+		for _, a := range askers {
+			if ac.CanSee(a, rel) || ac.CanSeeInHistory(a, rel) || ac.CanWrite(a, rel) {
 				t.Errorf("%+v reads, reads the past of, or writes %s", a, rel)
 			}
 		}
