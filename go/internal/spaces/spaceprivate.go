@@ -258,11 +258,11 @@ func (sps *Spaces) privateListsUnread(folder string, err error) error {
 // of user's private space name where write says so of the file as it is
 // (empty where there is none), and taken up. Refused: a title that is no
 // space's (SpaceTitleBad), a file there that can't be read, and a file
-// to be made where an adopt cut off in its switch names the space's
-// key (adoptCutOffAt, as writeNewSpace).
+// to be made where its key is claimed (privateKeyClaimed: an adopt cut
+// off in its switch, a folder on the disk).
 func (sps *Spaces) setPrivateTitle(user, name, title string, write func(f *settingsfile.File) bool) error {
 	defer sps.TakeSpacesNow()
-	return sps.writePrivateTitle(user, name, title, write, sps.adoptCutOffAt, sps.WriteSpaceFile)
+	return sps.writePrivateTitle(user, name, title, write, sps.privateKeyClaimed, sps.WriteSpaceFile)
 }
 
 // writePrivateTitle: setPrivateTitle, not taken up, through put

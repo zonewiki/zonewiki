@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -216,5 +217,132 @@ func TestAdoptHeldWritesNoDeadlock(t *testing.T) {
 	}
 	if sp, ok := wk.Space("barn"); !ok || sp.Title != "The barn" {
 		t.Errorf("barn isn't taken up: %+v %v", sp, ok)
+	}
+}
+
+// adoptRaceSwitch: maker run while the settings lock is held, as adopt
+// holds it from A7: once maker has passed its unlocked checks and waits
+// on the lock, an adopt's journal of key turns to its switch (adopt
+// killed after A10), then the lock is let go. maker's error.
+func adoptRaceSwitch(t *testing.T, wk *spacesTestWiki, key string, maker func() error) error {
+	t.Helper()
+	adoptPut(t, wk, ".zone/adopt.json", `{"key":"`+key+`","step":"stage"}`)
+	h, err := wk.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- maker() }()
+	time.Sleep(200 * time.Millisecond)
+	adoptPut(t, wk, ".zone/adopt.json", `{"key":"`+key+`","step":"switch"}`)
+	h.Unlock()
+	return <-done
+}
+
+// Each maker of a made space asks again under the space file's lock
+// whether an adopt's switch names the name (design-8 S6): one that
+// checked while the journal said stage, then waited on adopt's lock, is
+// refused as taken, and no file is written: the browser's maker, the
+// host's space add, and Make shared.
+func TestAdoptMakersRecheckSwitchUnderLock(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	for name, maker := range map[string]func() error{
+		"barn": func() error { _, err := wk.MakeSpaceOp(access.AsUser("alice"), "barn", "", nil); return err },
+		"loft": func() error { _, err := wk.MakeSpaceOnHost("loft", entries(t, wk, "alice:owns"), false); return err },
+	} {
+		if err := adoptRaceSwitch(t, wk, name, maker); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("%s made: %v", name, err)
+		}
+		if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, name)); !os.IsNotExist(err) {
+			t.Errorf("%s's file is there: %v", name, err)
+		}
+	}
+	sh := sharedJournal(t)
+	ph := sharedtest.HoldPages(t, sh)
+	alice := access.AsUser("alice")
+	var ask interface{ Digest() string }
+	if _, err := sh.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
+		t.Fatalf("not asked: %v", err)
+	}
+	err := adoptRaceSwitch(t, sh, "journal", func() error {
+		_, err := sh.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ask.Digest())
+		return err
+	})
+	if !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("Make shared made it: %v", err)
+	}
+	if _, err := os.Lstat(sh.StatePath(people.SpaceFilesDir, "journal")); !os.IsNotExist(err) {
+		t.Errorf("journal's file is there: %v", err)
+	}
+}
+
+// Adopt's writes refuse a file already there as taken and leave it as
+// it was: a made space's and a private space's.
+func TestAdoptHeldWritesRefuseAFileThere(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	adoptPut(t, wk, ".zone/spaces/~alice/journal", "title = Mine\n")
+	h, err := wk.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	errMade := wk.AdoptSpaceOnHost(h, "garden", "", entries(t, wk, "alice:owns"))
+	errPrivate := wk.AdoptPrivateSpaceOnHost(h, "alice", "journal", "Journal")
+	h.Unlock()
+	if !spacesRefusedWith(errMade, refusal.RefusedExists) || !spacesRefusedWith(errPrivate, refusal.RefusedExists) {
+		t.Errorf("made %v, private %v; want both taken", errMade, errPrivate)
+	}
+	for rel, want := range map[string]string{".zone/spaces/garden": "title = The garden\nmembers = alice:owns, bob:writes\n", ".zone/spaces/~alice/journal": "title = Mine\n"} {
+		if b, err := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil || string(b) != want {
+			t.Errorf("%s: %q, %v", rel, b, err)
+		}
+	}
+}
+
+// S4's check fails closed: a .git that can't be looked at (a symlink to
+// nothing), or a list of repositories that can't be read beside a .git,
+// counts as another's repository; in one store a space's folder is no
+// store key, and nothing is asked.
+func TestAdoptFolderGitFailsClosed(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "barn"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "nowhere"), filepath.Join(wk.Cfg.Data, "barn", ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.folderHoldsOthersGit("barn") {
+		t.Error("a .git that can't be looked at: barn free")
+	}
+	adoptPut(t, wk, "loft/.git/HEAD", "ref: refs/heads/main\n")
+	adoptList(t, wk, "loft")
+	if wk.folderHoldsOthersGit("loft") {
+		t.Error("a listed loft: taken")
+	}
+	adoptPut(t, wk, ".zone/"+store.ReposListName, "not a list\n")
+	if !wk.folderHoldsOthersGit("loft") {
+		t.Error("a list that can't be read: loft free")
+	}
+	one := spacesSpacesWiki(t)
+	adoptPut(t, one, "spaces/barn/.git/HEAD", "ref: refs/heads/main\n")
+	if one.folderHoldsOthersGit("barn") {
+		t.Error("one store: barn's .git asked")
+	}
+}
+
+// The private browser maker asks too whether something lies at the
+// private space's folder (check F4): files put there by hand refuse it.
+func TestAdoptPrivateMakerFolderOnDisk(t *testing.T) {
+	t.Parallel()
+	wk := adoptSpacedWiki(t)
+	adoptPut(t, wk, "~/alice/journal/day.md", "# Day\n")
+	ph := sharedtest.HoldPages(t, wk)
+	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("alice made her private space over the folder: %v", err)
+	}
+	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "notes", ""); err != nil {
+		t.Errorf("notes: %v", err)
 	}
 }

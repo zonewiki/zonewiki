@@ -204,14 +204,19 @@ func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 }
 
 // TestAdoptDamagedJournalRefuses: a journal that can't be read is never
-// "no adopt": a dry run and --abort refuse it (format first, exit 3), --status
+// "no adopt": a dry run and --abort refuse it (format, exit 3), --status
 // says it (exit 1); a whole journal of another adopt refuses a dry run.
 func TestAdoptDamagedJournalRefuses(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	formatFrameWrite(t, dir, ".zone/"+adopt.JournalName, "{")
 	for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--abort"}} {
-		// A dry run's registry rows read the journal too (F2): "taken" beside "format".
-		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.HasPrefix(errs, "refused: format: ") {
+		// A dry run's registry rows read the journal too (F2): "taken" after
+		// "format"; --abort returns before them, format alone.
+		want := "format taken"
+		if args[0] == "--abort" {
+			want = "format"
+		}
+		if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != want {
 			t.Errorf("adopt %q beside a damaged journal: %d %q", args, code, errs)
 		}
 	}
@@ -272,8 +277,7 @@ func TestAdoptWikiRefusedBeforeLock(t *testing.T) {
 				formatFrameWrite(t, dir, store.FormatFileName, format)
 			}
 			for _, args := range [][]string{{"dev", "+alice:owns", "--dry-run"}, {"--status"}, {"--abort"}} {
-				// A dry run's registry rows read the journal too (F2): "taken" beside "format".
-				if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || !strings.HasPrefix(errs, "refused: format: ") {
+				if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" {
 					t.Errorf("adopt %q: %d %q, want format refused alone", args, code, errs)
 				}
 			}

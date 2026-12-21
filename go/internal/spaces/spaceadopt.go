@@ -93,7 +93,10 @@ func (sps *Spaces) adoptUsersRows(key, user, space string, private bool, entries
 // the title where given, with one line in .zone/spaces.log
 // (writeNewSpace's file through EditHeldSpaceFile: the shared lock that
 // ChangeSpaceFile takes would wait on h for ever). Refused as taken
-// where a file is there (zonewiki space adopt says it).
+// where a file is there (zonewiki space adopt says it). It asks nothing
+// else of the name or the entries: the caller has run AdoptSpaceChecks
+// under h (A8) on these entries, as at A13 the key is listed and its
+// folder there, which those checks refuse.
 func (sps *Spaces) AdoptSpaceOnHost(h *store.SettingsLock, name, title string, entries []people.SpaceEntry) error {
 	path, err := sps.HeldSpaceFile(h, name)
 	if err != nil {
@@ -108,7 +111,8 @@ func (sps *Spaces) AdoptSpaceOnHost(h *store.SettingsLock, name, title string, e
 // AdoptPrivateSpaceOnHost writes the file of user's private space name
 // that adopt took in, under the settings lock h it holds: its title (its
 // name where empty), no log line (as MakePrivateSpaceOp), written only
-// where there is no file (one there refuses as taken).
+// where there is no file (one there refuses as taken). As
+// AdoptSpaceOnHost, the caller has run AdoptSpaceChecks under h (A8).
 func (sps *Spaces) AdoptPrivateSpaceOnHost(h *store.SettingsLock, user, name, title string) error {
 	have := false
 	write := func(f *settingsfile.File) bool {
@@ -145,6 +149,21 @@ func (sps *Spaces) adoptCutOffAt(key string) error {
 	return nil
 }
 
+// privateKeyClaimed: why a private space's store key, its file to be
+// made, is taken: an adopt cut off in its switch names it
+// (adoptCutOffAt), or, where each space is a store, something lies at
+// its folder or can't be looked at (StoreFolderThere, check F4, as
+// keyFolderOnDisk for a made space). Nil where neither.
+func (sps *Spaces) privateKeyClaimed(key string) error {
+	if err := sps.adoptCutOffAt(key); err != nil {
+		return err
+	}
+	if sps.Layout() == place.SpaceStores && sps.StoreFolderThere(key) {
+		return fmt.Errorf("%s is there, no space's yet", key)
+	}
+	return nil
+}
+
 // keyFolderOnDisk: where each space is a store (SpaceStores), something
 // lies at the place of the made space name's folder, or it can't be
 // looked at (StoreFolderThere): a repository Zonewiki didn't make there
@@ -157,8 +176,12 @@ func (sps *Spaces) keyFolderOnDisk(name string) bool {
 // one that can't be looked at, and its key isn't on the list of the
 // repositories Zonewiki made (or the list can't be read): such a folder
 // is adopt's to take, its history with it, never --existing-folder's
-// (check S4).
+// (check S4). Only where each space is a store: in one store a space's
+// folder is no store key, and adopt doesn't run there.
 func (sps *Spaces) folderHoldsOthersGit(name string) bool {
+	if sps.Layout() != place.SpaceStores {
+		return false
+	}
 	folder := sps.Layout().SpaceFolder(name)
 	if there, err := sps.StoreRepoThere(folder); err == nil && !there {
 		return false
