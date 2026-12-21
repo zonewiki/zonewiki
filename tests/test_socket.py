@@ -35,12 +35,17 @@ class SocketConnection(http.client.HTTPConnection):
         self.sock.connect(self.path)
 
 
+def _log(tmp_path):
+    """Zonewiki's log, beside the wiki's folder: a file at the wiki's top would stop its first start."""
+    return tmp_path.with_name(tmp_path.name + "-server.log")
+
+
 @pytest.fixture()
 def zone(wiki_dir, tmp_path, monkeypatch):
     """Zonewiki with a user, on a socket; returns the socket's path."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     folder = tempfile.mkdtemp(prefix="zone")   # short: a socket's path holds 107 bytes
-    server = GoServer(_settings(), tmp_path / "server.log", f"unix:{folder}/zone.sock", _flags())
+    server = GoServer(_settings(), _log(tmp_path), f"unix:{folder}/zone.sock", _flags())
     try:
         assert server.host == f"unix:{folder}/zone.sock"   # the line Zonewiki prints names it as --addr does
         yield f"{folder}/zone.sock"
@@ -85,7 +90,7 @@ def held(wiki_dir, tmp_path, monkeypatch):
 
     def start(idle_exit="1s"):
         env = {**_settings(), "ZONE_IDLE_EXIT": idle_exit}
-        server = GoServer(env, tmp_path / "server.log", f"fd:{holder.fileno()}", _flags(), pass_fds=(holder.fileno(),))
+        server = GoServer(env, _log(tmp_path), f"fd:{holder.fileno()}", _flags(), pass_fds=(holder.fileno(),))
         servers.append(server)
         return server
 
@@ -152,11 +157,11 @@ def test_zone_stays_up_while_the_throttle_remembers_a_wrong_password(held):
 def test_idle_exit_is_ignored_on_a_socket_zone_opened_itself(wiki_dir, tmp_path):
     """Nothing would start it again."""
     folder = tempfile.mkdtemp(prefix="zone")
-    server = GoServer({**_settings(), "ZONE_IDLE_EXIT": "1s"}, tmp_path / "server.log", f"unix:{folder}/zone.sock", _flags())
+    server = GoServer({**_settings(), "ZONE_IDLE_EXIT": "1s"}, _log(tmp_path), f"unix:{folder}/zone.sock", _flags())
     try:
         time.sleep(2.5)
         assert server.proc.poll() is None
-        assert "nothing would start it again" in (tmp_path / "server.log").read_text()
+        assert "nothing would start it again" in _log(tmp_path).read_text()
     finally:
         server.stop()
         shutil.rmtree(folder)

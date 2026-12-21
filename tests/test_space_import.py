@@ -87,11 +87,11 @@ def test_the_offer_stays_while_only_the_home_is_written(client, wiki):
 
 def test_a_private_spaces_home_and_the_personal_ones(client, wiki):
     made_journal(client)
-    assert offer(client, layout.own("alice", "journal/index")) == "/import?for=private%3Ajournal"
+    assert offer(client, layout.page(layout.private("alice", "journal"), "index")) == "/import?for=private%3Ajournal"
     # The personal space is asked alone: the journal's pages aren't its.
     client.get("/private", headers=HOST)
-    (wiki / layout.own("alice", "journal/day.md")).write_text("# Day\n")
-    assert offer(client, layout.own("alice", "journal/index")) is None
+    (wiki / layout.private("alice", "journal", "day.md")).write_text("# Day\n")
+    assert offer(client, layout.page(layout.private("alice", "journal"), "index")) is None
     assert offer(client, layout.own("alice", "index")) == "/import?for=private"
     (wiki / layout.own("alice", "todo.md")).write_text("# Todo\n")
     assert offer(client, layout.own("alice", "index")) is None
@@ -99,8 +99,8 @@ def test_a_private_spaces_home_and_the_personal_ones(client, wiki):
 
 def test_never_on_the_wikis_own_home_nor_another_page(client, wiki):
     sign_in(client, "alice")
-    (wiki / "index.md").write_text("# Home\n\nHello.\n")
-    assert offer(client, "index") is None
+    (wiki / layout.MAIN / "index.md").write_text("# Home\n\nHello.\n")
+    assert offer(client, layout.page(layout.MAIN, "index")) is None
     sign_in(client, "carol")   # in dev
     assert offer(client, layout.space("dev", "notes")) is None
 
@@ -112,12 +112,12 @@ def test_an_import_into_a_private_space_goes_into_it_and_links_from_its_home(cli
     assert re.findall(r'<option value="([^"]*)"', select) == ["", "private", "private:journal"]
     assert '<option value="private:journal" selected>' in select
     resp = upload(client, notes_zip({"vault/a.md": "# A\n"}), **{"for": "private:journal"})
-    assert "spaces/~/alice/journal/my-vault/" in body(resp)
+    assert "~/alice/journal/my-vault/" in body(resp)
     applied = client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST)
     assert applied.status_code == 303
-    assert (wiki / layout.own("alice", "journal/my-vault/a.md")).exists()
-    assert "[[spaces/~/alice/journal/my-vault/index|" in (wiki / layout.own("alice", "journal/index.md")).read_text()
-    assert offer(client, layout.own("alice", "journal/index")) is None
+    assert (wiki / layout.private("alice", "journal", "my-vault/a.md")).exists()
+    assert "[[~/alice/journal/my-vault/index|" in (wiki / layout.private("alice", "journal", "index.md")).read_text()
+    assert offer(client, layout.page(layout.private("alice", "journal"), "index")) is None
 
 
 def test_private_colon_names_only_the_askers_own_space(client, wiki):
@@ -126,10 +126,10 @@ def test_private_colon_names_only_the_askers_own_space(client, wiki):
     form = body(client.get("/import?for=private%3Ajournal", headers=HOST))
     assert "private:journal" not in form
     resp = upload(client, notes_zip({"vault/a.md": "# A\n"}), **{"for": "private:journal"})
-    assert layout.own("alice") not in body(resp)
-    assert not (wiki / layout.own("alice", "journal/my-vault")).exists()
+    assert layout.private("alice", "journal") not in body(resp)
+    assert not (wiki / layout.private("alice", "journal", "my-vault")).exists()
     # Nor is it read as the main space: a Space the asker can't choose is refused.
     assert resp.status_code == 400
     assert "choose another Space" in body(resp)
     assert 'name="id"' not in body(resp)
-    assert not (wiki / "my-vault").exists()
+    assert not (wiki / layout.MAIN / "my-vault").exists()

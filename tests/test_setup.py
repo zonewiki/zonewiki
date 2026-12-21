@@ -25,7 +25,7 @@ pytestmark = pytest.mark.usefixtures("no_users")
 @pytest.fixture()
 def fresh(client, git_wiki_dir):
     """A wiki without users (no_users)."""
-    write_page(git_wiki_dir, "plans", "# Plans\n\nsecret words\n")
+    write_page(git_wiki_dir, "main/plans", "# Plans\n\nsecret words\n")
     return git_wiki_dir
 
 
@@ -48,10 +48,10 @@ def config(wiki):
 class TestBeforeALoginIsSet:
 
     def test_every_page_leads_to_the_form(self, client, fresh):
-        for path in ("/", "/page/plans", "/edit/plans", "/tasks", "/search?q=secret", "/login", "/admin/users"):
+        for path in ("/", "/page/main/plans", "/edit/main/plans", "/tasks", "/search?q=secret", "/login", "/admin/users"):
             resp = client.get(path, headers=HOST)
             while resp.status_code == 302 and resp.headers["Location"] != "/setup":
-                resp = client.get(resp.headers["Location"], headers=HOST)   # / → /page/index, /login → /
+                resp = client.get(resp.headers["Location"], headers=HOST)   # / → /page/main/index, /login → /
             assert resp.status_code == 302 and resp.headers["Location"] == "/setup", path
         body = client.get("/setup", headers=HOST).get_data(as_text=True)
         assert 'action="/setup"' in body and "has no users yet" in body and "secret words" not in body
@@ -60,13 +60,13 @@ class TestBeforeALoginIsSet:
     def test_nothing_is_read_or_written(self, client, fresh):
         for method, path, kwargs in [
                 ("GET", "/api/pages", {}), ("GET", "/api/tasks", {}), ("GET", "/api/search?q=secret", {}),
-                ("GET", "/api/version", {}), ("POST", "/api/save/plans", {"data": {"content": "# Mine\n"}}),
-                ("POST", "/delete/plans", {}), ("POST", "/api/tasks", {"json": {"title": "T"}}),
+                ("GET", "/api/version", {}), ("POST", "/api/save/main/plans", {"data": {"content": "# Mine\n"}}),
+                ("POST", "/delete/main/plans", {}), ("POST", "/api/tasks", {"json": {"title": "T"}}),
                 ("POST", "/api/preview", {"data": "[[plans]]"}), ("POST", "/new", {"data": {"slug": "x"}})]:
             resp = client.open(path, method=method, headers=HOST, **kwargs)
             assert resp.status_code == 403 and "has no users yet" in resp.get_data(as_text=True), path
             assert "secret" not in resp.get_data(as_text=True)
-        assert (fresh / "plans.md").read_text() == "# Plans\n\nsecret words\n"
+        assert (fresh / layout.MAIN / "plans.md").read_text() == "# Plans\n\nsecret words\n"
         assert not (fresh / layout.tasks_file()).exists()
 
     def test_the_browser_code_the_healthcheck_and_sign_out_answer(self, client, fresh):
@@ -100,7 +100,7 @@ class TestSettingTheLogin:
         resp = client.post("/setup", data={**FORM, "username": ""}, headers=HOST)
         assert resp.status_code == 400 and "Choose a user name" in resp.get_data(as_text=True)
         assert config(fresh) == ""
-        assert client.get("/page/plans", headers=HOST).headers["Location"] == "/setup"
+        assert client.get("/page/main/plans", headers=HOST).headers["Location"] == "/setup"
 
     def test_with_a_name_the_first_user_an_admin(self, client, fresh):
         resp = client.post("/setup", data={**FORM, "username": " Alice "}, headers=HOST)
@@ -108,9 +108,9 @@ class TestSettingTheLogin:
         assert "[user alice]" in config(fresh) and "role = admin" in config(fresh)
         assert (fresh / ".zone" / "config").stat().st_mode & 0o777 == 0o600
         assert client.get("/admin/users", headers=HOST).status_code == 200
-        assert "secret words" in client.get("/page/plans", headers=HOST).get_data(as_text=True)
+        assert "secret words" in client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
         client.post("/logout", headers=HOST)
-        assert "/login" in client.get("/page/plans", headers=HOST).headers["Location"]
+        assert "/login" in client.get("/page/main/plans", headers=HOST).headers["Location"]
         assert client.post("/login", data={"username": "alice", "password": "correct horse"},
                            headers=HOST).status_code == 302
 
@@ -121,7 +121,7 @@ class TestSettingTheLogin:
         the log (the form names no folder: anyone may reach it), takes the
         change back, and the wiki stays as it was, the form in front of
         everything."""
-        write_page(fresh, "private/bob/diary", "# Diary\n")
+        write_page(fresh, "main/private/bob/diary", "# Diary\n")
         resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
         body = resp.get_data(as_text=True)
         assert resp.status_code == 400 and 'name="password"' in body, body
@@ -130,15 +130,15 @@ class TestSettingTheLogin:
         assert "Zonewiki 0.8" in log and "rename private/ and groups/" in log
         assert "[user alice]" not in config(fresh)
         assert not (fresh / ".zone-format").exists() or (fresh / ".zone-format").read_text() != "2\n"
-        resp = client.get("/page/plans", headers=HOST)
+        resp = client.get("/page/main/plans", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
 
     def test_with_a_name_the_wiki_is_named_at_once(self, client, fresh):
-        """The first user at /setup names the wiki while it runs: format 3
-        (the step to it ran at the start), the main space theirs, no restart."""
+        """The first user at /setup names the wiki while it runs: format 4
+        (the start made it), the main space theirs, no restart."""
         resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
         assert resp.status_code == 303
-        assert (fresh / ".zone-format").read_text() == "3\n"
+        assert (fresh / ".zone" / "format").read_text() == "4\n"
         assert "admins:owns" in (fresh / ".zone" / "spaces" / "main").read_text()
         assert client.get("/admin/users", headers=HOST).status_code == 200
 
@@ -154,7 +154,7 @@ class TestSettingTheLogin:
         resp = client.post("/setup", data=form, headers=HOST)
         assert resp.status_code == 400 and why in resp.get_data(as_text=True)
         assert config(fresh) == ""
-        assert client.get("/page/plans", headers=HOST).headers["Location"] == "/setup"
+        assert client.get("/page/main/plans", headers=HOST).headers["Location"] == "/setup"
 
     def test_only_once(self, client, fresh):
         assert client.post("/setup", data=FORM, headers=HOST).status_code == 303
@@ -200,10 +200,10 @@ class TestOnLocalhostToo:
         return fresh
 
     def test_every_page_leads_to_the_form(self, client, local):
-        for path in ("/page/plans", "/tasks", "/assistant"):
+        for path in ("/page/main/plans", "/tasks", "/assistant"):
             resp = client.get(path, headers=HOST)
             assert resp.status_code == 302 and resp.headers["Location"] == "/setup", path
-        assert client.post("/api/save/plans", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
+        assert client.post("/api/save/main/plans", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
         body = client.get("/setup", headers=HOST).get_data(as_text=True)
         assert "Set a login for" in body and "first user and its admin" in body
         assert "Not now" not in body and "secret words" not in body   # nothing behind it to go back to
@@ -216,7 +216,7 @@ class TestOnLocalhostToo:
         assert client.get("/admin/users", headers=HOST).status_code == 200
         assert client.get("/setup", headers=HOST).status_code == 302
         client.post("/logout", headers=HOST)
-        assert "/login" in client.get("/page/plans", headers=HOST).headers["Location"]
+        assert "/login" in client.get("/page/main/plans", headers=HOST).headers["Location"]
         assert client.post("/login", data={"username": "alice", "password": "correct horse"},
                            headers=HOST).status_code == 302
 
@@ -232,7 +232,7 @@ class TestOnLocalhostToo:
         # Ignored: the wiki waits for its first user all the same, and the
         # naming's write drops the line.
         monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
-        resp = client.get("/page/plans", headers=HOST)
+        resp = client.get("/page/main/plans", headers=HOST)
         assert (resp.status_code, resp.headers.get("Location")) == (302, "/setup")
         assert 'action="/setup"' in client.get("/setup", headers=HOST).get_data(as_text=True)
         assert client.post("/setup", data=FORM, headers=HOST).status_code == 303
@@ -258,7 +258,7 @@ class TestWhenThereIsNoPage:
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
         for bind in ("0.0.0.0", "127.0.0.1", ""):
             monkeypatch.setattr(settings, "ENV", {"ZONE_BIND": bind})
-            resp = client.get("/page/plans", headers=HOST)
+            resp = client.get("/page/main/plans", headers=HOST)
             assert (resp.status_code, resp.headers.get("Location")) == (302, "/setup"), bind
 
     def test_started_by_hand_a_port_alone_is_localhost_only(self, fresh, tmp_path, monkeypatch):
@@ -268,7 +268,7 @@ class TestWhenThereIsNoPage:
         server = GoServer(_settings(), tmp_path / "server.log", ":0", _flags())
         try:
             assert server.host == "127.0.0.1"
-            assert by_hand(server, "/page/plans") == (302, "/setup")
+            assert by_hand(server, "/page/main/plans") == (302, "/setup")
         finally:
             server.stop()
 
@@ -278,14 +278,14 @@ class TestWhenThereIsNoPage:
             server = GoServer(_settings(), tmp_path / "server.log", addr, _flags())
             try:
                 assert server.host in ("[::]", "0.0.0.0"), addr
-                assert by_hand(server, "/page/plans") == (302, "/setup"), addr
+                assert by_hand(server, "/page/main/plans") == (302, "/setup"), addr
             finally:
                 server.stop()
 
     def test_names_in_hosts_count(self, client, fresh, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
         monkeypatch.setattr(settings, "HOSTS", frozenset({"wiki.example.org"}))
-        assert client.get("/page/plans", headers={"Host": "wiki.example.org"}).headers["Location"] == "/setup"
+        assert client.get("/page/main/plans", headers={"Host": "wiki.example.org"}).headers["Location"] == "/setup"
 
     def test_a_wiki_with_a_login_has_none(self, client, fresh, monkeypatch):
         monkeypatch.setattr(settings, "PASSWORD", "wiki-pw")

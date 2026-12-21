@@ -38,8 +38,8 @@ def test_the_editors_save_points_links_into_the_pages_space(client, wiki, folder
 
 def test_a_shared_pages_save_keeps_its_links(client, wiki):  # noqa: F811
     sign_in(client, "alice")
-    assert client.post("/edit/shared-notes", data={"content": TEXT}, headers=HOST).status_code == 302
-    assert (wiki / "shared-notes.md").read_text() == TEXT
+    assert client.post("/edit/main/shared-notes", data={"content": TEXT}, headers=HOST).status_code == 302
+    assert (wiki / layout.MAIN / "shared-notes.md").read_text() == TEXT
 
 
 def test_the_assistants_writes_point_links_into_the_pages_space(client, wiki):  # noqa: F811

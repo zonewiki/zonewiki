@@ -14,7 +14,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, make_space_repo
 
 BASE = "http://wiki.example.org"
 USERS = {"alice": ("alice-pw", "")}
@@ -139,7 +139,7 @@ class TestSignup:
         assert resp.status_code == 303 and resp.headers["Location"] == "/"
         sec = section(wiki_dir, "ann")
         assert "role = viewer" in sec and "email = Ann@example.org" in sec and "pending" not in sec
-        assert client.get("/page/index", headers=HOST).status_code == 200   # signed in
+        assert client.get("/page/main/index", headers=HOST).status_code == 200   # signed in
 
         # Once.
         client.post("/logout", headers=HOST)
@@ -174,18 +174,18 @@ class TestSignup:
         """A user removed leaves their private folder, tasks and history: a
         stranger signing up under the name would get them."""
         w = git_wiki_dir
-        run = lambda *a: subprocess.run(["git", *a], cwd=w, check=True, capture_output=True, env=settings.GIT_ENV)
-        (w / layout.own("bo")).mkdir(parents=True)                  # there now, not committed
-        (w / layout.own("bo", "diary.md")).write_text("# Diary\n")
-        (w / layout.own("cy")).mkdir(parents=True)                  # deleted, in the history
-        (w / layout.own("cy", "diary.md")).write_text("# Diary\n")
-        run("add", layout.own("cy"))
-        run("commit", "-qm", "cy's diary")
-        run("rm", "-rq", layout.own("cy"))
-        run("commit", "-qm", "gone")
-        (w / "notes.md").write_text("# Notes\n")                 # a commit by dee, nothing private
-        run("add", "notes.md")
-        run("commit", "-qm", "Notes", "--author", "dee <dee@zone>")
+        run = lambda folder, *a: subprocess.run(["git", *a], cwd=w / folder, check=True, capture_output=True,
+                                                env=settings.GIT_ENV)
+        make_space_repo(w, layout.own("bo"))
+        (w / layout.own("bo", "diary.md")).write_text("# Diary\n")      # there now, not committed
+        (w / layout.own("cy")).mkdir(parents=True)
+        (w / layout.own("cy", "diary.md")).write_text("# Diary\n")      # deleted, in the history
+        make_space_repo(w, layout.own("cy"))
+        run(layout.own("cy"), "rm", "-rq", "diary.md")
+        run(layout.own("cy"), "commit", "-qm", "gone")
+        (w / layout.MAIN / "notes.md").write_text("# Notes\n")          # a commit by dee, nothing private
+        run(layout.MAIN, "add", "notes.md")
+        run(layout.MAIN, "commit", "-qm", "Notes", "--author", "dee <dee@zone>")
         ask(client, "ann@example.org")
         link = signup.link()
         for name in ("bo", "cy", "dee"):
@@ -319,7 +319,7 @@ class TestApproval:
         resp = make(client, signup.link(), "ann")
         assert resp.status_code == 200 and "waits for an admin" in resp.data.decode()
         assert "pending = yes" in section(wiki_dir, "ann")
-        assert client.get("/page/index", headers=HOST).status_code == 302   # not signed in
+        assert client.get("/page/main/index", headers=HOST).status_code == 302   # not signed in
 
         resp = client.post("/login", data={"username": "ann", "password": "secret-pw"}, headers=HOST)
         assert resp.status_code == 200 and "waits for an admin of this wiki to approve it" in resp.data.decode()

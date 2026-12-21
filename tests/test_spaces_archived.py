@@ -34,6 +34,11 @@ def archived_row(text, name="garden"):
     return rows[1].split(f'data-space="{name}"', 1)[1].split("</li>", 1)[0]
 
 
+def commits(wiki):
+    """Every commit of the main space's repository and the garden's."""
+    return [git(wiki / folder, "log", "--format=%H") for folder in (layout.MAIN, layout.space("garden"))]
+
+
 def with_beds(client, wiki):
     """The garden, alice's and bob's, with its page beds."""
     garden(client, wiki)
@@ -126,10 +131,10 @@ def test_an_admin_who_owns_it_and_its_assignee_change_nothing_of_it(client, wiki
                         headers=HOST).get_json()["id"]
     chores = client.post("/api/tasks/lists", json={"name": "chores", "for": ""}, headers=HOST).get_json()["ref"]
     main = client.post("/api/tasks", json={"title": "Sweep", "list": chores}, headers=HOST).get_json()["id"]
-    assert client.post("/edit/kale", data={"content": "# Kale\n"}, headers=HOST).status_code in (302, 303)
+    assert client.post("/edit/main/kale", data={"content": "# Kale\n"}, headers=HOST).status_code in (302, 303)
     assert archived(client, wiki).status_code == 303
     assert until(lambda: "archived = yes" in space_file(wiki, "garden"))
-    log = git(wiki, "log", "--format=%H")
+    log = commits(wiki)
     for who in ("dana", "bob"):
         sign_in(client, who)
         out = client.put(f"/api/tasks/{water}", json={"list": chores}, headers=HOST).get_json()
@@ -141,10 +146,10 @@ def test_an_admin_who_owns_it_and_its_assignee_change_nothing_of_it(client, wiki
                  client.put(f"/api/tasks/{main}", json={"list": plot}, headers=HOST),
                  client.put(f"/api/tasks/{water}", json={"list": chores, "confirm": out.get("confirm")}, headers=HOST),
                  client.post(f"/rename/{BEDS}", data={"new_name": "beds"}, headers=HOST),
-                 client.post("/rename/kale", data={"new_name": layout.space("garden", "kale")}, headers=HOST)]
+                 client.post("/rename/main/kale", data={"new_name": layout.space("garden", "kale")}, headers=HOST)]
         assert [r.status_code for r in resps] == [403] * len(resps), [(r.status_code, body(r)[:80]) for r in resps]
         assert all("The garden is archived" in body(r) for r in resps)
-    assert git(wiki, "log", "--format=%H") == log
+    assert commits(wiki) == log
 
 
 def archived_lists(client, wiki):
