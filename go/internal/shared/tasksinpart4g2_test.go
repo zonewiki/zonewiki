@@ -43,7 +43,17 @@ func tasksInPart4g2Shared(t *testing.T) *Shared {
 // later part fails (main's tasks folder unwritable once dev's part
 // landed): made in part, it is answered ErrTasksMadeInPart, a change of
 // the task files, never as written anyway (saved), though dev's part is.
+// A rewrite (a tag's rename) made in part so is answered as the store
+// did (written anyway): its caller says what was made.
 func TestLandFilesTasksMadeInPartNotSaved(t *testing.T) {
+	for _, kind := range []string{store.SequenceTasks, store.SequenceMove, store.SequenceTag} {
+		t.Run(kind, func(t *testing.T) { tasksInPart4g2Land(t, kind) })
+	}
+}
+
+// tasksInPart4g2Land: TestLandFilesTasksMadeInPartNotSaved with a
+// sequence of kind.
+func tasksInPart4g2Land(t *testing.T, kind string) {
 	sh := tasksInPart4g2Shared(t)
 	dir := filepath.Join(sh.Cfg.Data, "main", "_tasks")
 	sh.Steps = func(step store.Step, l store.Landing) error {
@@ -63,7 +73,7 @@ func TestLandFilesTasksMadeInPartNotSaved(t *testing.T) {
 		return true
 	})
 	if err == nil {
-		seq := &store.Sequence{Kind: store.SequenceTasks, Say: func(store.SequencePart) string { return "Move tasks to another space" }}
+		seq := &store.Sequence{Kind: kind, Say: func(store.SequencePart) string { return "Move tasks to another space" }}
 		var landed filesLanded
 		sh.WithPagesLocked(func(ph PagesHeld) {
 			_, landed, err = sh.LandFiles(ph, access.AsUser("alice"), nil, FileWrites{Asked: true, Tasks: tl, Sequence: seq}, store.Landing{User: "alice", Message: "Move tasks to another space"})
@@ -71,7 +81,10 @@ func TestLandFilesTasksMadeInPartNotSaved(t *testing.T) {
 		tl.Settle(landed.D, err)
 	}
 	sh.TaskFiles.Unlock()
-	if !errors.Is(err, ErrTasksMadeInPart) || !errors.Is(err, storage.ErrChanged) || pagefiles.WrittenAnyway(err) {
+	switch {
+	case kind == store.SequenceTag && (errors.Is(err, ErrTasksMadeInPart) || !pagefiles.WrittenAnyway(err)):
+		t.Fatalf("a rewrite made in part, answered %v; want written anyway, as the store said", err)
+	case kind != store.SequenceTag && (!errors.Is(err, ErrTasksMadeInPart) || !errors.Is(err, storage.ErrChanged) || pagefiles.WrittenAnyway(err)):
 		t.Fatalf("made in part, answered %v; want ErrTasksMadeInPart, not written anyway", err)
 	}
 	out, gitErr := exec.Command("git", "-C", filepath.Join(sh.Cfg.Data, "dev"), "log", "--format=%s").Output()
