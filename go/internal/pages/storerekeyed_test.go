@@ -1,0 +1,166 @@
+package pages
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
+)
+
+// storeRekeyedPages: a wiki on SpaceStores with git, alice and bob, each
+// with a personal space, and the pages given.
+func storeRekeyedPages(t *testing.T, keys []storage.StoreKey, pages map[string]string) *Pages {
+	t.Helper()
+	if store.OpenerInUse() != nil {
+		t.Skip("the rename moves a store's folder with its .git")
+	}
+	pg := testPages(t, pages)
+	for _, k := range keys {
+		if err := os.MkdirAll(filepath.Join(pg.Cfg.Data, filepath.FromSlash(string(k))), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pg.SplitStores(place.SpaceStores, keys)
+	pg.Cfg.Caps.History = true
+	if err := pg.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	return pg
+}
+
+// storeRekeyedMove: the store old's folder renamed to new's with its .git
+// and the wiki kept in keys from now on, the lowest steps of a Share… or
+// Make private the pages see (B1b's rename, the swap's table); the
+// spaces' files are the caller's (writeSpace).
+func storeRekeyedMove(t *testing.T, pg *Pages, old, new string, keys ...storage.StoreKey) {
+	t.Helper()
+	to := filepath.Join(pg.Cfg.Data, filepath.FromSlash(new))
+	if err := os.MkdirAll(filepath.Dir(to), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(pg.Cfg.Data, filepath.FromSlash(old)), to); err != nil {
+		t.Fatal(err)
+	}
+	pg.SplitStores(place.SpaceStores, keys)
+	pg.TakeSpacesNow()
+}
+
+// storeRekeyedLanded: step 4's writes of the store renamed old → new
+// (OwnAddressWrites), landed by alice as the operation's commit would,
+// and their paths.
+func storeRekeyedLanded(t *testing.T, pg *Pages, old, new string) []string {
+	t.Helper()
+	files, _, errs := pg.OwnAddressWrites(access.AsUser("alice"), old, new)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	var writes []storage.Write
+	var paths []string
+	for _, f := range files {
+		rel, _ := pg.WikiRel(f.Path)
+		writes = append(writes, storage.Write{Rel: filepath.ToSlash(rel), Text: f.Text})
+		paths = append(paths, filepath.ToSlash(rel))
+	}
+	if len(writes) > 0 {
+		if _, err := pg.Store.Land(store.Landing{User: "alice", Message: "Make this space private", Writes: writes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return paths
+}
+
+// After Make private (dev → ~/alice/dev) the space's own absolute
+// addresses of itself point at its new key (step 4), its bare links
+// stay; alice's own personal space's links follow (step 5), in a commit
+// of Zonewiki's whose words name nothing; the main space's and bob's
+// keep the old address, nothing committed there. A second run of
+// either changes nothing.
+func TestStoreRekeyedMakePrivatePointsOwnAndAlices(t *testing.T) {
+	const (
+		devD  = "# D\n\n[[/dev/b]] [x](/page/dev/b#s) [[b]] [y](b.md) `[[/dev/b]]`\n"
+		mainC = "# C\n\n[[/dev/b]] [z](/page/dev/b)\n"
+		bobM  = "# M\n\n[[/dev/b|B]]\n"
+	)
+	keys := []storage.StoreKey{"main", "dev", "~/alice/home", "~/bob/home"}
+	pg := storeRekeyedPages(t, keys, map[string]string{"dev/b": "# B\n", "dev/d": devD, "main/c": mainC,
+		"~/alice/home/n": "# N\n\n[[/dev/b|B]] [y](/page/dev/b)\n", "~/bob/home/m": bobM})
+	withGroups(t, pg, nil, "alice:dev", "bob:dev")
+	storeRekeyedMove(t, pg, "dev", "~/alice/dev", "main", "~/alice/dev", "~/alice/home", "~/bob/home")
+	writeSpace(t, pg, "dev", "ended = private\nmembers = alice:owns\n")
+	writeSpace(t, pg, "~alice/dev", "title = Dev\n")
+	if got := storeRekeyedLanded(t, pg, "dev", "~/alice/dev"); len(got) != 1 || got[0] != "~/alice/dev/d.md" {
+		t.Fatalf("step 4 wrote %v, want ~/alice/dev/d.md alone", got)
+	}
+	if got, want := storePage(pg, "~/alice/dev/d.md"), "# D\n\n[[/~/alice/dev/b]] [x](/page/~/alice/dev/b#s) [[b]] [y](b.md) `[[/dev/b]]`\n"; got != want {
+		t.Errorf("the space's own page holds %q, want %q", got, want)
+	}
+	ph := sharedtest.HoldPages(t, pg)
+	alice := access.AsUser("alice")
+	if _, err := pg.RepointRekeyed(ph, alice, "dev", "~/alice/dev"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := storePage(pg, "~/alice/home/n.md"), "# N\n\n[[/~/alice/dev/b|B]] [y](/page/~/alice/dev/b)\n"; got != want {
+		t.Errorf("alice's personal space holds %q, want %q", got, want)
+	}
+	for rel, want := range map[string]string{"main/c.md": mainC, "~/bob/home/m.md": bobM} {
+		if got := storePage(pg, rel); got != want {
+			t.Errorf("%s holds %q, want it kept: %q", rel, got, want)
+		}
+	}
+	if log := movedLinksSaidLog(t, pg, "~/alice/home"); !strings.Contains(log, commitwords.MovedLinksPointed.Say()) || strings.Contains(log, "dev") {
+		t.Errorf("alice's personal space's commits:\n%s\nwant %q, naming no rel of another store", log, commitwords.MovedLinksPointed.Say())
+	}
+	for _, key := range []storage.StoreKey{"main", "~/bob/home"} {
+		if log := movedLinksSaidLog(t, pg, key); strings.Contains(log, commitwords.MovedLinksPointed.Say()) {
+			t.Errorf("%s committed a re-pointing:\n%s", key, log)
+		}
+	}
+	if w, err := pg.RepointRekeyed(ph, alice, "dev", "~/alice/dev"); err != nil || len(w) != 0 {
+		t.Errorf("a second step 5 wrote %v (%v), want nothing", w, err)
+	}
+	if got := storeRekeyedLanded(t, pg, "dev", "~/alice/dev"); len(got) != 0 {
+		t.Errorf("a second step 4 wrote %v, want nothing", got)
+	}
+}
+
+// After Share… (~/alice/dev → dev, members alice and bob) alice's links
+// and bob's follow, since both see the made space; a task's link in
+// alice's personal space too; the space's own "/"-led address of itself
+// points at dev.
+func TestStoreRekeyedSharePointsMembers(t *testing.T) {
+	keys := []storage.StoreKey{"main", "~/alice/dev", "~/alice/home", "~/bob/home"}
+	pg := storeRekeyedPages(t, keys, map[string]string{"~/alice/dev/b": "# B\n", "~/alice/dev/d": "# D\n\n[[/~/alice/dev/b]]\n",
+		"~/alice/home/n": "# N\n\n[[/~/alice/dev/b|B]]\n", "~/bob/home/m": "# M\n\n[z](/page/~/alice/dev/b)\n"})
+	withGroups(t, pg, nil, "alice", "bob")
+	writeSpace(t, pg, "~alice/dev", "title = Dev\n")
+	storeRekeyedMove(t, pg, "~/alice/dev", "dev", "main", "dev", "~/alice/home", "~/bob/home")
+	if err := os.Remove(pg.StatePath(people.SpaceFilesDir, "~alice", "dev")); err != nil {
+		t.Fatal(err)
+	}
+	writeSpace(t, pg, "dev", "members = alice:owns, bob\n")
+	if got := storeRekeyedLanded(t, pg, "~/alice/dev", "dev"); len(got) != 1 {
+		t.Fatalf("step 4 wrote %v, want dev/d.md", got)
+	}
+	if got, want := storePage(pg, "dev/d.md"), "# D\n\n[[/dev/b]]\n"; got != want {
+		t.Errorf("the space's own page holds %q, want %q", got, want)
+	}
+	if _, err := pg.RepointRekeyed(sharedtest.HoldPages(t, pg), access.AsUser("alice"), "~/alice/dev", "dev"); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]string{"~/alice/home/n.md": "# N\n\n[[/dev/b|B]]\n", "~/bob/home/m.md": "# M\n\n[z](/page/dev/b)\n"} {
+		if got := storePage(pg, rel); got != want {
+			t.Errorf("%s holds %q, want %q", rel, got, want)
+		}
+	}
+	if got := pg.RekeyedTaskText(access.AsUser("alice"), taskmodel.UserOwner("alice"), "see [[/~/alice/dev/b]]", "~/alice/dev", "dev"); got != "see [[/dev/b]]" {
+		t.Errorf("a task's link of alice's: %q", got)
+	}
+}

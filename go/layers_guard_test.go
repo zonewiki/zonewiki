@@ -1217,6 +1217,7 @@ var searchTestImports = map[string]string{
 	"zonewiki/internal/layouttest":  "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/commitwords": "the words of a task's commit, as a test makes its tasks (searchNewTask)",
 	"zonewiki/internal/people":      "a test's settings with users (searchindex_test.go, testSearch)",
+	"zonewiki/internal/history":     "the Changes a test asks of the content (history.ChangesOf), as the web asks them: what a user is shown of a space beside its search (storerenamed_test.go)",
 }
 
 // newsImports: the packages of Zonewiki news (go/internal/news: watching,
