@@ -1358,8 +1358,13 @@ func (ac *Access) userFolderWords(user Asker, msg string) []place.JudgedWord {
 // sees their place. So "uploads/~alice/…", "uploads/dev/…", "spaces/…",
 // "%7E/alice", "/~alice" and "(https://h/dev)" are judged as the store or
 // user they name; the words of a page in it are judged as anywhere too.
+// The main space with no store yet (its folder not written) is shown to
+// who reads main, any other space without one to no one.
 func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []place.URLSpan, stores map[storage.StoreKey]bool) []place.JudgedWord {
 	seesKey := func(key string) bool {
+		if key == place.MainSpaceName && !stores[storage.StoreKey(key)] {
+			return ac.Sees(place.Everyone(), user) // main with no store yet: its readers, as its pages
+		}
 		return ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores)
 	}
 	j := place.AddressJudge{Kept: func(key string) bool { return ac.storeOrSpace(key, stores) }, Sees: seesKey,

@@ -475,3 +475,19 @@ func TestHiddenAsOneRule(t *testing.T) {
 		}
 	}
 }
+
+// A URL into the main space where main has no store yet is shown to who
+// reads main, as before the settings named main, and hidden from who
+// doesn't (a connection narrowed to dev).
+func TestHideURLIntoMainWithoutStore(t *testing.T) {
+	ac := placeSpacedAccess(t)
+	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"dev", "~/alice/home", "~/alice/journal"})
+	msg := "Edit dev/plan\n\nSource: https://h/main/x"
+	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
+		t.Errorf("main's reader: %q", got)
+	}
+	devOnly := Less{NoPrivate: true, Spaces: &[]string{"dev"}}.Asker("alice")
+	if got := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, msg, nil); strings.Contains(got, "main") {
+		t.Errorf("dev's reader: %q", got)
+	}
+}
