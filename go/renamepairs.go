@@ -13,14 +13,24 @@ import (
 	"zonewiki/internal/atomicfile"
 )
 
+// renameCaller: what the command taking a journal's renames on brings:
+// its archive (the folder, from the data folder in slash form, whose
+// renames' targets get owner-only folders: the old tree may be private),
+// its name for the refusals ("the format"), and its fault-point callback.
+type renameCaller struct {
+	archive string
+	command string
+	point   func(step, at string) error
+}
+
 // takeRenamePair: the journal's rename i taken on as the folder has it:
-// the source there and the target not, renamed (the target's folder made,
-// owner-only in the archive) and both folders synced; the source gone and
-// the target there, done. Both there is done only where the source is
-// what a later rename put there (renameRefilled: the new .zone/config
-// over the old one archived); else, and where neither is there, an error
-// naming both: something not the journal's is in the way.
-func takeRenamePair(data string, rs []formatRename, i int, point func(step, at string) error) error {
+// the source there and the target not, renamed (the target's folder
+// made, owner-only in the caller's archive) and both folders synced; the
+// source gone and the target there, done. Both there is done only where
+// the source is what a later rename put there (renameRefilled: the new
+// .zone/config over the old one archived); else, and where neither is
+// there, an error naming both: something not the journal's is in the way.
+func takeRenamePair(data string, rs []formatRename, i int, by renameCaller) error {
 	rn := rs[i]
 	from, to := filepath.Join(data, filepath.FromSlash(rn.From)), filepath.Join(data, filepath.FromSlash(rn.To))
 	fromThere, err := pathThere(from)
@@ -35,21 +45,21 @@ func takeRenamePair(data string, rs []formatRename, i int, point func(step, at s
 	case !fromThere && toThere, fromThere && toThere && renameRefilled(data, rs, i):
 		return nil
 	case fromThere && toThere:
-		return fmt.Errorf("%s and %s are both there, and %s is none of the format's: move it away, then run the format again", from, to, to)
+		return fmt.Errorf("%s and %s are both there, and %s is none of %s's: move it away, then run %s again", from, to, to, by.command, by.command)
 	case !fromThere:
-		return fmt.Errorf("neither %s nor %s is there: the switch can't tell where it went", from, to)
+		return fmt.Errorf("neither %s nor %s is there: %s can't tell where it went", from, to, by.command)
 	}
-	if err := point("rename "+rn.From, rn.To); err != nil {
+	if err := by.point("rename "+rn.From, rn.To); err != nil {
 		return err
 	}
 	mode := fs.FileMode(0o777)
-	if strings.HasPrefix(rn.To, zoneRel(formatArchiveDir)+"/") {
+	if strings.HasPrefix(rn.To, by.archive+"/") {
 		mode = 0o700
 	}
 	if err := os.MkdirAll(filepath.Dir(to), mode); err != nil {
 		return err
 	}
-	if err := point("rename "+rn.From+" (its folder made)", filepath.Dir(rn.To)); err != nil {
+	if err := by.point("rename "+rn.From+" (its folder made)", filepath.Dir(rn.To)); err != nil {
 		return err
 	}
 	if err := os.Rename(from, to); err != nil {

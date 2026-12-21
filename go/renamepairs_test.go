@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,35 +9,49 @@ import (
 )
 
 // TestRenamePairs: takeRenamePair on what the folder has: source only
-// (renamed, the archive's folders owner-only, the fault points called),
-// target only (done), both with a later rename that refilled the source
-// (done) and without (refused), neither (refused).
+// (renamed, the caller's archive folders owner-only, whichever archive
+// it is, the fault points called), target only (done), both with a later
+// rename that refilled the source, done or with only its folders made
+// (done), and without (refused), neither (refused). A have entry ending
+// in "/" is a folder alone.
 func TestRenamePairs(t *testing.T) {
-	const arch = ".zone/archive/format-3/tree/a"
+	const fmtArch, adoptArch = ".zone/archive/format-3", ".zone/archive/adopted"
+	const arch = fmtArch + "/tree/a"
 	cases := []struct {
 		name    string
+		archive string
 		have    []string
 		rs      []formatRename
-		i       int
 		wantErr string
 		points  int
 		moved   bool
 	}{
-		{"source only", []string{"a/f"}, []formatRename{{"a", arch}}, 0, "", 2, true},
-		{"target only", []string{arch + "/f"}, []formatRename{{"a", arch}}, 0, "", 0, false},
-		{"both, refilled", []string{"a/g", arch + "/f"},
-			[]formatRename{{"a", arch}, {"new/a", "a"}}, 0, "", 0, false},
-		{"both, not refilled", []string{"a/f", arch + "/f"}, []formatRename{{"a", arch}}, 0, "are both there", 0, false},
-		{"neither", nil, []formatRename{{"a", arch}}, 0, "neither", 0, false},
+		{"source only", fmtArch, []string{"a/f"}, []formatRename{{"a", arch}}, "", 2, true},
+		{"source only, another archive", adoptArch, []string{"a/f"}, []formatRename{{"a", adoptArch + "/tree/a"}}, "", 2, true},
+		{"target only", fmtArch, []string{arch + "/f"}, []formatRename{{"a", arch}}, "", 0, false},
+		{"both, refilled", fmtArch, []string{"a/g", arch + "/f"},
+			[]formatRename{{"a", arch}, {"new/a", "a"}}, "", 0, false},
+		{"both, refilled by folders only", fmtArch, []string{"a/x/", arch + "/f", "new/y/f"},
+			[]formatRename{{"a", arch}, {"new/y", "a/x/y"}}, "", 0, false},
+		{"both, a file beside the made folders", fmtArch, []string{"a/x/", "a/g", arch + "/f", "new/y/f"},
+			[]formatRename{{"a", arch}, {"new/y", "a/x/y"}}, "none of the format's", 0, false},
+		{"both, not refilled", fmtArch, []string{"a/f", arch + "/f"}, []formatRename{{"a", arch}}, "are both there", 0, false},
+		{"neither", fmtArch, nil, []formatRename{{"a", arch}}, "the format can't tell", 0, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
 			for _, rel := range c.have {
+				if strings.HasSuffix(rel, "/") {
+					if err := os.MkdirAll(filepath.Join(dir, rel), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
 				formatFrameWrite(t, dir, rel, "x")
 			}
 			points := 0
-			err := takeRenamePair(dir, c.rs, c.i, func(string, string) error { points++; return nil })
+			err := takeRenamePair(dir, c.rs, 0, renameCaller{c.archive, "the format", func(string, string) error { points++; return nil }})
 			if c.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 					t.Fatalf("err = %v, want %q", err, c.wantErr)
@@ -48,17 +63,70 @@ func TestRenamePairs(t *testing.T) {
 				t.Errorf("fault points = %d, want %d", points, c.points)
 			}
 			if c.moved {
+				to := filepath.Join(dir, filepath.FromSlash(c.rs[0].To))
 				if _, err := os.Lstat(filepath.Join(dir, "a")); err == nil {
 					t.Error("source still there")
 				}
-				if _, err := os.Lstat(filepath.Join(dir, arch, "f")); err != nil {
+				if _, err := os.Lstat(filepath.Join(to, "f")); err != nil {
 					t.Error(err)
 				}
-				fi, err := os.Stat(filepath.Join(dir, ".zone/archive/format-3/tree"))
-				if err != nil || fi.Mode().Perm() != 0o700 {
-					t.Errorf("archive folder = %v, %v; want 0700", fi, err)
+				for _, d := range []string{filepath.Dir(to), filepath.Join(dir, c.archive)} {
+					if fi, err := os.Stat(d); err != nil {
+						t.Error(err)
+					} else if fi.Mode().Perm() != 0o700 {
+						t.Errorf("archive folder %s: %v, want 0700", d, fi.Mode().Perm())
+					}
 				}
 			}
 		})
+	}
+}
+
+// TestRenamePairsFaultPoints: the two fault points in their order (the
+// first before the target's folder is made, the second after it and
+// before the rename), and a point's error stopping there: the source
+// left, the target not there, its folder made only past the first.
+func TestRenamePairsFaultPoints(t *testing.T) {
+	const to = ".zone/archive/format-3/tree/a"
+	stop := errors.New("stop")
+	for at := 0; at <= 2; at++ {
+		dir := t.TempDir()
+		formatFrameWrite(t, dir, "a/f", "x")
+		there := func(rel string) bool {
+			_, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel)))
+			return err == nil
+		}
+		var seen []string
+		n := 0
+		point := func(step, _ string) error {
+			n++
+			seen = append(seen, step)
+			if !there("a/f") || there(to) {
+				t.Errorf("stop %d, point %d: renamed already", at, n)
+			}
+			if wantDir := n == 2; there(filepath.Dir(to)) != wantDir {
+				t.Errorf("stop %d, point %d: target's folder there = %v, want %v", at, n, !wantDir, wantDir)
+			}
+			if n == at {
+				return stop
+			}
+			return nil
+		}
+		err := takeRenamePair(dir, []formatRename{{"a", to}}, 0, renameCaller{".zone/archive/format-3", "the format", point})
+		want := []string{"rename a", "rename a (its folder made)"}
+		if at > 0 {
+			want = want[:at]
+			if !errors.Is(err, stop) {
+				t.Fatalf("stop %d: err = %v, want the point's", at, err)
+			}
+			if !there("a/f") || there(to) || there(filepath.Dir(to)) != (at == 2) {
+				t.Errorf("stop %d: source %v, target %v, its folder %v", at, there("a/f"), there(to), there(filepath.Dir(to)))
+			}
+		} else if err != nil || there("a") || !there(to+"/f") {
+			t.Errorf("no stop: err %v, source %v, target %v", err, there("a"), there(to+"/f"))
+		}
+		if strings.Join(seen, "|") != strings.Join(want, "|") {
+			t.Errorf("stop %d: points %q, want %q", at, seen, want)
+		}
 	}
 }

@@ -302,9 +302,10 @@ func (r *formatRun) switchEnd(j *formatJournal) error {
 }
 
 // switchRename: the journal's rename i taken on (takeRenamePair), the
-// fault-point callback the run's switchPoint.
+// archive the format's own, the fault-point callback the run's
+// switchPoint.
 func (r *formatRun) switchRename(rs []formatRename, i int) error {
-	return takeRenamePair(r.data, rs, i, r.switchPoint)
+	return takeRenamePair(r.data, rs, i, renameCaller{zoneRel(formatArchiveDir), "the format", r.switchPoint})
 }
 
 // resumeMain: a run that finds a switch begun (format 4 and a journal):
