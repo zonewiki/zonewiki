@@ -138,15 +138,16 @@ func (tk *Tasks) RekeyTasksMark(from, to storage.StoreKey) {
 // After the settings are swapped (PlaceSeers reads those in effect:
 // before, no one sees to's place and every follow would be dropped). A
 // user whose follows can't be read keeps theirs on from, said in the
-// log: a key of a place no longer there grants nothing.
-func (tk *Tasks) SpaceListFollowsMoved(from, to access.Owner) {
+// log: a key of a place no longer there grants nothing. ok false then.
+func (tk *Tasks) SpaceListFollowsMoved(from, to access.Owner) (ok bool) {
 	if from == to {
-		return
+		return true
 	}
 	prefix := shared.ListFollowKey(from, "")
 	seers := tk.PlaceSeers(tk.OwnerPlace(to))
+	ok = true
 	for _, user := range tk.Watchers() {
-		ok := tk.ChangeWatches(user, func(w *shared.Watched) bool {
+		done := tk.ChangeWatches(user, func(w *shared.Watched) bool {
 			changed := false
 			for key, since := range w.Lists {
 				name, ok := strings.CutPrefix(key, prefix)
@@ -161,8 +162,10 @@ func (tk *Tasks) SpaceListFollowsMoved(from, to access.Owner) {
 			}
 			return changed
 		})
-		if !ok {
+		if !done {
 			oplog.Logf("%s's follows of the lists of %s couldn't be read or written: kept as they were", user, from)
 		}
+		ok = ok && done
 	}
+	return ok
 }

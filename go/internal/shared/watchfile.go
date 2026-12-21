@@ -260,7 +260,7 @@ func (sh *Shared) Watchers() []string {
 // turned on and no mention unread). change says
 // whether it changed anything. A file that was there and couldn't be read
 // is left as it is, and nothing is changed (logged once, watchUnread):
-// ok false.
+// ok false; so where the change couldn't be written (logged).
 func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
 	path := sh.WatchPath(user)
 	if path == "" {
@@ -312,6 +312,7 @@ func (sh *Shared) ChangeWatches(user string, change func(w *Watched) bool) (ok b
 	}
 	if err != nil {
 		oplog.Logf("watching: what %s watches could not be written: %v", user, err)
+		return false
 	}
 	return true
 }
@@ -449,8 +450,10 @@ func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, em
 // saw of the page and their unread mentions on it (a page moved into a
 // space they aren't in: under the old name it would lead nowhere, or to a
 // page made there later, and under the new it would name a space they
-// aren't in).
-func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) {
+// aren't in). ok false: a user's watches couldn't be read or written
+// (ChangeWatches; a file unread is tried again: movingWatchers), theirs
+// left as they were.
+func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) (ok bool) {
 	to := sh.watchMoveTo(mover, moves, folder, newFolder, all)
 	// A key follows only where its user sees the new name (signed in:
 	// signedIn), else it is dropped: it would name a page of a space they
@@ -463,9 +466,29 @@ func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, fold
 	// new facts about the users.
 	s := sh.Settings()
 	lists := map[place.Place]watchPlaceList{} // each place's member list, read once a move
-	for _, user := range sh.Watchers() {
-		sh.ChangeWatches(user, moveWatchKeys(sh.watcherMoveTo(s, user, lists, to)))
+	ok = true
+	for _, user := range sh.movingWatchers() {
+		if !sh.ChangeWatches(user, moveWatchKeys(sh.watcherMoveTo(s, user, lists, to))) {
+			ok = false
+		}
 	}
+	return ok
+}
+
+// movingWatchers: whose watches WatchesMoved changes: every watcher's,
+// and each user's whose file couldn't be read (ChangeWatches reads it
+// again, ok false while it can't), A–Z.
+func (sh *Shared) movingWatchers() []string {
+	names := sh.Watchers()
+	sh.WatchStore.Lock()
+	for user := range sh.WatchStore.unread {
+		if !slices.Contains(names, user) {
+			names = append(names, user)
+		}
+	}
+	sh.WatchStore.Unlock()
+	slices.Sort(names)
+	return names
 }
 
 // heldFolders: the folders' keys with a page that moved (moves) in them,

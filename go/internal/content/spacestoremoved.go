@@ -38,13 +38,14 @@ func (cn *Content) SpaceStoreOwn(ph shared.PagesHeld, user access.Asker, old, ne
 // SpaceStoreElsewhere: step 5 of the store renamed old → new by user,
 // its tasks' owner from → to: the links to old elsewhere re-pointed
 // (RepointRekeyed: left, something wasn't), the watches carried
-// (WatchesMoved) and the lists' follows (SpaceListFollowsMoved).
+// (WatchesMoved) and the lists' follows (SpaceListFollowsMoved); a
+// user's watches or follows that couldn't be carried count as left too.
 func (cn *Content) SpaceStoreElsewhere(ph shared.PagesHeld, user access.Asker, old, new string, from, to access.Owner) (left bool, err error) {
 	if err := cn.CheckHeld(ph, "SpaceStoreElsewhere"); err != nil {
 		return false, err
 	}
 	_, left, err = cn.RepointRekeyed(ph, user, pages.StoreRename{Old: old, New: new, From: from, To: to})
-	cn.WatchesMoved(user, nil, old, new, true)
-	cn.SpaceListFollowsMoved(from, to)
-	return left, err
+	watches := cn.WatchesMoved(user, nil, old, new, true)
+	follows := cn.SpaceListFollowsMoved(from, to)
+	return left || !watches || !follows, err
 }

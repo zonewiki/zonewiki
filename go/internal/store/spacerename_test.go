@@ -113,9 +113,7 @@ func TestSpaceRenameFinishedFromEachStop(t *testing.T) {
 			if keys := takeFolderKeys(st); slices.Contains(keys, "dev") || !slices.Contains(keys, spaceRenameJournal) {
 				t.Errorf("keys %v, want the journal, not dev", keys)
 			}
-			if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
-				t.Fatal(err)
-			}
+			spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
 			if _, err := firstWriteLand(t, st, "~/alice/journal/q.md", "# q\n"); err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +140,7 @@ func TestSpaceRenameRefusesUnknownStates(t *testing.T) {
 			must(0, os.WriteFile(keyDir(st.Cfg.Data, spaceRenameJournal), nil, 0o600))
 		},
 		"past its start": func(t *testing.T, st *Store, si SpaceIntent) {
-			must(0, st.StageSpaceIntent(si.ID, SpaceStageRenamed))
+			spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

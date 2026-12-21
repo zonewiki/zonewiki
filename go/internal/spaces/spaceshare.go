@@ -84,7 +84,11 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if err != nil {
 		return "", err
 	}
-	if ask := sps.shareAsk(user, sps.PlaceOf(folder+"/x"), sp, moves, held); yes != ask.Digest() {
+	ask, err := sps.shareAsk(user, sps.PlaceOf(folder+"/x"), sp, moves, held)
+	if err != nil {
+		return "", err
+	}
+	if yes != ask.Digest() {
 		return "", ask
 	}
 	if stores {
@@ -431,8 +435,9 @@ func (sps *Spaces) shareRefused(user access.Asker, folder, to string, moves map[
 // (ListPeople), "everyone" too; and the task lists that go along, named,
 // their tasks counted (held, shareTasks). Its facts name who sees the
 // pages then besides user, A–Z, and the lists and their tasks' ids, so a
-// yes is to them.
-func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks) *shared.AskError {
+// yes is to them. An error, nothing asked, where a fact of it can't be
+// read (shareConnections).
+func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks) (*shared.AskError, error) {
 	var gain []string
 	for _, n := range sps.ListPeople(sp.Name, sp.Entries).In() {
 		if n != user.Name {
@@ -459,7 +464,11 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 	switch {
 	case sps.Layout() == place.SpaceStores: // its history goes with its folder (shareSpaceStore)
 		ask = msgShareHistoryGoes.With(ask)
-		if conns = sps.shareConnections(user); len(conns) > 0 {
+		var err error
+		if conns, err = sps.shareConnections(user); err != nil {
+			return nil, err
+		}
+		if len(conns) > 0 {
 			ask = msgShareConnectionsGain.With(ask, strings.Join(conns, ", "))
 		}
 	case len(pages) == 1:
@@ -471,19 +480,18 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 		ask = msgShareListsGo.With(ask, hashNames(held.lists), sps.PrivateSpaceTitle(user, from.Space), history.Counted(len(held.ids), "task", "tasks"))
 	}
 	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\nconnections %q\n",
-		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids, conns)}
+		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids, conns)}, nil
 }
 
 // shareConnections: the names of user's connections that Share… under
 // SpaceStores lets see the space (shareAsk): those kept from their
 // private pages (no_private) and not limited to some spaces, which see
-// every made space of theirs, A–Z; none where the connections can't be
-// read (said in the log: the question then names none).
-func (sps *Spaces) shareConnections(user access.Asker) []string {
+// every made space of theirs, A–Z; an error where the connections can't
+// be read, which refuses the question (never asked as if none gained).
+func (sps *Spaces) shareConnections(user access.Asker) ([]string, error) {
 	grants, err := sps.ReadGrants()
 	if err != nil {
-		oplog.Logf("Share…'s question names no connection: the connections can't be read: %v", err)
-		return nil
+		return nil, fmt.Errorf("the connections can't be read, so who gains the space can't be said: nothing shared: %w", err)
 	}
 	var names []string
 	for _, g := range grants {
@@ -492,7 +500,7 @@ func (sps *Spaces) shareConnections(user access.Asker) []string {
 		}
 	}
 	slices.Sort(names)
-	return names
+	return names, nil
 }
 
 // shareMove: the pages of Share… (moves: folder's under to) moved as Move

@@ -3,6 +3,7 @@ package tasks
 import (
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -173,7 +174,9 @@ func TestSpaceListFollowsStayWithWhoSeesTheSpace(t *testing.T) {
 			return true
 		})
 	}
-	cn.SpaceListFollowsMoved(from, to)
+	if !cn.SpaceListFollowsMoved(from, to) {
+		t.Error("the follows moved answer not all carried")
+	}
 	want := map[string]map[string]string{
 		"alice": {shared.ListFollowKey(to, "beds"): "2026-01-01", other: "2026-01-02"},
 		"bob":   {other: "2026-01-02"},
@@ -235,5 +238,26 @@ func TestSpaceListFollowsMoveIntoTheMadeSpace(t *testing.T) {
 	want := map[string]string{shared.ListFollowKey(to, "beds"): "2026-01-01", other: "2026-01-02"}
 	if got := cn.WatchesOf("alice").Lists; !maps.Equal(got, want) {
 		t.Errorf("alice follows %v, want %v", got, want)
+	}
+}
+
+// A user whose follows can't be written keeps them, and the move of the
+// lists' follows answers not all carried (its space's move stays open).
+func TestSpaceListFollowsNotWrittenAnswerLeft(t *testing.T) {
+	cn := listsContentOpsWiki(t)
+	from, to := taskmodel.SpaceOwner("garden"), taskmodel.PrivateSpaceOwner("alice", "garden")
+	cn.ChangeWatches("bob", func(w *shared.Watched) bool {
+		w.Lists = map[string]string{shared.ListFollowKey(from, "beds"): "2026-01-01"}
+		return true
+	})
+	bobs := cn.WatchPath("bob")
+	if err := os.Remove(bobs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(bobs, "x"), 0o777); err != nil { // no file can be written there
+		t.Fatal(err)
+	}
+	if cn.SpaceListFollowsMoved(from, to) {
+		t.Error("bob's follows not written, and the move answers all carried")
 	}
 }

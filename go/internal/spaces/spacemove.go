@@ -80,7 +80,11 @@ func spaceMoveOwners(si store.SpaceIntent, f spaceMoveFile) (from, to access.Own
 // (renameSpace) and the move driven to its end (finishSpaceMove). A
 // refusal before the intent leaves nothing written; one after leaves
 // the intent for a start to finish, said in the log and on the admin
-// page.
+// page. A space whose store has no folder yet (a space made and never
+// written to: its store is made by its first write) has nothing to
+// rename: its spaces' files alone are written under the same locks,
+// with no intent (design step 0), and Make private lets the
+// connections' limits go of it (spaceMoveFilesOnly).
 func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si store.SpaceIntent, f spaceMoveFile, recheck func(h *store.SettingsLock) error) error {
 	paths, _, _ := sps.FolderHolds(string(si.Old))
 	if _, err := sps.KeepPendingPages(ph, paths, "pages before moving their space"); err != nil {
@@ -98,12 +102,30 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 		if err := recheck(h); err != nil {
 			return store.SpaceIntent{}, err
 		}
+		if there, err := sps.spaceMoveFolderThere(si.Old); err != nil || !there {
+			return si, err // no folder: no intent (si.ID ""), the files alone
+		}
 		return sps.WriteSpaceIntent(si)
 	})
-	if err != nil {
+	switch {
+	case err != nil:
 		return err
+	case si.ID == "":
+		return sps.spaceMoveFilesOnly(si, f)
 	}
 	return sps.finishSpaceMove(ph, si)
+}
+
+// spaceMoveFilesOnly: what is left of the move si of a space whose
+// store had no folder, its spaces' files written and taken up
+// (renameSpace, no intent): for Make private, every connection's limit
+// naming the made space let go of it, as a space's end does. No page,
+// task, list or watch of it to carry: none is kept without its folder.
+func (sps *Spaces) spaceMoveFilesOnly(si store.SpaceIntent, f spaceMoveFile) error {
+	if si.Direction != store.SpacePrivate {
+		return nil
+	}
+	return sps.RegroupGrants([]string{f.Name}, "")
 }
 
 // spaceMoveFolderFree: nil where nothing is at the store key key's
@@ -119,12 +141,30 @@ func (sps *Spaces) spaceMoveFolderFree(key storage.StoreKey) error {
 	return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, path.Base(string(key)))
 }
 
+// spaceMoveFolderThere: whether a folder is at the store key key's
+// folder; an error where something else is there or it can't be looked
+// at (never read as no folder).
+func (sps *Spaces) spaceMoveFolderThere(key storage.StoreKey) (bool, error) {
+	fi, err := os.Lstat(filepath.Join(sps.Cfg.Data, filepath.FromSlash(string(key))))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, err
+	case !fi.IsDir():
+		return false, fmt.Errorf("the space's folder %s is no folder: nothing moved", key)
+	}
+	return true, nil
+}
+
 // renameSpace: the move's locks taken in their order, the old
 // repository's pack claimed (ClaimSpacePack: waited for with none of
 // them held), intent called under them for the intent (writing it, or
-// handing back one open at its start), then its rename's steps
+// handing back one open before "renamed"), then its rename's steps
 // (renameSpaceHeld) and the stage "renamed", all under the locks; the
-// swap's rest run once they are let go. The intent as it is then.
+// swap's rest run once they are let go. The intent as it is then. An
+// intent without an ID (a space whose store has no folder: none
+// written) has its spaces' files alone written and taken up.
 func (sps *Spaces) renameSpace(ph shared.PagesHeld, old storage.StoreKey, intent func(h *store.SettingsLock) (store.SpaceIntent, error)) (store.SpaceIntent, error) {
 	if err := sps.CheckHeld(ph, "renameSpace"); err != nil {
 		return store.SpaceIntent{}, err
@@ -153,7 +193,11 @@ func (sps *Spaces) renameSpace(ph shared.PagesHeld, old storage.StoreKey, intent
 	}
 	si, err := intent(held)
 	rest := func() {}
-	if err == nil {
+	switch {
+	case err != nil:
+	case si.ID == "":
+		rest, err = sps.spaceFilesHeld(held, si)
+	default:
 		rest, err = sps.renameSpaceHeld(held, si)
 		if err == nil {
 			err = sps.StageSpaceIntent(si.ID, store.SpaceStageRenamed)
@@ -167,37 +211,63 @@ func (sps *Spaces) renameSpace(ph shared.PagesHeld, old storage.StoreKey, intent
 	return si, err
 }
 
-// renameSpaceHeld: steps 3a–3e of the open intent si at its start, the
-// move's locks held (renameSpace): the folder renamed with its .git, the
-// list of repositories and the last-change table carried
-// (RenameSpaceStore); the spaces' files written by the settings lock's
-// holder (ShareHeldSpaceFiles, MakePrivateHeldSpaceFiles: the name was
-// checked free, and the space live, under this same hold); the task
-// files' mark re-keyed; the repository's entry handed over; the settings
-// and the table swapped now (SwapSpacesNow), whose rest is returned.
-// Each judged from disk, so a run after a stop finishes what is left.
+// renameSpaceHeld: steps 3a–3e of the open intent si before "renamed",
+// the move's locks held (renameSpace): at its start the folder renamed
+// with its .git, the list of repositories and the last-change table
+// carried (RenameSpaceStore) and the spaces' files written
+// (spaceFilesWritten), then the stage "files"; the task files' mark
+// re-keyed; the repository's entry handed over; the settings and the
+// table swapped now (SwapSpacesNow), whose rest is returned. Each judged
+// from disk, so a run after a stop finishes what is left; the files
+// once at "files" never again (their text may have changed since).
 func (sps *Spaces) renameSpaceHeld(h *store.SettingsLock, si store.SpaceIntent) (rest func(), err error) {
 	rest = func() {}
-	f, err := spaceMoveFileOf(si)
-	if err != nil {
-		return rest, err
+	if _, err := spaceMoveFileOf(si); err != nil {
+		return rest, err // before anything is renamed
 	}
-	if err := sps.RenameSpaceStore(si.ID); err != nil {
-		return rest, err
-	}
-	if si.Direction == store.SpaceShare {
-		err = sps.ShareHeldSpaceFiles(h, si.User, f.Name, f.Title, f.Entries)
-	} else {
-		err = sps.MakePrivateHeldSpaceFiles(h, si.User, f.Name, f.Title)
-	}
-	if err != nil {
-		return rest, err
+	if si.Stage == store.SpaceStageStart {
+		if err := sps.RenameSpaceStore(si.ID); err != nil {
+			return rest, err
+		}
+		if err := sps.spaceFilesWritten(h, si); err != nil {
+			return rest, err
+		}
+		if err := sps.StageSpaceIntent(si.ID, store.SpaceStageFiles); err != nil {
+			return rest, err
+		}
+		if err := spaceMoveStop(store.SpaceStageFiles); err != nil {
+			return rest, err
+		}
 	}
 	sps.SpaceStoreRekeyed(si.Old, si.New)
 	if err := sps.HandOverRepo(si.Old, si.New); err != nil {
 		return rest, err
 	}
 	return sps.SwapSpacesNow()
+}
+
+// spaceFilesHeld: the spaces' files of si written (spaceFilesWritten)
+// and taken up now (SwapSpacesNow, whose rest is returned), the move's
+// locks held: a space whose store has no folder, moved with no intent.
+func (sps *Spaces) spaceFilesHeld(h *store.SettingsLock, si store.SpaceIntent) (rest func(), err error) {
+	if err := sps.spaceFilesWritten(h, si); err != nil {
+		return func() {}, err
+	}
+	return sps.SwapSpacesNow()
+}
+
+// spaceFilesWritten: step 3c of si, the spaces' files written by the
+// settings lock's holder (ShareHeldSpaceFiles, MakePrivateHeldSpaceFiles:
+// the name was checked free, and the space live, under this same hold).
+func (sps *Spaces) spaceFilesWritten(h *store.SettingsLock, si store.SpaceIntent) error {
+	f, err := spaceMoveFileOf(si)
+	if err != nil {
+		return err
+	}
+	if si.Direction == store.SpaceShare {
+		return sps.ShareHeldSpaceFiles(h, si.User, f.Name, f.Title, f.Entries)
+	}
+	return sps.MakePrivateHeldSpaceFiles(h, si.User, f.Name, f.Title)
 }
 
 // spaceMoving: nil, but for a test's stop of a space's move once it
@@ -213,16 +283,17 @@ func spaceMoveStop(stage string) error {
 }
 
 // finishSpaceMove: the open intent si driven from its stage to its end:
-// at its start the rename (renameSpace, the intent as it is), at
+// before "renamed" the rename (renameSpace, the intent as it is), at
 // "renamed" the space's own commit (spaceOwnCommit), at "own" the links
 // elsewhere, the follows and the connections' limits
 // (spaceMoveElsewhere), the intent removed once nothing is left (left
-// where its mover doesn't see it: logged, kept, not their error). The
+// where its mover doesn't see it, or a user's watches or follows not
+// carried: logged, kept, not their error). The
 // first step that stops stops the rest, the intent kept at the stage
 // reached.
 func (sps *Spaces) finishSpaceMove(ph shared.PagesHeld, si store.SpaceIntent) error {
 	var err error
-	if si.Stage == store.SpaceStageStart {
+	if si.Stage == store.SpaceStageStart || si.Stage == store.SpaceStageFiles {
 		si, err = sps.renameSpace(ph, si.Old, func(*store.SettingsLock) (store.SpaceIntent, error) { return si, nil })
 		if err != nil {
 			return err
@@ -251,7 +322,7 @@ func (sps *Spaces) finishSpaceMove(ph shared.PagesHeld, si store.SpaceIntent) er
 	case err != nil:
 		return err // what the mover sees left (pages.LinksLeft), the intent kept
 	case left:
-		oplog.Logf("the space's move %s left links to %s not re-pointed where its mover doesn't see them: kept for the next start", si.ID, si.Old)
+		oplog.Logf("the space's move %s left links to %s not re-pointed where its mover doesn't see them, or watches or follows not carried: kept for the next start", si.ID, si.Old)
 		return nil
 	}
 	return sps.RemoveSpaceIntent(si.ID)

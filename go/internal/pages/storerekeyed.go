@@ -9,12 +9,12 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -203,8 +203,8 @@ func (pg *Pages) ownAddressWrites(ph shared.PagesHeld, user access.Asker, r Stor
 // user, its one commit in new in the words message: its pages' own
 // addresses re-pointed (ownAddressWrites); its home (new's index) given
 // the text home says where it says one (home is told the home's text,
-// "" with false where there is none; a home that can't be read is said
-// in the log and left); and tasks' task writes, planned under the task
+// "" with false where there is none; a home that can't be read is an
+// error, step 4 not done); and tasks' task writes, planned under the task
 // files' lock and settled by the landing. Done only where every page
 // was read and every file landed: else the error, read again by the
 // next run, whose reads find what landed already (a run after it landed
@@ -221,7 +221,9 @@ func (pg *Pages) LandSpaceOwn(ph shared.PagesHeld, user access.Asker, r StoreRen
 	for _, w := range files {
 		lands = append(lands, shared.FileLand{Path: w.Path, Text: w.Text, At: at[w.Path], MayFail: w.MayFail})
 	}
-	lands = pg.spaceOwnHome(place.IndexOf(r.New), lands, home)
+	if lands, err = pg.spaceOwnHome(place.IndexOf(r.New), lands, home); err != nil {
+		return err
+	}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tl, err := tasks()
@@ -240,25 +242,25 @@ func (pg *Pages) LandSpaceOwn(ph shared.PagesHeld, user access.Asker, r StoreRen
 
 // spaceOwnHome: lands with the home at slug given the text home says
 // (LandSpaceOwn), taking the place of its own addresses' write where
-// lands holds one.
-func (pg *Pages) spaceOwnHome(slug string, lands []shared.FileLand, home func(string, bool) (string, bool)) []shared.FileLand {
+// lands holds one; an error where the home can't be read (step 4 not
+// done, its stage kept, read again by the next run).
+func (pg *Pages) spaceOwnHome(slug string, lands []shared.FileLand, home func(string, bool) (string, bool)) ([]shared.FileLand, error) {
 	text, at, err := pg.PageStore().Read(context.Background(), slug)
 	if err != nil && !errors.Is(err, storage.ErrNotExist) {
-		oplog.Logf("the home %s was left as it was: it couldn't be read: %v", slug, err)
-		return lands
+		return lands, fmt.Errorf("the home %s couldn't be read: the space's own commit waits for it: %w", slug, err)
 	}
 	n, ok := home(text, err == nil)
 	if !ok {
-		return lands
+		return lands, nil
 	}
 	p := filepath.Join(pg.Cfg.Data, filepath.FromSlash(slug)+".md")
 	for i, l := range lands {
 		if l.Path == p {
 			lands[i].Text = &n
-			return lands
+			return lands, nil
 		}
 	}
-	return append(lands, shared.FileLand{Path: p, Text: &n, At: at, MayFail: true})
+	return append(lands, shared.FileLand{Path: p, Text: &n, At: at, MayFail: true}), nil
 }
 
 // rekeyedWrites: the pages whose slugs take says yes to, each read and

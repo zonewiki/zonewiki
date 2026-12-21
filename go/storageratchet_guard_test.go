@@ -547,8 +547,10 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemove.go finishSpaceMove":         2, // the intent staged, removed
 	"internal/spaces/spacemove.go moveSpaceStore":          1, // the intent written
 	"internal/spaces/spacemove.go renameSpace":             2, // the settings lock, the intent staged
-	"internal/spaces/spacemove.go renameSpaceHeld":         2, // the folder renamed, the stores swapped
+	"internal/spaces/spacemove.go renameSpaceHeld":         3, // the folder renamed, the intent staged, the stores swapped
+	"internal/spaces/spacemove.go spaceFilesHeld":          1, // the stores swapped (no folder: no intent)
 	"internal/spaces/spacemove.go spaceMoveFolderFree":     1, // nothing at the new store key
+	"internal/spaces/spacemove.go spaceMoveFolderThere":    1, // a folder at the old store key
 	"internal/spaces/spaceshare.go shareSpaceStore":        2, // the private space's file there, the made space's not
 }
 

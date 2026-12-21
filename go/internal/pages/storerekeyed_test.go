@@ -259,3 +259,33 @@ func TestStoreRekeyedUnreadTasksLeftWhereRepointed(t *testing.T) {
 		})
 	}
 }
+
+// A home that can't be read when step 4 asks for its text is an error,
+// so step 4 isn't done and its stage stays for the next run (never a
+// home left with the private space's words for good); once it reads,
+// its text is given.
+func TestStoreRekeyedUnreadHomeKeepsStepFour(t *testing.T) {
+	keys := []storage.StoreKey{"main", "~/alice/dev", "~/alice/home", "~/bob/home"}
+	pg := storeRekeyedPages(t, keys, map[string]string{"~/alice/dev/index": "# Dev\n"})
+	withGroups(t, pg, nil, "alice", "bob")
+	writeSpace(t, pg, "~alice/dev", "title = Dev\n")
+	storeRekeyedMove(t, pg, "~/alice/dev", "dev", "main", "dev", "~/alice/home", "~/bob/home")
+	home := filepath.Join(pg.Cfg.Data, "dev", "index.md")
+	if err := os.Chmod(home, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(home, 0o644) })
+	if _, err := os.ReadFile(home); err == nil {
+		t.Skip("the process reads what it may not (root)")
+	}
+	text := func(string, bool) (string, bool) { return "# Dev, shared\n", true }
+	if lands, err := pg.spaceOwnHome("dev/index", nil, text); err == nil {
+		t.Fatalf("an unread home: %v, no error", lands)
+	}
+	if err := os.Chmod(home, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if lands, err := pg.spaceOwnHome("dev/index", nil, text); err != nil || len(lands) != 1 || *lands[0].Text != "# Dev, shared\n" {
+		t.Fatalf("the home read again: %+v, %v", lands, err)
+	}
+}

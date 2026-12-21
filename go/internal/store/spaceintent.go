@@ -39,11 +39,14 @@ const SequenceSpace = "space"
 const spaceIntentFormat = 1
 
 // The stages of a space's intent, forward only: nothing of the rename
-// known done (redone from disk); the folder and the lists at the new
-// key, the settings swapped; the space's own commit in the new key
-// made (only the links elsewhere left).
+// known done (redone from disk); the folder, the lists and the spaces'
+// files written (the files never judged from their text again: a made
+// space's file its members edited since is this move's); the settings
+// swapped as well; the space's own commit in the new key made (only the
+// links elsewhere left).
 const (
 	SpaceStageStart   = ""
+	SpaceStageFiles   = "files"
 	SpaceStageRenamed = "renamed"
 	SpaceStageOwn     = "own"
 )
@@ -82,7 +85,7 @@ type spaceIntentFile struct {
 }
 
 // spaceStages: the stages in their order.
-var spaceStages = []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn}
+var spaceStages = []string{SpaceStageStart, SpaceStageFiles, SpaceStageRenamed, SpaceStageOwn}
 
 // intent: f as a SpaceIntent.
 func (f spaceIntentFile) intent() SpaceIntent {
@@ -262,7 +265,7 @@ func (st *Store) spaceWaits(l Landing) error {
 	across := len(keys) > 1
 	for _, key := range keys {
 		for _, f := range open {
-			if key == f.Rename[0] || key == f.Rename[1] && (across || f.Stage == SpaceStageStart) {
+			if key == f.Rename[0] || key == f.Rename[1] && (across || f.Stage == SpaceStageStart || f.Stage == SpaceStageFiles) {
 				return spaceRefusal(f, key)
 			}
 		}

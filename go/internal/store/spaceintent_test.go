@@ -75,7 +75,7 @@ func TestSpaceIntentRoundTripPerStage(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(dir, "intent.json")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("intent.json: %v, %v", fi, err)
 	}
-	for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+	for _, stage := range spaceStages {
 		if err := st.StageSpaceIntent(si.ID, stage); err != nil {
 			t.Fatalf("%q: %v", stage, err)
 		}
@@ -179,7 +179,7 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 func TestSpaceIntentHoldsTheOldKey(t *testing.T) {
 	st, _, dev, _ := routedStore(t)
 	si := spaceIntentWrite(t, st, "dev", "~/alice/plans")
-	for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+	for _, stage := range spaceStages {
 		if err := st.StageSpaceIntent(si.ID, stage); err != nil {
 			t.Fatal(err)
 		}
@@ -227,9 +227,7 @@ func TestSpaceIntentMakesNoStore(t *testing.T) {
 		firstWriteTmpEmpty(t, st)
 	}
 	check(SpaceStageStart)
-	if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
-		t.Fatal(err)
-	}
+	spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
 	check(SpaceStageRenamed)
 	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
 		t.Errorf("a write to dev: %v", err)
@@ -248,9 +246,7 @@ func TestSpaceIntentHoldsTheNewKeyUntilRenamed(t *testing.T) {
 	if routedRepoState(t, dev) != before {
 		t.Error("the refused write wrote in dev")
 	}
-	if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
-		t.Fatal(err)
-	}
+	spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
 	if err := spaceIntentLand(t, st, "dev/p.md"); err != nil {
 		t.Errorf("a write in dev after renamed: %v", err)
 	}
@@ -262,7 +258,7 @@ func TestSpaceIntentRefusesASequence(t *testing.T) {
 	for _, keys := range [][2]storage.StoreKey{{"dev", "~/alice/plans"}, {"~/alice/plans", "dev"}} {
 		st, main, dev, _ := routedStore(t)
 		si := spaceIntentWrite(t, st, keys[0], keys[1])
-		for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+		for _, stage := range spaceStages {
 			if err := st.StageSpaceIntent(si.ID, stage); err != nil {
 				t.Fatal(err)
 			}
@@ -404,9 +400,7 @@ func TestSpaceIntentHoldsFilesOnDisk(t *testing.T) {
 			if routedRepoState(t, dev) != before {
 				t.Errorf("also %v, old %v: the refused landing committed in dev", also, old)
 			}
-			if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
-				t.Fatal(err)
-			}
+			spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
 			if _, err := spaceIntentLandOnDisk(t, st, dev, also); old != errors.Is(err, storage.ErrSpaceMoving) || !old && err != nil {
 				t.Errorf("also %v, old %v: after renamed answers %v", also, old, err)
 			}
@@ -432,15 +426,13 @@ func TestSpaceIntentOneStoreSequence(t *testing.T) {
 	if err := spaceIntentTaskWrite(t, st); !errors.Is(err, storage.ErrSpaceMoving) {
 		t.Errorf("in the new key before renamed: %v, want refused", err)
 	}
-	if err := st.StageSpaceIntent(si.ID, SpaceStageRenamed); err != nil {
-		t.Fatal(err)
-	}
+	spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
 	if err := spaceIntentTaskWrite(t, st); err != nil {
 		t.Errorf("in the new key after renamed: %v", err)
 	}
 	st, _, _, _ = routedStore(t)
 	si = spaceIntentWrite(t, st, "dev", "~/alice/plans")
-	for _, stage := range []string{SpaceStageStart, SpaceStageRenamed, SpaceStageOwn} {
+	for _, stage := range spaceStages {
 		if err := st.StageSpaceIntent(si.ID, stage); err != nil {
 			t.Fatal(err)
 		}
@@ -492,5 +484,20 @@ func TestSpaceIntentAtStoreClock(t *testing.T) {
 	set(t, &st.Clock, func() time.Time { return at })
 	if si := spaceIntentWrite(t, st, "dev", "~/alice/plans"); si.At != "2026-03-04T05:06:07Z" {
 		t.Errorf("written at %q", si.At)
+	}
+}
+
+// spaceIntentStagedTo: the space's intent id taken one stage at a time
+// from the one it is at to stage.
+func spaceIntentStagedTo(t *testing.T, st *Store, id, stage string) {
+	t.Helper()
+	si, err := st.SpaceIntentNow(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range spaceStages[slices.Index(spaceStages, si.Stage)+1 : slices.Index(spaceStages, stage)+1] {
+		if err := st.StageSpaceIntent(id, s); err != nil {
+			t.Fatalf("%q: %v", s, err)
+		}
 	}
 }
