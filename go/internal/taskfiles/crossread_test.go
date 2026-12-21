@@ -35,7 +35,7 @@ type crossReadLander struct {
 	ended            func()
 }
 
-func (c *crossReadLander) Land(_, message string, _ Touches, l storage.Landing) (storage.Landed, error) {
+func (c *crossReadLander) Land(_, message string, _ PartWords, _ Touches, l storage.Landing) (storage.Landed, error) {
 	var written []string
 	stop := func() (storage.Landed, error) {
 		if len(written) == 0 {

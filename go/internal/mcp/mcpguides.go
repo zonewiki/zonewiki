@@ -146,8 +146,6 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 // the store (GuidesIn of each folder on the way): an error where
 // it couldn't list or read one, never "no guide".
 func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
-	parts := strings.Split(slug, "/")
-	parts = parts[:len(parts)-1]
 	// Each guide is read as the check reads it: the wiki's from all its
 	// files at the top of the main space's folder at once (the wiki's top,
 	// main), a space's from all the spaces' guides.
@@ -155,17 +153,8 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 	wikiReading := tl.wk.Access.WikiGuideReading()
 	var spacesReading *access.GuideReading
 	var found []guide
-	// The main space's folder first, whatever the slug's way (under
-	// SpaceStores it passes main/ only for main's pages), then the
-	// folders on the way down, main's not twice.
-	folders := []string{main}
-	for depth := 0; depth <= len(parts); depth++ {
-		if folder := strings.Join(parts[:depth], "/"); folder != main {
-			folders = append(folders, folder)
-		}
-	}
-	for _, folder := range folders {
-		// A folder's guide; in main's also the page wiki-guide, first, in
+	for _, folder := range tl.guideFolders(slug) {
+		// A folder's guide; at the top also the page wiki-guide, first, in
 		// any case as the write check reads it (GuidesIn). A folder
 		// the write creates holds none; a link is no page, so no guide.
 		guides, err := tl.wk.Pages.GuidesIn(folder)
@@ -195,6 +184,30 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 		}
 	}
 	return found, nil
+}
+
+// guideFolders: the folders whose guides are for the page at slug, in
+// order: the main space's folder first (the wiki's guide is for every
+// page), then each folder on the way down to the page's that is the main
+// space's or the page's own space's (its place's folder, Folder) or
+// below: from the wiki's top in one repository, where the main space's
+// folder is the top; from main/ or the page's space's folder, never a
+// folder above it (~, ~/alice), with a repository per space.
+func (tl *Tools) guideFolders(slug string) []string {
+	l, main := tl.wk.Store.Layout(), tl.wk.Store.Layout().MainFolder()
+	own, hasOwn := l.Folder(tl.wk.Access.PlaceOf(slug))
+	under := func(folder, top string) bool {
+		return top == "" || folder == top || strings.HasPrefix(folder, top+"/")
+	}
+	folders := []string{main}
+	parts := strings.Split(slug, "/")
+	for depth := 0; depth < len(parts); depth++ {
+		folder := strings.Join(parts[:depth], "/")
+		if folder != main && (under(folder, main) || hasOwn && under(folder, own)) {
+			folders = append(folders, folder)
+		}
+	}
+	return folders
 }
 
 func cutGuide(g guide) string {
