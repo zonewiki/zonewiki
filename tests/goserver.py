@@ -136,7 +136,7 @@ def group_spaces(text: str) -> dict[str, str]:
     group: `@<group>:writes`, and its owners (owners = … in its [group …]
     section) as owners, as an upgraded wiki has it
     (go/internal/access/spacefile.go WriteGroupSpaces), so a group's folder,
-    spaces/<group>/, is its people's as it was when a group was its
+    <group>/, is its people's as it was when a group was its
     folder's one member. A group is named by a user's groups, a section of
     its own, or another's includes."""
     groups: dict[str, list[str]] = {}
@@ -183,8 +183,8 @@ def write_group_spaces(config: str) -> None:
 
 MAIN_SPACE = "members = everyone:writes, admins:owns\n"
 """The main space's file as a wiki made with users has it
-(go/internal/access/spacefile.go WriteMainSpace): everything outside
-spaces/ is every user's, as it was before the main space had a list."""
+(go/internal/access/spacefile.go WriteMainSpace): main/ is every
+user's, as it was before the main space had a list."""
 
 
 def write_main_space(config: str) -> None:
@@ -287,6 +287,11 @@ class LiveServer:
                 live.stop()
 
     @classmethod
+    def running_on(cls, data: str) -> "LiveServer | None":
+        """The live server running on the wiki at data, if one is."""
+        return next((live for live in list(cls._all) if live.server and live.server.env.get("ZONE_DATA") == data), None)
+
+    @classmethod
     def started_as(cls, env: dict[str, str], flags: list[str]) -> bool:
         """Whether a live server runs with env, flags and the settings as
         they are now: its start did what a start does to its wiki, and
@@ -342,6 +347,15 @@ class GoClient:
         self.signed_in = False
         self._sign_in = threading.RLock()  # threads sharing a client wait for its sign-in
         self._signing = False
+
+    @classmethod
+    def on(cls, live: LiveServer) -> "GoClient":
+        """A client of live's server, with cookies of its own, signing
+        settings.TEST_USER in at its first request as any client does."""
+        c = cls.__new__(cls)
+        c.live, c.cookies, c.signed_in = live, {}, False
+        c._sign_in, c._signing = threading.RLock(), False
+        return c
 
     @classmethod
     def beside(cls, other: "GoClient") -> "GoClient":

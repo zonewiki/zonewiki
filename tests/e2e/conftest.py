@@ -25,7 +25,8 @@ import pytest
 pytest.importorskip("playwright.sync_api", reason="playwright not installed (use ./run.sh e2e)")
 from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright  # noqa: E402
 
-from tests import settings  # noqa: E402
+from tests import layout, settings  # noqa: E402
+from tests.conftest import write_page  # noqa: E402
 from tests.goserver import LiveServer, session_port  # noqa: E402
 
 SCREENSHOT_DIR = Path(__file__).parent / "_screenshots"
@@ -125,28 +126,27 @@ class Wiki:
     def __init__(self, root: Path):
         self.root = root
 
-    def write(self, slug: str, content: str) -> Path:
-        path = self.root / f"{slug}.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return path
+    def write(self, rel: str, content: str) -> Path:
+        """The page at the wiki rel (main/x, ~/alice/home/x), as write_page writes it."""
+        return write_page(self.root, rel, content)
 
-    def read(self, slug: str) -> str:
-        return (self.root / f"{slug}.md").read_text(encoding="utf-8")
+    def read(self, rel: str) -> str:
+        return (self.root / f"{rel}.md").read_text(encoding="utf-8")
 
-    def git(self, *args: str) -> str:
-        return subprocess.run(["git", *args], cwd=self.root, capture_output=True,
+    def git(self, *args: str, space: str = layout.MAIN) -> str:
+        """git in a space's repository (the main space's unless named)."""
+        return subprocess.run(["git", *args], cwd=self.root / space, capture_output=True,
                               text=True, check=True, env=settings.GIT_ENV).stdout
 
-    def head(self) -> str:
-        return self.git("rev-parse", "HEAD").strip()
+    def head(self, space: str = layout.MAIN) -> str:
+        return self.git("rev-parse", "HEAD", space=space).strip()
 
-    def branch_lock(self) -> Path:
-        """Make git refuse every commit here until the returned lock is
-        removed: Zonewiki's git runs no hook (a failing pre-commit was the
-        way), so the branch's ref is locked, as another git moving it
-        would (go/internal/branchlocktest)."""
-        lock = self.root / ".git" / (self.git("symbolic-ref", "HEAD").strip() + ".lock")
+    def branch_lock(self, space: str = layout.MAIN) -> Path:
+        """Make git refuse every commit in the space's repository until the
+        returned lock is removed: Zonewiki's git runs no hook (a failing
+        pre-commit was the way), so the branch's ref is locked, as another
+        git moving it would (go/internal/branchlocktest)."""
+        lock = self.root / space / ".git" / (self.git("symbolic-ref", "HEAD", space=space).strip() + ".lock")
         lock.write_text("")
         return lock
 
@@ -204,7 +204,7 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
     """wiki.write, and the lists the page's [[tasks: list=…]] embeds show,
     made through the routes the browser uses (as tests/conftest.py's
     list_page): each list if it isn't there yet (private for a page in
-    spaces/~/<user>/), with the embed's list settings (view, keep, plan,
+    ~/<user>/), with the embed's list settings (view, keep, plan,
     new) when it was made here, and pinned as a pin= in the embed
     says. A list is no longer declared by a page nor pinned by one: pin= in
     the text means nothing to Zonewiki, it tells this helper what the test
@@ -217,9 +217,9 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
         if not name:
             continue
         # Redirects not followed, as in make_list: the browser hasn't been on the list.
-        made = page.request.post("/tasks/new-list", form={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~/") else {})},
+        made = page.request.post("/tasks/new-list", form={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("~/") else {})},
                                  max_redirects=0)
-        ref = f"private/{name}" if slug.startswith("spaces/~/") and "/" not in name else name   # its address
+        ref = f"private/{name}" if slug.startswith("~/") and "/" not in name else name   # its address
         own = {k: p[k] for k in ("view", "keep", "plan", "new") if k in p}
         if own and "newlist_name=" not in made.headers.get("location", ""):
             assert page.request.post("/api/tasks/settings", data={"list": ref, "set": own}).ok
