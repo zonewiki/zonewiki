@@ -83,12 +83,16 @@ func (st *Store) ForgettingDraft(rel string) (storage.Unversioned, error) {
 	return st.draft(rel, (*gitstore.DraftMap).DraftOfHeld)
 }
 
-// draft: Draft, reading a git note of rel's repository by of; an error
-// for a rel no repository keeps (whose writer can't be told, never "no
-// writer").
+// draft: Draft, reading a git note of rel's repository by of; none for
+// a rel in a listed store not made yet (unmadeHolds: no draft is noted
+// before its first write makes it); an error for a rel no other
+// repository keeps (whose writer can't be told, never "no writer").
 func (st *Store) draft(rel string, of func(d *gitstore.DraftMap, root, rel string) ([]string, time.Time, error)) (storage.Unversioned, error) {
 	if openStore == nil {
 		r, inner, ok := st.repoAt(rel)
+		if !ok && st.unmadeHolds(rel) {
+			return storage.Unversioned{}, nil // nothing of it written yet: no draft
+		}
 		if !ok {
 			return storage.Unversioned{}, fmt.Errorf("who wrote %s can't be told: no repository of the wiki keeps it", rel)
 		}
@@ -165,4 +169,16 @@ func (st *Store) storeDrafts(ask storage.UnversionedAsk) (map[string]storage.Unv
 		}
 	}
 	return ds, nil
+}
+
+// unmadeHolds: rel lies in a store the table lacks that its first write
+// makes (madeOnFirstWrite), so no draft of it is noted; false where the
+// registry can't judge.
+func (st *Store) unmadeHolds(rel string) bool {
+	key, _, ok := st.layoutOf(rel)
+	if !ok {
+		return false
+	}
+	listed, err := st.madeOnFirstWrite(key)
+	return err == nil && listed
 }
