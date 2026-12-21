@@ -367,10 +367,6 @@ func TestCloneShallowAndUnshallow(t *testing.T) {
 	}
 }
 
-// cloneHostileFix2: why the tests of 9c's review round 1 (R1, R3, R4)
-// wait: what they ask of ClonePack is closed by rps-9b's second fix.
-const cloneHostileFix2 = "closed by 9b fix2"
-
 // cloneHostileSame: two answers (out and err of ClonePack) a client
 // can't tell apart: both refused with the same bytes, or both served
 // with the same objects.
@@ -390,7 +386,6 @@ func cloneHostileSame(t *testing.T, what, outA string, errA error, outB string, 
 // hidden branch's, of a commit no ref reaches, and of the branch's own
 // (the want is of commits only); no pack carries a hidden page.
 func TestCloneRefusesObjectWants(t *testing.T) {
-	t.Skip(cloneHostileFix2)
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	other := cloneHostileCommit(t, d, "other")
@@ -407,7 +402,6 @@ func TestCloneRefusesObjectWants(t *testing.T) {
 // no ACK of a hidden tip, of a commit no ref reaches, nor of an id that
 // is nowhere; the branch is sent whole, as to a client with nothing.
 func TestCloneHidesHaves(t *testing.T) {
-	t.Skip(cloneHostileFix2)
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)
@@ -436,7 +430,6 @@ func TestCloneHidesHaves(t *testing.T) {
 // that is nowhere, and a deepen-not of a hidden branch as one of a
 // branch that doesn't exist: neither says what the repository holds.
 func TestCloneShallowNamesNothing(t *testing.T) {
-	t.Skip(cloneHostileFix2)
 	st, main, _, branch := cloneStore(t)
 	d := main.dir()
 	tip := cloneGit(t, d, "rev-parse", branch)
