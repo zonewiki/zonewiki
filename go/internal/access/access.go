@@ -1068,11 +1068,22 @@ func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 // folders that hold something (Pages.Folders). Zonewiki's own folders
 // (_…, .…) are none of them, and the caller leaves them out below these
 // too. Listed from what is there: a folder made since isn't searched,
-// rather than searched unasked. A folder that couldn't be listed is the
-// error, and none of them: what reads them refuses (the grep).
+// rather than searched unasked. A folder that couldn't be listed (under
+// SpaceStores one in a seen place's folder; of a place they don't see
+// none is looked at) is the error, and none of them: what reads them
+// refuses (the grep).
 func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 	if ac.Layout() == place.SpaceStores {
-		return ac.seenStores(user)
+		seen, err := ac.seenStores(user)
+		if err != nil {
+			return nil, err
+		}
+		for _, folder := range seen {
+			if _, err := ac.wikiPages().Folders(context.Background(), folder); err != nil {
+				return nil, err
+			}
+		}
+		return seen, nil
 	}
 	var out []string
 	main := ac.PlaceOf("page") // the main space's, whose folder is the wiki's top
@@ -1159,10 +1170,11 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 // SeenScope: the part of the wiki user sees, for what has the store
 // read it as a whole (grep_wiki, a tag's rename): the folders of
 // SeenFolders, each with all below it, and where the wiki's top is one,
-// the pages there but those user doesn't see (UnseenAtTop: a page named
-// spaces is no one's), left out. No folder: the zero Scope, which reads
-// nothing. A listing that failed is the error, never fewer folders or fewer pages
-// left out: what reads it refuses.
+// the pages there, both but the pages there user doesn't see
+// (UnseenAtTop: a page named spaces is no one's), left out. No folder:
+// the zero Scope, which reads nothing. A listing that failed is the
+// error, never fewer folders or fewer pages left out: what reads it
+// refuses.
 func (ac *Access) SeenScope(user Asker) (storage.Scope, error) {
 	folders, err := ac.SeenFolders(user)
 	if err != nil {
@@ -1177,6 +1189,13 @@ func (ac *Access) SeenScope(user Asker) (storage.Scope, error) {
 			in = in.And(storage.Under(f))
 		}
 	}
+	if ac.Layout() == place.SpaceStores {
+		unseen, err := ac.unseenIn(user, folders)
+		if err != nil {
+			return storage.Scope{}, err
+		}
+		return in.But(unseen...), nil
+	}
 	if !top {
 		return in, nil
 	}
@@ -1190,12 +1209,26 @@ func (ac *Access) SeenScope(user Asker) (storage.Scope, error) {
 // UnseenAtTop: the slugs of the pages at the wiki's top user doesn't see
 // ("spaces": a page named spaces is no one's), for what reads the top's
 // pages itself and must leave these out (content's grep, as its scope's
-// But): the store's pages there (Pages.Names of storage.In("")). A
-// listing that skipped an entry or failed is the error, never a shorter
-// list: what reads the top refuses.
+// But); under SpaceStores, where no page is at the top, those at the top
+// of each place they see (main/, dev/). A listing that skipped an entry
+// or failed is the error, never a shorter list: what reads them refuses.
 func (ac *Access) UnseenAtTop(user Asker) ([]string, error) {
+	tops := []string{""}
+	if ac.Layout() == place.SpaceStores {
+		var err error
+		if tops, err = ac.seenStores(user); err != nil {
+			return nil, err
+		}
+	}
+	return ac.unseenIn(user, tops)
+}
+
+// unseenIn: UnseenAtTop's pages, those directly in one of folders ("" the
+// wiki's top) that user doesn't see, as the store lists them (Pages.Names
+// of storage.In).
+func (ac *Access) unseenIn(user Asker, folders []string) ([]string, error) {
 	var out []string
-	err := ac.wikiPages().Names(context.Background(), storage.In(""), func(slug string) bool {
+	err := ac.wikiPages().Names(context.Background(), storage.In(folders...), func(slug string) bool {
 		if !ac.CanFind(user, slug) {
 			out = append(out, slug)
 		}

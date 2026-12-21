@@ -4,12 +4,10 @@ package access
 // from the wiki's pages_ext_test.go).
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
-	"syscall"
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -110,7 +108,8 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 // fails as a whole: its error, never fewer pages or none. The folder is
 // unlisted not by its mode, which root reads past, but by a path too long
 // for the system (accessUnlistable). A wiki whose folder became a file
-// (ENOTDIR, as root too) fails as a whole: never an empty wiki.
+// (ENOTDIR, as root too) fails as a whole, no store of it to be read:
+// never an empty wiki.
 func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed only a disk has")
 	t.Parallel()
@@ -128,8 +127,8 @@ func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 	if err := os.WriteFile(ac.Cfg.Data, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if pages, err := ac.IterPagesStrict(); !errors.Is(err, syscall.ENOTDIR) || len(pages) != 0 {
-		t.Errorf("the wiki's folder a file: %d pages, %v; want ENOTDIR", len(pages), err)
+	if pages, err := ac.IterPagesStrict(); err == nil || err.Error() != "a part of the wiki can't be read now" || len(pages) != 0 {
+		t.Errorf("the wiki's folder a file: %d pages, %v; want the router's refusal", len(pages), err)
 	}
 }
 

@@ -309,8 +309,9 @@ func (ac *Access) taskFolderHeld(files storage.Files, id string) bool {
 // the store holds something in (foldersOnDisk). Under OneStore
 // _tasks/files at the top, spaces/<name>/_tasks/files and
 // spaces/~/<user>/_tasks/files; under SpaceStores <key>/_tasks/files of
-// each store's folder (main, dev, ~/alice/home, ~/alice/journal), none at
-// the top. With an error where those can't be listed (those found so far
+// each store's folder (main, dev, ~/alice/home, ~/alice/journal), main's
+// whether or not it holds a file (as the top's under OneStore: a link
+// alone in it is none, and hides nothing), none at the top. With an error where those can't be listed (those found so far
 // then). Under SpaceStores listed from the router (foldersOnDisk): a
 // store a rescan dropped from the table (a space without its file, a user
 // removed) is not among them, nor its task files.
@@ -320,6 +321,10 @@ func (ac *Access) TaskFilesFolders() ([]string, error) {
 		out = append(out, place.TaskFilesDir)
 	}
 	folders, err := ac.foldersOnDisk()
+	if ac.Layout() == place.SpaceStores && !slices.Contains(folders, place.MainSpaceName) {
+		folders = append(folders, place.MainSpaceName)
+		slices.Sort(folders)
+	}
 	for _, folder := range folders {
 		out = append(out, folder+"/"+place.TaskFilesDir)
 	}
