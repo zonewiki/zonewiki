@@ -110,7 +110,8 @@ func TestFormatLastChangeEqualsBefore(t *testing.T) {
 // An export carries the last-change table (O2 a), each file at its place
 // under the archive's .zone/, for its owner alone.
 func TestExportCarriesLastChange(t *testing.T) {
-	dir, getenv := formatFrameWiki(t)
+	dir := transferR6Wiki(t, true).Store.Cfg.Data // main and dev, each its repository
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
 	tables := map[string]string{"dev.json": `{"root":"r","pages":{"b.md":{"author":"bob","email":"bob@example.com","at":1,"sha":"x"}}}` + "\n", "~/alice/home.json": "{}\n"}
 	for name, text := range tables {
 		formatFrameWrite(t, dir, ".zone/last-change/"+name, text)
