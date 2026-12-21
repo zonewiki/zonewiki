@@ -354,16 +354,21 @@ func (st *Store) tookSettings(old, s *Settings) {
 // ReloadMu held (a space's move, under its task lock). The returned
 // rest is what else a change in effect does (tookRest: the log, the
 // remote, SettingsTaken), for the caller to run once it let the task
-// lock go (SettingsTaken seeds tabs under it). A reload between the
+// lock go (SettingsTaken seeds tabs under it); err is the stores'
+// read's (scanStores) where it failed, the table then as its rules
+// leave it, not known to be at the move's new key: the caller stops
+// there (the move's intent kept before "renamed"), and still runs rest,
+// as the settings are swapped. A reload between the
 // swap and rest may run SettingsTaken with newer settings before rest
 // runs it with these: harmless, as SettingsTaken reads the settings in
 // effect, not the ones it is handed. Without settings in
-// effect (a command), the stores alone are read again.
-func (st *Store) SwapSpacesNow() (rest func()) {
+// effect, the stores alone are read again, which fails (no registry
+// judges them: scanStores' error).
+func (st *Store) SwapSpacesNow() (rest func(), err error) {
 	base := st.LatestSettings()
 	if base == nil {
-		st.rescanStores()
-		return func() {}
+		_, err := st.scanStores()
+		return func() {}, err
 	}
 	s := base.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), base.Spaces()))
 	st.FlightMu.Lock()
@@ -371,8 +376,8 @@ func (st *Store) SwapSpacesNow() (rest func()) {
 	old := st.swapSettings(s)
 	st.FlightMu.Unlock()
 	st.straysForgotten()
-	st.rescanStores()
-	return func() { st.tookRest(old, s) }
+	_, err = st.scanStores()
+	return func() { st.tookRest(old, s) }, err
 }
 
 // tookRest: tookSettings after the stores are read again.

@@ -103,9 +103,12 @@ func TestSpaceRenameFinishedFromEachStop(t *testing.T) {
 			spaceRenameAtNew(t, st, was)
 			st.HandOverRepo("dev", spaceRenameJournal)
 			st.ReloadMu.Lock()
-			rest := st.SwapSpacesNow()
+			rest, err := st.SwapSpacesNow()
 			st.ReloadMu.Unlock()
 			rest()
+			if err != nil {
+				t.Fatal(err)
+			}
 			st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 			if keys := takeFolderKeys(st); slices.Contains(keys, "dev") || !slices.Contains(keys, spaceRenameJournal) {
 				t.Errorf("keys %v, want the journal, not dev", keys)
@@ -232,9 +235,12 @@ func TestSpaceSwapNowTakesTheWaitingChange(t *testing.T) {
 		t.Fatal("in effect while a request runs")
 	}
 	st.ReloadMu.Lock()
-	rest := st.SwapSpacesNow()
+	rest, err := st.SwapSpacesNow()
 	st.ReloadMu.Unlock()
 	rest()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if st.Settings().Users["dave"] == nil || st.LatestSettings() != st.Settings() {
 		t.Error("the waiting change isn't in effect")
 	}
@@ -245,6 +251,33 @@ func TestSpaceSwapNowTakesTheWaitingChange(t *testing.T) {
 	st.EndRequest()
 	if st.Settings() != now {
 		t.Error("the request's end swapped again")
+	}
+}
+
+// SwapSpacesNow returns the stores' read's error where the list of the
+// repositories can't be read, and without settings in effect, where no
+// registry judges them: the table isn't known to be at the move's new
+// key.
+func TestSpaceSwapNowSaysAFailedScan(t *testing.T) {
+	for _, settings := range []bool{true, false} {
+		st := firstWriteStore(t, true)
+		if !settings {
+			st.Current.Store(nil)
+		}
+		swap := func() error {
+			st.ReloadMu.Lock()
+			rest, err := st.SwapSpacesNow()
+			st.ReloadMu.Unlock()
+			rest()
+			return err
+		}
+		if err := swap(); (err != nil) == settings {
+			t.Errorf("settings %v, the list intact: %v (without settings no registry judges the stores)", settings, err)
+		}
+		must(0, os.WriteFile(reposListPath(st.Cfg.Data), []byte("dev\n"), 0o600))
+		if err := swap(); err == nil {
+			t.Errorf("settings %v: a scan that failed swapped as done", settings)
+		}
 	}
 }
 
