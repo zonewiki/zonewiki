@@ -13,6 +13,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
@@ -164,7 +165,7 @@ func TestReplaceAcrossStoresSecondFailingSaysFirstLanded(t *testing.T) {
 	if msg := err.Error(); !strings.Contains(msg, "eplaced in dev and committed there") || !strings.Contains(msg, "in main") {
 		t.Errorf("told %q, want dev's replace said done and main's not", msg)
 	}
-	if msg := err.Error(); !strings.Contains(msg, "in main the change is written but not committed: those pages are kept as your drafts, committed by your next save of them") || strings.Contains(msg, "same call again") {
+	if msg := err.Error(); !strings.Contains(msg, "in main the change is written but not committed: those pages are kept as your drafts, committed under your name by the next save of them") || strings.Contains(msg, "same call again") {
 		t.Errorf("told %q, want main's pages said kept as alice's drafts, no call again", msg)
 	}
 	if head := movedAcrossHead(t, pg, "dev"); head != replaceStoresMessage {
@@ -213,6 +214,11 @@ func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
 	r, err := pg.ReplacePagesOp(sharedtest.HoldPages(t, pg), access.AsUser("dana"), writes, replaceStoresMessage, "pages before replacing foo")
 	if err == nil || r.Stores != 0 {
 		t.Errorf("landed in %d stores, told %v: the guide pulls in main/diary for dana", r.Stores, err)
+	}
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedNotFound {
+		t.Errorf("told %v, want a not-found refusal", err)
+	} else if text := re.Text(); !strings.Contains(text, `No page "main/diary"`) || strings.Contains(text, "secret") {
+		t.Errorf("refusal says %q, want No page \"main/diary\" and nothing of its text", text)
 	}
 	for _, key := range []storage.StoreKey{"main", "ops"} {
 		if head := movedAcrossHead(t, pg, key); head != before[key] {
