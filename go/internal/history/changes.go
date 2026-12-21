@@ -72,6 +72,20 @@ func CommitTrailers(via, source string) string {
 	return "\n\n" + strings.Join(lines, "\n")
 }
 
+// PartMark: what a part of a change across stores (store.LandSequence)
+// keeps of the change's whole message: where an assistant wrote it,
+// AssistantMark and the Assistant trailer naming its connection, so
+// that the part is still told as the assistant's; "" for any other.
+// Never the summary or the Source: they say what the whole change did,
+// which a reader of one store's part may not see.
+func PartMark(message string) string {
+	m := CommitMarkOfMessage(message)
+	if !m.ByAssistant() {
+		return ""
+	}
+	return " " + AssistantMark + "\n\n" + ViaTrailerKey + ": " + m.Assistant
+}
+
 // WithTrailers: a commit message with these trailer lines added to the ones
 // it has (Zonewiki's messages are a first line and, for an assistant's, its
 // trailers: CommitTrailers), or in a paragraph of their own after it,

@@ -93,7 +93,7 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 		return err
 	}, pg.writtenBy(append(slices.Collect(maps.Keys(over)), pg.TaskFilesRewritten(rewrite)...)))
 	copies, expect := pg.copyLands(a.uploads)
-	across := pg.movedAcrossSaid(slug, target, commitwords.NoteAppendedAway.Say(slug)+suffix, commitwords.NoteAppendedHere.Say(target)+suffix)
+	across := pg.movedAcrossSaid(slug, target, commitwords.NoteAppendedAway.Say(slug), commitwords.NoteAppendedHere.Say(target))
 	l := store.Landing{User: user.Name, Message: commitwords.NoteAppended.Say(slug, target) + suffix, Expect: expect}
 	failed, old, err := pg.landAppend(ph, user, append(files, copies...), to, rewrite, l, keep, pg.moveSequence(nil, across), slug)
 	switch {

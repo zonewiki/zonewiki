@@ -217,13 +217,15 @@ type movedAcross struct {
 
 // movedAcross: the words of a move of old (a page's slug, or a folder's
 // where folder) to new: PageMovedAway of old and PageMovedHere of new
-// (a folder's: FolderMovedAway, FolderMovedHere), each with suffix.
-func (pg *Pages) movedAcross(folder bool, old, new, suffix string) *movedAcross {
+// (a folder's: FolderMovedAway, FolderMovedHere), Zonewiki's words
+// alone: the mover's summary and source stay in the landing's message,
+// which a part never carries (store.Sequence's Say).
+func (pg *Pages) movedAcross(folder bool, old, new string) *movedAcross {
 	away, here := commitwords.PageMovedAway.Say(old), commitwords.PageMovedHere.Say(new)
 	if folder {
 		away, here = commitwords.FolderMovedAway.Say(old), commitwords.FolderMovedHere.Say(new)
 	}
-	return pg.movedAcrossSaid(old, new, away+suffix, here+suffix)
+	return pg.movedAcrossSaid(old, new, away, here)
 }
 
 // movedAcrossSaid: the words of a move of old (a page's slug, a

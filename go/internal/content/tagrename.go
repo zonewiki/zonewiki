@@ -389,12 +389,12 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 		_, err := cn.KeepPendingPages(ph, paths, "pages before renaming #"+plan.Old)
 		return err
 	}
-	msg := commitwords.TagRenamed.Say(plan.Old, plan.name) + suffix
+	words := commitwords.TagRenamed.Say(plan.Old, plan.name)
 	if plan.merges {
-		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
+		words = commitwords.TagMerged.Say(plan.Old, plan.name)
 	}
-	seq := &store.Sequence{Kind: store.SequenceTag, Say: func(store.SequencePart) string { return msg }, Tasks: tasksOf}
-	_, landed, err := cn.LandFiles(ph, user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: msg})
+	seq := &store.Sequence{Kind: store.SequenceTag, Say: func(store.SequencePart) string { return words }, Tasks: tasksOf}
+	_, landed, err := cn.LandFiles(ph, user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: words + suffix})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

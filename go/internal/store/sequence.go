@@ -36,8 +36,11 @@ const (
 // Sequence: how a landing across stores is said, part by part.
 type Sequence struct {
 	Kind string // one of the kinds above; another refuses the landing
-	// Say: the message of part p; it names only rels of p.Key. Not
-	// called for a landing in one store.
+	// Say: the words of part p, Zonewiki's own on one line, of p.Key's
+	// files alone: no summary, no source, no other store's name or rel
+	// (the landing's message says the whole change: LandSequence keeps
+	// only its assistant mark). Not called for a landing in one store,
+	// which keeps the landing's message.
 	Say func(p SequencePart) string
 	// Tasks: the ids of the tasks a part changes, of its writes' rels,
 	// named in its trailers (history.TaskTrailers); nil: none.
@@ -132,11 +135,12 @@ func appendNew(to, rels []string) []string {
 // LandSequence: l landed, where its rels lie in one store (always with
 // OneStore), as LandWrites lands it, l as handed, seq unasked; where
 // they lie in several, cut into parts (cutSequence), each landed by
-// LandWrites in its order with seq.Say's message and the trailers
-// Zone-Move or Zone-Step: <id> (a new id, 16 hex digits naming nothing)
-// and its tasks' (seq.Tasks), before its co-writers'. Refused before
-// anything is written: an unknown kind, no Say or a part it says
-// nothing for, a draft, what cutSequence refuses, a landing the wiki
+// LandWrites in its order with seq.Say's words, l's assistant mark
+// (history.PartMark: never its summary or source, which say the whole
+// change) and the trailers Zone-Move or Zone-Step: <id> (a new id, 16
+// hex digits naming nothing) and its tasks' (seq.Tasks), before its
+// co-writers'. Refused before anything is written: an unknown kind, no
+// Say or a part it says nothing for or more than a line, a draft, what cutSequence refuses, a landing the wiki
 // has no room for (CheckRoom of all its parts, unless it AsksNoRoom),
 // a part whose message doesn't read back as marked with the id
 // (CommitMarkOfMessage: another mark in Say's words, the mark after a
@@ -175,20 +179,8 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 	s := SequenceLanded{ID: newSequenceID()}
 	st.sequenceLanding(s.ID, true)
 	defer st.sequenceLanding(s.ID, false)
-	for i := range parts {
-		say := seq.Say(parts[i].SequencePart)
-		if strings.TrimSpace(say) == "" {
-			return SequenceLanded{}, fmt.Errorf("a sequence's part in the store %q without a message: refused, nothing written", parts[i].Key)
-		}
-		lines := []string{key + ": " + s.ID}
-		if seq.Tasks != nil {
-			lines = append(lines, history.TaskTrailers(seq.Tasks(partRels(parts[i].l.Writes)))...)
-		}
-		parts[i].l.Message = history.WithTrailers(say, lines)
-		m := history.CommitMarkOfMessage(parts[i].l.Message)
-		if read := map[string]string{history.MoveTrailerKey: m.Move, history.StepTrailerKey: m.Step}[key]; read != s.ID {
-			return SequenceLanded{}, fmt.Errorf("a sequence's part in the store %q whose message git wouldn't read as marked %s: refused, nothing written", parts[i].Key, s.ID)
-		}
+	if err := sayParts(seq, key, s.ID, l.Message, parts); err != nil {
+		return SequenceLanded{}, err
 	}
 	if err := st.sequenceAsked(l, parts); err != nil {
 		return SequenceLanded{}, err
@@ -204,6 +196,34 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 		return s, err
 	}
 	return s, st.landParts(ctx, &s, in, parts)
+}
+
+// sayParts: each part's message: seq.Say's words (one line), the
+// assistant's mark of message, the whole landing's (history.PartMark),
+// and the trailers key: id and its tasks' (seq.Tasks). Refused,
+// nothing written: words that are empty or more than a line, or a
+// message git wouldn't read back as marked id.
+func sayParts(seq Sequence, key, id, message string, parts []seqPart) error {
+	mark := history.PartMark(message)
+	for i := range parts {
+		say := seq.Say(parts[i].SequencePart)
+		switch {
+		case strings.TrimSpace(say) == "":
+			return fmt.Errorf("a sequence's part in the store %q without a message: refused, nothing written", parts[i].Key)
+		case strings.ContainsAny(say, "\r\n"):
+			return fmt.Errorf("a sequence's part in the store %q said in more than a line: refused, nothing written", parts[i].Key)
+		}
+		lines := []string{key + ": " + id}
+		if seq.Tasks != nil {
+			lines = append(lines, history.TaskTrailers(seq.Tasks(partRels(parts[i].l.Writes)))...)
+		}
+		parts[i].l.Message = history.WithTrailers(say+mark, lines)
+		m := history.CommitMarkOfMessage(parts[i].l.Message)
+		if read := map[string]string{history.MoveTrailerKey: m.Move, history.StepTrailerKey: m.Step}[key]; read != id {
+			return fmt.Errorf("a sequence's part in the store %q whose message git wouldn't read as marked %s: refused, nothing written", parts[i].Key, id)
+		}
+	}
+	return nil
 }
 
 // landParts: parts landed in their order into s, each noted in the

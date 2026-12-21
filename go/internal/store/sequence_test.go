@@ -416,29 +416,73 @@ func TestSequenceTrailerPerKind(t *testing.T) {
 	}
 }
 
-// A part's words ending in a free-text paragraph still get the mark in a
-// trailer block of its own; words whose read-back mark isn't the
-// sequence's (another mark in them) are refused, nothing written.
+// sequencePartsSaidAs: what an assistant's landing says, its summary
+// and source naming the other store, which no part may carry.
+const sequencePartsSaidAs = "Move it: dev's secret plan (MCP)\n\nAssistant: Claude\nSource: https://dev.example/secret"
+
+// Each part of a sequence, of every kind, is said in its own words and
+// the assistant's mark alone: no summary, no source, no other store's
+// name; a landing in one store keeps its message whole.
+func TestSequencePartsSayNoSummaryNorSource(t *testing.T) {
+	st, main, dev, _ := routedStore(t)
+	for i, c := range []struct{ kind, key string }{
+		{SequenceMove, "Zone-Move"}, {SequenceTasks, "Zone-Move"}, {SequenceTag, "Zone-Step"}, {SequenceUndo, "Zone-Step"},
+	} {
+		n := string(rune('a' + i))
+		s, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: sequencePartsSaidAs, Writes: []storage.Write{
+			routedText("main/"+n+".md", n), routedText("dev/"+n+".md", n),
+		}}, sequenceSays(c.kind))
+		if err != nil {
+			t.Fatalf("%s: %v", c.kind, err)
+		}
+		for _, r := range []*repo{main, dev} {
+			got := sequenceLastMessage(r)
+			if want := string(r.key) + " gains (MCP)\n\nAssistant: Claude\n" + c.key + ": " + s.ID; got != want {
+				t.Errorf("%s: %s's message %q, want %q", c.kind, r.key, got, want)
+			}
+			other := map[*repo]string{main: "dev", dev: "main"}[r]
+			for _, never := range []string{"secret", "Source", other} {
+				if strings.Contains(got, never) {
+					t.Errorf("%s: %s's message %q says %q", c.kind, r.key, got, never)
+				}
+			}
+			if files := r.RunGit("show", "--format=", "--name-only", "HEAD").Stdout; strings.TrimSpace(files) != n+".md" {
+				t.Errorf("%s: %s's commit holds %q, want its own %s.md alone", c.kind, r.key, files, n)
+			}
+		}
+	}
+	if _, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: sequencePartsSaidAs, Writes: []storage.Write{
+		routedText("dev/one.md", "one"),
+	}}, sequenceSays(SequenceMove)); err != nil {
+		t.Fatal(err)
+	}
+	if got := sequenceLastMessage(dev); got != sequencePartsSaidAs {
+		t.Errorf("a landing in one store said %q, want its message whole", got)
+	}
+}
+
+// A part's words are one line: words with a paragraph of their own (a
+// note, another mark, a mark after a cut line) are refused, nothing
+// written; the mark reads back after an assistant's trailer.
 func TestSequenceMarkReadBack(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
-	noted := sequenceSays(SequenceMove)
-	noted.Say = func(p SequencePart) string { return string(p.Key) + " gains\n\nA note" }
-	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
+	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Move (MCP)\n\nAssistant: claude", Writes: []storage.Write{
 		routedText("main/a.md", "a"), routedText("dev/a.md", "a"),
-	}}, noted)
+	}}, sequenceSays(SequenceMove))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []*repo{main, dev} {
-		if got, want := sequenceLastMessage(r), string(r.key)+" gains\n\nA note\n\nZone-Move: "+s.ID; got != want {
+		if got, want := sequenceLastMessage(r), string(r.key)+" gains (MCP)\n\nAssistant: claude\nZone-Move: "+s.ID; got != want {
 			t.Errorf("%s's message %q, want %q", r.key, got, want)
 		}
-		if m := history.CommitMarkOfMessage(sequenceLastMessage(r)); m.Move != s.ID {
-			t.Errorf("%s's mark %+v, want move %s", r.key, m, s.ID)
+		if m := history.CommitMarkOfMessage(sequenceLastMessage(r)); m.Move != s.ID || m.Assistant != "claude" {
+			t.Errorf("%s's mark %+v, want move %s by claude", r.key, m, s.ID)
 		}
 	}
 	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 	for name, say := range map[string]string{
+		"a note":           "x\n\nA note",
 		"another mark":     "x\n\nZone-Move: 00000000000000aa",
 		"after a cut line": "x\n\n# ------------------------ >8 ------------------------\nZone-Step: 00000000000000aa",
 	} {

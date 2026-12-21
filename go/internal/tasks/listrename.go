@@ -583,7 +583,7 @@ func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *lis
 	}
 	var seq *store.Sequence
 	if plan.to != plan.l.Owner {
-		tl.Writes, seq = tk.registryLast(plan.l.Owner, tl.Writes), tk.listMoveSequence(plan, message, suffix)
+		tl.Writes, seq = tk.registryLast(plan.l.Owner, tl.Writes), tk.listMoveSequence(plan, message)
 	}
 	var files []shared.FileLand
 	paths := make([]string, len(plan.Pages))
@@ -632,30 +632,31 @@ func (tk *Tasks) registryRel(owner access.Owner) string {
 // paired by the two registries; the part in the store it goes to said
 // in message (the op's own words, which name only that place: its
 // store's own), the part it leaves in ListMovedAway, naming neither the
-// place nor its group; each with suffix. In one store LandSequence lands
+// place nor its group; neither with the landing's suffix (its summary
+// and source: LandSequence keeps only who wrote it). In one store LandSequence lands
 // it as one, with the landing's own message.
-func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message, suffix string) *store.Sequence {
+func (tk *Tasks) listMoveSequence(plan *listRenamePlan, message string) *store.Sequence {
 	from, to := tk.registryRel(plan.l.Owner), tk.registryRel(plan.to)
-	return &store.Sequence{Kind: store.SequenceMove, Pairs: [][2]string{{from, to}}, Say: listMoveSays(tk.StoreOf, from, to, plan.l.Name, message, suffix)}
+	return &store.Sequence{Kind: store.SequenceMove, Pairs: [][2]string{{from, to}}, Say: listMoveSays(tk.StoreOf, from, to, plan.l.Name, message)}
 }
 
 // listMoveSays: the words of each part of a list's move (listMoveSequence)
 // from the registry rel from to the registry rel to, kept where storeOf
 // says (Store.StoreOf): the old store's part ListMovedAway, every other
 // message. Fail closed: where the old store can't be told, message in
-// the new store's part alone,
-// TasksChanged in every other (the old store's readers may not see the
-// new place), and TasksChanged in every part where neither can.
-func listMoveSays(storeOf func(string) (storage.StoreKey, string, bool), from, to, name, message, suffix string) func(store.SequencePart) string {
+// the new store's part alone, TasksChanged in every other (the old
+// store's readers may not see the new place), and TasksChanged in every
+// part where neither can.
+func listMoveSays(storeOf func(string) (storage.StoreKey, string, bool), from, to, name, message string) func(store.SequencePart) string {
 	away, _, awayOK := storeOf(from)
 	there, _, thereOK := storeOf(to)
 	return func(p store.SequencePart) string {
 		switch {
 		case awayOK && p.Key == away:
-			return commitwords.ListMovedAway.Say(name) + suffix
+			return commitwords.ListMovedAway.Say(name)
 		case awayOK, thereOK && p.Key == there:
-			return message + suffix
+			return message
 		}
-		return commitwords.TasksChanged.Say() + suffix
+		return commitwords.TasksChanged.Say()
 	}
 }

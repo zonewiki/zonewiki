@@ -173,7 +173,7 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 	}
 	putFile(t, cn, "dev/notes/p.md", []byte("# P\n\n[[plan]] [[roadmap]]\n"))
 	ph := sharedtest.HoldPages(t, cn)
-	_, err := cn.MovePage(ph, alice, cn.SafePath("dev/notes/p"), cn.SafePath("ops/p"), "dev/notes/p", "ops/p", "Move", nil, cn.movedAcross(false, "dev/notes/p", "ops/p", ""), yes)
+	_, err := cn.MovePage(ph, alice, cn.SafePath("dev/notes/p"), cn.SafePath("ops/p"), "dev/notes/p", "ops/p", "Move", nil, cn.movedAcross(false, "dev/notes/p", "ops/p"), yes)
 	var ask *shared.AskError
 	if !errors.As(err, &ask) || ask.Digest() == yes || !strings.Contains(ask.Facts, "[[roadmap]]") {
 		t.Fatalf("a link added since: %v", err)
@@ -181,7 +181,7 @@ func TestPlainLinksYesBindsTheWrite(t *testing.T) {
 	if storePage(cn, "ops/p.md") != "" || !strings.Contains(storePage(cn, "dev/notes/p.md"), "[[roadmap]]") {
 		t.Fatal("moved without a yes to its links")
 	}
-	if _, err := cn.MovePage(ph, alice, cn.SafePath("dev/notes/p"), cn.SafePath("ops/p"), "dev/notes/p", "ops/p", "Move", nil, cn.movedAcross(false, "dev/notes/p", "ops/p", ""), ask.Digest()); err != nil {
+	if _, err := cn.MovePage(ph, alice, cn.SafePath("dev/notes/p"), cn.SafePath("ops/p"), "dev/notes/p", "ops/p", "Move", nil, cn.movedAcross(false, "dev/notes/p", "ops/p"), ask.Digest()); err != nil {
 		t.Fatal(err)
 	}
 	if got := storePage(cn, "ops/p.md"); got != "# P\n\nplan roadmap\n" {

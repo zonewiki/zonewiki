@@ -232,7 +232,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 		}
 	}
 	partTasks := cn.undoPartTasks(tasks, plan.Tasks)
-	seq := &store.Sequence{Kind: store.SequenceUndo, Say: func(p store.SequencePart) string { return plan.MessageIn(p.Key) + suffix }, Tasks: partTasks}
+	seq := &store.Sequence{Kind: store.SequenceUndo, Say: func(p store.SequencePart) string { return plan.MessageIn(p.Key) }, Tasks: partTasks}
 	written, landed, err := cn.LandFiles(ph, user, files, shared.FileWrites{Tasks: tasks, Sequence: seq}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)

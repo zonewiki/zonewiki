@@ -115,8 +115,8 @@ func TestTaskMovedAcrossStoresGainThenLoss(t *testing.T) {
 	for _, key := range []string{"dev", "main"} {
 		msg := taskMove4g1Git(t, ac, key, "log", "-1", "--format=%B")
 		m := history.CommitMarkOfMessage(msg)
-		if !strings.HasPrefix(msg, "Move task to another space\n") || m.Move == "" || !strings.Contains(msg, "\nTask: m1") {
-			t.Errorf("%s's commit %q: want the write's words, a Zone-Move mark and the task m1", key, msg)
+		if !strings.HasPrefix(msg, "Change tasks\n") || m.Move == "" || !strings.Contains(msg, "\nTask: m1") {
+			t.Errorf("%s's commit %q: want Zonewiki's words, a Zone-Move mark and the task m1", key, msg)
 		}
 		if other := map[string]string{"dev": "main/", "main": "dev/"}[key]; strings.Contains(msg, other) {
 			t.Errorf("%s's commit names %s: %q", key, other, msg)

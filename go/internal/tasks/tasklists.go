@@ -1216,8 +1216,8 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 		paths = append(paths, path...)
 	}
 	mine, theirs := tk.listFilesApart(user, l.Owner, paths)
-	msg := commitwords.ListDeleted.Say(l.Name) + suffix
-	err := listsLanded(tk.TaskFiles.WriteBothSaidLocked(user, plan.Active, plan.Closed, msg, tk.listOwnStoreSays(l.Owner, msg, suffix), mine...))
+	msg := commitwords.ListDeleted.Say(l.Name)
+	err := listsLanded(tk.TaskFiles.WriteBothSaidLocked(user, plan.Active, plan.Closed, msg+suffix, tk.listOwnStoreSays(l.Owner, msg), mine...))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
@@ -1229,17 +1229,17 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 // listOwnStoreSays: what each store's part of a list op landing across
 // stores says (taskfiles' in): msg, which names the list, in the store
 // of owner's registry (the list's place: its readers see the list),
-// TasksChanged with suffix in every other, whose readers may see none of
-// that place (a private list's tasks moved into the main space): the
-// way listMoveSequence words its parts per store. A place whose store
+// TasksChanged in every other, whose readers may see none of that place
+// (a private list's tasks moved into the main space), Zonewiki's words
+// alone, as listMoveSequence words its parts per store. A place whose store
 // can't be told names the list in no part.
-func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg, suffix string) taskfiles.PartWords {
+func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) taskfiles.PartWords {
 	own, _, ok := tk.StoreOf(tk.registryRel(owner))
 	return func(key storage.StoreKey) string {
 		if ok && key == own {
 			return msg
 		}
-		return commitwords.TasksChanged.Say() + suffix
+		return commitwords.TasksChanged.Say()
 	}
 }
 

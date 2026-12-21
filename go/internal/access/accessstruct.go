@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -175,9 +176,10 @@ func (ac *Access) taskStoreOf(owner Owner) (storage.StoreKey, error) {
 // lie in several (a task moved between owners kept in two spaces'
 // stores) as a sequence of the kind store.SequenceTasks, cut at the
 // write's barriers into rounds (every store's gains before any loss),
-// each part said with message (a task's words name no rel), or in's
-// words for its store where in is set (a list's delete: no part names
-// the list in a store whose readers may not see it), and naming
+// each part said in Zonewiki's words, in's for its store where in is set
+// (a list's delete: no part names the list in a store whose readers may
+// not see it), else TasksChanged (message's summary and source say the
+// whole change, none of a part's), and naming
 // the tasks whose old or new copy is in its files (Touches.In: design
 // 13.11, task trailers per part). Its Landed: the parts' merged. Its errors as the
 // store says them: storage.ErrNotCommitted (pagefiles.WrittenAnyway)
@@ -197,7 +199,7 @@ func (ac *Access) commitTasks(user, message string, in taskfiles.PartWords, task
 			if in != nil {
 				return in(p.Key)
 			}
-			return message
+			return commitwords.TasksChanged.Say()
 		},
 		Tasks: tasks.In,
 	})

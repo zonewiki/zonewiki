@@ -741,6 +741,10 @@ Zonewiki's words are worked out from the files the reader sees alone, so they do
 
 These are Zonewiki's own commit messages' words, so a page's History names them by kind as it names those (Update → Edited, Create → Created, Rename → Renamed from “…”), and each name is on one line.
 
+**A change across several repositories writes each repository's commit plainly**: a move, a task moved between spaces, a tag's rename or an undo whose files lie in several is one commit per repository (`store.LandSequence`), each in Zonewiki's own words about that repository's files alone ("Move the page a to another space", "Change tasks", "Rename tag #a to #b", "Undo 3 changes: made in other spaces"), with no summary and no source, since a reader of one repository (or a clone of it) reads its commits whole.
+Only who wrote it stays: an assistant's part keeps "(MCP)" and its `Assistant` trailer (`history.PartMark`), and the sequence's trailer (`Zone-Move`, `Zone-Step`) that an undo and the pairing read.
+So the mover reads no summary on such a change either; a change within one repository keeps its message as written (`TestSequencePartsSayNoSummaryNorSource` in `go/internal/store`, `TestMoveAcrossStoresPartsSayNoSummary` in `go/internal/pages`).
+
 **A move between spaces kept in different repositories is two commits, one in each** (Moving a page to another space in `docs/spec/spaces.md`), each naming its own space's names alone, the two paired by their `Zone-Move` trailer and the move's pairing (`.zone/moves/<id>.json`: which version of which repository took the old names away and which made the new, and the names).
 What each reader is told of them is worked out when read (`CommitSaid`, `movePartOf`), from the pairing, never from words in the commit:
 
@@ -748,7 +752,7 @@ What each reader is told of them is worked out when read (`CommitSaid`, `movePar
 |------|------|------|
 | sees the old space only | as written, "Move the page a to another space" (History: Moved to another space); told in Zonewiki's words, "Moved “a” out of this space" | no row |
 | sees the new space only | no row | as written, "Move the page b in from another space" (History: Moved in from another space); in Zonewiki's words, "Moved in from another space" |
-| sees both (the other side's names in its repository at its version, `CanSeeInHistoryAt`) | "Moved to “b”" (History the same), a summary after it kept; linked to the page b | "Moved from “a”" (History the same); linked to the old name's history |
+| sees both (the other side's names in its repository at its version, `CanSeeInHistoryAt`) | "Moved to “b”" (History the same); linked to the page b | "Moved from “a”" (History the same); linked to the old name's history |
 
 So Changes shows such a move as two rows, each with its own `<hash>@<space>`, and who sees both reads in each where the page went or came from; the link (beside the row's pages in Changes, beside Changes in a page's History; the MCP tool `history` gives no link: across the wiki it names the other side among the row's pages, of a page the words alone) is there only for who sees the other side, as the words are. Several pages moved at once (a folder) read "Move N pages", with no link. A page's History stays within its space all the same.
 The name and the link follow one rule, the one every name in a row follows (a rename within one space too): the reader may read the other side's name in its repository at its version, as they may reach that space now (`CanSeeInHistoryAt`; who has left the space since reads the one-sided words), and in sharing mode the other side is a page that is shared (`ShownAt`: a page tagged or kept in a folder not for sharing, as it is now, is named nowhere, and its row reads the one-sided words). The link goes to the other side's address (the page, the old name's history), not to a version of it: a page that moved on or was deleted since answers there as any old link to it does.

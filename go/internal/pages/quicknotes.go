@@ -181,7 +181,7 @@ func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, fol
 		kept, err = pg.KeepPending(ph, oldPath, slug)
 		return err
 	}
-	across := pg.movedAcross(false, slug, newSlug, suffix)
+	across := pg.movedAcross(false, slug, newSlug)
 	_, err = pg.MovePage(ph, user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep, across, yes)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err

@@ -84,7 +84,7 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 // spaces' names out of its words, and the doors hide what a reader may
 // not see, as under format 1-3's OneStore).
 func (pg *Pages) HistoryAcrossRefused(old, new string) error {
-	a := pg.movedAcross(false, old, new, "")
+	a := pg.movedAcross(false, old, new)
 	if !a.oldOK || !a.newOK {
 		oplog.Logf("a move refused: %q or %q is in none of the wiki's stores", old, new)
 		return refusal.Refuse(store.MsgSequenceNoStore)
@@ -116,7 +116,7 @@ func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newS
 		kept, err = pg.KeepPending(ph, path, slug)
 		return err
 	}
-	across := pg.movedAcross(false, slug, newSlug, suffix)
+	across := pg.movedAcross(false, slug, newSlug)
 	changed, err = pg.MovePage(ph, user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep, across, yes)
 	return pg.SeenFiles(user, changed), kept, err
 }
@@ -273,7 +273,7 @@ func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, ne
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	across := pg.movedAcross(true, folder, newFolder, suffix)
+	across := pg.movedAcross(true, folder, newFolder)
 	return pg.moveFolderPages(ph, user, folder, newFolder, suffix, yes, paths, across)
 }
 

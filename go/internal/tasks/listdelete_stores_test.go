@@ -92,8 +92,8 @@ func TestListMoveFromAStoreThatCantBeToldSaysTheMoveOnlyWhereItGoes(t *testing.T
 		key, inner, ok := place.StoreOf(place.SpaceStores, rel)
 		return storage.StoreKey(key), inner, ok
 	}
-	say := listMoveSays(storeOf, "_tasks/lists.json", "dev/_tasks/lists.json", "board", "Move list #board to the space dev", " (via x)")
-	for key, want := range map[storage.StoreKey]string{"dev": "Move list #board to the space dev (via x)", "main": "Change tasks (via x)", "ops": "Change tasks (via x)"} {
+	say := listMoveSays(storeOf, "_tasks/lists.json", "dev/_tasks/lists.json", "board", "Move list #board to the space dev")
+	for key, want := range map[storage.StoreKey]string{"dev": "Move list #board to the space dev", "main": "Change tasks", "ops": "Change tasks"} {
 		if got := say(store.SequencePart{Key: key}); got != want {
 			t.Errorf("%s's part says %q, want %q", key, got, want)
 		}
