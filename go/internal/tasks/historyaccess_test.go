@@ -65,11 +65,13 @@ func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
 }
 
 // A merge in the main space's store whose message is the one Zonewiki
-// writes for a list of dev's moved into the main space: a merge says
-// nothing of what came to where bob sees (as git's log without -m listed
-// none of its files), and the main space's store can't hold dev's
-// registry, so the list's name, dev's alone, stays hidden from him;
-// alice, in dev, reads it.
+// writes for a list of dev's moved into the main space, while dev still
+// has the list: the list's name, dev's alone, stays hidden from bob;
+// alice, in dev, reads it. What hides it is today's registries
+// (NamesListUnseen): main's store holds no registry of dev's, so the
+// merge's own reading (listCameToSeen's "a merge says nothing came") is
+// never reached from one space's store, as no store holds a registry its
+// reader sees beside one he doesn't; under OneStore it was.
 func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 	storeOnDiskOnly(t, "a merge, made with git; the SQLite store's versions have one parent")
 	t.Parallel()

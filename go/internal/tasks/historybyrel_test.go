@@ -90,8 +90,11 @@ func TestR5MarkOfOneStoreIsTodaysFile(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
 		t.Skip("no git, or the wiki kept in another store")
 	}
-	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
-	storetest.GitOn(t, tk.Store)
+	tk := testTasks(t, map[string]string{"a": "# A\n"})
+	tk.Cfg.Caps.History = true
+	if err := tk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
 	tk.markTasksChecked(true)
 	head := r5MarkHead(t, tk, "")
 	if got, err := os.ReadFile(tk.TasksCheckedPath()); err != nil || string(got) != "2 users=true head="+string(head)+"\n" {
