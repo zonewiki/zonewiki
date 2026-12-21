@@ -63,7 +63,7 @@ def tilde_in_name(slug):
     the users' folders' spelling before (spaces/~alice/x) among them
     (msgPageNameTilde): of the name alone, not of who is there."""
     return (f'A page or folder can\'t have a "~" in its name ("{slug}"): only the folder of the '
-            "personal spaces is called so, and a personal space's pages are in spaces/~/<name>/.")
+            "personal spaces is called so, and a personal space's pages are in ~/<name>/home/.")
 
 
 def _upto(*parts):

@@ -104,15 +104,28 @@ def test_title_and_remove_are_hers_alone_and_remove_keeps_the_pages(client, wiki
     assert not (wiki / layout.member_list("~alice/journal")).exists()
 
 
-def test_a_folder_spelled_in_another_case_gets_its_home_and_no_second_folder(client, wiki):
-    (wiki / layout.private("alice", "Journal")).mkdir(parents=True)
-    (wiki / layout.private("alice", "Journal", "day.md")).write_text("# Day\n")
+def test_a_folder_spelled_in_another_case_is_no_part_of_the_space(client, wiki):
+    """A folder in ~/alice/ no space is of, put there by hand, its name the
+    new space's in another case: the space gets its own folder and home,
+    and what lay in the other stays on disk as it was, in no space and
+    shown to no one, bob or alice."""
+    day = wiki / layout.private("alice", "Journal", "day.md")
+    day.parent.mkdir(parents=True)
+    day.write_text("# Day\n\nquillwort\n")
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
     resp = client.get("/private/journal", headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.private('alice', 'Journal', 'index')}"
-    assert (wiki / layout.private("alice", "Journal", "index.md")).exists() and not (wiki / layout.private("alice", "journal")).exists()
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.private('alice', 'journal', 'index')}"
+    assert (wiki / layout.private("alice", "journal", "index.md")).exists()
+    assert day.read_text() == "# Day\n\nquillwort\n" and not (wiki / layout.private("alice", "journal", "day.md")).exists()
+    for who in ("alice", "bob"):
+        sign_in(client, who)
+        for name in ("Journal", "journal"):
+            resp = client.get(f"/page/{layout.private('alice', name, 'day')}", headers=HOST)
+            assert "quillwort" not in body(resp), (who, name)
+        found = client.get("/api/search?q=quillwort", headers=HOST)
+        assert found.status_code == 200 and "Journal" not in body(found) and "journal/day" not in body(found), who
 
 
 def test_a_viewer_and_sharing_mode_make_none(client, wiki):

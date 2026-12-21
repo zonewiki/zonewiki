@@ -297,29 +297,29 @@ def test_it_watches_and_unwatches_only_a_folder_it_reaches(client, group_wiki, m
     assert watches() == []
 
 
-def test_a_folder_it_moves_takes_no_watch_to_where_it_doesnt_reach(client, group_wiki, monkeypatch):
-    """A folder's move carries the watches of what moved, to where the mover
-    could have set them: a connection given one group moves a folder to
-    spaces/, its pages into that group, and no watch of alice's lands on
-    the folder of her other group, nor on spaces/ itself."""
+def test_a_folder_it_moves_takes_her_watches_along_and_names_no_other(client, group_wiki, monkeypatch):
+    """A folder's move carries the watches of what moved. One made by a
+    connection given one group, from main into that group, takes alice's on
+    the folder and in it there; hers on her other group, which it wasn't
+    given, stays as it was and is in nothing it is told, nor can it move
+    the folder on into that group."""
     monkeypatch.setattr(settings, "USER_SETTINGS", {**settings.USER_SETTINGS, "alice": {"groups": "dev, ops"}})
-    only_dev = connect(client, "alice", "alice-pw", see=["space:main", "space:dev"])
-    file = group_wiki / ".zone/watch/alice.json"
-    watches = lambda: sorted(json.loads(file.read_text())["watch"])  # noqa: E731
-    assert not errors(client, only_dev, "write_page", slug="main/x/dev/a", content="# A\n")[1]
-    for slug in ("x/", "x/dev/", "x/ops/"):
-        assert not errors(client, only_dev, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, only_dev, "rename_page", slug="main/x/", new_slug="spaces", confirm=confirm_of(errors(client, only_dev, "rename_page", slug="main/x/", new_slug="spaces")[0]))
-    assert not refused and (group_wiki / layout.space("dev", "a.md")).exists(), text
-    assert watches() == ["dev/", "x/", "x/ops/"]
-    # A connection given everything moves as a person does: the folder's own watch goes along.
-    full = connect(client, "alice", "alice-pw")
-    assert not errors(client, full, "write_page", slug="main/y/dev/b", content="# B\n")[1]
-    for slug in ("y/", "y/ops/"):
+    only_dev, full = connect(client, "alice", "alice-pw", see=["space:main", "space:dev"]), connect(client, "alice", "alice-pw")
+    watches = lambda: sorted(json.loads((group_wiki / ".zone/watch/alice.json").read_text())["watch"])  # noqa: E731
+    write_page(group_wiki, layout.space("ops", "x/secret"), "# Ops\n")
+    assert not errors(client, only_dev, "write_page", slug="main/x/sub/a", content="# A\n")[1]
+    for slug in ("main/x/", "main/x/sub/", "ops/x/"):
         assert not errors(client, full, "watch_page", slug=slug)[1], slug
-    text, refused = errors(client, full, "rename_page", slug="main/y/", new_slug="spaces", confirm=confirm_of(errors(client, full, "rename_page", slug="main/y/", new_slug="spaces")[0]))
-    assert not refused, text
-    assert watches() == ["spaces/", "dev/", "x/", "x/ops/", "y/ops/"]
+    guides = re.findall(r"dev/AGENTS:[0-9a-f]{8}", call(client, only_dev, "read_guides", slug="dev/x/a"))[:1]
+    move = lambda src, to, **yes: errors(client, only_dev, "rename_page", slug=src, new_slug=to, guides=guides, **yes)  # noqa: E731
+    asked = move("main/x/", "dev/x")[0]
+    text, refused = move("main/x/", "dev/x", confirm=confirm_of(asked))
+    assert not refused and (group_wiki / layout.space("dev", "x/sub/a.md")).exists(), text
+    assert watches() == ["dev/x/", "dev/x/sub/", "ops/x/"]
+    assert "ops" not in asked + text + call(client, only_dev, "history", watched=True)
+    text, refused = move("dev/x/", "ops/x")
+    assert refused and (group_wiki / layout.space("dev", "x/sub/a.md")).exists(), text
+    assert watches() == ["dev/x/", "dev/x/sub/", "ops/x/"]
 
 
 def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_wiki):
@@ -336,21 +336,9 @@ def test_what_she_watches_where_it_doesnt_reach_is_nothing_to_it(client, group_w
     client.post("/logout", headers=HOST)
     assert call(client, only_dev, "history", watched=True) == nothing              # as before she watched it
     assert "The user watches nothing" not in call(client, full, "history", watched=True)
-    # A watch of spaces/, the folder of her groups' folders and her private one, covers what it reaches:
-    # told to both, and listed for her.
-    assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
-    assert client.post("/watch", data={"folder": layout.own("alice"), "on": "0"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="spaces"' not in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
-    assert client.post("/watch", data={"folder": "spaces"}, headers=HOST).status_code == 303
-    assert 'name="folder" value="spaces"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
-    client.post("/logout", headers=HOST)
-    for access in (only_dev, full):
-        assert "The user watches nothing" not in call(client, access, "history", watched=True)
     only_private = connect(client, "alice", "alice-pw", see=["private", "space:main"])         # none of her groups
-    assert "The user watches nothing" not in call(client, only_private, "history", watched=True)   # spaces/ has her private place too
     # A watch of ~/alice/home/, which covers her private place: told to who has it, listed for her, ended there.
     assert client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST).status_code == 302
-    assert client.post("/watch", data={"folder": "spaces", "on": "0"}, headers=HOST).status_code == 303
     assert client.post("/watch", data={"folder": layout.own("alice")}, headers=HOST).status_code == 303
     assert 'name="folder" value="~/alice/home"' in client.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
     client.post("/logout", headers=HOST)

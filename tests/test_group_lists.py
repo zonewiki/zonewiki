@@ -1639,25 +1639,28 @@ def test_a_move_whose_files_cant_go_along_is_refused(client, wiki):
         assert sign_in(client, who).get(url, headers=HOST).data == PNG
 
 
-def test_a_start_takes_a_tasks_files_to_its_space(client, wiki):
-    """A task's files a start finds outside its space's folder (a carry cut
-    off, or a wiki moved into spaces/ before the files went along, where
-    they lie in the main space's folder and answer no one) go to its space,
-    said in the log and committed; a folder of no task stays."""
+def test_a_start_leaves_a_tasks_files_in_another_space_to_no_one(client, wiki):
+    """A task's files a start finds in another space's folder than its own
+    (a move between two spaces cut off after the task went): they are in
+    another repository, which no start moves a file out of. They stay on
+    disk and in it, said in the log, and answer no one, not even who sees
+    the task or the space they lie in; the folder of no task stays too."""
     tid, gone = IDS["open"], "0a1b2c3d-0000-4000-8000-0000000000aa"
-    for rel in (layout.task_upload(layout.MAIN, tid, "old.png"), layout.task_upload(layout.MAIN, gone, "g.png")):
+    lie = [layout.task_upload(layout.MAIN, tid, "old.png"), layout.task_upload(layout.MAIN, gone, "g.png")]
+    for rel in lie:
         (wiki / rel).parent.mkdir(parents=True)
         (wiki / rel).write_bytes(PNG)
     git(wiki, "add", "-A", space=layout.MAIN)
-    git(wiki, "commit", "-qm", "Files as an earlier start left them", space=layout.MAIN)
-    url = layout.task_upload_url(tid, "old.png")
-    assert sign_in(client, "carol").get(url, headers=HOST).status_code == 404
+    git(wiki, "commit", "-qm", "Files a move cut off left", space=layout.MAIN)
     client.live.stop()      # the next request starts it again
-    assert sign_in(client, "carol").get(url, headers=HOST).data == PNG
-    assert (wiki / layout.task_upload(layout.space("hiring"), tid, "old.png")).exists() and not (wiki / layout.task_files(layout.MAIN, tid)).exists()
-    assert (wiki / layout.task_upload(layout.MAIN, gone, "g.png")).exists()
-    assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
-    assert f"the files of the task {tid} lay in {layout.task_files(layout.MAIN, tid)}/" in client.live.log.read_text()
+    for who in ("carol", "bob"):
+        for task in (tid, gone):
+            name = "old.png" if task == tid else "g.png"
+            assert sign_in(client, who).get(layout.task_upload_url(task, name), headers=HOST).status_code == 404, (who, task)
+    assert [(wiki / rel).read_bytes() for rel in lie] == [PNG, PNG]
+    assert not (wiki / layout.task_upload(layout.space("hiring"), tid, "old.png")).exists()
+    log = client.live.log.read_text()
+    assert f"the files of the task {tid} lie in {layout.task_files(layout.MAIN, tid)}/, not in its space's folder" in log, log
     assert not git(wiki, "status", "--porcelain") and not git(wiki, "status", "--porcelain", space=layout.MAIN)
 
 

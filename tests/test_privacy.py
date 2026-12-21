@@ -372,16 +372,20 @@ def test_stray_private_content_is_logged(client, wiki):
     assert "~/carol is in ~/ but no user's folder there" in client.live.log.read_text()
 
 
-def test_stray_private_content_before_naming_is_logged(no_users, client, wiki_dir):
-    """Before naming every folder in spaces/~/ is no one's: the start's log
-    names it, and that it becomes the user's of that name once one is added."""
-    (wiki_dir / layout.own("carol")).mkdir(parents=True)
-    (wiki_dir / layout.own("carol", "x.md")).write_text("# X\n")
+def test_users_folders_with_no_user_in_the_settings_stop_the_start(no_users, client, wiki_dir):
+    """A wiki whose settings name no user holds a user's folder (its
+    settings file lost, or a copy without it): the start is refused, saying
+    so, rather than serve the pages to whoever comes, or let them name
+    themselves at /setup; the folder stays as it was."""
+    page = wiki_dir / layout.own("carol", "x.md")
+    page.parent.mkdir(parents=True)
+    page.write_text(f"# X {SECRET}\n")
     client.live.stop()
-    client.get("/setup", headers=HOST)   # starts the server again
+    with pytest.raises(RuntimeError, match="didn't start"):
+        client.get("/setup", headers=HOST)   # starts the server again
     log = client.live.log.read_text()
-    assert "spaces/~/carol lies in no user's folder, as this wiki is not named yet" in log
-    assert "spaces/~/carol is in spaces/ but no user's folder there" not in log
+    assert "the users' file is lost" in log and "names no user" in log and SECRET not in log
+    assert page.read_text() == f"# X {SECRET}\n"
 
 
 def test_a_tilde_where_no_name_may_hold_one_is_logged(client, wiki):
@@ -393,124 +397,105 @@ def test_a_tilde_where_no_name_may_hold_one_is_logged(client, wiki):
     assert "notes/a~b.md" in log and 'Rename each without the "~"' in log and SECRET not in log
 
 
-LEFT = ("private/alice/left", "groups/dev/left", "private", "groups")
+LEFT = ("main/private/alice/left", "main/groups/dev/left", "main/private", "main/groups", "main/spaces")
 LEFT_WORD = "narwhalquill"   # in what is left there only
 
 
 def test_the_folders_before_spaces_are_the_main_spaces(client, wiki):
-    """private/ and groups/ at the wiki's top, where Zonewiki 0.7 kept a
-    user's and a group's pages, are main-space folders as any other with
-    users: what lies there, and a page named private or groups, is read by
-    every member of the main space (alice and bob) by every door, its past
-    among the changes, and written by them; the start says nothing of it. A
-    page named spaces stays no one's. The wiki runs with its users first,
-    so it is in the layout of spaces/ (format 2, and 3 from the step after
-    its naming) before anything is put there, as a real wiki's would be."""
-    assert client.get("/login", headers=HOST).status_code == 200
-    assert (wiki / ".zone-format").read_text() == "3\n"
-    for slug in LEFT + ("spaces",):
-        (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
-        (wiki / f"{slug}.md").write_text(f"# Left {LEFT_WORD}\n\n{QUERY} {LEFT_WORD}\n")
-    git(wiki, "add", "--", *(f"{slug}.md" for slug in LEFT + ("spaces",)))
-    git(wiki, "commit", "-q", "-m", "Left from before")
+    """private/, groups/ and spaces in the main space's folder, named as
+    the folders where earlier Zonewikis kept a user's and a group's pages
+    (zonewiki format brings the first two there), are main-space folders as
+    any other: what lies there is read by every member of the main space
+    (alice and bob) by every door, its past among the changes, and written
+    by them; the start says nothing of it."""
+    for slug in LEFT:
+        write_page(wiki, slug, f"# Left {LEFT_WORD}\n\n{QUERY} {LEFT_WORD}\n")
+    git(wiki / layout.MAIN, "add", "-A")
+    git(wiki / layout.MAIN, "commit", "-q", "-m", "Left from before")
     client.live.stop()
     for who in ("alice", "bob"):
         sign_in(client, who)
         for slug in LEFT:
             resp = client.get(f"/page/{slug}", headers=HOST)
             assert resp.status_code == 200 and LEFT_WORD in resp.get_data(as_text=True), (who, slug)
-        resp = client.get("/page/spaces", headers=HOST)
-        assert resp.status_code == 404 and LEFT_WORD not in resp.get_data(as_text=True), who
         body = client.get("/api/pages-list", headers=HOST).get_data(as_text=True)
-        assert "private/alice/left" in body and "groups/dev/left" in body, who
         changes = client.get("/changes", headers=HOST).get_data(as_text=True)
-        assert "private/alice/left" in changes and "groups/dev/left" in changes, who
+        assert not [s for s in LEFT[:2] if s not in body or s not in changes], who
         token = USERS[who][1]
-        assert LEFT_WORD in mcp(client, "read_page", token=token, slug="private/alice/left"), who
-        assert "private/alice/left" in mcp(client, "grep_wiki", token=token, pattern=LEFT_WORD), who
-        mcp(client, "write_page", token=token, slug=f"private/alice/new-{who}", content="# New\n")
-        assert (wiki / f"private/alice/new-{who}.md").exists(), who
+        assert LEFT_WORD in mcp(client, "read_page", token=token, slug=LEFT[0]), who
+        assert LEFT[0] in mcp(client, "grep_wiki", token=token, pattern=LEFT_WORD), who
+        mcp(client, "write_page", token=token, slug=f"main/private/alice/new-{who}", content="# New\n")
+        assert (wiki / f"main/private/alice/new-{who}.md").exists(), who
     log = client.live.log.read_text()
-    assert "no one's in a wiki with users" not in log
+    assert "private" not in log and "groups/" not in log, log
 
 
-# Where no one is, though it looks like a user's folder: spaces/~ itself (a
-# page of that name, one straight in it), a folder there of no user; and,
-# no page's name at all, where a user's folder was before the users had
-# their own (spaces/~alice/, in another case too, and reached by way of
-# bob's), a "~" where no name holds one.
-NOWHERE = ("spaces/~", "spaces/~/stray", "spaces/~/ghost/x")
-MISPLACED = ("spaces/~alice/longago", "spaces/~Alice/capsago", "spaces/~/bob/../../~alice/longago")
+# Where no one is, put into the wiki's folder by hand: the top itself, the
+# users' folder (a page straight in it, a folder of no user), a user's
+# folder outside their spaces, and what earlier Zonewikis kept at the top
+# (spaces/, private/, groups/), whoever's name is in it.
+NOWHERE = ("stray", "~/stray", "~/ghost/home/x", "~/ghost/diary", "~/alice/stray", "~/alice/attic/x", "spaces/dev/old",
+           "spaces/~/alice/old", "private/alice/old", "groups/dev/old", "~alice/longago", "~Alice/capsago")
 NOWHERE_WORD = "pangolinharp"
 
 
-def test_the_users_folder_and_its_old_spelling_are_no_ones(client, wiki):
-    """spaces/~ holds the users' folders and is no one's place, nor is
-    what isn't a user's folder in it, nor a folder spelled as a user's was
-    before (spaces/~alice/): what lies there is seen by no one, alice
-    neither, by any door, and written by no one; a page there answers as
-    a page of a space the asker isn't in does (bob's diary to alice), not
-    found. The folders offered for a page name none of them, and
-    spaces/~/ only as the asker's own folder. The spelling of a user's
-    folder before (spaces/~alice/) names no page: it is answered, to
-    everyone alike, as any name with a "~" where none may be (notes/~x),
-    whatever lies there, and so is no one's, and no other way to hers."""
-    (wiki / layout.own("bob", "diary.md")).parent.mkdir(parents=True, exist_ok=True)
-    (wiki / layout.own("bob", "diary.md")).write_text("# Diary\n")
-    for slug in NOWHERE + MISPLACED[:2]:
+def test_what_lies_in_no_space_is_no_ones(client, wiki):
+    """What lies in the wiki's folder in none of its spaces is seen by no
+    one, alice neither where her name is in the path, by any door, and
+    written by no one: a page there answers as one of the same form that
+    isn't there, wherever the name leads, and the folders offered for a page
+    name none of them."""
+    for slug in NOWHERE:
         (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
         (wiki / f"{slug}.md").write_text(f"# Nowhere {NOWHERE_WORD}\n\n{QUERY} {NOWHERE_WORD}\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-q", "-m", "Pages where no one is")
+    make_space_repo(wiki, layout.own("ghost"))      # a user's who is gone: a repository Zonewiki made
+    client.live.stop()      # a start finds them there too
+    words = (NOWHERE_WORD, "stray", "ghost", "attic", "longago", "capsago", "spaces/dev", "private/alice", "groups/dev")
+    twin = lambda slug: slug.rsplit("/", 1)[0] + "/nix" if "/" in slug else "nix"  # noqa: E731
     for who in ("alice", "bob"):
         sign_in(client, who)
-        seen = lambda slug: client.get(f"/page/{slug}", headers=HOST)
-        for slug in NOWHERE + MISPLACED:
-            twin = layout.own("bob", "diary") if slug in NOWHERE else "notes/a/../~x" if ".." in slug else "notes/~x"
-            resp, other = seen(slug), seen(twin)
-            if who == "alice" or slug in MISPLACED:
+        token = USERS[who][1]
+        for slug in NOWHERE:
+            other = twin(slug)
+            for path in ("/page/{}", "/edit/{}", "/history/{}", "/revision/{}/" + "a" * 40):
+                resp, none = (client.get(path.format(s), headers=HOST) for s in (slug, other))
                 assert (resp.status_code, resp.get_data(as_text=True).replace(slug, "…")) == \
-                    (other.status_code, other.get_data(as_text=True).replace(twin, "…")), slug
-            assert resp.status_code == (404 if slug in NOWHERE else 400) and NOWHERE_WORD not in resp.get_data(as_text=True), (who, slug)
-            if slug in MISPLACED and ".." not in slug:     # a path with "..", any, is refused before (dotSegments)
-                # Said why, and alike by the doors that read a page's past.
-                for path in (f"/page/{slug}", f"/history/{slug}", f"/revision/{slug}/{'a' * 40}", f"/diff/{slug}/{'a' * 40}"):
-                    past = client.get(path, headers=HOST)
-                    assert (past.status_code, past.get_data(as_text=True).strip()) == (400, say.tilde_in_name(slug)), (who, path)
-                for tool, args in (("write_page", {"content": "# New\n"}), ("history", {})):
-                    if slug == MISPLACED[0]:     # the tools read a name as a slug first (spaces/~Alice is spaces/~alice)
-                        assert mcp(client, tool, token=USERS[who][1], slug=slug, **args) == say.tilde_in_name(slug), (who, tool)
-            text = mcp(client, "read_page", token=USERS[who][1], slug=slug)
-            if who == "alice" or slug in MISPLACED:
-                assert text.replace(slug, "…") == mcp(client, "read_page", token=USERS[who][1], slug=twin).replace(twin, "…"), slug
-            assert NOWHERE_WORD not in text, (who, slug)
+                    (none.status_code, none.get_data(as_text=True).replace(other, "…")), (who, path, slug)
+                assert resp.status_code in (400, 404) and NOWHERE_WORD not in resp.get_data(as_text=True), (who, path, slug)
+            for tool in ("read_page", "history"):
+                text, none = (mcp(client, tool, token=token, slug=s) for s in (slug, other))
+                assert text.replace(slug, "…") == none.replace(other, "…") and NOWHERE_WORD not in text, (who, tool, slug)
+            mcp(client, "write_page", token=token, slug=other, content="# New\n")
+            client.post("/new", data={"slug": other}, headers=HOST)
+            client.post(f"/api/save/{other}", data={"content": "# New\n"}, headers=HOST)
+            assert not (wiki / f"{other}.md").exists(), (who, other)
+            assert NOWHERE_WORD in (wiki / f"{slug}.md").read_text(), (who, slug)
         for path in ("/api/search?q=" + QUERY, "/search?q=" + QUERY, "/api/pages-list", "/pages", "/changes"):
             body = client.get(path, headers=HOST).get_data(as_text=True)
-            assert not [w for w in (NOWHERE_WORD, "stray", "ghost/x", "longago", "capsago") if w in body], (who, path)
+            assert not [w for w in words if w in body], (who, path)
         for tool, args in (("search_wiki", {"query": QUERY}), ("grep_wiki", {"pattern": QUERY}), ("list_pages", {})):
-            text = mcp(client, tool, token=USERS[who][1], **args)
-            assert not [w for w in (NOWHERE_WORD, "stray", "ghost/x", "longago", "capsago") if w in text], (who, tool)
-        for slug in ("spaces/~/new", "spaces/~alice/new", "spaces/~/ghost/new"):
-            mcp(client, "write_page", token=USERS[who][1], slug=slug, content="# New\n")
-            client.post("/new", data={"slug": slug}, headers=HOST)
-            assert not (wiki / f"{slug}.md").exists(), (who, slug)
+            text = mcp(client, tool, token=token, **args)
+            assert not [w for w in words if w in text], (who, tool)
         note = client.post("/api/notes", data={"title": "Standup"}, headers=HOST).get_json()["slug"]
         body = client.get(f"/page/{note}", headers=HOST).get_data(as_text=True)
         folders = re.findall(r'<option value="([^"]*)/"', body.split('id="promote-folders">', 1)[1].split("</datalist>", 1)[0])
-        assert [f for f in folders if f.startswith("spaces/")] == [layout.own(who)], (who, folders)
+        assert not [f for f in folders if [w for w in words if w in f + "/"]], (who, folders)
 
 
-def test_a_page_or_folder_named_as_a_users_folder_was_before_is_told_where_hers_are(alice, wiki):
-    """A rename or a folder's move to spaces/~alice/…, the
-    users' folders' spelling before, is refused saying where a personal
-    space's pages are, not with the words about Zonewiki's own folders,
-    and nothing is written."""
-    resp = alice.post("/rename/plans", data={"new_name": "spaces/~alice/plans"}, headers=HOST)
-    body = alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert say.tilde_in_name("spaces/~alice/plans") in html.unescape(body)
-    out = mcp(alice, "rename_page", token="alice-token", slug=layout.own("alice") + "/", new_slug="spaces/~alice/notes")
-    assert out == say.tilde_in_name("spaces/~alice/notes"), out
-    assert (wiki / "plans.md").exists() and not (wiki / "spaces/~alice").exists()
+def test_a_page_or_folder_named_as_a_users_folder_was_before_is_refused(alice, wiki):
+    """A rename or a folder's move to ~alice/…, or to spaces/~alice/…, the
+    users' folders' spelling before, is refused as a name no page can have,
+    the second saying where a personal space's pages are, neither with the
+    words about Zonewiki's own folders, and nothing is written."""
+    resp = alice.post("/rename/main/plans", data={"new_name": "~alice/plans"}, headers=HOST)
+    body = html.unescape(alice.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+    assert '"~alice/plans" can\'t be a page\'s or folder\'s name' in body
+    for slug in ("main/plans", layout.own("alice") + "/"):
+        rename = lambda to: mcp(alice, "rename_page", token="alice-token", slug=slug, new_slug=to)  # noqa: E731
+        assert rename("~alice/notes") == '"~alice/notes" is not a usable page name'
+        assert rename("spaces/~alice/notes") == say.tilde_in_name("spaces/~alice/notes")
+    assert (wiki / "main/plans.md").exists() and (wiki / f"{DIARY}.md").exists()
+    assert not (wiki / "~alice").exists() and not (wiki / "spaces").exists()
 
 
 def test_a_group_named_as_a_user_has_its_own_folder(client, wiki, monkeypatch):

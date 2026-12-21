@@ -322,7 +322,9 @@ def test_no_list_is_guessed_for_a_folder_named_as_a_group(client, wiki, monkeypa
     beside a group of its name: a start writes no list for it from the
     group's, so its people don't see it either, nor does an admin; the log
     names the folder."""
-    (wiki / layout.member_list("dev")).unlink(missing_ok=True)   # there where the wiki had a start
+    page = f"/page/{layout.space('dev', 'diary')}"
+    assert sign_in(client, "alice").get(page, headers=HOST).status_code == 200   # with its file, hers
+    (wiki / layout.member_list("dev")).unlink()
     monkeypatch.setattr(goserver, "write_group_spaces", lambda config: None)   # the tests' servers write none here
     client.live.stop()      # the next request starts it again
     for who in ("alice", "bob", "dana"):
@@ -577,26 +579,6 @@ def test_a_folders_move_names_no_folder_its_reader_doesnt_see(client, wiki, fold
     assert SECRET not in mcp(client, "bob", "history", slug="main/notes/moved-0/a")
     # Who sees the folder reads its name, filtered or not.
     assert "Move 2 pages" in mcp(client, "alice", "history", under="main/notes")
-
-
-# Old layout (rule 6): a commit made by hand that moves a folder out of one space into another
-# is no commit of one repository any more; the test is left as it was.
-@pytest.mark.parametrize("folder, said", [(layout.own("alice"), "a private page"), (GROUP, "a group's page")])
-def test_a_commit_of_ones_own_names_the_folder_as_it_likes(client, wiki, folder, said):
-    """A commit made in git, not by Zonewiki, moves such a folder out and
-    says so in its own words: the folder without a "/" after it, and in
-    another case. It is hidden whole all the same."""
-    name = f"how to {SECRET}"
-    for i, written in enumerate((f"{folder}/{name}", f"{folder.upper()}/{name}/")):
-        (wiki / folder / name).mkdir(parents=True)
-        (wiki / folder / name / "a.md").write_text("# A\n")
-        git(wiki, "add", "-A")
-        git(wiki, "commit", "-q", "-m", "Hers")
-        (wiki / f"notes/hand-{i}").parent.mkdir(exist_ok=True)
-        git(wiki, "mv", f"{folder}/{name}", f"notes/hand-{i}")
-        git(wiki, "commit", "-q", "-m", f"moved {written} into notes/hand-{i}")
-    reads_to_bob(client, [IN_FROM_ELSEWHERE], folder)
-    assert folder.upper() not in mcp(client, "bob", "history", limit=50)
 
 
 def test_a_move_commits_only_what_lay_where_it_writes(client, wiki):
