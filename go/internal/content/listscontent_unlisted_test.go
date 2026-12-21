@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -61,7 +62,7 @@ func TestAPageRenameSaysLinksWereLeftWhereAListsFolderCantBeListed(t *testing.T)
 	for _, mode := range listsContentUnlistedListsModes {
 		cn, _ := listsContentUnlistedListsWiki(t, mode)
 		ph := sharedtest.HoldPages(t, cn)
-		_, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "notes/a", "notes/b", "", "")
+		_, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "main/notes/a", "main/notes/b", "", "")
 		if _, left := err.(*pages.LinksLeft); !left {
 			t.Errorf("%o: the rename: %v", mode, err)
 		}
@@ -94,6 +95,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 	for _, mode := range listsContentUnlistedListsModes {
 		cn := testContent(t, nil)
 		withUsers(t, cn, "alice", "bob")
+		storetest.GitOn(t, cn.Store) // a move across spaces needs both histories
 		ph := sharedtest.HoldPages(t, cn)
 		newTestTask(t, ph, cn, "bob", "Bobs", true)
 		mustList(t, ph, cn, "alice", "chores", false)

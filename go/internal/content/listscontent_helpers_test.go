@@ -70,7 +70,7 @@ func listsContentRefsOf(lists []tasksyntax.ListInfo) []string {
 }
 
 // listsContentUnlistedListsWiki: alice's wiki, the shared list work holding Report
-// (#urgent, linking [[notes/a]]) and her own task Own (#urgent too), the
+// (#urgent, linking [[main/notes/a]]) and her own task Own (#urgent too), the
 // shared lists folder then set to mode; listable again when the test ends
 // (relist).
 func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content, relist func()) {
@@ -78,11 +78,11 @@ func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content,
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}
-	cn = testContent(t, map[string]string{"notes/a": "# A\n"})
+	cn = testContent(t, map[string]string{"main/notes/a": "# A\n"})
 	withUsers(t, cn, "alice")
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
 		mustList(t, ph, cn, "alice", "work", false)
-		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work", "tags", "urgent", "description", "See [[notes/a]]")
+		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work", "tags", "urgent", "description", "See [[main/notes/a]]")
 		newTestTask(t, ph, cn, "alice", "Own", true, "tags", "urgent")
 	})
 	lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), taskfiles.ListsDirName)

@@ -677,10 +677,8 @@ func moveGitOpsContent(t *testing.T) *Content {
 		storeLand(t, cn, "alice", "Save", map[string]string{layouttest.Space("garden", "beds.md"): "# P\n"})
 		return cn
 	}
+	storetest.GitOn(t, cn.Store, "garden")
 	movesPage(t, cn, layouttest.Space("garden", "beds.md"))
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
 	if err := cn.GitCommit("alice", "Save", filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "beds.md"))); err != nil {
 		t.Fatal(err)
 	}
