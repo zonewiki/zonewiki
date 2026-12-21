@@ -355,20 +355,20 @@ def test_rename_page_is_told_the_question_and_confirms_the_name(client, wiki):
     assert "Renamed page" in mcp(client, "alice", "rename_page", slug=layout.space("dev", "roadmap"), new_slug=layout.space("dev", "road"))
 
 
-def test_a_folder_moved_into_several_spaces_is_asked_once_naming_each(client, wiki):
-    """A folder whose pages land in dev and in ops: one question, each space
-    with its own pages and who loses them; one yes moves them all."""
-    for page in ("foo/dev/a.md", "foo/ops/b.md"):
-        (wiki / page).parent.mkdir(parents=True, exist_ok=True)
-        (wiki / page).write_text("# Page\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "foo")
-    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces")
-    assert out.startswith(say.not_moved()) and confirm_of(out).startswith("spaces#"), out
-    assert say.loses("bob, dana and erin", say.quoted("foo/dev/a"), say.MAIN, space="dev", seen=say.sees("@dev")) in out, out
-    assert say.loses("carol, dana, erin and vera", say.quoted("foo/ops/b"), say.MAIN, space="ops", seen=say.sees("@ops")) in out, out
-    out = mcp(client, "alice", "rename_page", slug="foo/", new_slug="spaces", confirm=confirm_of(out))
-    assert (wiki / layout.space("dev", "a.md")).exists() and (wiki / layout.space("ops", "b.md")).exists() and not (wiki / "foo").exists(), out
+def test_a_folder_moved_into_a_space_is_asked_once_naming_its_pages(client, wiki):
+    """A folder's pages land in one space: one question, saying how many
+    and who loses them, nothing moved before the yes; one yes moves them
+    all."""
+    pages = ("foo/a", "foo/sub/b")
+    for page in pages:
+        write_page(wiki, layout.page(layout.MAIN, page), "# Page\n")
+    commit_all(wiki, "foo")
+    out = mcp(client, "alice", "rename_page", slug="main/foo/", new_slug="dev/foo")
+    assert out.startswith(say.not_moved()) and confirm_of(out).startswith("dev/foo#"), out
+    assert "bob, dana and erin will no longer see 2 pages (main/foo/a …)" in out and "@dev sees it" in out, out
+    assert all((wiki / f"main/{page}.md").exists() and not (wiki / f"dev/{page}.md").exists() for page in pages)
+    out = mcp(client, "alice", "rename_page", slug="main/foo/", new_slug="dev/foo", confirm=confirm_of(out))
+    assert all((wiki / f"dev/{page}.md").exists() for page in pages) and not (wiki / "main/foo").exists(), out
 
 
 def test_an_admins_assistant_moves_only_where_she_writes(client, wiki):
@@ -1007,41 +1007,43 @@ def test_the_outside_filter_doesnt_tell_a_one_space_reader_which_move_had_a_sour
     assert with_source[:7] not in mcp(client, "alice", "history", outside=True)
 
 
-def test_a_hand_made_move_with_an_add_in_the_space_left_is_told_in_zonewikis_words(client, wiki):
-    """A commit made in the wiki's folder moves run from ops to dev and
-    adds a page in ops: carol, in dev alone, and bob, in ops alone, read
-    Zonewiki's words of what they see, never its message."""
-    git(wiki, "mv", layout.space("ops", "run.md"), layout.space("dev", "run.md"))
-    (wiki / layout.space("ops", "later.md")).write_text("# Later\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", f"Took run to dev, {SUMMARY}")
-    seen = {
-        "carol changes": review_changes(client, "carol"),
-        "carol history": review_history(client, "carol", layout.space("dev", "run")),
-        "carol tool": mcp(client, "carol", "history", slug=layout.space("dev", "run")),
-        "bob changes": review_changes(client, "bob"),
-        "bob history": review_history(client, "bob", layout.space("ops", "run")),
-    }
-    assert not [door for door, text in seen.items() if "ocelot" in text], seen
-    assert changes_what(seen["bob changes"])[0] == OUT + "; Create spaces/ops/later"
-    assert changes_what(seen["carol changes"])[0] == IN
-    assert changes_what(review_changes(client, "alice"))[0] == f"Took run to dev, {SUMMARY}"
+def test_hand_made_commits_are_read_by_who_sees_their_space_alone(client, wiki):
+    """A move made in the wiki's folder is a commit in each of the two
+    repositories, here with an add beside it in ops, and more there: a task
+    file changed, a merge. Whoever sees a space reads its commits, as they
+    were written (Gernot, 2026-12-21); of the other's they read nothing,
+    not a word, a Source, an assistant's name nor one to filter by, in
+    Changes, a page's history and the tool: carol in dev, bob in ops, erin
+    in neither."""
+    ops, dev = layout.space("ops"), layout.space("dev")
+    sign_in(client, "alice")
+    ref = client.post("/tasks/new-list", data={"name": "ol", "for": "group:ops"}, headers=HOST).headers["Location"].split("list=")[-1]
+    assert client.post("/api/tasks", json={"title": "Plain one", "list": ref}, headers=HOST).status_code == 201
+    (wiki / dev / "run.md").write_bytes((wiki / ops / "run.md").read_bytes())
+    commit_all(wiki, "Took run in, wombat reasons\n\nAssistant: wombat helper\nSource: https://example.com/wombat", dev)
+    git(wiki, "rm", "-q", "run.md", space=ops)
+    (wiki / ops / "later.md").write_text("# Later\n")
+    commit_all(wiki, "Let run go, ocelot reasons\n\nAssistant: ocelot helper\nSource: https://example.com/ocelot", ops)
+    tasks = next(f for f in git(wiki, "ls-files", space=ops).split() if f.startswith("_tasks/") and f.endswith("/tasks.json"))
+    (wiki / ops / tasks).write_text((wiki / ops / tasks).read_text() + "\n")
+    commit_all(wiki, "Tidy the ocelot tasks", ops)
+    base = git(wiki, "rev-parse", "--abbrev-ref", "HEAD", space=ops)
+    git(wiki, "checkout", "-qb", "side", space=ops)
+    (wiki / ops / "hush.md").write_text("# Hush\n")
+    commit_all(wiki, "Side, ocelot", ops)
+    git(wiki, "checkout", "-q", base, space=ops)
+    git(wiki, "merge", "-q", "--no-ff", "side", "-m", "Merge the ocelot side", space=ops)
 
-
-def test_a_hand_made_swap_between_two_spaces_is_told_in_zonewikis_words(client, wiki):
-    """One commit moves run from ops to dev and roadmap from dev to ops."""
-    git(wiki, "mv", layout.space("ops", "run.md"), layout.space("dev", "run.md"))
-    git(wiki, "mv", layout.space("dev", "roadmap.md"), layout.space("ops", "roadmap.md"))
-    git(wiki, "commit", "-qm", f"Swapped run and roadmap, {SUMMARY}")
-    seen = {
-        "carol changes": review_changes(client, "carol"),
-        "carol history": review_history(client, "carol", layout.space("dev", "run")),
-        "bob changes": review_changes(client, "bob"),
-        "bob history": review_history(client, "bob", layout.space("ops", "roadmap")),
-    }
-    assert not [door for door, text in seen.items() if "ocelot" in text], seen
-    assert changes_what(seen["bob changes"])[0] == OUT + "; " + IN
-    assert changes_what(seen["carol changes"])[0] == say.moved_out_page(layout.space("dev", "roadmap")) + "; " + IN
+    def seen(who, page):
+        return {"changes": review_changes(client, who), "history": review_history(client, who, page), "tool": mcp(client, who, "history", limit=50),
+                "page": mcp(client, who, "history", slug=page), "by assistant": review_changes(client, who, "?assistant=1")}
+    carol, bob, erin = seen("carol", f"{dev}/run"), seen("bob", f"{ops}/later"), seen("erin", "main/plans")
+    for who, theirs in (("carol", carol), ("bob", bob), ("erin", erin)):
+        for word in {"carol": ("ocelot",), "bob": ("wombat",), "erin": ("ocelot", "wombat")}[who]:
+            assert not [door for door, text in theirs.items() if word in text], (who, word, theirs)
+    assert "Took run in, wombat reasons" in changes_what(carol["changes"]) and "Took run in, wombat reasons" in carol["page"]
+    assert "Let run go, ocelot reasons" in changes_what(bob["changes"]) and "Let run go, ocelot reasons" in bob["page"]
+    assert "Tidy the ocelot tasks" in bob["tool"], bob["tool"]
 
 
 def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki):
@@ -1094,22 +1096,22 @@ def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
 
 
 def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):
-    """A page of ops whose name has quotes and markup moves to dev by hand:
+    """alice moves a page of ops whose name has quotes and markup to dev:
     bob, in ops alone, reads its old name in the line, escaped in the
-    browser and as it is in the tool. (A name with a line break is no
-    one's to see: cleanPath.)"""
-    name = 'say “<b>hi” & bye'
-    (wiki / layout.space("ops", f"{name}.md")).write_text("# X\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Odd")
-    git(wiki, "mv", layout.space("ops", f"{name}.md"), layout.space("dev", "x.md"))
-    git(wiki, "commit", "-qm", f"Away, {SUMMARY}")
-    want = say.moved_out_page(layout.space("ops", "say “<b>hi” & bye"))
+    browser and as it is in the tool, and not where it went. (A name with a
+    line break is no one's to see: cleanPath.)"""
+    ops = layout.space("ops")
+    name = "say “<b>hi” & bye"
+    (wiki / ops / f"{name}.md").write_text("# X\n")
+    commit_all(wiki, "Odd", ops)
+    sign_in(client, "alice")
+    moved(client, f"{ops}/{name}", layout.space("dev", "x-marks"))
+    assert (wiki / layout.space("dev", "x-marks.md")).exists()
+    want = say.page_moved_away(f"{ops}/{name}")
     web = review_changes(client, "bob")
-    assert changes_what(web)[0] == want and "<b>hi" not in web and "ocelot" not in web, changes_what(web)
+    assert want in changes_what(web) and "<b>hi" not in web and "x-marks" not in web, changes_what(web)
     tool = mcp(client, "bob", "history")
-    assert f"| {want} | " in tool, tool
-    assert "ocelot" not in tool
+    assert f"| {want} (by alice) | {ops}/{name}\n" in tool and "x-marks" not in tool, tool
 
 
 def test_a_page_moved_beyond_the_main_space_leaves_no_link_to_it(client, wiki):
@@ -1153,88 +1155,6 @@ def test_a_commit_of_tasks_she_sees_part_of_keeps_the_assistants_summary_from_he
     tool = mcp(client, "carol", "history")
     assert "ocelot" not in json.dumps(web, ensure_ascii=False) + tool, (web[:2], tool[:600])
     assert web.count(say.CHANGE_TASKS) == 1, web[:3]   # the main space's part; its second's order is the feed's
-
-
-def test_a_hand_made_commit_of_tasks_she_sees_part_of_keeps_its_words_and_source(client, wiki):
-    """A commit made in git changes a task file of ops and one of the main
-    space, with words and a Source trailer: carol, in dev, reads neither."""
-    sign_in(client, "alice")
-    assert client.post("/tasks/new-list", data={"name": "team"}, headers=HOST).status_code == 302
-    resp = client.post("/tasks/new-list", data={"name": "ol", "for": "group:ops"}, headers=HOST)
-    ref = resp.headers["Location"].split("list=")[-1]
-    client.post("/api/tasks", json={"title": "Plain one", "list": ref}, headers=HOST)
-    client.post("/api/tasks", json={"title": "Plain two", "list": "team"}, headers=HOST)
-    tracked = git(wiki, "ls-files").split()
-    ops = next(f for f in tracked if f.startswith("spaces/ops/_tasks/") and not f.endswith("lists.json"))
-    main = next(f for f in tracked if f.startswith("_tasks/") and not f.endswith("lists.json"))
-    for f in (ops, main):
-        with open(wiki / f, "a") as fh:
-            fh.write("\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", f"Tidy, {SUMMARY}", "-m", "Assistant: Claude\nSource: https://example.com/ocelot")
-    tool = mcp(client, "carol", "history")
-    web = review_changes(client, "carol")
-    assert "ocelot" not in tool and "ocelot" not in web, (changes_what(web)[:2], tool[:600])
-
-
-def test_a_hand_made_merge_is_told_in_zonewikis_words_in_a_pages_history(client, wiki):
-    """A merge made in git brings a page into ops and changes plans on
-    both sides. erin, in neither space, reads plans' history: not the
-    merge's words, which git gives no files of unless asked against each
-    parent; she reads what she sees of it."""
-    (wiki / "plans.md").write_text("# Plans\n\nOne.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Longer")
-    base = git(wiki, "rev-parse", "--abbrev-ref", "HEAD")
-    git(wiki, "checkout", "-qb", "side")
-    (wiki / "plans.md").write_text("# Plans\n\nOne side.\n\nTwo.\n\nThree.\n\nFour.\n\nFive.\n")
-    (wiki / layout.space("ops", "hush.md")).write_text("# Hush\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Side")
-    git(wiki, "checkout", "-q", base)
-    (wiki / "plans.md").write_text("# Plans\n\nOne.\n\nTwo.\n\nThree.\n\nFour.\n\nFive main.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Main side")
-    git(wiki, "merge", "-q", "--no-ff", "side", "-m", f"Merge {SUMMARY} for spaces/ops/hush")
-    assert layout.space("ops", "hush.md") in git(wiki, "diff", "--name-only", "HEAD^1", "HEAD")
-    hist = review_history(client, "erin", "plans")
-    tool = mcp(client, "erin", "history", slug="plans")
-    assert "ocelot" not in hist and "ocelot" not in tool, tool
-    assert "| Update plans" in tool, tool
-
-
-def test_a_hand_made_assistant_trailer_is_no_part_of_zonewikis_words(client, wiki):
-    """A commit made in git moves run from ops to dev, its Assistant
-    trailer holding words: bob, in ops alone, is told the move in
-    Zonewiki's words, and reads no assistant of it either: not in the
-    list, nor among the assistants Changes filters by."""
-    git(wiki, "mv", layout.space("ops", "run.md"), layout.space("dev", "run.md"))
-    git(wiki, "commit", "-qm", "Away", "-m", "Assistant: ocelot to dev")
-    web = review_changes(client, "bob")
-    tool = mcp(client, "bob", "history")
-    assert changes_what(web)[0] == OUT, changes_what(web)
-    assert "ocelot" not in web and "ocelot" not in tool, [l for l in tool.splitlines() if "Moved" in l]
-    sha = git(wiki, "log", "-1", "--format=%h")
-    assert sha not in mcp(client, "bob", "history", assistant="ocelot to dev")
-    assert OUT not in changes_what(review_changes(client, "bob", "?assistant=1"))
-    assert "ocelot" not in review_changes(client, "bob")
-
-
-def test_two_listed_commits_take_their_own_renames(client, wiki):
-    """Two commits, both asking renames: one moves run from ops to dev, the
-    next deletes ops/other and makes notes/z. bob reads each by its own."""
-    (wiki / layout.space("ops", "other.md")).write_text("# Other\n\nSame words here, long enough to pair.\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Other")
-    git(wiki, "mv", layout.space("ops", "run.md"), layout.space("dev", "run.md"))
-    git(wiki, "commit", "-qm", "One")
-    git(wiki, "rm", "-q", layout.space("ops", "other.md"))
-    (wiki / "notes/z.md").write_text("# Zed\n\nquite different text\n")
-    (wiki / layout.space("dev", "blob.txt")).write_text("unrelated\n")
-    git(wiki, "add", "-A")
-    git(wiki, "commit", "-qm", "Two")
-    what = changes_what(review_changes(client, "bob"))
-    assert what[:2] == ["Delete spaces/ops/other; Create notes/z", OUT], what[:3]
 
 
 def test_a_delete_beside_an_add_out_of_sight_is_no_move(client, wiki):
