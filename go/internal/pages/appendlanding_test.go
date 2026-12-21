@@ -160,16 +160,17 @@ func TestAnAppendOfANoteToItselfUnderADirtyNameIsRefused(t *testing.T) {
 // links in other spaces (dev, and far, which the appender doesn't see)
 // keep the old address, since their readers don't see the page appended
 // to (spaces.md, What a move does to links). A ".." that climbs out
-// of the note's space into another is refused (filing a note into another
-// space is, spaces.md) without a word of the path, the note kept.
+// of the note's space into another is the note's move there: asked
+// without a word of the path, the note kept, and with the yes filed
+// under the clean name.
 func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 	t.Parallel()
 	cn, note := appendNamesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	_, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/bob-is-fired/../../main/y", "Idea", "", noteAcrossAppendYes(cn, alice, note, "dev/bob-is-fired/../../main/y", "Idea"))
-	if err == nil || strings.Contains(err.Error(), "..") || strings.Contains(err.Error(), "fired") || storePage(cn, note+".md") == "" {
-		t.Fatalf("an append climbing into another space: %v, the note there %v", err, storePage(cn, note+".md") != "")
+	_, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/bob-is-fired/../../main/y", "Idea", "", "")
+	if _, asked := moveAsked(err); !asked || strings.Contains(err.Error(), "..") || strings.Contains(err.Error(), "fired") || storePage(cn, note+".md") == "" {
+		t.Fatalf("an append climbing into another space, unasked: %v, the note there %v", err, storePage(cn, note+".md") != "")
 	}
 	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Own("alice", "bob-is-fired/../x"), "Idea", "", ""); err != nil {
 		t.Fatal(err)
@@ -183,8 +184,19 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 			t.Errorf("%s: %q, want %q", f, got, want)
 		}
 	}
+	other, err := cn.CreateQuicknote(ph, alice, "other", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const climbs = "dev/bob-is-fired/../../main/y"
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, other, climbs, "Other", "", noteAcrossAppendYes(cn, alice, other, climbs, "Other")); err != nil {
+		t.Fatalf("an append climbing into another space, with its yes: %v", err)
+	}
+	if got := storePage(cn, "main/y.md"); !strings.Contains(got, "## Other") || storePage(cn, other+".md") != "" {
+		t.Errorf("main/y: %q, the note there %v", got, storePage(cn, other+".md") != "")
+	}
 	var out string
-	for _, key := range []storage.StoreKey{"~/alice/home", "dev", "far"} {
+	for _, key := range []storage.StoreKey{"main", "~/alice/home", "dev", "far"} {
 		h, err := cn.HistoryIn(key)
 		if err != nil {
 			t.Fatal(err)

@@ -9,17 +9,18 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 )
 
-// Every door's write of a page in a space points [[idea]] there; a link
-// to a page there and one from the top stay.
+// Every door's write of a page keeps its links as typed: a bare [[idea]]
+// names a page of the page's own space already, there or not
+// (place.ResolveLink), so none is pointed anywhere else.
 func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	links := "# N\n\n[[idea]] [[x]] [[/new]] [[spaces/dev/x]]\n"
+	links := "# N\n\n[[idea]] [[x]] [[/new]] [[/main/x]]\n"
 
 	// The editor's Done, of the text its auto-save left: the auto-save
-	// writes it as typed, Done points it.
+	// writes it as typed, and so does Done.
 	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, layouttest.Space("dev", "notes")), links, false); err != nil {
 		t.Fatal(err)
 	}
@@ -29,27 +30,26 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, layouttest.Space("dev", "notes")), links, true); err != nil {
 		t.Fatal(err)
 	}
-	want := "# N\n\n[[spaces/dev/idea|idea]] [[x]] [[/new]] [[spaces/dev/x]]\n"
-	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "notes")); got != want {
-		t.Errorf("Done: %q, want %q", got, want)
+	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "notes")); got != links {
+		t.Errorf("Done: %q, want %q", got, links)
 	}
 
 	// An assistant's new page (write_page) and its change (edit_page).
 	if err := cn.CreatePageOp(ph, alice, layouttest.Own("alice", "plan"), "[[todo|To do]]\n", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := spaceLinksFile(t, cn, layouttest.Own("alice", "plan")); got != "[[spaces/~/alice/todo|To do]]\n" {
+	if got := spaceLinksFile(t, cn, layouttest.Own("alice", "plan")); got != "[[todo|To do]]\n" {
 		t.Errorf("a new page: %q", got)
 	}
 	_, text, _, _, err := cn.ChangePagePointsOp(ph, alice, layouttest.Space("dev", "x"), "Update", "", func(old string) (string, error) {
 		return old + "\n[[idea#Top]]\n", nil
 	})
-	if err != nil || !strings.HasSuffix(text, "[[spaces/dev/idea#Top|idea › Top]]\n") || spaceLinksFile(t, cn, layouttest.Space("dev", "x")) != text {
+	if err != nil || !strings.HasSuffix(text, "\n[[idea#Top]]\n") || spaceLinksFile(t, cn, layouttest.Space("dev", "x")) != text {
 		t.Errorf("a change: %q, %v; the file %q", text, err, spaceLinksFile(t, cn, layouttest.Space("dev", "x")))
 	}
 
 	// A shared page's links stay as written.
-	if _, text, _, _, err := cn.ChangePagePointsOp(ph, alice, "x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
+	if _, text, _, _, err := cn.ChangePagePointsOp(ph, alice, "main/x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
 		t.Errorf("a shared page: %q, %v", text, err)
 	}
 }
@@ -61,56 +61,58 @@ func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	p := moveLinkPage(t, cn, layouttest.Space("dev", "standup"), "plan]] and [[orchard")
-	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), "plan"); err != nil {
+	p := moveLinkPage(t, cn, layouttest.Space("dev", "standup"), "/main/plan]] and [[/main/orchard")
+	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), "main/plan"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := storeFile(t, cn, p), "# Notes\n\nSee [[spaces/dev/plan|plan]] and [[orchard]].\n"; got != want {
+	if got, want := storeFile(t, cn, p), "# Notes\n\nSee [[plan]] and [[/main/orchard]].\n"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 }
 
 // A link to a page whose name is no slug ("Meeting Notes", synced in)
-// leads to it, as the page view resolves it, and stays; so does one in
-// an indented block. The text Done wrote is the editor's base.
+// stays as typed, as do one to a page not there and one in an indented
+// block. The text Done wrote is the editor's base.
 func TestPointIntoSpaceResolvesAsThePageViewDoes(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	movesPage(t, cn, "Meeting Notes.md")
+	movesPage(t, cn, layouttest.Space("dev", "Meeting Notes.md"))
 	text := "[[Meeting Notes]] [[idea]]\n\n    [[indented]]\n"
 	s := draftSaveRead(cn, layouttest.Space("dev", "notes"))
 	if err := cn.WriteDraft(ph, access.AsUser("alice"), s, text, true); err != nil {
 		t.Fatal(err)
 	}
-	want := "[[Meeting Notes]] [[spaces/dev/idea|idea]]\n\n    [[indented]]\n"
-	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "notes")); got != want || s.Written != want {
-		t.Errorf("%q, written %q; want %q", got, s.Written, want)
+	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "notes")); got != text || s.Written != text {
+		t.Errorf("%q, written %q; want %q", got, s.Written, text)
 	}
 }
 
 // A note keeps its links as typed; filed into a group's page (Append to
-// page) or moved into its folder (Move to wiki), they point into it.
+// page) or moved into its folder (Move to wiki), one to a page of the
+// note's own space, which the group doesn't see, is its words alone: no
+// link into the group's space, and no name of the note's.
 func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	body := "[[idea]]\n"
+	movesHistoryOn(t, cn)
+	body := "See [[idea]].\n"
 	note, err := cn.CreateQuicknote(ph, alice, "Idea", &body, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, _, err := cn.ChangePagePointsOp(ph, alice, note, "Update", "", func(old string) (string, error) { return old + "\n[[more]]\n", nil }); err != nil {
+	if _, _, _, _, err := cn.ChangePagePointsOp(ph, alice, note, "Update", "", func(old string) (string, error) { return old + "\nAnd [[more]].\n", nil }); err != nil {
 		t.Fatal(err)
 	}
-	if got := spaceLinksFile(t, cn, note); strings.Contains(got, "spaces/") {
+	if got := spaceLinksFile(t, cn, note); !strings.Contains(got, "See [[idea]].") || !strings.Contains(got, "And [[more]].") {
 		t.Errorf("the note's links were pointed: %q", got)
 	}
 	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, layouttest.Space("dev", "x"), "Idea", "", noteAcrossAppendYes(cn, alice, note, layouttest.Space("dev", "x"), "Idea")); err != nil {
 		t.Fatal(err)
 	}
-	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "x")); !strings.Contains(got, "[[spaces/dev/idea|idea]]") || !strings.Contains(got, "[[spaces/dev/more|more]]") {
+	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "x")); !strings.Contains(got, "See idea.\n") || !strings.Contains(got, "And more.\n") || strings.Contains(got, "alice") {
 		t.Errorf("appended: %q", got)
 	}
 	other, err := cn.CreateQuicknote(ph, alice, "Plan", &body, "")
@@ -122,24 +124,8 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := spaceLinksFile(t, cn, moved); !strings.Contains(got, "[[spaces/dev/idea|idea]]") {
+	if got := spaceLinksFile(t, cn, moved); !strings.Contains(got, "See idea.\n") || strings.Contains(got, "alice") {
 		t.Errorf("moved to %s: %q", moved, got)
-	}
-}
-
-// The same [[idea]] in a paragraph and in an indented block: the one that
-// renders as a link is pointed, the block's text stays, whichever comes
-// first.
-func TestPointIntoSpaceNotTheSameLinkInAnIndentedBlock(t *testing.T) {
-	t.Parallel()
-	cn := movesWiki(t)
-	for text, want := range map[string]string{
-		"[[idea]]\n\n    [[idea]]\n": "[[spaces/dev/idea|idea]]\n\n    [[idea]]\n",
-		"    [[idea]]\n\n[[idea]]\n": "    [[idea]]\n\n[[spaces/dev/idea|idea]]\n",
-	} {
-		if got, _ := cn.pointIntoSpace(layouttest.Space("dev", "n"), text); got != want {
-			t.Errorf("%q: %q, want %q", text, got, want)
-		}
 	}
 }
 
@@ -162,8 +148,9 @@ func TestPointIntoSpaceNotOnAChangeOfSettings(t *testing.T) {
 	}
 }
 
-// A note appended to a page in a space has its own links pointed there;
-// the page's links before it stay as they are, its writer's to point.
+// A note appended to a page in a space has its own links written for the
+// space (as TestPointIntoSpaceWhereANoteIsFiled's); the page's links
+// before it stay as they are.
 func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
@@ -172,10 +159,11 @@ func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
 	if err := cn.CreatePageOp(ph, alice, layouttest.Space("dev", "log"), "# Log\n", ""); err != nil {
 		t.Fatal(err)
 	}
+	movesHistoryOn(t, cn)
 	if err := cn.WriteDraft(ph, alice, draftSaveRead(cn, layouttest.Space("dev", "log")), "# Log\n\n[[old]]\n", false); err != nil {
 		t.Fatal(err)
 	}
-	body := "[[idea]]\n"
+	body := "See [[idea]].\n"
 	note, err := cn.CreateQuicknote(ph, alice, "Idea", &body, "")
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +172,7 @@ func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := spaceLinksFile(t, cn, layouttest.Space("dev", "log"))
-	if !strings.HasPrefix(got, "# Log\n\n[[old]]\n") || !strings.Contains(got, "[[spaces/dev/idea|idea]]") {
+	if !strings.HasPrefix(got, "# Log\n\n[[old]]\n") || !strings.Contains(got, "See idea.\n") {
 		t.Errorf("appended: %q", got)
 	}
 }
