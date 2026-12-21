@@ -81,3 +81,41 @@ func TestUndoRefusesAPartOfAListMoveAcrossStores(t *testing.T) {
 	}
 	undoMoveParts16Refused(t, ph, cn, "moved a list")
 }
+
+// A task edited in main, moved to dev (4g1) and edited there: an undo of
+// both edits, neither a part of the move, names changes of one task in
+// two stores, so it is refused as one to undo a space at a time, and no
+// store's head moves.
+func TestUndoRefusesATaskEditedInTwoSpaces(t *testing.T) {
+	cn, _ := versionsPrintedSplit(t)
+	withGroups(t, cn, nil, "alice:dev,main")
+	alice := access.AsUser("alice")
+	ph := sharedtest.HoldPages(t, cn)
+	board, err := cn.CreateListOp(ph, alice, "board", false, false, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, devboard := undoAcrossDevTask(t, ph, cn, "", "In dev")
+	data := jsonobj.Obj{}
+	data.Set("title", "Moves")
+	data.Set("list", board)
+	moving, err := cn.CreateTask(alice, data, "Create task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inMain := undoAcrossRetitle(t, cn, moving.ID, "Edited in main", "main")
+	if err := moveTask(cn, "alice", moving.ID, devboard, confirmOf(t, moveTask(cn, "alice", moving.ID, devboard, ""), devboard)); err != nil {
+		t.Fatalf("the task's move to dev's list: %v", err)
+	}
+	inDev := undoAcrossRetitle(t, cn, moving.ID, "Edited in dev", "dev")
+	heads := map[storage.StoreKey]storage.Version{"dev": inDev.ID, "main": versionsPrintedHead(t, cn, "main")}
+	_, err = cn.UndoChangesOp(ph, alice, []storage.VersionAt{inMain, inDev}, "", nil)
+	if err == nil || !strings.Contains(err.Error(), "changed in two spaces") {
+		t.Errorf("alice's undo of the task's edits in main and in dev: %v; want refused, changed in two spaces", err)
+	}
+	for key, head := range heads {
+		if now := versionsPrintedHead(t, cn, key); now != head {
+			t.Errorf("%s's head moved to %s after the refused undo", key, now)
+		}
+	}
+}
