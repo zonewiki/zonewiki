@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -76,10 +77,10 @@ func newsCommitText(t *testing.T, wk *newsWiki, user, rel, text, msg string) str
 	return sha
 }
 
-// newsHeadOf: the content's latest commit.
-func newsHeadOf(t *testing.T, wk *newsWiki) string {
+// newsHeadOf: the latest commit of the store key's repository.
+func newsHeadOf(t *testing.T, wk *newsWiki, key string) string {
 	t.Helper()
-	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
+	return strings.TrimSpace(newsGitIn(wk, key, "rev-parse", "HEAD").Stdout)
 }
 
 // newsMovePageTo renames slug to newSlug as user, asked and answered (the
@@ -147,7 +148,7 @@ func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 	t.Parallel()
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
-	seen := newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create spaces/dev/p")
+	seen := newsCommitText(t, wk, "alice", layouttest.Space("dev", "p.md"), "# P\n\none\n", "Create dev/p")
 	wk.SetWatch(alice, layouttest.Space("dev", "p"), true)
 	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
 		if w.Seen == nil {
@@ -156,10 +157,10 @@ func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 		w.Seen[layouttest.Space("dev", "p")] = shared.SeenAt{At: 1, Sha: seen}
 		return true
 	})
-	newsCommitText(t, wk, "carol", layouttest.Space("dev", "p.md"), "# P\n\ntwo\n", "Update spaces/dev/p")
-	newsCommitText(t, wk, "carol", layouttest.Space("dev", "p.md"), "# P\n\nthree\n", "Update spaces/dev/p")
+	newsCommitText(t, wk, "carol", layouttest.Space("dev", "p.md"), "# P\n\ntwo\n", "Update dev/p")
+	newsCommitText(t, wk, "carol", layouttest.Space("dev", "p.md"), "# P\n\nthree\n", "Update dev/p")
 	newsMovePageTo(t, wk, alice, layouttest.Space("dev", "p"), layouttest.Space("ops", "p"))
-	newsCommitText(t, wk, "bob", layouttest.Space("ops", "p.md"), "# P\n\nfour\n", "Update spaces/ops/p")
+	newsCommitText(t, wk, "bob", layouttest.Space("ops", "p.md"), "# P\n\nfour\n", "Update ops/p")
 	n, by, base := changesSince(wk.WatchesOf("alice"), wk.News, alice, layouttest.Space("ops", "p"))
 	if n != 1 || by != "bob" || base != "" {
 		t.Errorf("news of the moved page: %d by %q since %q", n, by, base)
@@ -174,12 +175,12 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	newsOnDiskOnly(t, "a git history broken by hand (RunGit), which only a git repository has")
 	wk := testNews(t, nil)
 	newsWithUsers(t, wk, "alice", "bob")
-	newsCommitText(t, wk, "bob", "p.md", "# P\n", "Add p")
+	newsCommitText(t, wk, "bob", "main/p.md", "# P\n", "Add p")
 	newsFailingGit(t, "log")
 	var n int
 	var by, base string
 	said := newsStderrOf(t, func() {
-		n, by, base = changesSince(shared.Watched{}, wk.News, access.AsUser("alice"), "p")
+		n, by, base = changesSince(shared.Watched{}, wk.News, access.AsUser("alice"), "main/p")
 	})
 	if n != 0 || by != "" || base != "" {
 		t.Errorf("told: %d %q %q", n, by, base)
@@ -201,11 +202,11 @@ func TestAWatchersNewsStopAtAVersionTheyCouldntSee(t *testing.T) {
 	wk := testNews(t, nil)
 	newsWithUsers(t, wk, "alice", "bob")
 	hand := func(args ...string) {
-		if r := wk.RunGit(args...); r.Code != 0 {
+		if r := newsGitIn(wk, place.MainSpaceName, args...); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 	}
-	draft := filepath.Join(wk.Cfg.Data, "notes", ".draft.md")
+	draft := filepath.Join(wk.Cfg.Data, place.MainSpaceName, "notes", ".draft.md")
 	for _, text := range []string{"# P\n\none\n", "# P\n\none\ntwo\n"} {
 		_ = os.MkdirAll(filepath.Dir(draft), 0o777)
 		if err := os.WriteFile(draft, []byte(text), 0o666); err != nil {
@@ -216,9 +217,9 @@ func TestAWatchersNewsStopAtAVersionTheyCouldntSee(t *testing.T) {
 	}
 	hand("mv", "notes/.draft.md", "notes/p.md")
 	hand("commit", "-q", "--author", "carol <carol@example.org>", "-m", "publish")
-	newsCommitText(t, wk, "alice", "notes/p.md", "# P\n\none\ntwo\nthree\n", "Update notes/p")
-	w := shared.Watched{Watch: map[string]int64{"notes/p": 1}}
-	n, by, base := changesSince(w, wk.News, access.AsUser("bob"), "notes/p")
+	newsCommitText(t, wk, "alice", "main/notes/p.md", "# P\n\none\ntwo\nthree\n", "Update main/notes/p")
+	w := shared.Watched{Watch: map[string]int64{"main/notes/p": 1}}
+	n, by, base := changesSince(w, wk.News, access.AsUser("bob"), "main/notes/p")
 	if n != 2 || strings.Contains(by, "dave") || base != "" {
 		t.Errorf("bob's news of the page: %d by %q since %q, want 2, none of dave's, since none", n, by, base)
 	}

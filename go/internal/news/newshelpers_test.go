@@ -44,9 +44,12 @@ type newsWiki struct {
 }
 
 // testNews gives the test news of its own, on a content as content's
-// testContent makes one: a store of a fresh folder with these pages (slug
-// → text; pages under secret/ are not for sharing) and the settings
-// testWiki writes, the main space's first list written, and git on. Its
+// testContent makes one: a store of a fresh folder made a wiki of a
+// repository per space as a start makes a new one (StartFolder), with
+// these pages (wiki rel without .md → text, as wikitest.New takes them:
+// one in no store's folder fails the test; pages under secret/ are not
+// for sharing) and the settings testWiki writes, the main space's first
+// list written, and git on, each store's pages its first commit. Its
 // hooks are NewWiki's, bound to the news once it is made (news needs the
 // content, the content its hooks): a commit marks the task files
 // (NoteTaskCommit) and tells who its pages name anew (TellCommit); a
@@ -60,10 +63,9 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	return testNewsOn(t, pages, nil)
 }
 
-// testNewsOn: testNews, its wiki kept on the stores keys under
-// place.SpaceStores (the folders Data/<key>, each its own repository)
-// where keys are given, split before its history starts; skipped then
-// where the wiki is kept in another store, which is never split.
+// testNewsOn: testNews, with a repository too for each store key of keys
+// that no page names (Data/<key>); skipped where keys are given and the
+// wiki is kept in another store, which keeps it whole.
 func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) *newsWiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -72,9 +74,14 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	if len(keys) > 0 && store.OpenerInUse() != nil {
 		t.Skip("the wiki kept in another store is never split")
 	}
+	for rel := range pages {
+		if _, _, ok := place.StoreOf(place.SpaceStores, rel); !ok {
+			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
+		}
+	}
 	var nw *News
 	var cn *content.Content
-	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
+	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
 				cn.NoteTaskCommit(c.Changed, c.Sha)
@@ -92,24 +99,82 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	}
 	nw = New(cn)
 	t.Cleanup(func() { settleNews(cn) })
+	if err := cn.StartFolder(cn.Settings()); err != nil { // without git: newsMakeRepos commits the pages
+		t.Fatal(err)
+	}
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range keys {
-		if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, string(k)), 0o777); err != nil {
+	for rel, text := range pages {
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if len(keys) > 0 {
-		cn.SplitStores(place.SpaceStores, keys)
+		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if store.OpenerInUse() == nil { // another store keeps its own history
-		cn.Cfg.Caps.History = true
-		if err := cn.GitSetup(); err != nil {
+		newsMakeRepos(t, cn, pages, keys)
+	}
+	return &newsWiki{Content: cn, News: nw}
+}
+
+// newsMakeRepos: each store of cn that pages name, main and keys, made a
+// repository in place as a format makes one (MakeSpaceRepo: its files,
+// the test's pages, as its first commit) and listed (ListRepos), the stores read
+// again (StartStores) and git set up on them (GitSetup).
+func newsMakeRepos(t testing.TB, cn *content.Content, pages map[string]string, keys []storage.StoreKey) {
+	t.Helper()
+	made := map[storage.StoreKey]bool{place.MainSpaceName: true}
+	for _, k := range keys {
+		made[k] = true
+	}
+	for rel := range pages {
+		k, _, _ := place.StoreOf(place.SpaceStores, rel)
+		made[storage.StoreKey(k)] = true
+	}
+	for k := range made {
+		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(string(k)))
+		run := store.SpaceRepoRun{Git: func(env []string, args ...string) store.GitResult { return newsGitAt(dir, env, args...) }}
+		sha, err := store.MakeSpaceRepo(dir, string(k), time.Now().Unix(), run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.ListRepos(cn.Cfg.Data, false, store.RepoMade{Key: string(k), How: store.RepoByFormat, Sha: sha}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return &newsWiki{Content: cn, News: nw}
+	if _, err := cn.StartStores(cn.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// newsGitAt: git run in dir, env added to the test's own.
+func newsGitAt(dir string, env []string, args ...string) store.GitResult {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), env...)
+	var out, errOut strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	code := 0
+	if err := cmd.Run(); err != nil {
+		code = -1
+		if x, ok := err.(*exec.ExitError); ok {
+			code = x.ExitCode()
+		}
+	}
+	return store.GitResult{Code: code, Stdout: out.String(), Stderr: errOut.String()}
+}
+
+// newsGitIn: git run by hand in the repository of the store key of wk
+// (Data/<key>), as a test's git in the wiki's folder goes to its page's
+// space's.
+func newsGitIn(wk *newsWiki, key string, args ...string) store.GitResult {
+	return newsGitAt(filepath.Join(wk.Cfg.Data, filepath.FromSlash(key)), nil, args...)
 }
 
 // testNews's hooks are NewWiki's, each doing its part: one left out of
@@ -139,12 +204,12 @@ func TestTestNewsHasNewWikisHooks(t *testing.T) {
 	})
 	t.Run("settings", func(t *testing.T) {
 		newsOnDiskOnly(t, "sharing mode judges a page by its file's path (IsNoshare asks SafePath), which a store with no files never gives")
-		wk := testNews(t, map[string]string{"p": "---\ntags: [noshare]\n---\n# P\n"})
+		wk := testNews(t, map[string]string{"main/p": "---\ntags: [noshare]\n---\n# P\n"})
 		newsWithUsers(t, wk, "alice", "bob")
 		if _, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
-		if !wk.IsNoshare("p") {
+		if !wk.IsNoshare("main/p") {
 			t.Fatal("p, tagged noshare, is for sharing")
 		}
 		wk.Kicked() // a kick from before, if any
@@ -156,7 +221,7 @@ func TestTestNewsHasNewWikisHooks(t *testing.T) {
 		if grants, err := wk.ReadGrants(); err != nil || len(grants) != 0 {
 			t.Errorf("bob, gone, keeps his connections: %+v (%v)", grants, err)
 		}
-		if wk.IsNoshare("p") {
+		if wk.IsNoshare("main/p") {
 			t.Error("p is still not for sharing, by a tag the settings no longer name")
 		}
 		if !wk.Kicked() {

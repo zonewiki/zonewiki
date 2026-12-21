@@ -99,11 +99,11 @@ func TestTheMorningsMail(t *testing.T) {
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Call the bank", "due_date": day})
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "File the taxes", "due_date": tasksyntax.IsoDay(morning.AddDate(0, 0, -3))})
 	digestTaskBy(t, wk, "bob", map[string]string{"title": "Bob's secret errand", "due_date": day})
-	newsCommitPage(t, wk, "roadmap.md", "alice", "Create roadmap")
-	newsCommitPage(t, wk, "other.md", "alice", "Create other")
-	wk.SetWatch(access.AsUser("alice"), "roadmap", true)
-	newsCommitPage(t, wk, "roadmap.md", "bob", "Update roadmap")
-	newsCommitPage(t, wk, "other.md", "bob", "Update other")
+	newsCommitPage(t, wk, "main/roadmap.md", "alice", "Create roadmap")
+	newsCommitPage(t, wk, "main/other.md", "alice", "Create other")
+	wk.SetWatch(access.AsUser("alice"), "main/roadmap", true)
+	newsCommitPage(t, wk, "main/roadmap.md", "bob", "Update roadmap")
+	newsCommitPage(t, wk, "main/other.md", "bob", "Update other")
 
 	// Before 7 and from noon on: nothing.
 	wk.sendDigests(morning.Add(-time.Minute))
@@ -122,7 +122,7 @@ func TestTheMorningsMail(t *testing.T) {
 		"Good morning, alice.",
 		"UPDATES ON YOUR TASKS\n\n  Offer for Acme\n  bob commented\n  https://wiki.example.org/tasks?task=" + given.ID + "\n",
 		"All of them: https://wiki.example.org/updates\n",
-		"PAGES YOU WATCH\n\n  roadmap, changed by bob\n  https://wiki.example.org/page/roadmap\n",
+		"PAGES YOU WATCH\n\n  main/roadmap, changed by bob\n  https://wiki.example.org/page/main/roadmap\n",
 		"What changed: https://wiki.example.org/changes?watched=1\n",
 		"DUE TODAY\n\n  Call the bank\n",
 		"OVERDUE\n\n  File the taxes\n  due " + tasksyntax.IsoDay(morning.AddDate(0, 0, -3)) + "\n",
@@ -132,7 +132,7 @@ func TestTheMorningsMail(t *testing.T) {
 			t.Errorf("the mail lacks %q:\n%s", want, mail)
 		}
 	}
-	for _, not := range []string{"Bob's secret errand", "other"} {
+	for _, not := range []string{"Bob's secret errand", "main/other"} {
 		if strings.Contains(strings.SplitN(mail, "Good morning", 2)[1], not) {
 			t.Errorf("the mail names %q:\n%s", not, mail)
 		}
@@ -175,7 +175,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	// alice's private page, which bob watches by its folder, and her
 	// private task: nothing of either is bob's news.
 	wk.SetWatch(access.AsUser("bob"), shared.FolderKey(layouttest.Own("alice")), true)
-	newsCommitPage(t, wk, layouttest.Own("alice", "diary.md"), "alice", "Update spaces/~/alice/diary")
+	newsCommitPage(t, wk, layouttest.Own("alice", "diary.md"), "alice", "Update ~/alice/home/diary")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))
 	n, mail := smtp.mailsSent()
@@ -314,9 +314,9 @@ func TestAViewersMorningsMail(t *testing.T) {
 	wk, smtp, morning := digestWiki(t)
 	newsMailOn(t, wk, "alice", "")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Shared and due", "list": "team", "due_date": tasksyntax.IsoDay(morning)})
-	newsCommitPage(t, wk, "handbook.md", "alice", "Create handbook")
-	wk.SetWatch(access.AsUser("vera"), "handbook", true)
-	newsCommitPage(t, wk, "handbook.md", "bob", "Update handbook")
+	newsCommitPage(t, wk, "main/handbook.md", "alice", "Create handbook")
+	wk.SetWatch(access.AsUser("vera"), "main/handbook", true)
+	newsCommitPage(t, wk, "main/handbook.md", "bob", "Update handbook")
 	s := wk.Settings()
 	if wk.Mails(s, "vera", "digest") {
 		t.Fatal("a viewer has the mail before turning it on")
@@ -335,7 +335,7 @@ func TestAViewersMorningsMail(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("%d mails", n)
 	}
-	for _, want := range []string{"To: vera@example.org\n", "Subject: Zonewiki: 1 watched page changed\n", "PAGES YOU WATCH\n\n  handbook, changed by bob\n",
+	for _, want := range []string{"To: vera@example.org\n", "Subject: Zonewiki: 1 watched page changed\n", "PAGES YOU WATCH\n\n  main/handbook, changed by bob\n",
 		"To turn it off, open https://wiki.example.org/notifications."} {
 		if !strings.Contains(mail, want) {
 			t.Errorf("no %q in:\n%s", want, mail)
@@ -351,7 +351,7 @@ func TestAViewersMorningsMail(t *testing.T) {
 	}
 	// Off; and off for a viewer who is disabled. The choice stays with
 	// their watches when they watch nothing any more.
-	wk.SetWatch(access.AsUser("vera"), "handbook", false)
+	wk.SetWatch(access.AsUser("vera"), "main/handbook", false)
 	if !slices.Equal(wk.WatchesOf("vera").Mail, []string{"digest"}) {
 		t.Error("the choice went with the last watch")
 	}
@@ -416,9 +416,9 @@ func TestTheMorningsMailHasTheMentions(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)
 	newsMailOn(t, wk, "vera", "digest")
-	newsCommitText(t, wk, "bob", "roadmap.md", "# P\n\nAsk @alice and @vera.\n", "Save roadmap")
+	newsCommitText(t, wk, "bob", "main/roadmap.md", "# P\n\nAsk @alice and @vera.\n", "Save roadmap")
 	for _, name := range []string{"alice", "vera"} {
-		if m := wk.WatchesOf(name).Mentions["roadmap"]; m.By != "bob" || m.At == 0 {
+		if m := wk.WatchesOf(name).Mentions["main/roadmap"]; m.By != "bob" || m.At == 0 {
 			t.Fatalf("%s isn't told of the mention: %+v", name, wk.WatchesOf(name).Mentions)
 		}
 	}
@@ -428,7 +428,7 @@ func TestTheMorningsMailHasTheMentions(t *testing.T) {
 		t.Fatalf("alice's mail: %+v", d)
 	}
 	subject, body := d.mail(wk.Settings())
-	for _, want := range []string{"MENTIONS\n\n  Roadmap\n  bob mentioned you\n  https://wiki.example.org/page/roadmap#:~:text=%40alice\n",
+	for _, want := range []string{"MENTIONS\n\n  Roadmap\n  bob mentioned you\n  https://wiki.example.org/page/main/roadmap#:~:text=%40alice\n",
 		"All of them: https://wiki.example.org/updates\n"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the mail lacks %q:\n%s", want, body)
@@ -445,7 +445,7 @@ func TestTheMorningsMailHasTheMentions(t *testing.T) {
 		t.Errorf("a mention from before sends a mail, or isn't counted: %+v", d)
 	}
 	// Read: gone.
-	wk.readMention("alice", "roadmap")
+	wk.readMention("alice", "main/roadmap")
 	if d := wk.digestFor("alice", since, morning.Add(time.Minute)); d.worthSending() || d.OlderMentions != 0 {
 		t.Errorf("a mention read is in the mail: %+v", d)
 	}
@@ -481,8 +481,8 @@ func TestWhatARowOfUpdatesSays(t *testing.T) {
 func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 	t.Parallel()
 	wk, _, morning := digestWiki(t)
-	newsCommitText(t, wk, "bob", "roadmap.md", "# P\n\nQ1 and Q2.\n", "Save roadmap")
-	if told, _, err := wk.TellPage(access.AsUser("bob"), "roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
+	newsCommitText(t, wk, "bob", "main/roadmap.md", "# P\n\nQ1 and Q2.\n", "Save roadmap")
+	if told, _, err := wk.TellPage(access.AsUser("bob"), "main/roadmap", []string{"alice"}, nil, "Look at  Q1\nfirst"); err != nil || len(told) != 1 {
 		t.Fatalf("told %v: %v", told, err)
 	}
 	d := wk.digestFor("alice", morning.Add(-24*time.Hour), morning.Add(time.Minute))
@@ -490,7 +490,7 @@ func TestTheMorningsMailHasThePagesYouWereToldOf(t *testing.T) {
 		t.Fatalf("alice's mail: %+v", d)
 	}
 	_, body := d.mail(wk.Settings())
-	if want := "MENTIONS\n\n  Roadmap\n  bob wants you to see this\n  “Look at Q1 first”\n  https://wiki.example.org/page/roadmap\n"; !strings.Contains(body, want) {
+	if want := "MENTIONS\n\n  Roadmap\n  bob wants you to see this\n  “Look at Q1 first”\n  https://wiki.example.org/page/main/roadmap\n"; !strings.Contains(body, want) {
 		t.Errorf("the mail lacks %q:\n%s", want, body)
 	}
 }

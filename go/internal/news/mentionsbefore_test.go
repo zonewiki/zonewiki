@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // Who a commit's pages named before it is read from the history's text
@@ -18,9 +19,9 @@ func mentionsBeforeWiki(t *testing.T) (*newsWiki, string) {
 	t.Helper()
 	wk := testNews(t, nil)
 	newsWithGroups(t, wk, nil, "alice:dev", "bob:dev")
-	newsCommitPage(t, wk, "p.md", "alice", "hello @bob")
-	parent := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
-	newsCommitPage(t, wk, "p.md", "alice", "hello again @bob")
+	newsCommitPage(t, wk, "main/p.md", "alice", "hello @bob")
+	parent := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", "HEAD").Stdout)
+	newsCommitPage(t, wk, "main/p.md", "alice", "hello again @bob")
 	return wk, parent
 }
 
@@ -30,13 +31,13 @@ func TestMentionsBeforeReadTheParentsText(t *testing.T) {
 	newsOnDiskOnly(t, "commits made and read with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk, parent := mentionsBeforeWiki(t)
-	pages, before, tells := wk.mentionsBefore("alice", []string{"p.md"}, parent)
-	if !tells || pages["p.md"] != "p" || strings.Join(before, " ") != "bob" {
+	pages, before, tells := wk.mentionsBefore("alice", []string{"main/p.md"}, parent)
+	if !tells || pages["main/p.md"] != "main/p" || strings.Join(before, " ") != "bob" {
 		t.Errorf("p.md before: %v %v %v", pages, before, tells)
 	}
-	newsCommitPage(t, wk, "q.md", "alice", "new @bob")
-	pages, before, tells = wk.mentionsBefore("alice", []string{"q.md"}, parent)
-	if !tells || pages["q.md"] != "q" || len(before) != 0 {
+	newsCommitPage(t, wk, "main/q.md", "alice", "new @bob")
+	pages, before, tells = wk.mentionsBefore("alice", []string{"main/q.md"}, parent)
+	if !tells || pages["main/q.md"] != "main/q" || len(before) != 0 {
 		t.Errorf("q.md, not in the parent: %v %v %v", pages, before, tells)
 	}
 }
@@ -47,11 +48,11 @@ func TestMentionsBeforeTellNothingForATextThatCantBeRead(t *testing.T) {
 	newsOnDiskOnly(t, "commits made and read with git by hand (RunGit), which only a git repository has")
 	t.Parallel()
 	wk, parent := mentionsBeforeWiki(t)
-	blob := strings.TrimSpace(wk.RunGit("rev-parse", parent+":p.md").Stdout)
-	if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "objects", blob[:2], blob[2:])); err != nil {
+	blob := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", parent+":p.md").Stdout)
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, place.MainSpaceName, ".git", "objects", blob[:2], blob[2:])); err != nil {
 		t.Fatal(err)
 	}
-	if pages, before, tells := wk.mentionsBefore("alice", []string{"p.md"}, parent); tells || pages["p.md"] != "" {
+	if pages, before, tells := wk.mentionsBefore("alice", []string{"main/p.md"}, parent); tells || pages["main/p.md"] != "" {
 		t.Errorf("p.md tells, though its text before couldn't be read: %v %v", pages, before)
 	}
 }
@@ -65,19 +66,19 @@ func TestMentionsBeforeTellNothingForAMoveWhoseOldTextCantBeRead(t *testing.T) {
 	t.Parallel()
 	wk := testNews(t, nil)
 	newsWithGroups(t, wk, nil, "alice:dev", "bob:dev")
-	newsCommitPage(t, wk, "a.md", "alice", "hello @bob")
-	parent := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
-	wk.RunGit("mv", "a.md", "b.md")
-	wk.RunGit("commit", "-q", "-m", "move")
-	pages, before, tells := wk.mentionsBefore("alice", []string{"a.md", "b.md"}, parent)
+	newsCommitPage(t, wk, "main/a.md", "alice", "hello @bob")
+	parent := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", "HEAD").Stdout)
+	newsGitIn(wk, place.MainSpaceName, "mv", "a.md", "b.md")
+	newsGitIn(wk, place.MainSpaceName, "commit", "-q", "-m", "move")
+	pages, before, tells := wk.mentionsBefore("alice", []string{"main/a.md", "main/b.md"}, parent)
 	if !tells || strings.Join(before, " ") != "bob" {
 		t.Fatalf("intact move: %v %v %v", pages, before, tells)
 	}
-	blob := strings.TrimSpace(wk.RunGit("rev-parse", parent+":a.md").Stdout)
-	if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "objects", blob[:2], blob[2:])); err != nil {
+	blob := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "rev-parse", parent+":a.md").Stdout)
+	if err := os.Remove(filepath.Join(wk.Cfg.Data, place.MainSpaceName, ".git", "objects", blob[:2], blob[2:])); err != nil {
 		t.Fatal(err)
 	}
-	if pages, before, tells := wk.mentionsBefore("alice", []string{"a.md", "b.md"}, parent); tells {
+	if pages, before, tells := wk.mentionsBefore("alice", []string{"main/a.md", "main/b.md"}, parent); tells {
 		t.Errorf("the move tells, though a.md's text before couldn't be read: %v %v", pages, before)
 	}
 }

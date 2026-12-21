@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 )
 
@@ -48,12 +49,12 @@ func TestAWatchFilesUnknownKeyIsKept(t *testing.T) {
 func TestTellNamesWhoItCouldntTell(t *testing.T) {
 	t.Parallel()
 	wk, _, _ := digestWiki(t)
-	newsCommitText(t, wk, "bob", "roadmap.md", "# P\n\nQ1 and Q2.\n", "Save roadmap")
+	newsCommitText(t, wk, "bob", "main/roadmap.md", "# P\n\nQ1 and Q2.\n", "Save roadmap")
 	path := brokenWatchFile(t, wk.Content, "alice")
 	wk.WatchStore.Lock()
 	wk.WatchStore.By = nil // read again, as at a start
 	wk.WatchStore.Unlock()
-	told, untold, err := wk.TellPage(access.AsUser("bob"), "roadmap", []string{"alice"}, nil, "")
+	told, untold, err := wk.TellPage(access.AsUser("bob"), "main/roadmap", []string{"alice"}, nil, "")
 	if err != nil || len(told) != 0 || !slices.Equal(untold, []string{"alice"}) {
 		t.Errorf("told %v, not %v: %v", told, untold, err)
 	}
@@ -178,16 +179,16 @@ func TestAWatchFileNotLoadedIsNotWrittenOver(t *testing.T) {
 func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", " ", "{"} {
-		wk := testNews(t, map[string]string{"roadmap": "# Roadmap\n"})
+		wk := testNews(t, map[string]string{"main/roadmap": "# Roadmap\n"})
 		newsWithUsers(t, wk, "alice")
 		path := wk.WatchPath("alice")
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil || os.WriteFile(path, []byte(text), 0o600) != nil {
 			t.Fatal(err)
 		}
-		wk.SetWatch(access.AsUser("alice"), "roadmap", true)
-		_, watched := wk.WatchesOf("alice").Watch["roadmap"]
+		wk.SetWatch(access.AsUser("alice"), "main/roadmap", true)
+		_, watched := wk.WatchesOf("alice").Watch["main/roadmap"]
 		b, _ := os.ReadFile(path)
-		if written := strings.Contains(string(b), "roadmap"); watched != (text == "") || written != (text == "") {
+		if written := strings.Contains(string(b), "main/roadmap"); watched != (text == "") || written != (text == "") {
 			t.Errorf("%q: watched %v, the file %q", text, watched, b)
 		}
 	}
@@ -203,27 +204,27 @@ func TestTheWatchFileNamesChangesByTheirBareWholeID(t *testing.T) {
 	clock := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
 	newsSet(t, &wk.Clock, func() time.Time { return clock })
 	alice := access.AsUser("alice")
-	wk.SetWatch(alice, "p", true)
+	wk.SetWatch(alice, "main/p", true)
 	clock = clock.Add(time.Hour)
-	newsCommitText(t, wk, "bob", "p.md", "# P\n\nfirst\n", "Create p")
+	newsCommitText(t, wk, "bob", "main/p.md", "# P\n\nfirst\n", "Create p")
 	clock = clock.Add(time.Hour)
-	named := newsCommitText(t, wk, "bob", "p.md", "# P\n\n@alice look\n", "Name alice")
+	named := newsCommitText(t, wk, "bob", "main/p.md", "# P\n\n@alice look\n", "Name alice")
 	clock = clock.Add(time.Hour)
 	wk.ReadWatched(&shared.Req{User: alice})
-	at := strings.TrimSpace(wk.Store.RunGit("log", "-1", "--format=%ct", named).Stdout)
+	at := strings.TrimSpace(newsGitIn(wk, place.MainSpaceName, "log", "-1", "--format=%ct", named).Stdout)
 	got, err := os.ReadFile(wk.WatchPath("alice"))
 	want := `{
   "watch": {
-    "p": 1772442000
+    "main/p": 1772442000
   },
   "seen": {
-    "p": {
+    "main/p": {
       "at": ` + at + `,
       "sha": "` + named + `"
     }
   },
   "mentions": {
-    "p": {
+    "main/p": {
       "at": 1772449200,
       "by": "bob",
       "sha": "` + named + `"
@@ -232,7 +233,7 @@ func TestTheWatchFileNamesChangesByTheirBareWholeID(t *testing.T) {
   "read": {
     "at": 1772452800,
     "seen": {
-      "p": {
+      "main/p": {
         "at": 0
       }
     }
