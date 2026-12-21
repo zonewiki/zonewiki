@@ -145,3 +145,73 @@ func stagedRepoFormatStage(t *testing.T, src string) {
 		t.Errorf("an empty head: %v %v", entries, err)
 	}
 }
+
+// TestStagedRepoHistoryFacts: History counts the head's commits, a side
+// branch's and a merge's included, and its authors by name and address
+// as written (a .mailmap in the tree folds none), and names every path
+// the history ever held: one deleted, a rename's old name, one only a
+// merge's resolution added and another merge's removed. A repository git
+// can't read is an error, never no history.
+func TestStagedRepoHistoryFacts(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	src := t.TempDir()
+	write := func(rel, text string) {
+		if err := os.WriteFile(filepath.Join(src, rel), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func(who string, args ...string) {
+		name, mail, _ := strings.Cut(who, " ")
+		stagedRepoGit(t, src, "add", "-A")
+		stagedRepoGit(t, src, append([]string{"-c", "user.name=" + name, "-c", "user.email=" + mail, "commit", "-q"}, args...)...)
+	}
+	stagedRepoGit(t, src, "init", "-q", "-b", "main")
+	write("keep.md", "k\n")
+	write("gone.md", "g\n")
+	write(".mailmap", "Anna <anna@a.org> <anna@b.org>\n")
+	commit("Anna anna@a.org", "-m", "one")
+	stagedRepoGit(t, src, "rm", "-q", "gone.md")
+	stagedRepoGit(t, src, "mv", "keep.md", "kept.md")
+	commit("Anna anna@b.org", "-m", "two")
+	stagedRepoGit(t, src, "checkout", "-q", "-b", "side")
+	write("side.md", "s\n")
+	commit("Bob bob@x", "-m", "side")
+	stagedRepoGit(t, src, "checkout", "-q", "main")
+	stagedRepoGit(t, src, "-c", "user.name=T", "-c", "user.email=t@x", "merge", "-q", "--no-ff", "--no-commit", "side")
+	write("merged.md", "m\n")
+	commit("Bob bob@x", "-m", "merge")
+	stagedRepoGit(t, src, "checkout", "-q", "-b", "side2", "side")
+	write("side2.md", "s\n")
+	commit("Bob bob@x", "-m", "side2")
+	stagedRepoGit(t, src, "checkout", "-q", "main")
+	stagedRepoGit(t, src, "-c", "user.name=T", "-c", "user.email=t@x", "merge", "-q", "--no-ff", "--no-commit", "side2")
+	stagedRepoGit(t, src, "rm", "-q", "merged.md")
+	commit("Bob bob@x", "-m", "merge again")
+	s := StagedRepo{Dir: t.TempDir(), Ctx: context.Background()}
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FetchSkeleton(filepath.Join(src, ".git"), "main"); err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.History()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Commits != 6 || h.Authors != 3 {
+		t.Errorf("commits %d, authors %d: want 6, 3", h.Commits, h.Authors)
+	}
+	for _, rel := range []string{"keep.md", "kept.md", "gone.md", ".mailmap", "side.md", "side2.md", "merged.md"} {
+		if !h.Paths[rel] {
+			t.Errorf("%q not among the history's paths %v", rel, h.Paths)
+		}
+	}
+	if len(h.Paths) != 7 {
+		t.Errorf("paths %v: want 7", h.Paths)
+	}
+	if _, err := (StagedRepo{Dir: t.TempDir(), Ctx: context.Background()}).History(); err == nil {
+		t.Error("no repository: no error")
+	}
+}

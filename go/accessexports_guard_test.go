@@ -131,6 +131,9 @@ var accessForDoors = []string{
 	// (b)): the store's list narrowed to what the admin reads, refused to
 	// anyone else.
 	"Access.OpenSequencesSeen",
+	// The rules a space's store is held to under SpaceStores, by which zonewiki
+	// space adopt's report judges the paths a space would never show (design-8 4.6).
+	"Access.SpaceStoreRules",
 	// Methods of place.Place and people.Settings at 49b92dcc moved onto
 	// Access in 4.3, which the doors called as p.Sees(wk, u) and now as
 	// wk.Sees(p, u).

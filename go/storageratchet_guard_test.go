@@ -299,6 +299,8 @@ var storageReadsToday = map[string]int{
 	"adoptstage.go adoptRun.stage":         4, // the stage's and the repository's folders made, the skeleton, the folder's skeleton removed
 	"adoptstage.go adoptRun.commitAdopted": 1, // a .gitignore looked for in the staged repository
 	"adoptstage.go adoptRun.newJournal":    1, // the stages left listed (adopt.NextStage)
+	"adoptreport.go adoptReportOf":         1, // the staged checkout opened as an os.Root, its pages read for their links
+	"adoptreport.go AdoptReport.count":     1, // a page of the staged checkout read through that os.Root
 	// zonewiki format's checks of a stopped wiki before it writes (design-6c
 	// 6.1), no Store opened: each fails closed.
 	"format.go formatRun.adoptExcluded":                       1, // adopt's lock, so no adopt stages beside a format

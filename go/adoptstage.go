@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/reformat"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -34,11 +35,13 @@ type adoptStopped struct{ error }
 // stageMain: A2 to A6, the journal written (only by the holder of
 // adopt's lock, which main holds), then, as every run is a dry run
 // until the switch is built, the stage removed again and what it made
-// said: exit 0, 3 for a refusal of 4.2 (the stage removed), 4 for a stop.
-func (r *adoptRun) stageMain() int {
+// said, its report first (adoptreport.go; the head's paths judged by
+// rules, the space's store's): exit 0, 3 for a refusal of 4.2 (the
+// stage removed), 4 for a stop.
+func (r *adoptRun) stageMain(rules storage.NameRules) int {
 	done := r.onSignal()
 	defer done()
-	sha, err := r.stage()
+	sha, rep, err := r.stage(rules)
 	if err != nil {
 		removed, _ := r.unstageHeld()
 		var refused reformat.Refused
@@ -52,16 +55,24 @@ func (r *adoptRun) stageMain() int {
 	if removed, ok := r.unstageHeld(); !ok {
 		fmt.Fprintf(r.stderr, "zonewiki space adopt: %s\n", removed)
 	}
-	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Branch: r.found.Branch, Head: r.found.Head, Adopted: sha},
+	if !r.json {
+		for _, line := range rep.facts() {
+			fmt.Fprintf(r.stdout, "adopt: %s\n", line)
+		}
+	}
+	r.summary(adoptSummary{Result: "dry-run", Key: r.key, Branch: r.found.Branch, Head: r.found.Head, Adopted: sha, AdoptReport: &rep},
 		"nothing refuses adopting %s: its branch %s at %s, staged with Zonewiki's commit %s; a run without --dry-run comes with a later release", r.key, r.found.Branch, r.found.Head, sha)
 	return 0
 }
 
 // stage: A2-A6 (design-8 section 3), each step a fault point: the sha
-// of Zonewiki's commit, or a refusal (reformat.Refused) or a stop.
-func (r *adoptRun) stage() (string, error) {
+// of Zonewiki's commit and the report of the checked-out head (its
+// paths judged by rules), or a refusal (reformat.Refused) or a stop.
+func (r *adoptRun) stage(rules storage.NameRules) (string, AdoptReport, error) {
+	var head []store.TreeEntry
+	var rep AdoptReport
 	if err := r.step("journal", func() error { return adopt.WriteJournal(r.data, r.journal) }); err != nil {
-		return "", err
+		return "", rep, err
 	}
 	stage := adopt.StageDir(r.data, r.journal.N)
 	skel, dir := filepath.Join(stage, "skeleton"), filepath.Join(stage, "repo")
@@ -80,12 +91,13 @@ func (r *adoptRun) stage() (string, error) {
 			return repo.Init()
 		}},
 		{"fetch", func() error { return adoptGitRefused(repo.FetchSkeleton(skel, r.found.Branch)) }},
-		{"checks", func() error { return r.checkStaged(repo) }},
+		{"checks", func() (err error) { head, err = r.checkStaged(repo); return err }},
 		{"checkout", repo.CheckOut},
+		{"report", func() (err error) { rep, err = adoptReportOf(repo, head, rules, r.adoptReaders()); return err }},
 	}
 	for _, s := range steps {
 		if err := r.step(s.name, s.run); err != nil {
-			return "", err
+			return "", rep, err
 		}
 	}
 	var sha string
@@ -94,10 +106,10 @@ func (r *adoptRun) stage() (string, error) {
 		return errors.Join(err, os.RemoveAll(skel))
 	})
 	if err != nil {
-		return "", err
+		return "", rep, err
 	}
 	r.journal.Head, r.journal.Adopted = r.found.Head, sha
-	return sha, r.step("staged", func() error { return adopt.WriteJournal(r.data, r.journal) })
+	return sha, rep, r.step("staged", func() error { return adopt.WriteJournal(r.data, r.journal) })
 }
 
 // step: the stage's step name, after its fault point (atomicfile.Fault
@@ -139,17 +151,18 @@ func adoptGitRefused(err error) error {
 // checkStaged: A5, 4.2's rows asked of the staged repository: the head's
 // listing (submodules, special, tree, collision), its .gitattributes
 // (filters) and its authors; every reason collected. A git that fails
-// refuses, never reads as nothing found (F3).
-func (r *adoptRun) checkStaged(repo store.StagedRepo) error {
+// refuses, never reads as nothing found (F3). The head's listing too,
+// which the report counts.
+func (r *adoptRun) checkStaged(repo store.StagedRepo) ([]store.TreeEntry, error) {
 	entries, err := repo.ListHead()
 	if err != nil {
-		return adoptGitRefused(err)
+		return nil, adoptGitRefused(err)
 	}
 	refused, attributes := adopt.TreeRefusals(entries)
 	texts := map[string][]byte{}
 	for _, e := range attributes {
 		if texts[e.Path], err = repo.ReadBlob(e.ID); err != nil {
-			return adoptGitRefused(err)
+			return nil, adoptGitRefused(err)
 		}
 	}
 	refused = append(refused, adopt.AttributesRefuse(texts)...)
@@ -160,9 +173,9 @@ func (r *adoptRun) checkStaged(repo store.StagedRepo) error {
 		refused = append(refused, reformat.Refusal{Word: "authors", Text: "a commit of the history is by a user of a Zonewiki (…@zone>, …@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
 	}
 	if len(refused) > 0 {
-		return refused
+		return nil, refused
 	}
-	return nil
+	return entries, nil
 }
 
 // commitAdopted: A6's commit in the checked-out stage: a .gitignore
@@ -221,6 +234,7 @@ func (r *adoptRun) unstage() (said string, removed bool) {
 	if err := os.RemoveAll(stage); err != nil {
 		return fmt.Sprintf("the stage %s is left (%v): remove it by hand", stage, err), false
 	}
+	_ = os.Remove(filepath.Dir(stage)) // .zone/adopt where no other stage is left in it; one left keeps it, and an empty one left is no state
 	if err := os.Remove(adopt.JournalPath(r.data)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Sprintf("the journal %s is left (%v): remove it by hand", adopt.JournalPath(r.data), err), false
 	}

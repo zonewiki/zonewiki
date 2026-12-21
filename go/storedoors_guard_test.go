@@ -40,7 +40,7 @@ var storeForDoors = []string{
 	// Adopt's stage (design-8 A2-A6): git asked of the staged repository
 	// under .zone/adopt/<n> (no Store, no wiki's file: never the folder
 	// adopted), the entries of its head, and its history's authors.
-	"StagedRepo", "TreeEntry", "ZoneAuthorsIn",
+	"StagedRepo", "StagedHistory", "TreeEntry", "ZoneAuthorsIn",
 	// A space's repository made in a folder in place, which the format's
 	// stage (a stopped wiki, no Store) and the commits it makes use.
 	"MakeSpaceRepo", "RepoMakeError", "SpaceRepoRun", "ZonewikiCommitter",

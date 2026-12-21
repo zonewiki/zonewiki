@@ -125,6 +125,16 @@ func safeSlug(l place.StoreLayout, slug string) (string, bool) {
 // opened on: rulesUnder's.
 func (ac *Access) pageRules() storage.NameRules { return rulesUnder(ac.Layout) }
 
+// SpaceStoreRules: the name rules the store of the space key is held to
+// once each space is a store of its own (place.SpaceStores, whatever the
+// wiki's layout is today): pageRules' rules under that layout, Below the
+// key's folder, as the router hands them to the store it opens there.
+// zonewiki space adopt judges which of a folder's paths the space would
+// never show by them (design-8 4.6), never by a list of its own.
+func (ac *Access) SpaceStoreRules(key string) storage.NameRules {
+	return rulesUnder(func() place.StoreLayout { return place.SpaceStores }).Below(place.StoreFolder(key))
+}
+
 // rulesUnder: safeSlug's rule for a page's slug and fileOK's for a file's
 // rel, each under the layout layout gives when the rule is asked.
 func rulesUnder(layout func() place.StoreLayout) storage.NameRules {

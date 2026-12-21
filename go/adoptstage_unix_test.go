@@ -248,7 +248,7 @@ func TestAdoptStageNeverRunsFolderConfig(t *testing.T) {
 	if err := errors.Join(headErr, r.newJournal(nil)); err != nil {
 		t.Fatal(err)
 	}
-	if code := r.stageMain(); code != 0 {
+	if code := r.stageMain(wiki.NewWiki().Access.SpaceStoreRules(r.key)); code != 0 {
 		t.Fatalf("stage: %d %s %s", code, out.String(), errs.String())
 	}
 	if left, _ := os.ReadDir(marks); len(left) > 0 {
@@ -337,7 +337,7 @@ func adoptStageCommitGone(t *testing.T, dev string, make func(p string) error, r
 func TestAdoptStageStopLeavesFolder(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	before := adoptStageSnapshot(t, filepath.Join(dir, "dev"))
-	for _, step := range []string{"journal", "stage", "skeleton", "init", "fetch", "checks", "checkout", "commit", "staged"} {
+	for _, step := range []string{"journal", "stage", "skeleton", "init", "fetch", "checks", "checkout", "report", "commit", "staged"} {
 		code, _, errs := adoptStageRun(t, getenv, func(s string) error {
 			if s == step {
 				return errors.New("a test stops it")

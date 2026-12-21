@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -149,6 +150,36 @@ func TestSafeSlugVerdicts(t *testing.T) {
 		got, ok := safeSlug(place.OneStore, slug)
 		if got != want || ok != (want != "") {
 			t.Errorf("safeSlug(OneStore, %q) = %q, %v; want %q", slug, got, ok, want)
+		}
+	}
+}
+
+// TestSpaceStoreRulesJudgeBelowTheKey: the rules a space's store is held
+// to under SpaceStores, asked of the names inside the space (as adopt's
+// report asks them of a folder's head), are the wiki's rules of the rel
+// the key's folder leads: a page, a file in a page's folder and an
+// upload are shown; a dot or underscore folder, a name no page may have
+// and a task file outside a _tasks folder's names are not.
+func TestSpaceStoreRulesJudgeBelowTheKey(t *testing.T) {
+	t.Parallel()
+	ac := &Access{}
+	for key, names := range map[string][2][]string{
+		"dev":             {{"page.md", "notes/a.md", "notes/x.pdf", "_assets/x.png"}, {".github/w.yml", "_x/y.md", "a:b.md", "_tasks/x.json", "con.md"}},
+		"~/alice/journal": {{"x.md", "_assets/x.png"}, {".obsidian/app.json", "_drafts/x.md"}},
+	} {
+		rules := ac.SpaceStoreRules(key)
+		shown := func(rel string) bool {
+			return storage.KindOf(rules, rel) == storage.KindPage || rules.FileOK(rel)
+		}
+		for _, rel := range names[0] {
+			if !shown(rel) {
+				t.Errorf("%s: %q not shown", key, rel)
+			}
+		}
+		for _, rel := range names[1] {
+			if shown(rel) {
+				t.Errorf("%s: %q shown", key, rel)
+			}
 		}
 	}
 }

@@ -30,7 +30,9 @@ const adoptUsage = `Usage: zonewiki space adopt FOLDER [+ENTRY…] [--title TEXT
   git repository Zonewiki didn't make, that space with its history. Before it writes anything it
   checks the wiki and the folder and refuses, exit 3, with every reason on a line of its own:
   refused: WORD: what refuses; so does a run while another adopt runs. --dry-run checks and
-  reports, and changes nothing. A made space takes entries as space add does (+anna:owns); a
+  reports, and changes nothing: first who will read the whole history (its commits, authors and
+  files once there and now gone), then the files the space keeps but never shows and the pages
+  whose links led by / now name a space. A made space takes entries as space add does (+anna:owns); a
   private or personal space takes none.
   --status says whether an adopt was cut off: exit 0 (none), 4 (before its switch), 5 (in it), or
   3 refused (another adopt runs, or the wiki is no git store in format 4), --json then writing the
@@ -61,13 +63,14 @@ type adoptRun struct {
 
 // adoptSummary: what a run says on stdout at its end, as --json writes it.
 type adoptSummary struct {
-	Result  string          `json:"result"` // dry-run, refused
-	Key     string          `json:"key,omitempty"`
-	Branch  string          `json:"branch,omitempty"`
-	Head    string          `json:"head,omitempty"`
-	Adopted string          `json:"adopted,omitempty"` // Zonewiki's commit on the staged history
-	Refused []formatRefusal `json:"refused,omitempty"`
-	Seconds float64         `json:"seconds"`
+	Result       string          `json:"result"` // dry-run, refused
+	Key          string          `json:"key,omitempty"`
+	Branch       string          `json:"branch,omitempty"`
+	Head         string          `json:"head,omitempty"`
+	Adopted      string          `json:"adopted,omitempty"` // Zonewiki's commit on the staged history
+	Refused      []formatRefusal `json:"refused,omitempty"`
+	Seconds      float64         `json:"seconds"`
+	*AdoptReport                 // a dry run's facts and counts (adoptreport.go), its fields beside these
 }
 
 func adoptMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -201,7 +204,7 @@ func (r *adoptRun) main(wk *wiki.Wiki, getenv func(string) string) int {
 		r.refuse("format", "adopt's stages in %s can't be read (%v)", adopt.StageDir(r.data, 0), err)
 		return r.sayRefused()
 	}
-	return r.stageMain()
+	return r.stageMain(wk.Access.SpaceStoreRules(r.key))
 }
 
 // lock: adopt's lock (adopt.LockPath, check F1) taken, not waited for,

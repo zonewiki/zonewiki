@@ -667,6 +667,30 @@ func WalkFormatLinks(text string, link func(wikilink string) string, href func(h
 	return mdtext.UnmaskCode(b.String(), stash)
 }
 
+// LinksFromTop: how many of text's links name their target from the top
+// ("/"-led), which under one store per space names a space first: a
+// wikilink whose page part, trimmed, starts with "/", and a destination
+// the render may take (a markdown link's or image's, a raw HTML link's)
+// that starts with one "/" ("//" is another host's). Each is found where
+// WalkFormatLinks finds a link, code and escaped wikilinks skipped, and
+// nothing is rewritten. zonewiki space adopt counts them (design-8
+// section 5): a folder's "/notes/a" meant its own top.
+func LinksFromTop(text string) int {
+	n := 0
+	WalkFormatLinks(text, func(m string) string {
+		if strings.HasPrefix(strings.TrimSpace(mdtext.ParseWikilink(m).Page), "/") {
+			n++
+		}
+		return m
+	}, func(href string) (string, bool) {
+		if strings.HasPrefix(href, "/") && !strings.HasPrefix(href, "//") {
+			n++
+		}
+		return "", false
+	}, func(string) {})
+	return n
+}
+
 // keptRefused: href, a relative href refused in source's text (from:
 // under SpaceStores it climbs above its space's top), written for
 // newSource (to) so that it is refused there too: one "../" more per

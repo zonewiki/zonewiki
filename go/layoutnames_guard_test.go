@@ -95,6 +95,7 @@ var layoutTodayFolders = []string{"internal/storage/storagetest/", "internal/lay
 // elsewhere today's layout on disk.
 var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/adopt/journal.go", "storeKey"}:                   "adopt runs on format 4 alone (design-8 4.1), whose keys are SpaceStores': a journal's key read as one",
+	{"internal/access/pagepaths.go", "Access.SpaceStoreRules"}:  "adopt runs on format 4 alone, where a space is a store of its own: the rules its folder's paths are judged by are SpaceStores'",
 	{"internal/adopt/name.go", "KeyKind"}:                       "adopt runs on format 4 alone (design-8 4.1): a key's owner read as one store per space reads it (FolderOwner)",
 	{"internal/access/place.go", "Access.HistoryPlaceOf"}:       "branches on the wiki's layout",
 	{"internal/access/place.go", "Access.historyPlaceOfSpaced"}: "HistoryPlaceOf's SpaceStores arm",

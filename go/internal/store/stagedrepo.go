@@ -168,3 +168,47 @@ func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
 	}
 	return strings.TrimSpace(out) != "", nil
 }
+
+// StagedHistory: what the staged head's history holds, which adopt's
+// report tells the admin before members read it (design-8 section 5):
+// its commits, its authors (each name and address as written) and every
+// path a commit of it ever held.
+type StagedHistory struct {
+	Commits, Authors int
+	Paths            map[string]bool
+}
+
+// History: the head's history, read with historyGit's switches (no
+// mailmap folds two authors into one, no replace ref hides a commit),
+// each commit's paths against every parent (-m: what only a merge's
+// resolution added is named too), no rename paired (a rename's old name
+// is a path it held); an error where git fails, never an empty history.
+func (s StagedRepo) History() (StagedHistory, error) {
+	git, err := historyGitAt(s.Dir)
+	if err != nil {
+		return StagedHistory{}, err
+	}
+	authors, err := s.run(nil, append(git, "log", "-z", "--no-show-signature", "--format=%an <%ae>", "HEAD")...)
+	if err != nil {
+		return StagedHistory{}, fmt.Errorf("git can't read the history's commits: %w", err)
+	}
+	paths, err := s.run(nil, append(git, "log", "-z", "--no-show-signature", "--format=", "--name-only", "--no-renames", "-m", "HEAD")...)
+	if err != nil {
+		return StagedHistory{}, fmt.Errorf("git can't read the paths of the history: %w", err)
+	}
+	if authors == "" {
+		return StagedHistory{}, fmt.Errorf("git said no commit of the head's history")
+	}
+	h, who := StagedHistory{Paths: map[string]bool{}}, map[string]bool{}
+	for a := range strings.SplitSeq(strings.TrimSuffix(authors, "\x00"), "\x00") {
+		h.Commits++
+		who[a] = true
+	}
+	for p := range strings.SplitSeq(paths, "\x00") {
+		if p = strings.TrimLeft(p, "\n"); p != "" {
+			h.Paths[p] = true
+		}
+	}
+	h.Authors = len(who)
+	return h, nil
+}

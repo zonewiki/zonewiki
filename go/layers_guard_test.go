@@ -1449,6 +1449,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/news":         "a note as a tell says it (TellNote), which the wiki forwarded as wiki.X before it held its News as a field: only those on newsForDoors (TestOnlyTheWikiMakes/News)",
 	"zonewiki/internal/oplog":        "Zonewiki's log, where a command's failure is written",
 	"zonewiki/internal/pagefiles":    "a page's file and its path inside the wiki, which a command reads and moves",
+	"zonewiki/internal/pages":        "the links of a page's text written from the top (LinksFromTop), which zonewiki space adopt's report counts",
 	"zonewiki/internal/people":       "the settings' rules, roles and names, which the start and the user commands use",
 	"zonewiki/internal/place":        "a place's folders and the reserved names, which a command's arguments spell",
 	"zonewiki/internal/refusal":      "an operation's refusal, which a command tells apart from a failure",
