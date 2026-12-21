@@ -23,7 +23,7 @@ func TestAGroupPagesLinkToNoFileIsWrittenByWhoReadsWhereItGoes(t *testing.T) {
 	for _, c := range []struct{ to, space, want string }{
 		{layouttest.Space("ops", "x2"), layouttest.Space("ops"), "![a](_assets/a.png) [g](_assets/gone.png) <img src=\"_assets/gone.png\">\n"},
 		{layouttest.Space("owned", "sub/x2"), layouttest.Space("owned"), "![a](../_assets/a.png) [g](/uploads/dev/gone.png) <img src=\"/uploads/dev/gone.png\">\n"},
-		{layouttest.Own("alice", "journal/x2"), layouttest.Own("alice", "journal"), "![a](_assets/a.png) [g](/uploads/dev/gone.png) <img src=\"/uploads/dev/gone.png\">\n"},
+		{layouttest.Private("alice", "journal", "x2"), layouttest.Private("alice", "journal"), "![a](_assets/a.png) [g](/uploads/dev/gone.png) <img src=\"/uploads/dev/gone.png\">\n"},
 	} {
 		cn := movesWiki(t)
 		ph := sharedtest.HoldPages(t, cn)
@@ -31,6 +31,7 @@ func TestAGroupPagesLinkToNoFileIsWrittenByWhoReadsWhereItGoes(t *testing.T) {
 		movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a"))
 		from := layouttest.Space("dev", "y")
 		movesPutFile(t, cn, from+".md", []byte("![a](_assets/a.png) [g](_assets/gone.png) <img src=\"_assets/gone.png\">\n"))
+		movesHistoryOn(t, cn)
 		alice := access.AsUser("alice")
 		if _, _, err := cn.RenamePageOp(ph, alice, from, c.to, "", yesTo(cn, alice, from, c.to)); err != nil {
 			t.Errorf("to %s: %v", c.to, err)
@@ -109,14 +110,15 @@ func TestAMovedPagesLinksToNamesWithBracketsTakeTheirFiles(t *testing.T) {
 		movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), n), []byte(n))
 	}
 	from, to := layouttest.Space("dev", "y"), layouttest.Space("ops", "sub/x2")
-	movesPutFile(t, cn, from+".md", []byte("[a](/dev/_assets/Scan [2] copy.pdf) [e](/dev/_assets/smile :) b.png)\n"+
-		"[t](/dev/_assets/p q.pdf (v1)) [b](_assets/a (1 b.pdf) [r](_assets/r ].pdf) [c](_assets/x y.pdf (title))\n"))
+	movesPutFile(t, cn, from+".md", []byte("[a](/spaces/dev/_assets/Scan [2] copy.pdf) [e](/spaces/dev/_assets/smile :) b.png)\n"+
+		"[t](/spaces/dev/_assets/p q.pdf (v1)) [b](_assets/a (1 b.pdf) [r](_assets/r ].pdf) [c](_assets/x y.pdf (title))\n"))
+	movesHistoryOn(t, cn)
 	alice := access.AsUser("alice")
 	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to)); err != nil {
 		t.Fatal(err)
 	}
-	want := "[a](/ops/_assets/Scan%20%5B2%5D%20copy.pdf) [e](/ops/_assets/smile%20%3A%29%20b.png)\n" +
-		"[t](/ops/_assets/p%20q.pdf (v1)) [b](../_assets/a%20%281%20b.pdf) [r](../_assets/r%20%5D.pdf) [c](../_assets/x%20y.pdf (title))\n"
+	want := "[a](/spaces/ops/_assets/Scan%20%5B2%5D%20copy.pdf) [e](/spaces/ops/_assets/smile%20%3A%29%20b.png)\n" +
+		"[t](/spaces/ops/_assets/p%20q.pdf (v1)) [b](../_assets/a%20%281%20b.pdf) [r](../_assets/r%20%5D.pdf) [c](../_assets/x%20y.pdf (title))\n"
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 		t.Errorf("moved: %q, want %q", got, want)
 	}
@@ -137,7 +139,7 @@ func TestASamePeopleMoveWritesABracketedNameWholeAsItsAddress(t *testing.T) {
 	cn := movesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "Scan [2] j.png"), []byte("j"))
-	from, to := layouttest.Own("alice", "x"), layouttest.Own("alice", "journal/x")
+	from, to := layouttest.Own("alice", "x"), layouttest.Private("alice", "journal", "x")
 	plan, err := cn.PlanUploads(map[string]string{from: to})
 	if err != nil || len(plan.Copies) != 0 {
 		t.Fatalf("copies %q, %v", copiesSaid(plan), err)
@@ -147,6 +149,7 @@ func TestASamePeopleMoveWritesABracketedNameWholeAsItsAddress(t *testing.T) {
 		t.Errorf("%q, want %q", got, want)
 	}
 	movesPutFile(t, cn, to+".md", []byte(want))
+	movesStoresRead(t, cn) // the journal's page put by hand
 	plan, err = cn.PlanUploads(map[string]string{to: layouttest.Space("dev", "x")})
 	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "Scan [2] j.png") + ":false"}) {
 		t.Errorf("on to dev: copies %q, %v", copiesSaid(plan), err)
@@ -166,7 +169,7 @@ func TestAMoveRefusesABracketedNameItCantLookAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	from := layouttest.Space("dev", "y")
-	movesPutFile(t, cn, from+".md", []byte("[a](/dev/_assets/Scan [2] c.pdf)\n"))
+	movesPutFile(t, cn, from+".md", []byte("[a](/spaces/dev/_assets/Scan [2] c.pdf)\n"))
 	if plan, err := cn.PlanUploads(map[string]string{from: layouttest.Space("ops", "y")}); err == nil {
 		t.Errorf("planned, copies %q", copiesSaid(plan))
 	}

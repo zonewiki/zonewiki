@@ -6,7 +6,6 @@ package pages
 // what is asserted both ways: who may, and who is told nothing.
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -23,29 +22,29 @@ func TestFreeUploadNameNeverTakesAFilesName(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	main, dev := cn.PlaceOf("main/x"), cn.PlaceOf(layouttest.Space("dev", "x"))
-	put := func(dir, name string) {
+	put := func(folder, name string) { // a file in the uploads of the place whose folder is folder
 		t.Helper()
-		storeByHand(t, cn, storeRel(cn, filepath.Join(dir, name)), storeText("x"))
+		storeByHand(t, cn, layouttest.Uploads(folder, name), storeText("x"))
 	}
 	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck.pdf" {
 		t.Errorf("nothing there: %q", got)
 	}
-	put(cn.UploadDir(main), "deck.pdf")
+	put(layouttest.Main, "deck.pdf")
 	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck-2.pdf" {
 		t.Errorf("deck.pdf there: %q", got)
 	}
-	put(cn.UploadDir(main), "deck-2.pdf")
+	put(layouttest.Main, "deck-2.pdf")
 	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck-3.pdf" {
 		t.Errorf("deck.pdf and deck-2.pdf there: %q", got)
 	}
-	put(cn.UploadDir(main), "README")
+	put(layouttest.Main, "README")
 	if got, _ := cn.freeUploadName(main, "README"); got != "README-2" {
 		t.Errorf("a name without an extension: %q", got)
 	}
 	if got, _ := cn.freeUploadName(dev, "deck.pdf"); got != "deck.pdf" {
 		t.Errorf("dev's uploads, the main space's deck.pdf aside: %q", got)
 	}
-	put(cn.UploadDir(dev), "deck.pdf")
+	put(layouttest.Space("dev"), "deck.pdf")
 	if got, _ := cn.freeUploadName(dev, "deck.pdf"); got != "deck-2.pdf" {
 		t.Errorf("dev's own deck.pdf there: %q", got)
 	}

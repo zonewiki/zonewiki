@@ -81,14 +81,14 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 		movesPutFile(t, cn, rel, []byte(data))
 	}
 	text := "![a](/_assets/a.png) ![again](/_assets/a.png) ![b](/_assets/b.png) ![b2](/_assets/b-2.png) `/_assets/a.png`\n"
-	movesPutFile(t, cn, "x.md", []byte(text))
-	plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
+	movesPutFile(t, cn, "main/x.md", []byte(text))
+	plan, err := cn.PlanUploads(map[string]string{"main/x": layouttest.Space("dev", "x")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "![a](/dev/_assets/a.png) ![again](/dev/_assets/a.png) ![b](/dev/_assets/b-2.png) " +
-		"![b2](/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
-	if out := takenTextOf(t, cn, plan, "x", layouttest.Space("dev", "x"), text); out != want {
+	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
+		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
+	if out := takenTextOf(t, cn, plan, "main/x", layouttest.Space("dev", "x"), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
 	if got, w := copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "a.png") + ":true", layouttest.Uploads(layouttest.Space("dev"), "b-2.png") + ":false",
@@ -96,7 +96,7 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 		t.Errorf("the copies: %q, want %q", got, w)
 	}
 	// Within one space, nothing goes anywhere.
-	if plan, err := cn.PlanUploads(map[string]string{"x": "y"}); err != nil || len(plan.Copies) != 0 {
+	if plan, err := cn.PlanUploads(map[string]string{"main/x": "main/y"}); err != nil || len(plan.Copies) != 0 {
 		t.Errorf("a rename in the main space: %q %v", copiesSaid(plan), err)
 	}
 }
@@ -112,9 +112,9 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 		"[v6](http://[::1]/_assets/a.png)\n",
 		"[h](https://example.com/app#/_assets/a.png)\n",
 	} {
-		movesPutFile(t, cn, "x.md", []byte(text))
-		plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
-		if out := takenTextOf(t, cn, plan, "x", layouttest.Space("dev", "x"), text); err != nil || out != text || len(plan.Copies) != 0 {
+		movesPutFile(t, cn, "main/x.md", []byte(text))
+		plan, err := cn.PlanUploads(map[string]string{"main/x": layouttest.Space("dev", "x")})
+		if out := takenTextOf(t, cn, plan, "main/x", layouttest.Space("dev", "x"), text); err != nil || out != text || len(plan.Copies) != 0 {
 			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
 		}
 	}
@@ -126,7 +126,7 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev")), []byte("not a folder"))
-	if err := cn.UploadsRefused(map[string]string{"x": layouttest.Space("dev", "y")}); err != nil {
+	if err := cn.UploadsRefused(map[string]string{"main/x": layouttest.Space("dev", "y")}); err != nil {
 		t.Errorf("a page showing no file refused: %v", err)
 	}
 }
@@ -150,11 +150,12 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	huge := append([]byte("f00.bin"), bytes.Repeat(big, 16)...)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "f00.bin"), huge)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "f00.bin"), huge)
-	movesPutFile(t, cn, "x.md", []byte(text.String()))
+	movesPutFile(t, cn, "main/x.md", []byte(text.String()))
+	movesHistoryOn(t, cn)
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() {}); err != nil {
+	if err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() {}); err != nil {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
@@ -188,21 +189,21 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, f), []byte(f))
 	}
 	for text, want := range map[string]string{
-		"![a](/_assets/a.png)\n":                                 "![a](/dev/_assets/a.png)\n",
-		"![a](/_assets/a.png \"t\")\n":                           "![a](/dev/_assets/a.png \"t\")\n",
-		"[a](</_assets/a.png>)\n":                                "[a](</dev/_assets/a.png>)\n",
-		"<img src=\"/_assets/a.png\">\n":                         "<img src=\"/dev/_assets/a.png\">\n",
-		"<a href='/_assets/a.png'>a</a>\n":                       "<a href='/dev/_assets/a.png'>a</a>\n",
-		"[x]: /_assets/a.png\n\n[x]\n":                           "[x]: /dev/_assets/a.png\n\n[x]\n",
-		"| h |\n|---|\n| ![a](/_assets/a.png) |\n":               "| h |\n|---|\n| ![a](/dev/_assets/a.png) |\n",
-		"<img src=/_assets/a.png>\n":                             "<img src=/dev/_assets/a.png>\n",
-		"[p](/_assets/doc.pdf#page=2)\n":                         "[p](/dev/_assets/doc.pdf#page=2)\n",
-		"[v](/_assets/a.png?v=2)\n":                              "[v](/dev/_assets/a.png?v=2)\n",
-		"[Deck](</_assets/My Deck.pdf>)\n":                       "[Deck](</dev/_assets/My%20Deck.pdf>)\n",
-		"[Deck](/_assets/My Deck.pdf)\n":                         "[Deck](/dev/_assets/My%20Deck.pdf)\n",
-		"[Deck](/_assets/My%20Deck.pdf)\n":                       "[Deck](/dev/_assets/My%20Deck.pdf)\n",
-		"<img srcset=\"/_assets/a.png 1x,/_assets/b.png 2x\">\n": "<img srcset=\"/dev/_assets/a.png 1x,/dev/_assets/b.png 2x\">\n",
-		"[w](https://wiki.example.org/_assets/a.png)\n":          "[w](https://wiki.example.org/dev/_assets/a.png)\n",
+		"![a](/_assets/a.png)\n":                                 "![a](/spaces/dev/_assets/a.png)\n",
+		"![a](/_assets/a.png \"t\")\n":                           "![a](/spaces/dev/_assets/a.png \"t\")\n",
+		"[a](</_assets/a.png>)\n":                                "[a](</spaces/dev/_assets/a.png>)\n",
+		"<img src=\"/_assets/a.png\">\n":                         "<img src=\"/spaces/dev/_assets/a.png\">\n",
+		"<a href='/_assets/a.png'>a</a>\n":                       "<a href='/spaces/dev/_assets/a.png'>a</a>\n",
+		"[x]: /_assets/a.png\n\n[x]\n":                           "[x]: /spaces/dev/_assets/a.png\n\n[x]\n",
+		"| h |\n|---|\n| ![a](/_assets/a.png) |\n":               "| h |\n|---|\n| ![a](/spaces/dev/_assets/a.png) |\n",
+		"<img src=/_assets/a.png>\n":                             "<img src=/spaces/dev/_assets/a.png>\n",
+		"[p](/_assets/doc.pdf#page=2)\n":                         "[p](/spaces/dev/_assets/doc.pdf#page=2)\n",
+		"[v](/_assets/a.png?v=2)\n":                              "[v](/spaces/dev/_assets/a.png?v=2)\n",
+		"[Deck](</_assets/My Deck.pdf>)\n":                       "[Deck](</spaces/dev/_assets/My%20Deck.pdf>)\n",
+		"[Deck](/_assets/My Deck.pdf)\n":                         "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
+		"[Deck](/_assets/My%20Deck.pdf)\n":                       "[Deck](/spaces/dev/_assets/My%20Deck.pdf)\n",
+		"<img srcset=\"/_assets/a.png 1x,/_assets/b.png 2x\">\n": "<img srcset=\"/spaces/dev/_assets/a.png 1x,/spaces/dev/_assets/b.png 2x\">\n",
+		"[w](https://wiki.example.org/_assets/a.png)\n":          "[w](https://wiki.example.org/spaces/dev/_assets/a.png)\n",
 		"[r](https://example.com/go?to=/_assets/a.png)\n":        "[r](https://example.com/go?to=/_assets/a.png)\n",
 		"[o](https://example.com/_assets/a.png)\n":               "[o](https://example.com/_assets/a.png)\n",
 		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",
@@ -211,9 +212,9 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		"[u](https://example.com/uploads/main/a.png)\n":          "[u](https://example.com/uploads/main/a.png)\n",
 		"[u](/uploads/dev/a.png)\n":                              "[u](/uploads/dev/a.png)\n",
 	} {
-		movesPutFile(t, cn, "x.md", []byte(text))
-		plan, err := cn.PlanUploads(map[string]string{"x": layouttest.Space("dev", "x")})
-		if out := takenTextOf(t, cn, plan, "x", layouttest.Space("dev", "x"), text); err != nil || out != want {
+		movesPutFile(t, cn, "main/x.md", []byte(text))
+		plan, err := cn.PlanUploads(map[string]string{"main/x": layouttest.Space("dev", "x")})
+		if out := takenTextOf(t, cn, plan, "main/x", layouttest.Space("dev", "x"), text); err != nil || out != want {
 			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
 		}
 	}
@@ -227,10 +228,10 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	from := filepath.Join(cn.Cfg.Data, "x.md")
+	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	from := filepath.Join(cn.Cfg.Data, "main", "x.md")
 	to := filepath.Join(cn.Cfg.Data, layouttest.Space("dev", "x2.md"))
-	_, _, err := cn.MoveWithLinks(ph, access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": layouttest.Space("dev", "x2")},
+	_, _, err := cn.MoveWithLinks(ph, access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"main/x": layouttest.Space("dev", "x2")},
 		map[string]string{layouttest.Space("dev", "x2"): to}, "Move", layouttest.Space("dev", "x2"), yesTo(cn, access.AsUser("alice"), "x", layouttest.Space("dev", "x2")), func() error { return errors.New("stop") }, nil)
 	if err == nil {
 		t.Fatal("not stopped")
@@ -266,13 +267,13 @@ func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev")), []byte("raw"))
-	err := moveLandingPage(ph, cn, "x", layouttest.Space("dev", "x2"), func() {})
+	err := moveLandingPage(ph, cn, "main/x", layouttest.Space("dev", "x2"), func() {})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "is in the way there") {
 		t.Errorf("moved past a file where the uploads go: %v", err)
 	}
-	if moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"))) != "raw" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
+	if moveLandingFile(cn, layouttest.Uploads(layouttest.Space("dev"))) != "raw" || moveLandingFile(cn, "main/x.md") == "" || moveLandingFile(cn, layouttest.Space("dev", "x2.md")) != "" {
 		t.Error("something moved")
 	}
 }

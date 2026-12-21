@@ -111,7 +111,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	sparseFile(t, cn, layouttest.Uploads(layouttest.Main, "b.bin"), writeLimit+1<<20)
-	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/main/_assets/a.png) [b](/main/_assets/b.bin)\n"))
+	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
 	movesCommitAll(t, cn, "alice", "Files")
 	before := movesGitBoth(t, cn, "rev-parse", "HEAD")
 	alice := access.AsUser("alice")
@@ -150,8 +150,8 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a")) // there already, the same bytes
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
 	sparseFile(t, cn, layouttest.Uploads(layouttest.Main, "c.bin"), writeLimit+1<<20)
-	texts := map[string]string{"main/proj/a.md": "# A\n\n![a](/main/_assets/a.png)\n", "main/proj/b.md": "# B\n\n![b](/main/_assets/b.png)\n",
-		"main/proj/c.md": "# C\n\n[c](/main/_assets/c.bin)\n"}
+	texts := map[string]string{"main/proj/a.md": "# A\n\n![a](/_assets/a.png)\n", "main/proj/b.md": "# B\n\n![b](/_assets/b.png)\n",
+		"main/proj/c.md": "# C\n\n[c](/_assets/c.bin)\n"}
 	for rel, s := range texts {
 		movesPutFile(t, cn, rel, []byte(s))
 	}
@@ -194,7 +194,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	text := "# X\n\n![a](/main/_assets/a.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"
+	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"
 	movesPutFile(t, cn, "main/x.md", []byte(text))
 	movesCommitAll(t, cn, "alice", "Files")
 	head := movesGitBoth(t, cn, "rev-parse", "HEAD")
@@ -230,8 +230,8 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
-	texts := map[string]string{"main/proj/a.md": "# A\r\n\r\n![a](/main/_assets/a.png)\r\n",
-		"main/proj/b.md": "# B\n\n![b](/main/_assets/b.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"}
+	texts := map[string]string{"main/proj/a.md": "# A\r\n\r\n![a](/_assets/a.png)\r\n",
+		"main/proj/b.md": "# B\n\n![b](/_assets/b.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"}
 	for rel, s := range texts {
 		movesPutFile(t, cn, rel, []byte(s))
 	}
@@ -264,7 +264,7 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/main/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
+	movesPutFile(t, cn, "main/x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
 	movesCommitAll(t, cn, "alice", "Files")
 	alice := access.AsUser("alice")
 	yes := yesTo(cn, alice, "main/x", layouttest.Space("dev", "new/deep/moved"))

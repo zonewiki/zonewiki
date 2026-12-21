@@ -97,9 +97,9 @@ func TestMoveLinksSpaceStoresKeepWhereTheyPoint(t *testing.T) {
 		from, to string
 		moves    map[string]string
 	}{
-		{"dev/p", "dev/p", map[string]string{"dev/plan": "dev/new"}},
-		{"dev/p", "ops/p", nil},
-		{"dev/p", "dev/q", map[string]string{"dev/plan": "dev/plan"}},
+		{"dev/p", "spaces/dev/p", map[string]string{"dev/plan": "dev/new"}},
+		{"spaces/dev/p", "ops/p", nil},
+		{"dev/p", "dev/q", map[string]string{"dev/plan": "spaces/dev/plan"}},
 	} {
 		if got, _ := cn.RebaseLinks(text, c.from, c.to, c.moves); got != text {
 			t.Errorf("%s → %s: %q", c.from, c.to, got)

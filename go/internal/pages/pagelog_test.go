@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // pageLogWiki: a wiki whose pages' histories have what a page's log must
@@ -323,14 +324,14 @@ func TestAnImportsNameForgesNoTrailers(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "x\r\n\nAssistant: Claude\nTask: 1", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "main/my-vault", moveVaultPlan("main/my-vault"), moveVaultFiles, "x\r\n\nAssistant: Claude\nTask: 1", ""); err != nil {
 		t.Fatal(err)
 	}
-	msg := changesLogGit(t, cn, "log", "-1", "--format=%B")
+	msg := strings.TrimSpace(storetest.GitIn(t, cn.Store, "main", "log", "-1", "--format=%B").Stdout) // main's repository, the import's
 	if m, tm := history.CommitMarkOfMessage(msg), history.TaskMarkOfMessage(msg); m.ByAssistant() || len(tm.Tasks) > 0 || strings.Contains(msg, "\n") {
 		t.Errorf("the import's commit %q: mark %+v, tasks %+v", msg, m, tm)
 	}
-	log := must(cn.PageLog(access.AsUser("alice"), false, filepath.Join(cn.Cfg.Data, "my-vault", "garden.md")))
+	log := must(cn.PageLog(access.AsUser("alice"), false, filepath.Join(cn.Cfg.Data, "main", "my-vault", "garden.md")))
 	if len(log) != 1 || log[0].ByAssistant() {
 		t.Errorf("the page's log: %s", pageLogRows(log))
 	}

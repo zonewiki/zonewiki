@@ -18,11 +18,11 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 )
 
-// movedHrefsText: TakenText with no copies, of a page of cn moving from
-// oldSlug to newSlug.
+// movedHrefsText: TakenText with no copies, under cn's layout, of a page
+// of cn moving from oldSlug to newSlug.
 func movedHrefsText(t *testing.T, cn *Pages, oldSlug, newSlug, text string) string {
 	t.Helper()
-	return takenTextOf(t, cn, UploadPlan{}, oldSlug, newSlug, text)
+	return takenTextOf(t, cn, UploadPlan{layout: cn.Layout()}, oldSlug, newSlug, text)
 }
 
 // Within a space, every form of relative link to an upload is written
@@ -95,13 +95,14 @@ func TestAPageMovedToAnotherSpaceLinksItsCopiesRelatively(t *testing.T) {
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "b.png"), []byte("b"))
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("not a"))
-	movesPutFile(t, cn, "x.md", []byte("![a](_assets/a.png) <img src=\"_assets/b.png\"> [g](_assets/gone.png) [o](/ops/_assets/o.png)\n"))
+	movesPutFile(t, cn, "main/x.md", []byte("![a](_assets/a.png) <img src=\"_assets/b.png\"> [g](_assets/gone.png) [o](/spaces/ops/_assets/o.png)\n"))
+	movesHistoryOn(t, cn)
 	alice := access.AsUser("alice")
 	to := layouttest.Space("dev", "sub/x")
-	if _, _, err := cn.RenamePageOp(ph, alice, "x", to, "", yesTo(cn, alice, "x", to)); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "main/x", to, "", yesTo(cn, alice, "main/x", to)); err != nil {
 		t.Fatal(err)
 	}
-	want := "![a](../_assets/a-2.png) <img src=\"../_assets/b.png\"> [g](/uploads/main/gone.png) [o](/ops/_assets/o.png)\n"
+	want := "![a](../_assets/a-2.png) <img src=\"../_assets/b.png\"> [g](/uploads/main/gone.png) [o](/spaces/ops/_assets/o.png)\n"
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, to+".md")); got != want {
 		t.Errorf("the moved page: %q, want %q", got, want)
 	}
@@ -121,8 +122,8 @@ func TestAMoveBetweenSpacesOfTheSamePeopleLinksTheFilesWhereTheyStay(t *testing.
 	cn := movesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "j.png"), []byte("j"))
-	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice", "journal"), "j.png"), []byte("another j"))
-	from, to := layouttest.Own("alice", "x"), layouttest.Own("alice", "journal/x")
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Private("alice", "journal"), "j.png"), []byte("another j"))
+	from, to := layouttest.Own("alice", "x"), layouttest.Private("alice", "journal", "x")
 	text := "![j](_assets/j.png) <img srcset=\"_assets/j.png 2x\">\n"
 	plan, err := cn.PlanUploads(map[string]string{from: to})
 	if err != nil || len(plan.Copies) != 0 {
@@ -133,6 +134,7 @@ func TestAMoveBetweenSpacesOfTheSamePeopleLinksTheFilesWhereTheyStay(t *testing.
 		t.Errorf("%q, want %q", got, want)
 	}
 	movesPutFile(t, cn, to+".md", []byte(want))
+	movesStoresRead(t, cn) // the journal's page put by hand
 	plan, err = cn.PlanUploads(map[string]string{to: layouttest.Space("dev", "x")})
 	if err != nil || !slices.Equal(copiesSaid(plan), []string{layouttest.Uploads(layouttest.Space("dev"), "j.png") + ":false"}) {
 		t.Errorf("on to dev: copies %q, %v", copiesSaid(plan), err)
@@ -175,9 +177,10 @@ func TestAPrivatePagesLinkToNoFileNamesNoPrivateSpaceWhereItGoes(t *testing.T) {
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	movesPutFile(t, cn, layouttest.Uploads(layouttest.Own("alice", "journal"), "kept.png"), []byte("k"))
-	from, to := layouttest.Own("alice", "journal/plan"), layouttest.Space("dev", "sub/plan")
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Private("alice", "journal"), "kept.png"), []byte("k"))
+	from, to := layouttest.Private("alice", "journal", "plan"), layouttest.Space("dev", "sub/plan")
 	movesPutFile(t, cn, from+".md", []byte("![p](_assets/plan.png) <img src=\"_assets/plan.png\"> ![k](_assets/kept.png)\n"))
+	movesHistoryOn(t, cn)
 	alice := access.AsUser("alice")
 	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to)); err != nil {
 		t.Fatal(err)
@@ -194,7 +197,7 @@ func TestTwoOverlappingUploadLinksRefuseTheMove(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	from, to := layouttest.Space("dev", "x"), layouttest.Space("dev", "d/x")
-	_, err := TakenText(UploadPlan{}, from, to, cn.PlaceOf(from), cn.PlaceOf(to), true, "<a href=_assets/a.png?](_assets/b.png)>a</a>\n")
+	_, err := TakenText(UploadPlan{layout: cn.Layout()}, from, to, cn.PlaceOf(from), cn.PlaceOf(to), true, "<a href=_assets/a.png?](_assets/b.png)>a</a>\n")
 	if err == nil || !strings.Contains(err.Error(), "overlap") {
 		t.Errorf("moved: %v", err)
 	}
@@ -210,11 +213,11 @@ func TestAMovedUploadLinkThatCantBeWrittenAsItWasIsShortenedOrRefused(t *testing
 	if got := movedHrefsText(t, cn, from, to, `<img src="_assets/a.png?v-">`+"\n"); got != `<img src="../_assets/a.png">`+"\n" {
 		t.Errorf("the query the render won't write: %q", got)
 	}
-	key, ok := uploadKey(cn.PlaceOf("x"), "a.png")
+	key, ok := uploadKey(cn.PlaceOf("main/x"), "a.png")
 	if !ok {
 		t.Fatal("no key")
 	}
-	if h, ok := movedUploadHref(cn.Layout(), map[string]string{key: ".hidden"}, to, cn.PlaceOf("x"), cn.PlaceOf(to), true, "a.png", "_assets/a.png"); ok {
+	if h, ok := movedUploadHref(cn.Layout(), map[string]string{key: ".hidden"}, to, cn.PlaceOf("main/x"), cn.PlaceOf(to), true, "a.png", "_assets/a.png"); ok {
 		t.Errorf("a copy no link names written as %q", h)
 	}
 }

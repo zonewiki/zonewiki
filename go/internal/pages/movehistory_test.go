@@ -39,7 +39,7 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
 	first := moveCommitText(t, cn, "alice", layouttest.Space("dev", "p.md"), "# P\n\nfirst dev words\n", "Create dev/p")
 	moveCommitText(t, cn, "carol", layouttest.Space("dev", "p.md"), "# P\n\nsecond dev words\n", "Update dev/p")
-	never := moveCommitText(t, cn, "alice", "other.md", "# Other\n", "Create other")
+	never := moveCommitText(t, cn, "alice", "main/other.md", "# Other\n", "Create main/other")
 	moveRenameAsked(t, ph, cn, alice, layouttest.Space("dev", "p"), layouttest.Space("ops", "p"))
 	for _, u := range []access.Asker{alice, bob} {
 		log := logOf(cn, u, layouttest.Space("ops", "p.md"))

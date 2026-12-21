@@ -926,6 +926,15 @@ func movesStoresRead(t *testing.T, cn *Pages) {
 	}
 }
 
+// movesHistoryOn: cn's stores read again (movesStoresRead: pages put by
+// hand in a space) and git turned on for them, as a move between spaces
+// needs history.
+func movesHistoryOn(t *testing.T, cn *Pages) {
+	t.Helper()
+	movesStoresRead(t, cn)
+	storetest.GitOn(t, cn.Store)
+}
+
 // movesChanged: the places of files (placeLinks') whose page no longer
 // reads was, A–Z.
 func movesChanged(t *testing.T, cn *Pages, files map[string]string, was string) []string {

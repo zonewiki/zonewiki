@@ -1135,6 +1135,7 @@ var pagesTestImports = map[string]string{
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 	"zonewiki/internal/taskmodel":         "a user's task-file folder a move's landing finds in its way (movelanding_test.go), named as the task store names it",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
+	"zonewiki/internal/store/storetest":   "git turned on for a test's wiki made without it, each store a repository as a start with git makes it (storetest.GitOn)",
 }
 
 // contentImports: the packages of Zonewiki content (go/internal/content:

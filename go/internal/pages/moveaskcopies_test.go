@@ -23,6 +23,7 @@ func TestMoveAskCopiesListsTheFilesItCopies(t *testing.T) {
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("ops"), "b.png"), []byte("other"))
 	from, to := layouttest.Space("dev", "y"), layouttest.Space("ops", "x2")
 	movesPutFile(t, cn, from+".md", []byte("![a](_assets/a.png) [b](_assets/b.png)\n"))
+	movesHistoryOn(t, cn)
 	want := "The files it shows are copied to ops: “a.png”, “b.png” as “b-2.png”."
 	ask, err := cn.MoveAsk(map[string]string{from: to})
 	if err != nil || ask == nil || !strings.HasSuffix(ask.Text(), want) {
@@ -46,6 +47,7 @@ func TestMoveAskCopiesAFileUploadedSinceAsksAgain(t *testing.T) {
 	movesPutFile(t, cn, from+".md", []byte("![l](_assets/late.png)\n"))
 	yes := yesTo(cn, alice, from, to)
 	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "late.png"), []byte("late"))
+	movesHistoryOn(t, cn)
 	_, _, err := cn.RenamePageOp(ph, alice, from, to, "", yes)
 	asked, ok := errors.AsType[*shared.AskError](err)
 	if !ok || !strings.Contains(asked.Text(), "copied to ops: “late.png”.") {
