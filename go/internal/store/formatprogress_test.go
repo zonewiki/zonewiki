@@ -345,17 +345,21 @@ func TestReadFormatInPlaces(t *testing.T) {
 		name, now, old, journal string
 		want                    int
 		refused                 string
+		journal09               string // 0.9's own journal, .zone/format.json
 	}{
-		{"none", "", "", "", 0, ""},
-		{"format 4", "4\n", "", "", 4, ""},
-		{"an old wiki's root file", "", "3\n", "", 3, ""},
-		{"a root file of format 4", "", "4\n", "", 0, "mv .zone-format .zone/format"},
-		{"a root file newer still", "", "5\n", "", 0, "mv .zone-format .zone/format"},
-		{"both, disagreeing", "4\n", "3\n", "", 0, "both say"},
-		{"both, the same", "4\n", "4\n", "", 4, ""},
-		{"both, mid-switch", "4\n", "3\n", `{"step":"switch"}`, 4, ""},
-		{"the root file unreadable", "", "three\n", "", 0, "not a number"},
-		{"0.9's stage left there", "stage", "3\n", "", 0, "finish that format with Zonewiki 0.9"},
+		{"none", "", "", "", 0, "", ""},
+		{"format 4", "4\n", "", "", 4, "", ""},
+		{"an old wiki's root file", "", "3\n", "", 3, "", ""},
+		{"a root file of format 4", "", "4\n", "", 0, "mv .zone-format .zone/format", ""},
+		{"a root file newer still", "", "5\n", "", 0, "mv .zone-format .zone/format", ""},
+		{"both, disagreeing", "4\n", "3\n", "", 0, "both say", ""},
+		{"both, the same", "4\n", "4\n", "", 4, "", ""},
+		{"both, mid-switch", "4\n", "3\n", `{"step":"switch"}`, 4, "", ""},
+		{"the root file unreadable", "", "three\n", "", 0, "not a number", ""},
+		{"0.9's stage left there", "stage", "3\n", "", 0, "finish or abort that format with Zonewiki 0.9", ""},
+		{"0.9's journal left there", "", "3\n", "", 0, "finish or abort that format with Zonewiki 0.9", `{"step":"stage"}`},
+		{"0.9's journal beside format 4", "4\n", "", "", 0, "finish or abort that format with Zonewiki 0.9", `{"step":"switch"}`},
+		{"0.9's journal mid-switch", "4\n", "3\n", `{"step":"switch"}`, 0, "finish or abort that format with Zonewiki 0.9", `{"step":"switch"}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -363,7 +367,7 @@ func TestReadFormatInPlaces(t *testing.T) {
 				t.Fatal(err)
 			}
 			for path, body := range map[string]string{FormatPathIn(dir): c.now, filepath.Join(dir, OldFormatFileName): c.old,
-				filepath.Join(StateDirIn(dir), FormatJournalName): c.journal} {
+				filepath.Join(StateDirIn(dir), FormatJournalName): c.journal, filepath.Join(dir, ".zone", "format.json"): c.journal09} {
 				if body == "" {
 					continue
 				}

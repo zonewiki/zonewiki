@@ -46,7 +46,7 @@ func formatStageRun(t *testing.T, getenv func(string) string, atStep func(string
 // formatStageAt.
 func formatStageCutOff(t *testing.T, dir string) {
 	t.Helper()
-	formatFrameWrite(t, dir, ".zone/format.json", `{"from":3,"to":4,"step":"stage","at":`+formatStageAt+`}`)
+	formatFrameWrite(t, dir, ".zone/format-journal.json", `{"from":3,"to":4,"step":"stage","at":`+formatStageAt+`}`)
 }
 
 // formatStageSnapshot: every entry under dir, .git and .zone too, by its
@@ -303,7 +303,7 @@ func TestFormatDryRunStagesAndRemoves(t *testing.T) {
 			return nil
 		}
 		staged = map[string]string{}
-		for _, rel := range []string{"new/main/a.md", "new/dev/b.md", "state/config", "state/format.lock", "state/format.json", "new/main/.zone-format"} {
+		for _, rel := range []string{"new/main/a.md", "new/dev/b.md", "state/config", "state/format.lock", "state/format-journal.json", "new/main/.zone-format"} {
 			b, err := os.ReadFile(filepath.Join(dir, ".zone", store.FormatStageDirName, filepath.FromSlash(rel)))
 			if err == nil {
 				staged[rel] = string(b)

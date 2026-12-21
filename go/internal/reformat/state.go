@@ -31,7 +31,7 @@ import (
 // byte for byte, so that a file the format doesn't know is kept. But
 // the stage itself skips, and never copies nor archives, what is its own
 // or rebuilt: format/ (the stage's own folder, which would copy into
-// itself), format.json, archive/, the lock files (*.lock) and index/
+// itself), format-journal.json, archive/, the lock files (*.lock) and index/
 // (removed and rebuilt after the switch, design-6c section 8 and P10).
 // State never names these.
 type StateOut struct {

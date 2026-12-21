@@ -100,9 +100,8 @@ func ReadFormatIn(dir string) (int, error) { return readFormatIn(dir, false) }
 // beside it, whose switch writes the tombstone before it moves the old
 // root file away: the tombstone decides.
 func readFormatIn(dir string, switching bool) (int, error) {
-	if fi, err := os.Lstat(FormatPathIn(dir)); err == nil && fi.IsDir() {
-		return 0, fmt.Errorf("%s is a folder: the stage of a format Zonewiki 0.9 began and didn't finish, which kept it "+
-			"there; finish that format with Zonewiki 0.9 (zonewiki format) or remove the folder", FormatFileName)
+	if err := formatLeftBy09(dir); err != nil {
+		return 0, err
 	}
 	n, there, err := readFormatFile(FormatPathIn(dir))
 	if err != nil {
@@ -122,6 +121,36 @@ func readFormatIn(dir string, switching bool) (int, error) {
 			"move it there (mv %s %s) and start again", OldFormatFileName, old, FormatFileName, OldFormatFileName, FormatFileName)
 	}
 	return old, nil
+}
+
+// formatJournal09: the journal of Zonewiki 0.9's format in .zone, whose
+// guard lets a folder holding it through to resume that format; this
+// release's is FormatJournalName, which 0.9 never takes for its own.
+const formatJournal09 = "format.json"
+
+// formatLeftBy09: why the wiki in dir isn't read: a format Zonewiki 0.9
+// began and didn't finish left its stage (a folder where the format file
+// is now) or its journal (formatJournal09) in .zone. Only 0.9 can finish
+// or abort it; read on, this release would take a half-made layout for
+// the wiki. An error too where either can't be looked for.
+func formatLeftBy09(dir string) error {
+	for _, c := range []struct {
+		path string
+		dir  bool
+	}{{FormatPathIn(dir), true}, {filepath.Join(StateDirIn(dir), formatJournal09), false}} {
+		fi, err := os.Lstat(c.path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			continue
+		case err != nil:
+			return fmt.Errorf("%s can't be looked for, to see whether Zonewiki 0.9 left a format unfinished (%v)", c.path, err)
+		case c.dir && !fi.IsDir():
+			continue
+		}
+		return fmt.Errorf("%s is there: a format Zonewiki 0.9 began and didn't finish left it; finish or abort that format "+
+			"with Zonewiki 0.9 (zonewiki format, or zonewiki format --abort) first", c.path)
+	}
+	return nil
 }
 
 // readFormatFile: the number in the format file at path, whether it is

@@ -139,7 +139,7 @@ func formatSwitchFormatted(t *testing.T, dir string) {
 			t.Errorf("%s: %v", rel, err)
 		}
 	}
-	for _, rel := range []string{".zone/format-stage", ".zone/format.json", ".zone/index", ".zone/tmp", "a.md", "spaces", ".git"} {
+	for _, rel := range []string{".zone/format-stage", ".zone/format-journal.json", ".zone/index", ".zone/tmp", "a.md", "spaces", ".git"} {
 		if _, err := os.Lstat(filepath.Join(dir, rel)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there (%v)", rel, err)
 		}
@@ -268,7 +268,7 @@ func TestFormatTombstoneBeforeJournalSwitch(t *testing.T) {
 		t.Fatalf("before the journal's switch: exit %d: %s", code, errs)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, store.FormatFileName))
-	j, _ := os.ReadFile(filepath.Join(dir, ".zone/format.json"))
+	j, _ := os.ReadFile(filepath.Join(dir, ".zone/format-journal.json"))
 	if string(b) != "4\n" || !strings.Contains(string(j), `"step":"stage"`) {
 		t.Errorf("format file %q, journal %s", b, j)
 	}
@@ -360,7 +360,7 @@ func TestFormatAbortRefusedAfterSwitch(t *testing.T) {
 	if code, out, errs := formatFrameRun(t, getenv, nil, "--abort"); code != 0 || !strings.Contains(out, "nothing to abort") {
 		t.Errorf("no journal: exit %d: %s %s", code, out, errs)
 	}
-	formatFrameWrite(t, dir, ".zone/format.json", `{"from":3,"to":4,"step":"stage","at":`+formatStageAt+`}`)
+	formatFrameWrite(t, dir, ".zone/format-journal.json", `{"from":3,"to":4,"step":"stage","at":`+formatStageAt+`}`)
 	formatFrameWrite(t, dir, ".zone/format-stage/new/main/a.md", "x")
 	if code, out, errs := formatFrameRun(t, getenv, nil, "--abort"); code != 0 || !strings.Contains(out, "aborted") {
 		t.Errorf("a stage: exit %d: %s %s", code, out, errs)
@@ -445,8 +445,8 @@ func TestFormatSignalInSwitchFinishes(t *testing.T) {
 // (exit 3), the wiki unchanged.
 func TestFormatThreeAfterSwitchRefused(t *testing.T) {
 	for _, c := range []struct{ rel, text string }{
-		{".zone/format.json", `{"step":"switch"}`},
-		{".zone/format.json", `{"step":"done"}`},
+		{".zone/format-journal.json", `{"step":"switch"}`},
+		{".zone/format-journal.json", `{"step":"done"}`},
 		{formatSwitchArchive + "/about.json", "{}"},
 	} {
 		dir, getenv := formatFrameWiki(t)
@@ -506,7 +506,7 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 	}
 	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
 	lost, lostEnv := formatSwitchCopy(t, dir)
-	if err := os.Remove(filepath.Join(lost, ".zone/format.json")); err != nil {
+	if err := os.Remove(filepath.Join(lost, ".zone/format-journal.json")); err != nil {
 		t.Fatal(err)
 	}
 	before := formatStageSnapshot(t, lost)
@@ -538,7 +538,7 @@ func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
 	for _, c := range []struct{ lost, says string }{
 		{store.FormatFileName, "write 4 into"},
-		{".zone/format.json", "journal"},
+		{".zone/format-journal.json", "journal"},
 	} {
 		lost, getenv := formatSwitchCopy(t, dir)
 		if err := os.Remove(filepath.Join(lost, c.lost)); err != nil {
@@ -592,7 +592,7 @@ func TestFormatResumeRefusesABadJournal(t *testing.T) {
 	}, formatSwitchStopAt("rename .zone/config")); code != formatExitSwitch {
 		t.Fatalf("at .zone/config: exit %d: %s", code, errs)
 	}
-	b, err := os.ReadFile(filepath.Join(template, ".zone/format.json"))
+	b, err := os.ReadFile(filepath.Join(template, ".zone/format-journal.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +609,7 @@ func TestFormatResumeRefusesABadJournal(t *testing.T) {
 			t.Fatalf("%s: the journal unchanged: %s", c.name, b)
 		}
 		dir, getenv := formatSwitchCopy(t, template)
-		formatFrameWrite(t, dir, ".zone/format.json", c.journal)
+		formatFrameWrite(t, dir, ".zone/format-journal.json", c.journal)
 		before := formatStageSnapshot(t, dir)
 		if code, out, errs := formatStageRun(t, getenv, nil); code != formatExitSwitch || !strings.Contains(errs, "can't be taken on") {
 			t.Errorf("%s: exit %d: %s %s", c.name, code, out, errs)

@@ -273,9 +273,9 @@ def test_format_killed_then_resumed(wiki, format_faultpoints, monkeypatch, tmp_p
     stage cut off, its journal written here by hand (step stage, a fixed
     time), so they commit at one time and their repositories' heads are
     alike too; test_format_whole_wiki checks a fresh run."""
-    (wiki / ".zone/format.json").write_text('{"from":3,"to":4,"step":"stage","at":1797800000}')
+    (wiki / ".zone/format-journal.json").write_text('{"from":3,"to":4,"step":"stage","at":1797800000}')
     cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory, format_nth_in(2, f"{ARCHIVE}/tree/"))
-    assert format_is(cut) == "4\n" and (cut / ".zone/format.json").exists()
+    assert format_is(cut) == "4\n" and (cut / ".zone/format-journal.json").exists()
     assert len([e for e in (cut / ARCHIVE / "tree").iterdir()]) == 1, "the first root entry is not moved yet"
     code, out, err = format_start()
     assert code != 0 and CUT_OFF in err and "run zonewiki format again" in err, err
@@ -300,7 +300,7 @@ def test_format_abort_before_switch_restores(wiki, format_faultpoints, monkeypat
     pristine = format_files(wiki)
     git_was = [format_git(wiki, *args) for args in (("rev-parse", "HEAD"), ("status", "--porcelain"))]
     cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory,
-                         lambda copy, at: (copy / ".zone/format.json").exists() and format_is(copy) == "3\n"
+                         lambda copy, at: (copy / ".zone/format-journal.json").exists() and format_is(copy) == "3\n"
                          and (copy / ".zone/format-stage").exists())
     code, out, err = format_cmd("--abort")
     assert code == 0 and "aborted" in out, (out, err)
@@ -319,7 +319,7 @@ def test_previous_release_refuses_formatted_wiki(wiki, format_faultpoints, monke
     switch), as a switch cut off, sending it to zonewiki format."""
     cut = format_cut_off(wiki, format_faultpoints, monkeypatch, tmp_path_factory,
                          lambda copy, at: format_is(copy) == "4\n")
-    assert json.loads((cut / ".zone/format.json").read_text())["step"] == "stage"
+    assert json.loads((cut / ".zone/format-journal.json").read_text())["step"] == "stage"
     code, out, err = format_start()
     assert code != 0 and CUT_OFF in err and "run zonewiki format again" in err, err
     monkeypatch.setattr(settings, "ZONE_DATA", wiki)

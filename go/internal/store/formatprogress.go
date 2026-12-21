@@ -16,7 +16,7 @@ import (
 
 // FormatJournalName: the format's journal in .zone (design-6c section 4),
 // written whole at each of its steps, removed at its end.
-const FormatJournalName = "format.json"
+const FormatJournalName = "format-journal.json"
 
 // The steps a journal says (FormatProgress.Journal), and FormatJournalNone where
 // there is none.

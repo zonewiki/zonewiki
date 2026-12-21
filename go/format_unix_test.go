@@ -247,9 +247,9 @@ func TestFormatRefusesEachReason(t *testing.T) {
 		{"0.8's journal", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/spaces-move.json", "{}") }, nil, nil},
 		{"format 4 cut off", "format", func(t *testing.T, dir string) {
 			formatFrameFormat(t, dir, "4\n")
-			formatFrameWrite(t, dir, ".zone/format.json", `{"step":"switch"}`)
+			formatFrameWrite(t, dir, ".zone/format-journal.json", `{"step":"switch"}`)
 		}, nil, nil},
-		{"journal unreadable", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/format.json", `{`) }, nil, nil},
+		{"journal unreadable", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/format-journal.json", `{`) }, nil, nil},
 		{"no .git", "git", func(t *testing.T, dir string) {
 			if err := os.Rename(filepath.Join(dir, ".git"), filepath.Join(dir, ".zone", "git")); err != nil {
 				t.Fatal(err)
@@ -559,10 +559,10 @@ func TestFormatStatusJSON(t *testing.T) {
 		{`{"step":"done"}`, `{"format":3,"journal":"done"}`, formatExitSwitch},
 		{`{"step":"halfway"}`, "", formatExitFailed},
 	} {
-		journal := filepath.Join(dir, ".zone", "format.json")
+		journal := filepath.Join(dir, ".zone", "format-journal.json")
 		_ = os.Remove(journal)
 		if c.journal != "" {
-			formatFrameWrite(t, dir, ".zone/format.json", c.journal)
+			formatFrameWrite(t, dir, ".zone/format-journal.json", c.journal)
 		}
 		code, out, errs := formatFrameRun(t, getenv, nil, "--status", "--json")
 		if code != c.code || strings.TrimSpace(out) != c.want {
@@ -572,11 +572,11 @@ func TestFormatStatusJSON(t *testing.T) {
 	if code, out, _ := formatFrameRun(t, getenv, nil, "--status"); code != formatExitFailed || out != "" {
 		t.Errorf("unknown step as text: exit %d, %q", code, out)
 	}
-	formatFrameWrite(t, dir, ".zone/format.json", `{"step":"done"}`)
+	formatFrameWrite(t, dir, ".zone/format-journal.json", `{"step":"done"}`)
 	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format again") {
 		t.Errorf("done as text: exit %d, want 5 saying what to run: %s", code, errs)
 	}
-	formatFrameWrite(t, dir, ".zone/format.json", `{"step":"stage"}`)
+	formatFrameWrite(t, dir, ".zone/format-journal.json", `{"step":"stage"}`)
 	formatFrameWrite(t, dir, ".zone/archive/format-3/git/HEAD", "ref: refs/heads/main\n")
 	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "write 4 into") {
 		t.Errorf("a stage beside the archive: exit %d, want 5 as the start refuses: %s", code, errs)

@@ -49,7 +49,7 @@ func formatStop(word, format string, args ...any) error {
 	return formatStopped{word, fmt.Sprintf(format, args...)}
 }
 
-// formatJournal: the format's journal (.zone/format.json, design-6c 4),
+// formatJournal: the format's journal (.zone/format-journal.json, design-6c 4),
 // written whole at each step.
 type formatJournal struct {
 	From    int    `json:"from"`
