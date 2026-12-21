@@ -480,7 +480,7 @@ func (pg *Pages) copyLands(plan UploadPlan) (files []shared.FileLand, expect []s
 			expect = append(expect, storage.Expect{Rel: c.Rel, At: c.at})
 			continue
 		}
-		files = append(files, shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: c.body(plan.files), Size: c.size})
+		files = append(files, shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: pg.FileBody(c.Src), Size: c.size})
 	}
 	return files, expect
 }

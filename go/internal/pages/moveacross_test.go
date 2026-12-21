@@ -97,6 +97,42 @@ func movedAcrossSaid(t *testing.T, pg *Pages, from, to storage.StoreKey, lost, g
 	}
 }
 
+// A page that shows an upload, moved into the listed space later, whose
+// store isn't made yet: the move makes it, which closes the stores the
+// move was planned on, and copies the upload's bytes all the same; no
+// intent is left.
+func TestMoveAcrossStoresIntoAnUnmadeSpaceTakesItsUpload(t *testing.T) {
+	if store.OpenerInUse() != nil {
+		t.Skip("the wiki kept in another store")
+	}
+	pg := testPages(t, map[string]string{"dev/shows": "# Shows\n\n![m](/spaces/dev/_assets/map.png)\n"})
+	withGroups(t, pg, nil, "alice:dev", "bob")
+	movesHistoryOn(t, pg)
+	writeSpace(t, pg, "later", "members = alice:owns\n") // listed since the stores were read: not made
+	at := func(rel string) string { return filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)) }
+	if err := os.MkdirAll(at("dev/_assets"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(at("dev/_assets/map.png"), []byte("the map"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := movedAcrossRename(t, pg, "dev/shows", "later/shows"); err != nil {
+		t.Fatalf("the move into a space not made yet: %v", err)
+	}
+	if b, err := os.ReadFile(at("later/shows.md")); err != nil || !strings.Contains(string(b), "/later/") {
+		t.Errorf("the page moved: %q, %v", b, err)
+	}
+	if b, err := os.ReadFile(at("later/_assets/map.png")); err != nil || string(b) != "the map" {
+		t.Errorf("the copy: %q, %v", b, err)
+	}
+	if _, err := os.Lstat(at("dev/shows.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the page at its old place: %v", err)
+	}
+	if left := movedAcrossIntents(t, pg); len(left) != 0 {
+		t.Errorf("intents left: %q", left)
+	}
+}
+
 // A page renamed from dev to main is in main and gone from dev, the
 // upload it shows copied into main's uploads (main's readers don't all
 // see dev's) and its link pointed there, a link beside it in main

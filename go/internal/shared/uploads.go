@@ -178,7 +178,7 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []
 	if into, _, intoOK := sh.StoreOf(to); from == into && fromOK == intoOK { // a rel in no store is never in one with a rel in one
 		return []storage.Write{{Rel: to, From: e.Rel, MayFail: true}}, nil, nil
 	}
-	copied := storage.Write{Rel: to, Body: bytesOf(files, e.Rel), Size: e.Size}
+	copied := storage.Write{Rel: to, Body: sh.FileBody(e.Rel), Size: e.Size}
 	removed, listed := storage.Write{Rel: e.Rel}, storage.Expect{Rel: e.Rel, At: e.At}
 	there, err := files.Stat(context.Background(), to)
 	if errors.Is(err, storage.ErrNotExist) {
@@ -208,13 +208,18 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string) ([]storage.Write, []
 	oplog.Logf("the task's upload %s finds a file of the task there, other bytes: that one kept as %s", to, aside)
 	// Bodies both, read as they are placed in this order (taskLanding.with):
 	// the old bytes beside before the moving ones take their name.
-	return []storage.Write{{Rel: aside, Body: bytesOf(files, to), Size: there.Size}, copied, removed}, []storage.Expect{{Rel: aside}, stays, listed}, nil
+	return []storage.Write{{Rel: aside, Body: sh.FileBody(to), Size: there.Size}, copied, removed}, []storage.Expect{{Rel: aside}, stays, listed}, nil
 }
 
-// bytesOf: a Body copying the bytes of the file rel (carriedUpload).
-func bytesOf(files storage.Files, rel string) func(io.Writer) error {
+// FileBody: a Body (storage.Write) copying the bytes of the wiki's file
+// rel, streamed, none held whole. Each try opens it through the stores in
+// force then, never those of when the landing was planned: a landing whose
+// first write makes a store closes those before it reads its bodies
+// (store's keyMade). A file that can't be opened or read refuses the
+// landing, never "nothing to copy".
+func (sh *Shared) FileBody(rel string) func(io.Writer) error {
 	return func(w io.Writer) error {
-		in, err := files.Open(context.Background(), rel)
+		in, err := sh.FileStore().Open(context.Background(), rel)
 		if err != nil {
 			return err
 		}

@@ -2,7 +2,7 @@
 // shows (docs/spec/users.md, Private uploads): copies of the files of the
 // space it leaves, worked out first without holding any file's bytes
 // (planUploads), landed with the move as writes streamed from their
-// files (uploadCopy.body, MoveWithLinks); the moved page's links at the
+// files (shared.FileBody, MoveWithLinks); the moved page's links at the
 // copies (takenText).
 // Every form of link the wiki serves as an upload is found (uploadRefs).
 
@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/url"
 	"os"
@@ -44,7 +43,6 @@ type UploadPlan struct {
 	Copies []uploadCopy
 	names  map[string]map[string]string
 	host   string
-	files  storage.Files     // the store the copies are read from, and where they go looked at
 	layout place.StoreLayout // the wiki's, the pages' rels read under it
 	// there: SpacedUploadLinks's exists for a page moving where it takes
 	// no copies (spacedUploadThere), whose relative links TakenText still
@@ -223,7 +221,7 @@ func (pg *Pages) ownHost() string {
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
 func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
-	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), files: pg.FileStore(), layout: pg.Layout()}
+	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), layout: pg.Layout()}
 	plan.there = func(slug string, from place.Place) func(string) bool {
 		return pg.spacedUploadThere(slug, from, plan.host)
 	}
@@ -574,23 +572,6 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 			c.There, c.at = true, have.At
 			return c, nil
 		}
-	}
-}
-
-// body: the copy's bytes as its landing's Write takes them (Body): the
-// file it is copied from, opened through the store at each try and
-// streamed, none held whole; one that can't be opened or read refuses
-// the landing (never "nothing to copy"), one whose size changed since
-// the plan too (storage.ErrBodySize).
-func (c uploadCopy) body(files storage.Files) func(w io.Writer) error {
-	return func(w io.Writer) error {
-		in, err := files.Open(context.Background(), c.Src)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = in.Close() }()
-		_, err = io.Copy(w, in)
-		return err
 	}
 }
 
