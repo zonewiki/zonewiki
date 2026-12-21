@@ -376,3 +376,50 @@ func TestSpaceMoveWatchesNotCarriedKeepTheIntent(t *testing.T) {
 		t.Fatalf("not finished: %+v, %v", open, err)
 	}
 }
+
+// What would stop a move after its folder is renamed is refused before
+// its intent, nothing written: here the new key's line, left on
+// .zone/repos by a folder moved away by hand (SpaceRepoMoves; its other
+// cases: TestSpaceRepoMoves).
+func TestSpaceMoveRepositoryNotCarriedRefused(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	list := filepath.Join(wk.Cfg.Data, people.StateDirName, store.ReposListName)
+	b, err := os.ReadFile(list)
+	if err == nil {
+		err = os.WriteFile(list, append(b, "~/alice/dev\tstart\t\n"...), 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceMoveMakePrivate(t, wk); err == nil || !strings.Contains(err.Error(), "take the line off the list") {
+		t.Errorf("Make private: %v, want refused", err)
+	}
+	spaceMoveGuardNothing(t, wk, "dev", "~/alice/dev")
+	if takeBackFile(t, wk).Ended {
+		t.Error("dev is ended")
+	}
+}
+
+// Share… with .zone/repos unreadable once its locks are taken stops
+// before its intent, as Make private does.
+func TestSpaceMoveShareStopsBeforeItsIntentWhereTheListCantBeRead(t *testing.T) {
+	wk := spaceMoveWiki(t)
+	yes := spaceMoveGuardAsk(t, wk, "garden").Digest()
+	spaceMoveGuardMeanwhile(t, wk, "~/alice/garden", func() { takeBackBreakList(t, wk) })
+	alice := access.AsUser("alice")
+	alice.Under = wk.LatestSettings()
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		ask := &shared.AskError{}
+		_, err := wk.SharePrivateOp(ph, alice, "garden", "", "", nil, yes)
+		if errors.As(err, &ask) { // the pending page is one more
+			_, err = wk.SharePrivateOp(ph, alice, "garden", "", "", nil, ask.Digest())
+		}
+		if err == nil || !strings.Contains(err.Error(), store.ReposListName) {
+			t.Errorf("Share…: %v, want the list named", err)
+		}
+	})
+	spaceMoveGuardNothing(t, wk, "~/alice/garden", "garden")
+	if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, "garden")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the made file: %v, want none", err)
+	}
+}

@@ -561,7 +561,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemakeprivate.go makePrivateStore": 1, // the made space's file, its list as stored
 	"internal/spaces/spacemove.go FinishSpaceMove":         1, // the open intents
 	"internal/spaces/spacemove.go finishSpaceMove":         2, // the intent staged, removed
-	"internal/spaces/spacemove.go moveSpaceStore":          3, // something at the old store key, the list of repositories readable (.zone/repos), the intent written
+	"internal/spaces/spacemove.go moveSpaceStore":          3, // something at the old store key, its repository one the move can carry, the intent written
 	"internal/spaces/spacemove.go renameSpace":             2, // the settings lock, the intent staged
 	"internal/spaces/spacemove.go renameSpaceHeld":         4, // the folder renamed (its landing looked at again), the intent staged, the stores swapped
 	"internal/spaces/spacemove.go spaceFilesHeld":          1, // the stores swapped (no folder: no intent)

@@ -395,3 +395,36 @@ func TestSpacePackClaim(t *testing.T) {
 		t.Errorf("after the release: running %v, %d lets", dev.packRunning(), lets.Load())
 	}
 }
+
+// SpaceRepoMoves: a listed repository in place, to a key no line names,
+// can be carried; not where the new key's line is left on the list, the
+// folder holds no .git though git keeps a history (without one it needs
+// none), or the list can't be read.
+func TestSpaceRepoMoves(t *testing.T) {
+	st, _ := spaceRenameWiki(t)
+	if err := st.SpaceRepoMoves("dev", spaceRenameJournal); err != nil {
+		t.Errorf("dev's repository in place: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, string(spaceRenameJournal), ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SpaceRepoMoves(spaceRenameJournal, "dev"); err == nil {
+		t.Error("the new key listed: moved")
+	}
+	if err := os.Rename(filepath.Join(st.Cfg.Data, "dev", ".git"), filepath.Join(st.Cfg.Data, "dev", "git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SpaceRepoMoves("dev", spaceRenameJournal); err == nil {
+		t.Error("no .git in dev's folder: moved")
+	}
+	st.Cfg.Caps.History = false
+	if err := st.SpaceRepoMoves("dev", spaceRenameJournal); err != nil {
+		t.Errorf("without a history: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(st.StatePath(ReposListName)), []byte("not a line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SpaceRepoMoves("dev", spaceRenameJournal); err == nil {
+		t.Error("the list unreadable: moved")
+	}
+}

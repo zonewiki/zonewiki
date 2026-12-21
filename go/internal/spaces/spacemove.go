@@ -78,8 +78,8 @@ func spaceMoveOwners(si store.SpaceIntent, f spaceMoveFile) (from, to access.Own
 // is refused once the intent is written, and its task files' drafts go
 // along with the repository: HandOverRepo), then, under the move's
 // locks, recheck asked of what is on disk (the settings lock held:
-// nothing changed the space since the question) and the list of the
-// repositories found readable (one that isn't would stop the move after
+// nothing changed the space since the question) and the repository found
+// one the move can carry (SpaceRepoMoves: what would stop the move after
 // its folder is renamed), the intent written
 // (renameSpace) and the move driven to its end (finishSpaceMove). A
 // refusal before the intent leaves nothing written; one after leaves
@@ -109,8 +109,8 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 		if there, err := sps.SpaceHeld(si.Old); err != nil || !there {
 			return si, err // nothing held: no intent (si.ID ""), the files alone
 		}
-		if _, _, err := sps.RepoFirstCommit(si.Old); err != nil {
-			return store.SpaceIntent{}, err // the list, which the steps after the intent need, can't be read
+		if err := sps.SpaceRepoMoves(si.Old, si.New); err != nil {
+			return store.SpaceIntent{}, err
 		}
 		return sps.WriteSpaceIntent(si)
 	})

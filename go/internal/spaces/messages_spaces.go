@@ -51,7 +51,7 @@ const (
 	// Share… under SpaceStores (shareAsk): the space's history goes along
 	// with its folder, and the sharer's connections kept from their
 	// private pages (no_private, every space) see it from then on.
-	msgShareHistoryGoes     message = "%s Its earlier versions and Deleted Pages go along: they will see those too."
+	msgShareHistoryGoes     message = "%s Its files, earlier versions and Deleted Pages go along: they will see those too."
 	msgShareFilesGo         message = "%s Its files go along, also those no page shows: they will see those too."
 	msgShareConnectionsGain message = "%s Your connections %s, kept from your private pages, will see it too."
 	msgShareListsGo         message = "%s The task lists %s of %s go along: %s, each with its comments and history."
@@ -216,7 +216,7 @@ const (
 	// (SQLite), made a space of theirs first.
 	msgMakePrivatePlaceNoSpaces  message = "What lies at %s on the server belongs to no space or can't be read, so you can't move it here: whoever runs the server has to move it first."
 	msgMakePrivateFolderNoSpaces message = "There is a folder %s that belongs to no space, so no one sees its pages: make it your private space with Only me under Make a space first, then you can move them."
-	msgMakePrivateAsk            message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
+	msgMakePrivateAsk            message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed for good, never to be restored: its history stays with you alone, and no one else can take its name."
 	msgMakePrivateNotEnded       message = "Its pages are in %s, a folder of Private, but the space isn't removed: Make private again finishes it."
 	msgMakePrivateNoFile         message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
 	// Its task lists (makePrivateTasks, endMadePrivate): the question (%s)
@@ -239,7 +239,7 @@ const (
 	msgMakePrivateAgainFolder     message = "Make %s private? It holds no pages, and %s is in your Private already, where you alone see it: it becomes your private space %s."
 	msgMakePrivateAgainSpace      message = "Make %s private? It holds no pages, and your private space %s is in your Private already, where you alone see it."
 	msgMakePrivateAgainLists      message = "%s Its task lists %s go into it: %s, each with its comments and history. No one is assigned to them or follows them there."
-	msgMakePrivateAgainEnd        message = "%s The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
+	msgMakePrivateAgainEnd        message = "%s The space is removed for good, never to be restored: its history stays with you alone, and no one else can take its name."
 	msgMakePrivateListOnBoth      message = "Nothing more was made private: your private space %s has a list %s, and so has the space. Rename one of them, and Make private again finishes it."
 	msgMakePrivateListFolderThere message = "Nothing more was made private: your private space %s has a list folder %s that no list of it names. Move or delete the folder, and Make private again finishes it."
 	// The folder there with no file whose pages name her personal lists by

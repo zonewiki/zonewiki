@@ -35,6 +35,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -74,6 +75,37 @@ func renameRepo(data string, old, new storage.StoreKey) error {
 		}
 		return false, nil
 	})
+}
+
+// SpaceRepoMoves: nil where the space's folder at old, which is there, has
+// a repository its move to new can carry; asked before the move's intent,
+// as each of these would stop the move after the folder is renamed, at
+// every start again: the list of the repositories can't be read; new is
+// on it (a line outlives a folder moved away by hand); or git keeps a
+// history and old's folder holds no .git (put there by hand) or can't be
+// looked at. Nothing is written then. A store that keeps the wiki whole
+// has no repositories: the list alone is asked.
+func (st *Store) SpaceRepoMoves(old, new storage.StoreKey) error {
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return err
+	}
+	if _, on := list[string(new)]; on {
+		return fmt.Errorf("%q is on the list of the repositories made (%s/%s) though nothing is at its folder: "+
+			"the space at %q isn't moved there, nothing written; put the folder back, or take the line off the list", new, people.StateDirName, ReposListName, old)
+	}
+	if openStore != nil || !st.Cfg.Caps.History {
+		return nil
+	}
+	git, err := history.HasGitDir(keyDir(st.Cfg.Data, old))
+	if err == nil && !git {
+		err = errors.New("it has none")
+	}
+	if err != nil {
+		return fmt.Errorf("the repository of the space's folder %s can't be told (%w): the space isn't moved, nothing written; "+
+			"start Zonewiki again, which takes up a folder put there by hand", old, err)
+	}
+	return nil
 }
 
 // keyDir: the store key's folder in the wiki's folder data.
