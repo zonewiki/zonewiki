@@ -55,7 +55,10 @@ func TestSpaceMoveEndsWhileATaskIsWritten(t *testing.T) {
 			return
 		}
 		_, err = f.Write(text)
-		removed <- errors.Join(err, os.RemoveAll(dir), f.Close())
+		if err = errors.Join(err, os.RemoveAll(dir)); err != nil {
+			_ = os.Remove(path) // no later reader waits on it for good
+		}
+		removed <- errors.Join(err, f.Close())
 	}()
 	data := jsonobj.Obj{}
 	data.Set("title", "oil")

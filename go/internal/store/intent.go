@@ -363,13 +363,18 @@ func (in *sequenceIntent) note(i int, state string, version storage.Version, lef
 
 // remove: the intent's folder taken away, intent.json first: a reader
 // beside it, or a start after a stop in it, finds no intent
-// (errNoIntent), never one whose part files are gone. Where intent.json
-// can't be removed, all of it is kept.
+// (errNoIntent), never one whose part files are gone. An error where
+// intent.json can't be removed, all of it kept, or where only the
+// folder can't: the intent is gone then (its error says so), what is
+// left none to every reader and the next start's to remove.
 func (in *sequenceIntent) remove() error {
 	if err := os.Remove(filepath.Join(in.dir, "intent.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return os.RemoveAll(in.dir)
+	if err := os.RemoveAll(in.dir); err != nil {
+		return fmt.Errorf("its intent is removed, its folder is left for the next start: %w", err)
+	}
+	return nil
 }
 
 // placed: whether the part is in place: landed, or written without a
@@ -384,7 +389,8 @@ func (p intentPart) placed() bool { return p.State == partLanded || p.State == p
 // didn't complete): the start logs it each time (finishSequence), and
 // a loss left is noted in place once its old copies are removed by hand
 // (clearLeft), or an admin removes the intent's folder; and
-// kept where the pairing or the removal fails (its error).
+// kept where the pairing or the removal of its intent.json fails (its
+// error; one too where only its folder is left: remove).
 func (st *Store) closeSequence(in *sequenceIntent) error {
 	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() }) {
 		return nil
@@ -407,7 +413,7 @@ func writeJSONDurable(path string, v any) error {
 // FinishSequences: the start's, for a wiki of several stores: each
 // intent an earlier run left in .zone/sequences finished forward
 // (finishSequence), in the order of their ids, each that can't be
-// logged and kept as it is (one line each: errLogged's are logged
+// logged and left as it is (one line each: errLogged's are logged
 // already). Called before anything else lands, under the page writes'
 // lock and then the task files' (the caller's: no sequence lands
 // meanwhile). Under OneStore it isn't called: no sequence is ever
@@ -428,7 +434,7 @@ func (st *Store) FinishSequences(ctx context.Context) error {
 			continue
 		}
 		if err := st.finishSequence(ctx, filepath.Join(top, e.Name())); err != nil && !errors.Is(err, errLogged) {
-			oplog.Logf("A sequence %s, kept as it is: %v", e.Name(), err)
+			oplog.Logf("A sequence %s isn't finished and removed: %v", e.Name(), err)
 		}
 	}
 	return nil
@@ -466,9 +472,10 @@ func (o openLoss) refusal(rel string) error {
 // intent or a part file of theirs can't be read or isn't as written
 // (readSequence: a format not known among them), or a part is of a
 // state not known: never read as none. A folder without intent.json is
-// none (nothing landed). Page writes run one at a time (the pages'
-// lock), so an open sequence is one stopped or kept, never one landing
-// beside the caller.
+// none (nothing landed, or ended: errNoIntent). To a page write an open
+// sequence is one stopped or kept, as page writes run one at a time (the
+// pages' lock); a task's landing holds no such lock, and may meet one
+// still landing beside it: refused as one open, or none once it ended.
 func (st *Store) openLosses() ([]openLoss, error) {
 	top := st.StatePath(sequencesFolder)
 	es, err := os.ReadDir(top)
@@ -601,7 +608,8 @@ var errLogged = errors.New("logged")
 // finishSequence: the intent in dir finished forward, its folder
 // removed once every part is in place; an error, the folder kept with
 // what was noted, where it can't be. A folder without intent.json is
-// removed (nothing landed). Where the wiki's stores have no history
+// removed (nothing landed, or a stop cut its removal off: errNoIntent).
+// Where the wiki's stores have no history
 // (Caps.History off) nothing is judged: "can't tell", the intent kept
 // as it is, nothing taken away (no part counts as in place without its
 // commit looked for). Each part in order: landed or written as noted,
@@ -934,8 +942,10 @@ func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f pa
 	return in.note(i, state, d.Version, nil, "")
 }
 
-// errNoIntent: a sequence's folder has no intent.json (it stopped
-// before its intent was written: nothing landed).
+// errNoIntent: a sequence's folder has no intent.json: it stopped before
+// its intent was written, nothing landed, or it ended and its intent is
+// removed (remove), also while it was read (readSequence): nothing is
+// left to land or to hold back.
 var errNoIntent = errors.New("no intent.json")
 
 // sha256Hex: a sha256 as part files record it.

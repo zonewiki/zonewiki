@@ -34,7 +34,7 @@ func TestSpaceStraySkippedByEveryReader(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if strings.Contains(out, "kept as it is") || !strings.Contains(out, "no sequence: skipped") {
+	if strings.Contains(out, "isn't finished") || !strings.Contains(out, "no sequence: skipped") {
 		t.Errorf("the start's log:\n%s", out)
 	}
 	if losses, err := st.openLosses(); err != nil || len(losses) != 0 {

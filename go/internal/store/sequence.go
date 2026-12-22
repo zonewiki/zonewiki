@@ -285,8 +285,8 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		}
 		failed = failed || len(d.Failed) > 0
 	}
-	if err := st.closeSequence(in); err != nil { // kept for the start, which writes the pairing
-		oplog.Logf("a sequence %s landed, its intent kept: %v", in.f.ID, err)
+	if err := st.closeSequence(in); err != nil { // left for the start, which writes the pairing and removes it
+		oplog.Logf("a sequence %s landed, left for the next start to remove: %v", in.f.ID, err)
 	}
 	switch {
 	case len(s.Left) > 0:
@@ -365,7 +365,7 @@ func (in *sequenceIntent) ended(parts []seqPart, i int, state string, end error)
 	switch {
 	case i == 0:
 		if err := in.remove(); err != nil {
-			oplog.Logf("a sequence %s, nothing landed, its intent not removed: %v", in.f.ID, err)
+			oplog.Logf("a sequence %s, nothing landed, isn't removed: %v", in.f.ID, err)
 		}
 	case state == partLeft:
 		return errors.Join(end, in.note(i, state, "", lossesAfter(parts, i), whyGainFailed))

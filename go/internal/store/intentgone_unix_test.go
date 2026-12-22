@@ -12,33 +12,45 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// intentGoneBeside: read run while the intent in dir is removed (remove,
-// as at the end of its sequence) in the middle of read's reading of it:
-// its file name is a pipe, whose reader waits for the text until the
-// removal is through, no sleeps.
-func intentGoneBeside(t *testing.T, dir, name string, read func()) {
+// intentPipe: the intent's file path made a pipe, whose reader waits for
+// the text it held until end is through, no sleeps; end's error on the
+// channel. Where end fails the pipe is taken away, so that no later
+// reader waits on it for good.
+func intentPipe(t *testing.T, path string, end func() error) <-chan error {
 	t.Helper()
-	path := filepath.Join(dir, name)
 	text, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		err = os.Remove(path)
 	}
-	if err := os.Remove(path); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := syscall.Mkfifo(path, 0o600); err != nil {
 		t.Skipf("no pipe: %v", err)
 	}
-	removed := make(chan error, 1)
+	ended := make(chan error, 1)
 	go func() {
 		f, err := os.OpenFile(path, os.O_WRONLY, 0) // waits for the reader
 		if err != nil {
-			removed <- err
+			ended <- err
 			return
 		}
 		_, err = f.Write(text)
-		removed <- errors.Join(err, (&sequenceIntent{dir: dir}).remove(), f.Close())
+		if err = errors.Join(err, end()); err != nil {
+			_ = os.Remove(path)
+		}
+		ended <- errors.Join(err, f.Close())
 	}()
+	return ended
+}
+
+// intentGoneBeside: read run while the intent in dir is removed (remove,
+// as at the end of its sequence) in the middle of read's reading of its
+// file name (intentPipe).
+func intentGoneBeside(t *testing.T, dir, name string, read func()) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	removed := intentPipe(t, path, (&sequenceIntent{dir: dir}).remove)
 	read()
 	if f, err := os.OpenFile(path, os.O_RDWR, 0); err == nil { // never read: the writer let go
 		defer f.Close()
@@ -184,33 +196,16 @@ func TestIntentFolderUnsearchableStaysUnread(t *testing.T) {
 
 // An intent is judged by one read of its intent.json, its kind and its
 // fields never by two: a space's put in its place in the middle of the
-// read (a pipe, as in intentGoneBeside) doesn't make a part sequence's
+// read (intentPipe) doesn't make a part sequence's
 // look damaged, nor would one just written, not there at a first read
 // of two.
 func TestIntentReadOnce(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	dir := openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partLanded})
 	path := filepath.Join(dir, "intent.json")
-	text, err := os.ReadFile(path)
-	if err == nil {
-		err = os.Remove(path)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mkfifo(path, 0o600); err != nil {
-		t.Skipf("no pipe: %v", err)
-	}
-	put := make(chan error, 1)
-	go func() {
-		f, err := os.OpenFile(path, os.O_WRONLY, 0) // waits for the reader
-		if err != nil {
-			put <- err
-			return
-		}
-		_, err = f.Write(text)
-		put <- errors.Join(err, writeJSONDurable(path, spaceIntentFile{Kind: SequenceSpace}), f.Close())
-	}()
+	put := intentPipe(t, path, func() error {
+		return writeJSONDurable(path, spaceIntentFile{Kind: SequenceSpace})
+	})
 	open, err := st.OpenSequences()
 	if err != nil || len(open) != 1 || open[0].Unreadable || open[0].Kind != SequenceTag {
 		t.Errorf("listed %+v, %v, want the tag's as first read", open, err)

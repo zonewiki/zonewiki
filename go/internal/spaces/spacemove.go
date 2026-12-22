@@ -407,7 +407,9 @@ func (sps *Spaces) spaceMoveElsewhere(ph shared.PagesHeld, si store.SpaceIntent,
 // finished at the start (MakeReady, before any landing of users), each
 // from the stage it reached (finishSpaceMove); one that can't be read, or
 // stops, is kept, said in the log (and on the admin page: OpenSequences)
-// and holds back what names its keys; the start goes on.
+// and holds back what names its keys (one done, only its folder not
+// removed, is said in the log alone and holds back nothing); the start
+// goes on.
 func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
 	if err := sps.CheckHeld(ph, "FinishSpaceMove"); err != nil {
 		panic(err)
@@ -419,7 +421,7 @@ func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
 	}
 	for _, si := range open {
 		if err := sps.finishSpaceMove(ph, si); err != nil {
-			oplog.Logf("the space's move %s from %s to %s isn't finished, kept: %v", si.ID, si.Old, si.New, err)
+			oplog.Logf("the space's move %s from %s to %s isn't finished and removed: %v", si.ID, si.Old, si.New, err)
 		}
 	}
 }

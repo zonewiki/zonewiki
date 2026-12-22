@@ -78,8 +78,8 @@ func (o OpenSequence) Left() bool {
 
 // OpenSequences: the intents in .zone/sequences in the order of their
 // ids, but those a sequence of this run is landing now (liveSequences)
-// and folders without intent.json (nothing landed: the start removes
-// them); none where the folder isn't there. An error where it is there
+// and folders without intent.json (nothing landed, or ended: the start
+// removes them); none where the folder isn't there. An error where it is there
 // and can't be listed: never read as "none".
 func (st *Store) OpenSequences() ([]OpenSequence, error) {
 	top := st.StatePath(sequencesFolder)
@@ -152,7 +152,8 @@ func (st *Store) GiveBack(id string, ids []string, given bool) error {
 // store's closeGivenBack): nothing of it is left to land or to hide, and
 // the files its left parts were to take away are the tasks' again, no
 // admin's to remove; logged. An error, the intent kept, where
-// it can't be read or removed, is being landed, or a part is pending.
+// it can't be read or removed, is being landed, or a part is pending;
+// one too where only its folder can't be removed (remove).
 func (st *Store) CloseGivenBack(id string) error {
 	if st.sequenceLive(id) || id == "" || filepath.Base(id) != id {
 		return fmt.Errorf("the sequence %q isn't an open one", id)
@@ -168,7 +169,7 @@ func (st *Store) CloseGivenBack(id string) error {
 		return fmt.Errorf("the sequence %s has a part still to land", id)
 	}
 	if err := in.remove(); err != nil {
-		return fmt.Errorf("the sequence %s's intent can't be removed: %w", id, err)
+		return fmt.Errorf("the sequence %s isn't removed: %w", id, err)
 	}
 	oplog.Logf("a change across stores, %s: its files taken over by a move back, its intent closed", id)
 	return nil
