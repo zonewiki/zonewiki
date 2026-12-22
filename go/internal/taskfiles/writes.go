@@ -945,17 +945,24 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 	s.settleParsed(tl, d, err)
 	s.forgetLive() // never under parsed: moves.mu is taken outside it
-	s.filed(tl, err)
+	s.filed(tl, d, err)
 }
 
 // filed: Filed told the tasks of tl's files, where the landing that
-// answered err placed any of them.
-func (s *Store) filed(tl *taskLanding, err error) {
+// answered d and err placed any of them. Of one that couldn't be taken
+// back (storage.ErrTakeBack) only the files left changed (Landed.Written;
+// all where it names none): a new task in another isn't there, and its
+// claim stays. Of one made in part all: the rest lands at the start.
+func (s *Store) filed(tl *taskLanding, d storage.Landed, err error) {
 	if s.Filed == nil || !placedSome(err) {
 		return
 	}
+	leftOnly := errors.Is(err, storage.ErrTakeBack) && !madeInPart(err) && len(d.Written) > 0
 	ids := map[string]bool{}
-	for _, tasks := range tl.last {
+	for rel, tasks := range tl.last {
+		if leftOnly && !slices.Contains(d.Written, rel) {
+			continue
+		}
 		for _, t := range tasks {
 			ids[strings.ToLower(t.ID)] = true
 		}
