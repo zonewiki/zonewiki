@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -261,5 +262,37 @@ func TestAListsNameIsHiddenFromAllPastABrokenSpace(t *testing.T) {
 	brokenPastDamages["folder"].do(t, cn)
 	if rows, hall := named(); hall || rows != before {
 		t.Errorf("alice's Changes: %d rows, want %d; the list named: %v, want hidden", rows, before, hall)
+	}
+}
+
+// An undo is told of to the one who made it alone, themselves or through
+// an assistant: not another's, not one a second user co-wrote, not a
+// commit that is no undo, and not what names no commit.
+func TestAnOwnUndoIsItsMakersAloneOnSQLiteToo(t *testing.T) {
+	cn := testContent(t, map[string]string{"main/index": "# M\n"})
+	withGroups(t, cn, nil, "alice", "bob")
+	storetest.GitOn(t, cn.Store)
+	bob, undo := access.AsUser("bob"), commitwords.ChangeUndone.Say("abc1234", "Update main/p")
+	for i, c := range []struct {
+		author, message string
+		bobs            bool
+	}{
+		{"bob", undo, true},
+		{"bob", undo + "\n\nAssistant: Claude", true},
+		{"bob", undo + "\n\nCo-authored-by: bob <bob@zone>", true},
+		{"bob", undo + "\n\nCo-authored-by: alice <alice@zone>", false},
+		{"alice", undo, false},
+		{"bob", "Update main/p", false},
+	} {
+		text := fmt.Sprintf("# P %d\n", i)
+		sha := storeLand(t, cn, c.author, c.message, map[string]*string{"main/p.md": &text})
+		if got := cn.OwnUndo(bob, " "+versionAtText(t, cn, "main/p.md", sha)+" "); got != c.bobs {
+			t.Errorf("%s's %q is bob's own undo: %v, want %v", c.author, c.message, got, c.bobs)
+		}
+	}
+	for _, sha := range []string{"", "nosuch", strings.Repeat("0", 40) + "@main", strings.Repeat("0", 40) + "@nosuch"} {
+		if cn.OwnUndo(bob, sha) {
+			t.Errorf("%q is an undo", sha)
+		}
 	}
 }

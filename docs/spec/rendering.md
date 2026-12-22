@@ -714,7 +714,7 @@ Found in the search modal's list (pinned above the pages, before Deleted Pages),
 Not for a public wiki's visitor.
 
 The history is asked only of the spaces whose past the reader may see (`PastFolders`), so a space whose history can't be read stops nobody else.
-Who sees it is answered 500 with the sentence `MsgPartUnread`, which names no space, unless the folder filter or the watched pages leave that space out; after an undo of theirs the sentence says first that it was made (`OwnUndoSaid`).
+Who sees it is answered 500 with the sentence `MsgPartUnread`, which names no space, unless the folder filter or the watched pages leave that space out; before the sentence stands `MsgUndoMade` after an undo of their own (`OwnUndo`; what it did is not read), or why a refused one was not made.
 Names of lists in commit messages are the exception: while one space's lists can't be read they are hidden from everyone.
 
 It is the list the MCP tool `history` gives without a slug, from the same function (`WikiChanges`), so both doors show a commit alike:

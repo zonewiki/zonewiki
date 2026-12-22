@@ -55,14 +55,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	limit := changesLimit(q.Get("n"))
 	entries, err := sv.wk.Content.WikiChanges(rq.User, of, limit)
 	if err != nil {
-		said := "" // an undo that was made never looks failed
-		if !rq.Sharing {
-			var made bool
-			if said, made = sv.wk.Content.OwnUndoSaid(rq.User, history.UndoRestNamed(q.Get("undo_rest")), q.Get("undone")); made && said == "" {
-				said = wiki.MsgUndoMade.With().String()
-			}
-		}
-		partUnread(w, r, err, said)
+		partUnread(w, r, err, sv.undoSaidUnread(rq, q))
 		return
 	}
 	shown := 0 // in the list's address only when asked for
@@ -142,15 +135,39 @@ func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry
 	if shas := sv.undoneOnTop(rq, entries, q.Get("undone")); len(shas) > 0 {
 		v.Undone = sv.wk.Content.UndoneSaid(rq.User, history.UndoRestNamed(q.Get("undo_rest")), shas...)
 	}
-	if shas := q["undo_refused"]; len(shas) > 0 {
-		versions, err := sv.wk.Pages.UndoVersions(shas)
-		if err == nil {
-			err = sv.wk.Content.CheckUndo(rq.User, versions)
-		}
-		if rf, refused := refusal.RefusalOf(err); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
-			v.UndoError = rf.Text()
-		}
+	v.UndoError = sv.undoRefused(rq, q["undo_refused"])
+}
+
+// undoRefused: why the changes shas name were not undone, asked again; ""
+// for none named, and where that can't be told or they could be undone
+// now.
+func (sv *Server) undoRefused(rq *shared.Req, shas []string) string {
+	if len(shas) == 0 {
+		return ""
 	}
+	versions, err := sv.wk.Pages.UndoVersions(shas)
+	if err == nil {
+		err = sv.wk.Content.CheckUndo(rq.User, versions)
+	}
+	if rf, refused := refusal.RefusalOf(err); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
+		return "Not undone. " + rf.Text()
+	}
+	return ""
+}
+
+// undoSaidUnread: what Changes that can't be shown still says back from
+// Undo, before why it can't: that the reader's own undo was made
+// (MsgUndoMade: what it did is not read), or why it wasn't (undoRefused),
+// so that neither looks like the other; "" for neither, and in sharing
+// mode, as undoBack.
+func (sv *Server) undoSaidUnread(rq *shared.Req, q url.Values) string {
+	switch {
+	case rq.Sharing:
+		return ""
+	case sv.wk.Content.OwnUndo(rq.User, q.Get("undone")):
+		return wiki.MsgUndoMade.With().String()
+	}
+	return sv.undoRefused(rq, q["undo_refused"])
 }
 
 // undoneOnTop: the commits of the undo whose commit sha names, where one
@@ -249,7 +266,7 @@ type changesPageView struct {
 	More           string             // where the list goes on: the same with more commits
 	Back           string             // this list's address, where an undo comes back to
 	Undone         string             // what an undo just did, in words
-	UndoError      string             // or why it didn't
+	UndoError      string             // or that it did nothing, and why (undoRefused)
 	Watches        bool               // the reader can watch pages: the Watched filter is offered
 	Watching       []news.WatchedItem // what they watch, listed with the watched changes
 	News           int                // how many watched pages have news for them (Mark all read)

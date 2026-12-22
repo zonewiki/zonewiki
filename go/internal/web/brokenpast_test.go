@@ -17,7 +17,8 @@ import (
 )
 
 // brokenPastWeb: alice in zeta, bob in dev and zeta, dana an admin in
-// neither; a page deleted and one changed by bob in each space. do: a request of user's ("" a visitor).
+// neither; a page deleted and one changed by bob in each space. do: a
+// request of user's ("" a visitor; "bob, sharing": his in sharing mode).
 func brokenPastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target string, form url.Values) *httptest.ResponseRecorder) {
 	t.Helper()
 	wk = wikitest.New(t, map[string]string{"main/index": "# M\n", "dev/index": "# D\n", "zeta/index": "# Z\n"})
@@ -30,19 +31,32 @@ func brokenPastWeb(t *testing.T) (wk *wiki.Wiki, do func(user, method, target st
 		wikitest.LandTexts(t, wk, "bob", "Delete", map[string]*string{folder + "/gone.md": nil})
 		wikitest.LandTexts(t, wk, "bob", "Edit", map[string]*string{folder + "/p.md": &two})
 	}
-	cookies := map[string]*http.Cookie{}
+	cookies := map[string]string{}
 	for _, user := range []string{"alice", "bob", "dana"} {
-		cookies[user] = gateSession(t, wk, user)
+		cookies[user] = gateSession(t, wk, user).String()
 	}
+	cookies["bob, sharing"] = cookies["bob"] + "; zone-sharing=1"
 	h := web(wk).NewHandler()
 	return wk, func(user, method, target string, form url.Values) *httptest.ResponseRecorder {
 		t.Helper()
 		header := http.Header{}
-		if c := cookies[user]; c != nil {
-			header.Set("Cookie", c.String())
+		if c := cookies[user]; c != "" {
+			header.Set("Cookie", c)
 		}
 		return gatesDo(t, h, method, "localhost:5000", target, header, form)
 	}
+}
+
+// brokenPastJSON: user's POST of the JSON body to target.
+func brokenPastJSON(t *testing.T, wk *wiki.Wiki, user, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest("POST", target, strings.NewReader(body))
+	req.Host = "localhost:5000"
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(gateSession(t, wk, user))
+	w := httptest.NewRecorder()
+	web(wk).NewHandler().ServeHTTP(w, req)
+	return w
 }
 
 // brokenPastBreak: git's objects of dev gone.
@@ -115,50 +129,85 @@ func TestThePastOfABrokenSpaceIsRefusedInWords(t *testing.T) {
 	}
 }
 
-// Commit all, with dev broken, commits what alice sees left uncommitted,
-// and bob is refused, nothing committed.
+// Commit all, and Commit of one file, with dev broken, commit what alice
+// sees left uncommitted, and bob is refused, nothing committed.
 func TestCommitAllPastABrokenSpace(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a file edited on disk, and git's objects gone")
 	wk, do := brokenPastWeb(t)
 	brokenPastBreak(t, wk)
-	file := filepath.Join(wk.Store.Cfg.Data, "zeta", "p.md")
-	if err := os.WriteFile(file, []byte("# P\n\nby hand\n"), 0o666); err != nil {
-		t.Fatal(err)
+	for _, rel := range []string{"zeta/p.md", "zeta/f/x.md"} {
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)), []byte("# P\n\nby hand\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if w := do("bob", "POST", "/api/commit-all", url.Values{}); w.Code != 500 || !strings.Contains(w.Body.String(), `"committed":0`) && !strings.Contains(w.Body.String(), `"committed": 0`) {
 		t.Errorf("bob's commit all: %d %s", w.Code, w.Body)
+	}
+	one := func(user, rel string) *httptest.ResponseRecorder {
+		t.Helper()
+		return brokenPastJSON(t, wk, user, "/api/commit-file", `{"filepath": "`+rel+`"}`)
+	}
+	if w := one("bob", "zeta/f/x.md"); w.Code != 500 || strings.Contains(w.Body.String(), "dev") {
+		t.Errorf("bob's commit of a file: %d %s", w.Code, w.Body)
+	}
+	if w := one("alice", "zeta/f/x.md"); w.Code != 200 {
+		t.Errorf("alice's commit of a file: %d %s", w.Code, w.Body)
 	}
 	if w := do("alice", "POST", "/api/commit-all", url.Values{}); w.Code != 200 || !strings.Contains(w.Body.String(), "zeta/p.md") {
 		t.Errorf("alice's commit all: %d %s", w.Code, w.Body)
 	}
 }
 
-// An undo in zeta with dev's history broken is made, and bob, whose
-// Changes can't be shown, reads that it was, but not of alice's undo;
-// alice's Changes are shown as ever.
-func TestAnUndoMadePastABrokenSpaceIsSaid(t *testing.T) {
+// brokenPastVersion: the newest change of the space folder, as an address
+// names it.
+func brokenPastVersion(t *testing.T, wk *wiki.Wiki, folder string) string {
+	t.Helper()
+	return storage.VersionAt{Store: storage.StoreKey(folder), ID: storage.Version(wikitest.HeadSHA(t, wk, folder))}.String()
+}
+
+// Back from an undo with dev's history broken: bob, whose Changes can't be
+// shown, reads that his undo was made, the same of one space's and of two
+// spaces' and without what it did; that it wasn't, where it was refused;
+// and neither of alice's undo, nor of his own in sharing mode, nor of a
+// change that is no undo or could be undone. Alice's Changes are as ever.
+func TestAnUndoPastABrokenSpaceIsSaid(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's objects gone")
-	for _, who := range []string{"bob", "alice"} {
-		t.Run(who, func(t *testing.T) {
-			wk, do := brokenPastWeb(t)
-			brokenPastBreak(t, wk)
-			w := do(who, "POST", "/changes/undo", url.Values{"sha": {storage.VersionAt{Store: "zeta", ID: storage.Version(wikitest.HeadSHA(t, wk, "zeta"))}.String()}})
-			back := w.Header().Get("Location")
-			if w.Code != http.StatusSeeOther || !strings.Contains(back, "undone=") {
-				t.Fatalf("the undo: %d %s %s", w.Code, back, w.Body)
-			}
-			w = do(who, "GET", back, nil)
-			said := strings.HasPrefix(w.Body.String(), "Undone: zeta/p as before.")
-			if who == "alice" && (w.Code != 200 || !strings.Contains(w.Body.String(), "/zeta/p")) {
-				t.Errorf("alice's Changes after it: %d %.400s", w.Code, w.Body)
-			}
-			if who == "bob" && (w.Code != 500 || !said || !strings.Contains(w.Body.String(), wiki.MsgPartUnread.With().String())) {
-				t.Errorf("bob's Changes after it: %d %.400s", w.Code, w.Body)
-			}
-			if w := do("bob", "GET", back, nil); who == "alice" && strings.TrimSpace(w.Body.String()) != wiki.MsgPartUnread.With().String() {
-				t.Errorf("bob is told of alice's undo: %.400s", w.Body)
-			}
-		})
+	wk, do := brokenPastWeb(t)
+	brokenPastBreak(t, wk)
+	unread := wiki.MsgPartUnread.With().String()
+	undo := func(who string, shas ...string) (back string) {
+		t.Helper()
+		w := do(who, "POST", "/changes/undo", url.Values{"sha": shas})
+		if back = w.Header().Get("Location"); w.Code != http.StatusSeeOther {
+			t.Fatalf("%s's undo of %q: %d %s", who, shas, w.Code, w.Body)
+		}
+		return back
+	}
+	reads := func(who, back, want string) {
+		t.Helper()
+		if w := do(who, "GET", back, nil); w.Code != 500 || strings.TrimSpace(w.Body.String()) != want {
+			t.Errorf("%s at %s: %d %.400s\nwant %s", who, back, w.Code, w.Body, want)
+		}
+	}
+	zeta, main := brokenPastVersion(t, wk, "zeta"), brokenPastVersion(t, wk, "main")
+	reads("bob", "/changes?undone="+zeta, unread)
+	reads("bob", "/changes?undo_refused="+zeta, unread)
+	both := undo("bob", zeta, main)
+	reads("bob", both, "Your undo was made. "+unread)
+	reads("bob, sharing", both, unread)
+	refused := undo("bob", zeta)
+	if !strings.Contains(refused, "undo_refused=") {
+		t.Fatalf("a second undo went to %s", refused)
+	}
+	reads("bob, sharing", refused, unread)
+	if w := do("bob", "GET", refused, nil); w.Code != 500 || !strings.HasPrefix(w.Body.String(), "Not undone. zeta/p ") || !strings.HasSuffix(strings.TrimSpace(w.Body.String()), " "+unread) || strings.Contains(w.Body.String(), "dev") {
+		t.Errorf("bob's refused undo: %d %s", w.Code, w.Body)
+	}
+	reads("bob", undo("bob", brokenPastVersion(t, wk, "zeta")), "Your undo was made. "+unread)
+	hers := undo("alice", brokenPastVersion(t, wk, "zeta"))
+	reads("bob", hers, unread)
+	if w := do("alice", "GET", hers, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "/zeta/p") {
+		t.Errorf("alice's Changes after hers: %d %.400s", w.Code, w.Body)
 	}
 }
 
@@ -180,5 +229,36 @@ func TestAMoveABrokenSpaceRefusesSaysSo(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// With dev's folder shut bob, who sees dev, reads that his Changes can't be
+// shown, and with its tasks' folder alone shut is given them; alice, who
+// doesn't see dev, is given hers as ever.
+func TestChangesWithASpacesFolderShut(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder no one can read")
+	for shut, bobs := range map[string]int{"dev": 500, "dev/_tasks": 200} {
+		t.Run(shut, func(t *testing.T) {
+			wk, do := brokenPastWeb(t)
+			dir := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(shut))
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			ask := func(user string) (int, string) {
+				w := do(user, "GET", "/changes", nil)
+				return w.Code, brokenPastAgo.ReplaceAllString(w.Body.String(), "ago")
+			}
+			_, before := ask("alice")
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			if code, now := ask("alice"); code != 200 || now != before {
+				t.Errorf("alice's: %d %s\nwant as before: %s", code, now, before)
+			}
+			if code, now := ask("bob"); code != bobs || code == 200 && !strings.Contains(now, "/dev/p") || code == 500 && strings.TrimSpace(now) != wiki.MsgPartUnread.With().String() {
+				t.Errorf("bob's: %d %.600s; want %d", code, now, bobs)
+			}
+		})
 	}
 }

@@ -54,7 +54,7 @@
 </details>
 {{- end}}
 {{- with .Undone}}<p class="users-done" role="status">{{.}} The undo is the change at the top: undo it to have them back.</p>{{end}}
-{{- with .UndoError}}<p class="users-error" role="alert">Not undone. {{.}}</p>{{end}}
+{{- with .UndoError}}<p class="users-error" role="alert">{{.}}</p>{{end}}
 {{- range .Days}}
 <h2 class="changes-day">{{.Label}}</h2>
 <ol class="hist-list changes-list">

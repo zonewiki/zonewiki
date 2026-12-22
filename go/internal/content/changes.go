@@ -451,26 +451,23 @@ func (cn *Content) UndoneSaid(user access.Asker, rest history.UndoRest, shas ...
 	return history.UndoneSays(u)
 }
 
-// OwnUndoSaid: UndoneSaid of the undo whose commit sha names, for Changes
-// that can't show its list: only of one user made themselves (or an
-// assistant of theirs) alone, so that an address made up tells nobody of
-// an undo they didn't make; "" for any other. made
-// with said "" where what it did can't be told.
-func (cn *Content) OwnUndoSaid(user access.Asker, rest history.UndoRest, sha string) (said string, made bool) {
+// OwnUndo: the commit sha names is an undo user made themselves (or an
+// assistant of theirs) alone, for Changes that can't show its list and
+// says only that it was made: so an address made up tells nobody of an
+// undo they didn't make. What it changed is neither read nor told. False
+// too where the commit can't be read.
+func (cn *Content) OwnUndo(user access.Asker, sha string) bool {
 	v, h, ok := cn.HistoryOfVersion(strings.ToLower(strings.TrimSpace(sha)))
 	if !ok {
-		return "", false
+		return false
 	}
 	c, err := h.Change(context.Background(), v.ID)
 	if err != nil {
-		return "", false
+		return false
 	}
 	mark := history.CommitMarkOfMessage(c.Message)
-	if !commitwords.ChangeUndone.StartsLike(history.CommitWhat(history.Subject(c.Message), mark)) ||
-		!history.WrittenFor(user.Name, cn.CommitAuthor(c.Author), c.Email) || mark.OthersWith(user.Name) {
-		return "", false
-	}
-	return cn.UndoneSaid(user, rest, sha), true
+	return commitwords.ChangeUndone.StartsLike(history.CommitWhat(history.Subject(c.Message), mark)) &&
+		history.WrittenFor(user.Name, cn.CommitAuthor(c.Author), c.Email) && !mark.OthersWith(user.Name)
 }
 
 // undoneIn: what the undo the commit sha made put back and took away,
