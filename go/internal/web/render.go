@@ -568,7 +568,7 @@ func (sv *Server) sectionTaskChips(rq *shared.Req, tasks []wiki.TaskLink) map[st
 			s = "s"
 		}
 		chips[anchor] = fmt.Sprintf(`<details class="section-tasks"><summary title="%d linked task%s">%s %d</summary><ul>%s</ul></details>`,
-			len(ts), s, iconSign("tasks", ""), len(ts), items.String())
+			len(ts), s, iconSign("tasks", "Linked tasks"), len(ts), items.String())
 	}
 	return chips
 }

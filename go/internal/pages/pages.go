@@ -487,7 +487,7 @@ func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 		switch {
 		case !pg.MayMakePageIn(rq.Who(), f):
 		case f == l.LinkedFolder(p) && (pg.Own(p, rq.Who()) || p.ForMembers()):
-			own = append(own, pagefiles.FolderChoice{Path: f, Label: pg.FolderLabel(p, f)})
+			own = append(own, pagefiles.FolderChoice{Path: f, Label: access.SignedText(p, pg.FolderLabel(p, f))})
 		case p.Shared():
 			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
 		case !kept, p.WikiGuide():

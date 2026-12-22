@@ -64,13 +64,14 @@ export const named = (name, label) => {
   return html`<svg class="ic" data-ic="${name}" width="${width}" height="16" viewBox="${box}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${attrs(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' })}>${DRAWN[name]}</svg>`;
 };
 
-/** A place's label (placewords.go), whose leading lock or people is drawn;
- *  any other text as it is. A lock before "Private" isn't read as well.
- *  @param {string} label */
-export function marked(label) {
-  const [, sign, rest] = /^(🔒|👥) (.*)$/su.exec(label) || [];
-  if (!sign) return html`${label}`;
-  return html`${sign === '👥' ? named('people', 'Shared') : named('private', /^Private(\/| · |$)/.test(rest) ? '' : 'Private')} ${rest}`;
+/** label, a person's text, after its place's sign: 'private', 'people' or ''
+ *  for none, which is known of the place and never read out of the label. A
+ *  lock before "Private" isn't read as well.
+ *  @param {string|undefined} sign @param {string} label */
+export function placeLabel(sign, label) {
+  if (sign === 'people') return html`${named('people', 'Shared')} ${label}`;
+  if (sign === 'private') return html`${named('private', /^Private(\/| · | \(|$)/.test(label) ? '' : 'Private')} ${label}`;
+  return html`${label}`;
 }
 
 const SIGNS = /** @type {Record<SignName, import('./html.js').Html>} */ (

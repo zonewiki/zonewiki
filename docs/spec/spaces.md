@@ -111,7 +111,7 @@ Not for a viewer or a visitor.
 
 A bare wikilink names a page of the space its page is in, so `[[idea]]` on `dev/standup` is `dev/idea`; `[[/main/idea]]` names the shared page `main/idea`, and is kept so on purpose (`mdtext.TopLink`, below).
 A bare link to a page there isn't, on a page of a private space or a made space, leads to a new page **in that space** (`dev/idea`), where you may make pages there and may change the page the link is on:
-- the link leads (`/page/dev/idea?on=<page>`, unmarked) to that page's editor, which says **👥 This new page will be a page of @dev** (for a private one **🔒 This new page will be in your private space**; `LinksInSpace` in `go/internal/pages/pageopsedit.go`); its save leaves the linking page as it is, whose link names it already;
+- the link leads (`/page/dev/idea?on=<page>`, unmarked) to that page's editor, which says people and **This new page will be a page of @dev** (for a private one a lock and **This new page will be in your private space**; `LinksInSpace` in `go/internal/pages/pageopsedit.go`); its save leaves the linking page as it is, whose link names it already;
 - **Make it shared instead** opens the editor of the shared page `main/idea` (`/edit/main/idea?from=group:dev&on=<page>`, with its note), where you may make that one and neither page is there (`LinkSharedTarget`);
 - nothing is written by following the link, or by opening or leaving either editor: the link is pointed at the shared page (`[[/main/idea|idea]]`, every link to it on that page, `[[/dev/idea]]` too, in one commit: `LinkNewOp`) by the save that makes that page (Done or the first auto-save, which carry `link_on` and `link_slug`: `pointMadeLink`), just before the page is written; that commit changes the one link alone, the linking page's other links stay as they are; a save of another page, or of one already there, points nothing, and a refusal (you may no longer change the linking page, the link is gone meanwhile, or an auto-save racing it pointed it already) leaves the link as it is and the save goes on;
 - that commit is in the linking page's space alone; neither the shared page nor its space's history says where the link was, which its readers may not see;
@@ -257,15 +257,16 @@ The wiki's guide is not part of it (Guides in a space, below).
 
 ### The mark and the Spaces pill
 
-A page says in the row above its title who sees it (`.page-seen`, the file row's first thing, in the view and the editor alike): **🔒 Only you see this page.** in your personal space, **🔒 title: only you see this page.** in another private space, leading to its home, **👥 title: …** in a made space, and in the main space **👥 Wiki: …** (its title) while `everyone` isn't in it, nothing while it is.
-**🔒 means a private space, and only that**: a made space whose list so far takes in only you keeps 👥, and says so ("Recipes: only you so far"), as its row on **Spaces** does.
+A page says in the row above its title who sees it (`.page-seen`, the file row's first thing, in the view and the editor alike): a lock and **Only you see this page.** in your personal space, a lock and **title: only you see this page.** in another private space, leading to its home, people and **title: …** in a made space, and in the main space people and **Wiki: …** (its title) while `everyone` isn't in it, nothing while it is.
+**The lock means a private space, and only that**, and is drawn from what the place is (`PlaceSign`), never read out of its title: a shared space titled "🔒 Team" keeps those characters as text beside its own sign, or beside none where shared spaces have none (Move to space…, a section of By list).
+A made space whose list so far takes in only you keeps the people, and says so ("Recipes: only you so far"), as its row on **Spaces** does.
 A made space and a private one are named by their title, their name where they have none.
 Where its title is also the main space's, or that of another space you are in, the row gives the title with the name ("The garden (garden): …"), as a title is anyone's to give.
 The words lead to the space's home.
 After the title they say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than three by their number, "Recipes: 14 people see this page", short enough for a phone's line, their names in the link's tooltip, of more than twenty-one the first twenty "and 3 others", `markTip`), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
-The breadcrumb starts with **👥 title** in a space you are in, **🔒 Private** in your personal space and **🔒 title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
-The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.
+The breadcrumb starts with people and the **title** in a space you are in, a lock and **Private** in your personal space and a lock and the **title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
+The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the tooltip of the people sign there names.
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
 The main space and your private spaces are pills of their own in the module switcher, **Wiki** and **Private**; the Wiki pill is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in are the **Spaces** pill between them.
 **Private** goes to `/private`, and opens a menu once you have a private space besides the personal one (Where private spaces appear, below).
@@ -289,7 +290,7 @@ A user has as many as they like: a journal, a job search, papers nobody else is 
 |-|----------------|-----------------------|------------|
 | Folder | `~/<you>/home/` | `~/<you>/<name>/` | `<name>/` |
 | Member list | you, who own; fixed | you, who own; fixed | as its owners say |
-| Mark | 🔒 Private | 🔒 its title | 👥 its title |
+| Mark | a lock, Private | a lock, its title | people, its title |
 | Named where a space is named | `private` | `private/<name>` | `<name>` |
 | Notes, the Inbox, private lists and tasks | kept here | in the personal space | its own lists |
 | Its file | none | `.zone/spaces/~<you>/<name>`: its title, and whether it is closed | `.zone/spaces/<name>` |

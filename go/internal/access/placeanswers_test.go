@@ -47,23 +47,23 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	withGroups(t, ac, nil, "alice:dev", "bob:ops", "dana:dev")
 	own := placeAnswers{personal: true, author: "alice", listsOwner: taskmodel.UserOwner("alice"), from: "private", home: "~/alice/home/index",
 		uploads: "~/alice/home/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
-		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
-		crumb: Crumb{Label: "🔒 Private"}, homeText: PrivateHomeText, uploadRel: "~/alice/home/_assets/a b.png",
+		icon: "private", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "Private/notes",
+		crumb: Crumb{Label: "Private", Sign: "private"}, homeText: PrivateHomeText, uploadRel: "~/alice/home/_assets/a b.png",
 		uploadURL: "/spaces/~alice/_assets/a%20b.png", kept: "~/alice/home/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "alice's own", ac.PlaceOf("~/alice/home/x"), alice, "~/alice/home/notes", own)
 	check("with users", "alice's tasks", ac.OwnerPlace(taskmodel.UserOwner("alice")), alice, "~/alice/home/notes", own)
 	bobs := placeAnswers{personal: true, author: "bob", listsOwner: taskmodel.UserOwner("bob"), from: "private", home: "~/bob/home/index",
 		uploads: "~/bob/home/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
-		icon: "🔒", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "🔒 Private/notes",
+		icon: "private", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "Private/notes",
 		homeText: PrivateHomeText, uploadRel: "~/bob/home/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
 		kept: "~/bob/home/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "bob's, to alice", ac.PlaceOf("~/bob/home/x"), alice, "~/bob/home/notes", bobs)
 	check("with users", "alice's own, to a connection without it", ac.PlaceOf("~/alice/home/x"), Asker{Name: "alice", NoPrivate: true},
 		"~/alice/home/notes", func() placeAnswers { a := own; a.crumb = Crumb{}; return a }())
 	dev := placeAnswers{forMembers: true, listsOwner: taskmodel.SpaceOwner("dev"), from: "group:dev", home: "dev/index", uploads: "dev/_assets", indexName: "dev",
-		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "👥",
-		mark: [2]string{"👥", "dev: alice and dana see this page"}, group: "dev", label: "👥 dev/specs",
-		crumb: Crumb{Label: "👥 dev"}, homeText: GroupHomeText("dev"), uploadRel: "dev/_assets/a b.png",
+		who: "@dev (alice, dana)", opens: "the group's: only who is in @dev can open it", name: "dev", icon: "people",
+		mark: [2]string{"👥", "dev: alice and dana see this page"}, group: "dev", label: "dev/specs",
+		crumb: Crumb{Label: "dev", Sign: "people"}, homeText: GroupHomeText("dev"), uploadRel: "dev/_assets/a b.png",
 		uploadURL: "/spaces/dev/_assets/a%20b.png", kept: "dev/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @dev: others see plain text"`}
 	check("with users", "dev's, alice's group", ac.PlaceOf("dev/x"), alice, "dev/specs", dev)
@@ -71,8 +71,8 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "dev's, to a connection given only ops", ac.PlaceOf("dev/x"), alice.WithSpaces([]string{"main", "ops"}),
 		"dev/specs", func() placeAnswers { a := dev; a.crumb = Crumb{}; return a }())
 	ops := placeAnswers{forMembers: true, listsOwner: taskmodel.SpaceOwner("ops"), from: "group:ops", home: "ops/index", uploads: "ops/_assets", indexName: "ops",
-		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "👥",
-		mark: [2]string{"👥", "ops: bob sees this page"}, group: "ops", label: "👥 ops", homeText: GroupHomeText("ops"),
+		who: "@ops (bob)", opens: "the group's: only who is in @ops can open it", name: "ops", icon: "people",
+		mark: [2]string{"👥", "ops: bob sees this page"}, group: "ops", label: "ops", homeText: GroupHomeText("ops"),
 		uploadRel: "ops/_assets/a b.png", uploadURL: "/spaces/ops/_assets/a%20b.png", kept: "ops/_assets",
 		linkClass: "wikilink wikilink-group", linkTitle: ` title="Links to a page of @ops: others see plain text"`}
 	check("with users", "ops's, a group alice isn't in", ac.PlaceOf("ops/x"), alice, "ops", ops)
@@ -168,7 +168,7 @@ type placeAnswers struct {
 func answersOf(ac *Access, p place.Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
 		from: NewFrom(p), home: place.SpaceStores.Home(p), indexName: p.IndexName(), who: ac.PlaceWho(p).String(), opens: ac.WhoOpens(p),
-		name: PlaceName(p), icon: PlaceIcon(p), label: ac.FolderLabel(p, dir), homeText: HomeText(p),
+		name: PlaceName(p), icon: PlaceSign(p), label: ac.FolderLabel(p, dir), homeText: HomeText(p),
 		uploadRel: pagefiles.UploadRel(place.SpaceStores, p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := place.SpaceStores.Uploads(p); ok {
 		a.uploads = folder

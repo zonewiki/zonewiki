@@ -31,8 +31,8 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 	}
 	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	for p, want := range map[place.Place][]string{
-		personal: {"Private", "Private: only you see this page", "🔒 Private", "🔒 Private/notes"},
-		journal:  {"journal", "journal: only you see this page", "🔒 journal", "🔒 journal/notes"},
+		personal: {"Private", "Private: only you see this page", "Private", "Private/notes"},
+		journal:  {"journal", "journal: only you see this page", "journal", "journal/notes"},
 	} {
 		_, mark := ac.PlaceMark(p)
 		crumb, _ := ac.PlaceCrumb(p, AsUser("alice"))

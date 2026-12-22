@@ -18,27 +18,31 @@ func signsDrawn(t *testing.T, name string, data any) string {
 	return b.String()
 }
 
-// A place's label has its leading sign drawn, named for a screen reader but
-// before "Private", and the rest escaped (the browser's twin, marked in
-// js/icons.js: tests/test_js_icons.py).
-func TestMarkedDrawsALabelsSign(t *testing.T) {
-	for _, c := range []struct{ label, sign, name, rest string }{
-		{"🔒 <b>My</b> & co", "private", "Private", "&lt;b&gt;My&lt;/b&gt; &amp; co"},
-		{"👥 <img src=x>", "people", "Shared", "&lt;img src=x&gt;"},
-		{"🔒 Private", "private", "", "Private"},
-		{"🔒 Private/<i>", "private", "", "Private/&lt;i&gt;"},
-		{"🔒 Private · edited today", "private", "", "Private · edited today"},
-		{"🔒 Privateers", "private", "Private", "Privateers"},
-		{"<b>x</b> 🔒 y", "", "", "&lt;b&gt;x&lt;/b&gt; 🔒 y"},
+// A place's label stands after the sign it is given, named for a screen
+// reader but before "Private", and is escaped; a sign it begins with itself
+// stays its text (the browser's twin, placeLabel in js/icons.js:
+// tests/test_js_icons.py).
+func TestAPlacesLabelIsTextBesideItsSign(t *testing.T) {
+	for _, c := range []struct{ sign, label, name, want string }{
+		{"private", "<b>My</b> & co", "Private", "&lt;b&gt;My&lt;/b&gt; &amp; co"},
+		{"people", "<img src=x>", "Shared", "&lt;img src=x&gt;"},
+		{"private", "Private", "", "Private"},
+		{"private", "Private/<i>", "", "Private/&lt;i&gt;"},
+		{"private", "Private · edited today", "", "Private · edited today"},
+		{"private", "Private (work)", "", "Private (work)"},
+		{"private", "Privateers", "Private", "Privateers"},
+		{"private", "👥 Mine", "Private", "👥 Mine"},
+		{"people", "🔒 Team", "Shared", "🔒 Team"},
+		{"", "🔒 Team", "", "🔒 Team"},
 		{"", "", "", ""},
 	} {
-		got := signsDrawn(t, "marked", c.label)
-		sign := ""
+		got := signsDrawn(t, "place_label", M{"sign": c.sign, "label": c.label})
+		want := c.want
 		if c.sign != "" {
-			sign = iconSign(c.sign, c.name) + " "
+			want = iconSign(c.sign, c.name) + " " + want
 		}
-		if want := sign + c.rest; got != want {
-			t.Errorf("%q:\n%s\nwant\n%s", c.label, got, want)
+		if got != want {
+			t.Errorf("%q, %q:\n%s\nwant\n%s", c.sign, c.label, got, want)
 		}
 	}
 	if s := iconSign("due", `"<b>`); !strings.Contains(s, `role="img" aria-label="&#34;&lt;b&gt;"`) || strings.Contains(s, "aria-hidden") {
@@ -49,14 +53,27 @@ func TestMarkedDrawsALabelsSign(t *testing.T) {
 	}
 }
 
-// Only the first crumb is a place's: a page or folder whose own title
-// begins with a lock keeps it as its text.
-func TestOnlyThePlacesCrumbIsMarked(t *testing.T) {
-	got := signsDrawn(t, "breadcrumb", breadcrumbView{Crumbs: []access.Crumb{
-		{Label: "👥 <b>Dev</b>", Href: "/folder/dev"}, {Label: "🔒 Trips", Href: "/folder/dev/trips", Folder: true}, {Label: "🔒 <i>Keys</i>"}}})
-	for _, want := range []string{`<a href="/folder/dev">` + iconSign("people", "Shared") + ` &lt;b&gt;Dev&lt;/b&gt;</a>`,
+// A crumb has the sign it is given, a place's its own: a page, a folder or
+// a space whose title begins with a lock keeps it as its text.
+func TestACrumbsSignIsItsPlaces(t *testing.T) {
+	got := signsDrawn(t, "breadcrumb", breadcrumbView{HasKey: true, Crumbs: []access.Crumb{
+		{Label: "🔒 <b>Dev</b>", Sign: "people", Href: "/folder/dev"}, {Label: "🔒 Trips", Href: "/folder/dev/trips", Folder: true}, {Label: "🔒 <i>Keys</i>"}}})
+	for _, want := range []string{`<a href="/folder/dev">` + iconSign("people", "Shared") + ` 🔒 &lt;b&gt;Dev&lt;/b&gt;</a>`,
 		`class="crumb-folder">🔒 Trips</a>`, `<span>🔒 &lt;i&gt;Keys&lt;/i&gt;</span>`} {
 		if !strings.Contains(got, want) {
+			t.Errorf("no %s in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "data-sign") {
+		t.Errorf("a view without a sign has one for the trail:\n%s", got)
+	}
+}
+
+// The signs that stand with a number alone say what they count.
+func TestACountsSignSaysWhatItCounts(t *testing.T) {
+	links := M{"copy": false, "id": "x", "heading": "Linked tasks", "links": []M{{"Href": "/t", "Title": "T", "Task": "", "Section": "", "Anchor": "", "Comments": 2}}}
+	for _, got := range []string{commentsNote(2), signsDrawn(t, "link_section", links)} {
+		if want := iconSign("comments", "Comments") + " 2"; !strings.Contains(got, want) {
 			t.Errorf("no %s in\n%s", want, got)
 		}
 	}

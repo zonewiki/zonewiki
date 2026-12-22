@@ -35,7 +35,7 @@ type folderView struct {
 	ByEdit         bool
 	Sort           string      // the query the links to subfolders keep: "" or "?sort=edited"
 	NewHref        string      // New page here, where the asker writes; "" elsewhere
-	OfPlace        bool        // a place's own folder, titled by its label (PlaceCrumb), whose sign is drawn
+	Label, Sign    string      // what it is called, its last crumb's; Sign a place's own folder's (PlaceCrumb), "" else
 	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
 	OldCopy        string      // after a move across stores that kept the old copy (oldCopyNote); "" else
 	Emptied        string      // after a move of all of a private space: what is said of it to its mover (moveSaid); "" else
@@ -102,10 +102,14 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	if len(crumbs) == 0 { // the top, for one outside the main space who finds a page there
 		crumbs = []access.Crumb{{Label: sv.wk.Access.MainLabel(rq.User)}}
 	}
-	crumbs[len(crumbs)-1].Href = ""
-	title := crumbs[len(crumbs)-1].Label
-	v.OfPlace = len(crumbs) == 1
-	v.BreadcrumbHTML = sv.breadcrumb(rq, crumbs, "folder:"+folder, true, title, "")
+	here := &crumbs[len(crumbs)-1]
+	here.Href = ""
+	v.Label, v.Sign = here.Label, here.Sign
+	v.BreadcrumbHTML = sv.breadcrumb(rq, crumbs, "folder:"+folder, true, v.Label, "")
+	title := v.Label // the window's, text alone
+	if v.Sign != "" {
+		title = access.SignedText(sv.wk.Access.PlaceIn(folder), title)
+	}
 	sv.page(w, rq, http.StatusOK, "folder.html", title, shell{}, v)
 }
 

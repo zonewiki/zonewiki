@@ -122,7 +122,7 @@ It updates 80ms after the highlight settles.
 **`/folder/<path>`** shows a folder: its subfolders first, each with how many pages it holds (its whole subtree), then its pages with their title, summary line and the day of their last edit.
 It is how a space's pages are found without a search or a link: its table of contents.
 
-- **The breadcrumb leads to it**: every folder crumb of a page (and of the view itself) opens that folder's view, and a private or a space's crumb (**🔒 Private**, **👥 dev**) its place's top.
+- **The breadcrumb leads to it**: every folder crumb of a page (and of the view itself) opens that folder's view, and a private or a space's crumb (a lock and **Private**, people and **dev**) its place's top.
   A page or folder of the main space starts with the main space's crumb (its title, or **The main space**, as `/folder/main` itself is named: `MainLabel`), which opens `/folder/main`, so a page at the top, the home page too, has a way to a folder view; only for who is in the main space.
   A folder its asker would find nothing in (its view answers 404) is a plain word, not a link (`buildBreadcrumb`).
 - **A space's top is its folder**: `/folder/<name>` for a made space, `/folder/~/<user>/home` for your personal space, and `/folder/main` for the main space, where its crumb leads (`/folder/` is no folder; on a wiki that `zonewiki format` moved it leads to `/folder/main`).
@@ -215,7 +215,7 @@ A page in a space's folder, and Spaces, make it the current module (Groups, whic
 
 ### The Private pill
 
-**Private goes to `/private`, and opens a menu once you have a private space besides the personal one** (`privateLink` beside `spacesLink` in `go/internal/web/views.go`; Private spaces in `docs/spec/spaces.md`): the Spaces pill's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **🔒 Private** (the personal space's home) first, then the private spaces A–Z by title, each 🔒 and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
+**Private goes to `/private`, and opens a menu once you have a private space besides the personal one** (`privateLink` beside `spacesLink` in `go/internal/web/views.go`; Private spaces in `docs/spec/spaces.md`): the Spaces pill's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
 The phone's Private tab opens the same menu, as the pill does; without JavaScript both go to `/private`.
 **In sharing mode it opens no menu**, so no private space's title is in the markup; a page of one still shows its own mark.
 
@@ -317,7 +317,7 @@ A folder left out is out for a screen reader and the keyboard too (`display: non
 Deleted Pages and Uncommitted Changes are in no space: their breadcrumb starts with their own name (`builtInBreadcrumb`).
 The main space's crumb is a link wherever its view would list something for the asker, also on a page not made yet (`buildBreadcrumb` asks `FoundFolder` for the top, a walk of the main space's pages, never into `spaces/`, up to the first one found), and a plain word where that view would answer 404.
 
-The navigation trail, the last six views visited in the tab (each view with a `data-slug` on its breadcrumb), is recorded by `js/chrome.js` and shown in the search modal, not in the breadcrumb (Recently visited, above); Delete goes back to the page before it.
+The navigation trail, the last six views visited in the tab (each view with a `data-slug` on its breadcrumb), is recorded by `js/chrome.js` with its title and, for a place's own folder, the place's sign (`data-sign`), and shown in the search modal, not in the breadcrumb (Recently visited, above); Delete goes back to the page before it.
 A page's key there is its slug, a view's one that is no page's (`/uncommitted`, also that of a page opened from Uncommitted Changes; `_deleted`, `folder:recipes`), so a page and a view never take each other's place.
 The trail is its user's: it is kept in `sessionStorage` with who visited (the body's `data-user`), and who signs in next in the same tab starts a trail of their own, never seeing the pages (nor their titles) of the one before, which may be in a space they aren't in.
 
@@ -544,7 +544,7 @@ It is the pages' side of what following is for a task (Following a task in `docs
 The list holds what you watch of what you see (`WatchedItems`): a page you see, and a folder you see pages in or below (`SeesIn` in `go/internal/access/access.go`), so `spaces/` for who is in a group or has their private pages.
 A watch of a folder you see nothing in (another user's, a group's you aren't in) isn't in the list; it is ended where it was set, on that folder's changes.
 A page in a watched folder says so in its menu, **Watched with projects/**, which leads to the list where the folder is unwatched.
-A watched page says so in the row above its title too (The file row in `docs/spec/rendering.md`): **👁 Watching**, which unwatches it at a click, or **👁 Watched with projects/**, leading to that list; the editor's row doesn't.
+A watched page says so in the row above its title too (The file row in `docs/spec/rendering.md`): an eye and **Watching**, which unwatches it at a click, or **Watched with projects/**, leading to that list; the editor's row doesn't.
 A note has no Watch: it is yours alone.
 An assistant watches for its user with `watch_page` (`docs/spec/mcp.md`).
 

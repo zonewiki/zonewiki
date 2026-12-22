@@ -138,23 +138,21 @@ func TaskStatus(t *access.Task) string {
 // ResultMeta: the small line under a result's title, telling apart
 // results whose titles look alike: a page's folder and last edit, and who
 // made it when that is known (by, WhoChanged; nil: not), a task's list and
-// status ("Tasks · done 2026-05-01").
-func (sr *Search) ResultMeta(d *SearchDoc, names map[string]tasksyntax.ListInfo, by func(slug string, mtime time.Time) string) string {
+// status ("Tasks · done 2026-05-01"); and the sign it stands beside, of
+// the place the result is in (access.PlaceSign; "" for the wiki's).
+func (sr *Search) ResultMeta(d *SearchDoc, names map[string]tasksyntax.ListInfo, by func(slug string, mtime time.Time) string) (meta, sign string) {
 	if d.IsTask() {
 		status := TaskStatus(d.Task)
 		if status != "open" {
 			status += " " + mdtext.RunePrefix(d.Task.ClosedAt, 10)
 		}
-		// Whose it is, as on its card and its list: 🔒 the user's own, 👥 a
-		// group's (no result shows a task of anyone else's).
 		where := "Tasks"
 		if l := tasksyntax.TaskListRef(d.Task, names); l != "" {
 			where += " › " + l
 		}
-		if icon := access.PlaceIcon(sr.OwnerPlace(d.Task.Owner)); icon != "" {
-			where = icon + " " + where
-		}
-		return where + " · " + status
+		// Whose it is, as on its card and its list (no result shows a
+		// task of anyone else's).
+		return where + " · " + status, access.PlaceSign(sr.OwnerPlace(d.Task.Owner))
 	}
 	edited := "edited " + sr.LastEdit(d, by)
 	dir := ""
@@ -162,13 +160,13 @@ func (sr *Search) ResultMeta(d *SearchDoc, names map[string]tasksyntax.ListInfo,
 		dir = d.Slug[:i]
 	}
 	// A user's own private page, or one of a group of theirs (no result
-	// shows another's): its sign and whose it is, then the folder inside
-	// that place: "👥 dev", "👥 dev/specs", "🔒 Private/notes".
-	dir = sr.FolderLabel(sr.PlaceOf(d.Slug), dir)
-	if dir != "" {
-		return dir + " · " + edited
+	// shows another's): whose it is, then the folder inside that place:
+	// "dev", "dev/specs", "Private/notes".
+	p := sr.PlaceOf(d.Slug)
+	if dir = sr.FolderLabel(p, dir); dir != "" {
+		edited = dir + " · " + edited
 	}
-	return edited
+	return edited, access.PlaceSign(p)
 }
 
 // LastEdit: a page result's last change, its day and who made it when by

@@ -345,7 +345,7 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", slug, got, want)
 		}
 	}
-	if c, _ := ac.PlaceCrumb(ac.PlaceOf("dev/x"), AsUser("alice")); c.Label != "👥 Dev team" {
+	if c, _ := ac.PlaceCrumb(ac.PlaceOf("dev/x"), AsUser("alice")); c != (Crumb{Label: "Dev team", Sign: "people"}) {
 		t.Errorf("the crumb: %+v", c)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "title = Home\nmembers = everyone:reads, alice:owns\n")

@@ -1416,10 +1416,12 @@ class TestSearch:
         make_list(client, "zoo", headers=HOST)
         done = client.post("/api/tasks", json={"title": "quokka done", "list": "zoo"}, headers=HOST).get_json()
         client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
-        meta = {r["title"]: r["meta"] for r in client.get("/api/search?q=quokka", headers=HOST).get_json()}
+        found = client.get("/api/search?q=quokka", headers=HOST).get_json()
+        meta = {r["title"]: r["meta"] for r in found}
         assert meta["Alex Debrief"] == "main/conversations/2026-07-08_alex · edited 2001-09-09"
         assert meta["Quokka"].startswith("main · edited 20")
-        assert meta["[Task] quokka open"] == "🔒 Tasks · open"   # tester's Inbox, private
+        assert meta["[Task] quokka open"] == "Tasks · open"
+        assert [r["title"] for r in found if r["sign"]] == ["[Task] quokka open"]   # tester's Inbox, private
         assert re.fullmatch(r"Tasks › zoo · done \d{4}-\d\d-\d\d", meta["[Task] quokka done"])
         assert open_["id"]
         page = client.get("/search?q=quokka", headers=HOST).get_data(as_text=True)
@@ -1962,7 +1964,7 @@ class TestAuth:
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
         body = auth_client.get("/login", headers=HOST).data.decode()
         assert body.count('class="remote-badge"') == 1
-        assert re.search(r'<h2>Sign in to Zonewiki<span class="remote-badge"[^>]*>\[everyone\]</span></h2>', say.signs(body))
+        assert re.search(r'<h2>Sign in to Zonewiki<span class="remote-badge"[^>]*>\[everyone Remote access enabled\]</span></h2>', say.signs(body))
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
         assert "remote-badge" not in auth_client.get("/login", headers=HOST).data.decode()
 
@@ -2495,10 +2497,10 @@ class TestTaskBacklinks:
         assert '<a class="task-bl-section" href="#garden-paths">§ Garden paths</a>' in next(i for i in items if "Rake" in i)
         assert "task-bl-section" not in next(i for i in items if "Water" in i)
         beds = html.split('<h2 id="beds">', 1)[1].split("</div>", 1)[0]
-        assert '<details class="section-tasks"><summary title="1 linked task">[tasks] 1</summary>' in say.signs(beds)
+        assert '<details class="section-tasks"><summary title="1 linked task">[tasks Linked tasks] 1</summary>' in say.signs(beds)
         assert f'href="/tasks?task={weed}&amp;view=open"' in beds
         paths = html.split('<h2 id="garden-paths">', 1)[1].split("</div>", 1)[0]
-        assert "[tasks] 1" in say.signs(paths) and "Rake" in paths
+        assert "[tasks Linked tasks] 1" in say.signs(paths) and "Rake" in paths
         # The chip sits after the heading: the TOC and anchors are unchanged.
         assert '<h2 id="beds">Beds</h2>' in html
 

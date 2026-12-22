@@ -1483,9 +1483,9 @@ It opens from the **user button** (`.top-user`, a round initial with the name as
 
 ### The lock
 
-A private page says **🔒 Only you see this page.** in the row above its title (`.page-seen`, the file row's first thing, in the view and the editor), and shows 🔒 (`.lock`) in the search modal's page list (`private` in `/api/pages-list`) and on its search results (the result's meta starts with 🔒, `ResultMeta`); shared pages show none.
-🔒 marks a private space and nothing else: the row says **🔒 Only you see this page.** in the personal space and **🔒 title: only you see this page.** in another private space, and a made space that so far holds only you keeps 👥 (The mark and the Spaces pill in `docs/spec/spaces.md`).
-**Who sees a page that isn't everyone's is said in words**, on every screen, with no hover needed: 🔒 "Only you see this page.", 👥 "Dev team: anna and bo see this page.", a space's a link to its home; more than three people are said by their number ("Dev team: 8 people see this page."), and only their names wait for a hover.
+A private page says **Only you see this page.** beside a lock in the row above its title (`.page-seen`, the file row's first thing, in the view and the editor), and shows the lock (`.lock`) in the search modal's page list (`private` in `/api/pages-list`) and on its search results (before the result's meta, `ResultMeta`); shared pages show none.
+The lock marks a private space and nothing else: the row says **Only you see this page.** in the personal space and **title: only you see this page.** in another private space, and a made space that so far holds only you keeps the people (The mark and the Spaces pill in `docs/spec/spaces.md`).
+**Who sees a page that isn't everyone's is said in words**, on every screen, with no hover needed: a lock and "Only you see this page.", people and "Dev team: anna and bo see this page.", a space's a link to its home; more than three people are said by their number ("Dev team: 8 people see this page."), and only their names wait for a hover.
 
 ### Make shared
 
@@ -1515,7 +1515,7 @@ No note when the page is private already or a private page of that name exists.
 
 The New note dialog says "New private note" and "Only you see it, until you move it to the wiki";
 a new note goes to the top of your folder, `~/<you>/home/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
-Notes lists only yours, under a 🔒 like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
+Notes lists only yours, under a lock like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
 A dated page at the top level from an older Zonewiki (a note then) is an ordinary main-space page: who reads it doesn't change; it opens by its link, shows in search and the page list, can be watched and moved into a space (Rename, Make private), but is in no one's Notes, and Move to wiki and Append to page no longer apply to it.
 Move to wiki and Append to page take a note out of your folder (to the folder you name, the main space by default; to the page); out of your folder it is a move to another space, asked first (Who may move a page to another space, below).
 `IsQuicknote` takes a note at the top of a user's folder only (not deeper, not in no one's folder, not at the top level); Zonewiki itself and a visitor have no notes, and make none (`CreateQuicknote` refuses who has no private folder).
@@ -1922,10 +1922,10 @@ Who sees what is kept there is said by the list while `everyone` isn't in it ("t
 
 ### The group's mark
 
-A group's page says **👥**, the space's title and who sees the page in the row above its title: the title, its name where it has none, and with its name ("Wiki (fake)", `SpaceLabel`) where its title is also the main space's or another space's the asker is in (`a.page-seen`, `PageMark`, a link to the group's home: "Dev team: anna, bo and carol see this page", a group of more than three by its number, the names in the link's tooltip, `Mark.Tip`; where an entry of the list reads, its list as written, who reads and who writes, owners among who writes: "Handbook: everyone reads, @hr writes", more than eight entries of a role by their number, `whoReadsWrites`; a list that can't be read takes in no one and is said so, "nobody sees this page"), 👥 in the search modal's page list (`group` in `/api/pages-list`, its tooltip naming the space by its title, `space`), on a search result (`ResultMeta`: "👥 dev · edited …", the group named, not its path) and before a group's page in `[[` completion.
-A page of the main space shows the same mark while its everyone isn't in it (**👥 Wiki**, its title, leading to the wiki's home, with who is in it), not in the page list; a page of a main space everyone is in has none.
-🔒 stays what is yours alone.
-**The breadcrumb names the place, not the path** (`buildBreadcrumb`): "👥 Dev team › Roadmap" (the space's title) and "🔒 Private › Diary", the first crumb leading to the place's folder view, `/folder/<path>`; a page of the main space starts with the main space's crumb, leading to `/folder/` (The folder view in `docs/spec/navigation.md`).
+A group's page shows people, the space's title and who sees the page in the row above its title: the title, its name where it has none, and with its name ("Wiki (fake)", `SpaceLabel`) where its title is also the main space's or another space's the asker is in (`a.page-seen`, `PageMark`, a link to the group's home: "Dev team: anna, bo and carol see this page", a group of more than three by its number, the names in the link's tooltip, `Mark.Tip`; where an entry of the list reads, its list as written, who reads and who writes, owners among who writes: "Handbook: everyone reads, @hr writes", more than eight entries of a role by their number, `whoReadsWrites`; a list that can't be read takes in no one and is said so, "nobody sees this page"), the people in the search modal's page list (`group` in `/api/pages-list`, its tooltip naming the space by its title, `space`), on a search result (`ResultMeta`: "dev · edited …" after them, the group named, not its path) and, as the character 👥, before a group's page in `[[` completion.
+A page of the main space shows the same mark while its everyone isn't in it (people and **Wiki**, its title, leading to the wiki's home, with who is in it), not in the page list; a page of a main space everyone is in has none.
+The lock stays what is yours alone.
+**The breadcrumb names the place, not the path** (`buildBreadcrumb`): people and "Dev team › Roadmap" (the space's title), a lock and "Private › Diary", the first crumb leading to the place's folder view, `/folder/<path>`; a page of the main space starts with the main space's crumb, leading to `/folder/` (The folder view in `docs/spec/navigation.md`).
 **Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.
 
 ### Move to space…
@@ -2061,7 +2061,7 @@ Nothing of the task is read or shown for anyone else, the task's file is written
 
 You make a private list with **New list…** and **Only you** in its **For** (Making a list in `docs/spec/tasks.md`), and a private task by making it: from anywhere (`c t`, New task: the Inbox), or in a private list, with the dialog's **List** field or in a view of the list.
 The dialog says under its fields who sees the task ("Private: only you see this task.").
-Cards of private tasks show 🔒 (`.task-private`).
+Cards of private tasks show a lock (`.task-private`).
 
 **A new task is private until it is filed**: from New task, `c t` or an assistant's `create_task` without a list it is in its maker's Inbox (The Inbox in `docs/spec/tasks.md`).
 The dialog says so under the title: "Adds to your Inbox: only you see it.", for a shared list "Adds to the list team: the main space sees it.", and for a made space's list "Adds to the list hiring: only the space hiring sees it."

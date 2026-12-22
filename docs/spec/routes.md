@@ -529,9 +529,9 @@ Open tasks whose title/description link to the page.
 Each entry is a single link to that task in the tasks (`/tasks?task=<id>&view=open`, plus `&list=<name>` for a task in a separate list — `TaskHref()`); links inside the task title are flattened to their labels (`mdtext.PlainTaskTitle`) so anchors are never nested.
 
 A task linking to a section (`[[Page#Section]]`, or `/page/<slug>#anchor`; `FindTaskBacklinks` returns its `section` and `anchor`) names it after its title (`§ Section`, linking to the heading, named as the page's heading says),
-and that heading gets a `☑ N` chip (`RenderOpts.SectionTasks`, a `<details>` after the heading, no JS) listing the section's tasks.
+and that heading gets a chip with the tasks sign and their number (`RenderOpts.SectionTasks`, a `<details>` after the heading, no JS) listing the section's tasks.
 
-A task with comments says how many, in the section and in a heading's chip (`💬 2`, `.task-bl-comments`, `commentsNote`): what was said on a point raised on the page (Discussing a page in `docs/spec/tasks.md`).
+A task with comments says how many, in the section and in a heading's chip (the comments sign and "2", `.task-bl-comments`, `commentsNote`): what was said on a point raised on the page (Discussing a page in `docs/spec/tasks.md`).
 For who may change the tasks kept where the task is, an entry carries the task's id (`data-task`, `opensTaskHere`), and a click opens the task's dialog on the page (`openTaskHere` in `js/actions.js`):
 in the page's task app when it holds the task, else in the hidden one once it has its tasks; on a page whose lists hold other tasks the link is followed.
 A click with a modifier key, a viewer's and one in sharing mode follow the link.

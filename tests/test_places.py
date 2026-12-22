@@ -2522,3 +2522,36 @@ def test_share_offers_her_personal_space_with_no_question_line(client, git_wiki_
     choices = re.findall(r'<label class="share-choice">(.*?)</label>', body)
     mine = [c for c in choices if re.search(r'value="~/alice/home/[^"#]*"', c)]
     assert mine and all(c.endswith("</code></span>") for c in mine), choices
+
+
+def test_a_spaces_title_never_says_whose_it_is(client, git_wiki_dir, monkeypatch):
+    """A shared space titled "🔒 Team" and a private one titled "👥 Mine":
+    each has the sign of what it is, its title's own beside it as text, as
+    crumb, as its folder's heading and in the trail of visited views; Move
+    to space… draws none for the shared one, whose question says who sees
+    the page. So for the main space titled "🔒 Handbook"."""
+    wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
+    make_space_repo(wiki, layout.space("dev"))
+    (wiki / ".zone/spaces/dev").write_text("title = 🔒 Team\nmembers = alice:owns, bob:writes\n")
+    (wiki / ".zone/spaces/~alice/journal").write_text("title = 👥 Mine\n")
+    (wiki / ".zone/spaces/main").write_text("title = 🔒 Handbook\nmembers = everyone\n")
+    sign_in(client, PRIVATE_SPACE_PLACE, "alice")
+    for folder in (layout.space("dev"), "main", layout.own("alice")):
+        (wiki / folder).mkdir(parents=True, exist_ok=True)
+        (wiki / folder / "idea.md").write_text("# Idea\n")
+    (wiki / layout.own("alice", "leaves.md")).write_text("# Leaves\n")
+
+    def body(url):
+        return say.signs(client.get(url, headers=HOST).data.decode())
+    for folder, sign, title in ((layout.space("dev"), "people", "[people Shared] 🔒 Team"), (JOURNAL, "private", "[private Private] 👥 Mine"),
+                                ("main", "", "🔒 Handbook")):
+        shown = body(f"/folder/{folder}")
+        assert f"<h1>{title}</h1>" in shown and f"<span>{title}</span>" in shown, folder
+        kept = f' data-title="{title.split("] ")[-1]}"' + (f' data-sign="{sign}"' if sign else "") + ">"
+        assert kept in shown, folder
+    assert f'<a href="/folder/{JOURNAL}">[private Private] 👥 Mine</a>' in body(f"/page/{JOURNAL}/diary")
+    offered = re.findall(r'<label class="share-choice">.*?<strong>(.*?)</strong>', body(f"/page/{layout.own('alice', 'leaves')}"))
+    assert "🔒 Team (dev)" in offered and "[private Private] 👥 Mine" in offered, offered
+    assert not [o for o in offered if o.startswith("[private") and "Mine" not in o], offered
+    results = body(f"/search?q=in:private/journal+{QUERY}")
+    assert "[private Private] 👥 Mine · edited" in results

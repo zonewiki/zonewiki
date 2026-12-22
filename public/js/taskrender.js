@@ -7,7 +7,7 @@ import TasksCore from '../tasks-core.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml, trusted } from './html.js';
-import { ICONS, marked, named } from './icons.js';
+import { ICONS, named, placeLabel } from './icons.js';
 import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 
@@ -300,8 +300,8 @@ function planHTML(filtered) {
     // the keyboard and screen readers); only the due/overdue count does its own.
     const foldAttr = attrs({ 'data-fold': foldable ? fid : null });
     const label = foldable
-      ? html`<button type="button" class="board-day-fold" data-fold="${fid}" aria-expanded="${String(!isFolded)}" title="${isFolded ? 'Show' : 'Hide'} these tasks">${marked(s.label)}</button>`
-      : marked(s.label);
+      ? html`<button type="button" class="board-day-fold" data-fold="${fid}" aria-expanded="${String(!isFolded)}" title="${isFolded ? 'Show' : 'Hide'} these tasks">${placeLabel(s.sign, s.label)}</button>`
+      : placeLabel(s.sign, s.label);
     const header = html`<li class="board-day-divider${overCls}${emptyCls}${foldable ? ' board-day--foldable' : ''}"${dropAttr}${foldAttr}><span class="board-day-label">${label}${dueBtn}</span>${overIcon}<span class="board-day-count">${count}</span></li>`;
     // An empty section is just its header row, which is itself the drop
     // target (styled tall enough to hit). Nothing grows when a drag

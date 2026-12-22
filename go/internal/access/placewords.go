@@ -241,16 +241,17 @@ func (ac *Access) SpaceLabel(p place.Place) string {
 // OfferedTitle: what Move to space… calls the space p beside its question: its
 // title as the questions say it (SpaceWords), a made space's with its
 // name (SpaceLabel), so two spaces of one title are told apart, a private
-// space besides the personal one by 🔒 and its title.
-func (ac *Access) OfferedTitle(p place.Place) string {
+// space besides the personal one by its title and its sign (PlaceSign);
+// sign "" for the others, whose title says who they are.
+func (ac *Access) OfferedTitle(p place.Place) (title, sign string) {
 	switch {
 	case p.Kind == place.OfSpace:
-		return ac.SpaceLabel(p)
+		return ac.SpaceLabel(p), ""
 	case p.Kind == place.OfUser && p.Space != "":
-		return "🔒 " + ac.privateTitle(p)
+		return ac.privateTitle(p), PlaceSign(p)
 	}
-	title, _, _ := ac.SpaceWords(p)
-	return title.String()
+	words, _, _ := ac.SpaceWords(p)
+	return words.String(), ""
 }
 
 // MainLabel: what a menu that offers the main space beside others (a
@@ -551,17 +552,31 @@ func SpaceKey(p place.Place) string {
 	return ""
 }
 
-// PlaceIcon: the sign of a place that isn't everyone's, as a page, a task
-// or a search result carries it: 🔒 a user's own, 👥 a group's; "" for any
-// other.
-func PlaceIcon(p place.Place) string {
+// PlaceSign: the sign of a place that isn't everyone's, as its crumb, a
+// task or a search result carries it, by the name it is drawn under
+// (sign_… in web's partials/icons.html, js/icons.js): "private" a user's
+// own, "people" a group's; "" for any other. It goes beside a label, never
+// in it: a title is its owner's text and may begin with a lock itself.
+func PlaceSign(p place.Place) string {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒"
+		return "private"
 	case place.OfSpace:
-		return "👥"
+		return "people"
 	}
 	return ""
+}
+
+// SignedText: label with the sign of p (PlaceSign) before it as a
+// character, for where only text can stand: an <option>, a window's title.
+func SignedText(p place.Place, label string) string {
+	switch PlaceSign(p) {
+	case "private":
+		return "🔒 " + label
+	case "people":
+		return "👥 " + label
+	}
+	return label
 }
 
 // PlaceMark: the mark of a place that isn't everyone's, and what it says
@@ -704,35 +719,38 @@ func LinkMark(p place.Place) (class, title string) {
 
 // FolderLabel: the folder dir, p's folder or one inside it, as it is named
 // to whoever's place it is (a search result's line, the folders a note can
-// be filed in): "🔒 Private" and "🔒 Private/notes" in a user's own, "👥
-// dev" and "👥 dev/specs" in a group's; dir as it is anywhere else.
+// be filed in), beside its sign (PlaceSign): "Private" and "Private/notes"
+// in a user's own, "dev" and "dev/specs" in a group's; dir as it is
+// anywhere else.
 func (ac *Access) FolderLabel(p place.Place, dir string) string {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒 " + ac.privateTitle(p) + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
+		return ac.privateTitle(p) + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
 	case place.OfSpace:
-		return "👥 " + p.Name + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
+		return p.Name + strings.TrimPrefix(dir, ac.Layout().LinkedFolder(p))
 	}
 	return dir
 }
 
 // Crumb is a breadcrumb's step: a label and, unless it is where you are, a
 // link; Folder for one of the folders a view is in, which a narrow row
-// may leave out (js/chrome.js).
+// may leave out (js/chrome.js); Sign the place's (PlaceSign) on its own
+// crumb (PlaceCrumb), "" on any other.
 type Crumb struct {
 	Label, Href string
 	Folder      bool
+	Sign        string
 }
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
-// (buildBreadcrumb): the place itself, by its sign (PlaceIcon) and label
-// (MarkLabel), where they see it: "🔒 Private" in their personal space,
-// "🔒 Journal" in another private one, "👥 Dev team" in a space they are
-// in, its Href the web's to set (the place's folder view). ok false
+// (buildBreadcrumb): the place itself, by its sign (PlaceSign) and label
+// (MarkLabel), where they see it: a lock and "Private" in their personal
+// space, "Journal" in another private one, people and "Dev team" in a
+// space they are in, its Href the web's to set (the place's folder view). ok false
 // anywhere else: the page's folders are crumbs as in the wiki.
 func (ac *Access) PlaceCrumb(p place.Place, user Asker) (Crumb, bool) {
-	if icon := PlaceIcon(p); icon != "" && ac.Sees(p, user) {
-		return Crumb{Label: icon + " " + ac.MarkLabel(p, user)}, true
+	if sign := PlaceSign(p); sign != "" && ac.Sees(p, user) {
+		return Crumb{Label: ac.MarkLabel(p, user), Sign: sign}, true
 	}
 	return Crumb{}, false
 }

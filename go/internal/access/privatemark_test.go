@@ -32,7 +32,7 @@ func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 		if got := ac.PageMark(slug, AsUser("alice")).Label; got != want {
 			t.Errorf("%s: %q, want %q", slug, got, want)
 		}
-		if got, _ := ac.PlaceCrumb(ac.PlaceOf(slug), AsUser("alice")); got.Label[len("🔒 "):] != want && got.Label[len("👥 "):] != want {
+		if got, _ := ac.PlaceCrumb(ac.PlaceOf(slug), AsUser("alice")); got.Label != want {
 			t.Errorf("the crumb of %s: %q, want %q", slug, got.Label, want)
 		}
 	}

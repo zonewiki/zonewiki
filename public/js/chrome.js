@@ -35,7 +35,7 @@ function writeTrail(pages) {
   const slug = bc?.dataset.slug;
   if (!slug) return;
   const hist = readTrail().filter(p => p.slug !== slug);
-  hist.push({ slug, title: bc.dataset.title, url: window.location.pathname + window.location.search });
+  hist.push({ slug, title: bc.dataset.title, sign: bc.dataset.sign, url: window.location.pathname + window.location.search });
   writeTrail(hist.slice(-6));
 }());
 

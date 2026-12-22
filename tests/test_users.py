@@ -404,7 +404,8 @@ class TestMakeShared:
         pages = {p["slug"]: p for p in alice.get("/api/pages-list", headers=HOST).get_json()}
         assert pages[layout.own("alice", "diary")]["private"] is True and pages["main/ideas"]["private"] is False
         hits = {r["slug"]: r for r in alice.get("/api/search?q=zebracorn", headers=HOST).get_json()}
-        assert hits[layout.own("alice", "diary")]["meta"].startswith("🔒 ") and "🔒" not in hits["main/ideas"]["meta"]
+        mine = hits[layout.own("alice", "diary")]
+        assert (mine["sign"], hits["main/ideas"]["sign"]) == ("private", "") and mine["meta"].startswith("Private · ")
 
 
 class TestModuleMenu:

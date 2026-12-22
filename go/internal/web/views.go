@@ -79,8 +79,8 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
-	"add":    func(a, b int) int { return a + b },
-	"markOf": markOf,
+	"add":      func(a, b int) int { return a + b },
+	"lockName": lockName,
 	// text escapes only what HTML needs: html/template also writes "+" as
 	// &#43;, which reads the same but isn't the text a test looks for.
 	"text": func(s string) template.HTML { return template.HTML(html.EscapeString(s)) },
@@ -131,29 +131,16 @@ func macro(name string, data any) template.HTML {
 // hidden with "", where the words beside it say it.
 func iconSign(name, label string) string { return string(macro("sign_"+name, label)) }
 
-// placeSign: a place's label (access/placewords.go) taken apart for the
-// template marked, which draws its leading 🔒 (Private) or 👥 (Shared).
-// Name is how a screen reader reads the sign: "" before "Private", which
-// says it.
-type placeSign struct {
-	Private, Shared bool
-	Name, Rest      string
-}
+// privateSaid: a label that says "Private" by itself (js/icons.js placeLabel).
+var privateSaid = regexp.MustCompile(`^Private(/| · | \(|$)`)
 
-// privateSaid: a label that says "Private" by itself (js/icons.js marked).
-var privateSaid = regexp.MustCompile(`^Private(/| · |$)`)
-
-func markOf(label string) placeSign {
-	if rest, ok := strings.CutPrefix(label, "🔒 "); ok {
-		if privateSaid.MatchString(rest) {
-			return placeSign{Private: true, Rest: rest}
-		}
-		return placeSign{Private: true, Name: "Private", Rest: rest}
+// lockName: how a screen reader reads the lock before a place's label:
+// "" where the label says "Private" itself.
+func lockName(label string) string {
+	if privateSaid.MatchString(label) {
+		return ""
 	}
-	if rest, ok := strings.CutPrefix(label, "👥 "); ok {
-		return placeSign{Shared: true, Name: "Shared", Rest: rest}
-	}
-	return placeSign{Rest: label}
+	return "Private"
 }
 
 // diffLine is a line of a unified diff with its class.
@@ -578,6 +565,7 @@ func (sv *Server) currentModule(rq *shared.Req) string {
 type breadcrumbView struct {
 	Crumbs      []access.Crumb
 	Key, Title  string // the view's name for the navigation trail
+	Sign        string // the last crumb's, kept in the trail beside the title
 	HasKey      bool   // false: no trail stop
 	RightHTML   template.HTML
 	ModuleLinks []moduleLink
@@ -587,7 +575,11 @@ type breadcrumbView struct {
 // breadcrumb: the module switcher, then crumbs. key and title name the
 // view for the navigation trail (js/chrome.js); hasKey false: no trail stop.
 func (sv *Server) breadcrumb(rq *shared.Req, crumbs []access.Crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
-	return macro("breadcrumb", breadcrumbView{Crumbs: crumbs, Key: key, HasKey: hasKey, Title: title,
+	sign := "" // a place's own folder's alone: any other view ends in a crumb without one
+	if len(crumbs) > 0 {
+		sign = crumbs[len(crumbs)-1].Sign
+	}
+	return macro("breadcrumb", breadcrumbView{Crumbs: crumbs, Key: key, HasKey: hasKey, Title: title, Sign: sign,
 		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: store.AppName})
 }
 
@@ -597,9 +589,9 @@ func (sv *Server) breadcrumb(rq *shared.Req, crumbs []access.Crumb, key string, 
 // "?tag=task").
 //
 // A page in a private or a group's folder names its place, not its path:
-// "🔒 Private › Diary" and "👥 dev › Roadmap", the first crumb leading to
-// the place's folder view, so such a folder is never taken for one of the
-// wiki's; a page of the main space names its top first (folderCrumbs), for
+// "Private › Diary" and "dev › Roadmap", the first crumb with the place's
+// sign and leading to its folder view, so such a folder is never taken for
+// one of the wiki's; a page of the main space names its top first (folderCrumbs), for
 // who is in it. A folder its asker finds nothing in is a plain word, as its view
 // would answer 404: for a page they find, none (it is in each); for one
 // they read but don't find (HiddenPage: the wiki's guide's pulls, outside
@@ -1021,8 +1013,8 @@ func (sv *Server) opensTaskHere(rq *shared.Req, t wiki.TaskLink) bool {
 	return rq != nil && !rq.Sharing && sv.wk.Access.MayWriteTasksAt(rq.Who(), sv.wk.Access.OwnerPlace(t.Owner)) == nil
 }
 
-// commentsNote: " 💬 N" after a linked task that has comments ("" with
-// none), as HTML.
+// commentsNote: the sign of comments and their number after a linked task
+// that has some ("" with none), as HTML.
 func commentsNote(n int) string {
 	if n == 0 {
 		return ""
@@ -1031,7 +1023,7 @@ func commentsNote(n int) string {
 	if n == 1 {
 		s = ""
 	}
-	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">%s %d</span>`, n, s, iconSign("comments", ""), n)
+	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">%s %d</span>`, n, s, iconSign("comments", "Comments"), n)
 }
 
 // Big screens show a page with a column on its right: the table of contents

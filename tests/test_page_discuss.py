@@ -110,16 +110,16 @@ def test_a_linked_task_says_how_much_was_said_and_opens_on_the_page(alice):
     # Its id for the dialog on the page, its section, and the comments.
     assert f'data-task="{point["id"]}"' in said
     assert '<a class="task-bl-section" href="#beds">§ Beds</a>' in said
-    assert '<span class="task-bl-comments" title="2 comments">[comments] 2</span>' in said
+    assert '<span class="task-bl-comments" title="2 comments">[comments Comments] 2</span>' in said
     assert "task-bl-comments" not in next(i for i in items if "Rake" in i)
     assert f'data-task="{quiet["id"]}"' in next(i for i in items if "Rake" in i)
     # The right column's copy and the section's ☑ N say the same.
     assert linked(html, 'data-id="task-backlinks"') == items
     chip = html.split('<h2 id="beds">', 1)[1].split("</details>", 1)[0]
-    assert "[tasks] 1" in chip and f'data-task="{point["id"]}"' in chip and 'title="2 comments">[comments] 2</span>' in chip
+    assert "[tasks Linked tasks] 1" in chip and f'data-task="{point["id"]}"' in chip and 'title="2 comments">[comments Comments] 2</span>' in chip
     # One comment is one.
     comment(alice, quiet, "Done by Friday")
-    assert 'title="1 comment">[comments] 1</span>' in view(alice, "main/garden")
+    assert 'title="1 comment">[comments Comments] 1</span>' in view(alice, "main/garden")
 
 
 def test_a_viewers_linked_task_is_a_link_to_the_tasks(alice):

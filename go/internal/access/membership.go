@@ -473,7 +473,8 @@ func (ac *Access) SpacesWritten(user Asker) (main bool, made []string) {
 }
 
 // FolderTarget: a space the folder view's Move folder… offers: its folder
-// ("" the main space's) and its title, as Move to space… says it.
+// ("" the main space's) and its title, as Move to space… says it, a
+// private one's lock as text (an <option>).
 type FolderTarget struct{ Folder, Title string }
 
 // FolderTargets: the spaces Move folder… offers user (docs/spec/navigation.md,
@@ -491,7 +492,11 @@ func (ac *Access) FolderTargets(user Asker) []FolderTarget {
 	var out []FolderTarget
 	for _, p := range places {
 		if folder, ok := ac.Layout().Folder(p); ok && ac.MayMakePageIn(user, folder) {
-			out = append(out, FolderTarget{folder, ac.OfferedTitle(p)})
+			title, sign := ac.OfferedTitle(p)
+			if sign != "" {
+				title = SignedText(p, title)
+			}
+			out = append(out, FolderTarget{folder, title})
 		}
 	}
 	return out

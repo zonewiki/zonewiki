@@ -102,6 +102,7 @@
 {{define "sign_dots"}}<svg class="ic" data-ic="dots" width="16" height="16" viewBox="0 0 16 16"{{template "sign_as" .}}><path stroke-width="2" d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg>{{end}}
 {{define "sign_close"}}×{{end}}
 
-{{- /* A place's label (placewords.go), its leading 🔒 or 👥 drawn (markOf,
-    views.go), any other text as it is. */}}
-{{define "marked"}}{{with markOf .}}{{if .Private}}{{template "sign_private" .Name}} {{else if .Shared}}{{template "sign_people" .Name}} {{end}}{{.Rest}}{{end}}{{end}}
+{{- /* label, a person's text, after the place's sign (access.PlaceSign:
+    "private", "people", "" for none), which comes from the place and is
+    never read out of the label. */}}
+{{define "place_label"}}{{if eq .sign "private"}}{{template "sign_private" (lockName .label)}} {{else if eq .sign "people"}}{{template "sign_people" "Shared"}} {{end}}{{.label}}{{end}}

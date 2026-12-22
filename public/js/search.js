@@ -1,6 +1,6 @@
 import { askJson, closeOnBackdropClick, hashTarget, localizeDates, pageOfHref, pagePreviewPath } from './util.js';
 import { html, putHtml, trusted } from './html.js';
-import { ICONS, marked, named } from './icons.js';
+import { ICONS, named, placeLabel } from './icons.js';
 import { sharingOn } from './actions.js';
 import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
@@ -64,7 +64,7 @@ async function loadModalPages() {
 function renderModalList(pages) {
   putHtml(modalPageList, html`${pages.map(p => html`\
 <li class="page-list-item${p.special ? ' page-list-special' : ''}${p.visited ? ' page-list-visited' : ''}" data-title="${p.title.toLowerCase()}" data-slug="${p.slug}" data-links="${p.links}" data-mtime="${p.mtime}">\
-<a href="${p.href || `/page/${p.slug}`}">${p.title}</a>\
+<a href="${p.href || `/page/${p.slug}`}">${placeLabel(p.sign, p.title)}</a>\
 <span class="page-item-right">\
 ${p.private ? html`<span class="lock" title="Private: only you see this page">${named('private', 'Private')}</span>` : ''}\
 ${p.group ? html`<span class="lock" title="${p.space}: its members see this page">${named('people', 'Shared')}</span>` : ''}\
@@ -73,8 +73,8 @@ ${p.group ? html`<span class="lock" title="${p.space}: its members see this page
 
 // visitedPages: the views visited in this tab (the trail js/chrome.js keeps,
 // its user's alone), the latest first, as entries of the list, each with
-// the title and address it had at the visit. Not the view on screen, nor
-// the modules' own pages, which the module switcher has: home, Notes,
+// the title, address and place's sign it had at the visit. Not the view on
+// screen, nor the modules' own pages, which the module switcher has: home, Notes,
 // /tasks and where the Tasks link goes, and your private home.
 function visitedPages() {
   const here = document.querySelector('.breadcrumb[data-slug]')?.dataset.slug;
@@ -82,7 +82,7 @@ function visitedPages() {
   return readTrail().reverse()
     .filter(p => p.slug !== here && !['/notes', '/tasks', tasksHref].includes(p.slug)
       && !opensAsHome(layoutOf(document.body.dataset), String(p.slug)) && (p.url || '').split('?')[0] !== tasksHref)
-    .map(p => ({ title: String(p.title || p.slug), slug: String(p.slug), href: p.url || `/page/${p.slug}`, links: '', mtime: '', visited: true }));
+    .map(p => ({ title: String(p.title || p.slug), sign: p.sign, slug: String(p.slug), href: p.url || `/page/${p.slug}`, links: '', mtime: '', visited: true }));
 }
 
 function sectionLabel(text) {
@@ -421,7 +421,7 @@ async function fetchModalContentMatches(q) {
     putHtml(modalCM, html`<p class="section-label">Content matches</p>${
       results.slice(0, MODAL_RESULTS).map(r => html`\
 <a class="search-result-card" href="${r.href}"><span class="result-title">${r.title}</span>\
-<span class="result-meta">${marked(r.meta)}</span><p>${trusted(r.excerpt)}</p></a>`)  // textsearch.Excerpt escapes, <mark> around matches
+<span class="result-meta">${placeLabel(r.sign, r.meta)}</span><p>${trusted(r.excerpt)}</p></a>`)  // textsearch.Excerpt escapes, <mark> around matches
     }${more}`);
     modalCM.classList.remove('hidden');
     // Re-clamp active index now that content cards are in the pool; with no

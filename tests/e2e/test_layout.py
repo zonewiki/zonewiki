@@ -1088,7 +1088,7 @@ def test_section_task_chip_opens_its_tasks(page, wiki):
     page.request.post("/api/tasks", data={"title": "Weed [[/main/garden#Beds]]"})
     page.goto("/page/main/garden")
     chip = page.locator(".section-header .section-tasks")
-    has_icon(chip.locator("summary"), "tasks")
+    has_icon(chip.locator("summary"), "tasks", "Linked tasks")
     expect(chip.locator("summary")).to_have_text("1")
     expect(chip.locator("ul")).to_be_hidden()
     chip.locator("summary").click()

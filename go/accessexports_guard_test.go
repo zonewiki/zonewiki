@@ -73,7 +73,7 @@ var accessExports = []string{
 	"Access.WriteUnsaved", "PastSeer.Ac", "PastSeer.At", "PastSeer.ReadsStore", "PastSeer.Seer",
 	"AccountGone", "Deref", "EntryWords", "ErrReadOnly", "GroupSpaceEntries", "HomeText",
 	"ListWords", "MemberChoicesOf", "MemberWords", "NamesAnd", "NamesOr", "NewAccess", "OwnerHeld",
-	"PastSeer", "PlaceIcon", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
+	"PastSeer", "PlaceSign", "Prefixed", "PrivateHomeText", "PrivateSpaceHomeText", "SpacePlace", "SpacesFolderKey",
 	"UnreadableTasks", "UploadedBy", "UsersNamed",
 	// The rest that no door uses (4.4): the type and its embedded store,
 	// Place's former methods the doors didn't call (Finds, Own,
@@ -156,6 +156,9 @@ var accessForDoors = []string{
 	"GuideReading", "GuideSlug", "ImportRE", "KnownGroups", "Less", "LinkMark",
 	"Mark", "MarkedAs", "MsgReadOnly", "MsgReadOnlyConnection", "NewFrom", "NewFromRE", "OneGroupName", "Owner",
 	"SameHash", "SpaceKey", "Task",
+	// A place's sign as a character: the folder view's window title, which
+	// is text alone (foldersweb.go folderPage).
+	"SignedText",
 	// Methods of the types wiki forwards, exported in wiki at 49b92dcc: a
 	// grant's or a narrowing's asker and comparison (Grant has Less's), and
 	// a guide reading's answers; UnmarshalJSON, which encoding/json calls.
@@ -165,7 +168,7 @@ var accessForDoors = []string{
 	// fill (a grant's, a code's, a mark's), Grant's own and its Less's.
 	"AuthCode.Again", "AuthCode.Challenge", "AuthCode.Client", "AuthCode.ClientHash", "AuthCode.Expires", "AuthCode.Grant",
 	"AuthCode.Less", "AuthCode.RedirectHost", "AuthCode.RedirectURI", "AuthCode.Stamp", "AuthCode.Taken", "AuthCode.User",
-	"Choice.Label", "Choice.Value", "Crumb.Folder", "Crumb.Href", "Crumb.Label", "FolderTarget.Folder", "FolderTarget.Title", "Grant.Access",
+	"Choice.Label", "Choice.Value", "Crumb.Folder", "Crumb.Href", "Crumb.Label", "Crumb.Sign", "FolderTarget.Folder", "FolderTarget.Title", "Grant.Access",
 	"Grant.AccessExpires", "Grant.Client", "Grant.ClientHash", "Grant.ID", "Grant.Less", "Grant.Made", "Grant.NoPrivate",
 	"Grant.PrevRefresh", "Grant.ReadOnly", "Grant.Redirect", "Grant.Refresh", "Grant.RefreshExpires", "Grant.Spaces",
 	"Grant.Used", "Grant.User", "GrantTokens.Access", "GrantTokens.Refresh", "Less.NoPrivate", "Less.ReadOnly", "Less.Spaces",

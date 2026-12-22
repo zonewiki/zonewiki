@@ -115,7 +115,7 @@ So a discussion has what a task has: comments, `@name`, an assignee, followers, 
 | raise a point on a page | **Discuss…** in the page's ⋯ menu |
 | raise one on a section | the speech bubble by its `##` or `###` heading (shown when the heading is hovered) |
 | quote a passage | select it on the page first: it goes into the description as a quote, and from the menu the point is on the section the selection starts in |
-| see what is raised | the page's **Linked tasks**, and the `☑ N` at a section's heading; 💬 N says how many comments a task has |
+| see what is raised | the page's **Linked tasks**, and the tasks sign with their number at a section's heading; the comments sign and a number say how many comments a task has |
 | answer | click the task there: its dialog opens on the page, with its comments |
 | settle it | complete the task: it leaves the page |
 
@@ -1977,8 +1977,8 @@ A `_tasks/movedout.json` that an earlier Zonewiki wrote there at each move is le
 
 #### How a group's list shows
 
-The heading says it: 👥 beside the list's name, "The group hiring's list: only its members see it and its tasks (anna, bo, …)", the sign a group's page has (🔒 is what is yours alone: a private list).
-Its pill and its entry under More carry the people icon and say whose it is (`TaskPlace.Group`; their tooltips add "(the space Hiring's: only its members see it)", by the space's title), a task's list chip on a card reads "👥 Hiring / plans", and its tooltip names its members.
+The heading says it: people beside the list's name, "The group hiring's list: only its members see it and its tasks (anna, bo, …)", the sign a group's page has (the lock is what is yours alone: a private list).
+Its pill and its entry under More carry the people icon and say whose it is (`TaskPlace.Group`; their tooltips add "(the space Hiring's: only its members see it)", by the space's title), a task's list chip on a card reads "Hiring / plans" after the people, and its tooltip names its members.
 
 It is pinned like any other list: for who made it, and for anyone else once they pin it; until then it is first under More and in the left column, among **Your lists**.
 
@@ -2113,7 +2113,7 @@ An Inbox shows only the tasks in no list of its user's own files, their private 
 **Filing** is moving a task to a list: the List field, **Move to list…**, `m`.
 Into a shared list that shares it (asked first: Moving a task or a list to another space), and Zonewiki then **assigns it to you** unless the write says who has it (`sharedBy`, whatever door shares it: Private tasks in `docs/spec/users.md`; the dialog shows the name, to be taken off; the move dialog sends it), so what was yours stays in your My tasks unless you say otherwise.
 
-Its view is `/tasks?list=inbox`, headed **Inbox** (with 🔒), the second pill of the list switcher; a line under the heading says what it is for ("New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.", for an Inbox of no one's, `InboxOwner`'s shared owner, "New tasks land here, in no list. Move one to a list to file it.").
+Its view is `/tasks?list=inbox`, headed **Inbox** (with a lock), the second pill of the list switcher; a line under the heading says what it is for ("New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.", for an Inbox of no one's, `InboxOwner`'s shared owner, "New tasks land here, in no list. Move one to a list to file it.").
 It is a source of its own: its own tabs and settings, yours (the tab it opens on, Plan; `inbox_tabs` and `inbox` in your registry, Where settings are kept), Open alone until you add a tab, a locked chip **Inbox** in the filter field (the filter word `list:inbox`), and a new task made there is in the Inbox.
 A task filed from there leaves the view, with the notice a list's view has.
 On a page, `[[tasks: list=inbox]]` shows whoever looks their own.
@@ -2226,7 +2226,7 @@ and the lists come after it: the pins (`.tasks-place-pinned`, tooltip "Pinned li
 A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as the column's **Pinned** heading says it); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
 The Inbox, always yours, has its tray and no lock, as in the column.
 
-The heading names what is shown: **List: <name>** (with its space, "List: Recipes / todo", and 🔒 for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
+The heading names what is shown: **List: <name>** (with its space, "List: Recipes / todo", and a lock for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
 Every list's pill or link goes to `/tasks?list=<ref>`: the list with its settings,
 and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: list=<name>]]` outside code on a page you may see that shows this list, A–Z by title; at the end and as the breadcrumb's `← N` chip, as on a page view on a small screen).
 

@@ -29,23 +29,53 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	if got := wk.Access.PageMark(layouttest.Own("alice", "x"), alice); got != (access.Mark{}) {
 		t.Errorf("the personal space: %+v", got)
 	}
-	for _, c := range []struct{ slug, want string }{{layouttest.Private("alice", "journal", "x"), "🔒 My <b>journal</b>"}, {layouttest.Own("alice", "x"), "🔒 Private"}} {
-		if got, _ := wk.Access.PlaceCrumb(wk.Access.PlaceOf(c.slug), alice); got.Label != c.want {
-			t.Errorf("the crumb of %s: %q, want %q", c.slug, got.Label, c.want)
+	for _, c := range []struct{ slug, want string }{{layouttest.Private("alice", "journal", "x"), "My <b>journal</b>"}, {layouttest.Own("alice", "x"), "Private"}} {
+		if got, _ := wk.Access.PlaceCrumb(wk.Access.PlaceOf(c.slug), alice); got != (access.Crumb{Label: c.want, Sign: "private"}) {
+			t.Errorf("the crumb of %s: %+v, want %q with a lock", c.slug, got, c.want)
 		}
 	}
-	if got := wk.Access.FolderLabel(journal, layouttest.Private("alice", "journal", "notes")); got != "🔒 My <b>journal</b>/notes" {
+	if got := wk.Access.FolderLabel(journal, layouttest.Private("alice", "journal", "notes")); got != "My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
 	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: layouttest.Private("alice", "journal"), Title: "🔒 My <b>journal</b>"}) {
 		t.Errorf("Move folder… offers %+v", wk.Access.FolderTargets(alice))
 	}
 	spacesWritePages(t, wk, layouttest.Own("alice", "plan"))
-	var titles []string
+	signs := map[string]string{}
 	for _, tg := range wk.Spaces.ShareTargets(alice, layouttest.Own("alice", "plan")) {
-		titles = append(titles, tg.Title)
+		signs[tg.Title] = tg.Sign
 	}
-	if !slices.Contains(titles, "🔒 My <b>journal</b>") || !slices.Contains(titles, "🔒 papers") {
-		t.Errorf("Move to space… offers %q", titles)
+	if signs["My <b>journal</b>"] != "private" || signs["papers"] != "private" {
+		t.Errorf("Move to space… offers %q", signs)
+	}
+}
+
+// A title is its owner's text: a lock or people it begins with is never
+// taken for the sign, which says what the space is, in its crumb and in
+// Move to space….
+func TestATitleNeverSaysWhoseASpaceIs(t *testing.T) {
+	t.Parallel()
+	wk := spacesSpacesWiki(t)
+	spacesWriteSpace(t, wk, "cakes", "title = 🔒 Team\nmembers = alice:owns, bob\n")
+	spacesWriteSpace(t, wk, "~alice/journal", "title = 👥 Mine\n")
+	alice := access.AsUser("alice")
+	for slug, want := range map[string]access.Crumb{
+		layouttest.Space("cakes", "x"):              {Label: "🔒 Team", Sign: "people"},
+		layouttest.Private("alice", "journal", "x"): {Label: "👥 Mine", Sign: "private"},
+	} {
+		if got, _ := wk.Access.PlaceCrumb(wk.Access.PlaceOf(slug), alice); got != want {
+			t.Errorf("the crumb of %s: %+v, want %+v", slug, got, want)
+		}
+	}
+	spacesWritePages(t, wk, layouttest.Own("alice", "plan"))
+	signs := map[string]string{}
+	for _, tg := range wk.Spaces.ShareTargets(alice, layouttest.Own("alice", "plan")) {
+		signs[tg.Title] = tg.Sign
+	}
+	if sign, there := signs["🔒 Team (cakes)"]; !there || sign != "" {
+		t.Errorf("the shared space in %q", signs)
+	}
+	if signs["👥 Mine"] != "private" {
+		t.Errorf("the private space in %q", signs)
 	}
 }

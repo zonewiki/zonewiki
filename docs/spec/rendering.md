@@ -933,7 +933,7 @@ what is no letter, digit, `_`, `-` or space goes, then the ends are trimmed, so 
 A heading must not stand in for one of Zonewiki's elements: its scripts find them by id (`## Task edit id` ahead of a task list was the field the task dialog saves from), its styles select them (`## Img lightbox` was hidden), and an id is a global (`## Mermaid` was `window.mermaid`).
 Zonewiki's ids are those its templates, scripts and styles name, and the globals its scripts read, listed in `zonewikiIDList`; one ending in `-<number>` counts as its first part (a list embedded twice has `tasks-app-2`).
 `TestZonewikisIDsAreNoHeadingsIDs` finds them in the source and fails for one missing from the list.
-Where a heading's id is needed elsewhere it is asked the same way (`render.HeadingID`, `render.SectionAnchor`): a `[[Page#Modal]]` link, the side column's contents, a search result's or a linked task's section, a section's ☑ chip.
+Where a heading's id is needed elsewhere it is asked the same way (`render.HeadingID`, `render.SectionAnchor`): a `[[Page#Modal]]` link, the side column's contents, a search result's or a linked task's section, the chip of a section's tasks.
 A `#modal` written by hand still finds the heading (`hashTarget` in `js/util.js`: a heading of the rendered text first, then an element with `user-content-` in front, then Zonewiki's own).
 
 ### Section headings and HTML post-processing
@@ -943,7 +943,7 @@ not by regexes over the HTML (`go/internal/render/markdown.go`):
 
 - the `heading` render function wraps each `##`/`###` directly in the page (not one in a quote, a list or a footnote: `sectionHeading`) in `.section-header` with its ✎ link when `renderMd` gets `EditSlug` (the page view;
   numbered as `PageSections` in `go/internal/render/sections.go` cuts sections, from the same parser),
-  and adds the `☑ N` chip from `SectionTasks` to any `##`/`###`;
+  and adds the chip of the section's tasks from `SectionTasks` to any `##`/`###`;
 - `taskDates` turns the task-date comments (`<!--t:… d:…-->`, written by `mdtext.ToggleCheckbox`) into chips;
 - `zoneTransformer` handles image widths and `img-block` paragraphs;
 - `taskTransformer` gives a list item starting `[ ]`/`[x]` a checkbox; the server ticks the boxes it made, found in the same parse (`taskItems` in `go/internal/render/checkboxes.go`, Checkbox index mapping in `docs/spec/editor.md`).
@@ -967,7 +967,7 @@ They share code by `import`, not through `window`:
 |---|---|
 | `js/forms.js` | Imported first: a submit only from a form where Zonewiki puts one (`submitAllowed`: not from a closed `<dialog>`, nor from a form in rendered text, `[data-rendered]`, but Zonewiki's own task lists'; A click submits only a form Zonewiki put there in `docs/spec/security.md`) |
 | `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `showToast`, `putTask`, `hashTarget`, `pageOfHref`, `askJson`, … |
-| `js/icons.js` | The interface's icons and signs (`ICONS`, `FORMAT_ICONS`), as `html` markup, hidden from a screen reader; `named(name, label)` is one read by that name, `marked(label)` a place's label with its leading 🔒 or 👥 drawn. The server's are the `icon_…` and `sign_…` templates of `partials/icons.html` (`{{template "sign_due" "Due"}}` named) and `marked`, the stylesheet's `--sign-…` ("Icons" in `style.css`); `tests/test_js_icons.py` keeps the drawings alike and signs written as characters out, but where only text can stand (an `<option>`, a title, a completion) |
+| `js/icons.js` | The interface's icons and signs (`ICONS`, `FORMAT_ICONS`), as `html` markup, hidden from a screen reader; `named(name, label)` is one read by that name, `placeLabel(sign, label)` a place's label after its sign, which the server or the client knows of the place and which is never read out of the label. The server's are the `icon_…` and `sign_…` templates of `partials/icons.html` (`{{template "sign_due" "Due"}}` named) and `place_label`, the stylesheet's `--sign-…` ("Icons" in `style.css`); `tests/test_js_icons.py` keeps the drawings alike and signs written as characters out, but where only text can stand (an `<option>`, a title, a completion) |
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |

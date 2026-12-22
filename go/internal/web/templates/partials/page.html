@@ -180,7 +180,7 @@
 <p class="modal-desc">“{{.Title}}” moves to the space you choose, and whoever is in it sees and changes it from then on. Links to it follow, and so do the files it shows.</p>
 <form method="post" action="{{url "rename" .Slug}}" class="share-form"><input type="hidden" name="from" value="page">
 {{- range $i, $t := .ShareTargets}}
-<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if $t.Refused}} disabled{{else if eq $i 0}} checked{{end}}> <span><strong>{{template "marked" $t.Title}}</strong> <code>{{$t.Slug}}</code>{{with $t.Refused}}<br><span class="share-refused">{{.}}</span>{{else}}{{with $t.Ask}}<br>{{.}}{{end}}{{end}}</span></label>
+<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if $t.Refused}} disabled{{else if eq $i 0}} checked{{end}}> <span><strong>{{template "place_label" (dict "sign" $t.Sign "label" $t.Title)}}</strong> <code>{{$t.Slug}}</code>{{with $t.Refused}}<br><span class="share-refused">{{.}}</span>{{else}}{{with $t.Ask}}<br>{{.}}{{end}}{{end}}</span></label>
 {{- end}}
 <div class="modal-actions"><button type="submit" class="btn btn-primary">Move</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}
@@ -194,10 +194,10 @@
 {{- /* Backlinks and Linked tasks (id on the originals at the page's end; the
     right column's copy has data-id, the anchors belong to the originals). A
     task linking to a section names it (§ Section), one with comments says
-    how many (💬 N), and data-task opens it in its dialog here (js/discuss.js). */}}
+    how many (.Comments), and data-task opens it in its dialog here (js/discuss.js). */}}
 {{define "link_section" -}}
 <section class="backlinks" {{if .copy}}data-id{{else}}id{{end}}="{{.id}}"><h3>{{.heading}}</h3><ul>
-{{- range .links}}<li><a href="{{.Href}}"{{with .Task}} data-task="{{.}}"{{end}}>{{.Title}}</a>{{if .Section}} <a class="task-bl-section" href="#{{.Anchor}}">§ {{.Section}}</a>{{end}}{{with .Comments}} <span class="task-bl-comments" title="{{.}} comment{{if ne . 1}}s{{end}}">{{template "sign_comments"}} {{.}}</span>{{end}}</li>{{end -}}
+{{- range .links}}<li><a href="{{.Href}}"{{with .Task}} data-task="{{.}}"{{end}}>{{.Title}}</a>{{if .Section}} <a class="task-bl-section" href="#{{.Anchor}}">§ {{.Section}}</a>{{end}}{{with .Comments}} <span class="task-bl-comments" title="{{.}} comment{{if ne . 1}}s{{end}}">{{template "sign_comments" "Comments"}} {{.}}</span>{{end}}</li>{{end -}}
 </ul></section>
 {{- end}}
 

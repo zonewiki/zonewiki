@@ -30,6 +30,7 @@ func pagesSaid(n int) said {
 type ShareTarget struct {
 	Slug  string // where the page goes ("spaces/dev/notes/x", "notes/x")
 	Title string // the space's title, a made one's with its name ("Dev (dev)", "the main space")
+	Sign  string // the sign beside it (access.PlaceSign), a private space's alone
 	Ask   string // what the move asks: who will see it, who no longer will, the files it copies
 	// Refused: why the move can't be made, where the files it would copy
 	// can't be worked out (uploadsRefused); "" otherwise. The dialog says
@@ -107,7 +108,8 @@ func pathInPlace(l place.StoreLayout, from place.Place, slug string) (string, bo
 // two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
 func (sps *Spaces) shareTarget(slug, t string, to place.Place) ShareTarget {
-	target := ShareTarget{Slug: t, Title: sps.OfferedTitle(to), Confirm: t}
+	title, sign := sps.OfferedTitle(to)
+	target := ShareTarget{Slug: t, Title: title, Sign: sign, Confirm: t}
 	ask, err := sps.MoveAsk(map[string]string{slug: t})
 	if err != nil {
 		target.Refused = shareRefused(slug, t, err)

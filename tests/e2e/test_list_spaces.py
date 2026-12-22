@@ -474,3 +474,33 @@ def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
             break
         bob.wait_for_timeout(100)
     assert where() == "todo"
+
+
+def test_a_title_with_a_lock_is_never_drawn_as_one(bob, wiki):
+    """bob's shared space titled "🔒 Team" and his private one titled "👥
+    Mine": By list's sections have no drawn sign but the Inbox's lock, and
+    the search dialog's visited views each the sign of what the space is,
+    the title's own staying text."""
+    new_list(bob, "todo", "group:recipes")
+    assert bob.request.post("/spaces/recipes/title", form={"title": "🔒 Team"}).ok
+    assert bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "👥 Mine"}).ok
+    new_list(bob, "own", "private:journal")
+    new_task(bob, "Soup", "recipes/todo")
+    new_task(bob, "Diary", "private/journal/own")
+    new_task(bob, "Stray", "")
+    wiki.write(layout.own("bob", "plan"), "# Plan\n")
+    bob.goto("/tasks?view=open&group=list")
+    sections = bob.locator(".board-day-label .board-day-fold")
+    expect(sections.filter(has_text="Team")).to_have_text("🔒 Team / todo")
+    expect(sections.filter(has_text="Mine")).to_have_text("👥 Mine / own")
+    expect(sections.locator("svg.ic")).to_have_count(1)
+    has_icon(sections.filter(has_text="Inbox"), "private", "Private")
+    for url in ("/folder/recipes", "/folder/~/bob/journal", "/folder/~/bob/home", "/folder/main", "/tasks"):
+        bob.goto(url)
+    bob.keyboard.press("Control+p")
+    visited = bob.locator("#modal-page-list .page-list-visited a")
+    expect(visited).to_have_text(["The main space", " Private", " 👥 Mine", " 🔒 Team"])
+    expect(visited.nth(0).locator("svg")).to_have_count(0)
+    has_icon(visited.nth(1), "private")
+    has_icon(visited.nth(2), "private", "Private")
+    has_icon(visited.nth(3), "people", "Shared")

@@ -113,7 +113,7 @@ The squashed text is checked in the index file (`TextHas`, The index on disk), o
 
 ### The result list
 
-`GET /api/search?q=...` collects every page **and** all task titles/descriptions as documents, ranks them, and returns JSON: `[{ slug, title, excerpt, href, meta, type? }]`.
+`GET /api/search?q=...` collects every page **and** all task titles/descriptions as documents, ranks them, and returns JSON: `[{ slug, title, excerpt, href, meta, sign, type? }]` (`sign`: `private`, `people` or empty, drawn before `meta`).
 It returns up to 15 results (pages + tasks combined; `SearchLimit`), or `&limit=N` (1–100, `SearchMaxLimit`).
 `href` is the server-computed destination URL for the result; task results have `type: "task"` and `task_id` fields.
 With semantic search each ranking goes as deep as the list must be long (`RankedDocs`, `depth`).
@@ -128,10 +128,10 @@ which lists up to 50 (`SearchPageLimit`) under a count ("17 results", "The first
 a page's folder and last edit (`main/conversations/2026-07-08_alex-sam-debrief · edited 2026-10-02`), and who made that edit where git says (`· edited 2026-10-02 by anna`: Who changed a page last, below),
 a task's list and status (`Tasks › zoo · done 2026-05-01`).
 
-**It says whose a result is, a space's and your own by sign and name, not by path**: a page of a group of yours reads `👥 dev · edited …` (`👥 dev/specs` in a folder there),
-one of your private pages `🔒 Private/notes · …`,
-a task of a group's list `👥 Tasks › hiring · open`,
-a private task `🔒 Tasks › …`;
+**It says whose a result is, a space's and your own by sign and name, not by path**: a page of a group of yours reads people and `dev · edited …` (`dev/specs` in a folder there),
+one of your private pages a lock and `Private/notes · …`,
+a task of a group's list people and `Tasks › hiring · open`,
+a private task a lock and `Tasks › …`;
 what is the main space's has no sign, and its pages' folder is named with the space's: `main/conversations/…`, `main · …` for a page at its top.
 
 ### Who changed a page last

@@ -81,8 +81,9 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 				excerptOf = strings.TrimSpace(section.Heading(sv.wk.Search) + "\n" + sectionBody)
 			}
 		}
+		meta, sign := sv.wk.Search.ResultMeta(d, names, by)
 		r := M{"slug": d.Slug, "title": d.Title, "excerpt": htmlOf(textsearch.Excerpt(excerptOf, text)),
-			"meta": sv.wk.Search.ResultMeta(d, names, by)}
+			"meta": meta, "sign": sign}
 		if d.IsTask() {
 			r["type"], r["task_id"], r["status"] = "task", d.TaskID(), d.TaskStatus()
 			if d.TaskYear(sv.wk.Search) != "" {

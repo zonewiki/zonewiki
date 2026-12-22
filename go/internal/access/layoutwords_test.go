@@ -53,9 +53,9 @@ func TestLayoutWordsNameTheLayoutsFolders(t *testing.T) {
 				p         place.Place
 				dir, want string
 			}{
-				{alice, c.personalFolder + "/notes", "🔒 Private/notes"},
-				{journal, c.journalFold + "/notes", "🔒 Journal/notes"},
-				{SpacePlace("dev"), c.devFolder + "/specs", "👥 dev/specs"},
+				{alice, c.personalFolder + "/notes", "Private/notes"},
+				{journal, c.journalFold + "/notes", "Journal/notes"},
+				{SpacePlace("dev"), c.devFolder + "/specs", "dev/specs"},
 			} {
 				if got := ac.FolderLabel(f.p, f.dir); got != f.want {
 					t.Errorf("FolderLabel(%+v, %s) = %q, want %q", f.p, f.dir, got, f.want)

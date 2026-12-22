@@ -95,24 +95,27 @@ def test_a_named_sign_is_an_image_with_that_name(icons, tmp_path):
     assert _drawings(said)["due"] == _drawings(icons["due"])["due"]
 
 
-@pytest.mark.parametrize(("label", "sign", "name", "rest"), [
-    ("🔒 <b>My</b> & co", "private", "Private", "&lt;b&gt;My&lt;/b&gt; &amp; co"),
-    ("👥 <img src=x>", "people", "Shared", "&lt;img src=x&gt;"),
-    ("🔒 Private", "private", "", "Private"),
-    ("🔒 Private/<i>", "private", "", "Private/&lt;i&gt;"),
-    ("🔒 Private · edited today", "private", "", "Private · edited today"),
-    ("🔒 Privateers", "private", "Private", "Privateers"),
-    ("<b>x</b> 🔒 y", None, None, "&lt;b&gt;x&lt;/b&gt; 🔒 y"),
-    ("🔒", None, None, "🔒"),
-    ("", None, None, ""),
+@pytest.mark.parametrize(("sign", "label", "name", "text"), [
+    ("private", "<b>My</b> & co", "Private", "&lt;b&gt;My&lt;/b&gt; &amp; co"),
+    ("people", "<img src=x>", "Shared", "&lt;img src=x&gt;"),
+    ("private", "Private", "", "Private"),
+    ("private", "Private/<i>", "", "Private/&lt;i&gt;"),
+    ("private", "Private · edited today", "", "Private · edited today"),
+    ("private", "Private (work)", "", "Private (work)"),
+    ("private", "Privateers", "Private", "Privateers"),
+    ("private", "👥 Mine", "Private", "👥 Mine"),
+    ("people", "🔒 Team", "Shared", "🔒 Team"),
+    ("", "🔒 Team", None, "🔒 Team"),
+    (None, "🔒 Team", None, "🔒 Team"),      # a visit kept before the trail had signs
+    ("due", "Team", None, "Team"),
 ])
-def test_a_label_with_a_leading_sign_has_it_drawn_and_the_rest_escaped(icons, tmp_path, label, sign, name, rest):
-    said = _in_node(tmp_path, f"out = String(H.html`${{I.marked({json.dumps(label)})}}`)")
-    if sign is None:
-        assert said == rest
+def test_a_places_label_is_text_beside_the_sign_it_is_given(icons, tmp_path, sign, label, name, text):
+    said = _in_node(tmp_path, f"out = String(H.html`${{I.placeLabel({json.dumps(sign)}, {json.dumps(label)})}}`)")
+    if name is None:
+        assert said == text
         return
-    drawn, text = said.split("</svg> ", 1)
-    assert text == rest and f'data-ic="{sign}"' in drawn
+    drawn, rest = said.split("</svg> ", 1)
+    assert rest == text and f'data-ic="{sign}"' in drawn
     assert (f'role="img" aria-label="{name}"' if name else 'aria-hidden="true"') in drawn
 
 
@@ -124,21 +127,18 @@ ALLOWED = [
     (r"\.html", r"<option[^>]*>(🔒|👥) ", "an <option> holds text alone"),
     (r"web/listsweb\.go", r'"🔒 " \+ sp\.Label', "an <option> of New list…'s For"),
     (r"js/tasklistfield\.js", r"new Option\(\(app\.inboxPrivate \? '🔒 '", "an <option>: the Inbox"),
-    (r"public/tasks\.js", r"label: \(inboxPrivate \? '🔒 '", "a section's label, in titles too; its heading draws it (marked)"),
     (r"js/completion\.js", r"`👥 \$\{rel\}`", "a completion's label: text, beside the emoji one picks there"),
     (r"js/taskmenu\.js", r"' ✓'", "a menu item's label is text"),
     (r"js/(copyline|pagemenu)\.js", r"'Copied ✓'", "a button's passing words"),
     (r"js/visual/nodes\.js", r"`✓ \$\{stamp\.done\}", "the Done stamp chip's text"),
     (r"js/icons\.js", r"html`[!↓×↑‹›]`", "the characters that stay"),
-    (r"js/icons\.js", r"\^\(🔒\|👥\)|sign === '👥'", "marked takes them off a label"),
-    (r"web/views\.go", r'CutPrefix\(label, "(🔒|👥) "\)', "markOf takes them off a label"),
     (r"partials/icons\.html", r'"sign_close"\}\}×', "the character that stays"),
     (r"\.html|\.js", r"[←↑] (?=[\w{$])|(?<=[\w}\)]) →", "an arrow in words"),
     (r"shortcuts\.html", r"<kbd>[^<]*</kbd>", "the names of keys"),
     (r"js/actions\.js", r"'⌘P'", "the name of a key"),
     (r"\.html", r" ⋯ menu", "words about the menu"),
     (r"breadcrumb\.html", r'breadcrumb-sep">›<', "typography between crumbs"),
-    (r"js/mdtext\.js", r"\} › \$", "typography between a page and its section"),
+    (r"js/(mdtext|linkcard)\.js", r"\} › \$", "typography between a page and its section"),
     (r"web/views\.go", r'"diff-hunk", "⋯"', "text of a diff"),
     (r"edit\.html", r'id="save-dot" class="save-dot">●<', "a dot CSS colours"),
     (r"js/visual/nodes\.js", r"\w+: '.'", "the characters HTML entities stand for"),

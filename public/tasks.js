@@ -774,7 +774,7 @@ function cutBuckets(list) {
     // A task's own list, known here or not (one made or renamed since the
     // page got its lists is a section of its name, not the Inbox).
     return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder, listLabel)
-      .map(b => b.list ? b : { ...b, label: (inboxPrivate ? '🔒 ' : '') + 'Inbox' });
+      .map(b => b.list ? b : { ...b, sign: inboxPrivate ? 'private' : '' });
   }
   return TasksCore.boardBuckets(list, todayStr(), activeSort(), DATES, openOrder);
 }
