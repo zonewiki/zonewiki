@@ -1375,7 +1375,7 @@ An import doesn't copy such a file: it reads it and writes what it understood (`
 
 ### Who is in each space
 
-An export takes `.zone/spaces/` along, a file a space with its member list and title (the main space's `main`), and `.zone/spaces.log`, the changes to them, with the settings file; a file over 1 MB (the log: over 64 MB) is left out, and the export says so on stderr.
+An export takes `.zone/spaces/` along, a file a space with its member list and title (the main space's `main`), and `.zone/spaces.log`, the changes to them, with the settings file; a file over 1 MB (the log: over 64 MB) is left out, and the export says so on stderr, but refuses where the file says that its space was deleted for good, or can't be read and may.
 Where `.zone/spaces/` or a user's folder in it can't be listed (no permission, a link that leads nowhere), or a user's folder or a space's file in it (the main space's too) is a link or can't be read, the export refuses and writes no archive, rather than one without the lists (`TestExportRefusesSpacesFilesItCantList`).
 **Closed spaces come along, still closed**, their repositories with them, and the export says how many; of a space deleted for good its file comes along, `ended = erased` and the names of its lists, so that its name stays taken and theirs hidden (`TestClosedSpacesMoveClosed`).
 **While a space is being deleted for good, or moved to another folder, the export refuses**: "A space is being deleted or moved. Start Zonewiki once to finish it, then export again."

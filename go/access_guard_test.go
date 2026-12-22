@@ -1262,7 +1262,7 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 // wiki's to answer for).
 var peopleWikiOnly = map[string][]string{
 	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
-		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "ParsePrivateSpace", "KeepLists", "NotIn"},
+		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "ParsePrivateSpace", "KeepLists", "EndedSaid", "NotIn"},
 	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
 		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "JoinGroups"},
 	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},

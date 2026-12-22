@@ -123,10 +123,40 @@ func TestWriteTombstone(t *testing.T) {
 			t.Errorf("%q: %v, the file %q", bad, err, tombstoneFile(t, ac))
 		}
 	}
-	for _, text := range []string{"ended = erased\nlists = secret,,b\n", "ended = erased\nlists = secret\nnokey = 1\n"} {
+	for _, text := range []string{"ended = erased\nlists = secret,,b\n", "ended = erased\nlists = secret\nnokey = 1\n",
+		"ended = erased\nlists = a,\nsecret, b = 1\n"} {
 		writeSpaceFile(t, ac, "shed", text)
 		if err := tombstoneWritten(t, ac, "left"); err == nil || strings.Contains(err.Error(), "secret") || tombstoneFile(t, ac) != text {
 			t.Errorf("%q: %v, now %q", text, err, tombstoneFile(t, ac))
+		}
+	}
+}
+
+// What isn't a regular file at the space's file's name, a link or a folder,
+// is refused, and what a link leads to left as it was: the book reads
+// neither, so the names would be nowhere.
+func TestWriteTombstoneRefusesALinkAndAFolder(t *testing.T) {
+	t.Parallel()
+	const text = "title = Shed\n"
+	at, target := "", filepath.Join(t.TempDir(), "shed")
+	for name, put := range map[string]func() error{
+		"a link":                    func() error { return os.Symlink(target, at) },
+		"a link that leads nowhere": func() error { return os.Symlink(target+"-none", at) },
+		"a folder":                  func() error { return os.Mkdir(at, 0o700) },
+	} {
+		ac := everMadePrivate(t, "")
+		at = ac.StatePath(people.SpaceFilesDir, "shed")
+		mustDo(t, os.WriteFile(target, []byte(text), 0o600))
+		mustDo(t, os.Remove(at))
+		mustDo(t, put())
+		if err := tombstoneWritten(t, ac, "left"); err == nil || !strings.Contains(err.Error(), ".zone/spaces/shed") || strings.Contains(err.Error(), "left") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if b, err := os.ReadFile(target); err != nil || string(b) != text {
+			t.Errorf("%s: what it led to is now %q, %v", name, b, err)
+		}
+		if fi, err := os.Lstat(at); err != nil || fi.Mode().IsRegular() {
+			t.Errorf("%s was replaced: %v", name, err)
 		}
 	}
 }

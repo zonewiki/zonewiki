@@ -204,11 +204,11 @@ func writeHeldSpaceFile(path, file string, read func(path string) people.Space, 
 		return err
 	}
 	if strings.TrimSpace(string(b)) != "" { // an empty one: as a missing one, written whole
+		if was = read(path); was.Broken != "" { // first: its words name no list, the parser's may
+			return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), was.Broken)
+		}
 		if f, err = settingsfile.Parse(people.SpaceFileName(file), string(b), people.SpaceKeys); err != nil {
 			return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), err)
-		}
-		if was = read(path); was.Broken != "" {
-			return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(file), was.Broken)
 		}
 	}
 	before := f.Text()
@@ -272,8 +272,8 @@ func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read fu
 // one deleted for good: ended = erased and the names of the lists it had
 // (lists; Space.Lists), those the file keeps already too, nothing else,
 // written durably in one write. Again with the same names it writes
-// nothing. An error, the file as it was, where it can't be read or a name
-// can't be kept. The caller holds the settings lock h; the server takes
+// nothing. An error, the file as it was, where it can't be read, is no
+// regular file (a link, which the book doesn't read) or a name can't be kept. The caller holds the settings lock h; the server takes
 // the file up next, and only then does the caller say that the space is
 // gone (store.SpaceStageGone): from that stage on the names are hidden by this
 // file alone. No line in spaces.log: the caller's.
@@ -283,6 +283,11 @@ func (ac *Access) WriteTombstone(h *store.SettingsLock, name string, lists []str
 	}
 	path, err := ac.HeldSpaceFile(h, name)
 	if err != nil {
+		return err
+	}
+	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
+		return refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(name), "it is a link, a folder or a device, not a file")
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	var bad error

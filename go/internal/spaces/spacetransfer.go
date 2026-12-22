@@ -14,7 +14,6 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -38,7 +37,7 @@ const (
 // Text, the file it writes; Left, the entries of a member list it left
 // out; Why the file can't be read or taken, and is written not at all
 // (Text ""). Untold: such a file may say that the space is closed or
-// deleted for good (endedSaid), or keep the names of lists that no one may
+// deleted for good (people.EndedSaid), or keep the names of lists that no one may
 // read: an import refuses it, since passed over it would leave the space
 // open, or its name free, or show those names. Closed, Erased: the
 // file written says so.
@@ -47,6 +46,14 @@ type ImportedFile struct {
 	Left                   []string
 	Why                    string
 	Untold, Closed, Erased bool
+}
+
+// MayBeTombstone: the text of the space name's file says that the space was
+// deleted for good, or can't be read and may: an archive without the file
+// would leave the space's name free and its lists' names shown.
+func MayBeTombstone(name, text string) bool {
+	sp := people.ParseSpace(name, text)
+	return sp.Erased || sp.MayBeErased || sp.ListsUntold != ""
 }
 
 // ImportedSpaceFile: what an import writes for the space name's file found
@@ -64,7 +71,7 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	}
 	sp := people.ParseSpace(name, text)
 	if sp.Broken != "" {
-		return ImportedFile{Why: sp.Broken, Untold: endedSaid(text) || sp.ListsUntold != ""}
+		return ImportedFile{Why: sp.Broken, Untold: people.EndedSaid(text) || sp.ListsUntold != ""}
 	}
 	f := settingsfile.Empty()
 	written := func(in ImportedFile) ImportedFile { // in with f's text, the names of lists sp keeps last
@@ -208,13 +215,6 @@ func SpaceFileOf(key string) string {
 	return ""
 }
 
-// endedSaid: the text of a space's file has a line of the key ended,
-// however else it reads (ImportedFile.Untold).
-func endedSaid(text string) bool { return endedLineRE.MatchString(text) }
-
-// endedLineRE: a line that sets ended, a misspelled one too.
-var endedLineRE = regexp.MustCompile(`(?im)^[^\n=:#]*\bended`)
-
 // ImportedPrivateSpaceFile: what an import writes for the private space
 // file folder/name found in an archive (text), with the imported
 // settings s: its title, the name where it has none or one no space
@@ -236,7 +236,7 @@ func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) Imp
 	}
 	sp := people.ParsePrivateSpace(user, name, text)
 	if sp.Broken != "" {
-		return ImportedFile{Why: sp.Broken, Untold: endedSaid(text)}
+		return ImportedFile{Why: sp.Broken, Untold: people.EndedSaid(text)}
 	}
 	f := settingsfile.Empty()
 	f.Set("", "title", sp.Title)

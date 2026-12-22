@@ -27,7 +27,7 @@ var spacesForDoors = []string{
 	// A transfer's spaces' files (transferstate.go), and the type of what
 	// it takes of one, which its helper is handed: text and flags, no list.
 	"ImportedFile",
-	"ImportedPrivateSpaceFile", "ImportedSpaceFile", "ImportedSpacesLog", "IsPrivateSpaceFile",
+	"ImportedPrivateSpaceFile", "ImportedSpaceFile", "MayBeTombstone", "ImportedSpacesLog", "IsPrivateSpaceFile",
 	"IsPrivateSpacesFolder", "IsSpaceFile", "SpaceFileOf",
 	// How far an adopt got before its rerun (AdoptSpaceChecks' at), which
 	// zonewiki space adopt spells from its journal.

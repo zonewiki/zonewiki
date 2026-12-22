@@ -250,7 +250,9 @@ func importedSeen(raw []byte) string {
 // counted among the spaces. A folder that can't be listed
 // (people.ListSpaceFiles) stops the export; one that isn't there has none.
 // So does a space's file, main's too, that can't be read or is a link or a
-// folder: the archive would be without its member list.
+// folder: the archive would be without its member list. So does one too big
+// for the archive that says its space was deleted for good, or may: left
+// out, the space's name would be free and its lists' names shown.
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
 	dir := wk.Store.StatePath(spaces.SpaceFilesFolder)
 	entries, err := people.ListSpaceFiles(dir)
@@ -271,6 +273,9 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		case err != nil:
 			return 0, nil, spaceFileAway(e.Name(), err)
 		case len(raw) > wikiarchive.SpaceFileMax:
+			if spaces.MayBeTombstone(e.Name(), string(raw)) {
+				return 0, nil, spaceFileAway(e.Name(), "it is over 1 MB, and says that the space was deleted for good, or may")
+			}
 			left = append(left, people.StateDirName+"/"+spaces.SpaceFilesFolder+"/"+e.Name())
 			continue
 		}

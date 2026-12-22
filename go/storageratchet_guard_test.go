@@ -404,7 +404,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacefile.go WriteGroupSpaces":           1,
 	"internal/access/spacefile.go WriteMainSpaceAtStart":      1,
 	"internal/access/spacefile.go WriteMainSpaceUntaken":      1,
-	"internal/access/spacefile.go WriteTombstone":             1,
+	"internal/access/spacefile.go WriteTombstone":             2,
 	"internal/access/spacefile.go writeHeldSpaceFile":         2,
 	"internal/access/spacefileread.go HasPrivateSpaceFiles":   1,
 	"internal/access/spacefileread.go ReadSpace":              1,

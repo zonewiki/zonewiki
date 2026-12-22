@@ -329,6 +329,22 @@ func TestExportRefusesASpaceMadeAsItBegins(t *testing.T) {
 	}
 }
 
+// A tombstone too big for an archive refuses the export, as one that can't
+// be read does, one that can't be told from a tombstone too: left out, its
+// space's name would be free and its lists' names shown. Another space's
+// file that big is left out with a word.
+func TestExportRefusesATombstoneTooBig(t *testing.T) {
+	data := transferClosedWiki(t)
+	big := strings.Repeat("# "+strings.Repeat("x", 1022)+"\n", 1025)
+	for text, refused := range map[string]bool{"ended = erased\nlists = attic\n": true, "ended = erased\nli\n": true, "title = Gone\n": false} {
+		transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("gone"): text + big})
+		_, err := transferClosedExport(t, data)
+		if refused != (err != nil) || refused && !strings.Contains(err.Error(), ".zone/spaces/gone can't be read") {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}
+
 // Without a settings file, or without users in it, the export refuses the
 // repository of a space, as the import would; with main's alone it says
 // which spaces' files an import leaves out, and one deleted for good still

@@ -25,6 +25,7 @@ func TestImportedSpaceFile(t *testing.T) {
 		{"dev", "lists = old, attic\nended = erased\ntitle = Secret\n", "ended = erased\nlists = attic, old\n", "", ""},
 		{"half", "members = alice:owns\nended = private\nlists = attic\n", "members = alice:owns\nended = private\nlists = attic\n", "", ""},
 		{"dev", "ended = erased\nlists = a,,b\n", "", "", "its lists ="},
+		{"dev", "ended = erased\nlists = a,\nsecret, b = 1\n", "", "", ".zone/spaces/dev line 3 can't be read"},
 		{"dev", "members = @dev\nshared = yes\n", "", "", "isn't a setting"},
 		{"Dev", "members = @dev\n", "", "", "no space's name"},
 		{"private", "members = everyone\n", "", "", "no space's name"},
@@ -113,20 +114,6 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 	}
 	if !IsPrivateSpaceFile("~alice", "journal") || !IsPrivateSpaceFile("~alice", "home") || IsPrivateSpaceFile("~alice", "index") || IsPrivateSpaceFile("alice", "journal") || IsPrivateSpaceFile("~al/ice", "j") {
 		t.Error("IsPrivateSpaceFile")
-	}
-}
-
-// A file that can't be read says ended where any line of it may set it:
-// an import passes over no such file.
-func TestEndedSaid(t *testing.T) {
-	t.Parallel()
-	for text, want := range map[string]bool{
-		"title = J\nended = yess\n": true, "open = yes\n  Ended= yes": true, "\ufeffended yes\n": true, "endedd = erased\n": true,
-		"": false, "open = yes\n": false, "title = It ended\nopen = yes\n": false, "# ended = yes\nopen = yes\n": false,
-	} {
-		if got := endedSaid(text); got != want {
-			t.Errorf("%q: %v", text, got)
-		}
 	}
 }
 

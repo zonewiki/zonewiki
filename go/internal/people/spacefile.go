@@ -157,9 +157,10 @@ type Space struct {
 	// ListsUntold: why the names the file keeps can't be told, "" when
 	// they can, or there are none; never a word of what the file says.
 	ListsUntold string
-	// Unopened: Broken, as no text could be read, or the file is empty:
-	// what it says, that it is a tombstone too, isn't known.
-	Unopened bool
+	// MayBeErased: Broken, and it can't be told that the file is no
+	// tombstone, whose names would be missed: no text could be read, it is
+	// empty or no text (notText), or it has a line of ended (EndedSaid).
+	MayBeErased bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.
 	Broken string
@@ -183,10 +184,10 @@ func SpaceFileName(name string) string { return StateDirName + "/" + SpaceFilesD
 func ReadSpace(path, name string) Space {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error(), Unopened: true}
+		return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error(), MayBeErased: true}
 	}
 	if strings.TrimSpace(string(b)) == "" {
-		return Space{Name: name, Title: DefaultTitle(name), Broken: MsgSpaceFileEmpty, Unopened: true}
+		return Space{Name: name, Title: DefaultTitle(name), Broken: MsgSpaceFileEmpty, MayBeErased: true}
 	}
 	return ParseSpace(name, string(b))
 }
@@ -211,11 +212,7 @@ func ParseSpace(name, text string) Space {
 	sp := Space{Name: name, Title: DefaultTitle(name)}
 	f, err := settingsfile.Parse(SpaceFileName(name), text, SpaceKeys)
 	if err != nil {
-		sp.Broken = err.Error()
-		if listsLineRE.MatchString(text) {
-			sp.ListsUntold = msgListsUntold
-		}
-		return sp
+		return sp.unparsed(text, err)
 	}
 	sp.Lists, sp.ListsUntold = parseLists(f)
 	bare := sp // its name and the names it keeps, whatever else it says
@@ -236,7 +233,7 @@ func ParseSpace(name, text string) Space {
 			continue
 		}
 		if *k.at, err = yesOrNo(f, SpaceFileName(name), k.key); err != nil {
-			bare.Broken = err.Error()
+			bare.Broken, bare.MayBeErased = err.Error(), EndedSaid(text)
 			return bare
 		}
 	}
@@ -244,6 +241,22 @@ func ParseSpace(name, text string) Space {
 	// The main space never ends and is never listed, whatever its file says.
 	sp.Ended, sp.Listed = sp.Ended && name != place.MainSpaceFile, sp.Listed && name != place.MainSpaceFile
 	sp.EndedPrivate = sp.EndedPrivate && sp.Ended
+	return sp
+}
+
+// unparsed: sp, nothing of it read yet, of the text of its file the parser
+// refused with err: Broken, and what it may keep all the same.
+func (sp Space) unparsed(text string, err error) Space {
+	sp.Broken, sp.MayBeErased = err.Error(), EndedSaid(text) || notText(text)
+	if listsLineRE.MatchString(text) {
+		sp.ListsUntold = msgListsUntold
+	}
+	if sp.MayBeErased || sp.ListsUntold != "" {
+		// The file and the line alone (settingsfile.LineError): its words
+		// may be a list's name.
+		line, _, _ := strings.Cut(sp.Broken, ": ")
+		sp.Broken = line + " can't be read"
+	}
 	return sp
 }
 
@@ -258,6 +271,24 @@ const msgListsUntold = "its lists = isn't names with commas between"
 // listsLineRE: a line that sets lists, a misspelled one too, in a file
 // that can't be read; never listed.
 var listsLineRE = regexp.MustCompile(`(?im)^[^\n=:#]*\blists?\b`)
+
+// EndedSaid: the text of a space's file has a line of the key ended,
+// however else it reads: one that can't be read may say that its space is
+// closed or deleted for good.
+func EndedSaid(text string) bool { return endedLineRE.MatchString(text) }
+
+// endedLineRE: a line that sets ended, a misspelled one too.
+var endedLineRE = regexp.MustCompile(`(?im)^[^\n=:#]*\bended`)
+
+// notText: text, a space's file's that can't be read, is what damage
+// leaves, not a file with a line wrong in it: a NUL or no UTF-8 in it
+// (UTF-16), or no line that is key = value (cut off).
+func notText(text string) bool {
+	return strings.Contains(text, "\x00") || !utf8.ValidString(text) || !settingLineRE.MatchString(text)
+}
+
+// settingLineRE: a line that is key = value, whatever the key.
+var settingLineRE = regexp.MustCompile(`(?m)^[^\n=#]*[^\s=#][^\n=#]*=`)
 
 // parseLists: the names of lists the space's file f keeps (Space.Lists),
 // or why they can't be told (Space.ListsUntold): an empty name, or one

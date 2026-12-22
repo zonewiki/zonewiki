@@ -29,6 +29,7 @@ func TestTheListNamesAFileKeeps(t *testing.T) {
 		{"ended = erased\nLists = secret\n", "", true, false, true},
 		{"ended = erased\nlists secret\n", "", true, false, true},
 		{"ended = erased\nlists = secret\nlists = b\n", "", true, false, true},
+		{"ended = erased\nlists = a,\nsecret, b = 1\n", "", true, false, true},
 		{"listed = yes\nnokey = lists\n# lists\n", "", false, false, true},
 	} {
 		sp := ParseSpace("gone", c.text)
@@ -38,6 +39,9 @@ func TestTheListNamesAFileKeeps(t *testing.T) {
 		if strings.Contains(sp.ListsUntold+sp.Broken+sp.Title, "secret") {
 			t.Errorf("%q says a name: %+v", c.text, sp)
 		}
+		if c.untold && c.broken && !strings.Contains(sp.Broken, "line ") {
+			t.Errorf("%q: %q names no line", c.text, sp.Broken)
+		}
 	}
 	if sp := ParsePrivateSpace("alice", "shed", "ended = yes\nlists = a\n"); sp.Lists != nil || sp.Broken != "" {
 		t.Errorf("a private space's file keeps names: %+v", sp)
@@ -45,8 +49,10 @@ func TestTheListNamesAFileKeeps(t *testing.T) {
 }
 
 // Whose names can't be told is an error naming the file: any file's that
-// says lists and can't be read, one nothing of which can be read only
-// where its space has no folder; no book is none told.
+// says lists and can't be read; and, only where its space has no folder,
+// one that may be a tombstone: nothing of it can be read, it isn't text (cut
+// off, NULs, UTF-16), or it says ended and can't be read. No book is none
+// told.
 func TestKeptListsFailsClosed(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -59,6 +65,13 @@ func TestKeptListsFailsClosed(t *testing.T) {
 		{"ended = erased\nlists = ,\n", []string{"gone"}, "", false},
 		{"lists = a\n[x]\n", []string{"gone"}, "", false},
 		{"nokey = 1\n", nil, "b2", true},
+		{strings.Repeat("\x00", 40), nil, "", false},
+		{"\xff\xfee\x00n\x00d\x00e\x00d\x00 \x00=\x00 \x00e\x00r\x00a\x00s\x00e\x00d\x00\n\x00", nil, "", false},
+		{"ended = erased\nnokey = 1\n", nil, "", false},
+		{"ended = erased\nnokey = 1\n", []string{"gone"}, "b2", true},
+		{"ended = erase\n", nil, "", false},
+		{"end", nil, "", false},
+		{"ended = erased\nli", nil, "", false},
 		{"", nil, "", false},
 		{"", []string{"gone"}, "b2", true},
 		{"/", nil, "", false},
@@ -88,5 +101,19 @@ func TestKeptListsFailsClosed(t *testing.T) {
 	}
 	if _, err := (*spaceBook)(nil).KeptLists(nil); err == nil {
 		t.Error("no book told its names")
+	}
+}
+
+// A file that can't be read says ended where any line of it may set it:
+// an import passes over no such file.
+func TestEndedSaid(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"title = J\nended = yess\n": true, "open = yes\n  Ended= yes": true, "\ufeffended yes\n": true, "endedd = erased\n": true,
+		"": false, "open = yes\n": false, "title = It ended\nopen = yes\n": false, "# ended = yes\nopen = yes\n": false,
+	} {
+		if got := EndedSaid(text); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
 	}
 }
