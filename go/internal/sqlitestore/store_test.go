@@ -272,6 +272,7 @@ func sqliteDump(t *testing.T, s *Store) string {
 		"SELECT rel || ':' || blob || ':' || stamp || ':' || coalesce(landed, '-') || ':' || coalesce(writer, '-') FROM entries ORDER BY rel",
 		"SELECT 'v' || id FROM versions ORDER BY id",
 		"SELECT 'c' || version || rel FROM changes ORDER BY 1",
+		"SELECT 'm' || version || old || '>' || new FROM space_moves ORDER BY version",
 		"SELECT 'meta' || value FROM meta WHERE key = 'stamp'",
 		"SELECT 'blobs' || count(*) FROM blobs",
 	} {

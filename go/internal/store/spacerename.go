@@ -10,8 +10,10 @@
 // there, or neither; both keys listed), it refuses and the intent is
 // kept, never guessed. In a store that keeps the wiki whole (SQLite)
 // 3a is one landing that moves every entry under the old key to the new
-// one (moveSpaceEntries); 3b and 3d are none's there, 3e finds nothing to
-// carry, and the versions made before stay at the old names.
+// one (moveSpaceEntries), its version the boundary by which a space's past
+// is told from another's (spacepast.go); 3b and 3d are none's there, 3e
+// finds nothing to carry, and the versions made before stay at the old
+// names.
 //
 // Locks, in the move's order (page → ReloadMu → task → settings flock,
 // exclusive → CommitMu → pack claim → tables): the old repository's
@@ -254,6 +256,17 @@ func (st *Store) SpaceHeld(key storage.StoreKey) (bool, error) {
 	return len(es) > 0, err
 }
 
+// SpaceMoveNeedsIntent: whether the move of the space of the store key
+// key is made under an intent: on git where it has a folder to rename
+// (SpaceHeld); in a store that keeps the wiki whole always, as the move
+// of a space that holds nothing lands its boundary too.
+func (st *Store) SpaceMoveNeedsIntent(key storage.StoreKey) (bool, error) {
+	if openStore != nil {
+		return true, nil
+	}
+	return st.SpaceHeld(key)
+}
+
 // spaceEntries: every entry under the store key key in the store that
 // keeps the wiki whole; an error where it isn't open or can't list them
 // all, never fewer.
@@ -275,9 +288,14 @@ func (st *Store) spaceEntries(key storage.StoreKey) ([]storage.Entry, error) {
 
 // moveSpaceEntries: 3a in a store that keeps the wiki whole: every entry
 // under old moved to its name under new in one version of user's, each
-// expected as it was listed, all or none; done where old holds nothing
-// and new something. Refused where both hold something or neither, as
-// renameSpaceFolder refuses, or where a listing fails. The version names
+// expected as it was listed, all or none, with its boundary; a space that
+// holds nothing leaves the boundary alone. Whether it is done already is
+// asked of the entries first: where old still holds some they are moved,
+// whatever the boundaries say (a power cut may have lost the landing and
+// left an older one the same way); where old holds none, it is done if
+// the newest boundary naming old is this move. Refused where both hold
+// something, where new holds something no boundary says came from old, or
+// where a listing or the boundaries can't be read. The version names
 // the writers of the drafts it takes in, and tells no one of what its
 // pages mention (Quiet). A busy store is tried again as landWrites does.
 // The caller holds CommitMu, so nothing lands between listing and move.
@@ -292,10 +310,14 @@ func (st *Store) moveSpaceEntries(user string, old, new storage.StoreKey) error 
 		return err
 	case len(from) > 0 && newHeld:
 		return fmt.Errorf("both %s and %s hold something: which is the space's can't be told, nothing moved", old, new)
-	case newHeld:
-		return nil
 	case len(from) == 0:
-		return fmt.Errorf("neither %s nor %s holds anything: nothing moved", old, new)
+		if done, err := st.spaceLanded(old, new); err != nil || done {
+			return err
+		}
+		if newHeld {
+			return fmt.Errorf("%s holds nothing and %s something, though no move from the one to the other is the last recorded of %s: "+
+				"whose it is can't be told, nothing moved", old, new, old)
+		}
 	}
 	l, err := st.spaceEntriesLanding(user, old, new, from)
 	if err != nil {
@@ -310,7 +332,8 @@ func (st *Store) moveSpaceEntries(user string, old, new storage.StoreKey) error 
 }
 
 // spaceEntriesLanding: the landing of moveSpaceEntries: from, old's
-// entries, each moved to its name under new. The co-writers are read of
+// entries, each moved to its name under new, and the boundary of the
+// move (SpaceMove, which nothing else sets). The co-writers are read of
 // the names the entries leave, where their drafts are noted
 // (coWriterLines reads the names written).
 func (st *Store) spaceEntriesLanding(user string, old, new storage.StoreKey, from []storage.Entry) (storage.Landing, error) {
@@ -320,7 +343,7 @@ func (st *Store) spaceEntriesLanding(user string, old, new storage.StoreKey, fro
 	if err != nil {
 		return storage.Landing{}, fmt.Errorf("who wrote the drafts in %s can't be read, so they can't be named: nothing moved: %w", old, err)
 	}
-	l := storage.Landing{User: user, Email: email, Quiet: true}
+	l := storage.Landing{User: user, Email: email, Quiet: true, SpaceMove: &storage.SpaceMove{Old: old, New: new}}
 	var names, lines []string
 	for _, e := range from {
 		inner, below := strings.CutPrefix(e.Rel, string(old)+"/")

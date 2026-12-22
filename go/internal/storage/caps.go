@@ -1,7 +1,8 @@
 // What a store can do beyond Store (the storage design's section 6): the
 // capabilities it says it has (Caps), and the optional pieces a store, or
 // its git side, may have: a remote its history is pointed at (Remote),
-// work at a start and in the background (Upkeep), its own grep (Grepper).
+// work at a start and in the background (Upkeep), its own grep (Grepper),
+// the moves of whole spaces it recorded (SpaceMover).
 // Each is reached by its XOf here, never by a type assertion above the
 // store (TestOptionalStorePiecesAreAskedInStorage).
 
@@ -42,6 +43,28 @@ type Upkeep interface {
 	AtStart(ctx context.Context) ([]Warning, error)
 	Soon()
 	Busy() bool
+}
+
+// SpaceBoundary: a move of a whole space and the version it is
+// (Landing.SpaceMove): what lies below Old and New before it and after it
+// may be different spaces'. The version itself is the moved space's.
+type SpaceBoundary struct {
+	Version Version
+	SpaceMove
+}
+
+// SpaceMover: a store that keeps the wiki whole, so a space moved to
+// another key leaves its past at the old one (the SQLite store).
+// SpaceMoves: every such move it landed, the newest first; an error where
+// they can't all be read, never fewer.
+type SpaceMover interface {
+	SpaceMoves(ctx context.Context) ([]SpaceBoundary, error)
+}
+
+// SpaceMoverOf: st's recorded moves of spaces, if it keeps the wiki whole.
+func SpaceMoverOf(st any) (SpaceMover, bool) {
+	m, ok := st.(SpaceMover)
+	return m, ok
 }
 
 // GrepperOf: st's own grep, if it has one; GrepTexts greps one without.

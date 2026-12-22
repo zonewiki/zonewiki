@@ -492,6 +492,8 @@ While an entry's `intent.json` in `.zone/sequences/` is damaged so that it may b
 Old commit messages that name the old place are shown as Zonewiki's words to whoever doesn't see it, the space's new members too, as any commit's are (one made by hand reads as written to its members), and a move's earlier pairing in `.zone/moves` that names it reads as no pair.
 
 **In a wiki kept whole in the SQLite store** (The SQLite store in `docs/spec/deployment.md`) there is no folder to rename, and the same operation, with the same intent, locks and stages, moves the space's entries instead: every page, upload (shown on a page or not), list, task file and comment under the old place goes to its name under the new one in one version by you ("Move ~/alice/garden/ to garden/"), all or none (`moveSpaceEntries` in `go/internal/store/spacerename.go`).
+With the version the store records that it moved the space, and between which two names (a boundary, the table `space_moves`): `SpacePast` in `go/internal/store/spacepast.go` reads from the boundaries which versions at a name are the space's now there, and which an earlier one's.
+A run of the move after a stop asks the entries first: while the old name still holds some they are moved; where it holds none, the move is done if the newest boundary naming the old name is this move, and refused, the intent kept, if the new name holds something no boundary explains.
 
 - **The past stays at the old place**: a version says where a page was, and isn't rewritten.
   Share…'s question says so ("Their earlier versions stay with …") and that the files go ("Its files go along, also those no page shows: they will see those too.").

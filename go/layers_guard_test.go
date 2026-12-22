@@ -747,12 +747,12 @@ var storageLayerTestImports = map[string]map[string]string{
 
 // storageOptionalPieces: the optional pieces of a store (storage's
 // caps.go and grep.go), each reached by its XOf in package storage.
-var storageOptionalPieces = map[string]bool{"Grepper": true, "Remote": true, "Upkeep": true}
+var storageOptionalPieces = map[string]bool{"Grepper": true, "Remote": true, "SpaceMover": true, "Upkeep": true}
 
 // TestOptionalStorePiecesAreAskedInStorage: no file under go/ outside
 // go/internal/storage asks a store for an optional piece by a type
 // assertion or a type switch (x.(storage.Grepper), case storage.Remote):
-// it asks storage's GrepperOf, RemoteOf or UpkeepOf, so a store
+// it asks storage's GrepperOf, RemoteOf, SpaceMoverOf or UpkeepOf, so a store
 // that gains or loses one is asked about it in one place. A store's own
 // tests may assert one (they test that store). The storage package is
 // found under the name its import gives it; a type alias, an interface of

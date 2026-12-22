@@ -148,7 +148,7 @@ func (s *Store) Close() error {
 
 // storeTables: the tables a store has, which probe asks for in a database
 // at SchemaVersion.
-var storeTables = []string{"meta", "blobs", "chunks", "entries", "versions", "changes"}
+var storeTables = []string{"meta", "blobs", "chunks", "entries", "versions", "changes", "space_moves"}
 
 // probe: whether the database at path (name: its URI, ending in "?") is
 // new, missing or empty, to be made; nil for a store at SchemaVersion with

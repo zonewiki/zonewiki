@@ -19,7 +19,8 @@ import (
 
 // spaceRenameSQLiteStore: a SQLite store as its test bends it: busy
 // answers ErrBusy to so many landings, unlisted fails every listing,
-// undrafted every look at the drafts, and landing is run before each landing.
+// undrafted every look at the drafts, unmoved every reading of the
+// boundaries, and landing is run before each landing.
 type spaceRenameSQLiteStore struct {
 	*sqlitestore.Store
 	bend *spaceRenameSQLiteBend
@@ -29,6 +30,7 @@ type spaceRenameSQLiteBend struct {
 	busy, tries int
 	unlisted    bool
 	undrafted   bool
+	unmoved     bool
 	landing     func(s *sqlitestore.Store)
 }
 
@@ -49,6 +51,13 @@ func (s spaceRenameSQLiteStore) Unversioned(ctx context.Context, ask storage.Unv
 		return nil, errors.New("no drafts")
 	}
 	return s.Store.Unversioned(ctx, ask)
+}
+
+func (s spaceRenameSQLiteStore) SpaceMoves(ctx context.Context) ([]storage.SpaceBoundary, error) {
+	if s.bend.unmoved {
+		return nil, errors.New("no boundaries")
+	}
+	return s.Store.SpaceMoves(ctx)
 }
 
 func (s spaceRenameSQLiteStore) Files() storage.Files {
@@ -165,7 +174,7 @@ func TestSpaceRenameSQLiteIsOneVersion(t *testing.T) {
 	}
 }
 
-// Both keys held, neither, a listing that fails, drafts that can't be
+// Both keys held, a listing that fails, drafts that can't be
 // read (their writers would go unnamed) or an entry changed since it was
 // listed: refused, nothing moved, the intent kept.
 func TestSpaceRenameSQLiteRefuses(t *testing.T) {
@@ -180,9 +189,6 @@ func TestSpaceRenameSQLiteRefuses(t *testing.T) {
 	for name, bent := range map[string]func(t *testing.T, bend *spaceRenameSQLiteBend, s *sqlitestore.Store){
 		"both": func(t *testing.T, _ *spaceRenameSQLiteBend, s *sqlitestore.Store) {
 			land(t, storage.Write{Rel: "~/alice/journal/a.md", Text: &other})(s)
-		},
-		"neither": func(t *testing.T, _ *spaceRenameSQLiteBend, s *sqlitestore.Store) {
-			land(t, storage.Write{Rel: "dev/p.md"}, storage.Write{Rel: "dev/_assets/x.png"})(s)
 		},
 		"unlisted":      func(_ *testing.T, bend *spaceRenameSQLiteBend, _ *sqlitestore.Store) { bend.unlisted = true },
 		"drafts unread": func(_ *testing.T, bend *spaceRenameSQLiteBend, _ *sqlitestore.Store) { bend.undrafted = true },
@@ -206,7 +212,7 @@ func TestSpaceRenameSQLiteRefuses(t *testing.T) {
 					t.Errorf("%s was moved", rel)
 				}
 			}
-			if n := len(spaceRenameSQLiteRels(t, st, "dev")); name != "neither" && n != 2 {
+			if n := len(spaceRenameSQLiteRels(t, st, "dev")); n != 2 {
 				t.Errorf("dev holds %d entries, want 2", n)
 			}
 			if open, err := st.OpenSpaceIntents(); err != nil || len(open) != 1 {
