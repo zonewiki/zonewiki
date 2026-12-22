@@ -41,8 +41,8 @@ function askFor(link) {
     if (page.slug === pageOfHref(location.href)?.slug) return null;
     return { path: pagePreviewPath(page.slug, { card: 1, ...(page.hash && { section: page.hash }) }), lines: pageLines };
   }
-  const url = new URL(link.href, location.origin);
-  const id = url.origin === location.origin && url.pathname === '/tasks' && url.searchParams.get('task');
+  // By the link's own parts: new URL would throw for an address that is none.
+  const id = link.origin === location.origin && link.pathname === '/tasks' && new URLSearchParams(link.search).get('task');
   return id && /^[\w-]+$/.test(id) ? { path: `/api/tasks/${id}/card`, lines: taskLines } : null;
 }
 

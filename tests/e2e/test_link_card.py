@@ -415,9 +415,10 @@ def test_links_without_a_card(page, wiki):
     wiki.write("main/barrel", "# Barrel\n\n[[shed#Plan]]\n")
     page.request.post("/api/tasks", data={"title": "Ship [[/main/shed#Plan]] and [[/main/barrel]]"})
     wiki.write("main/shed", "# Shed\n\n[here](#plan) [self](/page/main/shed#plan) [all tasks](/tasks) "
-               "[elsewhere](https://example.org/tasks?task=0a1b2c3d) [there](https://example.org/page/main/barrel)\n\n## Plan\n\n[[barrel]]\n")
+               "[elsewhere](https://example.org/tasks?task=0a1b2c3d) [there](https://example.org/page/main/barrel) "
+               "<a href=\"http://[x\">broken</a>\n\n## Plan\n\n[[barrel]]\n")
     reading(page, "main/shed")
-    for words in ("here", "self", "all tasks", "elsewhere", "there"):
+    for words in ("here", "self", "all tasks", "elsewhere", "there", "broken"):
         rest(page, link(page, words))
     page.locator(".section-tasks summary").click()
     rest(page, page.locator(".section-tasks a").first)
