@@ -565,7 +565,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceadopt.go adoptUsersRows":          1, // the same of a user's space adopt takes in
 	"internal/spaces/spaceshare.go shareNameFree":           1, // the same of the space shared
 	"internal/spaces/spacemakeprivate.go makePrivateMoving": 1, // the same of the space made private
-	"internal/spaces/spacemove.go finishSpaceMove":          2, // the intent staged, removed
+	"internal/spaces/spacemove.go finishSpaceMove":          3, // the intent read again under the move's locks, staged, removed
 	"internal/spaces/spacemove.go rewriteMoveEntries":       2, // the open intents, the list one is to write changed with its people
 	"internal/spaces/spaceprivate.go RemovePrivateSpaceOp":  1, // an open intent naming the space to be removed
 	"internal/spaces/spacemove.go privateFilesJudged":       1, // where the private file is, under the held settings lock, before anything moves

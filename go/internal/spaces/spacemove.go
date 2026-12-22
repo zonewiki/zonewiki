@@ -412,7 +412,9 @@ func spaceMoveStop(stage string) error {
 }
 
 // finishSpaceMove: the open intent si driven from its stage to its end:
-// before "renamed" the rename (renameSpace, the intent as it is), at
+// before "renamed" the rename (renameSpace, the intent read again under
+// its locks: a command beside this start may have taken a user out of its
+// list since, rewriteMoveEntries), at
 // "renamed" the space's own commit (spaceOwnCommit), at "own" the links
 // elsewhere, the follows and the connections' limits
 // (spaceMoveElsewhere), the intent removed once nothing is left (left
@@ -423,7 +425,7 @@ func spaceMoveStop(stage string) error {
 func (sps *Spaces) finishSpaceMove(ph shared.PagesHeld, si store.SpaceIntent) error {
 	var err error
 	if si.Stage == store.SpaceStageStart || si.Stage == store.SpaceStageFiles {
-		si, err = sps.renameSpace(ph, si.Old, func(*store.SettingsLock) (store.SpaceIntent, error) { return si, nil })
+		si, err = sps.renameSpace(ph, si.Old, func(*store.SettingsLock) (store.SpaceIntent, error) { return sps.SpaceIntentNow(si.ID) })
 		if err != nil {
 			return err
 		}
