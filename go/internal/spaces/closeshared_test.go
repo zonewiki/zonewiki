@@ -208,8 +208,8 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 	t.Parallel()
 	const (
-		nextStart = "The garden can't be closed or reopened now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
-		forAdmin  = "The garden can't be closed or reopened now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
+		nextStart = "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+		forAdmin  = "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
 	)
 	part := func(key, state string) string {
 		return `{"format": 1, "id": "0123456789abcdef", "kind": "move", "user": "alice", "at": "2026-12-20T10:00:00Z", "pairs": [["` + key + `/a.md", "main/a.md"]],

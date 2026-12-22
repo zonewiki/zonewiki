@@ -313,154 +313,164 @@ var storageReadsToday = map[string]int{
 	"adoptreport.go AdoptReport.count":   1, // a page of the staged checkout read through that os.Root
 	// zonewiki format's checks of a stopped wiki before it writes (design-6c
 	// 6.1), no Store opened: each fails closed.
-	"format.go formatRun.adoptExcluded":                       1, // adopt's lock, so no adopt stages beside a format
-	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
-	"format.go formatRun.main":                                2, // the wiki's folder (LoadWiki), taken (TakeFolder)
-	"format.go formatRun.check":                               3, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start; the format files' cut-off writes taken away (DropFormatTemps)
-	"format.go formatRun.checkFormat":                         1, // the format and its journal (store.ReadFormatProgress)
-	"format.go formatRun.checkOldFormatAtRoot":                1, // .zone/format looked for in a wiki in format 3, which has none
-	"format.go formatRun.checkOlderStep":                      1, // 0.8's journal looked for
-	"format.go formatRun.checkCutOff":                         1, // a format cut off in its switch (store.FormatCutOffIn): the stage left with the journal lost, or the archive with the tombstone lost
-	"format.go formatNotServedWords":                          1, // the start's words for an older wiki (store.FormatRefusalIn), for the format and adopt
-	"commands.go refuseFormatNotServed":                       1, // the wiki's format not served (store.FormatRefusalIn: the format file, the journal, the stage, the session key), which the settings commands refuse
-	"format.go formatRun.checkGit":                            2, // .git and git's own marks of a merge or a rebase
-	"format.go formatRun.checkAside":                          1,
-	"format.go formatRun.checkDevice":                         2, // the root and .zone, what they link to (the listings: formatSystem.readDir)
-	"format.go formatRun.checkFiles":                          2, // each file to stage looked at and opened, its links told apart
-	"format.go linkLeaves":                                    1, // a link resolved: whether it leaves the wiki (checkFiles), or its space in the stage (findLinksOut)
-	"format.go formatRun.makePlan":                            1, // the settings (SettingsIn)
-	"format.go formatRun.sayStatus":                           3, // how far a format got, and whether a start would refuse it as cut off (store.FormatCutOffIn) or as the other store's (OtherStoreError)
-	"formatreaders.go formatRun.checkReaders":                 1, // the settings the stage wrote (SettingsAt), read for the readers check
-	"formatstage.go copyFormatFile":                           2, // the format's stage (P3): a file of a stopped wiki copied into it
-	"formatstage.go createFormatFile":                         1, // a page, its links rewritten, made new in the stage
-	"formatstage.go formatRun.commitLeftovers":                1, // P1 writes the exclude rules (history.ExcludeState), as the start does
-	"formatstage.go formatRun.walkKeptState":                  1, // the old .zone walked: its kept files copied into the stage, sized for the disk check
-	"formatstage.go formatRun.dropEmptied":                    3, // the stage's state/ walked, a folder left empty and its old one listed, then removed
-	"formatstage.go formatRun.stage":                          1, // the old .zone handed to reformat.State (os.DirFS)
-	"formatstage.go formatRun.stageFile":                      5, // a file looked at, a link read, a page read for its links, its time set back as it was (ModTime, Chtimes)
-	"formatstage.go formatRun.stageLastChange":                1, // the last-change table written into the stage, for Zonewiki's user alone
-	"formatstage.go formatRun.stageMain":                      1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
-	"formatstage.go formatRun.stageRepos":                     1, // each space's folder in the stage made, its .gitignore looked for
-	"formatstage.go formatRun.bindFirstShas":                  2, // the staged .zone handed to reformat.BindFirstShas (os.DirFS), a file of it it changes taken away for the new one
-	"formatstage.go formatRun.stagedFiles":                    1, // the stage's files walked, to check them against the old head's
-	"formatstage.go formatRun.findLinksOut":                   2, // the links among the staged files looked for, their space's folder resolved
-	"formatstill.go entrySum":                                 2, // a staged entry of .zone walked and read for its sum, before the switch and at its place after it
-	"formatstill.go formatRun.seeZone":                        1, // each .zone file's time looked at, whether a Zonewiki still writes there
-	"format.go formatRun.checkSpaceFiles":                     1, // .zone/spaces a link that leads nowhere told from none
-	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
-	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
-	"formatswitch.go formatRun.abortMain":                     2, // --abort: the other store's wiki refused first (OtherStoreError), then whether a stage is there to remove
-	"formatswitch.go formatRun.checkSwitched":                 1, // whether a space's folder has a repository at all, where git fails in it (history.HasGitDir)
-	"formatswitch.go formatRun.checkStagedState":              2, // the staged state walked and each file read, to parse it before the switch
-	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
-	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed
-	"formatswitch.go formatRun.stageOldFormat":                3, // the old root format file looked at and copied into the stage, its time kept
-	"formatswitch.go formatRun.switchTombstone":               2, // the guard and the format file written (P6)
-	"renamepairs.go dropEmptyAssets":                          3, // the empty _assets/ a refused older start made, looked at and removed
-	"renamepairs.go takeRenamePair":                           1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
-	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
-	"formatswitch.go formatRun.switchSteps":                   1, // the list of the repositories made written whole (store.ListRepos)
-	"formatswitch.go formatRun.syncStage":                     3, // the stage walked, its files and folders synced before the tombstone
-	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
-	"renamepairs.go pathThere":                                1, // whether a rename's source or target is there (Lstat)
-	"renamepairs.go madeFoldersOnly":                          1, // a rename's source that holds only folders MkdirAll made (walked)
-	"commands.go openConfig":                                  3,
-	"commands.go spaceMain":                                   2,
-	"commands.go takeFolder":                                  2, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does), and a .git at the root looked for (RootRepoError)
-	"commands.go userCommand.remove":                          1,
-	"commands.go userCommand.shareSettings":                   1, // the settings lock, shared (a flock), for user invite, reset and remove's writes of .zone beside the settings file
-	"eval.go evalConfig":                                      3, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does)
-	"eval.go evalSample":                                      5, // --sample's folder copied, no wiki, and its copy made one as --init does (InitFolder)
-	"eval.go evalSampleFits":                                  3, // --sample's folder, no wiki, asked for a .zone, a history and anything beside main/
-	"eval.go loadFloors":                                      1,
-	"eval.go loadQuestions":                                   1,
-	"eval.go newQueries":                                      2,
-	"internal/access/accessstruct.go commitTasks":             1,
-	"internal/access/clone.go Clone":                          2, // a clone's advertisement and pack, git reading the space's repository (store's CloneRefs, ClonePack), run only after the judge said Clones
-	"internal/access/grants.go ChangeGrants":                  2,
-	"internal/access/grants.go ReadGrants":                    2,
-	"internal/access/grants.go RegroupGrants":                 1,
-	"internal/access/grants.go RevokeGrants":                  1,
-	"internal/access/guides.go PullTarget":                    1,
-	"internal/access/opensequences.go openTaskMoves":          1, // .zone/sequences listed (store.OpenSequences) for the task files' open moves: Zonewiki's own state, no store's file
-	"internal/access/opensequences.go closeTaskMove":          1, // an intent in .zone/sequences removed (store.CloseGivenBack) once a move back took over its files: Zonewiki's own state, no store's file
-	"internal/access/opensequences.go giveTaskBack":           1, // an intent in .zone/sequences read and written (store.GiveBack) for a task moved back: Zonewiki's own state, no store's file
-	"internal/access/closedspaces.go madeTaskSpacesLeft":      2, // the spaces whose repository is on .zone/repos and their folder away (store.ReposAway), and the spaces' folders at the top that no store lists (store.UnlistedSpaces), whose tasks would read as none: Zonewiki's own state, no store's file
-	"internal/access/opensequences.go OpenSequencesSeen":      1, // .zone/sequences listed (store.OpenSequences) for the admin page's notice: Zonewiki's own state, no store's file
-	"internal/access/pagepaths.go WikiRoot":                   1,
-	"internal/access/pagepaths.go walkPages":                  3,
-	"internal/access/pagepaths.go wikiPages":                  1, // the git store's NoRepository (.git looked for), handed in by OpenPages for its Log: HistoryHas's before
-	"internal/access/place.go madeSpacesOnDisk":               1,
-	"internal/access/place.go readDirThere":                   1,
-	"internal/access/place.go spacedStrayEntries":             1, // the stores' folders on disk (store.StoreFoldersOnDisk, the scan's own listing): a stray is what no space lists, which the router's table leaves out
-	"internal/access/placefolders.go PlaceLeftRefused":        1, // what no store keeps at exactly a space's folder (store.StorePlaceAt), before its end or removal
-	"internal/access/placefolders.go PlaceOnDisk":             1, // a store's folder no store keeps (store.StorePlaceOnDisk): the stores' "nothing there" would call a stray folder free
-	"internal/access/spacefile.go AppendSpaceLog":             1,
-	"internal/access/spacefile.go EditHeldSpaceFile":          1,
-	"internal/access/spacefile.go LockSpaceFile":              2, // its own lock under the settings lock, shared (ShareSettings)
-	"internal/access/spacefile.go MainSpaceFileThere":         1,
-	"internal/access/spacefile.go SpaceFileCutOff":            2,
-	"internal/access/spacefile.go TakeSpaces":                 2, // BetweenRequests: the stores read again (store.tookSettings rescans)
-	"internal/access/spacefile.go WriteGroupSpaces":           1,
-	"internal/access/spacefile.go WriteMainSpaceAtStart":      1,
-	"internal/access/spacefile.go WriteMainSpaceUntaken":      1,
-	"internal/access/spacefile.go WriteTombstone":             2,
-	"internal/access/spacefile.go writeHeldSpaceFile":         2,
-	"internal/access/spacefileread.go HasPrivateSpaceFiles":   1,
-	"internal/access/spacefileread.go ReadSpace":              1,
-	"internal/access/spacefileread.go ReadSpaceFile":          1,
-	"internal/access/spacefileread.go SpaceFileNames":         1,
-	"internal/access/spacefileread.go SpaceFileThere":         1,
-	"internal/access/spacefileread.go SpacesLog":              1,
-	"internal/access/spacefileread.go WithSpaceFiles":         1,
-	"internal/access/access.go storeOrSpace":                  1, // the spaces' folders at the top that no store lists (store.UnlistedSpaces): the router leaves them out, and a URL naming one would show it
-	"internal/access/spacelists.go listNameOwners":            1, // the spaces' folders at the top that no store lists (store.UnlistedSpaces): the router leaves them out, and their lists' names would show
-	"internal/access/spacelists.go spaceMoving":               1, // .zone/sequences listed (store.OpenSpaceIntents): Zonewiki's own state, no store's file
-	"internal/access/spacelists.go unlistedFiles":             1, // the registry of a space no store lists, opened by its folder (store.UnlistedFiles): read for its lists' names, which are then hidden
-	"internal/access/unsaved.go LoadUnsaved":                  1,
-	"internal/access/unsaved.go WriteUnsaved":                 1,
-	"internal/content/contentstruct.go NewIn":                 1,
-	"internal/pages/cuttemps.go SweepAtStart":                 4,
-	"internal/pages/cuttemps.go cutPacks":                     2,
-	"internal/pages/cuttemps.go cutTempsInnerRepo":            1,
-	"internal/pages/cuttemps.go cutTempsRealFolder":           1,
-	"internal/pages/cuttemps.go sweepAsides":                  2,
-	"internal/shared/files.go DocsRoot":                       4,
-	"internal/shared/files.go ModTime":                        1,
-	"internal/shared/files.go PublicFiles":                    1,
-	"internal/shared/files.go PublicNear":                     3,
-	"internal/shared/files.go ReadDoc":                        1,
-	"internal/shared/files.go builtTime":                      2,
-	"internal/shared/files.go fsExists":                       1,
-	"internal/shared/files.go publicStampOf":                  2,
-	"internal/shared/manual.go ManualFind":                    2,
-	"internal/shared/manual.go ManualPages":                   1,
-	"internal/shared/manual.go ManualTopics":                  1,
-	"internal/pages/lastchange.go lastChangeRows":             1,
-	"internal/pages/spacedrop.go DropSpaceDrafts":             2,
-	"internal/pages/spacedrop.go dropDraftsIn":                1,
-	"internal/search/spacedrop.go dropQueriesOf":              2,
-	"internal/search/spacedrop.go dropSpaceIndex":             1,
-	"internal/search/spacedrop.go dropSpaceVectors":           3,
-	"internal/shared/watchdrop.go DropSpaceWatches":           2,
-	"internal/spaces/spacedrop.go DropSpacePlaces":            3,
-	"internal/tasks/spacedrop.go DropArchiveDocs":             3,
-	"internal/tasks/spacedrop.go DropTasksMark":               2,
-	"internal/pages/merge.go CleanLeftDrafts":                 2,
-	"internal/pages/pagelog.go movePartOf":                    1, // a move's pairing (.zone/moves: store.MovePairingOf), no file of the wiki's
-	"internal/content/namehistory.go WatchesUnder":            1,
-	"internal/content/namehistory.go nameHistoryThere":        1,
-	"internal/shared/placelanding.go CommitThere":             1, // the pending text landed (LandWrites), as the six Land calls it replaces were
-	"internal/pages/merge.go DraftLeft":                       1,
-	"internal/pages/merge.go DropDraft":                       1,
-	"internal/pages/merge.go LeaveDraft":                      1,
-	"internal/pages/takennote.go NoteTaken":                   1,
-	"internal/pages/takennote.go Taken":                       1,
-	"internal/pages/moveuploads.go DropStagedCopies":          2,
-	"internal/pages/moveuploads.go untrackedIn":               1,
-	"internal/shared/placelanding.go landFileWrites":          2, // LandFiles' writes landed (LandWrites, or LandSequence across stores), as WritePagesOp's and CreateQuicknote's Land were
-	"internal/pages/pageopsimport.go ImportOp":                1,
-	"internal/pages/pageopsimport.go importBody":              1, // the converter's folder, not the wiki's
+	"format.go formatRun.adoptExcluded":                     1, // adopt's lock, so no adopt stages beside a format
+	"format.go formatOS":                                    5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
+	"format.go formatRun.main":                              2, // the wiki's folder (LoadWiki), taken (TakeFolder)
+	"format.go formatRun.check":                             3, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start; the format files' cut-off writes taken away (DropFormatTemps)
+	"format.go formatRun.checkFormat":                       1, // the format and its journal (store.ReadFormatProgress)
+	"format.go formatRun.checkOldFormatAtRoot":              1, // .zone/format looked for in a wiki in format 3, which has none
+	"format.go formatRun.checkOlderStep":                    1, // 0.8's journal looked for
+	"format.go formatRun.checkCutOff":                       1, // a format cut off in its switch (store.FormatCutOffIn): the stage left with the journal lost, or the archive with the tombstone lost
+	"format.go formatNotServedWords":                        1, // the start's words for an older wiki (store.FormatRefusalIn), for the format and adopt
+	"commands.go refuseFormatNotServed":                     1, // the wiki's format not served (store.FormatRefusalIn: the format file, the journal, the stage, the session key), which the settings commands refuse
+	"format.go formatRun.checkGit":                          2, // .git and git's own marks of a merge or a rebase
+	"format.go formatRun.checkAside":                        1,
+	"format.go formatRun.checkDevice":                       2, // the root and .zone, what they link to (the listings: formatSystem.readDir)
+	"format.go formatRun.checkFiles":                        2, // each file to stage looked at and opened, its links told apart
+	"format.go linkLeaves":                                  1, // a link resolved: whether it leaves the wiki (checkFiles), or its space in the stage (findLinksOut)
+	"format.go formatRun.makePlan":                          1, // the settings (SettingsIn)
+	"format.go formatRun.sayStatus":                         3, // how far a format got, and whether a start would refuse it as cut off (store.FormatCutOffIn) or as the other store's (OtherStoreError)
+	"formatreaders.go formatRun.checkReaders":               1, // the settings the stage wrote (SettingsAt), read for the readers check
+	"formatstage.go copyFormatFile":                         2, // the format's stage (P3): a file of a stopped wiki copied into it
+	"formatstage.go createFormatFile":                       1, // a page, its links rewritten, made new in the stage
+	"formatstage.go formatRun.commitLeftovers":              1, // P1 writes the exclude rules (history.ExcludeState), as the start does
+	"formatstage.go formatRun.walkKeptState":                1, // the old .zone walked: its kept files copied into the stage, sized for the disk check
+	"formatstage.go formatRun.dropEmptied":                  3, // the stage's state/ walked, a folder left empty and its old one listed, then removed
+	"formatstage.go formatRun.stage":                        1, // the old .zone handed to reformat.State (os.DirFS)
+	"formatstage.go formatRun.stageFile":                    5, // a file looked at, a link read, a page read for its links, its time set back as it was (ModTime, Chtimes)
+	"formatstage.go formatRun.stageLastChange":              1, // the last-change table written into the stage, for Zonewiki's user alone
+	"formatstage.go formatRun.stageMain":                    1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
+	"formatstage.go formatRun.stageRepos":                   1, // each space's folder in the stage made, its .gitignore looked for
+	"formatstage.go formatRun.bindFirstShas":                2, // the staged .zone handed to reformat.BindFirstShas (os.DirFS), a file of it it changes taken away for the new one
+	"formatstage.go formatRun.stagedFiles":                  1, // the stage's files walked, to check them against the old head's
+	"formatstage.go formatRun.findLinksOut":                 2, // the links among the staged files looked for, their space's folder resolved
+	"formatstill.go entrySum":                               2, // a staged entry of .zone walked and read for its sum, before the switch and at its place after it
+	"formatstill.go formatRun.seeZone":                      1, // each .zone file's time looked at, whether a Zonewiki still writes there
+	"format.go formatRun.checkSpaceFiles":                   1, // .zone/spaces a link that leads nowhere told from none
+	"formatstage.go formatRun.stageState":                   1, // the new .zone's files written into the stage
+	"formatstage.go formatRun.writeJournal":                 2, // the journal a cut-off stage left read for its at; a leftover stage removed
+	"formatswitch.go formatRun.abortMain":                   2, // --abort: the other store's wiki refused first (OtherStoreError), then whether a stage is there to remove
+	"formatswitch.go formatRun.checkSwitched":               1, // whether a space's folder has a repository at all, where git fails in it (history.HasGitDir)
+	"formatswitch.go formatRun.checkStagedState":            2, // the staged state walked and each file read, to parse it before the switch
+	"formatswitch.go formatRun.resumeMain":                  2, // a switch cut off: the settings lock held, the journal read
+	"formatswitch.go formatRun.switchEnd":                   2, // P11: about.json written, the stage removed
+	"formatswitch.go formatRun.stageOldFormat":              3, // the old root format file looked at and copied into the stage, its time kept
+	"formatswitch.go formatRun.switchTombstone":             2, // the guard and the format file written (P6)
+	"renamepairs.go dropEmptyAssets":                        3, // the empty _assets/ a refused older start made, looked at and removed
+	"renamepairs.go takeRenamePair":                         1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
+	"formatswitch.go formatRun.switchRenames":               3, // the root, the old .zone and the staged state listed for the renames
+	"formatswitch.go formatRun.switchSteps":                 1, // the list of the repositories made written whole (store.ListRepos)
+	"formatswitch.go formatRun.syncStage":                   3, // the stage walked, its files and folders synced before the tombstone
+	"formatswitch.go formatRun.writeJournalStep":            1, // the journal written, its step moved on
+	"renamepairs.go pathThere":                              1, // whether a rename's source or target is there (Lstat)
+	"renamepairs.go madeFoldersOnly":                        1, // a rename's source that holds only folders MkdirAll made (walked)
+	"commands.go openConfig":                                3,
+	"commands.go spaceMain":                                 2,
+	"commands.go takeFolder":                                2, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does), and a .git at the root looked for (RootRepoError)
+	"commands.go userCommand.remove":                        1,
+	"commands.go userCommand.shareSettings":                 1, // the settings lock, shared (a flock), for user invite, reset and remove's writes of .zone beside the settings file
+	"eval.go evalConfig":                                    3, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does)
+	"eval.go evalSample":                                    5, // --sample's folder copied, no wiki, and its copy made one as --init does (InitFolder)
+	"eval.go evalSampleFits":                                3, // --sample's folder, no wiki, asked for a .zone, a history and anything beside main/
+	"eval.go loadFloors":                                    1,
+	"eval.go loadQuestions":                                 1,
+	"eval.go newQueries":                                    2,
+	"internal/access/accessstruct.go commitTasks":           1,
+	"internal/access/clone.go Clone":                        2, // a clone's advertisement and pack, git reading the space's repository (store's CloneRefs, ClonePack), run only after the judge said Clones
+	"internal/access/grants.go ChangeGrants":                2,
+	"internal/access/grants.go ReadGrants":                  2,
+	"internal/access/grants.go RegroupGrants":               1,
+	"internal/access/grants.go RevokeGrants":                1,
+	"internal/access/guides.go PullTarget":                  1,
+	"internal/access/opensequences.go openTaskMoves":        1, // .zone/sequences listed (store.OpenSequences) for the task files' open moves: Zonewiki's own state, no store's file
+	"internal/access/opensequences.go closeTaskMove":        1, // an intent in .zone/sequences removed (store.CloseGivenBack) once a move back took over its files: Zonewiki's own state, no store's file
+	"internal/access/opensequences.go giveTaskBack":         1, // an intent in .zone/sequences read and written (store.GiveBack) for a task moved back: Zonewiki's own state, no store's file
+	"internal/access/closedspaces.go madeTaskSpacesLeft":    2, // the spaces whose repository is on .zone/repos and their folder away (store.ReposAway), and the spaces' folders at the top that no store lists (store.UnlistedSpaces), whose tasks would read as none: Zonewiki's own state, no store's file
+	"internal/access/opensequences.go OpenSequencesSeen":    2, // .zone/sequences listed (store.OpenSequences) for the admin page's notice: Zonewiki's own state, no store's file
+	"internal/access/pagepaths.go WikiRoot":                 1,
+	"internal/access/pagepaths.go walkPages":                3,
+	"internal/access/pagepaths.go wikiPages":                1, // the git store's NoRepository (.git looked for), handed in by OpenPages for its Log: HistoryHas's before
+	"internal/access/place.go madeSpacesOnDisk":             1,
+	"internal/access/place.go readDirThere":                 1,
+	"internal/access/place.go spacedStrayEntries":           1, // the stores' folders on disk (store.StoreFoldersOnDisk, the scan's own listing): a stray is what no space lists, which the router's table leaves out
+	"internal/access/placefolders.go PlaceLeftRefused":      1, // what no store keeps at exactly a space's folder (store.StorePlaceAt), before its end or removal
+	"internal/access/placefolders.go PlaceOnDisk":           1, // a store's folder no store keeps (store.StorePlaceOnDisk): the stores' "nothing there" would call a stray folder free
+	"internal/access/spacefile.go AppendSpaceLog":           1,
+	"internal/access/spacefile.go EditHeldSpaceFile":        1,
+	"internal/access/spacefile.go LockSpaceFile":            2, // its own lock under the settings lock, shared (ShareSettings)
+	"internal/access/spacefile.go MainSpaceFileThere":       1,
+	"internal/access/spacefile.go SpaceFileCutOff":          2,
+	"internal/access/spacefile.go TakeSpaces":               2, // BetweenRequests: the stores read again (store.tookSettings rescans)
+	"internal/access/spacefile.go WriteGroupSpaces":         1,
+	"internal/access/spacefile.go WriteMainSpaceAtStart":    1,
+	"internal/access/spacefile.go WriteMainSpaceUntaken":    1,
+	"internal/access/spacefile.go WriteTombstone":           2,
+	"internal/access/spacefile.go SpaceFileNow":             4, // a deletion's look at the space's own file
+	"internal/access/spacefile.go RemoveHeldSpaceFile":      1,
+	"internal/access/spacefile.go LogSpaceDeleted":          1,
+	"internal/access/spacefile.go writeHeldSpaceFile":       2,
+	"internal/access/spacefileread.go HasPrivateSpaceFiles": 1,
+	"internal/access/spacefileread.go ReadSpace":            1,
+	"internal/access/spacefileread.go ReadSpaceFile":        1,
+	"internal/access/spacefileread.go SpaceFileNames":       1,
+	"internal/access/spacefileread.go SpaceFileThere":       1,
+	"internal/access/spacefileread.go SpacesLog":            1,
+	"internal/access/spacefileread.go WithSpaceFiles":       1,
+	"internal/access/access.go storeOrSpace":                1, // the spaces' folders at the top that no store lists (store.UnlistedSpaces): the router leaves them out, and a URL naming one would show it
+	"internal/access/spacelists.go listNameOwners":          1, // the spaces' folders at the top that no store lists (store.UnlistedSpaces): the router leaves them out, and their lists' names would show
+	"internal/access/spacelists.go spaceMoving":             1, // .zone/sequences listed (store.OpenSpaceIntents): Zonewiki's own state, no store's file
+	"internal/access/spacelists.go unlistedFiles":           1, // the registry of a space no store lists, opened by its folder (store.UnlistedFiles): read for its lists' names, which are then hidden
+	"internal/access/unsaved.go LoadUnsaved":                1,
+	"internal/access/unsaved.go WriteUnsaved":               1,
+	"internal/content/contentstruct.go NewIn":               1,
+	"internal/pages/cuttemps.go SweepAtStart":               4,
+	"internal/pages/cuttemps.go cutPacks":                   2,
+	"internal/pages/cuttemps.go cutTempsInnerRepo":          1,
+	"internal/pages/cuttemps.go cutTempsRealFolder":         1,
+	"internal/pages/cuttemps.go sweepAsides":                2,
+	"internal/shared/files.go DocsRoot":                     4,
+	"internal/shared/files.go ModTime":                      1,
+	"internal/shared/files.go PublicFiles":                  1,
+	"internal/shared/files.go PublicNear":                   3,
+	"internal/shared/files.go ReadDoc":                      1,
+	"internal/shared/files.go builtTime":                    2,
+	"internal/shared/files.go fsExists":                     1,
+	"internal/shared/files.go publicStampOf":                2,
+	"internal/shared/manual.go ManualFind":                  2,
+	"internal/shared/manual.go ManualPages":                 1,
+	"internal/shared/manual.go ManualTopics":                1,
+	"internal/pages/lastchange.go lastChangeRows":           1,
+	"internal/pages/spacedrop.go DropSpaceDrafts":           2,
+	"internal/pages/spacedrop.go dropDraftsIn":              1,
+	"internal/search/spacedrop.go dropQueriesOf":            2,
+	"internal/search/spacedrop.go dropSpaceIndex":           1,
+	"internal/search/spacedrop.go dropSpaceVectors":         3,
+	"internal/shared/watchdrop.go DropSpaceWatches":         2,
+	"internal/spaces/spacedrop.go DropSpacePlaces":          3,
+	"internal/tasks/spacedrop.go DropArchiveDocs":           3,
+	"internal/tasks/spacedrop.go DropTasksMark":             2,
+	"internal/pages/merge.go CleanLeftDrafts":               2,
+	"internal/pages/pagelog.go movePartOf":                  1, // a move's pairing (.zone/moves: store.MovePairingOf), no file of the wiki's
+	"internal/content/namehistory.go WatchesUnder":          1,
+	"internal/content/namehistory.go nameHistoryThere":      1,
+	"internal/shared/placelanding.go CommitThere":           1, // the pending text landed (LandWrites), as the six Land calls it replaces were
+	"internal/pages/merge.go DraftLeft":                     1,
+	"internal/pages/merge.go DropDraft":                     1,
+	"internal/pages/merge.go LeaveDraft":                    1,
+	"internal/pages/takennote.go NoteTaken":                 1,
+	"internal/pages/takennote.go Taken":                     1,
+	"internal/pages/moveuploads.go DropStagedCopies":        2,
+	"internal/pages/moveuploads.go untrackedIn":             1,
+	"internal/shared/placelanding.go landFileWrites":        2, // LandFiles' writes landed (LandWrites, or LandSequence across stores), as WritePagesOp's and CreateQuicknote's Land were
+	"internal/pages/pageopsimport.go ImportOp":              1,
+	"internal/pages/pageopsimport.go importBody":            1, // the converter's folder, not the wiki's
+	// A space's deletion for good: its intent in .zone/sequences and the store's own steps of it.
+	"internal/spaces/spaceerase.go deletesRemoved":            1, // .zone/repos, whether a removed user's home is a store
+	"internal/spaces/spaceerase.go eraseLocked":               1, // the settings lock
+	"internal/spaces/spaceerase.go eraseIntentWritten":        2, // the settings file read again, the intent
+	"internal/spaces/spaceerase.go eraseHeld":                 5,
+	"internal/spaces/spaceerase.go eraseRest":                 4,
+	"internal/spaces/spaceerase.go eraseWaits":                1,
 	"internal/spaces/spaceend.go unfinishedRefused":           1, // .zone/sequences listed (store.OpenSequences) for a move or deletion of the space left open: Zonewiki's own state, no store's file
 	"internal/tasks/taskfilesmend.go openSequenceRels":        1, // .zone/sequences listed (store.OpenSequences) for the files the start's mend leaves alone: Zonewiki's own state, no store's file
 	"internal/tasks/taskrecords.go SaveArchiveDocs":           1,
@@ -629,6 +639,9 @@ var storageReadsStay = map[string]string{
 	"internal/access/spacefile.go WriteMainSpaceAtStart":      zoneOwnFile,
 	"internal/access/spacefile.go WriteMainSpaceUntaken":      zoneOwnFile,
 	"internal/access/spacefile.go WriteTombstone":             zoneOwnFile,
+	"internal/access/spacefile.go SpaceFileNow":               zoneOwnFile,
+	"internal/access/spacefile.go RemoveHeldSpaceFile":        zoneOwnFile,
+	"internal/access/spacefile.go LogSpaceDeleted":            zoneOwnFile,
 	"internal/access/spacefile.go writeHeldSpaceFile":         zoneOwnFile,
 	"internal/access/spacefileread.go HasPrivateSpaceFiles":   zoneOwnFile,
 	"internal/access/spacefileread.go ReadSpace":              zoneOwnFile,

@@ -1,0 +1,459 @@
+package spaces
+
+// A closed space deleted for good (DeleteSpaceOp), and one a stop left
+// finished at the start, on git and on SQLite: at every step the space is
+// whole and closed or gone, and no list's name of it is ever shown.
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// deleteStep: a step of a deletion a test stops at; git: git's alone.
+type deleteStep struct {
+	at  store.Step
+	git bool
+}
+
+// deleteSteps: every step of a deletion, in their order.
+var deleteSteps = []deleteStep{{stepEraseIntent, false}, {"erase-folder", false}, {"erase-list", true}, {stepEraseFile, false},
+	{stepEraseTaken, false}, {stepEraseGone, false}, {stepEraseClean, false}, {"erase-bytes", false}}
+
+// errDeleteStop: a test's stop.
+var errDeleteStop = errors.New("stopped by the test")
+
+// deleteWiki: a wiki with the admin dana and the users alice and bob; and
+// file, alice's made space shed or a private one of hers, closed, with a
+// page and the list attic, in git's store or SQLite's.
+func deleteWiki(t *testing.T, sqlite bool, file string) (wk *spacesTestWiki, folder string) {
+	t.Helper()
+	if sqlite && store.OpenerInUse() == nil {
+		wk = spacesOnSQLite(t)
+	} else {
+		wk = testSpaces(t, nil)
+	}
+	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}, "bob": {Name: "bob"}, "dana": {Name: "dana", Role: "admin"}}
+	folder, text := file, "title = The shed\nmembers = alice:owns\n"
+	if private, ok := strings.CutPrefix(file, "~"); ok {
+		folder, text = "~/"+private, "title = Quillwort\n"
+	}
+	spacesWriteSpace(t, wk, file, text)
+	spacesWriteSpace(t, wk, "yard", "title = Yard\nmembers = alice:owns, bob:writes\n")
+	wk.PageStore() // opened before the first landing, after the stores are read again
+	page, lists := "# Plan\n", `{"lists":[{"name":"attic"}]}`
+	spacesSQLiteLand(t, wk, "alice", "yard/other.md", &page)
+	spacesSQLiteLand(t, wk, "alice", folder+"/plan.md", &page)
+	spacesSQLiteLand(t, wk, "alice", folder+"/_tasks/lists.json", &lists)
+	spacesWriteSpace(t, wk, file, text+"ended = yes\n")
+	return wk, folder
+}
+
+// onDeleteStores: run on git's store and on SQLite's.
+func onDeleteStores(t *testing.T, run func(t *testing.T, sqlite bool)) {
+	if store.OpenerInUse() == nil { // else the suite runs on SQLite
+		t.Run("git", func(t *testing.T) { run(t, false) })
+	}
+	t.Run("sqlite", func(t *testing.T) { run(t, true) })
+}
+
+// deleteYes: file deleted for good by user, its question answered with yes.
+func deleteYes(t *testing.T, wk *spacesTestWiki, user, file, typed string) (answer string, err error) {
+	t.Helper()
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		var ask *shared.AskError
+		if _, err = wk.DeleteSpaceOp(ph, access.AsUser(user), file, "", ""); !errors.As(err, &ask) {
+			return
+		}
+		answer, err = wk.DeleteSpaceOp(ph, access.AsUser(user), file, typed, ask.Digest())
+	})
+	return answer, err
+}
+
+// deleteStart: what the next start does of it; its log.
+func deleteStart(t *testing.T, wk *spacesTestWiki) string {
+	t.Helper()
+	return spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
+}
+
+// deleteHides: whether a message naming the list attic is hidden from every
+// user of the wiki.
+func deleteHides(wk *spacesTestWiki) bool {
+	for _, user := range []string{"alice", "bob", "dana"} {
+		if strings.Contains(wk.HideNames(access.AsUser(user), "Rename #attic to x", nil), "attic") {
+			return false
+		}
+	}
+	return true
+}
+
+// deletePageThere: a page or a version of the space in folder is there.
+func deletePageThere(t *testing.T, wk *spacesTestWiki, sqlite bool, folder string) bool {
+	t.Helper()
+	sqlite = sqlite || store.OpenerInUse() != nil
+	there := false
+	if err := wk.PageStore().Names(t.Context(), storage.Under(folder), func(string) bool { there = true; return true }); err != nil && sqlite {
+		t.Fatal(err)
+	}
+	if sqlite {
+		return there || wk.FolderHasHistory(folder)
+	}
+	_, err := os.Lstat(wk.Cfg.Data + "/" + folder)
+	return err == nil
+}
+
+// deleteGone: t fails unless nothing is left of the space file but, for a
+// made one, its tombstone and its one line in the log, and yard is whole.
+func deleteGone(t *testing.T, wk *spacesTestWiki, sqlite bool, file, folder string) {
+	t.Helper()
+	if open, err := os.ReadDir(wk.StatePath("sequences")); err != nil || len(open) > 0 {
+		t.Errorf("left open: %v, %v", open, err)
+	}
+	if deletePageThere(t, wk, sqlite, folder) {
+		t.Error("something of it is still there")
+	}
+	if _, listed, err := wk.RepoFirstCommit(storage.StoreKey(folder)); err != nil || listed {
+		t.Errorf("on the list of the repositories: %v, %v", listed, err)
+	}
+	b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, file))
+	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
+	if file == "shed" {
+		if string(b) != "ended = erased\nlists = attic\n" || strings.Count(string(log), `"deleted":true`) != 1 {
+			t.Errorf("its file: %q, %v; the log: %s", b, err, log)
+		}
+		if !deleteHides(wk) || !wk.SpaceNameTaken("shed") {
+			t.Error("its list's name is shown, or its name is free")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) || strings.Contains(string(log), "journal") {
+		t.Errorf("its file: %q, %v; the log: %s", b, err, log)
+	}
+	if page, err := spacesPageText(t, wk, "yard/other"); err != nil || page != "# Plan\n" {
+		t.Errorf("another space's page: %q, %v", page, err)
+	}
+}
+
+// A stop after any step: before its folder or rows go the space is whole
+// and closed, afterwards it is gone, never half; Reopen is refused, a made
+// one's list's name is hidden at every step, and the next start finishes
+// it, once.
+func TestADeletionStoppedAnywhereIsFinishedAtTheStart(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, file := range []string{"shed", "~alice/journal"} {
+			for _, step := range deleteSteps {
+				if sqlite && step.git {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s %s", file, step.at), func(t *testing.T) {
+					wk, folder := deleteWiki(t, sqlite, file)
+					stop, stopped := true, false
+					wk.Steps = func(at store.Step, _ store.Landing) error {
+						if !strings.HasPrefix(string(at), "erase-") {
+							return nil
+						}
+						if file == "shed" && !deleteHides(wk) {
+							t.Errorf("at %s its list's name is shown", at)
+						}
+						if stop && at == step.at {
+							stopped = true
+							return errDeleteStop
+						}
+						return nil
+					}
+					answer, err := deleteYes(t, wk, "alice", file, folder[strings.LastIndex(folder, "/")+1:])
+					late := slices.Contains([]store.Step{stepEraseClean, "erase-bytes"}, step.at)
+					if !stopped || late != (err == nil) || late && !strings.Contains(answer, "goes on with it at its next start") ||
+						!late && !strings.Contains(err.Error(), "can't be undone, but a step failed") {
+						t.Fatalf("stopped %v: %q, %v", stopped, answer, err)
+					}
+					if there := deletePageThere(t, wk, sqlite, folder); there != (step.at == stepEraseIntent) {
+						t.Errorf("something of it there: %v", there)
+					}
+					if file == "shed" && !deleteHides(wk) {
+						t.Error("stopped, its list's name is shown")
+					}
+					if err := wk.RestoreSpaceOp(access.AsUser("alice"), file, ""); err == nil || errors.As(err, new(*shared.AskError)) {
+						t.Errorf("reopened: %v", err)
+					}
+					stop = false
+					if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
+						t.Errorf("the start: %q", said)
+					}
+					deleteGone(t, wk, sqlite, file, folder)
+					if said := deleteStart(t, wk); said != "" {
+						t.Errorf("the start after: %q", said)
+					}
+				})
+			}
+		}
+	})
+}
+
+// Deleted in one go: asked first, the word typed, then gone; a private
+// name is free again for its user, who starts with nothing.
+func TestDeleteSpaceForGood(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, file := range []string{"shed", "~alice/journal"} {
+			wk, folder := deleteWiki(t, sqlite, file)
+			name := folder[strings.LastIndex(folder, "/")+1:]
+			if _, err := deleteYes(t, wk, "alice", file, "The shed"); err == nil || !strings.HasSuffix(err.Error(), "type "+name+".") {
+				t.Errorf("%s, another word typed: %v", file, err)
+			}
+			if _, err := deleteYes(t, wk, "bob", file, name); err != refusal.ErrNotFound {
+				t.Errorf("%s, by bob: %v", file, err)
+			}
+			if !deletePageThere(t, wk, sqlite, folder) {
+				t.Fatalf("%s: gone too early", file)
+			}
+			answer, err := deleteYes(t, wk, "alice", file, name)
+			if err != nil || !strings.HasSuffix(answer, " is deleted for good.") {
+				t.Fatalf("%s: %q, %v", file, answer, err)
+			}
+			deleteGone(t, wk, sqlite, file, folder)
+			if _, err := deleteYes(t, wk, "alice", file, name); err != refusal.ErrNotFound {
+				t.Errorf("%s again: %v", file, err)
+			}
+			if file == "shed" {
+				continue
+			}
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				_, err = wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "New")
+			})
+			if err != nil || deletePageThere(t, wk, sqlite, folder) && sqlite {
+				t.Errorf("made anew: %v", err)
+			}
+		}
+	})
+}
+
+// What isn't closed, the main space and a home of a user aren't there to
+// delete, for an admin neither; an admin deletes another's closed one, told
+// its name and owner alone, in the log too.
+func TestWhoDeletesASpace(t *testing.T) {
+	wk, _ := deleteWiki(t, false, "~alice/journal")
+	spacesWriteSpace(t, wk, "~alice/open", "title = Foxglove\n")
+	for _, file := range []string{"yard", "main", "~alice", "~alice/open", "~alice/home", "~nobody", "~", "~alice/", "nothere", "../x", "~../x"} {
+		for _, user := range []string{"alice", "bob", "dana"} {
+			if _, err := deleteYes(t, wk, user, file, "x"); err != refusal.ErrNotFound || wk.DeletesSpace(access.AsUser(user), file) {
+				t.Errorf("%s by %s: %v", file, user, err)
+			}
+		}
+	}
+	for _, user := range []access.Asker{{Name: "dana", ReadOnly: true}, {Name: "alice", ReadOnly: true}, access.AsUser("bob")} {
+		if wk.DeletesSpace(user, "~alice/journal") {
+			t.Errorf("%+v deletes it", user)
+		}
+	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err := wk.DeleteSpaceOp(ph, access.AsUser("dana"), "~alice/journal", "", "")
+		if err == nil || !strings.HasPrefix(err.Error(), "Delete the private space journal of alice for good? ") || strings.Contains(err.Error(), "Quillwort") {
+			t.Errorf("dana is asked: %v", err)
+		}
+	})
+	var answer string
+	var err error
+	said := spacesStderrOf(t, func() { answer, err = deleteYes(t, wk, "dana", "~alice/journal", "journal") })
+	if err != nil || answer != "The private space journal of alice is deleted for good." || !strings.Contains(said, "dana deleted the space ~alice/journal for good") ||
+		strings.Contains(said, "Quillwort") || strings.Contains(said, "attic") {
+		t.Errorf("by dana: %q, %v; the log: %q", answer, err, said)
+	}
+}
+
+// A removed user's private space, open too, and their home are an admin's
+// to delete; not once the settings file has the user again; and a deletion
+// begun is finished at the start though they are back, and though who asked
+// for it is gone.
+func TestARemovedUsersSpacesAreDeleted(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, file := range []string{"~alice/journal", "~alice"} {
+			wk, _ := deleteWiki(t, sqlite, "~alice/journal")
+			spacesWriteSpace(t, wk, "~alice/journal", "title = Quillwort\n") // open
+			page, folder, typed := "# Mine\n", "~/alice/journal", "journal"
+			spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+			if file == "~alice" {
+				folder, typed = "~/alice/home", "alice"
+			}
+			alice := wk.Settings().Users["alice"]
+			delete(wk.Settings().Users, "alice")
+			if wk.DeletesSpace(access.AsUser("bob"), file) || !wk.DeletesSpace(access.AsUser("dana"), file) {
+				t.Fatalf("%s: bob %v, dana %v", file, wk.DeletesSpace(access.AsUser("bob"), file), wk.DeletesSpace(access.AsUser("dana"), file))
+			}
+			before, _ := os.ReadFile(wk.ConfigPath())
+			mustDo(t, os.WriteFile(wk.ConfigPath(), []byte("[user alice]\npassword = "+people.HashPassword("pw")+"\n"), 0o600))
+			if _, err := deleteYes(t, wk, "dana", file, typed); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "nothing changed") {
+				t.Errorf("%s, alice in the file again: %v", file, err)
+			}
+			mustDo(t, os.WriteFile(wk.ConfigPath(), before, 0o600))
+			wk.Steps = func(at store.Step, _ store.Landing) error {
+				if at == stepEraseIntent {
+					return errDeleteStop
+				}
+				return nil
+			}
+			if _, err := deleteYes(t, wk, "dana", file, typed); err == nil || !deletePageThere(t, wk, sqlite, folder) {
+				t.Fatalf("%s: %v", file, err)
+			}
+			wk.Steps = nil
+			delete(wk.Settings().Users, "dana")
+			wk.Settings().Users["alice"] = alice
+			said := deleteStart(t, wk)
+			if deletePageThere(t, wk, sqlite, folder) || !strings.Contains(said, "is finished") {
+				t.Errorf("%s after the start: %q", file, said)
+			}
+			if there, err := wk.SpaceFileThere("~alice/journal"); err != nil || there != (file == "~alice") {
+				t.Errorf("%s: journal's file there: %v, %v", file, there, err)
+			}
+		}
+	})
+}
+
+// A start that can't finish a deletion keeps it, says why and what waits,
+// and holds its name; mended, the next one finishes it. Here the space's
+// file is damaged, so its list's name can't be kept: it is hidden still.
+func TestAStartThatCantFinishADeletionKeepsIt(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, folder := deleteWiki(t, sqlite, "shed")
+		wk.Steps = func(at store.Step, _ store.Landing) error {
+			if at == "erase-folder" {
+				return errDeleteStop
+			}
+			return nil
+		}
+		if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err == nil {
+			t.Fatal("not stopped")
+		}
+		wk.Steps = nil
+		path := wk.StatePath(people.SpaceFilesDir, "shed")
+		mustDo(t, os.WriteFile(path, []byte("ended = perhaps\n"), 0o600))
+		for range 2 {
+			said := deleteStart(t, wk)
+			if !strings.Contains(said, "the space shed") || !strings.Contains(said, "waits, at the stage \"\"") || !strings.Contains(said, "hidden from everyone") {
+				t.Errorf("the log: %q", said)
+			}
+			if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart {
+				t.Fatalf("not kept: %+v, %v", open, err)
+			}
+			if !deleteHides(wk) || !wk.SpaceNameTaken("shed") {
+				t.Error("its list's name is shown, or its name is free")
+			}
+		}
+		mustDo(t, os.WriteFile(path, []byte("ended = yes\n"), 0o600))
+		deleteStart(t, wk)
+		deleteGone(t, wk, sqlite, "shed", folder)
+	})
+}
+
+// An intent of a made space that doesn't say its lists finishes nothing
+// of its file: their names would be shown.
+func TestADeletionThatDoesntSayItsListsWaits(t *testing.T) {
+	wk, _ := deleteWiki(t, false, "shed")
+	_, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: "shed", Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
+	mustDo(t, err)
+	if said := deleteStart(t, wk); !strings.Contains(said, "doesn't say the names of its lists") || !deleteHides(wk) {
+		t.Errorf("the log: %q, hidden %v", said, deleteHides(wk))
+	}
+}
+
+// Nothing is written where what must be known before the intent isn't: the
+// lists' registry, the folder of the spaces' files, or an open change.
+func TestADeletionRefusedChangesNothing(t *testing.T) {
+	spacesOnDiskOnly(t, "the list of the repositories and a folder's files only a disk has")
+	for what, harm := range map[string]func(t *testing.T, wk *spacesTestWiki){
+		"registry":  func(t *testing.T, wk *spacesTestWiki) { spacesByHand(t, wk, "shed/_tasks/lists.json", "[[[") },
+		"sequences": func(t *testing.T, wk *spacesTestWiki) { closeOpenWrite(t, wk, "{") },
+		"files": func(t *testing.T, wk *spacesTestWiki) {
+			mustDo(t, os.Rename(wk.StatePath(people.SpaceFilesDir), wk.StatePath("away")))
+		},
+		"off the list": func(t *testing.T, wk *spacesTestWiki) { mustDo(t, os.Remove(wk.StatePath(store.ReposListName))) },
+	} {
+		wk, _ := deleteWiki(t, false, "shed")
+		harm(t, wk)
+		before, _ := os.ReadDir(wk.StatePath("sequences"))
+		_, err := deleteYes(t, wk, "alice", "shed", "shed")
+		after, _ := os.ReadDir(wk.StatePath("sequences"))
+		if !spacesRefusedWith(err, refusal.RefusedConflict) || len(before) != len(after) {
+			t.Errorf("%s: %v, %d open", what, err, len(after))
+		}
+		if _, err := os.Stat(wk.Cfg.Data + "/shed/plan.md"); err != nil {
+			t.Errorf("%s: its page: %v", what, err)
+		}
+	}
+}
+
+// Who may is asked again once the locks are had: an admin no admin any more
+// by then neither reopens nor deletes, a made space or another's private
+// one.
+func TestARightLostWhileWaitingEndsNothing(t *testing.T) {
+	for _, file := range []string{"shed", "~alice/journal"} {
+		for _, step := range []string{"reopen", "delete"} {
+			wk, _ := deleteWiki(t, false, file)
+			dana := access.AsUser("dana")
+			var ask *shared.AskError
+			do := func(yes string) (err error) {
+				if step == "reopen" {
+					return wk.RestoreSpaceOp(dana, file, yes)
+				}
+				wk.WithPagesLocked(func(ph shared.PagesHeld) {
+					_, err = wk.DeleteSpaceOp(ph, dana, file, file[strings.LastIndex(file, "/")+1:], yes)
+				})
+				return err
+			}
+			if err := do(""); !errors.As(err, &ask) {
+				t.Fatalf("%s %s: %v", step, file, err)
+			}
+			h, err := wk.LockSettings()
+			mustDo(t, err)
+			done := make(chan error)
+			go func() { done <- do(ask.Digest()) }()
+			time.Sleep(100 * time.Millisecond) // past the first look, waiting for the lock
+			users := map[string]*people.User{"alice": {Name: "alice"}, "dana": {Name: "dana"}}
+			wk.Current.Store(wk.Settings().WithUsers(users))
+			h.Unlock()
+			if err := <-done; err != refusal.ErrNotFound {
+				t.Errorf("%s %s: %v", step, file, err)
+			}
+			if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, file)); !strings.Contains(string(b), "ended = yes") {
+				t.Errorf("%s %s: its file %q", step, file, b)
+			}
+		}
+	}
+}
+
+// Reopen and Delete for good at once: one of them wins, whole, and neither
+// waits on the other for good (closingMu).
+func TestReopenAgainstDelete(t *testing.T) {
+	for range 8 {
+		wk, folder := deleteWiki(t, false, "shed")
+		alice := access.AsUser("alice")
+		var restore *shared.AskError
+		if err := wk.RestoreSpaceOp(alice, "shed", ""); !errors.As(err, &restore) {
+			t.Fatal(err)
+		}
+		reopened, deleted := make(chan error, 1), make(chan error, 1)
+		go func() { reopened <- wk.RestoreSpaceOp(alice, "shed", restore.Digest()) }()
+		go func() { _, err := deleteYes(t, wk, "alice", "shed", "shed"); deleted <- err }()
+		var errs [2]error
+		for i, c := range []chan error{reopened, deleted} {
+			select {
+			case errs[i] = <-c:
+			case <-time.After(20 * time.Second):
+				t.Fatal("they wait on each other")
+			}
+		}
+		if (errs[0] == nil) == (errs[1] == nil) {
+			t.Fatalf("Reopen: %v; Delete: %v", errs[0], errs[1])
+		}
+		if there := deletePageThere(t, wk, false, folder); there != (errs[0] == nil) {
+			t.Errorf("reopened %v, its page there %v", errs[0] == nil, there)
+		}
+	}
+}

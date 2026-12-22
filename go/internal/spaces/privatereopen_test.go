@@ -96,7 +96,7 @@ func TestAnAdminIsToldNothingOfAPrivateSpaceItCantReopen(t *testing.T) {
 	}
 	closeOpenWrite(t, wk, `{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "~/alice/journal", "direction": "erase", "erase": {"owner": "alice"}, "stage": "clean"}`)
 	err := wk.RestoreSpaceOp(dana, "~alice/journal", "")
-	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), "The private space journal of alice can't be closed or reopened now") {
+	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), "The private space journal of alice can't be closed, reopened or deleted now") {
 		t.Fatalf("dana beside its deletion: %v", err)
 	}
 	privateReopenTells(t, "the refusal", err.Error())

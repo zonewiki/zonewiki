@@ -138,7 +138,7 @@ func TestImportRefusesWhereClosedCantBeTold(t *testing.T) {
 // The intents are written as the store's file says them (spaceIntentFile,
 // whose SpaceUnderway package store tests).
 func TestExportRefusesWhileASpaceIsUnderway(t *testing.T) {
-	const words = "A space is being deleted or moved. Start Zonewiki once to finish it, then export again."
+	const words = "A space is being deleted for good. Start Zonewiki once to finish it, then export again."
 	erase := `{"format": 2, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "key": "ops", "direction": "erase", "erase": {}, "stage": "clean"}`
 	older := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["~/alice/plans", "plans"], "direction": "share", "file": {}, "stage": "own"}`
 	intent := func(data, text string) {
@@ -148,7 +148,7 @@ func TestExportRefusesWhileASpaceIsUnderway(t *testing.T) {
 	if _, err := transferClosedExport(t, data); err != nil {
 		t.Fatalf("none open: %v", err)
 	}
-	const untold = "whether a space is being deleted or moved can't be told"
+	const untold = "whether a space is being deleted for good can't be told"
 	for text, want := range map[string]string{older: untold, erase: words, "{": untold} {
 		intent(data, text)
 		if _, err := transferClosedExport(t, data); err == nil || !strings.HasPrefix(err.Error(), want) {

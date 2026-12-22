@@ -305,6 +305,75 @@ func (ac *Access) WriteTombstone(h *store.SettingsLock, name string, lists []str
 	return err
 }
 
+// SpaceFileNow: the space's file (a made space's, or user's private space
+// name's) as it is on the disk now, or an error where it isn't a regular
+// file that can be read, the Space then its name alone. The folder of the
+// spaces' files is asked first, alone for the file "": not there, or not
+// reached, it is an error, never "no file". For a deletion for good.
+func (ac *Access) SpaceFileNow(file, user, name string) (people.Space, error) {
+	sp := people.Space{Name: name, Title: people.DefaultTitle(name)}
+	dir := ac.StatePath(people.SpaceFilesDir)
+	if fi, err := os.Stat(dir); err != nil {
+		return sp, fmt.Errorf("the folder of the spaces' files can't be looked at: %w", err)
+	} else if !fi.IsDir() {
+		return sp, fmt.Errorf("%s, the folder of the spaces' files, is none", dir)
+	}
+	if file == "" {
+		return sp, nil
+	}
+	path := filepath.Join(dir, file)
+	fi, err := os.Lstat(path)
+	switch {
+	case err != nil:
+		return sp, err
+	case !fi.Mode().IsRegular():
+		return sp, fmt.Errorf("%s is no regular file", path)
+	case user != "":
+		sp = people.ReadPrivateSpace(path, user, name)
+	default:
+		sp = people.ReadSpace(path, name)
+	}
+	if sp.Broken != "" {
+		return sp, fmt.Errorf("%s can't be read: an admin mends it first", people.SpaceFileName(file))
+	}
+	return sp, nil
+}
+
+// RemoveHeldSpaceFile: a private space's file (~<user>/<name>) and its lock
+// removed, durably; nothing where it is gone. The caller holds the
+// settings lock h, so nobody holds the file's.
+func (ac *Access) RemoveHeldSpaceFile(h *store.SettingsLock, file string) error {
+	path, err := ac.HeldSpaceFile(h, file)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(path)
+	for _, at := range []string{path, filepath.Join(dir, "."+filepath.Base(path)+".lock")} {
+		if err := os.Remove(at); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return atomicfile.SyncDirs(ac.Cfg.Data, dir)
+}
+
+// LogSpaceDeleted: the line in .zone/spaces.log that by deleted the made
+// space name for good, once: its name is never another's, so where the log
+// has one it is this deletion's, run again. The caller holds the settings
+// lock (_).
+func (ac *Access) LogSpaceDeleted(_ *store.SettingsLock, by, name string) error {
+	b, err := os.ReadFile(ac.StatePath(people.SpacesLogName))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for line := range strings.Lines(string(b)) {
+		var l people.SpaceLogLine
+		if json.Unmarshal([]byte(line), &l) == nil && l.Space == name && l.Deleted {
+			return nil
+		}
+	}
+	return ac.AppendSpaceLog(people.SpaceLogLine{At: ac.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name, Deleted: true})
+}
+
 // spaceFilePath: the path of the space's file, its folder made where it
 // isn't there.
 func (ac *Access) spaceFilePath(file string) (string, error) {

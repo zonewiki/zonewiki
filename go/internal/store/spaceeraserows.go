@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
 
@@ -49,6 +50,11 @@ func (st *Store) eraseSpaceRows(in *sequenceIntent) (storage.SpaceEraser, error)
 		return nil, fmt.Errorf("the pages' store isn't open: %q not deleted", e.Key)
 	}
 	_, err := landTried(func() (storage.Landed, error) { return storage.Landed{}, er.EraseSpace(context.Background(), e) })
+	if err != nil {
+		err = fmt.Errorf("%w. Where that can't be mended, remove the folder %s/%s/%s and delete the space again; "+
+			"past the stage %q its rows are gone, and what they held may then stay in %s",
+			err, people.StateDirName, sequencesFolder, in.space.ID, SpaceStageStart, DBName)
+	}
 	return er, err
 }
 

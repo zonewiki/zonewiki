@@ -124,7 +124,7 @@ func (sps *Spaces) planClose(user access.Asker, c closing) (spaceEnd, error) {
 	return end, nil
 }
 
-// unfinishedRefused: the refusal of closing or reopening the space c,
+// unfinishedRefused: the refusal of closing, reopening or deleting the space c,
 // called title, while a sequence left open (OpenSequences) names it: its
 // deletion for good, at any stage; a change across spaces of any kind with
 // a part in its store. Only what the next start goes on with is said so:
@@ -132,7 +132,7 @@ func (sps *Spaces) planClose(user access.Asker, c closing) (spaceEnd, error) {
 // admin; one that can't be read, an older version's move of a space too,
 // may name any space, so it refuses as every write is refused then
 // (pagefiles.SequenceUnread). Asked under the file's lock, which no
-// deletion writes its intent beside (LockSpaceFile).
+// deletion writes its intent beside (LockSpaceFile), or a deletion's own.
 func (sps *Spaces) unfinishedRefused(c closing, title string) error {
 	open, err := sps.OpenSequences()
 	if err != nil {
@@ -270,6 +270,8 @@ func (sps *Spaces) RestoreSpaceOp(user access.Asker, file, confirmed string) err
 		}
 		return refusal.ErrNotFound
 	}
+	sps.closingMu.Lock()
+	defer sps.closingMu.Unlock()
 	reopened := false
 	err := sps.changeClosing(user, c, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
 		if err := sps.restoreRefused(user, c, was, confirmed); err != nil || !was.Ended {
@@ -287,7 +289,8 @@ func (sps *Spaces) RestoreSpaceOp(user access.Asker, file, confirmed string) err
 
 // restoreRefused: why reopening the space c as its file has it (was), said
 // yes to with confirmed, is refused (one deleted or closed for good
-// meanwhile, a change of it left unfinished) or asked first (restoreAsk);
+// meanwhile, user no longer one who reopens it, a change of it left
+// unfinished) or asked first (restoreAsk);
 // nil where it goes ahead, or where it isn't closed (reopened meanwhile:
 // nothing to do).
 func (sps *Spaces) restoreRefused(user access.Asker, c closing, was people.Space, confirmed string) error {
@@ -298,6 +301,8 @@ func (sps *Spaces) restoreRefused(user access.Asker, c closing, was people.Space
 		return closedForGoodRefused(was)
 	case !was.Ended:
 		return nil
+	case !sps.reopens(user, c): // a right lost while the locks were waited for
+		return refusal.ErrNotFound
 	}
 	if err := sps.unfinishedRefused(c, c.called(user, was)); err != nil {
 		return err

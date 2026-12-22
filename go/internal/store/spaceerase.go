@@ -103,9 +103,9 @@ func (f spaceIntentFile) checkErase() error {
 }
 
 // badListName: name can't be one of the names kept in a line, commas
-// between.
+// between: U+2028 and U+2029 too, which some editors break a line at.
 func badListName(name string) bool {
-	return name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return r == ',' || unicode.IsControl(r) })
+	return name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return r == ',' || r == '\u2028' || r == '\u2029' || unicode.IsControl(r) })
 }
 
 // archiveOf: whether name is an archive's of an adopt of key, as adopt
@@ -145,8 +145,9 @@ func (st *Store) spaceErasable(key storage.StoreKey) error {
 
 // eraseFolderWhole: nil where the folder of key, listed, holds its
 // repository itself (gitInside, repoGoesAlong), none of whose objects
-// another space borrows (gitLent), and nothing mounted (mountBelow): what
-// is deleted with it is the space's alone, and all of it.
+// another space borrows (gitLent), and nothing mounted (mountBelow), nor
+// above it (mountAbove): what is deleted with it is the space's alone, and
+// all of it.
 func (st *Store) eraseFolderWhole(key storage.StoreKey) error {
 	dir := keyDir(st.Cfg.Data, key)
 	if err := gitInside(st.Cfg.Data, dir); err != nil {
@@ -158,7 +159,33 @@ func (st *Store) eraseFolderWhole(key storage.StoreKey) error {
 	if err := st.gitLent(key); err != nil {
 		return err
 	}
-	return mountBelow(dir)
+	if err := mountBelow(dir); err != nil {
+		return err
+	}
+	return mountAbove(st.Cfg.Data, filepath.Dir(dir), st.StatePath(sequencesFolder))
+}
+
+// mountAbove: nil where the folders at, below the wiki's folder data, and
+// every one between lie on data's own mount, so that a space's folder can be
+// renamed from one to the other; refused, naming it, where another is
+// mounted at one, or that can't be told. One not there yet is passed over.
+func mountAbove(data string, at ...string) error {
+	for _, dir := range at {
+		for ; dir != data && len(dir) > len(data); dir = filepath.Dir(dir) {
+			if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			same, err := SameMount(dir, filepath.Dir(dir))
+			if err != nil {
+				return fmt.Errorf("whether another disk or folder is mounted at %s can't be told (%w): the space isn't deleted, nothing written", dir, err)
+			}
+			if !same {
+				return fmt.Errorf("another disk or folder is mounted at %s, so the space's folder can't be renamed into Zonewiki's: "+
+					"the space isn't deleted, nothing written; unmount it, or keep the whole wiki on one", dir)
+			}
+		}
+	}
+	return nil
 }
 
 // gitInside: nil where dir, a space's folder in the wiki's (data), holds

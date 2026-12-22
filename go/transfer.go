@@ -307,16 +307,16 @@ func listedRepos(wk *wiki.Wiki, repos []exportRepo) ([]store.RepoMade, error) {
 	return listed, nil
 }
 
-// noSpaceUnderway: no space is halfway through a move or a deletion for
+// noSpaceUnderway: no space is halfway through a deletion for
 // good (Store.SpaceUnderway), or an error: a copy made now would hold
 // part of it, or what is being erased.
 func noSpaceUnderway(wk *wiki.Wiki) error {
 	underway, err := wk.Store.SpaceUnderway()
 	if err != nil {
-		return fmt.Errorf("whether a space is being deleted or moved can't be told: %w", err)
+		return fmt.Errorf("whether a space is being deleted for good can't be told: %w", err)
 	}
 	if underway {
-		return errors.New("A space is being deleted or moved. Start Zonewiki once to finish it, then export again.")
+		return errors.New("A space is being deleted for good. Start Zonewiki once to finish it, then export again.")
 	}
 	return nil
 }

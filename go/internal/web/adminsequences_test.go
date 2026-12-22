@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -231,5 +232,11 @@ func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
 		if strings.Contains(body, "is at its place again") != held {
 			t.Errorf("%q: says a folder is in its way %v, want %v", stage, !held, held)
 		}
+	}
+	if err := errors.Join(os.Remove(filepath.Join(dir, "intent.json")), os.Mkdir(filepath.Join(dir, "space"), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if body := adminSequencesBody(t, web(wk), "/admin/wiki"); !strings.Contains(body, "deletion for good is lost") || !strings.Contains(body, "<code>.zone/sequences/"+id+"</code>") {
+		t.Errorf("its record lost: %s", body)
 	}
 }

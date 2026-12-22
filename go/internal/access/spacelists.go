@@ -243,6 +243,21 @@ func (ac *Access) spaceRegistry(owner Owner, keys []storage.StoreKey) (*taskfile
 	return r, nil
 }
 
+// SpaceListNames: the names of owner's lists by its registry, read strictly
+// wherever its space is kept (spaceRegistry): none where it has none, an
+// error where that can't be told.
+func (ac *Access) SpaceListNames(owner Owner) ([]string, error) {
+	r, err := ac.spaceRegistry(owner, ac.HistoryKeys())
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, l := range r.Lists {
+		names = append(names, l.Name)
+	}
+	return names, nil
+}
+
 // spaceRegistryStamp: the stamp of owner's registry, wherever its space
 // is kept (unlistedFiles); "" where there is none, an error where it
 // can't be looked at.

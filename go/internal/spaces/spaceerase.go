@@ -1,0 +1,446 @@
+// A closed space deleted for good (docs/spec/spaces.md, A space deleted
+// for good): DeleteSpaceOp, asked first, and what a stop left of one
+// finished at the start (FinishSpaceMove, spacemove.go). Its intent
+// (store.SpaceIntent) once written, the space is certain to go. Which
+// space it is of is a closing's (spaceclosing.go).
+//
+// The locks, in their order: the page lock, which the caller holds;
+// closingMu; the pack waited for (ClaimSpacePack); ReloadMu, the task
+// files', the settings file's, CommitMu, the pack claimed. Under all of
+// them the space is judged once more, the intent written and the space
+// taken away (eraseHeld); the rest (eraseRest) under the page lock alone.
+
+package spaces
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// The stops of a deletion for good beside the store's (a test's, Steps).
+const (
+	stepEraseIntent store.Step = "erase-intent" // its intent written
+	stepEraseFile   store.Step = "erase-file"   // the space's file a tombstone, or removed
+	stepEraseTaken  store.Step = "erase-taken"  // that in effect
+	stepEraseGone   store.Step = "erase-gone"   // the stage gone noted
+	stepEraseClean  store.Step = "erase-clean"  // the stage clean noted
+)
+
+// eraseStep: a test's stop after step at.
+func (sps *Spaces) eraseStep(at store.Step) error {
+	if sps.Steps == nil {
+		return nil
+	}
+	return sps.Steps(at, store.Landing{})
+}
+
+// deletingOf: the space DeleteSpaceOp's file names: one closingOf knows,
+// or a user's home, ~alice (a closing without a name).
+func (sps *Spaces) deletingOf(file string) (c closing, ok bool) {
+	user, private := strings.CutPrefix(file, place.UserMark)
+	if !private || strings.Contains(user, "/") {
+		return sps.closingOf(file)
+	}
+	_, ok = sps.Layout().PrivateSpaceFolder(user, "")
+	return closing{user: user}, ok && user != ""
+}
+
+// typed: the word whose typing confirms the deletion of c: its name, a
+// home's its user's.
+func (c closing) typed() string {
+	if c.name == "" {
+		return c.user
+	}
+	return c.name
+}
+
+// logged: the space c in the server's log, by its name and owner alone.
+func (c closing) logged() string {
+	if c.name == "" {
+		return place.UserMark + c.user
+	}
+	return c.file()
+}
+
+// calledDeleting: what the space c, sp as its file says it, is called to
+// user at the start of a sentence (called, and a home's words) and in one.
+func (c closing) calledDeleting(user access.Asker, sp people.Space) (first, within string) {
+	switch {
+	case c.name == "":
+		first = msgHomeOf.With(c.user).String()
+	case !c.theirs(user):
+		return sp.Title, sp.Title
+	default:
+		first = c.called(user, sp)
+	}
+	return first, "the " + strings.TrimPrefix(first, "The ")
+}
+
+// DeletesSpace: user may delete for good the space file names, and it is
+// there to delete (deletes).
+func (sps *Spaces) DeletesSpace(user access.Asker, file string) bool {
+	c, ok := sps.deletingOf(file)
+	return ok && sps.deletes(user, c)
+}
+
+// deletes: user deletes the space c for good, asked under the settings in
+// effect and a change waiting (UnderBoth): a closed made space its owner
+// or an admin, one closed for good too (ClosedTo), never the main space; a
+// closed private one who reopens it (reopensPrivate); and one of a user
+// the settings no longer have, closed or not, their home too, an admin
+// alone (deletesRemoved).
+func (sps *Spaces) deletes(user access.Asker, c closing) bool {
+	if c.user == "" {
+		p, ok := managedPlace(c.name)
+		return ok && c.name != place.MainSpaceFile && sps.UnderBoth(user, func(u access.Asker) bool { return sps.ClosedTo(p, u) })
+	}
+	return sps.UnderBoth(user, func(u access.Asker) bool {
+		if sps.SettingsUnder(u).Users[c.user] != nil {
+			return c.name != "" && sps.reopensPrivate(u, c.user, c.name)
+		}
+		return sps.deletesRemoved(u, c)
+	})
+}
+
+// deletesRemoved: u, an admin whose connection reaches all they do and who
+// may make private spaces, deletes the space c of a user who is none any
+// more: a private one with a file that can be read, or their home, where
+// the wiki keeps or kept anything in it.
+func (sps *Spaces) deletesRemoved(u access.Asker, c closing) bool {
+	if !sps.AdminWrites(u) || sps.ReachesLess(u) || !sps.MayMakePrivateSpace(u) {
+		return false
+	}
+	if c.name != "" {
+		k := sps.SettingsUnder(u).Spaces().PrivateKept(c.user, c.name)
+		return k != nil && k.Broken == ""
+	}
+	key := c.key(sps.Layout())
+	_, listed, err := sps.RepoFirstCommit(storage.StoreKey(key))
+	return err == nil && (listed || sps.FolderHasHistory(key))
+}
+
+// DeleteSpaceOp deletes the space file names (deletingOf: garden,
+// ~alice/journal, a removed user's home ~alice) for good for user, who may
+// (deletes); to anyone else there is no such space. Asked first (AskError);
+// it goes ahead where confirmed is the yes to that question and typed the
+// word it asks for, both checked before any lock is waited for and again
+// under all of them. answer: what to tell who asked once the space is
+// gone, that a rest waits for the next start too. An error: it isn't
+// deleted and nothing changed, or it is certain to go but waits
+// (msgSpaceDeleteWaits).
+func (sps *Spaces) DeleteSpaceOp(ph shared.PagesHeld, user access.Asker, file, typed, confirmed string) (answer string, err error) {
+	if err := sps.CheckHeld(ph, "DeleteSpaceOp"); err != nil {
+		return "", err
+	}
+	c, ok := sps.deletingOf(file)
+	if !ok {
+		return "", refusal.ErrNotFound
+	}
+	title, err := sps.deleteRefused(user, c, typed, confirmed)
+	if err != nil {
+		return "", err
+	}
+	si, err := sps.eraseLocked(c.key(sps.Layout()), func() (store.SpaceIntent, error) {
+		if _, err := sps.deleteRefused(user, c, typed, confirmed); err != nil {
+			return store.SpaceIntent{}, err
+		}
+		return sps.eraseIntent(user, c, title)
+	})
+	switch {
+	case err == nil:
+	case si.ID == "":
+		return "", err
+	case errors.Is(err, store.ErrEraseTakenBack):
+		oplog.Logf("the space %s isn't deleted for good: %v", c.logged(), err)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
+	case errors.Is(err, store.ErrEraseBackUnsynced):
+		eraseUnsyncedSaid(si, err)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeletedUnsynced, title)
+	default:
+		sps.eraseWaits(si, err)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, title)
+	}
+	oplog.Logf("%s deleted the space %s for good", user.Name, c.logged())
+	if err := sps.eraseRest(ph, si.ID); err != nil {
+		sps.eraseWaits(si, err)
+		return msgSpaceDeletedRest.With(title).String(), nil
+	}
+	return msgSpaceDeleted.With(title).String(), nil
+}
+
+// deleteRefused: why user's deletion of the space c isn't there to do, is
+// refused, or is asked first (its question, or the word typed is another
+// one); nil where it goes ahead. title: what the space is called to user.
+// The space's file is read from the disk, as it says now that the space is
+// closed.
+func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed string) (title string, err error) {
+	if !sps.deletes(user, c) {
+		return "", refusal.ErrNotFound
+	}
+	sp, err := sps.deletedFile(c)
+	title, within := c.calledDeleting(user, sp)
+	if err != nil {
+		oplog.Logf("the space %s isn't deleted for good: %v", c.logged(), err)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
+	}
+	removed := c.user != "" && sps.Settings().Users[c.user] == nil
+	if sp.Erased || !removed && !sp.Ended && !sp.EndedPrivate {
+		return "", refusal.ErrNotFound // deleted, or reopened, meanwhile
+	}
+	if err := sps.unfinishedRefused(c, title); err != nil {
+		return "", err
+	}
+	if ask := deleteAsk(c, within, removed); confirmed != ask.Digest() {
+		return "", ask
+	}
+	if strings.TrimSpace(typed) != c.typed() {
+		return "", refusal.Refuse(msgSpaceDeleteTyped, within, c.typed())
+	}
+	return title, nil
+}
+
+// deletedFile: the file of the space c as it is on the disk (SpaceFileNow);
+// a home has none.
+func (sps *Spaces) deletedFile(c closing) (people.Space, error) {
+	file := c.file()
+	if c.name == "" {
+		file = ""
+	}
+	return sps.SpaceFileNow(file, c.user, c.name)
+}
+
+// deleteAsk: what a deletion for good asks first: what goes, what stays,
+// by the space's kind, and the word to type. The space's file is its fact,
+// so a yes is none to another space of the title.
+func deleteAsk(c closing, title string, removed bool) *shared.AskError {
+	ask := msgSpaceDeleteAsk.With(title)
+	if c.user == "" {
+		ask = msgSpaceDeleteMade.With(ask)
+	}
+	if removed {
+		ask = msgSpaceDeleteRemoved.With(ask, c.user)
+	}
+	return &shared.AskError{Said: msgSpaceDeleteType.With(ask, c.typed()), Facts: fmt.Sprintf("delete %q\nremoved %v\n", c.logged(), removed)}
+}
+
+// eraseLocked: a deletion's steps up to the stage gone, of the space at
+// key, with its locks held in their order (this file's head): intent, which
+// writes the intent or hands back one open, then eraseHeld; then, the locks
+// let go, what the change of the spaces' files in effect does besides. The
+// intent as intent gave it, its ID "" where there is none.
+func (sps *Spaces) eraseLocked(key string, intent func() (store.SpaceIntent, error)) (store.SpaceIntent, error) {
+	sps.closingMu.Lock()
+	defer sps.closingMu.Unlock()
+	var h *store.SettingsLock
+	release, err := sps.ClaimSpacePack(storage.StoreKey(key), func() (func(), error) {
+		sps.ReloadMu.Lock()
+		sps.TaskFiles.Lock()
+		var err error
+		if h, err = sps.LockSettings(); err != nil {
+			sps.TaskFiles.Unlock()
+			sps.ReloadMu.Unlock()
+			return nil, err
+		}
+		sps.CommitMu.Lock()
+		return func() {
+			sps.CommitMu.Unlock()
+			h.Unlock()
+			sps.TaskFiles.Unlock()
+			sps.ReloadMu.Unlock()
+		}, nil
+	})
+	if err != nil {
+		return store.SpaceIntent{}, err
+	}
+	rest := func() {}
+	defer func() { rest() }() // after release: SettingsTaken takes the task lock
+	defer release()
+	si, err := intent()
+	if err == nil {
+		rest, err = sps.eraseHeld(h, si)
+	}
+	return si, err
+}
+
+// eraseIntent: the intent of the deletion of the space c, called title to
+// user, written, all its locks held; refused, nothing written, for a cause
+// only the log says (eraseIntentWritten).
+func (sps *Spaces) eraseIntent(user access.Asker, c closing, title string) (store.SpaceIntent, error) {
+	si, err := sps.eraseIntentWritten(user, c)
+	if err != nil {
+		oplog.Logf("the space %s isn't deleted for good, nothing changed: %v", c.logged(), err)
+		return store.SpaceIntent{}, refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
+	}
+	return si, nil
+}
+
+// eraseIntentWritten: the intent of the deletion of the space c. An error,
+// nothing written, where an adopt of the space was cut off, a made space's
+// lists can't be read (their names are kept in the intent, for its
+// tombstone), a removed user is in the settings file again, or the store
+// can't delete the space.
+func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.SpaceIntent, error) {
+	key := c.key(sps.Layout())
+	if err := sps.adoptCutOffAt(key); err != nil {
+		return store.SpaceIntent{}, err
+	}
+	e := store.SpaceErased{Owner: c.user, Lists: []string{}, Archives: []string{}}
+	switch {
+	case c.user == "":
+		names, err := sps.SpaceListNames(c.owner())
+		if err != nil {
+			return store.SpaceIntent{}, fmt.Errorf("the names of its lists can't be read: %w", err)
+		}
+		e.Lists = append(e.Lists, names...)
+	case sps.Settings().Users[c.user] == nil:
+		s, err := store.SettingsIn(sps.Cfg.Data)
+		if err != nil {
+			return store.SpaceIntent{}, fmt.Errorf("whether %s is a user again can't be told: %w", c.user, err)
+		}
+		if s.Users[c.user] != nil {
+			return store.SpaceIntent{}, fmt.Errorf("%s is a user again", c.user)
+		}
+	}
+	return sps.WriteSpaceIntent(store.SpaceIntent{User: user.Name, Key: storage.StoreKey(key), Direction: store.SpaceErase, Erase: &e})
+}
+
+// eraseHeld: the steps of the open deletion si up to the stage gone, its
+// locks held, h among them; each may run again, at any later stage too
+// (SQLite may lose its transaction in a power cut and keep the stage). The
+// store's entry of a space whose folder is taken is dropped also where a
+// later step of the store failed. The space's file goes after its folder,
+// and the stage gone is noted only once the file is in effect: up to then
+// every message that may name a list is hidden (access's spaceMoving), from
+// then on the tombstone hides a made space's. rest: for the caller, the
+// locks let go (SwapSpacesNow).
+func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) (rest func(), err error) {
+	rest = func() {}
+	if err := sps.eraseStep(stepEraseIntent); err != nil {
+		return rest, err
+	}
+	if err := sps.EraseSpaceStore(si.ID); err != nil {
+		if !errors.Is(err, store.ErrEraseTakenBack) && !errors.Is(err, store.ErrEraseBackUnsynced) {
+			_ = sps.DropSpaceRepo(si.ID) // refused by itself while the folder is at its key
+		}
+		return rest, err
+	}
+	if err := sps.DropSpaceRepo(si.ID); err != nil {
+		return rest, err
+	}
+	if err := sps.eraseFile(h, si); err != nil {
+		return rest, err
+	}
+	if err := sps.eraseStep(stepEraseFile); err != nil {
+		return rest, err
+	}
+	if rest, err = sps.SwapSpacesNow(); err != nil {
+		return rest, err
+	}
+	if err := sps.eraseStep(stepEraseTaken); err != nil || si.Stage != store.SpaceStageStart {
+		return rest, err
+	}
+	if err := sps.StageSpaceIntent(si.ID, store.SpaceStageGone); err != nil {
+		return rest, err
+	}
+	return rest, sps.eraseStep(stepEraseGone)
+}
+
+// eraseFile: the file of the deletion si's space: a private one's removed
+// (a home has none), a made one's a tombstone with its lists' names, and
+// its line in .zone/spaces.log. An intent of a made space that doesn't say
+// its lists (null, by hand) is refused at its start: their names would be
+// shown.
+func (sps *Spaces) eraseFile(h *store.SettingsLock, si store.SpaceIntent) error {
+	key := string(si.Key)
+	if owner := si.Erase.Owner; owner != "" {
+		if home, _ := sps.Layout().PrivateSpaceFolder(owner, ""); key == home {
+			return nil
+		}
+		return sps.RemoveHeldSpaceFile(h, PrivateSpaceFile(owner, key[strings.LastIndex(key, "/")+1:]))
+	}
+	if si.Erase.Lists == nil && si.Stage == store.SpaceStageStart {
+		return errors.New(`its intent doesn't say the names of its lists, which would be shown: an admin writes them there ("lists": [] where it had none)`)
+	}
+	if err := sps.WriteTombstone(h, key, si.Erase.Lists); err != nil {
+		return fmt.Errorf("what is left of the space can't be written into its file: %w", err)
+	}
+	return sps.LogSpaceDeleted(h, si.User, key)
+}
+
+// eraseRest: the open deletion id from the stage gone to its end, the page
+// lock alone held: what other places keep of the space, the stage clean,
+// its bytes, its intent.
+func (sps *Spaces) eraseRest(ph shared.PagesHeld, id string) error {
+	if err := sps.CheckHeld(ph, "eraseRest"); err != nil {
+		return err
+	}
+	si, err := sps.SpaceIntentNow(id)
+	if err != nil {
+		return err
+	}
+	if si.Stage == store.SpaceStageGone {
+		// What the other places keep of the space goes here (Close 10's
+		// DropSpacePlaces), an error of it keeping the stage.
+		if err := sps.StageSpaceIntent(id, store.SpaceStageClean); err != nil {
+			return err
+		}
+		if err := sps.eraseStep(stepEraseClean); err != nil {
+			return err
+		}
+	}
+	if err := sps.EraseSpaceBytes(id); err != nil {
+		return err
+	}
+	return sps.RemoveSpaceIntent(id)
+}
+
+// eraseWaits: the log's word that the deletion si, certain to go, waits
+// where it is for the cause why to be mended, and what that holds back.
+func (sps *Spaces) eraseWaits(si store.SpaceIntent, why error) {
+	held := "Until then nothing can be written at its name"
+	now, err := sps.SpaceIntentNow(si.ID)
+	if err != nil || now.Stage == store.SpaceStageStart {
+		held += ", and every commit message that may name a task list is hidden from everyone"
+	}
+	oplog.Logf("the deletion for good of the space %s (%s/%s) waits, at the stage %q: %v. It can't be undone and goes on at the next start once that is mended. %s",
+		si.Key, moveIntentsFolder, si.ID, now.Stage, why, held)
+}
+
+// eraseUnsyncedSaid: the log's word that the deletion si is taken back but
+// may come back (ErrEraseBackUnsynced).
+func eraseUnsyncedSaid(si store.SpaceIntent, why error) {
+	oplog.Logf("the space %s isn't deleted for good, nothing changed: %v. After a power cut now the next start may still delete it: "+
+		"to keep the space, look for %s/%s before that start and remove it", si.Key, why, moveIntentsFolder, si.ID)
+}
+
+// finishErase: the deletion si an earlier run left open finished, whoever
+// asked for it, a user no more or not, and whether its removed user is one
+// again: from its first step whatever its stage (eraseHeld), then the
+// rest. What can't be done keeps it, said in the log.
+func (sps *Spaces) finishErase(ph shared.PagesHeld, si store.SpaceIntent) {
+	_, err := sps.eraseLocked(string(si.Key), func() (store.SpaceIntent, error) { return si, nil })
+	switch {
+	case errors.Is(err, store.ErrEraseTakenBack):
+		oplog.Logf("the space %s, whose deletion for good an earlier run began, isn't deleted: %v", si.Key, err)
+		return
+	case errors.Is(err, store.ErrEraseBackUnsynced):
+		eraseUnsyncedSaid(si, err)
+		return
+	case err == nil:
+		err = sps.eraseRest(ph, si.ID)
+	}
+	if err != nil {
+		sps.eraseWaits(si, err)
+		return
+	}
+	oplog.Logf("the deletion for good of the space %s, left open by an earlier run, is finished", si.Key)
+}

@@ -1,0 +1,109 @@
+package store
+
+// What a deletion for good asks of the store beside its folder and rows:
+// the spaces' files in effect at once, its folder no lost store, its folder
+// shown where its record is lost.
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/people"
+)
+
+// spaceSwapNow: SwapSpacesNow as a deletion calls it.
+func spaceSwapNow(st *Store) error {
+	st.ReloadMu.Lock()
+	rest, err := st.SwapSpacesNow()
+	st.ReloadMu.Unlock()
+	rest()
+	return err
+}
+
+// SwapSpacesNow puts the change waiting for a request in flight in effect
+// now, with the spaces' files as they are, and the request's end puts
+// nothing back: not a deleted space's file the change was read with.
+func TestSwapSpacesNowTakesTheWaitingChange(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if st.Settings().Spaces().Space("dev") == nil {
+		t.Fatal("dev has no file")
+	}
+	st.BeginRequest()
+	users := maps.Clone(st.Settings().Users)
+	users["dave"] = &User{Name: "dave"}
+	st.BetweenRequests(st.Settings().WithUsers(users))
+	must(0, os.WriteFile(st.StatePath(people.SpaceFilesDir, "dev"), []byte("ended = erased\nlists = todo\n"), 0o600))
+	if err := spaceSwapNow(st); err != nil {
+		t.Fatal(err)
+	}
+	now := st.Settings()
+	if now.Users["dave"] == nil || st.LatestSettings() != now || !now.Spaces().Space("dev").Erased {
+		t.Error("the waiting change, or the space's file, isn't in effect")
+	}
+	st.EndRequest()
+	if st.Settings() != now {
+		t.Error("the request's end put the change waiting in effect")
+	}
+}
+
+// SwapSpacesNow returns the error of the stores' reading, where the list of
+// the repositories can't be read, and without settings.
+func TestSwapSpacesNowSaysAFailedScan(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if err := spaceSwapNow(st); err != nil {
+		t.Errorf("the list whole: %v", err)
+	}
+	must(0, os.WriteFile(reposListPath(st.Cfg.Data), []byte("dev\n"), 0o600))
+	if err := spaceSwapNow(st); err == nil {
+		t.Error("a list that can't be read passed over")
+	}
+	st = firstWriteStore(t, true)
+	st.Current.Store(nil)
+	if err := spaceSwapNow(st); err == nil {
+		t.Error("no settings passed over")
+	}
+}
+
+// A stop with the tombstone written, the folder gone and its line back on
+// the list of the repositories: no store that is lost, where a closed
+// space's is.
+func TestACutOffErasesTombstoneAwaitsNoStore(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	for text, want := range map[string]bool{"title = Dev\nended = yes\n": true, "ended = erased\nlists = todo\n": false} {
+		must(0, os.RemoveAll(filepath.Join(st.Cfg.Data, "dev")))
+		must(0, os.WriteFile(st.StatePath(people.SpaceFilesDir, "dev"), []byte(text), 0o600))
+		s := st.Settings().WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), nil))
+		if awaited, err := storeAwaited(s, "dev"); err != nil || awaited != want {
+			t.Errorf("%q: awaited %v, %v", text, awaited, err)
+		}
+	}
+	if err := spaceSwapNow(st); err != nil {
+		t.Errorf("the stores read beside it: %v", err)
+	}
+}
+
+// The folder of a deleted space whose intent.json is lost is told by its
+// id; an intent in place, one without a folder and a stray file aren't.
+func TestLostErasures(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	if lost, err := st.LostErasures(); err != nil || len(lost) > 0 {
+		t.Errorf("no folder: %+v, %v", lost, err)
+	}
+	si := spaceEraseWritten(t, st, "dev")
+	must(0, st.EraseSpaceStore(si.ID))
+	must(0, os.Mkdir(st.StatePath(sequencesFolder, "empty"), 0o700))
+	must(0, os.WriteFile(st.StatePath(sequencesFolder, "stray"), nil, 0o600))
+	if lost, err := st.LostErasures(); err != nil || len(lost) > 0 {
+		t.Errorf("with its intent: %+v, %v", lost, err)
+	}
+	must(0, os.Remove(st.StatePath(sequencesFolder, si.ID, "intent.json")))
+	if lost, err := st.LostErasures(); err != nil || len(lost) != 1 || lost[0].ID != si.ID || !lost[0].Lost {
+		t.Errorf("lost: %+v, %v", lost, err)
+	}
+	must(0, os.RemoveAll(st.StatePath(sequencesFolder)))
+	must(0, os.WriteFile(st.StatePath(sequencesFolder), nil, 0o600))
+	if lost, err := st.LostErasures(); err == nil {
+		t.Errorf("not to be listed: %+v", lost)
+	}
+}

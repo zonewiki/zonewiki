@@ -22,7 +22,8 @@ import (
 // admin user, each part's files narrowed to those of a store whose home
 // user sees and that they see themselves, the rest counted (Unseen):
 // who doesn't read a space sees its key, never its page names; never
-// a part's message or texts (the tasks it moved). An error
+// a part's message or texts (the tasks it moved); after them each deleted
+// space's folder left without its record (LostErasures). An error
 // where user isn't an admin (AdminWrites) or the list can't be read:
 // never "none".
 func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
@@ -49,7 +50,11 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 		}
 		open[i].Back = nil
 	}
-	return open, nil
+	lost, err := ac.LostErasures()
+	if err != nil {
+		return nil, err
+	}
+	return append(open, lost...), nil
 }
 
 // openTaskMoves: the task store's OpenMoves: each open sequence of task

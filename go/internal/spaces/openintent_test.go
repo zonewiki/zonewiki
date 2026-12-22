@@ -1,8 +1,7 @@
 package spaces
 
 // A space's operation an earlier run left open (its intent in
-// .zone/sequences/): kept, said at the start, and what it names held, on
-// git and on SQLite.
+// .zone/sequences/): what it names held, and one that can't be read kept.
 
 import (
 	"os"
@@ -43,27 +42,17 @@ func openIntentUsers(wk *spacesTestWiki, edit func(f *settingsfile.File)) error 
 	return wk.ChangeSettings("", func(f *settingsfile.File) error { edit(f); return nil })
 }
 
-// A start finishes no open intent: it says each in the log by its id and
-// its space, and keeps it; so does the next. One that can't be read is
-// said and kept too.
-func TestAnOpenIntentIsSaidAtTheStartAndKept(t *testing.T) {
+// An open intent that can't be read is said at the start and kept, and no
+// other is finished beside it.
+func TestAnOpenIntentUnreadIsSaidAtTheStartAndKept(t *testing.T) {
 	wk, id := openIntentWiki(t)
-	for range 2 {
-		said := spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
-		if strings.Count(said, id) != 1 || !strings.Contains(said, "~/alice/garden") {
-			t.Errorf("the log: %q", said)
-		}
-		if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart {
-			t.Fatalf("not kept: %+v, %v", open, err)
-		}
-	}
 	openIntentUnread(t, wk, id)
 	said := spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
 	if strings.Count(said, id) != 1 || !strings.Contains(said, "can't be read: kept") {
-		t.Errorf("one that can't be read, the log: %q", said)
+		t.Errorf("the log: %q", said)
 	}
 	if kept, err := os.ReadFile(filepath.Join(wk.StatePath("sequences"), id, "intent.json")); err != nil || string(kept) != "{" {
-		t.Errorf("one that can't be read isn't kept: %q, %v", kept, err)
+		t.Errorf("not kept: %q, %v", kept, err)
 	}
 }
 

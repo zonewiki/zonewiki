@@ -896,6 +896,7 @@ type SpaceLogLine struct {
 	Ended    bool     `json:"ended,omitempty"`
 	Archived *bool    `json:"archived,omitempty"` // archived (true) or unarchived (false)
 	Restored bool     `json:"restored,omitempty"`
+	Deleted  bool     `json:"deleted,omitempty"` // deleted for good
 	CameIn   []string `json:"came_in,omitempty"`
 	Left     []string `json:"left,omitempty"`
 	Renamed  string   `json:"renamed,omitempty"` // the name the space had before the format's --rename gave it Space

@@ -284,6 +284,7 @@ var zoneFileElsewhere = map[string]struct {
 	"internal/content/namehistory.go HasLeftDrafts":      {1, "whether a name had drafts left, for a name's history beside its watch file (namehistory.go): the pages' LeftDraftsDir, which Content embeds"},
 	"internal/gitstore/aside.go asides.folder":           {1, "gitstore's own .zone/aside, its landings' folder (the store, below StatePath's Store)"},
 	"internal/spaces/settingsedit.go changeSettings":     {1, zoneSettingsFirstRead},
+	"internal/store/configfile.go Store.SwapSpacesNow":   {1, "store loads the space book again for a deletion for good, as at load and reload (access writes the spaces' files)"},
 	"internal/store/configfile.go Store.StartSettings":   {1, "store, the settings' reader, loads the space book with them at load and reload (access writes the spaces' files)"},
 	"internal/store/startkind.go Store.neverNamedShown":  {5, "whether the files only a wiki with users gets are there (the spaces' files, their log, the connections: access; the links, the removed users' names: spaces), for the words of a start refused before any of them is asked"},
 	"internal/store/spaceerase.go Store.lastChangeTable": {1, "a space's deletion for good removes its store key's last-change table (pages reads it) with its folder, under the deletion's locks"},

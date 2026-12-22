@@ -106,9 +106,9 @@ const (
 	msgSpaceEndLists       message = "%s Nobody sees its %s until it is reopened."
 	// A change across spaces that touches it, or its deletion, left open: neither
 	// closed nor reopened (unfinishedRefused).
-	msgSpaceUnfinished message = "%s can't be closed or reopened now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+	msgSpaceUnfinished message = "%s can't be closed, reopened or deleted now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
 	// The same where a part of it is left, which no start lands.
-	msgSpaceMoveLeft message = "%s can't be closed or reopened now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
+	msgSpaceMoveLeft message = "%s can't be closed, reopened or deleted now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
 	// A space's task lists, named (to who is in it) or counted (to an admin
 	// who isn't), and their open tasks (listsSaid).
 	msgTaskListsNamed   message = "task lists %s (%s)"
@@ -119,6 +119,25 @@ const (
 	msgTasksInNoListOpen        message = "%s (%s)"
 	msgTaskListsAndLooseNamed   message = "task lists %s and %s (%s)"
 	msgTaskListsAndLooseCounted message = "task lists (%s and %s, %s)"
+)
+
+// Deleting a closed space for good (DeleteSpaceOp).
+const (
+	msgHomeOf message = "The home of %s"
+	// Its question: what goes and stays, a made space's name and what is kept
+	// of it, a removed user's, and the word to type.
+	msgSpaceDeleteAsk     message = "Delete %s for good? Its pages, files, tasks and their whole history are erased. This can't be undone, not even by an admin. What stays: backups of the server, exports and clones made before; mentions of it in other spaces; pages and tasks moved out of it."
+	msgSpaceDeleteMade    message = "%s Its name stays taken. The name, the names of its lists and the log of who was in it stay on the server, where only admins can look."
+	msgSpaceDeleteRemoved message = "%s Until you delete it, a user added again under the name %s gets it back."
+	msgSpaceDeleteType    message = "%s Type %s to delete it."
+	msgSpaceDeleteTyped   message = "Nothing was deleted: to delete %s for good, type %s."
+	// Not deleted, and nothing changed; the last after a sync that failed.
+	msgSpaceNotDeleted         message = "%s isn't deleted, and nothing changed. The server log says why: ask whoever runs this wiki to look at it."
+	msgSpaceNotDeletedUnsynced message = "%s isn't deleted, and nothing changed. But a power cut now may bring its deletion back, and the next start then deletes it: ask whoever runs this wiki to look at the server log."
+	// Certain to go, but stopped; gone, and gone with a rest left.
+	msgSpaceDeleteWaits message = "%s is being deleted for good, which can't be undone, but a step failed: the server log says which. Zonewiki goes on with it at its next start."
+	msgSpaceDeleted     message = "%s is deleted for good."
+	msgSpaceDeletedRest message = "%s is deleted for good. Clearing away the rest of it failed: the server log says why, and Zonewiki goes on with it at its next start."
 )
 
 // Closing or reopening a space: what its task folder holds, read

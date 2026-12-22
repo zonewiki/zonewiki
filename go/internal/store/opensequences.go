@@ -35,6 +35,29 @@ type OpenSequence struct {
 	Erase    string
 	Stage    string
 	KeyTaken bool
+	// Lost: its intent.json is gone and a deleted space's folder is still in
+	// it (LostErasures alone gives one): no start finishes it.
+	Lost bool
+}
+
+// LostErasures: the folders of .zone/sequences without an intent.json that
+// still hold the folder of a space deleted for good, by id: what
+// OpenSequences passes over, for the admin page to show.
+func (st *Store) LostErasures() (lost []OpenSequence, err error) {
+	top := st.StatePath(sequencesFolder)
+	es, err := os.ReadDir(top)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	for _, e := range es {
+		if _, _, err := readSequence(st.Cfg.Data, filepath.Join(top, e.Name())); !e.IsDir() || !errors.Is(err, errNoIntent) {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(top, e.Name(), erasedSpaceDir)); err == nil {
+			lost = append(lost, OpenSequence{ID: e.Name(), Lost: true})
+		}
+	}
+	return lost, err
 }
 
 // OpenPart: a part of an open sequence: its store, its state as
