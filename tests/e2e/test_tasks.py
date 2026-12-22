@@ -6671,13 +6671,11 @@ def test_line_double_click_below_expanded_opens_that_card(page, wiki):
         page.keyboard.press("ArrowRight")
         expect(item).to_have_class(DETAILS)
 
-    open_details(long_notes)
-    for _ in range(2):                       # every time, not just the first
+    def press(item):
+        """One click on the card, the page's clock held from then on; where it stood."""
         still(page)
-        box = box_of(below.locator(".task-content"))
+        box = box_of(item.locator(".task-content"))
         page.mouse.move(box["x"] + 10, box["y"] + box["height"] / 2)
-        # Each press of the double-click leaves the card where it was.
-        top = box["y"]
         # pause_at refuses a time the clock has passed, and it runs on while
         # the call travels: half a second ahead, not a millisecond (CI's
         # runner took longer). Nothing waits on a timer here, so the jump
@@ -6685,6 +6683,12 @@ def test_line_double_click_below_expanded_opens_that_card(page, wiki):
         page.clock.pause_at(datetime.fromtimestamp(page.evaluate("() => Date.now()") / 1000 + 0.5))
         page.mouse.down()
         page.mouse.up()
+        return box["y"]
+
+    open_details(long_notes)
+    for _ in range(2):                       # every time, not just the first
+        # Each press of the double-click leaves the card where it was.
+        top = press(below)
         # moving=True: the clock stands, and still() waits for a frame.
         assert box_of(below.locator(".task-content"), moving=True)["y"] == top
         assert "task-details" in long_notes.get_attribute("class")
@@ -6703,16 +6707,18 @@ def test_line_double_click_below_expanded_opens_that_card(page, wiki):
         open_details(long_notes)
         page.wait_for_timeout(500)
     # A single click: the card stays put for the double-click window.
-    top = box_of(below)["y"]
-    below.locator(".task-content").click()
-    assert box_of(below)["y"] == top
+    top = press(below)
+    assert box_of(below.locator(".task-content"), moving=True)["y"] == top
+    assert "task-details" in long_notes.get_attribute("class")
+    page.clock.resume()
     expect(long_notes).not_to_have_class(DETAILS)
     # The card below closes the same way when the one above is clicked.
     page.keyboard.press("ArrowRight")
     expect(below).to_have_class(DETAILS)
     page.wait_for_timeout(500)
-    long_notes.locator(".task-content").click()
+    press(long_notes)
     assert "task-details" in below.get_attribute("class")
+    page.clock.resume()
     expect(below).not_to_have_class(DETAILS)
 
 
