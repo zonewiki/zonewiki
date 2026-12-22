@@ -404,10 +404,12 @@ func (st *Store) eraseJudged(f *spaceIntentFile) error {
 
 // WriteSpaceIntent: si written as a new space's intent at the stage
 // SpaceStageStart (its id and time set here, both returned in it), its
-// folder made (0700) and synced, intent.json written durably; refused,
+// folder made (0700), intent.json written durably; refused,
 // nothing written, where si isn't whole, an intent already names its key
 // (SequencesNaming), or this store can't erase the space (eraseJudged,
-// which sets the version it begins at). The caller holds the deletion's
+// which sets the version it begins at). Where its folder can't be synced
+// the intent is taken away again, durably; ErrEraseBackUnsynced with the intent where
+// that fails too, as the next start may find it. The caller holds the deletion's
 // locks (spaceerase.go).
 func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 	f := spaceIntentFile{Format: spaceIntentFormat, ID: newSequenceID(), Kind: SequenceSpace, User: si.User,
@@ -431,14 +433,21 @@ func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 	if err := os.Mkdir(in.dir, 0o700); err != nil { // never into another's folder, which a failure below would remove
 		return SpaceIntent{}, err
 	}
-	err := atomicfile.SyncDirs(in.top, in.dir)
+	file := filepath.Join(in.dir, "intent.json")
+	if err := writeJSONDurable(file, f); err != nil {
+		return SpaceIntent{}, errors.Join(fmt.Errorf("a space's intent: %w", err), in.remove()) // no intent.json put there
+	}
+	err := atomicfile.SyncDirs(in.top, in.dir) // writeJSONDurable passes over a folder it can't sync
 	if err == nil {
-		err = writeJSONDurable(filepath.Join(in.dir, "intent.json"), f)
+		return f.intent(), nil
 	}
-	if err != nil {
-		return SpaceIntent{}, errors.Join(fmt.Errorf("a space's intent: %w", err), in.remove())
+	left := in.remove()
+	if _, there := os.Lstat(file); errors.Is(there, os.ErrNotExist) {
+		if left = atomicfile.SyncDirs(in.top, filepath.Dir(in.dir)); left == nil {
+			return SpaceIntent{}, fmt.Errorf("a space's intent: %w", err)
+		}
 	}
-	return f.intent(), nil
+	return f.intent(), fmt.Errorf("%w (%w)", ErrEraseBackUnsynced, errors.Join(err, left))
 }
 
 // readSpaceIntentID: the space's intent id read whole; an error where

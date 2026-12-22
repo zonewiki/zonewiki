@@ -110,8 +110,12 @@ const pagesAndTasksInContent = "reaches pages and tasks both, nothing of content
 // moved, or what of its package it reaches that the guard can't see (a
 // hook). A list that only gets shorter.
 var testHomeToday = map[string]string{
-	"internal/wiki TestDropSpacePlacesLeavesNothingOfTheSpace":                       "the spaces' DropSpacePlaces with the search's DropSpace, which only the wiki holds both of: neither imports the other",
-	"internal/wiki TestDropSpacePlacesIsOnDisk":                                      "the spaces' DropSpacePlaces with the search's DropSpace, which only the wiki holds both of: neither imports the other",
+	"internal/wiki TestDropSpacePlacesLeavesNothingOfTheSpace": "the spaces' DropSpacePlaces with the search's DropSpace, which only the wiki holds both of: neither imports the other",
+	"internal/wiki TestDropSpacePlacesIsOnDisk":                "the spaces' DropSpacePlaces with the search's DropSpace, which only the wiki holds both of: neither imports the other",
+	// Their starts are a child process's (TestDeletionKilledChild), which the guard can't see.
+	"internal/wiki TestADeletionKilledIsFinishedAtTheStartGit":    "the wiki's start (OpenFolder, MakeReady), run in a child process killed at each step",
+	"internal/wiki TestADeletionKilledIsFinishedAtTheStartSQLite": "the wiki's start (OpenFolder, MakeReady), run in a child process killed at each step",
+
 	"internal/shared TestTaskCarryingUploadsMovesAcrossStores":                       "shared's hook carryTaskFiles (the task store's Carry, installed by NewAccess), which the guard can't see: its copy into dev and removal of main's upload are what the sequence lands",
 	"internal/shared TestTaskCarryingUploadsCopyFailsRefused":                        "shared's hook carryTaskFiles (Carry, installed by NewAccess), which the guard can't see: its copy, not MayFail, is what refuses the move",
 	"internal/shared TestTaskCarryingUploadsRemovalFailsPending":                     "shared's hook carryTaskFiles (Carry, installed by NewAccess), which the guard can't see: its removal, not MayFail, is what stays pending for the start",

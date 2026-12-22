@@ -9,6 +9,7 @@ package spaces
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
 )
@@ -46,6 +47,9 @@ type Spaces struct {
 	// removedMu with the file lock: one change of the removed users' file
 	// at a time, the server's and a command's.
 	removedMu sync.Mutex
+	// packWait: how long a deletion for good waits, the page lock held, for a
+	// pack of the space's repository (deletePackWait; a test's is shorter).
+	packWait time.Duration
 	// linksMade: the welcome links each admin made in the last hour, at
 	// most LinksPerHour.
 	linksMade *hourlyCap
@@ -57,6 +61,10 @@ type Spaces struct {
 // forgotweb.go) and keep every user's link back.
 const resetsPerClient = 5
 
+// deletePackWait: Spaces.packWait: every page write waits meanwhile, so not
+// for as long as a pack may run (store.SpacePackWait), which a start does.
+const deletePackWait = 5 * time.Second
+
 // New: the spaces of the wiki whose content is cn and news nw,
 // keeping nothing yet but their hourly caps, each empty.
 func New(cn *content.Content, nw *news.News) *Spaces {
@@ -66,6 +74,7 @@ func New(cn *content.Content, nw *news.News) *Spaces {
 		SignupsByClient: newHourlyCap(signupsPerClient),
 		SignupsInAll:    newHourlyCap(signupsPerHour),
 		ResetsByClient:  newHourlyCap(resetsPerClient),
+		packWait:        deletePackWait,
 		linksMade:       newHourlyCap(LinksPerHour),
 	}
 }

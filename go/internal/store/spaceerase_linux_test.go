@@ -82,6 +82,47 @@ func TestSpaceEraseTakenBackUnsynced(t *testing.T) {
 	}
 }
 
+// An intent whose folder can't be synced once its file is there is taken away again:
+// durably, nothing is left; its removal not synced, or not done, the answer
+// is the one of a deletion that may come back, with its id.
+func TestSpaceIntentUnsyncedMayStay(t *testing.T) {
+	sync := atomicfile.SyncFile
+	for _, c := range []string{"gone", "unsynced", "stays"} {
+		atomicfile.SyncFile = sync
+		st, _ := spaceEraseWiki(t)
+		var dir string
+		written := false
+		set(t, &atomicfile.SyncFile, func(f *os.File) error {
+			there, _ := filepath.Glob(st.StatePath(sequencesFolder, "*", "intent.json"))
+			if len(there) > 0 {
+				if dir = filepath.Dir(there[0]); c == "stays" {
+					must(0, os.Chmod(dir, 0o500))
+				}
+				written = true
+			}
+			if len(there) > 0 || written && c != "gone" {
+				return errors.New("not synced")
+			}
+			return sync(f)
+		})
+		var si SpaceIntent
+		var err error
+		spaceEraseUnprivileged(t, func() { si, err = st.WriteSpaceIntent(spaceEraseOf("dev")) })
+		if dir == "" || err == nil {
+			t.Fatalf("%s: written: %v", c, err)
+		}
+		if c == "stays" {
+			must(0, os.Chmod(dir, 0o700))
+		}
+		if errors.Is(err, ErrEraseBackUnsynced) != (c != "gone") || (si.ID != "") != (c != "gone") {
+			t.Errorf("%s: %+v, %v", c, si, err)
+		}
+		if spaceEraseThere(dir) != (c == "stays") {
+			t.Errorf("%s: its folder there: %v", c, spaceEraseThere(dir))
+		}
+	}
+}
+
 // A folder mounted below one is found (/dev has some on any Linux), as is
 // one mounted itself, a tree on one mount passes, a link in it isn't followed.
 func TestMountBelow(t *testing.T) {

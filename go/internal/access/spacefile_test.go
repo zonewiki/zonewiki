@@ -2,6 +2,7 @@ package access
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -556,5 +557,41 @@ func TestWhoWritesInASpaceIsAskedOfItsList(t *testing.T) {
 	}
 	if got := ac.WriteRefused(Asker{Name: "bob", ReadOnly: true}, p); got.String() != MsgReadOnlyConnection.With().String() {
 		t.Errorf("bob's connection that only reads is told %q", got)
+	}
+}
+
+// SpaceFileNow: a file that is no regular one, or that can't be read as a
+// space's, is an error, never the space it was; one that can be is read as
+// it is on the disk.
+func TestSpaceFileNowRefusesWhatItCantRead(t *testing.T) {
+	ac := spacesWiki(t)
+	dir := ac.StatePath(people.SpaceFilesDir)
+	whole := filepath.Join(t.TempDir(), "whole")
+	for _, c := range []struct {
+		name string
+		put  func(path string) error
+		said string
+	}{
+		{"a link", func(path string) error {
+			return errors.Join(os.WriteFile(whole, []byte("title = Shed\nended = yes\n"), 0o600), os.Symlink(whole, path))
+		}, "is no regular file"},
+		{"a folder", func(path string) error { return os.Mkdir(path, 0o700) }, "is no regular file"},
+		{"broken", func(path string) error { return os.WriteFile(path, []byte("ended = perhaps\n"), 0o600) }, "can't be read"},
+		{"whole", func(path string) error { return os.WriteFile(path, []byte("title = Shed\nended = yes\n"), 0o600) }, ""},
+	} {
+		for _, user := range []string{"", "alice"} {
+			file := "shed"
+			if user != "" {
+				file = "~alice/shed"
+			}
+			path := filepath.Join(dir, file)
+			if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.RemoveAll(path), c.put(path)); err != nil {
+				t.Fatal(err)
+			}
+			sp, err := ac.SpaceFileNow(file, user, "shed")
+			if c.said == "" && (err != nil || !sp.Ended || sp.Title != "Shed") || c.said != "" && (err == nil || !strings.Contains(err.Error(), c.said)) {
+				t.Errorf("%s, %s: %+v, %v", c.name, file, sp, err)
+			}
+		}
 	}
 }

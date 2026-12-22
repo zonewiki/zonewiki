@@ -60,10 +60,15 @@ const erasedSpaceDir = "space"
 // else was done: its intent is removed, the space as it was.
 const ErrEraseTakenBack storeError = "the space's folder can't be moved out of its place: nothing changed, its deletion is taken back"
 
-// ErrEraseBackUnsynced: as ErrEraseTakenBack, but the intent's removal
-// couldn't be synced: nothing changed and no intent is there now, but a
-// power cut may bring it back, and the next start then deletes the space.
-const ErrEraseBackUnsynced storeError = "the space's folder can't be moved out of its place: nothing changed, but its deletion may not be taken back for good"
+// ErrEraseBackUnsynced: a deletion begun and taken back, of whose space
+// nothing changed, but its intent's removal couldn't be synced, so a power
+// cut may bring it back, or the intent just written couldn't be removed
+// (WriteSpaceIntent): the next start may still delete the space.
+const ErrEraseBackUnsynced storeError = "nothing of the space changed, but its deletion may not be taken back for good"
+
+// ErrSpacePacking: a pack or a join ran in the space's repository as long
+// as ClaimSpacePack waited: nothing was taken.
+const ErrSpacePacking storeError = "a pack or a join of the space's repository still runs: its space isn't deleted, nothing written"
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
 // owner (a private space's user, "" for a made one), its lists' names, and
@@ -306,7 +311,8 @@ func (st *Store) spaceFolderThere(key storage.StoreKey) (bool, error) {
 // the wiki whole its rows (eraseSpaceEntries), at any stage, as a power
 // cut may have lost them the first time. ErrEraseTakenBack or
 // ErrEraseBackUnsynced where the folder can't be renamed, the intent
-// gone; any other error keeps the intent. The
+// gone; any other error keeps the intent, the store's entry dropped
+// (DropSpaceRepo) where the folder is taken all the same. The
 // caller holds the deletion's locks and the repository's pack (ClaimSpacePack).
 func (st *Store) EraseSpaceStore(id string) error {
 	in, err := st.readSpaceIntentID(id)
@@ -316,7 +322,11 @@ func (st *Store) EraseSpaceStore(id string) error {
 	if openStore != nil {
 		return st.eraseSpaceEntries(in)
 	}
-	return st.eraseSpaceRepo(in)
+	if err := st.eraseSpaceRepo(in); err != nil {
+		_ = st.DropSpaceRepo(id) // where its folder is taken; refused by itself while it is at its key
+		return err
+	}
+	return nil
 }
 
 // eraseSpaceRepo: EraseSpaceStore on git.
@@ -537,30 +547,25 @@ func (st *Store) lastChangeTable(key storage.StoreKey) string {
 	return filepath.Join(st.StatePath(history.LastChangeDir), filepath.FromSlash(string(key))+".json")
 }
 
-// spacePackWait: how long ClaimSpacePack waits for a pack or a join of
-// the repository to end: the longest they run.
-const spacePackWait = history.PackTimeout + history.JoinTimeout
+// SpacePackWait: the longest a pack and a join of a repository run: how
+// long a start waits for them (ClaimSpacePack).
+const SpacePackWait = history.PackTimeout + history.JoinTimeout
 
 // ClaimSpacePack: the locks take takes (a deletion's, CommitMu last) held
 // and the pack of the repository at key claimed, so no pack, prune or join
 // runs in it while its folder is renamed: first, holding no lock of take's
 // (a pack's prune takes CommitMu), waited until no pack or join runs in
-// it, at most spacePackWait (refused then, nothing taken); then take,
+// it, at most limit in all (ErrSpacePacking then, nothing taken); then take,
 // and the claim; where a pack began meanwhile, every lock let go and
 // waited again. The returned release unmarks the claim and lets take's
 // locks go (its release).
-func (st *Store) ClaimSpacePack(key storage.StoreKey, take func() (release func(), err error)) (release func(), err error) {
-	return st.claimSpacePack(key, spacePackWait, take)
-}
-
-// claimSpacePack: ClaimSpacePack waiting at most limit in all.
-func (st *Store) claimSpacePack(key storage.StoreKey, limit time.Duration, take func() (func(), error)) (func(), error) {
+func (st *Store) ClaimSpacePack(key storage.StoreKey, limit time.Duration, take func() (release func(), err error)) (release func(), err error) {
 	r := st.repoOf(key)
 	until := time.Now().Add(limit)
 	for {
 		for r.packRunning() {
 			if time.Now().After(until) {
-				return nil, fmt.Errorf("a pack or a join still runs in the store %q after %s: its space isn't deleted, nothing written", key, limit)
+				return nil, fmt.Errorf("%w (%s, after %s)", ErrSpacePacking, key, limit)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}

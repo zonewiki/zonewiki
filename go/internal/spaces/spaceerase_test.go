@@ -146,7 +146,7 @@ func deleteGone(t *testing.T, wk *spacesTestWiki, sqlite bool, file, folder stri
 // and closed, afterwards it is gone, never half; Reopen is refused, a made
 // one's list's name is hidden at every step, and the next start finishes
 // it, once.
-func TestADeletionStoppedAnywhereIsFinishedAtTheStart(t *testing.T) {
+func TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		for _, file := range []string{"shed", "~alice/journal"} {
 			for _, step := range deleteSteps {
@@ -203,7 +203,7 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStart(t *testing.T) {
 
 // Deleted in one go: asked first, the word typed, then gone; a private
 // name is free again for its user, who starts with nothing.
-func TestDeleteSpaceForGood(t *testing.T) {
+func TestDeleteSpaceForGoodOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		for _, file := range []string{"shed", "~alice/journal"} {
 			wk, folder := deleteWiki(t, sqlite, file)
@@ -275,7 +275,7 @@ func TestWhoDeletesASpace(t *testing.T) {
 // to delete; not once the settings file has the user again; and a deletion
 // begun is finished at the start though they are back, and though who asked
 // for it is gone.
-func TestARemovedUsersSpacesAreDeleted(t *testing.T) {
+func TestARemovedUsersSpacesAreDeletedOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		for _, file := range []string{"~alice/journal", "~alice"} {
 			wk, _ := deleteWiki(t, sqlite, "~alice/journal")
@@ -322,7 +322,7 @@ func TestARemovedUsersSpacesAreDeleted(t *testing.T) {
 // A start that can't finish a deletion keeps it, says why and what waits,
 // and holds its name; mended, the next one finishes it. Here the space's
 // file is damaged, so its list's name can't be kept: it is hidden still.
-func TestAStartThatCantFinishADeletionKeepsIt(t *testing.T) {
+func TestAStartThatCantFinishADeletionKeepsItOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		wk, folder := deleteWiki(t, sqlite, "shed")
 		wk.Steps = func(at store.Step, _ store.Landing) error {

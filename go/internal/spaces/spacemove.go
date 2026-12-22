@@ -6,6 +6,7 @@
 package spaces
 
 import (
+	"fmt"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -30,7 +31,9 @@ func (sps *Spaces) moveIntentsRead() (file string, err error) {
 // that can't be finished is kept, said in the log, and what it names stays
 // held back (keyHeld, unfinishedRefused); the start goes on. While one
 // can't be read, as an older version's that moved a space to another key,
-// none is finished, and every write is refused.
+// none is finished, and every write is refused. The pages' store is opened
+// first, as no step of the start before did on every store: SQLite deletes
+// a space's rows through it. One that can't be opened keeps them all.
 func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
 	if err := sps.CheckHeld(ph, "FinishSpaceMove"); err != nil {
 		panic(err)
@@ -40,7 +43,15 @@ func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
 		oplog.Logf("the spaces' operations left open can't be read: kept, and every write refused, as which spaces they name can't be told: %v", err)
 		return
 	}
+	if len(open) == 0 {
+		return
+	}
+	unopened := sps.PagesUnopened()
 	for _, si := range open {
+		if unopened != nil {
+			sps.eraseWaits(si, fmt.Errorf("the pages' store can't be opened: %w", unopened))
+			continue
+		}
 		sps.finishErase(ph, si)
 	}
 }

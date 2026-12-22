@@ -113,6 +113,10 @@ var storeNotForDoors = []string{
 	// A space deleted for good (spaceerase.go): a door that wrote or staged
 	// its intent itself would delete a space past the operation's checks.
 	"SequenceSpace", "SpaceIntent", "SpaceStageStart", "SpaceErase", "SpaceErased", "SpaceStageGone", "SpaceStageClean", "ErrEraseTakenBack", "ErrEraseBackUnsynced",
+	"ErrSpacePacking", "SpacePackWait",
+	// Why the pages' store couldn't be opened, which names folders of the
+	// host: access's (PagesUnopened).
+	"Unopened",
 	// A move's pairing (MovePairingOf): read by the history's words in
 	// the layers, which decide who is shown which side.
 	"MovePairing", "MoveSide",

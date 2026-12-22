@@ -237,7 +237,7 @@ func TestSpaceEraseSQLiteKeepsItsHeadInTheIntent(t *testing.T) {
 	}
 	path := st.StatePath(sequencesFolder, si.ID, "intent.json")
 	whole := string(must(os.ReadFile(path)))
-	was := eraseRowsRaw(t, db)
+	was, entry := eraseRowsRaw(t, db), st.repoOf("dev")
 	for name, bend := range map[string][2]string{
 		"another's key":     {`"key":"dev"`, `"key":"main"`},
 		"an unknown field":  {`"head"`, `"past"`},
@@ -258,6 +258,9 @@ func TestSpaceEraseSQLiteKeepsItsHeadInTheIntent(t *testing.T) {
 	}
 	if now := eraseRowsRaw(t, db); now != was {
 		t.Errorf("written:\n%s", now)
+	}
+	if st.repoOf("dev") != entry {
+		t.Error("its entry in the table is dropped, though its rows are there")
 	}
 	must(0, os.WriteFile(path, []byte(whole), 0o600))
 	if err := st.EraseSpaceStore(si.ID); err != nil {

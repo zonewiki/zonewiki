@@ -415,8 +415,9 @@ The question says so ("its earlier versions stay with Dev").
 ### A space's operation left open
 
 A deletion for good (below) is noted before it begins as an intent in `.zone/sequences/<id>/intent.json` (kind `space`), and removed at its end.
-The next start finishes one an earlier run left open, before any task file is read or committed (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAStartFinishesAnOpenDeletion`): whoever asked for it, also when they are no user any more, and also when the removed user whose space it is was added again meanwhile (`TestARemovedUsersSpacesAreDeleted`).
-One it can't finish is kept, its places held, and the log says at every start which space waits, at which stage, why, and what that holds back; the start goes on (`TestAStartThatCantFinishADeletionKeepsIt`).
+The next start finishes one an earlier run left open, before any task file is read or committed (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAStartFinishesAnOpenDeletion`): whoever asked for it, also when they are no user any more, and also when the removed user whose space it is was added again meanwhile (`TestARemovedUsersSpacesAreDeletedOnEveryStore`).
+It opens the pages' store first, as SQLite deletes a space's rows through it; while that can't be opened every deletion is kept (`TestAStartOpensThePagesStoreForADeletionOnEveryStore`).
+One it can't finish is kept, its places held, and the log says at every start which space waits, at which stage, why, and what that holds back; the start goes on (`TestAStartThatCantFinishADeletionKeepsItOnEveryStore`).
 While an intent is open, its places are taken for everyone (`keyHeld`, `TestAnOpenIntentHoldsItsSpace`): no space is made there by **Make a space**, **Only me**, `zonewiki space add` (with `--existing-folder` too) or `zonewiki space adopt`, and **Close…** and **Reopen…** of a space it names are refused (`unfinishedRefused`).
 A write in such a space, or one that would make a store there, is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written." (`pagefiles.SpaceErasing`, `TestSpaceIntentHoldsItsKey`).
 While an intent can't be read, no user and no group is made (`moveIntentsRead`, `TestAnUnreadIntentLetsNoUserCome`), and **Only me**, **Close…** and **Reopen…** are refused, the server's log naming the intent (`TestAnUnreadIntentIsSaidWithoutItsPath`); a user can still be removed.
@@ -511,6 +512,8 @@ An admin is told another's private space, in the question, the answer, a refusal
 
 - **It asks first**, what goes and what stays, and for the space's name to be typed (a home's user's name); another word deletes nothing.
 - **Refused, nothing changed**: a change across spaces that touches it left unfinished, an adopt of it cut off, its file or the folder of the spaces' files that can't be read, a made space whose lists can't be read, a removed user who is in the settings file again, and whatever the store refuses (above). The answer says that nothing changed, the log why (`TestADeletionRefusedChangesNothing`).
+- **While its history is packed** (git's packing in the background, which can take minutes) it waits 5 seconds at most, as every page write waits meanwhile, then refuses: "The shed isn't deleted, and nothing changed: its history is being packed. Try again later." (`TestADeletionWaitsShortlyForAPackOnEveryStore`). A start that finishes a deletion waits as long as a pack may run.
+- **Where it can't be taken back for certain** (the disk fails while the intent is written or removed) nothing changed, but the next start may still delete the space: the answer says so, and the log which folder of `.zone/sequences` to remove before that start to keep it (`TestADeletionWhoseIntentMayStayIsToldSo`, `TestADeletionTakenBackIsToldSo`).
 - **From the intent on it can't be undone.** The steps, each of which may run again:
 
 | Step | Locks |
@@ -521,12 +524,12 @@ An admin is told another's private space, in the question, the answer, a refusal
 | the spaces' files put in effect at once, not between requests, and the stores read again (`SwapSpacesNow`); the stage `gone` | the same |
 | the stage `clean`, the bytes, the intent removed | the page lock |
 
-- **A stop anywhere** leaves the space whole and closed, or gone, never half, and **Reopen…** refused from the intent on; the next start runs every step again from the first, whatever the stage, as SQLite may lose its transaction in a power cut and keep the stage (`TestADeletionStoppedAnywhereIsFinishedAtTheStart`).
+- **A stop anywhere** leaves the space whole and closed, or gone, never half, and **Reopen…** refused from the intent on; the next start runs every step again from the first, whatever the stage, as SQLite may lose its transaction in a power cut and keep the stage (`TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore`; Zonewiki killed at every step, on each store: `TestADeletionKilledIsFinishedAtTheStartGit`, `…SQLite`).
 - **At no step does a made space's list's name read as written**: until the stage `gone` every message that may name a list is hidden, from then on the tombstone hides them. A tombstone that can't be written, or an intent that doesn't say the lists, stops before that stage.
 - **A failure after the space is gone** is told as that: the space is deleted, and the next start goes on with the rest.
 - **Close…, Reopen… and a deletion at once** run one after the other, each under the page lock, and one of them wins (`TestReopenAgainstDelete`): Close and Reopen take the task files' lock under the settings file's, a deletion the other way round.
 - **What stays**, besides what the question says: in the SQLite store, texts of other spaces' versions, and the message "Change files" on versions that changed both; a copy of the wiki from before its change of format (`.zone/archive/before-format-4`), which nothing here touches. With no history (git not installed or turned off) a folder that isn't on `.zone/repos` can't be deleted for good until it is.
-- **The name:** a made space's stays taken; a private one is free again for its user (`TestDeleteSpaceForGood`).
+- **The name:** a made space's stays taken; a private one is free again for its user (`TestDeleteSpaceForGoodOnEveryStore`).
 
 ### What a move does to links
 

@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -98,7 +99,8 @@ func (sps *Spaces) DeletesSpace(user access.Asker, file string) bool {
 
 // deletes: user deletes the space c for good, asked under the settings in
 // effect and a change waiting (UnderBoth): a closed made space its owner
-// or an admin, one closed for good too (ClosedTo), never the main space; a
+// or an admin, one closed for good too (ClosedTo), never the main space (a second lock:
+// it is never closed, so ClosedTo says no already); a
 // closed private one who reopens it (reopensPrivate); and one of a user
 // the settings no longer have, closed or not, their home too, an admin
 // alone (deletesRemoved).
@@ -153,17 +155,20 @@ func (sps *Spaces) DeleteSpaceOp(ph shared.PagesHeld, user access.Asker, file, t
 	if err != nil {
 		return "", err
 	}
-	si, err := sps.eraseLocked(c.key(sps.Layout()), func() (store.SpaceIntent, error) {
-		if _, err := sps.deleteRefused(user, c, typed, confirmed); err != nil {
-			return store.SpaceIntent{}, err
+	var refused error // under the locks, in words
+	si, err := sps.eraseLocked(c.key(sps.Layout()), sps.packWait, func() (si store.SpaceIntent, err error) {
+		if _, refused = sps.deleteRefused(user, c, typed, confirmed); refused == nil {
+			si, refused = sps.eraseIntent(user, c, title)
 		}
-		return sps.eraseIntent(user, c, title)
+		return si, refused
 	})
 	switch {
 	case err == nil:
-	case si.ID == "":
-		return "", err
-	case errors.Is(err, store.ErrEraseTakenBack):
+	case refused != nil:
+		return "", refused
+	case errors.Is(err, store.ErrSpacePacking):
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeletePacked, title)
+	case si.ID == "" || errors.Is(err, store.ErrEraseTakenBack): // no lock had, or taken back
 		oplog.Logf("the space %s isn't deleted for good: %v", c.logged(), err)
 		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
 	case errors.Is(err, store.ErrEraseBackUnsynced):
@@ -224,7 +229,8 @@ func (sps *Spaces) deletedFile(c closing) (people.Space, error) {
 
 // deleteAsk: what a deletion for good asks first: what goes, what stays,
 // by the space's kind, and the word to type. The space's file is its fact,
-// so a yes is none to another space of the title.
+// so a yes is none to another space of the title; that its user is removed
+// (removed) its words say.
 func deleteAsk(c closing, title string, removed bool) *shared.AskError {
 	ask := msgSpaceDeleteAsk.With(title)
 	if c.user == "" {
@@ -233,17 +239,18 @@ func deleteAsk(c closing, title string, removed bool) *shared.AskError {
 	if removed {
 		ask = msgSpaceDeleteRemoved.With(ask, c.user)
 	}
-	return &shared.AskError{Said: msgSpaceDeleteType.With(ask, c.typed()), Facts: fmt.Sprintf("delete %q\nremoved %v\n", c.logged(), removed)}
+	return &shared.AskError{Said: msgSpaceDeleteType.With(ask, c.typed()), Facts: fmt.Sprintf("delete %q\n", c.logged())}
 }
 
 // eraseLocked: a deletion's steps up to the stage gone, of the space at
 // key, with its locks held in their order (this file's head): intent, which
 // writes the intent or hands back one open, then eraseHeld; then, the locks
-// let go, what the change of the spaces' files in effect does besides. The
-// intent as intent gave it, its ID "" where there is none.
-func (sps *Spaces) eraseLocked(key string, intent func() (store.SpaceIntent, error)) (store.SpaceIntent, error) {
+// let go, what the change of the spaces' files in effect does besides. A
+// pack of its repository is waited for wait long (store.ErrSpacePacking).
+// The intent as intent gave it, its ID "" where there is none.
+func (sps *Spaces) eraseLocked(key string, wait time.Duration, intent func() (store.SpaceIntent, error)) (store.SpaceIntent, error) {
 	var h *store.SettingsLock
-	release, err := sps.ClaimSpacePack(storage.StoreKey(key), func() (func(), error) {
+	release, err := sps.ClaimSpacePack(storage.StoreKey(key), wait, func() (func(), error) {
 		sps.ReloadMu.Lock()
 		sps.TaskFiles.Lock()
 		var err error
@@ -274,10 +281,14 @@ func (sps *Spaces) eraseLocked(key string, intent func() (store.SpaceIntent, err
 }
 
 // eraseIntent: the intent of the deletion of the space c, called title to
-// user, written, all its locks held; refused, nothing written, for a cause
-// only the log says (eraseIntentWritten).
+// user, written, all its locks held; refused, nothing written or what was
+// taken back, for a cause only the log says (eraseIntentWritten).
 func (sps *Spaces) eraseIntent(user access.Asker, c closing, title string) (store.SpaceIntent, error) {
 	si, err := sps.eraseIntentWritten(user, c)
+	if errors.Is(err, store.ErrEraseBackUnsynced) {
+		eraseUnsyncedSaid(si, err)
+		return store.SpaceIntent{}, refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeletedUnsynced, title)
+	}
 	if err != nil {
 		oplog.Logf("the space %s isn't deleted for good, nothing changed: %v", c.logged(), err)
 		return store.SpaceIntent{}, refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
@@ -318,8 +329,7 @@ func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.Space
 // eraseHeld: the steps of the open deletion si up to the stage gone, its
 // locks held, h among them; each may run again, at any later stage too
 // (SQLite may lose its transaction in a power cut and keep the stage). The
-// store's entry of a space whose folder is taken is dropped also where a
-// later step of the store failed. The space's file goes after its folder,
+// space's file goes after its folder,
 // and the stage gone is noted only once the file is in effect: up to then
 // every message that may name a list is hidden (access's spaceMoving), from
 // then on the tombstone hides a made space's. rest: for the caller, the
@@ -330,9 +340,6 @@ func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) (rest 
 		return rest, err
 	}
 	if err := sps.EraseSpaceStore(si.ID); err != nil {
-		if !errors.Is(err, store.ErrEraseTakenBack) && !errors.Is(err, store.ErrEraseBackUnsynced) {
-			_ = sps.DropSpaceRepo(si.ID) // refused by itself while the folder is at its key
-		}
 		return rest, err
 	}
 	if err := sps.DropSpaceRepo(si.ID); err != nil {
@@ -420,7 +427,7 @@ func (sps *Spaces) eraseWaits(si store.SpaceIntent, why error) {
 // eraseUnsyncedSaid: the log's word that the deletion si is taken back but
 // may come back (ErrEraseBackUnsynced).
 func eraseUnsyncedSaid(si store.SpaceIntent, why error) {
-	oplog.Logf("the space %s isn't deleted for good, nothing changed: %v. After a power cut now the next start may still delete it: "+
+	oplog.Logf("the space %s isn't deleted for good, nothing changed: %v. The next start may still delete it: "+
 		"to keep the space, look for %s/%s before that start and remove it", si.Key, why, moveIntentsFolder, si.ID)
 }
 
@@ -429,7 +436,7 @@ func eraseUnsyncedSaid(si store.SpaceIntent, why error) {
 // again: from its first step whatever its stage (eraseHeld), then the
 // rest. What can't be done keeps it, said in the log.
 func (sps *Spaces) finishErase(ph shared.PagesHeld, si store.SpaceIntent) {
-	_, err := sps.eraseLocked(string(si.Key), func() (store.SpaceIntent, error) { return si, nil })
+	_, err := sps.eraseLocked(string(si.Key), store.SpacePackWait, func() (store.SpaceIntent, error) { return si, nil })
 	switch {
 	case errors.Is(err, store.ErrEraseTakenBack):
 		oplog.Logf("the space %s, whose deletion for good an earlier run began, isn't deleted: %v", si.Key, err)

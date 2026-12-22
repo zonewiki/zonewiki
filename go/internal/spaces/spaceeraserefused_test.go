@@ -1,0 +1,279 @@
+package spaces
+
+// What holds a deletion for good back before its intent, takes it back, or
+// keeps it for the next start: each check of it alone.
+
+import (
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// deleteOpen: the open deletions' number.
+func deleteOpen(t *testing.T, wk *spacesTestWiki) int {
+	t.Helper()
+	open, err := wk.OpenSpaceIntents()
+	mustDo(t, err)
+	return len(open)
+}
+
+// deleteRefusedAs: err is a refusal in the words said, and nothing of the
+// space in folder changed.
+func deleteRefusedAs(t *testing.T, wk *spacesTestWiki, sqlite bool, err error, said, folder string) {
+	t.Helper()
+	if !spacesRefusedWith(err, refusal.RefusedConflict) || err.Error() != said {
+		t.Errorf("answers %v, want %q", err, said)
+	}
+	if n := deleteOpen(t, wk); n != 0 || !deletePageThere(t, wk, sqlite, folder) {
+		t.Errorf("%d open, its page there %v", n, deletePageThere(t, wk, sqlite, folder))
+	}
+}
+
+// A removed user's space and home are nobody's to delete over a connection
+// that reaches less than its admin, or that only reads.
+func TestALesserConnectionDeletesNoRemovedUsersSpace(t *testing.T) {
+	wk, _ := deleteWiki(t, false, "~alice/journal")
+	page := "# Mine\n"
+	spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
+	delete(wk.Settings().Users, "alice")
+	dana := access.AsUser("dana")
+	readOnly := dana
+	readOnly.ReadOnly = true
+	narrowed := dana.WithSpaces([]string{"yard"})
+	if !wk.MayMakePrivateSpace(narrowed) {
+		t.Fatal("the narrowed connection lacks more than its spaces")
+	}
+	for _, file := range []string{"~alice/journal", "~alice"} {
+		if !wk.DeletesSpace(dana, file) || wk.DeletesSpace(narrowed, file) || wk.DeletesSpace(readOnly, file) {
+			t.Errorf("%s: dana %v, narrowed %v, read-only %v", file, wk.DeletesSpace(dana, file), wk.DeletesSpace(narrowed, file), wk.DeletesSpace(readOnly, file))
+		}
+	}
+}
+
+// A space reopened or deleted by hand, its file not taken up yet, isn't
+// there to delete.
+func TestASpaceReopenedByHandIsntDeleted(t *testing.T) {
+	for _, file := range []string{"shed", "~alice/journal"} {
+		for _, text := range []string{"title = Open\n", "ended = erased\n"} {
+			if file != "shed" && text != "title = Open\n" {
+				continue // no private one is a tombstone
+			}
+			wk, folder := deleteWiki(t, false, file)
+			mustDo(t, os.WriteFile(wk.StatePath(people.SpaceFilesDir, file), []byte(text), 0o600))
+			if _, err := deleteYes(t, wk, "alice", file, "x"); err != refusal.ErrNotFound {
+				t.Errorf("%s, %q: %v", file, text, err)
+			}
+			if deleteOpen(t, wk) != 0 || !deletePageThere(t, wk, false, folder) {
+				t.Errorf("%s, %q: begun", file, text)
+			}
+		}
+	}
+}
+
+// A space an adopt was cut off in its switch of isn't deleted: its folder
+// may lie in the archive.
+func TestASpaceOfACutOffAdoptIsntDeleted(t *testing.T) {
+	wk, folder := deleteWiki(t, false, "shed")
+	adoptPut(t, wk, ".zone/adopt.json", `{"key":"shed","step":"switch"}`)
+	_, err := deleteYes(t, wk, "alice", "shed", "shed")
+	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
+}
+
+// The yes to deleting a user's closed private space is none once the user
+// is removed: another question is asked then.
+func TestAYesIsNoneOnceItsUserIsRemoved(t *testing.T) {
+	wk, _ := deleteWiki(t, false, "~alice/journal")
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		dana := access.AsUser("dana")
+		var ask, again *shared.AskError
+		if _, err := wk.DeleteSpaceOp(ph, dana, "~alice/journal", "", ""); !errors.As(err, &ask) {
+			t.Fatal(err)
+		}
+		delete(wk.Settings().Users, "alice")
+		if _, err := wk.DeleteSpaceOp(ph, dana, "~alice/journal", "journal", ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "added again under the name alice") {
+			t.Errorf("answers %v", err)
+		}
+	})
+}
+
+// While the space's repository is packed a deletion waits a short time
+// alone, then says so, nothing changed; a start waits longer and finishes.
+func TestADeletionWaitsShortlyForAPackOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, folder := deleteWiki(t, sqlite, "shed")
+		if wk.packWait != 5*time.Second {
+			t.Errorf("waits %v", wk.packWait)
+		}
+		wk.packWait = 100 * time.Millisecond
+		pack := func() (end func()) { // as a pack does, its repository claimed
+			end, err := wk.ClaimSpacePack(storage.StoreKey(folder), time.Second, func() (func(), error) { return func() {}, nil })
+			mustDo(t, err)
+			return end
+		}
+		end := pack()
+		_, err := deleteYes(t, wk, "alice", "shed", "shed")
+		deleteRefusedAs(t, wk, sqlite, err, "The shed isn't deleted, and nothing changed: its history is being packed. Try again later.", folder)
+		end()
+		wk.Steps = func(at store.Step, _ store.Landing) error {
+			if at == stepEraseIntent {
+				return errDeleteStop
+			}
+			return nil
+		}
+		if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err == nil || deleteOpen(t, wk) != 1 {
+			t.Fatalf("not stopped: %v", err)
+		}
+		wk.Steps = nil
+		time.AfterFunc(5*wk.packWait, pack())
+		if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
+			t.Errorf("the start: %q", said)
+		}
+		deleteGone(t, wk, sqlite, "shed", folder)
+	})
+}
+
+// A lock that can't be had is a refusal in words, its cause in the log.
+func TestADeletionWithoutItsLocksIsRefusedInWords(t *testing.T) {
+	wk, folder := deleteWiki(t, false, "shed")
+	lock := wk.ConfigPath() + ".lock"
+	mustDo(t, os.RemoveAll(lock))
+	mustDo(t, os.Mkdir(lock, 0o700))
+	var err error
+	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
+	if !strings.Contains(said, "the space shed isn't deleted for good") || !strings.Contains(said, ".lock") {
+		t.Errorf("the log: %q", said)
+	}
+}
+
+// A deletion whose space's folder can't be renamed is taken back, by the
+// operation and by a start: told as nothing changed, never as certain to
+// go; where that can't be synced, told as one that may come back.
+func TestADeletionTakenBackIsToldSo(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder that can't be renamed only a disk has")
+	was := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	for _, synced := range []bool{true, false} {
+		for _, start := range []bool{false, true} {
+			wk, folder := deleteWiki(t, false, "shed")
+			data := wk.Cfg.Data
+			t.Cleanup(func() { _ = os.Chmod(data, 0o700) })
+			shut := func() {
+				mustDo(t, os.Chmod(data, 0o500))
+				if f, err := os.CreateTemp(data, "probe"); err == nil {
+					f.Close()
+					t.Skip("the process writes where it may not (root)")
+				}
+				if !synced {
+					atomicfile.SyncFile = func(*os.File) error { return errors.New("not synced") }
+				}
+			}
+			wk.Steps = func(at store.Step, _ store.Landing) error {
+				if at != stepEraseIntent {
+					return nil
+				}
+				if !start {
+					shut()
+					return nil
+				}
+				return errDeleteStop
+			}
+			var err error
+			said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+			if start {
+				if deleteOpen(t, wk) != 1 {
+					t.Fatalf("not stopped: %v", err)
+				}
+				wk.Steps = nil
+				shut()
+				said = deleteStart(t, wk)
+				if strings.Contains(said, "waits, at the stage") {
+					t.Errorf("synced %v, the start: %q", synced, said)
+				}
+			}
+			atomicfile.SyncFile = was
+			mustDo(t, os.Chmod(data, 0o700))
+			want, words := "isn't deleted", msgSpaceNotDeleted
+			if !synced {
+				want, words = "The next start may still delete it", msgSpaceNotDeletedUnsynced
+			}
+			if !strings.Contains(said, want) || synced && strings.Contains(said, "may still delete") {
+				t.Errorf("synced %v, at a start %v, the log: %q", synced, start, said)
+			}
+			if !start {
+				deleteRefusedAs(t, wk, false, err, words.With("The shed").String(), folder)
+			} else if deleteOpen(t, wk) != 0 || !deletePageThere(t, wk, false, folder) {
+				t.Errorf("synced %v, at a start: open, or its page gone", synced)
+			}
+		}
+	}
+}
+
+// An intent that can't be synced, nor its removal, may
+// come back: the answer and the log say so, not that nothing is left.
+func TestADeletionWhoseIntentMayStayIsToldSo(t *testing.T) {
+	wk, folder := deleteWiki(t, false, "shed")
+	was := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	written := false
+	atomicfile.SyncFile = func(f *os.File) error {
+		if es, err := os.ReadDir(wk.StatePath("sequences")); err == nil && len(es) == 1 {
+			_, err := os.Stat(wk.StatePath("sequences", es[0].Name(), "intent.json"))
+			written = written || err == nil
+		}
+		if written {
+			return errors.New("not synced")
+		}
+		return was(f)
+	}
+	var err error
+	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+	atomicfile.SyncFile = was
+	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeletedUnsynced.With("The shed").String(), folder)
+	if !strings.Contains(said, "The next start may still delete it") || !strings.Contains(said, moveIntentsFolder+"/") {
+		t.Errorf("the log: %q", said)
+	}
+}
+
+// A start before anything opened the pages' store opens it for an open
+// deletion; one that can't be opened keeps the deletion, the log saying why.
+func TestAStartOpensThePagesStoreForADeletionOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, folder := deleteWiki(t, sqlite, "shed")
+		wk.Steps = func(at store.Step, _ store.Landing) error {
+			if at == stepEraseIntent {
+				return errDeleteStop
+			}
+			return nil
+		}
+		if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err == nil {
+			t.Fatal("not stopped")
+		}
+		wk.Steps = nil
+		if o := store.OpenerInUse(); o != nil {
+			wk.ClosePages()
+			store.UseStore(&store.Opener{Caps: o.Caps, Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+				return nil, errors.New("the disk is away")
+			}})
+			said := deleteStart(t, wk)
+			if !strings.Contains(said, "the space shed") || !strings.Contains(said, "waits") || !strings.Contains(said, "the disk is away") || deleteOpen(t, wk) != 1 {
+				t.Errorf("not opened: %q, %d open", said, deleteOpen(t, wk))
+			}
+			store.UseStore(o)
+		}
+		wk.ClosePages()
+		if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
+			t.Errorf("the start: %q", said)
+		}
+		deleteGone(t, wk, sqlite, "shed", folder)
+	})
+}

@@ -199,6 +199,15 @@ func closeRouter(r *router.Router) {
 // with why (OpenPages).
 type unopened struct{ err error }
 
+// Unopened: why the store of p (OpenPages) couldn't be opened, which each of
+// its calls answers with; nil where it is open.
+func Unopened(p Pages) error {
+	if u, ok := p.(unopened); ok {
+		return u.err
+	}
+	return nil
+}
+
 // Read: the store's error, no text.
 func (u unopened) Read(context.Context, string) (string, storage.Stamp, error) {
 	return "", storage.Stamp{}, u.err

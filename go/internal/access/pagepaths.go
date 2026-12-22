@@ -282,6 +282,10 @@ func OneStoreTaskFolderOwner(folder string) (Owner, bool) {
 // method: what content reads a page's text and lists the pages by.
 func (ac *Access) PageStore() storage.Pages { return ac.wikiPages() }
 
+// PagesUnopened: why the store of PageStore can't be opened, tried now where
+// it isn't open; nil where it is.
+func (ac *Access) PagesUnopened() error { return store.Unopened(ac.wikiPages()) }
+
 // FileStore: the wiki's files as its store keeps them (storage.Files),
 // held to the file rule (fileOK) on every method: what content reads an
 // upload by, judged there (no link on the way or at its place).

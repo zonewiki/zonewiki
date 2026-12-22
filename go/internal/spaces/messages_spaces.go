@@ -131,9 +131,11 @@ const (
 	msgSpaceDeleteRemoved message = "%s Until you delete it, a user added again under the name %s gets it back."
 	msgSpaceDeleteType    message = "%s Type %s to delete it."
 	msgSpaceDeleteTyped   message = "Nothing was deleted: to delete %s for good, type %s."
-	// Not deleted, and nothing changed; the last after a sync that failed.
+	// Not deleted, and nothing changed: its repository is being packed, a cause the log says, and one whose
+	// intent may not be gone for good.
+	msgSpaceDeletePacked       message = "%s isn't deleted, and nothing changed: its history is being packed. Try again later."
 	msgSpaceNotDeleted         message = "%s isn't deleted, and nothing changed. The server log says why: ask whoever runs this wiki to look at it."
-	msgSpaceNotDeletedUnsynced message = "%s isn't deleted, and nothing changed. But a power cut now may bring its deletion back, and the next start then deletes it: ask whoever runs this wiki to look at the server log."
+	msgSpaceNotDeletedUnsynced message = "%s isn't deleted, and nothing changed. But taking its deletion back failed, and Zonewiki's next start may still delete it: ask whoever runs this wiki to look at the server log."
 	// Certain to go, but stopped; gone, and gone with a rest left.
 	msgSpaceDeleteWaits message = "%s is being deleted for good, which can't be undone, but a step failed: the server log says which. Zonewiki goes on with it at its next start."
 	msgSpaceDeleted     message = "%s is deleted for good."

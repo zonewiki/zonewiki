@@ -725,7 +725,7 @@ func TestSpacePackClaim(t *testing.T) {
 	}
 	done := make(chan error)
 	go func() {
-		_, err := st.claimSpacePack("dev", 150*time.Millisecond, take)
+		_, err := st.ClaimSpacePack("dev", 150*time.Millisecond, take)
 		done <- err
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -736,7 +736,7 @@ func TestSpacePackClaim(t *testing.T) {
 	}
 	select {
 	case err := <-done:
-		if err == nil || takes.Load() != 0 {
+		if !errors.Is(err, ErrSpacePacking) || takes.Load() != 0 {
 			t.Fatalf("claimed beside a running pack: %v, %d takes", err, takes.Load())
 		}
 	case <-time.After(5 * time.Second):
@@ -765,7 +765,7 @@ func TestSpacePackClaim(t *testing.T) {
 	}
 	got := make(chan claimed, 1)
 	go func() {
-		release, err := st.claimSpacePack("dev", time.Second, began)
+		release, err := st.ClaimSpacePack("dev", time.Second, began)
 		got <- claimed{release, err}
 	}()
 	var release func()
