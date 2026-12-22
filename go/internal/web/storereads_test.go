@@ -22,9 +22,9 @@ func storeReadsEnded(r *http.Request) *http.Request {
 }
 
 // What lists the pages for a request (the page list, a page's view with
-// its backlinks, related pages and a note's pages to link from, a list's
-// Backlinks) answers an error where they couldn't be listed, never a wiki
-// without pages.
+// its backlinks, related pages and a note's pages to link from) answers an
+// error where they couldn't be listed, never a wiki without pages. A list
+// opens then, and says it (TestAListOpensBesideASpaceThatCantBeListed…).
 func TestAViewWhosePagesCantBeListedFails(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n", "main/b": "# B\n\n[[main/a]]\n"})
@@ -36,7 +36,6 @@ func TestAViewWhosePagesCantBeListedFails(t *testing.T) {
 	}{
 		{"/api/pages-list", "", sv.apiPagesList},
 		{"/page/main/a", "main/a", sv.viewPage},
-		{"/tasks?list=groceries", "", sv.tasksPage},
 	} {
 		r := storeReadsEnded(httptest.NewRequest("GET", c.url, nil))
 		if c.slug != "" {

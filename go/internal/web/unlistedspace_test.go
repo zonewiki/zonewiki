@@ -24,7 +24,7 @@ func TestPagesOpenPastAnUnlistedSpace(t *testing.T) {
 		has         string
 	}{
 		{"alice", "/page/main/m", http.StatusOK, "Linking"},
-		{"alice", "/tasks?list=shared", http.StatusOK, ""},
+		{"alice", "/tasks?list=shared", http.StatusNotFound, "There is no list"},
 		{"alice", "/api/pages", http.StatusOK, `"main/n"`},
 		{"alice", "/folder/main", http.StatusOK, "Linking"},
 		{"bob", "/page/main/m", http.StatusOK, linksUnreadLine},

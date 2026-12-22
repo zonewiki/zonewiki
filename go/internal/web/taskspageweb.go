@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -24,7 +25,7 @@ import (
 func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	q := r.URL.Query()
-	var c tasksCase
+	c, status := tasksCase{}, http.StatusOK
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	switch ref := tasksyntax.CleanList(q.Get("list")); {
 	case q.Get("mine") != "":
@@ -49,13 +50,13 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		}
 		c = sv.mineTasksCase(rq)
 	case ref != "" && !tasksyntax.IsAll(ref, lists):
-		// A list's Backlinks go by the request's listing: one that failed is
-		// an error, not a list no page embeds.
-		if _, _, err := rq.ShownStats(sv.wk.Shared); err != nil {
-			serverError(w, r, err)
-			return
+		if c = sv.listTasksCase(rq, ref); c.missing != "" {
+			status = http.StatusNotFound
+			if err := sv.listsUnread(rq.Who()); err != nil { // the list may be there
+				partUnread(w, r, err, "")
+				return
+			}
 		}
-		c = sv.listTasksCase(rq, ref)
 	case q.Get("updates") != "":
 		// ?updates=1: where Updates was, a view of the tasks until it became
 		// a page of its own (updates.go), which sends who has none on.
@@ -69,7 +70,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		rememberTasksPlace(w, r, c.place)
 	}
 	// Wide: the side columns on big screens, the lists on the left.
-	sv.page(w, rq, http.StatusOK, "tasks_page.html", c.title, shell{wide: true}, sv.tasksPageViewOf(rq, q, c))
+	sv.page(w, rq, status, "tasks_page.html", c.title, shell{wide: true}, sv.tasksPageViewOf(rq, q, c))
 }
 
 // tasksCase: which view /tasks shows (All tasks, a list, the Inbox, My
@@ -83,6 +84,7 @@ type tasksCase struct {
 	title, heading string
 	list           *wiki.ListInfo
 	missing        string // the name ?list= gave when no list has it
+	linksUnread    bool   // the listing its Backlinks go by failed
 	mine, inbox    bool
 	sections       []linkSection
 	chip           template.HTML
@@ -102,6 +104,18 @@ func (sv *Server) mineTasksCase(rq *shared.Req) tasksCase {
 		crumbs: []access.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
 }
 
+// listsUnread: the error of a space whose lists user sees and that can't be
+// read, nil where all can: a name no list has may be one of its.
+func (sv *Server) listsUnread(user asker.Asker) error {
+	files := sv.wk.Access.TaskFiles
+	for _, o := range files.Owners(user) {
+		if _, err := files.ReadListsStrict(o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // listTasksCase: ?list=<ref>: the list of that ref, the Inbox (?list=inbox,
 // the tasks in no list), or, when there is neither, the name it gave.
 func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
@@ -109,8 +123,12 @@ func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 	name := ref
 	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
 		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(l), "list:"+l.Ref // the name as the list has it, with its space
-		// Backlinks: the pages that embed the list, as a page's are.
-		if pages := sv.wk.Content.ListPages(rq, l.Ref); len(pages) > 0 {
+		// Backlinks: the pages that embed the list, as a page's are; where the
+		// listing they go by failed, said in their place (links_unread).
+		if _, _, err := rq.ShownStats(sv.wk.Shared); err != nil {
+			oplog.Logf("the Backlinks of a list are left out: %v", err)
+			c.linksUnread = true
+		} else if pages := sv.wk.Content.ListPages(rq, l.Ref); len(pages) > 0 {
 			c.sections = []linkSection{{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(pages)}}
 			c.chip = macro("backlinks_chip", pageLinks(pages))
 		}
@@ -138,7 +156,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.Access.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.Access.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.Access.PrivateFolder(rq.User) != "",
 		Mine: c.mine, Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
-		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
+		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections, LinksUnread: c.linksUnread,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
 	v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.Who())
@@ -188,6 +206,7 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // refusal.
 type tasksPageView struct {
 	view
+	LinksUnread                     bool // the listing a list's Backlinks go by failed: said in their place
 	Heading, Missing, Tag           string
 	List                            *wiki.ListInfo
 	Pin                             string

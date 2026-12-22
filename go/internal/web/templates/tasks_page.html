@@ -19,11 +19,11 @@
 <aside class="rail rail-left rail-lists">{{template "lists_rail" .}}<a class="rail-top" href="#" hidden>↑ Back to top</a></aside>
 <div class="page-col">
 {{template "tasks_main" .}}
-{{- if .LinkSections}}
-<div class="page-foot">{{template "link_sections" (dict "sections" .LinkSections)}}</div>
+{{- if or .LinksUnread .LinkSections}}
+<div class="page-foot">{{if .LinksUnread}}{{template "links_unread"}}{{end}}{{template "link_sections" (dict "sections" .LinkSections)}}</div>
 {{- end}}
 </div>
-<aside class="rail rail-context" aria-label="Links">{{if .LinkSections}}{{template "link_sections" (dict "sections" .LinkSections "copy" true)}}{{end}}</aside>
+<aside class="rail rail-context" aria-label="Links">{{if .LinksUnread}}{{template "links_unread"}}{{end}}{{if .LinkSections}}{{template "link_sections" (dict "sections" .LinkSections "copy" true)}}{{end}}</aside>
 </div>
 {{end}}
 
