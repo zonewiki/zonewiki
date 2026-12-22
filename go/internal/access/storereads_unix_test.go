@@ -11,6 +11,29 @@ import (
 	"zonewiki/internal/place"
 )
 
+// The pages at the wiki's top a user doesn't see, in the layout before a
+// store per space, aren't listed past one the store skips (a pipe in a
+// page's place): its error, not a shorter list.
+func TestUnseenAtTopRefusesPastASkippedPage(t *testing.T) {
+	accessOnDiskOnly(t, "a page that is a pipe only a disk has")
+	t.Parallel()
+	ac := testAccess(t, nil)
+	ac.SplitStores(place.OneStore, nil)
+	withUsers(t, ac, "alice")
+	for _, page := range []string{"index.md", "spaces.md"} {
+		listingsSpacedWrite(t, ac, page, "# P\n")
+	}
+	if got, err := ac.UnseenAtTop(AsUser("alice")); err != nil || !slices.Equal(got, []string{"spaces"}) {
+		t.Fatalf("listed whole: %q, %v", got, err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "pipe.md"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ac.UnseenAtTop(AsUser("alice")); err == nil {
+		t.Errorf("a top listed in part: %q", got)
+	}
+}
+
 // What a user sees is listed past an entry that is no page (a pipe named
 // as one), directly in a space's folder as below it; a folder of a space
 // they see that can't be listed is the error; nothing of a space they
