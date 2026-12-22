@@ -117,10 +117,10 @@ func TestSpaceIntentRoundTripPerStage(t *testing.T) {
 }
 
 // A space's intent not whole (a field missing or not known, a stage not
-// known), or an intent.json whose kind can't be read, refuses every
-// landing and sequence as unread, is listed Unreadable, named by
-// SequencesNaming as unread, and the start keeps it; so does a folder
-// of the sequences that can't be listed.
+// known), or an intent.json whose kind can't be read, is missing or is
+// none known, refuses every landing and sequence as unread, is listed
+// Unreadable, named by SequencesNaming as unread, and the start keeps
+// it; so does a folder of the sequences that can't be listed.
 func TestSpaceIntentUnreadRefuses(t *testing.T) {
 	for name, text := range map[string]string{
 		"cut":        `{"format": 1, "id": "00000000000000bb", "kind": "space", "rename": ["dev"`,
@@ -129,6 +129,9 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 		"stage":      `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {}, "stage": "later"}`,
 		"other id":   `{"format": 1, "id": "00000000000000cc", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {}, "stage": ""}`,
 		"no json":    `not json`,
+		"empty":      `{}`,
+		"null":       `null`,
+		"other kind": `{"format": 1, "id": "00000000000000bb", "kind": "spaces", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {}, "stage": ""}`,
 		"new format": `{"format": 2, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {}, "stage": ""}`,
 	} {
 		t.Run(name, func(t *testing.T) {

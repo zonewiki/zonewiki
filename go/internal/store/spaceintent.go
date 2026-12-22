@@ -7,8 +7,9 @@
 // store refuses whatever would write in either key before it is done:
 // a landing in the old key, one in the new before the stage "renamed",
 // a store made at either, a sequence across stores naming either
-// (spaceWaits, storesMadeFor); and where an intent in the folder may be
-// of the kind and can't be read, every landing (never read as "none");
+// (spaceWaits, storesMadeFor); and where an intent in the folder can't
+// be read and may be of the kind (it names no part sequence's: {}, null,
+// a kind not known), every landing (never read as "none");
 // an entry of the folder that is no folder is no sequence, skipped. The start
 // of the sequences (FinishSequences) skips it: the spaces' start
 // finishes it.
@@ -160,11 +161,28 @@ func readSpaceIntent(in *sequenceIntent, b []byte) error {
 	return nil
 }
 
+// partsIntentSaid: whether intent.json in dir, which can't be read whole,
+// still says a part sequence's kind (sequenceTrailerKey's four): false,
+// as it may be a space's, where it says that one, one not known or none
+// ({}, null), or can't be read.
+func partsIntentSaid(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "intent.json"))
+	if err != nil {
+		return false
+	}
+	kind, err := intentKind(b)
+	if err != nil {
+		return false
+	}
+	_, err = sequenceTrailerKey(kind)
+	return err == nil
+}
+
 // openSpaceIntents: the space intents open in .zone/sequences; an
 // error wrapping storage.ErrSequenceUnread where the folder is there
-// and can't be listed, or an intent in it can't be read and is a
-// space's or of a kind that can't be told: never read as none. A part
-// sequence's intent that can't be read is openLosses' to refuse.
+// and can't be listed, or an intent in it can't be read and doesn't say
+// it is a part sequence's (partsIntentSaid): never read as none. One
+// that says so is openLosses' to refuse.
 func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	top := st.StatePath(sequencesFolder)
 	es, err := os.ReadDir(top)
@@ -190,12 +208,7 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 		case err == nil:
 			continue
 		}
-		b, kerr := os.ReadFile(filepath.Join(dir, "intent.json"))
-		kind := ""
-		if kerr == nil {
-			kind, kerr = intentKind(b)
-		}
-		if kerr != nil || kind == SequenceSpace {
+		if !partsIntentSaid(dir) {
 			return nil, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.Name(), err, storage.ErrSequenceUnread)
 		}
 	}
