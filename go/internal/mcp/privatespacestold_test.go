@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -165,18 +167,98 @@ func TestTheInstructionsLeaveOutAPrivateSpaceThatCantBeRead(t *testing.T) {
 	}
 }
 
-// Many private spaces are each named once, by the folder alone.
-func TestManyPrivateSpacesAreNamedOnce(t *testing.T) {
+// The folders a list names are the first ten of a kind, then how many more
+// the asker reaches and where they lie, in the instructions and in a
+// refusal, for private spaces and made ones alike, and the instructions
+// say how the rest are found; the main space, last, is never cut. The
+// number is of the asker's own alone: who is in ten is told the ten, in
+// the words from before the cap, however many others there are.
+func TestTheFoldersNamedAreCapped(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.WithGroups(t, wk, nil, "alice:dev")
-	var folders []string
-	for i := range 20 {
+	var made []string
+	for i := range 12 {
+		made = append(made, fmt.Sprintf("g%02d", i))
+	}
+	wikitest.WithGroups(t, wk, nil, "alice:"+strings.Join(made, ","), "bob:"+strings.Join(made[:10], ","), "root:g00", "carol")
+	wk.Store.Settings().Users["root"].Role = people.RoleAdmin
+	tl := toolsFor(wk)
+	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
+	private := "~/alice/home/"
+	for i := range 12 {
 		name := fmt.Sprintf("p%02d", i)
 		privateToldMake(t, wk, "alice", name)
-		folders = append(folders, "~/alice/"+name+"/")
+		if i < 9 {
+			private += ", ~/alice/" + name + "/"
+		}
+		mine := private
+		if i >= 9 { // home/ and nine are ten
+			mine += fmt.Sprintf(", and %d more under ~/alice/", i-8)
+		}
+		want := `"~/bob/home/x": of ~/, only your own folders ` + mine + " are yours to read or write"
+		if got := tl.NotYours("~/bob/home/x", alice); got != want {
+			t.Errorf("%d private spaces: %q, want %q", i+1, got, want)
+		}
 	}
-	want := "who sees it: ~/alice/home/, " + strings.Join(folders, ", ") + " only this user, dev/ the people"
-	if note := toolsFor(wk).GroupsNote(access.AsUser("alice")); !strings.Contains(note, want) || strings.Count(note, "~/alice/") != 21 {
-		t.Errorf("%q, want each folder once: %q", note, want)
+	const rest = " Of the folders not named here, list_pages shows those that hold pages."
+	ten := "g00/, g01/, g02/, g03/, g04/, g05/, g06/, g07/, g08/, g09/"
+	hers, spaces := private+", and 3 more under ~/alice/", ten+", and 2 more at the wiki's top"
+	where := "Where a page is kept is who sees it: " + hers + " only this user, " + spaces + " the people in that space"
+	for _, c := range []struct {
+		name, got, want string
+	}{
+		{"alice", tl.GroupsNote(alice), where + ", anywhere else everyone who uses the wiki."},
+		{"alice, the rest", tl.GroupsNote(alice), "who no longer will." + rest},
+		{"alice, only reading", tl.GroupsNote(access.Less{ReadOnly: true}.Asker("alice")), " Here the user only reads " + hers + ", " + spaces + ", the main space: nothing can be written"},
+		{"alice, without the main space", tl.GroupsNote(access.Less{Spaces: &made}.Asker("alice")), "Only these spaces are reached here: " + hers + ", " + spaces + ". The main space"},
+		{"alice, a space that isn't hers", tl.NotYours("x/y", alice), "yours to read or write (" + spaces + ")"},
+		{"alice, the main space not given", tl.NotYours("main/x", access.Less{Spaces: &made}.Asker("alice")), "those are " + hers + ", " + spaces},
+	} {
+		if !strings.Contains(c.got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, c.got, c.want)
+		}
+	}
+	const rule = "File what is meant for a space in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
+		"a page moves to another space only once the user said yes to who will see it and who no longer will."
+	for _, c := range []struct {
+		name, got, want string
+	}{
+		{"bob, in ten", tl.GroupsNote(bob), "\n\nWhere a page is kept is who sees it: ~/bob/home/ only this user, " + ten + " the people in that space, anywhere else everyone who uses the wiki. " + rule},
+		{"bob, refused", tl.NotYours("~/alice/p11/x", bob), `"~/alice/p11/x": of ~/, only your own folder ~/bob/home/ is yours to read or write`},
+		{"bob, refused a space", tl.NotYours("g11/x", bob), `"g11/x": of the wiki's top, only the folders of the spaces you are in are yours to read or write (` + ten + ")"},
+		{"an admin", tl.GroupsNote(access.AsUser("root")), "\n\nWhere a page is kept is who sees it: ~/root/home/ only this user, g00/ the people in that space, anywhere else everyone who uses the wiki. " + rule + " They own the main space."},
+		{"an admin, refused", tl.NotYours("~/alice/p11/x", access.AsUser("root")), `"~/alice/p11/x": of ~/, only your own folder ~/root/home/ is yours to read or write`},
+		{"carol, in none", tl.GroupsNote(carol), ""},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, c.got, c.want)
+		}
+	}
+}
+
+// The spaces a user owns are named within the cap too, and what the
+// instructions say finds the rest does: list_pages under the folder said
+// names a page in a private space that isn't named.
+func TestTheFoldersNotNamedAreFound(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	tl, alice := toolsFor(wk), access.AsUser("alice")
+	for i := range 11 {
+		if _, err := wk.Spaces.MakeSpaceOnHost(fmt.Sprintf("g%02d", i), []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+			t.Fatal(err)
+		}
+		privateToldMake(t, wk, "alice", fmt.Sprintf("p%02d", i))
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.Pages.CreatePageOp(ph, alice, "~/alice/p10/deep", "# Deep\n", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	note := tl.GroupsNote(alice)
+	if !strings.HasSuffix(note, " They own g00/, g01/, g02/, g03/, g04/, g05/, g06/, g07/, g08/, g09/, and 1 more at the wiki's top.") || strings.Contains(note, "p10") {
+		t.Errorf("the note: %q", note)
+	}
+	got, err := tl.listPages(jsonobj.Obj{"under": json.RawMessage(`"~/alice/"`)}, "", alice)
+	if err != nil || !strings.Contains(got, "~/alice/p10/deep") {
+		t.Errorf("list_pages under ~/alice/: %q %v", got, err)
 	}
 }

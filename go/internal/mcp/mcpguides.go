@@ -501,7 +501,8 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 // reads it, and that a space only read takes no page or list. It names
 // the spaces the asker reaches (a connection given less, only those, and
 // what it may do there) and no other, and says so where the main space
-// isn't among them. Nothing for one who reaches the main space and no
+// isn't among them. Of many folders it names the first (namesSaid), and
+// the tool that shows the rest. Nothing for one who reaches the main space and no
 // made space, has no private space beside their own folder, and writes
 // wherever they reach.
 func (tl *Tools) GroupsNote(user asker.Asker) string {
@@ -513,13 +514,16 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	in := roles[mine:] // the made spaces'
 	var where []string
 	if mine > 0 {
-		where = append(where, strings.Join(reachedNames(roles[:mine]), ", ")+" only this user")
+		where = append(where, namesSaid(roles[:mine])+" only this user")
 	}
 	if len(in) > 0 {
-		where = append(where, strings.Join(reachedNames(in), ", ")+" the people in that space")
+		where = append(where, namesSaid(in)+" the people in that space")
 	}
 	rule := "File what is meant for a space in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
 		"a page moves to another space only once the user said yes to who will see it and who no longer will."
+	if mine > namedAtMost || len(in) > namedAtMost {
+		rule += " Of the folders not named here, list_pages shows those that hold pages."
+	}
 	switch main := place.Everyone(); {
 	case tl.wk.Access.Sees(main, user):
 		roles = append(roles, tl.reachedAs(user, main, "the main space"))
@@ -533,7 +537,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	case len(where) == 0:
 		return "\n\nNo space of this wiki is reached here, the main space neither: only the wiki's guide is read, and nothing can be written."
 	}
-	return "\n\nOnly these spaces are reached here: " + strings.Join(reachedNames(roles), ", ") +
+	return "\n\nOnly these spaces are reached here: " + namesSaid(roles) +
 		". The main space, every page outside the spaces' folders, is not: nothing there is read or written. " +
 		"Where a page is kept is who sees it: " + strings.Join(where, ", ") + ". " + rule + rolesNote(roles)
 }
@@ -544,16 +548,16 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 // aren't named again: only those they own, if any.
 func rolesNote(roles []reached) string {
 	if allWrite(roles) {
-		var owned []string
+		var owned []reached
 		for _, r := range roles {
 			if r.owns {
-				owned = append(owned, r.name)
+				owned = append(owned, r)
 			}
 		}
 		if len(owned) == 0 {
 			return ""
 		}
-		return " They own " + strings.Join(owned, ", ") + "."
+		return " They own " + namesSaid(owned) + "."
 	}
 	said := " Here the user " + rolesSaid(roles, false, true)
 	if !slices.ContainsFunc(roles, func(r reached) bool { return r.writes }) {

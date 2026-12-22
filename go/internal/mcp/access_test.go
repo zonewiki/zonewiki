@@ -297,7 +297,8 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 }
 
 // One who writes in every space they reach is told each folder once, as
-// before the instructions said what one does where: in 50 spaces too.
+// before the instructions said what one does where: in 50 spaces too, of
+// which the first ten are named (namedAtMost).
 func TestAWriterEverywhereIsToldTheirFoldersOnce(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	var groups []string
@@ -306,10 +307,11 @@ func TestAWriterEverywhereIsToldTheirFoldersOnce(t *testing.T) {
 	}
 	wikitest.WithGroups(t, wk, nil, "alice:"+strings.Join(groups, ","))
 	note := toolsFor(wk).GroupsNote(access.AsUser("alice"))
-	if want := "\n\nWhere a page is kept is who sees it: ~/alice/home/ only this user, " + strings.Join(groups, "/, ") +
-		"/ the people in that space, anywhere else everyone who uses the wiki. File what is meant for a space in its folder, " +
+	if want := "\n\nWhere a page is kept is who sees it: ~/alice/home/ only this user, " + strings.Join(groups[:10], "/, ") +
+		"/, and 40 more at the wiki's top the people in that space, anywhere else everyone who uses the wiki. File what is meant for a space in its folder, " +
 		"and don't copy from a narrower place into a wider one unless the user says so; " +
-		"a page moves to another space only once the user said yes to who will see it and who no longer will."; note != want {
+		"a page moves to another space only once the user said yes to who will see it and who no longer will. " +
+		"Of the folders not named here, list_pages shows those that hold pages."; note != want {
 		t.Errorf("%d characters: %q\nwant %d: %q", len(note), note, len(want), want)
 	}
 }

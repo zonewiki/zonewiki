@@ -480,7 +480,7 @@ func (tl *Tools) yourPrivate(user asker.Asker) []reached {
 	home := tl.wk.Access.PrivateFolder(user) + "/"
 	for _, p := range tl.wk.Access.PrivatePlaces(user) {
 		if name := l.LinkedFolder(p) + "/"; name == home || !strings.HasPrefix(name, home) {
-			out = append(out, reached{name: name, writes: tl.wk.Access.Writes(p, user), private: true})
+			out = append(out, reached{name: name, in: liesIn(name), writes: tl.wk.Access.Writes(p, user), private: true})
 		}
 	}
 	return out
@@ -490,7 +490,7 @@ func (tl *Tools) yourPrivate(user asker.Asker) []reached {
 // says they are the asker's: "folder ~/alice/home/ is", "folders
 // ~/alice/home/, ~/alice/journal/ are".
 func ownFoldersSaid(mine []reached) string {
-	names := strings.Join(reachedNames(mine), ", ")
+	names := namesSaid(mine)
 	if len(mine) == 1 {
 		return "folder " + names + " is"
 	}
@@ -508,16 +508,19 @@ func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 		out = tl.yourPrivate(user)
 	}
 	for _, p := range tl.wk.Access.SpacePlaces(user) {
-		out = append(out, tl.reachedAs(user, p, l.LinkedFolder(p)+"/"))
+		r := tl.reachedAs(user, p, l.LinkedFolder(p)+"/")
+		r.in = liesIn(r.name)
+		out = append(out, r)
 	}
 	return out
 }
 
 // reached: a space an asker reaches, by the name an assistant is told
-// (its folder, "the main space"), whether they write there and own it,
+// (its folder, "the main space"), where that folder lies, in words
+// (liesIn; "" for the main space), whether they write there and own it,
 // and whether it is of their Private, which they alone see.
 type reached struct {
-	name                  string
+	name, in              string
 	writes, owns, private bool
 }
 
@@ -539,23 +542,23 @@ func rolesSaid(rs []reached, you, own bool) string {
 	if you {
 		write, read, they = "write in ", "only read ", "you"
 	}
-	var writes, reads []string
+	var writes, reads []reached
 	for _, r := range rs {
-		switch {
-		case r.owns && own:
-			writes = append(writes, r.name+" (which "+they+" own)")
-		case r.writes:
-			writes = append(writes, r.name)
-		default:
-			reads = append(reads, r.name)
+		if !r.writes {
+			reads = append(reads, r)
+			continue
 		}
+		if r.owns && own {
+			r.name += " (which " + they + " own)"
+		}
+		writes = append(writes, r)
 	}
 	var said []string
 	if len(writes) > 0 {
-		said = append(said, write+strings.Join(writes, ", "))
+		said = append(said, write+namesSaid(writes))
 	}
 	if len(reads) > 0 {
-		said = append(said, read+strings.Join(reads, ", "))
+		said = append(said, read+namesSaid(reads))
 	}
 	return strings.Join(said, ", and ")
 }
@@ -565,13 +568,39 @@ func allWrite(rs []reached) bool {
 	return !slices.ContainsFunc(rs, func(r reached) bool { return !r.writes })
 }
 
-// reachedNames: the names of rs, in their order.
-func reachedNames(rs []reached) []string {
-	names := make([]string, len(rs))
+// namedAtMost: how many folders that lie in one a list of them names.
+const namedAtMost = 10
+
+// namesSaid: the names of rs, in their order, as every text that lists
+// folders reached says them: of those that lie in one folder, which stand
+// together, the first namedAtMost, then how many more and where ("and 290
+// more under ~/carol/"). The main space, which lies in none, is always
+// named.
+func namesSaid(rs []reached) string {
+	var said []string
+	n := 0 // how many of the folder r lies in came so far, r too
 	for i, r := range rs {
-		names[i] = r.name
+		if n++; i == 0 || r.in != rs[i-1].in {
+			n = 1
+		}
+		last := i == len(rs)-1 || rs[i+1].in != r.in
+		switch {
+		case n <= namedAtMost:
+			said = append(said, r.name)
+		case last:
+			said = append(said, fmt.Sprintf("and %d more %s", n-namedAtMost, r.in))
+		}
 	}
-	return names
+	return strings.Join(said, ", ")
+}
+
+// liesIn: where the folder name ("~/alice/journal/", "dev/") lies, in
+// words: "under ~/alice/", "at the wiki's top".
+func liesIn(name string) string {
+	if in := path.Dir(strings.TrimSuffix(name, "/")); in != "." {
+		return "under " + in + "/"
+	}
+	return "at the wiki's top"
 }
 
 // foldersSaid: the spaces rs as a refusal names them: "spaces/dev/,
@@ -579,7 +608,7 @@ func reachedNames(rs []reached) []string {
 // ("you write in spaces/dev/, and only read spaces/ops/").
 func foldersSaid(rs []reached) string {
 	if allWrite(rs) {
-		return strings.Join(reachedNames(rs), ", ")
+		return namesSaid(rs)
 	}
 	return "you " + rolesSaid(rs, true, false)
 }
