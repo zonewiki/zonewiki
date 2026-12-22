@@ -207,6 +207,11 @@ type Store struct {
 	// resume, so no window opens between the check and the write
 	// (commands.go). Set before the first take, never changed after.
 	FormatRefusal func(dir string) error
+
+	// Importing: this run is zonewiki import, which starts over in a
+	// folder an import didn't finish in: TakeFolder takes that one for it
+	// alone (UnfinishedImport).
+	Importing bool
 	// The wait for the requests running (BeginRequest, EndRequest,
 	// BetweenRequests: a change takes effect only when none is): FlightMu
 	// locks InFlight, the requests running, waiting and waits; flightDone,

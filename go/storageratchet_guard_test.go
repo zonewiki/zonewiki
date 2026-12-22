@@ -289,7 +289,7 @@ var storageReadsToday = map[string]int{
 	// a wiki a server may serve, no Store opened: each fails closed.
 	"adopt.go adoptRun.main":          2, // the wiki's folder (LoadWiki), taken (TakeFolder)
 	"adopt.go adoptRun.lock":          1, // adopt's lock (store.LockFileNow)
-	"adopt.go adoptRun.checkWiki":     3, // the other store's files, the format and its journal, a format cut off
+	"adopt.go adoptRun.checkWiki":     4, // the other store's files, the format and its journal, a format cut off; an import that didn't finish (UnfinishedImport)
 	"adopt.go adoptRun.checkJournal":  1, // adopt's journal
 	"adopt.go adoptRun.checkFolder":   1, // the folder's files (adopt.Check)
 	"adopt.go adoptRun.checkRegistry": 2, // the settings (store.SettingsIn) and the registry's rows (Spaces.AdoptSpaceChecks)

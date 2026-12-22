@@ -50,8 +50,8 @@ type InitAsk func(question string) (yes, asked bool)
 // the format file there or not (made in place, not asked again), main/
 // made and listed (nothing to do; with the format file lost, the file
 // written: initFormatLost). A refusal,
-// never a guess: the other store's wiki or a format cut off
-// (TakeFolder's first two checks), a .git at the top or at any depth of
+// never a guess: an import that didn't finish, the other store's wiki or
+// a format cut off (TakeFolder's first checks), a .git at the top or at any depth of
 // an entry to move, an older wiki's folders, an entry main/ holds
 // already (asked again right at each move: nothing is moved over),
 // main/ not a folder, or a main/.git not on .zone/repos (--init lists
@@ -108,11 +108,15 @@ func (st *Store) initFormatLost(top []string) error {
 // initMainState), a wiki from before the file (the format's check refuses it),
 // or a store that keeps a wiki whole (its own start takes the files).
 // An error where the file can't be read, and where TakeFolder
-// refuses the folder before its format (OtherStoreError, FormatCutOffIn):
-// never a wiki of files.
+// refuses the folder before its format (UnfinishedImport, first:
+// .zone-import/ is no file to move into main/; OtherStoreError,
+// FormatCutOffIn): never a wiki of files.
 func (st *Store) initSkipped() (bool, error) {
 	if !st.Cfg.Init || openStore != nil {
 		return true, nil
+	}
+	if err := st.UnfinishedImport(); err != nil {
+		return true, err
 	}
 	if err := st.OtherStoreError(); err != nil {
 		return true, err

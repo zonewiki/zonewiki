@@ -134,7 +134,7 @@ func TestAdoptNameRules(t *testing.T) {
 // TestAdoptRefusesFormatJournal: A0 refuses with the word format a wiki
 // below format 4, one with a format's journal, one whose format file
 // can't be read, and one with a format cut off; with the word store a
-// folder holding a SQLite wiki.
+// folder holding a SQLite wiki, and one an import didn't finish in.
 func TestAdoptRefusesFormatJournal(t *testing.T) {
 	for name, c := range map[string]struct{ rel, text, word string }{
 		"format 3":         {store.FormatFileName, "3\n", "format"},
@@ -142,6 +142,7 @@ func TestAdoptRefusesFormatJournal(t *testing.T) {
 		"format's journal": {".zone/" + store.FormatJournalName, `{"step":"stage"}`, "format"},
 		"stage left":       {".zone/" + store.FormatStageDirName + "/x", "", "format"},
 		"sqlite":           {"wiki.db", "", "store"},
+		"import cut off":   {store.ImportDirName + "/x", "", "store"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, getenv := adoptFrameWiki(t)

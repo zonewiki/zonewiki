@@ -76,9 +76,11 @@ var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read
 // reads the folder it takes.
 var errTaking = errors.New("the wiki's folder is being taken: its stores aren't told yet")
 
-// folderLayout: the layout of the stores in the wiki's folder: the other
-// store's wiki there refused first (OtherStoreError), before anything is
-// read; a format cut off in its switch, or format 3 beside the switch's
+// folderLayout: the layout of the stores in the wiki's folder: an import
+// that didn't finish there refused first (UnfinishedImport; not for the
+// import that starts over, Importing), as every other check would judge
+// the half wiki it left for something else; the other store's wiki next
+// (OtherStoreError), before anything is read; a format cut off in its switch, or format 3 beside the switch's
 // archive (FormatCutOffIn), next, so no command takes such a folder and
 // its words come before any check that would speak of the .git the
 // switch moved away; a command's FormatRefusal (a format not served:
@@ -91,6 +93,11 @@ var errTaking = errors.New("the wiki's folder is being taken: its stores aren't 
 // alone, a new wiki's too, and refuses an older format (the old paths:
 // no SQLite wiki was ever kept so, so none is moved).
 func (st *Store) folderLayout() (place.StoreLayout, error) {
+	if !st.Importing {
+		if err := st.UnfinishedImport(); err != nil {
+			return place.OneStore, err
+		}
+	}
 	if err := st.OtherStoreError(); err != nil {
 		return place.OneStore, err
 	}

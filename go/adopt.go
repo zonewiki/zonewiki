@@ -247,8 +247,8 @@ func (r *adoptRun) refuse(word, text string, args ...any) {
 }
 
 // checkWiki: A0's store and format rows (design-8 4.1), each found
-// added to r.refused, failing closed: the git store's build, no other
-// store's wiki, format 4 with no format's journal and no format cut off
+// added to r.refused, failing closed: the git store's build, no import
+// that didn't finish, no other store's wiki, format 4 with no format's journal and no format cut off
 // (store.FormatCutOffIn). They read the wiki and write nothing, so they
 // run before adopt's lock.
 func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
@@ -256,9 +256,11 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 		r.refuse("store", "this build keeps the wiki in a database, which stays one store: adopt is the git store's")
 		return
 	}
-	if err := wk.Store.OtherStoreError(); err != nil {
-		r.refuse("store", "%v", err)
-		return
+	for _, check := range []func() error{wk.Store.UnfinishedImport, wk.Store.OtherStoreError} {
+		if err := check(); err != nil {
+			r.refuse("store", "%v", err)
+			return
+		}
 	}
 	p, err := store.ReadFormatProgress(r.data)
 	switch {

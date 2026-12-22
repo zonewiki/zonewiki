@@ -744,7 +744,8 @@ func (r *importRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	if err := wk.Store.TakeFolder(c); err != nil { // as the start
+	wk.Store.Importing = true
+	if err := wk.Store.TakeFolder(c); err != nil { // as the start, but an unfinished import's folder, which makeStage empties
 		return err
 	}
 	if !wk.Store.Cfg.Caps.Transfer {
