@@ -85,7 +85,10 @@ type Pages struct {
 		// when it is tried again; again: closed when the look at them
 		// that runs now ended, nil while none runs (lastchangeagain.go).
 		unread map[storage.StoreKey]unreadStore
-		again  chan struct{}
+		// marks: the wiki's stores as at and unread know them, each with
+		// its mark (Access.HistoryMarks): under another it is forgotten.
+		marks map[storage.StoreKey]uint64
+		again chan struct{}
 
 		moves sync.Mutex // one look at the repository's moves at a time
 	}

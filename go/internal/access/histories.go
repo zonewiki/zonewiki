@@ -13,6 +13,13 @@ import (
 // HistoryKeys: the stores the wiki is kept in now.
 func (ac *Access) HistoryKeys() []storage.StoreKey { return ac.wikiPages().Keys() }
 
+// HistoryMarks: HistoryKeys, each with the mark it got when it entered the
+// wiki's stores, so that what is kept of a store isn't taken for another's
+// made at its key since; an error where the stores can't be told.
+func (ac *Access) HistoryMarks() (map[storage.StoreKey]uint64, error) {
+	return ac.wikiPages().Marks()
+}
+
 // HistoryIn: the history of the store key, its rels the wiki's; an
 // error naming key where it can't be opened or is none of the wiki's.
 func (ac *Access) HistoryIn(key storage.StoreKey) (storage.History, error) {

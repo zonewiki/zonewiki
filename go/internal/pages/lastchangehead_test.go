@@ -93,7 +93,7 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	lc := &cn.LastCommits
 	lc.Lock()
 	lc.Wiki, lc.done = data, nil
-	cn.startScan(pages, access.Unlisted{}, keys)
+	cn.startScan(pages, access.Unlisted{}, cn.openStores(keys))
 	cn.Cfg.Data = other.Cfg.Data
 	done := lc.done
 	lc.Unlock()

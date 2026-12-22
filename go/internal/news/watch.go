@@ -8,6 +8,7 @@
 package news
 
 import (
+	"maps"
 	"net/url"
 	"slices"
 	"sort"
@@ -243,8 +244,27 @@ func (nw *News) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 }
 
 // newsIn: the pages with news for user among the pages' last commits as
-// they are known (LastCommits).
+// they are known (LastCommits); of a place that couldn't be read, whose
+// last commits may be old ones, none of a page that the store says is no
+// longer there (one it can't say it of stays).
 func newsIn(w shared.Watched, nw *News, user access.Asker) map[string]history.LastCommit {
+	out := newsKnown(w, nw, user)
+	unread := nw.LastCommitsUnread()
+	if len(unread) == 0 {
+		return out
+	}
+	maps.DeleteFunc(out, func(slug string, _ history.LastCommit) bool {
+		if !slices.ContainsFunc(unread, func(place string) bool { return shared.InFolder(slug, place) }) {
+			return false
+		}
+		there, err := nw.PageThere(nil, slug)
+		return err == nil && !there
+	})
+	return out
+}
+
+// newsKnown: newsIn by the last commits alone, no store asked.
+func newsKnown(w shared.Watched, nw *News, user access.Asker) map[string]history.LastCommit {
 	out := map[string]history.LastCommit{}
 	nw.LastCommits.RLock()
 	defer nw.LastCommits.RUnlock()

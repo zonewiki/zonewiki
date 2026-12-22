@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -210,5 +211,32 @@ func TestWatchLacksIsJudgedByTheUnreadFolder(t *testing.T) {
 		if got := watchLacks(wk.News, c.user, c.key, c.unread); got != c.want {
 			t.Errorf("%s, watching %s, %q unread: %v", c.user.Name, c.key, c.unread, got)
 		}
+	}
+}
+
+// A page deleted in a space that couldn't be read a moment before is no
+// news, though what was known of it is kept until the space is read again;
+// one the store can't say it of stays.
+func TestWatchUnreadLeavesOutAPageThatIsGone(t *testing.T) {
+	newsOnDiskOnly(t, "a space's folder that can't be read; a damaged row leaves the history readable")
+	wk, _ := watchUnreadWiki(t)
+	bob := access.AsUser("bob")
+	wk.WatchNewsFor(bob, nil)
+	mend := watchUnreadBreak(t, wk)
+	if _, a := wk.WatchNewsFor(bob, nil)["dev/a"]; !a {
+		t.Error("dev/a is no news while nobody can say whether it is there")
+	}
+	mend()
+	if _, err := wk.Store.Land(store.Landing{User: "carol", Message: "Delete dev/a", Writes: []storage.Write{{Rel: "dev/a.md"}}}); err != nil {
+		t.Fatal(err)
+	}
+	news := wk.WatchNewsFor(bob, nil)
+	_, a := news["dev/a"]
+	_, b := news["dev/b"]
+	if a || !b || wk.WatchUnread(bob) == "" {
+		t.Errorf("news of the deleted dev/a %v, of dev/b %v, the line %q; want dev/b's and the line", a, b, wk.WatchUnread(bob))
+	}
+	if told := watchUnreadTell(wk, bob); told.count != 3 || strings.Contains(told.body, "dev/a") {
+		t.Errorf("the bell %d, the mail: %s", told.count, told.body)
 	}
 }

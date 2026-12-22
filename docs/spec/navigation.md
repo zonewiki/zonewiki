@@ -592,6 +592,7 @@ Lost with Zonewiki's folder, nobody watches anything, and nothing else happens.
 With a watched folder every page's last commit is asked, with none only the pages watched.
 While the history or the pages of a space can't be read (How who changed a page is known in `docs/spec/search.md`), `WatchUnread` says so to who watches something there and sees that space: one line on Updates and in the morning's mail, without the space's name; nobody else is told anything.
 The bell counts nothing for it, and nothing there is marked seen, so its news show once it can be read again.
+News known from before stay meanwhile, but not of a page that is no longer there.
 `WatchCount` counts once a request, for the bell's number (`updatesCount`) and for `GET /api/tasks/due-count`, which answers `watched` beside the tasks' counts and `updates`, the bell's, so an open page asks once a minute, not twice (`refreshDueBadge` in `js/chrome.js`).
 
 **The list** is Changes' own (`WikiChanges` with `ChangesOf.Watched`): git is asked for the watched pages and folders alone (`Watched.Pathspecs`), of a watched folder only its pages are listed (not its task files or uploads), and each file as its reader may see it, as ever.

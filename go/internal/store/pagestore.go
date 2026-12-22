@@ -35,6 +35,7 @@ type Pages interface {
 	PagePath(ctx context.Context, slug string) (string, error)
 	Files() storage.Files
 	Keys() []router.Key
+	Marks() (map[router.Key]uint64, error)
 	HistoryOf(key router.Key) (storage.History, error)
 	HistoryAt(rel string) (router.Key, storage.History, error)
 	Version(text string) (storage.VersionAt, storage.History, bool)
@@ -258,6 +259,9 @@ func (unopened) Keys() []router.Key { return []router.Key{""} }
 
 // HistoryOf: the store's error, no history.
 func (u unopened) HistoryOf(router.Key) (storage.History, error) { return nil, u.err }
+
+// Marks: the store's error, no store told.
+func (u unopened) Marks() (map[router.Key]uint64, error) { return nil, u.err }
 
 // HistoryAt: the store's error, no history.
 func (u unopened) HistoryAt(string) (router.Key, storage.History, error) { return "", nil, u.err }

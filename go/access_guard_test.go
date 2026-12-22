@@ -1166,6 +1166,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/mcp/mcptools.go Tools.versionOf":                1, // part C: the MCP doors
 		"internal/news/mentions.go MentionsFor":                   1, // after CanSee of the same name
 		"internal/news/watch.go WatchKey":                         1, // after NameFor of the same name
+		"internal/news/watch.go newsIn":                           1, // a page newsKnown gave, after CanSee of it (hasNews)
 		"internal/pages/deletedpages.go DeletedVersion":           1, // its callers judged the name first (RestoreDeletedOp: CanWrite; the web's revision: versionArg's refusePast)
 		"internal/pages/pageops.go KeepPending":                   1, // a path a write's step took after its own gate, not a typed name
 		"internal/pages/pageopsedit.go linkingPlace":              1, // the page linked from, after CanSee of the same name

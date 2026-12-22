@@ -7,52 +7,58 @@
 package pages
 
 import (
+	"maps"
 	"slices"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
 // unreadStore: a store the last commits lack something of: its history
-// (whole), or the pages in places, parts of it that weren't listed when it
-// was scanned. places: the folders their pages lie in, the store's own
-// where it is whole ("" a wiki kept in one). Tried again at next, wait
-// after the last failure.
+// (whole), or the pages in parts of it that weren't listed when it was
+// scanned, kept while its history fails too: they are still to be scanned.
+// places: the folders told as unread, the parts, or the store's own where
+// it is whole ("" a wiki kept in one). Tried again at next, wait after the
+// last failure.
 type unreadStore struct {
-	whole  bool
-	places []string
-	next   time.Time
-	wait   time.Duration
+	whole         bool
+	parts, places []string
+	next          time.Time
+	wait          time.Duration
 }
 
-// storeScan: what a scan read of one store: its head and stamp, the last
-// commit of each page looked for, and the last-change table's rows; or
-// why it couldn't be read.
+// storeScan: what was read of one store: its head and stamp, and the last
+// commit of each page looked for with the last-change table's rows (a
+// scan), or what changed since it was read before (since, not nil:
+// storeMoved); or why it couldn't be read.
 type storeScan struct {
 	at    lastAt
 	pages map[string]history.LastCommit
 	first map[string]firstChange
+	since map[string]pageChange
 	err   error
 }
 
 // unreadLocked notes that the store key couldn't be read now (err: its
-// history; nil: only places, parts of it that aren't listed), to be tried
+// history; nil: only parts of it, that aren't listed), to be tried
 // again after a wait longer than the last; logged at the first failure.
 // Under LastCommits' lock.
-func (pg *Pages) unreadLocked(key storage.StoreKey, err error, places []string) {
+func (pg *Pages) unreadLocked(key storage.StoreKey, err error, parts []string) {
 	lc := &pg.LastCommits
 	u, before := lc.unread[key]
 	if err != nil {
-		places = []string{string(key)}
 		if !before || !u.whole {
 			oplog.Logf("could not read who changed the pages of %s last (tried again after a minute, then less often): %v", storeSaid(key), err)
 		}
 	}
-	u.whole, u.places, u.wait = err != nil, places, shared.RetryWait(u.wait)
+	if u.whole = err != nil; u.whole {
+		u.places = []string{string(key)}
+	} else {
+		u.parts, u.places = parts, parts
+	}
+	u.wait = shared.RetryWait(u.wait)
 	u.next = pg.Now().Add(u.wait)
 	if lc.unread == nil {
 		lc.unread = map[storage.StoreKey]unreadStore{}
@@ -80,17 +86,18 @@ func (pg *Pages) takeScans(scans map[storage.StoreKey]storeScan, failed []string
 			pg.unreadLocked(key, s.err, nil)
 			continue
 		}
+		if s.since != nil {
+			pg.takeSince(key, s)
+			if _, before := lc.unread[key]; before {
+				delete(lc.unread, key)
+				oplog.Logf("who changed the pages of %s last can be read again", storeSaid(key))
+			}
+			continue
+		}
 		read[key] = slices.DeleteFunc(slices.Clone(failed), func(part string) bool { return !shared.InFolder(part, string(key)) })
 	}
-	for rel := range lc.Pages {
-		for key, parts := range read {
-			if shared.InFolder(rel, string(key)) && !inOneOf(rel, parts) {
-				delete(lc.Pages, rel)
-				delete(lc.first, rel)
-			}
-		}
-	}
 	for key, parts := range read {
+		pg.dropPages([]string{string(key)}, parts)
 		for rel, c := range scans[key].pages {
 			lc.Pages[rel] = c
 			if was, ok := scans[key].first[rel]; ok {
@@ -110,39 +117,58 @@ func (pg *Pages) takeScans(scans map[storage.StoreKey]storeScan, failed []string
 	}
 }
 
+// takeSince takes what changed in the store key since it was read before
+// (storeMoved) into LastCommits, under its lock.
+func (pg *Pages) takeSince(key storage.StoreKey, s storeScan) {
+	lc := &pg.LastCommits
+	lc.at[key] = s.at
+	for rel, c := range s.since {
+		if c.gone {
+			delete(lc.Pages, rel)
+		} else {
+			lc.Pages[rel] = c.LastCommit
+		}
+	}
+}
+
+// dropPages drops what is known of the pages in the folders in, those in
+// but kept, under LastCommits' lock.
+func (pg *Pages) dropPages(in, but []string) {
+	lc := &pg.LastCommits
+	for rel := range lc.Pages {
+		if inOneOf(rel, in) && !inOneOf(rel, but) {
+			delete(lc.Pages, rel)
+			delete(lc.first, rel)
+		}
+	}
+}
+
 // inOneOf: rel is one of folders or lies in one.
 func inOneOf(rel string, folders []string) bool {
 	return slices.ContainsFunc(folders, func(f string) bool { return shared.InFolder(rel, f) })
 }
 
 // forgetStores drops what is kept of the stores that are no longer among
-// keys (a space gone or renamed), their pages' last commits too.
-func (pg *Pages) forgetStores(keys []storage.StoreKey) {
+// marks (a space gone or renamed) or are there under another mark (another
+// store made at the key: its people may be others), their pages' last
+// commits too; marks are those kept from now on.
+func (pg *Pages) forgetStores(marks map[storage.StoreKey]uint64) {
 	lc := &pg.LastCommits
 	lc.Lock()
 	defer lc.Unlock()
-	gone := false
-	for key := range lc.at {
-		if !slices.Contains(keys, key) {
+	var gone []string
+	for key, was := range lc.marks {
+		if mark, ok := marks[key]; !ok || mark != was {
 			delete(lc.at, key)
-			gone = true
-		}
-	}
-	for key := range lc.unread {
-		if !slices.Contains(keys, key) {
 			delete(lc.unread, key)
-			gone = true
+			gone = append(gone, string(key))
 		}
 	}
-	if !gone {
+	lc.marks = marks
+	if len(gone) == 0 {
 		return
 	}
-	for rel := range lc.Pages {
-		if !slices.ContainsFunc(keys, func(key storage.StoreKey) bool { return shared.InFolder(rel, string(key)) }) {
-			delete(lc.Pages, rel)
-			delete(lc.first, rel)
-		}
-	}
+	pg.dropPages(gone, nil)
 }
 
 // tryUnreadAgain starts reading the stores whose wait has passed again, in
@@ -164,17 +190,11 @@ func (pg *Pages) tryUnreadAgain() {
 	if len(due) == 0 {
 		return
 	}
-	gen, wiki, done := lc.gen, lc.Wiki, make(chan struct{})
+	was, marks, gen, wiki, done := maps.Clone(lc.at), lc.marks, lc.gen, lc.Wiki, make(chan struct{})
 	lc.again = done
 	go func() {
 		defer close(done)
-		// Its own listing, by no request: none waits for it, and none
-		// that ends cuts it short.
-		files, unlisted, err := (*shared.Req)(nil).PagesApart(pg.Shared)
-		scans := map[storage.StoreKey]storeScan{}
-		if err == nil {
-			scans = pg.scanDue(due, files, unlisted)
-		}
+		scans, failed := pg.readAgain(due, was)
 		// After a look at the stores' moves that runs now, which would
 		// else write an older head over this one's.
 		lc.moves.Lock()
@@ -185,9 +205,16 @@ func (pg *Pages) tryUnreadAgain() {
 		if lc.gen != gen || lc.Wiki != wiki {
 			return // a scan began meanwhile; tried again at the next request
 		}
-		pg.takeScans(scans, unlisted.FailedParts())
-		for key, u := range due {
+		for key := range due {
+			if _, still := lc.unread[key]; !still || lc.marks[key] != marks[key] {
+				delete(due, key) // gone or replaced meanwhile: nothing of it is taken
+				delete(scans, key)
+			}
+		}
+		pg.takeScans(scans, failed)
+		for key := range due {
 			if _, scanned := scans[key]; !scanned { // nothing of it to read yet
+				u := lc.unread[key]
 				u.wait = shared.RetryWait(u.wait)
 				u.next = pg.Now().Add(u.wait)
 				lc.unread[key] = u
@@ -196,18 +223,44 @@ func (pg *Pages) tryUnreadAgain() {
 	}()
 }
 
-// scanDue scans the stores of due for files: one whose history failed, and
-// one of whose parts that weren't listed at least one is now; the others
-// have nothing new to read.
-func (pg *Pages) scanDue(due map[storage.StoreKey]unreadStore, files []pagefiles.PageFile, unlisted access.Unlisted) map[storage.StoreKey]storeScan {
+// readAgain reads the stores of due again, whose heads and stamps were was
+// where they were read before, and gives the parts of the wiki that aren't
+// listed: one whose history alone failed from where it was read to
+// (storeMoved); the others by a scan, their heads read before the pages
+// are listed, so that a page landed meanwhile is in the listing or comes
+// after the head. A store whose parts all still can't be listed has
+// nothing new to read, and none has where the listing failed: not among
+// the scans.
+func (pg *Pages) readAgain(due map[storage.StoreKey]unreadStore, was map[storage.StoreKey]lastAt) (scans map[storage.StoreKey]storeScan, failed []string) {
+	scans = map[storage.StoreKey]storeScan{}
 	var keys []storage.StoreKey
 	for key, u := range due {
-		if u.whole || slices.ContainsFunc(u.places, func(part string) bool { return !unlisted.Failed(part) }) {
-			keys = append(keys, key)
+		if at, known := was[key]; known && u.whole && len(u.parts) == 0 {
+			if s, again := pg.storeMoved(key, at); !again {
+				scans[key] = s
+				continue
+			}
+		}
+		keys = append(keys, key)
+	}
+	if len(keys) == 0 {
+		return scans, nil
+	}
+	hs := pg.openStores(keys)
+	pg.readHeads(hs)
+	// Its own listing, by no request: none waits for it, and none that
+	// ends cuts it short.
+	files, unlisted, err := (*shared.Req)(nil).PagesApart(pg.Shared)
+	if err != nil {
+		return scans, nil
+	}
+	for key := range hs {
+		if u := due[key]; !u.whole && !slices.ContainsFunc(u.parts, func(part string) bool { return !unlisted.Failed(part) }) {
+			delete(hs, key)
 		}
 	}
-	want := pg.scanWants(files, keys)
-	return pg.scanStores(pg.scanHistories(want), want)
+	maps.Copy(scans, pg.scanStores(hs, pg.scanWants(files, hs)))
+	return scans, unlisted.FailedParts()
 }
 
 // LastCommitsUnread: the folders whose pages' last commits may lack what

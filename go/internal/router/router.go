@@ -280,6 +280,21 @@ func (r *Router) Keys() []Key {
 	return keys
 }
 
+// Marks: each store the wiki is kept in now with its mark (Listed), for
+// who keeps something of a store: under another mark it is another store.
+// An error where they can't be told, which says nothing of any store.
+func (r *Router) Marks() (map[Key]uint64, error) {
+	ls, err := r.list()
+	if err != nil {
+		return nil, err
+	}
+	marks := make(map[Key]uint64, len(ls))
+	for _, l := range ls {
+		marks[l.Key] = l.Mark
+	}
+	return marks, nil
+}
+
 // listedAs: the store key in ls; false where it isn't there.
 func listedAs(ls []Listed, key Key) (Listed, bool) {
 	i := slices.IndexFunc(ls, func(l Listed) bool { return l.Key == key })

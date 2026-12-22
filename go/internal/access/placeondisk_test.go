@@ -127,6 +127,9 @@ func TestPlaceOnDiskWhereThePagesCantBeOpenedIsTaken(t *testing.T) {
 	if keys := ac.HistoryKeys(); len(keys) != 1 || keys[0] != "" || ac.Layout() != place.SpaceStores {
 		t.Fatalf("not the wiki it means to ask: keys %q, layout %v", keys, ac.Layout())
 	}
+	if marks, err := ac.HistoryMarks(); err == nil {
+		t.Errorf("the stores' marks are told: %v", marks)
+	}
 	for _, folder := range []string{"loft", "~/alice/loft", "dev"} {
 		if held, _, err := ac.FolderUse(folder); !ac.FolderLies(folder) || err == nil {
 			t.Errorf("%s: lies %v, held %v, %v; want taken and the error", folder, ac.FolderLies(folder), held, err)

@@ -170,6 +170,8 @@ Sharing mode names them, as Changes and a page's history do; it leaves out the p
 - **Nothing of it is on disk**: each start scans at its first search.
 - **A space that can't be read stops no other** (`go/internal/pages/lastchangeagain.go`): a history that couldn't be read, a scan past `ScanTimeout` (ten minutes) among them, is logged and passed over, and only its own pages go without names.
   The first request a minute later has it read again in the background, then after twice the wait each time, up to an hour (`RetryWait`, as the idle saves), so its pages have their names again without a restart, and no search waits for it.
+  Where only the history failed, it is read on from the commit known.
+  A space gone, or made anew at the same key, takes along what was kept of the one before; while the wiki's spaces can't be told at all, no result has a name.
   The pages are listed part by part where the whole wiki can't be (`PagesApart`); a store scanned while a part of it wasn't listed is scanned once more when that part lists again.
 
 What it costs (the scan, a search after a commit, a search when nothing moved, the memory) is measured by `BenchmarkWhoChanged` in `go/internal/wiki/bench_test.go`; the numbers are in How big a wiki can be in `docs/spec/deployment.md`.

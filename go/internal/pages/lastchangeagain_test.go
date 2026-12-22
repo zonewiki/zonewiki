@@ -10,7 +10,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -34,13 +33,13 @@ func lastAgainWiki(t *testing.T) (*Pages, *time.Time) {
 }
 
 // lastAgainBreaks: the ways dev is broken, each giving what mends it: on
-// git its folder can't be read, or its repository's objects are gone; in
-// the SQLite store the row of dev/a is damaged.
+// git its folder can't be read, its repository's objects are gone, or it has
+// no repository to open; in the SQLite store the row of dev/a is damaged.
 func lastAgainBreaks() map[string]func(t *testing.T, pg *Pages) (mend func()) {
 	if store.OpenerInUse() != nil {
 		return map[string]func(*testing.T, *Pages) func(){"damaged row": lastAgainDamage}
 	}
-	return map[string]func(*testing.T, *Pages) func(){"unreadable": lastAgainShut, "no objects": lastAgainEmpty}
+	return map[string]func(*testing.T, *Pages) func(){"unreadable": lastAgainShut, "no objects": lastAgainEmpty, "no repository": lastAgainUnopened}
 }
 
 // lastAgainOnStores: run for each way dev is broken, on git and, under the
@@ -77,6 +76,25 @@ func lastAgainEmpty(t *testing.T, pg *Pages) func() {
 		if err := os.Remove(dir); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.Rename(dir+"-away", dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// lastAgainUnopened: dev's .git is away and its store not open yet, so its
+// history can't be opened, as where the others fail at its head or log.
+func lastAgainUnopened(t *testing.T, pg *Pages) func() {
+	t.Helper()
+	dir := filepath.Join(pg.Cfg.Data, "dev", ".git")
+	if err := os.Rename(dir, dir+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	pg.SplitStores(pg.Layout(), pg.HistoryKeys()) // the pages opened again
+	if _, err := pg.HistoryIn("dev"); err == nil {
+		t.Fatal("dev's history is opened without a repository")
+	}
+	return func() {
 		if err := os.Rename(dir+"-away", dir); err != nil {
 			t.Fatal(err)
 		}
@@ -203,7 +221,7 @@ func TestLastCommitsPassOverASpaceBrokenLaterOnEveryStore(t *testing.T) {
 		if got := lastAgainSays(t, pg, "alice", "main/a", "zeta/a"); !slices.Equal(got, []string{"by bob", "by alice"}) {
 			t.Errorf("alice, dev broken: %q", got)
 		}
-		if how == "unreadable" { // else its history stands as it was read, or can still be
+		if how == "unreadable" || how == "no repository" { // else its history stands as it was read, or can still be
 			if got := pg.LastCommitsUnread(); !slices.Equal(got, []string{"dev"}) {
 				t.Errorf("unread: %q", got)
 			}
@@ -248,7 +266,9 @@ func TestLastCommitsScanANewSpaceAlone(t *testing.T) {
 	if n := pg.scannedCommits.Load() - scanned; n < 1 || n > 2 {
 		t.Errorf("%d commits scanned, want yard's alone", n)
 	}
-	pg.forgetStores(slices.DeleteFunc(pg.HistoryKeys(), func(k storage.StoreKey) bool { return k == "yard" }))
+	marks := must(pg.HistoryMarks())
+	delete(marks, "yard")
+	pg.forgetStores(marks)
 	pg.LastCommits.RLock()
 	defer pg.LastCommits.RUnlock()
 	_, yard := pg.LastCommits.Pages["yard/a.md"]
