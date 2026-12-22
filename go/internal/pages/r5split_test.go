@@ -240,7 +240,7 @@ func TestR5SplitDeletedPagesKeepTheirReadOnAFailedLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	r5SplitLand(t, pg, "alice", "dev/d.md", nil)
-	if got := must(pg.DeletedPagesFor(alice)); len(got) != 2 {
+	if got := must(pg.DeletedPagesFor(&shared.Req{User: alice.User})); len(got) != 2 {
 		t.Errorf("alice's deleted pages after dev/d: %+v", got)
 	}
 	pg.deletions.Lock()

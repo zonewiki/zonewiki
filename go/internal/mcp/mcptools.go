@@ -942,7 +942,7 @@ func (tl *Tools) underSeen(under string, user asker.Asker) error {
 func (tl *Tools) anyPage(user asker.Asker, folder string, is func(slug string) bool) (bool, error) {
 	found := func(p wiki.PageFile) bool { return is(p.Slug) && tl.wk.Access.CanFind(user, p.Slug) }
 	listed, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, folder))
-	if err != nil && slices.ContainsFunc(tl.wk.Access.PagesAround(user), found) {
+	if err != nil && slices.ContainsFunc(tl.linkPages(user).files, found) {
 		return true, nil
 	}
 	return slices.ContainsFunc(listed, found), err

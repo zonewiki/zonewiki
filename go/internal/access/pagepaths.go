@@ -281,14 +281,14 @@ func (ac *Access) IterPages() []pagefiles.PageFile {
 	return out
 }
 
-// PagesAround: PagesListed's pages, for what is shown to user where a part
+// PagesAround: ListedAround's pages, for what is shown to user where a part
 // that couldn't be listed is left out (logged).
 func (ac *Access) PagesAround(user Asker) []pagefiles.PageFile {
-	pages, _ := ac.PagesListed(user)
+	pages, _ := ac.ListedAround(user)
 	return pages
 }
 
-// PagesListed: every page, whoever may see it, for what is told to user,
+// ListedAround: every page, whoever may see it, for what is told to user,
 // and unlisted, the folders of the places they see whose pages couldn't
 // all be listed ([""]: any of them): whether a page there is isn't known,
 // so nothing is said of it as not there. Where the listing of the whole
@@ -296,7 +296,7 @@ func (ac *Access) PagesAround(user Asker) []pagefiles.PageFile {
 // each listed by itself (seenParts), so that one that can't be read takes
 // no other's pages away, in a store that keeps the wiki whole too; one
 // they don't see is in the log alone.
-func (ac *Access) PagesListed(user Asker) (pages []pagefiles.PageFile, unlisted []string) {
+func (ac *Access) ListedAround(user Asker) (pages []pagefiles.PageFile, unlisted []string) {
 	ac.PageWalks.Add(1)
 	there := map[string]bool{}
 	list := func(in storage.Scope) error {

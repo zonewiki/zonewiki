@@ -287,7 +287,7 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 // linkPages: the pages a tool judges a link by, and asked for user:
 // files, every page listed, slugs theirs, and the folders of the
 // places user sees whose pages couldn't all be listed
-// (Access.PagesListed): a link there is no dead one, as its page may be
+// (Access.ListedAround): a link there is no dead one, as its page may be
 // there, which the answer says (note).
 type linkPages struct {
 	files    []wiki.PageFile
@@ -296,7 +296,7 @@ type linkPages struct {
 }
 
 func (tl *Tools) linkPages(user asker.Asker) linkPages {
-	files, unlisted := tl.wk.Access.PagesListed(user)
+	files, unlisted := tl.wk.Access.ListedAround(user)
 	slugs := make(map[string]bool, len(files))
 	for _, p := range files {
 		slugs[p.Slug] = true

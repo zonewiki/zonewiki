@@ -387,7 +387,7 @@ func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
 	return counts
 }
 
-// FindBacklinks: those of files (Access.PagesListed) with a link to slug,
+// FindBacklinks: those of files (Access.ListedAround) with a link to slug,
 // A–Z by title.
 func (pg *Pages) FindBacklinks(slug string, files []pagefiles.PageFile) []pagefiles.PageRef {
 	var out []pagefiles.PageRef
