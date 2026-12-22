@@ -128,13 +128,13 @@ func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
 	}
 	lc := &cn.LastCommits
 	lc.RLock()
-	gen := lc.gen
+	scan := lc.done
 	lc.RUnlock()
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	cn.LastCommitsNow(&shared.Req{User: alice, Ctx: ended})
 	lc.RLock()
-	started := lc.gen != gen
+	started := lc.done != scan
 	lc.RUnlock()
 	if started {
 		t.Error("a scan started on a listing that failed")

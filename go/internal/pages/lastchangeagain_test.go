@@ -2,6 +2,7 @@ package pages
 
 import (
 	"database/sql"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -137,16 +138,29 @@ func lastAgainSays(t *testing.T, pg *Pages, user string, slugs ...string) []stri
 }
 
 // lastAgainLooked: the look at what couldn't be read that a request starts
-// now, waited for; whether there was one.
+// now, waited for; whether there was one: it may have ended by the time
+// the request has, but leaves no store it was for noted as before, each is
+// read or to be tried again later.
 func lastAgainLooked(pg *Pages) bool {
+	lc := &pg.LastCommits
+	lc.RLock()
+	before := maps.Clone(lc.unread)
+	lc.RUnlock()
 	pg.LastCommitsNow(nil)
-	pg.LastCommits.RLock()
-	again := pg.LastCommits.again
-	pg.LastCommits.RUnlock()
+	lc.RLock()
+	again := lc.again
+	lc.RUnlock()
 	if again != nil {
 		<-again
 	}
-	return again != nil
+	lc.RLock()
+	defer lc.RUnlock()
+	for key, was := range before {
+		if u, still := lc.unread[key]; !still || !u.next.Equal(was.next) {
+			return true
+		}
+	}
+	return false
 }
 
 // lastAgainMinute: a minute passes for pg, and what couldn't be read is

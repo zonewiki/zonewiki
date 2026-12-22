@@ -72,15 +72,16 @@ type Pages struct {
 	LastCommits struct {
 		sync.RWMutex
 		Wiki  string                      // the wiki they are of (cfg.Data then)
-		gen   int                         // the scan filling them; a scan of an older one is dropped
 		at    map[storage.StoreKey]lastAt // each store's head and stamp they are as of
 		Pages map[string]history.LastCommit
 		// first: of a page whose last commit was its repository's first
 		// when its store was scanned, the last-change table's row
 		// (lastChangeRows), shown in its place while Pages still has that commit.
-		first    map[string]firstChange
-		done     chan struct{} // closed when the scan of gen ended; nil before one started
-		deadline time.Time     // how long a search waits for that scan
+		first map[string]firstChange
+		// done: closed when the scan filling them ended, nil before one
+		// started; what a scan or a look begun under another reads is dropped.
+		done     chan struct{}
+		deadline time.Time // how long a search waits for that scan
 		// unread: the stores something couldn't be read of, each with
 		// when it is tried again; again: closed when the look at them
 		// that runs now ended, nil while none runs (lastchangeagain.go).

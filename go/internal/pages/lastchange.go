@@ -93,8 +93,8 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 	pg.LastCommits.RLock()
 	c, ok := pg.LastCommits.Pages[slug+".md"]
 	first, before := pg.LastCommits.first[slug+".md"]
-	for _, u := range pg.LastCommits.unread {
-		ok = ok && !inOneOf(slug, u.places)
+	for key, u := range pg.LastCommits.unread {
+		ok = ok && !inOneOf(slug, u.places(key))
 	}
 	pg.LastCommits.RUnlock()
 	// Git keeps whole seconds: a file written in the second it was
@@ -295,8 +295,7 @@ func (pg *Pages) scanGave(done chan struct{}, deadline time.Time) bool {
 // known (scanGave); then the stores' pages are as it read them (takeScans).
 func (pg *Pages) startScan(pages []pagefiles.PageFile, unlisted access.Unlisted, hs map[storage.StoreKey]openedStore) {
 	lc := &pg.LastCommits
-	lc.gen++
-	gen, wiki, done := lc.gen, lc.Wiki, make(chan struct{})
+	wiki, done := lc.Wiki, make(chan struct{})
 	want := pg.scanWants(pages, hs)
 	lc.done, lc.deadline = done, time.Now().Add(history.LastCommitWait)
 	go func() {
@@ -316,7 +315,7 @@ func (pg *Pages) startScan(pages []pagefiles.PageFile, unlisted access.Unlisted,
 		scans := pg.scanStores(hs, want)
 		lc.Lock()
 		defer lc.Unlock()
-		if lc.gen != gen || lc.Wiki != wiki {
+		if lc.done != done || lc.Wiki != wiki {
 			return // another wiki's (a test's), or another scan's
 		}
 		if lc.Pages == nil || lc.at == nil || lc.first == nil {

@@ -248,8 +248,10 @@ func (nw *News) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 // last commits may be old ones, none of a page that the store says is no
 // longer there (one it can't say it of stays).
 func newsIn(w shared.Watched, nw *News, user access.Asker) map[string]history.LastCommit {
-	out := newsKnown(w, nw, user)
+	// Before the last commits: a look that ends in between has them new,
+	// not the old ones with nothing unread any more.
 	unread := nw.LastCommitsUnread()
+	out := newsKnown(w, nw, user)
 	if len(unread) == 0 {
 		return out
 	}

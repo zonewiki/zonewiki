@@ -19,14 +19,21 @@ import (
 // unreadStore: a store the last commits lack something of: its history
 // (whole), or the pages in parts of it that weren't listed when it was
 // scanned, kept while its history fails too: they are still to be scanned.
-// places: the folders told as unread, the parts, or the store's own where
-// it is whole ("" a wiki kept in one). Tried again at next, wait after the
-// last failure.
+// Tried again at next, wait after the last failure.
 type unreadStore struct {
-	whole         bool
-	parts, places []string
-	next          time.Time
-	wait          time.Duration
+	whole bool
+	parts []string
+	next  time.Time
+	wait  time.Duration
+}
+
+// places: the folders told as unread of the store key, u: the parts, or
+// the store's own where it is whole ("" a wiki kept in one).
+func (u unreadStore) places(key storage.StoreKey) []string {
+	if u.whole {
+		return []string{string(key)}
+	}
+	return u.parts
 }
 
 // storeScan: what was read of one store: its head and stamp, and the last
@@ -53,10 +60,8 @@ func (pg *Pages) unreadLocked(key storage.StoreKey, err error, parts []string) {
 			oplog.Logf("could not read who changed the pages of %s last (tried again after a minute, then less often): %v", storeSaid(key), err)
 		}
 	}
-	if u.whole = err != nil; u.whole {
-		u.places = []string{string(key)}
-	} else {
-		u.parts, u.places = parts, parts
+	if u.whole = err != nil; !u.whole {
+		u.parts = parts
 	}
 	u.wait = shared.RetryWait(u.wait)
 	u.next = pg.Now().Add(u.wait)
@@ -190,7 +195,7 @@ func (pg *Pages) tryUnreadAgain() {
 	if len(due) == 0 {
 		return
 	}
-	was, marks, gen, wiki, done := maps.Clone(lc.at), lc.marks, lc.gen, lc.Wiki, make(chan struct{})
+	was, scan, wiki, done := maps.Clone(lc.at), lc.done, lc.Wiki, make(chan struct{})
 	lc.again = done
 	go func() {
 		defer close(done)
@@ -202,11 +207,11 @@ func (pg *Pages) tryUnreadAgain() {
 		lc.Lock()
 		defer lc.Unlock()
 		lc.again = nil
-		if lc.gen != gen || lc.Wiki != wiki {
+		if lc.done != scan || lc.Wiki != wiki {
 			return // a scan began meanwhile; tried again at the next request
 		}
 		for key := range due {
-			if _, still := lc.unread[key]; !still || lc.marks[key] != marks[key] {
+			if _, still := lc.unread[key]; !still {
 				delete(due, key) // gone or replaced meanwhile: nothing of it is taken
 				delete(scans, key)
 			}
@@ -272,8 +277,8 @@ func (pg *Pages) LastCommitsUnread() []string {
 	lc.RLock()
 	defer lc.RUnlock()
 	var out []string
-	for _, u := range lc.unread {
-		out = append(out, u.places...)
+	for key, u := range lc.unread {
+		out = append(out, u.places(key)...)
 	}
 	return out
 }

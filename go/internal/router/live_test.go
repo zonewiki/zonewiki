@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -372,4 +373,36 @@ func TestRouterStoreBackIsOpenedAnew(t *testing.T) {
 	l.add("dev")
 	open(2)
 	open(2)
+}
+
+// Marks says each store as the list has it: one that stays keeps its mark
+// when the list is read again, one that left and came back has another. A
+// list that can't be told gives an error and no store.
+func TestRouterMarksTellAStoreMadeAnew(t *testing.T) {
+	t.Parallel()
+	l := liveOf("main", "dev")
+	r := liveRouter(l, func(Key) {}, nil)
+	marks := func(want ...Key) map[Key]uint64 {
+		t.Helper()
+		got, err := r.Marks()
+		if keys := slices.Sorted(maps.Keys(got)); err != nil || !slices.Equal(keys, want) {
+			t.Fatalf("Marks: %v, %v; want those of %q", got, err, want)
+		}
+		return got
+	}
+	before := marks("dev", "main")
+	l.add("ops")
+	if got := marks("dev", "main", "ops"); got["dev"] != before["dev"] || got["main"] != before["main"] || got["ops"] == got["dev"] {
+		t.Errorf("ops made: %v, before %v; want dev and main as before", got, before)
+	}
+	l.drop("dev")
+	marks("main", "ops")
+	l.add("dev")
+	if got := marks("dev", "main", "ops"); got["dev"] == before["dev"] || got["main"] != before["main"] {
+		t.Errorf("dev made anew: %v, before %v; want another of dev alone", got, before)
+	}
+	l.err = errors.New("the table refuses")
+	if got, err := r.Marks(); err == nil || got != nil {
+		t.Errorf("the list refused: %v, %v", got, err)
+	}
 }

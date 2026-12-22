@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -37,10 +38,10 @@ func lastReplacedKnown(pg *Pages, slug string) bool {
 	return ok
 }
 
-// A space made anew at the key of one that is unread isn't the one before:
-// nothing kept of that one's pages is told of it, and it is scanned at once.
-func TestLastCommitsForgetAReplacedSpace(t *testing.T) {
-	pg, _ := lastReplacedUnread(t)
+// lastReplacedAnew: another dev made in the place of the one there, with
+// one page, dev/z, by alice.
+func lastReplacedAnew(t *testing.T, pg *Pages) {
+	t.Helper()
 	keys := pg.HistoryKeys()
 	pg.SplitStores(pg.Layout(), slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "dev" }))
 	dir := filepath.Join(pg.Cfg.Data, "dev")
@@ -54,6 +55,28 @@ func TestLastCommitsForgetAReplacedSpace(t *testing.T) {
 	storetest.GitOn(t, pg.Store, "dev")
 	pg.PageStore() // opened before the landing
 	r5SplitLand(t, pg, "alice", "dev/z.md", r5SplitText("# Z\n"))
+}
+
+// lastReplacedUntold: the wiki's folder taken anew, so that its stores
+// can't be told until they are read.
+func lastReplacedUntold(t *testing.T, pg *Pages) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(pg.Cfg.Data, store.FormatFileName), []byte("4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := pg.TakeFolder(pg.Cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.HistoryMarks(); err == nil {
+		t.Fatal("the stores are told")
+	}
+}
+
+// A space made anew at the key of one that is unread isn't the one before:
+// nothing kept of that one's pages is told of it, and it is scanned at once.
+func TestLastCommitsForgetAReplacedSpace(t *testing.T) {
+	pg, _ := lastReplacedUnread(t)
+	lastReplacedAnew(t, pg)
 	if got := lastAgainSays(t, pg, "alice", "main/a", "dev/z"); !slices.Equal(got, []string{"by bob", "by alice"}) {
 		t.Errorf("alice: %q", got)
 	}
@@ -78,21 +101,80 @@ func TestLastCommitsForgetAnUnreadSpaceThatIsGone(t *testing.T) {
 func TestLastCommitsStayWhileTheStoresCantBeTold(t *testing.T) {
 	storeOnDiskOnly(t, "a table of the stores: a wiki kept whole has one")
 	pg, _ := lastReplacedUnread(t)
-	// The folder taken anew: its stores are told once they are read.
-	if err := os.WriteFile(filepath.Join(pg.Cfg.Data, store.FormatFileName), []byte("4\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := pg.TakeFolder(pg.Cfg); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pg.HistoryMarks(); err == nil {
-		t.Fatal("the stores are told")
-	}
+	lastReplacedUntold(t, pg)
 	if pg.LastCommitsNow(nil) {
 		t.Error("known though the stores can't be told")
 	}
 	if got := pg.LastCommitsUnread(); !slices.Equal(got, []string{"dev"}) || !lastReplacedKnown(pg, "main/a") {
 		t.Errorf("unread %q, want dev; main/a kept: %v", got, lastReplacedKnown(pg, "main/a"))
+	}
+}
+
+// A space replaced after the first scan was started ahead of a search, and
+// before anyone asked for what it read, isn't the one that scan couldn't
+// read: it is scanned at once, not after that one's wait.
+func TestLastCommitsForgetASpaceReplacedAfterAScanStartedAhead(t *testing.T) {
+	storeOnDiskOnly(t, "a space's folder that can't be read; a damaged row leaves the history readable")
+	pg, _ := lastAgainWiki(t)
+	mend := lastAgainShut(t, pg)
+	pg.LastCommitsSoon(nil)
+	<-pg.LastCommits.done
+	mend()
+	if got := pg.LastCommitsUnread(); !slices.Equal(got, []string{"dev"}) {
+		t.Fatalf("unread: %q", got)
+	}
+	lastReplacedAnew(t, pg)
+	if got := lastAgainSays(t, pg, "alice", "main/a", "dev/z"); !slices.Equal(got, []string{"by bob", "by alice"}) {
+		t.Errorf("alice: %q", got)
+	}
+}
+
+// Where a scan has to list the pages again and can't, the stores it was
+// for are unread, what was known of their pages kept: not read as stores
+// without a page.
+func TestLastCommitsTakeNoStoreAsReadOnAFailedSecondListing(t *testing.T) {
+	storeOnDiskOnly(t, "a table of the stores: a wiki kept whole has one")
+	pg, _ := lastAgainWiki(t)
+	lastAgainSays(t, pg, "bob", "main/a")
+	keys := pg.HistoryKeys()
+	hs := pg.openStores(keys)
+	for key, o := range hs {
+		o.at.stamp = "" // may have moved since the listing
+		hs[key] = o
+	}
+	lastReplacedUntold(t, pg)
+	lc := &pg.LastCommits
+	lc.Lock()
+	pg.startScan(nil, access.Unlisted{}, hs)
+	done := lc.done
+	lc.Unlock()
+	<-done
+	if got := pg.LastCommitsUnread(); len(got) != len(keys) || !lastReplacedKnown(pg, "main/a") || !lastReplacedKnown(pg, "dev/a") {
+		t.Errorf("unread %q, want %q; main/a kept %v, dev/a kept %v", got, keys, lastReplacedKnown(pg, "main/a"), lastReplacedKnown(pg, "dev/a"))
+	}
+}
+
+// lastStampFails: a history whose stamp can't be read.
+type lastStampFails struct{ storage.History }
+
+func (lastStampFails) Stamp(context.Context) (storage.Stamp, error) {
+	return storage.Stamp{}, os.ErrPermission
+}
+
+// A store whose stamp can't be read, neither when it was opened nor at its
+// head, may have moved in between.
+func TestLastCommitsTakeAStoreWithoutAStampAsMoved(t *testing.T) {
+	pg, _ := lastAgainWiki(t)
+	hs := pg.openStores([]storage.StoreKey{pg.HistoryKeys()[0]})
+	if pg.readHeads(hs) {
+		t.Error("moved though nothing was landed")
+	}
+	for key, o := range hs {
+		h := lastStampFails{o.h}
+		hs[key] = openedStore{h: h, at: lastAt{stamp: stampOf(h)}}
+	}
+	if !pg.readHeads(hs) {
+		t.Error("not moved though its stamp can't be read")
 	}
 }
 
@@ -119,7 +201,8 @@ func TestLastCommitsDropALateLook(t *testing.T) {
 	t.Run("a scan began", func(t *testing.T) {
 		pg, _ := late(t, func(pg *Pages) {
 			pg.LastCommits.Lock()
-			pg.LastCommits.gen++
+			pg.LastCommits.done = make(chan struct{})
+			close(pg.LastCommits.done)
 			pg.LastCommits.Unlock()
 		})
 		if got := pg.LastCommitsUnread(); !slices.Equal(got, []string{"dev"}) {
