@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -191,6 +193,65 @@ func TestExportFormat4RefusesRepositoriesNoStoreListed(t *testing.T) {
 				if !strings.Contains(err.Error(), f) || !strings.Contains(err.Error(), "no space or user") {
 					t.Errorf("the refusal doesn't name %s as no store's: %v", f, err)
 				}
+			}
+		})
+	}
+}
+
+// Where the folder of the spaces' files can't be listed (a link that
+// leads nowhere, a disk not mounted; no permission), or a user's folder in
+// it, once the export has read the wiki's stores, it refuses, saying the
+// folder and why: never an archive that says nothing of the member lists
+// it is without. Nothing is left of it: no archive, no folder it was put
+// together in. A wiki without the folder has no list to miss.
+func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
+	unlisted := func(folder string) func(t *testing.T, spaces string) {
+		return func(t *testing.T, spaces string) {
+			if !modetest.FolderModeHolds(t) {
+				t.Skip("a folder's mode holds back nobody here")
+			}
+			modetest.Unreadable(t, filepath.Join(spaces, folder))
+		}
+	}
+	for name, tc := range map[string]struct {
+		away func(t *testing.T, spaces string)
+		want string // in the refusal; "": the export goes on
+	}{
+		"a disk not mounted": {func(t *testing.T, spaces string) {
+			disk := filepath.Join(t.TempDir(), "disk")
+			if err := errors.Join(os.Rename(spaces, disk+".off"), os.Symlink(disk, spaces)); err != nil {
+				t.Fatal(err)
+			}
+		}, ".zone/spaces can't be listed (it is a link that leads nowhere"},
+		"no permission":                 {unlisted(""), ".zone/spaces can't be listed ("},
+		"a user's folder no permission": {unlisted("~alice"), "~alice"},
+		"no such folder": {func(t *testing.T, spaces string) {
+			if err := os.RemoveAll(spaces); err != nil {
+				t.Fatal(err)
+			}
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, to := transferSpacesWiki(t, nil), t.TempDir()
+			transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("~alice/shed"): "title = Shed\n"})
+			r, _ := exportOptions([]string{"--output", filepath.Join(to, "w.tar.gz")}, io.Discard, io.Discard)
+			wk := wiki.NewWiki()
+			if err := r.openWiki(wk, transferSpacesEnv(data)); err != nil {
+				t.Fatal(err)
+			}
+			tc.away(t, filepath.Join(data, people.StateDirName, people.SpaceFilesDir))
+			err := r.archiveWiki(wk)
+			if tc.want == "" {
+				if err != nil {
+					t.Errorf("the export of a wiki without the folder: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("the export: %v, %d spaces' files; want refused, saying %q", err, r.spaces, tc.want)
+			}
+			if left, err := os.ReadDir(to); err != nil || len(left) != 0 {
+				t.Errorf("left where the archive goes: %v, %v", left, err)
 			}
 		})
 	}

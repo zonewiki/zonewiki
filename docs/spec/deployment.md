@@ -1401,6 +1401,7 @@ An import doesn't copy such a file: it reads it and writes what it understood (`
 ### Who is in each space
 
 An export takes `.zone/spaces/` along, a file a space with its member list and title (the main space's `main`), and `.zone/spaces.log`, the changes to them, with the settings file; a file over 1 MB (the log: over 64 MB) is left out, and the export says so on stderr.
+Where `.zone/spaces/` or a user's folder in it can't be listed (no permission, a link that leads nowhere), the export refuses and writes no archive, rather than one without the lists (`TestExportRefusesSpacesFilesItCantList`).
 So after a move every space is its members' as before, the main space too.
 Each user's private spaces' files (`.zone/spaces/~<user>/<name>`, Private spaces in `docs/spec/spaces.md`) come along under the same limit, not counted among the spaces: a private space is one again where the wiki moves to, with its title (its folder and pages are in the history anyway).
 

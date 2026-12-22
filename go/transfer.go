@@ -190,6 +190,11 @@ func exportWiki(wk *wiki.Wiki, r *exportRun, getenv func(string) string) error {
 	if err := r.openWiki(wk, getenv); err != nil {
 		return err
 	}
+	return r.archiveWiki(wk)
+}
+
+// archiveWiki: exportWiki's steps once the wiki is opened (openWiki).
+func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
 	if err := r.destination(); err != nil {
 		return err
 	}

@@ -242,10 +242,15 @@ func importedSeen(raw []byte) string {
 // whole, by a rename, and the log a line at a time: one read while it runs
 // is never half of a file, at most without its newest line. The users'
 // private spaces' files come along too (exportPrivateSpaceFiles), not
-// counted among the spaces.
+// counted among the spaces. A folder that can't be listed
+// (people.ListSpaceFiles) stops the export; one that isn't there has none.
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
 	dir := wk.Store.StatePath(spaces.SpaceFilesFolder)
-	entries, _ := os.ReadDir(dir)
+	entries, err := people.ListSpaceFiles(dir)
+	if err != nil {
+		return 0, nil, fmt.Errorf("%s/%s can't be listed (%v), and the archive would be without who is in each space: "+
+			"make it readable (a link: put back what it leads to), then export again", people.StateDirName, spaces.SpaceFilesFolder, err)
+	}
 	to := filepath.Join(clone, people.StateDirName, wikiarchive.SpacesFolder)
 	for _, e := range entries {
 		if !spaces.IsSpaceFile(e.Name()) || !e.Type().IsRegular() {
