@@ -324,7 +324,8 @@ func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group str
 }
 
 // sharedNewOf: the shared page the missing page slug of on's own space is
-// made as instead (LinkSharedTarget); "" where there is none to make.
+// made as instead (LinkSharedTarget, which logs a store that can't say);
+// "" where there is none to make.
 func (sv *Server) sharedNewOf(rq *shared.Req, slug, on string) string {
 	target, _ := sv.wk.Pages.LinkSharedTarget(rq.User, on, slug)
 	return target

@@ -584,13 +584,17 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 // linkingPlace: the place of the page on, whose link to a missing page is
 // to be pointed elsewhere: one of user's private pages, or a page of a
 // group they are in, that is there and that they may change. Refused for
-// anything else, a store that can't say whether on is there among it.
+// anything else, a store that can't say whether on is there among it
+// (its error in the log alone).
 func (pg *Pages) linkingPlace(user access.Asker, on string) (place.Place, error) {
 	p := pg.PlaceOf(on)
 	if on == "" || !pg.CanSee(user, on) || p.Shared() {
 		return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
 	if there, err := pg.PageInStore(context.Background(), on); !there || err != nil {
+		if err != nil {
+			oplog.Logf("link new page: %s couldn't be looked up: %v", on, err)
+		}
 		return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
 	if !pg.CanWrite(user, on) {
@@ -617,7 +621,7 @@ func (pg *Pages) LinksInSpace(user access.Asker, on, slug string) bool {
 // the shared page the missing page slug of on's own space (LinksInSpace)
 // is made as instead, by its name in the main space ("main/idea" for
 // "dev/idea"), where user may make it. Refused where either page is
-// there, or the store can't say it isn't.
+// there, or the store can't say it isn't (its error in the log alone).
 func (pg *Pages) LinkSharedTarget(user access.Asker, on, slug string) (string, error) {
 	if !pg.LinksInSpace(user, on, slug) {
 		return "", refusal.Refuse(msgPageNothingToMake)
@@ -628,6 +632,9 @@ func (pg *Pages) LinkSharedTarget(user access.Asker, on, slug string) (string, e
 			return "", refusal.Refuse(msgPageNothingToMake)
 		}
 		if there, err := pg.PageInStore(context.Background(), page); there || err != nil {
+			if err != nil {
+				oplog.Logf("link new page: %s couldn't be looked up: %v", page, err)
+			}
 			return "", refusal.Refuse(msgPageNothingToMake)
 		}
 	}
