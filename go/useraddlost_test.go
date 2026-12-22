@@ -405,6 +405,10 @@ func TestExportBesideARootRepository(t *testing.T) {
 	}
 	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
 	var out, errs bytes.Buffer
+	if code := spaceMain(wiki.NewWiki(), []string{"list"}, getenv, &out, &errs); code == 0 || !strings.Contains(errs.String(), "has a git repository at its root") {
+		t.Errorf("space list: %d %q, want refused", code, errs.String())
+	}
+	errs.Reset()
 	if code := exportMain(wiki.NewWiki(), []string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, getenv, &out, &errs); code != 0 {
 		t.Errorf("export: %d %s", code, errs.String())
 	}

@@ -228,6 +228,24 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 	}
 }
 
+// The host's own link that can't be ended (the links read, their lock not
+// had) is an error too, though no admin's link is there to end: else the
+// first user would be saved with it open.
+func TestNamedAccessHostsLinkThatCantBeEnded(t *testing.T) {
+	t.Parallel()
+	wk := spacesNamingWiki(t, store.ReposFormat, true)
+	if _, err := wk.MakeLink(wk.LatestSettings(), "invite", "dave", people.RoleAdmin, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(wk.linksPath() + ".lock"); err != nil {
+		t.Fatal(err)
+	}
+	namingReloadFolderAt(t, wk.linksPath()+".lock")
+	if _, _, err := wk.ReadyForFirstUser(spacesFileText(t, wk, wk.ConfigPath())); err == nil || !strings.Contains(err.Error(), "No user was added") {
+		t.Errorf("%v, want refused", err)
+	}
+}
+
 // The main space is no one's where its file as it is now takes in none of
 // the settings' users: not there, unread, or naming others alone.
 func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
