@@ -117,7 +117,7 @@ func (r *formatRun) switchRenames() ([]formatRename, error) {
 // stageOldFormat: the wiki's old root format file copied into the stage
 // (formatOldFile), its mode and time kept: the archive's, as the switch
 // begins by writing over the live one. A stop where that is no regular
-// file: the guard would be written through a link.
+// file, which the check refused before the stage: one put there since.
 func (r *formatRun) stageOldFormat() error {
 	from, to := filepath.Join(r.data, store.OldFormatFileName), filepath.Join(r.data, filepath.FromSlash(formatOldFile))
 	st, err := os.Lstat(from)

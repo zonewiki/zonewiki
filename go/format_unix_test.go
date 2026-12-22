@@ -88,6 +88,18 @@ func formatFrameFormat(t *testing.T, dir, text string) {
 	formatFrameWrite(t, dir, store.FormatFileName, text)
 }
 
+// formatFrameLink: the root format file of the wiki in dir made a link to to.
+func formatFrameLink(t *testing.T, dir, to string) {
+	t.Helper()
+	p := filepath.Join(dir, store.OldFormatFileName)
+	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(to, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // formatFrameGit runs git in dir, without its automatic maintenance: after
 // a commit, git 2.56's default maintenance strategy (geometric) runs tasks
 // that take objects/maintenance.lock, there or gone a moment later, which
@@ -252,6 +264,17 @@ func TestFormatRefusesEachReason(t *testing.T) {
 		{"format 2", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "2\n") }, nil, nil},
 		{"format 5", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "5\n") }, nil, nil},
 		{"format unreadable", "format", func(t *testing.T, dir string) { formatFrameFormat(t, dir, "three\n") }, nil, nil},
+		{"a root format file that is a link", "format", func(t *testing.T, dir string) {
+			formatFrameWrite(t, dir, "fmt.txt", "3\n")
+			formatFrameLink(t, dir, "fmt.txt")
+		}, nil, nil},
+		{"format 3 in .zone/format alone", "format", func(t *testing.T, dir string) {
+			formatFrameWrite(t, dir, store.FormatFileName, "3\n")
+			if err := os.Remove(filepath.Join(dir, store.OldFormatFileName)); err != nil {
+				t.Fatal(err)
+			}
+		}, nil, nil},
+		{"format 3 in both files", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, store.FormatFileName, "3\n") }, nil, nil},
 		{"0.8's journal", "format", func(t *testing.T, dir string) { formatFrameWrite(t, dir, ".zone/spaces-move.json", "{}") }, nil, nil},
 		{"format 4 cut off", "format", func(t *testing.T, dir string) {
 			formatFrameFormat(t, dir, "4\n")
@@ -343,6 +366,23 @@ func TestFormatRefusesEachReason(t *testing.T) {
 				t.Errorf("exit %d, want 3 with the word %s:\nstdout: %s\nstderr: %s", code, c.word, out, errs)
 			}
 		})
+	}
+}
+
+// Beside a guard that is a link, wherever it leads, a formatted wiki is
+// neither "formatted already" nor well by --status: an older Zonewiki
+// would serve it once the link leads nowhere.
+func TestFormatLinkedGuardIsNoGuard(t *testing.T) {
+	for _, to := range []string{"nowhere", store.FormatFileName} {
+		dir, getenv := formatFrameWiki(t)
+		formatFrameFormat(t, dir, "4\n")
+		formatFrameLink(t, dir, to)
+		for _, args := range [][]string{nil, {"--status"}} {
+			code, out, errs := formatFrameRun(t, getenv, nil, args...)
+			if code == 0 || !strings.Contains(errs, "start again, which writes it") {
+				t.Errorf("a link to %s, %v: exit %d: %s %s", to, args, code, out, errs)
+			}
+		}
 	}
 }
 

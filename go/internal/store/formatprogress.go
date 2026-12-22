@@ -46,7 +46,7 @@ func ReadFormatProgress(dir string) (FormatProgress, error) {
 	}
 	said, err := readFormatIn(dir, step != FormatJournalNone)
 	if err != nil {
-		return FormatProgress{}, fmt.Errorf("%s can't be read: %w", FormatFileName, err)
+		return FormatProgress{}, err
 	}
 	return FormatProgress{Format: said.n, Journal: step}, nil
 }

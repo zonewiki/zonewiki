@@ -95,7 +95,7 @@ func (st *Store) StartFolder(s *Settings) error {
 	}
 	said, err := readFormatIn(st.Cfg.Data, false)
 	if err != nil {
-		return fmt.Errorf("%s can't be read: %v", FormatFileName, err)
+		return err
 	}
 	switch {
 	case openStore != nil:

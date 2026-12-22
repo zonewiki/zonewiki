@@ -414,47 +414,128 @@ func TestFormatGuardTempIsNoFileOfTheWikis(t *testing.T) {
 	}
 }
 
-// An old .zone-format that is a link stops the run before the switch: the
-// guard would be written through it, into the file it names.
+// An old .zone-format made a link while the stage was built (one there
+// before is refused by the check) stops the run before the switch: the
+// guard is never written through it, into the file it names.
 func TestFormatLinkedOldFormatFileStops(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
-	formatFrameWrite(t, dir, "fmt.txt", "3\n")
-	if err := os.Remove(filepath.Join(dir, store.OldFormatFileName)); err != nil {
+	other := filepath.Join(t.TempDir(), "fmt.txt")
+	if err := os.WriteFile(other, []byte("3\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("fmt.txt", filepath.Join(dir, store.OldFormatFileName)); err != nil {
-		t.Fatal(err)
-	}
-	code, _, errs := formatStageRun(t, getenv, nil)
+	linked := false
+	code, _, errs := formatStageRun(t, getenv, func(string) error {
+		if !linked {
+			linked = true
+			formatFrameLink(t, dir, other)
+		}
+		return nil
+	})
 	if code != formatExitStaged || !strings.Contains(errs, ".zone-format is no regular file") {
 		t.Errorf("exit %d: %s", code, errs)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "fmt.txt")); err != nil || string(b) != "3\n" {
+	if b, err := os.ReadFile(other); err != nil || string(b) != "3\n" {
 		t.Errorf("fmt.txt %q (%v)", b, err)
 	}
 }
 
-// Going back by hand, as the spec says it: the renames of about.json
-// undone last first, over what is there, and .zone/format removed, leave
-// the old wiki, its .zone-format saying 3 over the guard, its history's
-// status clean.
+// formatSwitchOldStart: what a start of Zonewiki 0.8 or older that the
+// guard has refuse leaves in dir: an empty _assets/, made before it reads
+// the format, and nothing else (v0.8.0's OpenFolder, StartFromSettings).
+func formatSwitchOldStart(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.Mkdir(filepath.Join(dir, "_assets"), 0o777); err != nil && !errors.Is(err, fs.ErrExist) {
+		t.Fatal(err)
+	}
+}
+
+// formatSwitchRenamed: whether the switch in dir is past its renames (its
+// journal says done, or is gone), so that no run looks at them again.
+func formatSwitchRenamed(t *testing.T, dir string) bool {
+	t.Helper()
+	p, err := store.ReadFormatProgress(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Format == store.ReposFormat && (p.Journal == store.FormatJournalDone || p.Journal == store.FormatJournalNone)
+}
+
+// An older Zonewiki started on a switch cut off after _assets/ moved makes
+// an empty one at the root before it refuses: the next run removes that
+// and goes on, the archive's uploads whole. One that holds something
+// stops the run each time, that one named to look at, never the
+// archive's, and both left as they are.
+func TestFormatResumeAfterARefusedOlderStart(t *testing.T) {
+	template, _ := formatSwitchWiki(t, false)
+	formatFrameWrite(t, template, "_assets/pic.png", "PIC")
+	formatFrameCommit(t, template)
+	archived := filepath.Join(formatSwitchArchive, "tree", "_assets")
+	kept := func(t *testing.T, dir string) {
+		t.Helper()
+		if b, err := os.ReadFile(filepath.Join(dir, archived, "pic.png")); err != nil || string(b) != "PIC" {
+			t.Errorf("the archive's upload %q (%v)", b, err)
+		}
+	}
+	for _, step := range []string{"rename a.md", "about"} {
+		t.Run(step, func(t *testing.T) {
+			dir, getenv := formatSwitchCopy(t, template)
+			if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt(step)); code != formatExitSwitch {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			kept(t, dir)
+			formatSwitchOldStart(t, dir)
+			formatFrameWrite(t, dir, "_assets/new.png", "NEW")
+			for range 2 {
+				code, _, errs := formatStageRun(t, getenv, nil)
+				if code != formatExitSwitch || !strings.Contains(errs, filepath.Join(dir, "_assets")+" is none of") || strings.Contains(errs, archived+" is none of") {
+					t.Fatalf("an _assets/ that holds a file: exit %d: %s", code, errs)
+				}
+			}
+			kept(t, dir)
+			if err := os.Remove(filepath.Join(dir, "_assets", "new.png")); err != nil {
+				t.Fatalf("the file in the root's _assets/: %v", err)
+			}
+			if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
+				t.Fatalf("resume: exit %d: %s %s", code, out, errs)
+			}
+			formatSwitchFormatted(t, dir)
+			kept(t, dir)
+			if _, err := os.Lstat(filepath.Join(dir, "_assets")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the empty _assets/ is still there (%v)", err)
+			}
+		})
+	}
+}
+
+// Going back by hand, as the spec says it (docs/spec/deployment.md, Going
+// back), with its own commands: an empty _assets/ a refused older start
+// left removed (rmdir), the renames of about.json undone last first over
+// what is there (mkdir -p, mv -fT), and .zone/format removed, leave the
+// old wiki, its uploads in their place, its .zone-format saying 3 over the
+// guard, its history's status clean.
 func TestFormatGoingBackByHand(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, "_assets/pic.png", "PIC")
+	formatFrameCommit(t, dir)
 	before := formatSwitchSnapshot(t, dir)
 	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
+	formatSwitchOldStart(t, dir)
+	byHand := func(name string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s %v: %v %s", name, args, err, out)
+		}
+	}
+	byHand("rmdir", "_assets")
 	for _, rn := range slices.Backward(formatSwitchAbout(t, dir)) {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rn.From)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Rename(filepath.Join(dir, rn.To), filepath.Join(dir, rn.From)); err != nil {
-			t.Fatal(err)
-		}
+		byHand("mkdir", "-p", filepath.Dir(rn.From))
+		byHand("mv", "-fT", rn.To, rn.From)
 	}
-	if err := os.Remove(filepath.Join(dir, store.FormatFileName)); err != nil {
-		t.Fatal(err)
-	}
+	byHand("rm", store.FormatFileName)
 	after := formatSwitchSnapshot(t, dir)
 	for rel, was := range before {
 		if rel != "." && rel != ".git" && rel != ".zone" && !strings.HasPrefix(rel, ".zone/index") && after[rel] != was {

@@ -304,7 +304,8 @@ func (r *formatRun) refuse(word, text string, args ...any) {
 // spaces'), below 3 otherwise ("start it"), with 0.8's journal there (an
 // older step unfinished), above 4, with a journal past the stage or any
 // journal below 3 (the tombstone lost or taken back), in 4 without a
-// journal but with what a switch leaves only cut off (checkCutOff), and a
+// journal but with what a switch leaves only cut off (checkCutOff), in 3
+// by .zone/format (checkOldFormatAtRoot), and a
 // dry run in 4 with a journal. A real
 // run in 4 with a journal takes the switch on (resuming). True for
 // format 4 with no journal: nothing to do.
@@ -335,9 +336,27 @@ func (r *formatRun) checkFormat() bool {
 		}
 		r.refuse("format", "the wiki is in format %d: start Zonewiki once on it, which takes it to format %d, then format it", p.Format, store.TabsFormat)
 	default:
-		r.checkCutOff()
+		if !r.checkCutOff() {
+			r.checkOldFormatAtRoot()
+		}
 	}
 	return false
+}
+
+// checkOldFormatAtRoot: a wiki in format 3 says so in its root file alone,
+// as every Zonewiki that wrote that format did: refused where .zone/format
+// (written by hand) says it. The switch keeps the root file's old number in
+// the archive and writes the guard over it first, beside which a
+// .zone/format saying 3 would have a switch begun read as none.
+func (r *formatRun) checkOldFormatAtRoot() {
+	path := store.FormatPathIn(r.data)
+	switch _, err := os.Lstat(path); {
+	case err == nil:
+		r.refuse("format", "%s says format %d, which no Zonewiki writes there: a wiki in that format says it in %s at its root. Write %d into that, remove %s, then run zonewiki format again",
+			path, r.format, store.OldFormatFileName, r.format, path)
+	case !errors.Is(err, fs.ErrNotExist):
+		r.refuse("format", "%s can't be looked for (%v)", path, err)
+	}
 }
 
 // checkOlderStep: 0.8's journal of its move into spaces/ not there (an

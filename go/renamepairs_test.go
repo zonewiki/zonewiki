@@ -12,11 +12,13 @@ import (
 // (renamed, the caller's archive folders owner-only, whichever archive
 // it is, the fault points called), target only (done), both with a later
 // rename that refilled the source, done or with only its folders made
-// (done), and without (refused), neither (refused). A have entry ending
+// (done), and without (refused, naming the one that is neither the
+// archive's nor the stage's), an empty _assets/ an older Zonewiki made
+// again (removed, done) and one that holds something (refused), neither (refused). A have entry ending
 // in "/" is a folder alone.
 func TestRenamePairs(t *testing.T) {
 	const fmtArch, adoptArch = ".zone/archive/before-format-4", ".zone/archive/adopted"
-	const arch = fmtArch + "/tree/a"
+	const arch, assets = fmtArch + "/tree/a", fmtArch + "/tree/_assets"
 	cases := []struct {
 		name    string
 		archive string
@@ -34,8 +36,12 @@ func TestRenamePairs(t *testing.T) {
 		{"both, refilled by folders only", fmtArch, []string{"a/x/", arch + "/f", "new/y/f"},
 			[]formatRename{{"a", arch}, {"new/y", "a/x/y"}}, "", 0, false},
 		{"both, a file beside the made folders", fmtArch, []string{"a/x/", "a/g", arch + "/f", "new/y/f"},
-			[]formatRename{{"a", arch}, {"new/y", "a/x/y"}}, "none of the format's", 0, false},
-		{"both, not refilled", fmtArch, []string{"a/f", arch + "/f"}, []formatRename{{"a", arch}}, "are both there", 0, false},
+			[]formatRename{{"a", arch}, {"new/y", "a/x/y"}}, "/a is none of the format's", 0, false},
+		{"both, not refilled", fmtArch, []string{"a/f", arch + "/f"}, []formatRename{{"a", arch}}, "/a is none of the format's", 0, false},
+		{"both, the target no archive's", fmtArch, []string{"stage/a/f", "a/f"}, []formatRename{{"stage/a", "a"}}, "/a is none of the format's", 0, false},
+		{"both, an empty folder", fmtArch, []string{"a/", arch + "/f"}, []formatRename{{"a", arch}}, "/a is none of the format's", 0, false},
+		{"both, an empty _assets", fmtArch, []string{"_assets/", assets + "/f"}, []formatRename{{"_assets", assets}}, "", 0, false},
+		{"both, _assets holding a folder", fmtArch, []string{"_assets/x/", assets + "/f"}, []formatRename{{"_assets", assets}}, "/_assets is none of the format's", 0, false},
 		{"neither", fmtArch, nil, []formatRename{{"a", arch}}, "the format can't tell", 0, false},
 	}
 	for _, c := range cases {
@@ -53,11 +59,14 @@ func TestRenamePairs(t *testing.T) {
 			points := 0
 			err := takeRenamePair(dir, c.rs, 0, renameCaller{c.archive, "the format", func(string, string) error { points++; return nil }})
 			if c.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) || strings.Contains(err.Error(), filepath.Join(dir, c.archive)+"/tree/a is none") {
 					t.Fatalf("err = %v, want %q", err, c.wantErr)
 				}
 			} else if err != nil {
 				t.Fatal(err)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, "_assets")); err == nil && c.wantErr == "" {
+				t.Error("the empty _assets/ is still there")
 			}
 			if points != c.points {
 				t.Errorf("fault points = %d, want %d", points, c.points)

@@ -23,13 +23,42 @@ type renameCaller struct {
 	point   func(step, at string) error
 }
 
+// archives: whether rn puts its source into the caller's archive.
+func (by renameCaller) archives(rn formatRename) bool {
+	return strings.HasPrefix(rn.To, by.archive+"/")
+}
+
+// oldAssetsDir: the main space's uploads at the root of a wiki in format
+// 3 or older.
+const oldAssetsDir = "_assets"
+
+// dropEmptyAssets: the root's _assets/, which rn has put into the archive
+// already, removed where it is an empty folder: Zonewiki 0.8 and older
+// make one at a start before they read the format and refuse the folder.
+// False, and nothing touched, for any other rename and where it holds
+// anything or is no folder.
+func dropEmptyAssets(data string, rn formatRename, by renameCaller) (bool, error) {
+	if rn.From != oldAssetsDir || !by.archives(rn) {
+		return false, nil
+	}
+	p := filepath.Join(data, oldAssetsDir)
+	if fi, err := os.Lstat(p); err != nil || !fi.IsDir() {
+		return false, err
+	}
+	if held, err := os.ReadDir(p); err != nil || len(held) > 0 {
+		return false, err
+	}
+	if err := os.Remove(p); err != nil { // never what came into it since: it takes only an empty folder
+		return false, err
+	}
+	return true, atomicfile.SyncDirs(data, p)
+}
+
 // takeRenamePair: the journal's rename i taken on as the folder has it:
 // the source there and the target not, renamed (the target's folder
 // made, owner-only in the caller's archive) and both folders synced; the
-// source gone and the target there, done. Both there is done only where
-// the source is what a later rename put there (renameRefilled: the new
-// .zone/config over the old one archived); else, and where neither is
-// there, an error naming both: something not the journal's is in the way.
+// source gone and the target there, done; both there, renameBothThere's;
+// neither, an error naming both.
 func takeRenamePair(data string, rs []formatRename, i int, by renameCaller) error {
 	rn := rs[i]
 	from, to := filepath.Join(data, filepath.FromSlash(rn.From)), filepath.Join(data, filepath.FromSlash(rn.To))
@@ -42,10 +71,10 @@ func takeRenamePair(data string, rs []formatRename, i int, by renameCaller) erro
 		return err
 	}
 	switch {
-	case !fromThere && toThere, fromThere && toThere && renameRefilled(data, rs, i):
+	case !fromThere && toThere:
 		return nil
 	case fromThere && toThere:
-		return fmt.Errorf("%s and %s are both there, and %s is none of %s's: move it away, then run %s again", from, to, to, by.command, by.command)
+		return renameBothThere(data, rs, i, by)
 	case !fromThere:
 		return fmt.Errorf("neither %s nor %s is there: %s can't tell where it went", from, to, by.command)
 	}
@@ -53,7 +82,7 @@ func takeRenamePair(data string, rs []formatRename, i int, by renameCaller) erro
 		return err
 	}
 	mode := fs.FileMode(0o777)
-	if strings.HasPrefix(rn.To, by.archive+"/") {
+	if by.archives(rn) {
 		mode = 0o700
 	}
 	if err := os.MkdirAll(filepath.Dir(to), mode); err != nil {
@@ -66,6 +95,29 @@ func takeRenamePair(data string, rs []formatRename, i int, by renameCaller) erro
 		return err
 	}
 	return atomicfile.SyncDirs(data, from, to)
+}
+
+// renameBothThere: rename i with its source and its target both there:
+// done only where the source is what a later rename put there
+// (renameRefilled: the new .zone/config over the old one archived), or an
+// empty _assets/ an older Zonewiki made again, which is removed
+// (dropEmptyAssets). Else an error naming both and which is in the way,
+// not the journal's: the source of a rename into the archive, else the
+// target (the source is the stage's); never the archive's, the one whole
+// original.
+func renameBothThere(data string, rs []formatRename, i int, by renameCaller) error {
+	if renameRefilled(data, rs, i) {
+		return nil
+	}
+	if dropped, err := dropEmptyAssets(data, rs[i], by); dropped || err != nil {
+		return err
+	}
+	foreign, own := filepath.Join(data, filepath.FromSlash(rs[i].From)), filepath.Join(data, filepath.FromSlash(rs[i].To))
+	if !by.archives(rs[i]) {
+		foreign, own = own, foreign
+	}
+	return fmt.Errorf("%s and %s are both there, and %s is none of %s's: look at what is in it and move it out of the wiki's folder, leave %s as it is, then run %s again",
+		foreign, own, foreign, by.command, own, by.command)
 }
 
 // renameRefilled: the source of rename i is what a later rename of rs

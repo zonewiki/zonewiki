@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,7 +23,9 @@ const formatFaultEnv = "ZONE_FORMAT_FAULT_DIR"
 // second point (formatFaultKillAgain: inside a resume), the run after
 // those formats the wiki as a run never killed does, the root saying 4
 // from before anything moves (formatSwitchGuardFirst): the same files,
-// modes, repositories (heads, status, config) and archive. The loop ends at the first n the run passes unkilled.
+// modes, repositories (heads, status, config) and archive. After each
+// kill Zonewiki 0.8 is started too, and what it leaves before it refuses
+// is there (formatSwitchOldStart). The loop ends at the first n the run passes unkilled.
 func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	if dir := os.Getenv(formatFaultEnv); dir != "" {
 		os.Exit(formatSwitchMainIn(dir))
@@ -32,7 +35,7 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	// into the archive comes before the one that makes ~/alice for
 	// ~/alice/home, so a kill once that folder is made leaves ~ there
 	// again (renameRefilled's folders alone).
-	for rel, text := range map[string]string{"~/note.md": "# Note\n", "spaces/~/alice/p.md": "# P\n"} {
+	for rel, text := range map[string]string{"~/note.md": "# Note\n", "spaces/~/alice/p.md": "# P\n", "_assets/pic.png": "PIC"} {
 		formatFrameWrite(t, template, rel, text)
 	}
 	formatFrameCommit(t, template)
@@ -65,9 +68,17 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 			t.Fatalf("point %d: not killed: %v: %s", n, err, errs.String())
 		}
 		formatSwitchGuardFirst(t, dir, "point "+strconv.Itoa(n))
+		formatSwitchOldStart(t, dir) // 0.8 started after each kill, refused by the guard
 		formatFaultKillAgain(t, dir, n)
+		formatSwitchOldStart(t, dir)
+		late := formatSwitchRenamed(t, dir)
 		if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 			t.Fatalf("killed at point %d, the next run: exit %d: %s %s", n, code, out, errs)
+		}
+		if late { // left to lie: a formatted wiki's start passes over it
+			if err := os.Remove(filepath.Join(dir, "_assets")); err != nil {
+				t.Errorf("point %d: the refused start's _assets/: %v", n, err)
+			}
 		}
 		formatFrameSame(t, want, formatSwitchSnapshot(t, dir))
 	}

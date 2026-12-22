@@ -68,6 +68,61 @@ func TestFormatGuardLeftWhereItSaysSo(t *testing.T) {
 	}
 }
 
+// A guard that is no plain file, or says no format, keeps no older
+// Zonewiki off the wiki: the start and the commands refuse it, saying to
+// remove it, whatever a link leads to; the start after that writes it. A
+// write of the guard never goes through a link.
+func TestFormatGuardThatIsNoneStopsTheStart(t *testing.T) {
+	for name, put := range map[string]func(guard string) error{
+		"empty":                      func(p string) error { return os.WriteFile(p, nil, 0o666) },
+		"a folder":                   func(p string) error { return os.Mkdir(p, 0o777) },
+		"a link leading nowhere":     func(p string) error { return os.Symlink("nowhere", p) },
+		"a link to a file saying 4":  func(p string) error { return os.Symlink(".zone/format", p) },
+		"a link to a file not a 4's": func(p string) error { return os.Symlink("main/other", p) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := initFolderStore(t)
+			if err := st.StartFolder(st.Settings()); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.NoteFormat(ReposFormat); err != nil {
+				t.Fatal(err)
+			}
+			other := filepath.Join(st.Cfg.Data, "main", "other")
+			if err := os.WriteFile(other, []byte("a page's\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			guard := filepath.Join(st.Cfg.Data, ".zone-format")
+			if err := os.Remove(guard); err != nil {
+				t.Fatal(err)
+			}
+			if err := put(guard); err != nil {
+				t.Fatal(err)
+			}
+			for who, err := range map[string]error{"StartFolder": st.StartFolder(st.Settings()), "FormatRefusalIn": FormatRefusalIn(st.Cfg.Data)} {
+				if err == nil || !strings.Contains(err.Error(), "remove "+guard+" and start again, which writes it") || strings.Contains(err.Error(), ".zone/format can't be read") {
+					t.Errorf("%s: %v, want refused with the way out", who, err)
+				}
+			}
+			if fi, err := os.Lstat(guard); err == nil && !fi.Mode().IsRegular() {
+				if err := WriteFormatGuard(st.Cfg.Data, ReposFormat); err == nil {
+					t.Error("WriteFormatGuard took it for the guard")
+				}
+			}
+			if b, err := os.ReadFile(other); err != nil || string(b) != "a page's\n" {
+				t.Errorf("the file beside it says %q (%v)", b, err)
+			}
+			if err := os.Remove(guard); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.StartFolder(st.Settings()); err != nil {
+				t.Errorf("the start after: %v", err)
+			}
+			formatGuardIs(t, st.Cfg.Data, "4\n")
+		})
+	}
+}
+
 // A new wiki's start and --init write the guard; the next start, which
 // finds it lost, writes it again and says so once, on a wiki not named
 // yet and on a named one, and says neither the guard nor the empty

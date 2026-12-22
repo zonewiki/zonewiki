@@ -318,6 +318,7 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.main":                                2, // the wiki's folder (LoadWiki), taken (TakeFolder)
 	"format.go formatRun.check":                               3, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start; the format files' cut-off writes taken away (DropFormatTemps)
 	"format.go formatRun.checkFormat":                         1, // the format and its journal (store.ReadFormatProgress)
+	"format.go formatRun.checkOldFormatAtRoot":                1, // .zone/format looked for in a wiki in format 3, which has none
 	"format.go formatRun.checkOlderStep":                      1, // 0.8's journal looked for
 	"format.go formatRun.checkCutOff":                         1, // a format cut off in its switch (store.FormatCutOffIn): the stage left with the journal lost, or the archive with the tombstone lost
 	"commands.go refuseFormatNotServed":                       1, // the wiki's format not served (store.FormatRefusalIn: the format file, the journal, the stage, the session key), which the settings commands refuse
@@ -346,6 +347,7 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed
 	"formatswitch.go formatRun.stageOldFormat":                3, // the old root format file looked at and copied into the stage, its time kept
 	"formatswitch.go formatRun.switchTombstone":               3, // the guard and the format file written (P6)
+	"renamepairs.go dropEmptyAssets":                          3, // the empty _assets/ a refused older start made, looked at and removed
 	"renamepairs.go takeRenamePair":                           1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
 	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
 	"formatswitch.go formatRun.switchSteps":                   1, // the list of the repositories made written whole (store.ListRepos)
