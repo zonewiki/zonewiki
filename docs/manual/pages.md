@@ -42,6 +42,11 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 Under the title, a row shows the page's tags and a **tldr** switch for its summary. Above the title, at the page's top edge, a small line says who sees the page, if not everyone, and when it last changed (**Changed 3 days ago**; point at it for the day and time).
 The row starts with who sees the page where that isn't everyone: **🔒 Only you see this page.** on a private page, and on a space's page 👥, the space's name and its people.
 
+### Looking at a link before you open it
+
+Rest the pointer on a link to a page or a task in the text, and a small card shows what it leads to: its title, its summary or first words, when it last changed.
+Reaching the link with `Tab` shows the card too, and `Escape` closes it; there are no cards on a phone or in sharing mode.
+
 ### Copying a link
 
 Hover over the title or a heading and a small link icon appears after it.

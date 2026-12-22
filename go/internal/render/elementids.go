@@ -41,7 +41,7 @@ list-new-btn list-new-cancel list-new-dialog list-new-for list-new-input
 list-follow-btn list-new-submit list-pin-btn list-rename-btn list-rename-cancel list-unfollow-btn
 list-rename-dialog list-rename-input list-rename-submit list-share-btn
 list-share-cancel list-share-dialog list-share-for list-share-submit
-list-unpin-btn merge-note mermaid mobile-preview-btn modal
+link-card list-unpin-btn merge-note mermaid mobile-preview-btn modal
 modal-content-matches modal-filter modal-page-list modal-preview
 modal-sort modal-unlinked modal-where new new-note-cancel new-note-form
 new-note-title notes-filter notes-filter-count of-groups others closed-spaces listed-spaces archived-spaces private-spaces

@@ -570,6 +570,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `test_format_bar.py` | editor.md | The formatting bar |
 | `test_groups.py` | users.md | Groups: Move to space…, the switcher, making, renaming and ending a group, name pills, the narrowing question |
 | `test_layout.py` | routes.md | Side columns, no horizontal scroll at phone width, copy-link icons |
+| `test_link_card.py` | rendering.md | A link's preview card: its words for a page and a task, when it opens and goes, where it stands, that only a good answer still wanted shows |
 | `test_merge.py` | editor.md | Two editors on one page: merges and the conflict banner |
 | `test_mobile_nav.py` | navigation.md | Modules, the tab bar, top actions, the account menu on a phone |
 | `test_oauth.py` | mcp.md | OAuth from login to Allow under the page policy; Change…'s dialog and its password field |

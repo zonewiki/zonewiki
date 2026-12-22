@@ -111,7 +111,7 @@ Special pages (starting with `_`) are not filtered out of the search modal or ba
 ### Preview pane
 
 The **preview pane** (≥1100px; `showModalPreview` in `js/search.js`): the modal widens (up to 1180px, 76vh) into results on the left and the highlighted result on the right.
-A page comes from `GET /api/page-preview/<slug>` (`{title, html}`: rendered without its H1, heading ids as `data-pid` so they don't clash with the page underneath, task list embeds as *(tasks)*; cached per slug while the page is open),
+A page (a link `pageOfHref` in `js/util.js` reads as one) comes from `GET /api/page-preview/<slug>` (`pagePreviewPath`, asked by `askJson`; `{title, html}`: rendered without its H1, heading ids as `data-pid` so they don't clash with the page underneath, task list embeds as *(tasks)*; cached per slug while the page is open),
 scrolled to the result's `#anchor` section,
 its `hl` words marked (`markTerms`, shared with the opened page's highlights).
 A task, the tasks or a built-in page shows its result card.
@@ -628,6 +628,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 
 - the backlinks chip,
 - Backlinks / Linked tasks / Related / Links to / Files (side column and `.page-foot`),
+- a link's preview card (`cardLink` in `js/linkcard.js` finds none): a pointer at rest would show another page by accident,
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 

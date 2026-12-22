@@ -95,7 +95,7 @@ A page is printed, or saved as a PDF, by the browser: **Print…** in the page's
 Zonewiki makes no PDF itself: no renderer on the server, and the file looks as the page does.
 
 - **What is on the paper** (`@media print` at the end of `style.css`): the page alone, its title, tags, "Changed …" (with its day and time, which a screen shows on hover), the tldr (shown, not behind its switch) and the text, at the paper's width (`@page` margins 18mm and 16mm).
-  Not Zonewiki around it: the breadcrumb, the top row and the phone's bar, the side columns, Edit and ⋯, the section ✎ and task chips, what links to the page, the build string; a task list embed shows its tasks without its tabs, toolbar and menus.
+  Not Zonewiki around it: the breadcrumb, the top row and the phone's bar, the side columns, Edit and ⋯, the section ✎ and task chips, what links to the page, a link's preview card, the build string; a task list embed shows its tasks without its tabs, toolbar and menus.
   The sheet's border and padding go (the paper is the sheet).
   The text is 16px (12pt), as on a phone; headings keep their sizes, and a callout says its kind in a word (Callouts, below).
 - **Always light**: the dark variables and dark rules are for screens (`@media screen and (prefers-color-scheme: dark)`), and code is highlighted with the light theme (`media="print, …"` on its stylesheet in `layout.html`), so a dark screen prints dark ink on white.
@@ -270,6 +270,41 @@ A page's own text that looks like such a token (`\ue000N\ue001`, or `\ue002N\ue0
 - `/api/preview` renders them the same way, so the live editor preview shows wikilinks as the page does.
 - `GET /api/pages` returns a JSON list of all existing slugs — used by the editor to hint which wikilinks are valid.
 
+## A link's preview card
+
+Point at a link to a page or a task in a page's text, or reach it with Tab, and a small card beside it says what it leads to; Escape closes it.
+
+| | A page | A task |
+|---|---|---|
+| Above the title | where it is: its space and folders | "Task, open" (done, won't do) and its list |
+| Title | the page's; "Page › Section" for a link to a section | the task's |
+| Text | its tldr, else its first paragraph; a section's first paragraph | the first paragraph of its notes |
+| Below | "Changed 3 days ago" | its dates in words ("Overdue since Oct 5", "Starts today", "Done Oct 5") and how many comments |
+
+What isn't known is left out.
+
+### Which links have a card
+
+Links to a page or a task of this wiki in a page view's own text (`article.page-content[data-task-keys]`), a `[[task:…]]` chip's title among them.
+Not a link to the page itself or to a heading on it, a missing page's, another site's, nor those of a task list or a heading's linked tasks.
+Not in the editor's preview, old versions, the help, slides or folder views, not on paper, and not in sharing mode (`docs/spec/navigation.md`).
+Touch has none: a tap opens the link.
+
+### When the card opens and closes
+
+It opens once the pointer has rested on the link for 350 ms, or at once when the link is reached by the keyboard.
+It stays while the pointer is on the link or the card, or the link has the focus the card was opened by; it goes 200 ms after the pointer left both.
+It goes at once on Escape (and stays away until the link was left), a click on the link, a key that types (a shortcut), a resize, the tab hidden, and when the link is replaced, removed or folded away.
+A scroll closes one the pointer opened; one opened by the keyboard goes along with its link, until that leaves the window.
+The card has nothing to click, is the link's description to a screen reader (`role="tooltip"`, `aria-describedby`), and the link's own `title` is off while it shows.
+
+### What the card asks and shows
+
+`js/linkcard.js` asks the server at each opening (`/api/page-preview/<slug>?card=1`, `&section=` for a section; `/api/tasks/<id>/card`) and keeps nothing, so a page made private meanwhile shows none.
+Only a good answer makes a card: a 200 with JSON that wasn't redirected (`askJson` in `js/util.js`), still wanted when it comes.
+For anything else (a page that isn't there or isn't the reader's, an error, signed out) nothing is shown and nothing is said, nor that something was asked.
+The answer is put in as text, never as HTML.
+
 ## Task references
 
 `[[task:<id>]]` in a page shows one task inline as a live chip.
@@ -287,6 +322,7 @@ and badges: ⏰ deadline (red overdue, green today),
 the list's name;
 done tasks struck through with "✓ <date>" (each date a `<time class="local-date">` in US English, which the browser rewrites in the `locale` setting; with `date-format = iso` `YYYY-MM-DD` from the server, see Dates in `docs/spec/tasks.md`), won't-do with "✗ won't do" and a disabled checkbox.
 Unknown id: a red dashed `task <id>?` (`.task-ref-missing`).
+Pointing at the title shows the task's card (A link's preview card).
 A reference alone in a list item makes that `<li class="task-ref-item">`, a checklist row without the chip's box.
 
 A completed recurring task stands for its series: the reference follows `spawned_from` to the current occurrence, so ticking it and reloading shows the next one.
@@ -962,6 +998,7 @@ They share code by `import`, not through `window`:
 | `js/page.js` | Page view: checkboxes, `[[task:…]]` chips, sortable tables, syntax highlighting |
 | `js/figures.js` | `renderFigures`: math (KaTeX) and Mermaid diagrams, loading each library on first use (Math and diagrams) |
 | `js/enlarge.js` | An image or a diagram opened over the window, zoomed and dragged (`enlargeable`, `openEnlarged`; Enlarging an image or a diagram) |
+| `js/linkcard.js` | A link's preview card in a page's text |
 | `js/fold.js` | Folding a page view's sections (`foldAll`, `revealElement`) |
 | `js/present.js` | Presentation mode |
 | `js/admin.js` | The admin page's Remove dialog, its Save shown once a field is edited (Managing users in `users.md`) |

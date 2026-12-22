@@ -3752,7 +3752,7 @@ a.external-image::before { content: "🖼 "; }
   :root { --bg: #fff; --surface: #fff; --text-page: var(--text-m); --shadow: none; --float-shadow: none; --sheet-shadow: none; --btn-primary-shadow: none; }   /* the text 12pt */
   /* A hair of room at the sides: a border on the sheet's very edge is cut off. */
   main, main.wide { max-width: none; margin: 0; padding: 0 1px; }
-  #img-lightbox, .top-bar, .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,
+  #img-lightbox, #link-card, .top-bar, .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,
   .rail, .page-foot, .edit-bar, .page-header-actions, .page-menu, .page-menu-backdrop,
   .commit-file-form, .section-edit-btn, .section-tasks, .raw-toast,
   .paste-hint { display: none !important; }
@@ -3839,6 +3839,27 @@ a.external-image::before { content: "🖼 "; }
   background: color-mix(in srgb, var(--link) 12%, transparent); color: var(--link); font-weight: 500;
 }
 .mention-me { background: var(--link); color: var(--bg); }
+
+/* Link card (js/linkcard.js): what a link in a page's text leads to, beside
+   the link while it is hovered or focused. Over the sticky bars, under menus. */
+#link-card {
+  position: fixed; z-index: 500; width: min(380px, 100vw - 16px); padding: 18px 20px 16px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--fg);
+  box-shadow: 0 8px 28px rgba(30, 30, 20, .16); overflow-wrap: anywhere;
+}
+#link-card[hidden] { display: none; }
+#link-card :is(.link-card-where, .link-card-facts) { font-size: 14px; line-height: 1.5; color: var(--muted); }
+#link-card :is(.link-card-title, .link-card-text) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+#link-card .link-card-title {
+  margin: 2px 0 8px; font-family: var(--serif); font-size: 24px; font-weight: 600; line-height: 1.25;
+  -webkit-line-clamp: 2; line-clamp: 2;
+}
+#link-card .link-card-text { font-size: 16px; line-height: 1.5; -webkit-line-clamp: 9; line-clamp: 9; }
+#link-card .link-card-facts { margin-top: 12px; }
+#link-card > :last-child { margin-bottom: 0; }
+@media screen {
+  .page-content a[aria-describedby="link-card"] { border-radius: 4px; background: color-mix(in srgb, var(--link) 12%, transparent); }
+}
 
 /* The folder view (templates/folder.html): a page's title over its summary line. */
 .folder-sort { font-size: var(--text-s); color: var(--muted); }
