@@ -879,6 +879,42 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     assert task(alice, "Second")["description"] == "As it was"
 
 
+def test_a_refused_save_brings_back_keep_after_done(alice):
+    """Keep after done, ticked in a save that is refused once another dialog
+    opened: not in that dialog, ticked again when the task opens again, and
+    saved by its Save. (A test of its own: such a task can't repeat, as the
+    one above does.)"""
+    for title in ("First", "Second"):
+        new(alice, title, list="team")
+    alice.goto("/tasks?view=open&group=none")
+    held = held_writes(alice, "**/api/tasks/*", "PUT")
+    modal = open_edit(alice, "First")
+    keep, save = modal.locator("#task-edit-keep"), modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    modal.locator("#task-edit-more-keep").click()
+    expect(keep).to_be_checked()
+    save.click()
+    wait_until(alice, lambda: held, settled=False)
+    expect(modal).to_be_hidden()
+
+    open_edit(alice, "Second")
+    expect(keep).to_be_hidden()
+    expect(keep).not_to_be_checked()
+    held[0].fulfill(status=409, json={"error": "Changed meanwhile"})
+    expect(alice.get_by_text("“First” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
+    expect(keep).not_to_be_checked()
+    modal.get_by_role("button", name="Cancel").last.click()
+    alice.unroute("**/api/tasks/*")
+    assert not task(alice, "First").get("keep")
+
+    open_edit(alice, "First")
+    expect(keep).to_be_visible()
+    expect(keep).to_be_checked()
+    save.click()
+    expect(modal).to_be_hidden()
+    wait_for(alice, "First", keep=True)
+    assert not task(alice, "Second").get("keep")
+
+
 @pytest.mark.parametrize("then", [None, "Second"])
 @pytest.mark.parametrize("answer", ["refused", "no answer"])
 def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, then):
