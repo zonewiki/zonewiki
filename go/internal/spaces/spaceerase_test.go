@@ -602,3 +602,46 @@ func TestADeletionWhoseStoresCantBeReadStaysAtItsStart(t *testing.T) {
 	deleteStart(t, wk)
 	deleteGone(t, wk, false, "shed", folder)
 }
+
+// A yes is none once the space has changed: its list, or its newest page;
+// asked again it goes. One whose newest version can't be told isn't deleted.
+func TestAYesIsNoneOnceTheSpaceChangedOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		for _, change := range []string{"a page", "its list", "a private page"} {
+			file, typed := "shed", "shed"
+			if change == "a private page" {
+				file, typed = "~alice/journal", "journal"
+			}
+			wk, folder := deleteWiki(t, sqlite, file)
+			var ask *shared.AskError
+			op := func(yes string) (err error) {
+				wk.WithPagesLocked(func(ph shared.PagesHeld) {
+					_, err = wk.DeleteSpaceOp(ph, access.AsUser("alice"), file, typed, yes, deleteSearch)
+				})
+				return err
+			}
+			if err := op(""); !errors.As(err, &ask) {
+				t.Fatal(err)
+			}
+			old, page := ask.Digest(), "# New since\n"
+			switch change {
+			case "its list":
+				spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns, bob:owns\nended = yes\n")
+			case "a page":
+				spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+				spacesSQLiteLand(t, wk, "alice", folder+"/new.md", &page)
+				spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\nended = yes\n")
+			default:
+				spacesWriteSpace(t, wk, file, "title = Quillwort\n")
+				spacesSQLiteLand(t, wk, "alice", folder+"/new.md", &page)
+				spacesWriteSpace(t, wk, file, "title = Quillwort\nended = yes\n")
+			}
+			if err := op(old); !errors.As(err, &ask) || !deletePageThere(t, wk, sqlite, folder) {
+				t.Errorf("%s: the old yes: %v", change, err)
+			}
+			if err := op(ask.Digest()); err != nil {
+				t.Errorf("%s: asked again: %v", change, err)
+			}
+		}
+	})
+}

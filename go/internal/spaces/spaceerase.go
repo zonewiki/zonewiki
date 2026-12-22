@@ -17,6 +17,7 @@
 package spaces
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -210,7 +211,12 @@ func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed 
 	if err := sps.unfinishedRefused(c, title); err != nil {
 		return "", err
 	}
-	if ask := deleteAsk(c, within, removed); confirmed != ask.Digest() {
+	newest, err := sps.newestIn(c.key(sps.Layout()))
+	if err != nil {
+		oplog.Logf("the space %s isn't deleted for good: its newest version can't be told: %v", c.logged(), err)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
+	}
+	if ask := sps.deleteAsk(c, sp, within, removed, newest); confirmed != ask.Digest() {
 		return "", ask
 	}
 	if strings.TrimSpace(typed) != c.typed() {
@@ -229,19 +235,39 @@ func (sps *Spaces) deletedFile(c closing) (people.Space, error) {
 	return sps.SpaceFileNow(file, c.user, c.name)
 }
 
+// newestIn: the newest version that changed something in the space's folder;
+// "" where there is none, or the wiki keeps no history. An error where that
+// can't be told, never read as none.
+func (sps *Spaces) newestIn(folder string) (newest storage.Version, err error) {
+	if !sps.Cfg.Caps.History {
+		return "", nil
+	}
+	ask := storage.LogAsk{In: storage.Under(folder), Max: 1}
+	err = sps.HistoriesIn(ask, func(h storage.History) error {
+		return h.Log(context.Background(), ask, func(c storage.Change) bool {
+			newest = c.ID
+			return false
+		})
+	})
+	return newest, err
+}
+
 // deleteAsk: what a deletion for good asks first: what goes, what stays,
-// by the space's kind, and the word to type. The space's file is its fact,
-// so a yes is none to another space of the title; that its user is removed
-// (removed) its words say.
-func deleteAsk(c closing, title string, removed bool) *shared.AskError {
-	ask := msgSpaceDeleteAsk.With(title)
+// by the space's kind, and the word to type. The space's file, its list
+// and the people it takes in, by name, as restoreAsk's, and its newest
+// version (newest, newestIn) are its facts: a yes is none to another space
+// of the title, and holds no longer once the space was reopened to others
+// or written in; that its user is removed (removed) its words say.
+func (sps *Spaces) deleteAsk(c closing, sp people.Space, title string, removed bool, newest storage.Version) *shared.AskError {
+	ask, in := msgSpaceDeleteAsk.With(title), []string{c.user}
 	if c.user == "" {
-		ask = msgSpaceDeleteMade.With(ask)
+		ask, in = msgSpaceDeleteMade.With(ask), sps.ListPeople(sp.Name, sp.Entries).In()
 	}
 	if removed {
 		ask = msgSpaceDeleteRemoved.With(ask, c.user)
 	}
-	return &shared.AskError{Said: msgSpaceDeleteType.With(ask, c.typed()), Facts: fmt.Sprintf("delete %q\n", c.logged())}
+	return &shared.AskError{Said: msgSpaceDeleteType.With(ask, c.typed()),
+		Facts: fmt.Sprintf("delete %q\nentries %q\nseers %q\nnewest %q\n", c.logged(), SpaceEntriesText(sp.Entries), in, newest)}
 }
 
 // eraseLocked: a deletion's steps up to the stage gone, of the space at
