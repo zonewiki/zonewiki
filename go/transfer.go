@@ -1191,19 +1191,39 @@ func (r *importRun) writeState() error {
 // format file in its repository (.zone-format: its .zone/ is dropped
 // before, fetchHistory), refused where it can't be read, which takes in one
 // saying format 4 or more (ReadFormatIn), a newer Zonewiki's too, so
-// none read here is newer than WikiFormat; and refused where it is
-// other than the archive's list says (archiveFormat).
+// none read here is newer than WikiFormat; refused where it is other than
+// the archive's list says (archiveFormat); and refused in any format but
+// TabsFormat, which zonewiki format moves: older ones are Zonewiki 0.8's
+// (importNoUpgrade).
 func (r *importRun) checkFormat() error {
 	format, err := store.ReadFormatIn(r.wiki)
 	if err != nil {
 		return fmt.Errorf("the archive's format file can't be read (%v).", err)
 	}
-	r.format = format
 	if r.found.HasWikiFormat && format != r.found.WikiFormat {
-		return fmt.Errorf("the archive says the wiki's files are in format %d, and its format file says %d: which is right "+
-			"can't be told. Export the wiki again.", r.found.WikiFormat, format)
+		says := fmt.Sprintf("its format file says %d", format)
+		if format == 0 {
+			says = "it has no format file"
+		}
+		return fmt.Errorf("the archive says the wiki's files are in format %d, and %s: which is right "+
+			"can't be told. Export the wiki again.", r.found.WikiFormat, says)
 	}
+	if format != store.TabsFormat {
+		return importNoUpgrade(format)
+	}
+	r.format = format
 	return nil
+}
+
+// importNoUpgrade: why the archive of a wiki of Zonewiki 0.8 or older, in
+// format (0: no format file), isn't imported: no start of this release
+// would open it (store.FormatRefusalIn).
+func importNoUpgrade(format int) error {
+	from := fmt.Sprintf("is in format %d (%s), from Zonewiki 0.8 or older", format, store.OldFormatFileName)
+	if format == 0 {
+		from = fmt.Sprintf("has no format file, as one of Zonewiki 0.8 or older from before %s", store.OldFormatFileName)
+	}
+	return fmt.Errorf("the wiki in the archive %s: %s, whose own zonewiki import takes the archive.", from, store.NoUpgradeFrom08())
 }
 
 // moveIntoPlace: the wiki moved from the stage into its folder, the
@@ -1299,10 +1319,7 @@ func writtenBeside(data string) (others []string, stage bool, err error) {
 
 // report: what the command says when the wiki is in place.
 func (r *importRun) report(wk *wiki.Wiki) {
-	said := fmt.Sprintf("Imported the wiki into %s: %s", wk.Store.Cfg.Data, history.Counted(r.pages, "page", "pages"))
-	if r.format > 0 {
-		said += fmt.Sprintf(", in format %d", r.format)
-	}
+	said := fmt.Sprintf("Imported the wiki into %s: %s, in format %d", wk.Store.Cfg.Data, history.Counted(r.pages, "page", "pages"), r.format)
 	switch {
 	case len(r.users) > 0:
 		said += fmt.Sprintf(", with %s (%s).", history.Counted(len(r.users), "user", "users"), shownNames(r.users))
@@ -1331,7 +1348,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	for _, l := range r.spaces.left {
 		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)
 	}
-	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= store.TabsFormat && !r.found.Unnamed { // the naming writes the main space's
+	if len(r.users) > 0 && len(r.spaces.files) == 0 && !r.found.Unnamed { // the naming writes the main space's
 		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
 			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
 	}
@@ -1342,28 +1359,23 @@ func (r *importRun) report(wk *wiki.Wiki) {
 // format refuses, before it is tried: a wiki in format 4 or 3 had users,
 // and wants one; format 3 only by its settings file, as this release's
 // user add refuses such a wiki. Nothing of one not named yet (unnamed),
-// whose first user comes after its start, nor of an older wiki, which
-// nothing here opens (nextSaid).
+// whose first user comes after its start.
 func usersWantedSaid(format int, unnamed bool) string {
 	switch {
-	case format == store.ReposFormat && !unnamed:
-		return " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
-			"restore its settings file, or add a user (zonewiki user add NAME)."
+	case unnamed:
+		return ""
 	case format == store.TabsFormat:
 		return " A wiki in this format had users, and zonewiki format doesn't take it on without one: " +
 			"restore its settings file (.zone/config)."
 	}
-	return ""
+	return " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
+		"restore its settings file, or add a user (zonewiki user add NAME)."
 }
 
 // nextSaid: what comes after the import of a wiki in format, with users or
-// not, each line ended: a start in the format served; zonewiki format
-// before it in format 3; none in an older one, imported as it is, which no
-// start of this release opens.
+// not, each line ended: a start in the format served, zonewiki format
+// before it in format 3.
 func nextSaid(format int, users bool) string {
-	if format < store.TabsFormat {
-		return "Zonewiki won't start on it. It is from Zonewiki 0.8 or older: " + store.NoUpgradeFrom08() + ", whose own zonewiki import takes the archive.\n"
-	}
 	said := ""
 	if users {
 		said = "Everyone signs in again, with the password they had. An assistant that was connected by " +

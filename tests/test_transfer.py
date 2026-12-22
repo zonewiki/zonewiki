@@ -441,23 +441,22 @@ class TestImport:
         assert r.returncode == 1 and "list of repositories" in r.stderr and said in r.stderr, r.stderr
         assert list(dest.iterdir()) == []
 
-    def test_an_archive_from_before_the_format_file_is_not_opened(self, old_source, out, monkeypatch, tmp_path_factory):
-        """A wiki from before .zone-format imports, and the import says no
-        format, and that this release doesn't open it, never to start it. The
-        folder holds files and no format file: the start takes it for an
-        older wiki all the same, since an import made it, not for a folder of
-        files to give --init, and refuses it, writing nothing."""
-        old_wiki_git(old_source, "rm", "-q", ".zone-format")
+    @pytest.mark.parametrize("says", ["2", None], ids=["format 2", "no format file"])
+    def test_an_archive_of_zonewiki_08_is_refused(self, old_source, out, says):
+        """No start of this release opens such a wiki: its import says so,
+        names 0.8, which runs it and imports the archive, and leaves the
+        folder empty."""
+        if says:
+            (old_source / ".zone-format").write_text(says + "\n")
+            old_wiki_git(old_source, "add", ".zone-format")
+        else:
+            old_wiki_git(old_source, "rm", "-q", ".zone-format")
         old_wiki_git(old_source, "commit", "-qm", "As an older Zonewiki left it")
         dest = out / "wiki"
         r = zonewiki("import", old_archive(old_source, out), data=dest)
-        assert r.returncode == 0, r.stderr
-        assert "in format" not in r.stdout.decode() and not (dest / ".zone-format").exists()
-        assert "there is no upgrade" in r.stdout.decode() and "Start Zonewiki" not in r.stdout.decode(), r.stdout
-        before = old_wiki_files(dest)
-        said = refused_start(dest, monkeypatch, tmp_path_factory)
-        assert "there is no upgrade" in said and "Zonewiki 0.9" not in said and "--init" not in said, said
-        assert old_wiki_files(dest) == before
+        assert r.returncode == 1 and "there is no upgrade: it runs on with Zonewiki 0.8, whose own zonewiki import takes the archive" in r.stderr, r.stderr
+        assert (f"in format {says} (.zone-format)" if says else "has no format file") in r.stderr, r.stderr
+        assert list(dest.iterdir()) == []
 
     def test_a_settings_file_zonewiki_would_not_start_with_is_refused(self, source, out):
         def broken(wiki):

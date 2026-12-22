@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -175,6 +176,61 @@ func TestImportRefusesFormatOtherThanItsFile(t *testing.T) {
 	}
 	if names := folderNames(t, to); len(names) != 0 {
 		t.Errorf("the refused import left %q", names)
+	}
+}
+
+// An archive of a wiki of Zonewiki 0.8 or older (format 1, 2 or no format
+// file) is refused, whether its list says the format or, as 0.8's own
+// archives, doesn't: no upgrade, 0.8 runs it and imports it. One whose
+// format can't be read, or is said otherwise by its list, is refused for
+// that, never taken for one without a format file or for format 4. The
+// folder is left empty, and the next import into it goes ahead.
+func TestImportRefusesAnArchiveOf08(t *testing.T) {
+	const old, whole = `{"format":2,"repos":[{"folder":""}]}`, `{"format":3,"wiki_format":%d,"repos":[{"folder":""}]}`
+	const runsOn, cantRead = "there is no upgrade: it runs on with Zonewiki 0.8, whose own zonewiki import takes the archive", "the archive's format file can't be read"
+	saying := func(text string) string { return imp9WholeSaying(t, text) }
+	link := transferFormatWhole(t, 0)
+	if err := os.Symlink("home.md", filepath.Join(link, store.OldFormatFileName)); err != nil {
+		t.Fatal(err)
+	}
+	folder := transferFormatWhole(t, 0)
+	transferSpacesWrite(t, folder, map[string]string{store.OldFormatFileName + "/x.md": "2\n"})
+	for _, dir := range []string{link, folder} {
+		transferSpacesGit(t, dir, "add", "-A")
+		transferSpacesGit(t, dir, "commit", "-q", "-m", "format")
+	}
+	if err := os.Remove(filepath.Join(link, store.OldFormatFileName)); err != nil { // the history alone holds it: an archive holds no link
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ tree, list, want string }{
+		"1":                       {saying("1\n"), old, "in format 1 (.zone-format), from Zonewiki 0.8 or older"},
+		"2":                       {saying("2\n"), old, "in format 2 (.zone-format), from Zonewiki 0.8 or older"},
+		"none":                    {transferFormatWhole(t, 0), old, "has no format file, as one of Zonewiki 0.8 or older"},
+		"1, its list saying it":   {saying("1\n"), fmt.Sprintf(whole, 1), "in format 1 (.zone-format), from Zonewiki 0.8 or older"},
+		"2, its list saying it":   {saying("2\n"), fmt.Sprintf(whole, 2), "in format 2 (.zone-format), from Zonewiki 0.8 or older"},
+		"an empty file":           {saying(" \n"), old, cantRead},
+		"below zero":              {saying("-1\n"), old, cantRead},
+		"a link":                  {link, old, cantRead},
+		"a folder":                {folder, old, cantRead},
+		"none, its list saying 3": {transferFormatWhole(t, 0), fmt.Sprintf(whole, 3), "says the wiki's files are in format 3, and it has no format file"},
+		"none, its list saying 4": {transferFormatWhole(t, 0), fmt.Sprintf(whole, 4), "says the wiki's files are in format 4, and it has no format file"},
+		"2, its list saying 3":    {saying("2\n"), fmt.Sprintf(whole, 3), "says the wiki's files are in format 3, and its format file says 2"},
+		"3, its list saying 2":    {transferFormatWhole(t, 3), fmt.Sprintf(whole, 2), "says the wiki's files are in format 2, and its format file says 3"},
+	} {
+		to := filepath.Join(t.TempDir(), "w")
+		err := transferSpacesImport(t, transferFormatArchive(t, c.tree, []string{""}, 3, c.list), to)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		} else if of08 := strings.Contains(c.want, "0.8"); strings.Contains(err.Error(), runsOn) != of08 {
+			t.Errorf("%s: %v; %q said: want %v", name, err, runsOn, of08)
+		}
+		if names := folderNames(t, to); len(names) != 0 {
+			t.Errorf("%s: the refused import left %q", name, names)
+			continue
+		}
+		if err := transferSpacesImport(t, transferFormatArchive(t, transferFormatWhole(t, 3), []string{""}, 3, ""), to); err != nil {
+			t.Errorf("%s: the next import: %v", name, err)
+		}
 	}
 }
 

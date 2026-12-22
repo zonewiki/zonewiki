@@ -168,7 +168,7 @@ func newerFormat(n int) error {
 const runsOn08 = "this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8"
 
 // NoUpgradeFrom08: runsOn08 for the commands' own texts (an import's
-// report, the command upgrade).
+// refusal, the command upgrade).
 func NoUpgradeFrom08() string { return runsOn08 }
 
 // formatNotServed: why a wiki in format n, not ReposFormat, isn't
@@ -176,7 +176,7 @@ func NoUpgradeFrom08() string { return runsOn08 }
 // format moves (the git store's command: a build on another store,
 // openStore, names the git store's build); or an older one, for which
 // nothing is built (runsOn08), an archive of it neither, as an import
-// leaves the wiki in its format.
+// refuses it.
 func formatNotServed(n int) error {
 	switch {
 	case n > ReposFormat:
@@ -190,10 +190,10 @@ func formatNotServed(n int) error {
 			n, ReposFormat)
 	case n > 0:
 		return fmt.Errorf("this wiki's files are in format %d (%s), from Zonewiki 0.8 or older: %s. "+
-			"An archive of it (zonewiki export) is no way in either: imported, it is in the same format", n, OldFormatFileName, runsOn08)
+			"An archive of it (zonewiki export) is no way in either: zonewiki import refuses it", n, OldFormatFileName, runsOn08)
 	}
 	return fmt.Errorf("this wiki has no format file, as one of Zonewiki 0.8 or older from before %s: %s. "+
-		"An archive of it (zonewiki export) is no way in either. If it had the file and lost it, restore it from a backup", OldFormatFileName, runsOn08)
+		"An archive of it (zonewiki export) is no way in either: zonewiki import refuses it. If it had the file and lost it, restore it from a backup", OldFormatFileName, runsOn08)
 }
 
 // formatNone: FormatRefusalIn's words for the folder dir, served before

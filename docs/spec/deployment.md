@@ -869,7 +869,7 @@ A lock held is needed for what only a lone Zonewiki may do (the start's prune, P
 ### A new wiki
 
 A folder is a wiki when it has a format file (`.zone/format`, or an older wiki's root `.zone-format`; The data format, below).
-A `.zone/secret_key` or a `.zone/imported` (which `zonewiki import` leaves) with no format file is a wiki of an older Zonewiki (served, or imported from an archive of before the file): this Zonewiki doesn't start it (The start's refusals, below).
+A `.zone/secret_key` or a `.zone/imported` (which `zonewiki import` leaves) with no format file is a wiki of an older Zonewiki (served, or imported by one from an archive of before the file): this Zonewiki doesn't start it (The start's refusals, below).
 A folder with a `.zone-import/` holds an import that didn't finish, and Zonewiki doesn't start there (`UnfinishedImport`), nor where it can't look for one.
 That is told before any other check speaks of what the folder holds, by a start (with `--init` too; only a folder another Zonewiki holds is said first) and by the commands that take the wiki's folder (`TakeFolder`), and nothing in it is changed; only `zonewiki import` takes it, to start over.
 A start on a folder that isn't a wiki makes it one in format 4 (`StartFolder`): `.zone/` with the format file saying `4 unnamed`, the guard beside it (`.zone-format` saying `4`; The data format, below), then `main/`, the main space's folder, with a repository of its own (its first commit by Zonewiki, "Start this space's history") and a home page in it.
@@ -1265,7 +1265,7 @@ A named wiki whose settings name no user doesn't start (`StartKind`), and a relo
 
 #### An import
 
-`zonewiki import` takes an archive of a wiki kept whole (format 3 or older, or none) as it is (Moving a wiki, below), and its last line says what comes next (`nextSaid`): `zonewiki format` for format 3; for an older one, which no start of this release opens, that there is no upgrade and that 0.8's own `zonewiki import` takes the archive.
+`zonewiki import` takes an archive of a wiki kept whole in format 3 as it is (Moving a wiki, below), and its last line says to run `zonewiki format` on it (`nextSaid`). One in format 1 or 2, or without a format file, it refuses (`checkFormat`, `importNoUpgrade`): there is no upgrade, the wiki runs on with Zonewiki 0.8, whose own `zonewiki import` takes the archive. So it refuses one whose format file can't be read, or says another format than the archive's list. The format file is in the archive's history, so it is read in the import's own folder (`.zone-import`), which goes with the refusal: the wiki's folder is left empty.
 
 ### A git remote
 
@@ -1341,7 +1341,7 @@ An export doesn't write over a file that is there.
 
 Unpacked, it is a wiki's folder: whoever leaves Zonewiki has the pages as files and the history as a git repository.
 
-That is format 2 of the archive (`wikiarchive.Format`). Format 1, which Zonewiki wrote before it and the hosted Zonewiki's old export script wrote, has no list and one repository at `wiki/`; it imports as before.
+That is format 2 of the archive (`wikiarchive.Format`). Format 1, which Zonewiki wrote before it and the hosted Zonewiki's old export script wrote, has no list and one repository at `wiki/`; a wiki in format 3 in it imports as before, an older one is refused (An import, above).
 An import takes an archive of one repository at the top (a wiki kept whole), or of a repository for each space, each at a place a space has (`main`, a made space's name, `~/<user>/<space>`, a user's folder only for a user the archive's settings list). A repository anywhere else, or one at the top beside others, is refused, with how many the archive holds, and nothing is written; taking some alone would lose the rest.
 An archive holding `wiki/.zone/format`, which no export writes there, is refused with the format it says, or, saying no format, as one whose format can't be read; never imported as an older one.
 A list that can't be read (not JSON, a key it doesn't know, no repository, a folder with `..`, a hidden part or twice), of a newer format, naming a folder without a repository in the archive, or leaving out one the archive holds a history in, refuses the archive; keys are taken as written, each once.
