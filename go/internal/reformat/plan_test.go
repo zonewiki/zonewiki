@@ -363,6 +363,8 @@ func TestReformatRefusesNoUsers(t *testing.T) {
 		refused := reformatPlanRefused(t, s, []string{"a.md"}, nil)
 		if len(refused) != 1 || refused[0].Word != "no-users" {
 			t.Errorf("refused %v, want no-users", refused)
+		} else if want := "restore its settings file (.zone/config) from a backup"; !strings.Contains(refused[0].Text, want) {
+			t.Errorf("refused with %q, want %q", refused[0].Text, want)
 		}
 	}
 }

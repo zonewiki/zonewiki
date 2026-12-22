@@ -241,6 +241,31 @@ func TestNamingAtReloadAfterUserAddRefused(t *testing.T) {
 	}
 }
 
+// A format file changed by hand under a running Zonewiki whose wiki isn't
+// named yet: the first user the settings file gets then doesn't name the
+// wiki. The reload says why, no user is in effect, nothing of the naming is
+// written, and the format file stays as it was.
+func TestNamingAtReloadRefusesAFormatNotServed(t *testing.T) {
+	t.Parallel()
+	for format, says := range map[string]string{"5\n": "a newer Zonewiki wrote", "3\n": "both say a format"} {
+		wk := namingReloadWiki(t)
+		text := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+		if err := errors.Join(os.WriteFile(wk.FormatPath(), []byte(format), 0o600), os.WriteFile(wk.ConfigPath(), []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		wk.ReloadSettings()
+		if wk.Settings().Users != nil || !strings.Contains(wk.SettingsError(), says) {
+			t.Errorf("format %q: users in effect %v, %q, want %q", format, wk.Settings().Users != nil, wk.SettingsError(), says)
+		}
+		if got := spacesFileText(t, wk, wk.FormatPath()); got != format {
+			t.Errorf(".zone/format: %q, want %q", got, format)
+		}
+		if wk.MainSpaceFileThere() {
+			t.Errorf("format %q: the main space's file is written", format)
+		}
+	}
+}
+
 // A naming at /setup that fails at its last step (.zone/format can't be
 // written) leaves the settings file exactly as it was before the form,
 // a noshare naming private/ too: the first user's section is taken back,

@@ -89,7 +89,8 @@ func (st *Store) ReadWikiFormat() (int, error) { return ReadFormatIn(st.Cfg.Data
 // else 0. An error for a file that says anything but a number or can't
 // be read (the word formatUnnamed after it is UnnamedIn's), and where the two can't be told apart: both there saying
 // different formats (but a format file above WikiFormat, a newer
-// Zonewiki's whatever the root file says), or the root file saying format 4 or more alone: the
+// Zonewiki's whatever the root file says), the format file saying less
+// than 4 alone (formatFileAlone), or the root file saying format 4 or more alone: the
 // guard (WriteFormatGuard) of a wiki that lost its format file, and what
 // that said of its naming with it, or a format's switch cut off right
 // after the guard, which ReadFormatProgress reads by its journal.
@@ -151,7 +152,7 @@ func readFormatIn(dir string, switching bool) (formatSaid, error) {
 	}
 	now, there, err := readFormatFile(FormatPathIn(dir))
 	if err != nil {
-		return formatSaid{}, fmt.Errorf("%s can't be read: %w", FormatFileName, err)
+		return formatSaid{}, fmt.Errorf("%s can't be read: %w. %s", FormatFileName, err, formatFileBack)
 	}
 	if now.n > WikiFormat {
 		return now, nil // a newer Zonewiki's, whatever the root file is there: every caller refuses the number (newerFormat)
@@ -162,12 +163,32 @@ func readFormatIn(dir string, switching bool) (formatSaid, error) {
 		return formatSaid{}, rootFormatError(dir, now, switching, err)
 	case there && oldThere && old.n != now.n && !switching:
 		return formatSaid{}, formatsDiffer(dir, now.n, old.n)
+	case there && !oldThere:
+		return formatFileAlone(now)
 	case there:
 		return now, nil
 	case oldThere && old.n >= ReposFormat && !switching:
 		return formatSaid{}, rootFormatAlone(old.n)
 	}
 	return old, nil
+}
+
+// formatFileBack: the way out where a format file can't be read.
+const formatFileBack = "It says which format the wiki's files are in: take it back from a backup or, " +
+	"if no newer Zonewiki ran on this wiki, write the format into it again"
+
+// formatFileAlone: what the format file says, now, of a wiki without the
+// root file: now itself in ReposFormat, whose guard was lost (a start puts
+// it back). Refused below it: a wiki in such a format says it in the root
+// file, so this one was changed by hand, perhaps one in ReposFormat. Never
+// sent to Zonewiki 0.8, which would take a wiki without the guard for its
+// own and show every space's pages.
+func formatFileAlone(now formatSaid) (formatSaid, error) {
+	if now.n >= ReposFormat {
+		return now, nil
+	}
+	return formatSaid{}, fmt.Errorf("%s says format %d, which no Zonewiki writes there: a wiki in format %d or older says it in %s at its root, which isn't there. "+
+		"Restore both files from a backup, then start again", FormatFileName, now.n, TabsFormat, OldFormatFileName)
 }
 
 // newerRootFormat: newerFormatError's words for a root file (the guard of
@@ -210,14 +231,15 @@ func formatsDiffer(dir string, now, old int) error {
 }
 
 // rootFormatError: err, why the root file of the wiki in the folder dir
-// isn't read (readRootFormat), with the way out where the format file says
-// ReposFormat (now): the root one is only the guard, to be put right
+// isn't read (readRootFormat), with the way out: to take it back
+// (formatFileBack), or where the format file says
+// ReposFormat (now), the root one is only the guard, to be put right
 // before the next start, or before the format's next run where its journal
 // is there (switching). Never told to be removed alone: until a start got
 // far enough to write it again, an older Zonewiki would serve the wiki.
 func rootFormatError(dir string, now formatSaid, switching bool, err error) error {
 	if now.n != ReposFormat {
-		return err
+		return fmt.Errorf("%w. %s", err, formatFileBack)
 	}
 	again := "start again"
 	if switching {
@@ -327,8 +349,7 @@ func readFormatFile(path string) (formatSaid, bool, error) {
 func (st *Store) CheckWikiFormat() (int, error) {
 	n, err := st.ReadWikiFormat()
 	if err != nil {
-		return 0, fmt.Errorf("%s can't be read (%v). It says which format the wiki's files are in: take it back "+
-			"from a backup or, if no newer Zonewiki ran on this wiki, write the format into it again", FormatFileName, err)
+		return 0, fmt.Errorf("the wiki's format can't be read (%w)", err)
 	}
 	if n > WikiFormat {
 		return 0, newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), WikiFormat)

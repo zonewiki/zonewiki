@@ -33,7 +33,7 @@ func TestFormatProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			if c.format != "" {
-				if err := os.WriteFile(FormatPathIn(dir), []byte(c.format), 0o666); err != nil {
+				if err := os.WriteFile(formatSaidPath(dir, c.format), []byte(c.format), 0o666); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -136,7 +136,7 @@ func TestFormatCutOffIn(t *testing.T) {
 				}
 			}
 			if c.format != "" {
-				if err := os.WriteFile(filepath.Join(dir, FormatFileName), []byte(c.format), 0o600); err != nil {
+				if err := os.WriteFile(formatSaidPath(dir, c.format), []byte(c.format), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -198,6 +198,15 @@ func TestFormatRefusalIn(t *testing.T) {
 	}
 }
 
+// formatSaidPath: the file in which the wiki in dir whose format file is
+// format says it: the root's for 0 to 3, .zone/format for anything else.
+func formatSaidPath(dir, format string) string {
+	if format != "" && format < "4" {
+		return oldFormatPathIn(dir)
+	}
+	return FormatPathIn(dir)
+}
+
 // formatRefusalWiki: a wiki's folder for FormatRefusalIn's tests: .zone,
 // the format file saying format ("" none; below 4 an older wiki's root
 // file, OldFormatFileName), the journal at step journal
@@ -208,12 +217,8 @@ func formatRefusalWiki(t *testing.T, format, journal string, key bool) string {
 	dir := t.TempDir()
 	zone := filepath.Join(dir, ".zone")
 	files := map[string]string{}
-	switch {
-	case format == "":
-	case format < "4":
-		files[filepath.Join(dir, OldFormatFileName)] = format
-	default:
-		files[FormatPathIn(dir)] = format
+	if format != "" {
+		files[formatSaidPath(dir, format)] = format
 	}
 	switch journal {
 	case "":
@@ -368,7 +373,10 @@ func TestReadFormatInPlaces(t *testing.T) {
 		{"both, the root's newer", "4\n", "5\n", "", 0, "format 5 (.zone-format), which a newer Zonewiki wrote", ""},
 		{"both, the same", "4\n", "4\n", "", 4, "", ""},
 		{"both, mid-switch", "4\n", "3\n", `{"step":"switch"}`, 4, "", ""},
-		{"the root file unreadable", "", "three\n", "", 0, "not a number", ""},
+		{"the root file unreadable", "", "three\n", "", 0, "not a number. It says which format the wiki's files are in: take it back from a backup", ""},
+		{"the root file empty", "", "\n", "", 0, "not a number. It says which format the wiki's files are in: take it back from a backup", ""},
+		{"the format file unreadable", "three\n", "", "", 0, "not a number. It says which format the wiki's files are in: take it back from a backup", ""},
+		{"both, an old wiki's the same", "2\n", "2\n", "", 2, "", ""},
 		{"an earlier build's stage left there", "stage", "3\n", "", 0, "finish or abort it with that build", ""},
 		{"an earlier build's journal left there", "", "3\n", "", 0, "finish or abort it with that build", `{"step":"stage"}`},
 		{"an earlier build's journal beside format 4", "4\n", "", "", 0, "finish or abort it with that build", `{"step":"switch"}`},
@@ -451,6 +459,31 @@ func TestANewerFormatIsSaidWhateverTheRootFileSays(t *testing.T) {
 		}
 		if err := FormatRefusalIn(dir); err == nil || !strings.Contains(err.Error(), "both say a format") || strings.Contains(err.Error(), "remove") {
 			t.Errorf("%q and %q: %v", c[0], c[1], err)
+		}
+	}
+}
+
+// A .zone/format saying 0 to 3 without the root file, in which a wiki in
+// such a format says it, is no wiki a Zonewiki left (a format 4 one
+// changed by hand and without its guard, say): refused, naming a backup,
+// and never sent to Zonewiki 0.8, which would show every space's pages, nor
+// to zonewiki format. With the root file it is the older wiki it says.
+func TestAnOldNumberInTheFormatFileAloneNamesABackup(t *testing.T) {
+	for _, n := range []string{"0", "1", "2", "3"} {
+		for _, journal := range []string{"", FormatJournalStage} {
+			dir := formatRefusalWiki(t, "", journal, true)
+			if err := os.WriteFile(FormatPathIn(dir), []byte(n+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			st := testStore(t, nil)
+			cfg := *st.Cfg
+			cfg.Data = dir
+			for who, err := range map[string]error{"FormatRefusalIn": FormatRefusalIn(dir), "TakeFolder": st.TakeFolder(&cfg)} {
+				if err == nil || !strings.Contains(err.Error(), FormatFileName+" says format "+n) || !strings.Contains(err.Error(), "from a backup") ||
+					strings.Contains(err.Error(), "0.8") || strings.Contains(err.Error(), "run zonewiki format") {
+					t.Errorf("%s, journal %q, %s: %v", n, journal, who, err)
+				}
+			}
 		}
 	}
 }

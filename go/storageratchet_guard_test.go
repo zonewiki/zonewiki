@@ -522,6 +522,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/naming.go NamingRefused":                 2,
 	"internal/spaces/naming.go ReadyForFirstUser":             3, // user add: the main space's file looked for, the settings file read again, and the settings lock around the sweep of .zone's connections and links
 	"internal/spaces/spaceadopt.go adoptNotNamed":             1, // the format file's word that the wiki is not named yet
+	"internal/spaces/naming.go nameAtReload":                  1, // the format file asked before the naming writes it (store.NotNamedYet), as NamingRefused does
 	"internal/spaces/naming.go nameWiki":                      2,
 	"internal/spaces/settingsedit.go changeSettings":          1,
 	"internal/spaces/settingsedit.go reloadSettings":          2, // BetweenRequests: the stores read again (store.tookSettings rescans)

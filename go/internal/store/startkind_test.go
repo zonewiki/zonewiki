@@ -29,7 +29,7 @@ func startKindStore(t *testing.T, format, text string) *Store {
 		t.Fatal(err)
 	}
 	if format != "" {
-		if err := errors.Join(os.MkdirAll(StateDirIn(st.Cfg.Data), 0o777), os.WriteFile(st.FormatPath(), []byte(format), 0o666)); err != nil {
+		if err := errors.Join(os.MkdirAll(StateDirIn(st.Cfg.Data), 0o777), os.WriteFile(formatSaidPath(st.Cfg.Data, format), []byte(format), 0o666)); err != nil {
 			t.Fatal(err)
 		}
 	}

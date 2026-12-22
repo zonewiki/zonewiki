@@ -89,7 +89,7 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 		}
 	}
 	old := testStore(t, nil)
-	if _, err := old.WriteWikiFormat(ReposFormat - 1); err != nil {
+	if err := os.WriteFile(oldFormatPathIn(old.Cfg.Data), []byte("3\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.TakeFolder(old.Cfg); err == nil {

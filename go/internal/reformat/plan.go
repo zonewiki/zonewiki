@@ -81,7 +81,7 @@ type Plan struct {
 // one key (spaces/Dev and spaces/dev; a rename onto a space).
 func NewPlan(s *people.Settings, rels []string, renames map[string]string) (*Plan, error) {
 	if s == nil || len(s.Users) == 0 {
-		return nil, Refused{{"no-users", "the wiki has no users: it can't be formatted until it has one"}}
+		return nil, Refused{{"no-users", "the wiki has no users, and it can't be formatted without one: restore its settings file (" + people.ConfigName() + ") from a backup"}}
 	}
 	pl := &Plan{settings: s, renames: renames, old: map[string]bool{}, new: map[string]bool{}, dirs: map[string]bool{"": true}}
 	for _, rel := range rels {

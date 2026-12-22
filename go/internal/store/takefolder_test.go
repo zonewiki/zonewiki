@@ -25,7 +25,7 @@ func takeFolderStore(t *testing.T, format string, history bool, dirs ...string) 
 	st := testStore(t, nil)
 	st.Cfg.Caps.History = history
 	files := map[string]string{
-		FormatFileName:                         format,
+		formatSaidPath("", format):             format,
 		people.SpaceFileName("dev"):            "title = Dev\n",
 		people.SpaceFileName("plans"):          "title = Plans\n",
 		people.SpaceFileName("~alice/journal"): "title = Journal\n",

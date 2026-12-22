@@ -143,7 +143,9 @@ func (sps *Spaces) endAccessFromBefore() error {
 // (old) its first users (/setup, zonewiki user add while Zonewiki runs)
 // names it (nameWiki) before they are in effect; the error is why it
 // can't be, and the reload keeps the settings before (ChangeSettings takes
-// the change back). First every connection and admin link from a time the
+// the change back). A format that can't be read or isn't served
+// (NotNamedYet), changed since the start, is refused, and its file stays
+// as it is. First every connection and admin link from a time the
 // wiki had users ends (endAccessFromBefore), and a sweep that fails stops
 // the naming: once named, every later sweep looks only at who went since.
 // The settings file is left as it was written. Called by the reload,
@@ -152,6 +154,9 @@ func (sps *Spaces) endAccessFromBefore() error {
 func (sps *Spaces) nameAtReload(old, s *people.Settings) error {
 	if old == nil || old.Users != nil || s.Users == nil {
 		return nil
+	}
+	if _, err := sps.NotNamedYet(); err != nil {
+		return err
 	}
 	return sps.nameWiki(func() error {
 		if err := sps.endAccessFromBefore(); err != nil {
