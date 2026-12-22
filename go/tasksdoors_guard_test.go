@@ -32,7 +32,7 @@ var tasksNotForDoors = []string{
 	// Pure functions of a task's text, for search, news and the wiki.
 	"LastActivity", "MentionedNames", "SharedText", "TaskSearchText", "UnlistedTaskFiles",
 	// The wiki's messages about lists and assignees.
-	"MsgListGeneralMoveNotOwner", "MsgListGeneralNotOwner", "MsgListPlaceTaken", "MsgListsChanged",
+	"MsgListGeneralMoveNotOwner", "MsgListGeneralNotOwner", "MsgListPlaceTaken",
 	"MsgTaskAssigneeNotInGroup", "MsgTaskAssigneeReads", "MsgTaskNoInbox",
 	// The tasks-checked mark's lines, which the format writes per repo.
 	"TasksCheckedMark", "TasksMarkHeads",
@@ -46,8 +46,6 @@ var tasksForLayers = map[string][]string{
 	"internal/search": {"TaskRecord", "SharedText", "TaskSearchText"},
 	// The writes a tell follows, and whom a task's text names.
 	"internal/news": {"TaskWrite", "MentionedNames"},
-	// The message a space's change of lists says.
-	"internal/spaces": {"MsgListsChanged"},
 	// The tasks-checked mark read and written per repo (design-6c section 8).
 	"internal/reformat": {"TasksCheckedMark", "TasksMarkHeads"},
 }

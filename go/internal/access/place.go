@@ -266,7 +266,7 @@ func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
 // So does a store that the table loses while its folders are asked, back
 // again or not: its files may have moved with their space. Not told: a
 // folder being renamed that the table still has when the walk ends (the
-// moment before HandOverRepo).
+// moment before DropSpaceRepo).
 func (ac *Access) TaskFolderAnywhere(id string) bool {
 	held, err := ac.TaskFolderHolds(id)
 	return err != nil || held

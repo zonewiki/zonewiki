@@ -403,23 +403,15 @@ Its versions up to the move stay in the history of the space it left, under its 
 in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
 The question says so ("its earlier versions stay with Dev").
 
-### A space's repository renamed whole
+### A space's operation left open
 
-A space keeps its address and its kind: no page, command or tool renames its folder with its repository, or moves its entries in the SQLite store, though the store has the steps (`go/internal/store/spacerename.go`).
-An older version did, under an intent in `.zone/sequences/<id>/intent.json` (kind `space`).
-One it left open is finished by no start of this version: each start keeps it and logs it once, by its id and the places it names (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAnOpenIntentIsSaidAtTheStartAndKept`, `TestAStartKeepsAnOpenSpaceIntent`); a start with the version before finishes a rename.
+A deletion for good (below) is noted before it begins as an intent in `.zone/sequences/<id>/intent.json` (kind `space`), and removed at its end.
+One an earlier run left open is finished by no start yet: each start keeps it and logs it, by its id and the place it names (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAnOpenIntentIsSaidAtTheStartAndKept`, `TestAStartKeepsAnOpenSpaceIntent`).
 While an intent is open, its places are taken for everyone (`keyHeld`, `TestAnOpenIntentHoldsItsSpace`): no space is made there by **Make a space**, **Only me**, `zonewiki space add` (with `--existing-folder` too) or `zonewiki space adopt`, and **Remove** of a private space it names is refused.
+A write in such a space, or one that would make a store there, is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written." (`pagefiles.SpaceErasing`, `TestSpaceIntentHoldsItsKey`).
 While an intent can't be read, no user and no group is made (`moveIntentsRead`, `TestAnUnreadIntentLetsNoUserCome`), and **Only me** and **Remove** are refused, the server's log naming the intent (`TestAnUnreadIntentIsSaidWithoutItsPath`); a user can still be removed.
-A write in a space whose rename is open, or one that would make a store under either name, is refused, nothing written: "A space this change writes in is being shared or made private right now: nothing was written. Try again in a moment." (`pagefiles.SpaceMoving`).
-While an entry's `intent.json` in `.zone/sequences/` is damaged so that it may be such a rename (it can't be read, or names none of the kinds of a change landed in parts), every write in the wiki is refused, nothing written, as which spaces it holds back can't be told (`openSpaceIntents`); the start goes on and keeps it, logged and on the admin page, until an admin mends or removes it.
-Old commit messages that name the old place are shown as Zonewiki's words to whoever doesn't see it, the space's new members too, as any commit's are (one made by hand reads as written to its members), and a move's earlier pairing in `.zone/moves` that names it reads as no pair.
-
-**In a wiki kept whole in the SQLite store** (The SQLite store in `docs/spec/deployment.md`) an older version moved the space's entries instead, in one version by who asked ("Move ~/alice/garden/ to garden/").
-With that version the store recorded that it moved the space, and between which two names (a boundary, the table `space_moves`): `SpacePast` in `go/internal/store/spacepast.go` reads from the boundaries which versions at a name are the space's now there, and which an earlier one's.
-
-- **The past stays at the old place**: a version says where a page was, and isn't rewritten.
-  The members of a space that was shared read each page from the move on; the earlier versions, at the private space's old addresses, are read by nobody.
-- **A boundary alone takes the made space's name for good**, should the space's file be deleted by hand (`SpaceMovedAt`, asked where a name is given out; boundaries that can't be read take every name).
+Every write in the wiki is refused then too, nothing written, as which spaces the intent holds back can't be told (`openSpaceIntents`); the start goes on and keeps it, logged and on the admin page, until an admin mends or removes it.
+An intent counts as one that can't be read when its `intent.json` is damaged, names none of the kinds of a change landed in parts, or is a space's of a direction other than `erase` (`TestSpaceIntentUnreadRefuses`, `TestAnOlderVersionsOpenIntentIsKeptAndHolds`).
 
 ### A space's folder deleted for good
 
@@ -444,7 +436,12 @@ Once it is written the space is certain to go; every step may run again, from wh
   That holds without a history too (git not installed or turned off), where it has a cost: a folder that Zonewiki shows as the space but never listed, as it was put there by hand, can't be deleted for good until the list names it.
 - **Something that can't be deleted** keeps the intent, for the next run. A folder `space` whose `intent.json` is lost is kept too, said in the log at each start.
 
-**In a wiki kept whole in the SQLite store** the first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go/internal/store/spaceeraserows.go`, `EraseSpace` in `go/internal/sqlitestore/erase.go`):
+**In a wiki kept whole in the SQLite store** (The SQLite store in `docs/spec/deployment.md`) a space's past can lie at two names: an older version moved a space's entries to another name, in one version, and recorded between which two (a boundary, the table `space_moves`); the versions before stay at the old name.
+`SpacePast` in `go/internal/store/spacepast.go` reads from the boundaries which versions at a name are the space's now there, and which an earlier one's.
+A made space's name that a boundary leaves is taken for good, should the space's file be deleted by hand (`SpaceMovedAt`, asked where a name is given out; boundaries that can't be read take every name).
+The past a private space left at its old place, at the old addresses, is read by nobody.
+
+There the first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go/internal/store/spaceeraserows.go`, `EraseSpace` in `go/internal/sqlitestore/erase.go`):
 
 - **Whose a version is** is read from the recorded moves (`SpacePast`), never from a name alone: a space shared and made private again has its past at both names, and an earlier space's past may lie at a private name used again.
   A half whose private space is nowhere any more is deleted with the past of the space it went to.

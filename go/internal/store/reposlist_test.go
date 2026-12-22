@@ -565,43 +565,6 @@ func TestRepoFirstCommit(t *testing.T) {
 	}
 }
 
-// RepoInPlace names the first commit only of a repository on the list
-// whose user's folder, folder and .git are there, neither folder a link.
-func TestRepoInPlace(t *testing.T) {
-	const key = "~/alice/dev"
-	st := takeFolderStore(t, "4\n", true, key+"/.git")
-	if err := ListRepos(st.Cfg.Data, true); err != nil {
-		t.Fatal(err)
-	}
-	if sha, err := st.RepoInPlace(key); err == nil {
-		t.Errorf("a repository the list doesn't name: %q, no error", sha)
-	}
-	if err := ListRepos(st.Cfg.Data, true, RepoMade{Key: key, How: RepoByFormat, Sha: "abc"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, rel := range []string{key + "/.git", key, "~/alice"} {
-		if sha, err := st.RepoInPlace(key); sha != "abc" || err != nil {
-			t.Fatalf("before %s goes: %q, %v", rel, sha, err)
-		}
-		p, away := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)), filepath.Join(t.TempDir(), "away")
-		if err := os.Rename(p, away); err != nil {
-			t.Fatal(err)
-		}
-		if sha, err := st.RepoInPlace(key); err == nil {
-			t.Errorf("%s gone: %q, no error", rel, sha)
-		}
-		if err := os.Symlink(away, p); err != nil {
-			t.Fatal(err)
-		}
-		if sha, err := st.RepoInPlace(key); err == nil && rel != key+"/.git" {
-			t.Errorf("%s a link: %q, no error", rel, sha)
-		}
-		if err := errors.Join(os.Remove(p), os.Rename(away, p)); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 // ListedRepos names the spaces the settings on disk list, each with its
 // line: main, a user's, a closed private one whose file has a line that
 // can't be read; one never written in by its key alone. A space deleted

@@ -164,7 +164,7 @@ func (tk *Tasks) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name s
 	reg := plan.regs[l.Owner]
 	entry := reg.Find(l.Name)
 	if entry == nil || reg.Find(name) != nil {
-		return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	if tasksyntax.RegTaken(reg, name, l.Name) {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgListExists, name)
@@ -446,7 +446,7 @@ func (p *listRenamePlan) pendRegistries(tk *Tasks) ([]string, error) {
 		if o == p.l.Owner || o == p.to || slices.Contains(changed, o) {
 			if at, err := tk.TaskFiles.RegistryStamp(o); err != nil || at != p.regAt[o] {
 				oplog.Logf("rename of list #%s: the registry of %s changed since it was read (%v)", p.l.Name, o, err)
-				return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 			}
 			path, err := tk.TaskFiles.WriteListsOf(o, p.regs[o])
 			if err != nil {
@@ -525,7 +525,7 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 		// unlanded. No two owners share a place today: refused, never
 		// left out.
 		oplog.Logf("list #%s: task files of another owner in its place: %v", plan.l.Name, own.Tasks)
-		return own, nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+		return own, nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	for _, a := range apart {
 		l := shared.PlaceLanding{Place: a.Place, At: map[string]storage.Stamp{}}

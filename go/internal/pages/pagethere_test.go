@@ -24,7 +24,7 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	moveCommitText(t, cn, "alice", "main/f/a.md", "# A\n", "Create a")
 	pageThereSocket(t, cn, "main/f/m.md")
 	var err error
-	said := stderrOf(t, func() { _, err = cn.CheckFolderPages(alice, "main/f", "main/g", "") })
+	said := stderrOf(t, func() { _, err = cn.checkFolderPages(alice, "main/f", "main/g", "") })
 	if _, ok := refusal.RefusalOf(err); !ok || strings.Contains(err.Error(), "m.md") || !strings.Contains(said, "m.md") {
 		t.Errorf("the check of a folder that skipped one: told %v, logged %q", err, said)
 	}
@@ -37,7 +37,7 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, "main", "f", "m.md")); err != nil {
 		t.Fatal(err)
 	}
-	if paths, err := cn.CheckFolderPages(alice, "main/f", "main/g", ""); err != nil || len(paths) != 1 {
+	if paths, err := cn.checkFolderPages(alice, "main/f", "main/g", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder listed whole: %v, %v", paths, err)
 	}
 }
@@ -76,7 +76,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 			return err
 		}},
 		{"folder move", func(*Pages) string { return "main/d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.CheckFolderPages(alice, "main/f", "main/d", "")
+			_, err := cn.checkFolderPages(alice, "main/f", "main/d", "")
 			return err
 		}},
 	}
@@ -108,12 +108,12 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	moveCommitText(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", "Create a")
 	moveCommitText(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", "Create b")
 	pageThereBlocked(t, cn, "a socket by its name", layouttest.Own("alice", "f/m"))
-	_, err := cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "main/g", "")
+	_, err := cn.checkFolderPages(bob, layouttest.Own("alice", "f"), "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
-	_, err = cn.CheckFolderPages(bob, "~", "main/g", "")
+	_, err = cn.checkFolderPages(bob, "~", "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "~") // no folder holds the users' spaces now
-	_, err = cn.CheckFolderPages(access.AsUser("alice"), layouttest.Own("alice", "f"), "main/g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
+	_, err = cn.checkFolderPages(access.AsUser("alice"), layouttest.Own("alice", "f"), "main/g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, msgFolderMoveUnread, layouttest.Own("alice", "f"))
 }
 
 // A missing page's links are pointed elsewhere only where it is missing:

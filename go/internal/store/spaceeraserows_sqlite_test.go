@@ -84,7 +84,7 @@ func eraseRowsRaw(t *testing.T, db *sql.DB) string {
 func eraseRowsMove(t *testing.T, st *Store, s storage.Store, old, new storage.StoreKey) storage.Version {
 	t.Helper()
 	l := storage.Landing{User: "alice", Message: "Move " + string(old) + "/ to " + string(new) + "/", SpaceMove: &storage.SpaceMove{Old: old, New: new}}
-	for _, rel := range spaceRenameSQLiteRels(t, st, old) {
+	for _, rel := range spaceEraseSQLiteRels(t, st, old) {
 		l.Writes = append(l.Writes, storage.Write{Rel: string(new) + strings.TrimPrefix(rel, string(old)), From: rel})
 	}
 	return must(s.Land(t.Context(), l)).Version
@@ -167,7 +167,7 @@ func TestSpaceEraseSQLiteTakesTheSpacesOwnPast(t *testing.T) {
 			if left != c.left || moves != c.moves {
 				t.Errorf("left are %q and %d moves, want %q and %d", left, moves, c.left, c.moves)
 			}
-			if es := spaceRenameSQLiteRels(t, st, c.key); len(es) != 0 {
+			if es := spaceEraseSQLiteRels(t, st, c.key); len(es) != 0 {
 				t.Errorf("%s still holds %q", c.key, es)
 			}
 			was := eraseRowsRaw(t, db)
@@ -493,7 +493,7 @@ func (m *eraseRowsModel) live() *eraseRowsSpace {
 // moved, in its space or to another.
 func (m *eraseRowsModel) edit() {
 	a, b := m.live(), m.live()
-	held := spaceRenameSQLiteRels(m.t, m.st, a.key)
+	held := spaceEraseSQLiteRels(m.t, m.st, a.key)
 	switch k := m.r.Intn(10); {
 	case k < 3 || len(held) == 0:
 		ws := []storage.Write{{Rel: m.rel(a), Text: m.text()}}
@@ -508,7 +508,7 @@ func (m *eraseRowsModel) edit() {
 		var to []string
 		for _, from := range held {
 			rel := m.rel(m.live())
-			if slices.Contains(to, rel) || slices.Contains(spaceRenameSQLiteRels(m.t, m.st, storage.StoreKey(eraseRowsKey(rel))), rel) {
+			if slices.Contains(to, rel) || slices.Contains(spaceEraseSQLiteRels(m.t, m.st, storage.StoreKey(eraseRowsKey(rel))), rel) {
 				continue
 			}
 			to = append(to, rel)
@@ -521,7 +521,7 @@ func (m *eraseRowsModel) edit() {
 		m.land(storage.Landing{Message: "Remove in " + string(a.key), Writes: []storage.Write{{Rel: held[m.r.Intn(len(held))]}}}, nil)
 	default:
 		from, to := held[m.r.Intn(len(held))], m.rel(b)
-		if slices.Contains(spaceRenameSQLiteRels(m.t, m.st, b.key), to) {
+		if slices.Contains(spaceEraseSQLiteRels(m.t, m.st, b.key), to) {
 			return
 		}
 		w := storage.Write{Rel: to, From: from}
@@ -535,7 +535,7 @@ func (m *eraseRowsModel) edit() {
 // empty: all that sp holds removed in one version.
 func (m *eraseRowsModel) empty(sp *eraseRowsSpace) {
 	l := storage.Landing{Message: "Empty " + string(sp.key)}
-	for _, rel := range spaceRenameSQLiteRels(m.t, m.st, sp.key) {
+	for _, rel := range spaceEraseSQLiteRels(m.t, m.st, sp.key) {
 		l.Writes = append(l.Writes, storage.Write{Rel: rel})
 	}
 	if len(l.Writes) > 0 {
@@ -556,7 +556,7 @@ func (m *eraseRowsModel) moveSpace(sp *eraseRowsSpace) {
 	}
 	old := sp.key
 	l := storage.Landing{Quiet: true, Message: fmt.Sprintf("Move %s/ to %s/", old, to), SpaceMove: &storage.SpaceMove{Old: old, New: to}}
-	for _, rel := range spaceRenameSQLiteRels(m.t, m.st, old) {
+	for _, rel := range spaceEraseSQLiteRels(m.t, m.st, old) {
 		l.Writes = append(l.Writes, storage.Write{Rel: string(to) + strings.TrimPrefix(rel, string(old)), From: rel})
 	}
 	m.land(l, sp)

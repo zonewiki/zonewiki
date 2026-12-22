@@ -46,7 +46,7 @@ func TestOnSQLiteNameGatesTakeAPagesName(t *testing.T) {
 	cn := writersOnSQLite(t)
 	writersLand(t, cn, "alice", "main/notes/Ab.md", "# A\n", false)
 	alice := access.AsUser("")
-	if paths, err := cn.CheckFolderPages(alice, "main/notes", "main/ideas", ""); err != nil || len(paths) != 1 {
+	if paths, err := cn.checkFolderPages(alice, "main/notes", "main/ideas", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder's move on SQLite: %v, %v", paths, err)
 	}
 	if !cn.WatchesFolder(alice, "main/notes") {

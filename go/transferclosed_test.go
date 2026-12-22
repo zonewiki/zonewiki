@@ -132,26 +132,32 @@ func TestImportRefusesWhereClosedCantBeTold(t *testing.T) {
 }
 
 // An export refuses while a space is being deleted for good, at every
-// stage, or moved until its move is renamed, and where the intents can't
-// be read; a move left open for its last links doesn't stop it. Asked
+// stage, and where the intents can't be read, one of an older version's
+// direction too. Asked
 // again once the copy is made: a running Zonewiki may have begun one.
 // The intents are written as the store's file says them (spaceIntentFile,
 // whose SpaceUnderway package store tests).
 func TestExportRefusesWhileASpaceIsUnderway(t *testing.T) {
 	const words = "A space is being deleted or moved. Start Zonewiki once to finish it, then export again."
 	erase := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["ops", ""], "direction": "erase", "erase": {}, "stage": "clean"}`
-	own := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["~/alice/plans", "plans"], "direction": "share", "file": {}, "stage": "own"}`
+	older := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["~/alice/plans", "plans"], "direction": "share", "file": {}, "stage": "own"}`
 	intent := func(data, text string) {
 		transferSpacesWrite(t, data, map[string]string{".zone/sequences/00000000000000aa/intent.json": text})
 	}
 	data := transferSpacesWiki(t, nil)
-	for text, want := range map[string]string{own: "", erase: words, "{": "whether a space is being deleted or moved can't be told"} {
+	if _, err := transferClosedExport(t, data); err != nil {
+		t.Fatalf("none open: %v", err)
+	}
+	const untold = "whether a space is being deleted or moved can't be told"
+	for text, want := range map[string]string{older: untold, erase: words, "{": untold} {
 		intent(data, text)
-		if _, err := transferClosedExport(t, data); want == "" && err != nil || want != "" && (err == nil || !strings.HasPrefix(err.Error(), want)) {
+		if _, err := transferClosedExport(t, data); err == nil || !strings.HasPrefix(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", text, err, want)
 		}
 	}
-	intent(data, own)
+	if err := os.RemoveAll(filepath.Join(data, ".zone", "sequences")); err != nil {
+		t.Fatal(err)
+	}
 	wk := wiki.NewWiki()
 	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
 	if err := r.openWiki(wk, transferSpacesEnv(data)); err != nil {

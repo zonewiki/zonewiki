@@ -94,24 +94,20 @@ func AcrossStores(err error) error {
 	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgAcrossStores), err}
 }
 
-// SpaceMoving: err as the wiki refuses it where it is
-// storage.ErrSpaceMoving (a write in a store an open space's move holds
-// back: nothing written): a conflict whose message says to try again, its
-// cause still storage.ErrSpaceMoving to errors.Is, the stores' names and
-// the move's id not said; one of a space being deleted for good
-// (storage.ErrSpaceErasing) says that instead; any other err as it is.
-// Said by the store's Land and LandSequence.
-func SpaceMoving(err error) error {
-	if !errors.Is(err, storage.ErrSpaceMoving) {
+// SpaceErasing: err as the wiki refuses it where it is
+// storage.ErrSpaceErasing (a write in a store the open deletion of a space
+// holds back: nothing written): a conflict whose message says so, its
+// cause still storage.ErrSpaceErasing to errors.Is, the stores' names and
+// the deletion's id not said; any other err as it is. Said by the store's
+// Land and LandSequence.
+func SpaceErasing(err error) error {
+	if !errors.Is(err, storage.ErrSpaceErasing) {
 		return err
 	}
-	if errors.Is(err, storage.ErrSpaceErasing) {
-		return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSpaceErasing), err}
-	}
-	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSpaceMoving), err}
+	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSpaceErasing), err}
 }
 
-// storeRefusal: AcrossStores' and SpaceMoving's refusal: its words, and
+// storeRefusal: AcrossStores' and SpaceErasing's refusal: its words, and
 // to errors.Is and errors.As both the refusal (refusal.RefusalOf finds
 // it) and the store's error, whose words (the stores' names) it doesn't
 // say.

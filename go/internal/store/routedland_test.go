@@ -157,9 +157,9 @@ func TestRoutedLandingAcrossStoresWritesNothing(t *testing.T) {
 // (pagefiles' message, which this package can't name).
 const msgAcrossStoresText = "This change reaches two spaces, which are kept apart: nothing was written."
 
-// msgSpaceMovingText: pagefiles' msgSpaceMoving, as a write refused
+// msgSpaceErasingText: pagefiles' msgSpaceErasing, as a write refused
 // beside an open space's move says it.
-const msgSpaceMovingText = "A space this change writes in is being shared or made private right now: nothing was written. Try again in a moment."
+const msgSpaceErasingText = "A space this change writes in is being deleted for good: nothing was written."
 
 // Drafts and their co-writers are each store's: index.md drafted in
 // both by two writers, a version of main's names main's co-writer alone,

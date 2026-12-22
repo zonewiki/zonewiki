@@ -39,7 +39,7 @@ const (
 const (
 	msgListRenameUnchanged message = "The list is already called #%s"
 	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
-	MsgListsChanged        message = "The lists have changed since. Reload and try again."
+	msgListsChanged        message = "The lists have changed since. Reload and try again."
 	// msgListMoveInPart: a list's move across stores made in part
 	// (shared.ErrTasksMadeInPart): in its new place, not yet out of its
 	// old one; moved again, it would be refused until that is done.

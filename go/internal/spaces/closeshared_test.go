@@ -1,7 +1,6 @@
 package spaces
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -145,26 +144,16 @@ func closeOpenWrite(t *testing.T, wk *spacesTestWiki, text string) {
 	mustDo(t, os.WriteFile(filepath.Join(dir, "intent.json"), []byte(text), 0o600))
 }
 
-// A move of the space left open holds Close and Reopen back, the yes said
-// too, until its stage "renamed", from which on it may stay open for good;
-// a deletion does at every stage, a sequence that can't be read and one
-// with a part in the space's store too. A move of another space doesn't.
-func TestAnUnfinishedMoveHoldsCloseAndReopenBack(t *testing.T) {
+// A deletion for good of the space left open holds Close and Reopen back,
+// the yes said too; so do a sequence that can't be read and one with a part
+// in the space's store. A deletion of another space doesn't.
+func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 	t.Parallel()
 	alice := access.AsUser("alice")
-	file, _ := json.Marshal(map[string]string{"name": "garden"})
-	move := func(key, stage string) func(t *testing.T, wk *spacesTestWiki) {
+	erase := func(key string) func(t *testing.T, wk *spacesTestWiki) {
 		return func(t *testing.T, wk *spacesTestWiki) {
-			si, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: storage.StoreKey("~/alice/" + key), New: storage.StoreKey(key), Direction: store.SpaceShare, File: file})
+			_, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: storage.StoreKey(key), Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
 			mustDo(t, err)
-			for _, s := range []string{store.SpaceStageFiles, store.SpaceStageRenamed, store.SpaceStageOwn} {
-				if stage != store.SpaceStageStart {
-					mustDo(t, wk.StageSpaceIntent(si.ID, s))
-				}
-				if s == stage {
-					break
-				}
-			}
 		}
 	}
 	for _, c := range []struct {
@@ -172,11 +161,8 @@ func TestAnUnfinishedMoveHoldsCloseAndReopenBack(t *testing.T) {
 		left func(t *testing.T, wk *spacesTestWiki)
 		held bool
 	}{
-		{"at its start", move("garden", store.SpaceStageStart), true},
-		{"at files", move("garden", store.SpaceStageFiles), true},
-		{"at renamed", move("garden", store.SpaceStageRenamed), false},
-		{"at own", move("garden", store.SpaceStageOwn), false},
-		{"another's", move("shed", store.SpaceStageStart), false},
+		{"its deletion", erase("garden"), true},
+		{"another's", erase("shed"), false},
 		{"unreadable", func(t *testing.T, wk *spacesTestWiki) { closeOpenWrite(t, wk, "{") }, true},
 	} {
 		for _, step := range []string{"close", "reopen"} {

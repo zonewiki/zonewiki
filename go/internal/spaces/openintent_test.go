@@ -75,7 +75,7 @@ func TestAnOpenIntentHoldsItsSpace(t *testing.T) {
 	wk, _ := openIntentWiki(t)
 	alice := access.AsUser("alice")
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.RemovePrivateSpaceOp(ph, alice, "garden", ""); !errors.Is(err, storage.ErrSpaceMoving) {
+		if err := wk.RemovePrivateSpaceOp(ph, alice, "garden", ""); !errors.Is(err, storage.ErrSpaceErasing) {
 			t.Errorf("Remove: %v", err)
 		}
 	})

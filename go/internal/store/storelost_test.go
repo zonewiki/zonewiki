@@ -202,39 +202,6 @@ func TestAStoreLostToADeletionIsFinished(t *testing.T) {
 	})
 }
 
-// A space's move cut off between its folder and its line, or after it, is
-// finished though the stores were read in between: its new key takes
-// writes, its old one is free.
-func TestAStoreLostToAMoveIsFinished(t *testing.T) {
-	storeLostStops(t, []Step{stepSpaceFolder, stepSpaceList}, func(t *testing.T, stop func(st *Store) *Store) {
-		st, si := spaceRenameWiki(t)
-		was := reposListOf(t, st)["dev"]
-		if err := stop(st).RenameSpaceStore(si.ID); err == nil {
-			t.Fatal("not cut off")
-		}
-		st = stop(st)
-		if err := st.RenameSpaceStore(si.ID); err != nil {
-			t.Fatal(err)
-		}
-		spaceRenameAtNew(t, st, was)
-		if err := st.HandOverRepo("dev", spaceRenameJournal); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.scanStores(); err != nil {
-			t.Fatal(err)
-		}
-		spaceIntentStagedTo(t, st, si.ID, SpaceStageRenamed)
-		for _, key := range []storage.StoreKey{"dev", spaceRenameJournal} {
-			if err := st.unopenableErr(key); err != nil {
-				t.Errorf("%s: %v", key, err)
-			}
-		}
-		if _, err := firstWriteLand(t, st, "~/alice/journal/q.md", "# q\n"); err != nil {
-			t.Error(err)
-		}
-	})
-}
-
 // Where it can't be told whether the settings list a store whose folder is
 // gone (alice's spaces' files can't be listed), it stays in the table, and
 // a start is stopped as it is by any store it can't judge.
@@ -249,7 +216,7 @@ func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	log := rescanSpacesChanged(t, st)
-	if keys := takeFolderKeys(st); !slices.Contains(keys, spaceRenameJournal) || !strings.Contains(log, "can't be told") {
+	if keys := takeFolderKeys(st); !slices.Contains(keys, spaceEraseJournal) || !strings.Contains(log, "can't be told") {
 		t.Errorf("keys %v, log %q; want the journal kept, and why", keys, log)
 	}
 	_, err := firstWriteLand(t, st, "~/alice/journal/new.md", "# New\n")

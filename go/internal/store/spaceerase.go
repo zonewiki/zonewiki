@@ -18,9 +18,12 @@
 // (spaceeraserows.go), and EraseSpaceBytes does so once more and clears
 // what they held out of the database's files.
 //
-// Locks: EraseSpaceStore and DropSpaceRepo run with a move's locks held
-// and the repository's pack claimed (spacerename.go); EraseSpaceBytes and
-// RemoveSpaceIntent under the page lock alone.
+// Locks, in their order (page → ReloadMu → task → settings flock,
+// exclusive → CommitMu → pack claim → tables): the repository's pack is
+// waited for with the page lock alone (ClaimSpacePack), then claimed under
+// CommitMu; EraseSpaceStore and DropSpaceRepo run with all of them held;
+// repos.lock (editReposList) and the table's own lock are leaves;
+// EraseSpaceBytes and RemoveSpaceIntent run under the page lock alone.
 
 package store
 
@@ -33,6 +36,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
@@ -97,8 +102,8 @@ func (f spaceIntentFile) checkErase() error {
 	switch {
 	case !repoKeyOK(string(key)) || key == mainStore || f.Rename[1] != "":
 		return fmt.Errorf("a space's intent deleting %q (and %q), which is no space that can be", key, f.Rename[1])
-	case e == nil || len(f.File) != 0:
-		return errors.New("a space's intent deleting it without what it erases, or with a space file")
+	case e == nil:
+		return errors.New("a space's intent deleting it without what it erases")
 	case e.Owner != user:
 		return fmt.Errorf("a space's intent deleting %q as the owner %q's", key, e.Owner)
 	case e.Half != "" && !halfOK(key, e.Half):
@@ -170,7 +175,7 @@ func (st *Store) eraseFolderWhole(key storage.StoreKey) error {
 	if err := gitInside(st.Cfg.Data, dir); err != nil {
 		return err
 	}
-	if err := st.repoGoesAlong(key, true, "deleted"); err != nil {
+	if err := st.repoGoesAlong(key, true); err != nil {
 		return err
 	}
 	if err := st.gitLent(key); err != nil {
@@ -420,7 +425,7 @@ func (st *Store) eraseKeyFree(in *sequenceIntent) error {
 // router closes it and a new space of the name starts on an entry and a
 // mark of its own; a scan running meanwhile reads again (gen). Refused
 // while a folder is still at its key. Called with EraseSpaceStore's locks
-// held, before SwapSpacesNow.
+// held.
 func (st *Store) DropSpaceRepo(id string) error {
 	in, err := st.readErase(id)
 	if err != nil {
@@ -478,4 +483,95 @@ func (st *Store) EraseSpaceBytes(id string) error {
 		return err
 	}
 	return st.landStep(stepEraseBytes, Landing{})
+}
+
+// repoGoesAlong: nil where the repository in old's folder, whose key is on
+// the list of the repositories or not (listed), can go with it
+// (spaceErasable); else why not, nothing written.
+func (st *Store) repoGoesAlong(old storage.StoreKey, listed bool) error {
+	git, err := history.HasGitDir(keyDir(st.Cfg.Data, old))
+	switch {
+	case err == nil && git && !listed:
+		return fmt.Errorf("the space's folder %s holds a repository that isn't on the list of the repositories made (%s/%s): the space isn't "+
+			"deleted, nothing written; take the list back from a backup where the repository is this wiki's own, else move its repository away",
+			old, people.StateDirName, ReposListName)
+	case err == nil && !git && st.Cfg.Caps.History:
+		err = errors.New("it has none")
+	}
+	if err != nil {
+		return fmt.Errorf("the repository of the space's folder %s can't be told (%w): the space isn't deleted, nothing written; "+
+			"start Zonewiki again, which takes up a folder put there by hand", old, err)
+	}
+	return nil
+}
+
+// folderThere: whether a folder is at dir; an error where something
+// else is there (a file, a link: syscall.ENOTDIR) or it can't be looked
+// at.
+func folderThere(dir string) (bool, error) {
+	fi, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("%s can't be looked at (%w): nothing renamed", dir, err)
+	case !fi.IsDir():
+		return false, fmt.Errorf("%s is no folder: nothing renamed (%w)", dir, syscall.ENOTDIR)
+	}
+	return true, nil
+}
+
+// lastChangeTable: the path of the store key's last-change table.
+func (st *Store) lastChangeTable(key storage.StoreKey) string {
+	return filepath.Join(st.StatePath(history.LastChangeDir), filepath.FromSlash(string(key))+".json")
+}
+
+// spacePackWait: how long ClaimSpacePack waits for a pack or a join of
+// the repository to end: the longest they run.
+const spacePackWait = history.PackTimeout + history.JoinTimeout
+
+// ClaimSpacePack: the locks take takes (a deletion's, CommitMu last) held
+// and the pack of the repository at key claimed, so no pack, prune or join
+// runs in it while its folder is renamed: first, holding no lock of take's
+// (a pack's prune takes CommitMu), waited until no pack or join runs in
+// it, at most spacePackWait (refused then, nothing taken); then take,
+// and the claim; where a pack began meanwhile, every lock let go and
+// waited again. The returned release unmarks the claim and lets take's
+// locks go (its release).
+func (st *Store) ClaimSpacePack(key storage.StoreKey, take func() (release func(), err error)) (release func(), err error) {
+	return st.claimSpacePack(key, spacePackWait, take)
+}
+
+// claimSpacePack: ClaimSpacePack waiting at most limit in all.
+func (st *Store) claimSpacePack(key storage.StoreKey, limit time.Duration, take func() (func(), error)) (func(), error) {
+	r := st.repoOf(key)
+	until := time.Now().Add(limit)
+	for {
+		for r.packRunning() {
+			if time.Now().After(until) {
+				return nil, fmt.Errorf("a pack or a join still runs in the store %q after %s: its space isn't deleted, nothing written", key, limit)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		let, err := take()
+		if err != nil {
+			return nil, err
+		}
+		if r.claimPack() {
+			return func() {
+				r.packing.Lock()
+				r.packing.Running = false
+				r.packing.Unlock()
+				let()
+			}, nil
+		}
+		let()
+	}
+}
+
+// packRunning: a pack or a join runs in the repository now.
+func (r *repo) packRunning() bool {
+	r.packing.Lock()
+	defer r.packing.Unlock()
+	return r.packing.Running
 }

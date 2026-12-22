@@ -43,18 +43,7 @@ type Move struct {
 	Slug, NewSlug string            // the page whose text this is, before and after (equal: it stays)
 	Moves         map[string]string // every page the operation moves, old → new slug
 	Follows       bool              // the text's place names the moved pages by their new address (LinksInto)
-	// Space: set where the move is a space's store renamed whole (Share…,
-	// Make private), whose lists change owner with it; nil for a move of
-	// pages, whose Slug, NewSlug say whose a text's lists are.
-	Space *SpaceRename
 }
-
-// SpaceRename: a space's store renamed whole, as one text sees it: whose
-// the space's tasks and lists were and are (From, To), and whose lists
-// the text names as written (Home: where a plain name is read), each an
-// owner as the tasks write one (taskmodel's Owner.String), since embeds
-// names no owner of its own.
-type SpaceRename struct{ From, To, Home string }
 
 // Kinds: the kinds of a wiki, in the order they were given. Of refuses two of one name.
 type Kinds struct {

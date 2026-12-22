@@ -64,14 +64,10 @@ var (
 	// to land can't be read, so none is never assumed. The caller tells
 	// its user to do it again after the next start.
 	ErrSequenceUnread = errors.New("the changes still to land at the next start can't be read")
-	// ErrSpaceMoving: a write refused, nothing written, as a store it
-	// lies in is a space's folder being moved to another key (Share…,
-	// Make private), or the key it moves to, not yet in place. The
-	// caller tells its user to do it again once the move is done.
-	ErrSpaceMoving = errors.New("a space it writes in is being moved")
-	// ErrSpaceErasing: the same refusal (an ErrSpaceMoving too) where that
-	// space is being deleted for good: doing it again never helps.
-	ErrSpaceErasing = fmt.Errorf("a space it writes in is being deleted for good: %w", ErrSpaceMoving)
+	// ErrSpaceErasing: a write refused, nothing written, as a store it
+	// lies in is a space's being deleted for good: doing it again never
+	// helps.
+	ErrSpaceErasing = errors.New("a space it writes in is being deleted for good")
 	// ErrSequenceLeft: the same refusal where it takes away or moves an
 	// old copy an earlier change left (refused as changed, or a write
 	// beside it failed): the page would be in two places. Always as a
@@ -138,13 +134,13 @@ type Landing struct {
 	// that move: a draft, an Also, a write that isn't a move from below Old
 	// to below New, or an entry still below Old after it. The git store
 	// refuses any: there a space's history goes along with its folder. Nil:
-	// no space's move. Only the store's move of a space sets it
+	// no space's move. Nothing sets it any more
 	// (internal/store's spaceEntriesLanding).
 	SpaceMove *SpaceMove
 }
 
-// SpaceMove: a space moved whole from the store key Old to New (Share…,
-// Make private).
+// SpaceMove: a space moved whole from the store key Old to New, as an
+// older version did; nothing lands one any more.
 type SpaceMove struct {
 	Old StoreKey `json:"old"`
 	New StoreKey `json:"new"`

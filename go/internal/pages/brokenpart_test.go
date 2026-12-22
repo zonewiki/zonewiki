@@ -15,7 +15,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskmodel"
 )
 
 // brokenPartWiki: alice in zeta, bob in dev and zeta, dana an admin in
@@ -241,38 +240,6 @@ func TestAnAppendGoesOnPastASpaceThatCantBeReadOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// Step 5 of a space's rename isn't done while a space its links follow into
-// can't be read, whoever renames, and only who sees that space is told; a
-// space they don't follow into keeps nothing open.
-func TestARekeyedStoresLinksAreLeftWhereASpaceCantBeReadOnSQLiteToo(t *testing.T) {
-	for _, c := range []struct {
-		new       string
-		solo      bool
-		who       string
-		left, say bool
-	}{
-		{"main", false, "alice", true, false},
-		{"main", false, "bob", true, true},
-		{"zeta", true, "alice", false, false},
-		{"zeta", true, "bob", false, false},
-	} {
-		for _, how := range []string{"folder", "stamp"} {
-			t.Run(how+"/"+c.new+"/"+c.who, func(t *testing.T) {
-				cn := brokenPartWiki(t, how, c.solo)
-				brokenPartDamage(t, cn, how)
-				owner := taskmodel.SpaceOwner(c.new)
-				if c.new == "main" {
-					owner = taskmodel.SharedOwner()
-				}
-				_, left, err := cn.RepointRekeyed(sharedtest.HoldPages(t, cn), access.AsUser(c.who), StoreRename{Old: "gone", New: c.new, From: taskmodel.SpaceOwner("gone"), To: owner})
-				if left != c.left || (err != nil) != c.say {
-					t.Errorf("left %v, told %v; want left %v, told %v", left, err, c.left, c.say)
-				}
-			})
-		}
-	}
-}
-
 // The refusal bob gets over dev names no space.
 func TestARefusalOverABrokenSpaceNamesNoneOnSQLiteToo(t *testing.T) {
 	for _, how := range []string{"objects", "modified"} {
@@ -319,32 +286,6 @@ func TestAMoveTellsOfATaskFolderWhoSeesItOnSQLiteToo(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// While a guide of dev can't be read, any page there may be one it pulls
-// in, and its link is kept for now: step 5 of a space's rename isn't done.
-func TestARekeyedStoresLinksAreLeftWhereAGuideCantBeRead(t *testing.T) {
-	cn := brokenPartWiki(t, "folder", false)
-	guide := filepath.Join(cn.Cfg.Data, "dev", "AGENTS.md")
-	if err := os.WriteFile(guide, []byte("# Guide\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	r := StoreRename{Old: "gone", New: "main", From: taskmodel.SpaceOwner("gone"), To: taskmodel.SharedOwner()}
-	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
-	again := func(mode os.FileMode) (bool, error) {
-		if err := os.Chmod(guide, mode); err != nil {
-			t.Fatal(err)
-		}
-		cn.ForgetGuideReadings([]string{guide})
-		_, left, err := cn.RepointRekeyed(ph, alice, r)
-		return left, err
-	}
-	if left, err := again(0); !left || err != nil {
-		t.Errorf("the guide unread: left %v, %v; want left, nothing said to alice", left, err)
-	}
-	if left, err := again(0o644); left || err != nil || !strings.Contains(brokenPartText(t, cn, "dev/b"), "/main/x") {
-		t.Errorf("the guide read: left %v, %v, dev/b %q", left, err, brokenPartText(t, cn, "dev/b"))
 	}
 }
 

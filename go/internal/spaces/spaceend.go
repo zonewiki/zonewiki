@@ -143,15 +143,12 @@ func (sps *Spaces) endHolding(user access.Asker, end spaceEnd) (_ spaceEnd, err 
 }
 
 // unfinishedRefused: the refusal of closing or reopening the space sp
-// while a sequence left open (OpenSequences) names it: a space's
-// move before its stage "renamed", which may still write the space's
-// file; its deletion for good, at any stage; a move of pages with a part in
-// its store. From "renamed" on a move writes no space's file any more, and
-// one stays open past every later start (FinishSpaceMove finishes none), so
-// it holds nothing back here. A sequence that can't be read may name any
+// while a sequence left open (OpenSequences) names it: its deletion for
+// good, at any stage, or a move of pages with a part in its store. A
+// sequence that can't be read may name any
 // space, so it refuses too. One with a part left (Left), which no start
 // lands, is said to wait for an admin, not for the next start. Asked under
-// the file's lock, which no move writes its intent beside (LockSpaceFile).
+// the file's lock, which no deletion writes its intent beside (LockSpaceFile).
 func (sps *Spaces) unfinishedRefused(sp people.Space) error {
 	open, err := sps.OpenSequences()
 	if err != nil {
@@ -159,8 +156,7 @@ func (sps *Spaces) unfinishedRefused(sp people.Space) error {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceUnfinished, sp.Title)
 	}
 	names := func(o store.OpenSequence) bool {
-		early := o.Stage == store.SpaceStageStart || o.Stage == store.SpaceStageFiles
-		return o.Unreadable || o.Erase == sp.Name || early && slices.Contains(o.Rename, sp.Name) ||
+		return o.Unreadable || o.Erase == sp.Name ||
 			slices.ContainsFunc(o.Parts, func(p store.OpenPart) bool { return p.Store == sp.Name })
 	}
 	switch open = slices.DeleteFunc(open, func(o store.OpenSequence) bool { return !names(o) }); {

@@ -79,7 +79,7 @@ func intentGoneBeside(t *testing.T, dir, name string, read func()) {
 func TestIntentGoneWhileRead(t *testing.T) {
 	intents := map[string]func(t *testing.T, st *Store) (dir, name string){
 		"space": func(t *testing.T, st *Store) (string, string) {
-			return st.StatePath(sequencesFolder, spaceIntentWrite(t, st, "dev", "~/alice/plans").ID), "intent.json"
+			return st.StatePath(sequencesFolder, spaceIntentOfDev(t, st).ID), "intent.json"
 		},
 		"parts": func(t *testing.T, st *Store) (string, string) {
 			return openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partLanded}), "part-1.json"
@@ -107,7 +107,7 @@ func TestIntentGoneWhileRead(t *testing.T) {
 				dir, file := write(t, st)
 				intentGoneBeside(t, dir, file, func() {
 					err := read(t, st)
-					if kind == "space" && name == "SequencesNaming" && errors.Is(err, storage.ErrSpaceMoving) {
+					if kind == "space" && name == "SequencesNaming" && errors.Is(err, storage.ErrSpaceErasing) {
 						err = nil // as read: still open, dev held back
 					}
 					if err != nil {
@@ -168,7 +168,7 @@ func TestIntentWithoutAPartStaysUnread(t *testing.T) {
 func TestIntentFolderUnsearchableStaysUnread(t *testing.T) {
 	for kind, write := range map[string]func(t *testing.T, st *Store) string{
 		"space": func(t *testing.T, st *Store) string {
-			return st.StatePath(sequencesFolder, spaceIntentWrite(t, st, "dev", "~/alice/plans").ID)
+			return st.StatePath(sequencesFolder, spaceIntentOfDev(t, st).ID)
 		},
 		"parts": func(t *testing.T, st *Store) string {
 			return openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partPending})

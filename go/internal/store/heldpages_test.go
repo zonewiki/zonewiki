@@ -32,21 +32,17 @@ func heldWiki(t *testing.T) (*Store, Pages) {
 	return st, held
 }
 
-// heldMove: the store old moved to new as a space's move does it, its
-// repository handed over, the stores then read again; between is what is
-// done between the rename and the handing over.
-func heldMove(t *testing.T, st *Store, old, new storage.StoreKey, between func()) {
+// heldErased: the space key deleted for good, its whole deletion done, the
+// stores then read again; between is what is done once its folder is gone
+// and its repository is still in the table.
+func heldErased(t *testing.T, st *Store, key storage.StoreKey, between func()) {
 	t.Helper()
-	if err := st.renameSpaceFolder(old, new); err != nil {
-		t.Fatal(err)
-	}
-	if err := renameRepo(st.Cfg.Data, old, new); err != nil {
+	si := spaceEraseWritten(t, st, key, "")
+	if err := st.EraseSpaceStore(si.ID); err != nil {
 		t.Fatal(err)
 	}
 	between()
-	if err := st.HandOverRepo(old, new); err != nil {
-		t.Fatal(err)
-	}
+	spaceEraseFinish(t, st, si.ID)
 	heldScan(t, st)
 }
 
@@ -125,8 +121,8 @@ func TestHeldPagesUnopenableAfterARescan(t *testing.T) {
 	}
 }
 
-// A store moved away and back while a walk runs is an error of the
-// walk, whose list may lack what moved meanwhile.
+// A space deleted for good and made anew while a walk runs is an error of
+// the walk, whose list may name what went meanwhile.
 func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
 	st, held := heldWiki(t)
 	if _, err := firstWriteLand(t, st, "dev/q.md", "# q\n"); err != nil {
@@ -136,8 +132,10 @@ func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
 	err := held.Names(t.Context(), storage.Whole(), func(string) bool {
 		if !moved {
 			moved = true
-			heldMove(t, st, "dev", spaceRenameJournal, func() {})
-			heldMove(t, st, spaceRenameJournal, "dev", func() {})
+			heldErased(t, st, "dev", func() {})
+			if _, err := firstWriteLand(t, st, "dev/new.md", "# new\n"); err != nil {
+				t.Error(err)
+			}
 		}
 		return true
 	})
@@ -149,72 +147,43 @@ func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
 	}
 }
 
-// Pages held across a store's move away and back, and across one whose
-// new key a scan put in the table before the repository was handed over,
-// name the writer of a draft noted since: they never read the notes of
-// the repository before.
-func TestHeldPagesDraftsAfterAMove(t *testing.T) {
-	st, held := heldWiki(t)
-	writer := func(what string, key storage.StoreKey) {
-		t.Helper()
-		p := filepath.Join(keyDir(st.Cfg.Data, key), "p.md")
-		if err := os.WriteFile(p, []byte("# p, edited\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		st.NoteDraft(p, "carol")
-		h, err := held.HistoryOf(key)
-		if err != nil {
-			t.Fatalf("%s: %v", what, err)
-		}
-		us, err := h.Unversioned(t.Context(), storage.UnversionedAsk{In: storage.Whole()})
-		if err != nil || len(us) != 1 || !slices.Equal(us[0].Writers, []string{"carol"}) {
-			t.Errorf("%s: Unversioned %+v, %v; want carol's p", what, us, err)
-		}
-	}
-	read := func(slug string) {
-		t.Helper()
-		if _, _, err := held.Read(t.Context(), slug); err != nil {
-			t.Fatal(err)
-		}
-	}
-	read("dev/p")
-	heldMove(t, st, "dev", spaceRenameJournal, func() {
-		heldScan(t, st)
-		read(string(spaceRenameJournal) + "/p")
-	})
-	writer("the new key scanned before the hand-over", spaceRenameJournal)
-	heldMove(t, st, spaceRenameJournal, "dev", func() {})
-	writer("away and back", "dev")
-}
-
-// A handing over marks both its keys anew where they are in the table,
-// old's too until a scan drops it (one may fail, and keep it), and no
-// other: what the router opened on old's entry isn't asked again.
-func TestHandOverRepoMarksItsKeysAnew(t *testing.T) {
-	st, _ := heldWiki(t)
-	for _, rel := range []string{"main/p.md", "~/alice/journal/p.md"} {
-		if _, err := firstWriteLand(t, st, rel, "# p\n"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	marks := func() map[storage.StoreKey]uint64 {
-		ls, err := st.listedStores()
-		if err != nil {
-			t.Fatal(err)
-		}
-		m := map[storage.StoreKey]uint64{}
-		for _, l := range ls {
-			m[l.Key] = l.Mark
-		}
-		return m
-	}
-	before := marks()
-	if err := st.HandOverRepo("dev", spaceRenameJournal); err != nil {
-		t.Fatal(err)
-	}
-	after := marks()
-	if len(after) != 3 || after["main"] != before["main"] || after["dev"] == before["dev"] || after[spaceRenameJournal] == before[spaceRenameJournal] {
-		t.Errorf("marks %v, before %v; want dev's and the journal's new, main's kept", after, before)
+// Pages held across a space's deletion for good and a new space of its
+// name, the stores read again before its repository was forgotten or not,
+// name the writer of a draft noted since: they never read the notes of the
+// repository before.
+func TestHeldPagesDraftsAfterADeletion(t *testing.T) {
+	for name, between := range map[string]func(t *testing.T, st *Store){
+		"at once": func(*testing.T, *Store) {},
+		"scanned": heldScan,
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, held := heldWiki(t)
+			p := filepath.Join(keyDir(st.Cfg.Data, "dev"), "p.md")
+			edited := func(text, by string) {
+				t.Helper()
+				if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				st.NoteDraft(p, by)
+			}
+			edited("# p, alice's\n", "alice")
+			if _, _, err := held.Read(t.Context(), "dev/p"); err != nil {
+				t.Fatal(err)
+			}
+			heldErased(t, st, "dev", func() { between(t, st) })
+			if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+				t.Fatal(err)
+			}
+			edited("# p, edited\n", "carol")
+			h, err := held.HistoryOf("dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+			us, err := h.Unversioned(t.Context(), storage.UnversionedAsk{In: storage.Whole()})
+			if err != nil || len(us) != 1 || !slices.Equal(us[0].Writers, []string{"carol"}) {
+				t.Errorf("Unversioned %+v, %v; want carol's p", us, err)
+			}
+		})
 	}
 }
 
@@ -227,7 +196,7 @@ func TestLandingStoreLeavesBeforeItsLander(t *testing.T) {
 	if err != nil || key != "dev" {
 		t.Fatalf("landingStore: %q, %v", key, err)
 	}
-	heldMove(t, st, "dev", spaceRenameJournal, func() {})
+	heldErased(t, st, "dev", func() {})
 	if ld, err := st.lander(&l, key); ld != nil || !errors.Is(err, router.ErrGone) || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("lander of a store that left: %v, %v; want router.ErrGone", ld, err)
 	}

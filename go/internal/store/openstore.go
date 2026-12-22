@@ -94,12 +94,6 @@ func (d diskless) PagePath(ctx context.Context, slug string) (string, error) {
 func (d diskless) Land(ctx context.Context, l storage.Landing) (storage.Landed, error) {
 	d.st.CommitMu.Lock()
 	defer d.st.CommitMu.Unlock()
-	return d.landHeld(ctx, l)
-}
-
-// landHeld: Land for a caller that holds CommitMu (a space's move,
-// moveSpaceEntries), which Land would wait for forever.
-func (d diskless) landHeld(ctx context.Context, l storage.Landing) (storage.Landed, error) {
 	if err := d.st.landStep(StepCommit, asStore(nil, l)); err != nil {
 		return storage.Landed{}, err
 	}

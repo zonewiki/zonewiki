@@ -1,5 +1,5 @@
 // A task's files on disk outside the task's space: a move whose files
-// can't go along is refused before anything is written (MayCarryTaskFiles);
+// can't go along is refused before anything is written (mayCarryTaskFiles);
 // and a task's files a start finds in another folder than its space's (a
 // carry cut off, a wiki moved into spaces/ before the files went with their
 // tasks) go to its space (MendTaskFiles). Who reads their past is
@@ -25,7 +25,7 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// MayCarryTaskFiles: why the files of the task t can't go with it to the
+// mayCarryTaskFiles: why the files of the task t can't go with it to the
 // list name of owner to (carryTaskFiles), nil when they can or there are
 // none to move: in the folder they go to, something that is no folder
 // where a folder is needed, or no file where a file goes (a file system
@@ -37,7 +37,7 @@ import (
 // was. A task whose id is no folder's name (TaskFilesFolder: stored by
 // hand, or a snapshot's) keeps no files: nothing is looked at, and it may
 // go (logged).
-func (tk *Tasks) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
+func (tk *Tasks) mayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
 	l := tk.Layout()
 	from, named := l.TaskFilesFolder(t.Owner, t.ID)
 	dest, _ := l.TaskFilesFolder(to, t.ID)
@@ -86,7 +86,7 @@ func (tk *Tasks) MayCarryTaskFiles(t *access.Task, to access.Owner, name string)
 }
 
 // folderListed: the listing there holds something below at, so at is a
-// folder, where a carried file can't go (MayCarryTaskFiles).
+// folder, where a carried file can't go (mayCarryTaskFiles).
 func folderListed(there map[string]storage.Kind, at string) bool {
 	for rel := range there {
 		if strings.HasPrefix(rel, at+"/") {

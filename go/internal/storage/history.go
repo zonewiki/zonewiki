@@ -271,37 +271,6 @@ func versionText(v string) bool {
 	return true
 }
 
-// Unkept: those of rels (files on hand in the scope in) that the newest
-// version of h doesn't hold as they are: not in it (none at all where
-// there is no version yet), or unversioned (Unversioned: changed, never
-// versioned); an error, and none, where the history couldn't say, never
-// "kept".
-func Unkept(ctx context.Context, h History, in Scope, rels []string) ([]string, error) {
-	head, err := h.Head(ctx)
-	if err != nil {
-		return nil, err
-	}
-	un, err := h.Unversioned(ctx, UnversionedAsk{In: in})
-	if err != nil {
-		return nil, err
-	}
-	changed := map[string]bool{}
-	for _, u := range un {
-		changed[u.Rel] = true
-	}
-	var unkept []string
-	for _, rel := range rels {
-		held, err := heldBy(ctx, h, head, rel)
-		if err != nil {
-			return nil, err
-		}
-		if changed[rel] || !held {
-			unkept = append(unkept, rel)
-		}
-	}
-	return unkept, nil
-}
-
 // UntrackedOf: those of rels (files on hand) that h never took in: not in
 // its newest version and not added for the next (git: not in its
 // index; a file added with git add -N is taken in); a file its history

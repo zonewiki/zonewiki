@@ -86,9 +86,7 @@ func (st *Store) LockSettingsForFormat() (*SettingsLock, error) {
 // while LockSettings is held (a change of the settings file, a format),
 // which waits for them. Held until unlock.
 //
-// Two shared takes may nest in one goroutine (Make private holds the
-// space's file while it writes the private space's: moveIntoPrivate,
-// setPrivateTitle) because flock has no writer preference: a new shared
+// Two shared takes may nest in one goroutine because flock has no writer preference: a new shared
 // take is granted beside the shared holders even while an exclusive
 // take waits. A lock that held new readers back behind a waiting writer
 // would deadlock there; the price is that LockSettings waits as long as
@@ -97,11 +95,10 @@ func (st *Store) LockSettingsForFormat() (*SettingsLock, error) {
 //
 // The order: ShareSettings is never taken under LockSettings (that
 // holder writes the spaces' files it changes itself: HeldSpaceFile), and
-// nothing takes ReloadMu under a shared hold but setPrivateTitle's
-// TakeSpacesNow under moveIntoPrivate's; the one taker of LockSettings
+// nothing takes ReloadMu under a shared hold; the one taker of LockSettings
 // under ReloadMu, the reload's naming (nameAtReload), runs only while
 // the settings in effect have no users (loginTakenAway refuses a file
-// that takes them all away), when no user's Make private can run.
+// that takes them all away).
 func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
 
 // takeSettingsLock: the settings file's lock, shared where shared, .zone
@@ -329,47 +326,6 @@ func (st *Store) swapSettings(s *Settings) *Settings {
 func (st *Store) tookSettings(old, s *Settings) {
 	st.straysForgotten()
 	st.rescanStores()
-	st.tookRest(old, s)
-}
-
-// SwapSpacesNow: the spaces' files read again and put in effect now
-// with the settings in effect or the change waiting (LatestSettings),
-// not between requests: under FlightMu the waiting change dropped (its
-// drain ends on its own) and the settings swapped, also where the
-// spaces' files read as before; then the stores read again
-// (rescanStores), also then: a space's move changed its folders and the
-// list of the repositories, which the book doesn't show. Called with
-// ReloadMu held (a space's move, under its task lock). The returned
-// rest is what else a change in effect does (tookRest: the log, the
-// remote, SettingsTaken), for the caller to run once it let the task
-// lock go (SettingsTaken seeds tabs under it); err is the stores'
-// read's (scanStores) where it failed, the table then as its rules
-// leave it, not known to be at the move's new key: the caller stops
-// there (the move's intent kept before "renamed"), and still runs rest,
-// as the settings are swapped. A reload between the
-// swap and rest may run SettingsTaken with newer settings before rest
-// runs it with these: harmless, as SettingsTaken reads the settings in
-// effect, not the ones it is handed. Without settings in
-// effect, the stores alone are read again, which fails (no registry
-// judges them: scanStores' error).
-func (st *Store) SwapSpacesNow() (rest func(), err error) {
-	base := st.LatestSettings()
-	if base == nil {
-		_, err := st.scanStores()
-		return func() {}, err
-	}
-	s := base.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), base.Spaces()))
-	st.FlightMu.Lock()
-	st.waiting = nil
-	old := st.swapSettings(s)
-	st.FlightMu.Unlock()
-	st.straysForgotten()
-	_, err = st.scanStores()
-	return func() { st.tookRest(old, s) }, err
-}
-
-// tookRest: tookSettings after the stores are read again.
-func (st *Store) tookRest(old, s *Settings) {
 	if old != nil && old.Spaces() != s.Spaces() {
 		oplog.Logf("took up the spaces' files in %s/%s/: %s", people.StateDirName, people.SpaceFilesDir, people.SpacesChange(old.Spaces(), s.Spaces()))
 	}

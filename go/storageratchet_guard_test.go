@@ -460,7 +460,6 @@ var storageReadsToday = map[string]int{
 	"internal/tasks/tasksetup.go tasksUnchecked":              1,
 	"internal/tasks/tasksetup.go hasHistory":                  1,
 	"internal/tasks/tasksetup.go taskDirs":                    1,
-	"internal/tasks/spacerenamed.go RekeyTasksMark":           1, // .zone/tasks-checked, as tasksUnchecked reads it
 	"internal/shared/unversioned.go UncommittedSeen":          1, // each file's time on disk (UncommittedFileOf), as UncommittedEntries, pendingSaid and the commit routes had it
 	"internal/shared/watchfile.go ChangeWatches":              1,
 	"internal/shared/watchfile.go loadWatches":                1,
@@ -581,10 +580,8 @@ var storageReadsToday = map[string]int{
 	"transferstate.go spaceFiles.readPrivate":                 2,
 	"transferstate.go spaceFiles.write":                       2,
 	"transferstate.go userFiles.write":                        1,
-	// A space's move with its repository (spacemove.go): its intent in
-	// .zone/moves (store's, read by its owner), the settings lock, the
-	// folder renamed and the stores swapped (the store's own reads), and
-	// the space files rechecked under the settings lock before the intent.
+	// A space's open operation (spacemove.go): its intent in
+	// .zone/sequences (store's, read by its owner).
 	"internal/spaces/spacemove.go FinishSpaceMove": 1, // the open intents
 	"internal/spaces/spaceadopt.go keyHeld":        1, // an open intent naming a new space's key (.zone/sequences)
 	"internal/spaces/spaceadopt.go adoptUsersRows": 1, // the same of a user's space adopt takes in

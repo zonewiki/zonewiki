@@ -94,7 +94,7 @@ func (r *exportRun) copySettings(wk *wiki.Wiki) error {
 // noMoveOpen: no change across spaces (a move of a page, a folder or a
 // task: a commit in each space's repository) is halfway, or an error saying
 // what finishes it, once it was waited for: a running Zonewiki lands one in
-// a moment. A space's own move or deletion is noSpaceUnderway's.
+// a moment. A space's deletion is noSpaceUnderway's.
 func noMoveOpen(wk *wiki.Wiki) error {
 	var open error
 	for look := range moveLooks {
@@ -107,7 +107,7 @@ func noMoveOpen(wk *wiki.Wiki) error {
 		}
 		open = nil
 		for _, o := range all {
-			if space := len(o.Rename) > 0 || o.Erase != ""; open == nil && !space {
+			if open == nil && o.Erase == "" {
 				open = moveOpenError(o)
 			}
 		}

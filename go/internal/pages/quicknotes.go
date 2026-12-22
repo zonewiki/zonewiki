@@ -327,7 +327,7 @@ func (pg *Pages) appendSection(user access.Asker, slug, target, heading string, 
 // appendUploads: the note slug's append to the page target as the note's
 // move there, refused as CheckTarget refuses a move of it (the checks of
 // a target's name left to appendAsked, the page being there): the copies
-// of the uploads it shows can't be planned (UploadsRefused), or a store
+// of the uploads it shows can't be planned (uploadsRefused), or a store
 // without history at either end (historyAcrossRefused). The plan of those
 // copies, which the move's question names (appendAsked asks it, with the
 // links the section writes plain, as checkReaders asks a move's).
@@ -382,8 +382,8 @@ func (pg *Pages) CheckAppend(user access.Asker, slug, target, heading, yes strin
 // entryName: the name of a page, a note or a folder an operation is
 // given, cleaned (path.Clean; "" kept, as no name): the append
 // (AppendQuicknote, CheckAppend), a rename and a move (CheckRename,
-// RenamePageOp, CheckFolderMove, CheckFolderPages, MoveFolderOp,
-// MoveFolderPages, MoveQuicknote) clean theirs where they enter, so every
+// RenamePageOp, CheckFolderMove, checkFolderPages, MoveFolderOp,
+// MoveQuicknote) clean theirs where they enter, so every
 // check, comparison, read, link re-pointed and commit message uses the one
 // name ("./<note>" is the note; a name through ".." writes no ".." nor the
 // words on the way into another place's links), whatever the door did.

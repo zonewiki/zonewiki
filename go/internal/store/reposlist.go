@@ -20,7 +20,6 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -163,28 +162,9 @@ func (st *Store) ReposAway(s *Settings) ([]string, error) {
 	return away, nil
 }
 
-// RepoInPlace: RepoFirstCommit of the store key's repository, which is
-// there (a line outlives a folder moved away by hand): the store's
-// folder and its user's each a folder (folderThere: no link, no file),
-// with a .git as the scan judges one (history.HasGitDir). An error where
-// one isn't there, one or the list can't be looked at, or the list
-// doesn't name key.
-func (st *Store) RepoInPlace(key storage.StoreKey) (sha string, err error) {
-	sha, listed, err := st.RepoFirstCommit(key)
-	if err != nil {
-		return "", err
-	}
-	folder := keyDir(st.Cfg.Data, key)
-	user, err1 := folderThere(filepath.Dir(folder))
-	there, err2 := folderThere(folder)
-	git, err3 := history.HasGitDir(folder)
-	if err := errors.Join(err1, err2, err3); err != nil {
-		return "", err
-	}
-	if !listed || !user || !there || !git {
-		return "", fmt.Errorf("the store %q has no repository on %s/%s in place at %s", key, people.StateDirName, ReposListName, folder)
-	}
-	return sha, nil
+// keyDir: the store key's folder in the wiki's folder data.
+func keyDir(data string, key storage.StoreKey) string {
+	return filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(key))))
 }
 
 // repoHowOK: how is one of the list's (RepoBy…).

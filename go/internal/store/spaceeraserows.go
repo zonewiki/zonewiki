@@ -178,3 +178,35 @@ func (st *Store) spaceUsedSince(key storage.StoreKey, since storage.Version) (bo
 	})
 	return used, err
 }
+
+// SpaceHeld: whether the space of the store key key holds anything where
+// the wiki keeps it: its folder on disk (folderThere), or, in a store
+// that keeps the wiki whole, an entry under it. An error where that can't
+// be told, wrapping syscall.ENOTDIR where something other than a folder
+// is there: never read as nothing there.
+func (st *Store) SpaceHeld(key storage.StoreKey) (bool, error) {
+	if openStore == nil {
+		return folderThere(keyDir(st.Cfg.Data, key))
+	}
+	es, err := st.spaceEntries(key)
+	return len(es) > 0, err
+}
+
+// spaceEntries: every entry under the store key key in the store that
+// keeps the wiki whole; an error where it isn't open or can't list them
+// all, never fewer.
+func (st *Store) spaceEntries(key storage.StoreKey) ([]storage.Entry, error) {
+	s, ok := st.pagesOpened()
+	if !ok {
+		return nil, fmt.Errorf("the pages' store isn't open, so what %s holds can't be told", key)
+	}
+	var es []storage.Entry
+	err := s.Files().Entries(context.Background(), storage.Under(string(key)), func(e storage.Entry) bool {
+		es = append(es, e)
+		return true
+	})
+	if err != nil {
+		return nil, fmt.Errorf("what %s holds couldn't all be listed: %w", key, err)
+	}
+	return es, nil
+}

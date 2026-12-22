@@ -9,7 +9,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -36,6 +38,10 @@ func spaceEraseWiki(t *testing.T) (st *Store, outside string) {
 	}
 	return st, outside
 }
+
+// spaceEraseJournal: alice's private space's key, which the tests'
+// wiki lists (takeFolderStore) and holds no folder of.
+const spaceEraseJournal storage.StoreKey = "~/alice/journal"
 
 // spaceEraseOf: a deletion of key by dana, not written.
 func spaceEraseOf(key storage.StoreKey, half storage.StoreKey) SpaceIntent {
@@ -316,7 +322,7 @@ func TestSpaceEraseBothFoldersThere(t *testing.T) {
 // for, and the rest runs.
 func TestSpaceEraseWithoutAFolder(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
-	for _, key := range []storage.StoreKey{"plans", spaceRenameJournal} {
+	for _, key := range []storage.StoreKey{"plans", spaceEraseJournal} {
 		spaceEraseFinish(t, st, spaceEraseWritten(t, st, key, "").ID)
 	}
 	if es, err := os.ReadDir(st.StatePath(sequencesFolder)); err != nil || len(es) != 0 {
@@ -346,7 +352,7 @@ func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
 		"link at the key": {"dev", func(t *testing.T, st *Store) {
 			must(0, os.Symlink(aside(t, st, "dev"), filepath.Join(st.Cfg.Data, "dev")))
 		}},
-		"link above it": {spaceRenameJournal, func(t *testing.T, st *Store) {
+		"link above it": {spaceEraseJournal, func(t *testing.T, st *Store) {
 			must(firstWriteLand(t, st, "~/alice/journal/j.md", "# j\n"))
 			must(0, os.Symlink(aside(t, st, "~/alice"), filepath.Join(st.Cfg.Data, "~", "alice")))
 		}},
@@ -474,11 +480,10 @@ func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {
 	}
 }
 
-// A deletion reads back as written at each stage, forward only; no
-// move's call takes it, nor one of its calls a move's.
+// A deletion reads back as written at each stage, forward only.
 func TestSpaceEraseRoundTripPerStage(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
-	si := spaceEraseWritten(t, st, spaceRenameJournal, "journal")
+	si := spaceEraseWritten(t, st, spaceEraseJournal, "journal")
 	for i, stage := range eraseStages {
 		if i+2 < len(eraseStages) {
 			if err := st.StageSpaceIntent(si.ID, eraseStages[i+2]); err == nil {
@@ -492,21 +497,12 @@ func TestSpaceEraseRoundTripPerStage(t *testing.T) {
 			t.Errorf("%q: read %+v, %v, want %+v", stage, got, err, want)
 		}
 		open, err := st.OpenSequences()
-		if err != nil || !reflect.DeepEqual(open, []OpenSequence{{ID: si.ID, Kind: SequenceSpace, At: si.At, Stage: stage, Erase: string(spaceRenameJournal)}}) {
+		if err != nil || !reflect.DeepEqual(open, []OpenSequence{{ID: si.ID, Kind: SequenceSpace, At: si.At, Stage: stage, Erase: string(spaceEraseJournal)}}) {
 			t.Errorf("%q: listed %+v, %v", stage, open, err)
 		}
 		if err := st.RemoveSpaceIntent(si.ID); stage != SpaceStageClean && err == nil {
 			t.Fatalf("%q: removed", stage)
 		}
-		for name, call := range map[string]error{"rename": st.RenameSpaceStore(si.ID), "refile": st.RefileSpaceIntent(si.ID, json.RawMessage(`{}`))} {
-			if call == nil && stage != SpaceStageClean {
-				t.Errorf("%q: %s took it for a move", stage, name)
-			}
-		}
-	}
-	move := spaceIntentWrite(t, st, "dev", "~/alice/dev")
-	if err := st.EraseSpaceStore(move.ID); err == nil || st.DropSpaceRepo(move.ID) == nil || st.EraseSpaceBytes(move.ID) == nil || st.StageSpaceIntent(move.ID, SpaceStageGone) == nil {
-		t.Error("a move taken for a deletion")
 	}
 }
 
@@ -521,25 +517,24 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 		return si
 	}
 	for name, si := range map[string]SpaceIntent{
-		"climbs":           edit("../dev", nil),
-		"climbs inside":    edit("dev/../main", nil),
-		"below a space":    edit("dev/sub", nil),
-		"the state folder": edit(".zone", nil),
-		"a user's folder":  edit("~/alice", nil),
-		"no key":           edit("", nil),
-		"main":             edit("main", nil),
-		"another key":      edit("dev", func(si *SpaceIntent) { si.New = "plans" }),
-		"a space file":     edit("dev", func(si *SpaceIntent) { si.File = json.RawMessage(`{}`) }),
-		"nothing erased":   edit("dev", func(si *SpaceIntent) { si.Erase = nil }),
-		"owned, made":      edit("dev", func(si *SpaceIntent) { si.Erase.Owner = "alice" }),
-		"another's":        edit("~/bob/journal", nil),
+		"climbs":            edit("../dev", nil),
+		"climbs inside":     edit("dev/../main", nil),
+		"below a space":     edit("dev/sub", nil),
+		"the state folder":  edit(".zone", nil),
+		"a user's folder":   edit("~/alice", nil),
+		"no key":            edit("", nil),
+		"main":              edit("main", nil),
+		"another direction": edit("dev", func(si *SpaceIntent) { si.Direction = "burn" }),
+		"nothing erased":    edit("dev", func(si *SpaceIntent) { si.Erase = nil }),
+		"owned, made":       edit("dev", func(si *SpaceIntent) { si.Erase.Owner = "alice" }),
+		"another's":         edit("~/bob/journal", nil),
 		"a made one's half": edit("dev", func(si *SpaceIntent) {
 			si.Erase.Half = "dev"
 		}),
 		"the main space's half": edit("~/alice/main", func(si *SpaceIntent) { si.Erase.Half = "main" }),
-		"a private half":        edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "~/alice/x" }),
-		"another name's half":   edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "dev" }),
-		"a half that climbs":    edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "../x" }),
+		"a private half":        edit(spaceEraseJournal, func(si *SpaceIntent) { si.Erase.Half = "~/alice/x" }),
+		"another name's half":   edit(spaceEraseJournal, func(si *SpaceIntent) { si.Erase.Half = "dev" }),
+		"a half that climbs":    edit(spaceEraseJournal, func(si *SpaceIntent) { si.Erase.Half = "../x" }),
 		"a list's comma":        edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a,b"} }),
 		"a list's line":         edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\nmembers = eve"} }),
 		"another's archive":     edit("dev", func(si *SpaceIntent) { si.Erase.Archives = []string{"dev-two-1790000000"} }),
@@ -554,7 +549,7 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 				t.Errorf("the sequences hold %v", es)
 			}
 			const id = "00000000000000bb"
-			f := spaceIntentFile{Format: spaceIntentFormat, ID: id, Kind: SequenceSpace, User: "dana", Rename: [2]storage.StoreKey{si.Old, si.New}, Direction: si.Direction, File: si.File, Erase: si.Erase}
+			f := spaceIntentFile{Format: spaceIntentFormat, ID: id, Kind: SequenceSpace, User: "dana", Rename: [2]storage.StoreKey{si.Old}, Direction: si.Direction, Erase: si.Erase}
 			spaceIntentFileAt(t, st, id, string(must(json.Marshal(f))))
 			if err := st.EraseSpaceStore(id); err == nil {
 				t.Error("acted on")
@@ -575,18 +570,13 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 func spaceEraseJournalMade(t *testing.T, st *Store) {
 	t.Helper()
 	must(0, os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("journal"))), []byte("title = Journal\n"), 0o600))
-	st.ReloadMu.Lock()
-	rest, err := st.SwapSpacesNow()
-	st.ReloadMu.Unlock()
-	rest()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := st.Settings().WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), st.Settings().Spaces()))
+	st.tookSettings(st.swapSettings(s), s)
 }
 
 // While a deletion is open whatever writes in the space or its half, or
 // would make a store there, is refused in words of its own, at every
-// stage; a move or a deletion naming either isn't written; main lands.
+// stage; another deletion naming either isn't written; main lands.
 func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
 	spaceEraseJournalMade(t, st)
@@ -595,7 +585,7 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	si := spaceEraseWritten(t, st, spaceRenameJournal, "journal")
+	si := spaceEraseWritten(t, st, spaceEraseJournal, "journal")
 	for _, stage := range eraseStages {
 		if stage == SpaceStageGone {
 			must(0, st.EraseSpaceStore(si.ID))
@@ -605,16 +595,14 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 		for _, rel := range []string{"~/alice/journal/j.md", "journal/x.md", "nowhere.md"} { // the last in no store: whether it lies in the space can't be told
 			err := spaceIntentLand(t, st, rel)
 			re, ok := refusal.RefusalOf(err)
-			if !errors.Is(err, storage.ErrSpaceErasing) || !errors.Is(err, storage.ErrSpaceMoving) || !ok || re.Kind != refusal.RefusedConflict ||
+			if !errors.Is(err, storage.ErrSpaceErasing) || !ok || re.Kind != refusal.RefusedConflict ||
 				err.Error() != "A space this change writes in is being deleted for good: nothing was written." {
 				t.Errorf("%q: a write of %s answers %v", stage, rel, err)
 			}
 		}
 		for name, other := range map[string]SpaceIntent{
-			"a move of its key":  {User: "alice", Old: spaceRenameJournal, New: "diary", Direction: SpaceShare, File: json.RawMessage(`{}`)},
-			"a move to its half": {User: "alice", Old: "~/alice/x", New: "journal", Direction: SpaceShare, File: json.RawMessage(`{}`)},
-			"it again":           spaceEraseOf(spaceRenameJournal, ""),
-			"its half":           spaceEraseOf("journal", ""),
+			"it again": spaceEraseOf(spaceEraseJournal, ""),
+			"its half": spaceEraseOf("journal", ""),
 		} {
 			if _, err := st.WriteSpaceIntent(other); !errors.Is(err, storage.ErrSpaceErasing) {
 				t.Errorf("%q: %s answers %v", stage, name, err)
@@ -627,10 +615,6 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 	spaceEraseFinish(t, st, si.ID)
 	if err := spaceIntentLand(t, st, "journal/x.md"); err != nil {
 		t.Errorf("after its end: %v", err)
-	}
-	move := spaceIntentWrite(t, st, "dev", "~/alice/dev")
-	if _, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); !errors.Is(err, storage.ErrSpaceMoving) || errors.Is(err, storage.ErrSpaceErasing) {
-		t.Errorf("a deletion beside the move %s answers %v", move.ID, err)
 	}
 	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "dev", "p.md")); errors.Is(err, fs.ErrNotExist) {
 		t.Error("dev went")
@@ -727,5 +711,83 @@ func TestSpaceEraseRefusesAWorktreesHistory(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
 		t.Errorf("the sequences hold %v", es)
+	}
+}
+
+// The claim waits, holding no lock, while a pack runs, and refuses
+// once it ran too long (each claim given 5 s before the test fails, not
+// left to hang); where a pack began while the locks were taken,
+// it lets them go and claims after; its release unmarks the pack and
+// lets the locks go.
+func TestSpacePackClaim(t *testing.T) {
+	st, _, dev, _ := routedStore(t)
+	dev.packing.Lock()
+	dev.packing.Running = true
+	dev.packing.Unlock()
+	var takes, lets atomic.Int32
+	take := func() (func(), error) {
+		takes.Add(1)
+		st.CommitMu.Lock()
+		return func() { lets.Add(1); st.CommitMu.Unlock() }, nil
+	}
+	done := make(chan error)
+	go func() {
+		_, err := st.claimSpacePack("dev", 150*time.Millisecond, take)
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	if !st.CommitMu.TryLock() {
+		t.Error("CommitMu held while the pack runs")
+	} else {
+		st.CommitMu.Unlock()
+	}
+	select {
+	case err := <-done:
+		if err == nil || takes.Load() != 0 {
+			t.Fatalf("claimed beside a running pack: %v, %d takes", err, takes.Load())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("the claim beside a running pack didn't refuse once it ran too long (%d takes)", takes.Load())
+	}
+	dev.packing.Lock()
+	dev.packing.Running = false
+	dev.packing.Unlock()
+	began := func() (func(), error) {
+		let, err := take()
+		if takes.Load() == 1 { // a pack begins while the locks are taken
+			dev.packing.Lock()
+			dev.packing.Running = true
+			dev.packing.Unlock()
+			time.AfterFunc(30*time.Millisecond, func() {
+				dev.packing.Lock()
+				dev.packing.Running = false
+				dev.packing.Unlock()
+			})
+		}
+		return let, err
+	}
+	type claimed struct {
+		release func()
+		err     error
+	}
+	got := make(chan claimed, 1)
+	go func() {
+		release, err := st.claimSpacePack("dev", time.Second, began)
+		got <- claimed{release, err}
+	}()
+	var release func()
+	var err error
+	select {
+	case c := <-got:
+		release, err = c.release, c.err
+	case <-time.After(5 * time.Second):
+		t.Fatal("the claim didn't come back after the pack that began ended")
+	}
+	if err != nil || takes.Load() != 2 || lets.Load() != 1 || !dev.packRunning() {
+		t.Fatalf("claim: %v, %d takes, %d lets, running %v", err, takes.Load(), lets.Load(), dev.packRunning())
+	}
+	release()
+	if dev.packRunning() || lets.Load() != 2 || !st.CommitMu.TryLock() {
+		t.Errorf("after the release: running %v, %d lets", dev.packRunning(), lets.Load())
 	}
 }

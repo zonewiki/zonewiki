@@ -189,19 +189,6 @@ func (d *DraftMap) ForgetDrafts(rels ...string) {
 	}
 }
 
-// HandOver: every note of d moved to to, in place of to's own (none
-// left in d): a repository's folder renamed with its files, whose rels
-// inside it stay (a space's move), keeps who wrote what isn't committed.
-func (d *DraftMap) HandOver(to *DraftMap) {
-	d.mu.Lock()
-	notes := d.by
-	d.by = nil
-	d.mu.Unlock()
-	to.mu.Lock()
-	to.by = notes
-	to.mu.Unlock()
-}
-
 // All: the drafts under root (rel -> its Rel, Writers and Since; How is
 // not known here), each where the file still bears its note out (as
 // DraftOf reads it), for a reader that walks them without the map's

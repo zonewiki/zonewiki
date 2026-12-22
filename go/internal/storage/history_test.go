@@ -129,33 +129,21 @@ func (f keptFake) SizeAt(_ context.Context, v Version, rel string) (int64, error
 	return 1, nil
 }
 
-// Unkept: what the newest version doesn't hold, or holds otherwise than
-// on hand; all where there is no version yet. UntrackedOf: what it
-// doesn't hold and the history names no other way than untracked
-// (a file added with git add -N is taken in). Where the history can't
-// say (its head, a file's read), an error and none: never "kept", never
-// "untracked".
-func TestUnkeptAndUntrackedAskTheNewestVersion(t *testing.T) {
+// UntrackedOf: what the newest version doesn't hold and the history names
+// no other way than untracked (a file added with git add -N is taken in).
+// Where the history can't say (its head, a file's read), an error and
+// none, never "untracked".
+func TestUntrackedAsksTheNewestVersion(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := keptFake{head: "3", held: map[string]bool{"a": true, "b": true},
 		un: []Unversioned{{Rel: "b", How: Changed}, {Rel: "n", How: Added}, {Rel: "u", How: Untracked},
 			{Rel: "ita", How: Changed}}} // ita: git add -N, in no version yet
 	rels := []string{"a", "b", "n", "u", "ita", "ignored"}
-	if got, err := Unkept(ctx, f, Whole(), rels); err != nil || !slices.Equal(got, []string{"b", "n", "u", "ita", "ignored"}) {
-		t.Errorf("Unkept: %q %v", got, err)
-	}
 	if got, err := UntrackedOf(ctx, f, rels); err != nil || !slices.Equal(got, []string{"u", "ignored"}) {
 		t.Errorf("UntrackedOf: %q %v", got, err)
 	}
-	none := keptFake{}
-	if got, err := Unkept(ctx, none, Whole(), []string{"a"}); err != nil || !slices.Equal(got, []string{"a"}) {
-		t.Errorf("Unkept with no version: %q %v", got, err)
-	}
 	for _, broken := range []keptFake{{head: "3", failing: true}, {headErr: errors.New("no head")}, {head: "3", unErr: errors.New("no status")}} {
-		if got, err := Unkept(ctx, broken, Whole(), rels); err == nil || got != nil {
-			t.Errorf("Unkept of %+v: %q %v", broken, got, err)
-		}
 		if got, err := UntrackedOf(ctx, broken, rels); err == nil || got != nil {
 			t.Errorf("UntrackedOf of %+v: %q %v", broken, got, err)
 		}

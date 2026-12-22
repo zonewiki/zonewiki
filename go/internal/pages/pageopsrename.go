@@ -64,7 +64,7 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.MovePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
-	if err := pg.UploadsRefused(map[string]string{slug: newSlug}); err != nil {
+	if err := pg.uploadsRefused(map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
 	if err := pg.historyAcrossRefused(slug, newSlug); err != nil {
@@ -126,7 +126,7 @@ func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newS
 // or one above it isn't moved, but for user's own private space's
 // (SpaceTop): Move folder… doesn't offer it, and rename_page is refused it
 // here. No folder to go to is refused as wanting one. Then
-// CheckFolderPages.
+// checkFolderPages.
 func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	if pg.SpaceTop(user, folder) {
@@ -135,10 +135,10 @@ func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes strin
 	if newFolder == "" {
 		return nil, refusal.Refuse(msgFolderNoName)
 	}
-	return pg.CheckFolderPages(user, folder, newFolder, yes)
+	return pg.checkFolderPages(user, folder, newFolder, yes)
 }
 
-// CheckFolderPages: CheckFolderMove without its look at a space's folder:
+// checkFolderPages: CheckFolderMove without its look at a space's folder:
 // why not, if not; else the files of the pages. Each page is asked where
 // it is and where it lands (CanWrite of both; one of a place they see but don't write, a space
 // they read alone, refused as that place says: ReadOnlyWhy); a move to
@@ -146,7 +146,7 @@ func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes strin
 // CheckRename). The pages are listed whole or not moved: a listing that
 // skipped an entry it couldn't read refuses the move (the page would be
 // left behind), and so does a target the store couldn't say is free.
-func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes string) ([]string, error) {
+func (pg *Pages) checkFolderPages(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	switch {
 	case newFolder == folder:
@@ -202,7 +202,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	case hidden:
 		// spaces/ itself, say: it holds the spaces of others too.
-		return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)
+		return nil, refusal.Refuse(msgFolderMoveNotYours, folder)
 	case listErr != nil:
 		return nil, pg.folderUnread(folder, listErr)
 	}
@@ -212,7 +212,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	if err := pg.MovePullsRefused(user, moved); err != nil {
 		return nil, err
 	}
-	if err := pg.UploadsRefused(moved); err != nil {
+	if err := pg.uploadsRefused(moved); err != nil {
 		return nil, err
 	}
 	if err := pg.historyAcrossRefused(folder, newFolder); err != nil {
@@ -237,7 +237,7 @@ func (pg *Pages) folderMoveTarget(user access.Asker, folder, slug, n string) (bo
 		if pg.ReadOnly(user, s) && pg.PageNamed(s) {
 			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, s))
 		} else if !pg.CanWrite(user, s) {
-			return false, refusal.Refuse(MsgFolderMoveNotYours, folder)
+			return false, refusal.Refuse(msgFolderMoveNotYours, folder)
 		}
 	}
 	if !pg.PageNamed(n) {
@@ -251,7 +251,7 @@ func (pg *Pages) folderMoveTarget(user access.Asker, folder, slug, n string) (bo
 // doesn't), so that no page of the folder is left behind.
 func (pg *Pages) folderUnread(folder string, err error) error {
 	oplog.Logf("the move of %s/ is refused: %v", folder, err)
-	return refusal.Refuse(MsgFolderMoveUnread, folder)
+	return refusal.Refuse(msgFolderMoveUnread, folder)
 }
 
 // MoveFolderOp moves every page in the folder, links following, in one
@@ -268,33 +268,11 @@ func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, ne
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	across := pg.movedAcross(true, folder, newFolder)
-	return pg.moveFolderPages(ph, user, folder, newFolder, suffix, yes, paths, across)
-}
-
-// MoveFolderPages: MoveFolderOp of the pages' files (paths) its check
-// gave, refused where the folder and the new one lie in different
-// stores (Share… and Make private, whose steps after it aren't landed
-// across stores yet: they'd be left half done). yes: the digest of the
-// move's question (MoveWithLinks).
-func (pg *Pages) MoveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix, yes string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
-	if err := pg.CheckHeld(ph, "MoveFolderPages"); err != nil {
-		return nil, nil, 0, err
-	}
-	return pg.moveFolderPages(ph, user, folder, newFolder, suffix, yes, paths, nil)
-}
-
-// moveFolderPages: MoveFolderPages, across saying its parts where the
-// folder and the new one lie in different stores (MoveFolder).
-func (pg *Pages) moveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix, yes string, paths []string, across *movedAcross) (moves [][2]string, changed []string, kept int, err error) {
-	if err := pg.CheckHeld(ph, "moveFolderPages"); err != nil {
-		return nil, nil, 0, err
-	}
-	folder, newFolder = entryName(folder), entryName(newFolder)
 	keep := func() (err error) {
 		kept, err = pg.KeepPendingPages(ph, paths, folder+"/")
 		return err
 	}
+	across := pg.movedAcross(true, folder, newFolder)
 	moves, changed, err = pg.moveFolder(ph, user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, yes, keep, across)
 	return moves, pg.SeenFiles(user, changed), kept, err
 }

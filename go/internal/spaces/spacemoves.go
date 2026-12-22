@@ -32,7 +32,7 @@ type ShareTarget struct {
 	Title string // the space's title, a made one's with its name ("Dev (dev)", "the main space")
 	Ask   string // what the move asks: who will see it, who no longer will, the files it copies
 	// Refused: why the move can't be made, where the files it would copy
-	// can't be worked out (UploadsRefused); "" otherwise. The dialog says
+	// can't be worked out (uploadsRefused); "" otherwise. The dialog says
 	// it in place of the question, which it can't ask.
 	Refused string
 	// Confirm: the yes to that question (AskError.Confirm), which choosing it

@@ -98,8 +98,8 @@ func RunHistory(t *testing.T, kit HistoryKit) {
 		"Diff":           historyDiff,
 		"Deleted":        historyDeleted,
 		"Unversioned":    historyUnversionedFiles,
-		"UnkeptUntracked": func(t *testing.T, h storage.History, _ []storage.Version) {
-			historyUnkeptUntracked(t, h, kit.Break)
+		"Untracked": func(t *testing.T, h storage.History, _ []storage.Version) {
+			historyUntracked(t, h, kit.Break)
 		},
 		"ZeroScope":    func(t *testing.T, h storage.History, _ []storage.Version) { historyZeroScope(t, h, kit.Break) },
 		"BadScope":     historyBadScope,
@@ -788,27 +788,16 @@ func historyUnversionedFiles(t *testing.T, h storage.History, _ []storage.Versio
 	}
 }
 
-// historyUnkeptUntracked: of files on hand, those the newest version
-// doesn't hold as they are (storage.Unkept: changed, never versioned,
-// removed) and those never taken in (storage.UntrackedOf: never versioned,
-// removed); of a broken store an error and none, never "kept" or
-// "untracked".
-func historyUnkeptUntracked(t *testing.T, h storage.History, broke func(*testing.T, storage.History)) {
+// historyUntracked: of files on hand, those never taken in
+// (storage.UntrackedOf: never versioned, removed); of a broken store an
+// error and none, never "untracked".
+func historyUntracked(t *testing.T, h storage.History, broke func(*testing.T, storage.History)) {
 	ctx := context.Background()
 	rels := []string{"main/index.md", "main/new.md", "main/notes/c.md", "main/notes/a.md", "main/_tasks/t.json"}
-	if got, err := storage.Unkept(ctx, h, storage.Whole(), rels); err != nil || !slices.Equal(got, []string{"main/index.md", "main/new.md", "main/notes/a.md"}) {
-		t.Errorf("Unkept: %q %v", got, err)
-	}
-	if got, err := storage.Unkept(ctx, h, storage.Under("main/notes"), []string{"main/notes/c.md"}); err != nil || len(got) != 0 {
-		t.Errorf("Unkept of what the newest version holds: %q %v", got, err)
-	}
 	if got, err := storage.UntrackedOf(ctx, h, rels); err != nil || !slices.Equal(got, []string{"main/new.md", "main/notes/a.md"}) {
 		t.Errorf("UntrackedOf: %q %v", got, err)
 	}
 	broke(t, h)
-	if got, err := storage.Unkept(ctx, h, storage.Whole(), rels); err == nil || got != nil {
-		t.Errorf("Unkept of a broken store: %q %v, want an error and none", got, err)
-	}
 	if got, err := storage.UntrackedOf(ctx, h, rels); err == nil || got != nil {
 		t.Errorf("UntrackedOf of a broken store: %q %v, want an error and none", got, err)
 	}

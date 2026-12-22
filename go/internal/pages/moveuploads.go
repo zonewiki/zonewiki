@@ -81,12 +81,12 @@ func takesUploads(l place.StoreLayout, from, to place.Place) bool {
 	return !from.SamePeople(to) && fromKeeps && toKeeps
 }
 
-// UploadsRefused: why the pages moved (a slug and its new one) can't take
+// uploadsRefused: why the pages moved (a slug and its new one) can't take
 // the uploads they show along (planUploads), nil when they can. Asked by
-// the moves' checks beside MovePullsRefused (a space's end asks it with its links, MoveAskPlain), so that
+// the moves' checks beside MovePullsRefused (a space's end asks it with its links, moveAskPlain), so that
 // such a move is refused before its question is asked, and again by the
 // move's write (moveWithLinks) before anything is written, for every door.
-func (pg *Pages) UploadsRefused(moved map[string]string) error {
+func (pg *Pages) uploadsRefused(moved map[string]string) error {
 	_, err := pg.PlanUploads(moved)
 	return err
 }
@@ -95,7 +95,7 @@ func (pg *Pages) UploadsRefused(moved map[string]string) error {
 // (shared.MoveQuestion; nil within one space), with the files they copy
 // into the spaces their pages enter (PlanUploads), so that a file
 // uploaded between the question and the yes is shown, and its yes is
-// another. err: the copies can't be planned (UploadsRefused), which
+// another. err: the copies can't be planned (uploadsRefused), which
 // refuses the move too.
 func (pg *Pages) MoveAsk(moves map[string]string) (*shared.AskError, error) {
 	plan, err := pg.PlanUploads(moves)
@@ -110,16 +110,14 @@ func (pg *Pages) MoveAsk(moves map[string]string) (*shared.AskError, error) {
 // (shared.MoveQuestion's plain): the question checkReaders puts, which
 // MoveWithLinks puts again of its own reads.
 func (pg *Pages) moveAsk(user access.Asker, moves map[string]string) (*shared.AskError, error) {
-	ask, _, err := pg.MoveAskPlain(user, moves)
+	ask, _, err := pg.moveAskPlain(user, moves)
 	return ask, err
 }
 
-// MoveAskPlain: moveAsk's question of user's moves (its yes is the one
+// moveAskPlain: moveAsk's question of user's moves (its yes is the one
 // MoveWithLinks takes) and the links it makes plain, by the moving page's
-// slug, each as written, in the order of its text: for a question of
-// its own that lists them (Share…, Make private, End), whose yes stands for
-// this one. err: the copies can't be planned, or a page can't be read.
-func (pg *Pages) MoveAskPlain(user access.Asker, moves map[string]string) (*shared.AskError, map[string][]string, error) {
+// slug, each as written, in the order of its text. err: the copies can't be planned, or a page can't be read.
+func (pg *Pages) moveAskPlain(user access.Asker, moves map[string]string) (*shared.AskError, map[string][]string, error) {
 	plan, err := pg.PlanUploads(moves)
 	if err != nil {
 		return nil, nil, err

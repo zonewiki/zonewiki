@@ -1,7 +1,6 @@
 package access
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,15 +163,6 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		ac.TakeSpacesNow()
 		return ac
 	}
-	intent := func(direction string, from, to storage.StoreKey) func(*testing.T, *Access) func() {
-		return func(t *testing.T, ac *Access) func() {
-			si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Old: from, New: to, Direction: direction, File: json.RawMessage(`{}`)})
-			mustDo(t, err)
-			everMadeShown(t, ac, "at the start", "nolist", false, AsUser("owner"))
-			mustDo(t, ac.StageSpaceIntent(si.ID, store.SpaceStageFiles))
-			return func() { mustDo(t, ac.StageSpaceIntent(si.ID, store.SpaceStageRenamed)) }
-		}
-	}
 	unread := func(mode os.FileMode) func(*testing.T, *Access) func() {
 		return func(t *testing.T, ac *Access) func() {
 			dir := ac.StatePath(people.SpaceFilesDir)
@@ -216,8 +206,6 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		{"the spaces' files not listed", "", shed, unread(0)},
 		{"the spaces' files on a disk not mounted", "", shed, away},
 		{"the wiki's top not listed", "a folder's mode", spaceListsWiki, unlisted("")},
-		{"an older version's move to a private space under way", "", spaceListsWiki, intent(store.SpacePrivate, "frsh", "~/owner/frsh")},
-		{"an older version's move out of one under way", "", spaceListsWiki, intent(store.SpaceShare, "~/owner/frsh", "frsh")},
 		{"a deletion for good at its start", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
 			si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Old: "~/owner/unwritten", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "owner"}})
 			mustDo(t, err)

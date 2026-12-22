@@ -962,7 +962,7 @@ func (tk *Tasks) EnsureGeneralLocked(owner access.Owner) (string, error) {
 		return "", nil
 	}
 	if owner.Personal() {
-		return "", refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	paths, err := tk.TaskFiles.WriteListsOf(owner, reg)
 	if err != nil || len(paths) == 0 {
@@ -1353,7 +1353,7 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	}
 	plan.check = check
 	if plan.regs[l.Owner].Find(l.Name) == nil || plan.regs[to].Find(l.Name) != nil {
-		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	if err := plan.scanTasks(tk); err != nil {
 		return err
@@ -1443,7 +1443,7 @@ func (p *listRenamePlan) movedInMemory(tk *Tasks, user access.Asker, beside []ta
 func (tk *Tasks) newMovePlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner) (*listRenamePlan, error) {
 	if tk.TaskFiles.WritesLists(user, l.Owner, to) != nil {
 		// The door asked who writes where already: what differs now are the places since.
-		return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	return tk.newListPlan(user, l, to, l.Name)
 }
@@ -1713,7 +1713,7 @@ func (tk *Tasks) SetListSettingsOp(user access.Asker, ref string, set map[string
 // and committed by user in words of the list's name; under the task files'
 // lock, from a strict read of the list's registry: one that can't be read
 // refuses (never an empty registry written over it), an entry gone since
-// is MsgListsChanged (never one added). change answering
+// is msgListsChanged (never one added). change answering
 // errRegistryUnchanged writes nothing.
 func (tk *Tasks) changeListEntry(user access.Asker, ref string, words commitwords.Word, change func(tasksyntax.ListInfo, *taskfiles.List) error) error {
 	tk.TaskFiles.Lock()
@@ -1728,7 +1728,7 @@ func (tk *Tasks) changeListEntry(user access.Asker, ref string, words commitword
 	}
 	entry := reg.Find(l.Name)
 	if entry == nil {
-		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	if err := change(l, entry); errors.Is(err, errRegistryUnchanged) {
 		return nil

@@ -53,8 +53,8 @@ type Store struct {
 	// scanned yet, or its first scan failed), and how many times it was
 	// set or given a key made (gen: a scan begun before writes over no
 	// newer table), the gen at which each key entered (marks: another for
-	// one that left and came back, and for one whose repository was handed
-	// over, HandOverRepo; the pages' router tells them apart by it), and
+	// one that left and came back, as a space deleted for good and made
+	// anew, DropSpaceRepo; the pages' router tells them apart by it), and
 	// whether its keys are read from the wiki's folders (found: set by
 	// TakeFolder; a test's table isn't), where GitSetup finds a store's
 	// repository and never makes one in place (unopenableInPlace).

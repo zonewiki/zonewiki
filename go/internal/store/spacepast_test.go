@@ -92,16 +92,11 @@ func TestSpacePastIsEachSpacesOwn(t *testing.T) {
 }
 
 // On git no boundary is recorded, so nothing is answered in place of a
-// past; a space's move needs an intent where it has a folder.
+// past.
 func TestSpacePastOnGit(t *testing.T) {
 	set(t, &openStore, nil)
-	st, _ := spaceRenameWiki(t)
+	st, _ := spaceEraseWiki(t)
 	if past, err := st.SpacePast("dev"); err == nil {
 		t.Errorf("a past on git: %+v, want an error", past)
-	}
-	for key, want := range map[storage.StoreKey]bool{"dev": true, spaceRenameJournal: false} {
-		if need, err := st.SpaceMoveNeedsIntent(key); err != nil || need != want {
-			t.Errorf("%s needs an intent: %v, %v; want %v", key, need, err, want)
-		}
 	}
 }

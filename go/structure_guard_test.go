@@ -558,7 +558,7 @@ var complexFuncs = map[string]int{
 	"internal/tasks/listfollow.go FollowListOp":             17,
 	"internal/store/mail.go LoadMail":                       24,
 	"internal/store/mail.go Store.SendMail":                 16,
-	"internal/pages/pageopsrename.go CheckFolderPages":      21,
+	"internal/pages/pageopsrename.go checkFolderPages":      21,
 	"internal/pages/pageopsimport.go ImportOp":              23,
 	"internal/search/retrieval.go Retrieve":                 29,
 	"internal/search/searchdocs.go seedChunkDocs":           17,

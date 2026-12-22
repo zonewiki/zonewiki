@@ -60,7 +60,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			return err
 		}},
 		{"folder move", func(*Pages) string { return "main/d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.CheckFolderPages(alice, "main/f", "main/d", "")
+			_, err := cn.checkFolderPages(alice, "main/f", "main/d", "")
 			return err
 		}},
 		{"upload plan", func(*Pages) string { return "main/draft" }, func(ph shared.PagesHeld, cn *Pages) error {
@@ -112,8 +112,8 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	writersLand(t, cn, "alice", layouttest.Own("alice", "f/a.md"), "# A\n", false)
 	writersLand(t, cn, "bob", layouttest.Own("bob", "b.md"), "# B\n", false)
 	*skip = "main/f/m"
-	_, err := cn.CheckFolderPages(alice, "main/f", "main/g", "")
-	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgFolderMoveUnread.With("main/f").String() {
+	_, err := cn.checkFolderPages(alice, "main/f", "main/g", "")
+	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != msgFolderMoveUnread.With("main/f").String() {
 		t.Errorf("the check of a folder that skipped one: %v", err)
 	}
 	if _, _, err := cn.moveFolder(ph, alice, "main/f", "main/g", "Move f", "", func() error { return nil }, nil); err == nil {
@@ -123,14 +123,14 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 		t.Error("f/a moved")
 	}
 	*skip = layouttest.Own("alice", "f/m")
-	_, err = cn.CheckFolderPages(bob, layouttest.Own("alice", "f"), "main/g", "")
+	_, err = cn.checkFolderPages(bob, layouttest.Own("alice", "f"), "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, layouttest.Own("alice", "f"))
-	_, err = cn.CheckFolderPages(bob, "~", "main/g", "")
+	_, err = cn.checkFolderPages(bob, "~", "main/g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "~") // no folder holds the users' spaces now
-	_, err = cn.CheckFolderPages(alice, layouttest.Own("alice", "f"), "main/g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, layouttest.Own("alice", "f"))
+	_, err = cn.checkFolderPages(alice, layouttest.Own("alice", "f"), "main/g", "")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, msgFolderMoveUnread, layouttest.Own("alice", "f"))
 	*skip = ""
-	if paths, err := cn.CheckFolderPages(alice, "main/f", "main/g", ""); err != nil || len(paths) != 1 {
+	if paths, err := cn.checkFolderPages(alice, "main/f", "main/g", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder listed whole: %v, %v", paths, err)
 	}
 }

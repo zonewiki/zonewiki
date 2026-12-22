@@ -21,7 +21,7 @@ import (
 // are themselves; only a plain failure (a full disk naming a path) becomes
 // the not-saved words, not written.
 func TestListsLandedKeepsWhatAnErrorSaysOfItself(t *testing.T) {
-	refused := refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+	refused := refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	made := pagefiles.MadeInPart("made in part", errors.New("x"))
 	takeBack := fmt.Errorf("%w: denied", storage.ErrTakeBack)
 	for _, err := range []error{refused, made, takeBack} {

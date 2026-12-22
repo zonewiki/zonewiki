@@ -90,10 +90,10 @@ const (
 	msgFolderNoName         message = "Nothing was moved: give the name of the folder the pages are to go to"
 	msgFolderOnlyHome       message = "Nothing was moved: %s holds no page but its home"
 	msgNoFolder             message = "No folder %q"
-	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder that is in no space. Move the pages one by one."
+	msgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder that is in no space. Move the pages one by one."
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
-	MsgFolderMoveUnread     message = "Nothing was moved: %s/ holds a page that couldn't be read. Try again later, or move the pages one by one."
+	msgFolderMoveUnread     message = "Nothing was moved: %s/ holds a page that couldn't be read. Try again later, or move the pages one by one."
 	msgFolderNothingMoved   message = "Nothing was moved: %s"
 	// msgSpaceEmptied: all of a private space's pages moved
 	// (EmptiedSpaceSaid); msgSpaceEmptiedHome: but its untouched home.

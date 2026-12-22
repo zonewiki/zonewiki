@@ -89,7 +89,7 @@ func TestSpacedCallersMayCarryTaskFiles(t *testing.T) {
 	// which it is only where both folders are read as SpaceStores files them.
 	tk := spacedCallersTasks(t, "main/_tasks/files/t1/_assets/a.png", "dev/_tasks/files/t1/_assets")
 	task := &access.Task{ID: "t1", Owner: taskmodel.SharedOwner()}
-	if err := tk.MayCarryTaskFiles(task, taskmodel.SpaceOwner("dev"), "general"); err == nil {
+	if err := tk.mayCarryTaskFiles(task, taskmodel.SpaceOwner("dev"), "general"); err == nil {
 		t.Error("the files of main's t1 may go to dev, onto a file where their folder goes")
 	}
 }

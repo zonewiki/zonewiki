@@ -65,7 +65,7 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 		}},
 		{"rename", "main/raw", "main/raw/x", func(ph shared.PagesHeld, cn *Pages) error { return cn.CheckTarget(alice, "main/f/x", "main/raw/x", "") }},
 		{"folder move", "main/raw", "main/raw/g", func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.CheckFolderPages(alice, "main/f", "main/raw/g", "")
+			_, err := cn.checkFolderPages(alice, "main/f", "main/raw/g", "")
 			return err
 		}},
 		{"import", "main/raw", "main/raw/vault", func(ph shared.PagesHeld, cn *Pages) error {

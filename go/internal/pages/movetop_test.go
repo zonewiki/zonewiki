@@ -258,7 +258,7 @@ func TestMoveTopRefusesAHomeItCantRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	pages, err := pg.movingPages(t.Context(), access.AsUser("alice"), moveTopFrom)
-	if want := MsgFolderMoveUnread.With(moveTopFrom).String(); err == nil || err.Error() != want || pages != nil {
+	if want := msgFolderMoveUnread.With(moveTopFrom).String(); err == nil || err.Error() != want || pages != nil {
 		t.Errorf("the pages that go: %v, %v; want refused: %q", pages, err, want)
 	}
 	if _, err := moveTopMove(t, pg, "dev"); err == nil {

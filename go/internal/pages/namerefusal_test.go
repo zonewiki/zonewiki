@@ -86,11 +86,11 @@ func nameRefusalAlike(t *testing.T, pages func(*testing.T) (*Pages, *probetest.P
 			return err
 		},
 		"move a folder there": func(who access.Asker, f string) error {
-			_, err := pg.CheckFolderPages(who, "main/sub", f+"/moved", "")
+			_, err := pg.checkFolderPages(who, "main/sub", f+"/moved", "")
 			return err
 		},
 		"move a folder from there": func(who access.Asker, f string) error {
-			_, err := pg.CheckFolderPages(who, f, "main/moved", "")
+			_, err := pg.checkFolderPages(who, f, "main/moved", "")
 			return err
 		},
 		"new page": func(who access.Asker, f string) error {
@@ -155,8 +155,8 @@ func nameRefusalAlike(t *testing.T, pages func(*testing.T) (*Pages, *probetest.P
 func TestAnUnjudgedFolderIsToldAlikeAsSourceAndTarget(t *testing.T) {
 	pg, _ := nameRefusalPages(t)
 	f := probetest.Spaces.Unmade + "/f"
-	_, from := pg.CheckFolderPages(probetest.Alice, f, "main/moved", "")
-	_, to := pg.CheckFolderPages(probetest.Alice, "main/sub", f, "")
+	_, from := pg.checkFolderPages(probetest.Alice, f, "main/moved", "")
+	_, to := pg.checkFolderPages(probetest.Alice, "main/sub", f, "")
 	rf, okf := refusal.RefusalOf(from)
 	rt, okt := refusal.RefusalOf(to)
 	if !okf || !okt || rf.Kind != rt.Kind || from.Error() != to.Error() {

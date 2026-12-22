@@ -1279,7 +1279,7 @@ var spacesImports = map[string]string{
 	"zonewiki/internal/content":      "content, which Spaces embeds: the pages and tasks a space's operation moves, ends or shares",
 	"zonewiki/internal/shared":       "what content's pages and tasks rest on, which Content embeds: a move's questions (AskError), the landing, the request",
 	"zonewiki/internal/pages":        "content's pages, which Content embeds: a space's pages written and moved (PagesWrite, PageWrite), their refusals",
-	"zonewiki/internal/tasks":        "content's tasks, which Content embeds: the refusal of a list changed meanwhile (MsgListsChanged)",
+	"zonewiki/internal/tasks":        "content's tasks, which Content embeds: the refusal of a list changed meanwhile (msgListsChanged)",
 	"zonewiki/internal/history":      "what Zonewiki makes of git's answers: whether a folder or a name has a history",
 	"zonewiki/internal/news":         "news: whether an owner gets an ask's mail (Mails), the mail's footer",
 	"zonewiki/internal/oplog":        "Zonewiki's log, where what a naming or a sweep couldn't do is told",

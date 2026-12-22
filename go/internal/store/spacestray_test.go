@@ -79,13 +79,13 @@ func TestSpaceStrayLoggedOnce(t *testing.T) {
 // held (never skipped as no store's).
 func TestSpaceIntentRefusesPathsNoStoreHolds(t *testing.T) {
 	st, _, _, _ := routedStore(t)
-	spaceIntentWrite(t, st, "dev", "~/alice/plans")
+	spaceIntentOfDev(t, st)
 	for name, p := range map[string]string{
 		"in no store":      filepath.Join(st.Cfg.Data, "loose.md"),
 		"outside the wiki": filepath.Join(t.TempDir(), "x.md"),
 	} {
 		err := st.spaceWaits(Landing{User: "alice", Message: "Write x", Also: []string{p}})
-		if !errors.Is(err, storage.ErrSpaceMoving) {
+		if !errors.Is(err, storage.ErrSpaceErasing) {
 			t.Errorf("%s: %v, want refused as held", name, err)
 		}
 	}

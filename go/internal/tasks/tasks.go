@@ -332,7 +332,7 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 		// where from: who sees it now may not see the space it left.
 		tk.LogEvent(t, user.Name, "moved", "", "")
 	}
-	if err := tk.MayCarryTaskFiles(t, owner, name); err != nil {
+	if err := tk.mayCarryTaskFiles(t, owner, name); err != nil {
 		return err
 	}
 	t.List, t.Owner = name, owner
@@ -1262,7 +1262,7 @@ func (tk *Tasks) undoCrossesSpaces(from, to access.Owner) bool {
 // NotCommitted; refused before anything was placed (ErrChanged, ErrBusy,
 // a step before placing), the registries are dropped at Unlock and
 // nothing is saved: never NotCommitted. ErrChanged (a hand edit since
-// the read) is MsgListsChanged's refusal, read again; a refusal, a
+// the read) is msgListsChanged's refusal, read again; a refusal, a
 // WriteError (its words and whether written) and ErrTakeBack (placed,
 // taken back in part) are themselves; any other (a full disk) is a
 // change not made (a WriteError not written: MsgListsNotSaved),
@@ -1275,7 +1275,7 @@ func listsLanded(err error) error {
 		return pagefiles.NotCommitted(err)
 	case errors.Is(err, storage.ErrChanged):
 		oplog.Logf("lists' landing refused: %v", err)
-		return refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 	}
 	var said *pagefiles.WriteError
 	if _, refused := refusal.RefusalOf(err); refused || errors.As(err, &said) || errors.Is(err, storage.ErrTakeBack) {

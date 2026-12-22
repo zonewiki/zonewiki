@@ -283,7 +283,7 @@ func moveNotWritten(moves map[string]string) error {
 // movesChained: a refusal where a page of the move goes where another of
 // its pages is (a chain: a/b/b/x to a/b/x while a/b/x goes to a/x; a
 // swap), as a page there already, as the checks of a move say of a new
-// name taken (CheckTarget, CheckFolderPages); nil otherwise. Never one
+// name taken (CheckTarget, checkFolderPages); nil otherwise. Never one
 // page moved onto another.
 func movesChained(pairs [][2]string, paths map[string]string) error {
 	from := map[string]bool{}

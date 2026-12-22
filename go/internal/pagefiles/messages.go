@@ -17,13 +17,8 @@ const (
 // (storage.ErrAcrossStores, AcrossStores): nothing was written.
 const msgAcrossStores said.Message = "This change reaches two spaces, which are kept apart: nothing was written."
 
-// msgSpaceMoving: a change in a space that is being shared or made
-// private right now (storage.ErrSpaceMoving, SpaceMoving): nothing was
-// written.
-const msgSpaceMoving said.Message = "A space this change writes in is being shared or made private right now: nothing was written. Try again in a moment."
-
 // msgSpaceErasing: a change in a space that is being deleted for good
-// (storage.ErrSpaceErasing, SpaceMoving): nothing was written.
+// (storage.ErrSpaceErasing, SpaceErasing): nothing was written.
 const msgSpaceErasing said.Message = "A space this change writes in is being deleted for good: nothing was written."
 
 // A page's name or title a person may have typed (NameRefused, TitleRefused).

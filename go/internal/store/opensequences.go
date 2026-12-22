@@ -27,15 +27,12 @@ type OpenSequence struct {
 	Unreadable   bool
 	Parts        []OpenPart
 	Back         []string // intentFile.Back: never shown
-	// Rename, Stage: a space's intent's (SequenceSpace, no parts): the
-	// key it leaves and the one it takes, and the stage reached.
-	Rename []string
-	Stage  string
-	// Erase: the key of the space being deleted for good (SpaceErase, no
-	// Rename); KeyTaken: something is at that key beside or after the
+	// Erase, Stage: a space's intent's (SequenceSpace, no parts): the key
+	// of the space being deleted for good and the stage reached; KeyTaken: something is at that key beside or after the
 	// folder being deleted, which Zonewiki never touches, so the
 	// deletion waits (eraseKeyTaken; also where it can't be told).
 	Erase    string
+	Stage    string
 	KeyTaken bool
 }
 
@@ -124,18 +121,12 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 	return open, nil
 }
 
-// openSpace: the space's intent in as OpenSequences lists it: a move's
-// two keys, or the one deleted for good and whether something is there.
+// openSpace: the space's intent in as OpenSequences lists it: the key
+// deleted for good and whether something is there.
 func (st *Store) openSpace(in *sequenceIntent) OpenSequence {
 	f := in.space
-	o := OpenSequence{ID: f.ID, Kind: f.Kind, At: f.At, Stage: f.Stage}
-	if f.Direction != SpaceErase {
-		o.Rename = []string{string(f.Rename[0]), string(f.Rename[1])}
-		return o
-	}
 	taken, err := st.eraseKeyTaken(in)
-	o.Erase, o.KeyTaken = string(f.Rename[0]), taken || err != nil
-	return o
+	return OpenSequence{ID: f.ID, Kind: f.Kind, At: f.At, Stage: f.Stage, Erase: string(f.Rename[0]), KeyTaken: taken || err != nil}
 }
 
 // GiveBack: the tasks ids noted in the open sequence id's intent as put
@@ -183,7 +174,7 @@ func (st *Store) CloseGivenBack(id string) error {
 		return fmt.Errorf("the sequence %s's intent can't be read: %w", id, err)
 	}
 	if in.space != nil {
-		return fmt.Errorf("the sequence %s is a space's move, no move of tasks", id)
+		return fmt.Errorf("the sequence %s is a space's deletion, no move of tasks", id)
 	}
 	if slices.ContainsFunc(in.f.Parts, func(p intentPart) bool { return !p.placed() && p.State != partLeft }) {
 		return fmt.Errorf("the sequence %s has a part still to land", id)

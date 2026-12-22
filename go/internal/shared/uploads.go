@@ -76,7 +76,7 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, 
 // (Write.From) in the write's landing (taskfiles.Store.Carry), MayFail,
 // with no Expect where it goes; into another store a copy and the old
 // file's removal, expected as listed, neither MayFail (carriedUpload).
-// What the folder it goes to has in the way refuses the move before it is written (MayCarryTaskFiles); a file there
+// What the folder it goes to has in the way refuses the move before it is written (mayCarryTaskFiles); a file there
 // all the same (an upload since) fails that move alone: the file there
 // stays untouched, the carried one where it was, said in the log, and
 // MendTaskFiles takes it at the next start. A folder whose files can't

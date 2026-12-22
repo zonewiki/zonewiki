@@ -100,17 +100,6 @@ func (st *Store) SpaceMovedAt(key storage.StoreKey) (bool, error) {
 	return named, nil
 }
 
-// spaceLanded: whether the newest boundary naming old is its move to new;
-// an error where the boundaries can't be read.
-func (st *Store) spaceLanded(old, new storage.StoreKey) (bool, error) {
-	bs, err := st.spaceBoundaries()
-	if err != nil {
-		return false, err
-	}
-	b, ok := newestBoundary(bs, old)
-	return ok && b.SpaceMove == storage.SpaceMove{Old: old, New: new}, nil
-}
-
 // spaceBoundaries: every boundary of the store that keeps the wiki whole,
 // the newest first; an error where it isn't open, records none, or can't
 // read them all.

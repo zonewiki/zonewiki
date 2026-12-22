@@ -109,16 +109,12 @@ func (ac *Access) listNamesSaid(err error) {
 	said.last = why
 }
 
-// spaceMoving: a space is on its way out of its folder (an open intent of
-// its deletion for good before the stage gone, or an older version's
-// before its files were renamed), so that its registry may be gone while
-// its messages are still read; so too where the open intents can't be
-// told.
+// spaceMoving: a space is being deleted for good and its files are still
+// going (an open intent before the stage "gone"), so that its registry may
+// lie under no owner; so too where the open intents can't be told.
 func (ac *Access) spaceMoving() bool {
 	open, err := ac.OpenSpaceIntents()
-	return err != nil || slices.ContainsFunc(open, func(si store.SpaceIntent) bool {
-		return si.Stage == store.SpaceStageStart || si.Stage == store.SpaceStageFiles
-	})
+	return err != nil || slices.ContainsFunc(open, func(si store.SpaceIntent) bool { return si.Stage == store.SpaceStageStart })
 }
 
 // errListsChanged: a registry changed while they were read, so a list may
