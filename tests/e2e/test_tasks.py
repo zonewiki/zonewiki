@@ -4938,7 +4938,7 @@ def test_a_page_draws_its_lists_without_asking_for_the_tasks(page, wiki):
     # draw from them (each its own), with no request for either. What comes
     # after (a write, the other list's reload) asks the server.
     wiki.write("main/garden", "# Garden\n")
-    tid = page.request.post("/api/tasks", data={"title": "Fence", "tags": ["yard"], "description": "see [[garden]]"}).json()["id"]
+    tid = page.request.post("/api/tasks", data={"title": "Fence", "tags": ["yard"], "description": "see [[/main/garden]]"}).json()["id"]
     page.request.post(f"/api/tasks/{tid}/comments", data={"text": "**primed** today"})
     page.request.post("/api/tasks", data={"title": "Taxes"})
     wiki.write("main/lists", "# Lists\n\n[[tasks: tag=yard view=open group=none]]\n\n[[tasks: view=open group=none]]\n")

@@ -3408,9 +3408,9 @@ class TestPromotePage:
         write_page(wiki_dir, QUICKNOTE, "# Notes\n")
         loc = client.post(f"/promote/{QUICKNOTE}", data={"name": "Notes", "link_from": "nowhere"},
                           headers=HOST).headers["Location"]
-        assert loc == f"/page/{QUICKNOTE}?promote_to=notes&promote_link=nowhere"
+        assert loc == f"/page/{QUICKNOTE}?promote_to=main%2Fnotes&promote_link=nowhere"
         assert "There is no page of that name to link from" in client.get(loc, headers=HOST).get_data(as_text=True)
-        assert (wiki_dir / f"{QUICKNOTE}.md").exists() and not (wiki_dir / "notes.md").exists()
+        assert (wiki_dir / f"{QUICKNOTE}.md").exists() and not (wiki_dir / "main/notes.md").exists()
 
     def test_promote_only_quicknotes(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n")
