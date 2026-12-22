@@ -76,7 +76,7 @@ def _drawings(text: str) -> dict:
 def test_the_server_and_the_stylesheet_draw_a_sign_as_the_browser_does(icons):
     browser = _drawings("".join(icons.values()))
     server = _drawings(re.sub(r"\{\{template.*?\}\}", "", TEMPLATE.read_text(encoding="utf-8")))
-    assert set(server) - set(browser) == {"everyone", "folder", "clear"}, "the server's alone"
+    assert set(server) - set(browser) == {"everyone", "folder", "clear", "plus"}, "the server's alone"
     assert set(browser) - set(server) == {"skip", "description", "warning", "edit", "caretFolded"}, "the browser's alone"
     assert {k: v for k, v in server.items() if k in browser} == {k: v for k, v in browser.items() if k in server}
 

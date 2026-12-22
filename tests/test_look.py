@@ -50,12 +50,10 @@ FILLED_WITHOUT_TEXT = {
     ".changed-out": "a line",
     ".slide-progress-fill": "a bar",
     ".bulk-tag-row[aria-checked=\"true\"] .bulk-tag-box": "its tick has the box's own ink, --bg",
-    ".tasks-datepicker .dp-selected:hover": "the ink is .dp-selected's",
 }
 
 # Filled with the accent, and the keyboard never stops on it: a count, a badge.
-NEVER_FOCUSED = {".menu-count", ".module-new", ".place-pill", ".hist-badge", ".changes-new", ".updates-count",
-                 ".mention-me", ".task-new"}
+NEVER_FOCUSED = {".menu-count", ".module-new", ".place-pill", ".hist-badge", ".changes-new", ".task-new"}
 
 # Variables no stylesheet defines: what sets them.
 SET_FROM_JS = {"--edit-bar-shift": "js/editor.js"}
@@ -75,8 +73,6 @@ OPACITIES = {
     (".page-content .section-fold", "0"): HOVER,
     (":is(h2, h3):hover > .section-fold, .section-folded .section-fold", ".7"): SIGN,
     (".import-page .btn:disabled", ".6"): DISABLED,
-    (".search-mode::before", ".6"): "a dot, the word beside it says the same",
-    ('.search-mode[data-state="indexing"]::before', ".45"): "a dot, the word beside it says the same",
     (".changed-fading", "0"): FADES,
     (".zv-toolbar .fmt-btn:disabled", ".4"): DISABLED,
     ('.version-nav [aria-disabled="true"]', ".4"): DISABLED,
@@ -86,7 +82,6 @@ OPACITIES = {
     (".lists-rail-item::before", ".8"): SIGN,
     (".lists-rail-mark", ".8"): SIGN,
     (".lists-rail .lists-rail-item.is-dragging", ".45"): DRAGGED,
-    (".view-tabs[data-tab-menu] button.active[data-menu]::after", ".85"): SIGN,
     (".tag-chip-list::before, .task-tag.task-tag-list::before", ".8"): SIGN,
     (".board-day--empty .board-day-count", ".5"): L5_DIMMED,
     (".task-item.task-closed", ".6"): L5_DIMMED,
@@ -240,10 +235,9 @@ def test_the_focus_ring_shows_on_what_the_accent_fills(look_rules):
     filled = {selector.removesuffix(":hover") for _, selector, decls in look_rules
               if dict(decls).get("color") in INKS and "::" not in selector
               and any(dict(decls).get("background", "").startswith(f"var({fill})") for fill in FILLS)}
-    # The ring's rule is one :is(…):focus-visible.
     [(ringed, ring)] = [(selector, dict(decls)) for _, selector, decls in look_rules
                         if "var(--btn-primary-fg)" in dict(decls).get("outline", "")]
-    named = {s.removesuffix(":hover") for s in re.fullmatch(r":is\((.+)\):focus-visible", ringed)[1].split(", ")}
+    named = {s.removesuffix(":focus-visible") for s in ringed.split(", ")}
     assert ring["outline"].startswith("2px solid") and int(ring["outline-offset"].removesuffix("px")) <= -2
     assert filled - NEVER_FOCUSED - named == set(), "add it to the ring's rule, or to the list if nothing focuses it"
     assert (named | NEVER_FOCUSED) - filled == set(), "no longer filled: take it off the rule or the list"

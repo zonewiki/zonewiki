@@ -46,8 +46,9 @@ def test_the_settings_pages_have_one_look(page, wiki, users):
         }"""))
     assert len(looks) == 1 and next(iter(looks)).startswith("true"), looks
     page.goto("/assistant")
-    link, green = page.locator(".sheet.settings > p a").first, page.locator(".admin-tabs [aria-current]")
-    assert link.evaluate("e => getComputedStyle(e).color") == green.evaluate("e => getComputedStyle(e).borderBottomColor")   # the link colour, not the browser's blue
+    link, current = page.locator(".sheet.settings > p a").first, page.locator(".admin-tabs [aria-current]")
+    assert link.evaluate("e => getComputedStyle(e).color") == "rgb(47, 107, 88)"   # --link, not the browser's blue
+    assert current.evaluate("e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).fontWeight]") == ["rgb(233, 230, 220)", "600"]   # --picked
 
 
 def test_the_tabs_scroll_on_a_phone(new_page, wiki, users):

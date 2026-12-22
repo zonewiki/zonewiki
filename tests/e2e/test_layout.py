@@ -383,7 +383,7 @@ def tasks_header_rows(pg, parts=TASKS_HEADER_PARTS) -> int:
 @pytest.mark.parametrize("ctx,rows", [({"viewport": DESKTOP}, 1), (TOUCH_PHONE, 1)],
                          ids=["desktop", "phone"])
 def test_tasks_all_tab_header_is_compact(new_page, wiki, ctx, rows):
-    # Tabs + search + New: one line on desktop and on a phone, where the
+    # Tabs + search New task: one line on desktop and on a phone, where the
     # filter field is behind the search button (it used to be two lines on a
     # phone, and before that five); the Open tab's control and order are on
     # a second one, and the field, asked for, on a third.
@@ -1395,7 +1395,7 @@ def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_the_focus_shows_on_what_the_accent_fills(new_page, wiki, scheme):
-    # A filled button and the active tab: the ring isn't in the colour under it.
+    # A filled button: the ring isn't in the colour under it.
     page = new_page(color_scheme=scheme)
 
     def ring(target):
@@ -1408,8 +1408,6 @@ def test_the_focus_shows_on_what_the_accent_fills(new_page, wiki, scheme):
     page.goto("/new")
     shown = ["solid", "2px", True, True, True]
     assert ring(page.get_by_role("button", name="Create", exact=True)) == shown
-    page.goto("/tasks")
-    assert ring(page.locator(".view-tabs button.active").first) == shown
 
 
 def test_links_outside_a_pages_text_have_the_links_colour(page, wiki):

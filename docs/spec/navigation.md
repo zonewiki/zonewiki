@@ -279,7 +279,7 @@ How it works: each tab is a page of its own at the address it always had, so a l
 With fewer than two pages there is no row and no Settings: the menu names the one page.
 Everyone with a name has at least three (Assistant, Groups, Spaces), so that is only a safeguard.
 **One look**: the settings pages and the admin page's tabs are `.sheet.settings` (`style.css`):
-the tabs, the page's heading, a line on what the page is for, then its parts;
+the tabs (the current one shaded), the page's heading, a line on what the page is for, then its parts;
 three sizes of text (the page's, help and what stands beside at .85rem, labels and table heads at .8rem), links in the link colour, code in the mono face,
 and buttons and fields in the page's font, not the browser's own for controls.
 Help under a form is a sentence or two; the manual has the rest, linked where there is more to say.
@@ -347,8 +347,8 @@ They replaced the round New and Search buttons in the bottom-right corner, so de
 
 ### New task from anywhere
 
-`openDefaultTask` in `js/actions.js` (`c t`, and the phone's **Task** tab outside the tasks module, where it presses the view's + New: The Task tab, below): the task goes into your Inbox and starts today, so it is on My tasks' Today.
-**`c t` is the same on every page**: it presses no list's **+ New** (a list's own new task is **n** or its + New).
+`openDefaultTask` in `js/actions.js` (`c t`, and the phone's **Task** tab outside the tasks module, where it presses the view's New task: The Task tab, below): the task goes into your Inbox and starts today, so it is on My tasks' Today.
+**`c t` is the same on every page**: it presses no list's **New task** (a list's own new task is **n** or its New task).
 It opens a task list app's edit modal for a task in the Inbox (`openEditModal` takes `list`, `tags`, which replace the filter's even when empty, `keep` and `start_date`): the page's own task app (an embed, `/tasks`, the editor's hidden one),
 or on a page without one a hidden one loaded on demand (`loadHeadlessTasks`: `GET /api/tasks/headless`, the headless embed without its scripts, then `tasks-core.js` and `tasks.js`; once per page),
 so you stay on the page and a toast says "Added “…” to your tasks".
@@ -383,7 +383,7 @@ On phones it is hidden via CSS `:has()` whenever an input/textarea/select has fo
 
 #### The Task tab
 
-**Task** (`js/actions.js`): in the tasks module it clicks the task app's own **+ New** (`#task-add-btn`, My tasks' or the Inbox's (`data-home`) on a page with one), so the view's tags and dates apply; elsewhere it adds a task to your tasks as `c t` does (`openDefaultTask`).
+**Task** (`js/actions.js`): in the tasks module it clicks the task app's own **New task** (`#task-add-btn`, My tasks' or the Inbox's (`data-home`) on a page with one), so the view's tags and dates apply; elsewhere it adds a task to your tasks as `c t` does (`openDefaultTask`).
 
 #### Taps on the bar
 
@@ -669,7 +669,7 @@ Quick notes: written down now, filed into the wiki later (Move to wiki, Append t
 
 ### Making a note
 
-**c** then **n** creates a note (see Keyboard Shortcuts); so do the phone's action bar's Note (see Action bar) and **+ New** in the Notes page's header (`.notes-new`, also when there are no notes yet; not shown to a viewer).
+**c** then **n** creates a note (see Keyboard Shortcuts); so do the phone's action bar's Note (see Action bar) and **New note** in the Notes page's header (`.notes-new`, also when there are no notes yet; not shown to a viewer).
 
 The user types a title and submits → `POST /api/notes` → the server creates `<YYYY-MM-DD_HH-MM-SS>_<slug>.md` (local time;
 in your private folder, `~/<you>/home/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`; a title is one line, one with a line break refused, `TitleRefused`, through the form and `write_page`'s note alike;
@@ -789,7 +789,7 @@ Bare-key shortcuts are suppressed when focus is inside an `input`, `textarea`, `
 | **Enter** | an image or a diagram | Enlarge it; then **+**, **-**, **0** and the arrows (Enlarging an image or a diagram in `docs/spec/rendering.md`) |
 | **Ctrl/⌘+/** | anywhere | Show keyboard shortcuts and snippets (Vimium-safe) |
 | **?** | anywhere | Show keyboard shortcuts and snippets (fallback) |
-| **n** | a task list | The list's own + New (the task app's keys: Keyboard shortcuts in `docs/spec/tasks.md`) |
+| **n** | a task list | The list's own New task (the task app's keys: Keyboard shortcuts in `docs/spec/tasks.md`) |
 | **n** / **N** | page opened from search | Next / previous search highlight (wins over the task app's **n** while highlights show) |
 | **Esc** | page opened from search | Clear the search highlights |
 

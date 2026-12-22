@@ -155,7 +155,7 @@ Custom titles (`> [!TIP] My title`) are not supported; that stays a plain quote.
 
 ### Mentions
 
-`@name` of a user who is told by it is shown as a chip: `<span class="mention">@name</span>`, and for the reader's own name `class="mention mention-me"`, filled.
+`@name` of a user who is told by it is in a link's colour: `<span class="mention">@name</span>`, and for the reader's own name `class="mention mention-me"`, bold on a ground.
 The text stays `@name`: the chip is how it is shown, nothing is written into the page.
 
 | | |
@@ -1090,14 +1090,19 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
     Print has none.
   - Highlighted code has Zonewiki's colours (`--code-keyword` and its neighbours), laid over the vendored themes', whose light one is too faint on `--code-bg`.
   - A callout's ground is `--callout-tint` of its colour.
-  - What is chosen stands on `--picked`, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
-    On what the accent fills, where that can't be seen, it is inside, in `--btn-primary-fg`: one rule for all of them, under Reset in `style.css`.
+  - A filled button (`.btn-primary`) is a view's one main action, and a dialog is a view of its own.
+    A form inside a view that has its main action, forms of equal weight (the admin page's Wiki tab), a row's button and a filter's are plain `.btn`.
+  - A button is 34px high (`--control-h`), a link as a button (`.btn`) too, with its words in the middle; the small ones (`.btn-sm`, `.btn-small`) are as high as their text.
+  - What is chosen (a tab, a chip, a switch, a day) stands on `--picked` in `--fg` at 600, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
+    On a filled button, where that can't be seen, it is inside, in `--btn-primary-fg` (under Reset in `style.css`).
+  - In high contrast (`forced-colors`) grounds don't show: what is chosen has a frame, and an icon drawn as a mask the text's colour (High contrast in `style.css`: a new one of either is added there).
   - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.
     An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows and the read rows of Updates still have thinner ones, named in the test's list.
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
   - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
+    `tests/e2e/test_controls.py` checks the green buttons view by view, what is chosen, in high contrast too, and the controls' heights.
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
 - No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1260px): page views get a right column, the TOC above the links (see Side columns in `docs/spec/routes.md`); the text keeps its width.

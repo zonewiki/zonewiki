@@ -6,7 +6,7 @@ import { htmlNodes, trusted } from './html.js';
 // ── Quick-task modal ──────────────────────────────────────────────────────────
 
 // A new task in the Inbox, starting today, from any page and the same on
-// every one (c t, the New task button): it presses no list's "+ New", so
+// every one (c t, the New task button): it presses no list's "New task", so
 // what it makes doesn't depend on the page or the tab it was pressed on.
 // Where a task list app is loaded (an embed, the Tasks page, the editor's
 // hidden one) it is that app's edit modal that opens.
@@ -14,7 +14,7 @@ import { htmlNodes, trusted } from './html.js';
 // started by tasks.js's initTaskApps), so you stay on the page; a toast says
 // where the task went. Should that fail, where the Tasks link goes opens instead.
 export async function openDefaultTask() {
-  // Into the Inbox, starting today, as the "+ New" of My tasks' Today gives it.
+  // Into the Inbox, starting today, as the "New task" of My tasks' Today gives it.
   const opts = { list: '', tags: '', keep: false, start_date: localDate() };
   if (!document.querySelector('.tasks-app[data-ready]')) {
     try {
@@ -110,7 +110,7 @@ newNoteForm?.addEventListener('submit', async e => {
 // ── Action bar ───────────────────────────────────────────────────────────────
 // The phone's actions, as the desktop's top actions: a new note, a
 // new task and Search (Ctrl+P). In the tasks the new task comes from its own
-// "+ New" (so the view's tags and dates apply; on a page that shows My tasks
+// "New task" (so the view's tags and dates apply; on a page that shows My tasks
 // or the Inbox that one's), elsewhere it goes to your Inbox (openDefaultTask).
 
 const tasksAddButton = () =>

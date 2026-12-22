@@ -34,7 +34,7 @@
       <form method="post" action="/groups/{{.G.Name}}/people" class="group-form">
         <label>People <input type="text" name="people" value="{{.G.PeopleText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="anna, bo"></label>
         <label>Owners <input type="text" name="owners" value="{{.G.OwnersText}}" list="group-people" data-pick="users" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="who says who is in it"></label>
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="submit" class="btn">Save</button>
         <p class="users-help">Whoever you take out is no longer in the spaces they are in only by it, at once{{with .G.Includes}}; whoever is in {{range $i, $g := .}}{{if $i}} or {{end}}{{$g}}{{end}} is in it without being named here{{end}}.</p>
       </form>
       {{- if .Admin}}

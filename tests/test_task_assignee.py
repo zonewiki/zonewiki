@@ -314,7 +314,7 @@ class TestNames:
 
 class TestEmbed:
     """[[tasks: assignee=…]]: whose tasks an embed shows; the server's side is
-    the export and the settings (the embed's own "+ New" assigns as its
+    the export and the settings (the embed's own "New task" assigns as its
     filter says, in the browser)."""
 
     @pytest.fixture()

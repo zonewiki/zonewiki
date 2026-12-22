@@ -59,7 +59,7 @@
   <label>Your password
     <input type="password" name="password" autocomplete="current-password" required></label>
   <div class="email-actions">
-    <button type="submit" class="btn btn-primary">Save and send the link</button>
+    <button type="submit" class="btn">Save and send the link</button>
     {{- if or .Email .Pending}}
     <button type="submit" name="remove" value="1" class="btn" formnovalidate>Remove my address</button>
     {{- end}}

@@ -50,7 +50,7 @@
       {{- if $s.Manages}}
       <form method="post" action="/spaces/{{$s.Name}}/members" class="group-form">
         <label>Members <input type="text" name="members" value="{{$s.MembersText}}" data-roles autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@family, anna:owns"></label>
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="submit" class="btn">Save</button>
         <p class="users-help">Users, @groups, everyone and admins, each reads, writes or owns; everyone never owns, and one entry always owns. Who reads sees everything in the space and changes nothing. Taking someone out, letting someone in, or changing who only reads is asked first.</p>
       </form>
       <form method="post" action="/spaces/{{$s.Name}}/title" class="group-form">

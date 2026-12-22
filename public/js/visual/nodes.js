@@ -461,7 +461,7 @@ class RawBoxView {
       if (next === this.node.attrs.src || !this.put(next)) this.render();
       this.editor.commands.focus();
     };
-    button('Apply', 'btn btn-small btn-primary', done);
+    button('Apply', 'btn btn-small', done);
     button('Cancel', 'btn btn-small', leave);
     area.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.preventDefault(); leave(); }

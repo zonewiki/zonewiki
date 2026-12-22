@@ -496,7 +496,7 @@ class TestListSwitcher:
         html = self.get(client, "/page/main/desk")
         assert 'data-init-mine="1" data-init-out=""' in html and 'data-init-view="open"' in html   # tester's: by assignment too
         assert "data-init-lists" not in html
-        assert 'data-home="1"' in html                       # the phone's Task tab clicks its + New
+        assert 'data-home="1"' in html                       # the phone's Task tab clicks its New task
         assert 'data-settings-embed="1"' in html and "data-settings-mine" not in html
 
     def test_without_lists_my_tasks_is_all_tasks(self, client, wiki_dir):
@@ -568,7 +568,7 @@ class TestListSwitcher:
             assert "<title>Inbox" in html and "There is no list" not in html, url
             assert html.count('class="tasks-app"') == 1 and 'data-init-list="inbox"' in html, url
             assert 'data-settings-index="-1" data-settings-raw=""' in html, url   # its own settings, the user's
-            assert 'data-home="1"' in html, url      # the phone's Task tab clicks its + New
+            assert 'data-home="1"' in html, url      # the phone's Task tab clicks its New task
         line = html.split('class="tasks-list-home tasks-inbox-line">', 1)[1].split("</p>", 1)[0]
         assert line == "New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it."
         # It is no list: no Rename…, pin, Delete… in the menu, no Backlinks.

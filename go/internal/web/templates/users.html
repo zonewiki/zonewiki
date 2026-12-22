@@ -88,7 +88,7 @@
     <td class="user-does"><div class="user-actions">
       {{- if .Me}}{{/* not yourself: another admin can (admin.go) */}}
       {{- else if .Pending}}
-      <form method="post" action="/admin/users/{{.Name}}/enable"><button type="submit" class="btn btn-primary" title="They signed up: let them sign in">Approve</button></form>
+      <form method="post" action="/admin/users/{{.Name}}/enable"><button type="submit" class="btn" title="They signed up: let them sign in">Approve</button></form>
       {{- else if .Disabled}}
       <form method="post" action="/admin/users/{{.Name}}/enable"><button type="submit" class="btn">Enable</button></form>
       {{- end}}

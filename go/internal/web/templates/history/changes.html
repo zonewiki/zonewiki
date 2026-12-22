@@ -41,7 +41,7 @@
   {{- if .Watches}}
   <label class="changes-check" title="Only the pages and folders you watch (Watch, in a page's menu)"><input type="checkbox" name="watched" value="1"{{if .Of.Watched}} checked{{end}}> Only what I watch</label>
   {{- end}}
-  <button type="submit" class="btn btn-primary">Show</button>
+  <button type="submit" class="btn">Show</button>
 </form>
 </details>
 {{- if .Filtered}}<a href="/changes" class="changes-all">All changes</a>{{end}}</div>

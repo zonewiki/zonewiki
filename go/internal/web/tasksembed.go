@@ -49,7 +49,7 @@ type tasksEmbedView struct {
 	Sfx           string           // "-<InstanceID>" after the first: its elements' ids end in it
 	Headless      bool             // hidden: only its edit modal is used (the editor's Make task, a new task from any page)
 	Keep          string           // "1": new tasks here are keep tasks
-	Home          bool             // the Inbox or My tasks (data-home): its + New is the one the phone's Task tab clicks on its page
+	Home          bool             // the Inbox or My tasks (data-home): its New task is the one the phone's Task tab clicks on its page
 	NewTags       string           // new tasks' tags, comma-separated
 	CanAssign     bool             // in a team, with someone to assign to: the modal has the Assignee field
 	Team          bool             // someone else is in the wiki (team): Follow, and the tooltip's is:following

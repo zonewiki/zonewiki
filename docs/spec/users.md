@@ -568,7 +568,7 @@ They can have the morning's mail of the pages they watch, ticked on their Notifi
 
 No Edit, ✎s, Rename or Delete on a page, checkboxes that don't tick (`pageView.ReadOnly`, `.read-only`);
 the editor is a 403 before anything is typed;
-no Private or Notes module, no New note or New task (at the top, in the tab bar, the task app's + New, a comment's field; `body[data-viewer]` in `style.css`), and `c n` / `c t` do nothing (`js/shortcuts.js`).
+no Private or Notes module, no New note or New task (at the top, in the tab bar, the task app's New task, a comment's field; `body[data-viewer]` in `style.css`), and `c n` / `c t` do nothing (`js/shortcuts.js`).
 The task modal still opens on a task: a change there comes back with the message.
 **No My tasks**: nothing is given to a viewer, so what is theirs would be every task, which is All tasks.
 Their Tasks links go to All tasks, the list switcher shows no My tasks, and `/tasks?list=mine` and a `[[tasks: list=mine]]` box show them All tasks with its tabs (Lists → My tasks in `docs/spec/tasks.md`).

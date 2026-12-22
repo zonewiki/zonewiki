@@ -437,7 +437,7 @@ Where there is no choice the tab goes where it can and the dialog says where: yo
 | **Tomorrow** | `by:tomorrow` |
 | **Next 7 days** | `by:+7` |
 
-It is not a button beside the tabs: the header's one **+** is **+ New**, a new task.
+It is not a button beside the tabs: the header's one main button is **New task**.
 The filter field's words are saved by **Save as tab** (Saving and editing tabs), not from this menu.
 It is offered wherever a tab can be saved and the app has a ⋯ menu: not in sharing mode, not on Updates, and not in a page's preview or an old version.
 
@@ -895,17 +895,19 @@ How a task list is worked with: its header, the filter, opening and editing a ta
 
 ### The header
 
-Tabs, filter and **+ New** sit on one line on desktop (`.tasks-toolbar` `flex: 1 1 18rem`).
+Tabs, filter and **New task** sit on one line on desktop (`.tasks-toolbar` `flex: 1 1 16rem`), every control 34px high (`--control-h`), with no line under them.
+The tab shown is shaded, and has a caret where a click on it opens its menu.
+**New task** is the tasks' main action and filled; in a page's task list it is a plain button.
 What stands beside the filter is small on any width, so the header has one shape on every list: **Save as tab** a disk, the **Order** an icon until a sort is on.
-The filter field keeps 12rem (its × and disk counted) on the tabs' line (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **+ New**'s label (`label`), then tabs, from the last on and never the one shown, down to three on the line.
+The filter field keeps 10rem (its × and disk counted) on the tabs' line (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **New task**'s words (`label`: a plus stands for them), then tabs, from the last on and never the one shown.
 They go under **More ▾** at the line's end (`.tasks-tabs-more`, `data-folded` on the tab), a menu of them; one picked there is shown and comes back on the line.
-Only when three tabs still leave the field too little does the toolbar take a line of its own (`wrap`): there the tabs' line holds every tab that fits (the rest under **More ▾**), and the label is back if the field has its room (`wrap label` if not).
-So a list with many tabs keeps one line, and a second one comes only where even few tabs crowd the filter.
+Only when the tab shown is so long that it alone leaves the field too little does the toolbar take a line of its own (`wrap`): there the tabs' line holds every tab that fits (the rest under **More ▾**), and the label is back if the field has its room (`wrap label` if not).
+So a list with many tabs, or a few with long names, keeps one line.
 It is measured, not set by the window's width: a list's column is 710px at most on any wide screen, and what crowds it is its tabs, the words in the field (Save as tab comes with them) and a sort's name.
 The tabs' line counts the Open tab's Flat/Plan control too, so it stays beside the tabs.
 On a phone none of this runs: its header is the one below.
 
-On a phone (≤640px) the tabs share their line with a filter button (a funnel), ⋯ and a label-less "+" (accessible name "New task"); the line under it holds what the tab adds (how it shows its tasks, the Order).
+On a phone (≤640px) the tabs share their line with a filter button (a funnel), ⋯ and a plus (accessible name "New task"), tabs and choices 36px high inside their frame, as on any touch screen; the line under it holds what the tab adds (how it shows its tasks, the Order).
 The filter field is behind the filter button (`.tasks-filter-btn`, `showFilter` in `js/tasktabs.js`): it shows once asked for (the button, or `/`, `#`, `@`), is put away when left empty, and stays for as long as it filters (`.tasks-filtered`), so what narrows the list is never out of sight.
 Where nothing is grouped or filtered (Today, most days) the list starts right under the tabs.
 A page's locked words (a list's name, an embed's `tag=`) are in the field, not on that line: the page's heading says what it shows.
@@ -1091,7 +1093,7 @@ Save closes the dialog before the answer comes; when another dialog has opened b
 what was typed is kept in the page's memory (`drafts` in `js/taskmodal.js`, by task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
 and the task's next opening shows it again ("What you typed in “First” is back: it wasn’t saved yet."), its List before its assignee, with what the refused dialog opened with as what it started from, so the server's check above still holds;
 a save of the task drops it.
-A new task's create comes back the same way when it is refused or gets no answer: the dialog with what was typed and the reason (the editor's Make task still waiting for the task, to write its reference); once another dialog opened, it is kept for the next opening of the same kind, a plain **+ New** or c t, Make task on the same line, Discuss… of the same page (never one for several titles), with the id it was sent with; two of the same kind are both kept and come back one opening each, oldest first.
+A new task's create comes back the same way when it is refused or gets no answer: the dialog with what was typed and the reason (the editor's Make task still waiting for the task, to write its reference); once another dialog opened, it is kept for the next opening of the same kind, a plain **New task** or c t, Make task on the same line, Discuss… of the same page (never one for several titles), with the id it was sent with; two of the same kind are both kept and come back one opening each, oldest first.
 `PUT /api/tasks/<id>` takes `was` from any client; without it a write is as it always was.
 
 ### Notices and undo
@@ -1671,7 +1673,7 @@ No embed shows it (`[[tasks: updates=1]]` is All tasks).
 #### How Updates works
 
 It is a scope of its own, as My tasks is (`UpdatesScope` in `go/internal/tasks/tasklists.go`; `paramsScope`, `queryScope`): `GET /api/tasks?updates=1` and the page's data block answer the open tasks with news and the closed ones of this month and the last (`ViewTasks`, `RecentUpdates`), each only where you see the task.
-The task app shows them as one view (`data-init-updates`; `st.activeView` is `updates`, which no tab names, `initUpdates` in `tasks.js`; the tabs, the grouping, the order, + New and the Closed link aren't shown: `tasks.css`), sorted by the time of the news (`inViewOrder`).
+The task app shows them as one view (`data-init-updates`; `st.activeView` is `updates`, which no tab names, `initUpdates` in `tasks.js`; the tabs, the grouping, the order, New task and the Closed link aren't shown: `tasks.css`), sorted by the time of the news (`inViewOrder`).
 What a task had when it came is kept while the page is open (`st.news`, `app.newsOf`): a task read since has no news by the rule, and is still in the view (`inScope`), drawn with the news it had (`.task-read`, `.task-news-read`); a reload of the list (another tab's write, the minute's check) keeps those cards as they are held (`fetchTasks`).
 **Mark read** is `markSeen`, **Mark all read** `markAllSeen`, each a `seen` in `PUT /api/tasks/<id>`, for who may write tasks (`data-writes`); **Mark unread** and **Undo** are `markUnseen`, a `seen` that is false, which takes the user's last look back (What you have seen).
 The page's button is the page's (`js/updates.js`): it asks the task app to read or put back its tasks (`zone:updates-read`, `zone:updates-unread`), and the task app says after every draw how many cards it holds and how many are unread (`zone:updates-tasks`, `tellUpdates` in `js/taskrender.js`), which the Tasks section's heading and the filter field go by.
@@ -2105,7 +2107,7 @@ There is no way back.
 ### The Inbox
 
 **The Inbox** (`InboxRef`, `isInbox`, `InboxOwner` in `go/internal/tasks/tasklists.go`; `inboxView` in `tasks.js`) is the list every user has without making it: **the tasks without a `list`**.
-**A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **+ New**, an assistant's `create_task`, `POST /api/tasks` without `list`; one made in an embed of no list on a page of the main space or a made space starts in that space's `general` instead (Embedding a list).
+**A new task goes there unless it is made in a list's view or names a list**: from `c t`, New task, My tasks' **New task**, an assistant's `create_task`, `POST /api/tasks` without `list`; one made in an embed of no list on a page of the main space or a made space starts in that space's `general` instead (Embedding a list).
 It is yours alone, with one user too (the task is kept in your files, `~/<user>/home/_tasks/`): what you capture is seen by nobody until you file it.
 There is no shared Inbox: one with no private folder of their own (Zonewiki, a visitor) has none, and a write that would put a task there is refused ("Only a signed-in user has an Inbox: name a list", `inboxRefused` in `go/internal/tasks/tasklists.go`).
 An Inbox shows only the tasks in no list of its user's own files, their private spaces' too (`InScope`, by `InboxOwner`): a shared task in no list, which no door writes but a file changed by hand or the tasks from before the wiki was named can hold, is in no one's Inbox; All tasks shows it, and a start files the main space's (The list general).
@@ -2510,7 +2512,7 @@ Under `(pointer: coarse)` cards have `touch-action: pan-y`; `.tasks-list` has `o
 | **g a** | Go to `/tasks`, all tasks |
 | **g t** | Go where the Tasks link goes (My tasks, or the view you were on last) |
 | **c t** | A new task in your Inbox, starting today: from any page and the same on every one (Modules → New task from anywhere in `docs/spec/navigation.md`) |
-| **n** | The list's own + New |
+| **n** | The list's own New task |
 | **j** / **↓**, **k** / **↑** | Select the next / previous task (from the last back to the first) |
 | **Shift+j/k**, **Shift+↑/↓** | Take the tasks passed along (Selecting several tasks) |
 | **Shift+click**, **Ctrl/Cmd+click** | Select several tasks: a range, one more (Selecting several tasks) |

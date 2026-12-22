@@ -50,7 +50,7 @@
   <div class="shared-new-banner" id="same-name-banner" role="note">
     <span>Did you mean {{range $i, $s := .SameName}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}? The link points at <code>{{or .SpaceNew .Slug}}</code>, which isn't there.</span>
     <form method="post" action="/relink" class="conflict-actions"><input type="hidden" name="slug" value="{{or .SpaceNew .Slug}}"><input type="hidden" name="on" value="{{.LinkOn}}">
-      {{- range .SameName}}<button type="submit" class="btn btn-small btn-primary" name="target" value="{{.}}">Link to {{.}}</button>{{end -}}
+      {{- range .SameName}}<button type="submit" class="btn btn-small" name="target" value="{{.}}">Link to {{.}}</button>{{end -}}
       <button type="button" class="btn btn-small" id="same-name-new">Write a new page</button></form>
   </div>
   {{- end}}
@@ -71,7 +71,7 @@
     {{- if .OfferOn}}
     {{- /* One click makes it there: the link that led here is pointed at it (POST /link-new). */}}
     <span>{{template "sign_everyone"}} This new page is shared: everyone who uses the wiki will see it.</span>
-    <form method="post" action="/link-new" class="conflict-actions"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="on" value="{{.OfferOn}}"><button type="submit" class="btn btn-small btn-primary" id="shared-new-there">{{if .OfferGroup}}Make it a page of @{{.OfferGroup}}{{else}}Make it private{{end}}</button><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></form>
+    <form method="post" action="/link-new" class="conflict-actions"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="on" value="{{.OfferOn}}"><button type="submit" class="btn btn-small" id="shared-new-there">{{if .OfferGroup}}Make it a page of @{{.OfferGroup}}{{else}}Make it private{{end}}</button><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></form>
     {{- else}}
     <span>{{template "sign_everyone"}} This new page is shared: everyone who uses the wiki will see it. For a {{if .OfferGroup}}page of @{{.OfferGroup}}{{else}}private page{{end}}, link to <code>[[{{.PrivateOffer}}]]</code> instead.</span>
     <span class="conflict-actions"><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></span>

@@ -368,15 +368,15 @@ def test_opens_edit_holds_its_name_and_wip_limit(page, wiki):
 
 
 def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, wiki):
-    """The tab shown, where tabs are yours to change, carries a ▾: a click
+    """The tab shown, where tabs are yours to change, carries a caret: a click
     on it opens its menu instead of switching to it again; a click on
     another tab switches, with no menu."""
     tabs_edit_mine(page)
     active = page.locator("#tasks-tabs .active")
     page.goto("/tasks?list=mine&view=today")
     expect(active).to_have_text(["Today"])
-    content = active.evaluate("b => getComputedStyle(b, '::after').content")
-    assert "▾" in content, content
+    drawn = active.evaluate("b => { const s = getComputedStyle(b, '::after'); return [s.maskImage, s.width, s.height]; }")
+    assert "M4.5 6.5L8 10" in drawn[0] and "auto" not in drawn, drawn
     active.click()
     expect(page.locator(".task-menu-title")).to_have_text("Tab: Today")
     page.keyboard.press("Escape")
@@ -386,12 +386,12 @@ def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, w
 
 
 def test_the_header_gives_up_the_label_before_the_filter_field_is_cramped(page, wiki):
-    """A header as its line gets shorter: + New drops its label
+    """A header as its line gets shorter: New task drops its words
     first, with every tab still there and the toolbar beside them, and the
-    field keeps its 12rem, × and disk counted (js/taskfit.js); wide again, the label is
+    field keeps its 10rem, × and disk counted (js/taskfit.js); wide again, the label is
     back."""
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
-                          {"name": "Somewhat longer tab name", "filter": "#t"}])
+                          {"name": "Errands", "filter": "#t"}])
     label = page.locator("#task-add-btn .task-add-label")
     expect(label).to_be_visible()
     was = page.viewport_size
@@ -409,7 +409,7 @@ def test_the_header_gives_up_the_label_before_the_filter_field_is_cramped(page, 
     else:
         raise AssertionError("the label never went")
     assert now["fit"] == "label" and not now["more"] and header_lines(page)["lines"] == 1, now
-    assert now["field"] >= 12 * now["rem"], now
+    assert now["field"] >= 10 * now["rem"], now
     page.set_viewport_size(was)
     expect(label).to_be_visible()
 
@@ -450,20 +450,20 @@ def header_lines(page):
 def test_tabs_fold_before_the_toolbar_takes_a_second_line(page, wiki):
     """More tabs than leave the filter its room beside them: the last go
     under More ▾ and the toolbar stays on the tabs' line, with the field's
-    12rem to type in."""
+    10rem to type in."""
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
                    + [{"name": f"Tab {i}", "filter": f"#t{i}"} for i in range(1, 6)])
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     expect(page.locator(".tasks-tabs-more")).to_be_visible()
     wait_until(page, lambda: header_lines(page)["lines"] == 1)
     now = header_lines(page)
-    assert 3 <= now["tabs"] < 7 and now["field"] >= 191 and "wrap" not in now["fit"], now
-    # Sorted, the Order says its name and takes room: the header fits again,
-    # on one line or two, the field with its room and no fewer than three tabs.
+    assert 3 <= now["tabs"] < 7 and now["field"] >= 159 and "wrap" not in now["fit"], now
+    # Sorted, the Order says its name and takes room: more tabs fold, on one
+    # line, the field with its room.
     open_tab(page, "open")
     page.locator("select.tasks-sort").select_option("due")
-    wait_until(page, lambda: header_lines(page)["field"] >= 191)
-    assert header_lines(page)["tabs"] >= 3
+    wait_until(page, lambda: header_lines(page)["field"] >= 159)
+    assert header_lines(page)["lines"] == 1
 
 
 def test_typing_in_the_filter_moves_nothing_in_the_header(page, wiki):
@@ -488,15 +488,29 @@ def test_typing_in_the_filter_moves_nothing_in_the_header(page, wiki):
         assert page.locator(".tasks-header").evaluate(shape) == before, width
 
 
-def test_the_toolbar_takes_a_second_line_under_three_tabs(page, wiki):
-    """Tabs so long that three of them leave the filter no room: the
-    toolbar takes a line of its own rather than fold more, and the tabs'
-    line holds what fits of them."""
+def test_long_tab_names_dont_push_the_toolbar_down(page, wiki):
+    """Three long tab names in the sheet's 710px, beside Flat/Plan: tabs
+    fold down to the one shown, and the toolbar stays on their line."""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "This whole week", "filter": "by:+7"},
+                          {"name": "Waiting for others", "filter": "#w"}])
+    open_tab(page, "open")
+    expect(page.locator(".tasks-cut")).to_be_visible()
+    wait_until(page, lambda: header_lines(page)["field"] >= 159)
+    now = header_lines(page)
+    assert now["lines"] == 1 and "wrap" not in now["fit"] and now["tabs"] >= 1, now
+    expect(page.locator(".tasks-tabs-more")).to_be_visible()
+
+
+def test_the_toolbar_takes_a_second_line_under_a_tab_that_long(page, wiki):
+    """The tab shown so long that it alone leaves the filter no room: the
+    toolbar takes a line of its own, and the tabs' line holds what fits."""
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
-                   + [{"name": f"{'M' * 26} {i}", "filter": f"#t{i}"} for i in range(1, 4)])
+                   + [{"name": f"{'M' * 28} {i}", "filter": f"#t{i}"} for i in range(1, 4)])
+    page.locator(".tasks-tabs-more").click()
+    page.get_by_role("menuitem", name=f"{'M' * 28} 1").click()
     wait_until(page, lambda: header_lines(page)["lines"] == 2)
     now = header_lines(page)
-    assert now["tabs"] >= 3 and now["fit"].startswith("wrap") and now["field"] >= 191, now
+    assert now["fit"].startswith("wrap") and now["field"] >= 159, now
     header = page.locator(".tasks-header")
     assert box_of(page.locator("#tasks-tabs"))["x"] + box_of(page.locator("#tasks-tabs"))["width"] <= box_of(header)["x"] + box_of(header)["width"] + 1
 

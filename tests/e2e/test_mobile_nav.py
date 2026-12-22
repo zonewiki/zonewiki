@@ -438,9 +438,9 @@ def test_new_task_stays_on_the_page(team15b_mate, page, wiki):
 
 
 def test_new_task_is_the_same_on_every_page(page, wiki):
-    # c t presses no list's + New: on My tasks' Open tab, and on a list's own
+    # c t presses no list's New task: on My tasks' Open tab, and on a list's own
     # page, it is still a task in the Inbox that starts today. (On a page
-    # with My tasks it pressed that list's + New once, and what it made
+    # with My tasks it pressed that list's New task once, and what it made
     # depended on the tab.)
     page.request.post("/api/tasks/lists", data={"name": "shop"})
     today = date.today().isoformat()
@@ -457,7 +457,7 @@ def test_new_task_is_the_same_on_every_page(page, wiki):
         wait_until(page, lambda: any(t["title"] == title for t in page.request.get("/api/tasks").json()))
         made = next(t for t in page.request.get("/api/tasks").json() if t["title"] == title)
         assert (made.get("list"), made["start_date"]) == (None, today)
-    # The list's own + New: in the list, and no date on its Open tab.
+    # The list's own New task: in the list, and no date on its Open tab.
     page.locator("[id^=task-add-btn]").click()
     modal = page.locator(".task-edit-modal[open]")
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("shop")
@@ -479,7 +479,7 @@ def test_new_task_falls_back_to_my_tasks(page, wiki):
 
 def test_new_task_on_a_page_that_shows_a_list_goes_to_the_inbox(page, wiki):
     # c t is the same on every page: on one that shows a list (a pinned one
-    # too) its task is still the Inbox's; the list's own "+ New" adds to the list.
+    # too) its task is still the Inbox's; the list's own "New task" adds to the list.
     _home(page, wiki)
     page.goto("/page/main/tasks")
     new_task(page)

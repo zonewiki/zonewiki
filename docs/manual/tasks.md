@@ -47,15 +47,15 @@ A keep task can't repeat: both say what happens after done.
 
 - `c` then `t` on any page opens a new task in your **Inbox**, starting today; you stay on the page.
   On a phone, the **Task** button in the bottom bar does the same.
-- **+ New** (or `n`) in a task list makes a task there, with the list's tags.
+- **New task** (or `n`) in a task list makes a task there, with the list's tags.
   It starts on the first day the tab covers: today on Today, none on Open, next Monday on a tab that starts next Monday.
 - **Make a task** in the editor's formatting bar turns lines of a page into tasks and puts references to them in their place, handy for action items in meeting notes.
 - Your assistant can make tasks too (see [AI assistants](assistants.md)).
 
-Where **+ New** puts the task:
+Where **New task** puts the task:
 
-| Where you click **+ New** | The task goes to |
-|---------------------------|------------------|
+| Where you click **New task** | The task goes to |
+|------------------------------|------------------|
 | A list, on its own or on a page | That list |
 | **My tasks**, **All tasks**, or a task list filtered by person (`assignee=`) | Your **Inbox** |
 | A task list that shows several lists, on a page of the main space or of a space you write in | That space's list **general**, so the page's readers see it (the list is made with its first task) |
@@ -154,7 +154,7 @@ The control next to the tabs (or `d`) picks how the tasks are grouped:
 
 On every tab the **Order** menu (or `o`) sorts by **Manual**, **Due date** or **Created**; a tab saved with an order opens in it.
 Only Manual can be reordered by dragging.
-In the manual order the menu is only an icon; while a tab is sorted it is green and says by what, and its first entry, **Manual**, goes back.
+In the manual order the menu is only an icon; while a tab is sorted it is shaded and says by what, and its first entry, **Manual**, goes back.
 A sort lasts while the browser tab is open.
 
 The manual order is shared: where you drag a task, it moves for everyone who sees it.

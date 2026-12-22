@@ -10,7 +10,7 @@ Start a note in any of these ways:
 
 - press `c`, then `n`, on any page;
 - on a phone, tap **Note** in the tab bar at the bottom;
-- on the **Notes** page, click **+ New**.
+- on the **Notes** page, click **New note**.
 
 Type a title (or none, for "Untitled") and click **Create & Edit**.
 Write, then click **Done**, or press `Ctrl+S`.

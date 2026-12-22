@@ -1,8 +1,8 @@
 // A task app's header as it fits its width (tasks.js initTasksInstance): the
 // filter field keeps room to type (ROOM) on the tabs' line by giving up, in
-// this order, what costs least: + New's label, then tabs, from the last on
-// and never the one shown, which go under More ▾ at the line's end, down
-// to KEEP of them. Only then the toolbar takes a line of its own (wrap),
+// this order, what costs least: New task's words, then tabs, from the last on
+// and never the one shown, which go under More ▾ at the line's end. Only
+// where the tab shown is itself too long the toolbar takes a line of its own (wrap),
 // where every tab the line holds is back. Measured, not set by the window's
 // width: a list's column is as narrow on a wide screen as its words and
 // tabs make it. Not on a phone (≤640px), whose header is laid out by
@@ -11,9 +11,7 @@
 import { html, putHtml } from './html.js';
 import { ICONS } from './icons.js';
 
-const ROOM_REM = 12;
-// Tabs that stay on the line before the toolbar leaves it.
-const KEEP = 3;
+const ROOM_REM = 10;
 const phone = matchMedia('(max-width: 640px)');
 
 export function initTaskFit(app) {
@@ -55,7 +53,6 @@ const after = el => (el && !el.hidden ? el.offsetWidth + gap() : 0);
 const lineWidth = () => tabsEl.offsetWidth + after(more) + after(app.cutEl);
 // The tabs that may fold: all but the one shown, the last first.
 const foldable = () => [...tabsEl.querySelectorAll('[data-view], [data-tab]')].filter(b => !b.classList.contains('active')).reverse();
-const shown = () => tabsEl.querySelectorAll('[data-view]:not([data-folded]), [data-tab]:not([data-folded])').length;
 function unfold() {
   for (const b of folded()) delete b.dataset.folded;
   more.hidden = true;
@@ -67,7 +64,7 @@ function fold(b) {
 // The toolbar beside the tabs, with the field's room: nothing more to give up.
 const wrapped = () => !!toolbar && tabsEl.getClientRects().length > 0 && toolbar.getBoundingClientRect().top >= tabsEl.getBoundingClientRect().bottom - 1;
 const fits = need => !wrapped() && room() >= need;
-// One line: the label goes, then tabs down to KEEP; the label is back
+// One line: the label goes, then tabs down to the one shown; the label is back
 // where the folded tabs made its room.
 function fitLine(need) {
   header.dataset.fit = '';
@@ -75,7 +72,6 @@ function fitLine(need) {
   header.dataset.fit = 'label';
   if (fits(need)) return true;
   for (const b of foldable()) {
-    if (shown() <= KEEP) break;
     fold(b);
     if (!fits(need)) continue;
     header.dataset.fit = '';

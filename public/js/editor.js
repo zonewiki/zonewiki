@@ -344,7 +344,7 @@ if (editorTextarea && previewPane) {
     actions.className = 'conflict-actions';
     putHtml(actions, html`<button type="button" class="btn btn-small" id="conflict-reload">Reload theirs</button>${
       info.conflict ? html`<button type="button" class="btn btn-small" id="conflict-merge">Merge by hand</button>` : ''
-    }<button type="button" class="btn btn-small btn-primary" id="conflict-overwrite">Keep mine</button>`);
+    }<button type="button" class="btn btn-small" id="conflict-overwrite">Keep mine</button>`);
     banner.append(actions);
     // Above the formatting bar, the line read kept where it is in the
     // window: the browser's scroll anchoring doesn't take a read-only field

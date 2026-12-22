@@ -190,36 +190,42 @@
 .lists-rail[data-reorder] .lists-rail-pins .lists-rail-item[draggable="true"] { cursor: grab; }
 .lists-rail .lists-rail-item.is-dragging { opacity: .45; }
 
-/* Single compact header band: tabs on the left, filters + sort + New on the
+/* Single compact header band: tabs on the left, filters + sort + New task on the
    right. Wraps to a second line only when the viewport can't fit both. */
 .tasks-header {
-  display: flex; align-items: center; gap: .4rem .6rem;
-  margin-bottom: .6rem; flex-wrap: wrap;
-  border-bottom: 1px solid var(--border); padding-bottom: .35rem;
+  display: flex; align-items: center; gap: .5rem;
+  margin-bottom: .75rem; flex-wrap: wrap;
 }
-.tasks-header .btn { padding: .25rem .7rem; }
+/* What a finger taps: 36px inside the frame. */
+@media (max-width: 640px), (pointer: coarse) { .tasks-header { --control-h: calc(2.25rem + 2px); } }
+/* The New button's plus stands for its words where they don't fit. */
+.tasks-header .btn-primary > .ic { display: none; }
+/* In a page it isn't the view's main action: a plain button. */
+[data-rendered] .tasks-header .btn-primary { background: var(--field); color: var(--btn-fg); border-color: var(--border); box-shadow: none; }
+[data-rendered] .tasks-header .btn-primary:hover { border-color: var(--accent); color: var(--accent); }
+[data-rendered] .tasks-header .btn-primary:focus-visible { outline-color: var(--accent); }
 /* The phone's way to the filter field (below); elsewhere the field is there. */
 .tasks-filter-btn { display: none; }
 
 /* View selector — a segmented control: every view visible, one click to
-   switch, the current one filled with the primary colour. */
+   switch, the current one shaded. */
 .view-tabs {
   display: inline-flex; flex: none;
-  border: 1px solid var(--btn-primary); border-radius: var(--radius-m); overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden;
 }
 .view-tabs button {
   /* Flex-centre the label in a fixed-height box with line-height 1: the text
      box is then centred by construction, whatever the font's ascent/descent
      (a taller line-height put all the spare leading below the text). */
   display: inline-flex; align-items: center; justify-content: center;
-  height: 1.65rem; padding: 0 .75rem; border: none; margin: 0;
-  background: transparent; color: var(--fg);
-  font: inherit; font-size: var(--text-s); font-weight: 600; line-height: 1;
+  height: calc(var(--control-h) - 2px); padding: 0 .65rem; border: none; margin: 0;
+  background: transparent; color: var(--muted);
+  font: inherit; font-size: var(--text-s); font-weight: 500; line-height: 1;
   cursor: pointer; white-space: nowrap;
 }
-.view-tabs button + button { border-left: 1px solid var(--btn-primary); }
-.view-tabs button:hover { background: color-mix(in srgb, var(--btn-primary) 14%, transparent); }
-.view-tabs button.active { background: var(--btn-primary); color: var(--btn-primary-fg); }
+.view-tabs button + button { border-left: 1px solid var(--border); }
+.view-tabs button:hover { color: var(--fg); }
+.view-tabs button.active { background: var(--picked); color: var(--fg); font-weight: 600; }
 .view-tabs button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 /* Native option menus ignore the page theme; give them the surface colour
    instead of the browser default (near-black in dark mode). */
@@ -228,13 +234,14 @@
 }
 
 /* Filters/sort/New sit inline at the right end of the header band, on the
-   tabs' line. The 18rem basis (not the fields' natural width: the filter's
-   12rem, the Order's icon, +) is what keeps them there: the band wraps under
+   tabs' line. The 16rem basis (not the fields' natural width: the filter's
+   10rem, the Order's icon, +) is what keeps them there: the band wraps under
    the tabs only when less than that is left. */
 .tasks-toolbar {
-  display: flex; gap: .4rem; flex: 1 1 18rem; min-width: 0;
+  display: flex; gap: .5rem; flex: 1 1 16rem; min-width: 0;
   align-items: center; justify-content: flex-end;
 }
+.tasks-toolbar > :is(select, input, .chip-input) { min-height: var(--control-h); }
 .tasks-toolbar select, .tasks-toolbar input {
   padding: .25rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m);
   background: var(--field); color: var(--fg); font-size: var(--text-s);
@@ -293,9 +300,12 @@ div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-save { displ
   .tasks-toolbar div.chip-input:has(> input:not(:placeholder-shown)) > :is(.chip-input-clear, .chip-input-save),
   .tasks-toolbar div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > :is(.chip-input-clear, .chip-input-save) { visibility: visible; }
 }
-/* The tab shown, where it has a menu (js/taskeditabs.js): a ▾, since a
-   click on it opens the menu. */
-.view-tabs[data-tab-menu] button.active[data-menu]::after { content: "▾"; margin-left: .3rem; font-size: .75em; opacity: .85; }
+/* The tab shown, where it has a menu (js/taskeditabs.js): a caret, since
+   a click on it opens the menu. */
+.view-tabs[data-tab-menu] button.active[data-menu]::after {
+  content: ""; flex: none; width: .5625em; height: 1em; margin-left: .35rem;
+  background: currentColor; mask: var(--sign-caret) center / contain no-repeat;
+}
 /* In a dialog the modal's text-field rule would draw a second box. */
 .modal div.chip-input > input[type="text"] { width: auto; padding: .1rem .2rem; border: none; background: none; }
 .tag-chip {
@@ -336,13 +346,14 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 /* The header as it fits (js/taskfit.js, data-fit): what it gives up so the
    filter field keeps room to type. */
 .tasks-header[data-fit~="label"] .task-add-label { display: none; }
+.tasks-header[data-fit~="label"] .btn-primary { width: var(--control-h); padding-inline: 0; }
+.tasks-header[data-fit~="label"] .btn-primary > .ic { display: block; }
 .tasks-header[data-fit~="wrap"] .tasks-toolbar { flex-basis: 100%; }
 :root {
   --save-tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M3 1h8.5L14 3.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM5 2.5h5v3H5zM4.5 9h7v4h-7z'/%3E%3C/svg%3E");
 }
 /* Tabs the line can't hold, under More ▾ at its end. */
 .view-tabs [data-folded] { display: none; }
-.tasks-tabs-more[hidden] { display: none; }
 .tasks-header .tasks-tabs-more { flex: none; padding-inline: .5rem; color: var(--muted); font-size: var(--text-s); }
 /* Who a new tab is for, in the Save as tab dialog: Just me / Everyone. */
 .task-tab-whom { display: flex; gap: 1rem; align-items: center; border: 0; padding: 0; margin: .5rem 0 0; }
@@ -760,7 +771,7 @@ div.task-card-comment > .task-comment-when { display: block; }
 /* 📝: a task has notes (its line hides them; a click on it shows them).
    Shown open or not, so opening a line changes nothing on it. */
 .task-has-notes {
-  font: inherit; font-size: var(--text-xs); padding: 0; border: none; background: none;
+  font: inherit; font-size: var(--text-xs); padding: 0; border: none; background: none; color: var(--muted);
   border-radius: var(--radius-s); cursor: pointer;
 }
 .task-has-notes:hover { background: var(--btn-bg); }
@@ -811,26 +822,23 @@ div.task-card-comment > .task-comment-when { display: block; }
   }
 }
 
-.tasks-more-btn[hidden] { display: none; }
-.tasks-more-btn { display: inline-flex; align-items: center; justify-content: center; padding-inline: .45rem; color: var(--muted); }
+.tasks-more-btn { color: var(--muted); }
 .tasks-toolbar select.tasks-sort { flex: none; }
 .tasks-sort[hidden] { display: none; }
 /* The Order in the manual order: an icon, its words in its menu and its hover. */
 .tasks-toolbar select.tasks-sort:not(.tasks-sort--on) {
-  width: 2rem; padding: .25rem 0; color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='14' viewBox='0 0 12 14'%3E%3Cpath d='M6 0l4 5H2zM6 14l-4-5h8z' fill='%236b7280'/%3E%3C/svg%3E");
+  width: var(--control-h); padding: .25rem 0; color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3v10M2.75 10.75L5 13l2.25-2.25M11 13V3M8.75 5.25L11 3l2.25 2.25'/%3E%3C/svg%3E");
   background-position: center;
 }
-/* Sorted: it takes the accent and says by what, so a list that doesn't
+/* Sorted: it is shaded, as what is chosen, and says by what, so a list that doesn't
    drag shows why; its first entry is the way back. */
 .tasks-toolbar select.tasks-sort--on {
-  border-color: var(--btn-primary);
-  background-color: color-mix(in srgb, var(--btn-primary) 14%, var(--field));
+  background-color: var(--picked);
   font-weight: 600;
 }
 /* What the Open tab shows: one list, the Plan board, by person, by list.
-   A segmented control lighter than the tabs it modifies: an outline in the
-   border's grey, the current choice shaded, not filled. */
+   A segmented control as the tabs beside it. */
 .tasks-cut {
   flex: none; display: inline-flex;
   border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden;
@@ -838,16 +846,15 @@ div.task-card-comment > .task-comment-when { display: block; }
 .tasks-cut[hidden], .tasks-cut button[hidden] { display: none; }
 .tasks-cut button {
   display: inline-flex; align-items: center; justify-content: center;
-  height: 1.65rem; padding: 0 .55rem; border: none; margin: 0;
+  height: calc(var(--control-h) - 2px); padding: 0 .6rem; border: none; margin: 0;
   background: transparent; color: var(--muted);
   font: inherit; font-size: var(--text-s); line-height: 1;
   cursor: pointer; white-space: nowrap;
 }
 .tasks-cut button:not([hidden]) ~ button:not([hidden]) { border-left: 1px solid var(--border); }
 .tasks-cut button:hover { color: var(--fg); }
-.tasks-cut button[aria-pressed="true"] { background: var(--code-bg); color: var(--fg); font-weight: 600; }
+.tasks-cut button[aria-pressed="true"] { background: var(--picked); color: var(--fg); font-weight: 600; }
 .tasks-cut button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
-@media (pointer: coarse) { .tasks-cut button { height: 2.25rem; } }
 .task-meta-right { margin-left: auto; display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 
 .task-skip-btn {
@@ -912,10 +919,7 @@ div.task-card-comment > .task-comment-when { display: block; }
 .tasks-datepicker button.dp-day:hover { background: var(--btn-bg); }
 .tasks-datepicker .dp-blank { visibility: hidden; }
 .tasks-datepicker .dp-today { outline: 1px solid var(--border); }
-.tasks-datepicker .dp-selected {
-  background: var(--btn-primary); color: var(--btn-primary-fg);
-}
-.tasks-datepicker .dp-selected:hover { background: var(--btn-primary); }
+.tasks-datepicker .dp-selected { background: var(--picked); font-weight: 600; }
 .tasks-datepicker .dp-disabled { opacity: .3; cursor: default; }
 .tasks-datepicker .dp-foot {
   display: flex; justify-content: flex-end; margin-top: .4rem;
@@ -938,7 +942,7 @@ div.task-card-comment > .task-comment-when { display: block; }
   flex: 1 1 auto; min-width: 0;
 }
 .tasks-datepicker .dp-quick-btn:hover { background: var(--btn-bg); }
-.tasks-datepicker .dp-quick-btn.dp-selected { border-color: var(--btn-primary); }
+.tasks-datepicker .dp-quick-btn.dp-selected { border-color: var(--border-strong); }
 .tasks-datepicker .dp-quick-btn:disabled { opacity: .3; cursor: default; }
 @media (pointer: coarse) { .tasks-datepicker .dp-quick-btn { padding: .55rem .1rem; font-size: var(--text-s); } }
 /* Planned tasks (tasks.js taskHTML): in Focus already (start today or
@@ -1101,7 +1105,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-menu .task-menu-row button {
   width: auto; padding: .2rem .45rem; border: 1px solid var(--border); white-space: nowrap;
 }
-.task-menu .task-menu-row button[aria-pressed="true"] { background: var(--btn-primary); color: var(--btn-primary-fg); border-color: var(--btn-primary); }
+.task-menu .task-menu-row button[aria-pressed="true"] { background: var(--picked); font-weight: 600; }
 /* The key that does the same, at the row's right, where there is a keyboard
    (no part of the button's name: the alternative text is empty). */
 @media (hover: hover) and (pointer: fine) {
@@ -1526,17 +1530,18 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
      right under the tabs. The toolbar's parts are the header's own here. */
   .tasks-toolbar { display: contents; }
   .view-tabs { display: flex; flex: 1 1 0; min-width: 0; order: 1; }
-  .tasks-filter-btn { display: inline-flex; align-items: center; order: 2; align-self: stretch; padding: .25rem .55rem; color: var(--muted); }
+  .tasks-filter-btn { display: inline-flex; order: 2; color: var(--muted); }
+  .tasks-header :is(.tasks-filter-btn, .tasks-more-btn, .btn-primary) { width: 2.5rem; padding-inline: 0; }
   .tasks-filter-btn svg { width: 1rem; height: 1rem; }
-  .tasks-filter-btn[aria-expanded="true"], .tasks-filtered .tasks-filter-btn { color: var(--fg); background: var(--code-bg); }
-  .tasks-header .tasks-more-btn { order: 3; align-self: stretch; }
+  .tasks-filter-btn[aria-expanded="true"], .tasks-filtered .tasks-filter-btn { color: var(--fg); background: var(--picked); }
+  .tasks-header .tasks-more-btn { order: 3; }
   .tasks-header [id^="task-add-btn"] { order: 4; }
   /* The line's end, where a second one follows. */
   .tasks-header:has(> .tasks-cut:not([hidden]), .tasks-sort:not([hidden]))::after {
-    content: ""; order: 5; flex-basis: 100%; height: 0; margin-bottom: -.4rem;
+    content: ""; order: 5; flex-basis: 100%; height: 0; margin-bottom: -.5rem;
   }
   .tasks-cut { order: 6; display: flex; flex: 1 1 0; }
-  .tasks-cut button { flex: 1 1 0; height: 1.95rem; padding: 0 .45rem; }
+  .tasks-cut button { flex: 1 1 0; padding: 0 .45rem; }
   .tasks-header select.tasks-sort { order: 7; }
   .tasks-header div.chip-input, .tasks-header > input, .tasks-toolbar > input { order: 8; flex: 1 1 100%; }
   .tasks-header:not(.tasks-filter-open):not(.tasks-filtered) :is(div.chip-input, .tasks-toolbar > input) { display: none; }
@@ -1553,12 +1558,11 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
     max-width: none; border-radius: var(--radius-l) var(--radius-l) 0 0;
     padding: .4rem .5rem calc(.6rem + env(safe-area-inset-bottom));
   }
-  .view-tabs button { flex: 1 1 0; height: 1.95rem; padding: 0 .25rem; }
-  /* The New button drops its label. */
+  .view-tabs button { flex: 1 1 0; padding: 0 .25rem; }
   .tasks-toolbar #task-filter-search { min-width: 0; }
   .tasks-toolbar select { padding-right: 1.4rem; background-position: right .4rem center; }
   .task-add-label { display: none; }
-  .tasks-header #task-add-btn { padding: .25rem .8rem; font-size: var(--text-l); line-height: 1; align-self: stretch; }
+  .tasks-header .btn-primary > .ic { display: block; }
   /* Compact phone editor: small fields share a line instead of each taking a
      full-width row, and spacing is tighter. */
   /* The form fills the full-screen dialog so the action bar sits at the
