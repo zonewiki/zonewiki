@@ -162,33 +162,34 @@ func privateChecksSpace(t *testing.T, wk *spacesTestWiki, name string) (people.S
 }
 
 // Only me of a folder of Private whose listing skipped an entry (a socket
-// named as a page, a folder below that can't be listed, in any case of
-// the folder's name, one sorted before its first page too, where the
-// look for folders of the name stops) refuses, nothing written: no page re-pointed, no
+// named as a page, a folder below that can't be listed, one sorted before
+// its first page too) refuses, nothing written: no page re-pointed, no
 // space's file. Skipped, a page there would keep a plain name of alice's
-// list that the space then reads as its own (keepPlainListsFind).
+// list that the space then reads as its own (keepPlainListsFind). The
+// folder is the one Only me takes (~/alice/journal), not one of the name in
+// her personal space, whose pages stay there.
 func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
-		for _, at := range []string{"journal/deep", "Journal/deep", "journal/aaa"} {
-			folder, _, _ := strings.Cut(at, "/")
-			wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", folder, "day"): "# Day\n\n[[tasks: list=todo]]\n"})
+		day := layouttest.Private("alice", "journal", "day")
+		for _, below := range []string{"deep", "aaa"} {
+			wk := listNamesWiki(t, map[string]string{day: "# Day\n\n[[tasks: list=todo]]\n"})
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				spacesMustList(ph, t, wk, "alice", "todo", true)
 			})
-			skip(t, wk, layouttest.Own("alice", at, "odd.md"))
+			skip(t, wk, layouttest.Private("alice", "journal", below, "odd.md"))
 			var err error
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				_, err = wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
 			})
 			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), layouttest.Private("alice", "journal")) || strings.Contains(err.Error(), wk.Cfg.Data) {
-				t.Errorf("%s: %v", folder, err)
+				t.Errorf("%s: %v", below, err)
 			}
-			if text, _ := spacesPageText(t, wk, layouttest.Own("alice", folder, "day")); !strings.Contains(text, "[[tasks: list=todo]]") {
-				t.Errorf("%s: the page was re-pointed: %s", folder, text)
+			if text, _ := spacesPageText(t, wk, day); !strings.Contains(text, "[[tasks: list=todo]]") {
+				t.Errorf("%s: the page was re-pointed: %s", below, text)
 			}
 			if spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
-				t.Errorf("%s: the space's file was written", folder)
+				t.Errorf("%s: the space's file was written", below)
 			}
 		}
 	})
