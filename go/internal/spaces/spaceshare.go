@@ -641,7 +641,7 @@ func (sps *Spaces) sharePlain(user access.Asker, sp people.Space, moves map[stri
 		return nil, nil
 	}
 	user.Under = sps.LatestSettings().WithSpace(sp)
-	_, plain, err := sps.MoveAskPlain(user, moves)
+	_, plain, err := sps.spacePlain(user, moves)
 	return plain, err
 }
 

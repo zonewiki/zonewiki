@@ -335,7 +335,7 @@ func plainLinksUnreadable(t *testing.T, w *spacesTestWiki, slug string) {
 // A moving page that can't be read refuses Share… (sharePlain), the
 // write-time yes (movePlainYes) and Make private's check
 // (makePrivateMoveChecked) rather than judge its links as none: no yes,
-// no list.
+// no list, and a refusal in End's words, not a bare error.
 func TestPlainLinksUnreadPageRefuses(t *testing.T) {
 	t.Parallel()
 	const folder = "~/alice/journal"
@@ -355,15 +355,17 @@ func TestPlainLinksUnreadPageRefuses(t *testing.T) {
 	}
 	plainLinksUnreadable(t, w, folder+"/j")
 	sp := people.Space{Name: "team", Title: "Team", Entries: []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob"}}}
-	if plain, err := w.sharePlain(alice, sp, moves); err == nil {
-		t.Errorf("Share… judged an unread page: %q", plain)
+	said := func(err error) bool {
+		return spacesRefusedWith(err, refusal.RefusedInvalid) && err.Error() == pages.MsgFolderMoveUnread.With(folder).String()
 	}
-
-	if yes, err := w.movePlainYes(alice, moved, nil); err == nil {
-		t.Errorf("a yes over an unread page: %q", yes)
+	if plain, err := w.sharePlain(alice, sp, moves); !said(err) || plain != nil {
+		t.Errorf("Share… judged an unread page: %q, %v", plain, err)
+	}
+	if yes, err := w.movePlainYes(alice, moved, nil); !said(err) || yes != "" {
+		t.Errorf("a yes over an unread page: %q, %v", yes, err)
 	}
 	mk := makePrivate{moves: moved, again: true} // resumed: its pages move one by one
-	if err := w.makePrivateMoveChecked(alice, &mk); err == nil || mk.plain != nil {
+	if err := w.makePrivateMoveChecked(alice, &mk); !said(err) || mk.plain != nil {
 		t.Errorf("Make private checked an unread page: %v, %q", err, mk.plain)
 	}
 }

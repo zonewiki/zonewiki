@@ -224,7 +224,7 @@ func (sps *Spaces) makePrivateMoveChecked(user access.Asker, mk *makePrivate) er
 	}
 	yes := ""
 	if len(mk.moves) > 0 {
-		ask, plain, err := sps.MoveAskPlain(user, mk.moves)
+		ask, plain, err := sps.spacePlain(user, mk.moves)
 		if err != nil {
 			return err
 		}
@@ -527,9 +527,9 @@ func (sps *Spaces) folderMoveYes(user access.Asker, from, to string, plain map[s
 // which the question of Share…, Make private or End stands for: refused
 // where the move would write as their words other links than asked,
 // the ones that question listed, so none goes plain unasked; and where
-// they can't be worked out (MoveAskPlain's err).
+// they can't be worked out (spacePlain's err).
 func (sps *Spaces) movePlainYes(user access.Asker, moved map[string]string, asked map[string][]string) (string, error) {
-	ask, plain, err := sps.MoveAskPlain(user, moved)
+	ask, plain, err := sps.spacePlain(user, moved)
 	if err != nil {
 		return "", err
 	}
