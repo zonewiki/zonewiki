@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
@@ -184,7 +185,7 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %v", key, err)
 	}
 	folder := filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(key))))
-	there, blocked, err := walkWay(data, key)
+	there, blocked, _, err := walkWay(data, key)
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
@@ -203,43 +204,48 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 // parts there or not (one not there is unmadeWay's question, or the
 // store's open's); an error where one has (no store is read through a
 // link: the way a git store judges below its root, judged above it), or
-// a part can't be looked at; never storage.ErrNotExist. nil for "", a
+// a part can't be looked at; never storage.ErrNotExist. A file's wraps
+// syscall.ENOTDIR, as a file on a page's way below the root does (no page
+// can be there: storage.NoPageFile); a link's doesn't: what it leads to
+// may hold the pages. nil for "", a
 // wiki kept whole (Data itself is resolved: config). It follows nothing.
 func (st *Store) storeWay(key storage.StoreKey) error {
 	if key == "" {
 		return nil
 	}
-	_, blocked, err := walkWay(st.dataDir(), key)
+	_, blocked, link, err := walkWay(st.dataDir(), key)
 	switch {
 	case err != nil:
 		// %v, not %w: a part that can't be looked at is no "nothing there".
 		return fmt.Errorf("the way to the store %q can't be looked at: %v", key, err)
+	case link:
+		return fmt.Errorf("%s is a link, no folder: Zonewiki reads no store through a link", blocked)
 	case blocked != "":
-		return fmt.Errorf("%s is a link or a file, no folder: Zonewiki reads no store through a link", blocked)
+		return fmt.Errorf("%s is a file, no folder: %w", blocked, syscall.ENOTDIR)
 	}
 	return nil
 }
 
 // walkWay: each part of the store key's folder below data judged by an
 // lstat, from the top (~, ~/alice, ~/alice/home): there, whether every
-// part is; blocked, the first that is a link or a file; err, an lstat's
+// part is; blocked, the first that is a link (link) or a file; err, an lstat's
 // error other than not there. A part not there ends the walk (nothing
 // below it can be). It follows no link but data itself.
-func walkWay(data string, key storage.StoreKey) (there bool, blocked string, err error) {
+func walkWay(data string, key storage.StoreKey) (there bool, blocked string, link bool, err error) {
 	p := data
 	for _, part := range strings.Split(place.StoreFolder(string(key)), "/") {
 		p = filepath.Join(p, part)
 		fi, err := os.Lstat(p)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			return false, "", nil
+			return false, "", false, nil
 		case err != nil:
-			return false, "", err
+			return false, "", false, err
 		case fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir():
-			return false, p, nil
+			return false, p, fi.Mode()&fs.ModeSymlink != 0, nil
 		}
 	}
-	return true, "", nil
+	return true, "", false, nil
 }
 
 // unmadeSaid: err, why unmadePath refused the store key, logged where it

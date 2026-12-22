@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -73,6 +74,27 @@ func TestStoreWayRefusesALinkedStore(t *testing.T) {
 				t.Errorf("the file linked to: %q, %v", b, err)
 			}
 		})
+	}
+}
+
+// A file at a store's folder, or on the way to it, is told as a file on a
+// page's way below the root is (syscall.ENOTDIR: no page can be there),
+// still never "not there"; a link isn't (its folder may hold the pages).
+func TestStoreWayTellsAFileFromALink(t *testing.T) {
+	st := firstWriteStore(t, true)
+	data := st.dataDir()
+	if err := os.WriteFile(filepath.Join(data, "plans"), []byte("raw"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(data, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	for key, file := range map[storage.StoreKey]bool{"plans": true, "linked": false} {
+		err := st.storeWay(key)
+		storeWayRefused(t, string(key), err)
+		if errors.Is(err, syscall.ENOTDIR) != file {
+			t.Errorf("%s: %v; ENOTDIR wanted: %v", key, err, file)
+		}
 	}
 }
 
