@@ -112,6 +112,49 @@ func TestInitRefusesALostWikisSpace(t *testing.T) {
 	}
 }
 
+// A plain start on such a copy answers with --init's refusal, never with
+// the words that send its files into main/ by hand; main/'s own _tasks/
+// is no reason to refuse it so, nor is a folder of pages alone.
+func TestAPlainStartRefusesALostWikisSpaceAsInitDoes(t *testing.T) {
+	st := initFolderStore(t, "main/_tasks/lists.json", "garden/plan.md", "garden/_tasks/lists.json", "a.md")
+	want := st.InitFolder(func(string) (bool, bool) { return true, true })
+	st.Cfg.Init = false
+	if got := st.NewWikiError(); got == nil || want == nil || got.Error() != want.Error() {
+		t.Errorf("the plain start says %v, want --init's %v", got, want)
+	}
+	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "garden", "_tasks")); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.NewWikiError(); got == nil || !strings.Contains(got.Error(), "isn't a wiki yet") {
+		t.Errorf("with pages alone: %v", got)
+	}
+}
+
+// A folder with an _assets/ may be a space's that never kept a task, or
+// a folder of notes: --init asks, naming it apart from the others and
+// saying that main's members read it after a yes; where no one can be
+// asked, the refusal says so too. A folder without one gets no such words.
+func TestInitNamesAFolderThatMayBeASpaces(t *testing.T) {
+	st := initFolderStore(t, "garden/plan.md", "garden/_assets/a.png", "notes/a.md")
+	const said = "garden/ may be a space's"
+	var question string
+	if err := st.InitFolder(func(q string) (bool, bool) { question = q; return false, true }); err == nil {
+		t.Error("moved on a no")
+	}
+	if !strings.Contains(question, said) || !strings.Contains(question, "every member of the main space reads") || strings.Contains(question, "notes/ may be") {
+		t.Errorf("asked %q, want garden/ alone named as possibly a space's", question)
+	}
+	if err := st.InitFolder(func(string) (bool, bool) { return false, false }); err == nil || !strings.Contains(err.Error(), said) {
+		t.Errorf("no one to ask: %v, want garden/ named", err)
+	}
+	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "garden", "_assets")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InitFolder(initFolderAsk(&question)); err != nil || strings.Contains(question, "may be") {
+		t.Errorf("without _assets/: %v, asked %q", err, question)
+	}
+}
+
 // --init on a folder whose files are all in main/: no question, main/
 // made the main space's repository in place, its files Zonewiki's first
 // commit, then the format file: a wiki of one store per space.

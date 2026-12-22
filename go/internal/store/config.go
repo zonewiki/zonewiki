@@ -481,8 +481,9 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 // it holds none. Zonewiki's own checkout is told apart; else it may be a
 // folder of notes (--init moves it into main/) or a wiki of an older Zonewiki
 // from before the file, cloned without its .zone (Zonewiki 0.9 takes it
-// on first). A .git beside the files gets rootRepoNoWiki's words, as
-// --init refuses such a folder.
+// on first). A .git beside the files gets rootRepoNoWiki's words, and a
+// lost wiki's space among them --init's refusal (initSpaceIn), as --init
+// refuses such a folder.
 func filesWithoutFormatError(dir string, names []string) error {
 	if len(names) == 0 {
 		return nil
@@ -496,6 +497,13 @@ func filesWithoutFormatError(dir string, names []string) error {
 		return err
 	} else if git {
 		return rootRepoNoWiki(dir, names)
+	}
+	for _, name := range names {
+		if folder, ok := strings.CutSuffix(name, "/"); ok && folder != string(mainStore) {
+			if err := initSpaceIn(dir, folder); err != nil {
+				return err
+			}
+		}
 	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files move into main/, "+
 		"the main space's folder, and become its pages and the first commit of its history. If that is what you want, "+

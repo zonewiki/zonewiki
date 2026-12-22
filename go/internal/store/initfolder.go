@@ -190,19 +190,55 @@ func (st *Store) initTop() ([]string, error) {
 // holds a task store's folder (taskfiles.DirName), which no folder of
 // pages does: a space's, of a wiki whose .zone/ was lost (a copy
 // without it, its histories too), whose members main's aren't; nil
-// where it holds none, an error where that can't be told. A space that
-// never kept a task can't be told from pages: the question names it.
+// where it holds none, an error where that can't be told. Asked by
+// --init (initTop) and by a plain start (filesWithoutFormatError), whose
+// words would else have it moved into main/ by hand. A space that never
+// kept a task isn't refused: with an _assets/ the question says it may be
+// a space's (initMayBeSpaces), without one it looks like any folder of
+// pages, and is only listed.
 func initSpaceIn(data, name string) error {
-	switch _, err := os.Lstat(filepath.Join(data, name, taskfiles.DirName)); {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil
-	case err != nil:
-		return fmt.Errorf("%s can't be looked at, to see whether it is a space's folder, before --init moves it: %v", name, err)
+	if holds, err := initHolds(data, name, taskfiles.DirName); err != nil || !holds {
+		return err
 	}
 	return fmt.Errorf("%s holds %s/%s, as a wiki keeps a space's tasks, so %s is a space's folder of a wiki that lost "+
 		"its .zone/, which --init would move into main/, where main's members read it: nothing moved. Take .zone/ back "+
 		"from a backup; if there is none, move %s out of the folder, then start again with --init",
 		data, name, taskfiles.DirName, name, name)
+}
+
+// initHolds: whether the folder name at the top of data holds an entry
+// called entry; an error where that can't be told.
+func initHolds(data, name, entry string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(data, name, entry))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("%s can't be looked at, to see whether it is a space's folder, before --init moves it: %v", name, err)
+	}
+	return err == nil, nil
+}
+
+// initMayBeSpaces: what the question says of the folders among top that
+// hold an _assets/, as a space's does once a file was uploaded, and as a
+// folder of notes may: they may be a space's, and who reads them after a
+// yes. "" where there is none; else it ends in a space.
+func initMayBeSpaces(data string, top []string) (string, error) {
+	var may []string
+	for _, name := range top {
+		folder, ok := strings.CutSuffix(name, "/")
+		if !ok {
+			continue
+		}
+		switch holds, err := initHolds(data, folder, "_assets"); {
+		case err != nil:
+			return "", err
+		case holds:
+			may = append(may, name)
+		}
+	}
+	if len(may) == 0 {
+		return "", nil
+	}
+	return fmt.Sprintf("%s may be a space's, of a wiki that lost its .zone/ (there is an _assets/ in it, as where a space "+
+		"keeps its uploads): once it is in main/, every member of the main space reads it. ", strings.Join(may, ", ")), nil
 }
 
 // initGitIn: the first .git (a folder or a file) at any depth of the
@@ -264,7 +300,8 @@ func initForeignMain(main string) error {
 }
 
 // initMove: the entries top moved into main (made where it isn't
-// there) once ask says yes, each by initMoveOne and synced
+// there) once ask, told which may be a space's (initMayBeSpaces), says
+// yes, each by initMoveOne and synced
 // (Config.Sync); refused, nothing moved, on a no, where no one can be
 // asked, or where main holds an entry of the name already (initClash).
 func (st *Store) initMove(main string, top []string, ask InitAsk) error {
@@ -273,14 +310,18 @@ func (st *Store) initMove(main string, top []string, ask InitAsk) error {
 			return err
 		}
 	}
+	may, err := initMayBeSpaces(st.Cfg.Data, top)
+	if err != nil {
+		return err
+	}
 	names := strings.Join(top, ", ")
 	yes, asked := ask(fmt.Sprintf("%s holds files at its top (%s). A wiki keeps the main space's pages in main/, so --init "+
-		"moves them into %s and makes them its first commit. Move them? [y/N] ", st.Cfg.Data, names, main))
+		"moves them into %s and makes them its first commit. %sMove them? [y/N] ", st.Cfg.Data, names, main, may))
 	switch {
 	case !asked:
 		return fmt.Errorf("%s holds files at its top (%s), which --init would move into main/, the main space's folder, "+
-			"and no one can be asked (no terminal): nothing moved. Start Zonewiki with --init once on a terminal to answer, "+
-			"or move them into main/ yourself and start again", st.Cfg.Data, names)
+			"and no one can be asked (no terminal): nothing moved. %sStart Zonewiki with --init once on a terminal to answer, "+
+			"or move them into main/ yourself and start again", st.Cfg.Data, names, may)
 	case !yes:
 		return fmt.Errorf("nothing moved: %s is as it was. Move the files into main/ yourself and start again with --init, "+
 			"or set ZONE_DATA to an empty folder or to your wiki", st.Cfg.Data)
