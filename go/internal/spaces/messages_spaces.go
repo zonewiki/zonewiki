@@ -47,9 +47,11 @@ const msgSpaceMoveUntold message = "Nothing was changed: an earlier move isn't f
 // Making a space and its member list (spaceops.go: MakeSpaceOp,
 // CheckSpaceEntries, SpaceMembersOp).
 const (
-	msgSpaceNameTaken         = access.MsgSpaceNameTaken
-	msgSpaceNoOne     message = "%s names no user or group of this wiki."
-	msgShareGuide     message = "Nothing was shared: %s is a guide, which every member's assistant would follow there: move or delete it first"
+	msgSpaceNameTaken = access.MsgSpaceNameTaken
+	// A name place.ReservedSpaceNames keeps from new made spaces.
+	msgSpaceNameReserved message = "\"%s\" can't be a space's name: Zonewiki keeps it for folders of its own."
+	msgSpaceNoOne        message = "%s names no user or group of this wiki."
+	msgShareGuide        message = "Nothing was shared: %s is a guide, which every member's assistant would follow there: move or delete it first"
 	// Share…'s task lists (shareTasks, shareAsk, shareEnd): a list folder
 	// its registry doesn't name (made by hand); the question (%s) with the
 	// lists that go along; what is left once the pages moved.

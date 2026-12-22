@@ -126,7 +126,8 @@ var NoSpaceNames = []string{PrivateWord, MainSpaceName, EveryoneEntry, AdminsEnt
 // but not once each space is its own store (SpaceStores): spaces, the
 // old layout's folder; groups, 0.7's groups' folder (FormerGroupsFolder);
 // home, a user's personal space's name there. The format refuses a wiki
-// with such a space until the run names a new name for it. Not in
+// with such a space until the run names a new name for it, and none is
+// made anew (spaces' newSpaceNameOf, adopt's KeyKind). Not in
 // NoSpaceNames, which would make today's such space no one's. Read,
 // never changed.
 var ReservedSpaceNames = []string{SpacesDir, FormerGroupsFolder(), personalSpaceName}

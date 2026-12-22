@@ -169,7 +169,8 @@ func (sps *Spaces) shareAskedStill(user access.Asker, space string, from place.P
 
 // shareNameFree: nil where Share… of user's private space, its store
 // key private, may make the made space name: it is taken by nothing
-// (SpaceNameTaken), or, under SpaceStores, by its file alone, which
+// (SpaceNameTaken) and a new space may have it (newSpaceNameOf), or,
+// under SpaceStores, it is taken by its file alone, which
 // Share… takes back (shareTakesBack); else refused as taken. A move of the
 // private space itself left open is said as that (spaceMoveNaming: being
 // shared or made private, nothing written): the next start finishes it,
@@ -181,7 +182,8 @@ func (sps *Spaces) shareNameFree(user access.Asker, stores bool, private, name s
 		}
 	}
 	if !sps.SpaceNameTaken(name) {
-		return nil
+		_, err := newSpaceNameOf(name)
+		return err
 	}
 	if !stores || sps.spaceNameTakenElse(name) {
 		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)

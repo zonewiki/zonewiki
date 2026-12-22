@@ -153,6 +153,7 @@ A **space** is a folder `<name>/` with a member list: whoever is on it sees ever
 
 1. Under **Make a space**, choose who it is for: **With others** (the default) or **Only me** (a private space, below).
 2. Give it a name (lowercase letters, digits and hyphens) and, if you like, a title.
+   A few names, such as `main` or `home`, are Zonewiki's own; it says so when you try one.
 3. Add who else is in it: type a user, a group (`@family`), `everyone` or `admins`, choose whether they read, write or own, and click **Add**.
    Matching names are offered as you type.
 4. Click **Make the space**.

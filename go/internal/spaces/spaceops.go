@@ -96,6 +96,18 @@ func SpaceNameOf(text string) (string, error) {
 	return name, nil
 }
 
+// newSpaceNameOf: SpaceNameOf for a made space not there yet, which has
+// none of the names the format step and adopt refuse either
+// (place.ReservedSpaceNames). A private space may be called spaces or
+// groups: its folder is in its user's.
+func newSpaceNameOf(text string) (string, error) {
+	name, err := SpaceNameOf(text)
+	if err == nil && slices.Contains(place.ReservedSpaceNames, name) {
+		return "", refusal.Refuse(msgSpaceNameReserved, name)
+	}
+	return name, err
+}
+
 // SpaceNameTaken: no new space may have the name, for good (but Share…'s
 // take-back, which asks shareTakesBack besides): a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
@@ -227,7 +239,7 @@ func (sps *Spaces) MayMakeSpace(user access.Asker) bool {
 // MakeSpaceOp makes the space nameText for user, who owns it: its file,
 // with the title (its name where empty) and the entries besides theirs
 // (user's own, if named, made to own). Refused for who may not write, for
-// a name no space can have (SpaceNameOf) and one taken (SpaceNameTaken:
+// a name no new space can have (newSpaceNameOf) and one taken (SpaceNameTaken:
 // "taken" is all that is said), and for entries that can't be a list.
 // The file is all: the folder and its home come after, at the first visit
 // of someone in the space who writes (SpaceHomeText), since a change of a
@@ -236,7 +248,7 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 	if !sps.MayMakeSpace(user) {
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 	}
-	name, err := SpaceNameOf(nameText)
+	name, err := newSpaceNameOf(nameText)
 	if err != nil {
 		return "", err
 	}
@@ -688,7 +700,7 @@ func (sps *Spaces) LeaveSpaceOp(user access.Asker, name string) error {
 // (FolderFreeToTake). Without it, such a folder takes the name as any
 // does (the command then says how to ask).
 func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry, folderExists bool) (string, error) {
-	name, err := SpaceNameOf(nameText)
+	name, err := newSpaceNameOf(nameText)
 	if err != nil {
 		return "", err
 	}
