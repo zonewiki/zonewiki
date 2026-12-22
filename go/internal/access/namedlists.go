@@ -5,6 +5,8 @@
 package access
 
 import (
+	"html"
+	"net/url"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -34,8 +36,8 @@ func listTexts(msg string) []string {
 
 // listNamings: where in text (one of listTexts') a list may be named,
 // each the text from there on: after a "#", in a query of the Tasks
-// page's address (addressNamings of its "list="), and in an embed
-// (embedNamings).
+// page's address (addressNamings of its "list=", its value cleaned as
+// that page cleans it: CleanList), and in an embed (embedNamings).
 func listNamings(text string) []string {
 	var out []string
 	for rest := text; ; {
@@ -55,12 +57,21 @@ func listNamings(text string) []string {
 		if end := strings.IndexFunc(after, unicode.IsSpace); end >= 0 {
 			query = after[:end]
 		}
-		for part := range strings.SplitSeq(query, "&") {
+		for part := range strings.SplitSeq(html.UnescapeString(query), "&") {
 			if value, ok := strings.CutPrefix(part, "list="); ok {
-				out = append(out, addressNamings(value)...)
+				out = append(out, addressNamings(tasksyntax.CleanList(queryValue(value)))...)
 			}
 		}
 	}
+}
+
+// queryValue: value, a query's, as an address is read ("+" and "%20" a
+// space); one with a "%" that is no escape keeps its escapes.
+func queryValue(value string) string {
+	if read, err := url.QueryUnescape(value); err == nil {
+		return read
+	}
+	return strings.ReplaceAll(value, "+", " ")
 }
 
 // addressNamings: where in value, a list's address, the list may be

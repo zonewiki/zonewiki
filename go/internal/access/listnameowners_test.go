@@ -457,7 +457,10 @@ func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
 		"see #NewPlan": true, "see %23newplan": true, "see &#35;newplan": true, "see &num;NEWPLAN.": true, "%2523newplan": true,
 		"see /tasks?list=newplan": true, "https://host/tasks?view=board&list=frsh/newplan": true, "(/tasks?list=frsh%2Fnewplan).": true,
 		"/tasks?view=board&amp;list=newplan": true,
-		"see [[tasks: list=newplan]]":        true, "see [[Tasks:view=board  LIST=frsh/NewPlan keep=1]]": true, "[[tasks: list=-newplan-]]": true,
+		"/tasks?list=+newplan":               true, "/tasks?list=%20newplan": true, "/tasks?list=frsh/newplan+": true, "/tasks?list=%23+NewPlan&view=board": true,
+		"/tasks?view=board&amp;list=%20newplan": true, "/tasks?list=-newplan-": true, "/tasks?list=100%&list=+newplan": true, "/tasks?list=+newplan%": true,
+		"/tasks?list=new+plan": false, "/tasks?list=+newplans": false, "/tasks?list=newplan+b": false, "/tasks?tag=+newplan": false,
+		"see [[tasks: list=newplan]]": true, "see [[Tasks:view=board  LIST=frsh/NewPlan keep=1]]": true, "[[tasks: list=-newplan-]]": true,
 		"%5B%5Btasks:%20list=frsh/newplan%5D%5D": true, "[[tasks: list=main/x list=private/shed/newplan]]": true,
 		"[[tasks: list=newplans]]": false, "[[tasks: tag=newplan newplan]]": false, "[[task: list=newplan]]": false, "[[Tasks]] list=newplan": false,
 		"[[tasks: view=board]] list=newplan": false,
@@ -486,7 +489,7 @@ func TestASourceCutOffInAListsNameIsHidden(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
 	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
-	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl", " [[tasks: list=newpl", " [[tasks: view=board list=newpl"} {
+	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl", " /tasks?list=+newpl", " [[tasks: list=newpl", " [[tasks: view=board list=newpl"} {
 		whole := strings.Repeat("ü", history.SourceMax-len(end)) + end
 		if got := ac.HideSourceNames(AsUser("outsider"), v, whole); got != "a private page" {
 			t.Errorf("cut off at %q: %q", end, got)
