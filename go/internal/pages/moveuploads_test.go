@@ -134,22 +134,37 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 // A page showing many large uploads is moved without their bytes held:
 // the check reads none of them but where a file of the same name and size
 // is there (compared a piece at a time), and the copies stream file by
-// file.
+// file. So the move of 80 MiB of files takes what the same move of files
+// of a few bytes does: what else a move takes (its page reads, the
+// landing's staging, and under the race detector, which empties a
+// sync.Pool at random, the regexps' buffers made anew) is in both.
 func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	storeNotYet(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
+	small, big := copiesMoveTakes(t, 1), copiesMoveTakes(t, 1<<20)
+	// A file held whole would add 16 MiB alone.
+	if big-small > 8<<20 {
+		t.Errorf("%d KiB taken for files of 1 MiB, %d KiB for files of a byte", big>>10, small>>10)
+	}
+}
+
+// copiesMoveTakes: the bytes allocated by the move to dev of a page of
+// the main space showing 64 uploads of size bytes, one of them, of 16
+// times that, there already with the same bytes.
+func copiesMoveTakes(t *testing.T, size int) int64 {
+	t.Helper()
 	cn := movesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	big := bytes.Repeat([]byte("x"), 1<<20)
+	bytesOf := bytes.Repeat([]byte("x"), size)
 	var text strings.Builder
 	for i := range 64 {
 		name := fmt.Sprintf("f%02d.bin", i)
-		movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, name), append([]byte(name), big...))
+		movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, name), append([]byte(name), bytesOf...))
 		text.WriteString("[f](/_assets/" + name + ")\n")
 	}
-	// A file of 16 MiB there already with the same bytes: compared, not read whole.
-	huge := append([]byte("f00.bin"), bytes.Repeat(big, 16)...)
-	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "f00.bin"), huge)
-	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "f00.bin"), huge)
+	// The one there already is compared, not read whole.
+	there := append([]byte("f00.bin"), bytes.Repeat(bytesOf, 16)...)
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Main, "f00.bin"), there)
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "f00.bin"), there)
 	movesPutFile(t, cn, "main/x.md", []byte(text.String()))
 	movesHistoryOn(t, cn)
 	var before, after runtime.MemStats
@@ -159,19 +174,13 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
-	written, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"))))
-	// The whole move is measured (its page reads, the landing's staging:
-	// about 4.4 MiB, twice that under the race detector) against 80 MiB of
-	// files: a file held whole would pass 16 MiB alone.
-	if got := after.TotalAlloc - before.TotalAlloc; got > 16<<20 {
-		t.Errorf("%d MiB taken for %d files", got>>20, len(written))
-	}
-	if len(written) != 64 {
+	if written, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))); len(written) != 64 {
 		t.Errorf("%d files where the copies go, want 64 (one there already)", len(written))
 	}
-	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "f63.bin"))); !bytes.Equal(got, append([]byte("f63.bin"), big...)) {
+	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), "f63.bin"))); !bytes.Equal(got, append([]byte("f63.bin"), bytesOf...)) {
 		t.Errorf("the last copy holds %d bytes", len(got))
 	}
+	return int64(after.TotalAlloc - before.TotalAlloc)
 }
 
 // Every form the wiki serves as a link to an upload of the space a page
