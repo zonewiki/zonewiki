@@ -138,7 +138,8 @@ func (r *formatRun) stageOldFormat() error {
 }
 
 // switchFromStage: P5 and P6 after a verified stage: the old format file
-// copied into it, the renames into the journal (still stage), then the
+// copied into it, the renames into the journal (still stage), the wiki
+// looked at once more (checkStill), then the
 // switch (switchOver), which begins with the guard. switching is set
 // before that, under the stage's write lock, so that a signal either
 // removes the stage before it or finishes the switch after it. A stop
@@ -163,6 +164,9 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	}
 	if err == nil {
 		err = r.switchPoint("guard", store.OldFormatFileName)
+	}
+	if err == nil {
+		err = r.checkStill(j.Head)
 	}
 	if err == nil {
 		err = r.writing(func() error { r.switching.Store(true); return nil })

@@ -35,7 +35,8 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	// into the archive comes before the one that makes ~/alice for
 	// ~/alice/home, so a kill once that folder is made leaves ~ there
 	// again (renameRefilled's folders alone).
-	for rel, text := range map[string]string{"~/note.md": "# Note\n", "spaces/~/alice/p.md": "# P\n", "_assets/pic.png": "PIC"} {
+	for rel, text := range map[string]string{"~/note.md": "# Note\n", "spaces/~/alice/p.md": "# P\n", "_assets/pic.png": "PIC",
+		".zone/watch/alice.json": `{"watch": {}, "seen": {"spaces/dev/b": {"at": 1, "sha": "o"}}}`} {
 		formatFrameWrite(t, template, rel, text)
 	}
 	formatFrameCommit(t, template)

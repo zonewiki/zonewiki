@@ -107,6 +107,7 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/access/place.go", "SpaceStoresPlaceOf"}:          "the new layout's reading itself, free of an Access, for PlaceOf's SpaceStores arm and the format's readers check",
 	{"internal/reformat/plan.go", "Plan.table"}:                 "the format's spaces table: each space's folder in the old layout",
 	{"internal/reformat/plan.go", "Plan.key"}:                   "the format's plan: a space's store's key in the new layout",
+	{"internal/reformat/watch.go", "watchedBound"}:              "the format's rewrite: the space whose repo a seen page is in, under the new layout",
 	{"internal/reformat/text.go", "Text"}:                       "the format's rewrite: a page's links read under the old layout, written under the new",
 	{"internal/reformat/state.go", "config"}:                    "the format's rewrite: the imprint's and privacy policy's links read under the old layout, written under the new",
 	{"internal/reformat/state.go", "usersPrefix"}:               "the format's rewrite: a noshare folder of or holding the users' read under the old layout, written under the new",

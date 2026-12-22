@@ -247,23 +247,30 @@ func TestReformatDraftSameTimeFirstKept(t *testing.T) {
 	}
 }
 
-// The tasks-checked mark that vouched for the old head becomes a line a
-// repo naming its first commit, as a start reads it; one of another head,
-// or where P1's leftover commit touched a task file, or with a repo's
-// first commit unknown, goes to the archive, and the first start checks.
+// The tasks-checked mark that vouched for the old head is carried over,
+// and becomes a line a repo naming its first commit, as a start reads it,
+// once those are known; one unknown is an error. A mark of another head,
+// or where P1's leftover commit touched a task file, goes to the archive,
+// and the first start checks.
 func TestReformatTasksCheckedPerRepo(t *testing.T) {
 	pl := reformatWatchPlan(t, nil)
 	mark := map[string]string{"tasks-checked": "2 users=true head=h\n"}
-	out := reformatWatchState(t, pl, mark)
+	if out := reformatWatchState(t, pl, mark); out.Write["tasks-checked"] != nil || slices.Contains(out.Archive, "tasks-checked") {
+		t.Errorf("before the repositories: written %q, archive %v; want the mark copied as it is", out.Write["tasks-checked"], out.Archive)
+	}
+	out, err := reformatWatchBound(t, pl, mark, reformatWatchFirstShas)
 	want := "2 users=true head=d1@devs\n2 users=true head=m1@main\n2 users=true head=ah1@~/alice/home\n" +
 		"2 users=true head=aj1@~/alice/journal\n2 users=true head=bh1@~/bob/home\n"
-	if got := string(out.Write["tasks-checked"]); got != want {
-		t.Errorf("tasks-checked\n%s\nwant\n%s", got, want)
+	if got := string(out.Write["tasks-checked"]); err != nil || got != want {
+		t.Errorf("tasks-checked\n%s (%v)\nwant\n%s", got, err, want)
+	}
+	if _, err := reformatWatchBound(t, pl, mark, map[string]string{"main": "m1"}); err == nil || !strings.Contains(err.Error(), "devs") {
+		t.Errorf("without devs' first commit: %v; want an error naming devs", err)
 	}
 	stale := func(in StateIn) StateIn { in.OldHead = "other"; return in }
+	none := func(in StateIn) StateIn { in.OldHead = ""; return in }
 	touched := func(in StateIn) StateIn { in.LeftoversTouchedTasks = true; return in }
-	unknown := func(in StateIn) StateIn { in.FirstShas = map[string]string{"main": "m1"}; return in }
-	for i, change := range []func(StateIn) StateIn{stale, touched, unknown} {
+	for i, change := range []func(StateIn) StateIn{stale, none, touched} {
 		out, err := State(change(reformatWatchIn(pl, mark)))
 		if _, written := out.Write["tasks-checked"]; err != nil || written || !slices.Contains(out.Archive, "tasks-checked") {
 			t.Errorf("case %d: written %q, archive %v, error %v; want the mark archived", i, out.Write["tasks-checked"], out.Archive, err)

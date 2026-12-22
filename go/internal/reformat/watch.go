@@ -1,8 +1,9 @@
 // The format's rewrite of the users' watch files, .zone/watch/<user>.json
 // (design-6c section 8, piece 6c4a): every page and folder key moved as
 // the plan moves its path, what can't be placed dropped and counted,
-// the commits seen reset to the first of each page's new repo, and what
-// the format doesn't know kept byte for byte.
+// the commits seen reset to the first of each page's new repo once that is
+// made (BindFirstShas), and what the format doesn't know kept byte for
+// byte.
 
 package reformat
 
@@ -28,51 +29,62 @@ const watchDir = "watch"
 
 // watchFiles: the watch files of in.Old re-keyed for in.Plan: those that
 // change, by their names in .zone, and how many entries were dropped
-// (watchedRekeyed) by whose file they were in (nil: none). A file that can't be read or isn't a watch file
+// (watchedRekeyed) by whose file they were in (nil: none).
+func watchFiles(in StateIn) (map[string][]byte, map[string]int, error) {
+	var dropped map[string]int
+	written, err := eachWatchFile(in.Old, func(user string, raw []byte) ([]byte, error) {
+		out, n, err := in.Plan.watchedRekeyed(user, raw)
+		if n > 0 && err == nil {
+			if dropped == nil {
+				dropped = map[string]int{}
+			}
+			dropped[user] = n
+		}
+		return out, err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return written, dropped, nil
+}
+
+// eachWatchFile: each watch file of the .zone zone as rewrite makes it of
+// its user and its bytes, by its name in .zone, those it changes alone
+// (nil: as it is). A file that can't be read or isn't a watch file
 // refuses the whole state, naming it: never read as no watches, which
 // would lose what the user watches. An empty one (0 bytes) is no
 // watches, as shared.ReadWatched reads it, and stays as it is.
-func watchFiles(in StateIn) (map[string][]byte, map[string]int, error) {
-	entries, err := fs.ReadDir(in.Old, watchDir)
+func eachWatchFile(zone fs.FS, rewrite func(user string, raw []byte) ([]byte, error)) (map[string][]byte, error) {
+	entries, err := fs.ReadDir(zone, watchDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s can't be listed, so what the users watch can't be carried over: %w", watchDir, err)
+		return nil, fmt.Errorf("%s can't be listed, so what the users watch can't be carried over: %w", watchDir, err)
 	}
-	var written map[string][]byte
-	var dropped map[string]int
+	written := map[string][]byte{}
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+		user, isWatch := strings.CutSuffix(e.Name(), ".json")
+		if e.IsDir() || !isWatch {
 			continue
 		}
 		name := watchDir + "/" + e.Name()
-		raw, err := fs.ReadFile(in.Old, name)
+		raw, err := fs.ReadFile(zone, name)
 		if err == nil && len(raw) == 0 {
 			continue
 		}
 		var out []byte
-		var n int
 		if err == nil {
-			out, n, err = in.Plan.watchedRekeyed(strings.TrimSuffix(e.Name(), ".json"), raw, in.FirstShas)
+			out, err = rewrite(user, raw)
 		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s can't be carried over: fix it by hand first, so that nothing it says is lost: %w", name, err)
-		}
-		if n > 0 {
-			if dropped == nil {
-				dropped = map[string]int{}
-			}
-			dropped[strings.TrimSuffix(e.Name(), ".json")] = n
+			return nil, fmt.Errorf("%s can't be carried over: fix it by hand first, so that nothing it says is lost: %w", name, err)
 		}
 		if out != nil {
-			if written == nil {
-				written = map[string][]byte{}
-			}
 			written[name] = out
 		}
 	}
-	return written, dropped, nil
+	return written, nil
 }
 
 // watchedRekeyed: user's watch file raw re-keyed (nil where nothing in it
@@ -80,32 +92,20 @@ func watchFiles(in StateIn) (map[string][]byte, map[string]int, error) {
 // as nowhere in the new layout. Each key is moved as its page's or
 // folder's path is (watchKeys, pageKey). watch: an entry that can't be
 // placed (an orphan's, a folder spanning spaces) is dropped, never put
-// where a guess would. seen, and read's seen: the commit reset to the
-// first of the page's repo (firstShas by key), its time kept, so that no
-// watched page is news for the format alone. mentions, and read's: sha
+// where a guess would. seen, and read's seen: the commit left the old
+// history's until its repo's first is known (watchedBound). mentions, and read's: sha
 // cleared (that commit is in the archive alone), at and by kept, so the
 // mention stays unread. lists and asks follow a --rename alone (listKey,
 // askKey). Every other key (mail, editor, unfollowed, those this version
 // doesn't know) is kept byte for byte; so is a known one that doesn't
 // change.
-func (pl *Plan) watchedRekeyed(user string, raw []byte, firstShas map[string]string) ([]byte, int, error) {
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &top); err != nil {
+func (pl *Plan) watchedRekeyed(user string, raw []byte) ([]byte, int, error) {
+	rw, err := watchRewriteOf(raw)
+	if err != nil {
 		return nil, 0, err
 	}
-	if err := json.Unmarshal(raw, &shared.Watched{}); err != nil {
-		return nil, 0, err // a known key of another type: what Zonewiki can't read either
-	}
 	seen := func(slug string, v shared.SeenAt) (string, shared.SeenAt, error) {
-		moved, key, ok := pl.pageKey(slug)
-		if !ok {
-			return "", v, nil
-		}
-		first := firstShas[key]
-		if first == "" {
-			return "", v, fmt.Errorf("no first commit is known for the repo %s, which %s goes to", key, moved)
-		}
-		v.Sha = first
+		moved, _, _ := pl.pageKey(slug)
 		return moved, v, nil
 	}
 	mention := func(slug string, v shared.PageMention) (string, shared.PageMention, error) {
@@ -113,7 +113,6 @@ func (pl *Plan) watchedRekeyed(user string, raw []byte, firstShas map[string]str
 		v.Sha = ""
 		return moved, v, nil
 	}
-	rw := &watchRewrite{top: top}
 	watchField(rw, "watch", true, func(w map[string]int64) (map[string]int64, int, error) {
 		w, n := pl.watchRekeyed(user, w)
 		return w, n, nil
@@ -145,10 +144,47 @@ func (pl *Plan) watchedRekeyed(user string, raw []byte, firstShas map[string]str
 	case !rw.changed:
 		return nil, rw.dropped, nil
 	}
-	return watchedText(top), rw.dropped, nil
+	return watchedText(rw.top), rw.dropped, nil
 }
 
-// watchRewrite: a watch file's keys as watchedRekeyed rewrites them
+// watchedBound: the watch file raw, re-keyed already (watchedRekeyed),
+// with the commit of each page in seen and read's seen the first of the
+// page's new repo (firstShas by key), its time kept, so that no watched
+// page is news for the format alone; nil where nothing changes, every
+// other key kept byte for byte. An error where a page's repo has no first
+// commit known.
+func watchedBound(raw []byte, firstShas map[string]string) ([]byte, error) {
+	rw, err := watchRewriteOf(raw)
+	if err != nil {
+		return nil, err
+	}
+	seen := func(slug string, v shared.SeenAt) (string, shared.SeenAt, error) {
+		key, _, ok := place.StoreOf(place.SpaceStores, slug)
+		if !ok {
+			return "", v, fmt.Errorf("%s is in no space's repo", slug)
+		}
+		if v.Sha = firstShas[key]; v.Sha == "" {
+			return "", v, fmt.Errorf("no first commit is known for the repo %s, which %s is in", key, slug)
+		}
+		return slug, v, nil
+	}
+	watchField(rw, "seen", false, func(m map[string]shared.SeenAt) (map[string]shared.SeenAt, int, error) {
+		return rekeyed(m, seen)
+	})
+	watchField(rw, "read", false, func(v *shared.MarkReadUndo) (*shared.MarkReadUndo, int, error) {
+		var err error
+		if v != nil {
+			v.Seen, _, err = rekeyed(v.Seen, seen)
+		}
+		return v, 0, err
+	})
+	if rw.err != nil || !rw.changed {
+		return nil, rw.err
+	}
+	return watchedText(rw.top), nil
+}
+
+// watchRewrite: a watch file's keys as watchedRekeyed and watchedBound rewrite them
 // (top), the watch entries and mentions dropped so far, whether any key
 // changed, and the first error, after which nothing more is done.
 type watchRewrite struct {
@@ -156,6 +192,16 @@ type watchRewrite struct {
 	dropped int
 	changed bool
 	err     error
+}
+
+// watchRewriteOf: the watch file raw to be rewritten; an error where it
+// is none Zonewiki can read (a known key of another type too).
+func watchRewriteOf(raw []byte) (*watchRewrite, error) {
+	rw := &watchRewrite{}
+	if err := json.Unmarshal(raw, &rw.top); err != nil {
+		return nil, err
+	}
+	return rw, json.Unmarshal(raw, &shared.Watched{})
 }
 
 // watchField: rw's key name read as a T, made anew by rekey and put

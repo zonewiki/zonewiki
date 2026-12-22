@@ -339,6 +339,10 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stageLastChange":                1, // the last-change table written into the stage, for Zonewiki's user alone
 	"formatstage.go formatRun.stageMain":                      1, // the settings lock held from the stage's start to its end (LockSettingsForFormat)
 	"formatstage.go formatRun.stageRepos":                     1, // each space's folder in the stage made, its .gitignore looked for
+	"formatstage.go formatRun.bindFirstShas":                  2, // the staged .zone handed to reformat.BindFirstShas (os.DirFS), a file of it it changes taken away for the new one
+	"formatstage.go formatRun.stagedFiles":                    1, // the stage's files walked, to check them against the old head's
+	"formatstill.go formatRun.seeZone":                        1, // each .zone file's time looked at, whether a Zonewiki still writes there
+	"format.go formatRun.checkSpaceFiles":                     1, // .zone/spaces a link that leads nowhere told from none
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
 	"formatstage.go formatRun.writeJournal":                   2, // the journal a cut-off stage left read for its at; a leftover stage removed
 	"formatswitch.go formatRun.abortMain":                     2, // --abort: the other store's wiki refused first (OtherStoreError), then whether a stage is there to remove

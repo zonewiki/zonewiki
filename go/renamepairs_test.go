@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zonewiki/internal/modetest"
 )
 
 // TestRenamePairs: takeRenamePair on what the folder has: source only
@@ -136,6 +138,59 @@ func TestRenamePairsFaultPoints(t *testing.T) {
 		}
 		if strings.Join(seen, "|") != strings.Join(want, "|") {
 			t.Errorf("stop %d: points %q, want %q", at, seen, want)
+		}
+	}
+}
+
+// Only an empty folder is removed in dropEmptyAssets' last step: never a
+// file, nor a folder that holds something, put there since it was looked
+// at.
+func TestRemoveEmptyFolder(t *testing.T) {
+	dir := t.TempDir()
+	formatFrameWrite(t, dir, "file", "x")
+	formatFrameWrite(t, dir, "full/x", "x")
+	for _, rel := range []string{"file", "full"} {
+		p := filepath.Join(dir, rel)
+		if err := removeEmptyFolder(p); err == nil || !strings.Contains(err.Error(), p) {
+			t.Errorf("%s: %v, want an error naming it", rel, err)
+		}
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("%s: %v", rel, err)
+		}
+	}
+	p := filepath.Join(dir, "empty")
+	if err := os.Mkdir(p, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeEmptyFolder(p); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Lstat(p); !os.IsNotExist(err) {
+		t.Errorf("the empty folder is still there (%v)", err)
+	}
+}
+
+// An _assets/ that can't be listed stops the rename, saying what to do,
+// and both stay as they are.
+func TestRenamePairsUnlistableAssets(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("a folder's mode keeps nobody out here")
+	}
+	dir := t.TempDir()
+	const arch = ".zone/archive/before-format-4"
+	formatFrameWrite(t, dir, arch+"/tree/_assets/f", "x")
+	p := filepath.Join(dir, "_assets")
+	if err := os.Mkdir(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p, 0o700) })
+	err := takeRenamePair(dir, []formatRename{{"_assets", arch + "/tree/_assets"}}, 0, renameCaller{arch, "the format", func(string, string) error { return nil }})
+	if err == nil || !strings.Contains(err.Error(), p+" can't be listed") || !strings.Contains(err.Error(), "then run the format again") {
+		t.Errorf("err = %v", err)
+	}
+	for _, want := range []string{p, filepath.Join(dir, arch, "tree", "_assets", "f")} {
+		if _, err := os.Lstat(want); err != nil {
+			t.Error(err)
 		}
 	}
 }

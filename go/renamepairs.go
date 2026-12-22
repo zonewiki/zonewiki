@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"zonewiki/internal/atomicfile"
 )
 
@@ -45,13 +46,27 @@ func dropEmptyAssets(data string, rn formatRename, by renameCaller) (bool, error
 	if fi, err := os.Lstat(p); err != nil || !fi.IsDir() {
 		return false, err
 	}
-	if held, err := os.ReadDir(p); err != nil || len(held) > 0 {
-		return false, err
+	held, err := os.ReadDir(p)
+	if err != nil {
+		return false, fmt.Errorf("%s can't be listed (%w), so whether it is the empty folder an older Zonewiki makes can't be told: make it readable for Zonewiki's user (or look at what is in it and move it out of the wiki's folder), then run %s again", p, err, by.command)
 	}
-	if err := os.Remove(p); err != nil { // never what came into it since: it takes only an empty folder
+	if len(held) > 0 {
+		return false, nil
+	}
+	if err := removeEmptyFolder(p); err != nil { // never what came there since
 		return false, err
 	}
 	return true, atomicfile.SyncDirs(data, p)
+}
+
+// removeEmptyFolder: the folder p removed; an error naming p where it
+// holds anything or is no folder (os.Remove would take a file).
+func removeEmptyFolder(p string) error {
+	err := syscall.Rmdir(p)
+	for err == syscall.EINTR {
+		err = syscall.Rmdir(p)
+	}
+	return os.NewSyscallError("rmdir "+p, err)
 }
 
 // takeRenamePair: the journal's rename i taken on as the folder has it:

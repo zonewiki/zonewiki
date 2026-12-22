@@ -230,7 +230,7 @@ func TestFormatVerifyAgainstLsFiles(t *testing.T) {
 // in Zonewiki's words, the files as they were. A watch file the state
 // can't carry over stops it too, said with its word.
 func TestFormatStopBeforeSwitchLeavesWikiAsWas(t *testing.T) {
-	for _, step := range []string{"leftovers", "journal", "files", "repos", "repo dev", "state", "verify", "verified"} {
+	for _, step := range []string{"leftovers", "journal", "files", "state", "repos", "repo dev", "shas", "last-change", "verify", "verified"} {
 		dir, getenv := formatFrameWiki(t)
 		before := formatStageSnapshot(t, dir)
 		at := func(s string) error {

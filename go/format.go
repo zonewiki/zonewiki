@@ -94,10 +94,12 @@ type formatRun struct {
 	started time.Time
 	refused reformat.Refused
 	format  int
-	rels    []string         // the files the wiki's head will have once P1 commits what is left: tracked or untracked, not ignored, there
-	bytes   int64            // their size together
-	sizes   map[string]int64 // each one's
-	left    []string         // the files git status says are left uncommitted (P1 commits them into the old .git)
+	rels    []string              // the files the wiki's head will have once P1 commits what is left: tracked or untracked, not ignored, there
+	bytes   int64                 // their size together
+	sizes   map[string]int64      // each one's
+	zone    map[string]formatSeen // .zone's files as the run found them before it read them (seeZone)
+	ignored []string              // the wiki's files git ignores, outside .zone: in no space's repository, left in the archive alone
+	left    []string              // the files git status says are left uncommitted (P1 commits them into the old .git)
 	plan    *reformat.Plan
 	// readers, readersChanged: the readers check's answer (checkReaders,
 	// formatReadersSame and its kin; "" not checked) and the files whose
@@ -270,6 +272,9 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	if r.checkFormat() {
 		return len(r.refused) == 0
 	}
+	if len(r.refused) == 0 { // before anything is changed; a Zonewiki that takes the lock was refused as running
+		fmt.Fprintf(r.stderr, "zonewiki format: stop the Zonewiki that serves %s first, if one still does: Zonewiki 0.8 and older take no lock, so the format can't see one\n", r.data)
+	}
 	if r.resuming {
 		return false
 	}
@@ -417,11 +422,7 @@ func (r *formatRun) checkGit(wk *wiki.Wiki) {
 		r.refuse("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
 		return
 	}
-	for _, entry := range strings.Split(res.Stdout, "\x00") {
-		if len(entry) > 3 {
-			r.left = append(r.left, entry[3:])
-		}
-	}
+	r.left = statusFiles(res.Stdout)
 	res = r.sys.git(r.data, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	switch {
 	case res.Code != 0:
@@ -434,6 +435,27 @@ func (r *formatRun) checkGit(wk *wiki.Wiki) {
 	rels := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
 	slices.Sort(rels)
 	r.rels = slices.DeleteFunc(slices.Compact(rels), func(rel string) bool { return rel == "" })
+	r.listIgnored()
+}
+
+// listIgnored: the wiki's files git ignores (r.ignored), but .zone's,
+// which the state carries over. Those of a folder git can't open are said
+// as such on stderr: the switch moves it to the archive whole all the same.
+func (r *formatRun) listIgnored() {
+	res := r.sys.git(r.data, "ls-files", "-z", "--others", "--ignored", "--exclude-standard")
+	if res.Code != 0 {
+		r.refuse("git", "the files git ignores can't be listed: %s", strings.TrimSpace(res.Stderr))
+		return
+	}
+	if warned := strings.TrimSpace(res.Stderr); warned != "" {
+		fmt.Fprintf(r.stderr, "zonewiki format: not all the files git ignores could be listed, which are left in the archive alone: %s\n", warned)
+	}
+	for _, rel := range strings.Split(res.Stdout, "\x00") {
+		if rel != "" && !strings.HasPrefix(rel, people.StateDirName+"/") {
+			r.ignored = append(r.ignored, rel)
+		}
+	}
+	slices.Sort(r.ignored)
 }
 
 // checkStateTracked: refused where the wiki's git keeps a file of .zone/
@@ -572,7 +594,12 @@ func (r *formatRun) checkFiles() {
 func (r *formatRun) checkSpaceFiles() {
 	dir := filepath.Join(store.StateDirIn(r.data), people.SpaceFilesDir)
 	entries, err := r.sys.readDir(dir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if _, err := os.Lstat(dir); err == nil {
+			r.refuse("space", "%s is a link that leads nowhere, and every space's member list is behind it: put back what it leads to first", dir)
+		}
+	case err != nil:
 		r.refuse("space", "%s can't be listed (%v)", dir, err)
 	}
 	for _, e := range entries {
@@ -594,14 +621,15 @@ func (r *formatRun) checkSpaceFiles() {
 // spaceFile: the entry e at p of .zone/spaces refused unless a file.
 func (r *formatRun) spaceFile(p string, e fs.DirEntry) {
 	if !e.Type().IsRegular() {
-		r.refuse("space", "%s is no file (%v): the settings would pass over it; make it the space's file, or remove it", p, e.Type())
+		r.refuse("space", "%s is no file (%v): the settings would pass over it; put the space's file in its place, or, where no space is called so, move it out of the wiki's folder", p, e.Type())
 	}
 }
 
 // refuseFiles: a refusal of word a file of names, the first
 // formatShownMax named, the rest counted; but not the root's format file,
 // which checkFormat refused in its own words: "remove it" would have an
-// older Zonewiki serve the wiki.
+// older Zonewiki serve the wiki. Nor is a file of .zone ever told to be
+// removed: it may be all that says who sees a space.
 func (r *formatRun) refuseFiles(word, why string, names []string) {
 	names = slices.DeleteFunc(names, func(name string) bool {
 		rel, _, _ := strings.Cut(name, " (") // an unread one's, with why
@@ -612,7 +640,12 @@ func (r *formatRun) refuseFiles(word, why string, names []string) {
 			r.refuse(word, "and %d more files that %s", len(names)-i, why)
 			return
 		}
-		r.refuse(word, "%s %s", name, why)
+		say := why
+		if strings.HasPrefix(name, people.StateDirName+"/") {
+			is, _, _ := strings.Cut(why, ": ")
+			say = is + ": put Zonewiki's own file back in its place, from a backup where it is lost"
+		}
+		r.refuse(word, "%s %s", name, say)
 	}
 }
 
@@ -713,8 +746,13 @@ type formatSummary struct {
 	NoshareDropped []string            `json:"noshare_dropped,omitempty"`
 	NoshareMoved   map[string][]string `json:"noshare_moved,omitempty"`
 	DraftsArchived []string            `json:"drafts_archived,omitempty"`
-	Bytes          int64               `json:"bytes_staged"`
-	Seconds        float64             `json:"seconds"`
+	// Ignored: how many of the wiki's files git ignores, which are in no
+	// space's repository and so in the archive alone (IgnoredNamed the
+	// first formatShownMax).
+	Ignored      int      `json:"ignored"`
+	IgnoredNamed []string `json:"ignored_named,omitempty"`
+	Bytes        int64    `json:"bytes_staged"`
+	Seconds      float64  `json:"seconds"`
 	// Readers, ReadersChanged: the readers check's answer, in every
 	// summary (unknown where it wasn't checked), and the files whose
 	// readers would change (checkReaders).
@@ -769,6 +807,7 @@ func formatRefusals(rs reformat.Refused) []formatRefusal {
 func (r *formatRun) sayRun(result string, staged *formatStaged) {
 	s := formatSummary{Result: result, Former: r.plan.Former, Bytes: r.bytes, LinksRewritten: staged.linksRewritten,
 		LinksLeft: len(staged.linksLeft), LinksLeftNamed: firstOfLinks(staged.linksLeft), WatchesDropped: staged.watchesDropped,
+		Ignored: len(r.ignored), IgnoredNamed: firstOfNames(r.ignored),
 		NoshareDropped: staged.report.NoshareDropped, NoshareMoved: staged.report.NoshareMoved, DraftsArchived: staged.report.DraftsArchived}
 	for _, sp := range r.plan.Spaces {
 		s.Spaces = append(s.Spaces, formatSpace{sp.Old, sp.Key})
@@ -802,7 +841,7 @@ func (r *formatRun) sayRun(result string, staged *formatStaged) {
 
 // sayLines: the summary's lines below its first, as text: each space,
 // each of 0.7's folders, each noshare entry dropped or written anew, and
-// each draft left in the archive alone.
+// each draft and each file git ignores left in the archive alone.
 func (r *formatRun) sayLines(s formatSummary) {
 	for _, sp := range s.Spaces {
 		fmt.Fprintf(r.stdout, "  %s -> %s\n", cmp.Or(sp.Old, "(the main space)"), sp.Key)
@@ -818,6 +857,12 @@ func (r *formatRun) sayLines(s formatSummary) {
 	}
 	for _, name := range s.DraftsArchived {
 		fmt.Fprintf(r.stdout, "  draft %s left in the archive alone (expired, unreadable, an orphan's page's, or the older of two)\n", name)
+	}
+	for _, rel := range s.IgnoredNamed {
+		fmt.Fprintf(r.stdout, "  %s left in the archive alone: git ignores it\n", rel)
+	}
+	if more := s.Ignored - len(s.IgnoredNamed); more > 0 {
+		fmt.Fprintf(r.stdout, "  and %d more files left in the archive alone: git ignores them\n", more)
 	}
 }
 

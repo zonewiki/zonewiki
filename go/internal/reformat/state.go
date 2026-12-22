@@ -75,17 +75,14 @@ type StateIn struct {
 	// Old: the old .zone, read only; the stage hands it os.DirFS, a
 	// test fstest.MapFS.
 	Old fs.FS
-	// FirstShas: each space's repo's first commit, by its key: what
-	// seen marks and tasks-checked lines go to.
-	FirstShas map[string]string
 	// Now: what a draft's age is told by.
 	Now time.Time
 	// OldHead: the sha of the old repo's head the plan was made from:
 	// what the old tasks-checked mark must vouch for.
 	OldHead string
 	// LeftoversTouchedTasks: whether P1's leftover commit changed a task
-	// file; then no tasks-checked line is written (the first start
-	// checks them all).
+	// file; then the tasks-checked mark isn't carried over (the first
+	// start checks them all).
 	LeftoversTouchedTasks bool
 }
 
@@ -93,11 +90,14 @@ type StateIn struct {
 // Pure: it reads Old alone and writes nothing; the stage writes
 // StateOut. The watch files are re-keyed (watchFiles), the config's
 // folders and links moved (config), the drafts re-keyed and rewritten
-// (drafts), the tasks-checked mark said per repo (tasksChecked), a
+// (drafts), a tasks-checked mark that vouches for nothing left out
+// (tasksChecked), a
 // renamed space's file, log line and connections' limits renamed
 // (spaceRenames), the redirect table written where a file moves
 // (redirects), and what a start clears goes to the archive (cleared);
-// every other file is copied as it is. An error names the file that
+// every other file is copied as it is. The spaces' repositories needn't be
+// made yet: the seen marks and the tasks-checked mark still name the old
+// history's commits, until BindFirstShas. An error names the file that
 // can't be carried over, and the run stops on it: never read as none.
 func State(in StateIn) (StateOut, error) {
 	out := StateOut{Write: map[string][]byte{}}
@@ -443,31 +443,53 @@ func (pl *Plan) draftRekeyed(slug string, b []byte, now time.Time) (draftMoved, 
 // TasksCheckedPath).
 const tasksCheckedName = "tasks-checked"
 
-// tasksChecked: the mark that the task files are as a start leaves them,
-// a line a repo naming its first commit (tasks.TasksCheckedMark), where
-// the old mark vouched for the old head the plan was made from and P1's
-// leftover commit touched no task file; else no mark (the old one to the
-// archive), and the first start reads them all. None either where a
-// repo's first commit isn't known.
+// tasksChecked: the mark that the task files are as a start leaves them
+// carried over as it is where it vouched for the old head the plan was
+// made from and P1's leftover commit touched no task file: BindFirstShas
+// then says it per repo. Else no mark (the old one to the archive), and
+// the first start reads them all.
 func tasksChecked(in StateIn, out *StateOut) error {
 	b, ok, err := stateFile(in, tasksCheckedName)
 	if !ok || err != nil {
 		return err
 	}
-	vouched := in.OldHead != "" && !in.LeftoversTouchedTasks &&
-		string(tasks.TasksMarkHeads(string(b))[""]) == in.OldHead
+	if in.OldHead == "" || in.LeftoversTouchedTasks || string(tasks.TasksMarkHeads(string(b))[""]) != in.OldHead {
+		out.Archive = append(out.Archive, tasksCheckedName)
+	}
+	return nil
+}
+
+// BindFirstShas: the files of the new .zone (zone, as State's and the
+// stage's copy made it) that name a commit of the old history, naming the
+// first commit of each space's repository instead (firstShas, by key), now
+// that these are made: the watch files' seen marks (watchedBound) and the
+// tasks-checked mark, a line a repo (tasks.TasksCheckedMark). By their
+// names in .zone, those that change alone. Pure, as State. An error where
+// a space one of them needs has no first commit: never a mark left naming
+// a commit the new wiki hasn't.
+func BindFirstShas(pl *Plan, zone fs.FS, firstShas map[string]string) (map[string][]byte, error) {
+	bound, err := eachWatchFile(zone, func(_ string, raw []byte) ([]byte, error) { return watchedBound(raw, firstShas) })
+	if err != nil {
+		return nil, err
+	}
+	if _, err := fs.Stat(zone, tasksCheckedName); errors.Is(err, fs.ErrNotExist) {
+		return bound, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("%s can't be read: %w", tasksCheckedName, err)
+	}
 	heads := map[storage.StoreKey]storage.Version{}
-	for _, sp := range in.Plan.Spaces {
-		first, ok := storage.ParseVersionAt(in.FirstShas[sp.Key]) // a bare commit's id, as the repo named it
-		vouched = vouched && ok && first.Store == ""
+	for _, sp := range pl.Spaces {
+		first, ok := storage.ParseVersionAt(firstShas[sp.Key]) // a bare commit's id, as the repo named it
+		if !ok || first.Store != "" {
+			return nil, fmt.Errorf("%s can't be carried over: no first commit is known for the repo %s", tasksCheckedName, sp.Key)
+		}
 		heads[storage.StoreKey(sp.Key)] = first.ID
 	}
-	if !vouched {
-		out.Archive = append(out.Archive, tasksCheckedName)
-		return nil
+	if bound == nil {
+		bound = map[string][]byte{}
 	}
-	out.Write[tasksCheckedName] = []byte(tasks.TasksCheckedMark(heads))
-	return nil
+	bound[tasksCheckedName] = []byte(tasks.TasksCheckedMark(heads))
+	return bound, nil
 }
 
 // grantsName: the connections' file in .zone (access' GrantsPath).

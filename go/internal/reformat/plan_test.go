@@ -349,7 +349,7 @@ func TestReformatRefusesNoUsers(t *testing.T) {
 func TestReformatStateKeepsFilesWithNothingToMove(t *testing.T) {
 	pl := reformatPlanOf(t, reformatPlanWiki(t), nil, nil)
 	old := fstest.MapFS{"config": {Data: []byte("noshare = #x\n")}, "watch/alice.json": {Data: []byte("{}")}}
-	in := StateIn{Plan: pl, Old: old, FirstShas: map[string]string{"main": "abc"}, Now: time.Now(), OldHead: "def"}
+	in := StateIn{Plan: pl, Old: old, Now: time.Now(), OldHead: "def"}
 	if out, err := State(in); err != nil || out.Write != nil || out.Archive != nil || !reflect.DeepEqual(out.Report, StateReport{}) {
 		t.Errorf("State: %+v, %v; want every file copied as it is", out, err)
 	}

@@ -1,11 +1,12 @@
 // zonewiki format's stage (design-6c section 4, P1 to P5): the commit of
 // what was left uncommitted, the journal, the new wiki built as a copy
-// under .zone/format-stage (each space's files, their links rewritten, as a git
-// repository with its first commit; the new .zone state files) and its
-// check against the old head. Until P5 nothing live changes but P1's
+// under .zone/format-stage (each space's files, their links rewritten,
+// checked against the old head; the new .zone state files; then each
+// space's git repository with its first commit, which the state files
+// then name) and its check. Until P5 nothing live changes but P1's
 // commit: a stop (a signal, --max-time, an error) removes the stage and
 // the journal and exits 4. The switch that puts the stage in place is
-// 6c3b's; until it is built a real run removes the stage it verified.
+// formatswitch.go's.
 
 package main
 
@@ -240,29 +241,49 @@ func (r *formatRun) stage() (*formatStaged, error) {
 	if err := r.stageFiles(files, staged); err != nil {
 		return nil, err
 	}
-	if err := r.going("repos"); err != nil {
-		return nil, err
-	}
-	if staged.firstShas, err = r.stageRepos(j.At); err != nil {
-		return nil, err
-	}
-	if err := r.going("state"); err != nil {
-		return nil, err
-	}
-	in := reformat.StateIn{Plan: r.plan, Old: os.DirFS(store.StateDirIn(r.data)), FirstShas: staged.firstShas, Now: time.Now(), OldHead: head, LeftoversTouchedTasks: tasksLeft}
-	if err := r.stageState(in, staged); err != nil {
-		return nil, err
-	}
-	if err := r.stageLastChange(files, staged.firstShas); err != nil {
-		return nil, err
-	}
-	if err := r.going("verify"); err != nil {
-		return nil, err
-	}
-	if err := r.verify(files); err != nil {
+	in := reformat.StateIn{Plan: r.plan, Old: os.DirFS(store.StateDirIn(r.data)), Now: time.Now(), OldHead: head, LeftoversTouchedTasks: tasksLeft}
+	if err := r.stageRest(files, in, j.At, staged); err != nil {
 		return nil, err
 	}
 	return staged, r.going("verified")
+}
+
+// stageRest: once files are staged (P3), what is made of them: they are
+// checked against the old head's (checkStagedFiles), the new .zone is
+// staged, then the repositories are made, whose first commits the staged
+// .zone then names (bindFirstShas), and checked (P5, verify). The .zone
+// comes before the repositories, so that what still has to change on the
+// staged wiki can, and is in the first commits.
+func (r *formatRun) stageRest(files []string, in reformat.StateIn, at int64, staged *formatStaged) error {
+	if err := r.going("state"); err != nil {
+		return err
+	}
+	held, err := r.checkStagedFiles(files)
+	if err != nil {
+		return err
+	}
+	if err := r.stageState(in, staged); err != nil {
+		return err
+	}
+	if err := r.going("repos"); err != nil {
+		return err
+	}
+	if staged.firstShas, err = r.stageRepos(at); err != nil {
+		return err
+	}
+	if err := r.going("shas"); err != nil {
+		return err
+	}
+	if err := r.bindFirstShas(staged.firstShas); err != nil {
+		return err
+	}
+	if err := r.stageLastChange(files, staged.firstShas); err != nil {
+		return err
+	}
+	if err := r.going("verify"); err != nil {
+		return err
+	}
+	return r.verify(held)
 }
 
 // commitLeftovers: P1: what is uncommitted in the old repository
@@ -274,15 +295,9 @@ func (r *formatRun) commitLeftovers() (tasks bool, err error) {
 	if err := r.writing(func() error { history.ExcludeState(r.data); return nil }); err != nil { // as the start does before its own: .zone's files never into the history
 		return false, err
 	}
-	res := r.git(r.data, nil, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
-	if res.Code != 0 {
-		return false, formatStop("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
-	}
-	var left []string
-	for _, entry := range strings.Split(res.Stdout, "\x00") {
-		if len(entry) > 3 {
-			left = append(left, entry[3:])
-		}
+	left, err := r.uncommitted()
+	if err != nil {
+		return false, err
 	}
 	if i := slices.IndexFunc(left, func(p string) bool { return strings.HasPrefix(p, people.StateDirName+"/") }); i >= 0 { // the exclude not written (history.ExcludeState says nothing of it): fail closed
 		return false, formatStop("state", "%s is left uncommitted and not ignored: .zone's files never go into the history (their exclude rule, which a start writes, is missing)", left[i])
@@ -319,20 +334,26 @@ func (r *formatRun) asWas() string {
 	return "the wiki is as it was"
 }
 
+// oldHead: the sha of the old repository's head.
+func (r *formatRun) oldHead() (string, error) {
+	res := r.git(r.data, nil, "rev-parse", "--verify", "-q", "HEAD")
+	head := strings.TrimSpace(res.Stdout)
+	if res.Code != 0 || head == "" {
+		return "", formatStop("git", "the wiki's repository has no head: %s", strings.TrimSpace(res.Stderr))
+	}
+	return head, nil
+}
+
 // headFiles: the old head's sha and the files the stage lays out: the
 // head's (git ls-tree, P1's commit in it), a dry run's the files as they
 // are (rels, from git ls-files), which P1 would commit. Never the
 // stage's own walk: what verify checks the stage against.
 func (r *formatRun) headFiles() (string, []string, error) {
-	res := r.git(r.data, nil, "rev-parse", "--verify", "-q", "HEAD")
-	head := strings.TrimSpace(res.Stdout)
-	if res.Code != 0 || head == "" {
-		return "", nil, formatStop("git", "the wiki's repository has no head: %s", strings.TrimSpace(res.Stderr))
+	head, err := r.oldHead()
+	if err != nil || r.dryRun {
+		return head, r.rels, err
 	}
-	if r.dryRun {
-		return head, r.rels, nil
-	}
-	res = r.git(r.data, nil, "ls-tree", "-r", "-z", "--name-only", "--full-tree", head)
+	res := r.git(r.data, nil, "ls-tree", "-r", "-z", "--name-only", "--full-tree", head)
 	if res.Code != 0 {
 		return "", nil, formatStop("git", "the files of the wiki's head can't be listed: %s", strings.TrimSpace(res.Stderr))
 	}
@@ -340,11 +361,12 @@ func (r *formatRun) headFiles() (string, []string, error) {
 	return head, slices.DeleteFunc(files, func(rel string) bool { return rel == "" }), nil
 }
 
-// writeJournal: P2: the journal says stage, its at kept from a journal a
+// writeJournal: P2: the journal says stage, from the format the wiki is in
+// (r.format), its at kept from a journal a
 // stage cut off left (the same first commits, the same shas), else now;
 // a leftover stage removed.
 func (r *formatRun) writeJournal(head string) (formatJournal, error) {
-	j := formatJournal{From: store.TabsFormat, To: store.ReposFormat, Step: store.FormatJournalStage, At: time.Now().Unix(), Head: head, Version: store.Version}
+	j := formatJournal{From: r.format, To: store.ReposFormat, Step: store.FormatJournalStage, At: time.Now().Unix(), Head: head, Version: store.Version}
 	if b, err := os.ReadFile(r.journalPath()); err == nil {
 		var was formatJournal
 		if json.Unmarshal(b, &was) == nil && was.Step == store.FormatJournalStage && was.At > 0 {
@@ -634,6 +656,29 @@ func (r *formatRun) walkKeptState(see func(p, name string, d fs.DirEntry) error)
 	})
 }
 
+// bindFirstShas: the stage's state/ files that name a commit of the old
+// history (the watch files, the tasks-checked mark) written anew, naming
+// each space's first commit (reformat.BindFirstShas, firstShas by key),
+// now that the repositories are made. Owner-only, as writeStateFile's.
+func (r *formatRun) bindFirstShas(firstShas map[string]string) error {
+	bound, err := reformat.BindFirstShas(r.plan, os.DirFS(r.stageDir("state")), firstShas)
+	if err != nil {
+		return formatStop("state", "the staged .zone files can't name the spaces' first commits (%v)", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(bound)) {
+		p := r.stageDir("state", filepath.FromSlash(name))
+		if err := r.writing(func() error {
+			if err := os.Remove(p); err != nil {
+				return err
+			}
+			return writeStateFile(p, bound[name], r.sync)
+		}); err != nil {
+			return formatStop("state", "%s can't be written into the stage (%v)", name, err)
+		}
+	}
+	return nil
+}
+
 // stageLastChange: the last-change table (reformat.LastChanges: who
 // changed each page of files last, from one pass over the old history,
 // whose head P1 left and the folder's lock keeps) written into the
@@ -716,41 +761,74 @@ func formatArchived(name string, archive []string) bool {
 	return slices.ContainsFunc(archive, func(a string) bool { return name == a || strings.HasPrefix(name, a+"/") })
 }
 
-// verify: P5: each space's repository's first commit holds exactly the
-// files of the old head the plan places there (files, but the orphans and
-// formatStaysOut) and the .gitignore stageRepos made: a file missing or
-// one more stops the run, before anything live changes.
-func (r *formatRun) verify(files []string) error {
+// checkStagedFiles: the files on the stage (new/, by their new paths) are
+// exactly those of the old head's files the plan places there (but
+// formatStaysOut's), before anything is made of them: one missing or one
+// more stops the run. They are what the first commits must hold (verify).
+func (r *formatRun) checkStagedFiles(files []string) (map[string]bool, error) {
 	want := map[string]bool{}
 	for _, rel := range files {
 		if to, ok := r.plan.Moved(rel); ok && !formatStaysOut(rel) {
 			want[to] = true
 		}
 	}
-	var missing, more []string
+	held, err := r.stagedFiles()
+	if err != nil {
+		return nil, formatStop("verify", "the stage's files can't be listed (%v)", err)
+	}
+	return held, differingFiles("the stage doesn't hold the old head's files", want, held)
+}
+
+// stagedFiles: every file and link in the stage's new/, by its new path;
+// none where the wiki has no file.
+func (r *formatRun) stagedFiles() (map[string]bool, error) {
+	held := map[string]bool{}
+	top := r.stageDir("new")
+	err := filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && p == top {
+			return nil
+		}
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(top, p)
+		held[filepath.ToSlash(rel)] = true
+		return err
+	})
+	return held, err
+}
+
+// verify: P5: the first commits of the spaces' repositories together hold
+// exactly want, the files that were on the stage before the repositories
+// (checkStagedFiles), and the .gitignore stageRepos made: a file missing or
+// one more stops the run, before anything live changes.
+func (r *formatRun) verify(want map[string]bool) error {
+	held := map[string]bool{}
 	for _, sp := range r.plan.Spaces {
 		res := r.git(r.stageDir("new", filepath.FromSlash(sp.Key)), nil, "ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD")
 		if res.Code != 0 {
 			return formatStop("verify", "the files of %s's first commit can't be listed: %s", sp.Key, strings.TrimSpace(res.Stderr))
 		}
 		for _, f := range strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00") {
-			if f == "" {
-				continue
-			}
-			rel := path.Join(sp.Key, f)
-			switch {
-			case want[rel]:
-				delete(want, rel)
-			case f != ".gitignore":
-				more = append(more, rel)
+			if rel := path.Join(sp.Key, f); f != "" && (f != ".gitignore" || want[rel]) {
+				held[rel] = true
 			}
 		}
 	}
-	missing = slices.Sorted(maps.Keys(want))
+	return differingFiles("the spaces' first commits don't hold the stage's files", want, held)
+}
+
+// differingFiles: a stop saying what, with the files of want that held
+// lacks and those it has more; nil where they are the same.
+func differingFiles(what string, want, held map[string]bool) error {
+	lacking := func(in, from map[string]bool) []string {
+		return slices.DeleteFunc(slices.Sorted(maps.Keys(from)), func(rel string) bool { return in[rel] })
+	}
+	missing, more := lacking(held, want), lacking(want, held)
 	if len(missing)+len(more) == 0 {
 		return nil
 	}
-	return formatStop("verify", "the stage doesn't hold the old head's files: %d missing (%s), %d more (%s)",
+	return formatStop("verify", "%s: %d missing (%s), %d more (%s)", what,
 		len(missing), strings.Join(firstOfNames(missing), ", "), len(more), strings.Join(firstOfNames(more), ", "))
 }
 
@@ -759,7 +837,9 @@ func firstOfNames(names []string) []string { return names[:min(len(names), forma
 
 // stageMain: after the checks, the settings lock held from here to the
 // run's end (LockSettingsForFormat: no settings or space's file changes
-// under the stage), the settings read again under it, then the stage.
+// under the stage), .zone looked at (seeZone, which the check before the
+// switch compares) and then the settings read again under it, then the
+// stage.
 func (r *formatRun) stageMain(wk *wiki.Wiki) int {
 	h, err := wk.Store.LockSettingsForFormat()
 	if err != nil {
@@ -769,6 +849,10 @@ func (r *formatRun) stageMain(wk *wiki.Wiki) int {
 	defer h.Unlock()
 	r.refused, r.plan = nil, nil
 	r.logOld = wk.Store.LogKeptWhole
+	if r.zone, err = r.seeZone(); err != nil {
+		r.refuse("owner", "the .zone files can't be looked at (%v)", err)
+		return r.sayRefused()
+	}
 	r.checkSpaceFiles()
 	r.makePlan()
 	if len(r.refused) > 0 {
