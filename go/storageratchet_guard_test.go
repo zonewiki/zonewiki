@@ -395,6 +395,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/spaceheld.go ShareHeldMayWrite":          1, // the made file read as the space it says, under the held settings lock, before Share… moves anything
 	"internal/access/spaceheld.go MakePrivateHeldSpaceFiles":  1, // the private file under the held settings lock, no log line (writeHeldSpaceFile, as EditHeldSpaceFile)
 	"internal/access/spacefile.go writeHeldSpaceFile":         2,
+	"internal/access/spacefileread.go HasPrivateSpaceFiles":   1,
 	"internal/access/spacefileread.go ReadSpace":              1,
 	"internal/access/spacefileread.go ReadSpaceFile":          1,
 	"internal/access/spacefileread.go SpaceFileNames":         1,
@@ -612,6 +613,7 @@ var storageReadsStay = map[string]string{
 	"internal/access/spacefile.go WriteMainSpaceAtStart":      zoneOwnFile,
 	"internal/access/spacefile.go WriteMainSpaceUntaken":      zoneOwnFile,
 	"internal/access/spacefile.go writeHeldSpaceFile":         zoneOwnFile,
+	"internal/access/spacefileread.go HasPrivateSpaceFiles":   zoneOwnFile,
 	"internal/access/spacefileread.go ReadSpace":              zoneOwnFile,
 	"internal/access/spacefileread.go ReadSpaceFile":          zoneOwnFile,
 	"internal/access/spacefileread.go SpaceFileNames":         zoneOwnFile,

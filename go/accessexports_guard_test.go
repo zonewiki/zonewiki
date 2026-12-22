@@ -62,7 +62,7 @@ var accessExports = []string{
 	// The new layout's reading and a place's readers free of an Access, for the format's readers check (reformat/readers.go).
 	"SpaceStoresPlaceOf", "PlaceReadersIn",
 	// The spaces' files read for spaces' operations (spacefileread.go).
-	"Access.ReadSpace", "Access.ReadSpaceFile", "Access.SpaceFileNames", "Access.SpaceFileThere", "Access.SpacesLog", "Access.WithSpaceFiles",
+	"Access.HasPrivateSpaceFiles", "Access.ReadSpace", "Access.ReadSpaceFile", "Access.SpaceFileNames", "Access.SpaceFileThere", "Access.SpacesLog", "Access.WithSpaceFiles",
 	// Operations listed for the doors once, which no door calls now:
 	// content, the wiki and their tests ask them (HideNames and PlaceWho
 	// only tests).

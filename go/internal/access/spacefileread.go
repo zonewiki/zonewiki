@@ -10,6 +10,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
+	"strings"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
@@ -32,6 +34,19 @@ func (ac *Access) SpaceFileNames() ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// HasPrivateSpaceFiles: the folder of the user name's private spaces' files,
+// .zone/spaces/~<name>, is there, in any case and whatever is in it (a
+// link or a file at its name too): a space made and never written to has
+// no folder but its file, and is handed with it to whoever gets the name.
+// An error where the spaces' files can't be listed.
+func (ac *Access) HasPrivateSpaceFiles(name string) (bool, error) {
+	entries, err := os.ReadDir(ac.StatePath(people.SpaceFilesDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), place.UserMark+name) }), err
 }
 
 // SpaceFileThere: whether the space name's file (a made space's name, or

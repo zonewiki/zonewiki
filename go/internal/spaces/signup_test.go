@@ -91,3 +91,20 @@ func TestANameWhosePrivateSpaceIsLeftIsNoNewUsers(t *testing.T) {
 		t.Error("a name nothing is of is taken: the test asks nothing")
 	}
 }
+
+// A name with a private space's file alone, made and never written to, so
+// with no folder, is no new user's: whoever took it would be handed the
+// space with its title.
+func TestANameWhosePrivateSpacesFileIsLeftIsNoNewUsers(t *testing.T) {
+	wk := spacesSpacesWiki(t)
+	if wk.userNameHasHistory("fay") {
+		t.Fatal("taken before anything is of the name")
+	}
+	spaceFileAlone(t, wk, "~fay/journal", "title = Secret title\n")
+	if !wk.userNameHasHistory("fay") {
+		t.Error("fay, whose private space's file is there, is free to sign up under")
+	}
+	if wk.userNameHasHistory("nobody") {
+		t.Error("a name nothing is of is taken: the test asks nothing")
+	}
+}

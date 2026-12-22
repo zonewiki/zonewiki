@@ -179,7 +179,7 @@ func OrList(items []string) string {
 // whose private folder, tasks, lists and history Zonewiki keeps): Zonewiki noted
 // them removed (.zone/removed-users), the folder of their private pages
 // (PrivateStoresFolder: a private space's too) is there or was (in the
-// history, in any case), a commit names them
+// history, in any case), a private space's file of theirs is, a commit names them
 // as its author, Zonewiki keeps a draft or the
 // news they had seen under the name, or a list or task names them (a
 // list's members or owners, also what a deleted list left; a task's
@@ -203,14 +203,14 @@ func (sps *Spaces) userNameHasHistory(name string) bool {
 }
 
 // leftStateFiles: Zonewiki keeps a draft name left, the tasks they had
-// seen or what they watched (content's HasLeftDrafts, HasSeenFile,
-// HasWatchFile); where that can't be told, they may have: logged, and
+// seen, what they watched (content's HasLeftDrafts, HasSeenFile,
+// HasWatchFile) or a private space's file (HasPrivateSpaceFiles); where that can't be told, they may have: logged, and
 // true.
 func (sps *Spaces) leftStateFiles(name string) bool {
-	for _, has := range []func(string) (bool, error){sps.HasLeftDrafts, sps.HasSeenFile, sps.HasWatchFile} {
+	for _, has := range []func(string) (bool, error){sps.HasLeftDrafts, sps.HasSeenFile, sps.HasWatchFile, sps.HasPrivateSpaceFiles} {
 		there, err := has(name)
 		if err != nil {
-			oplog.Logf("sign-up: whether %s left drafts, seen marks or watches can't be told, so the name is taken: %v", name, err)
+			oplog.Logf("sign-up: whether %s left drafts, seen marks, watches or private spaces can't be told, so the name is taken: %v", name, err)
 		}
 		if there || err != nil {
 			return true

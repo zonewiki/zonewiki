@@ -5,9 +5,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 )
 
@@ -154,5 +156,32 @@ func TestSpaceFileReadSpace(t *testing.T) {
 	}
 	if sp := ac.ReadSpace("orchard"); sp.Broken == "" {
 		t.Fatal("an absent file read as a space")
+	}
+}
+
+// The folder of a user's private spaces' files is found in any case,
+// whether or not it can be read; where the spaces' files can't be listed,
+// the error.
+func TestHasPrivateSpaceFilesInAnyCaseAndUnread(t *testing.T) {
+	ac := spacesWiki(t)
+	dir := ac.StatePath(people.SpaceFilesDir)
+	has := func(name string, want, fails bool) {
+		t.Helper()
+		if got, err := ac.HasPrivateSpaceFiles(name); got != want || (err != nil) != fails {
+			t.Errorf("%s: %v, %v; want %v, failing %v", name, got, err, want, fails)
+		}
+	}
+	has("fay", false, false)
+	writeSpaceFile(t, ac, "~fay/journal", "title = Secret\n")
+	writeSpaceFile(t, ac, "~Gus/journal", "title = Secret\n")
+	mustDo(t, os.Chmod(filepath.Join(dir, "~fay"), 0))
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "~fay"), 0o700) })
+	has("fay", true, false)
+	has("gus", true, false)
+	has("fa", false, false)
+	if modetest.FolderModeHolds(t) {
+		mustDo(t, os.Chmod(dir, 0o300))
+		has("fa", false, true)
+		mustDo(t, os.Chmod(dir, 0o700))
 	}
 }
