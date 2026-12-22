@@ -22,21 +22,40 @@ import (
 // again, as the first run deletes the boundaries that tell it from an
 // earlier space's. Refused where the intent keeps none.
 func (st *Store) eraseSpaceEntries(in *sequenceIntent) error {
+	if _, err := st.eraseSpaceRows(in); err != nil {
+		return err
+	}
+	return st.landStep(stepEraseFolder, Landing{})
+}
+
+// clearSpaceRows: EraseSpaceBytes in a store that keeps the wiki whole:
+// the rows deleted once more, as a power cut may have lost that since the
+// stage was noted, then what they held cleared out of the store's files.
+func (st *Store) clearSpaceRows(in *sequenceIntent) error {
+	m, err := st.eraseSpaceRows(in)
+	if err != nil {
+		return err
+	}
+	if err := m.ClearErased(context.Background()); err != nil { // it waits for a busy store itself
+		return fmt.Errorf("what the deleted space %q held isn't all cleared, its deletion is kept open: %w", in.space.Erase.Past.Key, err)
+	}
+	return st.landStep(stepEraseBytes, Landing{})
+}
+
+// eraseSpaceRows: eraseSpaceEntries' transaction, and the store it ran in.
+func (st *Store) eraseSpaceRows(in *sequenceIntent) (storage.SpaceMover, error) {
 	if in.space.Erase.Past == nil {
-		return fmt.Errorf("the space's intent %s doesn't say which versions are the space's: nothing deleted", in.space.ID)
+		return nil, fmt.Errorf("the space's intent %s doesn't say which versions are the space's: nothing deleted", in.space.ID)
 	}
 	e := *in.space.Erase.Past
 	e.Said = commitwords.OthersErased.Say()
 	s, _ := st.pagesOpened()
 	m, ok := storage.SpaceMoverOf(s)
 	if !ok {
-		return fmt.Errorf("the pages' store isn't open: %q not deleted", e.Key)
+		return nil, fmt.Errorf("the pages' store isn't open: %q not deleted", e.Key)
 	}
 	_, err := landTried(func() (storage.Landed, error) { return storage.Landed{}, m.EraseSpace(context.Background(), e) })
-	if err != nil {
-		return err
-	}
-	return st.landStep(stepEraseFolder, Landing{})
+	return m, err
 }
 
 // spaceErasure: what goes with the space at key, whose half (the made

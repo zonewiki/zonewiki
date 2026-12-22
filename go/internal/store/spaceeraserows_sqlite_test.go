@@ -177,14 +177,61 @@ func TestSpaceEraseSQLiteTakesTheSpacesOwnPast(t *testing.T) {
 			if now := eraseRowsRaw(t, db); now != was {
 				t.Errorf("done again, it wrote:\n%s\nwas\n%s", now, was)
 			}
-			// The bytes in the file aren't cleared yet: the intent stays.
-			if err := errors.Join(st.StageSpaceIntent(si.ID, SpaceStageClean)); err != nil {
-				t.Error(err)
-			}
-			if err := st.EraseSpaceBytes(si.ID); !errors.Is(err, errEraseWhole) {
+			if err := errors.Join(st.StageSpaceIntent(si.ID, SpaceStageClean), st.EraseSpaceBytes(si.ID), st.EraseSpaceBytes(si.ID), st.RemoveSpaceIntent(si.ID)); err != nil {
 				t.Errorf("the bytes: %v", err)
 			}
+			if now := eraseRowsRaw(t, db); now != was {
+				t.Errorf("the bytes cleared, the rows are:\n%s\nwas\n%s", now, was)
+			}
 		})
+	}
+}
+
+// A deletion whose rows' transaction a power cut lost after a later stage
+// was noted takes them at its bytes: they are in no file of the database
+// then; and where that can't be done it is an error, the intent kept.
+func TestSpaceEraseSQLiteBytesFinishALostTransaction(t *testing.T) {
+	for _, lost := range []bool{true, false} {
+		st, s, db := eraseRowsWiki(t)
+		text := "MARKMARK"
+		must(s.Land(t.Context(), storage.Landing{User: "alice", Message: "Edit MARKMARK", Writes: []storage.Write{{Rel: "dev/MARKMARK.md", Text: &text}}}))
+		eraseRowsSteps(t, st, s, "main/m.md")
+		si := must(st.WriteSpaceIntent(eraseRowsOf("dev", "")))
+		if err := st.EraseSpaceBytes(si.ID); err == nil {
+			t.Error("cleared before its stage")
+		}
+		if !lost {
+			must(0, st.EraseSpaceStore(si.ID))
+		}
+		must(0, errors.Join(st.DropSpaceRepo(si.ID), st.StageSpaceIntent(si.ID, SpaceStageGone), st.StageSpaceIntent(si.ID, SpaceStageClean)))
+		if err := st.EraseSpaceBytes(si.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, of := range []string{"", "-wal", "-shm"} {
+			if b := must(os.ReadFile(filepath.Join(st.Cfg.Data, DBName+of))); strings.Contains(string(b), "MARKMARK") {
+				t.Errorf("lost %v: %s holds the space's still", lost, DBName+of)
+			}
+		}
+		if rows := eraseRowsRaw(t, db); !strings.Contains(rows, "main/m.md") || strings.Contains(rows, "dev/") {
+			t.Errorf("lost %v: the rows\n%s", lost, rows)
+		}
+		must(s.Land(t.Context(), storage.Landing{User: "alice", Message: "Edit", Writes: []storage.Write{{Rel: "main/m.md", Text: &text}}}))
+		must(0, st.EraseSpaceBytes(si.ID))                            // another space goes on meanwhile
+		must(0, os.Remove(filepath.Join(st.Cfg.Data, DBName+"-wal"))) // then its cut can't be synced
+		if err := st.EraseSpaceBytes(si.ID); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("lost %v: the log gone: %v", lost, err)
+		}
+		must(s.Land(t.Context(), storage.Landing{User: "alice", Message: "Edit", Writes: []storage.Write{{Rel: "dev/new.md", Text: &text}}})) // past the store's refusal
+		if err := st.EraseSpaceBytes(si.ID); err == nil || !strings.Contains(err.Error(), "something was changed there") {
+			t.Errorf("lost %v: a page there since: %v", lost, err)
+		}
+		must(0, s.(*sqlitestore.Store).Close())
+		if err := st.EraseSpaceBytes(si.ID); err == nil {
+			t.Errorf("lost %v: done with the database closed", lost)
+		}
+		if es, err := st.OpenSpaceIntents(); err != nil || len(es) != 1 {
+			t.Errorf("lost %v: the intents %v, %v", lost, es, err)
+		}
 	}
 }
 
@@ -259,6 +306,8 @@ func TestSpaceEraseSQLiteKeepsItsPastInTheIntent(t *testing.T) {
 		"an unknown field":  {`"stretches"`, `"ranges"`},
 		"no stretch":        {`"past":{`, `"past":{"stretches":[],"key":"dev"},"x":{`},
 		"no version's name": {`"head":"4"`, `"head":"x"`},
+		"no head":           {`"head":"4",`, ``},
+		"a head to come":    {`"head":"4"`, `"head":"5"`},
 	} {
 		compact := strings.NewReplacer("\n", "", "\t", "", ": ", ":").Replace(whole)
 		bent := strings.Replace(compact, bend[0], bend[1], 1)
@@ -745,6 +794,16 @@ func (m *eraseRowsModel) erase(sp *eraseRowsSpace) {
 	was := eraseRowsRaw(t, m.db)
 	if err := m.st.EraseSpaceStore(si.ID); err != nil || eraseRowsRaw(t, m.db) != was {
 		t.Errorf("erased again: %v, or something written", err)
+	}
+	if err := errors.Join(m.st.StageSpaceIntent(si.ID, SpaceStageGone), m.st.StageSpaceIntent(si.ID, SpaceStageClean), m.st.EraseSpaceBytes(si.ID)); err != nil || eraseRowsRaw(t, m.db) != was {
+		t.Errorf("its bytes: %v, or a row written", err)
+	}
+	if again := eraseRowsLines(m.view()); !slices.Equal(again, got) {
+		t.Error("its bytes cleared, something else reads otherwise")
+	}
+	var whole string
+	if err := m.db.QueryRow("PRAGMA integrity_check").Scan(&whole); err != nil || whole != "ok" {
+		t.Errorf("the database: %s, %v", whole, err)
 	}
 	if t.Failed() {
 		fail("space %d", sp.id)

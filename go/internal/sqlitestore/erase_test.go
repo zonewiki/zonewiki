@@ -235,8 +235,9 @@ func TestEraseSpaceTakesItsPastAtBothKeys(t *testing.T) {
 }
 
 // The same erasure again takes nothing more, whatever was at its keys
-// before the space or came after it was read; the boundaries it deleted
-// the first time don't stop it.
+// before the space or came elsewhere since it was read; the boundaries it
+// deleted the first time don't stop it. Where something came at its key,
+// past the refusal of whoever holds the erasure open, it is refused.
 func TestEraseSpaceAgainTakesNothingMore(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -261,12 +262,20 @@ func TestEraseSpaceAgainTakesNothingMore(t *testing.T) {
 	if now := eraseDump(t, s); !slices.Equal(now, was) {
 		t.Errorf("again:\n%s\nwas\n%s", strings.Join(now, "\n"), strings.Join(was, "\n"))
 	}
-	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("~/alice/dev/new.md", "New")}})
+	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("~/alice/dev2/new.md", "New")}})
 	if err := s.EraseSpace(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	if got := eraseChanges(t, s); got != old+", 4 ~/alice/dev/new.md 1" {
+	if got := eraseChanges(t, s); got != old+", 4 ~/alice/dev2/new.md 1" {
 		t.Errorf("a version since: the changes %s", got)
+	}
+	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("~/alice/dev/new.md", "New")}})
+	was = eraseDump(t, s)
+	if err := s.EraseSpace(ctx, e); err == nil {
+		t.Error("a page there since: not refused")
+	}
+	if now := eraseDump(t, s); !slices.Equal(now, was) {
+		t.Errorf("a page there since: written\n%s", strings.Join(now, "\n"))
 	}
 }
 
@@ -278,8 +287,15 @@ func TestEraseSpaceRefusesWithNothingWritten(t *testing.T) {
 		bend  func(e *storage.SpaceErasure)
 		first string // run on the database first
 	}{
-		"no message to say":                {bend: func(e *storage.SpaceErasure) { e.Said = "" }},
-		"no version when it was read":      {bend: func(e *storage.SpaceErasure) { e.Head = "" }},
+		"no message to say":           {bend: func(e *storage.SpaceErasure) { e.Said = "" }},
+		"no version when it was read": {bend: func(e *storage.SpaceErasure) { e.Head = "" }},
+		"a version not made yet":      {bend: func(e *storage.SpaceErasure) { e.Head = "6" }},
+		"no version, and none passed": {bend: func(e *storage.SpaceErasure) {
+			e.Head, e.Passed, e.Stretches = "", nil, []storage.SpaceStretch{{Key: "dev"}}
+		}},
+		"none passed, nothing there": {bend: func(e *storage.SpaceErasure) {
+			e.Key, e.Head, e.Passed, e.Stretches = "ops", "", nil, []storage.SpaceStretch{{Key: "ops"}}
+		}},
 		"no stretch":                       {bend: func(e *storage.SpaceErasure) { e.Stretches, e.Passed = nil, nil }},
 		"a stretch of no key":              {bend: func(e *storage.SpaceErasure) { e.Stretches[2].Key, e.Passed[1].Old = "", "" }},
 		"no key":                           {bend: func(e *storage.SpaceErasure) { e.Stretches, e.Passed = []storage.SpaceStretch{{}}, nil }},
@@ -295,7 +311,9 @@ func TestEraseSpaceRefusesWithNothingWritten(t *testing.T) {
 		"no version's name": {bend: func(e *storage.SpaceErasure) {
 			e.Stretches[0].After, e.Passed[0].Version, e.Stretches[1].Before = "x", "x", "x"
 		}},
-		"the last step failing": {first: "CREATE TRIGGER f BEFORE DELETE ON blobs BEGIN SELECT RAISE(ABORT, 'planted'); END"},
+		"a page written there since":    {first: "INSERT INTO versions (at, author, email, message) VALUES (1, 'alice', '', 'Edit'); INSERT INTO changes (version, rel, how) VALUES (6, 'dev/a.md', 2)"},
+		"a page moved from there since": {first: "INSERT INTO versions (at, author, email, message) VALUES (1, 'alice', '', 'Move'); INSERT INTO changes (version, rel, how, from_rel) VALUES (6, 'main/a.md', 4, 'dev/a.md')"},
+		"the last step failing":         {first: "CREATE TRIGGER f BEFORE DELETE ON blobs BEGIN SELECT RAISE(ABORT, 'planted'); END"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, e := erasePast(t)

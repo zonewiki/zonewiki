@@ -4,9 +4,8 @@
 // and its rows of the history, in the ranges of versions its caller says
 // are its past, in one transaction. No version's row is deleted, as a
 // missing one is a lost one (versionsWhole): a version left without a
-// change is blank instead (blankVersion). What the freed rows held stays
-// in the database's file and its log until SQLite writes over it: that is
-// not this transaction's.
+// change is blank instead (blankVersion). What the rows held may stay in
+// the database's files after it: ClearErased (erasebytes.go) clears that.
 
 package sqlitestore
 
@@ -110,6 +109,9 @@ func versionOr(v storage.Version, none int64) (int64, bool) {
 // all: the steps of EraseSpace in their order. The history's stamp is
 // raised where anything went, so what was read before is read again.
 func (er *erasing) all(ctx context.Context, e storage.SpaceErasure, ranges []erasedRange) error {
+	if err := er.headHolds(ctx, e); err != nil {
+		return err
+	}
 	for _, r := range ranges {
 		if err := er.stretch(ctx, r); err != nil {
 			return err
@@ -139,6 +141,28 @@ func (er *erasing) all(ctx context.Context, e storage.SpaceErasure, ranges []era
 		}
 	}
 	return er.blobs(ctx)
+}
+
+// headHolds: an error where e's Head isn't a version of this store (none
+// said though it has some, or one newer than its newest), as e isn't of
+// its past then; and where a later version changed something at e's key,
+// whose page there now would go with the space's entries.
+func (er *erasing) headHolds(ctx context.Context, e storage.SpaceErasure) error {
+	head, _ := versionOr(e.Head, 0) // a version's name or "": erasedRanges
+	key := string(e.Key) + "/"
+	var newest int64
+	var since bool
+	if err := er.tx.QueryRowContext(ctx, `SELECT (SELECT coalesce(max(id), 0) FROM versions), EXISTS (SELECT 1 FROM changes
+		WHERE version > ?1 AND (rel >= ?2 AND rel < ?3 OR from_rel >= ?2 AND from_rel < ?3))`, head, key, past(key)).Scan(&newest, &since); err != nil {
+		return err
+	}
+	switch {
+	case head > newest || head == 0 && newest > 0:
+		return fmt.Errorf("its past was read at the version %q, and the newest is %d", e.Head, newest)
+	case since:
+		return fmt.Errorf("something was changed there after the version %q its past was read at", e.Head)
+	}
+	return nil
 }
 
 // exec: q run; how many rows it changed.

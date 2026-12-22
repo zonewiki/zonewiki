@@ -15,7 +15,8 @@
 //
 // In a store that keeps the wiki whole (SQLite) EraseSpaceStore deletes
 // the space's entries and its past instead, in one transaction
-// (spaceeraserows.go).
+// (spaceeraserows.go), and EraseSpaceBytes does so once more and clears
+// what they held out of the database's files.
 //
 // Locks: EraseSpaceStore and DropSpaceRepo run with a move's locks held
 // and the repository's pack claimed (spacerename.go); EraseSpaceBytes and
@@ -59,11 +60,6 @@ const ErrEraseTakenBack storeError = "the space's folder can't be moved out of i
 // couldn't be synced: nothing changed and no intent is there now, but a
 // power cut may bring it back, and the next start then deletes the space.
 const ErrEraseBackUnsynced storeError = "the space's folder can't be moved out of its place: nothing changed, but its deletion may not be taken back for good"
-
-// errEraseWhole: EraseSpaceBytes' refusal in a store that keeps the wiki
-// whole: the space's rows are gone, but what they held may still be read
-// in the database's file, and freeing that isn't built yet.
-var errEraseWhole = errors.New("the deleted space's rows can't be cleared out of the database's file in this store yet: its deletion is kept open")
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
 // owner (a private space's user, "" for a made one), its half (the made
@@ -451,7 +447,9 @@ func (st *Store) DropSpaceRepo(id string) error {
 // own folder, and nothing else: a link in it goes, what it leads to
 // stays; refused while anything is mounted at it or below (mountBelow). Done
 // where it is gone; an error where something of it can't be
-// deleted, the rest for the next run, the intent kept.
+// deleted, the rest for the next run, the intent kept. In a store that
+// keeps the wiki whole clearSpaceRows. Only once it answers nil may the
+// intent be removed.
 func (st *Store) EraseSpaceBytes(id string) error {
 	in, err := st.readErase(id)
 	switch {
@@ -460,7 +458,7 @@ func (st *Store) EraseSpaceBytes(id string) error {
 	case in.space.Stage != SpaceStageClean:
 		return fmt.Errorf("the space's intent %s is at the stage %q: its folder is kept", id, in.space.Stage)
 	case openStore != nil:
-		return errEraseWhole
+		return st.clearSpaceRows(in)
 	}
 	if err := st.eraseKeyFree(in); err != nil {
 		return err

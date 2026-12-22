@@ -58,10 +58,13 @@ type SpaceBoundary struct {
 // another key leaves its past at the old one (the SQLite store).
 // SpaceMoves: every such move it landed, the newest first; an error where
 // they can't all be read, never fewer. EraseSpace: a space deleted for
-// good, by where its past lies.
+// good, by where its past lies. ClearErased: what the rows deleted before
+// it held is in none of the store's files any more, and that is synced; an
+// error, ErrBusy where it may be asked again, wherever it isn't so.
 type SpaceMover interface {
 	SpaceMoves(ctx context.Context) ([]SpaceBoundary, error)
 	EraseSpace(ctx context.Context, e SpaceErasure) error
+	ClearErased(ctx context.Context) error
 }
 
 // SpaceStretch: the versions in which a space lay at Key: those made
@@ -76,8 +79,9 @@ type SpaceStretch struct {
 // SpaceErasure: a space to be deleted for good (SpaceMover.EraseSpace):
 // what lies at Key now, and its past, in Stretches and in the versions of
 // the boundaries Passed. Head: the newest version when that was read ("":
-// none): nothing in a later one goes. Said: the message, not empty, of the
-// versions below that keep another space's changes.
+// none): nothing in a later one goes, and where one changed something at
+// Key, or Head is none of the store's, it is refused. Said: the message,
+// not empty, of the versions below that keep another space's changes.
 //
 // All of it goes or nothing. Another space's rows stay as they were, but
 // for what they say of the erased one: a page moved into it reads as

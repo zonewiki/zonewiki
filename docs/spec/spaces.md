@@ -508,7 +508,7 @@ Once it is written the space is certain to go; every step may run again, from wh
 |---|---|
 | (start) | the space's folder is renamed with its `.git` into the intent's own (`.zone/sequences/<id>/space`), its line taken off `.zone/repos`, its table in `.zone/last-change/` removed (`EraseSpaceStore`), and its repository forgotten, so a new space of the name starts fresh (`DropSpaceRepo`) |
 | `gone` | nothing of it is at its place; what other places keep of it goes |
-| `clean` | the folder `space` is deleted, a link in it and never what it leads to (`EraseSpaceBytes`), then the intent |
+| `clean` | the folder `space` is deleted, a link in it and never what it leads to (`EraseSpaceBytes`; in the SQLite store what its rows held, below), then the intent |
 
 - **Until the intent is removed** a write in the space or its half (in the SQLite store also at the private name a half's space went to), a store made there, and a move or another deletion naming either is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written."
   An older Zonewiki can't read the intent and refuses every write.
@@ -529,7 +529,12 @@ Once it is written the space is certain to go; every step may run again, from wh
   A version that changed both spaces keeps who made it and when, but says "Change files" in place of its message, source and co-writers: those may tell of the deleted space, and who wasn't in it read Zonewiki's words for them until then.
 - **A version that held nothing else** is kept without author, email and message, as the database counts its versions, and no list of versions shows it; so are the space's own moves, whose record goes.
 - **Refused, nothing written**, is what can't be told exactly: recorded moves that can't be read, two moves away from a name with none back between them (one was lost in a power cut, or the name was given again), a half whose private space is a space still or went on to another name, a half something was written in since, a deletion whose intent doesn't say its versions, and one whose recorded moves aren't as the intent says.
-- **What the rows held** may still be read in the database's file and its log; clearing that isn't built yet, so the last stage refuses and the deletion stays open (`EraseSpaceBytes`).
+- **Something changed at its place since**, and a deletion whose intent says no newest version where there are some, or one not made yet, are refused in the same transaction.
+- **What the rows held** is cleared out of the database's files at the stage `clean` (`EraseSpaceBytes`, `ClearErased` in `go/internal/sqlitestore/erasebytes.go`): the rows are deleted once more first, as a power cut may have lost that since the stage was noted; then the database is written anew from its rows (SQLite's `VACUUM`), and the log (`wiki.db-wal`) written into it and cut to nothing, both synced whatever `ZONE_SYNC` says.
+  SQLite's `secure_delete` wouldn't do: it leaves copies of rows on pages they were moved away from.
+  A reader or another process that holds the log is waited for; where that doesn't end, or the disk is full, it is an error, the database is as it was and the intent stays, never said to be done.
+  It takes room for the whole database twice more: in the log beside it, and in a file without a name, readable to Zonewiki's user alone, in SQLite's folder for temporary files (`SQLITE_TMPDIR`, `TMPDIR`, else `/var/tmp`), gone when it ends or is killed.
+  What the disks themselves keep of blocks freed or written over, and copies or backups of the files, aren't reached.
 
 ### What a move does to links
 

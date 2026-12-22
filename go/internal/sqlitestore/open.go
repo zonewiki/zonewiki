@@ -64,6 +64,7 @@ type Store struct {
 	read  *sql.DB // up to readConns, query_only
 	rules storage.NameRules
 	hooks storage.Hooks
+	path  string   // the database's file; its log is path + "-wal"
 	id    [2]int64 // meta's 'store', the first two numbers of every stamp
 }
 
@@ -105,7 +106,7 @@ func Open(ctx context.Context, path string, rules storage.NameRules, o Options) 
 		return nil, err
 	}
 	w.SetMaxOpenConns(1)
-	s := &Store{write: w, rules: rules, hooks: o.Hooks}
+	s := &Store{write: w, rules: rules, hooks: o.Hooks, path: path}
 	if err := s.prepare(ctx, fresh); err != nil {
 		w.Close()
 		return nil, fmt.Errorf("sqlitestore %s: %w", path, err)
