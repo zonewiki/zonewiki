@@ -1637,7 +1637,7 @@ A team inside a larger wiki keeps there what only the team should read.
 ### Using a group's folder
 
 A group's people are in a space once its member list names the group (a group can be made of other groups, so a space naming `@product` is for whoever is in dev or in design: Groups, above); making a group writes no list: a space's owners name the group under Manage… on Spaces (Making and managing a space, below).
-Then `dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
+Then `dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a bare link to a page there isn't leads to a new page of @dev),
 by sharing one of your private pages with it (Move to space…),
 or through an assistant (`write_page` with that slug).
 New list… with For at the space (`/tasks?newlist_for=@dev`) starts a list there.
