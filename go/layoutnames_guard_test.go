@@ -99,7 +99,6 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/access/place.go", "Access.historyPlaceOfSpaced"}: "HistoryPlaceOf's SpaceStores arm",
 	{"internal/access/place.go", "Access.KeptNowhere"}:          "branches on the wiki's layout",
 	{"internal/access/place.go", "Access.ListsOwnerAt"}:         "branches on the wiki's layout",
-	{"internal/access/place.go", "Access.OwnersOnDisk"}:         "branches on the wiki's layout",
 	{"internal/access/place.go", "Access.SpaceTopByName"}:       "branches on the wiki's layout",
 	{"internal/access/place.go", "spaceTopByNameOneStore"}:      "SpaceTopByName's OneStore arm",
 	{"internal/access/place.go", "Access.StrayPrivate"}:         "branches on the wiki's layout",

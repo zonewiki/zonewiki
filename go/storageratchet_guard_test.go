@@ -540,7 +540,6 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/startup.go adoptCutOffLine":                1, // adopt's journal (Store.AdoptSwitchKey): an adopt cut off in its switch logged
 	"internal/wiki/startup.go finishSequences":                1, // .zone/sequences, store's: the intents a stop left
 	"internal/wiki/startup.go startKind":                      2,
-	"internal/wiki/startup.go stepToTabs":                     2, // the format, read and noted
 	"internal/wiki/wiki.go NewWikiIn":                         1,
 	"main.go licenseFiles":                                    1,
 	"main.go licensesMain":                                    1,

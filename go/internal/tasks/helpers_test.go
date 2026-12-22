@@ -1658,27 +1658,6 @@ func x1Under(t *testing.T, cn *Tasks, path string) []string {
 	return left
 }
 
-// x1VersionFiles: the files each version whose message starts with
-// prefix changed, the last first (git log --grep, git show --name-only).
-func x1VersionFiles(t *testing.T, cn *Tasks, prefix string) [][]string {
-	t.Helper()
-	var out [][]string
-	if store.OpenerInUse() == nil {
-		for _, sha := range strings.Fields(storeGitMain(t, cn, "log", "--format=%H", "--grep=^"+prefix).Stdout) {
-			out = append(out, strings.Fields(storeKeyRels("main", storeGitMain(t, cn, "show", "--name-only", "--format=", sha).Stdout)))
-		}
-		return out
-	}
-	for _, c := range x1Versions(t, cn, prefix) {
-		var files []string
-		for _, f := range c.Files {
-			files = append(files, f.Rel)
-		}
-		out = append(out, files)
-	}
-	return out
-}
-
 // x3FailingWiki: a wiki on the SQLite store (skipped without it) whose
 // store fails as *fail names (x3Failing), users and spaces as config and
 // spaces give them (name to its members line).

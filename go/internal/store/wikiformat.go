@@ -22,22 +22,20 @@ import (
 
 // SpacesFormat: the format in which, with users, a user's and a group's
 // pages are in spaces/: the naming at a start writes it (nameWiki), as
-// Zonewiki 0.8's move into spaces/ did, and the step to TabsFormat follows
-// it in the same start. The checks of a named wiki ask for it (>=).
+// Zonewiki 0.8's move into spaces/ did. The checks of a named wiki ask for
+// it (>=).
 const SpacesFormat = 2
 
 // TabsFormat: the format in which every task view's tabs are its
 // source's, as data: a view's tab names, WIP limits and the tab it opens
-// on are in its tabs and its view, not in labels and limit (the step to
-// format 3, StepToTabs in go/internal/tasks/tabstep.go).
+// on are in its tabs and its view, not in labels and limit. The format
+// Zonewiki 0.9 leaves a wiki in, the one zonewiki format takes on.
 const TabsFormat = 3
 
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
 // change to what Zonewiki keeps in git that an older Zonewiki would misread raises
-// it, with a step at start that takes a wiki of the format before over and
-// writes the new number in that step's own commit (WriteWikiFormat): so a
-// revert of the commit takes back both, and a Zonewiki that knows only an
-// older format refuses the wiki instead of misreading it (CheckWikiFormat).
+// it: a Zonewiki that knows only an older format refuses the wiki instead
+// of misreading it (CheckWikiFormat).
 // Format 1 is the first; 2 (SpacesFormat): with users, a user's and a
 // group's pages are in spaces/, not in private/ and groups/ (Zonewiki 0.8
 // moved them); 3 (TabsFormat): the views' tabs are data; 4 (ReposFormat):
@@ -53,9 +51,9 @@ const WikiFormat = ReposFormat
 const ReposFormat = 4
 
 // FirstFormat: the format a wiki not named yet is noted as when it is new
-// (NoteFormat): no step has anything to do in it, and an older Zonewiki
-// reads it as this one does; the naming of its first users takes it on
-// from there (SpacesFormat, or WikiFormat at a reload).
+// (NoteFormat): an older Zonewiki reads it as this one does; the naming of
+// its first users takes it on from there (SpacesFormat, or WikiFormat at a
+// reload).
 const FirstFormat = 1
 
 // FormatFileName: the file that says which format the wiki's files are
@@ -414,9 +412,9 @@ func writeFormatText(dir, text string) error {
 // error, a commit that fails isn't (the file decides; the next commit of
 // it takes it). For the start of a new wiki not named yet (FirstFormat),
 // the naming of a wiki (SpacesFormat at a start, WikiFormat at a reload
-// or of a wiki in ReposFormat, whose word formatUnnamed goes with it)
-// and the step to TabsFormat. ReposFormat and above: only written, as the
-// file is no repository's (the top holds none: RootRepoError).
+// or of a wiki in ReposFormat, whose word formatUnnamed goes with it).
+// ReposFormat and above: only written, as the file is no repository's (the
+// top holds none: RootRepoError).
 func (st *Store) NoteFormat(n int) error {
 	path, err := st.WriteWikiFormat(n)
 	if err != nil {

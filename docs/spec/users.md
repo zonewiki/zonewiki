@@ -499,7 +499,7 @@ and an admin without that access manages them on `/admin`.
 #### The first user is an admin
 
 `user add` of the first user writes `role = admin` and says so, unless `--role` says otherwise; so does the first-run page, so that someone can manage the others.
-The first user names the wiki (format 3) as Zonewiki takes the file, running or at its next start, without a restart; the command tells the first user by the file it read (`c.f`), never by a parse that can come back empty.
+The first user names the wiki as Zonewiki takes the file, running or at its next start, without a restart; the command tells the first user by the file it read (`c.f`), never by a parse that can come back empty.
 So one person running their own wiki is its admin without doing anything.
 Every other user is an editor unless `--role` says otherwise.
 A wiki from before roles has no admin until `zonewiki user role NAME admin` makes one; nothing else changes for it.

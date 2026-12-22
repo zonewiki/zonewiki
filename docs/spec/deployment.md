@@ -1002,7 +1002,7 @@ The commands give the same answers as the start (`store.FormatRefusalIn`).
 
 | Format | Says |
 |--------|------|
-| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming moves nothing and writes 3: at a reload (/setup) itself, the step to format 3 (below) having run at the start; at a start through that step, the naming writing 2 |
+| 1 | The first: a wiki of Zonewiki 0.9 or older not named yet (this release makes a new wiki in format 4) |
 | 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
 | 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1` (The step to format 3, below) |
 | 4 | Each space its own repository, in a folder at the root named by its key (`main/`, `dev/`, `~/alice/home/`), and none at the root; its format file is `.zone/format`, in no repository; made by `zonewiki format` from format 3 (The switch to format 4, below) or by a start of a new wiki; the one format this release serves (`ReposFormat`, `WikiFormat`) |
@@ -1089,39 +1089,12 @@ Not a refusal: a listed space with no repository fails alone; a root entry that 
 
 ### The step to format 3
 
-This step is Zonewiki 0.9's: this release serves format 4 only and runs it at no start (a wiki in format 1 or 2 is sent to 0.9, which runs it; The start's refusals, above). What follows describes the step as 0.9 runs it, which `zonewiki format` finds done.
+This step is Zonewiki 0.9's: it takes a wiki of format 1 or 2 to format 3 at its first start there, giving every task view its tabs as data (Views in `docs/spec/tasks.md`).
+This release has no such step: it refuses a wiki in format 1 or 2, sending it to 0.9 (The start's refusals, above), and `zonewiki format` takes one in format 3, in which:
 
-**A wiki of format 2 comes to format 3 at its first start with this Zonewiki**: the step gives every task view its tabs as data, so nothing in the code makes a tab for a kind of view (Views in `docs/spec/tasks.md`), and every view keeps the tabs and the tab it opened on.
-It runs before anything is served, at every start with a format below 3 (`MakeReady` in `go/internal/wiki/startup.go`: after the naming at start and `MendTaskFiles`, before `SetUpTasks`); a wiki below 2 runs it at every start too. The naming at a reload notes 3, the step having run at the start; the naming at a start notes 2, and the step that follows it notes 3, after every place landed: a step that stops the start that named the wiki runs again at the next start, by format 2's rules.
-
-| What | Becomes |
-|------|---------|
-| A list called `all` or `mine` (now kept names: List names in `docs/spec/tasks.md`), in any registry | Renamed to `<name>-list`, or the next name free in its space, as a list's rename does (its links, pins and tabs follow), by Zonewiki; one the rename refuses is logged and stays |
-| A list without `tabs` | `tabs`: Open (named by its `labels`' first name, else Open; its `limit`) and a filter tab (its `labels`' second name, else Today; `by:today`, its `limit`, its `group` where set) |
-| A list with `tabs` | Open gets the first filter tab's limit, where Open has none |
-| A list's `view` | `today` becomes the name of its first filter tab; none, on a private list, that name too; none, on a shared list whose Open isn't leftmost, `open` |
-| A user's `mine` (and the shared registry's, for an account with no private folder) | Without `mine_tabs`: `mine_tabs` Open and Today, of `mine`'s `labels` and `limit`; `view` `today` or none becomes the filter tab's name. A user with no registry file is left to A new user's Today in `docs/spec/tasks.md` |
-| The shared registry's `all` | Without `all_tabs`: `all_tabs` Open and Today, of `all`'s `labels` and `limit`; `view` `today` becomes the filter tab's name, and none does too in a wiki without lists |
-| `labels` and `limit` of a list, `mine` and `all` | Taken out: they are the tabs' now |
-| Your own tabs (`list_tabs`, `all_tabs` in a user's registry) | Stay as they are |
-| `[[tasks: mine=1 …]]` | `list=mine` |
-| `labels=` and `limit=` in an embed | Taken out, and logged; where `labels=` named the second tab and the embed has no `view=`, a `view=` of the tab All tasks' set has by that name, else of All tasks' first filter tab |
-| An embed with no `list=`, `mine=` or `updates=` and no `view=` | `view=` of All tasks' first filter tab, the tab it opened on |
-| `view=today` with `list=<a list>` or none | The name of that source's first filter tab, where that isn't Today; with `list=inbox` or `none` taken out; with `list=mine` kept |
-
-At format 1 the step changes only what is stored (lists named `all` or `mine`, a list's `labels`, `limit` and `view`, an embed's `mine=1`, `labels=`, `limit=` and `view=today`), so a new wiki's start writes nothing; as it runs at every start there, a list's rules (Open's limit, `view` `today`, `open` for a shared list whose Open isn't leftmost) apply only to an entry it hasn't taken over yet (one with `labels` or `limit`, or without `tabs`), and `view` `today` of `mine` and `all` only while they have `labels` or `limit`, or no set, so a later change is never undone; at format 2 it makes All tasks' set besides, and gives an embed of All tasks with no `view=` the one of its first filter tab, as All tasks opened on Today there.
-The text of every page and every task (its title and description) is read for embeds as a page renders them: past the front matter and outside code, every `[[tasks: …]]`, an escaped one, one in an indented block or an HTML comment, and one whose words hold a `[[` or a blank line too (`StepTabsText` in `go/internal/tasksyntax/tabsteptext.go`, as `renderMd` and `processTasksEmbeds` in `go/internal/web`); a plain list name read in the page's or the task's space. An embed's words change in their place, the others and its line breaks as written. A page or task file that can't be read is passed over and logged, and a listing of the pages or the task files that fails stops the start, as an unreadable registry does.
-A `view=` names a tab with a space as `_` (`view=Next_week`); a list the step can't find (one in another's `private/`, one that isn't there) keeps its `view=today`.
-A tab's name is written into a page's or task's text only where every reader of that text may read it: of a list of the page's or task's own place; of All tasks or a main-space list (the main space's tabs) in the main space, and in a place whose readers all see the main space (as a rename inside the main space re-points links there: a space whose members all see it, the personal space of a user who does); where an embed's list is another place's (a group's list on a main-space page, another space's on a private page, a main-space list or All tasks in a space, a private page or the wiki's guide some of whose readers a narrowed main space leaves out), `view=today` is taken out (the list opens where its own `view` says), and `labels=` or an embed with no `view=` gets none.
-A first filter tab named as a view (`Open`, `Closed`: `view=Closed` would show the closed tasks) is named nowhere, in an embed's `view=` nor in a list's, `mine`'s or `all`'s `view`: that view stays as it was, logged.
-
-**How it lands**: it reads every registry on disk (`_tasks/lists.json` of every owner the settings list, and of every user's, private space's and space's folder there, listed or not: `OwnersOnDisk` in `go/internal/access/place.go`), and every place's pages and task files under the pages' lock and the task files' lock (the order a list's rename takes them in): every registry once before anything is written, so one that can't be read stops it with nothing written; then the kept names (each rename its own, as a list's rename lands); then it works out what changes, writing nothing (the rules of a registry: `StepRegistryTabs` in `go/internal/tasksyntax/tabstep.go`; of the text, read with the registries as the step leaves them: `planTabStepText` in `go/internal/tasks/tabsteptext.go`); then it lands each place (its registries, pages and task files) as one commit by Zonewiki, quiet (no news, no mail), with a fixed message that names nothing private ("Give every task view its tabs").
-`.zone-format` says 3 in a commit of its own, only when every place landed.
-Every rule writes only what differs, so **a second run writes nothing**, and **a start cut off between two landings does the rest at the next start**.
-A registry that can't be read (`ReadListsStrict`), or whose presence can't be told (listing the owners or their folders, or a stat, fails, other than for a missing file), or a landing that fails, **stops the start**, the format left as it was, with the path in the log and "mend and start again": nothing is served from a wiki half taken over.
-
-**Going back** is `git revert` of the step's commits and of the format's, newest first (Why it is refused, above), not Undo: Undo takes back a user's write, and the step is no one's.
-An older Zonewiki refuses a wiki in format 3 (`CheckWikiFormat`), so it never misreads the tabs as defaults and writes over them.
+- a list, a user's `mine` and the shared registry's `all` have their tabs in `tabs`, `mine_tabs` and `all_tabs`, and the tab they open on in `view`, and no `labels` nor `limit`;
+- no list is called `all` or `mine` (List names in `docs/spec/tasks.md`): 0.9 renamed one to `<name>-list`, but one its rename refused, which it logged;
+- an embed says `list=mine`, not `mine=1`, has no `labels=` nor `limit=`, and names the tab it opens on by its name (`view=`).
 
 ### Upgrading from Zonewiki 0.9
 

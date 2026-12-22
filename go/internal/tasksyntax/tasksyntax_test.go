@@ -293,3 +293,12 @@ func TestOpenedTabMatchesTheTabsDrawn(t *testing.T) {
 		}
 	}
 }
+
+// labels= and limit= of an embed, from before format 3, are read by nothing.
+func TestParseTasksParamsTakesNoLabelsOrLimit(t *testing.T) {
+	t.Parallel()
+	p := ParseTasksParams("labels=A,B limit=3 tag=x")
+	if p.Has("labels") || p.Has("limit") || p.Get("tag") != "x" || len(p.Keys) != 1 {
+		t.Errorf("ParseTasksParams took %v", p.M)
+	}
+}

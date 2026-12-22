@@ -49,7 +49,7 @@ The source's tabs and settings are the embed's: a box of a source shows its tabs
 **An embed says which tasks it shows and how this page looks at them, nothing else** (`onPage` in `go/internal/web/tasksembed.go`): which tasks by `list`, `tag` and `assignee`; how by `view` and `group`.
 What the tasks shown are, their tabs and WIP limits, a new task's tags and keep (Settings), is said once, where they are: a list's in the list's settings, My tasks' and the Inbox's in yours, All tasks' in All tasks'.
 An embed's own `new`, `keep` or `pin` (from before) is ignored, and stays as written.
-`mine=1`, `labels=` and `limit=` are no params of an embed: the step to format 3 rewrote them in every page and task (The step to format 3 in `docs/spec/deployment.md`), and one written since is ignored, and stays as written.
+`mine=1`, `labels=` and `limit=` are no params of an embed: one there is ignored, and stays as written.
 
 The params can be changed without editing the page: List settings… in the ⋯ menu of the embed's toolbar (see Settings).
 In the editor, the formatting bar's Task list button shows the same dialog, with which list the embed shows, to write the embed or change the one the cursor is on (Task list dialog in `docs/spec/editor.md`).
@@ -733,7 +733,7 @@ A number outside 1–99 is refused (`CheckTabs`).
 A tab's name is its `name` in its set, Open's too, given by **Rename…** or **Edit…** (Saving and editing tabs): a shopping list's tabs can read **Catalogue** and **Shopping**.
 Only the words change: `view=open` and links keep their names, and `view=` names a filter tab by its name (Which tab and how).
 The browser reads the names back from the buttons (`tabLabel`) for the "← Back to …" link, Opens on and the ⟲ tooltip.
-A list's, My tasks' or All tasks' settings hold no `labels` nor `limit`: the step to format 3 made them the tabs' (The step to format 3 in `docs/spec/deployment.md`), and one written by hand since is kept as a key Zonewiki doesn't know, read by nothing (`ListSettingKeys`).
+A list's, My tasks' or All tasks' settings hold no `labels` nor `limit` (the tabs say both): one written by hand is kept as a key Zonewiki doesn't know, read by nothing (`ListSettingKeys`).
 
 ### Not which list it shows
 
@@ -1849,7 +1849,7 @@ Under an embed of a list that isn't there, **Create the list #<name>** does the 
 
 A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
 No list can be called `inbox` or `none`, which name the Inbox (below), nor `mine` or `all`, which name My tasks and All tasks (Task list embed); `CheckListName` refuses them as a new name, a rename's or a move's.
-A list a registry already holds under one of them (written by hand, or from before they were kept) is renamed by the step to format 3 to `<name>-list` (or the next name free in its space), its links and pins kept as a rename keeps them; where it is still there (a hand edit since), for who sees it the name is the list, as with `inbox`.
+Where a registry holds a list under one of them all the same (written by hand), for who sees it the name is the list, as with `inbox`.
 `general` (or a name that looks the same) is given to a list only by its place's owners (New list…, a rename, Make shared…, Who sees…); anyone else is refused, as the list takes the place's lost tasks (The list general, below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
 **A name is unique in its space, not across the wiki** (`regTaken`), and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename, Make shared… or Who sees… refuses a name that looks like a list's of the space it is or goes to ("There is a list #team already").
@@ -2170,7 +2170,7 @@ Zonewiki assigns nothing by itself, but a task of your own that you share: it is
 They are data, written once, not a default: a user who has My tasks and whose registry (`~/<user>/home/_tasks/lists.json`) has no `mine_tabs` key gets `mine_tabs` Open and Today (`by:today`) and `mine`'s `view` `Today`, in a commit by Zonewiki ("Give My tasks its tabs").
 The key is the mark, not the file: every save of My tasks' tabs writes it, so a Today renamed, moved or deleted stays so, and a set with Open alone is kept as it is.
 A viewer gets none, nor a disabled or pending user, until enabled (the reload that enables them gives it).
-It runs where Zonewiki takes its settings in (`settingsTaken`, at a reload too, so a user added while Zonewiki runs has it before their first visit), and at a start after the step to format 3; under the task files' lock alone (never the pages' lock: a reload holds `ReloadMu`), committing that one registry.
+It runs where Zonewiki takes its settings in (`settingsTaken`, at a reload too, so a user added while Zonewiki runs has it before their first visit), and at a start; under the task files' lock alone (never the pages' lock: a reload holds `ReloadMu`), committing that one registry.
 It gives it to the users of the settings in effect when it takes the lock, so a reload that raced an older one is never undone by it.
 A registry that can't be read is left as it is, logged, and asked again at the next reload or start; one written and not committed keeps its key (the next commit of the file takes it), logged as such.
 
@@ -2696,7 +2696,7 @@ The delete of a list in a private space drops its pins and tabs in its user's ow
 A tab that is wrong (written by hand) is left out and logged, and a set is mended as a save would be refused, never dropped whole: of several Open entries the first is kept, of two tabs with one name the first (one left out claims no name), of more than 12 filter tabs the first 12, filter tabs without Open get the default's Open first, your own tabs of All tasks keep no Open; what is left out is logged.
 A set with Open alone is a set, kept as it is (`tabsFrom`).
 
-**Older wikis**: the step to format 3 makes every view's tabs and Opens on of what a wiki of format 2 kept in `labels`, `limit` and `view` (The step to format 3 in `docs/spec/deployment.md`); a Zonewiki of before refuses a wiki in format 3 (The data format there).
+**Older wikis**: a wiki of format 2 kept a view's tabs in `labels`, `limit` and `view`; Zonewiki 0.9 makes them its tabs and Opens on, and this release refuses the wiki until it has (The data format in `docs/spec/deployment.md`).
 
 A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its mail with a wrong tab); the next save of those settings writes them without it.
 It is read leniently (a value of another kind as text, a list without a name left out, a name twice once, unknown keys kept and written back A–Z: `"mine": true` is no settings, a `default` of before 2026-11 is a key Zonewiki doesn't know) and written in one format; a file that is there but unreadable refuses every write (`ReadListsStrict`: never an empty registry, which would drop every list).
@@ -2866,8 +2866,7 @@ A task file that can't be read stops it before anything is written: Zonewiki run
 
 #### Older data
 
-Zonewiki takes nothing over from what an older Zonewiki wrote, but by a step that raises the wiki's format (The data format in `docs/spec/deployment.md`): no task file, registry or page is renamed or rewritten at start for it otherwise.
-The one step over tasks is the step to format 3, which gives every view its tabs (The step to format 3 there).
+A start takes nothing over from what an older Zonewiki wrote: no task file, registry or page is renamed or rewritten for it; a wiki in an older format is refused (The start's refusals in `docs/spec/deployment.md`).
 Until 2026-11-20 starts did: closed tasks' `completed.json`, `completed-YYYY.json` and `completed_at`; a year's archive, `closed-YYYY.json`; lists declared by pages (`[[tasks: list=…]]`) and pinned by `pin=`, and All tasks' `_tasks/settings.json`; the Inbox (a list `private` that took new tasks, one called `inbox`); the views' names of before 2026-11; a registry's `version`; lists for some (`"for": […]` in a list's `list.json`).
 Such files are no longer read as they were (a `closed-YYYY.json` is no archive, a `completed_at` no field of Zonewiki's, a registry's `version` is dropped).
 A wiki last run by a Zonewiki of then is started once with Zonewiki 1caf0d78 or older (its git history) first.

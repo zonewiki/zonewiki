@@ -57,10 +57,6 @@ func TestListingsSpacedFoldersOwnersAndStrays(t *testing.T) {
 	if got, err := ac.TaskFilesFolders(); err != nil || !slices.Equal(got[:min(len(got), 3)], Prefixed(top, place.TaskFilesDir)) {
 		t.Errorf("TaskFilesFolders = %q, %v: not the stores' alone", got, err)
 	}
-	owners := []Owner{taskmodel.SpaceOwner("attic"), taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner()}
-	if got, err := ac.OwnersOnDisk(); err != nil || !slices.Equal(got[:min(len(got), 3)], owners) {
-		t.Errorf("OwnersOnDisk = %q, %v, want %q first", got, err, owners)
-	}
 	if got, err := ac.madeSpaces(); err != nil || !slices.Equal(got, []string{"attic", "dev"}) {
 		t.Errorf("madeSpaces = %q, %v", got, err)
 	}
@@ -90,11 +86,6 @@ func TestListingsSpacedUsersStores(t *testing.T) {
 	}
 	if got, err := ac.TaskFilesFolders(); err != nil || !slices.Equal(got, Prefixed(want, place.TaskFilesDir)) {
 		t.Errorf("TaskFilesFolders = %q, %v", got, err)
-	}
-	owners := []Owner{taskmodel.SpaceOwner("attic"), taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner(), taskmodel.UserOwner("alice"),
-		taskmodel.PrivateSpaceOwner("alice", "journal"), taskmodel.PrivateSpaceOwner("alice", "trips"), taskmodel.UserOwner("ghost")}
-	if got, err := ac.OwnersOnDisk(); err != nil || !slices.Equal(got, owners) {
-		t.Errorf("OwnersOnDisk = %q, %v, want %q", got, err, owners)
 	}
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/ghost"}) {
 		t.Errorf("StrayPrivate = %q, %v, want ~/ghost alone", got, err)
@@ -276,9 +267,6 @@ func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 	}
 	if got, err := ac.TaskFilesFolders(); err == nil {
 		t.Errorf("TaskFilesFolders = %q, no error", got)
-	}
-	if got, err := ac.OwnersOnDisk(); err == nil {
-		t.Errorf("OwnersOnDisk = %q, no error", got)
 	}
 	if got, err := ac.madeSpaces(); err == nil {
 		t.Errorf("madeSpaces = %q, no error", got)

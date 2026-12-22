@@ -376,50 +376,6 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 	return out, nil
 }
 
-// OwnersOnDisk: the owners whose folder is on disk (place.FolderOwner of
-// foldersOnDisk's, and of the folders in each user's, a private space's),
-// whoever's the settings say they are or not: where a registry may lie
-// that no owner listed has (the step to format 3 takes those too). An
-// error where one of those folders can't be listed: never "none". Under
-// SpaceStores listed by the router (foldersOnDisk): an unlisted store's
-// owner is not among them.
-func (ac *Access) OwnersOnDisk() ([]Owner, error) {
-	folders, err := ac.foldersOnDisk()
-	if err != nil {
-		return nil, err
-	}
-	if l := ac.Layout(); l != place.OneStore {
-		var out []Owner
-		for _, folder := range folders {
-			if owner, ok := l.FolderOwner(folder); ok {
-				out = append(out, owner)
-			}
-		}
-		return out, nil
-	}
-	var out []Owner
-	for _, folder := range folders {
-		owner, ok := place.OneStore.FolderOwner(folder)
-		if !ok {
-			continue
-		}
-		out = append(out, owner)
-		if _, user := owner.User(); !user {
-			continue
-		}
-		inner, err := ac.wikiPages().Folders(context.Background(), folder)
-		if err != nil {
-			return nil, fmt.Errorf("%s/ can't be listed: %w", folder, err)
-		}
-		for _, f := range inner {
-			if o, ok := place.OneStore.FolderOwner(f); ok {
-				out = append(out, o)
-			}
-		}
-	}
-	return out, nil
-}
-
 // errNoLayout: a listing of places' folders under a layout that is
 // neither OneStore nor SpaceStores, which knows none: never "none".
 var errNoLayout = errors.New("the wiki's layout of stores is none known: its folders can't be listed")

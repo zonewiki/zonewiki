@@ -33,23 +33,24 @@ var contentNotUsedAbove = map[string]string{
 // (go/internal/shared) that no file outside it but a test uses, in
 // contentNotUsedAbove's form, each with why it is exported all the same.
 var sharedNotUsedAbove = map[string]string{
-	"AskError.Error":        throughAnInterface,
-	"BuiltInPublic":         forWikiExternalTests,
-	"MsgListsMadeInPart":    forTheOtherLayersTests,
-	"PublicNear":            forWikiExternalTests,
-	"TicketsPerUser":        forOtherTests,
-	"Shared.SignedIn":       forWikiTests,
-	"Shared.SignedInCopies": forWikiTests,
-	"Shared.WatchStore.By":  forWikiTests,
-	"Watched.MarshalJSON":   throughAnInterface,
-	"Watched.UnmarshalJSON": throughAnInterface,
-	"storedFile.Stat":       "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
-	"storedInfo.IsDir":      storedInfoWhy,
-	"storedInfo.ModTime":    storedInfoWhy,
-	"storedInfo.Mode":       storedInfoWhy,
-	"storedInfo.Name":       storedInfoWhy,
-	"storedInfo.Size":       storedInfoWhy,
-	"storedInfo.Sys":        storedInfoWhy,
+	"AskError.Error":          throughAnInterface,
+	"BuiltInPublic":           forWikiExternalTests,
+	"MsgListsMadeInPart":      forTheOtherLayersTests,
+	"PlaceLanding.TheirPlace": "the embedded TheirPlace, whose Pages, Tasks and Regs a list's rename (go/internal/tasks) fills",
+	"PublicNear":              forWikiExternalTests,
+	"TicketsPerUser":          forOtherTests,
+	"Shared.SignedIn":         forWikiTests,
+	"Shared.SignedInCopies":   forWikiTests,
+	"Shared.WatchStore.By":    forWikiTests,
+	"Watched.MarshalJSON":     throughAnInterface,
+	"Watched.UnmarshalJSON":   throughAnInterface,
+	"storedFile.Stat":         "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
+	"storedInfo.IsDir":        storedInfoWhy,
+	"storedInfo.ModTime":      storedInfoWhy,
+	"storedInfo.Mode":         storedInfoWhy,
+	"storedInfo.Name":         storedInfoWhy,
+	"storedInfo.Size":         storedInfoWhy,
+	"storedInfo.Sys":          storedInfoWhy,
 }
 
 // TestEverySharedExportIsUsedAbove: TestEveryContentExportIsUsedAbove's
@@ -223,8 +224,6 @@ var tasksNotUsedAbove = map[string]string{
 	"tasksKind.Refs":             throughKinds,
 	"tasksKind.Rewrite":          throughKinds,
 	"tasksKind.Words":            throughKinds,
-
-	"Tasks.PlanZonewikisListRename": "Zonewiki's own rename of a list, for the start's step (go/internal/wiki) that renames a list named all or mine",
 }
 
 // TestEveryTasksExportIsUsedAbove: TestEveryContentExportIsUsedAbove's
