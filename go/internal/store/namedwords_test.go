@@ -56,9 +56,6 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 		"a user's commit":   {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsCommit(t, st, "alice@zone") }, false},
 		"main's file there": {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, mainFile, "") }, false},
 		"main's file can't be looked for": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
-			if err := os.RemoveAll(st.StatePath(people.SpaceFilesDir)); err != nil {
-				t.Fatal(err)
-			}
 			namedWordsWrite(t, st, people.StateDirName+"/"+people.SpaceFilesDir, "no folder")
 		}, false},
 		"the users' folder": {[]string{"main/.git", "~/alice/home/.git"}, nil, false},
@@ -67,8 +64,19 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 		"the spaces' log": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
 			namedWordsWrite(t, st, people.StateDirName+"/"+people.SpacesLogName, "{}\n")
 		}, false},
-		"connections":                {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/grants", "[]\n") }, false},
-		"links":                      {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/links", "[]\n") }, false},
+		"connections": {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/grants", "[]\n") }, false},
+		"links":       {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/links", "[]\n") }, false},
+		"a made space's file": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
+			namedWordsWrite(t, st, people.SpaceFileName("dev"), "members = alice:owns\n")
+		}, false},
+		"the spaces' files a link to nowhere": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
+			if err := os.Symlink("gone", st.StatePath(people.SpaceFilesDir)); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		"a removed user's name": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
+			namedWordsWrite(t, st, people.StateDirName+"/removed-users", "[\"bob\"]\n")
+		}, false},
 		"a user's repository listed": {[]string{"main/.git"}, func(t *testing.T, st *Store) { reposListedIn(t, st.Cfg.Data, "~/alice/home") }, false},
 		"a list of repositories that can't be read": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
 			namedWordsWrite(t, st, people.StateDirName+"/"+ReposListName, "no line of it\n")
@@ -81,6 +89,9 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := st.StartFolder(st.Settings()); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.RemoveAll(st.StatePath(people.SpaceFilesDir)); err != nil { // the fixture's file of dev: a new wiki has none
 				t.Fatal(err)
 			}
 			if c.set != nil {
@@ -106,6 +117,9 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 	}
 	if err := st.HadUsersBefore(); err != nil {
 		t.Fatalf("no history: %v", err)
+	}
+	if err := os.RemoveAll(st.StatePath(people.SpaceFilesDir)); err != nil {
+		t.Fatal(err)
 	}
 	if err := st.usersLost(); err == nil || strings.Contains(err.Error(), namedWordsNever) {
 		t.Errorf("without a history: %v", err)
@@ -187,7 +201,7 @@ func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
 		t.Fatal("the folder isn't empty")
 	}
 	namedWordsWrite(t, st, ".git/HEAD", "ref: refs/heads/main\n")
-	alone := st.rootRepoError()
+	alone := st.RootRepoError()
 	namedWordsWrite(t, st, "a.md", "# A\n")
 	files := FormatRefusalIn(st.Cfg.Data)
 	for what, err := range map[string]error{"a .git alone": alone, "with files": files} {

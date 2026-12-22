@@ -17,6 +17,7 @@ func TestSQLiteUserAddAfterLostSettings(t *testing.T) {
 	userAddLostMainList(t, true)
 	userAddLostLinks(t)
 	userAddLostNoOnes(t)
+	userAddLostRestored(t)
 }
 
 // A wiki.db whose .zone was lost (userAddLostState).

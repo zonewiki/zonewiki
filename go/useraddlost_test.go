@@ -312,3 +312,100 @@ func userAddLostState(t *testing.T) {
 		t.Errorf("a new wiki: %d %q", code, errs)
 	}
 }
+
+// userAddLostPrompt: stdin of zonewiki user add, whose first read, the
+// password's, comes after what then did.
+type userAddLostPrompt struct {
+	then func()
+	text *strings.Reader
+}
+
+func (p *userAddLostPrompt) Read(b []byte) (int, error) {
+	if p.then != nil {
+		p.then()
+		p.then = nil
+	}
+	return p.text.Read(b)
+}
+
+// userAddLostRestored: the settings file put back while zonewiki user add
+// waits for the password: the wiki has its users again, so nothing of
+// theirs ends, and no user is added.
+func userAddLostRestored(t *testing.T) {
+	t.Helper()
+	dir := userAddLostWiki(t)
+	back := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
+	grants, links := userAddLostText(t, dir, ".zone/grants"), userAddLostText(t, dir, ".zone/links")
+	in := &userAddLostPrompt{text: strings.NewReader("password\npassword\n"), then: func() {
+		if err := os.WriteFile(filepath.Join(dir, people.ConfigName()), []byte(back), 0o600); err != nil {
+			t.Error(err)
+		}
+	}}
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	var out, errs bytes.Buffer
+	if code := userMain(wiki.NewWiki(), []string{"add", "bob"}, getenv, in, &out, &errs); code == 0 || !strings.Contains(errs.String(), "changed while this command ran") {
+		t.Errorf("%d %q %q, want refused", code, out.String(), errs.String())
+	}
+	for rel, want := range map[string]string{people.ConfigName(): back, ".zone/grants": grants, ".zone/links": links} {
+		if got := userAddLostText(t, dir, rel); got != want {
+			t.Errorf("%s: %q, want it as it was: %q", rel, got, want)
+		}
+	}
+}
+
+func TestUserAddEndsNothingWhereTheSettingsCameBack(t *testing.T) {
+	userAddLostSkip(t)
+	userAddLostRestored(t)
+}
+
+// A later user isn't added where the links can't be read, as one may be
+// an open invite for them: refused, the file named, nothing written.
+func TestUserAddRefusesWhereTheLinksCantBeRead(t *testing.T) {
+	userAddLostSkip(t)
+	dir := userAddLostWiki(t)
+	if code, _, errs := userAddLostAdd(t, dir, "alice"); code != 0 {
+		t.Fatalf("the first user: %d %s", code, errs)
+	}
+	was := userAddLostText(t, dir, people.ConfigName())
+	for name, set := range map[string]func(path string) error{
+		"cut off":  func(path string) error { return os.WriteFile(path, []byte("[{"), 0o600) },
+		"a folder": func(path string) error { return errors.Join(os.Remove(path), os.Mkdir(path, 0o700)) },
+	} {
+		if err := set(filepath.Join(dir, ".zone", "links")); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errs := userAddLostAdd(t, dir, "carol")
+		if code == 0 || out != "" || !strings.Contains(errs, ".zone/links") {
+			t.Errorf("%s: %d %q %q, want refused", name, code, out, errs)
+		}
+		if got := userAddLostText(t, dir, people.ConfigName()); got != was {
+			t.Errorf("%s: the settings file written: %q", name, got)
+		}
+		if err := os.RemoveAll(filepath.Join(dir, ".zone", "links")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".zone", "links"), []byte("[]\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A git repository put at the root of a wiki stops the commands that
+// change it, as the start, but not an export: it only reads, and is the
+// backup taken before the repository is moved away.
+func TestExportBesideARootRepository(t *testing.T) {
+	userAddLostSkip(t)
+	dir := t.TempDir()
+	userAddLostStarted(t, dir, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n").Settle()
+	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	if code, _, errs := userAddLostAdd(t, dir, "bob"); code == 0 || !strings.Contains(errs, "has a git repository at its root") {
+		t.Errorf("user add: %d %q, want refused", code, errs)
+	}
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	var out, errs bytes.Buffer
+	if code := exportMain(wiki.NewWiki(), []string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, getenv, &out, &errs); code != 0 {
+		t.Errorf("export: %d %s", code, errs.String())
+	}
+}

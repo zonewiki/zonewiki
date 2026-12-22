@@ -352,8 +352,9 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
 	"renamepairs.go pathThere":                                1, // whether a rename's source or target is there (Lstat)
 	"renamepairs.go madeFoldersOnly":                          1, // a rename's source that holds only folders MkdirAll made (walked)
-	"commands.go openConfig":                                  4, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does)
-	"commands.go spaceMain":                                   3, // OtherStoreError, as openConfig
+	"commands.go openConfig":                                  3,
+	"commands.go spaceMain":                                   2,
+	"commands.go takeFolder":                                  2, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does), and a .git at the root looked for (RootRepoError)
 	"commands.go userCommand.remove":                          1,
 	"commands.go userCommand.shareSettings":                   1, // the settings lock, shared (a flock), for user invite, reset and remove's writes of .zone beside the settings file
 	"eval.go evalConfig":                                      3, // TakeFolder (OtherStoreError: the other store's files looked for, as the start does)
@@ -498,7 +499,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/links.go ReadLinks":                      1,
 	"internal/spaces/links.go changeLinks":                    2,
 	"internal/spaces/naming.go NamingRefused":                 2,
-	"internal/spaces/naming.go ReadyForFirstUser":             2, // user add: the main space's file looked for, and the settings lock, shared, around the sweep of .zone's connections and links
+	"internal/spaces/naming.go ReadyForFirstUser":             3, // user add: the main space's file looked for, the settings file read again, and the settings lock around the sweep of .zone's connections and links
 	"internal/spaces/spaceadopt.go adoptNotNamed":             1, // the format file's word that the wiki is not named yet
 	"internal/spaces/naming.go NameAtStart":                   1,
 	"internal/spaces/naming.go nameWiki":                      2,

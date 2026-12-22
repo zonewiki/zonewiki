@@ -304,7 +304,7 @@ func writeFormatText(dir, text string) error {
 // the naming of a wiki (SpacesFormat at a start, WikiFormat at a reload
 // or of a wiki in ReposFormat, whose word formatUnnamed goes with it)
 // and the step to TabsFormat. ReposFormat and above: only written, as the
-// file is no repository's (the top holds none: rootRepoError).
+// file is no repository's (the top holds none: RootRepoError).
 func (st *Store) NoteFormat(n int) error {
 	path, err := st.WriteWikiFormat(n)
 	if err != nil {

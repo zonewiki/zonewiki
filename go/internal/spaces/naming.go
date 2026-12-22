@@ -79,11 +79,15 @@ func (sps *Spaces) NamingRefused() error {
 // named yet gets the main space's first list, so that they are in it
 // (before the naming the file is asked nothing). A named one lost its
 // users' file (lost): every connection and every link from before ends,
-// the host's own too (under the settings lock, shared), else one opened
+// the host's own too (under the settings lock), else one opened
 // for a user added under the same name, as its next start ends only those
 // of who is no user then; and no list is written, as the one it lost may
 // have been narrower (MainSpaceNoOnes tells). links: how many ended.
-func (sps *Spaces) ReadyForFirstUser() (lost bool, links int, err error) {
+// read: the settings file as the caller read it, without a user: one
+// changed since (put back while a password was asked) may name users,
+// whose access isn't from before, so nothing ends and it is an error
+// (settingsMovedError).
+func (sps *Spaces) ReadyForFirstUser(read string) (lost bool, links int, err error) {
 	notNamed, err := sps.NotNamedYet()
 	if err != nil {
 		return false, 0, err
@@ -94,11 +98,16 @@ func (sps *Spaces) ReadyForFirstUser() (lost bool, links int, err error) {
 	if _, err := sps.SpaceFileThere(place.MainSpaceFile); err != nil {
 		return true, 0, err // the save couldn't take the new user's name out of it
 	}
-	unlock, err := sps.ShareSettings()
+	h, err := sps.LockSettings()
 	if err != nil {
 		return true, 0, err
 	}
-	defer unlock()
+	defer h.Unlock()
+	if now, _, err := h.Text(); err != nil {
+		return true, 0, err
+	} else if now != read {
+		return true, 0, settingsMovedError()
+	}
 	links, err = sps.endEveryLink()
 	if err := errors.Join(err, sps.endAccessFromBefore()); err != nil {
 		return true, links, fmt.Errorf("the wiki lost its users' file, so every connection and link from before ends before a user is added, "+

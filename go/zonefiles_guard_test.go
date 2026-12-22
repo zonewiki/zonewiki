@@ -285,7 +285,7 @@ var zoneFileElsewhere = map[string]struct {
 	"internal/spaces/settingsedit.go changeSettings":      {1, zoneSettingsFirstRead},
 	"internal/store/configfile.go Store.StartSettings":    {1, "store, the settings' reader, loads the space book with them at load and reload (access writes the spaces' files)"},
 	"internal/store/configfile.go Store.SwapSpacesNow":    {1, "store, the settings' reader, loads the space book again when a space's move swaps the settings now (access writes the spaces' files)"},
-	"internal/store/startkind.go Store.neverNamedShown":   {4, "whether the files only a wiki with users gets are there (the main space's, the spaces' log, the connections: access; the links: spaces), for the words of a start refused before any of them is asked"},
+	"internal/store/startkind.go Store.neverNamedShown":   {5, "whether the files only a wiki with users gets are there (the spaces' files, their log, the connections: access; the links, the removed users' names: spaces), for the words of a start refused before any of them is asked"},
 	"internal/store/spacerename.go Store.lastChangeTable": {1, "a space's move renames its store key's last-change table (pages reads it) with its folder, under the move's locks"},
 	"transfer.go exportRun.addSettings":                   {2, zoneTransfer},
 	"transfer.go exportRun.cloneWiki":                     {1, zoneTransfer},

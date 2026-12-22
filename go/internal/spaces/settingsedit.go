@@ -27,9 +27,15 @@ import (
 func (sps *Spaces) SaveConfig(f *settingsfile.File) error {
 	_, moved, err := sps.saveConfig(f, "", nil)
 	if moved {
-		return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", people.ConfigName())
+		return settingsMovedError()
 	}
 	return err
+}
+
+// settingsMovedError: a command's words where the settings file changed
+// since it read it (SaveConfig, ReadyForFirstUser).
+func settingsMovedError() error {
+	return fmt.Errorf("not changed: %s changed while this command ran. Run it again.", people.ConfigName())
 }
 
 // errSettingsMoved: the settings file changed since it was read, so a

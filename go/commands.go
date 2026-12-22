@@ -93,6 +93,17 @@ func refuseFormatNotServed(wk *wiki.Wiki) {
 	wk.Store.FormatRefusal = store.FormatRefusalIn
 }
 
+// takeFolder: the wiki's folder c names taken for a command of the
+// settings or the spaces (TakeFolder), and refused where it has a .git at
+// its root, as the start refuses it. Not for an export or eval, which
+// only read: an export is the backup made before that .git is moved.
+func takeFolder(wk *wiki.Wiki, c *store.Config) error {
+	if err := wk.Store.TakeFolder(c); err != nil {
+		return err
+	}
+	return wk.Store.RootRepoError()
+}
+
 // openConfig: the wiki (cfg) and its settings file (empty if there is none),
 // the folder taken first, as the start takes it (TakeFolder: the other
 // store's wiki there refused, a format cut off, the layout its files
@@ -104,7 +115,7 @@ func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, 
 	if err != nil {
 		return nil, err
 	}
-	if err := wk.Store.TakeFolder(c); err != nil {
+	if err := takeFolder(wk, c); err != nil {
 		return nil, err
 	}
 	f, err := people.ReadConfigFile(wk.Store.ConfigPath())
@@ -154,8 +165,10 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		return c.link(wk)
 	}
 	exists := f.User(c.name) != nil
-	if c.cmd == "add" && len(f.Users) > 0 && inviteOpen(wk, c.name) { // the first user of a wiki that lost its users ends every link (ReadyForFirstUser)
-		return c.fail("%s has an open invite. Wait for it, or revoke it on the Users page.", c.name)
+	if c.cmd == "add" && len(f.Users) > 0 { // the first user of a wiki that lost its users ends every link (ReadyForFirstUser)
+		if err := inviteOpen(wk, c.name); err != nil {
+			return c.fail("%v", err)
+		}
 	}
 	switch {
 	case c.cmd == "add" && people.NewUserNameRefused(c.name):
@@ -184,11 +197,19 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 	return c.remove(wk)
 }
 
-// inviteOpen: name has an invite that still works.
-func inviteOpen(wk *wiki.Wiki, name string) bool {
-	links, _ := wk.Spaces.ReadLinks()
-	link := spaces.LinkFor(links, name)
-	return link != nil && link.Kind == "invite"
+// inviteOpen: why name can't be added beside the links: they have an
+// invite that still works, or the links can't be read to see whether they
+// have; nil where they have none.
+func inviteOpen(wk *wiki.Wiki, name string) error {
+	links, err := wk.Spaces.ReadLinks()
+	if err != nil {
+		return fmt.Errorf("%s/links can't be read (%v), to see whether %s has an open invite: mend that file and try again. No user was added",
+			people.StateDirName, err, name)
+	}
+	if link := spaces.LinkFor(links, name); link != nil && link.Kind == "invite" {
+		return fmt.Errorf("%s has an open invite. Wait for it, or revoke it on the Users page.", name)
+	}
+	return nil
 }
 
 // userCommand: a zonewiki user command as given (parse), the settings file
@@ -355,7 +376,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	lost, links := false, 0
 	if firstUser {
 		var err error
-		if lost, links, err = wk.Spaces.ReadyForFirstUser(); err != nil {
+		if lost, links, err = wk.Spaces.ReadyForFirstUser(c.f.Read); err != nil {
 			return c.fail("%v", err)
 		}
 	}
@@ -964,7 +985,7 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	if err != nil {
 		return fail("%v", err)
 	}
-	if err := wk.Store.TakeFolder(c); err != nil { // as the start: the other store's wiki is no one's to change here
+	if err := takeFolder(wk, c); err != nil { // as the start: the other store's wiki is no one's to change here
 		return fail("%v", err)
 	}
 	if _, err := wk.Store.StartStores(s); err != nil {

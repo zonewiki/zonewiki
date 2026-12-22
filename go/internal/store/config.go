@@ -389,10 +389,10 @@ func (st *Store) UnfinishedImport() error {
 // StartFolderError: why a start doesn't use the wiki's folder, beside the
 // store's own check (Upkeep's Check), asked before anything is written
 // there: the other store's wiki in it (OtherStoreError), a .git at the
-// root of a wiki kept in a repository per space (rootRepoError), an
+// root of a wiki kept in a repository per space (RootRepoError), an
 // import cut off (UnfinishedImport), a new wiki's files (NewWikiError).
 func (st *Store) StartFolderError() error {
-	for _, check := range []func() error{st.OtherStoreError, st.rootRepoError, st.UnfinishedImport, st.NewWikiError} {
+	for _, check := range []func() error{st.OtherStoreError, st.RootRepoError, st.UnfinishedImport, st.NewWikiError} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -409,7 +409,7 @@ func (st *Store) StartFolderError() error {
 // wiki: a checkout and a home folder kept in git have one, and a wiki
 // keeps each space in a repository of its own, committing into no other:
 // such a folder is refused naming zonewiki space adopt and Zonewiki 0.9,
-// not --init (rootRepoNoWiki, rootRepoError's words too). An empty folder needs nothing, nor
+// not --init (rootRepoNoWiki, RootRepoError's words too). An empty folder needs nothing, nor
 // one with only what Zonewiki's own commands write before a first start
 // (.zone/, the settings file) or an older start made (_assets/). A wiki
 // from before the format file is one too: only a start writes the session key

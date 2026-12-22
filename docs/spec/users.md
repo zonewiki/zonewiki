@@ -281,7 +281,7 @@ A start asks it after the folder's checks and `Store.StartFolder`, so the wiki i
 In format 4 the format file says whether the wiki was ever named (`4`, or `4 unnamed` until its first user; Naming a wiki in `docs/spec/deployment.md`).
 Where it says `4`, settings that name no user are refused whatever the folder holds, `main/` alone too: "the users' file is lost", restore `.zone/config` from a backup, or add a user (`zonewiki user add NAME`).
 Where it says `4 unnamed`, the wiki starts and waits for its first user, with or without a settings file, but is refused in the same words where the users' folder (`~/`) or a made space's is there (on the SQLite store a folder its store lists at its top other than `main/`, or a user's version).
-A wiki that never had a user, lost its format file and was given a `4` is told to write `4 unnamed` instead, but only where nothing speaks against it (`neverNamedShown`): no such folder is there, nor a repository but `main` on `.zone/repos`, `.zone` holds none of what only a wiki with users gets (the main space's file, `spaces.log`, `grants`, `links`, an emptied one too), and the history was read and names no user; what can't be read speaks against it.
+A wiki that never had a user, lost its format file and was given a `4` is told to write `4 unnamed` instead, but only where nothing speaks against it (`neverNamedShown`): no such folder is there, nor a repository but `main` on `.zone/repos`, `.zone` holds none of what only a wiki with users gets (`spaces/`, `spaces.log`, `grants`, `links`, `removed-users`, an emptied one too), and the history was read and names no user; what can't be read speaks against it.
 It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, an old `password` or `no-login`.
 Settings with users ask no git here.
 A copy made without its dot-files is refused before that, in the words of the check that stops it:
@@ -364,14 +364,14 @@ a user who is there already (add) or isn't (the others),
 a value that doesn't check (or isn't one line),
 `config set password`/`mcp-token`/`mcp-read-token` (a user's: `user passwd NAME`, `user token NAME`; on a wiki not named yet the command says to name it, `user add NAME`),
 `config unset password` on a wiki not named yet (unset, it would leave the next start's naming to whoever comes first; `user add NAME` ends it instead), read from the file as the command parsed it, a file it can't read refusing too; `config unset mcp-token` takes the old line out.
-`user add` of a name with an open invite is refused too, but for a wiki's first user (Invite and reset links, below).
+`user add` of a name with an open invite is refused too, or where `.zone/links` can't be read to see it, but for a wiki's first user (Invite and reset links, below).
 `config set no-login` is refused, whatever the value: the key is ignored (a wiki not named yet waits for its first user, `user add NAME` or the first-run page), and every write of the file (the commands, the admin page, sign-up, invites, `/setup`, a password changed) drops an old `no-login` line.
 An import (`zonewiki import`) takes the archive's file as it is, an old `no-login` too: the start logs that it is ignored, and the next write drops it.
 
 #### The first user and the last
 
 The first `user add` ends the wiki's old `password` and takes out its old `mcp-token` and `mcp-read-token` lines, which opened nothing (each user has their own), and says so.
-On a named wiki that lost its users' file, the first `user add` first ends every user's connection and every invite and reset link, the host's own (`user invite`, `user reset`) too (`ReadyForFirstUser`): one from before would open for a user added now under the same name. It says how many links ended, if any did, and an open invite of the name added doesn't refuse it. (The naming, at a start or a reload, ends admins' links alone and keeps the host's.)
+On a named wiki that lost its users' file, the first `user add` first ends every user's connection and every invite and reset link, the host's own (`user invite`, `user reset`) too (`ReadyForFirstUser`): one from before would open for a user added now under the same name. It says how many links ended, if any did, and an open invite of the name added doesn't refuse it. Where `.zone/config` changed since the command read it (put back while the password was asked), nothing ends and no user is added. (The naming, at a start or a reload, ends admins' links alone and keeps the host's.)
 Where the main space then lets no user in, its list lost too or naming only who is gone (`MainSpaceNoOnes`, asked after the save, which takes the old entry of the new user's name out), it says so and the line to write.
 A folder that lost `.zone/format` with a wiki in it is refused as a start refuses it, on the SQLite store too (`NotNamedYet`), and nothing is written.
 Where that fails (a file that can't be read) it adds no one and says what to mend.

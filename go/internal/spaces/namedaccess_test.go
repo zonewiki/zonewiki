@@ -143,14 +143,16 @@ func TestNamedAccessStartInFormat4LeavesNoshare(t *testing.T) {
 // one not named yet the list is written, and the naming ends them. A
 // sweep that fails, a main space's file that can't be looked at, or
 // settings that can't be locked (a format cut off since the folder was
-// taken) is an error with nothing written.
+// taken) is an error with nothing written, and so is a settings file that
+// isn't as the caller read it.
 func TestNamedAccessReadyForFirstUser(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		unnamed bool
 		set     func(t *testing.T, wk *spacesTestWiki)
 		fails   bool
-		left    int // connections, and links by alice and by the host
+		left    int  // connections, and links by alice and by the host
+		moved   bool // the settings file isn't as the caller read it
 	}{
 		"named":              {},
 		"named, main's file": {set: func(t *testing.T, wk *spacesTestWiki) { spacesWriteSpace(t, wk, "main", "members = alice:owns\n") }},
@@ -167,6 +169,13 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 			if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
+		}, fails: true, left: 1},
+		"named, the settings file put back": {moved: true, fails: true, left: 1},
+		"named, the settings file can't be read": {set: func(t *testing.T, wk *spacesTestWiki) {
+			if err := os.Remove(wk.ConfigPath()); err != nil {
+				t.Fatal(err)
+			}
+			namingReloadFolderAt(t, wk.ConfigPath())
 		}, fails: true, left: 1},
 		"not named yet": {unnamed: true, left: 1},
 		"the format file cut off": {set: func(t *testing.T, wk *spacesTestWiki) {
@@ -196,7 +205,12 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 				c.set(t, wk)
 			}
 			was, _ := os.ReadFile(main)
-			lost, ended, err := wk.ReadyForFirstUser()
+			read := ""
+			if !c.moved {
+				b, _ := os.ReadFile(wk.ConfigPath())
+				read = string(b)
+			}
+			lost, ended, err := wk.ReadyForFirstUser(read)
 			if (err != nil) != c.fails || err == nil && (lost == c.unnamed || ended != 2-2*c.left) {
 				t.Errorf("lost %v, %d links ended, %v; want lost %v, %d, an error %v", lost, ended, err, !c.unnamed, 2-2*c.left, c.fails)
 			}

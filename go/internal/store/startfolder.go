@@ -1,6 +1,6 @@
 // The start's stores (design-6e section 2, S4's root and S5–S7): a .git
 // at the root of a wiki kept in a repository per space refused
-// (rootRepoError), the temp folders of first writes a stop cut off
+// (RootRepoError), the temp folders of first writes a stop cut off
 // cleared, a new wiki's format file written and its main store made
 // (mainstate.go says from what), and each root entry no store's said in the log (StartFolder).
 
@@ -29,14 +29,14 @@ const storeTempPrefix = "store-"
 // mainStore: the main space's store key under SpaceStores.
 const mainStore = storage.StoreKey(place.MainSpaceName)
 
-// rootRepoError: why a start won't take a wiki in ReposFormat, or a new
+// RootRepoError: why a start won't take a wiki in ReposFormat, or a new
 // one (no format file), which the start makes one, whose folder has a
 // .git at its root: no repository holds another, and git would take the
 // spaces' files for the root repository's (F13: each space's own check,
 // outerRepo, doesn't see it once the space has its .git). Said once, for
 // the root; for a new one in rootRepoNoWiki's words. An error too where the format file or the .git can't be
 // looked at.
-func (st *Store) rootRepoError() error {
+func (st *Store) RootRepoError() error {
 	git, err := history.HasGitDir(st.Cfg.Data)
 	if err != nil || !git {
 		return err
@@ -55,7 +55,7 @@ func (st *Store) rootRepoError() error {
 
 // rootRepoNoWiki: why the folder dir, with a .git at its root and no
 // format file, holding names, isn't taken as a wiki, in the one wording
-// of every check (rootRepoError, filesWithoutFormatError): what works for
+// of every check (RootRepoError, filesWithoutFormatError): what works for
 // it, zonewiki space adopt in a wiki elsewhere (the repository made a
 // space, its history kept) or, for an old wiki cloned without its .zone,
 // Zonewiki 0.9 and zonewiki format; never --init, which refuses it.
