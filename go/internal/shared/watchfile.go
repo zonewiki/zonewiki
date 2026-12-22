@@ -548,11 +548,10 @@ func (sh *Shared) watcherMoveTo(s *people.Settings, user string, lists map[place
 		if access.SpacesFolderKey(n) {
 			return n, true
 		}
-		probe := n
-		if strings.HasSuffix(n, "/") {
-			probe = n + "page"
+		p := sh.PlaceOf(n)
+		if folder, isFolder := strings.CutSuffix(n, "/"); isFolder {
+			p = sh.PlaceIn(folder)
 		}
-		p := sh.PlaceOf(probe)
 		seen, done := sees[p]
 		if !done {
 			l, read := lists[p]
