@@ -50,7 +50,7 @@ func TestADeletedSpacesListNamesStayHiddenOnSQLiteToo(t *testing.T) {
 	everMadeShown(t, ac, "before", "left", false, all...)
 	accessByHand(t, ac, "shed/_tasks/lists.json", nil)
 	mustDo(t, os.RemoveAll(filepath.Join(ac.Cfg.Data, "shed"))) // as if never written in, which a deletion takes without a repository
-	si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Old: "shed", Direction: store.SpaceErase, Erase: &store.SpaceErased{Lists: []string{"left"}}})
+	si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Key: "shed", Direction: store.SpaceErase, Erase: &store.SpaceErased{Lists: []string{"left"}}})
 	mustDo(t, err)
 	everMadeShown(t, ac, "at the start", "left", false, all...)
 	everMadeShown(t, ac, "at the start", "nolist", false, all...)
