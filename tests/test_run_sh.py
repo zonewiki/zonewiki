@@ -694,6 +694,15 @@ def test_quick_noguards_is_refused_with_the_root_package(sandbox, root):
     assert not log.exists()
 
 
+@pytest.mark.parametrize("path", ["go/internal/..", "go/..", "go/internal/../internal/wiki", "go/internal/../main.go"])
+def test_quick_refuses_a_go_path_with_a_way_up(sandbox, path):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", path, "-run", "Move", "-noguards"], cwd=repo, env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "has a .. in it" in r.stderr, r.stderr
+    assert not log.exists()
+
+
 def test_quick_noguards_is_refused_with_test_files_alone(sandbox):
     repo, env, log = sandbox
     r = subprocess.run(["./run.sh", "quick", "tests/test_x.py", "-run", "Move", "-noguards"], cwd=repo, env=env,

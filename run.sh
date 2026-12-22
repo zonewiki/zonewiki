@@ -596,6 +596,8 @@ case "${1:-up}" in
           [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "./run.sh quick: -count takes a number above 0." >&2; exit 1; }
           gocount=$2; shift 2 ;;
         -noguards) noguards=1; shift ;;
+        # A way up could name the root package, or leave go/, unseen.
+        go/..|go/../*|go/*/..|go/*/../*) echo "./run.sh quick: '$1' has a .. in it; name the package itself." >&2; exit 1 ;;
         go|go/) pkgs+=(.) named=1; shift ;;
         # A Go file stands for its folder's package: go test of the file
         # alone would compile it without the rest of its package.
