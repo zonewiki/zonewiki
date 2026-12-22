@@ -32,6 +32,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -1458,11 +1459,12 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 	for _, k := range ac.HistoryKeys() {
 		stores[k], known = true, known || k != "" || store.OpenerInUse() != nil
 	}
+	kept := ac.storeOrSpace(stores)
 	var urls []place.URLSpan
 	if known {
 		urls = place.URLSpans(msg)
 	}
-	found, words := l.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, v, msg, urls, stores)...)
+	found, words := l.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, v, msg, urls, stores, kept)...)
 	if len(found) == 0 && len(words) == 0 {
 		return msg
 	}
@@ -1476,7 +1478,7 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 		isStore = func(key string) bool {
 			name, _, _ := strings.Cut(strings.TrimPrefix(key, place.UserMark+"/"), "/")
 			_, known := ac.userFolderPlace(name)
-			return ac.storeOrSpace(key, stores) || known && key == l.UserFolder(name)
+			return kept(key) || known && key == l.UserFolder(name)
 		}
 	}
 	return l.HideJudged(msg, words, isStore, urls)
@@ -1509,21 +1511,21 @@ func (ac *Access) userFolderWords(user Asker, msg string) []place.JudgedWord {
 // urlWords: a word over each URL of msg (urls) that holds an address of
 // the wiki user doesn't see (place.URLAddressHidden), hidden, named as
 // the first such address is: a store's key or a space the settings have
-// ("dev", "ops" with no store) asked as its home (seesStoreWord), a
+// ("dev", "ops" with no store: kept, storeOrSpace's) asked as its home (seesStoreWord), a
 // user's folder shown only where the settings have the user and user
 // sees their place. So "uploads/~alice/…", "uploads/dev/…", "spaces/…",
 // "%7E/alice", "/~alice" and "(https://h/dev)" are judged as the store or
 // user they name; the words of a page in it are judged as anywhere too.
 // The main space with no store yet (its folder not written) is shown to
 // who reads main, any other space without one to no one.
-func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []place.URLSpan, stores map[storage.StoreKey]bool) []place.JudgedWord {
+func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []place.URLSpan, stores map[storage.StoreKey]bool, kept func(key string) bool) []place.JudgedWord {
 	seesKey := func(key string) bool {
 		if key == place.MainSpaceName && !stores[storage.StoreKey(key)] {
 			return ac.Sees(place.Everyone(), user) // main with no store yet: its readers, as its pages
 		}
 		return ac.seesStoreWord(user, v, place.StoreWord{Store: key, Rel: key}, stores)
 	}
-	j := place.AddressJudge{Kept: func(key string) bool { return ac.storeOrSpace(key, stores) }, Sees: seesKey,
+	j := place.AddressJudge{Kept: kept, Sees: seesKey,
 		SeesUser: func(name string) bool { of, known := ac.userFolderPlace(name); return known && ac.Sees(of, user) }}
 	var out []place.JudgedWord
 	for _, u := range urls {
@@ -1534,13 +1536,22 @@ func (ac *Access) urlWords(user Asker, v storage.VersionAt, msg string, urls []p
 	return out
 }
 
-// storeOrSpace: key is a store's (stores) or a place the settings have
-// (people's Names: the main space, a made space's or a user's private
-// one, "~/alice/journal", its store listed or not): a word seesStoreWord
-// judges, as outside a URL ("ops/plan" with no store hidden from
-// everyone).
-func (ac *Access) storeOrSpace(key string, stores map[storage.StoreKey]bool) bool {
-	return stores[storage.StoreKey(key)] || ac.Settings().Names(key)
+// storeOrSpace: whether a key is a store's (stores), a place the settings
+// name (people's Names: the main space, a made space's or a user's
+// private one, "~/alice/journal", its store listed or not) or a made
+// space's whose file is gone, its folder still there (UnlistedSpaces,
+// asked once for the message; every key where they can't be told): a word
+// seesStoreWord judges, as outside a URL ("ops/plan" with no store hidden
+// from everyone).
+func (ac *Access) storeOrSpace(stores map[storage.StoreKey]bool) func(key string) bool {
+	unlisted := sync.OnceValues(ac.UnlistedSpaces)
+	return func(key string) bool {
+		if stores[storage.StoreKey(key)] || ac.Settings().Names(key) {
+			return true
+		}
+		names, err := unlisted()
+		return err != nil || slices.Contains(names, key)
+	}
 }
 
 // seesStoreWord: user may be shown the word w of the message of the

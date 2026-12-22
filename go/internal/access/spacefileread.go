@@ -77,6 +77,13 @@ func (ac *Access) ReadSpace(name string) people.Space {
 	return people.ReadSpace(ac.StatePath(people.SpaceFilesDir, name), name)
 }
 
+// privateFileOpen: user's private space name is open as its file on disk
+// says now, by the holder of the settings lock.
+func (ac *Access) privateFileOpen(user, name string) bool {
+	sp := people.ReadPrivateSpace(ac.StatePath(people.SpaceFilesDir, privateFile(user, name)), user, name)
+	return sp.Broken == "" && !sp.Ended
+}
+
 // SpacesLog: .zone/spaces.log opened for reading, to be closed; an error
 // (fs.ErrNotExist among them) where it can't be.
 func (ac *Access) SpacesLog() (io.ReadCloser, error) {

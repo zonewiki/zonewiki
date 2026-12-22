@@ -137,7 +137,12 @@ type Space struct {
 	// user (ListedSpaces); an
 	// ended space is closed, its list read by its members alone (ListOf),
 	// its file keeping its name taken.
+	// Of a private space's file its ended alone is read (ReadPrivateSpace).
 	Archived, Listed, Ended bool
+	// Erased: the file's ended says erased: the space was deleted for good
+	// and its file alone is left, a tombstone that keeps its name taken.
+	// Nothing else in it is read, and no door is told of it (access's Space).
+	Erased bool
 	// EndedPrivate: the file's ended says private: Make private ended it
 	// (MakePrivateOp), and it is never restored nor changed, its list
 	// staying its owner alone, its name taken for everyone, but for one
@@ -204,18 +209,20 @@ func ParseSpace(name, text string) Space {
 	if t := strings.TrimSpace(f.Top["title"].Value); t != "" {
 		sp.Title = t
 	}
+	ended := f.Top["ended"].Value
+	if strings.EqualFold(ended, EndedErased) && name != place.MainSpaceFile {
+		return Space{Name: name, Title: DefaultTitle(name), Ended: true, Erased: true}
+	}
 	for _, k := range []struct {
 		key string
 		at  *bool
 	}{{"archived", &sp.Archived}, {"listed", &sp.Listed}, {"ended", &sp.Ended}} {
-		v := f.Top[k.key]
-		if k.key == "ended" && strings.EqualFold(v.Value, EndedPrivate) {
+		if k.key == "ended" && strings.EqualFold(ended, EndedPrivate) {
 			sp.Ended, sp.EndedPrivate = true, true
 			continue
 		}
-		if *k.at = Truthy(v.Value); !*k.at && !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.Value)) {
-			return Space{Name: name, Title: DefaultTitle(name), Broken: settingsfile.LineError(SpaceFileName(name), v.Line,
-				"%s = %s isn't yes or no.", k.key, v.Value).Error()}
+		if *k.at, err = yesOrNo(f, SpaceFileName(name), k.key); err != nil {
+			return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error()}
 		}
 	}
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
@@ -228,10 +235,28 @@ func ParseSpace(name, text string) Space {
 	return sp
 }
 
-// EndedPrivate: what a space's file's ended says of a space Make private
-// ended (Space.EndedPrivate); any other word but yes or no makes the file
-// one that can't be read, which is restored by no one either.
+// yesOrNo: what the key of the space's file f, named file, says, false
+// where it isn't there; an error for any other word.
+func yesOrNo(f *settingsfile.File, file, key string) (bool, error) {
+	v := f.Top[key]
+	if Truthy(v.Value) {
+		return true, nil
+	}
+	if !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.Value)) {
+		return false, settingsfile.LineError(file, v.Line, "%s = %s isn't yes or no.", key, v.Value)
+	}
+	return false, nil
+}
+
+// EndedPrivate: what a made space's file's ended says of a space Make
+// private ended (Space.EndedPrivate). Any other word but yes, no and
+// EndedErased makes the file one that can't be read, which is restored by
+// no one either; so does this one in a private space's file.
 const EndedPrivate = "private"
+
+// EndedErased: what a made space's file's ended says of a space deleted
+// for good (Space.Erased); a private space's file saying it can't be read.
+const EndedErased = "erased"
 
 // EndedPrivateOf: sp is a space Make private ended whose file can be
 // read whole and names user alone, owning: the one who may take its name
@@ -406,7 +431,8 @@ func (b *spaceBook) spaceFileInfo(e fs.DirEntry) (fs.FileInfo, bool) {
 // same, false where any is new, changed or gone. A file that can't be
 // read is said in the log and kept, so it is said once, and makes no
 // private space (PrivateSpace); a folder that can't be read makes none
-// of its files one, and is kept unread (b.unread), as same compares. Its title is all a file says (ReadPrivateSpace).
+// of its files one, and is kept unread (b.unread), as same compares. What a
+// file says is ReadPrivateSpace's.
 func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBook, same bool) bool {
 	b.private = map[string]map[string]*keptSpace{}
 	b.unread.users = map[string]bool{}
@@ -450,10 +476,12 @@ func fileChanged(was, st os.FileInfo) bool {
 }
 
 // ReadPrivateSpace: the private space name of user as its file at path
-// says it: its title alone, the name where it has none or one with a
-// control or direction character; every other key a space's file knows is
-// read as nothing. One that can't be read as a space's file (a key no
-// space's file has, a section, an empty file) is Broken, said in the log.
+// says it: its title, the name where it has none or one with a control or
+// direction character, and whether it is closed (Ended: ended = yes, its
+// pages and lists then no one's, PrivateSpace); every other key a space's
+// file knows is read as nothing. One that can't be read as a space's file
+// (a key no space's file has, a section, an empty file, an ended that is
+// neither yes nor no) is Broken, said in the log.
 func ReadPrivateSpace(path, user, name string) Space {
 	file := StateDirName + "/" + SpaceFilesDir + "/" + place.UserMark + user + "/" + name
 	sp := Space{Name: name, Title: name}
@@ -467,6 +495,8 @@ func ReadPrivateSpace(path, user, name string) Space {
 	default:
 		if f, err = settingsfile.Parse(file, string(b), SpaceKeys); err != nil {
 			sp.Broken = err.Error()
+		} else if sp.Ended, err = yesOrNo(f, file, "ended"); err != nil {
+			sp.Broken = err.Error()
 		} else if t := strings.TrimSpace(f.Top["title"].Value); t != "" && !SpaceTitleBad(t) {
 			sp.Title = t
 		}
@@ -477,8 +507,10 @@ func ReadPrivateSpace(path, user, name string) Space {
 	return sp
 }
 
-// PrivateKept: the file of user's private space name as b keeps it, one
-// that can't be read too; nil when there is none (or no book).
+// PrivateKept: the file of user's private space name as b keeps it, a
+// closed one's and one that can't be read too; nil when there is none (or
+// no book). What asks whether the name is used; whether the space is open
+// is PrivateSpace's.
 func (b *spaceBook) PrivateKept(user, name string) *keptSpace {
 	if b == nil {
 		return nil
@@ -486,21 +518,38 @@ func (b *spaceBook) PrivateKept(user, name string) *keptSpace {
 	return b.private[user][name]
 }
 
-// PrivateSpace: user has a private space name, its file there and read:
-// what makes spaces/~/<user>/<name>/ a space (PlaceOf). By the names as
-// the file's are written: PlaceOf folds a path's case first.
+// PrivateSpace: user has a private space name that is open, its file
+// there, read and not closed (Ended): what makes spaces/~/<user>/<name>/ a
+// space (PlaceOf). By the names as the file's are written: PlaceOf folds a
+// path's case first.
 func (b *spaceBook) PrivateSpace(user, name string) bool {
 	k := b.PrivateKept(user, name)
-	return k != nil && k.Broken == ""
+	return k != nil && k.Broken == "" && !k.Ended
 }
 
-// PrivateNames: the names of user's private spaces whose file b keeps and
-// can read (PrivateSpace), sorted; none for no book.
+// PrivateShut: nobody reads user's private space name, its past neither,
+// though its file is there: it is closed, or whether it is can't be told
+// (its file or its folder can't be read, or no spaces' files were). False
+// for an open one and for one without a file.
+func (b *spaceBook) PrivateShut(user, name string) bool {
+	return b == nil || b.unread.all || b.unread.users[user] || b.PrivateKept(user, name) != nil && !b.PrivateSpace(user, name)
+}
+
+// PrivateNames: the names of user's open private spaces (PrivateSpace),
+// sorted; none for no book.
 func (b *spaceBook) PrivateNames(user string) []string {
+	return slices.DeleteFunc(b.PrivateKeptNames(user), func(name string) bool { return !b.PrivateSpace(user, name) })
+}
+
+// PrivateKeptNames: the names of user's private spaces whose file b keeps
+// and can read, the closed ones too, sorted; none for no book. What must
+// know of each space there is (whose lists' names are hidden, the
+// format), never who reads one.
+func (b *spaceBook) PrivateKeptNames(user string) []string {
 	var out []string
 	if b != nil {
 		for _, name := range slices.Sorted(maps.Keys(b.private[user])) {
-			if b.PrivateSpace(user, name) {
+			if b.private[user][name].Broken == "" {
 				out = append(out, name)
 			}
 		}
@@ -625,9 +674,9 @@ func (b *spaceBook) stampOf() string {
 		}
 	}
 	for _, user := range slices.Sorted(maps.Keys(b.private)) {
-		for _, name := range slices.Sorted(maps.Keys(b.private[user])) { // a private space's file is read for its title alone
+		for _, name := range slices.Sorted(maps.Keys(b.private[user])) { // what is read of a private space's file: its title and whether it is closed
 			k := b.private[user][name]
-			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q\x00", place.UserMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken)
+			fmt.Fprintf(h, "%s%s/%s %d %d %d %q %q %t\x00", place.UserMark, user, name, k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode(), k.Title, k.Broken, k.Ended)
 		}
 	}
 	fmt.Fprintf(h, "unread %t %q %q\x00", b.unread.all, slices.Sorted(maps.Keys(b.unread.users)), slices.Sorted(maps.Keys(b.unread.spaces)))

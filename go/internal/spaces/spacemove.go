@@ -393,6 +393,8 @@ func (sps *Spaces) privateFilesJudged(h *store.SettingsLock, user, name string) 
 	if err == nil && strings.TrimSpace(text) != "" {
 		if sp := people.ReadPrivateSpace(path, user, name); sp.Broken != "" {
 			err = fmt.Errorf("%s can't be read (%s)", people.SpaceFileName(file), sp.Broken)
+		} else if sp.Ended {
+			err = fmt.Errorf("%s has a closed private space %s (%s), so the space of the name isn't made private", user, name, people.SpaceFileName(file))
 		}
 	}
 	return err

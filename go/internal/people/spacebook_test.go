@@ -47,7 +47,7 @@ func TestTheSpaceBooksAnswers(t *testing.T) {
 	if !slices.Equal(b.OfGroup("dev"), []string{"dev", "sub"}) || !slices.Equal(b.OfGroup("all"), []string{"ops"}) || b.OfGroup("nope") != nil {
 		t.Errorf("OfGroup: %v %v", b.OfGroup("dev"), b.OfGroup("all"))
 	}
-	if !slices.Equal(b.Names(), []string{"arch", "broken", "dev", "empty", "odd", "old", "open", "ops", "sub"}) || b.MainKept() == nil || b.Key() == "" {
+	if !slices.Equal(b.Names(), []string{"arch", "broken", "dev", "empty", "erased", "odd", "old", "open", "ops", "sub"}) || b.MainKept() == nil || b.Key() == "" {
 		t.Errorf("names %v", b.Names())
 	}
 	if odd := b.Space("odd"); !slices.Equal(odd.Unread, []string{"no_one:rules", "everyone:owns"}) || len(odd.Entries) != 1 {

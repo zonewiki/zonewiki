@@ -1686,7 +1686,7 @@ members = @family:writes, bob:writes, anna:owns
 |-----|------|--------|
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
-| `ended` | the space is ended: kept, closed, read by its members as its list stands, its name taken for good (A space ended, below); `private`: ended by Make private, never restored, its name taken but for its owner's Share… (Making a space private in `docs/spec/spaces.md`) | `yes`/`no`/`private` |
+| `ended` | the space is ended: kept, closed, read by its members as its list stands, its name taken for good (A space ended, below); `private`: ended by Make private, never restored, its name taken but for its owner's Share… (Making a space private in `docs/spec/spaces.md`); `erased`: deleted for good, nothing else in the file read, there to nobody, its name taken | `yes`/`no`/`private`/`erased` |
 | `repo` | the first commit of the space's repository, which Make private writes beside `ended = private` in format 4 and Share… compares before it takes the name back; read nowhere else | a commit's id; none: no take-back |
 | `listed` | its name, title and owners are shown to every user (A listed space, below); never the main space's | `yes`/`no`; none: no |
 | `archived` | the space is archived: read by its members, every entry as if it read alone, managed by its owners (A space archived, below); never the main space's | `yes`/`no` |

@@ -531,12 +531,13 @@ func (ac *Access) placeOfSpaced(s *people.Settings, rel string, pulls bool) plac
 // (spacedStore), the place then the store's owner's (FolderOwner of its
 // key): main's everyone's, a made space's that space's, ~/<user>/home a
 // user's personal space, ~/<user>/<name> a private space where the book
-// has its file. Every failed step answers no one's, never main's:
+// has its file and it isn't closed. Every failed step answers no one's, never main's:
 // settings nil (not loaded), an unclean rel ("main//x", "dev/../main/x"),
 // one at the top or in no store's folder ("x", "main", "spaces/…",
 // "_tasks/…"), a folded case ("Dev/x", "MAIN/x", "~/Alice/…": no case is
 // folded, the router opens no store for Dev), a user s doesn't have, a
-// private space without its file or with one that can't be read. Free of
+// private space without its file, closed, or with a file that can't be
+// read. Free of
 // an Access, so that the format (internal/reformat) reads the new layout
 // with the very reading of a running wiki.
 func SpaceStoresPlaceOf(s *people.Settings, rel string) place.Place {
@@ -641,7 +642,7 @@ func OneStorePlaceOf(s *people.Settings, rel string) place.Place {
 // SpacesKept: the spaces the settings s keep, whatever lies on disk: the
 // main space, each user's personal space, each made space with a file
 // (one that can't be read too) and each private space of a user s has
-// whose file s's space book reads (PrivateNames); A–Z within each. A made
+// whose file s's space book reads, a closed one too (PrivateKeptNames); A–Z within each. A made
 // space's folder without a file is that space's too (SpacePlace), which
 // only the tree tells. None for nil settings.
 func SpacesKept(s *people.Settings) []place.Place {
@@ -657,7 +658,7 @@ func SpacesKept(s *people.Settings) []place.Place {
 		out = append(out, SpacePlace(name))
 	}
 	for _, u := range users {
-		for _, name := range s.Spaces().PrivateNames(u) {
+		for _, name := range s.Spaces().PrivateKeptNames(u) {
 			out = append(out, place.Place{Kind: place.OfUser, Name: u, Space: name})
 		}
 	}
@@ -810,8 +811,9 @@ func (ac *Access) OnePast(a, b string) bool {
 // reads the rel (placeOfSpaced, as spelled, a failed step no one's), but
 // in a user's store (~/<user>/home, ~/<user>/<name>) the user's place
 // without its Space, as for OneStore above: the past of a private space
-// is its user's whether or not the book has the space's file now. A user
-// the settings don't have, no one's.
+// is its user's while it is open and where it has no file now; while it is
+// closed, or whether it is can't be told, no one's as its pages are
+// (PrivateShut). A user the settings don't have, no one's.
 func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	s := ac.Settings()
 	key, _, ok := place.SpacedStore(rel)
@@ -820,7 +822,8 @@ func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	}
 	owner, ok := place.SpaceStores.FolderOwner(key)
 	if u, user := owner.User(); ok && user {
-		if s.Users[u] == nil {
+		space, private := owner.Space()
+		if s.Users[u] == nil || private && s.Spaces().PrivateShut(u, space) {
 			return place.Place{Kind: place.OfNoOne}
 		}
 		return place.Place{Kind: place.OfUser, Name: u}

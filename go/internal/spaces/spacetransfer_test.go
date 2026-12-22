@@ -20,6 +20,7 @@ func TestImportedSpaceFile(t *testing.T) {
 			"title = Dev team\nmembers = @dev:writes, alice:owns, bob:reads\nlisted = yes\n", "carol:owns @ops:writes", ""},
 		{"main", "members = everyone:writes, admins:owns\n", "members = everyone:writes, admins:owns\n", "", ""},
 		{"old", "members = @old\nended = yes\n", "members = \nended = yes\n", "@old:writes", ""},
+		{"dev", "members = @dev\nended = erased\ntitle = Secret\n", "ended = erased\n", "", ""}, // a tombstone, never a space to restore
 		{"dev", "members = @dev\nshared = yes\n", "", "", "isn't a setting"},
 		{"Dev", "members = @dev\n", "", "", "no space's name"},
 		{"private", "members = everyone\n", "", "", "no space's name"},

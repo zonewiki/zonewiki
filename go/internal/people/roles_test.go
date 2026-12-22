@@ -47,7 +47,9 @@ func peopleRolesSettings(t *testing.T) (*Settings, string) {
 		"broken":         "members = bob\nlisted = often\n",
 		"sub":            "members = @dev, alice:reads\n",
 		"odd":            "members = bob, no_one:rules, everyone:owns\n",
+		"erased":         "ended = erased\nmembers = bob:owns, everyone\ntitle = Secret\nlisted = yes\n",
 		"~alice/journal": "title = Journal\n",
+		"~alice/shut":    "title = Shut\nended = yes\n",
 		"~alice/bad":     "  \n", // empty, as a cut-off write leaves it
 	})
 	return s.WithSpaceBook(LoadSpaceBook(dir, nil)), dir
@@ -227,7 +229,9 @@ func TestClosedAndGonePlaces(t *testing.T) {
 		{place.Everyone(), false, false, false, false},
 		{userOf("alice"), false, false, false, false},
 		{journal, false, false, false, false},
+		{spaceOf("erased"), true, true, true, false},
 		{place.Place{Kind: place.OfUser, Name: "alice", Space: "bad"}, false, false, false, true},
+		{place.Place{Kind: place.OfUser, Name: "alice", Space: "shut"}, false, false, false, true},
 		{place.Place{Kind: place.OfUser, Name: "alice", Space: "nosuch"}, false, false, false, true},
 		{place.PlaceOfTask("t1"), false, false, false, false},
 	} {
@@ -454,13 +458,14 @@ func TestPeopleMoved(t *testing.T) {
 
 // Names tells the places the settings have, their stores made or not:
 // the main space, a made space (one that can't be read too), a user's
-// private space and a user's folder; no other key, and nothing without
+// private space and a user's folder, and any space spelled in the folder of
+// a user there isn't (a removed one's); no other key, and nothing without
 // settings or their spaces' files.
 func TestSettingsNamesPlaces(t *testing.T) {
 	s, _ := peopleRolesSettings(t)
 	for key, want := range map[string]bool{
-		"main": true, "dev": true, "broken": true, "~/alice/journal": true, "~/alice": true, "~/bob": true,
-		"client": false, "~/alice/home": false, "~/ghost": false, "~/ghost/journal": false, "~/": false, "": false,
+		"main": true, "dev": true, "broken": true, "~/alice/journal": true, "~/alice/shut": true, "erased": true, "~/alice": true, "~/bob": true,
+		"client": false, "~/alice/home": false, "~/ghost": false, "~/ghost/journal": true, "~/ghost/a b": false, "~/ghost/a/b": false, "~/alice/nosuch": false, "~/": false, "": false,
 	} {
 		if got := s.Names(key); got != want {
 			t.Errorf("%q: %v, want %v", key, got, want)

@@ -1109,6 +1109,61 @@ class NoOnesPlace(Place):
         return bool(stat) and author in self.users
 
 
+def _at_its_task(probes):
+    """The probes that name her task, aimed at the one no_ones_files keeps,
+    and those that name nothing of hers but might show it (Changes, search,
+    the task views)."""
+    return [tuple(no_ones_aim(part, "~alice") for part in probe) for probe in probes
+            if TASK_ID[:8] in str(probe) or "alice" not in str(probe)]
+
+
+class ClosedPrivatePlace(Place):
+    """alice's private space journal, closed: its file says ended = yes. Its
+    pages, a deleted one, a draft, an upload, a guide and tasks lie there
+    still, with a word of their own. Everyone is outside it, alice, its
+    owner, as bob and dana, an admin, are; the probes are those of the open
+    space (PrivateSpacePlace) aimed at it, and her task's."""
+
+    name, folder, diary = "closed-private", JOURNAL, f"{JOURNAL}/diary"
+    secret, outsiders, echoes = NO_ONES_WORD, ("alice", "bob", "dana"), ("slug", "url")
+    users = {**P.USERS, "dana": ("dana-pw", "dana-token")}
+    reads = _in_journal_routes(READS) + _at_its_task(READS) + [
+        ("GET /api/search", "GET", "/api/search", {"query_string": {"q": f"in:private/journal {QUERY}"}})]
+    writes = _in_journal_routes(WRITES) + _at_its_task(WRITES)
+    mcp_reads = _in_journal_tools(MCP_READS) + _at_its_task(MCP_READS) + [("search_wiki", {"query": f"in:private/journal {QUERY}"})]
+    mcp_writes = _in_journal_tools(MCP_WRITES) + _at_its_task(MCP_WRITES)
+
+    def wiki(self, git_wiki_dir, monkeypatch):
+        w = P.make_wiki(git_wiki_dir, monkeypatch)
+        monkeypatch.setattr(settings, "USERS", dict(self.users))
+        monkeypatch.setattr(settings, "USER_SETTINGS", {"dana": {"role": "admin"}})
+        no_ones_files(w, JOURNAL, NO_ONES_WORD, NO_ONES_TASK)
+        (w / ".zone/spaces/~alice").mkdir(parents=True, exist_ok=True)
+        (w / ".zone/spaces/~alice/journal").write_text("title = Journal\nended = yes\n")
+        git(w / JOURNAL, "add", "-A")
+        git(w / JOURNAL, "commit", "-q", "-m", "Pages")
+        git(w / JOURNAL, "rm", "-q", "old.md")
+        git(w / JOURNAL, "commit", "-q", "-m", "Delete old pages")
+        (w / JOURNAL / "draft.md").write_text(f"# Draft {NO_ONES_WORD}\n\n{QUERY} {NO_ONES_WORD}\n")
+        return w
+
+    def kept(self, wiki):
+        """Its files and its space's file: no one opens it, renames it or
+        takes it away."""
+        return {**{p.relative_to(wiki).as_posix(): p.read_bytes() for p in (wiki / JOURNAL).rglob("*")
+                   if p.is_file() and ".git" not in p.parts},
+                "its space's file": (wiki / ".zone/spaces/~alice/journal").read_bytes()}
+
+    def check_refused(self, resp, method, path):
+        assert resp.status_code < 500, resp.status_code
+
+    def check_answer(self, text):
+        assert NO_ONES_TASK[:8] not in text.replace(f"[[task:{NO_ONES_TASK[:8]}]]", ""), "its task"
+
+    def changed_by_them(self, stat, author):
+        return bool(stat) and author in self.users
+
+
 # The twin of x_y's name, as a route takes a space's: a name no space has
 # (to an admin, a space there is is one of Other spaces, x_y none).
 # lost: a name a space can have, whose folder has no space's file.
@@ -1117,14 +1172,14 @@ GHOSTS_PLACE, X_Y_PLACE = NoOnesPlace("~ghost", "~quill", "~quill"), NoOnesPlace
 LOST_PLACE = NoOnesPlace("lost", "plover", "nospace")
 
 
-PRIVATE_SPACE_PLACE = PrivateSpacePlace()
+PRIVATE_SPACE_PLACE, CLOSED_PRIVATE_PLACE = PrivateSpacePlace(), ClosedPrivatePlace()
 USERS_PLACE, GROUPS_PLACE, SPACE_PLACE, ENDED_PLACE = UsersPlace(), GroupsPlace(), SpacePlace(), EndedSpacePlace()
 READER_PLACE, ARCHIVED_PLACE = ReaderSpacePlace(), ArchivedSpacePlace()
 LISTED_PLACE = ListedSpacePlace()
 MAIN_NARROWED, MAIN_OFF = MainPlace("main-narrowed", M.NARROWED), MainPlace("main-off", M.OFF)
 MAIN_ONLY_CREW = ConnectionPlace("main-conn-crew", M.ONLY_CREW, "alice-crew")
 MAIN_NO_SPACE = ConnectionPlace("main-conn-none", M.NO_SPACE, "alice-none")
-PLACES = [USERS_PLACE, PRIVATE_SPACE_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, ARCHIVED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE, GHOSTS_PLACE, X_Y_PLACE, LOST_PLACE]
+PLACES = [USERS_PLACE, PRIVATE_SPACE_PLACE, CLOSED_PRIVATE_PLACE, GROUPS_PLACE, SPACE_PLACE, LISTED_PLACE, ENDED_PLACE, READER_PLACE, ARCHIVED_PLACE, MAIN_NARROWED, MAIN_OFF, MAIN_ONLY_CREW, MAIN_NO_SPACE, GHOSTS_PLACE, X_Y_PLACE, LOST_PLACE]
 
 
 def test_the_space_is_its_lists_people(client, git_wiki_dir, monkeypatch):
@@ -1364,6 +1419,8 @@ UPLOADS_AS_NONE = [
      [f"/uploads/_tasks/{TASK_ID}/nothere.png", "/uploads/_tasks/d00df00d-0000-4000-8000-000000000001/photo.png"]),
     (PRIVATE_SPACE_PLACE, "/uploads/~alice/journal/photo.png",
      ["/uploads/~alice/journal/nothere.png", "/uploads/~alice/nospace/photo.png", "/uploads/~ghost/journal/photo.png"]),
+    (CLOSED_PRIVATE_PLACE, "/uploads/~alice/journal/photo.png",
+     ["/uploads/~alice/journal/nothere.png", "/uploads/~alice/nospace/photo.png"]),
     (GROUPS_PLACE, "/uploads/dev/photo.png",
      ["/uploads/dev/nothere.png", "/uploads/nospace/photo.png", "/uploads/Dev/photo.png", "/uploads/~dev/photo.png"]),
     (MAIN_NARROWED, "/uploads/main/photo.png", ["/uploads/main/nothere.png", "/uploads/Main/photo.png"]),

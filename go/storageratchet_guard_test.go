@@ -399,11 +399,13 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacefile.go writeHeldSpaceFile":         2,
 	"internal/access/spacefileread.go HasPrivateSpaceFiles":   1,
 	"internal/access/spacefileread.go ReadSpace":              1,
+	"internal/access/spacefileread.go privateFileOpen":        1, // the private file read as the space it says, under the held settings lock, before Share… moves anything
 	"internal/access/spacefileread.go ReadSpaceFile":          1,
 	"internal/access/spacefileread.go SpaceFileNames":         1,
 	"internal/access/spacefileread.go SpaceFileThere":         1,
 	"internal/access/spacefileread.go SpacesLog":              1,
 	"internal/access/spacefileread.go WithSpaceFiles":         1,
+	"internal/access/access.go storeOrSpace":                  1, // the spaces' folders at the top that no store lists (store.UnlistedSpaces): the router leaves them out, and a URL naming one would show it
 	"internal/access/spacelists.go listNameOwners":            1, // the spaces' folders at the top that no store lists (store.UnlistedSpaces): the router leaves them out, and their lists' names would show
 	"internal/access/spacelists.go privateHolders":            1, // the users' folders and the spaces in them (store.PrivateHolders), a removed user's too, which the router leaves out
 	"internal/access/spacelists.go spaceMoving":               1, // .zone/sequences listed (store.OpenSpaceIntents): Zonewiki's own state, no store's file
@@ -624,6 +626,7 @@ var storageReadsStay = map[string]string{
 	"internal/access/spacefile.go writeHeldSpaceFile":         zoneOwnFile,
 	"internal/access/spacefileread.go HasPrivateSpaceFiles":   zoneOwnFile,
 	"internal/access/spacefileread.go ReadSpace":              zoneOwnFile,
+	"internal/access/spacefileread.go privateFileOpen":        zoneOwnFile,
 	"internal/access/spacefileread.go ReadSpaceFile":          zoneOwnFile,
 	"internal/access/spacefileread.go SpaceFileNames":         zoneOwnFile,
 	"internal/access/spacefileread.go SpaceFileThere":         zoneOwnFile,

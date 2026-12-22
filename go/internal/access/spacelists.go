@@ -221,7 +221,7 @@ func (ac *Access) listNameOwners(s *people.Settings) ([]Owner, error) {
 // privateHolders: the users with a private space, in the settings s or
 // not, by its name, each A–Z: those with a folder for it, on disk
 // (store.PrivateHolders), or, where the wiki is kept whole in one store,
-// those it holds something for; and those with its file (PrivateNames),
+// those it holds something for; and those with its file, closed too (PrivateKeptNames),
 // as its folder may come only with the first list carried into it.
 func (ac *Access) privateHolders(s *people.Settings) (map[string][]string, error) {
 	l := ac.Layout()
@@ -236,7 +236,7 @@ func (ac *Access) privateHolders(s *people.Settings) (map[string][]string, error
 		return nil, err
 	}
 	for u := range s.Users {
-		for _, name := range s.Spaces().PrivateNames(u) {
+		for _, name := range s.Spaces().PrivateKeptNames(u) {
 			if _, ok := l.PrivateSpaceFolder(u, name); ok {
 				holders[name] = append(holders[name], u)
 			}

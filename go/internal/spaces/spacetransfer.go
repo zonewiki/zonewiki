@@ -49,6 +49,11 @@ func ImportedSpaceFile(name, text string, s *people.Settings) (out string, left 
 	if sp.Broken != "" {
 		return "", nil, sp.Broken
 	}
+	if sp.Erased { // its name stays taken here too, never a space to restore
+		f := settingsfile.Empty()
+		f.Set("", "ended", people.EndedErased)
+		return f.Text(), nil, ""
+	}
 	named := entryNames(s)
 	var keep []string
 	for _, e := range sp.Entries {

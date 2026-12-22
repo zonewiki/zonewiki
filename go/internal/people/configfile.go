@@ -252,12 +252,16 @@ const defaultUploadMax = 100 << 20
 func (s *Settings) Spaces() *spaceBook { return s.spaces }
 
 // Names: key is a place s has, its store made or not: the main space, a
-// made space ("dev"), a user's private space ("~/alice/journal") or a
-// user's folder ("~/alice"), a made space whose file can't be looked at
-// (fail closed); false for any other key, and where s or its spaces'
-// files are not there. What a commit message's word is judged
-// by, at the read side (access's storeOrSpace, userFolderPlace) and the
-// write side (store's land, place.StoreLayout.HideOtherStores) alike.
+// made space ("dev", closed or erased too), a user's private space
+// ("~/alice/journal", closed too) or a user's folder ("~/alice"), a made
+// space whose file can't be looked at (fail closed), and by its spelling
+// alone any space of a user s doesn't have ("~/ghost/journal"), as no
+// folder of a known user stands for it; one of a user s has with no file
+// is no place of its own but in their folder, seen by them alone. False
+// for any other key, and where s or its spaces' files are not there. What
+// a commit message's word is judged by, at the read side (access's
+// storeOrSpace, userFolderPlace) and the write side (store's land,
+// place.StoreLayout.HideOtherStores) alike.
 func (s *Settings) Names(key string) bool {
 	if s == nil {
 		return false
@@ -267,7 +271,7 @@ func (s *Settings) Names(key string) bool {
 		if !space {
 			return s.Users[u] != nil
 		}
-		return s.Spaces().PrivateKept(u, name) != nil
+		return s.Users[u] == nil && place.IsStoreKey(key) || s.Spaces().PrivateKept(u, name) != nil
 	}
 	return key == place.MainSpaceName || s.Spaces().Space(key) != nil || s.Spaces() != nil && s.Spaces().unread.spaces[key]
 }

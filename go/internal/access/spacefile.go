@@ -101,10 +101,12 @@ func (ac *Access) MainSpace() (people.Space, bool) {
 
 // Space: the space name as its file says, in the settings in effect: ok
 // false when there is no file of that name, and then it is no one's. A
-// space whose file can't be read is there, with Broken saying why.
+// space whose file can't be read is there, with Broken saying why; one
+// deleted for good (Erased) isn't, to no door, though its file keeps its
+// name taken (SpaceFileThere).
 func (ac *Access) Space(name string) (people.Space, bool) {
 	k := ac.Settings().Spaces().Space(name)
-	if k == nil {
+	if k == nil || k.Erased {
 		return people.Space{}, false
 	}
 	sp := k.Space

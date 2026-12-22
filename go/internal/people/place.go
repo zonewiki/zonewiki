@@ -16,13 +16,14 @@ import (
 // PrivateIn: the private space of user that below (what lies in their
 // folder, its case folded) is in: its first name where a folder is below
 // it and the space book has a file of that name under that very user
-// (PrivateSpace: one that can't be read is none), the name as the file's
-// is written; "" for the personal space, as without the file. Never from
+// (PrivateKept: one that can't be read is none; a closed one is, so that
+// the format files its pages as that space's, never in its user's home,
+// where they would be read), the name as the file's is written; "" for the personal space, as without the file. Never from
 // the path alone, so a folder with no file is the personal space's, and a
 // look-alike spelling ("journaſ") another folder's.
 func (b *spaceBook) PrivateIn(user, below string) string {
 	space, _, deeper := strings.Cut(below, "/")
-	if !deeper || !b.PrivateSpace(user, space) {
+	if k := b.PrivateKept(user, space); !deeper || k == nil || k.Broken != "" {
 		return ""
 	}
 	return space
@@ -45,8 +46,8 @@ func (b *spaceBook) PrivateUnread(user, below string) (string, bool) {
 }
 
 // SpaceGoneIn: p is a private space whose file the settings s don't keep,
-// or keep and can't read (PrivateSpace): one removed, or never made, whose
-// tasks no one sees (SeesTasksAt). The book only denies here, never grants.
+// or keep closed or can't read (PrivateSpace): one removed, closed, or never
+// made, whose tasks no one sees (SeesTasksAt). The book only denies here, never grants.
 func (s *Settings) SpaceGoneIn(p place.Place) bool {
 	return p.Kind == place.OfUser && p.Space != "" && !s.spaces.PrivateSpace(p.Name, p.Space)
 }

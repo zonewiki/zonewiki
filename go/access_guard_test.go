@@ -1273,7 +1273,7 @@ var peopleWikiOnly = map[string][]string{
 	"Space":          {"EndedPrivateOf"},
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
-	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames",
+	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "PrivateShut", "SpacesNaming", "PrivateNames", "PrivateKeptNames",
 		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "OfGroup", "MainKept", "ByName"},
 }
 
@@ -1312,6 +1312,7 @@ var peopleForAnyone = map[string]string{
 	"DefaultTitle":        "the title a space has where its file sets none",
 	"MainSpaceTitle":      "the main space's title where its file sets none",
 	"EndedPrivate":        "a word of a space's file",
+	"EndedErased":         "a word of a space's file",
 	"SpaceRepoKey":        "a key of a space's file",
 	"SpacesChange":        "which spaces' files changed between two books, for the log; who is in them is not asked",
 	"MsgSpaceEntryBad":    "a message's catalog entry",
