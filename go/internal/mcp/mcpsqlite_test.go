@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -111,6 +112,25 @@ func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
 func TestOnSQLiteTheGuidesAreReadFromTheStore(t *testing.T) {
 	_, tl := mcpOnSQLite(t, mcpGuidesPages)
 	mcpGuidesGiven(t, tl)
+}
+
+// On a SQLite wiki a space's guide is given only to who sees the space
+// (TestGuidesWalkAsksTheWikisGuideOfEverySpace holds it on git, and is
+// left out here: its stores are split): alice of dev is given it, bob
+// the wiki's alone.
+func TestOnSQLiteASpacesGuideIsGivenToWhoSeesItAlone(t *testing.T) {
+	wk, tl := mcpOnSQLite(t, map[string]string{"main/wiki-guide": "# Guide\n\nRule W.\n", "dev/AGENTS": "# Dev\n\nRule D.\n"})
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	for who, want := range map[string][]string{"alice": {"main/wiki-guide", "dev/AGENTS"}, "bob": {"main/wiki-guide"}} {
+		found, err := tl.guidesFor("dev/new", access.AsUser(who))
+		var got []string
+		for _, g := range found {
+			got = append(got, g.slug)
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s's guides for a page of dev: %v %v, want %v", who, got, err, want)
+		}
+	}
 }
 
 // mcpGuidesPages: a wiki's guide pulling in a page, and a folder's guide.
