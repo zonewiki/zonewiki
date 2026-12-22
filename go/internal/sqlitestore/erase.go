@@ -95,11 +95,12 @@ func (er *erasing) all(ctx context.Context, sp erasedSpace, said string) error {
 	return er.blobs(ctx)
 }
 
-// headHolds: an error where sp's head isn't a version of this store (none
-// said though it has some, or one newer than its newest), as the deletion
-// was begun on another then; and where a later version changed something in
-// the space, which isn't the deletion's to take: every change there now is
-// one of head or before it.
+// headHolds: an error where sp's head is newer than this store's newest
+// version, as the deletion was begun on another then; and where a later
+// version changed something in the space, which isn't the deletion's to
+// take: every change there now is one of head or before it. A deletion begun
+// before the store's first version (head 0) holds while no version changed
+// anything in the space.
 func (er *erasing) headHolds(ctx context.Context, sp erasedSpace) error {
 	var newest int64
 	var since bool
@@ -108,7 +109,7 @@ func (er *erasing) headHolds(ctx context.Context, sp erasedSpace) error {
 		return err
 	}
 	switch {
-	case sp.head > newest || sp.head == 0 && newest > 0:
+	case sp.head > newest:
 		return fmt.Errorf("its deletion was begun at the version %d, and the newest is %d", sp.head, newest)
 	case since:
 		return fmt.Errorf("something was changed there after the version %d its deletion was begun at", sp.head)

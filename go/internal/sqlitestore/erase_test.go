@@ -285,7 +285,6 @@ func TestEraseSpaceRefusesWithNothingWritten(t *testing.T) {
 		"no message to say":             {e: storage.SpaceErasure{Key: "dev", Head: "2"}},
 		"no key":                        {e: storage.SpaceErasure{Head: "2", Said: "Said"}},
 		"no version when it was begun":  {e: storage.SpaceErasure{Key: "dev", Said: "Said"}},
-		"none, and nothing there":       {e: storage.SpaceErasure{Key: "ops", Said: "Said"}},
 		"no version's name":             {e: storage.SpaceErasure{Key: "dev", Head: "x", Said: "Said"}},
 		"a version not made yet":        {e: storage.SpaceErasure{Key: "dev", Head: "3", Said: "Said"}},
 		"a page written there since":    {first: edit + "(3, 'dev/a.md', 2, NULL)"},
@@ -310,6 +309,31 @@ func TestEraseSpaceRefusesWithNothingWritten(t *testing.T) {
 				t.Errorf("written:\n%s", strings.Join(now, "\n"))
 			}
 		})
+	}
+}
+
+// A deletion begun before the wiki's first version goes through though
+// another space landed one since: the space's drafts go, the other stays.
+func TestEraseSpaceBegunBeforeTheFirstVersion(t *testing.T) {
+	t.Parallel()
+	s, _ := sqliteOpenFresh(t, Options{})
+	if _, err := s.Land(context.Background(), storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{eraseText("dev/a.md", "draft")}}); err != nil {
+		t.Fatal(err)
+	}
+	e := eraseUnmoved(t, s, "dev")
+	if e.Head != "" {
+		t.Fatalf("begun at %q", e.Head)
+	}
+	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("main/m.md", "M")}})
+	if err := s.EraseSpace(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	if got := eraseChanges(t, s); got != "1 main/m.md 1" {
+		t.Errorf("the changes %s", got)
+	}
+	var left int
+	if err := s.write.QueryRow("SELECT count(*) FROM entries WHERE rel LIKE 'dev/%'").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d entries left in dev, %v", left, err)
 	}
 }
 

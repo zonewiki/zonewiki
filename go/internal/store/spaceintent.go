@@ -142,7 +142,9 @@ func intentKind(b []byte) (string, error) {
 
 // readSpaceIntent: b, in.dir's intent.json, read whole as a space's
 // (readSequence, which found its kind): an error where a field isn't
-// known, one is missing or its id isn't its folder's name. The direction
+// known, one check asks for is missing or its id isn't its folder's name.
+// A missing head, owner, stage, lists or archives reads as none given: who
+// needs one asks (eraseSpaceRows its head). The direction
 // and the format are asked first, as one not known may come with fields of
 // its own.
 func readSpaceIntent(in *sequenceIntent, b []byte) error {

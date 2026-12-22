@@ -415,7 +415,8 @@ A dialog that goes back with its refusal (Rename…, Move folder…, a list's or
 The start goes on and keeps the intent, logged and on the admin page, until an admin mends or removes it.
 One of a direction this version doesn't know is a move of a space an older version began, and one of an older format, a deletion's too, is an older version's: this version can't finish either, which its log line says (`intentKnown`, `TestAnOlderVersionsOpenIntentIsKeptAndHolds`).
 Removing its folder by hand lets writes through again, and can leave a move that stopped halfway half done (the space's folder at its new name, its line, lists or members still at the old): look at both places first.
-An intent counts as one that can't be read when its `intent.json` is damaged, names none of the kinds of a change landed in parts, or is a space's of a direction other than `erase` (`TestSpaceIntentUnreadRefuses`, `TestAnOlderVersionsOpenIntentIsKeptAndHolds`).
+For a deletion it ends the deletion where it stopped, and on git deletes the space's files kept in the intent's folder `space` with it.
+An intent counts as one that can't be read when its `intent.json` is damaged, names none of the kinds of a change landed in parts, or is a space's of a direction other than `erase` or of a format other than 2 (`TestSpaceIntentUnreadRefuses`, `TestAnOlderVersionsOpenIntentIsKeptAndHolds`).
 
 ### A space's folder deleted for good
 
