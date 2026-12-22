@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -944,6 +945,40 @@ func TestFormatNeverAdvisesRemovingANestedRepository(t *testing.T) {
 	for _, name := range []string{"nest/", "sub", "bare"} {
 		if !strings.Contains(errs, "refused: special: "+name+" is a folder") {
 			t.Errorf("%s isn't refused: %s", name, errs)
+		}
+	}
+}
+
+// Past the first refused files of a kind the rest are counted, .zone's
+// apart: what it says of the others, to remove them, is never said of
+// .zone's.
+func TestFormatCountsZonesFilesApart(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	for i := range formatShownMax + 2 {
+		for _, name := range []string{"!early%02d", ".zone/link%02d", "late%02d"} {
+			if err := os.Symlink("/nowhere/at/all", filepath.Join(dir, fmt.Sprintf(name, i))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	formatFrameGit(t, dir, "add", "-f", ".zone/link*")
+	formatFrameCommit(t, dir)
+	code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
+	if code != formatExitRefused {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	for _, want := range []string{
+		"refused: owner: .zone/link19 is a link that leaves the wiki or leads nowhere: put Zonewiki's own file",
+		"refused: owner: and 2 more files of .zone, each of which is a link that leaves the wiki or leads nowhere: put Zonewiki's own file",
+		fmt.Sprintf("refused: owner: and %d more files that is a link", formatShownMax+4),
+	} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("not said: %q in %s", want, errs)
+		}
+	}
+	for _, line := range strings.Split(errs, "\n") {
+		if strings.Contains(line, ".zone") && strings.Contains(line, "remove") {
+			t.Errorf("a file of .zone is told to be removed: %s", line)
 		}
 	}
 }

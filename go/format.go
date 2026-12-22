@@ -706,7 +706,8 @@ func (r *formatRun) spaceFile(p string, e fs.DirEntry) {
 }
 
 // refuseFiles: a refusal of word a file of names, the first
-// formatShownMax named, the rest counted; but not the root's format file,
+// formatShownMax named, the rest counted, .zone's files apart from the
+// others, each with the words of its own; but not the root's format file,
 // which checkFormat refused in its own words: "remove it" would have an
 // older Zonewiki serve the wiki. Nor is .zone or a file of it ever told to
 // be removed: it may be all that says who sees a space.
@@ -715,20 +716,26 @@ func (r *formatRun) refuseFiles(word, why string, names []string) {
 		rel, _, _ := strings.Cut(name, " (") // an unread one's, with why
 		return formatStaysOut(rel)
 	})
-	for i, name := range names {
-		if i == formatShownMax {
-			r.refuse(word, "and %d more files that %s", len(names)-i, why)
-			return
-		}
-		say := why
+	const others, ofZone = "and %d more files that %s", "and %d more files of .zone, each of which %s"
+	more, last := map[string]int{}, map[string]string{others: why}
+	for _, name := range names {
+		say, rest := why, others
 		is, _, _ := strings.Cut(why, ": ")
 		switch rel, _, _ := strings.Cut(name, " ("); {
 		case rel == people.StateDirName:
-			say = is + ": the wiki's users, its spaces' member lists and its settings are in it; put the folder itself, with all it holds, in its place"
+			say, rest = is+": the wiki's users, its spaces' member lists and its settings are in it; put the folder itself, with all it holds, in its place", ofZone
 		case strings.HasPrefix(rel, people.StateDirName+"/"):
-			say = is + ": put Zonewiki's own file or folder back in its place, from a backup where it is lost"
+			say, rest = is+": put Zonewiki's own file or folder back in its place, from a backup where it is lost", ofZone
 		}
-		r.refuse(word, "%s %s", name, say)
+		if more[rest]++; more[rest] <= formatShownMax {
+			r.refuse(word, "%s %s", name, say)
+		}
+		last[rest] = say
+	}
+	for _, rest := range []string{ofZone, others} {
+		if n := more[rest] - formatShownMax; n > 0 {
+			r.refuse(word, rest, n, last[rest])
+		}
 	}
 }
 
