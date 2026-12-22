@@ -1318,7 +1318,7 @@ The links sent are counted in `.zone/confirms` (who for, when and, for a mailed 
 A viewer has the tab too: their address is theirs, and nothing of the wiki (`viewerWrites`).
 Without mail in the deployment, `/notifications`, `/email` and what is under it are 404.
 
-Tests: `tests/test_email.py` (each door, that no mail goes out before, the link's user and address, the caps), `TestConfirmToken` and `TestCountConfirm` in `go/internal/web/email_test.go`, `test_users_only_brings_addresses_not_confirmed` in `tests/test_transfer.py`.
+Tests: `tests/test_email.py` (each door, that no mail goes out before, the link's user and address, the caps), `TestConfirmToken` and `TestCountMail` in `go/internal/web/email_test.go`, `test_users_only_brings_addresses_not_confirmed` in `tests/test_transfer.py`.
 
 ### Requiring a mail address
 
@@ -1626,7 +1626,7 @@ holding a word no response to bob may contain.
 `tests/test_places.py` probes every route and MCP read tool as bob,
 and every write route and MCP write tool (her files and the commits must stay as they were);
 a route Zonewiki registers, and an MCP tool, must be probed or listed as exempt there (`test_every_route_is_covered`, `test_every_tool_is_covered`).
-Further tests in `tests/test_privacy.py` cover what alice does with her own (notes, uploads, a new private page, history, Commit all, private tasks and their defaults); the Go tests in `go/internal/wiki/tasklogic_test.go` the per-user task files.
+Further tests in `tests/test_privacy.py` cover what alice does with her own (notes, uploads, a new private page, history, Commit all, private tasks and their defaults); the Go tests in `go/internal/access/privatetasks_test.go` the per-user task files.
 
 ## Group pages
 

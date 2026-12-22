@@ -936,7 +936,7 @@ Tasks have none.
 
 Protocol in `go/internal/mcp/mcp.go` (JSON-RPC; the tool definitions as clients see them in `go/internal/mcp/mcp_tools.json`),
 route `mcpEndpoint` (`go/internal/web/mcpweb.go`),
-tools in `go/mcp*.go` (those that read in `mcptools.go`, that write pages in `mcpwrite.go` and `mcpreplace.go`, the task tools in `mcptasks.go`, guides in `mcpguides.go`),
+tools in `go/internal/mcp/mcp*.go` (those that read in `mcptools.go`, that write pages in `mcpwrite.go` and `mcpreplace.go`, the task tools in `mcptasks.go`, guides in `mcpguides.go`),
 each with what it writes in one table (`ToolTable`: nothing, tasks, or pages, which puts it under the page lock (`WithPagesLocked`): such a tool is entered as `Write`, not `Run`, and is handed the lock's value; a tool that writes is refused to a viewer and to a connection that only reads; a test holds the table against each definition's `readOnlyHint`, so a new writing tool can't be left out).
 MCP's Streamable HTTP transport, reduced to what tools need: each POST carries one message (or a batch) and is answered with plain JSON; notifications get 202; no event stream (GET → 405), no sessions.
 A request whose `MCP-Protocol-Version` header names a version Zonewiki doesn't speak (not in `ProtocolVersions`), for a method it doesn't answer (`Answers`), is a **400** with the JSON-RPC error `-32000` "Bad Request: this server speaks MCP 2025-11-25, …, not 2026-07-28: begin with initialize" (`laterVersion`).
