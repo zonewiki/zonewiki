@@ -73,7 +73,7 @@ Not its tags, not its links, not its name.
 | `~/<you>/home/` | only you | 🔒 |
 | `~/<you>/<name>/`, a private space of yours | only you | 🔒 and its title |
 | `<name>/` | the people on the space's member list | 👥 and its title |
-| anywhere else | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else 👥 and its title |
+| `main/` | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else 👥 and its title |
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.

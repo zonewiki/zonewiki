@@ -270,7 +270,7 @@ The screens offer a reader only what they may do, and the server refuses the res
 
 A private space is a space of one person: what is in it is seen by its user alone, nobody can be added to it, and an admin has no door into it, as into the personal space.
 A user has as many as they like: a journal, a job search, papers kept apart before they are shared.
-**The personal space is the first private space**, the one every user has; the others are folders of it that are spaces.
+**The personal space is the first private space**, the one every user has; the others lie beside it, each a space of its own.
 
 ### What a private space is
 
@@ -291,7 +291,7 @@ A connection given Private reaches every private space of its user, one not give
 ### Making a private space
 
 **Only me** on **Make a space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `~/<you>/<name>/index`, which says that only you see its pages.
-The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone`, `admins` and `index` (its home's name); a made space's name, or another user's private space's, is no matter.
+The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone`, `admins`, `shared`, `home` (the personal space's folder) and `index` (its home's name); a made space's name, or another user's private space's, is no matter.
 In format 4 it is taken too where what lies at its place on the disk can't be told (a folder that can't be listed): the answer says only that, and the server's log which folder and why (`FolderLies`, `privateKeyClaimed`; `TestOnlyMeLogsAPlaceItCantList`). The SQLite store asks no disk (`TestOnlyMeAsksNoDiskOnSQLite`).
 **A folder of your personal space with that name stays what it is**: its pages stay in `~/<you>/home/<name>/`, in Private, and the new space, `~/<you>/<name>/`, starts empty; to bring them in, move the folder there (Move folder…).
 **What a private space of that name left becomes the space**: where you removed one, its folder `~/<you>/<name>/` is still there with its pages, lists and history, and nothing moves.
@@ -312,7 +312,7 @@ New page, New page here and a link to a missing page on one of its pages make th
 Its uploads are kept in its folder (`~/<you>/<name>/_assets/`, served at `/spaces/~<you>/<name>/_assets/<file>` to you alone).
 **Its task lists are its own**, kept in its folder (`~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
 Sharing it carries its lists along with its pages (Sharing a private space).
-Its guide is a folder's guide in your personal space (`~/<you>/<name>/AGENTS.md`), yours, for your assistant. Its pages are given the personal space's guide too, as a folder's pages are given the guides of the folders above (`folderGuides` in `go/internal/mcp/mcpguides.go`), and neither is given to anyone else or to a connection that doesn't see the guide's page.
+Its guide is `~/<you>/<name>/AGENTS.md`, yours, for your assistant. Its pages are given the wiki's guide and the space's own, not the personal space's, whose folder lies beside it (`guideFolders` in `go/internal/mcp/mcpguides.go`), and yours is given to no one else and to no connection that doesn't see the guide's page.
 A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`SamePlace` in `go/internal/access/access.go`).
 Its title is changed under **Manage…** on **Spaces**, beside **Share…** and **Remove**; there is no member list to manage, no Archive and no Listed.
 Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.
@@ -618,7 +618,7 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 
 | Guide | Written by | Read by |
 |-------|-----------|---------|
-| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and what they pull in) | admins | every signed-in user and their assistant |
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, and what they pull in) | admins | every signed-in user and their assistant |
 | A space's (`<name>/AGENTS.md`, a folder's in it, and what they pull in) | its owners | its members |
 | A folder's in the main space | the main space's owners | the main space's members |
 | Your personal space's | you | your assistant |
@@ -679,6 +679,8 @@ Names are flat: a space's name holds no slash, and a title says where a space be
 |------|----|
 | one a space has or ever had, or a folder at the wiki's top has | taken, for good: its history is read under that path; but Share… takes back one Make private ended, for the same owner and repository (Making a space private) |
 | one whose history git can't read | taken: a log git can't give counts as one that holds the name, but in a repository with no commit yet; a sign-up's name the same (A space's name and History from before spaces/ in `docs/spec/users.md`) |
+| `spaces`, `groups`, `home` | no new space's: Zonewiki keeps them for folders of its own; a space that has one from before keeps it, and a private space may be called `spaces` or `groups` (A space's name in `docs/spec/users.md`) |
+| `shared` | no space's and no private space's: it once named the main space's lists |
 | `private`, `main`, `everyone`, `admins` | no space's, no private space's and no group's name: they stand for your private spaces (your personal space where one space is meant: `private/todo`), the main space, every user and the admins wherever a space or an entry is named (`in:private`, `main/todo`, `everyone:reads`) |
 | a user's name | free: the personal spaces' folders are in `~/`, and no space's name starts with `~` |
 | a private space's | free for a made space and for every other user's private space: a private space's name is its user's alone, and is never taken for good (its history is its user's) |

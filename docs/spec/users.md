@@ -605,7 +605,7 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 
 | Guide | Written by | Read by |
 |-------|-----------|---------|
-| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, any case, and what they pull in) | admins | every signed-in user and their assistant |
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case, and what they pull in) | admins | every signed-in user and their assistant |
 | A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`) | who is in the main space |
 | A made space's (`<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
 | A personal space's | its user | their assistant |
@@ -640,7 +640,7 @@ Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mains
 #### Guides in private and group folders
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
-A guide no one sees (in a folder in `spaces/` of no user or no space, or straight in `spaces/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
+A guide no one sees (in the folder of no user or no space, or straight at the wiki's top or in `~/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
 A guide in a made space's folder (`dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
 An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
@@ -771,7 +771,7 @@ A viewer doesn't leave either, a group as little as a space (`docs/spec/spaces.m
 A new group's name, or a renamed group's, is refused when a group goes by it (`GroupNameTaken`): someone is in it, it has a section, or a group is said to include it ("There is a group called dev already. Choose another name.").
 Nothing else keeps a group's name.
 A group and a space may have the same name, and a group and a user as before: `@dev` is the people, `dev/` the place.
-A folder in `spaces/`, lying there or in the history, is a space's matter, not a group's: what git holds under `<name>/` is read by who is in the made space of that name now (`HistoryPlaceOf`; under `groups/<name>/`, from before `spaces/`, as any main-space path), whichever groups there are, so a new group of any name is handed no past.
+A folder at the wiki's top, lying there or in the history, is a space's matter, not a group's: what git holds under `<name>/` is read by who is in the made space of that name now (`HistoryPlaceOf`; under `groups/<name>/`, from before `spaces/`, as any main-space path), whichever groups there are, so a new group of any name is handed no past.
 A name a group went by before is free once it has another: the rename carried its entries to the new name (A group renamed, below), and a group made later by the old name has any entry left naming it taken out first.
 A `was` in a group's section, written while a rename moved a group's folder, is still read with the settings and asked by nothing.
 The groups' names are no secret among a wiki's users (the users' Groups field and Groups list them), so "taken" tells nothing new.
@@ -785,7 +785,7 @@ The groups' names are no secret among a wiki's users (the users' Groups field an
 | **Other groups** (`#others`) | under their own, every other group there is (`KnownGroups`: someone is in it, it has a section, or a group includes it), each with who is in it and by which way, "owned by anna" when it has owners, and **Manage…**; of the spaces naming it only those the admin is in |
 | **Everyone in** (under every group's Manage…) | beside People, Owners and Name: the groups it includes (pills of the groups there are, not itself; empty: none, and the key goes), and **Save** |
 | **A group of groups** | below: a new group's name and the groups it includes (**Make a group of groups**) |
-| **Seen by no one** | the folders in `spaces/` whose space's member list takes in no one: no file, one that can't be read, a group nobody is in (`StraySpaces`) |
+| **Seen by no one** | the folders at the wiki's top whose space's member list takes in no one: no file, one that can't be read, a group nobody is in (`StraySpaces`) |
 
 The admin sees who is in the other groups, and nothing of a space they aren't in.
 
@@ -864,7 +864,7 @@ A Save takes no room until its field is edited.
 An open link is who it is for with **Revoke** beside it, then what it is and "Works until …" (`.users-list`, `.users-links` in `style.css`).
 
 Below the users a line says that groups are made and managed on **Groups** (`/groups`), where an admin manages every group (An admin on Groups, above).
-The "Seen by no one" note here names the users' folders in `spaces/` of a user who is gone (`StrayPrivate`), by their paths alone; the other folders there no one sees are on Groups.
+The "Seen by no one" note here names the folders in `~/` of a user who is gone (`StrayPrivate`), by their paths alone; the made spaces' folders no one sees are on Groups.
 
 ### What an admin changes on a user
 
@@ -886,7 +886,7 @@ The address as it is changes nothing, and what is no address is refused (400).
 Without mail in the deployment the Users tab shows a confirmed address as text, and has no field.
 
 The Groups field posts to `POST /admin/users/{name}/groups` (`userGroupsRoute`), the field `groups` as the file writes them, `dev, hiring`;
-it takes the groups there are (`groupChoices`), never the name of a folder in `spaces/`, which is a space's;
+it takes the groups there are (`groupChoices`), never the name of a folder at the wiki's top, which is a space's;
 any other name is refused and nothing changes: a new group is made on Groups.
 
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:
@@ -1396,7 +1396,7 @@ An assistant sees and changes what its user does in the browser, no more (`docs/
 A new slug in `~/` outside your own folder (`write_page`, a rename's or a restore's target, `history` or `read_guides` of a page there) is refused with "of ~/,
 only your own folder ~/<you>/home/ is yours to read or write",
 whether or not anything is there (`newSlug(raw, user)`, `NotYours`).
-`rename_page` of a folder holding pages you may not move (`spaces/` itself) moves nothing.
+`rename_page` of a folder holding pages you may not move moves nothing.
 
 ### What an assistant's lists leave out
 
@@ -1593,10 +1593,11 @@ Before `spaces/`, Zonewiki 0.7 kept a user's pages in `private/<user>/` and a gr
 a letter only Unicode folds to one of theirs (`ſpaces/kit/x`, `spaces/Kit/x` with the Kelvin sign) makes the path no one's in the history, so a name check never misses a folder whose past a name's people read, though on disk (`PlaceOf`) such a spelling is read in every case.
 `HistoryPlaceOf(rel)` in `go/internal/access/place.go` gives the place a path's history belongs to (`PlaceOf`'s everywhere else), and `CanSeeInHistory(user, rel)` in `go/internal/access/access.go` asks it as `CanSeePath` asks `PlaceOf`.
 **In format 4** each space's history is its own repository's, and a path is read in it as spelled, by the folder it starts with (`historyPlaceOfSpaced`): `dev/x` is dev's, `main/x` the main space's, and `Dev/x`, or a path in no space's folder, no one's.
-What the history holds in `~/<you>/home/` or in a private space of yours is yours alone, also where that private space's file is no longer there; a user's who is no longer there is no one's.
+What the history holds in `~/<you>/home/` or in a private space of yours is yours alone; a user's who is no longer there is no one's.
+Where that private space's file is no longer there its past is no one else's either, and only a wiki kept whole (the SQLite store's) still shows it to you (`leftPast`): on git the folder's repository is no space's then and isn't read (A private space's file in `docs/spec/spaces.md`).
 So nothing in `spaces/` is anyone's there, and what was in `private/` or `groups/` is the main space's, in `main/private/` and `main/groups/`.
 
-**Only the doors that read the past ask it**: a page's history (`PageLog`), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: a path is named to who reads it in the history; to anyone else "a group's page" anywhere in `spaces/` outside `~/`, "a task's file", and "a private page" anywhere else, a main-space path hidden from anyone outside the main space, a visitor or a connection too), Deleted Pages and the news of a watched page (`changesSince`).
+**Only the doors that read the past ask it**: a page's history (`PageLog`), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: a path is named to who reads it in the history; to anyone else "a group's page" in any made space's folder, "a task's file", and "a private page" anywhere else, a main-space path hidden from anyone outside the main space, a visitor or a connection too), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now is the main space's** too (in format 4 `main/private/` and `main/groups/`): every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), and what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) rewrites them as any main-space page.
 A no one's page (`~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
 A page's history, versions and diffs are read by who sees the page (`SeesPast`: `CanSee`, and not hidden in this response, `HiddenPage`): for a page's name `HistoryPlaceOf` is `PlaceOf`'s or narrower (a spelling only Unicode folds is no one's), and `CanSeeInHistory` asks no more than `CanSee` (a task's file, whose past is read apart, is never a page), so no page is seen in its past alone, but one:
@@ -1611,7 +1612,7 @@ The folder of their private spaces' files, `.zone/spaces/~<user>/`, takes the na
 Only a folder with no `.git` where none was set up (`store.NoRepository`: a command such as `zonewiki space add` before the first start, or a start whose `git init` failed) has no repository, and so no past: the git store's `Log` answers no version there, no error.
 The SQLite store's history is asked the same way (`HistoryHas` asks any store's `Log`), so a name its versions hold is taken there too.
 A start that finds no `.git` makes a new history (`GitSetup`), whose past is only the files lying there then: a removed user's or space's name whose folder is gone and that only the old history held is free again.
-A group's name needs no such check: what the history holds in `spaces/<name>/` is read by who is in the made space of that name (`HistoryPlaceOf`), and a new group is in no space until a list names it (Entries that name no one, in Group pages below).
+A group's name needs no such check: what the history holds in `<name>/` (in formats 1 to 3 `spaces/<name>/`) is read by who is in the made space of that name (`HistoryPlaceOf`), and a new group is in no space until a list names it (Entries that name no one, in Group pages below).
 
 ### Tests of private pages
 
@@ -1650,7 +1651,7 @@ To anyone not in the group the address is a 404 that makes nothing, and so it is
 
 `/groups` lists your groups, those you are in and those you own: who is in each and by which way (the people it is named on, then each group it includes with that group's people: "anna, and everyone in dev (alice, carol)"; by name up to eight, a larger one by its number, "23 people (everyone in dev and design, and 2 named on it)"), its owners, the spaces naming it that you are in;
 and it is where a group is made, managed and renamed (A group of your own, above).
-It links to no folder or page, and for an admin names the folders in `spaces/` that **no one sees** (`StraySpaces`: no file, one that can't be read, or a list that takes in no one, as a group nobody is in).
+It links to no folder or page, and for an admin names the made spaces' folders that **no one sees** (`StraySpaces`: no file, one that can't be read, or a list that takes in no one, as a group nobody is in).
 
 ### Who sees a group's folder
 
@@ -1668,8 +1669,8 @@ A rename or a new page aimed at a group you aren't in is refused with "that fold
 **The folder is its space's whoever is in it**: `nobody/`, whose list takes in no one (no file, a file that can't be read, a group nobody is in), is seen by no one, and so is anything at the wiki's top outside `main/`, `~/` and a space's folder (a page straight there, a folder no space can be named as: `private/`, `everyone/`, `admins/`, `shared/`, `spaces/`, `Dev/`).
 Zonewiki logs each folder a space could have that no one sees when it starts (`StraySpaces`; a user's folder of no user is `StrayPrivate`'s).
 So emptying a group never publishes its pages, and what is shared doesn't depend on who is in which group.
-A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users of those names and the spaces whose file is there, or by no one: move them out on disk, or give the folder a space's file.
-Before naming, such a wiki's start says each in the server's log (`StraySpaces`, `StrayPrivate`: a folder `spaces/~/<x>/` becomes the user `<x>`'s once one is added, though others may have written it), for whoever runs the server; neither `/setup` nor `zonewiki user add` says it, and the naming refuses none. A `spaces/` or `spaces/~/` that can't be listed is said in the log, never read as empty.
+A wiki that already had folders beside `main/` when it got users (`dev/`, `~/<x>/`) finds what is in them seen only by the users of those names and the spaces whose file is there, or by no one: move them out on disk, or give the folder a space's file.
+Before naming, such a wiki's start says each in the server's log (`StraySpaces`, `StrayPrivate`: a folder `~/<x>/` becomes the user `<x>`'s once one is added, though others may have written it), for whoever runs the server; neither `/setup` nor `zonewiki user add` says it, and the naming refuses none. A wiki's top or a `~/` that can't be listed is said in the log, never read as empty.
 
 ### A space's member list
 
@@ -1706,7 +1707,7 @@ An entry of `:reads` written by hand before Zonewiki kept the role takes its peo
 A user who is disabled or waits for approval is in no made space, whatever names them; the account's role still caps what a member does (a viewer changes nothing).
 A space's name is lowercase letters, digits and hyphens, at most 40, and not `private`, `main`, `everyone` or `admins` (`spaceName`).
 
-**What can't be read is no one's, and opens nothing**: a folder in `spaces/` without a file is no one's;
+**What can't be read is no one's, and opens nothing**: a folder at the wiki's top without a file is no one's;
 a file that can't be read (a key Zonewiki doesn't know, a key twice, a section, a yes or no that is neither) leaves its whole space no one's;
 an entry that can't be read (no user's or group's name, an unknown role, `everyone:owns`) is left out alone, and the others count;
 an entry that names no user and no group counts for no one.
@@ -1799,7 +1800,7 @@ Asked on the asker's row is read from the owners' files (`asked`): an entry of t
 Tests: `tests/test_spaces_ask.py`, `go/internal/spaces/spaceask_test.go`, `test_ask_to_join_tells_the_owner` in `tests/e2e/test_spaces.py`.
 An admin turns listing off for the wiki on the Admin page's Wiki tab (`listed-spaces = no`, `POST /admin/wiki/listed-spaces`): no space is shown to who isn't in it, one already marked listed too, Manage… offers no Listed and its write is refused (400); it holds at once, under the settings in effect and a change waiting (`ListingOn`).
 
-An admin also sees **Other spaces**: every space there is but the ended ones, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders in `spaces/` that are no space (`FoldersNoSpace`), with the host's command that gives one a file (`zonewiki space add NAME --existing-folder`, below: it takes only what the wiki's store holds, on git no folder; no route does). No link leads them into the pages of a space they aren't in.
+An admin also sees **Other spaces**: every space there is but the ended ones, with its member list, how many pages it holds, whether it is without an owner (no entry that owns takes in anyone who may change things), the entries that name no one or can't be read; and the folders at the wiki's top that are no space (`FoldersNoSpace`), with the host's command that gives one a file (`zonewiki space add NAME --existing-folder`, below: it takes only what the wiki's store holds, on git no folder, and no name a new space can't have; no route does). No link leads them into the pages of a space they aren't in.
 
 #### A space's name
 
@@ -1808,7 +1809,7 @@ No new space is called `spaces`, `groups` or `home` either (`newSpaceNameOf`, `R
 It is refused on Spaces, by `zonewiki space add` and by Share… of a private space (`"home" can't be a space's name: Zonewiki keeps it for folders of its own.`).
 A private space may be called `spaces` or `groups`, as its folder is in yours, but not `home`, your personal space's name; one so called can't be shared as a space, but its pages can be moved into one.
 A made space that has such a name from before keeps it and works as it did; one called `groups` that its sole owner made private can be shared again under that name.
-**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder lies under it in `spaces/`, in any case, git's history holds anything under it (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it (content's `WatchesUnder`, which reads every watch file from disk; one that can't be read, or a watch folder that can't be listed, names every name), or a space's move left open goes to it (A space's repository renamed whole in `docs/spec/spaces.md`): what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past. The one exception, in format 4: Share… of a private space takes back the name Make private ended, for the same owner and the same repository, whose past is theirs (Making a space private in `docs/spec/spaces.md`). A folder of the name in `groups/`, or its history, takes nothing: what git holds there is read as the same path on disk, never as the space's.
+**It is taken for good** (`SpaceNameTaken`) when a space has it or had it (its file, also one that can't be read or one that is ended), a folder of the name lies at the wiki's top, in any case, git's history holds anything under it (in any ASCII case; a log git can't give counts as one that does, but in a repository with no commit yet), a connection's limit or an open authorization code names it, or a user's watch file names a page in it or follows a list of it (content's `WatchesUnder`, which reads every watch file from disk; one that can't be read, or a watch folder that can't be listed, names every name), or a space's move left open goes to it (A space's repository renamed whole in `docs/spec/spaces.md`): what the history and a watch hold there is read by who is in the space of that name, so a new space on such a name would show a stranger's past. The one exception, in format 4: Share… of a private space takes back the name Make private ended, for the same owner and the same repository, whose past is theirs (Making a space private in `docs/spec/spaces.md`). A folder of the name in `groups/`, or its history, takes nothing: what git holds there is read as the same path on disk, never as the space's.
 A user's name and a group's are free.
 "Taken" is all that is said, and the tries are throttled as a guesser's of passwords are (`spaceNameThrottle`: five taken names free a client and user, then a minute's wait, doubling).
 
@@ -1905,7 +1906,7 @@ A page of the main space shows the same mark while its everyone isn't in it (**�
 **Move to space…** (the ⋯ menu, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `~/alice/home/notes/x` → `dev/notes/x` → `main/notes/x`) and the move's question (Who may move a page to another space, below).
 The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, the files it shows go with it, one commit.
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Move to space… (`shareOffer`).
-**A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.
+**A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `~/` itself.
 
 A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/pages/moveuploads.go`; Who may move a page to another space, below), whichever way it goes.
 
@@ -1976,7 +1977,7 @@ A viewer and a connection that only reads move nothing; a connection given only 
 A guide keeps its rule through a move: a page goes to a guide's name, leaves one, or a folder holding one moves, only by who may write that guide (`adminsOnly` in `CanWrite`).
 
 To whoever doesn't write in a space the move reads as one to a space that isn't there ("“ops/plans”: that folder is in no space of yours", whether or not there is such a space), or of a page that isn't there: the refusal names nothing they don't see.
-A folder's move skips the pages its mover doesn't see, so a folder of a space they aren't in is no folder to them, and `spaces/` itself, which holds others' spaces too, is refused without saying what is in it.
+A folder's move skips the pages its mover doesn't see, so a folder of a space they aren't in is no folder to them, and `~/` or a user's folder in it is refused by its name alone, without saying what is in it (`SpaceTop`).
 
 ### What the question says
 

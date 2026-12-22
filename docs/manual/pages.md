@@ -8,13 +8,13 @@ This page covers how you make, link, rename and delete pages, and what a page ca
 Every page is a Markdown file in your wiki's folder.
 Its **title** is the first `# Heading` in the file.
 Its **name**, also called its slug, is the file name without `.md`: lowercase, with hyphens for spaces.
-A page titled "Garden shed" is usually the file `garden-shed.md`, and its address is `/page/garden-shed`.
+A page titled "Garden shed" is usually the file `garden-shed.md`, and its address is `/page/main/garden-shed`.
 
 Pages can live in **folders**.
 `projects/garden-shed.md` is the page `projects/garden-shed`, and you link to it by that name.
 A folder needs no setting up: it exists as soon as a page is in it.
 With several users, your private pages live in `~/<you>/home/` and a space's pages in `<name>/` ([Teams](teams.md#where-a-page-lives-decides-who-sees-it)).
-Everything else is the main space's, at first everyone's: a top-level folder named `private` is not private.
+The main space's pages, at first everyone's, live in `main/`: a folder named `private` there is not private.
 
 Because pages are plain files, you can also edit them in any text editor on disk.
 Zonewiki picks up the change (see [uncommitted changes](history.md#uncommitted-changes)).
