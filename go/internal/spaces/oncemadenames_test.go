@@ -60,9 +60,8 @@ func TestMakePrivateKeepsTheListNamesHidden(t *testing.T) {
 
 // alice removed after Make private: her name leaves the ended file, and
 // the names stay hidden all the same, no other message with them; so too
-// once an alice is added again, by the space's repository. SQLite has no
-// repositories, so there whose the space was can't be told any more, and
-// the names show (endedPrivateOwners' "Left over").
+// once an alice is added again: by the space's repository, or on SQLite,
+// which has none, as every private space of the name counts then.
 func TestARemovedUsersOnceMadeListNamesStayHidden(t *testing.T) {
 	wiki := spaceMoveWiki
 	if store.OpenerInUse() != nil {
@@ -94,8 +93,7 @@ func TestARemovedUsersOnceMadeListNamesStayHidden(t *testing.T) {
 		if sp := wk.ReadSpace("dev"); !sp.EndedPrivate || len(sp.Entries) != 0 {
 			t.Fatalf("%s: dev's file: %+v", c.when, sp)
 		}
-		untold := c.when == "alice added again" && store.OpenerInUse() != nil
-		onceMadeReads(t, wk, c.when, "attic", map[string]bool{"bob": untold})
+		onceMadeReads(t, wk, c.when, "attic", map[string]bool{"bob": false})
 		onceMadeReads(t, wk, c.when, "nolist", map[string]bool{"bob": true})
 	}
 }
@@ -148,4 +146,48 @@ func TestAStoppedTakeBackHidesTheListNames(t *testing.T) {
 	onceMadeReads(t, wk, "stopped", "attic", map[string]bool{"alice": false, "bob": false})
 	wk.WithPagesLocked(wk.FinishSpaceMove)
 	onceMadeReads(t, wk, "finished", "attic", map[string]bool{"alice": true, "bob": false})
+}
+
+// Make private again carries the lists one by one before the made space's
+// file says it ended: their names stay hidden from who wasn't in it at
+// each list, once it stopped partway, with the private space removed
+// then, and once it is done.
+func TestAMakePrivateAgainStoppedPartwayHidesTheListNames(t *testing.T) {
+	alice := access.AsUser("alice")
+	hidden := func(wk *spacesTestWiki, when string) {
+		t.Helper()
+		for _, l := range []string{"later", "todo"} {
+			onceMadeReads(t, wk, when, l, map[string]bool{"bob": false})
+		}
+		onceMadeReads(t, wk, when, "nolist", map[string]bool{"bob": true})
+	}
+	for _, removed := range []bool{false, true} {
+		wk := shedWithLists(t)
+		if err := makePrivateResumeStopAt(t, wk, 3); err == nil {
+			t.Fatal("Make private again wasn't stopped")
+		}
+		if wk.TaskFiles.ReadLists(shedPrivate).Find("later") == nil || wk.TaskFiles.ReadLists(shedOwner).Find("todo") == nil {
+			t.Fatal("not stopped with later carried and todo not")
+		}
+		hidden(wk, "stopped")
+		onceMadeReads(t, wk, "stopped", "later", map[string]bool{"alice": true})
+		if removed {
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				if err := wk.RemovePrivateSpaceOp(ph, alice, "shed", removeYes(ph, wk, alice, "shed")); err != nil {
+					t.Fatal(err)
+				}
+			})
+			hidden(wk, "stopped, the private space removed")
+			continue
+		}
+		carried := 0
+		listCarrying = func(string) { carried++; hidden(wk, "at a list") }
+		err := makePrivateNow(t, wk, alice, "shed")
+		listCarrying = nil
+		if err != nil || carried == 0 {
+			t.Fatalf("made private again: %v, %d lists", err, carried)
+		}
+		hidden(wk, "made private again")
+		onceMadeReads(t, wk, "made private again", "todo", map[string]bool{"alice": true})
+	}
 }

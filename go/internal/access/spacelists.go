@@ -23,13 +23,17 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// listNamesTries: how often spaceListNames reads where the settings or
-// the wiki's stores changed while it read.
+// listNamesTries: how often spaceListNames reads where the settings, the
+// wiki's stores or a registry changed while it read.
 const listNamesTries = 2
 
 // stepListNamesRead: the names are read and not yet judged current
 // (spaceListNames): a test's change of the settings meanwhile.
 const stepListNamesRead store.Step = "list-names-read"
+
+// stepListRegistryRead: one registry of those the names are read from is
+// read (readSpaceLists): a test's move of a list between two of them.
+const stepListRegistryRead store.Step = "list-registry-read"
 
 // spaceListNames: the names of the lists of every space that is or was a
 // made one, and whose (listNameOwners; each owner in the task store that
@@ -43,10 +47,16 @@ const stepListNamesRead store.Step = "list-names-read"
 // listed on every call, but no registry read again while nothing
 // changed.
 //
+// Never without a list on its way from one of the owners to another (a
+// Make private's or Share…'s carry, any list's move): a move writes the
+// registry it goes to before the one it leaves (MoveListTo), and where
+// one changed while they were read all are read again (errListsChanged),
+// so the names are those of one moment.
+//
 // ok false where the names aren't known: a folder, a space's file or a
 // registry that can't be read ("not there" alone means no lists), a
 // space on its way between a made one and a private one (spaceMoving), or
-// settings that changed during each try. Nothing is kept then. A space's
+// settings or a registry that changed during each try. Nothing is kept then. A space's
 // move that no start can finish, and a folder, file or registry that
 // can't be read, so hide every message that may name a list (mayNameList)
 // until the host mends them; the log names the one to mend
@@ -55,6 +65,9 @@ func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
 	for range listNamesTries {
 		s, keys := ac.Settings(), ac.HistoryKeys()
 		b, keep, err := ac.readSpaceLists(s, keys)
+		if errors.Is(err, errListsChanged) {
+			continue
+		}
 		if err != nil {
 			if !ac.spaceMoving() { // a space on its way is where neither key says for a moment
 				ac.listNamesSaid(err)
@@ -112,10 +125,15 @@ func (ac *Access) spaceMoving() bool {
 	})
 }
 
+// errListsChanged: a registry changed while they were read, so a list may
+// have been carried from one not read yet into one read before.
+var errListsChanged = errors.New("a space's lists changed while they were read")
+
 // readSpaceLists: the lists' names under the settings s and the wiki's
 // stores keys: the book kept where the owners and the look are its own,
-// else read anew. keep false where what was read isn't to be kept
-// (spaceListsLook's sure).
+// else read anew, errListsChanged where their look is another one after
+// it. keep false where what was read isn't to be kept (spaceListsLook's
+// sure).
 func (ac *Access) readSpaceLists(s *people.Settings, keys []storage.StoreKey) (b *tasksyntax.SpaceListBook, keep bool, err error) {
 	owners, err := ac.listNameOwners(s)
 	if err != nil {
@@ -134,6 +152,12 @@ func (ac *Access) readSpaceLists(s *people.Settings, keys []storage.StoreKey) (b
 		for _, l := range r.Lists {
 			b.Names[l.Name] = append(b.Names[l.Name], owner)
 		}
+		if ac.Steps != nil {
+			_ = ac.Steps(stepListRegistryRead, store.Landing{}) // a test's change meanwhile; no stop
+		}
+	}
+	if after, _ := ac.spaceListsLook(owners, keys); after != look {
+		return nil, false, errListsChanged
 	}
 	return b, sure, nil
 }
@@ -141,11 +165,12 @@ func (ac *Access) readSpaceLists(s *people.Settings, keys []storage.StoreKey) (b
 // listNameOwners: whose lists' names are hidden from who doesn't see
 // them, under the settings s: the main space's (SharedOwner); every made
 // space's with a folder, those of the wiki's stores (madeSpaces) and
-// those no store lists, their file gone (UnlistedSpaces); and those of
-// each private space Make private made of a made one (endedPrivateOwners).
-// Never those of a space that was always private: whoever writes a name
-// in a message learns whether it is a hidden list's, and so could test
-// for them.
+// those no store lists, their file gone (UnlistedSpaces); those of the
+// private spaces a made one's lists may have been carried into
+// (besideMadeOwners); and those of each private space Make private made
+// of a made one (endedPrivateOwners). Never those of another space that
+// was always private: whoever writes a name in a message learns whether
+// it is a hidden list's, and so could test for them.
 //
 // An error where a folder can't be listed, where no space's file can be
 // told, and where one that can't be read may be of a space Make private
@@ -179,12 +204,16 @@ func (ac *Access) listNameOwners(s *people.Settings) ([]Owner, error) {
 				people.SpaceFileName(name), strings.Join(holders, ", "))
 		}
 	}
-	owners := tasksyntax.SpaceListOwners(spaces)
+	beside, err := ac.besideMadeOwners(s, spaces)
+	if err != nil {
+		return nil, err
+	}
+	owners := append(tasksyntax.SpaceListOwners(spaces), beside...)
 	for _, sp := range s.Spaces().ByName() {
 		if !sp.EndedPrivate {
 			continue
 		}
-		ended, err := ac.endedPrivateOwners(s, sp.Space)
+		ended, err := ac.endedPrivateOwners(sp.Space)
 		if err != nil {
 			return nil, err
 		}
@@ -193,23 +222,111 @@ func (ac *Access) listNameOwners(s *people.Settings) ([]Owner, error) {
 	return owners, nil
 }
 
+// besideMadeOwners: the private spaces that share the name of a made
+// space that isn't ended (made: those with a folder, a file or not; and
+// every one with a file) and are of a user its file names as owning it;
+// of every user where there is no file, or it names no user owning or a
+// member that can't be read. Make private carries the lists one by one
+// before the made space's file says ended (moveIntoPrivate), so one that
+// is running or stopped has some there. A space beside a made one that
+// was always private counts too: nothing tells the two apart. A file that
+// can't be read is listNameOwners' to refuse.
+func (ac *Access) besideMadeOwners(s *people.Settings, made []string) ([]Owner, error) {
+	names := slices.Concat(made, s.Spaces().Names())
+	slices.Sort(names)
+	var out []Owner
+	for _, name := range slices.Compact(names) {
+		var users []string
+		told := false
+		if sp := s.Spaces().Space(name); sp != nil {
+			if sp.Ended || sp.Broken != "" {
+				continue
+			}
+			users = usersOwning(sp.Space)
+			told = len(users) > 0 && len(sp.Unread) == 0
+		}
+		var err error
+		if told {
+			users, err = ac.holdersAmong(s, users, name)
+		} else {
+			users, err = ac.privateHolders(name)
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			out = append(out, taskmodel.PrivateSpaceOwner(u, name))
+		}
+	}
+	return out, nil
+}
+
+// usersOwning: the users sp's list names as owning it, each once.
+func usersOwning(sp people.Space) []string {
+	var out []string
+	for _, e := range sp.Entries {
+		if e.Role == people.SpaceOwns && isUserEntry(e.Who) && !slices.Contains(out, e.Who) {
+			out = append(out, e.Who)
+		}
+	}
+	return out
+}
+
+// isUserEntry: who, a space's entry, is a user's name.
+func isUserEntry(who string) bool {
+	return place.UserNameRE.MatchString(who) && who != place.EveryoneEntry && who != place.AdminsEntry
+}
+
+// holdersAmong: those of users with a private space called name: by the
+// settings, as its folder may come only with the first list carried into
+// it, or by its folder (holdsPrivate). No other user's is looked at.
+func (ac *Access) holdersAmong(s *people.Settings, users []string, name string) ([]string, error) {
+	var out []string
+	for _, u := range users {
+		there, blocked, err := ac.holdsPrivate(u, name)
+		if err != nil {
+			return nil, err
+		}
+		if there || !blocked && s.Spaces().PrivateSpace(u, name) {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+// holdsPrivate: user has a folder for a private space called name, as
+// privateHolders finds them; blocked: a link or a file is in its way
+// (store.HoldsPrivate), so there is none.
+func (ac *Access) holdsPrivate(user, name string) (there, blocked bool, err error) {
+	l := ac.Layout()
+	if l == place.SpaceStores && store.OpenerInUse() == nil {
+		return ac.HoldsPrivate(user, name)
+	}
+	top, ok := l.UsersFolder()
+	if !ok {
+		return false, false, errNoLayout
+	}
+	inner, err := ac.wikiPages().Folders(context.Background(), path.Join(top, user))
+	return slices.Contains(inner, path.Join(top, user, name)), false, err
+}
+
 // endedPrivateOwners: whose private space the made space sp, which Make
 // private ended, became. Its file names its one owner, but loses the name
 // when that user is removed, so, in this order: the private spaces of its
 // name whose repository is the file's (Repo, told by .zone/repos, which
 // keeps a removed user's); the one owner its file names; every private
-// space of its name whose user the settings lack, seen by no one. The last
-// two leave out a space that .zone/repos says is another repository. None
-// is no lists.
+// space of its name, its user in the settings or not. The last two leave
+// out a space that .zone/repos says is another repository. None is no
+// lists.
 //
-// Left over: a file that names neither (an import's, or on SQLite, which
-// has no repositories, any whose user was removed), and its user added
-// again. Whose it is can't be told then, and its names show, as those of a
-// space that was always private. An error where .zone/repos or the users'
+// So where the file names neither (an import's, or on SQLite, which has
+// no repositories, any whose user was removed) or two owners, a space of
+// the name that was always private has its lists' names hidden too:
+// nothing tells which it is. An error where .zone/repos or the users'
 // folders can't be read; and, where the repository doesn't tell, where
 // its members can't all be read or its one entry is no user owning: a
 // hand's change, of which whose the space is can't be told.
-func (ac *Access) endedPrivateOwners(s *people.Settings, sp people.Space) ([]Owner, error) {
+func (ac *Access) endedPrivateOwners(sp people.Space) ([]Owner, error) {
 	l := ac.Layout()
 	var first map[storage.StoreKey]string
 	if sp.Repo != "" {
@@ -228,11 +345,10 @@ func (ac *Access) endedPrivateOwners(s *people.Settings, sp people.Space) ([]Own
 	case one:
 		users = []string{sp.Entries[0].Who}
 	default:
-		holders, err := ac.privateHolders(sp.Name)
-		if err != nil {
+		var err error
+		if users, err = ac.privateHolders(sp.Name); err != nil {
 			return nil, err
 		}
-		users = slices.DeleteFunc(holders, func(u string) bool { return s.Users[u] != nil })
 	}
 	var out []Owner
 	for _, u := range users {
@@ -264,7 +380,7 @@ func sameRepoOwners(l place.StoreLayout, first map[storage.StoreKey]string, sp p
 // user owning it.
 func endedOwnerAlone(sp people.Space) bool {
 	who := sp.Entries[0].Who
-	return sp.EndedPrivateOf(who) && place.UserNameRE.MatchString(who) && who != place.EveryoneEntry && who != place.AdminsEntry
+	return sp.EndedPrivateOf(who) && isUserEntry(who)
 }
 
 // privateHolders: the users with a folder for a private space called

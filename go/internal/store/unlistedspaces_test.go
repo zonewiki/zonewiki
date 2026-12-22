@@ -118,3 +118,25 @@ func TestPrivateHolders(t *testing.T) {
 		t.Errorf("behind a link: %q, %v", got, err)
 	}
 }
+
+// HoldsPrivate tells one user's folder as PrivateHolders does: there,
+// not there, or blocked by a link or a file on its way.
+func TestHoldsPrivate(t *testing.T) {
+	st := unlistedStore(t)
+	ghost := filepath.Join(st.Cfg.Data, "~", "ghost")
+	if err := os.WriteFile(filepath.Join(ghost, "barn"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		user, name     string
+		there, blocked bool
+	}{{"ghost", "shed", true, false}, {"ghost", "loft", false, false}, {"nobody", "shed", false, false}, {"ghost", "barn", false, true}} {
+		if there, blocked, err := st.HoldsPrivate(c.user, c.name); err != nil || there != c.there || blocked != c.blocked {
+			t.Errorf("%s's %s: there %v, blocked %v, %v", c.user, c.name, there, blocked, err)
+		}
+	}
+	modetest.Unreadable(t, ghost)
+	if there, blocked, err := st.HoldsPrivate("ghost", "shed"); err == nil {
+		t.Errorf("a user's folder that can't be searched: there %v, blocked %v", there, blocked)
+	}
+}

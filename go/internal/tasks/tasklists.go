@@ -1392,7 +1392,9 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 
 // entryMoved: the moving list's entry taken from its place's registry
 // into the one of the place it goes to (with what made does to it), both
-// pended for user (WriteListsLocked: nothing written); their paths.
+// pended for user (WriteListsLocked: nothing written), the one it goes to
+// first, as a pending registry is read (readRegistry): whoever reads both
+// meanwhile finds the list in one at least; their paths.
 func (p *listRenamePlan) entryMoved(tk *Tasks, user access.Asker, made func(*taskfiles.List)) ([]string, error) {
 	from, dest := p.regs[p.l.Owner], p.regs[p.to]
 	entry := from.Find(p.l.Name)
@@ -1403,7 +1405,7 @@ func (p *listRenamePlan) entryMoved(tk *Tasks, user access.Asker, made func(*tas
 	}
 	dest.Lists = append(dest.Lists, entry)
 	var paths []string
-	for _, o := range []access.Owner{p.l.Owner, p.to} {
+	for _, o := range []access.Owner{p.to, p.l.Owner} {
 		path, err := tk.TaskFiles.WriteListsLocked(user, o, p.regs[o])
 		if err != nil {
 			return nil, err

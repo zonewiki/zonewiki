@@ -176,3 +176,34 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 		t.Errorf("alice follows %v", w.Lists)
 	}
 }
+
+// A move pends the registry of the place the list goes to before the one
+// it leaves: whoever reads both in between finds the list in one at least
+// (the names of the spaces' lists: access's spaceListNames).
+func TestAMovingListIsInOneRegistryAllAlong(t *testing.T) {
+	t.Parallel()
+	cn := listMoveLandingWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	may, asked, both := cn.TaskFiles.MayWrite, 0, 0
+	err := listMoveLandingMove(t, ph, cn, func() {
+		cn.TaskFiles.MayWrite = func(user access.Asker, owners ...access.Owner) error { // asked before each registry pends
+			asked++
+			in := 0
+			for _, o := range []access.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
+				if cn.TaskFiles.ReadLists(o).Find("board") != nil {
+					in++
+				}
+			}
+			if in == 0 {
+				t.Errorf("asked %d times: the list is in neither registry", asked)
+			}
+			if in == 2 {
+				both++
+			}
+			return may(user, owners...)
+		}
+	})
+	if err != nil || both == 0 {
+		t.Errorf("moved: %v; seen in both registries %d of %d times", err, both, asked)
+	}
+}

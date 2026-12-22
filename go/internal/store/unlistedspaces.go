@@ -93,26 +93,38 @@ func (st *Store) PrivateHolders(name string) ([]string, error) {
 	if !ok || openStore != nil || st.Layout() != place.SpaceStores {
 		return nil, errors.New("the users' folders are on disk under SpaceStores alone")
 	}
-	data := st.dataDir()
-	entries, err := os.ReadDir(filepath.Join(data, filepath.FromSlash(users)))
+	entries, err := os.ReadDir(filepath.Join(st.dataDir(), filepath.FromSlash(users)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	var out []string
 	for _, e := range entries {
-		key, ok := place.SpaceStores.PrivateSpaceFolder(e.Name(), name)
-		if !ok || !e.IsDir() || !place.UserNameRE.MatchString(e.Name()) {
+		if !e.IsDir() || !place.UserNameRE.MatchString(e.Name()) {
 			continue
 		}
-		there, blocked, err := walkWay(data, storage.StoreKey(key))
-		switch {
-		case err != nil:
+		there, _, err := st.HoldsPrivate(e.Name(), name)
+		if err != nil {
 			return nil, err
-		case there && blocked == "":
+		}
+		if there {
 			out = append(out, e.Name())
 		}
 	}
 	return out, nil
+}
+
+// HoldsPrivate: user's folder for a private space called name, by the
+// names alone, looked at on disk: there; blocked where a link or a file
+// lies there or on its way, or no private space can have the name, so
+// that none can be. An error where it can't be looked at. Under
+// SpaceStores on disk, as PrivateHolders, which lists them.
+func (st *Store) HoldsPrivate(user, name string) (there, blocked bool, err error) {
+	key, ok := place.SpaceStores.PrivateSpaceFolder(user, name)
+	if !ok {
+		return false, true, nil
+	}
+	there, by, err := walkWay(st.dataDir(), storage.StoreKey(key))
+	return there, by != "", err
 }
 
 // RepoFirstCommits: the first commit of each store's repository on the

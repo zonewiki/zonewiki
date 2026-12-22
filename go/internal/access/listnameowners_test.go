@@ -107,8 +107,9 @@ func TestASpaceMadePrivateKeepsItsListNamesHidden(t *testing.T) {
 
 // Whose the private space is, where the ended file names no one (its
 // user removed) or two: the space whose repository the file names, a
-// removed user's too; without one, each space of the name of a user the
-// settings lack. Its lists' names stay hidden, and no other message is.
+// removed user's too; without one, each private space of the name, its
+// user in the settings or not. Its lists' names stay hidden, and no other
+// message is.
 func TestASpaceMadePrivateIsFoundWithoutItsMember(t *testing.T) {
 	const sha, other = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
 	for _, c := range []struct {
@@ -124,7 +125,10 @@ func TestASpaceMadePrivateIsFoundWithoutItsMember(t *testing.T) {
 		{"removed, its line lost", "members =\nrepo = " + sha + "\n", nil, true, true},
 		{"its one owner, its line lost", "members = owner:owns\nrepo = " + sha + "\n", nil, false, true},
 		{"another repository of the name", "members = owner:owns\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": other}, false, false},
-		{"no one told, as an import leaves it", "members =\n", nil, false, false},
+		{"no one told, as an import leaves it", "members =\n", nil, false, true},
+		{"no one told, another repository of the name", "members =\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": other}, false, false},
+		{"two owners, no repository named", "members = owner:owns, outsider:owns\n", nil, false, true},
+		{"its one owner has no space of the name", "members = outsider:owns\n", nil, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -324,6 +328,7 @@ func TestTheListNamesOwnersAreTheSpacesOnceMade(t *testing.T) {
 	everMadeRegistry(t, ac, "lone", "lonelist")
 	writeSpace(t, ac, "dev", "members = owner:owns\n")
 	everMadeRegistry(t, ac, "dev", "plan")
+	writeSpaceFile(t, ac, "~owner/dev", "title = Dev\n") // no folder yet: a carry's first list makes it
 	everMadeTake(t, ac)
 	owners, err := ac.listNameOwners(ac.Settings())
 	mustDo(t, err)
@@ -331,12 +336,12 @@ func TestTheListNamesOwnersAreTheSpacesOnceMade(t *testing.T) {
 	for _, o := range owners {
 		got[ac.Layout().OwnerFolder(o)]++
 	}
-	for _, folder := range []string{place.MainSpaceName, "dev", "lone", "~/owner/shed"} {
+	for _, folder := range []string{place.MainSpaceName, "dev", "~/owner/dev", "lone", "~/owner/shed"} {
 		if got[folder] != 1 {
 			t.Errorf("%s counted %d times", folder, got[folder])
 		}
 	}
-	if len(got) != 4 {
+	if len(got) != 5 {
 		t.Errorf("the owners: %v", got)
 	}
 }
@@ -472,6 +477,108 @@ func TestASourceCutOffInAListsNameIsHidden(t *testing.T) {
 		other := strings.Repeat("x", history.SourceMax-len(end)) + end
 		if got := ac.HideSourceNames(AsUser("outsider"), v, other); got != other {
 			t.Errorf("the start of no list's name: %q", got)
+		}
+	}
+}
+
+// everMadeStopped: a wiki of owner and outsider whose made space shed
+// (its file saying file; "" none) has the list left, with owner's private
+// space of the name, where Make private carried attic before it stopped;
+// owner's diary was always private and has the list dreams.
+func everMadeStopped(t *testing.T, file string) *Access {
+	t.Helper()
+	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", ""))
+	everMadeRegistry(t, ac, "shed", "left")
+	everMadeRegistry(t, ac, "~/owner/shed", "attic")
+	everMadeRegistry(t, ac, "~/owner/diary", "dreams")
+	writeSpaceFile(t, ac, "~owner/shed", "title = Shed\n")
+	writeSpaceFile(t, ac, "~owner/diary", "title = Diary\n")
+	if file != "" {
+		writeSpaceFile(t, ac, "shed", file)
+	}
+	everMadeTake(t, ac)
+	return ac
+}
+
+// While a made space stands beside a private space of its name of a user
+// who owns it, that one's lists' names are hidden too: they may have been
+// the made space's, carried by a Make private that stopped. Where no file
+// says who owns it, every private space of the name counts.
+func TestAListCarriedOutOfAMadeSpaceKeepsItsNameHidden(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, file string
+		change     func(t *testing.T, ac *Access)
+		hidden     bool
+	}{
+		{"its one owner", "members = owner:owns\n", nil, true},
+		{"one of its owners", "members = outsider:owns, owner:owns\n", nil, true},
+		{"no user owning", "members = @team:owns, owner:reads\n", nil, true},
+		{"no member", "members =\n", nil, true},
+		{"a member that can't be read", "members = outsider:owns, b ad\n", nil, true},
+		{"no file", "", nil, true},
+		{"the private space removed, its folder left", "members = owner:owns\n", func(t *testing.T, ac *Access) {
+			mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~owner", "shed")))
+		}, true},
+		{"another's, who only reads", "members = outsider:owns, owner:reads\n", nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			ac, outsider := everMadeStopped(t, c.file), AsUser("outsider")
+			if c.change != nil {
+				c.change(t, ac)
+				everMadeTake(t, ac)
+			}
+			everMadeShown(t, ac, "the carried list", "attic", !c.hidden, outsider)
+			everMadeShown(t, ac, "the always private space's", "dreams", true, outsider)
+			everMadeShown(t, ac, "no list's", "nolist", true, outsider)
+			if c.hidden && c.change == nil {
+				everMadeShown(t, ac, "the carried list, to its owner", "attic", true, AsUser("owner"))
+			}
+		})
+	}
+}
+
+// A private space's folder that is a link is none: a made space of the
+// name hides no message for it.
+func TestALinkIsNoPrivateSpaceOfAMadeSpacesOwner(t *testing.T) {
+	accessOnDiskOnly(t, "a link in the wiki's folder")
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "~"), 0o755))
+	mustDo(t, os.Symlink(t.TempDir(), filepath.Join(ac.Cfg.Data, "~", "owner")))
+	everMadeShown(t, ac, "her folder a link", "nolist", true, AsUser("outsider"))
+	everMadeShown(t, ac, "her folder a link", "newplan", false, AsUser("outsider"))
+}
+
+// A list carried between the reads of two registries, whichever way and
+// whichever two (a carry writes the target before it takes the list from
+// the source), is in the names read all the same.
+func TestAListCarriedWhileTheNamesAreReadIsNotMissed(t *testing.T) {
+	t.Parallel()
+	for _, way := range [][2]string{{"shed", "~/owner/shed"}, {"~/owner/shed", "shed"}} {
+		for at, carried := 1, true; carried; at++ {
+			ac := everMadeStopped(t, "members = owner:owns\n")
+			everMadeRegistry(t, ac, way[0], "todo", "stays")
+			everMadeRegistry(t, ac, way[1], "attic")
+			reads := 0
+			carried = false
+			ac.Steps = func(step store.Step, _ store.Landing) error {
+				if step == stepListRegistryRead {
+					if reads++; reads == at {
+						carried = true
+						everMadeRegistry(t, ac, way[1], "attic", "todo")
+						everMadeRegistry(t, ac, way[0], "stays")
+					}
+				}
+				return nil
+			}
+			if names, ok := ac.spaceListNames(); !ok || names["todo"] == nil {
+				t.Errorf("%s to %s after %d registries: %v, %v", way[0], way[1], at, names, ok)
+			}
+			if at > 9 {
+				t.Fatal("no end of registries read")
+			}
 		}
 	}
 }

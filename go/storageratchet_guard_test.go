@@ -404,6 +404,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacefileread.go SpacesLog":              1,
 	"internal/access/spacefileread.go WithSpaceFiles":         1,
 	"internal/access/spacelists.go endedPrivateOwners":        1, // .zone/repos read (store.RepoFirstCommits): whose the private space is that Make private made of a made one, for its lists' names to stay hidden
+	"internal/access/spacelists.go holdsPrivate":              1, // one user's folder of a space's name (store.HoldsPrivate), as privateHolders finds them all
 	"internal/access/spacelists.go listNameOwners":            1, // the spaces' folders at the top that no store lists (store.UnlistedSpaces): the router leaves them out, and their lists' names would show
 	"internal/access/spacelists.go privateHolders":            1, // the users' folders that hold a space of a name (store.PrivateHolders), a removed user's too, which the router leaves out
 	"internal/access/spacelists.go spaceMoving":               1, // .zone/sequences listed (store.OpenSpaceIntents): Zonewiki's own state, no store's file
