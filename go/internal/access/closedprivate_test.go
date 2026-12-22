@@ -389,3 +389,73 @@ func TestAURLIsHiddenWhereTheSpacesFoldersCantBeTold(t *testing.T) {
 		t.Errorf("shown: %q", got)
 	}
 }
+
+// While the folder of a space Zonewiki made a repository for is away (a
+// disk not mounted), closed or open, private or made, which task ids are
+// free can't be told; its tasks' ids are taken again once it is back.
+func TestTaskIDsCantBeToldWhileASpacesFolderIsAway(t *testing.T) {
+	accessOnDiskOnly(t, "a space's folder")
+	for _, c := range []struct{ file, folder, text string }{
+		{"~alice/journal", "~/alice/journal", "title = J\nended = yes\n"}, {"garden", "garden", "ended = yes\n"}, {"garden", "garden", "members = alice:owns\n"},
+	} {
+		ac := closedPrivateAccess(t, "")
+		writeSpace(t, ac, c.file, "title = J\n") // open first: a closed space takes no file
+		putTestFile(t, ac, c.folder+"/_tasks/tasks.json", oneTaskJSON)
+		writeSpace(t, ac, c.file, c.text)
+		for _, key := range []string{"main", "~/alice/home", c.folder} {
+			mustDo(t, store.ListRepos(ac.Cfg.Data, false, store.RepoMade{Key: key, How: store.RepoByFormat}))
+		}
+		check := func(what string, told bool) {
+			t.Helper()
+			ac.TakeSpacesNow()
+			if _, err := ac.StartStores(ac.Settings()); err != nil {
+				t.Fatal(err)
+			}
+			ac.TaskFiles.ForgetParsed()
+			ac.TaskFiles.Lock()
+			defer ac.TaskFiles.Unlock()
+			if ids, err := ac.TaskFiles.IDsLocked(); told && (err != nil || !ids["t1"]) || !told && !errors.Is(err, taskfiles.ErrCorrupt) {
+				t.Errorf("%s (%q) %s: ids %v, %v; told: %v", c.folder, c.text, what, ids, err, told)
+			}
+		}
+		check("there", true)
+		dir, away := filepath.Join(ac.Cfg.Data, filepath.FromSlash(c.folder)), filepath.Join(t.TempDir(), "away")
+		mustDo(t, os.Rename(dir, away))
+		check("away", false)
+		mustDo(t, os.Rename(away, dir))
+		check("back", true)
+	}
+}
+
+// A made space whose file is mended (a link until then) between the two
+// questions, which spaces are open and which are closed, is missed by
+// neither: its tasks' ids are taken.
+func TestASpaceMendedMeanwhileKeepsItsTaskIDs(t *testing.T) {
+	ac := closedPrivateAccess(t, "")
+	writeSpace(t, ac, "garden", "members = alice:owns\n")
+	putTestFile(t, ac, "garden/_tasks/tasks.json", oneTaskJSON)
+	file := filepath.Join(ac.StatePath(people.SpaceFilesDir), "garden")
+	taken := func() {
+		ac.TakeSpacesNow()
+		if _, err := ac.StartStores(ac.Settings()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	closedPrivateLink(t, file)
+	taken()
+	was, mended := ac.TaskFiles.ClosedSpaces, false
+	ac.TaskFiles.ClosedSpaces = func(every []Owner) ([]Owner, error) {
+		if !mended {
+			mended = true
+			mustDo(t, os.Remove(file))
+			mustDo(t, os.Rename(file+"-away", file))
+			taken()
+		}
+		return was(every)
+	}
+	ac.TaskFiles.Lock()
+	defer ac.TaskFiles.Unlock()
+	if ids, err := ac.TaskFiles.IDsLocked(); err != nil || !ids["t1"] || !mended {
+		t.Errorf("ids %v, %v; want t1 taken", ids, err)
+	}
+}

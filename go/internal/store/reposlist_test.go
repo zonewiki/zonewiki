@@ -633,3 +633,50 @@ func TestListedRepos(t *testing.T) {
 		t.Errorf("a list that can't be read: %+v", got)
 	}
 }
+
+// ReposAway names the listed spaces with a line whose folder isn't there:
+// none without a line, deleted for good, moved or of a user gone; an error
+// where the list, or a folder's place, can't be told.
+func TestReposAway(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true) // with the files of dev, plans and alice's journal
+	write := func(rel, text string) {
+		t.Helper()
+		p := st.StatePath(filepath.FromSlash(rel))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("config", "[user alice]\npassword = "+people.HashPassword("p")+"\n")
+	for name, text := range map[string]string{"dev": "ended = yes\n", "empty": "title = E\n", "gone": "ended = erased\n", "was": "ended = private\n", "~alice/shed": "ended = yes\n"} {
+		write("spaces/"+name, text)
+	}
+	write("repos", "main\tstart\ta\ndev\twrite\tb\ngone\twrite\tc\nwas\twrite\td\n~/alice/shed\twrite\tg\n~/carol/home\twrite\th\n")
+	for _, folder := range []string{"main", "dev", "~/alice"} {
+		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, filepath.FromSlash(folder)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	away := func() ([]string, error) {
+		s, err := SettingsIn(st.Cfg.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.ReposAway(s)
+	}
+	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "~", "alice", "shed")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := away(); err != nil || !slices.Equal(got, []string{"~/alice/shed"}) {
+		t.Errorf("shed away: %q, %v", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "~", "alice", "shed"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := away(); err == nil {
+		t.Errorf("a file at its place: %q", got)
+	}
+	write("repos", "main\n")
+	if got, err := away(); err == nil {
+		t.Errorf("a list that can't be read: %q", got)
+	}
+}

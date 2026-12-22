@@ -108,18 +108,12 @@ func (st *Store) ListedRepos() ([]RepoMade, error) {
 	if err != nil {
 		return nil, err
 	}
-	for key := range list {
-		if listed, err := storeListed(s, keyFolder(storage.StoreKey(key))); err != nil {
-			return nil, err
-		} else if !listed {
-			delete(list, key)
-		}
+	if err := dropUnlisted(s, list); err != nil {
+		return nil, err
 	}
 	book := s.Spaces()
 	for _, sp := range book.ByName() {
-		if sp.Erased || sp.EndedPrivate {
-			delete(list, sp.Name)
-		} else if _, made := list[sp.Name]; !made {
+		if _, made := list[sp.Name]; !made && !sp.Erased && !sp.EndedPrivate {
 			list[sp.Name] = RepoMade{Key: sp.Name}
 		}
 	}
@@ -131,6 +125,48 @@ func (st *Store) ListedRepos() ([]RepoMade, error) {
 		}
 	}
 	return slices.SortedFunc(maps.Values(list), func(a, b RepoMade) int { return strings.Compare(a.Key, b.Key) }), nil
+}
+
+// dropUnlisted: the lines taken off list, as read, whose space s doesn't
+// list (storeListed), or lists by its file alone, deleted for good or moved
+// to a private space.
+func dropUnlisted(s *Settings, list map[string]RepoMade) error {
+	for key := range list {
+		if listed, err := storeListed(s, keyFolder(storage.StoreKey(key))); err != nil {
+			return err
+		} else if !listed {
+			delete(list, key)
+		}
+	}
+	for _, sp := range s.Spaces().ByName() {
+		if sp.Erased || sp.EndedPrivate {
+			delete(list, sp.Name)
+		}
+	}
+	return nil
+}
+
+// ReposAway: the spaces the settings s list that Zonewiki made a
+// repository for (.zone/repos) and whose folder isn't there (a disk not
+// mounted, a restore without it), A–Z by key: each is no store then, and
+// what it holds would read as nothing. An error where that can't be told.
+func (st *Store) ReposAway(s *Settings) ([]string, error) {
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return nil, err
+	}
+	if err := dropUnlisted(s, list); err != nil {
+		return nil, err
+	}
+	var away []string
+	for _, key := range slices.Sorted(maps.Keys(list)) {
+		if there, err := st.spaceFolderThere(storage.StoreKey(key)); err != nil {
+			return nil, err
+		} else if !there {
+			away = append(away, key)
+		}
+	}
+	return away, nil
 }
 
 // RepoInPlace: RepoFirstCommit of the store key's repository, which is

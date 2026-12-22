@@ -874,7 +874,7 @@ A task assigned to someone who can't be given tasks here comes in as no one's, a
 
 One whose id is in the wiki already is skipped: importing the same file twice adds nothing, and a file exported here brings back only what was deleted since (an id that isn't a UUID is replaced).
 The ids are every owner's, a closed private space's too, read strictly (`Store.IDsLocked`, `Store.TakenLocked`): while a task file of any owner can't be read, whether an id is free can't be told, and the import, a restore (Undo of a delete) and an undo that brings a task back are refused (503, "task storage temporarily unavailable", which names no space), never let through to make two tasks of one id.
-So it is while a made space's file is a link, a folder or can't be looked at, or the spaces' files can't be listed (`closedTaskSpaces`): such a space is no store, and its tasks would read as none.
+So it is while a made space's file is a link, a folder or can't be looked at, or the spaces' files can't be listed, or the folder of a space on `.zone/repos` isn't there (a disk not mounted; `Store.ReposAway`) (`closedTaskSpaces`): such a space is no store, and its tasks would read as none.
 A new task is still made then, under another id where its own can't be told free (A task's files).
 It keeps the occurrence before it (`spawned_from`) only when it comes back as Zonewiki had it (a task deleted since; an admin's import keeps the file's), else a `[[task:…]]` of a closed task would stand for it (Names in comments and history).
 So a list can't be duplicated within one wiki this way.
