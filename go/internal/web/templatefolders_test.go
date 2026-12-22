@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -130,19 +131,80 @@ func TestTheNewAndImportPagesNameWhereThePagesLand(t *testing.T) {
 	}
 }
 
-// A page for a space the user can't choose (any more) is refused, as an
-// import is (ImportSpace), and never made in the main space instead.
+// A page for a space the user can't choose (any more) is refused in the
+// words an import is (ImportSpace), a space that is there as one that
+// isn't, and never made in the main space instead, nor where a name typed
+// with its place says; with in=, the folder view's, for= says nothing.
 func TestANewPageForASpaceNotTheUsersIsMadeNowhere(t *testing.T) {
+	d := newPageDoors(t)
+	_, want := d.wk.ImportSpace(access.AsUser("bob"), "group:dev", "")
+	if want == nil {
+		t.Fatal("bob may import into dev")
+	}
+	for _, who := range []string{"group:dev", "group:none", "private:journal", "main", "x"} {
+		for _, typed := range []string{"salaries", "main/salaries"} {
+			w := d.do("bob", "POST", "/new", url.Values{"slug": {typed}, "for": {who}})
+			if w.Code != http.StatusBadRequest || strings.TrimSpace(w.Body.String()) != want.Error() || newPageThere(d, "main/salaries") {
+				t.Errorf("%s for %s: %d %q to %q, want %q", typed, who, w.Code, w.Body.String(), w.Header().Get("Location"), want)
+			}
+		}
+	}
+	if w := d.do("bob", "POST", "/new", url.Values{"slug": {"Open"}, "for": {"group:dev"}, "in": {"main"}}); w.Header().Get("Location") != "/edit/main/open" {
+		t.Errorf("with in=main: %d to %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// With the main space chosen a name alone lands in the main space's
+// folder, as an import's does; one typed with a folder stays as typed,
+// and in a folder of a space the user doesn't see, or of none, it is
+// made nowhere.
+func TestANewPageInTheMainSpaceLandsInItsFolder(t *testing.T) {
+	d := newPageDoors(t)
+	for _, c := range []struct{ user, typed, private, want string }{
+		{"alice", "My Plan", "", "main/my-plan"},
+		{"bob", "Team Plan", "", "main/team-plan"},
+		{"alice", "main/x", "", "main/x"},
+		{"alice", "dev/x", "", "dev/x"},
+		{"alice", "~/alice/home/x", "", "~/alice/home/x"},
+		{"alice", "Mine", "1", "~/alice/home/mine"},
+		{"bob", "dev/plans", "", ""},
+		{"bob", "none/plans", "", ""},
+		{"bob", "x_y/plans", "", ""},           // no space's name
+		{"bob", "private/alice/plans", "", ""}, // an older wiki's address of a private page
+		{"bob", "~/alice/home/plans", "", ""},
+		{"bob", "~/alice/home", "", ""},
+	} {
+		form := url.Values{"slug": {c.typed}}
+		if c.private != "" {
+			form.Set("private", c.private)
+		} else if c.user == "alice" { // who is in a space has the For menu, bob the Private box
+			form.Set("for", "")
+		}
+		w := d.do(c.user, "POST", "/new", form)
+		landed, _ := strings.CutPrefix(w.Header().Get("Location"), "/edit/")
+		if landed != c.want || c.want != "" && !newPageThere(d, c.want) || c.want == "" && w.Code < 400 {
+			t.Errorf("%s types %q: %d to %q, want %q", c.user, c.typed, w.Code, landed, c.want)
+		}
+	}
+	for _, rel := range []string{"main/dev/plans", "main/none/plans", "main/x_y/plans", "main/private/alice/plans", "dev/plans", "main/~/alice/home", "main/alice/home"} {
+		if newPageThere(d, rel) {
+			t.Errorf("%s was made", rel)
+		}
+	}
+}
+
+// newPageThere: the page slug is there, to alice, who sees every space.
+func newPageThere(d *twoRootsDoors, slug string) bool {
+	return d.do("alice", "GET", "/page/"+slug, nil).Code == http.StatusOK
+}
+
+// newPageDoors: a wiki with the space dev, alice's alone, and bob in none.
+func newPageDoors(t *testing.T) *twoRootsDoors {
+	t.Helper()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	if _, err := wk.Spaces.MakeSpaceOp(access.AsUser("alice"), "dev", "Dev", nil); err != nil {
 		t.Fatal(err)
 	}
-	d := &twoRootsDoors{t: t, wk: wk, h: web(wk).NewHandler()}
-	for _, who := range []string{"group:dev", "group:none", "private:journal"} {
-		w := d.do("bob", "POST", "/new", url.Values{"slug": {"salaries"}, "for": {who}})
-		if w.Code < 400 || d.text("main/salaries") != "" {
-			t.Errorf("for %s: %d to %q, main/salaries holds %q", who, w.Code, w.Header().Get("Location"), d.text("main/salaries"))
-		}
-	}
+	return &twoRootsDoors{t: t, wk: wk, h: web(wk).NewHandler()}
 }

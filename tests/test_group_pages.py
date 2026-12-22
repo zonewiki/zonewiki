@@ -748,14 +748,18 @@ def test_new_page_asks_whom_it_is_for(client, wiki):
     assert client.post("/new", data={"slug": "Retro Notes", "for": "group:dev"}, headers=HOST).headers["Location"] == f"/edit/{layout.space('dev', 'retro-notes')}"
     assert (wiki / layout.space("dev", "retro-notes.md")).exists()
     assert client.post("/new", data={"slug": "Mine", "for": "private"}, headers=HOST).headers["Location"] == f"/edit/{layout.own('alice', 'mine')}"
-    assert client.post("/new", data={"slug": "Open", "for": "", "in": layout.MAIN}, headers=HOST).headers["Location"] == "/edit/main/open"
-    # A group she isn't in, or no group's name: the page is a shared one, as typed.
+    assert client.post("/new", data={"slug": "Open", "for": ""}, headers=HOST).headers["Location"] == "/edit/main/open"
+    # A group she isn't in: refused, nothing made; with in, the folder view's form, the folder decides and for says nothing.
+    resp = client.post("/new", data={"slug": "Sneak", "for": "group:ops"}, headers=HOST)
+    assert resp.status_code == 400 and "choose another Space" in resp.get_data(as_text=True) and not (wiki / "main/sneak.md").exists()
     assert client.post("/new", data={"slug": "Sneak", "for": "group:ops", "in": layout.MAIN}, headers=HOST).headers["Location"] == "/edit/main/sneak"
     assert not (wiki / layout.space("ops")).exists()
     sign_in(client, "bob")              # in no group: the Private box, as before
     form = client.get("/new", headers=HOST).get_data(as_text=True)
     assert 'name="private"' in form and 'name="for"' not in form
-    assert client.post("/new", data={"slug": "X", "for": "group:dev", "in": layout.MAIN}, headers=HOST).headers["Location"] == "/edit/main/x"
+    assert client.post("/new", data={"slug": "X", "for": "group:dev"}, headers=HOST).status_code == 400
+    assert not (wiki / "main/x.md").exists()
+    assert client.post("/new", data={"slug": "X"}, headers=HOST).headers["Location"] == "/edit/main/x"
     assert not (wiki / layout.space("dev", "x.md")).exists()
 
 

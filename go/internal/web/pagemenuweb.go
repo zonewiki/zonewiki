@@ -35,27 +35,23 @@ type newPageView struct {
 }
 
 // createPage: /new, the form for a new page's name (pages are made from
-// links to them; this is its form without JavaScript); private=1 (or
-// for=private) puts the page in the user's private folder, for=group:<name>
-// in the folder of a group they are in, in=<folder> in that folder (the
-// folder view's New page here).
+// links to them; this is its form without JavaScript), in the space
+// private=1 or for= says (newPageIn), or with in=<folder> in that folder
+// (the folder view's New page here).
 func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	raw := r.PostFormValue("slug")
 	if err := pagefiles.TitleRefused(raw); err != nil { // the new page's title: one line
 		pageFailed(w, r, err)
 		return
 	}
-	slug := sv.typedSlug(raw)
-	who := r.PostFormValue("for")
-	// in: the folder named by New page here; the write asks who may write there.
-	if in := r.PostFormValue("in"); in != "" && slug != "" {
-		slug, who = sv.wk.Store.Layout().Slug(in+"/"+raw), ""
-	} else if own := sv.wk.Access.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&
-		!strings.HasPrefix(slug, own+"/") {
-		slug = own + "/" + slug
-	}
-	if _, folder, ok := sv.wk.Access.GroupOffered(userOf(r), who); ok && slug != "" && !strings.HasPrefix(slug, folder+"/") {
-		slug = folder + "/" + slug
+	slug, err := sv.newPageAsked(r, raw)
+	if err != nil {
+		if pe, ok := refusal.RefusalOf(err); ok {
+			http.Error(w, pe.Text(), refusalStatus(pe.Kind)) // its words: which Space to choose
+			return
+		}
+		serverError(w, r, err)
+		return
 	}
 	if slug == "" {
 		sv.nameUnusablePage(w, raw)
@@ -69,6 +65,45 @@ func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		}
 	}
 	http.Redirect(w, r, mdtext.PathURL("edit", slug), http.StatusFound)
+}
+
+// newPageAsked: the slug /new's form names by the name raw typed there:
+// in the folder in=, New page here's (the write asks who may write there),
+// else in the space chosen (newPageIn); "" for a name of no page.
+func (sv *Server) newPageAsked(r *http.Request, raw string) (string, error) {
+	slug := sv.typedSlug(raw)
+	if slug == "" {
+		return "", nil
+	}
+	if in := r.PostFormValue("in"); in != "" {
+		return sv.wk.Store.Layout().Slug(in + "/" + raw), nil
+	}
+	return sv.newPageIn(userOf(r), slug, r.PostFormValue("for"), r.PostFormValue("private") == "1")
+}
+
+// newPageIn: where /new puts the page slug for the space who (for=) or
+// private names, as an import goes there (ImportFolder), a space the user
+// can't choose (any more) refused as there (ImportSpace), never read as
+// the main space. In the main space (who "") a slug with a folder stays
+// as typed, the write asking who may write there: a folder of no space
+// is refused as one of a space the user doesn't see, never put in the
+// main space. So does one a visitor, who has no private folder, asks for
+// as private.
+func (sv *Server) newPageIn(user access.Asker, slug, who string, private bool) (string, error) {
+	if private && who == "" {
+		if sv.wk.Access.PrivateFolder(user) == "" {
+			return slug, nil
+		}
+		who = "private"
+	}
+	who, err := sv.wk.ImportSpace(user, who, "")
+	if err != nil {
+		return "", err
+	}
+	if who == "" && strings.Contains(slug, "/") {
+		return slug, nil
+	}
+	return sv.wk.ImportFolder(user, who, slug, "")
 }
 
 func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
