@@ -104,13 +104,27 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 		t.Fatalf("dana writes the guide's link: %v", err)
 	}
 	guide, page := wikiFile(cn, "main/wiki-guide.md"), wikiFile(cn, layouttest.Space("ops", "t.md"))
-	_, _, _, err = cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), "x\n@diary.md\ny", "", "")
+	err = pullsSaidYes(func(yes string) error {
+		_, _, _, err := cn.AppendQuicknote(ph, dana, note, layouttest.Space("ops", "t"), "x\n@diary.md\ny", "", yes)
+		return err
+	})
 	if pullsDiary(cn) {
 		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "main/wiki-guide.md"))
 	}
 	if err == nil || wikiFile(cn, "main/wiki-guide.md") != guide || wikiFile(cn, layouttest.Space("ops", "t.md")) != page || !x3PageThere(t, cn, note) {
 		t.Errorf("the append isn't refused with nothing written: %v", err)
 	}
+}
+
+// pullsSaidYes: what write answers once the question it asks (a move or an
+// append into another space) has its yes: what refuses it is then the
+// guide's check, never the question unasked, whose yes a member could give.
+func pullsSaidYes(write func(yes string) error) error {
+	err := write("")
+	if yes := digestOf(err); yes != "" {
+		return write(yes)
+	}
+	return err
 }
 
 // Every door that writes pages writes them through one (LandFiles), which
@@ -148,20 +162,30 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return cn.SetAsideOp(ph, dana, draftSaveRead(cn, "main/wiki-guide"), added, guide)
 		},
 		"a rename": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.RenamePageOp(ph, dana, layouttest.Space("ops", "p"), "main/notes/x", "", "")
-			return err
+			return pullsSaidYes(func(yes string) error {
+				_, _, err := cn.RenamePageOp(ph, dana, layouttest.Space("ops", "p"), "main/notes/x", "", yes)
+				return err
+			})
 		},
 		"a rename, its checks skipped": func(ph shared.PagesHeld, cn *Pages) error {
-			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "p")), cn.SafePath("main/notes/x"), layouttest.Space("ops", "p"), "main/notes/x", "Rename", nil, nil, "")
-			return err
+			from := layouttest.Space("ops", "p")
+			return pullsSaidYes(func(yes string) error {
+				_, err := cn.MovePage(ph, dana, cn.SafePath(from), cn.SafePath("main/notes/x"), from, "main/notes/x", "Rename", nil, cn.movedAcross(false, from, "main/notes/x"), yes)
+				return err
+			})
 		},
 		"a folder's move": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, _, err := cn.MoveFolderOp(ph, dana, layouttest.Space("ops", "f"), "main/notes/f", "", "")
-			return err
+			return pullsSaidYes(func(yes string) error {
+				_, _, _, err := cn.MoveFolderOp(ph, dana, layouttest.Space("ops", "f"), "main/notes/f", "", yes)
+				return err
+			})
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.moveFolder(ph, dana, layouttest.Space("ops", "f"), "main/notes/f", "Move", "", nil, nil)
-			return err
+			from := layouttest.Space("ops", "f")
+			return pullsSaidYes(func(yes string) error {
+				_, _, err := cn.moveFolder(ph, dana, from, "main/notes/f", "Move", yes, nil, cn.movedAcross(true, from, "main/notes/f"))
+				return err
+			})
 		},
 		"a note moved into the wiki": func(ph shared.PagesHeld, cn *Pages) error {
 			text := "# Idea\n\n@../diary.md\n"
@@ -169,8 +193,10 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			if err != nil {
 				return nil
 			}
-			_, _, err = cn.MoveQuicknote(ph, dana, note, "main/notes", "x", false, "", "")
-			return err
+			return pullsSaidYes(func(yes string) error {
+				_, _, err := cn.MoveQuicknote(ph, dana, note, "main/notes", "x", false, "", yes)
+				return err
+			})
 		},
 		"a note appended to a page the guide pulls in": func(ph shared.PagesHeld, cn *Pages) error {
 			text := "@../diary.md\n"
@@ -178,8 +204,10 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			if err != nil {
 				return nil
 			}
-			_, _, _, err = cn.AppendQuicknote(ph, dana, note, "main/notes/style", "Idea", "", "")
-			return err
+			return pullsSaidYes(func(yes string) error {
+				_, _, _, err := cn.AppendQuicknote(ph, dana, note, "main/notes/style", "Idea", "", yes)
+				return err
+			})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -196,8 +224,8 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			if pullsDiary(cn) {
 				t.Fatalf("the guide pulls in the diary: %v", err)
 			}
-			if err == nil {
-				t.Error("not refused")
+			if _, asked := moveAsked(err); err == nil || asked {
+				t.Errorf("not refused: %v", err)
 			}
 			for rel, text := range before {
 				if now := wikiFile(cn, rel); now != text {
@@ -256,16 +284,24 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return cn.KeepMineOp(ph, dana, draftSaveRead(cn, "main/wiki-guide"), cur+"@diary.md\n")
 		},
 		"a rename": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, _, err := cn.RenamePageOp(ph, dana, layouttest.Space("ops", "q"), "main/notes/x", "", "")
-			return err
+			return pullsSaidYes(func(yes string) error {
+				_, _, err := cn.RenamePageOp(ph, dana, layouttest.Space("ops", "q"), "main/notes/x", "", yes)
+				return err
+			})
 		},
 		"a rename, its checks skipped": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, err := cn.MovePage(ph, dana, cn.SafePath(layouttest.Space("ops", "q")), cn.SafePath("main/notes/x"), layouttest.Space("ops", "q"), "main/notes/x", "Rename", nil, nil, "")
-			return err
+			from := layouttest.Space("ops", "q")
+			return pullsSaidYes(func(yes string) error {
+				_, err := cn.MovePage(ph, dana, cn.SafePath(from), cn.SafePath("main/notes/x"), from, "main/notes/x", "Rename", nil, cn.movedAcross(false, from, "main/notes/x"), yes)
+				return err
+			})
 		},
 		"a folder's move, its checks skipped": func(ph shared.PagesHeld, cn *Pages, _ string) error {
-			_, _, err := cn.moveFolder(ph, dana, layouttest.Space("ops", "f"), "main/notes/f", "Move", "", nil, nil)
-			return err
+			from := layouttest.Space("ops", "f")
+			return pullsSaidYes(func(yes string) error {
+				_, _, err := cn.moveFolder(ph, dana, from, "main/notes/f", "Move", yes, nil, cn.movedAcross(true, from, "main/notes/f"))
+				return err
+			})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -287,8 +323,9 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			x3Draft(t, cn, layouttest.Space("ops", "f/r.md"), "# R\n\n@../../diary.md\n\nNot in git yet.\n")
 			x3Draft(t, cn, "main/wiki-guide.md", "# Guide\n\n@notes/x.md\n@notes/f/r.md\n\nNot in git yet.\n")
 			head, said := storeHead(t, cn), len(x3Subjects(t, cn))
-			if err := write(ph, cn, note); err == nil {
-				t.Fatal("not refused")
+			err = write(ph, cn, note)
+			if _, asked := moveAsked(err); err == nil || asked {
+				t.Fatalf("not refused: %v", err)
 			}
 			if now := storeHead(t, cn); now != head {
 				t.Errorf("committed: %q", x3Subjects(t, cn)[:len(x3Subjects(t, cn))-said])
