@@ -1,12 +1,16 @@
 package access
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -201,6 +205,59 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 				t.Errorf("ClaimUnsaved = true")
 			}
 		})
+	}
+}
+
+// strictFindLeaving: files whose first walk begins once before is done
+// and ends before after is.
+type strictFindLeaving struct {
+	storage.Files
+	before, after func()
+	walked        bool
+}
+
+func (f *strictFindLeaving) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
+	if f.walked {
+		return f.Files.Entries(ctx, in, see)
+	}
+	f.walked = true
+	f.before()
+	defer f.after()
+	return f.Files.Entries(ctx, in, see)
+}
+
+// A space whose store leaves the wiki while its folder is asked for a
+// task id's files counts as holding them, also where it is back at the
+// end: never "nothing there", by which the id could be claimed.
+func TestATaskFolderIsAnywhereWhereItsStoreLeaves(t *testing.T) {
+	accessOnDiskOnly(t, "a store of its own for each space")
+	t.Parallel()
+	const id = "0a1b2c3d-0000-4000-8000-00000000ffff"
+	for _, back := range []bool{false, true} {
+		ac := opsAccess(t)
+		putTestFile(t, ac, "garden/_tasks/files/"+id+"/_assets/a.png", "png")
+		scan := func(listed bool) {
+			t.Helper()
+			if _, err := ac.StartStores(ac.Settings()); err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Contains(ac.HistoryKeys(), "garden"); got != listed {
+				t.Fatalf("garden among the stores: %v, want %v", got, listed)
+			}
+		}
+		files := &strictFindLeaving{Files: ac.FileStore(), before: func() {
+			mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "garden")))
+			ac.TakeSpacesNow()
+			scan(false)
+		}, after: func() {
+			if back {
+				writeSpaceFile(t, ac, "garden", "title = The garden\nmembers = alice:owns\n")
+				scan(true)
+			}
+		}}
+		if !ac.taskFolderAnywhere(files, id) || !files.walked {
+			t.Errorf("the store gone while asked, back again %v: the id's folder is nowhere (walked %v)", back, files.walked)
+		}
 	}
 }
 

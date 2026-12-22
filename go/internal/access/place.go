@@ -258,12 +258,34 @@ func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
 // link among them, or an error, a Skipped too) and where <id> itself is
 // reached through a link (Entries leaves out its scope's own folder; the
 // store's List of its _assets fails there): anything but "nothing there".
+// So does a store that leaves the wiki while its folders are asked, back
+// again or not: its files may have moved with their space.
 func (ac *Access) TaskFolderAnywhere(id string) bool {
+	return ac.taskFolderAnywhere(ac.FileStore(), id)
+}
+
+// taskFolderAnywhere: TaskFolderAnywhere, asked of files, the wiki's. All
+// of it is asked within one walk over the stores, which fails where one
+// that was listed as it began isn't as it ends (router.ErrGone): files
+// alone answers "nothing there" for a folder in no store.
+func (ac *Access) taskFolderAnywhere(files storage.Files, id string) bool {
+	asked, held := false, false
+	err := ac.HistoriesIn(storage.LogAsk{In: storage.Whole()}, func(storage.History) error {
+		if !asked {
+			asked, held = true, ac.taskFolderHeld(files, id)
+		}
+		return nil
+	})
+	return err != nil || held
+}
+
+// taskFolderHeld: one of the folders of tasks' files holds something of
+// the task id's, or can't say (TaskFolderAnywhere).
+func (ac *Access) taskFolderHeld(files storage.Files, id string) bool {
 	folders, err := ac.TaskFilesFolders()
 	if err != nil {
 		return true
 	}
-	files := ac.wikiPages().Files()
 	for _, folder := range folders {
 		held := false
 		err := files.Entries(context.Background(), storage.Under(folder+"/"+id), func(storage.Entry) bool {
