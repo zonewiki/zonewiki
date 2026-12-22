@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskfiles"
 )
 
 // The steps of InitFolder a test stops at, as a kill there would.
@@ -139,7 +140,8 @@ func (st *Store) initSkipped() (bool, error) {
 // (all but .zone, the guard beside it (WriteFormatGuard) and main), A–Z, a folder's name ending in "/"; refused
 // where the top can't be listed, or holds an older wiki's folders (the
 // users', groups' and spaces' pages: moved, main's members would read
-// them), a .git, or a folder with a .git at any depth: a history is
+// them), a space's folder (initSpaceIn), a .git, or a folder with a .git
+// at any depth: a history is
 // never moved into another (git would keep it out of main's).
 func (st *Store) initTop() ([]string, error) {
 	es, err := os.ReadDir(st.Cfg.Data)
@@ -167,6 +169,9 @@ func (st *Store) initTop() ([]string, error) {
 			if git, err = initGitIn(st.Cfg.Data, name); err != nil {
 				return nil, err
 			}
+			if err := initSpaceIn(st.Cfg.Data, name); err != nil {
+				return nil, err
+			}
 		}
 		if git != "" {
 			return nil, fmt.Errorf("%s holds %s, a history, which --init doesn't move: a wiki keeps the main space's "+
@@ -179,6 +184,25 @@ func (st *Store) initTop() ([]string, error) {
 		top = append(top, name)
 	}
 	return top, nil
+}
+
+// initSpaceIn: the refusal of the folder name at the top of data that
+// holds a task store's folder (taskfiles.DirName), which no folder of
+// pages does: a space's, of a wiki whose .zone/ was lost (a copy
+// without it, its histories too), whose members main's aren't; nil
+// where it holds none, an error where that can't be told. A space that
+// never kept a task can't be told from pages: the question names it.
+func initSpaceIn(data, name string) error {
+	switch _, err := os.Lstat(filepath.Join(data, name, taskfiles.DirName)); {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%s can't be looked at, to see whether it is a space's folder, before --init moves it: %v", name, err)
+	}
+	return fmt.Errorf("%s holds %s/%s, as a wiki keeps a space's tasks, so %s is a space's folder of a wiki that lost "+
+		"its .zone/, which --init would move into main/, where main's members read it: nothing moved. Take .zone/ back "+
+		"from a backup; if there is none, move %s out of the folder, then start again with --init",
+		data, name, taskfiles.DirName, name, name)
 }
 
 // initGitIn: the first .git (a folder or a file) at any depth of the

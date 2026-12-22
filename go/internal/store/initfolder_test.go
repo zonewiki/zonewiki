@@ -89,6 +89,29 @@ func initFolderAsk(question *string) InitAsk {
 	return func(q string) (bool, bool) { *question = q; return true, true }
 }
 
+// A copy of a wiki that lost its .zone/ and its histories: garden/, a
+// space's folder by the _tasks/ in it, is never moved into main/, whose
+// members would read it: refused, not asked, nothing moved. Taken out
+// of the folder, the pages beside it are asked for as ever.
+func TestInitRefusesALostWikisSpace(t *testing.T) {
+	st := initFolderStore(t, "main/index.md", "garden/plan.md", "garden/_tasks/lists.json", "notes/a.md")
+	asked := false
+	err := st.InitFolder(func(string) (bool, bool) { asked = true; return true, true })
+	if err == nil || asked || !strings.Contains(err.Error(), "holds garden/_tasks") {
+		t.Errorf("asked %v: %v, want refused naming garden/_tasks", asked, err)
+	}
+	if got := startFolderRoot(t, st); !slices.Contains(got, "garden") || !slices.Contains(got, "notes") {
+		t.Errorf("the top after the refusal: %v", got)
+	}
+	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "garden")); err != nil {
+		t.Fatal(err)
+	}
+	var question string
+	if err := st.InitFolder(initFolderAsk(&question)); err != nil || !strings.Contains(question, "notes/") {
+		t.Errorf("without it: %v, asked %q", err, question)
+	}
+}
+
 // --init on a folder whose files are all in main/: no question, main/
 // made the main space's repository in place, its files Zonewiki's first
 // commit, then the format file: a wiki of one store per space.
