@@ -34,9 +34,10 @@ import (
 // The pages opened before are closed first, so that ones still held keep
 // their keys and say so, never read the table that refuses or the new
 // one; then Cfg is set under both tables' locks (pageStore's first), the
-// table refusing (errTaking) with gen bumped, in one step: a scan reads the folder and gen together (one of
-// the folder before writes nothing), and no reader sees the new folder
-// with the old table while its files are read.
+// table refusing (errTaking) with gen bumped, in one step: a scan reads
+// the folder and gen together (one of the folder before writes nothing),
+// and no reader sees the new folder with the old table while its files
+// are read.
 func (st *Store) TakeFolder(cfg *Config) error {
 	st.pageStore.Lock()
 	st.dropPagesLocked()
@@ -280,15 +281,15 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 }
 
 // scanTries: how often scanStores reads the folders when the table
-// changed while it read them (errTableChanged: a store made on its
-// first write, the folder taken again), before it gives up and says so.
-// Each change is a store made or a folder taken, so a few reads suffice.
+// changed while it read them (errTableChanged), before it gives up and
+// says so. Each change is one of those errTableChanged names, none of
+// which comes often, so a few reads suffice.
 const scanTries = 5
 
 // errTableChanged: why a scan put nothing: the table changed while it
 // read (its gen); scanStores reads again.
 var errTableChanged = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
-	"a store made, or a store found without its repository): what was read is put nowhere")
+	"a store made or moved, or a store found without its repository): what was read is put nowhere")
 
 // rescanStores: the wiki's stores read again from its folders by the
 // settings now in effect (scanStores), after every change of them

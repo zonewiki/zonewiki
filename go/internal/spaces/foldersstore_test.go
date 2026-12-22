@@ -48,7 +48,7 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 			t.Fatalf("no folder in Private yet: %v", err)
 		}
 		spacesWriteSpace(t, wk, "~alice/shed", "title = Mine\n")
-		wk.PageStore() // opened anew, the stores read again
+		wk.PageStore() // the pages opened, as a request before opens them
 		text := "# Mine\n"
 		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "mine.md"), &text)
 		privateFileGone(t, wk, "shed")
@@ -68,7 +68,7 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
 		spacesWriteSpace(t, wk, "~alice/barn", "title = Barn\n")
-		wk.PageStore() // opened anew, the stores read again
+		wk.PageStore() // the pages opened, as a request before opens them
 		text := "# Old\n"
 		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "barn", "old/x.md"), &text)
 		var err error
