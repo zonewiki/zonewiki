@@ -80,3 +80,20 @@ func TestSharedInsteadTheSaveThatMakesThePagePointsTheLink(t *testing.T) {
 		})
 	}
 }
+
+// The editor's auto-save that makes the shared page points the link too,
+// as Done does.
+func TestSharedInsteadTheAutoSavePointsTheLinkOnSQLiteToo(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"dev/notes": linkSharedNotes, "main/x": "# X\n"})
+	wikitest.WithGroups(t, wk, nil, "alice:dev")
+	form := url.Values{"content": {"# Idea\n"}, "link_on": {"dev/notes"}, "link_slug": {"dev/idea"}}
+	r := httptest.NewRequest("POST", "/api/save/main/idea", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("slug", "main/idea")
+	w, sv := httptest.NewRecorder(), web(wk)
+	underPagesLock(sv, sv.apiSave)(w, withAsker(r, access.AsUser("alice"), ""))
+	text, err := wk.Pages.PageText(nil, "dev/notes")
+	if w.Code != 200 || err != nil || !strings.Contains(text, "[[/main/idea|Idea]]") {
+		t.Errorf("%d %.200s; dev/notes: %q, %v", w.Code, w.Body, text, err)
+	}
+}
