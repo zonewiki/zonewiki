@@ -816,6 +816,10 @@ type tasksEmbed struct{ placeholder, html string }
 // settings: text is that page's as its file has it (a page view, not a
 // preview or an old version), so the embeds get the settings dialog.
 func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings bool) (string, []tasksEmbed) {
+	text, written := sv.maskTasksEmbeds(rq, text)
+	if len(written) == 0 {
+		return text, nil
+	}
 	at := ""
 	if settings {
 		at = page
@@ -825,11 +829,6 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 		home = sv.wk.Tasks.ListHomeOf(page)
 	}
 	var embeds []tasksEmbed
-	if rq.Who().Name == store.Visitor {
-		// A public wiki's visitor sees no task, so no task list: the page
-		// reads as without its embeds.
-		return sv.tasksRE.ReplaceAllString(text, ""), nil
-	}
 	// What the page's lists show: the tasks it brings along are those
 	// (tasksInitial), in the first list's own element.
 	type embedded struct {
@@ -838,11 +837,9 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 	}
 	var found []embedded
 	var scopes []string
-	text = sv.tasksRE.ReplaceAllStringFunc(text, func(m string) string {
-		g := sv.tasksRE.FindStringSubmatch(m)
-		ph := tasksPlaceholder + "_" + strconv.Itoa(len(found))
-		params := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(g))
-		params.Src = &wiki.EmbedSrc{Index: len(found), Raw: tasksyntax.EmbedArgs(g)}
+	for i, args := range written {
+		params := tasksyntax.ParseTasksParams(args)
+		params.Src = &wiki.EmbedSrc{Index: i, Raw: args}
 		name := tasksyntax.CleanList(params.Get("list"))
 		if shown, ok := sv.sourceShown(rq.Who(), name, lists); ok {
 			shown = onPage(shown, params)
@@ -855,8 +852,7 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 		} else {
 			found = append(found, embedded{missing: name})
 		}
-		return ph
-	})
+	}
 	data := ""
 	if settings && len(scopes) > 0 {
 		data = sv.tasksInitial(rq, scopes...)
@@ -867,9 +863,26 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 			html = sv.buildTasksEmbed(rq, e.params, i, false, at, home, data)
 			data = ""
 		}
-		embeds = append(embeds, tasksEmbed{tasksPlaceholder + "_" + strconv.Itoa(i), html})
+		embeds = append(embeds, tasksEmbed{tasksPlaceholderOf(i), html})
 	}
 	return text, embeds
+}
+
+// tasksPlaceholderOf: what stands for a text's i-th [[tasks: …]].
+func tasksPlaceholderOf(i int) string { return tasksPlaceholder + "_" + strconv.Itoa(i) }
+
+// maskTasksEmbeds: text with each [[tasks: …]] as its placeholder, and what
+// each says (tasksyntax.EmbedArgs), in their order. A public wiki's visitor
+// sees no task, so no task list: the text reads as without its embeds.
+func (sv *Server) maskTasksEmbeds(rq *shared.Req, text string) (masked string, written []string) {
+	if rq.Who().Name == store.Visitor {
+		return sv.tasksRE.ReplaceAllString(text, ""), nil
+	}
+	masked = sv.tasksRE.ReplaceAllStringFunc(text, func(m string) string {
+		written = append(written, tasksyntax.EmbedArgs(sv.tasksRE.FindStringSubmatch(m)))
+		return tasksPlaceholderOf(len(written) - 1)
+	})
+	return masked, written
 }
 
 // sourceShown: what an embed whose list= is name shows where it names no

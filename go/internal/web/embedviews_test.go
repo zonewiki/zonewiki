@@ -67,3 +67,23 @@ func TestEveryKindOfEmbedHasAView(t *testing.T) {
 	}()
 	sv.viewsOf(embeds.Of(append(wk.Pages.Kinds.All(), embedViewsKind{})...))
 }
+
+// A text's tokens are the page's own, to a reader and to a visitor, and
+// none is left in the words made of it.
+func TestEmbedTokensAreThePagesOwn(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	sv := web(wk)
+	text := "a" + strings.Repeat(" [[tasks: list=team]] [[task:0123abcd]]", 11) + " [[tasks:]] \ue0027\ue003 b"
+	for _, user := range []string{"alice", store.Visitor} {
+		rq := &shared.Req{User: access.AsUser(user)}
+		page, _ := sv.maskEmbeds(rq, text, viewSite{Page: "main/x"}, false)
+		masked, without := sv.embedTokens(rq, text)
+		if masked != page {
+			t.Errorf("%s: %q; the page's: %q", user, masked, page)
+		}
+		if words := strings.Join(strings.Fields(without(masked)), " "); words != "a b" {
+			t.Errorf("%s: left %q", user, words)
+		}
+	}
+}

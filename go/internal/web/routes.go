@@ -247,9 +247,12 @@ type notesView struct {
 // apiPagePreview: a page for the search modal's preview pane, {title, html}:
 // heading ids become data-pid (the page underneath has its own), tasks
 // embeds are left out. With ?card=1, and &section=<a heading's id>, a link's
-// preview card instead (pageCard).
+// preview card instead (noCard, pageCard).
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
-	rq, slug := sv.newReq(r), r.PathValue("slug")
+	rq, slug, card := sv.newReq(r), r.PathValue("slug"), r.URL.Query().Get("card") == "1"
+	if card && noCard(w, r, rq) {
+		return
+	}
 	named, hidden := sv.wk.Access.NameFor(rq.User, slug), sv.wk.Pages.HiddenPage(rq, slug)
 	if named == access.NameUnjudged && !hidden {
 		sv.nameUnread(w, r, slug)
@@ -268,7 +271,7 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 		partUnread(w, r, err, "")
 		return
 	}
-	if r.URL.Query().Get("card") == "1" {
+	if card {
 		writeJSON(w, http.StatusOK, sv.pageCard(rq, slug, content, r.URL.Query().Get("section")))
 		return
 	}

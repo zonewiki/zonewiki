@@ -1,6 +1,10 @@
 package render
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 // The first paragraph that says something, whatever a page starts with.
 func TestOpeningPassesOverWhatIsNoParagraph(t *testing.T) {
@@ -29,10 +33,10 @@ func TestOpeningPassesOverWhatIsNoParagraph(t *testing.T) {
 		"another site's, without alt": "![](https://no.example/no.png)\n\n",
 		"a paragraph of a comment":    "<b></b><!-- no -->\n\n",
 	} {
-		if heading, text := Opening(before+"Yes.\n\nno\n", ""); heading != "" || text != "Yes." {
+		if heading, text, _ := Opening(before+"Yes.\n\nno\n", "", nil); heading != "" || text != "Yes." {
 			t.Errorf("after %s: %q, %q; want \"\", \"Yes.\"", name, heading, text)
 		}
-		if _, text := Opening(before, ""); text != "" {
+		if _, text, _ := Opening(before, "", nil); text != "" {
 			t.Errorf("%s alone: %q; want none", name, text)
 		}
 	}
@@ -59,7 +63,7 @@ func TestOpeningIsPlainText(t *testing.T) {
 		{"Ask @bob about $x^2$[^1]\n\n[^1]: secret", "Ask @bob about x^2"},
 		{"<img src=x> &lt;img src=x&gt;", "<img src=x>"},
 	} {
-		if _, text := Opening(c.src, ""); text != c.want {
+		if _, text, _ := Opening(c.src, "", nil); text != c.want {
 			t.Errorf("Opening(%q) = %q; want %q", c.src, text, c.want)
 		}
 	}
@@ -83,11 +87,24 @@ func TestOpeningOfASection(t *testing.T) {
 		{"quoted", "", ""},
 		{"nosuch", "", ""},
 	} {
-		if heading, text := Opening(page, c.anchor); heading != c.heading || text != c.text {
-			t.Errorf("#%s: %q, %q; want %q, %q", c.anchor, heading, text, c.heading, c.text)
+		if heading, text, found := Opening(page, c.anchor, nil); heading != c.heading || text != c.text || found != (c.anchor == "" || heading != "") {
+			t.Errorf("#%s: %q, %q, %v; want %q, %q", c.anchor, heading, text, found, c.heading, c.text)
 		}
 	}
 	if id := uniqueSlug("modal", map[string]bool{}); id == "modal" {
 		t.Error("modal is no id Zonewiki keeps for itself any more: take another heading here")
+	}
+}
+
+// What stands for something else in the text counts for a heading's id, and
+// for no word: a paragraph or a heading of it alone says nothing.
+func TestOpeningLeavesOutWhatStandsForSomethingElse(t *testing.T) {
+	without := func(words string) string { return strings.ReplaceAll(words, "TOKEN", "") }
+	const page = "TOKEN\n\nTop TOKEN it.\n\n## In TOKEN it\n\nTOKEN\n\nA.\n\n## TOKEN\n\nB.\n"
+	for anchor, want := range map[string]string{"": "|Top it.|true", "in-token-it": "In it|A.|true", "token": "|B.|true", "in-it": "||false"} {
+		heading, text, found := Opening(page, anchor, without)
+		if got := fmt.Sprintf("%s|%s|%v", heading, text, found); got != want {
+			t.Errorf("#%s: %s; want %s", anchor, got, want)
+		}
 	}
 }

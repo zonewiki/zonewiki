@@ -813,7 +813,7 @@ Every response carries these headers:
 | `X-Content-Type-Options` | `nosniff` | A JSON or text response run as a script |
 | `Referrer-Policy` | `same-origin` | Another site told the page's address |
 | `X-DNS-Prefetch-Control` | `off` | The browser looking up the host names a page links to before they are followed (Chromium may on plain `http://`): a name can carry what the page's writer wants sent |
-| `Cache-Control` (HTML) | `no-store` | A page kept by the browser |
+| `Cache-Control` (HTML; a link's preview card) | `no-store` | A page kept by the browser |
 
 Don't add a source to the policy.
 Tests: `TestProduction` in `tests/test_routes.py`; the browser tests fail on any CSP violation of Zonewiki's own pages (`docs/spec/testing.md`).

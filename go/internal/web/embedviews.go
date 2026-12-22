@@ -29,6 +29,10 @@ type embedView interface {
 	// Mask: text (code masked) with each embed swapped for a token markdown
 	// leaves alone, and what Inject needs.
 	Mask(rq *shared.Req, text string, at viewSite) (masked string, state any)
+	// Tokens: Mask's text, token by token the same (so a heading has the
+	// id the page gives it), for who renders nothing: no embed is worked
+	// out. without: words of that text with the tokens taken out.
+	Tokens(rq *shared.Req, text string) (masked string, without func(words string) string)
 	// Inject: the rendered HTML with the tokens swapped for the embeds' HTML.
 	Inject(rq *shared.Req, html string, state any) string
 	// TOC: the side column's headings, where an embed stands in one.
@@ -86,6 +90,18 @@ func (sv *Server) maskEmbeds(rq *shared.Req, text string, at viewSite, inline bo
 	return text, states
 }
 
+// embedTokens: maskEmbeds' text for a page, by each view's Tokens, and
+// what takes all their tokens out of its words again.
+func (sv *Server) embedTokens(rq *shared.Req, text string) (masked string, without func(words string) string) {
+	without = func(words string) string { return words }
+	for _, v := range sv.views {
+		before := without
+		masked, own := v.Tokens(rq, text)
+		text, without = masked, func(words string) string { return before(own(words)) }
+	}
+	return text, without
+}
+
 // injectEmbeds: the rendered HTML through each view's Inject, the last
 // kind's first, and its TOC where toc is wanted: a later Inject scans what
 // an earlier one put in (the order is renderMd's of old, so a page renders
@@ -114,6 +130,17 @@ func (v tasksView) Mask(rq *shared.Req, text string, at viewSite) (string, any) 
 	return v.sv.processTasksEmbeds(rq, text, at.Page, at.Settings)
 }
 
+// Tokens: the placeholders (maskTasksEmbeds), the last taken out first
+// (injectTasksEmbeds).
+func (v tasksView) Tokens(rq *shared.Req, text string) (string, func(string) string) {
+	masked, written := v.sv.maskTasksEmbeds(rq, text)
+	none := make([]tasksEmbed, len(written))
+	for i := range none {
+		none[i].placeholder = tasksPlaceholderOf(i)
+	}
+	return masked, func(words string) string { return injectTasksEmbeds(words, none) }
+}
+
 // Inject: the placeholders as the embeds' HTML (injectTasksEmbeds).
 func (tasksView) Inject(_ *shared.Req, html string, state any) string {
 	if embeds, _ := state.([]tasksEmbed); len(embeds) > 0 {
@@ -135,6 +162,13 @@ func (taskView) Kind() string { return "task" }
 // Mask: each [[task:…]] as a token (maskTaskRefs), and the references.
 func (v taskView) Mask(_ *shared.Req, text string, _ viewSite) (string, any) {
 	return v.sv.maskTaskRefs(text)
+}
+
+// Tokens: the tokens (maskTaskRefs), all taken out, one the text itself
+// has too.
+func (v taskView) Tokens(_ *shared.Req, text string) (string, func(string) string) {
+	masked, _ := v.sv.maskTaskRefs(text)
+	return masked, func(words string) string { return taskRefTokenRE.ReplaceAllString(words, "") }
 }
 
 // Inject: the tokens as the tasks' chips (injectTaskRefs).

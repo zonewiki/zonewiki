@@ -123,14 +123,15 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 `&notes=1`: only notes (Notes page's filter; then `limit` goes up to 1000);
 `&limit=N` (default 15, max 100).
 
-`/api/page-preview/<slug>?card=1` renders nothing and answers plain text (`pageCard`, `go/internal/web/linkcards.go`), refused wherever the page's preview is:
+`/api/page-preview/<slug>?card=1` renders nothing and answers plain text (`pageCard`, `go/internal/web/linkcards.go`), refused wherever the page's preview is, and in sharing mode for every page, with the 404 of a page that isn't there:
 
 - `where`: the names of the folders the page is in, its space's first, as its breadcrumb says them.
-- `text`: the page's tldr, else its first paragraph (`render.Opening`), cut at 300 characters.
+- `text`: the page's tldr, else its first paragraph (`render.Opening`), cut at 300 characters: at the last space among them, or in the middle of a word where that would leave less than half.
   Headings, lists, tables, quotes, code and images are passed over; a link gives its words and never its target, a bare address its host, and an embed or a `[[task:…]]` nothing.
-- `&section=<a heading's id>`: `section` is that heading and `text` the section's first paragraph, never the tldr; without such a heading, the page's card.
+- `&section=<a heading's id>`, the id the page gives it: `section` is that heading, its embeds left out, and `text` the section's first paragraph, never the tldr; without such a heading, the page's card.
 - `changed`: when the page last changed, as the page says it ("3 days ago").
 - `text`, `section` and `changed` are left out where there is none.
+- A card, a page's or a task's, and its refusal are sent with `Cache-Control: no-store`: the same address answers by who asks.
 
 `/api/pages-list` gives each page with `slug`, `title`, `links` (backlinks), `private`, `group`, `note` (a note: the search modal's Notes filter), `mtime`, `created`, `edited`, plus the built-in entries (Changes, Deleted Pages with git; Tasks, Notes).
 
@@ -397,7 +398,7 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 - `state`: `open`, `done` or `wontdo`; `list`: the list's address, as the task's chip names it.
 - `text`: the first paragraph of the task's notes, as a page's card has it (Search and the page list, above); `comments`: how many it has.
 - `due`, `start`, `closed` and `today` (the wiki's day) as `YYYY-MM-DD`; what the task has none of is empty.
-- One and the same 404 for a task that isn't there, one the asker doesn't see, one whose file can't be read, and in sharing mode one in no list or in a list that is not for sharing.
+- One and the same 404 for a task that isn't there, one the asker doesn't see, one whose file can't be read, and in sharing mode for every task.
 - A public wiki's visitor is sent to sign in, as at every task route.
 
 ### Updating a task

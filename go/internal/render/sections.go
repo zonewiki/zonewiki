@@ -89,36 +89,39 @@ func HeadingsIn(body string) []PageHeading {
 // quote, code or raw HTML, and no paragraph of images alone. With an
 // anchor, the paragraph of the section whose heading has that id, up to
 // the next heading of its level or higher, and the heading's own words;
-// heading "" where no heading has it, and then no text either.
-func Opening(body, anchor string) (heading, words string) {
+// found false where no heading has it, and then no text either. without
+// takes out of the words what stands in body for something else (the web's
+// tokens of a page's embeds); nil: nothing does.
+func Opening(body, anchor string, without func(words string) string) (heading, words string, found bool) {
 	src := []byte(body)
 	level := 0 // the section's heading's, once it is found
 	for n := parsed(src).FirstChild(); n != nil; n = n.NextSibling() {
 		switch n := n.(type) {
 		case *ast.Heading:
 			if level > 0 && n.Level <= level {
-				return heading, ""
+				return heading, "", true
 			}
 			if id, ok := n.AttributeString("id"); level == 0 && anchor != "" && ok && id == anchor {
-				heading, level = plainWords(n, src), n.Level
+				heading, level = plainWords(n, src, without), n.Level
 			}
 		case *ast.Paragraph:
 			if anchor != "" && level == 0 {
 				continue
 			}
-			if words = plainWords(n, src); words != "" {
-				return heading, words
+			if words = plainWords(n, src, without); words != "" {
+				return heading, words, true
 			}
 		}
 	}
-	return heading, ""
+	return heading, "", anchor == "" || level > 0
 }
 
 // plainWords: what a block says as plain text, by its parsed nodes: each
 // link its words, never its target; a bare address its host alone; no
 // image, nor the link in place of one on another site, whose words can be
-// its address; no raw HTML; a line break or a run of spaces one space.
-func plainWords(block ast.Node, src []byte) string {
+// its address; no raw HTML; a line break or a run of spaces one space;
+// through without, if any (Opening).
+func plainWords(block ast.Node, src []byte, without func(words string) string) string {
 	var b strings.Builder
 	_ = ast.Walk(block, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -142,7 +145,11 @@ func plainWords(block ast.Node, src []byte) string {
 		}
 		return ast.WalkContinue, nil
 	})
-	return strings.Join(strings.Fields(b.String()), " ")
+	words := b.String()
+	if without != nil {
+		words = without(words)
+	}
+	return strings.Join(strings.Fields(words), " ")
 }
 
 // PageHeadings: the headings of a page; offsets are into content. The

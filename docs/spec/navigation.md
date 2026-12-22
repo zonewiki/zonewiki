@@ -655,7 +655,7 @@ A page with no file (a deleted one in Changes) has no tags to read: only a nosha
 A page at a name every store refuses whatever the name rules say (`storage.CleanRel`: `lost+found` at the wiki's top, a `.git` folder) is one the store won't read: it counts as noshare.
 
 - Such a page's view, editor, history, revisions and diffs (`/diff`, `/diff-uncommitted`) show "Hidden page" (`hiddenPageView()`: neither title nor text, no trail stop);
-- `/api/page-preview` 404s;
+- `/api/page-preview` 404s (a link's preview card, `?card=1` and `/api/tasks/<id>/card`, for every page and task in sharing mode: `docs/spec/routes.md`);
 - search (`doSearch`: `/api/search`, `/search`, Notes filter), `/api/pages`, `/api/pages-list`, Notes list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related leave them out, and Changes every commit that changed one;
 - a wikilink to one renders as its words without the link (`<span class="wikilink-hidden">`).
 
