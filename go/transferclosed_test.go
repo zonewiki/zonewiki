@@ -10,9 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // transferClosedWiki: transferSpacesWiki's with dev closed, alice's
@@ -174,5 +177,166 @@ func TestExportSaysWhoDeletesARemovedUsersSpaces(t *testing.T) {
 	}
 	if _, err := transferClosedExport(t, data); err == nil || strings.Contains(err.Error(), words) {
 		t.Errorf("a space without its file: %v", err)
+	}
+}
+
+// transferRunning: a Zonewiki running on the wiki in data.
+func transferRunning(t *testing.T, data string) *wiki.Wiki {
+	t.Helper()
+	wk := wiki.NewWiki()
+	c, err := wk.Store.LoadWiki(transferSpacesEnv(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.Store.TakeFolder(c); err != nil {
+		t.Fatal(err)
+	}
+	wk.Store.Cfg.Caps.History = true
+	s, err := store.SettingsIn(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Store.StartStores(s); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(wk.Settle)
+	return wk
+}
+
+// transferChanges: what a running Zonewiki does to the spaces of the
+// wiki transferChangesWiki makes while an export is made of it.
+var transferChanges = map[string]func(t *testing.T, wk *wiki.Wiki) error{
+	"Make private": func(t *testing.T, wk *wiki.Wiki) (err error) {
+		alice := access.AsUser("alice")
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			err = wk.Spaces.MakePrivateOp(ph, alice, "dev", wk.Spaces.MakePrivateYes(alice, "dev"))
+		})
+		return err
+	},
+	"Make private of a space never written in": func(t *testing.T, wk *wiki.Wiki) (err error) {
+		alice := access.AsUser("alice")
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			err = wk.Spaces.MakePrivateOp(ph, alice, "empty", wk.Spaces.MakePrivateYes(alice, "empty"))
+		})
+		return err
+	},
+	"a first write": func(t *testing.T, wk *wiki.Wiki) error {
+		wk.Access.PageStore()
+		text := "# First\n"
+		wikitest.LandTexts(t, wk, "alice", "First", map[string]*string{"empty/first.md": &text})
+		return nil
+	},
+	"a new private space": func(t *testing.T, wk *wiki.Wiki) (err error) {
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err = wk.Spaces.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "Journal")
+		})
+		return err
+	},
+}
+
+// A space that moved, came or was first written in while the copy is made
+// makes the export refuse, though its operation is finished and has left
+// nothing open: the archive would hold its pages at the old place, or its
+// file without them. The operations are a running Zonewiki's own, between
+// the export's repositories and its spaces' files.
+func TestExportRefusesSpacesChangedMeanwhile(t *testing.T) {
+	for name, change := range transferChanges {
+		t.Run(name, func(t *testing.T) {
+			data := transferSpacesWiki(t, nil)
+			transferSpacesWrite(t, data, map[string]string{
+				people.SpaceFileName("dev"): "title = Dev\nmembers = alice:owns\n", people.SpaceFileName("empty"): "title = E\nmembers = alice:owns\n"})
+			running, wk := transferRunning(t, data), wiki.NewWiki()
+			r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
+			for _, step := range []func() error{
+				func() error { return r.openWiki(wk, transferSpacesEnv(data)) }, r.destination,
+				func() error { return r.makeTmp(wk) }, func() error { return r.cloneWiki(wk) },
+				func() error { return change(t, running) },
+			} {
+				if err := step(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if open, err := running.Store.SpaceUnderway(); open || err != nil {
+				t.Fatalf("not finished: %v, %v", open, err)
+			}
+			if err := r.addSettings(wk); err == nil || !strings.HasPrefix(err.Error(), "The spaces changed while the copy was made") {
+				t.Errorf("the export goes on: %v", err)
+			}
+			if _, err := transferClosedExport(t, data); err != nil {
+				t.Errorf("exported again: %v", err)
+			}
+		})
+	}
+}
+
+// A space Zonewiki made a repository for (.zone/repos) whose folder is
+// away is never exported as its file alone, closed or open: refused and
+// named. One never written in, and one whose pages Make private moved
+// or that was deleted for good, miss nothing.
+func TestExportRefusesASpaceWhoseFolderIsAway(t *testing.T) {
+	for _, folder := range []string{"dev", "~/alice/shed", "~/alice/home"} {
+		data := transferClosedWiki(t)
+		if err := os.Rename(filepath.Join(data, filepath.FromSlash(folder)), filepath.Join(t.TempDir(), "away")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := transferClosedExport(t, data); err == nil || !strings.HasPrefix(err.Error(), folder+": ") {
+			t.Errorf("%s away: %v", folder, err)
+		}
+	}
+	data := transferClosedWiki(t)
+	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("empty"): "title = E\n",
+		people.SpaceFileName("was"): "title = W\nended = private\n"})
+	transferReposListed(t, data, "gone")
+	transferReposListed(t, data, "was")
+	if _, err := transferClosedExport(t, data); err != nil {
+		t.Errorf("a space never written in, one moved, one deleted: %v", err)
+	}
+}
+
+// Without a settings file, or without users in it, the export refuses the
+// repository of a space, as the import would; with main's alone it says
+// which spaces' files an import leaves out, and one deleted for good still
+// has its name taken there.
+func TestExportWithoutUsersSaysWhatStaysBehind(t *testing.T) {
+	for name, config := range map[string]string{"no settings file": "", "no users": "locale = de\n"} {
+		t.Run(name, func(t *testing.T) {
+			data := transferSpacesWiki(t, nil)
+			if err := os.RemoveAll(filepath.Join(data, "~")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(data, ".zone", "config")); err != nil {
+				t.Fatal(err)
+			}
+			transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("gone"): "ended = erased\n", people.SpaceFileName("empty"): "ended = yes\n"})
+			if config != "" {
+				transferSpacesWrite(t, data, map[string]string{".zone/config": config})
+			}
+			if _, err := transferClosedExport(t, data); err == nil || !strings.Contains(err.Error(), "the archive's repository dev is of the space dev") {
+				t.Errorf("the export: %v", err)
+			}
+			for _, path := range []string{filepath.Join(data, "dev"), filepath.Join(data, filepath.FromSlash(people.SpaceFileName("dev")))} {
+				if err := os.RemoveAll(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file, to := filepath.Join(t.TempDir(), "w.tar.gz"), filepath.Join(t.TempDir(), "w")
+			var said, warned bytes.Buffer
+			r, _ := exportOptions([]string{"--output", file}, &said, &warned)
+			if err := exportWiki(wiki.NewWiki(), r, transferSpacesEnv(data)); err != nil {
+				t.Fatal(err)
+			}
+			if got := warned.String(); !strings.Contains(got, "the file of the space empty") || strings.Contains(got, "gone") {
+				t.Errorf("said to stay behind: %q", got)
+			}
+			if got := said.String(); strings.Contains(got, "who is in each space") || strings.Contains(got, "closed") {
+				t.Errorf("said to come along: %q", got)
+			}
+			if err := transferSpacesImport(t, file, to); err != nil {
+				t.Fatalf("import: %v", err)
+			}
+			if names := folderNames(t, filepath.Join(to, ".zone", "spaces")); len(names) != 1 || names[0] != "gone" {
+				t.Errorf("spaces' files there: %q", names)
+			}
+		})
 	}
 }

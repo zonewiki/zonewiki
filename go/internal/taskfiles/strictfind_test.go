@@ -162,7 +162,7 @@ func TestTheClosedSpacesIDsAreTaken(t *testing.T) {
 		}
 	}
 	shut := taskmodel.UserOwner("carol") // any owner EveryOwner leaves out: the fixture keeps no private spaces
-	f.ClosedSpaces = func() ([]Owner, error) { return []Owner{shut}, nil }
+	f.ClosedSpaces = func([]Owner) ([]Owner, error) { return []Owner{shut}, nil }
 	f.putTasks(t, f.OpenPath(shut), []*Task{task("Open1", shut, "")})
 	f.putTasks(t, f.ArchivePath(shut, "2026-03"), []*Task{task("old", shut, "2026-03-02T10:00:00Z")})
 	if taken, err := f.IDsLocked(); err != nil || !maps.Equal(taken, map[string]bool{"open1": true, "old": true}) {
@@ -173,15 +173,15 @@ func TestTheClosedSpacesIDsAreTaken(t *testing.T) {
 		t.Errorf("EveryStrict: %v, %v; want none of a closed space", ids(got), err)
 	}
 	f.put(t, "~/dora/home/_tasks/tasks.json", "[{")
-	f.ClosedSpaces = func() ([]Owner, error) { return []Owner{taskmodel.UserOwner("dora"), shut}, nil }
+	f.ClosedSpaces = func([]Owner) ([]Owner, error) { return []Owner{taskmodel.UserOwner("dora"), shut}, nil }
 	takes("another closed space unread", true, ErrCorrupt)
 	f.put(t, "~/carol/home/_tasks/closed.json", "[{")
-	f.ClosedSpaces = func() ([]Owner, error) { return []Owner{shut}, nil }
+	f.ClosedSpaces = func([]Owner) ([]Owner, error) { return []Owner{shut}, nil }
 	if taken, err := f.IDsLocked(); taken != nil || !errors.Is(err, ErrCorrupt) {
 		t.Errorf("a file unread: %v, %v", taken, err)
 	}
 	takes("its own file unread", false, ErrCorrupt)
-	f.ClosedSpaces = func() ([]Owner, error) { return nil, errors.New("not listed") }
+	f.ClosedSpaces = func([]Owner) ([]Owner, error) { return nil, errors.New("not listed") }
 	if taken, err := f.IDsLocked(); taken != nil || !errors.Is(err, ErrCorrupt) {
 		t.Errorf("the spaces unread: %v, %v", taken, err)
 	}

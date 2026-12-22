@@ -874,6 +874,7 @@ A task assigned to someone who can't be given tasks here comes in as no one's, a
 
 One whose id is in the wiki already is skipped: importing the same file twice adds nothing, and a file exported here brings back only what was deleted since (an id that isn't a UUID is replaced).
 The ids are every owner's, a closed private space's too, read strictly (`Store.IDsLocked`, `Store.TakenLocked`): while a task file of any owner can't be read, whether an id is free can't be told, and the import, a restore (Undo of a delete) and an undo that brings a task back are refused (503, "task storage temporarily unavailable", which names no space), never let through to make two tasks of one id.
+So it is while a made space's file is a link, a folder or can't be looked at, or the spaces' files can't be listed (`closedTaskSpaces`): such a space is no store, and its tasks would read as none.
 A new task is still made then, under another id where its own can't be told free (A task's files).
 It keeps the occurrence before it (`spawned_from`) only when it comes back as Zonewiki had it (a task deleted since; an admin's import keeps the file's), else a `[[task:…]]` of a closed task would stand for it (Names in comments and history).
 So a list can't be duplicated within one wiki this way.
@@ -2403,7 +2404,7 @@ A file attached before task files were kept apart (in `main/_assets/`, as every 
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
 A new task is sent with such an id also without files (`withId` in `js/tasknotes.js`): a create that got no answer may have been made, and Save again is then refused as an id there is (a 400 in plain text), never made twice.
-While a space's tasks, a closed private space's too, or its folder of tasks' files can't be read, whether that id is free can't be told, and a second task of another space's id would hide that one's files or show them: the task is then made all the same, under an id the server makes, unless its uploader claimed the dialog's id with a file before and no task has had it since (`dialogIDLocked` in `go/internal/tasks/tasks.go`, `OwnUnsaved`), and the dialog goes on with the id in the answer.
+While a space's tasks, a closed private space's too, or its folder of tasks' files can't be read, or a made space's file can't be told apart (above), whether that id is free can't be told, and a second task of another space's id would hide that one's files or show them: the task is then made all the same, under an id the server makes, unless its uploader claimed the dialog's id with a file before and no task has had it since (`dialogIDLocked` in `go/internal/tasks/tasks.go`, `OwnUnsaved`), and the dialog goes on with the id in the answer.
 Only then a create sent twice may make two tasks, since the first is not found by the id sent.
 An id that a task in a space that can be read has is refused as ever.
 Who is in the space that can't be read can be refused every task write meanwhile, a new task too (503).

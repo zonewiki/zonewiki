@@ -1,10 +1,12 @@
 package tasks
 
 import (
+	"os"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 )
@@ -43,6 +45,18 @@ func TestANewTaskTakesNoClosedSpacesTasksId(t *testing.T) {
 	if id, err := made(shut); err == nil {
 		t.Errorf("the id of a closed space's task: made as %s", id)
 	}
+	garden := cn.StatePath(people.SpaceFilesDir, "garden")
+	if err := os.MkdirAll(garden, 0o700); err != nil { // a made space's file that is a folder: its tasks can't be told either
+		t.Fatal(err)
+	}
+	cn.TakeSpacesNow()
+	if got, err := made(free); err != nil || got == free {
+		t.Errorf("while a made space's file can't be told apart: made as %q, %v; want an id of the server's", got, err)
+	}
+	if err := os.Remove(garden); err != nil {
+		t.Fatal(err)
+	}
+	cn.TakeSpacesNow()
 	storeByHandAt(t, cn, path, "[{")
 	cn.TaskFiles.ForgetParsed()
 	if cn.ClaimUnsaved(alice, free) {

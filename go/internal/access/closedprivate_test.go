@@ -1,6 +1,7 @@
 package access
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -305,6 +307,72 @@ func TestAClosedPrivateSpacesTaskIDsAreTaken(t *testing.T) {
 	}
 	if ids, err := ac.TaskFiles.TakenLocked([]string{"t1"}); err == nil {
 		t.Errorf("its task file can't be read: of t1 taken %v, and no error", ids)
+	}
+}
+
+// Where a made space's file is there and can't be told apart (a link, a
+// folder), or the spaces' files can't be listed, which task ids are free
+// can't be told, a group of the space's name in the settings or not; its
+// tasks' ids are taken again once it can be read. One whose file has a
+// line that can't be read is told: its tasks are read.
+func TestAMadeSpacesTaskIDsCantBeToldWithoutItsFile(t *testing.T) {
+	for how, group := range map[string]string{"": "", ", a group of its name": "groups = garden\n"} {
+		ac := closedPrivateAccess(t, "")
+		configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("bob", group))
+		writeSpace(t, ac, "garden", "members = alice:owns\n")
+		putTestFile(t, ac, "garden/_tasks/tasks.json", oneTaskJSON)
+		dir := ac.StatePath(people.SpaceFilesDir)
+		file := filepath.Join(dir, "garden")
+		check := func(what string, told bool) {
+			t.Helper()
+			ac.TakeSpacesNow()
+			if _, err := ac.StartStores(ac.Settings()); err != nil && told {
+				t.Fatal(err)
+			}
+			ac.TaskFiles.ForgetParsed()
+			ac.TaskFiles.Lock()
+			defer ac.TaskFiles.Unlock()
+			if ids, err := ac.TaskFiles.IDsLocked(); told && (err != nil || !ids["t1"]) || !told && !errors.Is(err, taskfiles.ErrCorrupt) {
+				t.Errorf("%s%s: ids %v, %v; told: %v", what, how, ids, err, told)
+			}
+			if ids, err := ac.TaskFiles.TakenLocked([]string{"t1"}); told && (err != nil || !ids["t1"]) || !told && !errors.Is(err, taskfiles.ErrCorrupt) {
+				t.Errorf("%s%s: of t1 taken %v, %v; told: %v", what, how, ids, err, told)
+			}
+		}
+		check("open", true)
+		closedPrivateLink(t, file)
+		check("a link", false)
+		mustDo(t, os.Remove(file))
+		mustDo(t, os.Mkdir(file, 0o700))
+		check("a folder", false)
+		mustDo(t, os.Remove(file))
+		writeSpace(t, ac, "garden", "ended = maybe\n")
+		check("a line that can't be read", true)
+		mustDo(t, os.Rename(dir, dir+"-away"))
+		mustDo(t, os.WriteFile(dir, nil, 0o600))
+		check("the spaces' files no folder", false)
+	}
+}
+
+// A private space reopened while the taken ids are read still has its
+// tasks' ids taken: which spaces are open is asked once for one answer.
+func TestASpaceReopenedMeanwhileKeepsItsTaskIDs(t *testing.T) {
+	ac := closedPrivateAccess(t, "")
+	putTestFile(t, ac, "~/alice/journal/_tasks/tasks.json", oneTaskJSON)
+	writeSpace(t, ac, "~alice/journal", "title = J\nended = yes\n")
+	open, reopened := ac.TaskFiles.EverySpace, false
+	ac.TaskFiles.EverySpace = func(name string) []string {
+		was := open(name)
+		if !reopened {
+			reopened = true
+			writeSpace(t, ac, "~alice/journal", "title = J\n")
+		}
+		return was
+	}
+	ac.TaskFiles.Lock()
+	defer ac.TaskFiles.Unlock()
+	if ids, err := ac.TaskFiles.IDsLocked(); err != nil || !ids["t1"] || !reopened {
+		t.Errorf("ids %v, %v; want t1 taken", ids, err)
 	}
 }
 

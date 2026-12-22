@@ -390,7 +390,6 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/spaces/spaceshare.go listMovesRead":      1, // the owners user reads (Owners(user)); only whether each can be read
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
 		"internal/access/access.go OwnersWritten":               1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
-		"internal/access/closedspaces.go closedTaskSpaces":      1, // the owners left out of the closed spaces, whose ids alone IDsLocked and TakenLocked take
 		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
 		"internal/tasks/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/tagrename.go readTagFiles":            3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
@@ -2630,6 +2629,7 @@ var layerMembersToday = map[string]bool{
 	". Store.OwnerError":                           true, // export and import check the folder's owner as the start does (WikiFolderError)
 	". Store.TakeFolder":                           true, // export and import take the wiki's folder as the start does (design-6e section 3): the layout its files say, a check, no access
 	". Store.StartStores":                          true, // export puts a wiki's settings in effect and reads its stores per space from its folders as the start does, to clone each: folders, no access
+	". Store.ListedRepos":                          true, // export holds its copy against the spaces the settings list and the list of repositories made: keys, no access
 	". Store.SpaceUnderway":                        true, // export refuses while a space is halfway through a move or a deletion: a yes or no, no access
 	". Store.OtherStoreError":                      true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
 	". Store.Layout":                               true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given

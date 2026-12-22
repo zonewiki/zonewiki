@@ -252,7 +252,7 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 			if err := os.RemoveAll(spaces); err != nil {
 				t.Fatal(err)
 			}
-		}, "dev is of the space dev, whose file"},
+		}, "The spaces changed while the copy was made"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			data, to := transferSpacesWiki(t, nil), t.TempDir()

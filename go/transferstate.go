@@ -407,7 +407,8 @@ func (f spaceFiles) has(space string) bool {
 // (src: its wiki/), with the imported settings file (config): each made
 // anew of what Zonewiki reads in it, its entries that name no user and no
 // group of those settings left out. Without users in the settings none
-// comes but that of a space deleted for good, whose name stays taken. An import makes a whole wiki and
+// comes but that of a space deleted for good, whose name stays taken; the
+// others are said (left). An import makes a whole wiki and
 // never adds to one, so no space it writes is there before it: a list
 // written is the archive's, never wider.
 func readSpaceFiles(src, config string) spaceFiles {
@@ -426,6 +427,8 @@ func readSpaceFiles(src, config string) spaceFiles {
 		if e.IsDir() {
 			if s.Users != nil {
 				out.readPrivate(dir, e.Name(), s)
+			} else {
+				out.left = append(out.left, fmt.Sprintf("the private spaces' files in %s, as the settings list no users", e.Name()))
 			}
 			continue
 		}
@@ -454,7 +457,11 @@ func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
 		return
 	}
 	in := spaces.ImportedSpaceFile(name, string(raw), s)
-	if s.Users == nil && !in.Erased && !in.Untold || f.refusedOrCounted(name, in) {
+	if s.Users == nil && !in.Erased && !in.Untold {
+		f.left = append(f.left, fmt.Sprintf("the file of the space %s (who is in it), as the settings list no users", name))
+		return
+	}
+	if f.refusedOrCounted(name, in) {
 		return
 	}
 	if in.Why != "" {

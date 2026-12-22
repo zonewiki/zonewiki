@@ -601,3 +601,35 @@ func TestRepoInPlace(t *testing.T) {
 		}
 	}
 }
+
+// ListedRepos names the spaces the settings on disk list, each with its
+// line: main, a user's, a closed private one whose file has a line that
+// can't be read; one never written in by its key alone. A space deleted
+// for good or moved, a user gone and a space without its file are none;
+// a list that can't be read is an error.
+func TestListedRepos(t *testing.T) {
+	st := takeFolderStore(t, "4\n", true) // with the files of dev, plans and alice's journal
+	write := func(rel, text string) {
+		t.Helper()
+		p := st.StatePath(filepath.FromSlash(rel))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, []byte(text), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("config", "[user alice]\npassword = "+people.HashPassword("p")+"\n")
+	for name, text := range map[string]string{"dev": "ended = yes\n", "empty": "title = E\n", "gone": "ended = erased\n", "was": "ended = private\n",
+		"~alice/shed": "ended = maybe\n", "~alice/new": "title = N\n"} {
+		write("spaces/"+name, text)
+	}
+	write("repos", "main\tstart\ta\ndev\twrite\tb\ngone\twrite\tc\nwas\twrite\td\nnofile\twrite\te\n"+
+		"~/alice/home\twrite\tf\n~/alice/shed\twrite\tg\n~/carol/home\twrite\th\n")
+	want := []RepoMade{{"dev", "write", "b"}, {Key: "empty"}, {"main", "start", "a"}, {Key: "plans"},
+		{"~/alice/home", "write", "f"}, {Key: "~/alice/journal"}, {Key: "~/alice/new"}, {"~/alice/shed", "write", "g"}}
+	if got, err := st.ListedRepos(); err != nil || !slices.Equal(got, want) {
+		t.Errorf("listed %+v, %v; want %+v", got, err, want)
+	}
+	write("repos", "no line\n")
+	if got, err := st.ListedRepos(); err == nil {
+		t.Errorf("a list that can't be read: %+v", got)
+	}
+}

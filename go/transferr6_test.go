@@ -88,6 +88,7 @@ func TestTransferR6SpaceStoresExportEachStoresRepository(t *testing.T) {
 	if got, err := exportRepos(wk); err != nil || !slices.Equal(got, want) {
 		t.Errorf("exportRepos: %+v, want %+v", got, want)
 	}
+	transferSpacesWrite(t, data, map[string]string{".zone/config": "[user alice]\npassword = " + people.HashPassword("p") + "\n"}) // without users no space comes along
 	found, top := transferR6Export(t, wk)
 	if !slices.Equal(found.Repos, []string{"dev", "main"}) { // as the folder's scan lists them (TakeFolder)
 		t.Errorf("the archive's repositories: %q", found.Repos)

@@ -89,6 +89,50 @@ func (st *Store) RepoFirstCommit(key storage.StoreKey) (sha string, listed bool,
 	return r.Sha, listed, err
 }
 
+// ListedRepos: the spaces the wiki's settings on disk list (SettingsIn,
+// read anew) that have pages of their own, A–Z by key, each as its line
+// on the list of the repositories made has it; a made or a private space
+// never written in, on no line, by its key alone (How ""). Those whose
+// file alone is left, deleted for good or moved to a private space, are
+// none. What a copy of the whole wiki (an export) is held against. An
+// error where the settings or the list can't be told, never fewer.
+func (st *Store) ListedRepos() ([]RepoMade, error) {
+	s, err := SettingsIn(st.Cfg.Data)
+	if err != nil {
+		return nil, err
+	}
+	if err := registryError(s); err != nil {
+		return nil, err
+	}
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return nil, err
+	}
+	for key := range list {
+		if listed, err := storeListed(s, keyFolder(storage.StoreKey(key))); err != nil {
+			return nil, err
+		} else if !listed {
+			delete(list, key)
+		}
+	}
+	book := s.Spaces()
+	for _, sp := range book.ByName() {
+		if sp.Erased || sp.EndedPrivate {
+			delete(list, sp.Name)
+		} else if _, made := list[sp.Name]; !made {
+			list[sp.Name] = RepoMade{Key: sp.Name}
+		}
+	}
+	for user := range s.Users {
+		for _, name := range book.PrivateKeptNames(user) {
+			if key, ok := place.SpaceStores.PrivateSpaceFolder(user, name); ok && list[key] == (RepoMade{}) {
+				list[key] = RepoMade{Key: key}
+			}
+		}
+	}
+	return slices.SortedFunc(maps.Values(list), func(a, b RepoMade) int { return strings.Compare(a.Key, b.Key) }), nil
+}
+
 // RepoInPlace: RepoFirstCommit of the store key's repository, which is
 // there (a line outlives a folder moved away by hand): the store's
 // folder and its user's each a folder (folderThere: no link, no file),

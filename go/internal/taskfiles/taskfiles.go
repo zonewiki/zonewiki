@@ -126,12 +126,12 @@ type Store struct {
 	// EverySpace: every private space of the user name's, for EveryOwner;
 	// nil: none.
 	EverySpace func(name string) []string
-	// ClosedSpaces: the owners EveryOwner leaves out whose task files are
+	// ClosedSpaces: the owners every (EveryOwner's answer) leaves out whose task files are
 	// kept all the same (closed private spaces, and those whose file
 	// can't be read), for which ids are taken alone (IDsLocked,
 	// TakenLocked): their tasks come back with
 	// their ids. An error where they can't be told; nil: none.
-	ClosedSpaces func() ([]Owner, error)
+	ClosedSpaces func(every []Owner) ([]Owner, error)
 	// Land lands a write's files (l: its writes, the stamps they rest on,
 	// what is committed with them as it is, Placing), by user ("": Zonewiki
 	// itself), as one version naming tasks, the ids of the tasks the write

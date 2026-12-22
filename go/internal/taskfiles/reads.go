@@ -263,14 +263,16 @@ func (s *Store) TakenLocked(ids []string) (taken map[string]bool, err error) {
 
 // everyIDsTasks: the tasks whose ids are taken, for their ids alone:
 // everyRead's and those of the closed spaces (ClosedSpaces), which have
-// them again once opened. With the first error, as everyRead's, also where
+// them again once opened. The owners are asked once for both: a space
+// opened or closed in between is in one of them. With the first error, as everyRead's, also where
 // which closed spaces there are can't be told.
 func (s *Store) everyIDsTasks() ([]*Task, error) {
-	tasks, err := s.everyRead()
+	every := s.EveryOwner()
+	tasks, err := s.readEachStrict(every)
 	if s.ClosedSpaces == nil {
 		return tasks, err
 	}
-	owners, untold := s.ClosedSpaces()
+	owners, untold := s.ClosedSpaces(every)
 	if untold != nil {
 		oplog.Logf("the closed spaces' task files can't be told: %v", untold)
 		return tasks, ErrCorrupt
