@@ -80,72 +80,75 @@
   --hit:                #facc15;   /* a search's hit, mixed into the ground */
   --hit-current:        #f59e0b;   /* the hit jumped to */
 
-  /* Text sizes, grouped by the size of the scale they are to become; a number
-     is today's size in rem without its point (72: .72rem, 110: 1.1rem, 9375:
-     .9375rem). Sizes in em follow the text around them on purpose and stay in
+  /* Text sizes, grouped by their step of the scale; a name with a number is a
+     size that was its own before the scale. Sizes in em follow the text around them on purpose and stay in
      their rules, as does a sign drawn as text (.save-dot). */
   /* 13px */
-  --text-xs-60:         .6rem;
-  --text-xs-65:         .65rem;
-  --text-xs-68:         .68rem;
-  --text-xs-6875:       .6875rem;
-  --text-xs-70:         .7rem;
-  --text-xs-72:         .72rem;
-  --text-xs-75:         .75rem;
-  --text-xs-775:        .775rem;
-  --text-xs-78:         .78rem;
-  --text-xs-80:         .8rem;
+  --text-xs-60:         .8125rem;
+  --text-xs-65:         .8125rem;
+  --text-xs-68:         .8125rem;
+  --text-xs-6875:       .8125rem;
+  --text-xs-70:         .8125rem;
+  --text-xs-72:         .8125rem;
+  --text-xs-75:         .8125rem;
+  --text-xs-775:        .8125rem;
+  --text-xs-78:         .8125rem;
+  --text-xs-80:         .8125rem;
   --text-xs:            .8125rem;
-  --text-xs-82:         .82rem;
+  --text-xs-82:         .8125rem;
   /* 14px */
-  --text-s-85:          .85rem;
+  --text-s-85:          .875rem;
   --text-s:             .875rem;
-  --text-s-88:          .88rem;
-  --text-s-90:          .9rem;
+  --text-s-88:          .875rem;
+  --text-s-90:          .875rem;
   /* 16px */
   --text-body:          16px;   /* the page's own size */
-  --text-m-9375:        .9375rem;
-  --text-m-95:          .95rem;
+  --text-m-9375:        1rem;
+  --text-m-95:          1rem;
   --text-m:             1rem;
-  --text-m-105:         1.05rem;
+  --text-m-105:         1rem;
   /* 18px */
-  --text-l-110:         1.1rem;
-  --text-l-115:         1.15rem;
-  --text-l-120:         1.2rem;
-  --text-l-125:         1.25rem;
+  --text-l-110:         1.125rem;
+  --text-l-115:         1.125rem;
+  --text-l-120:         1.125rem;
+  --text-l-125:         1.125rem;
   /* 24px */
-  --text-xl-130:        1.3rem;
-  --text-xl-135:        1.35rem;
-  --text-xl-140:        1.4rem;
-  --text-xl-145:        1.45rem;
+  --text-xl-130:        1.5rem;
+  --text-xl-135:        1.5rem;
+  --text-xl-140:        1.5rem;
+  --text-xl-145:        1.5rem;
   /* 34px */
-  --text-xxl-1875:      1.875rem;
-  --text-xxl-200:       2rem;
-  --text-xxl-240:       2.4rem;
+  --text-xxl-1875:      2.125rem;
+  --text-xxl-200:       2.125rem;
+  --text-xxl-240:       2.125rem;
   /* What is typed into on a phone. Never under 16px, whatever the scale says:
      iOS zooms the page on focusing a smaller field. */
   --text-input:         16px;
+  --text-page:          var(--text-m);   /* a page's text */
 
-  /* Corners, grouped the same way; a number is today's px, r40 is .4rem. A
-     corner joined to a neighbour's edge, and 50%, stay in their rules. */
+  /* Widths: a page's text, and the sheet with its padding and border */
+  --text-w:             42rem;
+  --sheet-w:            calc(46rem + 4.5rem + 2px);
+
+  /* Corners, grouped the same way. A corner joined to a neighbour's edge, and 50%, stay in their rules. */
   /* 4px */
-  --radius-s-2:         2px;
-  --radius-s-3:         3px;
+  --radius-s-2:         4px;
+  --radius-s-3:         4px;
   --radius-s:           4px;
-  --radius-s-r35:       .35rem;
+  --radius-s-r35:       4px;
   /* 8px */
-  --radius-m-6:         6px;
-  --radius-m-r40:       .4rem;
+  --radius-m-6:         8px;
+  --radius-m-r40:       8px;
   --radius-m:           8px;
-  --radius-m-r50:       .5rem;
-  --radius-m-r60:       .6rem;
+  --radius-m-r50:       8px;
+  --radius-m-r60:       8px;
   /* 12px */
-  --radius-l-10:        10px;
+  --radius-l-10:        12px;
   --radius-l:           12px;
-  /* Round: these look alike, each over half its pill's height */
-  --radius-round-99:    99px;
+  /* Round: over half its pill's height */
+  --radius-round-99:    999px;
   --radius-round:       999px;
-  --radius-round-r100:  1rem;
+  --radius-round-r100:  999px;
 }
 
 @media screen and (prefers-color-scheme: dark) {
