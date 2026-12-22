@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -83,6 +84,43 @@ func TestRemovePlaceFolderRefusesAFolderItCantLookAt(t *testing.T) {
 	mustDo(t, os.Chmod(garden, 0o755))
 	if !pagefiles.Exists(filepath.Join(garden, "beds.md")) {
 		t.Error("beds.md is gone")
+	}
+}
+
+// A place no store keeps, or that can't be looked at, is never "nothing to
+// delete": the removal refuses, the log says why, and what lies there
+// stays. A place where nothing lies has nothing to delete.
+func TestRemovePlaceFolderRefusesWhatNoStoreKeeps(t *testing.T) {
+	ac := placeOnDiskAccess(t)
+	refused := func(folder, why string) {
+		t.Helper()
+		var err error
+		log := stderrOf(t, func() { err = ac.RemovePlaceFolder(AsUser("alice"), folder, "Remove", false) })
+		if err == nil || err.Error() != msgPlaceFolderUnread.With(folder).String() {
+			t.Errorf("%s: %v, want it refused as unread", folder, err)
+		}
+		if !strings.Contains(log, "what is in "+folder+" couldn't all be read") || !strings.Contains(log, why) {
+			t.Errorf("%s: the log doesn't say why: %q", folder, log)
+		}
+	}
+	for _, at := range []string{"", "~/alice/"} {
+		for _, name := range []string{"full", "empty", "plain", "link"} {
+			refused(at+name, "no store keeps")
+			if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+name))); err != nil {
+				t.Errorf("%s%s is gone: %v", at, name, err)
+			}
+		}
+		if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+"full/page.md"))) {
+			t.Errorf("%sfull's page is gone", at)
+		}
+		if err := ac.RemovePlaceFolder(AsUser("alice"), at+"loft", "Remove", false); err != nil {
+			t.Errorf("%sloft, where nothing lies: %v", at, err)
+		}
+	}
+	if modetest.FolderModeHolds(t) {
+		mustDo(t, os.Chmod(ac.Cfg.Data, 0o311))
+		refused("loft", "permission denied")
+		mustDo(t, os.Chmod(ac.Cfg.Data, 0o755))
 	}
 }
 

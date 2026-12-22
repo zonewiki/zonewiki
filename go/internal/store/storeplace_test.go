@@ -49,6 +49,10 @@ func TestStorePlaceOnDiskSaysWhatLiesThere(t *testing.T) {
 		{key: "~/dave/home", there: true},
 		{key: "~/erin/x", fails: true},
 		{key: "~/erin/home", fails: true},
+		{key: "~/alice", there: true}, // the folder a user's stores lie in
+		{key: "~/dave", there: true},
+		{key: "~/erin", there: true, notFolder: true},
+		{key: "~/bob"},
 	} {
 		there, notFolder, err := st.StorePlaceOnDisk(c.key)
 		if there != c.there || notFolder != c.notFolder || (err != nil) != c.fails {
@@ -63,7 +67,7 @@ func TestStorePlaceOnDiskFailsWhereItCantList(t *testing.T) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	st := storePlaceStore(t)
-	for key, dir := range map[string]string{"~/alice/loft": "~/alice", "~/bob/home": "~", "loft": ""} {
+	for key, dir := range map[string]string{"~/alice/loft": "~/alice", "~/bob/home": "~", "~/bob": "~", "loft": ""} {
 		dir = filepath.Join(st.Cfg.Data, filepath.FromSlash(dir))
 		if err := os.Chmod(dir, 0o311); err != nil {
 			t.Fatal(err)

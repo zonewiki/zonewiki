@@ -29,7 +29,8 @@ import (
 )
 
 // FolderHasHistory: the history has a version that touched something in
-// one of the folders (a place's: SpaceFolder, UserFolder), in any case,
+// one of the folders (a place's: SpaceFolder, UserFolder, a user's
+// PrivateStoresFolder), in any case,
 // as HistoryPlaceOf reads a path ("Spaces/Dev/x" is dev's), whatever is
 // there now (HistoryHas).
 func (ac *Access) FolderHasHistory(folders ...string) bool {
@@ -87,7 +88,7 @@ func historyFolders(folders []string) storage.Scope {
 }
 
 // FolderLies: one of the folders (as place.go gives them: SpaceFolder,
-// UserFolder) lies in the wiki, in any case (the store's Taken: EqualFold,
+// UserFolder, a user's PrivateStoresFolder) lies in the wiki, in any case (the store's Taken: EqualFold,
 // wider than git's ASCII: on disk more names are taken, never fewer),
 // whatever is in it: for whether a name is taken. Where the store can't
 // tell (a folder on the way it can't list, a name it holds none by), the
@@ -112,16 +113,20 @@ func (ac *Access) FolderLies(folders ...string) bool {
 }
 
 // PlaceOnDisk: what lies on the disk at folder where it is a whole
-// store's folder (place.IsStoreKey) and none of the wiki's stores is kept
-// there (HistoryKeys), so that no store can say: a repository Zonewiki
-// didn't make, a removed private space's folder, any stray entry (the
+// store's folder (place.IsStoreKey) or the one all of a user's stores lie
+// in (~/alice: PrivateStoresFolder) and none of the wiki's stores is kept
+// there or below it (HistoryKeys), so that no store can say: a repository
+// Zonewiki didn't make, a removed private space's folder, what a user
+// taken out of the settings by hand left, any stray entry (the
 // store's StorePlaceOnDisk: there, notFolder, or an error where it can't
 // be told). Nothing for any other folder, whose store answers, and for a
 // wiki kept whole (the one store "": OneStore, SQLite), no folder on the
 // disk being a space's there. A git wiki whose pages can't be opened
 // names "" too: the store, asked, tells it by its error.
 func (ac *Access) PlaceOnDisk(folder string) (there, notFolder bool, err error) {
-	if ac.Layout() != place.SpaceStores || !place.IsStoreKey(folder) {
+	l := ac.Layout()
+	ofUser, ok := l.PrivateStoresFolder(path.Base(folder))
+	if l != place.SpaceStores || !place.IsStoreKey(folder) && (!ok || ofUser != folder) {
 		return false, false, nil
 	}
 	keys := ac.HistoryKeys()
@@ -129,7 +134,7 @@ func (ac *Access) PlaceOnDisk(folder string) (there, notFolder bool, err error) 
 		_, err := ac.wikiPages().Taken(context.Background(), folder)
 		return false, false, err
 	}
-	if slices.Contains(keys, storage.StoreKey(folder)) {
+	if slices.ContainsFunc(keys, func(k storage.StoreKey) bool { return strings.HasPrefix(string(k)+"/", folder+"/") }) {
 		return false, false, nil
 	}
 	return ac.StorePlaceOnDisk(folder)
@@ -303,7 +308,9 @@ func (ac *Access) RemovePlaceFolder(user Asker, folder, message string, keepUplo
 // keepUploads, its uploads, each expected at
 // the stamp it was listed with; refused, in words, where the store
 // couldn't list all of it (a folder it can't look at or list, a link on
-// the way, an inner repository's .git), never "nothing there".
+// the way, an inner repository's .git), or where it lists nothing and
+// something no store keeps lies there, or can't be told (PlaceOnDisk):
+// never "nothing there".
 func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads bool) (store.Landing, error) {
 	l := store.Landing{User: user.Name, Message: message}
 	but := []string{folder + "/" + taskfiles.DirName}
@@ -318,6 +325,12 @@ func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads b
 		l.Expect = append(l.Expect, storage.Expect{Rel: e.Rel, At: e.At})
 		return true
 	})
+	if err == nil && len(l.Expect) == 0 {
+		var there bool
+		if there, _, err = ac.PlaceOnDisk(folder); there {
+			err = errors.New("something lies there that no store keeps")
+		}
+	}
 	if err != nil {
 		oplog.Logf("what is in %s couldn't all be read: %v", folder, err)
 		return store.Landing{}, refusal.Refuse(msgPlaceFolderUnread, folder)

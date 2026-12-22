@@ -1,10 +1,13 @@
 package spaces
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 func TestSignupSettings(t *testing.T) {
@@ -59,6 +62,30 @@ func TestANameWhoseFolderIsLeftIsNoNewUsers(t *testing.T) {
 	spacesByHand(t, wk, layouttest.Own("gone", "diary.md"), "# Diary\n")
 	if !wk.userNameHasHistory("gone") {
 		t.Error("gone, whose personal space lies on disk, is free to sign up under")
+	}
+	if wk.userNameHasHistory("nobody") {
+		t.Error("a name nothing is of is taken: the test asks nothing")
+	}
+}
+
+// A name whose personal space is gone but under which a private space's
+// page lies or lay is no new user's either: whoever took it would be
+// handed the private space. On git the folder lies there with no store
+// kept in it; on SQLite, which has no folder on disk, the database's pages
+// and versions answer.
+func TestANameWhosePrivateSpaceIsLeftIsNoNewUsers(t *testing.T) {
+	wk := spacesSpacesWiki(t)
+	if wk.userNameHasHistory("gone") {
+		t.Fatal("taken before anything is of the name")
+	}
+	if store.OpenerInUse() == nil { // there before the page, so no store is made of it (spacesByHandRepo)
+		if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(layouttest.Private("gone", "journal"))), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spacesByHand(t, wk, layouttest.Private("gone", "journal", "diary.md"), "# Diary\n")
+	if !wk.userNameHasHistory("gone") {
+		t.Error("gone, whose private space lies there, is free to sign up under")
 	}
 	if wk.userNameHasHistory("nobody") {
 		t.Error("a name nothing is of is taken: the test asks nothing")

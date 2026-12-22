@@ -589,7 +589,8 @@ func (st *Store) StoreFoldersOnDisk() ([]StoreFolderOnDisk, error) {
 }
 
 // StorePlaceOnDisk: whether something lies on the disk at the store key's
-// folder under SpaceStores, its name and each on its way in any case
+// folder under SpaceStores, or at key, the folder a user's stores lie in
+// (~/alice: PrivateStoresFolder), its name and each on its way in any case
 // (strings.EqualFold, as a store's Taken folds them), whether a store
 // keeps it or not: there, and notFolder where all that lies there is no
 // folder (a file, a link). An error where a folder on the way can't be

@@ -56,6 +56,31 @@ func TestPlaceOnDiskIsToldWhereNoStoreKeepsIt(t *testing.T) {
 	placeOnDiskCheck(t, ac, "~/alice/journal", true, true, false, false)
 }
 
+// The folder a user's stores lie in (~/gone) lies there whatever is in it
+// and in any case, though no store keeps any of it; a listing that fails
+// takes it; one a store is kept in answers by its stores, as before.
+func TestPlaceOnDiskIsToldOfAUsersFolder(t *testing.T) {
+	ac := placeOnDiskAccess(t)
+	listingsSpacedWrite(t, ac, "~/gone/journal/page.md", "# Page\n")
+	listingsSpacedWrite(t, ac, "~/Bo/home/page.md", "# Page\n")
+	listingsSpacedWrite(t, ac, "~/cy", "x")
+	mustDo(t, os.Mkdir(filepath.Join(ac.Cfg.Data, "~", "empty"), 0o755))
+	placeOnDiskCheck(t, ac, "~/gone", true, true, false, true)
+	placeOnDiskCheck(t, ac, "~/bo", true, true, false, true)
+	placeOnDiskCheck(t, ac, "~/empty", true, true, false, true)
+	placeOnDiskCheck(t, ac, "~/cy", true, true, true, false)
+	placeOnDiskCheck(t, ac, "~/erin", true, true, true, false) // a link
+	placeOnDiskCheck(t, ac, "~/nobody", false, false, false, false)
+	placeOnDiskCheck(t, ac, "~/alice", true, true, false, false) // her journal's store is kept
+	if !modetest.FolderModeHolds(t) {
+		return
+	}
+	users := filepath.Join(ac.Cfg.Data, "~")
+	mustDo(t, os.Chmod(users, 0o311))
+	placeOnDiskCheck(t, ac, "~/nobody", true, true, false, true)
+	mustDo(t, os.Chmod(users, 0o755))
+}
+
 // placeOnDiskCheck: what FolderLies and FolderUse say of folder.
 func placeOnDiskCheck(t *testing.T, ac *Access, folder string, lies, held, notFolder, failed bool) {
 	t.Helper()
@@ -114,6 +139,11 @@ func TestPlaceOnDiskIsNotAskedOnSQLite(t *testing.T) {
 	}
 	ac := spacesWiki(t)
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{""})
-	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "stray"), 0o755))
-	placeOnDiskCheck(t, ac, "stray", false, false, false, false)
+	for _, folder := range []string{"stray", "~/gone"} {
+		mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder)), 0o755))
+		placeOnDiskCheck(t, ac, folder, false, false, false, false)
+		if err := ac.RemovePlaceFolder(AsUser("alice"), folder, "Remove", false); err != nil {
+			t.Errorf("removing %s, which the database holds nothing of: %v", folder, err)
+		}
+	}
 }

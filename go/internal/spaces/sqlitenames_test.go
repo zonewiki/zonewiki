@@ -47,18 +47,20 @@ func spacesSQLiteLand(t *testing.T, wk *spacesTestWiki, user, rel string, text *
 
 // On a SQLite wiki, a removed user's name and an ended space's are taken
 // by what its history holds, as on git: carol's version (her page kept
-// elsewhere), dave's private page and garden's page, both removed since.
+// elsewhere), dave's private page, finn's private space's page and garden's page, all removed since.
 // A stranger who signed up as carol or dave would read their past, and a
 // new garden its old members'.
 func TestASQLiteWikiKeepsANameWithAPastTaken(t *testing.T) {
 	wk := spacesOnSQLite(t)
-	if wk.userNameHasHistory("carol") || wk.userNameHasHistory("dave") || wk.SpaceNameTaken("garden") {
+	if wk.userNameHasHistory("carol") || wk.userNameHasHistory("dave") || wk.userNameHasHistory("finn") || wk.SpaceNameTaken("garden") {
 		t.Fatal("taken before anything names them")
 	}
 	text := "# Notes\n"
 	spacesSQLiteLand(t, wk, "carol", "main/ideas.md", &text)
 	spacesSQLiteLand(t, wk, "", layouttest.Own("dave", "plan.md"), &text)
 	spacesSQLiteLand(t, wk, "", layouttest.Own("dave", "plan.md"), nil)
+	spacesSQLiteLand(t, wk, "", layouttest.Private("finn", "journal", "plan.md"), &text)
+	spacesSQLiteLand(t, wk, "", layouttest.Private("finn", "journal", "plan.md"), nil)
 	spacesSQLiteLand(t, wk, "", layouttest.Space("garden", "plan.md"), &text)
 	spacesSQLiteLand(t, wk, "", layouttest.Space("garden", "plan.md"), nil)
 	if !wk.userNameHasHistory("carol") {
@@ -66,6 +68,9 @@ func TestASQLiteWikiKeepsANameWithAPastTaken(t *testing.T) {
 	}
 	if !wk.userNameHasHistory("dave") {
 		t.Error("dave's private page's past: his name is free to sign up with")
+	}
+	if !wk.userNameHasHistory("finn") {
+		t.Error("finn's private space's past: his name is free to sign up with")
 	}
 	if !wk.SpaceNameTaken("garden") {
 		t.Error("garden's page's past: a new space may take its name")

@@ -177,8 +177,9 @@ func OrList(items []string) string {
 
 // userNameHasHistory: a user went by name in this wiki before (one removed,
 // whose private folder, tasks, lists and history Zonewiki keeps): Zonewiki noted
-// them removed (.zone/removed-users), their private folder is there or was
-// (in git, in any case), a commit names them
+// them removed (.zone/removed-users), the folder of their private pages
+// (PrivateStoresFolder: a private space's too) is there or was (in the
+// history, in any case), a commit names them
 // as its author, Zonewiki keeps a draft or the
 // news they had seen under the name, or a list or task names them (a
 // list's members or owners, also what a deleted list left; a task's
@@ -191,13 +192,14 @@ func (sps *Spaces) userNameHasHistory(name string) bool {
 	if sps.wasRemoved(name) || sps.leftStateFiles(name) || sps.namedInTasks(name) {
 		return true
 	}
-	if sps.FolderLies(sps.Layout().UserFolder(name)) {
+	folder, ok := sps.Layout().PrivateStoresFolder(name)
+	if !ok || sps.FolderLies(folder) { // !ok: no user's name, so none to give
 		return true
 	}
 	if !sps.Cfg.Caps.History {
 		return false
 	}
-	return sps.FolderHasHistory(sps.Layout().UserFolder(name)) || sps.authoredBy(name)
+	return sps.FolderHasHistory(folder) || sps.authoredBy(name)
 }
 
 // leftStateFiles: Zonewiki keeps a draft name left, the tasks they had

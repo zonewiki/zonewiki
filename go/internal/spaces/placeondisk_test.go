@@ -116,10 +116,8 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 			ph, alice := sharedtest.HoldPages(t, wk), access.AsUser("alice")
 			spacesWriteSpace(t, wk, "barn", "title = Barn\nmembers = alice:owns\n")
 			sp, p := privateChecksSpace(t, wk, "barn")
-			for _, at := range []string{"~/alice/barn", "~/dana/home"} {
-				if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, at)), 0o755); err != nil {
-					t.Fatal(err)
-				}
+			if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "~", "alice"), 0o755); err != nil {
+				t.Fatal(err)
 			}
 			if err := wk.folderInTheWay(alice, sp, p); err != nil || wk.userNameHasHistory("dana") {
 				t.Fatalf("in the way before anything is there: %v, dana %v", err, wk.userNameHasHistory("dana"))
@@ -140,7 +138,8 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 				t.Error("moveFolderInto went ahead")
 			}
 			if what != "other case" {
-				if err := plant(filepath.Join(wk.Cfg.Data, "~", "dana", "home")); err != nil {
+				home := filepath.Join(wk.Cfg.Data, "~", "dana", "home")
+				if err := errors.Join(os.Mkdir(filepath.Dir(home), 0o755), plant(home)); err != nil {
 					t.Fatal(err)
 				}
 				if !wk.userNameHasHistory("dana") {
