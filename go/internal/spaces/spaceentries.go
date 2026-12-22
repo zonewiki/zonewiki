@@ -381,8 +381,9 @@ func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, gone []string,
 // adding themselves to its list. The lists are read as they are after the
 // change, a group renamed (renamed: old → new name) by its old name before
 // it: an entry the change took out or carried is a line of its own
-// (entriesAfter). An ended space, and a file that can't be read, get none;
-// nor does any space when the settings before aren't known. Who of whom
+// (entriesAfter). A closed space gets its line too, read once it is
+// reopened (SpaceChanges); the one Make private ended, never reopened, and
+// a file that can't be read get none; nor does any space when the settings before aren't known. Who of whom
 // is in which group, and who is an admin, is compared once for all the
 // lists (peopleChange), and where no one moves no file is read.
 func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, renamed map[string]string) {
@@ -403,7 +404,7 @@ func (sps *Spaces) logPeopleMoved(by string, before, after *people.Settings, ren
 	}
 	for _, name := range names {
 		sp := sps.ReadSpace(name)
-		if sp.Broken != "" || sp.Ended {
+		if sp.Broken != "" || sp.EndedPrivate {
 			continue
 		}
 		was := sp

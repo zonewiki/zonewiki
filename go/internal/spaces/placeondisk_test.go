@@ -262,8 +262,8 @@ func placeLeftWiki(t *testing.T, started bool) *spacesTestWiki {
 }
 
 // The end of a space made and never written to, at whose place something
-// lies that no store keeps, is refused before its question in the
-// removal's words, never asked as "It holds nothing"; what lies in another
+// lies that no store keeps, is refused before its question, in words
+// that speak of no deletion, never asked as "It holds nothing"; what lies in another
 // case alone, or on SQLite, whose spaces have no folder on the disk,
 // doesn't stop it.
 func TestAnEndIsRefusedOverWhatNoStoreKeeps(t *testing.T) {
@@ -274,6 +274,9 @@ func TestAnEndIsRefusedOverWhatNoStoreKeeps(t *testing.T) {
 				at := placeLeftPlants(t, wk, what)
 				_, err := os.Lstat(filepath.Join(wk.Cfg.Data, "barn"))
 				refused := err == nil && store.OpenerInUse() == nil // a disk that ignores case: Barn is barn
+				if _, err := wk.planSpaceEnd(access.AsUser("alice"), "barn"); refused != (err != nil) || refused && !strings.HasPrefix(err.Error(), "Nothing was deleted: what is in barn couldn't all be read") {
+					t.Errorf("Make private's end, which deletes: %v, refused %v", err, refused)
+				}
 				placeLeftEnd(t, wk, refused)
 				if _, err := os.Lstat(at); err != nil {
 					t.Errorf("what lay there is gone: %v", err)
@@ -293,7 +296,7 @@ func placeLeftEnd(t *testing.T, wk *spacesTestWiki, refused bool) {
 	switch {
 	case !refused && (said == "" || err != nil):
 		t.Errorf("asked %q, then %v; want it ended", said, err)
-	case refused && (said != "" || err == nil || !strings.HasPrefix(err.Error(), "Nothing was deleted: what is in barn couldn't all be read")):
+	case refused && (said != "" || err == nil || !strings.HasPrefix(err.Error(), "The space isn't closed: what is in barn couldn't all be read")):
 		t.Errorf("asked %q, then %v; want it refused as unread", said, err)
 	}
 	if sp, _ := wk.Space("barn"); sp.Ended == refused {

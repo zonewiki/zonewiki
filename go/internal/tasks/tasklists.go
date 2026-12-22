@@ -682,7 +682,8 @@ func (tk *Tasks) pinOwner(user access.Asker) access.Owner {
 // (SpacesFor, a group's or a made one), or a list they would no longer
 // see. A space user isn't in and one there is not are refused in the same
 // words: the refusal tells no one which spaces there are. Who may reopen a
-// closed one is told it is closed.
+// closed one is told it is closed (WriteRefused), and refused though it is
+// open again by now: "" without an error would be the main space.
 func (tk *Tasks) cleanGroup(user access.Asker, text string) (string, error) {
 	g := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(text)), "@")
 	at, ok := tk.GroupPlace(g)
@@ -694,7 +695,7 @@ func (tk *Tasks) cleanGroup(user access.Asker, text string) (string, error) {
 	case !place.GroupNameRE.MatchString(g):
 		return "", refusal.Refuse(msgListGroupUnknown, g)
 	case ok && tk.MayRestore(user, at):
-		return "", tk.MayWriteTasksAt(user, at)
+		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, tk.WriteRefused(user, at))
 	case !ok || !tk.Sees(at, user):
 		return "", refusal.Refuse(msgListGroupNotMember, g)
 	}

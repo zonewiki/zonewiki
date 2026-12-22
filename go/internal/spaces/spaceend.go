@@ -108,11 +108,24 @@ func (sps *Spaces) endAsked(end spaceEnd) *shared.AskError {
 	return &shared.AskError{Said: sps.endAsk(end), Facts: fmt.Sprintf("end %q\nseers %q\n", end.name, sps.PlaceSeers(end.place))}
 }
 
-// planClose: the end of the space name as user asked for it, checked:
-// they manage it, it is no main space, nothing no store keeps lies at its
-// folder (PlaceLeftRefused), whose lists the question would leave out, and
-// what its task folder holds is known (spaceTasks).
+// planClose: the Close of the space name as user asked for it, checked
+// (endOf), nothing no store keeps lying at its folder (PlaceLeftRefused,
+// said without its words, which are a deletion's), whose lists the
+// question would leave out; and what its task folder holds (endHolding).
 func (sps *Spaces) planClose(user access.Asker, name string) (spaceEnd, error) {
+	end, err := sps.endOf(user, name)
+	if err != nil {
+		return spaceEnd{}, err
+	}
+	if sps.PlaceLeftRefused(end.from) != nil {
+		return spaceEnd{}, refusal.Refuse(msgSpaceCloseUnread, end.from)
+	}
+	return sps.endHolding(user, end)
+}
+
+// endOf: the end of the space name, which user manages and which is no
+// main space, with its folder.
+func (sps *Spaces) endOf(user access.Asker, name string) (spaceEnd, error) {
 	sp, p, err := sps.spaceToManage(user, name)
 	if err != nil {
 		return spaceEnd{}, err
@@ -124,25 +137,34 @@ func (sps *Spaces) planClose(user access.Asker, name string) (spaceEnd, error) {
 	if !ok { // no folder of the space's: never the wiki's top read as one
 		return spaceEnd{}, refusal.Refuse(msgSpaceNoFolder, name)
 	}
-	if err := sps.PlaceLeftRefused(from); err != nil {
-		return spaceEnd{}, err
-	}
-	in := sps.Sees(p, user)
-	held, err := sps.spaceTasks(sp, in)
-	if err != nil {
-		return spaceEnd{}, err
-	}
-	return spaceEnd{name: name, from: from, space: sp, place: p, held: held, namesLists: in}, nil
+	return spaceEnd{name: name, from: from, space: sp, place: p}, nil
 }
 
-// planSpaceEnd: planClose for the half Make private leaves, whose pages
+// endHolding: end with what its space's task folder holds, which is known
+// or refuses (spaceTasks), named to user where they are in it.
+func (sps *Spaces) endHolding(user access.Asker, end spaceEnd) (_ spaceEnd, err error) {
+	end.namesLists = sps.Sees(end.place, user)
+	if end.held, err = sps.spaceTasks(end.space, end.namesLists); err != nil {
+		return spaceEnd{}, err
+	}
+	return end, nil
+}
+
+// planSpaceEnd: the end of the half Make private leaves, checked as a
+// Close is (planClose), but refused in a deletion's words, as its pages
 // are deleted with it: all listed (folderListed), else none is, as the
 // delete would go past the rest, an edit not yet committed among them; and
 // nothing else is in the folder that the history doesn't keep
 // (endUnkeptRefused), which would be lost with it.
 func (sps *Spaces) planSpaceEnd(user access.Asker, name string) (spaceEnd, error) {
-	end, err := sps.planClose(user, name)
+	end, err := sps.endOf(user, name)
+	if err == nil {
+		err = sps.PlaceLeftRefused(end.from)
+	}
 	if err != nil {
+		return spaceEnd{}, err
+	}
+	if end, err = sps.endHolding(user, end); err != nil {
 		return spaceEnd{}, err
 	}
 	paths, holds, others := sps.FolderHolds(end.from)
@@ -153,6 +175,9 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name string) (spaceEnd, error
 		return spaceEnd{}, refusal.Refuse(pagespkg.MsgFolderDeleteUnread, end.from)
 	}
 	end.paths = paths
+	// Asked again though makePrivateUnkept just did: others is this newer
+	// listing's, and the removal takes a file put there since as it lists
+	// it, kept by the history or not.
 	return end, sps.endUnkeptRefused(user, end.from, others)
 }
 
@@ -163,8 +188,9 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name string) (spaceEnd, error
 // its store. From "renamed" on a move writes no space's file any more, and
 // one may stay open for every later start (finishSpaceMove: links left), so
 // it holds nothing back here. A sequence that can't be read may name any
-// space, so it refuses too. Asked under the file's lock, which no move
-// writes its intent beside (LockSpaceFile).
+// space, so it refuses too. One with a part left (Left), which no start
+// lands, is said to wait for an admin, not for the next start. Asked under
+// the file's lock, which no move writes its intent beside (LockSpaceFile).
 func (sps *Spaces) unfinishedRefused(sp people.Space) error {
 	open, err := sps.OpenSequences()
 	if err != nil {
@@ -176,7 +202,10 @@ func (sps *Spaces) unfinishedRefused(sp people.Space) error {
 		return o.Unreadable || o.Erase == sp.Name || early && slices.Contains(o.Rename, sp.Name) ||
 			slices.ContainsFunc(o.Parts, func(p store.OpenPart) bool { return p.Store == sp.Name })
 	}
-	if slices.ContainsFunc(open, names) {
+	switch open = slices.DeleteFunc(open, func(o store.OpenSequence) bool { return !names(o) }); {
+	case slices.ContainsFunc(open, store.OpenSequence.Left):
+		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceMoveLeft, sp.Title)
+	case len(open) > 0:
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceUnfinished, sp.Title)
 	}
 	return nil
@@ -424,12 +453,15 @@ func (sps *Spaces) restoreRefused(user access.Asker, was people.Space, confirmed
 // number), archived where it was, and its lists coming back (spaceTasks:
 // one that can't be read refuses, naming it), named to an owner, counted to
 // an admin who is none. One that holds no page may have been ended by a
-// version that deleted them, so its question says where they are. The
-// space's name and list are its facts: its Digest is the yes to it, so a
-// yes is none to another space of the same title and holds no longer once
-// the list, its people or its lists are other.
+// version that deleted them, so its question says where they are; where
+// its pages can't all be listed (folderListed, or PlaceLeftRefused: no
+// store keeps its folder) it says that instead. The space's name, its list
+// and the people it takes in, by name, are its facts: its Digest is the yes
+// to it, so a yes is none to another space of the same title and holds no
+// longer once the list, its people or its lists are other.
 func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskError, error) {
-	who := peopleSaid(sps.ListPeople(sp.Name, sp.Entries).In())
+	in := sps.ListPeople(sp.Name, sp.Entries).In()
+	who := peopleSaid(in)
 	ask := msgSpaceRestoreAsk.With(sp.Title, who)
 	if sp.Archived {
 		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, who)
@@ -450,8 +482,12 @@ func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskEr
 	case held.Any():
 		ask = msgSpaceRestoreLists.With(ask, listsSaid(held, names))
 	}
-	if paths, _, _ := sps.FolderHolds(folder); len(paths) == 0 {
+	pages := 0
+	switch listed := sps.folderListed(folder, func(string) { pages++ }); {
+	case !listed || sps.PlaceLeftRefused(folder) != nil:
+		ask = msgSpaceRestoreUnlisted.With(ask)
+	case pages == 0:
 		ask = msgSpaceRestoreNoPages.With(ask)
 	}
-	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
+	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q\nseers %q\n", sp.Name, SpaceEntriesText(sp.Entries), in)}, nil
 }

@@ -127,6 +127,8 @@ const msgSpaceNoFolder message = "The space %s has no folder in this wiki, so th
 // Closing a space (EndSpaceOp).
 const (
 	msgSpaceMainEnds message = "The main space can't be closed."
+	// What lies at its folder can't be told, or no store keeps it (planClose).
+	msgSpaceCloseUnread message = "The space isn't closed: what is in %s couldn't all be read. Try again, or ask whoever runs this wiki to look at its folder."
 	// What else a space's folder holds that the wiki's history doesn't keep as it is,
 	// which an end or Make private would lose (endUnkeptRefused): to an
 	// admin, who is to move them on the server, and to anyone else, who
@@ -144,6 +146,8 @@ const (
 	// A move into or out of the space, or its deletion, left open: neither
 	// closed nor reopened (unfinishedRefused).
 	msgSpaceUnfinished message = "%s can't be closed or reopened now: a move into or out of it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+	// The same where a part of the move is left, which no start lands.
+	msgSpaceMoveLeft message = "%s can't be closed or reopened now: a move of pages into or out of it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
 	// A space's task lists, named (to who is in it) or counted (to an admin
 	// who isn't), and their open tasks (listsSaid).
 	msgTaskListsNamed   message = "task lists %s (%s)"
@@ -175,10 +179,12 @@ const (
 	msgSpaceRestoreAsk         message = "Reopen %s? %s will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections."
 	msgSpaceRestoreArchivedAsk message = "Reopen %s? %s will see it again, with everything in it, archived as before: nothing in it changes until its owners unarchive it. Assistants limited to it before don't get it back: change their connections."
 	// Its lists and tasks, one task alone apart; one without pages, which
-	// a version that deleted them on ending may have left so.
-	msgSpaceRestoreLists   message = "%s Its %s come back as they were."
-	msgSpaceRestoreTask    message = "%s Its %s comes back as it was."
-	msgSpaceRestoreNoPages message = "%s It holds no pages: if an older version of Zonewiki deleted them when the space ended, they are in its Deleted Pages, to restore from there."
+	// a version that deleted them on ending may have left so; one whose
+	// pages can't be listed, so that isn't known.
+	msgSpaceRestoreLists    message = "%s Its %s come back as they were."
+	msgSpaceRestoreTask     message = "%s Its %s comes back as it was."
+	msgSpaceRestoreUnlisted message = "%s Its pages couldn't all be listed: ask whoever runs this wiki to look at its folder."
+	msgSpaceRestoreNoPages  message = "%s It holds no pages: if an older version of Zonewiki deleted them when the space ended, they are in its Deleted Pages, to restore from there."
 )
 
 // A private space made, renamed and removed (spaceprivate.go:

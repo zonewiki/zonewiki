@@ -212,20 +212,26 @@ func TestAnUnfinishedMoveHoldsCloseAndReopenBack(t *testing.T) {
 
 // unfinishedRefused by what the open sequences say, the kinds a test can't
 // leave through the operations: a deletion for good of the space, and a
-// move of pages with a part in its store.
+// move of pages with a part in its store. Only what the next start goes on
+// with is said to go on then: a part left waits for an admin.
 func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 	t.Parallel()
-	part := func(key string) string {
+	const (
+		nextStart = "The garden can't be closed or reopened now: a move into or out of it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+		forAdmin  = "The garden can't be closed or reopened now: a move of pages into or out of it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
+	)
+	part := func(key, state string) string {
 		return `{"format": 1, "id": "0123456789abcdef", "kind": "move", "user": "alice", "at": "2026-12-20T10:00:00Z", "pairs": [["` + key + `/a.md", "main/a.md"]],
-			"parts": [{"store": "main", "before": "", "state": "landed", "version": ""}, {"store": "` + key + `", "before": "", "state": "left", "version": ""}]}`
+			"parts": [{"store": "main", "before": "", "state": "landed", "version": ""}, {"store": "` + key + `", "before": "", "state": "` + state + `", "version": ""}]}`
 	}
 	for name, c := range map[string]struct {
 		text string
-		held bool
+		want string // "" not held
 	}{
-		"its deletion":   {`{"format": 1, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "rename": ["garden", ""], "direction": "erase", "erase": {}, "stage": "clean"}`, true},
-		"its part":       {part("garden"), true},
-		"another's part": {part("dev"), false},
+		"its deletion":     {`{"format": 1, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "rename": ["garden", ""], "direction": "erase", "erase": {}, "stage": "clean"}`, nextStart},
+		"its part":         {part("garden", "left"), forAdmin},
+		"its pending part": {part("garden", "pending"), nextStart},
+		"another's part":   {part("dev", "left"), ""},
 	} {
 		wk := spacesOpsWiki(t)
 		closeOpenWrite(t, wk, c.text)
@@ -240,8 +246,8 @@ func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 		if open, err := wk.OpenSequences(); err != nil || len(open) != 1 || open[0].Unreadable {
 			t.Fatalf("%s: %+v, %v", name, open, err)
 		}
-		if err := wk.unfinishedRefused(mustSpace(t, wk, "garden")); (err != nil) != c.held {
-			t.Errorf("%s: %v, want held %v", name, err, c.held)
+		if err := wk.unfinishedRefused(mustSpace(t, wk, "garden")); (err != nil) != (c.want != "") || err != nil && err.Error() != c.want {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
 	}
 }

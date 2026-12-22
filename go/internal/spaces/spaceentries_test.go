@@ -538,3 +538,34 @@ func TestWhoComesIntoASpaceByAGroupOrAsAnAdminIsSeenTo(t *testing.T) {
 		t.Errorf("garden, which doesn't name admins: %+v", c)
 	}
 }
+
+// Who comes into a closed space by a group its list names is a line of the
+// log as in an open one: nobody reads it while it is closed, its members
+// do once it is reopened. The space Make private ended, never reopened,
+// gets none.
+func TestWhoComesIntoAClosedSpaceByAGroupIsSeenToOnceItIsReopened(t *testing.T) {
+	t.Parallel()
+	wk, _ := spacesConfig(t, "[group family]\nowners = alice\n"+spacesEntriesUser("alice", "groups = family\n")+spacesEntriesUser("bob", "")+spacesEntriesUser("dana", "role = admin\n"))
+	spacesWriteSpace(t, wk, "garden", "ended = yes\nmembers = @family:writes, bob:owns\n")
+	spacesWriteSpace(t, wk, "shed", "ended = private\nmembers = @family:writes, bob:owns\n")
+	dana, bob := access.AsUser("dana"), access.AsUser("bob")
+	if _, err := wk.GroupPeopleOp(dana, "family", "alice, dana", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	for _, u := range []access.Asker{access.AsUser("alice"), bob, dana} {
+		if c := wk.SpaceChanges(u, "garden"); len(c) != 0 {
+			t.Errorf("closed, %s reads %+v", u.Name, c)
+		}
+	}
+	if err := wk.RestoreSpaceOp(bob, "garden", spacesRestoreSpaceYes(wk, bob, "garden")); err != nil {
+		t.Fatal(err)
+	}
+	c := wk.SpaceChanges(bob, "garden")
+	if !slices.ContainsFunc(c, func(c SpaceChange) bool { return c.By == "dana" && slices.Equal(c.CameIn, []string{"dana"}) }) {
+		t.Errorf("reopened, bob doesn't read that dana came in: %+v", c)
+	}
+	if log, err := os.ReadFile(wk.StatePath(people.SpacesLogName)); err != nil || strings.Contains(string(log), `"space":"shed"`) {
+		t.Errorf("the log, of the space made private too: %s, %v", log, err)
+	}
+}

@@ -445,3 +445,33 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 		}
 	}
 }
+
+// A closed space that is open again by the time it is asked who writes
+// there is refused as closed by every door that names it for a list, never
+// taken for no space: the list would be made in, or moved to, the main
+// space. The race is dana's look at the settings from before it closed: an
+// admin's, who may reopen it, and who writes in it by them.
+func TestAListForASpaceReopenedMeanwhileNeverGoesToTheMainSpace(t *testing.T) {
+	cn := membersWiki(t)
+	ph, dana := sharedtest.HoldPages(t, cn), access.AsUser("dana")
+	writeSpace(t, cn, "garden", "title = The garden\nmembers = dana:owns\n")
+	mustList(t, ph, cn, "dana", "plans", false)
+	dana.Under = cn.Settings()
+	writeSpace(t, cn, "garden", "title = The garden\nended = yes\nmembers = dana:owns\n")
+	garden := access.SpacePlace("garden")
+	if !cn.MayRestore(dana, garden) || cn.MayWriteTasksAt(dana, garden) != nil {
+		t.Fatal("dana doesn't both reopen garden and write there")
+	}
+	want := access.MsgSpaceEndedClosed.With("The garden").String()
+	for when, user := range map[string]access.Asker{"closed": access.AsUser("dana"), "reopened meanwhile": dana} {
+		_, made := cn.CreateListOp(ph, user, "secret", false, false, "garden", "")
+		for door, err := range map[string]error{"make": made, "share": cn.CheckShareList(user, "plans", "garden"), "move": cn.CheckListPlace(user, "plans", "garden")} {
+			if !listsContentRefusedWith(err, refusal.RefusedReadOnly) || when == "closed" && err.Error() != want {
+				t.Errorf("%s, %s: %v", when, door, err)
+			}
+		}
+	}
+	if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(taskmodel.SharedOwner()), "secret") {
+		t.Error("the list is in the main space")
+	}
+}

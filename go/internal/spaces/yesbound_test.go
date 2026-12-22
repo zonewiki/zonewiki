@@ -2,6 +2,7 @@ package spaces
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -104,6 +105,40 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 	}
 	if err := wk.SpaceMembersOp(alice, "shed", want, yes); err != nil || spacesMembersOf(t, wk, "shed") != "alice:owns, frank:writes" {
 		t.Errorf("the shed's own yes: %v (%s)", err, spacesMembersOf(t, wk, "shed"))
+	}
+}
+
+// Reopen's yes is to the people it shows the space to: past eight they are
+// asked about by their number alone, so one of a group replaced by another
+// asks the same question, and the yes from before asks again.
+func TestReopensYesIsToThePeopleItShowsTheSpaceTo(t *testing.T) {
+	t.Parallel()
+	text, team := "[group design]\nowners = alice\n"+spacesEntriesUser("alice", "groups = design\n"), "alice"
+	for i := range 9 {
+		text += spacesEntriesUser(fmt.Sprintf("u%d", i), "groups = design\n")
+		if i > 0 {
+			team += fmt.Sprintf(", u%d", i)
+		}
+	}
+	wk, _ := spacesConfig(t, text+spacesEntriesUser("frank", ""))
+	spacesWriteSpace(t, wk, "garden", "title = The garden\nended = yes\nmembers = alice:owns, @design\n")
+	alice := access.AsUser("alice")
+	var before, after *shared.AskError
+	if err := wk.RestoreSpaceOp(alice, "garden", ""); !errors.As(err, &before) {
+		t.Fatalf("no question: %v", err)
+	}
+	if _, err := wk.GroupPeopleOp(alice, "design", team+", frank", "alice"); err != nil { // frank for u0
+		t.Fatal(err)
+	}
+	wk.ReloadSettings()
+	if err := wk.RestoreSpaceOp(alice, "garden", before.Digest()); !errors.As(err, &after) || !mustSpace(t, wk, "garden").Ended {
+		t.Fatalf("reopened to frank by a yes from before he came: %v", err)
+	}
+	if after.Text() != before.Text() {
+		t.Errorf("the question: %q, then %q", before.Text(), after.Text())
+	}
+	if err := wk.RestoreSpaceOp(alice, "garden", after.Digest()); err != nil || mustSpace(t, wk, "garden").Ended {
+		t.Errorf("the new question's yes: %v", err)
 	}
 }
 
