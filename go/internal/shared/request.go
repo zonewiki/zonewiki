@@ -37,6 +37,8 @@ type Req struct {
 	WatchNews  *int                  // WatchCount, once
 	Files      []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
 	stats      []pagefiles.PageStat  // the same with their mtimes, once
+	around     []pagefiles.PageFile  // PageFiles where that listing failed, once
+	shown      []pagefiles.PageStat  // ShownStats where it failed, once
 	TasksTimes string                // TasksMtimes, once (tasksKeyFor)
 	slugs      map[string]bool
 	Lists      map[string]tasksyntax.ListInfo
@@ -51,12 +53,21 @@ type Req struct {
 }
 
 // PageFiles: every page, as the store lists the whole wiki (Pages.Names),
-// once per request (rq nil: listed now): PageListing, where a listing that
-// failed as a whole is none (what reads it decides nothing shared).
+// once per request (rq nil: listed now): PageListing, where of a listing
+// that failed as a whole every page is taken that could be listed
+// (Access.PagesAround), for this alone: what reads it decides nothing
+// shared, and Files stays empty for what does (PageListing, ListedStats).
 func (rq *Req) PageFiles(sh *Shared) []pagefiles.PageFile {
+	if rq != nil && rq.around != nil {
+		return rq.around
+	}
 	files, err := rq.PageListing(sh)
-	if err != nil {
-		return []pagefiles.PageFile{}
+	if err == nil {
+		return files
+	}
+	files = append([]pagefiles.PageFile{}, sh.PagesAround(rq.Who())...)
+	if rq != nil {
+		rq.around = files
 	}
 	return files
 }
@@ -164,6 +175,44 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 	return out, nil
 }
 
+// ShownStats: ListedStats for what is shown to rq's user alone, never for
+// a cache other requests share: where that listing failed as a whole, the
+// pages of the places they see (ListSeen), so that one they don't see that
+// can't be read stops nothing; whole false then, no page of any other
+// place among them. The error where a place they see can't be listed.
+func (rq *Req) ShownStats(sh *Shared) (stats []pagefiles.PageStat, whole bool, err error) {
+	if rq != nil && rq.shown != nil {
+		return rq.shown, false, nil
+	}
+	if stats, err = rq.ListedStats(sh); err == nil {
+		return stats, true, nil
+	}
+	out := []pagefiles.PageStat{}
+	if err := rq.ListSeen(sh, func(pi storage.PageInfo) bool {
+		out = append(out, pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
+		return true
+	}); err != nil {
+		return nil, false, err
+	}
+	if rq != nil {
+		rq.shown = out
+	}
+	return out, false, nil
+}
+
+// ListSeen: the pages of the places rq's user sees (Access.SeenScope)
+// handed to see, each with its facts (Pages.List): what is shown to them
+// where the whole wiki's listing failed. Its error (Listed) is of a place
+// they see, or of the table of the stores.
+func (rq *Req) ListSeen(sh *Shared, see func(storage.PageInfo) bool) error {
+	in, err := sh.SeenScope(rq.Who())
+	if err != nil {
+		return sh.Listed(err)
+	}
+	sh.PageWalks.Add(1)
+	return sh.Listed(sh.PageStore().List(rq.Context(), in, see))
+}
+
 // SlugSet: every page's slug (SlugSet), once per request.
 func (rq *Req) SlugSet(sh *Shared) map[string]bool {
 	if rq == nil {
@@ -208,11 +257,4 @@ func (rq *Req) SignedIn() bool {
 		return false
 	}
 	return rq.Asked.SignedIn()
-}
-
-// ListedPages: PageFiles, with the error of a listing that failed as a
-// whole (PageListing), which a door answers as an error, never as a wiki
-// without pages. An entry the store couldn't read is left out and logged.
-func (rq *Req) ListedPages(sh *Shared) ([]pagefiles.PageFile, error) {
-	return rq.PageListing(sh)
 }

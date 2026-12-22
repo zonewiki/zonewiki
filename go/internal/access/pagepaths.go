@@ -270,11 +270,44 @@ func (ac *Access) WikiRoot() string {
 // reads the list reads its files), a name the file system wouldn't read
 // as written, a "~" anywhere but first in a user's folder
 // (UserMarkPlaced). A page the store couldn't read is left out and
-// logged, and a listing that failed as a whole is none (walkStore): what
-// decides on the whole of a folder lists it itself (folderPages).
+// logged, and of a listing that failed as a whole what it handed out is
+// kept, every store's pages but those of one that can't be listed
+// (walkStore): what decides on the whole of a folder lists it itself
+// (folderPages), and what is shown to a user asks PagesAround.
 func (ac *Access) IterPages() []pagefiles.PageFile {
 	var out []pagefiles.PageFile
 	ac.WalkPages("", func(p pagefiles.PageFile) bool { out = append(out, p); return true }, nil)
+	return out
+}
+
+// PagesAround: IterPages for what is shown to user, whoever may see a
+// page: where the listing failed as a whole, with it every page of the
+// places user sees that it didn't come to (SeenPagesStrict), so that a
+// place they don't see that can't be read takes none of their pages away,
+// in a store that keeps the wiki whole too. What of a place they see
+// couldn't be read is left out and logged.
+func (ac *Access) PagesAround(user Asker) []pagefiles.PageFile {
+	ac.PageWalks.Add(1)
+	var out []pagefiles.PageFile
+	err := ac.listStore(storage.Whole(), func(p pagefiles.PageFile) bool { out = append(out, p); return true })
+	if err == nil {
+		return out
+	}
+	oplog.Logf("the pages couldn't all be listed: %v", err)
+	seen, err := ac.SeenPagesStrict(user, "")
+	if err != nil {
+		oplog.Logf("the pages of the places %q sees couldn't all be listed: %v", user.Name, err)
+		return out
+	}
+	there := map[string]bool{}
+	for _, p := range out {
+		there[p.Slug] = true
+	}
+	for _, p := range seen {
+		if !there[p.Slug] {
+			out = append(out, p)
+		}
+	}
 	return out
 }
 

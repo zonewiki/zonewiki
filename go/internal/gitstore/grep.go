@@ -2,8 +2,8 @@
 // files of a scope's pages, told as pathspecs (grepPathspecs), so that it
 // never reads a page outside the scope; its answer read back (grepRead):
 // a hit kept only where the rules and the scope take its page, a warning
-// of a folder it couldn't open a storage.Skipped, any other word of git's
-// a failure.
+// of a folder it couldn't open and its error of a page it couldn't read a
+// storage.Skipped, any other word of git's a failure.
 
 package gitstore
 
@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,11 +172,42 @@ func grepWarned(line string) (string, bool) {
 	return strings.TrimSuffix(rest, "/"), rest != ""
 }
 
+// grepUnreadRE: git's line for a file it couldn't read (in the C locale:
+// "error: failed to stat '<path>': <why>", "error: '<path>': short read").
+var grepUnreadRE = regexp.MustCompile(`^error: (?:failed to \w+ )?'(.+)\.md': .`)
+
+// grepSkipped: what git's words on its stderr say it passed over in in, as
+// a storage.Skipped (nil none): the folders it couldn't open (grepWarned)
+// and the pages it couldn't read (grepUnreadRE), each once, though git
+// says some twice; ok false where it says anything else.
+func (s *Store) grepSkipped(stderr string, in storage.Scope) (sk *storage.Skipped, ok bool) {
+	sk = &storage.Skipped{}
+	for _, line := range strings.Split(stderr, "\n") {
+		if dir, warned := grepWarned(line); warned {
+			if in.Enters(dir) {
+				sk.Entries, sk.Folders = append(sk.Entries, line), append(sk.Folders, dir)
+			}
+		} else if m := grepUnreadRE.FindStringSubmatch(line); m != nil {
+			slug := filepath.ToSlash(m[1])
+			if s.rules.PageOK(slug) && in.Covers(slug) && !slices.Contains(sk.Unread, slug) {
+				sk.Entries, sk.Pages, sk.Unread = append(sk.Entries, line), append(sk.Pages, slug), append(sk.Unread, slug)
+			}
+		} else if line != "" {
+			return nil, false
+		}
+	}
+	if sk.Entries == nil {
+		return nil, true
+	}
+	return sk, true
+}
+
 // grepRead: the hits of git grep -n -z's answer r, by slug then line,
 // those of pages the rules and in take (git walks every folder, and
 // matches the pathspecs as globs, not as the rules do). git grep doesn't
-// stop at a folder it can't open: its warning is a storage.Skipped where
-// in goes into the folder (else nothing of in was in it), the hits kept;
+// stop at a folder it can't open or a page it can't read: its word of
+// that is a storage.Skipped where in goes into the folder or holds the
+// page (else nothing of in was in it), the hits kept (grepSkipped);
 // any other word on its stderr, or an exit but 0 (hits) and 1 (none), a
 // *storage.GrepError and no hits (Pattern: what git says is wrong with
 // the pattern).
@@ -188,15 +220,9 @@ func (s *Store) grepRead(r gitrepo.Result, in storage.Scope) ([]storage.GrepHit,
 		}
 		return nil, failed
 	}
-	var skipped, folders []string
-	for _, line := range strings.Split(stderr, "\n") {
-		if dir, ok := grepWarned(line); ok {
-			if in.Enters(dir) {
-				skipped, folders = append(skipped, line), append(folders, dir)
-			}
-		} else if line != "" {
-			return nil, failed
-		}
+	skipped, ok := s.grepSkipped(stderr, in)
+	if !ok {
+		return nil, failed
 	}
 	var hits []storage.GrepHit
 	// Each hit is its file's name, a NUL, the number, a NUL, the line and a
@@ -217,7 +243,7 @@ func (s *Store) grepRead(r gitrepo.Result, in storage.Scope) ([]storage.GrepHit,
 		return cmp.Or(strings.Compare(a.Slug, b.Slug), cmp.Compare(a.Number, b.Number))
 	})
 	if skipped != nil {
-		return hits, &storage.Skipped{Entries: skipped, Folders: folders}
+		return hits, skipped
 	}
 	return hits, nil
 }

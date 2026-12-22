@@ -375,7 +375,8 @@ Pages only: no tasks, nothing in `_` folders.
 Hits are ordered by slug (byte order: `a` before `a-b`), then line.
 `GrepPages` asks the page store's grep (`storage.Grepper`): the git store's runs `git grep --no-index -P` (Perl-style; `-E`, extended regexes, when git is built without PCRE, found out once) in its own process, uncommitted pages included, with a 10s timeout (`storage.GrepTimeout`): a pattern that backtracks badly is killed rather than holding up the single server process, which Python's `re` couldn't be.
 A bad pattern is a tool error that says what is wrong with it; the timeout, the regex giving up on a line (PCRE's match limit), or any failed read is one that says only that the search failed.
-A folder git couldn't open (its warning) leaves the other hits shown and is logged; any other word git says is a failure.
+A page of theirs that couldn't be read (its mode, a disk's fault) leaves the other hits shown, and the answer ends "Note: a part of the wiki couldn't be read, so this may lack something", no place named, "No line matches" too (`ErrGrepPartUnread`, `TestGrepSaysAPageItCouldntRead`; git's own error and the texts' walk alike, `TestGitstoreTellsAPageItCouldntRead`);
+  a folder git couldn't open refuses it (below); any other word git says is a failure.
 Without git, the pattern is a Go regexp (RE2: no look-around, no backreferences) over the store's texts (`storage.GrepTexts`), under the same timeout, and the result says so.
 A wiki kept in a repository per space greps with git all the same: the router's grep (`Router.Grep` in `go/internal/router/router.go`) runs each store's own git grep, given its part of the scope, and joins their hits under the wiki's names, in the same order, within one timeout; a store the scope doesn't reach is not asked, a space not made yet holds nothing, and a store that fails or has no grep of its own fails the whole search, never fewer hits and never two engines in one answer.
 The store the SQLite build keeps (one, the whole wiki) has no grep of its own: its pattern is a Go regexp, and the result says so.
@@ -401,6 +402,7 @@ Filtering the hits afterwards wasn't enough: a pattern that gives up only on a l
 `tag | pages | open tasks | done tasks`, most used first: page frontmatter tags (`mdtext.PageTags`) and the tags of every task (`allTasks`, archived ones included), lowercased.
 Then the task lists the user sees, apart (`mcpListsText`: each by its address, with its open tasks, its space in a few words (`ListSpaceSaid`: "the space Recipes", "the space Wiki, the main space", "private: only the user sees it"), whether it is left out of My tasks (said only of a private list, to a user who has My tasks), and that a new task without a list is in the user's Inbox, which only they see (one with no Inbox of their own names a list), and a list's tasks are seen by who is in its space), since a list is where a task is and no tag.
 So the model reuses tags instead of inventing `back-end` next to `backend`.
+Where a folder or a page the user sees couldn't be read, the answer has the tags of the rest and ends with grep_wiki's note; list_pages does the same for a folder.
 
 #### `history`
 
@@ -453,6 +455,7 @@ the one page whose last path part is the link's (`[[foo]]` or `[[old/foo]]` for 
 else, with none or several of that name, the closest slug (`textsearch.CloseMatches`, cutoff 0.8) among the pages of the link's own space, measured by their names inside it (`place.StoreOf`): every rel starts with its space's key, which alone would make `main/cars/golf` close to `main/sports/golf`, and another space's page is never the closest guess (it still is the one page of that last name).
 Only pages the asker sees are guessed or counted: a private page of another user is never offered, nor makes a visible page of its name one of several.
 A guess is help to fix the link, not how links resolve: a wikilink is still a path from the wiki's root (Wikilinks in `docs/spec/rendering.md`).
+Where a folder of a space the asker sees can't be listed it is refused, as links to the pages there would read as broken; a page that couldn't be read is said as grep_wiki says it.
 Writes name the new ones in a note in the same form (Wikilink check).
 
 ### Writing

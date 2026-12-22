@@ -51,7 +51,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	case ref != "" && !tasksyntax.IsAll(ref, lists):
 		// A list's Backlinks go by the request's listing: one that failed is
 		// an error, not a list no page embeds.
-		if _, err := rq.ListedPages(sv.wk.Shared); err != nil {
+		if _, _, err := rq.ShownStats(sv.wk.Shared); err != nil {
 			serverError(w, r, err)
 			return
 		}

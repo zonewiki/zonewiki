@@ -8,7 +8,9 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -22,6 +24,8 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/search"
@@ -170,9 +174,10 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 		return a.title > b.title
 	})
 	where := underWhere(under)
+	_, unlisted := listedWhole(tl.wk.Access.SeenPagesStrict(user, under))
 	if len(rows) == 0 {
-		if _, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, under)); err != nil {
-			return "", err // none is said only of a listing with nothing unread in it
+		if unlisted != nil {
+			return "", unlisted // none is said only of a listing with nothing unread in it
 		}
 		switch {
 		case onlyQuicknote:
@@ -200,7 +205,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 		what = "Pages no other page links to (the home page, the Tasks home and notes aside)"
 	}
 	return what + where + ", most recently edited first (" + shown + "); " +
-		"slug | title | last edit | pages linking to it:\n" + strings.Join(lines, "\n"), nil
+		"slug | title | last edit | pages linking to it:\n" + strings.Join(lines, "\n") + unlistedNote(unlisted), nil
 }
 
 func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -208,43 +213,50 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	if err != nil {
 		return "", err
 	}
-	// A link to a page user may not see isn't broken, nor suggested.
-	slugs := tl.wk.Shared.SlugSet()
+	// Of the pages user finds: a link to one they may not see isn't broken,
+	// nor suggested. Where a part of what they see couldn't be listed, a
+	// link to a page there would read as broken: refused.
+	listed, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, ""))
+	if err != nil {
+		return "", err
+	}
 	var all []string
-	byBase := map[string][]string{} // a page's last path part → the pages that have it
-	for _, s := range tl.wk.Pages.AllSlugs() {
-		if tl.wk.Access.CanFind(user, s) {
+	slugs := (&shared.Req{User: user}).SlugSet(tl.wk.Shared) // whether a page is there, whoever finds it
+	byBase := map[string][]string{}                          // a page's last path part → the pages that have it
+	for _, p := range pagefiles.SortPages(listed) {
+		if s := p.Slug; tl.wk.Access.CanFind(user, s) {
 			all = append(all, s)
 			byBase[path.Base(s)] = append(byBase[path.Base(s)], s)
 		}
 	}
 	var out []string
-	total := 0
-	for _, p := range tl.wk.Access.SortedPages() {
-		if !shared.InFolder(p.Slug, under) || !tl.wk.Access.CanFind(user, p.Slug) {
+	total, unread := 0, ""
+	for _, slug := range all {
+		if !shared.InFolder(slug, under) {
 			continue
 		}
-		content, err := tl.pageText(p.Slug)
+		content, err := tl.pageText(slug)
 		if err != nil {
+			unread = cmp.Or(unread, unreadNote(err))
 			continue
 		}
-		missing := tl.missingLinks(content, slugs, p.Slug, user)
+		missing := tl.missingLinks(content, slugs, slug, user)
 		if len(missing) == 0 {
 			continue
 		}
 		var links []string
 		for _, link := range tasksyntax.SortedKeys(missing) {
-			links = append(links, link+linkSuggestion(tl.wk.Pages.LinksFrom(p.Slug), missing[link], all, byBase))
+			links = append(links, link+linkSuggestion(tl.wk.Pages.LinksFrom(slug), missing[link], all, byBase))
 		}
 		total += len(links)
-		out = append(out, p.Slug+": "+strings.Join(links, ", "))
+		out = append(out, slug+": "+strings.Join(links, ", "))
 	}
 	where := underWhere(under)
 	if len(out) == 0 {
-		return "No broken links" + where + ".", nil
+		return "No broken links" + where + "." + unread, nil
 	}
 	return fmt.Sprintf("%d links%s point to pages that don't exist, on %d pages "+
-		"(fix the link, or create the page):\n", total, where, len(out)) + strings.Join(out, "\n"), nil
+		"(fix the link, or create the page):\n", total, where, len(out)) + strings.Join(out, "\n") + unread, nil
 }
 
 // linkSuggestion: what check_links adds to a broken link to rel ("" for
@@ -321,20 +333,21 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 		return "", err
 	}
 	found, err := tl.wk.Pages.GrepPages(user, pattern, ignoreCase)
-	if rf, ok := refusal.RefusalOf(err); ok {
-		return "", ToolErr("grep_wiki: " + rf.Text())
+	unread, err := grepUnread(err)
+	if err != nil {
+		return "", err
 	}
 	var hits []wiki.GrepHit
-	pages := map[string]bool{}
+	on := map[string]bool{} // the pages with a hit
 	for _, h := range found {
 		if shared.InFolder(h.Slug, under) {
 			hits = append(hits, h)
-			pages[h.Slug] = true
+			on[h.Slug] = true
 		}
 	}
 	where := underWhere(under)
 	if len(hits) == 0 {
-		return "No line" + where + " matches " + strconv.Quote(pattern) + ".", nil
+		return "No line" + where + " matches " + strconv.Quote(pattern) + "." + unread, nil
 	}
 	var out []string
 	last := ""
@@ -348,14 +361,48 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 		}
 		out = append(out, fmt.Sprintf("  %d: %s", h.Number, cutLine(h.Line)))
 	}
-	head := fmt.Sprintf("%d matching lines on %d pages%s", len(hits), len(pages), where)
+	head := fmt.Sprintf("%d matching lines on %d pages%s", len(hits), len(on), where)
 	if len(hits) > limit {
 		head += fmt.Sprintf(", the first %d shown (raise limit, or narrow the pattern or folder)", limit)
 	}
 	if tl.wk.Pages.GrepsWithGo() {
 		head += "; the pattern was matched as a Go regexp (RE2)"
 	}
-	return head + ":\n" + strings.Join(out, "\n"), nil
+	return head + ":\n" + strings.Join(out, "\n") + unread, nil
+}
+
+// grepUnread: what grep_wiki's answer ends with where GrepPages answered
+// err: "", or partUnread where only a page couldn't be read; the tool's
+// error where it is a refusal or anything else.
+func grepUnread(err error) (string, error) {
+	if errors.Is(err, pages.ErrGrepPartUnread) {
+		return partUnread, nil
+	} else if rf, ok := refusal.RefusalOf(err); ok {
+		return "", ToolErr("grep_wiki: " + rf.Text())
+	}
+	return "", err
+}
+
+// partUnread: what an answer of what could be read ends with where a part
+// of what the asker sees couldn't be: no place named.
+const partUnread = "\nNote: a part of the wiki couldn't be read, so this may lack something (Zonewiki's log says what)."
+
+// unlistedNote: partUnread where a listing of what the asker sees failed
+// (err, listedWhole's), "" where it didn't.
+func unlistedNote(err error) string {
+	if err == nil {
+		return ""
+	}
+	return partUnread
+}
+
+// unreadNote: partUnread where err is a page's that couldn't be read, ""
+// where it isn't there (any more).
+func unreadNote(err error) string {
+	if pages.IsNoPage(err) {
+		return ""
+	}
+	return partUnread
 }
 
 // fileLabel: a changed file as the model knows it, a page by its slug, the
@@ -651,9 +698,18 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		}
 		counts[tag][column]++
 	}
-	for _, p := range tl.wk.Access.VisiblePages(user) {
+	listed, unlisted := listedWhole(tl.wk.Access.SeenPagesStrict(user, ""))
+	unread := unlistedNote(unlisted)
+	if unlisted != nil {
+		listed = tl.wk.Access.VisiblePages(user)
+	}
+	for _, p := range listed {
+		if !tl.wk.Access.CanFind(user, p.Slug) {
+			continue
+		}
 		content, err := tl.pageText(p.Slug)
 		if err != nil {
+			unread = cmp.Or(unread, unreadNote(err))
 			continue
 		}
 		seen := map[string]bool{}
@@ -674,7 +730,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		}
 	}
 	if len(counts) == 0 {
-		return "No tags yet: neither pages (frontmatter tags:) nor tasks have any.", nil
+		return "No tags yet: neither pages (frontmatter tags:) nor tasks have any." + unread, nil
 	}
 	tags := tasksyntax.SortedKeys(counts)
 	sum := func(t string) int { c := counts[t]; return c[0] + c[1] + c[2] }
@@ -685,7 +741,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		lines = append(lines, fmt.Sprintf("%s | %d | %d | %d", t, c[0], c[1], c[2]))
 	}
 	return "Tags in use, most used first; reuse these rather than inventing near-duplicates. " +
-		"tag | pages | open tasks | done tasks:\n" + strings.Join(lines, "\n") + tl.mcpListsText(user), nil
+		"tag | pages | open tasks | done tasks:\n" + strings.Join(lines, "\n") + tl.mcpListsText(user) + unread, nil
 }
 
 // mcpListsText: the task lists user sees, for list_tags: a list is where a

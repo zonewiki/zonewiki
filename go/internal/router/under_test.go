@@ -28,7 +28,7 @@ type underFake struct {
 
 // underSkipped: the fake's listing's error, a Skipped of its own names.
 func underSkipped() error {
-	return &storage.Skipped{Entries: []string{`"x": why`, "x: a store's own words"}, Folders: []string{"x"}, Pages: []string{"x/p"}, Files: []string{"x/f"}}
+	return &storage.Skipped{Entries: []string{`"x": why`, "x: a store's own words"}, Folders: []string{"x"}, Pages: []string{"x/p"}, Unread: []string{"x/p"}, Files: []string{"x/f"}}
 }
 
 // underChange: the fake's version, a move of a.md to b.md.
@@ -190,6 +190,7 @@ var underFields = map[string]func(t *testing.T, st storage.Store, f *underFake){
 	},
 	"Skipped.Folders": underSkippedCheck,
 	"Skipped.Pages":   underSkippedCheck,
+	"Skipped.Unread":  underSkippedCheck,
 	"Skipped.Files":   underSkippedCheck,
 	"Skipped.Entries": underSkippedCheck,
 	"Write.Rel":       underLandCheck,
@@ -267,7 +268,7 @@ func underSkippedCheck(t *testing.T, st storage.Store, f *underFake) {
 		t.Fatalf("Names: %v; want a Skipped, the store's folder named", err)
 	}
 	underWant(t, "Names' Skipped", f.scope, storage.Under("x"), *s, storage.Skipped{Entries: []string{`"dev/x": why`, "x: a store's own words"},
-		Folders: []string{"dev/x"}, Pages: []string{"dev/x/p"}, Files: []string{"dev/x/f"}}, nil)
+		Folders: []string{"dev/x"}, Pages: []string{"dev/x/p"}, Unread: []string{"dev/x/p"}, Files: []string{"dev/x/f"}}, nil)
 }
 
 // TestUnderTranslatesASkippedWrapped: a Skipped wrapped with one %w is
@@ -280,7 +281,7 @@ func TestUnderTranslatesASkippedWrapped(t *testing.T) {
 		t.Fatalf("err: %v; want a Skipped", err)
 	}
 	out := storage.Skipped{Entries: []string{`"dev/x": why`, "x: a store's own words"},
-		Folders: []string{"dev/x"}, Pages: []string{"dev/x/p"}, Files: []string{"dev/x/f"}}
+		Folders: []string{"dev/x"}, Pages: []string{"dev/x/p"}, Unread: []string{"dev/x/p"}, Files: []string{"dev/x/f"}}
 	underWant(t, "the wrapped Skipped", "", "", *s, out, nil)
 	if text := "dev: listing: " + out.Error() + " (late)"; err.Error() != text {
 		t.Errorf("err: %q; want %q", err.Error(), text)

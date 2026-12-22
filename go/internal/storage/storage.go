@@ -119,6 +119,10 @@ type Skipped struct {
 	// Pages: of those, a listing of pages' (Names, List, Texts): the
 	// pages it couldn't read, by their slugs; with Folders every entry.
 	Pages []string
+	// Unread: of Pages, those whose file is a page's but couldn't be read
+	// (its mode, a disk's fault), not something that is no file: a text
+	// that is there and wasn't handed out (UnreadPages).
+	Unread []string
 	// Files: of those, a listing of entries' (Files.Entries) in a store
 	// without folders: the entries it couldn't read, by their rels.
 	Files []string
@@ -172,6 +176,7 @@ func SkippedOf(err error) (*Skipped, bool) {
 			all.Entries = append(all.Entries, sk.Entries...)
 			all.Folders = append(all.Folders, sk.Folders...)
 			all.Pages = append(all.Pages, sk.Pages...)
+			all.Unread = append(all.Unread, sk.Unread...)
 			all.Files = append(all.Files, sk.Files...)
 		}
 		return all, len(errs) > 0
@@ -185,10 +190,19 @@ func SkippedOf(err error) (*Skipped, bool) {
 // name on something that is no file, one that couldn't be read), so no
 // folder's pages are missing unsaid from what was handed out: what may go
 // on past a page that isn't there to read, but not past a folder. One
-// with an entry it doesn't name isn't.
+// with an entry it doesn't name isn't. What reads the texts asks
+// UnreadPages too, which tells a text left out from no text.
 func OnlyPagesSkipped(err error) bool {
 	sk, ok := SkippedOf(err)
 	return ok && len(sk.Folders) == 0 && len(sk.Pages) == len(sk.Entries)
+}
+
+// UnreadPages: err is a listing's Skipped that left out a page whose text
+// is there but couldn't be read (Skipped's Unread): what answers from the
+// texts says so.
+func UnreadPages(err error) bool {
+	sk, ok := SkippedOf(err)
+	return ok && len(sk.Unread) > 0
 }
 
 // Pages: the page texts, by slug. A slug the store's NameRules refuse is

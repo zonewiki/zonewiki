@@ -723,17 +723,10 @@ func (r *Router) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepH
 	ctx, cancel := context.WithTimeout(ctx, storage.GrepTimeout)
 	defer cancel()
 	var hits []storage.GrepHit
-	err := r.fanOut(ask.In, func(e Entry, _ *bool) error {
-		if _, ok := storage.GrepperOf(e.Raw); !ok {
-			return errNoGrep
-		}
-		// Store: Raw itself (the store "") or renamed over it, a Grepper.
-		g, ok := storage.GrepperOf(e.Store)
-		if !ok {
-			return errNoGrep
-		}
-		found, err := g.Grep(ctx, ask)
+	err := r.fanOut(ask.In, func(e Entry, more *bool) error {
+		found, err := grepOne(ctx, e, ask)
 		hits = append(hits, found...)
+		*more = err == nil || storage.OnlySkipped(err) // a pattern refused is by every store
 		return err
 	})
 	if err != nil && !storage.OnlySkipped(err) {
@@ -745,6 +738,19 @@ func (r *Router) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepH
 	return hits, err
 }
 
+// grepOne: the hits of the store e's own grep; errNoGrep where it has none.
+func grepOne(ctx context.Context, e Entry, ask storage.GrepAsk) ([]storage.GrepHit, error) {
+	if _, ok := storage.GrepperOf(e.Raw); !ok {
+		return nil, errNoGrep
+	}
+	// Store: Raw itself (the store "") or renamed over it, a Grepper.
+	g, ok := storage.GrepperOf(e.Store)
+	if !ok {
+		return nil, errNoGrep
+	}
+	return g.Grep(ctx, ask)
+}
+
 // errNoGrep: a store asked to grep that has no grep of its own (Grep).
 var errNoGrep = errors.New("the store has no grep of its own")
 
@@ -753,8 +759,11 @@ var errNoGrep = errors.New("the store has no grep of its own")
 // without the store's name, its entries the wiki's rels; the store ""'s
 // error as it is); any other error, a store that can't be opened, or one
 // asked that went meanwhile (whole, but where see ended it), the whole
-// call's (failed), never joined with a skip, which would read as "all
-// else was handed out".
+// call's (failed, the first store's), never joined with a skip, which
+// would read as "all else was handed out". The stores after one that
+// failed are asked all the same, so that who shows a listing cut short
+// (access.IterPages) misses that store's pages alone; not once the
+// call's context ended or the router closed (endsAll).
 func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) error {
 	ls, err := r.list()
 	if err != nil {
@@ -763,6 +772,7 @@ func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) e
 	ls = reachedOf(ls, in, false)
 	more := true
 	var skips []error
+	var failed error // the first store's that failed
 	for _, l := range ls {
 		if !more {
 			break
@@ -778,12 +788,20 @@ func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) e
 		sk, ok := storage.SkippedOf(err)
 		switch {
 		case !ok:
-			return r.failed(key, err)
+			if err := r.failed(key, err); failed == nil {
+				failed = err
+			}
+			if endsAll(err) {
+				return failed
+			}
 		case key == "":
 			skips = append(skips, err)
 		default:
 			skips = append(skips, sk)
 		}
+	}
+	if failed != nil {
+		return failed
 	}
 	if more {
 		if err := r.whole(ls...); err != nil {
@@ -794,6 +812,12 @@ func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) e
 		return skips[0]
 	}
 	return errors.Join(skips...)
+}
+
+// endsAll: err, one store's, is every store's: the call's context ended,
+// or the router was closed.
+func endsAll(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrClosed)
 }
 
 // failed: err, the store key's in a question over several stores,

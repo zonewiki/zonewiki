@@ -76,3 +76,19 @@ func TestSkippedOfFindsAWrappedSkipAlone(t *testing.T) {
 		}
 	}
 }
+
+// UnreadPages tells a skip that left out a page's text, alone or joined
+// with others, from one of a page's name on no file, a folder's, a failure.
+func TestUnreadPagesTellsATextLeftOut(t *testing.T) {
+	t.Parallel()
+	pipe := &Skipped{Entries: []string{"a: no file"}, Pages: []string{"a"}}
+	unread := &Skipped{Entries: []string{"b: denied"}, Pages: []string{"b"}, Unread: []string{"b"}}
+	if !UnreadPages(unread) || !UnreadPages(errors.Join(pipe, fmt.Errorf("dev: %w", unread))) {
+		t.Error("a text left out isn't told")
+	}
+	for _, err := range []error{nil, pipe, &Skipped{Entries: []string{"c: denied"}, Folders: []string{"c"}}, errors.Join(unread, ErrNotExist)} {
+		if UnreadPages(err) {
+			t.Errorf("%v is told as a text left out", err)
+		}
+	}
+}

@@ -30,7 +30,8 @@ var pagesForDoors = []string{
 	// the next start to finish an earlier one (or that unread), or held
 	// by old copies an earlier one left (as changed, or behind a new copy
 	// not landed whole).
-	"ErrMoveChangedMeanwhile", "ErrMoveWaitsForStart", "ErrMoveWaitsUnread", "ErrMoveCopiesLeft", "ErrMoveCopiesNotWhole",
+	// The grep's says that its hits aren't all, which the tool adds to them.
+	"ErrGrepPartUnread", "ErrMoveChangedMeanwhile", "ErrMoveWaitsForStart", "ErrMoveWaitsUnread", "ErrMoveCopiesLeft", "ErrMoveCopiesNotWhole",
 	// A pure function of a text: its links written from the top, which
 	// zonewiki space adopt's report counts in a folder's pages (design-8
 	// section 5).

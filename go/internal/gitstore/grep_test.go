@@ -3,7 +3,10 @@ package gitstore
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,12 +81,16 @@ func TestGitstoreGrepReadsGitsAnswer(t *testing.T) {
 	if hits, err := st.grepRead(grepGitAnswer(1, warned), storage.Under("main/spaces")); hits != nil || err != nil {
 		t.Errorf("folders outside the scope: %v, %v", hits, err)
 	}
+	unread := "error: failed to stat 'main/notes/b.md': Permission denied\n" // git says it twice
+	hits, err = st.grepRead(grepGitAnswer(0, unread+unread+"error: 'main/other.md': short read\nerror: failed to stat 'main/spaces.md': Permission denied\n", rows...), in)
+	if !errors.As(err, &sk) || !storage.UnreadPages(err) || !storage.OnlyPagesSkipped(err) || !slices.Equal(sk.Unread, []string{"main/notes/b", "main/other"}) || fmt.Sprint(hits) != want {
+		t.Errorf("pages it couldn't read: %v, %v", hits, err)
+	}
 	for name, r := range map[string]gitrepo.Result{
-		"a page it couldn't read": grepGitAnswer(0, "error: failed to stat 'main/notes/b.md': Permission denied\n", rows...),
-		"a warning and more":      grepGitAnswer(1, warned+"fatal: out of memory\n"),
-		"git didn't start":        grepGitAnswer(1, `exec: "git": executable file not found in $PATH`),
-		"git failed":              grepGitAnswer(128, "fatal: not a git repository", rows...),
-		"git failed silently":     grepGitAnswer(2, "", rows...),
+		"a warning and more":  grepGitAnswer(1, warned+"fatal: out of memory\n"),
+		"git didn't start":    grepGitAnswer(1, `exec: "git": executable file not found in $PATH`),
+		"git failed":          grepGitAnswer(128, "fatal: not a git repository", rows...),
+		"git failed silently": grepGitAnswer(2, "", rows...),
 	} {
 		var ge *storage.GrepError
 		if hits, err := st.grepRead(r, in); hits != nil || !errors.As(err, &ge) || ge.Pattern != "" || ge.TimedOut {
@@ -150,5 +157,29 @@ func TestGitstoreGrepReadsNoHitOfANameWithALineEnd(t *testing.T) {
 	hits, err := st.Grep(t.Context(), storage.GrepAsk{Pattern: "find", In: storage.Under("main")})
 	if err != nil || fmt.Sprint(hits) != "[{main/z 1 find me} {main/z 2 find it}]" {
 		t.Errorf("%v, %v; want main/z's hits alone", hits, err)
+	}
+}
+
+// A page's file that can't be read is named as unread by git's grep and by
+// the texts' walk alike, the other hits kept.
+func TestGitstoreTellsAPageItCouldntRead(t *testing.T) {
+	t.Parallel()
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"main/a.md": "find me\n", "main/shut.md": "find me\n"})
+	if err := os.Chmod(filepath.Join(st.root, "main", "shut.md"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(filepath.Join(st.root, "main", "shut.md")); err == nil {
+		t.Skip("a file of mode 0 is read all the same here")
+	}
+	ask := storage.GrepAsk{Pattern: "find", In: storage.Whole()}
+	for name, grep := range map[string]func() ([]storage.GrepHit, error){
+		"git's grep": func() ([]storage.GrepHit, error) { return st.Grep(t.Context(), ask) },
+		"the texts":  func() ([]storage.GrepHit, error) { return storage.GrepTexts(t.Context(), st, ask) },
+	} {
+		hits, err := grep()
+		sk, _ := storage.SkippedOf(err)
+		if sk == nil || !slices.Equal(sk.Unread, []string{"main/shut"}) || !slices.Equal(sk.Pages, sk.Unread) || len(hits) != 1 || hits[0].Slug != "main/a" {
+			t.Errorf("%s: %v, %v; want main/a's hit and main/shut unread", name, hits, err)
+		}
 	}
 }

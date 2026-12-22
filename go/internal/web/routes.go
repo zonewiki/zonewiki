@@ -360,7 +360,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 // the links the render found (Files). chip: the breadcrumb's of the
 // backlinks. The view and the editor both frame a page with it; the
 // breadcrumb, the contents and the menu are theirs. The error of a listing
-// that failed as a whole (ListedStats, visibleBacklinks), never a page
+// that failed for what they see (ShownStats, visibleBacklinks), never a page
 // nothing links to.
 func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw func([]wiki.TaskLink, []render.PageHeading) []string) (pageFrame, template.HTML, error) {
 	f := sv.frameOf(rq, slug, content)
@@ -368,7 +368,7 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 	// go by the request's listing: one that failed is an error, not a page
 	// nothing links to. With each page's stamp, by which the backlinks
 	// take the pages' entries (Content.Backlinks).
-	if _, err := rq.ListedStats(sv.wk.Shared); err != nil {
+	if _, _, err := rq.ShownStats(sv.wk.Shared); err != nil {
 		return f, "", err
 	}
 	backlinks, err := sv.visibleBacklinks(rq, slug)

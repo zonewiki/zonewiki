@@ -1016,10 +1016,10 @@ func (ac *Access) registryAt(ctx context.Context, h storage.History, at storage.
 }
 
 // VisiblePages: the pages user finds in a list (CanFind), as IterPages
-// lists them.
+// lists them, or PagesAround where a store can't be listed.
 func (ac *Access) VisiblePages(user Asker) []pagefiles.PageFile {
 	var out []pagefiles.PageFile
-	for _, p := range ac.IterPages() {
+	for _, p := range ac.PagesAround(user) {
 		if ac.CanFind(user, p.Slug) {
 			out = append(out, p)
 		}

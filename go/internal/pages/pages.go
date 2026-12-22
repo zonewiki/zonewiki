@@ -350,12 +350,13 @@ func (pg *Pages) PageMeta(p, slug string) (string, map[string]bool) {
 }
 
 // MetaPages: every page the request lists, each with its stamp
-// (ListedStats: none where that failed as a whole, as PageFiles), for a
+// (ShownStats: where the listing failed as a whole those of the places
+// its user sees, none where one of them can't be listed), for a
 // caller about to ask their meta entries by those stamps (MetaAt), so no
 // page is asked again for its own; the cache filled first where it is
 // empty (FillPageMeta).
 func (pg *Pages) MetaPages(rq *shared.Req) []pagefiles.PageStat {
-	stats, err := rq.ListedStats(pg.Shared)
+	stats, _, err := rq.ShownStats(pg.Shared)
 	if err != nil {
 		return nil
 	}
@@ -401,10 +402,10 @@ func (pg *Pages) FindBacklinks(slug string) []pagefiles.PageRef {
 
 // Backlinks: FindBacklinks among the pages the request lists, each
 // page's entry by the stamp of that listing (MetaPages, MetaAt): no page
-// asked again for its own. The error of a listing that failed as a whole
-// (ListedStats), never "no page links here".
+// asked again for its own. The error of a listing that failed for what
+// the request's user sees (ShownStats), never "no page links here".
 func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, error) {
-	stats, err := rq.ListedStats(pg.Shared)
+	stats, whole, err := rq.ShownStats(pg.Shared)
 	if err != nil {
 		return nil, err
 	}
@@ -420,7 +421,9 @@ func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, er
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 		}
 	}
-	pg.prunePageMeta(listed)
+	if whole {
+		pg.prunePageMeta(listed)
+	}
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out, nil
 }
@@ -483,7 +486,7 @@ func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 // (hidden pages don't name theirs in sharing mode).
 func (pg *Pages) pageFolders(rq *shared.Req) []string {
 	set := map[string]bool{}
-	for _, p := range pg.IterPages() {
+	for _, p := range pg.PagesAround(rq.Who()) {
 		if pg.HiddenPage(rq, p.Slug) {
 			continue
 		}

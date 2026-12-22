@@ -101,7 +101,7 @@ func (n Names) skipped(err error) error {
 	case *prefixed:
 		return &prefixed{e.prefix, n.skipped(e.err)}
 	case *storage.Skipped:
-		return &storage.Skipped{Entries: n.entries(e.Entries), Folders: n.rels(e.Folders), Pages: n.rels(e.Pages), Files: n.rels(e.Files)}
+		return &storage.Skipped{Entries: n.entries(e.Entries), Folders: n.rels(e.Folders), Pages: n.rels(e.Pages), Unread: n.rels(e.Unread), Files: n.rels(e.Files)}
 	case interface{ Unwrap() []error }:
 		var s *storage.Skipped
 		if !errors.As(err, &s) {

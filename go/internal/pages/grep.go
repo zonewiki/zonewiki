@@ -22,7 +22,9 @@ import (
 // too long is a refusal, as is any failed read, a folder the store
 // couldn't go into among them: the hits of the rest would read as all. An
 // entry that is no page (storage.OnlyPagesSkipped: a pipe named as one)
-// is only logged, as a tag's rename passes over it (SeenPagesStrict).
+// is only logged, as a tag's rename passes over it (SeenPagesStrict). A
+// page there that couldn't be read is logged and said: the hits of the
+// others come with ErrGrepPartUnread, the one error that has hits.
 //
 // The regex never reads a file user may not see: the store is given only
 // the folders of SeenFolders and the pages at the top user sees
@@ -52,23 +54,9 @@ func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) (
 		}
 	}
 	found, err := pg.grepStore(storage.GrepAsk{Pattern: pattern, IgnoreCase: ignoreCase, In: in})
-	var e *storage.GrepError
-	switch {
-	case errors.As(err, &e) && e.TimedOut:
-		return nil, refusal.Refuse(msgGrepTookTooLong, int(storage.GrepTimeout.Seconds()))
-	case errors.As(err, &e) && e.Pattern != "":
-		// What is wrong with the pattern itself is the asker's to hear
-		// ("-e option, '(': missing closing parenthesis"); anything else
-		// (the regex giving up on a line) only that it failed.
-		return nil, refusal.Refuse(msgGrepBadPattern, e.Pattern)
-	case errors.As(err, &e):
-		oplog.Logf("%v", err)
-		return nil, refusal.Refuse(msgGrepTooHard)
-	case storage.OnlyPagesSkipped(err):
-		oplog.Logf("grep: %v", err)
-	case err != nil:
-		oplog.Logf("grep: %v", err)
-		return nil, refusal.Refuse(msgGrepUnlisted)
+	unread := grepAnswer(err)
+	if unread != nil && !errors.Is(unread, ErrGrepPartUnread) {
+		return nil, unread
 	}
 	var hits []storage.GrepHit
 	for _, h := range found {
@@ -76,8 +64,40 @@ func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) (
 			hits = append(hits, h)
 		}
 	}
-	return hits, nil
+	return hits, unread
 }
+
+// grepAnswer: what GrepPages answers with where the store's grep ended in
+// err: ErrGrepPartUnread, which leaves its hits; a refusal, with none; nil
+// where all was read.
+func grepAnswer(err error) error {
+	var e *storage.GrepError
+	switch {
+	case errors.As(err, &e) && e.TimedOut:
+		return refusal.Refuse(msgGrepTookTooLong, int(storage.GrepTimeout.Seconds()))
+	case errors.As(err, &e) && e.Pattern != "":
+		// What is wrong with the pattern itself is the asker's to hear
+		// ("-e option, '(': missing closing parenthesis"); anything else
+		// (the regex giving up on a line) only that it failed.
+		return refusal.Refuse(msgGrepBadPattern, e.Pattern)
+	case errors.As(err, &e):
+		oplog.Logf("%v", err)
+		return refusal.Refuse(msgGrepTooHard)
+	case storage.OnlyPagesSkipped(err):
+		oplog.Logf("grep: %v", err)
+		if storage.UnreadPages(err) {
+			return ErrGrepPartUnread
+		}
+	case err != nil:
+		oplog.Logf("grep: %v", err)
+		return refusal.Refuse(msgGrepUnlisted)
+	}
+	return nil
+}
+
+// ErrGrepPartUnread: GrepPages' hits aren't all: a page the asker sees
+// couldn't be read (the log names it).
+var ErrGrepPartUnread = errors.New("a part of the wiki couldn't be read")
 
 // GrepsWithGo: the wiki's grep matches a pattern as a Go regexp (RE2)
 // over the pages' texts, not with git grep: where the wiki keeps no

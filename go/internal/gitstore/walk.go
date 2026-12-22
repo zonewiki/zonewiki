@@ -41,7 +41,7 @@ func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug st
 	w := walker{s: s, ctx: ctx, in: in, page: page}
 	err := filepath.WalkDir(s.root, w.visit)
 	if err == nil && w.skipped != nil {
-		return &storage.Skipped{Entries: w.skipped, Folders: w.folders, Pages: w.pages}
+		return &storage.Skipped{Entries: w.skipped, Folders: w.folders, Pages: w.pages, Unread: w.unread}
 	}
 	return err
 }
@@ -56,6 +56,7 @@ type walker struct {
 	skipped []string
 	folders []string // of skipped, the folders it couldn't go into
 	pages   []string // of skipped, the pages, by their slugs
+	unread  []string // of pages, those whose file couldn't be read
 }
 
 // visit: filepath.WalkDir's function for the entry p (walk).
@@ -100,19 +101,26 @@ func rootFolder(root string, d fs.DirEntry) error {
 }
 
 // skip: err, but for a skipEntry of the page slug, which is noted
-// (skipped, pages) and the walk goes on.
+// (skipped, pages, unread) and the walk goes on.
 func (w *walker) skip(slug string, err error) error {
 	var sk skipEntry
 	if errors.As(err, &sk) {
 		w.skipped = append(w.skipped, sk.Error())
 		w.pages = append(w.pages, slug)
+		if !sk.noFile {
+			w.unread = append(w.unread, slug)
+		}
 		return nil
 	}
 	return err
 }
 
-// skipEntry: a page the walk skips (walk), with why.
-type skipEntry struct{ error }
+// skipEntry: a page the walk skips (walk), with why; noFile: what has its
+// name is no file, so no text is left out with it.
+type skipEntry struct {
+	error
+	noFile bool
+}
 
 // pageAt: the slug of the page at p (d its entry) where the walk hands it
 // out; "" where it doesn't, with filepath.SkipDir for a folder it doesn't
@@ -137,7 +145,7 @@ func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string,
 	case !ok || !s.rules.PageOK(slug) || !in.Covers(slug):
 		return "", nil
 	case !d.Type().IsRegular():
-		return slug, skipEntry{fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type())}
+		return slug, skipEntry{fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type()), true}
 	}
 	return slug, nil
 }
@@ -169,7 +177,7 @@ func (s *Store) List(ctx context.Context, in storage.Scope, see func(storage.Pag
 		case errors.Is(err, fs.ErrNotExist):
 			return true, nil
 		case err != nil:
-			return true, skipEntry{err}
+			return true, skipEntry{error: err}
 		}
 		return see(pageInfo(slug, st)), nil
 	})
@@ -198,7 +206,7 @@ func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.Pa
 		case errors.Is(err, fs.ErrNotExist):
 			return true, nil
 		case err != nil:
-			return true, skipEntry{err}
+			return true, skipEntry{error: err}
 		}
 		return see(pageInfo(slug, st), text), nil
 	})

@@ -51,18 +51,25 @@ type PageListed struct {
 }
 
 // ListedFacts: every page with its facts (Pages.List: the times the page
-// menu shows and sorts by), for rq (nil: now), or the error of a listing
-// that failed as a whole; an entry the store couldn't read is left out
-// and logged (listed). The request keeps the pages as its listing
-// (PageFiles), where it has none yet, so what else it shows lists the same.
+// menu shows and sorts by), for rq (nil: now); an entry the store couldn't
+// read is left out and logged (Listed). The request keeps the pages as its
+// listing (PageFiles), where it has none yet, so what else it shows lists
+// the same. Where the listing failed as a whole, the pages of the places
+// rq's user sees (Req.ListSeen), kept nowhere; the error where one of
+// those can't be listed.
 func (pg *Pages) ListedFacts(rq *shared.Req) ([]PageListed, error) {
 	pg.PageWalks.Add(1)
 	out := []PageListed{}
-	if err := pg.Listed(pg.PageStore().List(rq.Context(), storage.Whole(), func(pi storage.PageInfo) bool {
+	take := func(pi storage.PageInfo) bool {
 		out = append(out, PageListed{pg.PageFile(pi.Slug), pi})
 		return true
-	})); err != nil {
-		return nil, err
+	}
+	if pg.Listed(pg.PageStore().List(rq.Context(), storage.Whole(), take)) != nil {
+		out = []PageListed{}
+		if err := rq.ListSeen(pg.Shared, take); err != nil {
+			return nil, err
+		}
+		return out, nil
 	}
 	if rq != nil && rq.Files == nil {
 		rq.Files = make([]pagefiles.PageFile, 0, len(out))
