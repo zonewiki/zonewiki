@@ -20,7 +20,8 @@ import (
 // spacesNamingWiki: a wiki with git and its first commit, at format (0: none
 // noted), with the user alice where users, without the main
 // space's file, and a shared task in no list (as a wiki without users
-// keeps its Inbox's).
+// keeps its Inbox's). The format says a wiki named already
+// (namingReloadWiki: one not named yet).
 func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -48,13 +49,24 @@ func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 	return wk
 }
 
+// namingReloadWiki: spacesNamingWiki without users as a new wiki's start
+// leaves it: its format file says that it is not named yet.
+func namingReloadWiki(t *testing.T) *spacesTestWiki {
+	t.Helper()
+	wk := spacesNamingWiki(t, 0, false)
+	if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	return wk
+}
+
 // spacesNamingNamed: wk is named as a naming at a reload leaves it:
 // WikiFormat noted (in no commit: TestNameWikiFormat4CommitsNothingAtRoot), the main space's first list in effect, the Inbox's task in
 // general.
 func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
 	if got := spacesFileText(t, wk, wk.FormatPath()); got != strconv.Itoa(store.WikiFormat)+"\n" {
-		t.Errorf(".zone-format: %q", got)
+		t.Errorf(".zone/format: %q", got)
 	}
 	if text := spacesFileText(t, wk, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
 		t.Errorf("the main space's file: %q", text)
@@ -75,6 +87,10 @@ func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	}
 }
 
+// namingReloadNotNamed: what the format file of a wiki not named yet says
+// (store.WriteUnnamedIn).
+var namingReloadNotNamed = strconv.Itoa(store.ReposFormat) + " unnamed\n"
+
 // namingReloadSetup: what /setup does with a name, the first user alice
 // (an admin): the main space's file, then the settings changed and taken
 // (ChangeSettings); its error.
@@ -90,7 +106,8 @@ func namingReloadSetup(wk *spacesTestWiki) error {
 }
 
 // namingReloadUnnamed: wk as a refused naming leaves it: the settings
-// from before in effect, the file taken back, the format as it was.
+// from before in effect, the file taken back, the format still saying that
+// the wiki is not named yet.
 func namingReloadUnnamed(t *testing.T, wk *spacesTestWiki, what string) {
 	t.Helper()
 	if wk.Settings().Users != nil {
@@ -99,8 +116,8 @@ func namingReloadUnnamed(t *testing.T, wk *spacesTestWiki, what string) {
 	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); strings.Contains(string(b), "[user alice]") {
 		t.Errorf("%s: the settings file isn't taken back: %q", what, b)
 	}
-	if got := spacesFileText(t, wk, wk.FormatPath()); got != strconv.Itoa(store.ReposFormat)+"\n" {
-		t.Errorf("%s: .zone-format: %q", what, got)
+	if got := spacesFileText(t, wk, wk.FormatPath()); got != namingReloadNotNamed {
+		t.Errorf("%s: .zone/format: %q", what, got)
 	}
 }
 
@@ -111,7 +128,7 @@ func namingReloadUnnamed(t *testing.T, wk *spacesTestWiki, what string) {
 func TestNamingAtReload(t *testing.T) {
 	t.Parallel()
 	spacesOnDiskOnly(t, "git's authors")
-	wk := spacesNamingWiki(t, store.ReposFormat, false)
+	wk := namingReloadWiki(t)
 	if err := namingReloadSetup(wk); err != nil {
 		t.Fatal(err)
 	}
@@ -125,11 +142,11 @@ func TestNamingAtReload(t *testing.T) {
 }
 
 // The reload's naming (nameAtReload) leaves the users to the reload to
-// put in effect: when it returns, format 3 (WikiFormat) is written and the settings in
-// effect are still those without users.
+// put in effect: when it returns, the format says the wiki is named and the
+// settings in effect are still those without users.
 func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 	t.Parallel()
-	wk := spacesNamingWiki(t, store.ReposFormat, false)
+	wk := namingReloadWiki(t)
 	f := spacesMustParse(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
 	s, err := people.LoadSettings(f)
 	if err != nil {
@@ -145,16 +162,16 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 		t.Error("the users are in effect before the reload puts them there")
 	}
 	if text := spacesFileText(t, wk, wk.FormatPath()); text != strconv.Itoa(store.WikiFormat)+"\n" {
-		t.Errorf(".zone-format: %q", text)
+		t.Errorf(".zone/format: %q", text)
 	}
 }
 
 // A naming at /setup is refused where a start would refuse it: a folder
 // in private/ or groups/ holding a page, a user's commit in the history
 // (in format 4 only a backup is the way out); and where ending the connections and
-// admin links from a time the wiki had users fails, before format 2. The
-// form says why and how out of it, the change is taken back, the settings
-// from before stay in effect, the format stays 1.
+// admin links from a time the wiki had users fails, before the format is
+// noted. The form says why and how out of it, the change is taken back, the
+// settings from before stay in effect, the wiki stays not named.
 func TestNamingAtReloadRefused(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -171,7 +188,7 @@ func TestNamingAtReloadRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			wk := spacesNamingWiki(t, store.ReposFormat, false)
+			wk := namingReloadWiki(t)
 			c.set(t, wk)
 			err := namingReloadSetup(wk)
 			var refused *SettingsRefused
@@ -203,7 +220,7 @@ func namingReloadFolderAt(t *testing.T, path string) {
 // the host wrote it.
 func TestNamingAtReloadAfterUserAddRefused(t *testing.T) {
 	t.Parallel()
-	wk := spacesNamingWiki(t, store.ReposFormat, false)
+	wk := namingReloadWiki(t)
 	namingReloadUsersCommit(t, wk)
 	text := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	if err := os.WriteFile(wk.ConfigPath(), []byte(text), 0o600); err != nil {
@@ -216,19 +233,19 @@ func TestNamingAtReloadAfterUserAddRefused(t *testing.T) {
 	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != text {
 		t.Errorf("the file: %q", b)
 	}
-	if got := spacesFileText(t, wk, wk.FormatPath()); got != strconv.Itoa(store.ReposFormat)+"\n" {
-		t.Errorf(".zone-format: %q", got)
+	if got := spacesFileText(t, wk, wk.FormatPath()); got != namingReloadNotNamed {
+		t.Errorf(".zone/format: %q", got)
 	}
 }
 
-// A naming at /setup that fails after its noshare was written into the
-// settings file (noshare names private/, and .zone-format can't be
-// written) leaves the file exactly as it was before the form: the first
-// user's section and noshare's addition are taken back together, and no
-// one comes in at the next start by a change the form said wasn't made.
+// A naming at /setup that fails at its last step (.zone/format can't be
+// written) leaves the settings file exactly as it was before the form,
+// a noshare naming private/ too: the first user's section is taken back,
+// and no one comes in at the next start by a change the form said wasn't
+// made.
 func TestNamingAtReloadRefusedAfterItsNoshareTakesItAllBack(t *testing.T) {
 	t.Parallel()
-	wk := spacesNamingWiki(t, store.ReposFormat, false)
+	wk := namingReloadWiki(t)
 	before := "noshare = #noshare, private/\n"
 	if err := os.WriteFile(wk.ConfigPath(), []byte(before), 0o600); err != nil {
 		t.Fatal(err)
@@ -238,7 +255,7 @@ func TestNamingAtReloadRefusedAfterItsNoshareTakesItAllBack(t *testing.T) {
 		t.Fatalf("noshare in effect: %v %q", got, wk.SettingsError())
 	}
 	if err := os.Remove(wk.FormatPath()); err != nil || os.Mkdir(wk.FormatPath(), 0o700) != nil {
-		t.Fatal("a folder where .zone-format goes")
+		t.Fatal("a folder where .zone/format goes")
 	}
 	var refused *SettingsRefused
 	if err := namingReloadSetup(wk); !errors.As(err, &refused) {
@@ -288,19 +305,19 @@ func TestNamingAtReloadEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	}
 }
 
-// A hand-written first user whose naming fails after its noshare was
-// written (.zone-format a folder): the file is left as the host wrote it,
-// and a later look doesn't take it again (LastStat): no noshare written
-// and taken back at every look.
+// A hand-written first user whose naming fails at its last step
+// (.zone/format a folder): the file is left as the host wrote it, by the
+// first look and by a later one: nothing is written into it and taken
+// back at every look.
 func TestNamingAtReloadHandEditTakenBackOnce(t *testing.T) {
 	t.Parallel()
-	wk := spacesNamingWiki(t, store.ReposFormat, false)
+	wk := namingReloadWiki(t)
 	if err := os.WriteFile(wk.ConfigPath(), []byte("noshare = #noshare, private/\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
 	if err := os.Remove(wk.FormatPath()); err != nil || os.Mkdir(wk.FormatPath(), 0o700) != nil {
-		t.Fatal("a folder where .zone-format goes")
+		t.Fatal("a folder where .zone/format goes")
 	}
 	text := "noshare = #noshare, private/\n[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	if err := os.WriteFile(wk.ConfigPath(), []byte(text), 0o600); err != nil {
@@ -340,7 +357,7 @@ func TestNamingAtReloadTakesBackOnlyItsOwn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			wk := spacesNamingWiki(t, store.ReposFormat, false)
+			wk := namingReloadWiki(t)
 			read := "noshare = #noshare\n"
 			f := spacesMustParse(t, read)
 			f.Read = read
@@ -378,7 +395,7 @@ func TestNamingAtReloadSetupSaysWhenNotTakenBack(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			wk := spacesNamingWiki(t, store.ReposFormat, false)
+			wk := namingReloadWiki(t)
 			f := spacesMustParse(t, before)
 			f.Read = before
 			f.Set("alice", "role", "admin")
@@ -399,26 +416,31 @@ func TestNamingAtReloadSetupSaysWhenNotTakenBack(t *testing.T) {
 }
 
 // NamingRefused, asked by zonewiki user add: a format that can't be read
-// refuses; a wiki in format 2 (its users' file lost) is let add a user
-// whatever its history; one in format 1 with a user's commit is refused.
+// refuses; a named wiki (its users' file lost) is let add a user whatever
+// its history; one not named yet with a user's commit is refused.
 func TestNamingAtReloadRefusedAsUserAddAsks(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		format int
-		set    func(t *testing.T, wk *spacesTestWiki)
-		says   string
+		named bool
+		set   func(t *testing.T, wk *spacesTestWiki)
+		says  string
 	}{
-		"format can't be read": {1, func(t *testing.T, wk *spacesTestWiki) {
+		"format can't be read": {false, func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.Remove(wk.FormatPath()); err != nil || os.Mkdir(wk.FormatPath(), 0o700) != nil {
-				t.Fatal("a folder where .zone-format goes")
+				t.Fatal("a folder where .zone/format goes")
 			}
 		}, "can't be read"},
-		"format 2, a user's commit": {2, namingReloadUsersCommit, ""},
-		"format 1, a user's commit": {1, namingReloadUsersCommit, "maria made changes"},
+		"named, a user's commit":     {true, namingReloadUsersCommit, ""},
+		"not named, a user's commit": {false, namingReloadUsersCommit, "maria made changes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			wk := spacesNamingWiki(t, c.format, false)
+			wk := namingReloadWiki(t)
+			if c.named {
+				if _, err := wk.WriteWikiFormat(store.ReposFormat); err != nil {
+					t.Fatal(err)
+				}
+			}
 			c.set(t, wk)
 			err := wk.NamingRefused()
 			if c.says == "" && err != nil || c.says != "" && (err == nil || !strings.Contains(err.Error(), c.says)) {
@@ -451,10 +473,7 @@ func namingReloadUsersCommit(t *testing.T, wk *spacesTestWiki) {
 // word away as its last step.
 func TestNamingAtReloadKeepsTheWordUntilItsEnd(t *testing.T) {
 	t.Parallel()
-	wk := spacesNamingWiki(t, store.ReposFormat, false)
-	if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
+	wk := namingReloadWiki(t)
 	if err := os.Mkdir(wk.GrantsPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
