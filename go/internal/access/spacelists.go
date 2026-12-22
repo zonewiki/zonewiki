@@ -296,11 +296,12 @@ const unlistedRegistry = taskfiles.DirName + "/" + taskfiles.ListsName
 
 // spaceRegistry: owner's registry, wherever its space is kept
 // (unlistedFiles); an empty one where there is none, an error where it
-// can't be read or is none.
+// can't be read or is none, which says why: for the log alone.
 func (ac *Access) spaceRegistry(owner Owner, keys []storage.StoreKey) (*taskfiles.Registry, error) {
 	files, listed, err := ac.unlistedFiles(owner, keys)
 	if listed {
-		return ac.TaskFiles.ReadListsStrict(owner)
+		r, err := ac.TaskFiles.ReadListsStrict(owner)
+		return r, taskfiles.WhyCorrupt(err)
 	}
 	var file storage.File
 	if err == nil {
@@ -319,7 +320,7 @@ func (ac *Access) spaceRegistry(owner Owner, keys []storage.StoreKey) (*taskfile
 	}
 	r, ok := taskfiles.ParseRegistry(raw)
 	if !ok {
-		return nil, taskfiles.ErrCorrupt
+		return nil, taskfiles.ErrNoRegistry
 	}
 	return r, nil
 }

@@ -51,6 +51,26 @@ const DirName = "_tasks"
 // rather than overwriting it with a partial list.
 var ErrCorrupt = errors.New("task storage temporarily unavailable, please retry")
 
+// ErrNoRegistry: why a registry's file that is no registry is ErrCorrupt.
+var ErrNoRegistry = errors.New("the file isn't a list registry")
+
+// corrupt: ErrCorrupt, in its words alone, as whoever asked is told no
+// more; why, which may name a path, is the log's (WhyCorrupt).
+type corrupt struct{ why error }
+
+func (corrupt) Error() string { return ErrCorrupt.Error() }
+
+func (corrupt) Unwrap() error { return ErrCorrupt }
+
+// WhyCorrupt: why the read that gave err was refused, where err says so
+// (ReadListsStrict's), else err: for the log, never for who asked.
+func WhyCorrupt(err error) error {
+	if c, ok := errors.AsType[corrupt](err); ok {
+		return c.why
+	}
+	return err
+}
+
 // PartWords: what each store's part of a write landed across stores
 // says, by the part's store (Land's in): the words that store's readers
 // may read; nil: the write's message in every part.

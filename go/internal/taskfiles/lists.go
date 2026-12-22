@@ -359,7 +359,7 @@ func (s *Store) RegistryStamp(owner Owner) (string, error) {
 
 // ReadListsStrict: owner's registry, for a write: a file that is there but
 // unusable is ErrCorrupt, never an empty registry (a write would then drop
-// every list); the zero Owner is ErrNoOwner.
+// every list), WhyCorrupt saying why; the zero Owner is ErrNoOwner.
 func (s *Store) ReadListsStrict(owner Owner) (*Registry, error) {
 	raw, err := s.readRegistry(owner)
 	r := &Registry{}
@@ -368,11 +368,11 @@ func (s *Store) ReadListsStrict(owner Owner) (*Registry, error) {
 		return nil, err
 	case errors.Is(err, storage.ErrNotExist):
 	case err != nil:
-		return nil, ErrCorrupt
+		return nil, corrupt{err}
 	default:
 		var ok bool
 		if r, ok = ParseRegistry(raw); !ok {
-			return nil, ErrCorrupt
+			return nil, corrupt{ErrNoRegistry}
 		}
 	}
 	return r.own(owner), nil

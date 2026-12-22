@@ -414,6 +414,37 @@ func TestWhyTheListNamesArentKnownIsLoggedOnce(t *testing.T) {
 	}
 }
 
+// The log says why a registry can't be read, not that the task storage is
+// unavailable for now, which is what a write's user is told: a folder that
+// is a link, of a private space with a file, or a file that is no registry.
+func TestTheLogSaysWhyARegistryCantBeRead(t *testing.T) {
+	for _, c := range []struct {
+		name, disk string
+		harm       func(t *testing.T, ac *Access)
+		want       string
+	}{
+		{"a link", "a link in the wiki's folder", func(t *testing.T, ac *Access) {
+			dir := filepath.Join(ac.Cfg.Data, "~", "owner", "shed")
+			mustDo(t, os.Rename(dir, filepath.Join(ac.Cfg.Data, "~", "owner", "aside")))
+			mustDo(t, os.Symlink(t.TempDir(), dir))
+		}, "is a link"},
+		{"no registry", "", func(t *testing.T, ac *Access) { putTestFile(t, ac, "~/owner/shed/_tasks/lists.json", "[]") }, "isn't a list registry"},
+		{"no registry in a folder no store lists", "", func(t *testing.T, ac *Access) { putTestFile(t, ac, "lone/_tasks/lists.json", "[]") }, "isn't a list registry"},
+	} {
+		t.Run(c.name, func(t *testing.T) { // no t.Parallel: stderrOf swaps the process's
+			if c.disk != "" {
+				accessOnDiskOnly(t, c.disk)
+			}
+			ac := everMadeStopped(t, "members = outsider:owns\n")
+			c.harm(t, ac)
+			log := stderrOf(t, func() { everMadeShown(t, ac, "not told", "nolist", false, AsUser("owner"), AsUser("outsider")) })
+			if strings.Count(log, "can't be told") != 1 || !strings.Contains(log, c.want) || strings.Contains(log, "please retry") {
+				t.Errorf("the log says %q", log)
+			}
+		})
+	}
+}
+
 // A list is named in any letter case, with its "#" escaped and by its
 // page's address too, in a message and in a source; a longer name, another
 // word and another query name none.

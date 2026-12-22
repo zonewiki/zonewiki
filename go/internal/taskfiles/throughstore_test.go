@@ -70,6 +70,8 @@ func TestARegistryReachedThroughALinkIsNone(t *testing.T) {
 	throughStoreLink(t, f, "~/bob/home/_tasks/lists.json", "main/_tasks/lists.json")
 	if r, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("read strictly: %+v, %v", r, err)
+	} else if why := WhyCorrupt(err); err.Error() != ErrCorrupt.Error() || !strings.Contains(why.Error(), "link") {
+		t.Errorf("read strictly: said %q, for the log %q", err, why)
 	}
 	if r := f.ReadLists(taskmodel.SharedOwner()); len(r.Lists) != 0 {
 		t.Errorf("read: %+v", r.Lists)

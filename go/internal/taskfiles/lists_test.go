@@ -237,6 +237,8 @@ func TestListsCorruptRefusesWrite(t *testing.T) {
 	f.put(t, "main/_tasks/lists.json", "{ half")
 	if _, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("read for a write: %v", err)
+	} else if why := WhyCorrupt(err); err.Error() != ErrCorrupt.Error() || !errors.Is(why, ErrNoRegistry) {
+		t.Errorf("read for a write: said %q, for the log %q", err, why)
 	}
 	if r := f.ReadLists(taskmodel.SharedOwner()); len(r.Lists) != 0 {
 		t.Errorf("read: %+v", r)
