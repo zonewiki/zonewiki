@@ -272,7 +272,7 @@ func initGitIn(data, name string) (string, error) {
 // initMainState: what main/ is for InitFolder (mainStateNow, after a
 // store a stop left in place is listed: listPlacedStores), and whether
 // the format file says the wiki is not named yet; refused: one whose
-// history isn't on .zone/repos (initForeignMain: --init lists only what
+// history isn't on .zone/repos (foreignMain: --init lists only what
 // it made, so it is no run's of its own, whatever its commits say), and
 // one on it that is gone or has no history (mainLostError).
 func (st *Store) initMainState() (state mainState, unnamed bool, err error) {
@@ -286,7 +286,7 @@ func (st *Store) initMainState() (state mainState, unnamed bool, err error) {
 	case err != nil:
 		return mainNone, false, err
 	case state == mainForeign:
-		return state, unnamed, initForeignMain(filepath.Join(st.Cfg.Data, string(mainStore)))
+		return state, unnamed, st.foreignMain()
 	case state == mainLost, state == mainNoHistory:
 		return state, unnamed, st.mainLostError(state, unnamed)
 	}

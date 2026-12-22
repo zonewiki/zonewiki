@@ -41,8 +41,9 @@ const (
 	mainLost
 	// mainNoHistory: on the list without a first commit, and no history in
 	// its folder, though git is there: made where git wasn't, or its
-	// history lost (one a stop left in place is listed without its commit
-	// too: listPlaced), which nothing on disk tells apart.
+	// history lost, which nothing on disk tells apart (an older line, or
+	// one of a history with several beginnings, names no commit either:
+	// firstCommitOf).
 	mainNoHistory
 )
 
@@ -178,7 +179,7 @@ func (st *Store) startMainRefused(state mainState, said formatSaid) error {
 	case state == mainLost, state == mainNoHistory:
 		return st.mainLostError(state, said.unnamed)
 	case state == mainForeign:
-		return initForeignMain(main)
+		return st.foreignMain()
 	case state == mainMade: // no format file
 		return formatMissing(st.Cfg.Data, string(mainStore), nil)
 	case said.unnamed:

@@ -297,7 +297,9 @@ func (st *Store) rescanStores() {
 // scanStart: what a scan begins from, read together under the table's
 // lock: the table's gen, the folder it reads, whether git keeps a
 // history (Cfg.Caps.History), and the table before (keys, unopenable;
-// served: it refused nothing; none where it refused).
+// served: it refused nothing; none where it refused); foreign: what is
+// said of a listed store's folder holding a repository off the list
+// (foreignRepo).
 type scanStart struct {
 	gen        uint64
 	data       string
@@ -305,6 +307,7 @@ type scanStart struct {
 	served     bool
 	keys       []storage.StoreKey
 	unopenable map[storage.StoreKey]error
+	foreign    func(key, dir string) error
 }
 
 // scanRead: what a scan read (storesOnDisk): the table's keys, why each
@@ -329,7 +332,8 @@ func (st *Store) scanBegins() (scanStart, bool) {
 	if st.repos.layout != place.SpaceStores || !st.repos.found {
 		return scanStart{}, false
 	}
-	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil}
+	at := scanStart{gen: st.repos.gen, data: st.Cfg.Data, history: st.Cfg.Caps.History, served: st.repos.refused == nil,
+		foreign: st.foreignRepo}
 	if at.served {
 		at.keys, at.unopenable = slices.Clone(st.repos.keys), maps.Clone(st.repos.unopenable)
 	}
@@ -406,7 +410,7 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 			read.keys = append(read.keys, userNoFolder(s, f, dir, read.unopenable)...)
 			continue
 		}
-		key, noOne, err := storeOnDisk(s, made, f, dir, at.history, read.unopenable)
+		key, noOne, err := at.storeOnDisk(s, made, f, dir, read.unopenable)
 		switch {
 		case err != nil:
 			failed = append(failed, err)
@@ -496,12 +500,12 @@ func keyFolder(key storage.StoreKey) storeFolder {
 }
 
 // storeOnDisk: f, at dir, is a key (storesOnDisk's rules), its why in
-// unopenable where it can't be opened (git keeping a history: keeps),
+// unopenable where it can't be opened (git keeping a history: at's),
 // or a repository no one's (noOne): one of no space or user listed, or
 // one listed whose repository isn't on made, the list of those Zonewiki
-// made (foreignRepoErr; git installed or not); an error where it can't
+// made (at.foreign; git installed or not); an error where it can't
 // be told.
-func storeOnDisk(s *Settings, made map[string]RepoMade, f storeFolder, dir string, keeps bool, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
+func (at scanStart) storeOnDisk(s *Settings, made map[string]RepoMade, f storeFolder, dir string, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
 	listed, err := storeListed(s, f)
 	switch {
 	case err != nil:
@@ -511,12 +515,12 @@ func storeOnDisk(s *Settings, made map[string]RepoMade, f storeFolder, dir strin
 	case !f.dir:
 		return false, false, nil
 	}
-	return folderOnDisk(listed, made, f, dir, keeps, unopenable)
+	return at.folderOnDisk(listed, made, f, dir, unopenable)
 }
 
 // folderOnDisk: storeOnDisk for f, a folder at dir, listed or not: by
 // whether it holds a repository and whether that is on made.
-func folderOnDisk(listed bool, made map[string]RepoMade, f storeFolder, dir string, keeps bool, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
+func (at scanStart) folderOnDisk(listed bool, made map[string]RepoMade, f storeFolder, dir string, unopenable map[storage.StoreKey]error) (key, noOne bool, err error) {
 	git, err := history.HasGitDir(dir)
 	switch {
 	case err != nil && !listed: // no key whatever its .git: never kept by an error
@@ -524,13 +528,13 @@ func folderOnDisk(listed bool, made map[string]RepoMade, f storeFolder, dir stri
 		return false, false, nil
 	case err != nil:
 		return false, false, err
-	case listed && !git && keeps:
+	case listed && !git && at.history:
 		unopenable[storage.StoreKey(f.key)] = noRepositoryHere(storage.StoreKey(f.key), dir)
 		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
 	case !listed && git:
 		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)
 	case git && made[f.key] == (RepoMade{}):
-		oplog.Logf("%v", foreignRepoErr(f.key, dir))
+		oplog.Logf("%v", at.foreign(f.key, dir))
 		return false, true, nil
 	}
 	return listed, !listed && git, nil

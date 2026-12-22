@@ -550,34 +550,30 @@ func markStoreTemp(tmp string, key storage.StoreKey) error {
 // folder. Not placed where it holds anything else or nothing (the
 // repository not made, or not renamed out) or the folder no .git; an
 // error where tmp, the file or the .git can't be read, or the file names
-// a key not of the name (nothing listed by it). first: a placed one's
-// first commit (firstCommitOf).
-func (st *Store) placedStoreOf(tmp, digest string) (key storage.StoreKey, first string, placed bool, err error) {
+// a key not of the name (nothing listed by it).
+func (st *Store) placedStoreOf(tmp, digest string) (key storage.StoreKey, placed bool, err error) {
 	es, err := os.ReadDir(tmp)
 	if err != nil || len(es) != 1 || es[0].Name() != storeTempKeyFile || !es[0].Type().IsRegular() {
-		return "", "", false, err
+		return "", false, err
 	}
 	b, err := os.ReadFile(filepath.Join(tmp, storeTempKeyFile))
 	if err != nil {
-		return "", "", false, err
+		return "", false, err
 	}
 	if key = storage.StoreKey(b); !repoKeyOK(string(key)) || storeKeyDigest(key) != digest {
-		return "", "", false, fmt.Errorf("%s names %q, no store of its name's", tmp, b)
+		return "", false, fmt.Errorf("%s names %q, no store of its name's", tmp, b)
 	}
 	placed, err = history.HasGitDir(filepath.Join(st.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(key)))))
-	if err == nil && placed {
-		first, err = st.firstCommitOf(key)
-	}
-	return key, first, placed, err
+	return key, placed, err
 }
 
 // firstCommitOf: the first commit of the store key's repository, as its
-// line on the list names it (RepoMade): "" without git, and where its
-// history has several beginnings (one joined by hand), so none can be
-// told to be Zonewiki's; an error where git can't say.
+// line on the list names it (RepoMade): "" where its history has several
+// beginnings (one joined by hand), so none can be told to be Zonewiki's;
+// an error where git can't say, or isn't installed.
 func (st *Store) firstCommitOf(key storage.StoreKey) (string, error) {
 	if !st.Cfg.Caps.History {
-		return "", nil
+		return "", fmt.Errorf("the first commit of the store %q can't be read: git isn't installed", key)
 	}
 	res := st.repoOf(key).RunGit("rev-list", "--max-parents=0", "HEAD")
 	if res.Code != 0 {
@@ -589,16 +585,59 @@ func (st *Store) firstCommitOf(key storage.StoreKey) (string, error) {
 	return "", nil
 }
 
+// cutOffUnread: why the store key, whose folder holds a repository off
+// the list, isn't on it, where a temp folder of its cut-off first write
+// is kept because git can't read its first commit (listPlacedStores): it
+// is Zonewiki's own, so nothing is to be adopted or moved. Nil where no
+// such folder is, or git can read it.
+func (st *Store) cutOffUnread(key string) error {
+	root := st.StatePath("tmp")
+	if there, _ := storeTempsThere(root); !there {
+		return nil // what is wrong there the start says (listPlacedStores)
+	}
+	es, _ := os.ReadDir(root)
+	for _, e := range es {
+		_, digest, ok := storeTempOf(e.Name())
+		if !ok || digest != storeKeyDigest(storage.StoreKey(key)) {
+			continue
+		}
+		k, placed, err := st.placedStoreOf(filepath.Join(root, e.Name()), digest)
+		if err != nil || !placed {
+			continue
+		}
+		if _, err := st.firstCommitOf(k); err != nil {
+			return fmt.Errorf("%s holds the repository Zonewiki made for the store %q; a stop came before it was put on "+
+				"%s/%s, and it isn't opened until it is there: %w. Leave the folder where it is, mend git and start again",
+				st.repoOf(k).dir(), key, people.StateDirName, ReposListName, err)
+		}
+	}
+	return nil
+}
+
+// foreignRepo: foreignRepoErr of the store key's folder dir, or why its
+// own repository isn't on the list yet (cutOffUnread).
+func (st *Store) foreignRepo(key, dir string) error {
+	return cmp.Or(st.cutOffUnread(key), foreignRepoErr(key, dir))
+}
+
+// foreignMain: initForeignMain, or why main/'s own repository isn't on
+// the list yet (cutOffUnread).
+func (st *Store) foreignMain() error {
+	main := string(mainStore)
+	return cmp.Or(st.cutOffUnread(main), initForeignMain(filepath.Join(st.Cfg.Data, main)))
+}
+
 // listPlacedStores: each store a stop or a failed listing cut off on its
 // first write between its rename into place and its listing (makeStore)
 // put on the list now, only key's where key isn't "" (the start: all):
 // its temp folder in .zone/tmp placed (placedStoreOf), its .git one the
-// list doesn't hold. The temp folder removed once
+// list doesn't hold, by its first commit (firstCommitOf; a key on the
+// list isn't asked for it). The temp folder removed once
 // listed, so a folder put there later is never taken for it. An error
 // where .zone/tmp is no folder (storeTempsThere) or it or the list
 // can't be read, or the list not written;
-// a temp folder that can't be judged (it, its key file or the key's
-// .git can't be read) is an error where key isn't "", else left, logged
+// a temp folder that can't be judged (it, its key file, the key's .git
+// or its first commit can't be read) is an error where key isn't "", else left, logged
 // and among kept (the start's dropStoreTemps leaves it too).
 func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, err error) {
 	root := st.StatePath("tmp")
@@ -617,46 +656,58 @@ func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, e
 			continue
 		}
 		tmp := filepath.Join(root, e.Name())
-		k, first, placed, err := st.placedStoreOf(tmp, digest)
-		if err != nil && key != "" {
+		why, err := st.listPlacedTemp(&list, tmp, how, digest)
+		switch {
+		case err != nil:
 			return nil, err
-		}
-		if err != nil {
+		case why != nil && key != "":
+			return nil, why
+		case why != nil:
 			kept[e.Name()] = true
-			oplog.Logf("left %s, of a store a stop may have cut off on its first write: %v", tmp, err)
-			continue
-		}
-		if !placed {
-			continue
-		}
-		if err := st.listPlaced(&list, RepoMade{Key: string(k), How: how, Sha: first}); err != nil {
-			return nil, err
-		}
-		if err := os.RemoveAll(tmp); err != nil {
-			return nil, err
+			oplog.Logf("left %s, of a store a stop may have cut off on its first write: %v", tmp, why)
 		}
 	}
 	return kept, nil
 }
 
-// listPlaced: the placed store m.Key put on the list where it isn't, as
-// m says it; the list read into *list first where it isn't yet (a start with
-// no placed temp folder never reads it).
-func (st *Store) listPlaced(list *map[string]RepoMade, m RepoMade) (err error) {
+// listPlacedTemp: listPlacedStores for the temp folder tmp, whose name
+// holds how and digest: where placed, its key put on the list if it isn't
+// there, then tmp removed; why it can't be judged (tmp then left as it
+// is), or the error that ends the listing. list as onListOnce's.
+func (st *Store) listPlacedTemp(list *map[string]RepoMade, tmp, how, digest string) (why, err error) {
+	key, placed, why := st.placedStoreOf(tmp, digest)
+	if why != nil || !placed {
+		return why, nil
+	}
+	listed, err := st.onListOnce(list, string(key))
+	if err != nil {
+		return nil, err
+	}
+	if !listed {
+		first, why := st.firstCommitOf(key)
+		if why != nil {
+			return why, nil
+		}
+		if err := st.listMade(RepoMade{Key: string(key), How: how, Sha: first}); err != nil {
+			return nil, err
+		}
+		oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after it was in place", key,
+			people.StateDirName, ReposListName)
+	}
+	return nil, os.RemoveAll(tmp)
+}
+
+// onListOnce: key is on the list of the repositories Zonewiki made, read
+// into *list first where it isn't yet (a start with no placed temp
+// folder never reads it).
+func (st *Store) onListOnce(list *map[string]RepoMade, key string) (listed bool, err error) {
 	if *list == nil {
 		if *list, err = readReposList(st.Cfg.Data); err != nil {
-			return err
+			return false, err
 		}
 	}
-	if _, listed := (*list)[m.Key]; listed {
-		return nil
-	}
-	if err := st.listMade(m); err != nil {
-		return err
-	}
-	oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after it was in place", m.Key,
-		people.StateDirName, ReposListName)
-	return nil
+	_, listed = (*list)[key]
+	return listed, nil
 }
 
 // storeUnlisted: nil where the settings in effect now list the store key
@@ -703,20 +754,21 @@ func (st *Store) placeStore(key storage.StoreKey, made, dir string, l Landing) (
 // that can't be opened where it is a folder without a repository and
 // git is installed (keyMade with why); an error where it is no folder,
 // or no key: a repository not on the list of those Zonewiki made
-// (foreignRepoErr), or a list that can't be read. Nothing at dir is
-// renamed over or changed, and no git runs there.
+// (foreignRepo), or a list that can't be read. Nothing at dir is
+// renamed over or changed, and no git runs in another's repository.
 func (st *Store) storeThere(key storage.StoreKey, dir string, isDir bool) error {
 	made, err := readReposList(st.Cfg.Data)
 	if err != nil {
 		return err
 	}
 	unopenable := map[storage.StoreKey]error{}
-	isKey, noOne, err := storeOnDisk(st.Settings(), made, storeFolderOf(key, isDir), dir, st.Cfg.Caps.History, unopenable)
+	at := scanStart{history: st.Cfg.Caps.History, foreign: st.foreignRepo}
+	isKey, noOne, err := at.storeOnDisk(st.Settings(), made, storeFolderOf(key, isDir), dir, unopenable)
 	switch {
 	case err != nil:
 		return err
 	case noOne:
-		return foreignRepoErr(string(key), dir)
+		return st.foreignRepo(string(key), dir)
 	case !isKey:
 		return fmt.Errorf("the store %q can't be made: %s is there and no store's", key, dir)
 	}
