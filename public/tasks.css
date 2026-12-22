@@ -71,8 +71,8 @@
 }
 .tasks-places .tasks-place {
   flex: none; display: inline-flex; align-items: center; gap: .4rem;
-  height: 1.5rem; padding: 0 .65rem; border-radius: 999px;
-  color: var(--muted); text-decoration: none; font-size: .8125rem; white-space: nowrap;
+  height: 1.5rem; padding: 0 .65rem; border-radius: var(--radius-round);
+  color: var(--muted); text-decoration: none; font-size: var(--text-xs); white-space: nowrap;
   transition: background .15s, color .15s;
 }
 .tasks-places .tasks-place .tasks-place-label { text-box: trim-both cap alphabetic; }
@@ -108,12 +108,12 @@
 .lists-more-panel {
   position: absolute; z-index: 30; top: calc(100% + 6px); left: 0;
   display: flex; flex-direction: column; min-width: 12rem; max-width: min(22rem, 90vw); max-height: min(60vh, 26rem); overflow-y: auto;
-  padding: .3rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--surface);
+  padding: .3rem; border: 1px solid var(--border); border-radius: var(--radius-m-r60); background: var(--surface);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
 }
 .lists-more-item {
-  display: flex; align-items: center; gap: .4rem; padding: .35rem .6rem; border-radius: .4rem;
-  color: var(--fg); text-decoration: none; font-size: .875rem; white-space: nowrap;
+  display: flex; align-items: center; gap: .4rem; padding: .35rem .6rem; border-radius: var(--radius-m-r40);
+  color: var(--fg); text-decoration: none; font-size: var(--text-s); white-space: nowrap;
 }
 .lists-more-item:hover, .lists-more-item:focus-visible { background: var(--btn-bg); text-decoration: none; }
 .lists-more-item[aria-current] { font-weight: 600; background: color-mix(in srgb, var(--fg) 8%, var(--btn-bg)); }
@@ -121,13 +121,13 @@
 .lists-more-name { overflow: hidden; text-overflow: ellipsis; }
 .lists-more-rule { width: 100%; margin: .3rem 0; border: 0; border-top: 1px solid var(--border); }
 /* Your lists, Other lists. */
-.lists-more-head { margin: .35rem .6rem .1rem; font-size: .7rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.lists-more-head { margin: .35rem .6rem .1rem; font-size: var(--text-xs-70); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .lists-more-head[hidden] { display: none; }
-.lists-more-filter { margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: .875rem; }
+.lists-more-filter { margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-s); }
 /* A list this browser hasn't shown before (someone else made it): "new"
    beside its name, and a dot on More until it has been opened. */
 .lists-more-new {
-  margin-left: auto; padding: 0 .4rem; border-radius: 999px; font-size: .7rem; font-weight: 600;
+  margin-left: auto; padding: 0 .4rem; border-radius: var(--radius-round); font-size: var(--text-xs-70); font-weight: 600;
   color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .lists-more-btn.has-new::after {
@@ -158,19 +158,19 @@
    close to what it names, small, light and spaced so it reads as no list.
    Names start in one line; a lock or people after the name, the counts at
    the line's end; the current one shaded as a pill is. */
-.lists-rail { display: flex; flex-direction: column; font-size: .875rem; --rail-line: 1.9rem; }
+.lists-rail { display: flex; flex-direction: column; font-size: var(--text-s); --rail-line: 1.9rem; }
 .lists-rail-group { display: flex; flex-direction: column; }
 .lists-rail-group + .lists-rail-group { margin-top: 1.4rem; }
 .lists-rail-head {
   margin: 0; padding: 0 .6rem .25rem;
-  font-size: .6875rem; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  font-size: var(--text-xs-6875); font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
   color: color-mix(in srgb, var(--muted) 75%, transparent);
 }
 /* Other lists, inside the group of Your lists: the room a group has. */
 .lists-rail-item + .lists-rail-head { margin-top: 1.4rem; }
 .lists-rail-item {
   display: flex; align-items: center; gap: .35rem; min-width: 0; min-height: var(--rail-line);
-  padding: 0 .6rem; border-radius: .4rem;
+  padding: 0 .6rem; border-radius: var(--radius-m-r40);
   color: var(--fg); text-decoration: none; line-height: 1.3;
 }
 .lists-rail-item:hover, .lists-rail-item:focus-visible { background: var(--btn-bg); color: var(--fg); text-decoration: none; }
@@ -197,7 +197,7 @@
 .lists-rail-item .module-counts { margin-left: auto; flex: none; }
 .lists-rail-item .module-focus { display: none; }
 .lists-rail-item .lists-more-new { flex: none; }
-.lists-rail-filter { margin: 0 0 .25rem; padding: .25rem .5rem; font: inherit; font-size: .8125rem; }
+.lists-rail-filter { margin: 0 0 .25rem; padding: .25rem .5rem; font: inherit; font-size: var(--text-xs); }
 .lists-rail[data-reorder] .lists-rail-pins .lists-rail-item[draggable="true"] { cursor: grab; }
 .lists-rail .lists-rail-item.is-dragging { opacity: .45; }
 
@@ -216,7 +216,7 @@
    switch, the current one filled with the primary colour. */
 .view-tabs {
   display: inline-flex; flex: none;
-  border: 1px solid var(--btn-primary); border-radius: 4px; overflow: hidden;
+  border: 1px solid var(--btn-primary); border-radius: var(--radius-s); overflow: hidden;
 }
 .view-tabs button {
   /* Flex-centre the label in a fixed-height box with line-height 1: the text
@@ -225,7 +225,7 @@
   display: inline-flex; align-items: center; justify-content: center;
   height: 1.65rem; padding: 0 .75rem; border: none; margin: 0;
   background: transparent; color: var(--fg);
-  font: inherit; font-size: .85rem; font-weight: 600; line-height: 1;
+  font: inherit; font-size: var(--text-s-85); font-weight: 600; line-height: 1;
   cursor: pointer; white-space: nowrap;
 }
 .view-tabs button + button { border-left: 1px solid var(--btn-primary); }
@@ -247,8 +247,8 @@
   align-items: center; justify-content: flex-end;
 }
 .tasks-toolbar select, .tasks-toolbar input {
-  padding: .25rem .5rem; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--surface); color: var(--fg); font-size: .8rem;
+  padding: .25rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-s);
+  background: var(--surface); color: var(--fg); font-size: var(--text-xs-80);
 }
 .tasks-toolbar select {
   appearance: none; -webkit-appearance: none;
@@ -264,7 +264,7 @@
    outrank `.tasks-toolbar input` and `.task-field input`. */
 div.chip-input {
   display: flex; flex-wrap: wrap; align-items: center; gap: .2rem; min-width: 0;
-  padding: .15rem .3rem; border: 1px solid var(--border); border-radius: 4px;
+  padding: .15rem .3rem; border: 1px solid var(--border); border-radius: var(--radius-s);
   background: var(--surface); cursor: text;
 }
 div.chip-input:focus-within { border-color: var(--link); }
@@ -278,7 +278,7 @@ div.chip-input > input {
    a chip the viewer put there, at its end. */
 .chip-input-clear {
   display: none; flex: none; border: none; background: none; color: var(--muted); cursor: pointer;
-  font: inherit; font-size: 1.1rem; line-height: 1; padding: .1rem .35rem; border-radius: 3px;
+  font: inherit; font-size: var(--text-l-110); line-height: 1; padding: .1rem .35rem; border-radius: var(--radius-s-3);
 }
 .chip-input-clear:hover { color: var(--fg); background: var(--code-bg); }
 div.chip-input:has(> input:not(:placeholder-shown)) > .chip-input-clear,
@@ -287,7 +287,7 @@ div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-clear { disp
 /* Save as tab (js/taskeditabs.js): a disk beside the ×, while it is there. */
 .chip-input-save {
   display: none; flex: none; border: none; background: none; cursor: pointer;
-  line-height: 1; padding: .2rem .3rem; border-radius: 3px;
+  line-height: 1; padding: .2rem .3rem; border-radius: var(--radius-s-3);
 }
 .chip-input-save::before {
   content: ""; display: block; width: .9rem; height: .9rem; background: var(--link);
@@ -310,13 +310,13 @@ div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-save { displ
 /* In a dialog the modal's text-field rule would draw a second box. */
 .modal div.chip-input > input[type="text"] { width: auto; padding: .1rem .2rem; border: none; }
 .tag-chip {
-  display: inline-flex; align-items: center; font-size: .75rem; line-height: 1.4;
-  padding: 0 0 0 .4rem; border-radius: 3px; background: var(--code-bg); color: var(--fg);
+  display: inline-flex; align-items: center; font-size: var(--text-xs-75); line-height: 1.4;
+  padding: 0 0 0 .4rem; border-radius: var(--radius-s-3); background: var(--code-bg); color: var(--fg);
   white-space: nowrap;
 }
 .tag-chip-x {
   border: none; background: none; color: var(--muted); cursor: pointer;
-  font: inherit; font-size: .85rem; line-height: 1; padding: .1rem .3rem;
+  font: inherit; font-size: var(--text-s-85); line-height: 1; padding: .1rem .3rem;
 }
 .tag-chip-x:hover { color: var(--fg); }
 /* Set by the embed (list= and tag= filter words): no ×. */
@@ -354,11 +354,11 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 /* Tabs the line can't hold, under More ▾ at its end. */
 .view-tabs [data-folded] { display: none; }
 .tasks-tabs-more[hidden] { display: none; }
-.tasks-header .tasks-tabs-more { flex: none; padding-inline: .5rem; color: var(--muted); font-size: .85rem; }
+.tasks-header .tasks-tabs-more { flex: none; padding-inline: .5rem; color: var(--muted); font-size: var(--text-s-85); }
 /* Who a new tab is for, in the Save as tab dialog: Just me / Everyone. */
 .task-tab-whom { display: flex; gap: 1rem; align-items: center; border: 0; padding: 0; margin: .5rem 0 0; }
 .task-tab-whom[hidden] { display: none; }
-.task-tab-whom legend { float: left; margin-right: .25rem; font-size: .85rem; color: var(--muted); }
+.task-tab-whom legend { float: left; margin-right: .25rem; font-size: var(--text-s-85); color: var(--muted); }
 .task-tab-whom label { display: inline-flex; gap: .3rem; align-items: center; }
 
 /* Closed is not a tab (it is rarely needed): a quiet link under the list
@@ -366,37 +366,37 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .tasks-footer { display: flex; justify-content: flex-end; margin-top: .4rem; }
 .tasks-closed-link {
   background: none; border: none; padding: .3rem .2rem; margin: 0;
-  font: inherit; font-size: .8rem; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: var(--text-xs-80); color: var(--muted); cursor: pointer;
 }
 .tasks-closed-link:hover { color: var(--link); text-decoration: underline; }
 /* /tasks?list=…: where the list comes from; Pinned: the lists it shows. */
-.tasks-list-home { margin: -.5rem 0 1rem; font-size: .85rem; color: var(--muted); }
+.tasks-list-home { margin: -.5rem 0 1rem; font-size: var(--text-s-85); color: var(--muted); }
 /* Closed: what these lines say is of the open tasks (js/tasktabs.js). */
 .tasks-shows-closed > .tasks-list-home { display: none; }
-.task-quick-preview { margin-top: .25rem; font-size: .8rem; color: var(--link); }
+.task-quick-preview { margin-top: .25rem; font-size: var(--text-xs-80); color: var(--link); }
 .task-quick-preview[hidden] { display: none; }
 /* A new task's list (and Private), under its title. */
-.task-field > p.task-edit-target { margin: .3rem 0 0; font-size: .8rem; color: var(--muted); }
+.task-field > p.task-edit-target { margin: .3rem 0 0; font-size: var(--text-xs-80); color: var(--muted); }
 .task-edit-target[hidden] { display: none; }
 /* A task for someone, with no shared list to go to: in the colour of the
    dialog's other warning (the dialog is outside .tasks-app and its tokens). */
-.task-field > p.task-edit-target-warn, p.task-props-note.task-edit-target-warn { color: #b45309; font-weight: 600; }
+.task-field > p.task-edit-target-warn, p.task-props-note.task-edit-target-warn { color: var(--warning-text); font-weight: 600; }
 /* The List field then: where the shared list is chosen (askForList in
    js/taskmodal.js), marked in the same colour. */
-.task-prop.task-prop-warn, .task-prop.task-prop-warn:hover { border-color: #b45309; box-shadow: 0 0 0 1px #b45309; }
-.task-prop.task-prop-warn .task-prop-label { color: #b45309; }
+.task-prop.task-prop-warn, .task-prop.task-prop-warn:hover { border-color: var(--warning-text); box-shadow: 0 0 0 1px var(--warning-text); }
+.task-prop.task-prop-warn .task-prop-label { color: var(--warning-text); }
 /* Start after Due in the edit modal (syncDateWarning in js/taskdates.js). */
 .task-date-warning {
   display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem;
-  margin: -.25rem 0 .75rem; font-size: .85rem; color: #b45309;
+  margin: -.25rem 0 .75rem; font-size: var(--text-s-85); color: var(--warning-text);
 }
 .task-date-warning[hidden] { display: none; }
-.task-date-warning .btn { padding: .2rem .55rem; font-size: .8rem; }
+.task-date-warning .btn { padding: .2rem .55rem; font-size: var(--text-xs-80); }
 /* Batch mode (Make task with several lines): the titles instead of the field. */
 .task-edit-batch-list { margin: .1rem 0 .35rem; padding-left: 1.2rem; max-height: 10rem; overflow-y: auto; }
 .task-edit-batch-list li { margin: .1rem 0; }
-.task-edit-batch-list .task-batch-warn { color: #b45309; font-weight: 600; }
-.tasks-closed-link:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+.task-edit-batch-list .task-batch-warn { color: var(--warning-text); font-weight: 600; }
+.tasks-closed-link:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: var(--radius-s-3); }
 @media (pointer: coarse) { .tasks-closed-link { padding: .6rem .4rem; } }
 
 /* .tasks-app wrapper raises specificity above `.page-content ul` (line ~213),
@@ -414,7 +414,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
   /* Line height 1, and .075rem more padding above than below: capitals have
      no descenders, so they sit above the line's middle (a taller line put
      even more room below them), and the text looked high. */
-  font-size: .65rem; line-height: 1; font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
+  font-size: var(--text-xs-65); line-height: 1; font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
   /* A heading on a line, not a filled bar: lighter, so the cards and their
      urgency colours stand out. */
   color: var(--muted); background: none;
@@ -431,7 +431,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .board-day-label { position: relative; padding-left: 1.1rem; }
 .board-day-fold::before {
   content: "▾"; position: absolute; left: 0; top: 50%; width: .9rem; margin-top: -.5em;
-  font-size: 1rem; line-height: 1; text-align: center; transition: transform .15s;
+  font-size: var(--text-m); line-height: 1; text-align: center; transition: transform .15s;
 }
 .board-day--folded .board-day-fold::before { transform: rotate(-90deg); }
 .board-day--foldable { cursor: pointer; user-select: none; }
@@ -447,10 +447,10 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 }
 .board-day-due::before { content: "· "; }
 .board-day-due:hover, .board-day-due:focus-visible { color: var(--fg); text-decoration: underline; }
-.board-day-due.board-day-overdue { color: #dc2626; }  /* Unplanned's overdue tasks, red as on the cards */
+.board-day-due.board-day-overdue { color: var(--overdue); }  /* Unplanned's overdue tasks, red as on the cards */
 @media (pointer: coarse) { .board-day-due { padding: .4rem .5rem; margin: -.4rem 0; } }
-.board-day--over .board-day-count { color: #d97706; }  /* over capacity */
-.board-day-over-icon { color: #d97706; font-size: .8rem; margin-right: .25rem; cursor: default; }
+.board-day--over .board-day-count { color: var(--over-limit); }  /* over capacity */
+.board-day-over-icon { color: var(--over-limit); font-size: var(--text-xs-80); margin-right: .25rem; cursor: default; }
 /* Highlight the whole section while dragging a card over it. */
 .board-day-divider.board-drop-over {
   border-color: var(--btn-primary);
@@ -461,12 +461,12 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
    push the tasks off screen. The row is the drop target, so it is tall
    enough to hit; consecutive empty days stack tightly. */
 .board-day-divider.board-day--empty {
-  margin-top: .35rem; border-radius: 4px; min-height: 1.9rem; padding-block: .15rem 0;
+  margin-top: .35rem; border-radius: var(--radius-s); min-height: 1.9rem; padding-block: .15rem 0;
   border: 1px dashed var(--border);
 }
 .task-item + .board-day-divider.board-day--empty { margin-top: 1rem; }
 .board-day--empty .board-day-count { opacity: .5; }
-.board-day-divider.board-day--folded { border-radius: 4px; }
+.board-day-divider.board-day--folded { border-radius: var(--radius-s); }
 @media (pointer: coarse) {
   .board-day-divider.board-day--empty { min-height: 2.5rem; }
   .board-day-fold { padding-block: .5rem; margin-block: -.5rem; }
@@ -477,7 +477,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
   grid-template-columns: auto 1fr auto;
   grid-template-areas: "check title actions" ". meta meta" ". desc desc";
   column-gap: .5rem;
-  padding: .4rem .65rem; border: 1px solid var(--border); border-radius: 6px;
+  padding: .4rem .65rem; border: 1px solid var(--border); border-radius: var(--radius-m-6);
   margin-bottom: .3rem; background: var(--card-bg, var(--bg)); box-shadow: var(--card-shadow, none);
   transition: box-shadow .15s, opacity .15s;
 }
@@ -501,7 +501,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .task-item[data-swipe]::after {
   content: attr(data-swipe-label);
   position: absolute; top: 50%; transform: translateY(-50%);
-  font-size: .8rem; font-weight: 600; color: var(--muted); white-space: nowrap;
+  font-size: var(--text-xs-80); font-weight: 600; color: var(--muted); white-space: nowrap;
 }
 /* The label sits in the space the card uncovers: left of it on a right swipe. */
 .task-item[data-swipe-side="right"]::after { right: calc(100% + .75rem); }
@@ -510,10 +510,10 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
   border-color: var(--link); background: color-mix(in srgb, var(--link) 10%, var(--bg));
 }
 .task-item.task-swipe-armed[data-swipe="unplan"] {
-  border-color: #d97706; background: color-mix(in srgb, #d97706 10%, var(--bg));
+  border-color: var(--unplan); background: color-mix(in srgb, var(--unplan) 10%, var(--bg));
 }
 .task-item.task-swipe-armed[data-swipe="start"]::after { color: var(--link); }
-.task-item.task-swipe-armed[data-swipe="unplan"]::after { color: #d97706; }
+.task-item.task-swipe-armed[data-swipe="unplan"]::after { color: var(--unplan); }
 /* Dragging: the card stays in its place, faded (.task-dragging); the
    pointer or finger carries a chip with its title (dragChip), beside it
    and small, so the list under it and where the card lands stay in sight. */
@@ -521,8 +521,8 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
   position: fixed; z-index: 1000; pointer-events: none; box-sizing: border-box;
   max-width: min(18rem, calc(100vw - 16px)); padding: .3rem .75rem;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: .875rem; line-height: 1.4; color: var(--fg);
-  background: var(--surface); border: 1px solid var(--btn-primary); border-radius: 999px;
+  font-size: var(--text-s); line-height: 1.4; color: var(--fg);
+  background: var(--surface); border: 1px solid var(--btn-primary); border-radius: var(--radius-round);
   box-shadow: 0 4px 14px rgba(0,0,0,.2);
 }
 /* The mouse's (carryChip): the browser takes a picture of it off screen;
@@ -544,10 +544,10 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 /* Centred in the .3rem gap between cards (the 1px is the card's border). */
 .task-item.task-drop-before::before { top: calc(-.15rem - 6px); }
 .task-item.task-drop-after::before { bottom: calc(-.15rem - 6px); }
-.task-item.task-urg-overdue  { background: color-mix(in srgb, #dc2626 8%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, #dc2626 40%, var(--border)); }
-.task-item.task-urg-today    { background: color-mix(in srgb, #f97316 7%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, #f97316 35%, var(--border)); }
-.task-item.task-urg-soon     { background: color-mix(in srgb, #eab308 5%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, #eab308 28%, var(--border)); }
-.task-item.task-urg-upcoming { background: color-mix(in srgb, #22c55e 4%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, #22c55e 22%, var(--border)); }
+.task-item.task-urg-overdue  { background: color-mix(in srgb, var(--overdue) 8%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, var(--overdue) 40%, var(--border)); }
+.task-item.task-urg-today    { background: color-mix(in srgb, var(--due-today) 7%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, var(--due-today) 35%, var(--border)); }
+.task-item.task-urg-soon     { background: color-mix(in srgb, var(--due-soon) 5%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, var(--due-soon) 28%, var(--border)); }
+.task-item.task-urg-upcoming { background: color-mix(in srgb, var(--due-upcoming) 4%, var(--card-bg, var(--bg))); border-color: color-mix(in srgb, var(--due-upcoming) 22%, var(--border)); }
 /* Selection = accent ring + halo + a hue-neutral background shift. The shift
    is an inset fg-tinted overlay, so every card visibly changes color when
    selected while keeping its own hue: overdue stays red (just deeper), plain
@@ -577,7 +577,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .task-checkbox input { width: 1rem; height: 1rem; cursor: pointer; accent-color: var(--btn-primary); }
 
 .task-content { grid-area: title; min-width: 0; cursor: default; align-self: center; }
-.task-title { font-weight: 600; word-break: break-word; cursor: text; font-size: .9rem; line-height: 1.3; }
+.task-title { font-weight: 600; word-break: break-word; cursor: text; font-size: var(--text-s-90); line-height: 1.3; }
 .task-meta {
   grid-area: meta;
   display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .2rem; align-items: center;
@@ -598,7 +598,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 }
 .task-desc {
   grid-area: desc;
-  margin: .25rem 0 0; font-size: .85rem; color: var(--fg);
+  margin: .25rem 0 0; font-size: var(--text-s-85); color: var(--fg);
   padding-top: .2rem; min-width: 0;
   border-top: 1px dashed color-mix(in srgb, var(--fg) 10%, var(--border));
 }
@@ -636,38 +636,38 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 }
 :is(.task-desc, .task-notes-preview, .task-comment-body).page-content table { display: block; overflow-x: auto; width: auto; margin: .3rem 0; font-size: inherit; }
 :is(.task-desc, .task-notes-preview, .task-comment-body).page-content :is(th, td) { padding: .2rem .5rem; }
-:is(.task-desc, .task-notes-preview, .task-comment-body).page-content pre { font-size: .8rem; padding: .4rem .6rem; }
+:is(.task-desc, .task-notes-preview, .task-comment-body).page-content pre { font-size: var(--text-xs-80); padding: .4rem .6rem; }
 :is(.task-desc, .task-notes-preview, .task-comment-body).page-content hr { margin: .5rem 0; }
 :is(.task-desc, .task-notes-preview, .task-comment-body).page-content img { max-height: 16rem; width: auto; }
 
-.task-due { font-size: .75rem; color: var(--muted); }
-.task-date-info { font-size: .75rem; color: var(--muted); }
-.task-last-done { font-size: .75rem; color: var(--muted); }  /* keep task: "✓ Sep 21" */
+.task-due { font-size: var(--text-xs-75); color: var(--muted); }
+.task-date-info { font-size: var(--text-xs-75); color: var(--muted); }
+.task-last-done { font-size: var(--text-xs-75); color: var(--muted); }  /* keep task: "✓ Sep 21" */
 .task-comments-btn {   /* "💬 2": the task's comments, hover shows the latest */
   border: none; background: none; padding: 0; cursor: pointer;
-  font: inherit; font-size: .75rem; color: var(--muted);
+  font: inherit; font-size: var(--text-xs-75); color: var(--muted);
 }
 .task-comments-btn:hover { color: var(--fg); }
-.task-due.task-overdue { color: #dc2626; font-weight: 600; }
+.task-due.task-overdue { color: var(--overdue); font-weight: 600; }
 .task-due.task-due-today { color: var(--green-text, var(--btn-primary)); font-weight: 600; }
 
-.task-recurring { font-size: .85rem; color: var(--muted); }
-.task-private { font-size: .75rem; opacity: .75; }
+.task-recurring { font-size: var(--text-s-85); color: var(--muted); }
+.task-private { font-size: var(--text-xs-75); opacity: .75; }
 
 .task-tag {
   /* Plain muted words: a box per tag made every card busy. A list's tag
      keeps its tint and icon (below). */
-  font-size: .75rem; padding: .1rem .2rem;
-  border-radius: 3px; color: var(--muted);
+  font-size: var(--text-xs-75); padding: .1rem .2rem;
+  border-radius: var(--radius-s-3); color: var(--muted);
 }
 
 /* Who has the task, after its tags: a plain word like them,
    your own name in the accent colour, a name that can no longer be given
    tasks struck through. */
-.task-assignee { font-size: .75rem; padding: .1rem .2rem; border-radius: 3px; color: var(--muted); white-space: nowrap; }
+.task-assignee { font-size: var(--text-xs-75); padding: .1rem .2rem; border-radius: var(--radius-s-3); color: var(--muted); white-space: nowrap; }
 .task-assignee-me { color: var(--link); font-weight: 600; }
 /* A task someone else gave you that you haven't touched yet. */
-.task-new { font-size: .68rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; padding: .05rem .3rem; border-radius: 3px; background: var(--link); color: var(--bg); white-space: nowrap; }
+.task-new { font-size: var(--text-xs-68); font-weight: 600; letter-spacing: .03em; text-transform: uppercase; padding: .05rem .3rem; border-radius: var(--radius-s-3); background: var(--link); color: var(--bg); white-space: nowrap; }
 /* Any other news of a task (someone commented, closed it, mentioned you):
    in words, outlined, not the filled NEW. */
 .task-update-mark { text-transform: none; letter-spacing: 0; font-weight: 500; background: none; color: var(--link); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--link) 55%, transparent); }
@@ -732,17 +732,17 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 }
 /* The latest comments, under the notes. */
 .task-card-comments {
-  grid-area: comments; margin-top: .3rem; padding-top: .25rem; font-size: .85rem;
+  grid-area: comments; margin-top: .3rem; padding-top: .25rem; font-size: var(--text-s-85);
   border-top: 1px dashed color-mix(in srgb, var(--fg) 10%, var(--border));
 }
 .tasks-app .task-desc + .task-card-comments { margin-top: .6rem; }
 /* "Comments", over them: where the description ends. */
 .task-card-comments-label {
-  font-size: .7rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  font-size: var(--text-xs-70); font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
   color: var(--muted); margin-bottom: .15rem;
 }
 .tasks-app p.task-card-comment { margin: .1rem 0; line-height: 1.45; overflow-wrap: anywhere; }
-.task-comment-when { color: var(--muted); font-size: .75rem; margin-right: .25rem; }
+.task-comment-when { color: var(--muted); font-size: var(--text-xs-75); margin-right: .25rem; }
 /* A comment of more than a paragraph: its time on a line, the text under it. */
 div.task-card-comment { margin: .25rem 0; line-height: 1.45; overflow-wrap: anywhere; }
 div.task-card-comment > .task-comment-when { display: block; }
@@ -755,7 +755,7 @@ div.task-card-comment > .task-comment-when { display: block; }
 .tasks-app .task-card-comment + .task-card-comment { margin-top: .4rem; }
 .tasks-app .task-comments-more { margin-top: .35rem; }
 .task-comments-more {
-  background: none; border: none; padding: 0; font: inherit; font-size: .75rem;
+  background: none; border: none; padding: 0; font: inherit; font-size: var(--text-xs-75);
   color: var(--link); cursor: pointer;
 }
 
@@ -771,17 +771,16 @@ div.task-card-comment > .task-comment-when { display: block; }
 /* 📝: a task has notes (its line hides them; a click on it shows them).
    Shown open or not, so opening a line changes nothing on it. */
 .task-has-notes {
-  font: inherit; font-size: .8rem; padding: 0; border: none; background: none;
-  border-radius: 3px; cursor: pointer;
+  font: inherit; font-size: var(--text-xs-80); padding: 0; border: none; background: none;
+  border-radius: var(--radius-s-3); cursor: pointer;
 }
 .task-has-notes:hover { background: var(--code-bg); }
 /* Importance, before the title: "!" high, "↓" low; normal shows nothing.
    A low task steps back a little. */
 .task-importance { font-weight: 700; margin-right: .3rem; cursor: default; }
-.task-importance-high { color: #c2410c; }
+.task-importance-high { color: var(--importance-high); }
 .task-importance-low { color: color-mix(in srgb, var(--fg) 45%, transparent); font-weight: 500; }
 .task-item:has(.task-importance-low):not(.task-closed) .task-title { color: color-mix(in srgb, var(--fg) 62%, transparent); font-weight: 500; }
-@media screen and (prefers-color-scheme: dark) { .task-importance-high { color: #fb923c; } }
 /* "☑ 1/3": the notes have subtasks, so many done; all done, in the accent. */
 .task-subtasks { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .task-subtasks-done { color: var(--btn-primary); }
@@ -845,14 +844,14 @@ div.task-card-comment > .task-comment-when { display: block; }
    border's grey, the current choice shaded, not filled. */
 .tasks-cut {
   flex: none; display: inline-flex;
-  border: 1px solid var(--border); border-radius: 4px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius-s); overflow: hidden;
 }
 .tasks-cut[hidden], .tasks-cut button[hidden] { display: none; }
 .tasks-cut button {
   display: inline-flex; align-items: center; justify-content: center;
   height: 1.65rem; padding: 0 .55rem; border: none; margin: 0;
   background: transparent; color: var(--muted);
-  font: inherit; font-size: .8rem; line-height: 1;
+  font: inherit; font-size: var(--text-xs-80); line-height: 1;
   cursor: pointer; white-space: nowrap;
 }
 .tasks-cut button:not([hidden]) ~ button:not([hidden]) { border-left: 1px solid var(--border); }
@@ -866,19 +865,19 @@ div.task-card-comment > .task-comment-when { display: block; }
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.6rem; height: 1.6rem; padding: 0;
   background: none; border: none;
-  color: var(--muted); cursor: pointer; font-size: .8rem; line-height: 1;
-  border-radius: 3px; transition: color .15s, background .15s;
+  color: var(--muted); cursor: pointer; font-size: var(--text-xs-80); line-height: 1;
+  border-radius: var(--radius-s-3); transition: color .15s, background .15s;
 }
 .task-skip-btn:hover { background: var(--code-bg); color: var(--fg); }
 
-.task-wontdo-badge { color: #dc2626 !important; }
+.task-wontdo-badge { color: var(--wontdo) !important; }
 
 .task-actions {
   grid-area: actions; align-self: center;
   flex-shrink: 0; display: flex; align-items: center; gap: 0;
 }
 .task-clickable-date {
-  cursor: pointer; border-radius: 3px; transition: background .1s, color .1s;
+  cursor: pointer; border-radius: var(--radius-s-3); transition: background .1s, color .1s;
 }
 .task-clickable-date:hover { background: var(--code-bg); color: var(--fg); }
 /* An unset date's button (shown on hover): faded, but clearly there; full on its own hover */
@@ -889,11 +888,11 @@ div.task-card-comment > .task-comment-when { display: block; }
 .tasks-datepicker {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   box-shadow: 0 4px 16px rgba(0,0,0,.18);
   padding: .5rem;
   width: 15rem;
-  font-size: .8rem;
+  font-size: var(--text-xs-80);
   color: var(--fg);
   user-select: none;
 }
@@ -904,9 +903,9 @@ div.task-card-comment > .task-comment-when { display: block; }
 .tasks-datepicker .dp-title { font-weight: 600; }
 .tasks-datepicker .dp-nav {
   background: var(--btn-bg); color: var(--btn-fg);
-  border: 1px solid var(--border); border-radius: 4px;
+  border: 1px solid var(--border); border-radius: var(--radius-s);
   width: 1.6rem; height: 1.6rem; line-height: 1; cursor: pointer;
-  font-size: 1rem; padding: 0;
+  font-size: var(--text-m); padding: 0;
 }
 .tasks-datepicker .dp-nav:hover { background: var(--code-bg); }
 .tasks-datepicker .dp-weekdays,
@@ -914,12 +913,12 @@ div.task-card-comment > .task-comment-when { display: block; }
   display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px;
 }
 .tasks-datepicker .dp-weekdays span {
-  text-align: center; color: var(--muted); font-size: .7rem; padding: .15rem 0;
+  text-align: center; color: var(--muted); font-size: var(--text-xs-70); padding: .15rem 0;
 }
 .tasks-datepicker .dp-day {
   aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
   border: none; background: none; color: var(--fg);
-  border-radius: 4px; cursor: pointer; font-size: .8rem; padding: 0;
+  border-radius: var(--radius-s); cursor: pointer; font-size: var(--text-xs-80); padding: 0;
 }
 .tasks-datepicker button.dp-day:hover { background: var(--code-bg); }
 .tasks-datepicker .dp-blank { visibility: hidden; }
@@ -934,8 +933,8 @@ div.task-card-comment > .task-comment-when { display: block; }
 }
 .tasks-datepicker .dp-foot button {
   background: var(--btn-bg); color: var(--btn-fg);
-  border: 1px solid var(--border); border-radius: 4px;
-  padding: .2rem .5rem; cursor: pointer; font-size: .75rem;
+  border: 1px solid var(--border); border-radius: var(--radius-s);
+  padding: .2rem .5rem; cursor: pointer; font-size: var(--text-xs-75);
 }
 .tasks-datepicker .dp-foot button:hover { background: var(--code-bg); }
 /* Shortcuts above the month: Today, Tmrw, +2d, Mon, +1w. */
@@ -945,24 +944,24 @@ div.task-card-comment > .task-comment-when { display: block; }
 }
 .tasks-datepicker .dp-quick-btn {
   background: var(--btn-bg); color: var(--btn-fg);
-  border: 1px solid var(--border); border-radius: 4px;
-  padding: .25rem .2rem; cursor: pointer; font-size: .75rem; white-space: nowrap;
+  border: 1px solid var(--border); border-radius: var(--radius-s);
+  padding: .25rem .2rem; cursor: pointer; font-size: var(--text-xs-75); white-space: nowrap;
   flex: 1 1 auto; min-width: 0;
 }
 .tasks-datepicker .dp-quick-btn:hover { background: var(--code-bg); }
 .tasks-datepicker .dp-quick-btn.dp-selected { border-color: var(--btn-primary); }
 .tasks-datepicker .dp-quick-btn:disabled { opacity: .3; cursor: default; }
-@media (pointer: coarse) { .tasks-datepicker .dp-quick-btn { padding: .55rem .1rem; font-size: .85rem; } }
+@media (pointer: coarse) { .tasks-datepicker .dp-quick-btn { padding: .55rem .1rem; font-size: var(--text-s-85); } }
 /* Planned tasks (tasks.js taskHTML): in Focus already (start today or
    earlier) amber, planned later slate blue, the same on every tab. A due/overdue
    urgency colour wins. */
-.task-item.task-planned-now:not(.task-urg-overdue):not(.task-urg-today)   { border-left: 3px solid #f59e0b; }
-.task-item.task-planned-later:not(.task-urg-overdue):not(.task-urg-today) { border-left: 3px solid #7d9fbd; }
+.task-item.task-planned-now:not(.task-urg-overdue):not(.task-urg-today)   { border-left: 3px solid var(--planned-now); }
+.task-item.task-planned-later:not(.task-urg-overdue):not(.task-urg-today) { border-left: 3px solid var(--planned-later); }
 /* A card without the coloured edge (unplanned, or due/overdue) makes up its
    2px in padding, so checkbox and title line up on every card, every tab. */
 .task-item:not(.task-planned-now, .task-planned-later),
 .task-item:is(.task-urg-overdue, .task-urg-today) { padding-left: calc(.65rem + 2px); }
-.task-start-info.start-now   { color: var(--amber-text, #d97706) !important; font-weight: 600; }
+.task-start-info.start-now   { color: var(--amber-text, var(--start-today)) !important; font-weight: 600; }
 .task-start-info.start-later { color: var(--blue-text, #3d6a8e) !important; }
 
 
@@ -970,10 +969,10 @@ div.task-card-comment > .task-comment-when { display: block; }
   list-style: none;
   display: flex; align-items: center; justify-content: space-between;
   gap: .5rem; margin: 0 0 .4rem; padding: .25rem .5rem;
-  font-size: .75rem; color: var(--muted);
-  background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px;
+  font-size: var(--text-xs-75); color: var(--muted);
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-s);
 }
-.today-over-limit { color: #d97706; }
+.today-over-limit { color: var(--over-limit); }
 
 .tasks-empty .btn { margin-left: .5rem; }
 
@@ -983,8 +982,8 @@ div.task-card-comment > .task-comment-when { display: block; }
   position: fixed; z-index: 900; left: 50%; bottom: 1.5rem; transform: translateX(-50%);
   display: flex; align-items: center; gap: .4rem; max-width: calc(100vw - 2rem);
   padding: .4rem .45rem .4rem .9rem;
-  background: var(--nav-bg); border: 1px solid var(--border); border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: .9rem;
+  background: var(--nav-bg); border: 1px solid var(--border); border-radius: var(--radius-l-10);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); font-size: var(--text-s-90);
 }
 .tasks-selbar[hidden] { display: none; }
 .tasks-selbar-count { font-weight: 600; white-space: nowrap; margin-right: .2rem; }
@@ -1022,7 +1021,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   .tasks-selbar-count { flex: 1; }
   .tasks-selbar-actions { order: 1; flex-basis: 100%; flex-wrap: wrap; }
   .tasks-selbar-actions .btn { flex: 1 1 auto; padding-inline: .5rem; }
-  .tasks-selbar .btn { min-height: 2.75rem; font-size: .9rem; }
+  .tasks-selbar .btn { min-height: 2.75rem; font-size: var(--text-s-90); }
   body:has(.tasks-selbar:not([hidden])) .action-buttons { display: none; }
   body:has(.tasks-selbar:not([hidden])) main { padding-bottom: calc(8.5rem + env(safe-area-inset-bottom)); }
   body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: calc(8rem + env(safe-area-inset-bottom)); }
@@ -1036,31 +1035,31 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 }
 .bulk-tag-row {
   display: flex; align-items: center; gap: .6rem; width: 100%;
-  padding: .35rem .4rem; border: none; border-radius: 4px; margin: 0;
+  padding: .35rem .4rem; border: none; border-radius: var(--radius-s); margin: 0;
   background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer;
 }
 .bulk-tag-row:hover, .bulk-tag-row:focus-visible { background: var(--code-bg); outline: none; }
-.bulk-tag-row .task-tag { font-size: .85rem; }
+.bulk-tag-row .task-tag { font-size: var(--text-s-85); }
 .bulk-tag-box {
-  flex: none; width: 1rem; height: 1rem; border: 1.5px solid var(--muted); border-radius: 3px;
+  flex: none; width: 1rem; height: 1rem; border: 1.5px solid var(--muted); border-radius: var(--radius-s-3);
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: .75rem; font-weight: 700; line-height: 1; color: var(--bg);
+  font-size: var(--text-xs-75); font-weight: 700; line-height: 1; color: var(--bg);
 }
 .bulk-tag-row[aria-checked="true"] .bulk-tag-box { background: var(--btn-primary); border-color: var(--btn-primary); }
 .bulk-tag-row[aria-checked="true"] .bulk-tag-box::after { content: "✓"; }
 .bulk-tag-row[aria-checked="mixed"] .bulk-tag-box { border-color: var(--btn-primary); color: var(--btn-primary); }
 .bulk-tag-row[aria-checked="mixed"] .bulk-tag-box::after { content: "–"; }
 .bulk-tag-row[aria-checked="false"] .task-tag { text-decoration: line-through; opacity: .6; }
-.bulk-tag-count { margin-left: auto; font-size: .75rem; color: var(--muted); }
+.bulk-tag-count { margin-left: auto; font-size: var(--text-xs-75); color: var(--muted); }
 /* The list dialog (openBulkListModal): the lists as rows, the selection's own ticked. */
 .bulk-list-mark { flex: none; width: 1rem; text-align: center; color: var(--btn-primary); font-weight: 700; }
-.bulk-list-none { font-size: .85rem; color: var(--muted); }
+.bulk-list-none { font-size: var(--text-s-85); color: var(--muted); }
 /* Its last row, New list…, and the name it asks for in the rows' place. */
 .bulk-list-new .bulk-list-mark { color: var(--muted); }
 .bulk-list-modal .bulk-tag-list[hidden], .bulk-list-form[hidden], .bulk-list-actions[hidden],
 .bulk-list-note[hidden], .bulk-list-modal .rename-error[hidden] { display: none; }
-.bulk-list-note { margin: 0; font-size: .8rem; color: var(--muted); }
-.bulk-assign-modal .task-assignee { font-size: .85rem; }
+.bulk-list-note { margin: 0; font-size: var(--text-xs-80); color: var(--muted); }
+.bulk-assign-modal .task-assignee { font-size: var(--text-s-85); }
 @media (hover: none) { .bulk-tag-row { min-height: 44px; } }
 
 /* ⋯ per-card menu button + the menu itself. The expand button (a chevron)
@@ -1070,8 +1069,8 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-menu-btn, .task-expand-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.6rem; height: 1.6rem; padding: 0; margin: 0;
-  background: none; border: none; border-radius: 3px;
-  color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1;
+  background: none; border: none; border-radius: var(--radius-s-3);
+  color: var(--muted); cursor: pointer; font-size: var(--text-m); line-height: 1;
 }
 .task-menu-btn:hover, .task-expand-btn:hover { background: var(--code-bg); color: var(--fg); }
 .task-expand-btn svg { transition: transform .15s; }
@@ -1082,18 +1081,18 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-menu, .page-menu {
   position: fixed; z-index: 1000; min-width: 12rem; max-width: 18rem;
   display: flex; flex-direction: column; padding: .3rem;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
 }
 .task-menu-title {
-  padding: .3rem .6rem .4rem; font-size: .75rem; font-weight: 600; color: var(--muted);
+  padding: .3rem .6rem .4rem; font-size: var(--text-xs-75); font-weight: 600; color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   border-bottom: 1px solid var(--border); margin-bottom: .2rem;
 }
 .task-menu button, .page-menu button {
   display: block; width: 100%; text-align: left;
-  padding: .4rem .6rem; border: none; border-radius: 4px; margin: 0;
-  background: none; color: var(--fg); font: inherit; font-size: .85rem; cursor: pointer;
+  padding: .4rem .6rem; border: none; border-radius: var(--radius-s); margin: 0;
+  background: none; color: var(--fg); font: inherit; font-size: var(--text-s-85); cursor: pointer;
 }
 .task-menu button:hover, .task-menu button:focus-visible,
 .page-menu button:hover, .page-menu button:focus-visible { background: var(--code-bg); outline: none; }
@@ -1103,7 +1102,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-menu { max-width: 22rem; }
 .task-menu-sep { border: 0; border-top: 1px solid var(--border); margin: .25rem .3rem; height: 0; }
 .task-menu-row { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; padding: .15rem .3rem .15rem .6rem; }
-.task-menu-row-label { margin-right: auto; padding-right: .5rem; font-size: .85rem; }
+.task-menu-row-label { margin-right: auto; padding-right: .5rem; font-size: var(--text-s-85); }
 .task-menu .task-menu-row button {
   width: auto; padding: .2rem .45rem; border: 1px solid var(--border); white-space: nowrap;
 }
@@ -1112,7 +1111,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
    (no part of the button's name: the alternative text is empty). */
 @media (hover: hover) and (pointer: fine) {
   .task-menu button[data-key] { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5rem; }
-  .task-menu button[data-key]::after { content: attr(data-key) / ""; color: var(--muted); font-size: .75rem; }
+  .task-menu button[data-key]::after { content: attr(data-key) / ""; color: var(--muted); font-size: var(--text-xs-75); }
 }
 
 /* Touch devices: no hover, fat fingers. The ⋯ menu carries won't-do/skip, so
@@ -1142,7 +1141,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   .task-item[data-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   /* Sideways moves on a card are swipes (tasks.js), not the browser's pan. */
   .task-item { touch-action: pan-y; }
-  .task-menu-btn, .task-expand-btn { width: 2.5rem; height: 2.5rem; font-size: 1.25rem; }
+  .task-menu-btn, .task-expand-btn { width: 2.5rem; height: 2.5rem; font-size: var(--text-l-125); }
   .tasks-app .task-actions { min-width: 5rem; }
   .task-checkbox input { width: 1.35rem; height: 1.35rem; }
   /* A finger-sized target: the label reaches into the card's padding and
@@ -1153,28 +1152,28 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   }
   .task-clickable-date { padding: .25rem .35rem; }
   .tasks-empty .btn {
-    display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .75rem; font-size: .8rem;
+    display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .75rem; font-size: var(--text-xs-80);
   }
-  .task-menu button, .page-menu button, .page-menu a { padding: .7rem .8rem; font-size: 1rem; }
+  .task-menu button, .page-menu button, .page-menu a { padding: .7rem .8rem; font-size: var(--text-m); }
   .task-menu-row { padding: .3rem .2rem .3rem .8rem; }
-  .task-menu-row-label { font-size: 1rem; padding-right: .3rem; }
-  .task-menu .task-menu-row button { padding: .5rem .45rem; font-size: .95rem; }
+  .task-menu-row-label { font-size: var(--text-m); padding-right: .3rem; }
+  .task-menu .task-menu-row button { padding: .5rem .45rem; font-size: var(--text-m-95); }
   /* iOS Safari zooms the page on focusing a field under 16px */
   /* (element-qualified so it outranks the later .task-field input rules) */
   dialog.task-edit-modal :is(input, textarea, select, .date-trigger),
-  .tasks-toolbar input, .tasks-toolbar select { font-size: 16px; }
+  .tasks-toolbar input, .tasks-toolbar select { font-size: var(--text-input); }
 }
 
 /* Plan: Today's carried-over tasks, their header count and "since" badge */
-.board-day-due.board-day-carried { color: var(--amber-text, #d97706); }
-.task-carried .task-start-info { color: var(--amber-text, #d97706); }
+.board-day-due.board-day-carried { color: var(--amber-text, var(--start-today)); }
+.task-carried .task-start-info { color: var(--amber-text, var(--start-today)); }
 
 /* A light label in a list: the Open list's sort headings, and Updates
    with the tab's own tasks under it on My tasks' Today */
 .plan-subdivider {
   list-style: none; display: flex; align-items: center; gap: .5rem;
   margin: .7rem 0 .55rem; padding: 0 .25rem;
-  font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted);
+  font-size: var(--text-xs-65); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted);
 }
 .plan-subdivider::after { content: ''; flex: 1; border-top: 1px solid var(--border); order: 1; }
 .plan-subdivider .board-day-count { order: 2; font-weight: 400; letter-spacing: 0; }
@@ -1194,7 +1193,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 }
 .task-inbox-divider--only {
   height: auto; padding: .1rem .5rem .35rem;
-  font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
+  font-size: var(--text-xs-65); font-weight: 700; text-transform: uppercase; letter-spacing: .1em;
   color: var(--muted); background: var(--section-bg, var(--code-bg));
   border: 1px solid var(--border); border-radius: 4px 4px 0 0;
   border-bottom: 1px solid var(--border);
@@ -1205,7 +1204,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .closed-years { margin-left: auto; display: flex; gap: .15rem; }
 .closed-years button {
   background: none; border: none; padding: .05rem .3rem; margin: 0; cursor: pointer;
-  font: inherit; color: var(--muted); border-radius: 3px;
+  font: inherit; color: var(--muted); border-radius: var(--radius-s-3);
 }
 .closed-years button:hover { color: var(--link); }
 .closed-years button[aria-pressed="true"] { color: var(--fg); text-decoration: underline; }
@@ -1259,7 +1258,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   grid-template-areas: "check title tags . dates actions" ". news news news news news";
   padding-bottom: .35rem;
 }
-.task-news { grid-area: news; min-width: 0; font-size: .82rem; line-height: 1.4; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; }
+.task-news { grid-area: news; min-width: 0; font-size: var(--text-xs-82); line-height: 1.4; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; }
 .task-news-what { color: var(--link); font-weight: 600; }
 .task-news-when { color: var(--muted); white-space: nowrap; }
 .task-news-comment {
@@ -1278,13 +1277,13 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
     grid-template-areas: "check title actions" ". meta meta" ". news news";
   }
 }
-.tasks-empty { text-align: center; color: var(--muted); padding: .6rem; font-style: italic; font-size: .85rem; }
+.tasks-empty { text-align: center; color: var(--muted); padding: .6rem; font-style: italic; font-size: var(--text-s-85); }
 
 .tasks-show-more { text-align: center; padding: 1rem; }
 /* A card's details whose texts aren't rendered yet (a long list): not shown
    until they are (taskrender.js). */
 .task-item [data-lazy] { display: none !important; }
-.tasks-show-more .btn { font-size: .8rem; }
+.tasks-show-more .btn { font-size: var(--text-xs-80); }
 
 /* Checkbox fields (e.g. "From done"): reset the generic text-input styling and
    center the box in a control-height band so it lines up with the inputs beside it. */
@@ -1300,7 +1299,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
    and get clipped by its scrolling. Bottom padding lives on the sticky action
    bar so Save/Cancel stay on screen while the form scrolls. */
 .task-edit-modal {
-  border: none; border-radius: 8px; padding: 1.5rem 1.5rem 0; max-width: 600px; width: 90vw;
+  border: none; border-radius: var(--radius-m); padding: 1.5rem 1.5rem 0; max-width: 600px; width: 90vw;
   background: var(--surface); color: var(--fg); box-shadow: 0 8px 30px rgba(0,0,0,.15);
   position: fixed; inset: 0; margin: auto; height: fit-content;
   max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain;
@@ -1313,13 +1312,13 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-settings-row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .task-settings-row :is(.task-field, input) { min-width: 0; }
 .task-settings-embed[hidden] { display: none; }
-.task-settings-check { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
+.task-settings-check { display: flex; align-items: center; gap: .5rem; font-size: var(--text-s-90); }
 .task-settings-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .task-settings-head .modal-label { margin: 0; }
 .task-settings-check[hidden], .task-settings-modal .task-field[hidden] { display: none; }
 .task-settings-modal .task-add-fields { margin-top: 0; }
 .task-settings-where { margin: 0; }
-.task-settings-error { margin: 0; font-size: .85rem; color: #a33232; }
+.task-settings-error { margin: 0; font-size: var(--text-s-85); color: #a33232; }
 .task-settings-error[hidden] { display: none; }
 .task-field { display: flex; flex-direction: column; gap: .25rem; }
 /* The Assignee field shows when set or asked for (js/taskdates.js showField). */
@@ -1345,7 +1344,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 /* Nothing to preview in an empty field (its placeholder is a space) that isn't being written in. */
 .task-notes-field:has(textarea:placeholder-shown):not(:focus-within) .task-notes-mode { visibility: hidden; }
 .task-notes-mode { display: inline-flex; flex: none; }
-.task-notes-mode .btn { padding: .1rem .6rem; font-size: .8rem; color: var(--muted); }
+.task-notes-mode .btn { padding: .1rem .6rem; font-size: var(--text-xs-80); color: var(--muted); }
 .task-notes-mode .btn:first-child { border-radius: 6px 0 0 6px; }
 .task-notes-mode .btn:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .task-notes-mode .btn[aria-pressed="true"] { color: var(--btn-primary); border-color: var(--btn-primary); position: relative; }
@@ -1357,23 +1356,23 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 /* Clearly not the text field: tinted, outlined in the accent colour, and
    labelled "Preview" at the top, which stays put while it scrolls. */
 .task-notes-preview {
-  font-size: .9rem; padding: 0 .75rem .5rem; max-height: 45dvh; overflow: auto; box-sizing: border-box;
+  font-size: var(--text-s-90); padding: 0 .75rem .5rem; max-height: 45dvh; overflow: auto; box-sizing: border-box;
   background: color-mix(in srgb, var(--btn-primary) 5%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--btn-primary) 40%, var(--border)); border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--btn-primary) 40%, var(--border)); border-radius: var(--radius-m-6);
 }
 .task-notes-preview::before {
   content: "Preview"; display: block; position: sticky; top: 0; z-index: 1;
   margin: 0 -.75rem .35rem; padding: .2rem .75rem;
-  font-size: .7rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  font-size: var(--text-xs-70); font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
   color: var(--btn-primary); background: color-mix(in srgb, var(--btn-primary) 10%, var(--bg));
   border-bottom: 1px solid color-mix(in srgb, var(--btn-primary) 25%, var(--border));
 }
 .task-notes-preview[hidden] { display: none; }
-.task-field label { font-size: .8rem; font-weight: 500; color: var(--muted); }
-.field-hint { font-weight: 400; font-size: .75rem; color: var(--muted); }
+.task-field label { font-size: var(--text-xs-80); font-weight: 500; color: var(--muted); }
+.field-hint { font-weight: 400; font-size: var(--text-xs-75); color: var(--muted); }
 .task-field input, .task-field textarea, .task-field select {
-  padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--surface); color: var(--fg); font-size: .9rem; font-family: inherit;
+  padding: .4rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-s);
+  background: var(--surface); color: var(--fg); font-size: var(--text-s-90); font-family: inherit;
 }
 .task-field input:disabled, .task-field select:disabled {
   opacity: .4; cursor: not-allowed;
@@ -1383,8 +1382,8 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-notes-field textarea { resize: none; min-height: 0; max-height: 45dvh; }
 /* Custom-calendar date field (replaces native <input type=date> in the modal) */
 .date-trigger {
-  padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--surface); color: var(--muted); font-size: .9rem; font-family: inherit;
+  padding: .4rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-s);
+  background: var(--surface); color: var(--muted); font-size: var(--text-s-90); font-family: inherit;
   text-align: left; cursor: pointer; width: 100%;
 }
 .date-trigger:hover { background: var(--code-bg); }
@@ -1400,13 +1399,13 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-prop-group { flex: 0 0 100%; }
 .task-prop {
   display: inline-flex; align-items: center; gap: .45rem; min-height: 2.15rem; min-width: 0;
-  padding: 0 .2rem 0 .6rem; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--surface); font-size: .9rem; cursor: pointer;
+  padding: 0 .2rem 0 .6rem; border: 1px solid var(--border); border-radius: var(--radius-s);
+  background: var(--surface); font-size: var(--text-s-90); cursor: pointer;
 }
 .task-prop:hover { border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); }
 .task-prop:focus-within { outline: 2px solid var(--link); outline-offset: -1px; }
 .task-prop[hidden], .task-prop-group[hidden] { display: none; }
-.task-prop-label { font-size: .8rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.task-prop-label { font-size: var(--text-xs-80); font-weight: 500; color: var(--muted); white-space: nowrap; }
 .task-prop :is(select, input[type="number"], .date-trigger) {
   border: none; background: none; color: var(--fg); font: inherit; outline: none;
   padding: .3rem .4rem .3rem 0; cursor: pointer; width: auto;
@@ -1418,7 +1417,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-prop-interval input[type="number"] { padding-right: 0; }
 .task-prop :disabled { opacity: .45; cursor: not-allowed; }
 /* A box to tick: the box, then its name, in the label's grey. */
-.task-prop-check { padding-right: .7rem; font-size: .8rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.task-prop-check { padding-right: .7rem; font-size: var(--text-xs-80); font-weight: 500; color: var(--muted); white-space: nowrap; }
 .task-prop-check input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--btn-primary); cursor: pointer; }
 .task-props-note { margin: -.35rem 0 0; }
 .task-props-note[hidden] { display: none; }
@@ -1426,24 +1425,24 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-add-fields { display: flex; flex-wrap: wrap; gap: .1rem 1rem; margin-top: -.25rem; }
 .task-add-fields[hidden], .task-add-field[hidden] { display: none; }
 .task-add-field {
-  border: none; background: none; padding: .15rem 0; border-radius: 4px;
-  font: inherit; font-size: .8rem; font-weight: 500; color: var(--muted); cursor: pointer;
+  border: none; background: none; padding: .15rem 0; border-radius: var(--radius-s);
+  font: inherit; font-size: var(--text-xs-80); font-weight: 500; color: var(--muted); cursor: pointer;
 }
 .task-add-field::before { content: "+ "; }
 .task-add-field:hover { color: var(--link); }
 .task-add-field:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 /* A finger: taller boxes, and 16px in the fields (iOS zooms the page on less). */
 @media (pointer: coarse) {
-  .task-prop { min-height: 2.6rem; font-size: 16px; }
+  .task-prop { min-height: 2.6rem; font-size: var(--text-input); }
   .task-add-field { padding: .45rem 0; }
 }
 /* Who follows the task, and the button to follow it or no longer. */
-.task-edit-follow { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .5rem; font-size: .8rem; color: var(--muted); }
+.task-edit-follow { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .5rem; font-size: var(--text-xs-80); color: var(--muted); }
 .task-edit-follow[hidden] { display: none; }
 .task-follow-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
 .task-follow-btn:hover { text-decoration: underline; }
 /* History: collapsed; the summary shows the count. */
-.task-edit-links > summary { cursor: pointer; font-size: .8rem; font-weight: 500; color: var(--muted); }
+.task-edit-links > summary { cursor: pointer; font-size: var(--text-xs-80); font-weight: 500; color: var(--muted); }
 .task-edit-links[open] > summary { margin-bottom: .5rem; }
 .task-edit-links-summary { font-weight: 400; margin-left: .6rem; }
 .task-edit-extras { display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; align-items: baseline; }
@@ -1451,7 +1450,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-edit-extras:not(:has(> :not([hidden]))) { display: none; }
 /* History: the task's logged events, newest first. */
 .task-edit-history[hidden] { display: none; }
-.task-history { list-style: none; margin: 0; padding: 0; font-size: .8rem; max-height: 12rem; overflow-y: auto; }
+.task-history { list-style: none; margin: 0; padding: 0; font-size: var(--text-xs-80); max-height: 12rem; overflow-y: auto; }
 .task-history li { padding: .1rem 0; }
 .task-history-at { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: .4rem; }
 /* Comments: the dialog's last section, under a line (they are saved at
@@ -1463,8 +1462,8 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-comments[hidden], .task-comment-add[hidden], .task-comment-open[hidden] { display: none; }
 .task-comments { border-top: 1px solid var(--border); padding-top: .75rem; margin-top: .25rem; }
 .task-comment-open {
-  display: block; width: 100%; text-align: left; font: inherit; font-size: .9rem;
-  padding: .4rem .6rem; border: 1px solid var(--border); border-radius: 4px;
+  display: block; width: 100%; text-align: left; font: inherit; font-size: var(--text-s-90);
+  padding: .4rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-s);
   background: var(--bg); color: var(--muted); cursor: text;
 }
 .task-comment-open:hover { border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); }
@@ -1472,7 +1471,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-comment-add textarea { min-height: 3.2rem; field-sizing: content; max-height: 14rem; }
 .task-comment-add-actions { display: flex; align-items: center; gap: .4rem; }
 .task-comment-add-actions .field-hint { margin-right: auto; }
-ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-size: .85rem; }
+ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-size: var(--text-s-85); }
 .task-comment-list:empty { display: none; }
 .task-comment-list > li { display: flex; align-items: baseline; gap: .2rem; padding: .15rem 0; margin: 0; }
 .task-comment-list > li + li { border-top: 1px solid var(--border); margin-top: .3rem; padding-top: .45rem; }
@@ -1495,7 +1494,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 .task-edit-actions .task-edit-wontdo { margin-left: auto; }
 
 .task-delete-title {
-  font-weight: 600; font-size: .95rem; margin: .25rem 0 1rem;
+  font-weight: 600; font-size: var(--text-m-95); margin: .25rem 0 1rem;
   color: var(--fg); word-break: break-word;
 }
 
@@ -1504,11 +1503,11 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
   z-index: 300;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-m-6);
   box-shadow: 0 4px 14px rgba(0,0,0,.15);
   overflow-y: auto;
   max-height: 220px;
-  font-size: .85rem;
+  font-size: var(--text-s-85);
 }
 .tag-ac-item {
   padding: .35rem .7rem;
@@ -1564,7 +1563,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
   .tasks-toolbar #task-filter-search { min-width: 0; }
   .tasks-toolbar select { padding-right: 1.4rem; background-position: right .4rem center; }
   .task-add-label { display: none; }
-  .tasks-header #task-add-btn { padding: .25rem .8rem; font-size: 1.1rem; line-height: 1; align-self: stretch; }
+  .tasks-header #task-add-btn { padding: .25rem .8rem; font-size: var(--text-l-110); line-height: 1; align-self: stretch; }
   /* Compact phone editor: small fields share a line instead of each taking a
      full-width row, and spacing is tighter. */
   /* The form fills the full-screen dialog so the action bar sits at the
@@ -1587,7 +1586,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 /* In the place of an embed whose list isn't there (tasks_embed.html tasks_no_list). */
 .tasks-no-list {
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-m);
   padding: .75rem 1rem;
   color: var(--muted);
 }

@@ -135,7 +135,7 @@ a page's own `<style>` selects such an element as `#user-content-…`.
 ### Callouts
 
 **Callouts** (GitHub/Obsidian syntax, `alertTransformer`): a blockquote starting with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as `<div class="markdown-alert markdown-alert-<kind>">` with a title line.
-Styled in `style.css`: GitHub's kinds in Zonewiki's palette (slate, the accent green, plum, ochre, brick), a `--alert` variable per kind, dark variants.
+Styled in `style.css`: GitHub's kinds in Zonewiki's palette (slate, the accent green, plum, ochre, brick), a `--alert` variable per kind, set from the `--callout-…` colours at the top, which have the dark variants.
 Custom titles (`> [!TIP] My title`) are not supported; that stays a plain quote.
 
 ### Image sizing
@@ -1018,6 +1018,12 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
 - Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6. Headings in pages: `##` 1.4rem, `###` 1.15rem, so sections stand out by size, not only by weight and rule.
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
 - Light/dark mode via `prefers-color-scheme` media query.
+- Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
+  - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs no dark twin.
+    `.tasks-app` and the sheet set a few anew for what is inside them (`--border`, `--card-bg`, `--bg`); a variable in `:root` made of another (`--error-text`) keeps the page's value there.
+  - Text sizes (`--text-xs` … `--text-xxl`) and corners (`--radius-s`, `-m`, `-l`, `-round`) are grouped by the step of the scale they are to become; a name with a number is a size still off its step.
+    Sizes in `em`, `50%` and a corner joined to a neighbour's edge stay in their rules.
+  - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
 - No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1320px): page views get side columns, TOC left and links right (see Side columns in `docs/spec/routes.md`); the text keeps its width.
   The Tasks page has its lists' column already from 1024px (The lists in the left column in `docs/spec/tasks.md`).
