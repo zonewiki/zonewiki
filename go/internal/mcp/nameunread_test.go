@@ -24,7 +24,7 @@ func nameUnreadAsks(tl *Tools) map[string]func(user asker.Asker) (string, error)
 			return writeHeld(tl, (*Tools).writePage, storeReadsArgs("slug", "dev/new", "content", "# N\n"), "", user)
 		},
 		"edit_page": func(user asker.Asker) (string, error) {
-			return writeHeld(tl, (*Tools).editPageTool, storeReadsArgs("slug", "dev/b", "old_text", "B", "new_text", "C"), "", user)
+			return writeHeld(tl, (*Tools).editPageTool, storeReadsArgs("slug", "dev/b", "old_string", "B", "new_string", "C"), "", user)
 		},
 		"rename_page, a folder into": func(user asker.Asker) (string, error) {
 			return writeHeld(tl, (*Tools).renamePageTool, storeReadsArgs("slug", "main/f/", "new_slug", "dev/f"), "", user)

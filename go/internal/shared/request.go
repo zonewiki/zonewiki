@@ -9,6 +9,7 @@ import (
 	"errors"
 	"path"
 	"path/filepath"
+	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -39,6 +40,7 @@ type Req struct {
 	stats       []pagefiles.PageStat  // the same with their mtimes, once
 	statsErr    error                 // why there are none though Files are, once (ListedStats)
 	around      []pagefiles.PageFile  // PageFiles where that listing failed, once
+	unlisted    []string              // the folders of the places the user sees that then couldn't be listed (PageFiles)
 	shown       []pagefiles.PageStat  // ShownStats where it failed, once
 	apart       *apartList            // StatsApart where it failed, once
 	TasksTimes  string                // TasksMtimes, once (tasksKeyFor)
@@ -58,7 +60,7 @@ type Req struct {
 // PageFiles: every page, as the store lists the whole wiki (Pages.Names),
 // once per request (rq nil: listed now): pageListing, where of a listing
 // that failed as a whole every page is taken that could be listed
-// (Access.PagesAround), for this alone: what reads it decides nothing
+// (Access.ListedAround), for this alone: what reads it decides nothing
 // shared, and Files stays empty for what does (pageListing, ListedStats).
 func (rq *Req) PageFiles(sh *Shared) []pagefiles.PageFile {
 	if rq != nil && rq.around != nil {
@@ -68,9 +70,10 @@ func (rq *Req) PageFiles(sh *Shared) []pagefiles.PageFile {
 	if err == nil {
 		return files
 	}
-	files = append([]pagefiles.PageFile{}, sh.PagesAround(rq.Who())...)
+	around, unlisted := sh.ListedAround(rq.Who())
+	files = append([]pagefiles.PageFile{}, around...)
 	if rq != nil {
-		rq.around = files
+		rq.around, rq.unlisted = files, unlisted
 	}
 	return files
 }
@@ -339,16 +342,17 @@ func (rq *Req) slugSet(sh *Shared) map[string]bool {
 }
 
 // MayBeThere: whether a link to slug may lead to a page: one of slugSet's,
-// or, where the listing of the whole failed (PageFiles then has the pages
-// that could be listed), one of a place the asker sees that the store has,
-// or couldn't say it hasn't. Only for how a link is drawn: a page is not
-// called missing for a listing that failed. A place they don't see is
-// asked nothing, and a wiki listed whole neither.
+// or, in a place the asker sees whose own listing failed (unlisted), one
+// that the store has or couldn't say it hasn't. Only for how a link is
+// drawn: a page is not called missing for a listing that failed. Elsewhere
+// the store is asked nothing: a name it can't look up (too long, a loop on
+// the way) would else be drawn otherwise while some space is broken, and
+// tell who doesn't see that space of it.
 func (rq *Req) MayBeThere(sh *Shared, slug string) bool {
 	if rq.slugSet(sh)[slug] {
 		return true
 	}
-	if rq.around == nil || !sh.CanSee(rq.User, slug) {
+	if !slices.ContainsFunc(rq.unlisted, func(folder string) bool { return InFolder(slug, folder) }) || !sh.CanSee(rq.User, slug) {
 		return false
 	}
 	_, err := sh.PageStore().Stat(rq.Context(), path.Clean(slug))

@@ -327,6 +327,23 @@ func Unlisted(t testing.TB, wk *wiki.Wiki, folder, rel string) {
 	unread(t, wk, folder, rel+".md")
 }
 
+// LinkLoops: in each of the spaces' folders the page loop and the folder
+// loop are links to themselves, which no lookup gets through; in a store
+// that keeps no files on disk there are none.
+func LinkLoops(t testing.TB, wk *wiki.Wiki, folders ...string) {
+	t.Helper()
+	if store.OpenerInUse() != nil {
+		return
+	}
+	for _, folder := range folders {
+		for _, name := range []string{"loop.md", "loop"} {
+			if err := os.Symlink(name, filepath.Join(wk.Store.Cfg.Data, folder, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // TasksUnread: the tasks of the space folder alone can't be read until
 // the test's end: on git its _tasks folder can't be, in the SQLite store
 // the row of its task file rel (below _tasks/) is damaged.

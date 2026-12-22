@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -21,16 +22,28 @@ import (
 // and Related where the listing they go by failed.
 const linksUnreadLine = "The pages linked with this one couldn’t all be read just now."
 
+// linksUnreadOdd: links a store can't look up or has under another name:
+// too long for a file, a folder too long, in another case, a loop
+// (wikitest.LinkLoops), a page's file as a folder, and the like into dev.
+var linksUnreadOdd = func() string {
+	long, out := strings.Repeat("x", 300), ""
+	for _, to := range []string{long, long + "/a", "F/X", "loop", "loop/a", "p/sub", "f", "/main/" + long, "/main/loop", "/dev/" + long, "/dev/P", "/Dev/p", "/dev/loop", "/nospace/" + long} {
+		out += "- [[" + to + "|odd]] [md](" + to + ")\n"
+	}
+	return out
+}()
+
 // linksUnreadWeb: brokenPastWeb with pages of zeta and main that link to
 // each other, to pages of dev and to one that is nowhere.
 func linksUnreadWeb(t *testing.T) (*wiki.Wiki, func(user, method, target string, form url.Values) *httptest.ResponseRecorder) {
 	t.Helper()
 	wk, do := brokenPastWeb(t)
-	text := "# P\n\n[[f/x|inside]] [[nosuch|nowhere]] [[/dev/p|broken]] [[/dev/f/x|beside]]\n"
+	text := "# P\n\n[[f/x|inside]] [[nosuch|nowhere]] [[/dev/p|broken]] [[/dev/f/x|beside]]\n" + linksUnreadOdd
 	back := "# X\n\n[[p]]\n"
 	for _, space := range []string{"zeta", "main"} {
 		wikitest.LandTexts(t, wk, "bob", "Link", map[string]*string{space + "/p.md": &text, space + "/f/x.md": &back})
 	}
+	wikitest.LinkLoops(t, wk, "zeta", "main")
 	return wk, do
 }
 
@@ -88,6 +101,128 @@ func TestAPageOpensBesideASpaceThatCantBeReadOnSQLiteToo(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Related goes with Backlinks: a page that has some shows none while the
+// pages it could be taken from aren't all listed, as the five nearest of
+// a part of them would pass for the five nearest.
+func TestRelatedIsLeftOutWhereThePagesCantAllBeListedOnSQLiteToo(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	golf, car := "# Golf\n\nTermin beim Mechaniker, Bremsen quietschen, Werkstatt.\n", "# Car\n\nThe car needs a repair, the Bremsen, Werkstatt.\n"
+	wikitest.LandTexts(t, wk, "bob", "Cars", map[string]*string{"zeta/golf.md": &golf, "zeta/car.md": &car})
+	x := wikitest.SemanticIndex(t, wk)
+	x.Sync()
+	wk.Search.Semantic = x
+	t.Cleanup(func() { wk.Search.Semantic = nil })
+	const related = `/page/zeta/car"`
+	if got := do("bob", "GET", "/page/zeta/golf", nil).Body.String(); !strings.Contains(got, ">Related<") || !strings.Contains(got, related) {
+		t.Fatalf("dev whole: no Related: %s", got[max(0, len(got)-3000):])
+	}
+	outside := do("alice", "GET", "/page/zeta/golf", nil).Body.String()
+	wikitest.Unlisted(t, wk, "dev", "dev/p")
+	got := do("bob", "GET", "/page/zeta/golf", nil).Body.String()
+	if strings.Contains(got, ">Related<") || !strings.Contains(got, linksUnreadLine) {
+		t.Errorf("bob's page: Related %v, the line %v", strings.Contains(got, ">Related<"), strings.Contains(got, linksUnreadLine))
+	}
+	if now := do("alice", "GET", "/page/zeta/golf", nil).Body.String(); !strings.Contains(outside, ">Related<") || brokenPastAgo.ReplaceAllString(now, "ago") != brokenPastAgo.ReplaceAllString(outside, "ago") {
+		t.Error("alice's page: no Related before, or changed")
+	}
+}
+
+// linksUnreadOutside: what of dev's break could show to who doesn't see it,
+// each door's whole answer by its name: pages with links no store can look
+// up (linksUnreadOdd), their previews, the editor's preview, and doors asked
+// for such a name itself; and bob's page over what gives him main and zeta
+// alone (no session is narrowed, so drawn without a request).
+func linksUnreadOutside(t *testing.T, wk *wiki.Wiki, do func(user, method, target string, form url.Values) *httptest.ResponseRecorder, users ...string) map[string]string {
+	t.Helper()
+	out, long := map[string]string{}, strings.Repeat("x", 300)
+	text, err := wk.Pages.PageText(nil, "zeta/p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := append([]string{"/api/page-preview/zeta/p", "/api/page-preview/main/p", "/history/zeta/p", "/search?q=two",
+		"/page/zeta/" + long, "/edit/zeta/" + long, "/page/zeta/P", "/page/zeta/loop", "/edit/zeta/loop", "/page/main/" + long,
+		"/page/dev/p", "/page/dev/" + long, "/page/Dev/p", "/edit/dev/p"}, linksUnreadPages...)
+	for _, user := range users {
+		for _, target := range targets {
+			out[user+" "+target] = nameUnreadAnswer(do(user, "GET", target, nil))
+		}
+		w := previewUnread(t, wk, user, text)
+		out[user+" /api/preview"] = nameUnreadAnswer(w)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "wikilink") {
+			t.Fatalf("%q, the editor's preview: %d %.200s", user, w.Code, w.Body)
+		}
+	}
+	narrowed := &shared.Req{User: access.AsUser("bob").WithSpaces([]string{"main", "zeta"})}
+	for _, slug := range []string{"zeta/p", "main/p"} {
+		out["bob narrowed "+slug] = web(wk).renderMd(narrowed, text, RenderOpts{Page: slug, Rel: slug + ".md"})
+	}
+	return out
+}
+
+// previewUnread: the editor's preview of text on zeta/p for user.
+func previewUnread(t *testing.T, wk *wiki.Wiki, user, text string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest("POST", "/api/preview?page=zeta/p", strings.NewReader(text))
+	r.Host = "localhost:5000"
+	if user != "" {
+		r.AddCookie(gateSession(t, wk, user))
+	}
+	w := httptest.NewRecorder()
+	web(wk).NewHandler().ServeHTTP(w, r)
+	return w
+}
+
+// linksUnreadSame: the answers now are those before.
+func linksUnreadSame(t *testing.T, before, now map[string]string) {
+	t.Helper()
+	for door, was := range before {
+		if got := now[door]; got != was {
+			at := 0
+			for at < min(len(got), len(was)) && got[at] == was[at] {
+				at++
+			}
+			from := max(at-80, 0)
+			t.Errorf("%.60s: changed: %.200q; was %.200q", door, got[min(from, len(got)):], was[min(from, len(was)):])
+		}
+	}
+}
+
+// Who doesn't see the broken space can't tell from any link or name, however
+// odd, that a space is broken: every answer is byte for byte the same.
+func TestNoOddLinkTellsAnOutsiderOfABrokenSpaceOnSQLiteToo(t *testing.T) {
+	wk, do := linksUnreadWeb(t)
+	before := linksUnreadOutside(t, wk, do, "alice", "dana")
+	wikitest.Unlisted(t, wk, "dev", "dev/p")
+	linksUnreadSame(t, before, linksUnreadOutside(t, wk, do, "alice", "dana"))
+}
+
+// A closed space's store, and a removed user's, that can't be read tell
+// nobody, those who were in it neither.
+func TestAClosedSpacesAndARemovedUsersStoreUnreadTellNobodyOnSQLiteToo(t *testing.T) {
+	t.Run("closed", func(t *testing.T) {
+		wk, do := linksUnreadWeb(t)
+		gitDoorSpaceFile(t, wk, "dev", "members = bob:owns\nended = yes\n")
+		wikitest.Set(t, &people.ReloadEvery, 0)
+		do("bob", "GET", "/page/zeta/p", nil) // the file taken up
+		if wk.Access.CanSee(access.AsUser("bob"), "dev/p") {
+			t.Fatal("dev isn't closed")
+		}
+		before := linksUnreadOutside(t, wk, do, "alice", "bob", "dana")
+		wikitest.Unlisted(t, wk, "dev", "dev/p")
+		linksUnreadSame(t, before, linksUnreadOutside(t, wk, do, "alice", "bob", "dana"))
+	})
+	t.Run("removed", func(t *testing.T) {
+		wk, do := linksUnreadWeb(t)
+		home := strings.TrimSuffix(wk.Access.PrivateSpaceHome(access.AsUser("dana"), ""), "/index")
+		text := "# Hers\n"
+		wikitest.LandTexts(t, wk, "dana", "Hers", map[string]*string{home + "/p.md": &text})
+		delete(wk.Store.Settings().Users, "dana")
+		before := linksUnreadOutside(t, wk, do, "alice", "bob")
+		wikitest.Unlisted(t, wk, home, home+"/p")
+		linksUnreadSame(t, before, linksUnreadOutside(t, wk, do, "alice", "bob"))
+	})
 }
 
 // A request that ended is no broken space: its frame is an error, not a page
