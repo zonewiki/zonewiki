@@ -1060,8 +1060,10 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		hidden []string
 	}{
 		{"Move ~/Alice/home/secret plan to main/x", []string{"~/Alice/home/secret plan.md"}},
+		{"Move ~/Alice/home/secret plan to main/x", nil},
 		{"Move ~/ALICE/home/secret to main/x", nil},
 		{"Move ſpaces/~alice/secret plan to main/x", []string{"ſpaces/~alice/secret plan.md"}},
+		{"Move ſpaces/~alice/secret plan to main/x", nil},
 		{"Move ſPACES/~alice/secret to main/x", nil},
 		{"Rename Dev/secret to main/x", nil},
 		{"Rename DEV/secret to main/x", []string{"DEV/secret.md"}},
@@ -1071,7 +1073,7 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		{"Upload ~/alice/home/_tasks/fileſ/" + id + "/_assets/secret.png to main/x", nil},
 	} {
 		got := ac.HideNames(AsUser("bob"), c.msg, c.hidden)
-		if strings.Contains(got, "secret") || strings.Contains(strings.ToLower(got), "alice") || !strings.HasSuffix(got, " to main/x") {
+		if strings.Contains(got, "secret") || strings.Contains(got, " plan") || strings.Contains(strings.ToLower(got), "alice") || !strings.HasSuffix(got, " to main/x") {
 			t.Errorf("%q: %q", c.msg, got)
 		}
 	}

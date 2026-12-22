@@ -497,10 +497,12 @@ func pastContentPastWiki(t *testing.T) *Content {
 	// another's personal space with an upload, a guide and a task's files
 	// in it, and main's folders of the old layout's names.
 	writeSpace(t, cn, "gone", "members = alice:owns\n")
-	storetest.GitOn(t, cn.Store, "gone")
-	write("Create pages at places that are few people's", layouttest.Space("gone", "x.md"), "main/private/Alice/x.md", "main/groups/ops/x.md",
+	writeSpace(t, cn, "broken", "members = alice:owns\n")
+	storetest.GitOn(t, cn.Store, "gone", "broken")
+	write("Create pages at places that are few people's", layouttest.Space("gone", "x.md"), layouttest.Space("broken", "x.md"), "main/private/Alice/x.md", "main/groups/ops/x.md",
 		layouttest.Uploads(layouttest.Own("bob"), "up.png"), layouttest.Own("bob", "AGENTS.md"), layouttest.TaskUpload(layouttest.Own("bob"), "t-b", "c.txt"), layouttest.TasksFile(layouttest.Own("bob")))
 	writeSpace(t, cn, "gone", "members = alice:owns\nended = yes\n")
+	writeSpace(t, cn, "broken", "members = alice:owns\nbogus = 1\n")
 	var many []string
 	for i := range 1200 {
 		many = append(many, []string{"main/import", layouttest.Space("dev", "import"), layouttest.Space("ops", "import"), layouttest.Own("alice", "import"), layouttest.Own("bob", "import"),

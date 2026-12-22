@@ -10,6 +10,7 @@ import (
 // users or not yet, nor is another user's or a space's she isn't in; a
 // page of main named private, groups or spaces is the main space's.
 func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
+	accessOnDiskOnly(t, "SeenScope's folders are the stores', which SQLite's one store has none of")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"main/index": "# I\n", "main/private": "# P\n", "main/Groups": "# G\n", "main/spaces": "# S\n",
 		"~/alice/home/x": "# X\n", "~/bob/home/y": "# Y\n", "main/notes/a": "# A\n"})
