@@ -201,14 +201,13 @@ func TestSpacedMakePrivateReadsThePrivateSpacesStore(t *testing.T) {
 
 // Under SpaceStores End of dev plans from dev's own store, every page of
 // it and none of main's; Make private of dev, emptied, plans from there
-// into alice's private store ~/alice/dev (with pages it is refused
-// there: ~/alice/dev isn't hers to write until her space is made, an
-// open point of R7h's report); Restore of dev ended asks without
+// to ~/alice/dev, where nothing is yet (a store there already is in the
+// way: folderInTheWay); Restore of dev ended asks without
 // refusing (planSpaceEnd, planMakePrivate, makePrivateFolders,
 // restoreAsk).
 func TestR7hSpacedPlansReadTheSpacesStore(t *testing.T) {
 	pages := map[string]string{"dev/x": "# X\n", "dev/sub/y": "# Y\n", "main/z": "# Z\n", "~/alice/home/h": "# H\n"}
-	w := spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home", "~/alice/dev")
+	w := spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home")
 	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	spacesWriteSpace(t, w, "dev", "members = alice:owns\n")
 	alice := access.AsUser("alice")
