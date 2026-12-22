@@ -311,6 +311,25 @@ func TestReadOnlyWhySaysAGuideIsUnread(t *testing.T) {
 	}
 }
 
+// Who owns the main space and is no admin writes its guides but while the
+// wiki's own can't be read: they are told that, never to ask an owner; a
+// member who owns nothing there still is.
+func TestReadOnlyWhyTellsAGuidesOwnerItIsUnread(t *testing.T) {
+	ac := guidePartsWiki(t)
+	writeSpace(t, ac, place.MainSpaceFile, "members = carol:owns, bob\n")
+	const guide = "main/notes/AGENTS"
+	if guidePartsWrites(ac); !ac.CanWrite(AsUser("carol"), guide) {
+		t.Fatalf("all listed, carol, who owns the main space, doesn't write %s", guide)
+	}
+	guidePartsUnlisted(t, ac, "main")
+	guidePartsWrites(ac)
+	for user, want := range map[string]string{"carol": msgGuideUnreadWhy.With().String(), "bob": MsgSpaceGuide.With(ac.SpaceTitle(place.Everyone())).String()} {
+		if got := ac.ReadOnlyWhy(AsUser(user), guide); !ac.ReadOnly(AsUser(user), guide) || got.String() != want {
+			t.Errorf("%s, %s: %s; want %s", user, guide, got, want)
+		}
+	}
+}
+
 // A space that can't be listed is said in the log once, not at each
 // reading, another one beside it is said again, and so is the end.
 func TestGuidePartsLogsAChangeAlone(t *testing.T) {

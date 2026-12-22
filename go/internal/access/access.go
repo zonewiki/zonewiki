@@ -429,14 +429,14 @@ func (ac *Access) samePlace(root, a, b string) bool {
 // nothing, nor does a connection that only reads, nobody anything of an
 // ended space, who reads a space alone nothing there, and the wiki's
 // guide but its admins); anyone else no guide of a space but its owners,
-// nor a page that is none while a guide it may be part of can't be read
-// (writesUnread).
+// nor a page that is none while a guide it may be part of can't be read,
+// which keeps its owners from a guide too (writesUnread).
 func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 	p := ac.PlaceOf(slug)
 	if !ac.Writes(p, user) {
 		return ac.WriteRefused(user, p)
 	}
-	if !ac.GuidePage(slug) {
+	if !ac.GuidePage(slug) || ac.UnderBoth(user, func(u Asker) bool { return ac.writesGuide(p, u) }) {
 		return msgGuideUnreadWhy.With()
 	}
 	return MsgSpaceGuide.With(ac.SpaceTitle(p))
