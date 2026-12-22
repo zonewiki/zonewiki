@@ -181,9 +181,9 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 	}
 	to := tos[0]
 	m.Space, m.Path = "", to
-	for _, t := range targets { // the longest folder it lies in: a space's, else the main one
-		if rest, in := strings.CutPrefix(to, t.Folder+"/"); in && t.Folder != "" {
-			m.Space, m.Path = t.Folder, rest
+	for _, t := range targets { // the longest folder it lies in, or a space's top (no path): a space's, else the main one
+		if rest, in := strings.CutPrefix(to+"/", t.Folder+"/"); in && t.Folder != "" {
+			m.Space, m.Path = t.Folder, strings.TrimSuffix(rest, "/")
 		}
 	}
 	_, err := sv.wk.Pages.CheckFolderMove(user, folder, to, "")
