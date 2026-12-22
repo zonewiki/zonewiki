@@ -1044,7 +1044,7 @@ func TestTheOldFoldersPastIsTheMainSpaces(t *testing.T) {
 			}
 			want := msg
 			if who.Name == "bob" && strings.Contains(rel, "/dev/") {
-				want = "Rename a private page to main/notes/plan"
+				want = "Rename a private page" // with the rest of its line
 			}
 			if got := ac.HideNames(who, msg, hidden); got != want {
 				t.Errorf("%s: %q, want %q", who.Name, got, want)
@@ -1108,7 +1108,7 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		{"bob", "Rename main/groupſ/desk/plan to main/plan", "Rename main/groupſ/desk/plan to main/plan"},
 		{"bob", "Rename main/PRIVATE/alice/plan to main/plan", "Rename main/PRIVATE/alice/plan to main/plan"},
 		{"alice", "Rename main/groupſ/dev/plan to main/plan", "Rename main/groupſ/dev/plan to main/plan"},
-		{"bob", "Rename main/groupſ/dev/plan to main/plan", "Rename a private page to main/plan"},
+		{"bob", "Rename main/groupſ/dev/plan to main/plan", "Rename a private page"},
 	} {
 		if got := ac.HideNames(AsUser(c.who), c.msg, nil); got != c.want {
 			t.Errorf("%s, %q: %q, want %q", c.who, c.msg, got, c.want)
