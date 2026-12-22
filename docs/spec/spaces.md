@@ -413,7 +413,7 @@ The space's task files' history stays in your Private, seen by you (and an assis
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
 Move folder…, Move to space… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
 In sharing mode the Private pill opens no menu and no private space's title is named around the page; the page still shows its own space's mark.
-An assistant's instructions name the personal space's folder ("~/alice/home/"), beside which the private spaces' folders lie under `~/alice/`, and its answers say of a page in any of them what they say of one in the personal space; no tool makes, shares or removes a private space.
+An assistant's instructions name the personal space's folder and each other private space's beside it ("~/alice/home/, ~/alice/journal/ only this user"), as does its refusal of a page under `~/` that isn't yours: to you alone, and only over a connection given your Private (Who sees a page in `docs/spec/mcp.md`); its answers say of a page in any of them what they say of one in the personal space; no tool makes, shares or removes a private space.
 
 ## Moving a page to another space
 

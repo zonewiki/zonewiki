@@ -420,8 +420,8 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 	if tl.wk.Access.LacksPrivate(user) {
 		return q + ": " + w.users + " holds the users' private folders, and this connection wasn't given yours"
 	}
-	if own := tl.wk.Access.PrivateFolder(user); own != "" {
-		return q + ": of " + w.users + ", only your own folder " + own + "/ is yours to read or write"
+	if mine := tl.yourPrivate(user); len(mine) > 0 {
+		return q + ": of " + w.users + ", only your own " + ownFoldersSaid(mine) + " yours to read or write"
 	}
 	return q + ": " + w.users + " holds the users' private folders, which only their users see"
 }
@@ -470,23 +470,42 @@ func (w notYoursWords) inMain(l place.StoreLayout, rel string) bool {
 	return !strings.HasPrefix(rel, w.spaces)
 }
 
+// yourPrivate: user's Private where it is there for them, as a refusal or
+// the instructions name it, by its folders (PrivatePlaces: their own
+// folder, then their other private spaces, but those kept inside it,
+// which its name says): theirs alone, whose owner goes without saying.
+func (tl *Tools) yourPrivate(user asker.Asker) []reached {
+	var out []reached
+	l := tl.wk.Store.Layout()
+	home := tl.wk.Access.PrivateFolder(user) + "/"
+	for _, p := range tl.wk.Access.PrivatePlaces(user) {
+		if name := l.LinkedFolder(p) + "/"; name == home || !strings.HasPrefix(name, home) {
+			out = append(out, reached{name: name, writes: tl.wk.Access.Writes(p, user), private: true})
+		}
+	}
+	return out
+}
+
+// ownFoldersSaid: the folders of mine (yourPrivate, not empty) as NotYours
+// says they are the asker's: "folder ~/alice/home/ is", "folders
+// ~/alice/home/, ~/alice/journal/ are".
+func ownFoldersSaid(mine []reached) string {
+	names := strings.Join(reachedNames(mine), ", ")
+	if len(mine) == 1 {
+		return "folder " + names + " is"
+	}
+	return "folders " + names + " are"
+}
+
 // yourSpaces: the spaces user reaches outside the main space, as a
 // refusal or the instructions name them, by their folders: with own their
-// Private where it is there for them (PrivatePlaces: their own folder,
-// then their other private spaces, but those kept inside it, which its
-// name says), then the made spaces they are in, A–Z, each with what they
-// may do there (reachedAs).
+// Private (yourPrivate), then the made spaces they are in, A–Z, each with
+// what they may do there (reachedAs).
 func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 	var out []reached
 	l := tl.wk.Store.Layout()
 	if own {
-		home := tl.wk.Access.PrivateFolder(user) + "/"
-		for _, p := range tl.wk.Access.PrivatePlaces(user) {
-			if name := l.LinkedFolder(p) + "/"; name == home || !strings.HasPrefix(name, home) {
-				// Theirs alone, whose owner goes without saying.
-				out = append(out, reached{name: name, writes: tl.wk.Access.Writes(p, user), private: true})
-			}
-		}
+		out = tl.yourPrivate(user)
 	}
 	for _, p := range tl.wk.Access.SpacePlaces(user) {
 		out = append(out, tl.reachedAs(user, p, l.LinkedFolder(p)+"/"))

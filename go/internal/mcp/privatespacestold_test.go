@@ -66,7 +66,7 @@ func TestTheInstructionsNameTheUsersPrivateSpaces(t *testing.T) {
 		"given no space":             access.Less{NoPrivate: true, Spaces: &[]string{}}.Asker("alice"),
 	}
 	told := func(who asker.Asker) string {
-		return tl.instructionsWithGuide(who) + tl.NotYours("main/x", who) + tl.NotYours("~/alice/journal/x", who)
+		return tl.instructionsWithGuide(who) + tl.NotYours("main/x", who) + tl.NotYours("~/alice/journal/x", who) + tl.NotYours("~/carol/home/x", who)
 	}
 	before := map[string]string{}
 	for name, who := range others {
@@ -96,6 +96,22 @@ func TestTheInstructionsNameTheUsersPrivateSpaces(t *testing.T) {
 		}
 	}
 	alice := access.AsUser("alice")
+	// A page of another user's is refused with all that is hers, in the
+	// same words whether or not there is such a page, space or user.
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.Pages.CreatePageOp(ph, access.AsUser("carol"), "~/carol/diary/there", "# There\n", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, slug := range []string{"~/carol/diary/there", "~/carol/diary/nosuch", "~/carol/nosuch/x", "~/bob/home/x", "~/ghost/home/x"} {
+		want := `"` + slug + `": of ~/, only your own folders ` + hers + " are yours to read or write"
+		if got := tl.NotYours(slug, alice); got != want {
+			t.Errorf("%s: %q, want %q", slug, got, want)
+		}
+		if _, err := tl.pageOrSeenSlug(slug, alice); err == nil || err.Error() != want {
+			t.Errorf("%s asked for: %v, want %q", slug, err, want)
+		}
+	}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		var ask *shared.AskError
 		err := wk.Spaces.RemovePrivateSpaceOp(ph, alice, "papers", "")
@@ -106,7 +122,7 @@ func TestTheInstructionsNameTheUsersPrivateSpaces(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if note := tl.GroupsNote(alice); strings.Contains(note, "papers") || !strings.Contains(note, "~/alice/journal/") {
+	if note := tl.GroupsNote(alice) + tl.NotYours("~/bob/home/x", alice); strings.Contains(note, "papers") || strings.Count(note, "~/alice/journal/") != 2 {
 		t.Errorf("papers removed: %q", note)
 	}
 }
@@ -131,6 +147,9 @@ func TestTheInstructionsLeaveOutAPrivateSpaceThatCantBeRead(t *testing.T) {
 	if note := tl.GroupsNote(alice); !strings.Contains(log, "papers") || strings.Contains(note, "papers") || !strings.Contains(note, "~/alice/home/, ~/alice/journal/ only this user") {
 		t.Errorf("papers' file broken: %q, the log %q", note, log)
 	}
+	if got, want := tl.NotYours("~/bob/home/x", alice), `"~/bob/home/x": of ~/, only your own folders ~/alice/home/, ~/alice/journal/ are yours to read or write`; got != want {
+		t.Errorf("papers' file broken: %q, want %q", got, want)
+	}
 	if err := os.Rename(dir, dir+"-aside"); err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +159,9 @@ func TestTheInstructionsLeaveOutAPrivateSpaceThatCantBeRead(t *testing.T) {
 	log = privateToldLog(t, wk.Spaces.ReloadSettings)
 	if got := tl.yourSpaces(alice, true); !strings.Contains(log, "can't be read") || len(got) != 1 || got[0].name != "~/alice/home/" {
 		t.Errorf("the listing failed: %+v, the log %q; want her own folder alone", got, log)
+	}
+	if got, want := tl.NotYours("~/bob/home/x", alice), `"~/bob/home/x": of ~/, only your own folder ~/alice/home/ is yours to read or write`; got != want {
+		t.Errorf("the listing failed: %q, want %q", got, want)
 	}
 }
 

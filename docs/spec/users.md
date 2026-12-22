@@ -1394,7 +1394,8 @@ An assistant sees and changes what its user does in the browser, no more (`docs/
 
 `read_page`, `edit_page`, `append_to_page`, `rename_page`, `delete_page`, `file_note` answer "No page …" for it, as for a page that doesn't exist (`mcpPageSlug(raw, user)`, `existingPage`).
 A new slug in `~/` outside your own folder (`write_page`, a rename's or a restore's target, `history` or `read_guides` of a page there) is refused with "of ~/,
-only your own folder ~/<you>/home/ is yours to read or write",
+only your own folder ~/<you>/home/ is yours to read or write"
+(with other private spaces "only your own folders ~/<you>/home/, ~/<you>/journal/ are yours to read or write"),
 whether or not anything is there (`newSlug(raw, user)`, `NotYours`).
 `rename_page` of a folder holding pages you may not move moves nothing.
 
