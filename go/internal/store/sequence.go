@@ -454,7 +454,8 @@ type seqPart struct {
 // store of each rel (storeFor). The Writes are cut into rounds
 // (sequenceRounds), and each round into parts (roundParts): per store,
 // one of its removals and one of its other writes, each in their
-// order, Durable flags kept. An
+// order, Durable flags kept (and one set at the end of each part of a
+// round that ends at a barrier). An
 // Expect goes to the first part of its store naming its rel (as a
 // write's Rel or From), else to its store's first; Paths and Also to
 // their store's first part. User, Quiet, AsksNoRoom and Placing go to
@@ -615,7 +616,8 @@ func sequenceRounds(ws []storage.Write, keys []storage.StoreKey) [][2]int {
 // moves) in another, each in their order; those that put first, in the
 // order of their first write, then those that only move, then those
 // that remove. So no removal lands before a put of the round, though
-// it costs a store with both a second commit. Refused: a rel removed
+// it costs a store with both a second commit. Of a round that ends at a
+// barrier each part does (endAtBarrier). Refused: a rel removed
 // and then put again in one store's round (the cut would swap them).
 func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqPart, error) {
 	var parts []seqPart
@@ -635,18 +637,31 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 		p.l.Writes = append(p.l.Writes, w)
 		p.Puts, p.Removes, p.Moves = p.Puts || w.Puts(), p.Removes || w.Removes(), p.Moves || w.From != ""
 	}
-	rank := func(p seqPart) int {
-		switch {
-		case p.Puts:
-			return 0
-		case p.Removes:
-			return 2
+	if l.Writes[round[1]-1].Durable {
+		for _, p := range parts {
+			p.endAtBarrier()
 		}
-		return 1
 	}
-	slices.SortStableFunc(parts, func(a, b seqPart) int { return rank(a) - rank(b) })
+	slices.SortStableFunc(parts, func(a, b seqPart) int { return a.rank() - b.rank() })
 	return parts, nil
 }
+
+// rank: p's place among its round's parts (roundParts): those that put
+// before those that only move, those that remove last.
+func (p seqPart) rank() int {
+	switch {
+	case p.Puts:
+		return 0
+	case p.Removes:
+		return 2
+	}
+	return 1
+}
+
+// endAtBarrier: p's last write a barrier (storage.Write.Durable): all p
+// writes is on disk before the part after it lands, whatever ZONE_SYNC
+// says.
+func (p seqPart) endAtBarrier() { p.l.Writes[len(p.l.Writes)-1].Durable = true }
 
 // bodyFirst: parts with the one holding a Body (an upload's bytes, which
 // a stop after the first part can't record) moved first; refused where
@@ -657,6 +672,8 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 // that drops a task would land before the gain it waits for. An upload's
 // bytes alone gain nothing a stop could lose where they land first;
 // refused where they touch what the others or an earlier round write.
+// Their part ends at a barrier (endAtBarrier), so a crash of the host
+// after the old copy went finds them on disk.
 func bodyFirst(parts []seqPart) ([]seqPart, error) {
 	at := -1
 	for i, p := range parts {
@@ -668,21 +685,23 @@ func bodyFirst(parts []seqPart) ([]seqPart, error) {
 		}
 		at = i
 	}
-	switch {
-	case at <= 0:
+	if at < 0 {
 		return parts, nil
-	case parts[at].Round > 0:
+	}
+	if at > 0 && parts[at].Round > 0 {
 		parts, at = bytesApart(parts, at)
 		if !bodyAlone(parts, at) {
 			return nil, errors.New("an upload's bytes in a later round of a sequence, at a name written or moved before them: refused, nothing written")
 		}
 	}
+	parts[at].endAtBarrier()
 	return slices.Concat(parts[at:at+1], parts[:at], parts[at+1:]), nil
 }
 
 // bytesApart: parts with the writes of parts[at] that hold a Body in a
 // part of their own after its others, and where that part is; parts and at
-// as they are where it holds no others.
+// as they are where it holds no others. The others end at a barrier where
+// parts[at] did.
 func bytesApart(parts []seqPart, at int) ([]seqPart, int) {
 	bytes, others := parts[at], parts[at]
 	bytes.l.Writes, others.l.Writes = nil, nil
@@ -697,6 +716,9 @@ func bytesApart(parts []seqPart, at int) ([]seqPart, int) {
 	}
 	if len(others.l.Writes) == 0 {
 		return parts, at
+	}
+	if ws := parts[at].l.Writes; ws[len(ws)-1].Durable {
+		others.endAtBarrier()
 	}
 	bytes.Moves = false
 	return slices.Concat(parts[:at], []seqPart{others, bytes}, parts[at+1:]), at + 1
