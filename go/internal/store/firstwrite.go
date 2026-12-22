@@ -550,21 +550,43 @@ func markStoreTemp(tmp string, key storage.StoreKey) error {
 // folder. Not placed where it holds anything else or nothing (the
 // repository not made, or not renamed out) or the folder no .git; an
 // error where tmp, the file or the .git can't be read, or the file names
-// a key not of the name (nothing listed by it).
-func (st *Store) placedStoreOf(tmp, digest string) (key storage.StoreKey, placed bool, err error) {
+// a key not of the name (nothing listed by it). first: a placed one's
+// first commit (firstCommitOf).
+func (st *Store) placedStoreOf(tmp, digest string) (key storage.StoreKey, first string, placed bool, err error) {
 	es, err := os.ReadDir(tmp)
 	if err != nil || len(es) != 1 || es[0].Name() != storeTempKeyFile || !es[0].Type().IsRegular() {
-		return "", false, err
+		return "", "", false, err
 	}
 	b, err := os.ReadFile(filepath.Join(tmp, storeTempKeyFile))
 	if err != nil {
-		return "", false, err
+		return "", "", false, err
 	}
 	if key = storage.StoreKey(b); !repoKeyOK(string(key)) || storeKeyDigest(key) != digest {
-		return "", false, fmt.Errorf("%s names %q, no store of its name's", tmp, b)
+		return "", "", false, fmt.Errorf("%s names %q, no store of its name's", tmp, b)
 	}
 	placed, err = history.HasGitDir(filepath.Join(st.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(key)))))
-	return key, placed, err
+	if err == nil && placed {
+		first, err = st.firstCommitOf(key)
+	}
+	return key, first, placed, err
+}
+
+// firstCommitOf: the first commit of the store key's repository, as its
+// line on the list names it (RepoMade): "" without git, and where its
+// history has several beginnings (one joined by hand), so none can be
+// told to be Zonewiki's; an error where git can't say.
+func (st *Store) firstCommitOf(key storage.StoreKey) (string, error) {
+	if !st.Cfg.Caps.History {
+		return "", nil
+	}
+	res := st.repoOf(key).RunGit("rev-list", "--max-parents=0", "HEAD")
+	if res.Code != 0 {
+		return "", fmt.Errorf("the first commit of the store %q can't be read: %s", key, strings.TrimSpace(res.Stderr))
+	}
+	if roots := strings.Fields(res.Stdout); len(roots) == 1 {
+		return roots[0], nil
+	}
+	return "", nil
 }
 
 // listPlacedStores: each store a stop or a failed listing cut off on its
@@ -595,7 +617,7 @@ func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, e
 			continue
 		}
 		tmp := filepath.Join(root, e.Name())
-		k, placed, err := st.placedStoreOf(tmp, digest)
+		k, first, placed, err := st.placedStoreOf(tmp, digest)
 		if err != nil && key != "" {
 			return nil, err
 		}
@@ -607,7 +629,7 @@ func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, e
 		if !placed {
 			continue
 		}
-		if err := st.listPlaced(&list, k, how); err != nil {
+		if err := st.listPlaced(&list, RepoMade{Key: string(k), How: how, Sha: first}); err != nil {
 			return nil, err
 		}
 		if err := os.RemoveAll(tmp); err != nil {
@@ -617,22 +639,22 @@ func (st *Store) listPlacedStores(key storage.StoreKey) (kept map[string]bool, e
 	return kept, nil
 }
 
-// listPlaced: the placed store k put on the list where it isn't, how it
-// came; the list read into *list first where it isn't yet (a start with
+// listPlaced: the placed store m.Key put on the list where it isn't, as
+// m says it; the list read into *list first where it isn't yet (a start with
 // no placed temp folder never reads it).
-func (st *Store) listPlaced(list *map[string]RepoMade, k storage.StoreKey, how string) (err error) {
+func (st *Store) listPlaced(list *map[string]RepoMade, m RepoMade) (err error) {
 	if *list == nil {
 		if *list, err = readReposList(st.Cfg.Data); err != nil {
 			return err
 		}
 	}
-	if _, listed := (*list)[string(k)]; listed {
+	if _, listed := (*list)[m.Key]; listed {
 		return nil
 	}
-	if err := st.listMade(RepoMade{Key: string(k), How: how}); err != nil {
+	if err := st.listMade(m); err != nil {
 		return err
 	}
-	oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after it was in place", k,
+	oplog.Logf("put the store %q on %s/%s: a stop cut its first write off after it was in place", m.Key,
 		people.StateDirName, ReposListName)
 	return nil
 }
