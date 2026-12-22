@@ -58,6 +58,7 @@ On a page view a link icon (`.heading-link`, added by `js/page.js`) sits by the 
 It sits after the heading's text.
 A click copies the page's URL (title) or the section's URL with its `#anchor` (heading, which also puts the anchor in the address bar), confirmed by a "Link copied" toast and a ✓ in the icon's place for a moment.
 The icon is sized in `em`, so it scales with the heading (at least 14px), and centred on the heading's first line.
+On a phone the title's icon takes no room, so it never wraps to an empty line of its own; after a full line it reaches behind Edit, which gets the tap.
 Presentation mode hides it.
 After it, by a `##` or `###` of a page that has Discuss… in its menu, a speech bubble (`.heading-discuss`, `js/discuss.js`) raises a point on that section (Discussing a page in `docs/spec/tasks.md`); it looks and hides as the link icon does.
 
@@ -1029,11 +1030,13 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
     `.tasks-app` and the sheet set a few anew for what is inside them (`--border`, `--card-bg`, `--bg`); a variable in `:root` made of another (`--error-text`) keeps the page's value there.
   - `--btn-primary` is a filled button's ground and nothing else; green text, frames, rings, dots and ticked boxes are `--accent`.
     What is chosen stands on `--picked`, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
-  - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted` and never an opacity (a disabled control may have one).
+  - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.
+    An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows, the read rows of Updates and a few signs still have thinner ones, named in the test's list.
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; three corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for sheets and dialogs, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
-  - `tests/test_look.py` holds the steps, `--btn-primary` and the contrasts, each exception listed there with its reason: a new colour or ground is added to its pairs.
+  - `tests/test_look.py` checks the steps, where `--btn-primary` stands, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
+    It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule or set anew inside a part of the page is checked by eye.
 - No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1320px): page views get side columns, TOC left and links right (see Side columns in `docs/spec/routes.md`); the text keeps its width.
   The Tasks page has its lists' column already from 1024px (The lists in the left column in `docs/spec/tasks.md`).

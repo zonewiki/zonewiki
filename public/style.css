@@ -826,21 +826,18 @@ main {
 }
 .section-header-h3 h3 { margin: 0; }
 /* A section's ✎ is always shown, muted, so a phone has it without a tap
-   on the heading first; full on hover. */
-.section-edit-btn {
-  opacity: .55;
+   on the heading first. */
+.page-content .section-edit-btn {
   font-size: var(--text-xs);
   color: var(--muted);
   text-decoration: none;
   flex-shrink: 0;
   padding: .1rem .25rem;
   border-radius: var(--radius-s);
-  transition: opacity .15s, background .15s;
+  transition: background .15s, color .15s;
   line-height: 1;
 }
-.section-header:hover .section-edit-btn { opacity: 1; }
-.section-edit-btn:hover {
-  opacity: 1;
+.page-content .section-edit-btn:hover {
   background: var(--btn-bg);
   color: var(--fg);
 }
@@ -864,6 +861,10 @@ main {
 :is(.page-header, .page-content) :is(.heading-link, .heading-discuss):is(:hover, :focus-visible, .copied) { opacity: 1; background: var(--btn-bg); color: var(--fg); }
 :is(.page-header, .page-content) .heading-link.copied { color: var(--green-text, var(--accent)); }
 .slide-body :is(.heading-link, .heading-discuss) { display: none; }
+/* On a phone the title's icon takes no room (1.3em, its box and margin), so
+   it never wraps to an empty line of its own; it reaches into the end the
+   title keeps free of the buttons, which stay on top. */
+@media (max-width: 640px) { .page-header h1 > .heading-link { margin-inline-end: -1.3em; } }
 
 /* The chevron that folds a section (js/fold.js): after the heading on
    narrow screens, always shown; in the margin left of it from 800px,
@@ -879,7 +880,6 @@ main {
   color: var(--muted);
   font: inherit;
   cursor: pointer;
-  opacity: .5;
   transition: opacity .15s, background .15s, color .15s, rotate .15s;
 }
 .section-fold svg { width: max(.875rem, .6em); height: max(.875rem, .6em); }
@@ -2497,10 +2497,9 @@ body.has-notice { padding-top: var(--notice-h); }
    that reaches the window's edges keeps its sides; no box changed; not in print), the
    editor's bar (.edit-bar, Editor layout) is a band tinted with it
    (--edit-tint, on the card's colour), which stays in sight while the text
-   scrolls, and the saved page's column (.rail-context) stands back until
-   the pointer or the focus is in it. A phone has no card: a line in the
-   accent is fixed at the window's top (sharing mode's bar, the same
-   pseudo-element, takes its place while it is on). */
+   scrolls. A phone has no card: a line in the accent is fixed at the
+   window's top (sharing mode's bar, the same pseudo-element, takes its
+   place while it is on). */
 .page-grid.editing > .page-col { --edit-tint: color-mix(in srgb, var(--accent) 10%, var(--bg)); }
 @media screen and (min-width: 641px) {
   .page-grid.editing > .page-col { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -2531,8 +2530,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   .page-grid.editing > .preview-pane.visible { margin-bottom: var(--edit-room); }
 }
 @media print { .page-grid.editing > :is(.page-col, .preview-pane) { margin-bottom: 0; } }
-.page-grid.editing > .rail-context { opacity: .7; transition: opacity .15s; }
-.page-grid.editing > .rail-context:is(:hover, :focus-within) { opacity: 1; }
 .page-header-actions [hidden] { display: none; }
 
 .save-dot {
@@ -2694,9 +2691,11 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 }
 /* At the view's title's end is the link that copies its address
    (.heading-link, 1.3em, js/page.js): the H1's end keeps its room, so a
-   title breaks where the view's does. */
-.page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1)::after {
-  content: ""; display: inline-block; width: 1.3em;
+   title breaks where the view's does. On a phone the link takes no room. */
+@media (min-width: 641px) {
+  .page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1)::after {
+    content: ""; display: inline-block; width: 1.3em;
+  }
 }
 .zv-wrap { position: relative; }
 /* The build's corner would sit on the card when the preview moves it left. */

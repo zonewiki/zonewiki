@@ -1,8 +1,12 @@
 """The look's scale (Styling guidelines in docs/spec/rendering.md), read from
 the stylesheets, no browser: every text size and corner is one of the few
 steps or an exception named here with its reason, --btn-primary is a filled
-button's ground and nothing else, and every pair of colours text and signs
-stand in has the contrast it needs, light and dark.
+button's ground and nothing else, every var() names a variable that is
+defined, every opacity is on a list with its reason, and the pairs of colours
+listed here (:root's text colours on its grounds, the callouts, a search's
+hit, the Sharing chip) have the contrast they need, light and dark. A colour
+written out in a rule, one set anew inside a part of the page, and what an
+opacity leaves of a contrast are not measured.
 
 An exception that no longer occurs fails too, so the lists only hold what is
 there."""
@@ -65,6 +69,68 @@ FILL_AS_TEXT = {
     (".task-subtasks-done", "color"): L5_ROWS,
 }
 
+# Variables no stylesheet defines: what sets them.
+SET_FROM_JS = {"--edit-bar-shift": "js/editor.js"}
+
+# Every opacity under 1 (outside @keyframes): (selector, value) and why. Text
+# takes --muted instead; what a later piece of the redesign changes names it.
+DISABLED = "can't be used now"
+DRAGGED = "being dragged"
+FADES = "on its way out"
+HOVER = "a sign shown only under the pointer or with the focus"
+SIGN = "a sign that keeps 3:1"
+L3_SIGNS = "L3: signs on a page and a slide"
+L5_DIMMED = "L5: rows, marks and dates are muted instead"
+OPACITIES = {
+    (".tldr-toggle", "0"): "a checkbox its label stands for",
+    (":is(.page-header, .page-content) :is(.heading-link, .heading-discuss)", "0"): HOVER,
+    (":is(h1, h2, h3):hover > :is(.heading-link, .heading-discuss)", ".7"): HOVER,
+    (".page-content .section-fold", "0"): HOVER,
+    (":is(h2, h3):hover > .section-fold, .section-folded .section-fold", ".7"): SIGN,
+    (".import-page .btn:disabled", ".6"): DISABLED,
+    (".wikilink-private::after", ".6"): L3_SIGNS,
+    (".wikilink-group::after", ".6"): L3_SIGNS,
+    (".wikilink-shared-new::after", ".6"): L3_SIGNS,
+    (".search-mode::before", ".6"): "a dot, the word beside it says the same",
+    ('.search-mode[data-state="indexing"]::before', ".45"): "a dot, the word beside it says the same",
+    (".changed-fading", "0"): FADES,
+    (".zv-toolbar .fmt-btn:disabled", ".4"): DISABLED,
+    ('.version-nav [aria-disabled="true"]', ".4"): DISABLED,
+    (".pres-edit-btn", ".2"): L3_SIGNS,
+    (".pres-edit-btn:hover", ".85"): L3_SIGNS,
+    (".updates-row.updates-read > :not(.updates-row-actions)", ".55"): L5_DIMMED,
+    (".tasks-place-view::before", ".8"): SIGN,
+    (".tasks-places .tasks-place.is-dragging", ".45"): DRAGGED,
+    (".lists-rail-item::before", ".8"): SIGN,
+    (".lists-rail-mark", ".8"): SIGN,
+    (".lists-rail .lists-rail-item.is-dragging", ".45"): DRAGGED,
+    (".view-tabs[data-tab-menu] button.active[data-menu]::after", ".85"): SIGN,
+    (".tag-chip-list::before, .task-tag.task-tag-list::before", ".8"): SIGN,
+    (".board-day--empty .board-day-count", ".5"): L5_DIMMED,
+    (".task-item.task-closed", ".6"): L5_DIMMED,
+    (".task-item.task-dragging", ".4"): DRAGGED,
+    (".task-meta", ".85"): L5_DIMMED,
+    (".task-meta--hover-only", "0"): HOVER,
+    (".task-item:hover .task-meta--hover-only", ".85"): L5_DIMMED,
+    (".task-private", ".75"): L5_DIMMED,
+    (".task-assignee-former, .tag-chip-former .tag-chip-label", ".7"): L5_DIMMED,
+    (".tasks-app .task-item .task-meta, .tasks-app .task-item .task-meta--hover-only, "
+     ".tasks-app .task-item:hover .task-meta--hover-only", ".85"): L5_DIMMED,
+    (".tasks-app .task-meta > *", ".85"): L5_DIMMED,
+    (".task-date-empty", ".6"): L5_DIMMED,
+    (".tasks-datepicker .dp-disabled", ".3"): DISABLED,
+    (".tasks-datepicker .dp-quick-btn:disabled", ".3"): DISABLED,
+    (".tasks-selbar .btn:disabled", ".45"): DISABLED,
+    (".task-item.task-completing", ".45"): FADES,
+    (".task-item.task-update.task-read > :not(.task-news)", ".6"): L5_DIMMED,
+    (".task-item.task-update.task-read .task-news > :not(.task-read-btn)", ".6"): L5_DIMMED,
+    (".task-field input:disabled, .task-field select:disabled", ".4"): DISABLED,
+    (".task-prop :disabled", ".45"): DISABLED,
+    (".task-comment-btn", "0"): HOVER,
+    (".bulk-list-row:disabled", ".55"): DISABLED,
+    (".tasks-app .task-item.task-reads .task-checkbox", "0.5"): DISABLED,
+}
+
 
 # ── Reading the stylesheets ──────────────────────────────────────────────────
 
@@ -115,6 +181,15 @@ def look_colours(rules, dark):
     return found
 
 
+def test_every_variable_used_is_defined(look_rules):
+    decls = [d for _, _, own in look_rules for d in own]
+    defined = {prop for prop, _ in decls if prop.startswith("--")}
+    used = {name for _, value in decls for name in re.findall(r"var\(\s*(--[\w-]+)", value)}
+    assert used - defined - set(SET_FROM_JS) == set(), "no such variable: the rule has no value"
+    for name, script in SET_FROM_JS.items():
+        assert name in used - defined and name in (PUBLIC / script).read_text(encoding="utf-8"), f"{name}: take it off the list"
+
+
 # ── Sizes and corners ────────────────────────────────────────────────────────
 
 def test_the_steps_are_the_scales(look_rules):
@@ -163,6 +238,15 @@ def test_the_filled_buttons_green_is_only_a_ground(look_rules):
     assert set(FILL_AS_TEXT) - other == set(), "changed since: take it off the list"
 
 
+# ── Opacities ────────────────────────────────────────────────────────────────
+
+def test_every_opacity_is_on_the_list(look_rules):
+    thinned = {(selector, value) for around, selector, decls in look_rules for prop, value in decls
+               if prop == "opacity" and value != "1" and not any(a.startswith("@keyframes") for a in around)}
+    assert thinned - set(OPACITIES) == set(), "text takes --muted, not an opacity; anything else its reason on the list"
+    assert set(OPACITIES) - thinned == set(), "an opacity that is gone: take it off the list"
+
+
 # ── Contrast ─────────────────────────────────────────────────────────────────
 
 def css_colour(value, names):
@@ -200,7 +284,7 @@ CALLOUTS = ("note", "tip", "important", "warning", "caution")
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
-def test_every_pair_of_colours_has_its_contrast(look_rules, dark):
+def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
     names = look_colours(look_rules, dark)
     faint = []
 

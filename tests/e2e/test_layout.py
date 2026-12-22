@@ -131,9 +131,12 @@ def test_version_bottom_left_only_beside_the_column(new_page, wiki):
     assert box["x"] + box["width"] < col["x"] + 40, "left of the text column"
     wide.goto("/edit/main/index")
     expect(wide.locator(".zone-build")).to_be_hidden()
+    # Under 1280px the margin beside the sheet is too narrow for it.
     narrow = new_page(viewport={"width": 1000, "height": 700})
     narrow.goto("/page/main/index")
-    expect(narrow.locator(".zone-build")).to_be_hidden()
+    for width in (1000, 1140, 1279):
+        narrow.set_viewport_size({"width": width, "height": 700})
+        expect(narrow.locator(".zone-build")).to_be_hidden()
     phone = new_page(viewport=PHONE)
     phone.goto("/page/main/index")
     expect(phone.locator(".zone-build")).to_be_hidden()
@@ -1050,6 +1053,10 @@ def test_heading_links_copy_page_and_section_urls(page, wiki):
     # After the heading's text, not in the margin left of it.
     for h, link in ((page.locator(".page-header h1"), title_link), (page.locator("article h2#first-part"), section_link)):
         assert box_of(link)["x"] > box_of(h)["x"] + 20
+    # The section's ✎, always shown, is as muted as the fold's chevron, not a link's colour.
+    signs = [page.locator(s).first for s in ("article .section-edit-btn", "article .section-fold")]
+    pencil, chevron = (s.evaluate("el => getComputedStyle(el).color") for s in signs)
+    assert pencil == chevron
     expect(section_link).to_have_css("opacity", "0")
     page.locator("article h2#first-part").hover()
     expect(section_link).not_to_have_css("opacity", "0")
@@ -1066,6 +1073,48 @@ def test_heading_links_copy_page_and_section_urls(page, wiki):
     assert page.evaluate("navigator.clipboard.readText()") == base
     # The rail's "On this page" and the title text are unchanged.
     expect(page.locator(".page-header h1")).to_have_text("Linked")
+
+
+# The title's text line by line, and its box: the view's header, the editor's first H1.
+TITLE_LINES_JS = """sel => {
+  const h1 = document.querySelector(sel), lines = [];
+  const text = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT).nextNode();
+  for (const word of text.data.matchAll(/\\S+/g)) {
+    const range = document.createRange();
+    range.setStart(text, word.index); range.setEnd(text, word.index + word[0].length);
+    const top = Math.round(range.getBoundingClientRect().top);
+    if (lines.at(-1)?.top === top) lines.at(-1).words += ' ' + word[0]; else lines.push({ top, words: word[0] });
+  }
+  return { lines: lines.map(l => l.words), line: parseFloat(getComputedStyle(h1).lineHeight),
+    height: (h1.closest('.page-header') || h1).getBoundingClientRect().height };
+}"""
+
+
+@pytest.mark.parametrize("title,lines", [
+    ("Garden plan", 1), ("A plan for beds", 2), ("Garden plan for the coming year", 3)])
+def test_a_phones_title_has_no_empty_line_for_its_link_icon(new_page, wiki, title, lines):
+    """The hidden copy-link icon after a page's title takes no room on a
+    phone, so it never wraps to a line of its own; the editor's title
+    breaks at the same words and is as high."""
+    wiki.write("main/garden", f"# {title}\n\nText.\n")
+    page = new_page(viewport=PHONE)
+    page.goto("/page/main/garden")
+    expect(page.locator(".page-header h1 .heading-link")).to_have_count(1)
+    still(page)
+    view = page.evaluate(TITLE_LINES_JS, ".page-header h1")
+    assert horizontal_overflow(page) == 0
+    page.request.post("/admin/wiki/editor", form={"editor": "visual"}, max_redirects=0)
+    page.goto("/edit/main/garden")
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(page.locator(".zv-host .ProseMirror > h1")).to_have_text(title)
+    still(page)
+    edit = page.evaluate(TITLE_LINES_JS, ".zv-host .ProseMirror > h1")
+    assert horizontal_overflow(page) == 0
+    assert view["lines"] == edit["lines"] and len(view["lines"]) == lines, (view, edit)
+    # The rule and the room above it are less than half a line.
+    fits = [part["height"] < (lines + .5) * part["line"] for part in (view, edit)]
+    assert fits == [True, True], ("an empty line under the title", view, edit)
+    assert abs(view["height"] - edit["height"]) <= 1, (view, edit)
 
 
 def test_rename_into_private_asks_first(page, wiki, monkeypatch):

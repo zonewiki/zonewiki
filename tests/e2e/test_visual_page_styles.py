@@ -435,8 +435,8 @@ EDIT_LOOK_JS = """() => {
 def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
     """Edit moves nothing, so colour says the text is editable: the card has
     a ring in the accent, the editor's bar, with the visual toolbar or
-    markdown's formatting bar, is a band tinted with it, and the saved page's column stands back
-    until the pointer or the focus is in it. The view has none of it."""
+    markdown's formatting bar, is a band tinted with it. The view has none of it. The saved
+    page's column keeps its contrast in both."""
     wiki.write(FRAME_SLUG, FRAME_PAGE)
     wiki.write(layout.own("tester", "tools"), "# Tools\n\nKept in [[shed]].\n")
     page = new_page(viewport={"width": 1440, "height": 900})
@@ -460,13 +460,7 @@ def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
         assert edit["bar"] not in (edit["card"], "rgba(0, 0, 0, 0)"), (surface, edit)
         assert not edit["line"], (surface, edit)
         if surface == "visual":
-            assert edit["rail"] == "0.7", edit
-            for enter, leave in ((lambda: page.locator(".rail-context").hover(), lambda: page.mouse.move(0, 0)),
-                                 (lambda: page.locator(".rail-context a").first.focus(), lambda: None)):
-                enter()
-                still(page)
-                assert page.evaluate(EDIT_LOOK_JS)["rail"] == "1"
-                leave()
+            assert edit["rail"] == "1", edit
             page.screenshot(path=str(SCREENSHOT_DIR / "edit-look-visual-desktop.png"))
     page.screenshot(path=str(SCREENSHOT_DIR / "edit-look-markdown-desktop.png"))
 
