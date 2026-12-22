@@ -77,6 +77,17 @@ def test_fold_hides_the_section_up_to_the_next_heading(page, wiki):
     assert not page.js_errors and not page.csp_violations
 
 
+def test_a_table_folds_with_its_section(new_page, wiki):
+    # On a wide window too, where it isn't display: block as on a phone.
+    wiki.write("main/table", "# T\n\n## One\n\n| Bed | Crop |\n|---|---|\n| South | Kale |\n\n## Two\n\nText.\n")
+    page = new_page(viewport=BIG)
+    page.goto("/page/main/table")
+    table = page.locator("article table")
+    assert table.evaluate("t => t.getBoundingClientRect().height") > 0
+    _fold(page, "one")
+    assert table.evaluate("t => t.getBoundingClientRect().height") == 0
+
+
 def test_a_folded_subsection_stays_folded_inside_its_section(page, wiki):
     wiki.write("main/folds", FOLDS)
     page.goto("/page/main/folds")

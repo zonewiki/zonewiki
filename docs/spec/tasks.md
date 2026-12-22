@@ -901,7 +901,7 @@ The filter field keeps 12rem (its × and disk counted) on the tabs' line (`js/ta
 They go under **More ▾** at the line's end (`.tasks-tabs-more`, `data-folded` on the tab), a menu of them; one picked there is shown and comes back on the line.
 Only when three tabs still leave the field too little does the toolbar take a line of its own (`wrap`): there the tabs' line holds every tab that fits (the rest under **More ▾**), and the label is back if the field has its room (`wrap label` if not).
 So a list with many tabs keeps one line, and a second one comes only where even few tabs crowd the filter.
-It is measured, not set by the window's width: a list's column is 720px at most on any wide screen, and what crowds it is its tabs, the words in the field (Save as tab comes with them) and a sort's name.
+It is measured, not set by the window's width: a list's column is 710px at most on any wide screen, and what crowds it is its tabs, the words in the field (Save as tab comes with them) and a sort's name.
 The tabs' line counts the Open tab's Flat/Plan control too, so it stays beside the tabs.
 On a phone none of this runs: its header is the one below.
 

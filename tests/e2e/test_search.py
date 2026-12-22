@@ -471,7 +471,7 @@ def test_quicknote_filter_uses_the_search(page, wiki):
 def test_preview_pane_on_wide_screens(new_page, wiki):
     # The highlighted result shows on the right: a page from its section on,
     # the words marked; moving the highlight moves the preview.
-    wiki.write("main/garden", "# Garden\n\n## Beds\n\nSoil.\n\n" + "Filler text. " * 300 + "\n\n## Compost\n\nTurn the compost heap weekly.\n\n" + "More text. " * 300 + "\n")
+    wiki.write("main/garden", "# Garden\n\n## Beds\n\nSoil.\n\n" + "Filler text. " * 300 + "\n\n## Compost\n\nTurn the compost heap weekly.\n\n| Bin | Age |\n|---|---|\n| Left | new |\n\n" + "More text. " * 300 + "\n")
     wiki.write("main/kitchen", "# Kitchen\n\nCompost bin under the sink.\n")
     page = new_page(viewport={"width": 1400, "height": 900})
     page.goto("/page/main/index")
@@ -484,6 +484,8 @@ def test_preview_pane_on_wide_screens(new_page, wiki):
     pane = box_of(preview)
     assert pane["y"] <= heading["y"] < pane["y"] + pane["height"] / 2
     assert page.locator("#compost").count() == 0                       # no ids of its own
+    size = "e => getComputedStyle(e).fontSize"
+    assert preview.locator("td").first.evaluate(size) == preview.locator(".page-content").evaluate(size)
     page.keyboard.press("ArrowDown")
     expect(preview.locator(".search-preview-title")).not_to_have_text("Garden")
 

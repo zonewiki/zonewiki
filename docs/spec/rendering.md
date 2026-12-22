@@ -24,7 +24,7 @@ Every rendered page displays a `<header class="page-header">` above the article 
 - An Edit button linking to `/edit/<slug>`
 - A **⋯ page menu** with the rarer actions (The page menu, below)
 
-No rule under it: space sets the title apart, 10px to the row of tags and tldr (both 14px), 26px from there to the text.
+No rule under it: space sets the title apart, 10px to the row of tags and tldr (both 14px; 6px under a title of two lines or more), 26px from there to the text.
 
 ### The page menu
 
