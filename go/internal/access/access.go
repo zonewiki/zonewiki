@@ -1201,14 +1201,29 @@ var errNoParts = errors.New("the wiki isn't kept in parts under this layout")
 // errSpacesUnread: why no place of a user can be told.
 var errSpacesUnread = errors.New("the spaces' files couldn't be listed")
 
+// placesUnread: the error where which places are user's can't be told: the
+// spaces' files couldn't be listed, or those of user's private spaces
+// (PrivateUnread), which are asked of who was given Private alone: a
+// connection without it sees none of them, so they stop nothing for it.
+func (ac *Access) placesUnread(user Asker) error {
+	owner := user.Name
+	if !ac.HasPrivate(user) {
+		owner = "" // of no user: the spaces' folder alone
+	}
+	if _, unread := ac.Settings().Spaces().PrivateUnread(owner, "home/page"); unread {
+		return errSpacesUnread
+	}
+	return nil
+}
+
 // seenByName: the folders of the places user sees as the settings name
 // them, whether a page is there or not: the main space, the made spaces,
-// the one Make private ended too, and their own. The error where the spaces' files, or
-// those of user's private spaces, couldn't be listed (PrivateUnread):
-// never only the places the rest of the settings tell of.
+// the one Make private ended too, and their own. The error where the places
+// can't be told (placesUnread): never only those the rest of the settings
+// tell of.
 func (ac *Access) seenByName(user Asker) ([]string, error) {
-	if _, unread := ac.Settings().Spaces().PrivateUnread(user.Name, "home/page"); unread {
-		return nil, errSpacesUnread
+	if err := ac.placesUnread(user); err != nil {
+		return nil, err
 	}
 	var out []string
 	for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user), ac.EndedPlaces(user), ac.PrivatePlaces(user)) {
