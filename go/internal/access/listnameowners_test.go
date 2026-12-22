@@ -162,6 +162,16 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 			return func() { mustDo(t, ac.StageSpaceIntent(si.ID, store.SpaceStageRenamed)) }
 		}
 	}
+	unread := func(mode os.FileMode) func(*testing.T, *Access) func() {
+		return func(t *testing.T, ac *Access) func() {
+			dir := ac.StatePath(people.SpaceFilesDir)
+			modetest.Unreadable(t, dir)
+			mustDo(t, os.Chmod(dir, mode))
+			ac.TakeSpacesNow()
+			return func() { mustDo(t, os.Chmod(dir, 0o700)); ac.TakeSpacesNow() }
+		}
+	}
+	shed := func(t *testing.T) *Access { return everMadePrivate(t, "members = owner:owns\n") }
 	for _, c := range []struct {
 		name string
 		disk string // why only a disk has it, "" where every store does
@@ -182,6 +192,8 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 			writeSpaceFile(t, ac, "barn", "nokey = 1\n")
 			return func() { writeSpaceFile(t, ac, "barn", "members = owner:owns\n") }
 		}},
+		{"the spaces' files not listed", "", shed, unread(0)},
+		{"the spaces' files not to be looked at", "", shed, unread(0o400)},
 		{"the list of the repositories", "a file's place taken", func(t *testing.T) *Access {
 			ac := everMadePrivate(t, "members = owner:owns\nrepo = "+sha+"\n")
 			everMadeRepos(t, ac, map[string]string{"~/owner/shed": sha})

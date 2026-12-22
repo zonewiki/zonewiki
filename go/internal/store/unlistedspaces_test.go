@@ -100,6 +100,12 @@ func TestPrivateHolders(t *testing.T) {
 		t.Errorf("barn: %q, %v", got, err)
 	}
 	ghost := filepath.Join(st.Cfg.Data, "~", "ghost")
+	if err := os.Symlink("shed", filepath.Join(ghost, "attic")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.PrivateHolders("attic"); err != nil || len(got) != 0 {
+		t.Errorf("a link: %q, %v", got, err)
+	}
 	modetest.Unreadable(t, ghost)
 	if got, err := st.PrivateHolders("shed"); err == nil {
 		t.Errorf("a user's folder that can't be searched: %q", got)
