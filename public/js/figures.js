@@ -125,7 +125,7 @@ export async function diagramsForPaper(on) {
 const DIAGRAM_TAGS = ['form', 'input', 'button', 'select', 'textarea', 'option', 'optgroup', 'datalist',
   'fieldset', 'keygen', 'isindex', 'meta', 'base', 'link', 'script', 'iframe', 'frame', 'frameset',
   'object', 'embed'];
-const DIAGRAM_ATTRS = ['action', 'formaction', 'ping', 'srcdoc'];
+const DIAGRAM_ATTRS = ['action', 'formaction', 'attributionsrc', 'ping', 'srcdoc'];
 const DIAGRAM_PURIFY = { FORBID_TAGS: ['style', ...DIAGRAM_TAGS], FORBID_ATTR: [...DIAGRAM_ATTRS, 'id', 'name'] };
 function defuseDiagram(el) {
   el.querySelectorAll(DIAGRAM_TAGS.join(',')).forEach(n => n.remove());
