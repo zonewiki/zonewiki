@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -61,7 +62,7 @@ var errEraseWhole = errors.New("a space can't be deleted for good in this store 
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
 // owner (a private space's user, "" for a made one), its half (the made
-// space Make private ended it from; "" none), its lists' names, and the
+// space Make private ended it from, which has its name; "" none), its lists' names, and the
 // folders in .zone/archive/adopted an adopt of its key replaced, by name.
 type SpaceErased struct {
 	Owner    string           `json:"owner"`
@@ -83,7 +84,7 @@ func (f spaceIntentFile) checkErase() error {
 		return errors.New("a space's intent deleting it without what it erases, or with a space file")
 	case e.Owner != user:
 		return fmt.Errorf("a space's intent deleting %q as the owner %q's", key, e.Owner)
-	case e.Half != "" && (!privateKey(key) || !repoKeyOK(string(e.Half)) || e.Half == mainStore || privateKey(e.Half)):
+	case e.Half != "" && (!privateKey(key) || string(e.Half) != path.Base(string(key)) || !repoKeyOK(string(e.Half)) || e.Half == mainStore):
 		return fmt.Errorf("a space's intent deleting %q with the half %q", key, e.Half)
 	case slices.ContainsFunc(e.Lists, badListName):
 		return fmt.Errorf("a space's intent deleting %q with a list's name that can't be kept (empty, or a comma or a control character in it)", key)
@@ -175,19 +176,19 @@ func gitInside(dir string) error {
 // mount of the same disk too; on macOS another device, as it has no bind
 // mounts; elsewhere nothing, so no folder with one below it is deleted.
 func mountBelow(dir string) error {
-	return filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+	return filepath.WalkDir(dir, func(at string, e fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("what is in %s can't be told (%w): not deleted", path, err)
+			return fmt.Errorf("what is in %s can't be told (%w): not deleted", at, err)
 		}
-		if path == dir || !e.IsDir() {
+		if at == dir || !e.IsDir() {
 			return nil
 		}
-		same, err := SameMount(path, filepath.Dir(path))
+		same, err := SameMount(at, filepath.Dir(at))
 		if err != nil {
-			return fmt.Errorf("whether another disk or folder is mounted at %s can't be told (%w): not deleted", path, err)
+			return fmt.Errorf("whether another disk or folder is mounted at %s can't be told (%w): not deleted", at, err)
 		}
 		if !same {
-			return fmt.Errorf("another disk or folder is mounted at %s, whose files would be deleted too: not deleted; unmount it first", path)
+			return fmt.Errorf("another disk or folder is mounted at %s, whose files would be deleted too: not deleted; unmount it first", at)
 		}
 		return nil
 	})

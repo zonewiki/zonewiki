@@ -315,11 +315,11 @@ func (st *Store) spaceWaits(l Landing) error {
 	}
 	also, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
 	if err != nil {
-		return pagefiles.SpaceMoving(fmt.Errorf("%w, while a space's move is open: %w: refused, nothing written", err, storage.ErrSpaceMoving))
+		return pagefiles.SpaceMoving(fmt.Errorf("%w, while a space's move or deletion is open: %w: refused, nothing written", err, untoldBy(open)))
 	}
 	keys, across, err := st.spacesOf(landingRels(storage.Landing{Writes: l.Writes, Expect: l.Expect, Also: also}))
 	if err != nil {
-		return pagefiles.SpaceMoving(fmt.Errorf("commit %q: %w, while a space's move is open: %w: refused, nothing written", l.Message, err, storage.ErrSpaceMoving))
+		return pagefiles.SpaceMoving(fmt.Errorf("commit %q: %w, while a space's move or deletion is open: %w: refused, nothing written", l.Message, err, untoldBy(open)))
 	}
 	for _, key := range keys {
 		for _, f := range open {
@@ -329,6 +329,16 @@ func (st *Store) spaceWaits(l Landing) error {
 		}
 	}
 	return nil
+}
+
+// untoldBy: what refuses a landing that names a place in no store while
+// open are: a move to wait for, or, where each is a deletion for good,
+// that (storage.ErrSpaceErasing).
+func untoldBy(open []spaceIntentFile) error {
+	if slices.ContainsFunc(open, func(f spaceIntentFile) bool { return f.Direction != SpaceErase }) {
+		return storage.ErrSpaceMoving
+	}
+	return storage.ErrSpaceErasing
 }
 
 // spacesOf: the store keys of the spaces rels lie in, each once, as an

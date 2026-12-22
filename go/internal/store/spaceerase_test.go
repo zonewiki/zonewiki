@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -477,7 +478,7 @@ func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {
 // move's call takes it, nor one of its calls a move's.
 func TestSpaceEraseRoundTripPerStage(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
-	si := spaceEraseWritten(t, st, spaceRenameJournal, "plans")
+	si := spaceEraseWritten(t, st, spaceRenameJournal, "journal")
 	for i, stage := range eraseStages {
 		if i+2 < len(eraseStages) {
 			if err := st.StageSpaceIntent(si.ID, eraseStages[i+2]); err == nil {
@@ -533,10 +534,11 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 		"owned, made":      edit("dev", func(si *SpaceIntent) { si.Erase.Owner = "alice" }),
 		"another's":        edit("~/bob/journal", nil),
 		"a made one's half": edit("dev", func(si *SpaceIntent) {
-			si.Erase.Half = "plans"
+			si.Erase.Half = "dev"
 		}),
-		"the main space's half": edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "main" }),
+		"the main space's half": edit("~/alice/main", func(si *SpaceIntent) { si.Erase.Half = "main" }),
 		"a private half":        edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "~/alice/x" }),
+		"another name's half":   edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "dev" }),
 		"a half that climbs":    edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "../x" }),
 		"a list's comma":        edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a,b"} }),
 		"a list's line":         edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\nmembers = eve"} }),
@@ -569,24 +571,38 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 	}
 }
 
+// spaceEraseJournalMade: a made space journal listed too, beside alice's.
+func spaceEraseJournalMade(t *testing.T, st *Store) {
+	t.Helper()
+	must(0, os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("journal"))), []byte("title = Journal\n"), 0o600))
+	st.ReloadMu.Lock()
+	rest, err := st.SwapSpacesNow()
+	st.ReloadMu.Unlock()
+	rest()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // While a deletion is open whatever writes in the space or its half, or
 // would make a store there, is refused in words of its own, at every
 // stage; a move or a deletion naming either isn't written; main lands.
 func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
-	for _, rel := range []string{"~/alice/journal/j.md", "plans/x.md"} { // the half with a store of its own: held back there too
+	spaceEraseJournalMade(t, st)
+	for _, rel := range []string{"~/alice/journal/j.md", "journal/x.md"} { // the half with a store of its own: held back there too
 		if _, err := firstWriteLand(t, st, rel, "# j\n"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	si := spaceEraseWritten(t, st, spaceRenameJournal, "plans")
+	si := spaceEraseWritten(t, st, spaceRenameJournal, "journal")
 	for _, stage := range eraseStages {
 		if stage == SpaceStageGone {
 			must(0, st.EraseSpaceStore(si.ID))
 			must(0, st.DropSpaceRepo(si.ID))
 		}
 		must(0, st.StageSpaceIntent(si.ID, stage))
-		for _, rel := range []string{"~/alice/journal/j.md", "plans/x.md"} {
+		for _, rel := range []string{"~/alice/journal/j.md", "journal/x.md", "nowhere.md"} { // the last in no store: whether it lies in the space can't be told
 			err := spaceIntentLand(t, st, rel)
 			re, ok := refusal.RefusalOf(err)
 			if !errors.Is(err, storage.ErrSpaceErasing) || !errors.Is(err, storage.ErrSpaceMoving) || !ok || re.Kind != refusal.RefusedConflict ||
@@ -596,9 +612,9 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 		}
 		for name, other := range map[string]SpaceIntent{
 			"a move of its key":  {User: "alice", Old: spaceRenameJournal, New: "diary", Direction: SpaceShare, File: json.RawMessage(`{}`)},
-			"a move to its half": {User: "alice", Old: "~/alice/x", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+			"a move to its half": {User: "alice", Old: "~/alice/x", New: "journal", Direction: SpaceShare, File: json.RawMessage(`{}`)},
 			"it again":           spaceEraseOf(spaceRenameJournal, ""),
-			"its half":           spaceEraseOf("plans", ""),
+			"its half":           spaceEraseOf("journal", ""),
 		} {
 			if _, err := st.WriteSpaceIntent(other); !errors.Is(err, storage.ErrSpaceErasing) {
 				t.Errorf("%q: %s answers %v", stage, name, err)
@@ -609,7 +625,7 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 		}
 	}
 	spaceEraseFinish(t, st, si.ID)
-	if err := spaceIntentLand(t, st, "plans/x.md"); err != nil {
+	if err := spaceIntentLand(t, st, "journal/x.md"); err != nil {
 		t.Errorf("after its end: %v", err)
 	}
 	move := spaceIntentWrite(t, st, "dev", "~/alice/dev")
