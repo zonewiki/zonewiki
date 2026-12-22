@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -385,10 +386,15 @@ func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 }
 
 // leadsToPage: the address next is the page slug's view or its editor,
-// or can't be read.
+// however its path is spelled (a "/" at its end, "//", "/./", "x/../", the
+// page's file name with .md), or can't be read.
 func leadsToPage(next, slug string) bool {
 	u, err := url.Parse(next)
-	return err != nil || u.Path == "/page/"+slug || u.Path == "/edit/"+slug
+	if err != nil {
+		return true
+	}
+	at := strings.TrimSuffix(path.Clean(u.Path), ".md")
+	return at == "/page/"+slug || at == "/edit/"+slug
 }
 
 // apiPagesList: every page for the search modal's list, and the built-in
