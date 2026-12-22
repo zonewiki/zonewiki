@@ -562,7 +562,9 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 		if target, err = pg.LinkSharedTarget(user, on, slug); err != nil {
 			return "", err
 		}
-		return target, pg.pointLinksOp(ph, user, on, slug, target)
+		// One written from the top ("/dev/idea") names the space's page as a
+		// bare one does, not the shared page on purpose: pointed too.
+		return target, pg.pointUnmaskedOp(ph, user, on, slug, target, mdtext.MaskCode)
 	}
 	if target, _, err = pg.LinkNewTarget(user, on, slug); err != nil {
 		return "", err
@@ -701,9 +703,17 @@ const MaxSameName = 5
 // page's target does (place.TargetRels). An embed names no page and stays
 // (Kinds.IsEmbed).
 func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
+	return pg.pointUnmaskedOp(ph, user, on, slug, target, func(text string) (string, []string) {
+		return mdtext.MaskTopLinks(mdtext.MaskCode(text))
+	})
+}
+
+// pointUnmaskedOp: pointLinksOp for the links mask leaves in the page's
+// text (its answer as mdtext.MaskCode's: the text and what it masked).
+func (pg *Pages) pointUnmaskedOp(ph shared.PagesHeld, user access.Asker, on, slug, target string, mask func(text string) (string, []string)) error {
 	f := pg.LinksFrom(on)
 	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(pg.Layout(), on, target), "", func(old string) (string, error) {
-		masked, stash := mdtext.MaskTopLinks(mdtext.MaskCode(old))
+		masked, stash := mask(old)
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
 			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.TargetRels(f, page), slug) {
