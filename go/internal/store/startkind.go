@@ -160,12 +160,23 @@ func (st *Store) usersLost() error {
 }
 
 // neverNamedShown: everything usersLost can ask says the wiki never had
-// a user: the main space has no file (the naming writes it), and the
-// history was read and names no user (HadUsersBefore). False where any
+// a user: .zone holds none of the files that only a wiki with users gets
+// (the main space's, which the naming writes, the spaces' log, the
+// connections, the links: an emptied one too), its list of repositories
+// names main's alone, and the history was read and names no user
+// (HadUsersBefore). False where any
 // of it can't be told, a wiki without a history too: the words it lets
 // usersLost say open the first-run page to whoever comes first.
 func (st *Store) neverNamedShown() bool {
-	if _, err := os.Lstat(st.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !errors.Is(err, fs.ErrNotExist) {
+	for _, path := range []string{st.StatePath(people.SpaceFilesDir, place.MainSpaceFile), st.StatePath(people.SpacesLogName),
+		st.StatePath("grants"), st.StatePath("links")} {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	made, err := readReposList(st.Cfg.Data)
+	delete(made, string(mainStore))
+	if err != nil || len(made) > 0 {
 		return false
 	}
 	there, err := st.anyHistory()

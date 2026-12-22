@@ -38,7 +38,8 @@ func namedWordsCommit(t *testing.T, st *Store, who string) {
 // Settings that name no user on a wiki whose format file says 4: the
 // words say that a wiki which never had a user is said so in the format
 // file only where the main space has no file, no user's or made space's
-// folder is there, and the history was read and names no user. They open
+// folder is there or listed as made, .zone holds nothing only a wiki with
+// users gets, and the history was read and names no user. They open
 // the first-run page to whoever comes first, so anything lost, unread or
 // not there to read leaves them out.
 func TestNamedWordsNeverHadAUser(t *testing.T) {
@@ -63,6 +64,15 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 		"the users' folder": {[]string{"main/.git", "~/alice/home/.git"}, nil, false},
 		"a made space":      {[]string{"main/.git", "dev/.git"}, nil, false},
 		"a group's folder":  {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, "groups/dev/a.md", "x") }, false},
+		"the spaces' log": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
+			namedWordsWrite(t, st, people.StateDirName+"/"+people.SpacesLogName, "{}\n")
+		}, false},
+		"connections":                {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/grants", "[]\n") }, false},
+		"links":                      {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/links", "[]\n") }, false},
+		"a user's repository listed": {[]string{"main/.git"}, func(t *testing.T, st *Store) { reposListedIn(t, st.Cfg.Data, "~/alice/home") }, false},
+		"a list of repositories that can't be read": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
+			namedWordsWrite(t, st, people.StateDirName+"/"+ReposListName, "no line of it\n")
+		}, false},
 		"no git to read it": {[]string{"main/.git"}, func(t *testing.T, st *Store) { st.Cfg.Caps.History = false }, false},
 	} {
 		t.Run(name, func(t *testing.T) {

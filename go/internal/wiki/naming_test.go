@@ -102,6 +102,23 @@ func TestNamingAtStartWithoutUsers(t *testing.T) {
 	}
 }
 
+// Nothing a start leaves in a wiki that never had a user speaks for one:
+// its format file lost and given a 4, the refused start still says the
+// way on of such a wiki.
+func TestNamingNeverHadAUserIsStillSaid(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, false)
+	namingStart(wk)
+	wk = namingNext(t, wk)
+	namingStart(wk)
+	if _, err := wk.Store.WriteWikiFormat(store.ReposFormat); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Store.StartKind(); err == nil || !strings.Contains(err.Error(), `write "4 unnamed" into .zone/format`) {
+		t.Errorf("the start: %v", err)
+	}
+}
+
 // A start that names the wiki writes the main space's file again where a
 // write cut off left it empty, and leaves one that says something as it
 // is: a narrower list never becomes everyone's.

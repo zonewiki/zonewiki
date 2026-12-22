@@ -395,19 +395,17 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 
 // readFormat: the format of the wiki's files, which the archive says:
 // its root's format file (none: 0), with its word that the wiki is not
-// named yet (store.UnnamedIn). Of a wiki kept whole it is in the
+// named yet (store.FormatSaidIn). Of a wiki kept whole it is in the
 // top's repository too, where an import holds it against this number
 // (checkFormat); of one kept in a store per space in none. One that
 // can't be read refuses.
 func (r *exportRun) readFormat(wk *wiki.Wiki) error {
-	format, err := wk.Store.ReadWikiFormat()
+	format, unnamed, err := store.FormatSaidIn(wk.Store.Cfg.Data)
 	if err != nil {
-		return fmt.Errorf("the wiki's %s can't be read (%v), and the archive says which format its files are in.", store.FormatFileName, err)
+		return fmt.Errorf("the wiki's %s can't be read (%v), and the archive says which format its files are in and whether the wiki is named.",
+			store.FormatFileName, err)
 	}
-	if r.unnamed, err = store.UnnamedIn(wk.Store.Cfg.Data); err != nil {
-		return fmt.Errorf("the wiki's %s can't be read (%v), and the archive says whether the wiki is named.", store.FormatFileName, err)
-	}
-	r.format = format
+	r.format, r.unnamed = format, unnamed
 	return nil
 }
 

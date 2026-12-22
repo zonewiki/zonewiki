@@ -15,4 +15,13 @@ func TestSQLiteUserAddAfterLostSettings(t *testing.T) {
 	t.Cleanup(func() { store.UseStore(nil) })
 	userAddLostEnds(t, userAddLostWiki(t))
 	userAddLostMainList(t, true)
+	userAddLostLinks(t)
+	userAddLostNoOnes(t)
+}
+
+// A wiki.db whose .zone was lost (userAddLostState).
+func TestSQLiteUserAddWithoutTheFormatFile(t *testing.T) {
+	store.UseStore(sqliteOpener)
+	t.Cleanup(func() { store.UseStore(nil) })
+	userAddLostState(t)
 }

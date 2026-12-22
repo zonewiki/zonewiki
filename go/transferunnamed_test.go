@@ -35,3 +35,18 @@ func TestTransferUnnamedStaysUnnamed(t *testing.T) {
 		}
 	}
 }
+
+// An export of a wiki whose format file can't be read is refused: the
+// archive can't say its format, nor whether it is named.
+func TestTransferUnnamedUnreadRefuses(t *testing.T) {
+	userAddLostSkip(t)
+	dir := t.TempDir()
+	wk := userAddLostStarted(t, dir, "")
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(store.FormatFileName)), []byte("4 un\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &exportRun{}
+	if err := r.readFormat(wk); err == nil || !strings.Contains(err.Error(), "whether the wiki is named") {
+		t.Errorf("%v, want refused", err)
+	}
+}

@@ -208,6 +208,17 @@ func (sps *Spaces) EndFormerAdminsLinks(old, s *people.Settings) error {
 	return nil
 }
 
+// endEveryLink: every link ended, whoever made it, and how many still
+// worked: before the first user of a wiki that lost its users' file
+// (ReadyForFirstUser).
+func (sps *Spaces) endEveryLink() (ended int, err error) {
+	err = sps.changeLinks(func(links []WelcomeLink) ([]WelcomeLink, error) {
+		ended = len(links)
+		return nil, nil
+	})
+	return ended, err
+}
+
 // FindLink: the open link token opens, nil if none does (wrong, used,
 // expired, made by who is no admin any more or a mailed one that no longer
 // holds, LinkHolds: the same).

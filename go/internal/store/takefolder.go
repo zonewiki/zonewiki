@@ -82,7 +82,9 @@ var errTaking = errors.New("the wiki's folder is being taken: its stores aren't 
 // archive (FormatCutOffIn), next, so no command takes such a folder and
 // its words come before any check that would speak of the .git the
 // switch moved away; a command's FormatRefusal (a format not served:
-// format 3 and older), so it refuses before it reads anything; then its
+// format 3 and older), so it refuses before it reads anything, and with
+// it a .git at the root, which the start refuses itself (rootRepoError,
+// StartFolderError); then its
 // format file: SpaceStores in ReposFormat, OneStore in an older format or
 // none (a new wiki) where the folder shows no store per space
 // (splitWikiErrorIn); a format file that can't be read, or a newer
@@ -99,6 +101,9 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 	}
 	if st.FormatRefusal != nil {
 		if err := st.FormatRefusal(st.Cfg.Data); err != nil {
+			return place.OneStore, err
+		}
+		if err := st.rootRepoError(); err != nil {
 			return place.OneStore, err
 		}
 	}

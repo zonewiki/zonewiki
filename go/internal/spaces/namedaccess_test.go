@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -136,23 +137,32 @@ func TestNamedAccessStartInFormat4LeavesNoshare(t *testing.T) {
 }
 
 // What zonewiki user add does before a wiki's first user is saved: on a
-// named wiki, which lost its users' file, the connections from before end
-// and no list is written for a main space that lost its own (said so); on
+// named wiki, which lost its users' file, the connections and the links
+// from before end, the host's own link too, and no list is written for a
+// main space that lost its own; on
 // one not named yet the list is written, and the naming ends them. A
-// sweep that fails, or a main space's file that can't be looked at, is an
-// error with nothing written.
+// sweep that fails, a main space's file that can't be looked at, or
+// settings that can't be locked (a format cut off since the folder was
+// taken) is an error with nothing written.
 func TestNamedAccessReadyForFirstUser(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		unnamed bool
 		set     func(t *testing.T, wk *spacesTestWiki)
-		lost    bool
 		fails   bool
-		left    int // connections
+		left    int // connections, and links by alice and by the host
 	}{
-		"named":                   {lost: true},
-		"named, main's file":      {set: func(t *testing.T, wk *spacesTestWiki) { spacesWriteSpace(t, wk, "main", "members = alice:owns\n") }},
-		"named, links unreadable": {set: func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.linksPath()) }, fails: true},
+		"named":              {},
+		"named, main's file": {set: func(t *testing.T, wk *spacesTestWiki) { spacesWriteSpace(t, wk, "main", "members = alice:owns\n") }},
+		"named, links unreadable": {set: func(t *testing.T, wk *spacesTestWiki) {
+			if err := os.Remove(wk.linksPath()); err != nil {
+				t.Fatal(err)
+			}
+			namingReloadFolderAt(t, wk.linksPath())
+		}, fails: true},
+		"named, the settings can't be locked": {set: func(t *testing.T, wk *spacesTestWiki) {
+			wk.FormatRefusal = func(string) error { return errors.New("cut off in its switch") }
+		}, fails: true, left: 1},
 		"named, main's file can't be looked at": {set: func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil {
 				t.Fatal(err)
@@ -171,6 +181,11 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 			if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 				t.Fatal(err)
 			}
+			for name, by := range map[string]string{"carol": "alice", "dave": ""} {
+				if _, err := wk.MakeLink(wk.LatestSettings(), "invite", name, people.RoleEditor, by); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if c.unnamed {
 				if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil {
 					t.Fatal(err)
@@ -181,9 +196,12 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 				c.set(t, wk)
 			}
 			was, _ := os.ReadFile(main)
-			lost, err := wk.ReadyForFirstUser()
-			if lost != c.lost || (err != nil) != c.fails {
-				t.Errorf("main's list lost %v, %v; want %v, an error %v", lost, err, c.lost, c.fails)
+			lost, ended, err := wk.ReadyForFirstUser()
+			if (err != nil) != c.fails || err == nil && (lost == c.unnamed || ended != 2-2*c.left) {
+				t.Errorf("lost %v, %d links ended, %v; want lost %v, %d, an error %v", lost, ended, err, !c.unnamed, 2-2*c.left, c.fails)
+			}
+			if links, err := wk.ReadLinks(); err == nil && len(links) != 2*c.left {
+				t.Errorf("links: %+v; want %d", links, 2*c.left)
 			}
 			if grants, err := wk.Access.ReadGrants(); len(grants) != c.left || err != nil {
 				t.Errorf("connections: %+v, %v; want %d", grants, err, c.left)
@@ -193,5 +211,23 @@ func TestNamedAccessReadyForFirstUser(t *testing.T) {
 				t.Errorf("the main space's file written: %v, want %v: %q", wrote, c.unnamed, now)
 			}
 		})
+	}
+}
+
+// The main space is no one's where its file as it is now takes in none of
+// the settings' users: not there, unread, or naming others alone.
+func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string][2]bool{
+		"(none)": {true, false}, "": {true, true}, "members =\n": {true, true}, "members = bob:owns\n": {true, true}, "members = @dev:owns\n": {true, true},
+		"members = alice:owns\n": {false, true}, "members = admins:owns\n": {false, true}, "members = everyone:reads\n": {false, true},
+	} {
+		wk := spacesNamingWiki(t, store.ReposFormat, true)
+		if file != "(none)" {
+			spacesWriteSpace(t, wk, "main", file)
+		}
+		if noOnes, there := wk.MainSpaceNoOnes(naming4Alice("")); noOnes != want[0] || there != want[1] {
+			t.Errorf("%q: no one's %v, there %v; want %v", file, noOnes, there, want)
+		}
 	}
 }

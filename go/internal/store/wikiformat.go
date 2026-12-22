@@ -111,6 +111,13 @@ func ReadFormatIn(dir string) (int, error) {
 	return said.n, err
 }
 
+// FormatSaidIn: ReadFormatIn and UnnamedIn of one read, for who needs both
+// of one state of the file.
+func FormatSaidIn(dir string) (format int, unnamed bool, err error) {
+	said, err := readFormatIn(dir, false)
+	return said.n, said.unnamed, err
+}
+
 // UnnamedIn: whether the wiki in the folder dir is not named yet: its
 // format file says so (formatUnnamed), from the start that made the wiki
 // until its naming's last step (NoteFormat). False for a wiki without
@@ -122,13 +129,24 @@ func UnnamedIn(dir string) (bool, error) {
 }
 
 // NotNamedYet: whether the wiki has yet to be named: its format file says
-// so (UnnamedIn, or a format before SpacesFormat), or there is none, as
-// before a new wiki's first start (a folder that lost the file is
-// refused before anyone asks: FormatRefusalIn). An error where the
-// format can't be read, never an answer.
+// so (UnnamedIn, or a format before SpacesFormat), or there is none in a
+// folder that holds no wiki, as before a new wiki's first start. One that
+// holds a wiki lost the file, which says nothing of its naming: refused
+// as a start refuses it, by the commands' FormatRefusalIn before anyone
+// asks, and here where the store openStore names holds it, which that
+// doesn't read (storeNewWikiError). An error too where the format can't
+// be read, never an answer.
 func (st *Store) NotNamedYet() (bool, error) {
 	said, err := readFormatIn(st.Cfg.Data, false)
-	return err == nil && (said.unnamed || said.n < SpacesFormat), err
+	if err != nil {
+		return false, fmt.Errorf("%s can't be read (%v), to see whether the wiki can be named", FormatFileName, err)
+	}
+	if said.n == 0 && openStore != nil {
+		if err := st.storeNewWikiError(); err != nil {
+			return false, err
+		}
+	}
+	return said.unnamed || said.n < SpacesFormat, nil
 }
 
 // readFormatIn: ReadFormatIn and UnnamedIn in one read; switching where a format's journal is

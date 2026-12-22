@@ -25,7 +25,7 @@ var storeForDoors = []string{
 	"WriteFormatIn",
 	// The word that the wiki is not named yet, beside it: an export asks
 	// it for the archive's list, an import writes it from there.
-	"UnnamedIn", "WriteUnnamedIn",
+	"FormatSaidIn", "UnnamedIn", "WriteUnnamedIn",
 	// Locks of a file (waiting, or not: adopt's) and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFileNow", "LockFolder",
 	// How far a format of a stopped wiki's folder got (its format file

@@ -154,7 +154,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		return c.link(wk)
 	}
 	exists := f.User(c.name) != nil
-	if links, _ := wk.Spaces.ReadLinks(); c.cmd == "add" && spaces.LinkFor(links, c.name) != nil && spaces.LinkFor(links, c.name).Kind == "invite" {
+	if c.cmd == "add" && len(f.Users) > 0 && inviteOpen(wk, c.name) { // the first user of a wiki that lost its users ends every link (ReadyForFirstUser)
 		return c.fail("%s has an open invite. Wait for it, or revoke it on the Users page.", c.name)
 	}
 	switch {
@@ -182,6 +182,13 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		return c.setShared(wk)
 	}
 	return c.remove(wk)
+}
+
+// inviteOpen: name has an invite that still works.
+func inviteOpen(wk *wiki.Wiki, name string) bool {
+	links, _ := wk.Spaces.ReadLinks()
+	link := spaces.LinkFor(links, name)
+	return link != nil && link.Kind == "invite"
 }
 
 // userCommand: a zonewiki user command as given (parse), the settings file
@@ -345,10 +352,10 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	c.f.Set(c.name, "password", people.HashPassword(password))
 	firstAdmin := c.setAddedRole(add)
 	replaced := c.ownKeysGiveWay(add)
-	mainLost := false
+	lost, links := false, 0
 	if firstUser {
 		var err error
-		if mainLost, err = wk.Spaces.ReadyForFirstUser(); err != nil {
+		if lost, links, err = wk.Spaces.ReadyForFirstUser(); err != nil {
 			return c.fail("%v", err)
 		}
 	}
@@ -361,8 +368,8 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 		return 1
 	}
 	c.sayPasswordSet(add, firstAdmin)
-	if mainLost {
-		c.sayMainSpaceLost()
+	if lost {
+		c.sayLostWiki(wk, links)
 	}
 	if token != "" {
 		fmt.Fprintf(c.stdout, "%s's MCP token (shown only now): %s\n", c.name, token)
@@ -371,16 +378,30 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	return 0
 }
 
-// sayMainSpaceLost: what user add says after a first user where the main
-// space has no file (a named wiki that lost it with its users' file): it
-// is no one's until the host writes who is in it, never opened here.
-func (c *userCommand) sayMainSpaceLost() {
+// sayLostWiki: what user add says after the first user of a named wiki
+// that lost its users' file: that the links from before ended, where there
+// were any (links), and where the main space lets no user in, as its list
+// was lost too or named only who is gone (MainSpaceNoOnes, asked after the
+// save): it is no one's until the host writes who is in it, never opened
+// here.
+func (c *userCommand) sayLostWiki(wk *wiki.Wiki, links int) {
+	if links > 0 {
+		fmt.Fprintf(c.stdout, "The wiki had lost its users: this ended every invite and reset link from before (%d). Make new ones for who still needs one.\n", links)
+	}
+	noOnes, there := wk.Spaces.MainSpaceNoOnes(c.f.Text())
+	if !noOnes {
+		return
+	}
 	var words []string
 	for _, e := range people.MainFirstList() {
 		words = append(words, e.String())
 	}
-	fmt.Fprintf(c.stdout, "%s isn't there: the main space is no one's, and no one sees it. Write who is in it into that file, "+
-		"as a new wiki has it (members = %s) or narrower.\n", people.SpaceFileName(place.MainSpaceFile), strings.Join(words, ", "))
+	why := "isn't there"
+	if there {
+		why = "lets no user in"
+	}
+	fmt.Fprintf(c.stdout, "%s %s: the main space is no one's, and no one sees it. Write who is in it into that file, "+
+		"as a new wiki has it (members = %s) or narrower.\n", people.SpaceFileName(place.MainSpaceFile), why, strings.Join(words, ", "))
 }
 
 // setAddedRole: the role of a user added (add), the first one an admin

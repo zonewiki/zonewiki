@@ -57,12 +57,13 @@ func (sps *Spaces) nameWiki(format int, beforeFormat func() error) error {
 // zonewiki user add and /setup before they write anything: on a wiki not
 // named yet (store.NotNamedYet), what every naming door asks
 // (HadUsersBefore), in the words a running Zonewiki and a start refuse it
-// with; a format that can't be read refuses too. On a named one (its
+// with; a format that can't be read, or lost with a wiki there, refuses
+// too. On a named one (its
 // users' file lost) a user is what it needs: nil.
 func (sps *Spaces) NamingRefused() error {
 	notNamed, err := sps.NotNamedYet()
 	if err != nil {
-		return fmt.Errorf("%s can't be read (%v), to see whether the wiki can be named", store.FormatFileName, err)
+		return err
 	}
 	if !notNamed {
 		return nil
@@ -77,34 +78,49 @@ func (sps *Spaces) NamingRefused() error {
 // saves the first user; on an error nothing may be saved. A wiki not
 // named yet gets the main space's first list, so that they are in it
 // (before the naming the file is asked nothing). A named one lost its
-// users' file: every connection and admin link from before ends
-// (endAccessFromBefore, under the settings lock, shared), else one opened
+// users' file (lost): every connection and every link from before ends,
+// the host's own too (under the settings lock, shared), else one opened
 // for a user added under the same name, as its next start ends only those
 // of who is no user then; and no list is written, as the one it lost may
-// have been narrower. mainLost: it lost that list too, so the main space
-// is no one's until the host writes who is in it.
-func (sps *Spaces) ReadyForFirstUser() (mainLost bool, err error) {
+// have been narrower (MainSpaceNoOnes tells). links: how many ended.
+func (sps *Spaces) ReadyForFirstUser() (lost bool, links int, err error) {
 	notNamed, err := sps.NotNamedYet()
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	if notNamed {
-		return false, sps.WriteMainSpace("")
+		return false, 0, sps.WriteMainSpace("")
 	}
-	there, err := sps.SpaceFileThere(place.MainSpaceFile)
-	if err != nil {
-		return false, err
+	if _, err := sps.SpaceFileThere(place.MainSpaceFile); err != nil {
+		return true, 0, err // the save couldn't take the new user's name out of it
 	}
 	unlock, err := sps.ShareSettings()
 	if err != nil {
-		return false, err
+		return true, 0, err
 	}
 	defer unlock()
-	if err := sps.endAccessFromBefore(); err != nil {
-		return false, fmt.Errorf("the wiki lost its users' file, so every connection and admin link from before ends before a user is added, "+
+	links, err = sps.endEveryLink()
+	if err := errors.Join(err, sps.endAccessFromBefore()); err != nil {
+		return true, links, fmt.Errorf("the wiki lost its users' file, so every connection and link from before ends before a user is added, "+
 			"and that failed (%v): mend that (the file, its folder, its owner, the disk) and try again. No user was added", err)
 	}
-	return !there, nil
+	return true, links, nil
+}
+
+// MainSpaceNoOnes: whether the main space, by its file as it is now, lets
+// in none of the users the settings text names, a file that can't be read
+// too; there: it has a file. For what zonewiki user add says once it
+// saved the first user of a wiki that lost its users' file: the save took
+// out the entry of an earlier user of that name.
+func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool) {
+	s := sps.WithSpaceFiles(SettingsOf(text))
+	list, _ := s.MembersIn(place.Everyone())
+	for name := range s.Users {
+		if list.UserIn(s, name) {
+			return false, true
+		}
+	}
+	return true, sps.MainSpaceFileThere()
 }
 
 // endAccessFromBefore: every user's connection and every admin's link
