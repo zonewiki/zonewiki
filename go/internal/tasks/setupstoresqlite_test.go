@@ -62,7 +62,7 @@ func TestOnGitAStartFilesATaskWithoutAList(t *testing.T) {
 	if by := pastContentGitIn(t, cn, "log", "-1", "--format=%an"); strings.TrimSpace(by) != "Zonewiki" || storetest.HeadSHA(t, cn.Store, "main") == hand {
 		t.Errorf("the last commit is by %q, want one by Zonewiki after the hand's", by)
 	}
-	if !cn.TasksChecked() {
+	if !tasksAllChecked(cn) {
 		t.Error("the start's mark isn't taken")
 	}
 }

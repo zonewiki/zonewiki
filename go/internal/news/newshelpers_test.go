@@ -141,15 +141,19 @@ func TestTestNewsHasNewWikisHooks(t *testing.T) {
 		wk := testNews(t, nil)
 		newsWithUsers(t, wk, "alice")
 		digestTaskBy(t, wk, "alice", map[string]string{"title": "Milk"})
+		marked := func() bool { // the mark names main's newest commit, where the tasks are
+			mark, err := os.ReadFile(wk.TasksCheckedPath())
+			return err == nil && strings.Contains(string(mark), "head="+storetest.HeadSHA(t, wk.Store, "main"))
+		}
 		wk.SetUpTasks() // the mark, at the commit the repository is at
-		if !wk.TasksChecked() {
+		if !marked() {
 			t.Fatal("the task files aren't checked after a start")
 		}
 		digestTaskBy(t, wk, "alice", map[string]string{"title": "Eggs"})
-		for end := time.Now().Add(5 * time.Second); !wk.TasksChecked() && time.Now().Before(end); {
+		for end := time.Now().Add(5 * time.Second); !marked() && time.Now().Before(end); {
 			time.Sleep(10 * time.Millisecond)
 		}
-		if !wk.TasksChecked() {
+		if !marked() {
 			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
 		}
 	})

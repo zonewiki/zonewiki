@@ -216,7 +216,6 @@ var tasksNotUsedAbove = map[string]string{
 	"Tasks.TaskRecs.Done":        forOtherTests,
 	"Tasks.TaskRecs.Files":       forOtherTests,
 	"Tasks.TaskRecs.Mu":          forOtherTests,
-	"Tasks.TasksChecked":         forOtherTests,
 	"Tasks.TasksCheckedPath":     forOtherTests,
 	"tasksKind.ForReaders":       throughKinds,
 	"tasksKind.Inline":           throughKinds,

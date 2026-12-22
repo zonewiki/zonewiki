@@ -62,8 +62,8 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 }
 
 // A start takes the task files as checked only with git's repository
-// there: on a store without one taskDirs is never asked (TasksChecked
-// answers no before it).
+// there: on a store without one taskDirs is never asked (tasksUnchecked
+// answers every store before it).
 func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
 		cn.Cfg.Caps.History = true
@@ -74,7 +74,7 @@ func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 		if err := os.WriteFile(p, []byte(TasksCheckedMark(map[storage.StoreKey]storage.Version{"": "0123456789abcdef0123456789abcdef01234567"})), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if cn.TasksChecked() {
+		if tasksAllChecked(cn) {
 			t.Error("checked without a repository")
 		}
 	})

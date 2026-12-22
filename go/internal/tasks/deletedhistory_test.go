@@ -18,13 +18,13 @@ func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	cn.SetUpTasks()
-	if !cn.TasksChecked() {
+	if !tasksAllChecked(cn) {
 		t.Fatal("not checked after a start")
 	}
 	for _, fails := range []string{"status", "--date-order"} {
 		t.Run(fails, func(t *testing.T) {
 			failingGit(t, fails)
-			if cn.TasksChecked() {
+			if tasksAllChecked(cn) {
 				t.Error("checked")
 			}
 		})

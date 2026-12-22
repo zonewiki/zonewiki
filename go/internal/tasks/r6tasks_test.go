@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -26,7 +27,7 @@ import (
 func TestR6TasksUncheckedPerStore(t *testing.T) {
 	tk := r5MarkSplit(t)
 	tk.markTasksChecked(true, tk.filedOwners())
-	if got := tk.tasksUnchecked(); len(got) != 0 || !tk.TasksChecked() {
+	if got := tk.tasksUnchecked(); len(got) != 0 {
 		t.Fatalf("the mark just written: unchecked %v", got)
 	}
 	owners := []access.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")}
@@ -39,7 +40,7 @@ func TestR6TasksUncheckedPerStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	unchecked := tk.tasksUnchecked()
-	if !slices.Equal(slices.Collect(maps.Keys(unchecked)), []storage.StoreKey{"dev"}) || tk.TasksChecked() {
+	if !slices.Equal(slices.Collect(maps.Keys(unchecked)), []storage.StoreKey{"dev"}) {
 		t.Errorf("a mark without dev's line: unchecked %v", unchecked)
 	}
 	if got := tk.ownersIn(owners, unchecked); !slices.Equal(got, owners[1:]) {
@@ -173,7 +174,7 @@ func TestR6SetUpFilesTheTasksOfBothStores(t *testing.T) {
 			t.Errorf("%v's file not written in Zonewiki's format: %.80q", o, text)
 		}
 	}
-	if !tk.TasksChecked() {
+	if !tasksAllChecked(tk) {
 		t.Error("the start's mark isn't taken")
 	}
 }
@@ -203,5 +204,30 @@ func TestAStartsMarkLeavesOutAStoreItDidntFile(t *testing.T) {
 	tk.TakeSpacesNow()
 	if got := slices.Collect(maps.Keys(tk.tasksUnchecked())); !slices.Equal(got, []storage.StoreKey{"dev"}) {
 		t.Errorf("unchecked with the files back: %q, want dev alone", got)
+	}
+}
+
+// A commit of dev's tasks by Zonewiki moves no line of the mark a start
+// left empty, not having filed dev's: the next start reads them still.
+// One in main, filed, moves main's; a store made since gets its line.
+func TestACommitFillsNoLineAStartLeftEmpty(t *testing.T) {
+	tk := r5MarkSplit(t)
+	was := TaskMarkDelay
+	TaskMarkDelay = time.Millisecond
+	t.Cleanup(func() { TaskMarkDelay = was })
+	tk.markTasksChecked(true, []access.Owner{taskmodel.SharedOwner()})
+	for _, key := range []storage.StoreKey{"dev", "main", "ops"} {
+		tk.NoteTaskCommit([]string{string(key) + "/_tasks/tasks.json"}, storage.VersionAt{Store: key, ID: "0123456789abcdef0123456789abcdef01234567"})
+	}
+	var heads map[storage.StoreKey]storage.Version
+	for end := time.Now().Add(5 * time.Second); heads["ops"] == "" && time.Now().Before(end); time.Sleep(time.Millisecond) {
+		mark, err := os.ReadFile(tk.TasksCheckedPath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		heads = TasksMarkHeads(string(mark))
+	}
+	if heads["dev"] != "" || heads["main"] == "" || heads["main"] != heads["ops"] {
+		t.Errorf("the mark: %q; want main and ops at their commit, dev at none", heads)
 	}
 }

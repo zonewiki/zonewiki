@@ -101,15 +101,15 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	if got := TasksCheckedMark(map[storage.StoreKey]storage.Version{"": ""}); got != "2 users=true head=\n" {
 		t.Errorf("the mark of no commit: %q", got)
 	}
-	if !tk.TasksChecked() {
+	if !tasksAllChecked(tk) {
 		t.Error("the mark just written isn't taken")
 	}
 	storeByHand(t, tk, "main/c.md", storeText("# C\n"))
-	if !tk.TasksChecked() {
+	if !tasksAllChecked(tk) {
 		t.Error("a page written since: the mark isn't taken")
 	}
 	storeByHand(t, tk, "main/_tasks/tasks.json", storeText("[]\n"))
-	if tk.TasksChecked() {
+	if tasksAllChecked(tk) {
 		t.Error("a task file changed since: the mark is taken")
 	}
 }
@@ -158,7 +158,7 @@ func TestR5MarkHasALinePerStore(t *testing.T) {
 	if err != nil || string(got) != want {
 		t.Fatalf("the mark: %q, %v; want %q", got, err, want)
 	}
-	if !tk.TasksChecked() {
+	if !tasksAllChecked(tk) {
 		t.Error("the mark just written isn't taken")
 	}
 	for name, mark := range map[string]string{
@@ -169,7 +169,7 @@ func TestR5MarkHasALinePerStore(t *testing.T) {
 		if err := os.WriteFile(tk.TasksCheckedPath(), []byte(mark), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if tk.TasksChecked() {
+		if tasksAllChecked(tk) {
 			t.Errorf("a mark with %s is taken", name)
 		}
 	}

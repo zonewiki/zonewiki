@@ -33,7 +33,7 @@ import (
 // "general" (FileInGeneral). A folder or file that can't be read leaves
 // the mark unwritten, so the next start reads them all again. All of that reads and encodes every task
 // of the wiki's years, so it is done when something may need it, not at
-// every start: when the task files are as a start left them (TasksChecked)
+// every start: when the task files are as a start left them (tasksUnchecked)
 // only what a month's end leaves to file is done (TaskFiles.Unfiled). It
 // is told per store: the owners whose task files lie in a store a start
 // didn't leave them so are read, the others not.
@@ -252,23 +252,19 @@ func (tk *Tasks) taskDirs() []string {
 	return dirs
 }
 
-// TasksChecked: the task files are as a start of this Zonewiki left them, so
-// this start needn't read them all to file tasks by month and list, write
-// hand-edited files in Zonewiki's format and give a shared task its list. The
-// mark says that a start did all of that, and names the commit the task files were last Zonewiki's at
-// (it follows Zonewiki's own commits of them: NoteTaskCommit); and git says
-// that nothing else wrote a task file since: none differs from what is
-// committed (a file edited by hand, a write whose commit failed), and no
-// commit after the mark's touches one (a commit by hand, one pulled from
-// elsewhere). Without git, or without the mark, they are read. What a
-// month's end leaves to file is seen without that (TaskFiles.Unfiled).
-// True where every store's are (tasksUnchecked).
-func (tk *Tasks) TasksChecked() bool { return len(tk.tasksUnchecked()) == 0 }
-
-// tasksUnchecked: the stores whose task files are not as a start left
-// them (TasksChecked, told per store: the mark's line of each, its
-// repository and its folders); every store where the mark can't be read,
-// the wiki keeps no history, or a task folder's store can't be told.
+// tasksUnchecked: the stores whose task files are not as a start of this
+// Zonewiki left them, so that this start reads them, to file tasks by
+// month and list, write hand-edited files in Zonewiki's format and give a
+// shared task its list. The mark says that a start did all of that, and
+// names for each store the commit its task files were last Zonewiki's at
+// (it follows Zonewiki's own commits of them: NoteTaskCommit); a store
+// isn't among them where git says that nothing else wrote a task file
+// since: none differs from what is committed (a file edited by hand, a
+// write whose commit failed), and no commit after the mark's touches one
+// (a commit by hand, one pulled from elsewhere). Every store where the
+// mark can't be read, the wiki keeps no history, or a task folder's store
+// can't be told. What a month's end leaves to file is seen without that
+// (TaskFiles.Unfiled).
 func (tk *Tasks) tasksUnchecked() map[storage.StoreKey]bool {
 	all := map[storage.StoreKey]bool{}
 	for _, key := range tk.HistoryKeys() {
@@ -346,7 +342,9 @@ func taskFilesTouched(l place.StoreLayout, changed []string) bool {
 // them). When a task file is among them, the mark moves to that commit
 // soon, so that the next start still takes the task files for Zonewiki's own:
 // to Zonewiki's commit, not to wherever the repository is by then, so a commit
-// by someone else after it is still seen. A Zonewiki that stops before that
+// by someone else after it is still seen. A store whose line the start left
+// empty (markTasksChecked: its tasks not filed) keeps it so: the next start
+// reads them. A Zonewiki that stops before that
 // reads them all once at its next start.
 func (tk *Tasks) NoteTaskCommit(changed []string, v storage.VersionAt) {
 	if !taskFilesTouched(tk.Layout(), changed) {
@@ -356,6 +354,9 @@ func (tk *Tasks) NoteTaskCommit(changed []string, v storage.VersionAt) {
 	defer tk.tasksSetUp.Unlock()
 	wiki := tk.Cfg.Data
 	if tk.tasksSetUp.wiki != wiki {
+		return
+	}
+	if head, there := tk.tasksSetUp.commits[v.Store]; there && head == "" {
 		return
 	}
 	if tk.tasksSetUp.commits == nil {
@@ -389,7 +390,7 @@ func (tk *Tasks) EndTasksMark() {
 }
 
 // markTasksChecked notes that this start left the task files as it leaves
-// them (TasksChecked), at the commit the repository is at; not when it
+// them (tasksUnchecked), at the commit the repository is at; not when it
 // couldn't (ok false): the next start reads them again. So it does those
 // of a store where none of owners, whose files this start filed, keeps
 // them: a space's whose file couldn't be read, or an ended one's.

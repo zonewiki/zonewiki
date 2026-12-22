@@ -528,12 +528,12 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		cn.SetUpTasks()
 		return taskfiles.Parsed() - before, cn.TaskFiles.KeepsParsed(archive)
 	}
-	if cn.TasksChecked() {
+	if tasksAllChecked(cn) {
 		t.Fatal("checked before any start")
 	}
 	start() // files the old task under its month, and leaves the mark
-	if !pagefiles.Exists(archive) || !cn.TasksChecked() {
-		t.Fatalf("after the first start: archive %v, checked %v", pagefiles.Exists(archive), cn.TasksChecked())
+	if !pagefiles.Exists(archive) || !tasksAllChecked(cn) {
+		t.Fatalf("after the first start: archive %v, checked %v", pagefiles.Exists(archive), tasksAllChecked(cn))
 	}
 	if n, read := start(); read {
 		t.Errorf("a start with nothing to do read the archive (%d files parsed)", n)
@@ -543,18 +543,18 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if err := os.WriteFile(archive, append([]byte(" "), raw...), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if cn.TasksChecked() {
+	if tasksAllChecked(cn) {
 		t.Error("checked with a task file changed by hand")
 	}
-	if _, read := start(); !read || !cn.TasksChecked() {
-		t.Errorf("after a hand edit: read %v, checked %v", read, cn.TasksChecked())
+	if _, read := start(); !read || !tasksAllChecked(cn) {
+		t.Errorf("after a hand edit: read %v, checked %v", read, tasksAllChecked(cn))
 	}
 	// A task file committed by hand (or pulled): no commit of Zonewiki's.
 	raw, _ = os.ReadFile(archive)
 	if err := os.WriteFile(archive, append([]byte("\n"), raw...), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if r := storeGitMain(t, cn, "commit", "-qam", "By hand"); r.Code != 0 || cn.TasksChecked() {
+	if r := storeGitMain(t, cn, "commit", "-qam", "By hand"); r.Code != 0 || tasksAllChecked(cn) {
 		t.Errorf("checked with a task file committed by hand (%d %s)", r.Code, r.Stderr)
 	}
 	start()
@@ -568,10 +568,10 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 			}
 		}
 	}
-	for i := 0; i < 200 && !cn.TasksChecked(); i++ {
+	for i := 0; i < 200 && !tasksAllChecked(cn); i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !cn.TasksChecked() {
+	if !tasksAllChecked(cn) {
 		mark, _ := os.ReadFile(cn.TasksCheckedPath())
 		t.Errorf("not checked after Zonewiki's own commit of a task file: mark %q, head %q, status %q, log %q", mark,
 			storeHead(t, cn), storeGitMain(t, cn, "status", "--porcelain", "--untracked-files=all").Stdout,
@@ -588,7 +588,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), sha, gone, 1)), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if cn.TasksChecked() {
+		if tasksAllChecked(cn) {
 			t.Error("checked though the mark's commit is no longer there")
 		}
 		if err := os.WriteFile(cn.TasksCheckedPath(), mark, 0o666); err != nil {
@@ -603,16 +603,16 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), "users=true", "users=false", 1)), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if cn.TasksChecked() {
+		if tasksAllChecked(cn) {
 			t.Error("checked with a mark from before the wiki had users")
 		}
-		if _, read := start(); !read || !cn.TasksChecked() {
-			t.Errorf("after a mark from before users: read %v, checked %v", read, cn.TasksChecked())
+		if _, read := start(); !read || !tasksAllChecked(cn) {
+			t.Errorf("after a mark from before users: read %v, checked %v", read, tasksAllChecked(cn))
 		}
 	}
 	// Without git nothing says that the files didn't change.
 	cn.Cfg.Caps.History = false
-	if cn.TasksChecked() {
+	if tasksAllChecked(cn) {
 		t.Error("checked without git")
 	}
 }

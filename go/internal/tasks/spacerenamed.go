@@ -99,7 +99,7 @@ func (tk *Tasks) spaceRenamedTask(t *access.Task, user access.Asker, private boo
 	return true
 }
 
-// RekeyTasksMark: the mark of the task files (TasksChecked) names the
+// RekeyTasksMark: the mark of the task files (tasksUnchecked) names the
 // store to where it named from, the commit kept: a repository renamed
 // with its folder is where it was, its task files as a start left them;
 // so does the commit the mark is to follow next (NoteTaskCommit). A mark

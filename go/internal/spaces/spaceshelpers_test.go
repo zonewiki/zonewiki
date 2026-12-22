@@ -334,15 +334,19 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		wk, _ := spacesConfig(t, user("alice", "")+user("bob", ""))
 		storetest.GitOn(t, wk.Store)
 		wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesNewTestTask(ph, t, wk, "alice", "Milk", false) })
+		marked := func() bool { // the mark names main's newest commit, where the tasks are
+			mark, err := os.ReadFile(wk.TasksCheckedPath())
+			return err == nil && strings.Contains(string(mark), "head="+storetest.HeadSHA(t, wk.Store, "main"))
+		}
 		wk.SetUpTasks() // the mark, at the commit the repository is at
-		if !wk.TasksChecked() {
+		if !marked() {
 			t.Fatal("the task files aren't checked after a start")
 		}
 		wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesNewTestTask(ph, t, wk, "alice", "Eggs", false) })
-		for end := time.Now().Add(5 * time.Second); !wk.TasksChecked() && time.Now().Before(end); {
+		for end := time.Now().Add(5 * time.Second); !marked() && time.Now().Before(end); {
 			time.Sleep(10 * time.Millisecond)
 		}
-		if !wk.TasksChecked() {
+		if !marked() {
 			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
 		}
 		page := filepath.Join(wk.Cfg.Data, "main/plan.md")
@@ -361,12 +365,12 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		// A commit of task files git named no commit of (no Sha) leaves the
 		// mark where it is: moved to no commit, it would match none.
 		wk.SetUpTasks()
-		if !wk.TasksChecked() {
+		if !marked() {
 			t.Fatal("the task files aren't checked after a start")
 		}
 		wk.Committed(store.Commit{Changed: []string{taskfiles.DirName + "/tasks.json"}})
 		time.Sleep(20 * taskspkg.TaskMarkDelay)
-		if !wk.TasksChecked() {
+		if !marked() {
 			t.Error("a commit with no sha moved the task files' mark")
 		}
 	})

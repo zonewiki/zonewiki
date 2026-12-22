@@ -2407,3 +2407,7 @@ func (f x4Files) Entries(ctx context.Context, in storage.Scope, see func(storage
 	}
 	return err
 }
+
+// tasksAllChecked: every store's task files are as a start left them, so
+// that a start reads none again (tasksUnchecked).
+func tasksAllChecked(tk *Tasks) bool { return len(tk.tasksUnchecked()) == 0 }
