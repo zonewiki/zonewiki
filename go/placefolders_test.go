@@ -9,12 +9,12 @@ import (
 	"zonewiki/internal/store"
 )
 
-// What is done to a place's folder (placefolders.go, spacefolders.go) is
+// What is done to a place's folder (placefolders.go) is
 // the Groups page's to call (groups.go and its operations' groupops.go: a
 // group renamed, its folder moved; a group ended, its pages moved or
 // deleted), never the other way round: the folder's operations take the
 // folder and the words for what is done. The test holds one part of that:
-// neither folder file names anything groups.go or groupops.go declares, no
+// that file names nothing groups.go or groupops.go declares, no
 // function, type, constant, variable, field or method of them. Read with
 // go/types (readSource), so a name is told by what it denotes, not by how
 // it is spelled: a field or method selected, a struct literal's key and a
@@ -26,7 +26,7 @@ import (
 // about groups (users.go's isGroup, ManagesGroup): that the folder files
 // ask none of it is kept by reading.
 func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
-	folders := []string{"internal/access/placefolders.go", "internal/spaces/spacefolders.go"}
+	folders := []string{"internal/access/placefolders.go"}
 	groupFiles := []string{"internal/access/groups.go", "internal/spaces/groupops.go"}
 	people := strings.Join(groupFiles, " or ")
 	s := readSource(t)

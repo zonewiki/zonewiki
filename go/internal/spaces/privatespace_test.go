@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A user never loses sight of their own pages because a private space's
@@ -67,5 +68,27 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	}
 	if got := pagefiles.EncodeUploadLinks("![a](/spaces/~alice/journal/_assets/a b.png)", nil); got != "![a](/spaces/~alice/journal/_assets/a%20b.png)" {
 		t.Errorf("EncodeUploadLinks %q", got)
+	}
+}
+
+// A new page from a link on a page of alice's private space is offered in
+// that space's folder, not the personal one; a private space she doesn't
+// have is offered nowhere.
+func TestANewPageFromAPrivateSpaceIsOfferedInIt(t *testing.T) {
+	wk := spacesSpacesWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
+	alice := access.AsUser("alice")
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
+		t.Fatal(err)
+	}
+	from := access.NewFrom(wk.PlaceOf(layouttest.Private("alice", "journal", "day")))
+	if target, _ := wk.SharedNewOffer(alice, "main/ideas", from); from != "private:journal" || target != layouttest.Private("alice", "journal", "ideas") {
+		t.Errorf("%q: %q", from, target)
+	}
+	if target, _ := wk.SharedNewOffer(alice, "main/ideas", "private"); target != layouttest.Own("alice", "ideas") {
+		t.Errorf("from the personal space: %q", target)
+	}
+	if target, _ := wk.SharedNewOffer(access.AsUser("bob"), "main/ideas", "private:journal"); target != "" {
+		t.Errorf("bob, who has no journal: %q", target)
 	}
 }

@@ -55,15 +55,15 @@ const (
 // so far stay with the space it leaves; a folder's pages that
 // go between other spaces too, one such question after another.
 const (
-	MsgMovePages   message = "%d pages (%s …)"
+	msgMovePages   message = "%d pages (%s …)"
 	msgMoveAskThen message = "%s %s"
 	msgMoveAskLose message = "%s will no longer see %s, moved out of %s: in %s, %s it. Links to it on pages they see lead to no page."
-	MsgMoveAskGain message = "%s will be seen by %s (%s). Now %s it. New to it: %s."
-	MsgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."
+	msgMoveAskGain message = "%s will be seen by %s (%s). Now %s it. New to it: %s."
+	msgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."
 	// A page's history doesn't cross spaces: each sentence ends with where
 	// the versions so far stay (one page's, several).
-	MsgMoveAskKept     message = "%s Its earlier versions stay with %s."
-	MsgMoveAskKeptMany message = "%s Their earlier versions stay with %s."
+	msgMoveAskKept     message = "%s Its earlier versions stay with %s."
+	msgMoveAskKeptMany message = "%s Their earlier versions stay with %s."
 	// The files of the space a page leaves that its links show, copied into
 	// the uploads of the one it enters (Pages.MoveAsk, copiedSaid), by the
 	// space's title, each by its name quoted (one page's, several), a copy

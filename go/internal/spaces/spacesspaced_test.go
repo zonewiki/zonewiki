@@ -4,7 +4,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -139,27 +138,16 @@ func spacesSpacedPagesStay(t *testing.T, w *spacesTestWiki, pages map[string]str
 
 // Under SpaceStores a made space whose name is no store's key (spaces:
 // a space's name, but no folder there) has no folder, never read as the
-// wiki's top: Make private, its question's yes and End of it are refused
-// and nothing moves; nor is an ended one of that name restored
-// (planMakePrivate, makePrivateAgain, planSpaceEnd, restoreAsk).
+// wiki's top: Close of it is refused, nor is a closed one of that name
+// reopened (planClose, restoreAsk).
 func TestSpacedSpaceWithNoFolderIsRefusedNeverTheWholeWiki(t *testing.T) {
 	pages := map[string]string{"main/x": "# X\n", "dev/y": "# Y\n", "~/alice/home/z": "# Z\n"}
 	w := spacesSpacedWiki(t, pages)
 	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	spacesWriteSpace(t, w, "spaces", "members = alice:owns\n")
 	alice := access.AsUser("alice")
-	if mk, err := w.planMakePrivate(alice, "spaces", false); err == nil {
-		t.Errorf("Make private: planned from %q, %d moves, want refused", mk.from, len(mk.moves))
-	}
-	if yes := w.MakePrivateYes(alice, "spaces"); yes != "" {
-		t.Errorf("Make private's yes: %q, want none", yes)
-	}
-	sp := mustSpace(t, w, "spaces")
-	if again, _, moves, err := w.makePrivateAgain(alice, sp, access.SpacePlace("spaces")); err == nil {
-		t.Errorf("Make private again: %v, %d moves, want refused", again, len(moves))
-	}
-	if end, err := w.planSpaceEnd(alice, "spaces"); err == nil {
-		t.Errorf("End: planned from %q, %d pages, want refused", end.from, len(end.paths))
+	if end, err := w.planClose(alice, "spaces"); err == nil {
+		t.Errorf("Close: planned from %q, want refused", end.from)
 	}
 	spacesWriteSpace(t, w, "spaces", "members = alice:owns\nended = yes\n")
 	if ask, err := w.restoreAsk(alice, mustSpace(t, w, "spaces")); err == nil {
@@ -168,63 +156,18 @@ func TestSpacedSpaceWithNoFolderIsRefusedNeverTheWholeWiki(t *testing.T) {
 	spacesSpacedPagesStay(t, w, pages)
 }
 
-// Under SpaceStores Make private of dev is refused where alice's private
-// space's folder of its name (~/alice/dev) holds pages beside dev's
-// (folderInTheWay), with dev empty too, as no stop leaves a folder with
-// no private space's file; once that is there it finishes a Make private
-// that stopped (makePrivateAgain), its moves none.
-func TestSpacedMakePrivateReadsThePrivateSpacesStore(t *testing.T) {
-	pages := map[string]string{"dev/x": "# X\n", "~/alice/dev/y": "# Y\n"}
-	w := spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home", "~/alice/dev")
-	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
-	spacesWriteSpace(t, w, "dev", "members = alice:owns\n")
-	alice := access.AsUser("alice")
-	_, err := w.planMakePrivate(alice, "dev", false)
-	if !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("with ~/alice/dev/y there: %v, want refused as there", err)
-	}
-	spacesSpacedPagesStay(t, w, pages)
-	if err := os.Remove(filepath.Join(w.Content.Cfg.Data, "dev", "x.md")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.planMakePrivate(alice, "dev", false); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("dev empty, no file of ~/alice/dev: %v, want refused as there", err)
-	}
-	spacesWriteSpace(t, w, "~alice/dev", "title = Dev\n")
-	again, there, moves, err := w.makePrivateAgain(alice, mustSpace(t, w, "dev"), access.SpacePlace("dev"))
-	if err != nil || !again || !there || len(moves) != 0 {
-		t.Errorf("dev empty: again %v, there %v, moves %v, %v; want again, nothing to move", again, there, moves, err)
-	}
-}
-
-// Under SpaceStores End of dev plans from dev's own store, every page of
-// it and none of main's; Make private of dev, emptied, plans from there
-// to ~/alice/dev, where nothing is yet (a store there already is in the
-// way: folderInTheWay); Restore of dev ended asks without
-// refusing (planSpaceEnd, planMakePrivate, makePrivateFolders,
-// restoreAsk).
+// Under SpaceStores Close of dev plans from dev's own store, and Reopen of
+// it closed asks without refusing (planClose, restoreAsk).
 func TestR7hSpacedPlansReadTheSpacesStore(t *testing.T) {
 	pages := map[string]string{"dev/x": "# X\n", "dev/sub/y": "# Y\n", "main/z": "# Z\n", "~/alice/home/h": "# H\n"}
 	w := spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home")
 	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	spacesWriteSpace(t, w, "dev", "members = alice:owns\n")
 	alice := access.AsUser("alice")
-	data := w.Content.Cfg.Data
-	want := []string{filepath.Join(data, "dev", "sub", "y.md"), filepath.Join(data, "dev", "x.md")}
-	end, err := w.planSpaceEnd(alice, "dev")
-	if got := slices.Sorted(slices.Values(end.paths)); err != nil || end.from != "dev" || !slices.Equal(got, want) {
-		t.Errorf("End of dev: from %q, paths %v, %v; want from dev, %v", end.from, got, err, want)
+	if end, err := w.planClose(alice, "dev"); err != nil || end.from != "dev" {
+		t.Errorf("Close of dev: from %q, %v; want from dev", end.from, err)
 	}
 	spacesSpacedPagesStay(t, w, pages)
-	for _, f := range want {
-		if err := os.Remove(f); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mk, err := w.planMakePrivate(alice, "dev", false)
-	if err != nil || mk.from != "dev" || mk.to != "~/alice/dev" || len(mk.paths) != 0 {
-		t.Errorf("Make private of dev: %q to %q, paths %v, %v; want dev to ~/alice/dev, none", mk.from, mk.to, mk.paths, err)
-	}
 	spacesWriteSpace(t, w, "dev", "members = alice:owns\nended = yes\n")
 	if _, err := w.restoreAsk(alice, mustSpace(t, w, "dev")); err != nil {
 		t.Errorf("Restore of dev: %v, want its question", err)

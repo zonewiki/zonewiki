@@ -11,8 +11,7 @@
 //
 // A space's name is its folder (dev/, a repository of its own; spaces/dev/
 // in a wiki kept whole) and the path its history is read under, so
-// it is taken for good (SpaceNameTaken; the one exception: Share… taking
-// back a name Make private ended, shareTakesBack): a closed space keeps its file,
+// it is taken for good (SpaceNameTaken): a closed space keeps its file,
 // with ended = yes, its list as it stood (ListOf) and everything in it, and
 // nobody opens it, until an owner of it or an admin reopens it
 // (RestoreSpaceOp). The file is written first and
@@ -22,11 +21,9 @@
 // space that isn't.
 //
 // The file itself, its lookups and the log are access/spacefile.go's; who an
-// entry takes in access/membership.go's; what Make private does to the folder it
-// leaves spacefolders.go's and access/placefolders.go's. Closing and
-// reopening a space is spaceend.go's; a private space made, renamed and
-// removed spaceprivate.go's; Make shared… spaceshare.go's; Make private
-// spacemakeprivate.go's.
+// entry takes in access/membership.go's. Closing and reopening a space is
+// spaceend.go's; a private space made, renamed and removed
+// spaceprivate.go's.
 
 package spaces
 
@@ -110,12 +107,13 @@ func newSpaceNameOf(text string) (string, error) {
 	return name, err
 }
 
-// SpaceNameTaken: no new space may have the name, for good (but Share…'s
-// take-back, which asks shareTakesBack besides): a space has it
+// SpaceNameTaken: no new space may have the name, for good: a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
 // spaces/ (FolderLies: in a store per space anything at its place on the
-// disk), the history holds anything under spaces/<name>/, or a space's
-// recorded move names it (SpaceMovedAt). What the
+// disk), the history holds anything under spaces/<name>/, a space's
+// recorded move names it (SpaceMovedAt: one that held nothing left no
+// version there; not read counts as one), a connection's limit or a watch
+// names it, or an open intent or an adopt cut off holds it (keyHeld). What the
 // history holds there is read by who is in the space of that name
 // (HistoryPlaceOf), so a new space on such a name would be shown a
 // stranger's past. Folders are
@@ -128,16 +126,6 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 	if there, _ := sps.SpaceFileThere(name); there {
 		return true // a file the settings in effect haven't taken up yet, or one that can't be looked at
 	}
-	return sps.spaceNameTakenElse(name)
-}
-
-// spaceNameTakenElse: what takes the name besides its space's file
-// (SpaceNameTaken): a folder or history under it, a space's recorded move
-// from or to it (SpaceMovedAt: one that held nothing left no version
-// there; not read counts as one), a connection's limit
-// or a watch naming it, a space's move left open that goes to it or an
-// adopt cut off (keyHeld).
-func (sps *Spaces) spaceNameTakenElse(name string) bool {
 	folder := sps.Layout().SpaceFolder(name)
 	if sps.FolderLies(folder) || sps.FolderHasHistory(folder) {
 		return true

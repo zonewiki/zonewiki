@@ -49,7 +49,7 @@ func (sh *Shared) spaceMoveQuestion(what said, subject, name string, from, to ac
 	readers := sh.ReadersAmong(s, t, given)
 	if len(readers) > 0 {
 		title, _, _ := sh.SpaceWords(t)
-		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, PeopleNamed(readers)))
+		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, peopleNamed(readers)))
 	}
 	return &AskError{
 		Said:  ask,
@@ -291,31 +291,6 @@ func plainThen(ask said, to fmt.Stringer, pages int, links []string) said {
 	return askThen(ask, msgMoveAskPlain.With(to, plainNamed(links)))
 }
 
-// PlainLinksSaid: ask, a question of its own that stands for a move's
-// (Share…, Make private, End), with plainSaid's sentence of the links the move
-// writes plain (plain, Pages.MoveAskPlain) after it, the space they go to
-// titled to, as it may not be made yet; ask as it is where there are none.
-// pages: how many pages move (one: "it").
-func (sh *Shared) PlainLinksSaid(ask said, to tasksyntax.NameList, pages int, plain map[string][]string) said {
-	var links []string
-	for _, slug := range tasksyntax.SortedKeys(plain) {
-		for _, l := range plain[slug] {
-			if !slices.Contains(links, l) {
-				links = append(links, l)
-			}
-		}
-	}
-	if len(links) == 0 {
-		return ask
-	}
-	return plainThen(ask, to, pages, links)
-}
-
-// PlainLinksFacts: the links a move writes plain (plain, as PlainLinksSaid
-// takes them) as MoveQuestion's facts hold them (plainFacts), so the yes
-// to a question of its own is to them too.
-func (sh *Shared) PlainLinksFacts(plain map[string][]string) string { return plainFacts(plain) }
-
 // plainNamed: links in a row, each cut at 60 characters (…), more than
 // eight the first eight and how many more.
 func plainNamed(links []string) string {
@@ -459,9 +434,9 @@ func (sh *Shared) memberFacts(places ...place.Place) string {
 func (sh *Shared) crossingQuestion(from, to place.Place, pages []string) said {
 	left, _, _ := sh.SpaceWords(from)
 	if len(pages) > 1 {
-		return MsgMoveAskKeptMany.With(sh.crossingSaid(from, to, MsgMovePages.With(len(pages), pages[0]), true), left)
+		return msgMoveAskKeptMany.With(sh.crossingSaid(from, to, msgMovePages.With(len(pages), pages[0]), true), left)
 	}
-	return MsgMoveAskKept.With(sh.crossingSaid(from, to, tasklogic.MsgQuoted.With(pages[0]), true), left)
+	return msgMoveAskKept.With(sh.crossingSaid(from, to, tasklogic.MsgQuoted.With(pages[0]), true), left)
 }
 
 // crossingSaid: the question of what (said) leaving the space from for the
@@ -475,7 +450,7 @@ func (sh *Shared) crossingQuestion(from, to place.Place, pages []string) said {
 func (sh *Shared) crossingSaid(from, to place.Place, what said, page bool) said {
 	left, _, now := sh.SpaceWords(from)
 	title, list, sees := sh.SpaceWords(to)
-	losing, gaining := PeopleNamed(sh.Losers(from, to)), PeopleNamed(sh.Losers(to, from))
+	losing, gaining := peopleNamed(sh.Losers(from, to)), peopleNamed(sh.Losers(to, from))
 	switch {
 	case losing != nil && gaining != nil:
 		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)
@@ -484,14 +459,14 @@ func (sh *Shared) crossingSaid(from, to place.Place, what said, page bool) said 
 	case losing != nil:
 		return msgSpaceMoveLose.With(losing, what, left, title, sees)
 	case gaining != nil:
-		return MsgMoveAskGain.With(what, list, title, now, gaining)
+		return msgMoveAskGain.With(what, list, title, now, gaining)
 	}
-	return MsgMoveAskSame.With(what, title, sees, now)
+	return msgMoveAskSame.With(what, title, sees, now)
 }
 
-// PeopleNamed: the people named, each once, A–Z, in a row ("anna, bo and
+// peopleNamed: the people named, each once, A–Z, in a row ("anna, bo and
 // carol"), more than eight by their number ("12 people"); nil for none.
-func PeopleNamed(names []string) fmt.Stringer {
+func peopleNamed(names []string) fmt.Stringer {
 	slices.Sort(names)
 	names = slices.Compact(names)
 	switch {

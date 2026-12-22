@@ -207,20 +207,6 @@ func transferRunning(t *testing.T, data string) *wiki.Wiki {
 // transferChanges: what a running Zonewiki does to the spaces of the
 // wiki transferChangesWiki makes while an export is made of it.
 var transferChanges = map[string]func(t *testing.T, wk *wiki.Wiki) error{
-	"Make private": func(t *testing.T, wk *wiki.Wiki) (err error) {
-		alice := access.AsUser("alice")
-		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-			err = wk.Spaces.MakePrivateOp(ph, alice, "dev", wk.Spaces.MakePrivateYes(alice, "dev"))
-		})
-		return err
-	},
-	"Make private of a space never written in": func(t *testing.T, wk *wiki.Wiki) (err error) {
-		alice := access.AsUser("alice")
-		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-			err = wk.Spaces.MakePrivateOp(ph, alice, "empty", wk.Spaces.MakePrivateYes(alice, "empty"))
-		})
-		return err
-	},
 	"a first write": func(t *testing.T, wk *wiki.Wiki) error {
 		wk.Access.PageStore()
 		text := "# First\n"
@@ -235,10 +221,10 @@ var transferChanges = map[string]func(t *testing.T, wk *wiki.Wiki) error{
 	},
 }
 
-// A space that moved, came or was first written in while the copy is made
+// A space that came or was first written in while the copy is made
 // makes the export refuse, though its operation is finished and has left
-// nothing open: the archive would hold its pages at the old place, or its
-// file without them. The operations are a running Zonewiki's own, between
+// nothing open: the archive would hold its
+// file without its pages. The operations are a running Zonewiki's own, between
 // the export's repositories and its spaces' files.
 func TestExportRefusesSpacesChangedMeanwhile(t *testing.T) {
 	for name, change := range transferChanges {

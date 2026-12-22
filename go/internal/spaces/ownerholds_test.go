@@ -6,11 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/refusal"
-
-	"zonewiki/internal/access"
-	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -227,33 +225,7 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	}
 }
 
-// Make private's end refuses a space whose task folder holds a task after
-// all when the end counts it (one written in since Make private found it
-// empty and let the task lock go): it would be closed for good, never
-// restored. Nothing is written: the space isn't ended, the task stays.
-func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
-	t.Parallel()
-	wk := spacesOpsWiki(t)
-	spacesPutTestFile(t, wk, layouttest.TasksFile(layouttest.Space("garden")), oneTaskJSON)
-	path, unlock, err := wk.LockSpaceFile("garden")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mk := makePrivate{space: mustSpace(t, wk, "garden"), from: layouttest.Space("garden"), to: "Garden"}
-	var left error
-	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		left, err = wk.endEmptyMadePrivate(ph, access.AsUser("alice"), mk, path, nil)
-	})
-	unlock()
-	if left == nil || err != nil || !strings.Contains(left.Error(), "still holds 1 task") {
-		t.Errorf("left %v, err %v", left, err)
-	}
-	if mustSpace(t, wk, "garden").Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.TasksFile(layouttest.Space("garden")))) {
-		t.Error("ended, or its task gone")
-	}
-}
-
-// A private space's Remove, and Share's "lists left", count its tasks in
+// A private space's Remove counts its tasks in
 // no list beside its lists; one task in no list alone closes, singular.
 func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 	t.Parallel()
@@ -273,9 +245,6 @@ func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 			t.Errorf("Remove asks %v", err)
 		}
 	})
-	if err := wk.shareEnd(alice, "journal", people.Space{Name: "garden", Title: "The garden"}, nil); err == nil || !strings.Contains(err.Error(), "still holds "+both) {
-		t.Errorf("Share's lists left: %v", err)
-	}
 	wk = spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j5", Title: "loose", Owner: journalOwner})

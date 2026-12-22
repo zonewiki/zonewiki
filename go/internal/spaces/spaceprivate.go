@@ -384,3 +384,14 @@ func (sps *Spaces) privateRemoveAsk(user access.Asker, name string) (said, error
 	}
 	return ask, nil
 }
+
+// privateFolderRefused: the refusal where the layout gives no folder to
+// the private space name of a user (PrivateSpaceFolder's ok): its name's
+// (privateSpaceNameRefused: home under SpaceStores), else none found;
+// never nil, so no folder is never read as one.
+func privateFolderRefused(name string) error {
+	if err := privateSpaceNameRefused(name); err != nil {
+		return err
+	}
+	return refusal.ErrNotFound
+}

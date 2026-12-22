@@ -1,9 +1,8 @@
 // Closing a shared space and reopening it (docs/spec/spaces.md, A space
 // closed): EndSpaceOp and RestoreSpaceOp, each planned and asked first.
 // Close writes ended = yes into the space's file and touches nothing else,
-// Reopen takes it out again. Also what Make private asks and does of the
-// made space it leaves empty (planSpaceEnd, endSpace). Moved out of
-// spaceops.go, whose comment says what holds for every space operation.
+// Reopen takes it out again. What
+// holds for every space operation is said in spaceops.go.
 
 package spaces
 
@@ -16,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -29,17 +29,14 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
-// spaceEnd: an end of a space, checked: a Close (planClose) or the end of
-// the half Make private leaves (planSpaceEnd).
+// spaceEnd: a Close of a space, checked (planClose).
 type spaceEnd struct {
 	name, from string
 	space      people.Space
 	place      place.Place
-	// paths: the files of its pages, for Make private's half alone, which
-	// deletes them.
-	paths []string
 	// held: what its task folder holds, which nobody sees while it is
 	// closed; named to who is in it, counted to an admin who isn't
 	// (namesLists).
@@ -84,17 +81,12 @@ func (sps *Spaces) EndSpaceOp(ph shared.PagesHeld, user access.Asker, name, conf
 	if asked := sps.endAsked(end); confirmed != asked.Digest() {
 		return asked
 	}
-	return sps.endSpace(name, func(edit people.SpaceEdit) error { return sps.EditHeldSpaceFile(path, user.Name, name, edit) })
-}
-
-// endSpace ends the space name: its name out of every connection's limit,
-// then ended written to its file by markEnded (from edit). In that order,
-// so a stop between leaves a connection reaching less, never more.
-func (sps *Spaces) endSpace(name string, markEnded func(edit people.SpaceEdit) error) error {
+	// Its name leaves the limits first, so a stop between leaves a
+	// connection reaching less, never more.
 	if err := sps.RegroupGrants([]string{name}, ""); err != nil {
 		return pagefiles.WriteFailed("The space isn't closed: the connections given only some spaces can't be changed", err)
 	}
-	return markEnded(func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) {
+	return sps.EditHeldSpaceFile(path, user.Name, name, func(f *settingsfile.File, _ people.Space, line *people.SpaceLogLine) {
 		f.Set("", "ended", "yes")
 		line.Ended = true
 	})
@@ -150,37 +142,6 @@ func (sps *Spaces) endHolding(user access.Asker, end spaceEnd) (_ spaceEnd, err 
 	return end, nil
 }
 
-// planSpaceEnd: the end of the half Make private leaves, checked as a
-// Close is (planClose), but refused in a deletion's words, as its pages
-// are deleted with it: all listed (folderListed), else none is, as the
-// delete would go past the rest, an edit not yet committed among them; and
-// nothing else is in the folder that the history doesn't keep
-// (endUnkeptRefused), which would be lost with it.
-func (sps *Spaces) planSpaceEnd(user access.Asker, name string) (spaceEnd, error) {
-	end, err := sps.endOf(user, name)
-	if err == nil {
-		err = sps.PlaceLeftRefused(end.from)
-	}
-	if err != nil {
-		return spaceEnd{}, err
-	}
-	if end, err = sps.endHolding(user, end); err != nil {
-		return spaceEnd{}, err
-	}
-	paths, holds, others := sps.FolderHolds(end.from)
-	if !holds {
-		return end, nil
-	}
-	if !sps.folderListed(end.from, func(string) {}) {
-		return spaceEnd{}, refusal.Refuse(pagespkg.MsgFolderDeleteUnread, end.from)
-	}
-	end.paths = paths
-	// Asked again though makePrivateUnkept just did: others is this newer
-	// listing's, and the removal takes a file put there since as it lists
-	// it, kept by the history or not.
-	return end, sps.endUnkeptRefused(user, end.from, others)
-}
-
 // unfinishedRefused: the refusal of closing or reopening the space sp
 // while a sequence left open (OpenSequences) names it: a Share… or Make
 // private before its stage "renamed", which may still write the space's
@@ -211,92 +172,6 @@ func (sps *Spaces) unfinishedRefused(sp people.Space) error {
 	return nil
 }
 
-// endUnkeptRefused: the refusal of Make private
-// whose delete or move of its pages would lose what else its folder holds
-// (others: FolderHolds), which their questions don't count, the folder
-// being removed after them (RemovePlaceFolder): nil where git keeps each
-// as it is (unkeptFiles). Asked before anything moves; the files go to
-// the log only, and who is told to move them is user if an admin, else an
-// admin (the words only: no one gets to do more).
-func (sps *Spaces) endUnkeptRefused(user access.Asker, folder string, others []string) error {
-	switch {
-	case !sps.unkeptLogged(folder, sps.unkeptFiles(folder, others), true):
-		return nil
-	case sps.AdminWrites(user):
-		return refusal.Refuse(msgSpaceEndUnkeptAdmin, folder)
-	}
-	return refusal.Refuse(msgSpaceEndUnkept, folder)
-}
-
-// makePrivateUnkept: endUnkeptRefused for Make private of mk, whose end
-// deletes the space's uploads too (UploadFiles), unasked, so git must
-// keep them as well; moved: its pages are in Private already (the end's
-// recheck), said as a conflict that Make private again finishes, never
-// that nothing was changed. The files are logged where mk.logs.
-func (sps *Spaces) makePrivateUnkept(user access.Asker, mk makePrivate, others []string, moved bool) error {
-	files := sps.unkeptFiles(mk.from, append(others, sps.UploadFiles(mk.from)...))
-	admin := sps.AdminWrites(user)
-	switch {
-	case !sps.unkeptLogged(mk.from, files, mk.logs):
-		return nil
-	case !moved && admin:
-		return refusal.Refuse(msgSpaceEndUnkeptAdmin, mk.from)
-	case !moved:
-		return refusal.Refuse(msgSpaceEndUnkept, mk.from)
-	case admin:
-		return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateUnkeptAdmin, mk.to, mk.from)
-	}
-	return refusal.RefuseAs(refusal.RefusedConflict, msgMakePrivateUnkept, mk.to, mk.from)
-}
-
-// unkeptLogged: files of folder aren't kept by git (unkeptFiles), named
-// in the log where logs (once a refusal).
-func (sps *Spaces) unkeptLogged(folder string, files []string, logs bool) bool {
-	if len(files) > 0 && logs {
-		oplog.Logf("ending: %s/ holds what isn't its pages and the wiki's history doesn't keep as it is: %q", folder, files)
-	}
-	return len(files) > 0
-}
-
-// unkeptFiles: those of the files others (by paths in the wiki) of the
-// folder that the store's history doesn't keep as they are
-// (storage.Unkept: in its newest version, unchanged); all of them where
-// it keeps none (Caps.History off) or can't say, why logged (never told:
-// the answer names no path but the folder).
-func (sps *Spaces) unkeptFiles(folder string, others []string) []string {
-	if len(others) == 0 {
-		return nil
-	}
-	if !sps.Cfg.Caps.History {
-		return others
-	}
-	files, err := sps.unkeptIn(folder, others)
-	if err != nil {
-		oplog.Logf("ending: the history can't say which files of %s/ it keeps: %v", folder, err)
-		return others
-	}
-	return files
-}
-
-// unkeptIn: unkeptFiles' question, asked of the store of each of others
-// (storage.Unkept, its own files of the folder): one whose file is in no
-// store doesn't keep it.
-func (sps *Spaces) unkeptIn(folder string, others []string) ([]string, error) {
-	groups, nowhere, err := sps.HistoryRels(others)
-	if err != nil {
-		return nil, err
-	}
-	var files []string
-	for _, g := range groups {
-		unkept, err := storage.Unkept(context.Background(), g.History, storage.Under(folder), g.Rels)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, unkept...)
-	}
-	return append(files, nowhere...), nil
-}
-
 // spaceTasks: what the task folder of the space sp holds (OwnerHolds),
 // its lists and its tasks in no list, which nobody sees while it is closed
 // and Reopen shows again, read strictly under the task lock: a task
@@ -321,24 +196,6 @@ func (sps *Spaces) spaceTasks(sp people.Space, sees bool) (access.OwnerHeld, err
 		return held, err
 	}
 	return held, nil
-}
-
-// spacePlain: MoveAskPlain of moved, a space's pages leaving its folder,
-// for Share… and Make private. A page that can't be read, the one
-// error of it that is no refusal, is logged and refused as a listing that
-// isn't whole (folderMoves), without its name.
-func (sps *Spaces) spacePlain(user access.Asker, moved map[string]string) (*shared.AskError, map[string][]string, error) {
-	ask, plain, err := sps.MoveAskPlain(user, moved)
-	if _, refused := refusal.RefusalOf(err); err == nil || refused {
-		return ask, plain, err
-	}
-	var folder string
-	for slug := range moved {
-		folder = sps.Layout().LinkedFolder(sps.PlaceOf(slug)) // any: they are one space's
-		break
-	}
-	oplog.Logf("reading the pages of %s/ to move them: %v", folder, err)
-	return nil, nil, refusal.Refuse(pagespkg.MsgFolderMoveUnread, folder)
 }
 
 // endAsk: what Close asks first: that everything is kept and nobody opens
@@ -490,4 +347,29 @@ func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskEr
 		ask = msgSpaceRestoreNoPages.With(ask)
 	}
 	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q\nseers %q\n", sp.Name, SpaceEntriesText(sp.Entries), in)}, nil
+}
+
+// folderListed hands each page in folder and below to each, by the
+// store's listing of folder, and says whether it was whole; one that
+// isn't (folderMoves) is logged with its entries, which the caller's
+// refusal doesn't name.
+func (sps *Spaces) folderListed(folder string, each func(slug string)) (whole bool) {
+	err := sps.PageStore().Names(context.Background(), storage.Under(folder), func(slug string) bool {
+		each(slug)
+		return true
+	})
+	if err != nil {
+		oplog.Logf("listing the pages of %s/: %v", folder, err)
+	}
+	return err == nil
+}
+
+// hashNames: list names in a row, each with its mark ("#a, #b"), as
+// questions and stops name the lists a space holds or carries.
+func hashNames(names []string) tasksyntax.NameList {
+	var refs []string
+	for _, n := range names {
+		refs = append(refs, commitwords.ListMark+n)
+	}
+	return tasksyntax.NameList(strings.Join(refs, ", "))
 }

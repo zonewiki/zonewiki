@@ -1,8 +1,7 @@
 package spaces
 
-// A space's folder checks answered by the store (B6.8c2): Make private
-// and a move into another place's folder never go into a folder holding
-// pages, on git as on SQLite, where no folder is on disk.
+// A space's folder checks answered by the store on git as on SQLite, where no
+// folder is on disk.
 
 import (
 	"os"
@@ -11,9 +10,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
-	"zonewiki/internal/refusal"
-	"zonewiki/internal/storage"
 )
 
 // foldersOnStores: run on a wiki kept in git's store and, under the tag
@@ -36,62 +32,6 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, wk *spacesTestWiki)) {
 			run(t, wk)
 		})
 	}
-}
-
-// A folder of the space's name in alice's Private holding a page (what
-// Remove leaves of a private space of hers) is in the way of making the
-// space private; an empty name isn't.
-func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
-	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
-		alice := access.AsUser("alice")
-		sp, p := privateChecksSpace(t, wk, "shed")
-		if err := wk.folderInTheWay(alice, sp, p); err != nil {
-			t.Fatalf("no folder in Private yet: %v", err)
-		}
-		spacesWriteSpace(t, wk, "~alice/shed", "title = Mine\n")
-		wk.PageStore() // the pages opened, as a request before opens them
-		text := "# Mine\n"
-		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "mine.md"), &text)
-		privateFileGone(t, wk, "shed")
-		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
-			t.Errorf("a folder of pages in Private: %v, want refused as there", err)
-		}
-		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); again || err != nil {
-			t.Errorf("the space still holds its page: again %v, %v", again, err)
-		}
-	})
-}
-
-// A folder of uploads alone is in the way under SpaceStores, whose spaces
-// move whole; under OneStore it isn't (the uploads Share… left there), but
-// one page more is.
-func TestAFolderOfUploadsAloneIsInTheWayByLayout(t *testing.T) {
-	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
-		alice := access.AsUser("alice")
-		sp, p := privateChecksSpace(t, wk, "shed")
-		text := "x"
-		spacesWriteSpace(t, wk, "~alice/shed", "title = Mine\n") // its store made, where the upload lands
-		wk.PageStore()
-		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "_assets/x.png"), &text)
-		privateFileGone(t, wk, "shed")
-		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
-			t.Errorf("under SpaceStores: %v, want refused as there", err)
-		}
-		wk.SplitStores(place.OneStore, []storage.StoreKey{""})
-		wk.PageStore()
-		folder, _ := place.OneStore.PrivateSpaceFolder("alice", "shed")
-		spacesByHand(t, wk, folder+"/_assets/x.png", text)
-		if err := wk.folderInTheWay(alice, sp, p); err != nil {
-			t.Errorf("under OneStore: %v, want let by", err)
-		}
-		if held, _, err := wk.FolderUse(folder); !held || err != nil {
-			t.Errorf("the uploads aren't seen there: %v, %v", held, err)
-		}
-		spacesByHand(t, wk, folder+"/x.md", text)
-		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
-			t.Errorf("under OneStore, with a page: %v, want refused as there", err)
-		}
-	})
 }
 
 // An empty folder a disk keeps at a space's place takes the name, and is

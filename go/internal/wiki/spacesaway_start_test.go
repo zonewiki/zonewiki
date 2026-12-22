@@ -15,6 +15,11 @@ import (
 	"zonewiki/internal/wiki"
 )
 
+// spacesAwaySQLiteOpen: the SQLite store's opener, set in the build with
+// the tag sqlitestore alone (spacesaway_sqlite_test.go); nil: the test on
+// it is skipped.
+var spacesAwaySQLiteOpen func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
+
 // spacesAwayChild: set in the environment of the child process that starts
 // the wiki of ZONE_DATA (TestSpacesAwayChild): the store it is on.
 const spacesAwayChild = "ZONE_TEST_SPACES_AWAY_CHILD"
@@ -26,10 +31,10 @@ func spacesAwayOn(t *testing.T, on string) {
 	before := store.OpenerInUse()
 	t.Cleanup(func() { store.UseStore(before) })
 	if on == "SQLite" {
-		if spaceMoveStartSQLiteOpen == nil {
+		if spacesAwaySQLiteOpen == nil {
 			t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 		}
-		store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: spaceMoveStartSQLiteOpen})
+		store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: spacesAwaySQLiteOpen})
 		return
 	}
 	if _, err := exec.LookPath("git"); err != nil {

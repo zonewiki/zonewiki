@@ -77,7 +77,7 @@ var pagesNotForDoors = []string{
 	"EditingUser",
 	// The refusals' and questions' words, which content's and spaces'
 	// operations say and their tests compare.
-	"MsgFolderDeleteUnread", "MsgFolderMoveNotYours", "MsgFolderMoveUnread", "MsgPageChangedMeanwhile", "MsgPageNoHistory",
+	"MsgFolderMoveNotYours", "MsgFolderMoveUnread", "MsgPageChangedMeanwhile", "MsgPageNoHistory",
 	"MsgTagRenameBadName", "MsgTagRenameMerges", "MsgTagRenameNewEmpty", "MsgTagRenameNoTag", "MsgTagRenameUnchanged",
 	"MsgTagRenameWhich", "MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 	"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage",
@@ -96,7 +96,7 @@ var pagesForLayers = map[string][]string{
 		"MsgTasksChangedMeanwhile", "MsgUndoAlreadyPages", "MsgUndoAlreadyPagesAndTasks", "MsgUndoChangedSince",
 		"MsgUndoFileUnreadable", "MsgUndoHowMany", "MsgUndoMovedPage", "MsgUndoPageUncommitted", "MsgUndoTooOld", "SpacesLinksMessage", "StoreRename"},
 	"internal/spaces": {"ErrOrElse", "LinksLeft", "PageWrite", "PagesWrite", "UploadPlan", "UploadRefs",
-		"MsgFolderDeleteUnread", "MsgFolderMoveNotYours", "MsgFolderMoveUnread"},
+		"MsgFolderMoveNotYours", "MsgFolderMoveUnread"},
 	"internal/reformat": {"WalkFormatLinks", "PageHref", "WalkFormatUploads", "ParseUploadRef", "UploadRef", "AttrHref", "LeftDraft"},
 	"internal/wiki":     {"Pages", "PageWrite", "PagesWrite", "WithLineAdded", "ImportInto", "BaseBytes", "BaseCount"},
 }

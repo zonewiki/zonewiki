@@ -136,27 +136,6 @@ func spacesTasksByHand(t *testing.T, wk *spacesTestWiki, path string, tasks ...*
 	spacesByHand(t, wk, spacesRelOf(t, wk, path), text)
 }
 
-// spacesGoneByHand: the file rel taken away by hand, outside Zonewiki:
-// removed from the wiki's folder (nothing there is no error), or, where
-// the wiki is kept in another store, its removal landed in it.
-func spacesGoneByHand(t *testing.T, wk *spacesTestWiki, rel string) {
-	t.Helper()
-	if store.OpenerInUse() == nil {
-		if err := os.Remove(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil && !os.IsNotExist(err) {
-			t.Fatal(err)
-		}
-		return
-	}
-	if !spacesThere(t, wk, rel) {
-		return
-	}
-	wk.PageStore()
-	l := store.Landing{Message: "By hand", Writes: []storage.Write{{Rel: rel}}}
-	if _, err := wk.LandWrites(context.Background(), l); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // spacesCommitAs: wk.GitCommit of paths by user where git keeps the wiki;
 // else each landed in the wiki's store by user with message: a file put
 // on disk with its text (the disk's copy then taken away), one only in

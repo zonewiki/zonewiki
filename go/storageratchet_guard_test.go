@@ -393,7 +393,6 @@ var storageReadsToday = map[string]int{
 	"internal/access/place.go madeSpacesOnDisk":               1,
 	"internal/access/place.go readDirThere":                   1,
 	"internal/access/place.go spacedStrayEntries":             1, // the stores' folders on disk (store.StoreFoldersOnDisk, the scan's own listing): a stray is what no space lists, which the router's table leaves out
-	"internal/access/placefolders.go RemovePlaceFolder":       1,
 	"internal/access/placefolders.go PlaceLeftRefused":        1, // what no store keeps at exactly a space's folder (store.StorePlaceAt), before its end or removal
 	"internal/access/placefolders.go PlaceOnDisk":             1, // a store's folder no store keeps (store.StorePlaceOnDisk): the stores' "nothing there" would call a stray folder free
 	"internal/access/spacefile.go AppendSpaceLog":             1,
@@ -402,16 +401,12 @@ var storageReadsToday = map[string]int{
 	"internal/access/spacefile.go MainSpaceFileThere":         1,
 	"internal/access/spacefile.go SpaceFileCutOff":            2,
 	"internal/access/spacefile.go TakeSpaces":                 2, // BetweenRequests: the stores read again (store.tookSettings rescans)
-	"internal/access/spacefile.go UnmakeSpace":                1,
 	"internal/access/spacefile.go WriteGroupSpaces":           1,
 	"internal/access/spacefile.go WriteMainSpaceAtStart":      1,
 	"internal/access/spacefile.go WriteMainSpaceUntaken":      1,
-	"internal/access/spaceheld.go ShareHeldMayWrite":          1, // the made file read as the space it says, under the held settings lock, before Share… moves anything
-	"internal/access/spaceheld.go MakePrivateHeldSpaceFiles":  1, // the private file under the held settings lock, no log line (writeHeldSpaceFile, as EditHeldSpaceFile)
 	"internal/access/spacefile.go writeHeldSpaceFile":         2,
 	"internal/access/spacefileread.go HasPrivateSpaceFiles":   1,
 	"internal/access/spacefileread.go ReadSpace":              1,
-	"internal/access/spacefileread.go privateFileOpen":        1, // the private file read as the space it says, under the held settings lock, before Share… moves anything
 	"internal/access/spacefileread.go ReadSpaceFile":          1,
 	"internal/access/spacefileread.go SpaceFileNames":         1,
 	"internal/access/spacefileread.go SpaceFileThere":         1,
@@ -533,7 +528,6 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/signup.go removedUsers":                  1,
 	"internal/spaces/spaceask.go askMail":                     1,
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":     1,
-	"internal/spaces/spacemakeprivate.go moveIntoPrivate":     1,
 	"internal/spaces/spaceprivate.go writePrivateTitle":       1,
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          1, // the list of the repositories Zonewiki made (Store.RepoListed)
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             1, // adopt's journal (Store.AdoptSwitchKey)
@@ -592,22 +586,11 @@ var storageReadsToday = map[string]int{
 	// .zone/moves (store's, read by its owner), the settings lock, the
 	// folder renamed and the stores swapped (the store's own reads), and
 	// the space files rechecked under the settings lock before the intent.
-	"internal/spaces/spacemakeprivate.go makePrivateStore": 1, // the made space's file, its list as stored
-	"internal/spaces/spacemove.go FinishSpaceMove":         1, // the open intents
-	"internal/spaces/spaceadopt.go keyHeld":                1, // an open intent naming a new space's key (.zone/sequences)
-	"internal/spaces/spaceadopt.go adoptUsersRows":         1, // the same of a user's space adopt takes in
-	"internal/spaces/spacemove.go finishSpaceMove":         3, // the intent read again under the move's locks, staged, removed
-	"internal/spaces/spacemove.go spaceMoveNaming":         1, // an open intent naming a space to be shared, made private or removed
-	"internal/spaces/spacemove.go rewriteMoveEntries":      2, // the open intents, the list one is to write changed with its people
-	"internal/spaces/spacemove.go privateFilesJudged":      1, // where the private file is, under the held settings lock, before anything moves
-	"internal/spaces/spacemove.go moveSpaceStore":          4, // what the old store key holds, asked again for whether the move needs an intent, its repository one the move can carry, the intent written
-	"internal/spaces/spacemove.go renameSpace":             2, // the settings lock, the intent staged
-	"internal/spaces/spacemove.go renameSpaceHeld":         4, // the folder renamed (its landing looked at again), the intent staged, the stores swapped
-	"internal/spaces/spacemove.go spaceFilesHeld":          1, // the stores swapped (no folder: no intent)
-	"internal/spaces/spacemove.go spaceFilesWritten":       1, // the repository's first commit for Make private's ended file (.zone/repos)
-	"internal/spaces/spacemove.go spaceMoveFolderFree":     1, // nothing at the new store key
-	"internal/spaces/spaceshare.go shareTakesBack":         1, // the private space's repository in place, its first commit (.zone/repos)
-	"internal/spaces/spaceshare.go shareSpaceStore":        2, // the private space's file there, the made space's not
+	"internal/spaces/spacemove.go FinishSpaceMove": 1, // the open intents
+	"internal/spaces/spaceadopt.go keyHeld":        1, // an open intent naming a new space's key (.zone/sequences)
+	"internal/spaces/spaceadopt.go adoptUsersRows": 1, // the same of a user's space adopt takes in
+	"internal/spaces/spacemove.go spaceMoveNaming": 1, // an open intent naming a private space to be made or removed
+	"internal/spaces/spacemove.go moveIntentsRead": 1, // that the open intents can be read
 }
 
 // storageReadsStay: the entries of storageReadsToday that stay, each with
@@ -638,14 +621,12 @@ var storageReadsStay = map[string]string{
 	"internal/access/spacefile.go MainSpaceFileThere":         zoneOwnFile,
 	"internal/access/spacefile.go SpaceFileCutOff":            zoneOwnFile,
 	"internal/access/spacefile.go TakeSpaces":                 zoneOwnFile,
-	"internal/access/spacefile.go UnmakeSpace":                zoneOwnFile,
 	"internal/access/spacefile.go WriteGroupSpaces":           zoneOwnFile,
 	"internal/access/spacefile.go WriteMainSpaceAtStart":      zoneOwnFile,
 	"internal/access/spacefile.go WriteMainSpaceUntaken":      zoneOwnFile,
 	"internal/access/spacefile.go writeHeldSpaceFile":         zoneOwnFile,
 	"internal/access/spacefileread.go HasPrivateSpaceFiles":   zoneOwnFile,
 	"internal/access/spacefileread.go ReadSpace":              zoneOwnFile,
-	"internal/access/spacefileread.go privateFileOpen":        zoneOwnFile,
 	"internal/access/spacefileread.go ReadSpaceFile":          zoneOwnFile,
 	"internal/access/spacefileread.go SpaceFileNames":         zoneOwnFile,
 	"internal/access/spacefileread.go SpaceFileThere":         zoneOwnFile,
@@ -683,7 +664,6 @@ var storageReadsStay = map[string]string{
 	"internal/wiki/startup.go adoptCutOffLine":                zoneOwnFile,
 	"internal/wiki/startup.go finishSequences":                zoneOwnFile,
 	"internal/spaces/spacemove.go FinishSpaceMove":            zoneOwnFile,
-	"internal/spaces/spacemove.go finishSpaceMove":            zoneOwnFile,
 	"internal/search/retrieval.go LogQuery":                   zoneLocal,
 	"internal/search/searchindex.go groupIndexDirs":           zoneLocal,
 	"internal/search/searchindex.go throughLink":              zoneLocal,

@@ -11,7 +11,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/shared/sharedtest"
 )
 
 // reservedNameRefused: err says that no space may be called name, and no
@@ -28,7 +27,7 @@ func reservedNameRefused(t *testing.T, wk *spacesTestWiki, door, name string, er
 
 // No made space gets a name the format step and adopt refuse
 // (place.ReservedSpaceNames), typed in any case: not on Spaces, not by the
-// host, not by Share… of a private space.
+// host.
 func TestNoSpaceIsMadeOnAReservedName(t *testing.T) {
 	alice := access.AsUser("alice")
 	for _, name := range place.ReservedSpaceNames {
@@ -40,7 +39,7 @@ func TestNoSpaceIsMadeOnAReservedName(t *testing.T) {
 		_, err = wk.MakeSpaceOnHost(name, entries(t, wk, "alice:owns"), true)
 		reservedNameRefused(t, wk, "space add --existing-folder", name, err)
 		if !place.MakeablePrivateSpaceName(name) {
-			continue // home: no private space's either, so none to share
+			continue // home: no private space's either
 		}
 		// ~/alice/groups/ is a folder like any other: a private space may
 		// have the name, and stays private.
@@ -51,9 +50,6 @@ func TestNoSpaceIsMadeOnAReservedName(t *testing.T) {
 			}
 		})
 		wk.TakeSpacesNow()
-		ph := sharedtest.HoldPages(t, wk)
-		_, err = wk.SharePrivateOp(ph, alice, name, name, "", entries(t, wk, "bob:reads"), "")
-		reservedNameRefused(t, wk, "Share…", name, err)
 	}
 }
 
@@ -80,24 +76,5 @@ func TestASpaceOfAReservedNameWorksAsBefore(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, ".zone", "spaces", name))
 			t.Errorf("%s's file: %s", name, b)
 		}
-	}
-}
-
-// Nor is it cut off from its past: made private by its sole owner, the
-// space of a reserved name is shared back under it (shareTakesBack).
-func TestASpaceOfAReservedNameIsTakenBack(t *testing.T) {
-	alice := access.AsUser("alice")
-	wk := spaceMoveWiki(t)
-	spacesWriteSpace(t, wk, "groups", "title = Old\nmembers = alice:owns\n")
-	spacesByHand(t, wk, "groups/beds.md", "# Beds\n")
-	alice.Under = wk.LatestSettings()
-	if err := makePrivateNow(t, wk, alice, "groups"); err != nil {
-		t.Fatalf("Make private: %v", err)
-	}
-	if err := spaceMoveShare(t, wk, "groups"); err != nil {
-		t.Fatalf("Share… back: %v", err)
-	}
-	if sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, "groups"), "groups"); sp.Ended || !spacesThere(t, wk, "groups/beds.md") {
-		t.Errorf("groups after the take-back: %+v", sp)
 	}
 }

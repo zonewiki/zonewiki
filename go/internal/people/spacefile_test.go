@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
 	"zonewiki/internal/place"
 )
 
@@ -65,33 +64,5 @@ func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
 	}
 	if SpaceTitleBad("Team @other.md") {
 		t.Error("a title of one line is refused")
-	}
-}
-
-// repo is read only beside ended = private; EndedPrivateOf names the
-// one sole owner of such a file, readable whole, and no one else.
-func TestSpaceRepoAndEndedPrivateOf(t *testing.T) {
-	for _, tc := range []struct {
-		text, repo string
-		of         map[string]bool
-	}{
-		{"members = alice:owns\nended = private\nrepo = abc\n", "abc", map[string]bool{"alice": true, "bob": false}},
-		{"members = alice:owns\nended = yes\nrepo = abc\n", "", map[string]bool{"alice": false}},
-		{"members = alice:owns\nrepo = abc\n", "", map[string]bool{"alice": false}},
-		{"members = alice:owns, bob:owns\nended = private\n", "", map[string]bool{"alice": false, "bob": false}},
-		{"members = alice\nended = private\n", "", map[string]bool{"alice": false}},
-		{"members = @dev:owns\nended = private\n", "", map[string]bool{"alice": false}},
-		{"members = alice:owns, bad name\nended = private\n", "", map[string]bool{"alice": false}},
-		{"members = alice:owns\nended = private\nwhat = else\n", "", map[string]bool{"alice": false}},
-	} {
-		sp := ParseSpace("shed", tc.text)
-		if sp.Repo != tc.repo {
-			t.Errorf("%q: repo %q, want %q", tc.text, sp.Repo, tc.repo)
-		}
-		for user, want := range tc.of {
-			if got := sp.EndedPrivateOf(user); got != want {
-				t.Errorf("%q: EndedPrivateOf(%s) %v, want %v", tc.text, user, got, want)
-			}
-		}
 	}
 }

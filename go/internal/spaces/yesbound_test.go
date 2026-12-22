@@ -7,7 +7,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/shared/sharedtest"
 )
 
 // yesBoundSpaces: the spaces shed and barn, both titled Store, alice
@@ -67,26 +66,6 @@ func TestARestoresYesIsToItsOwnSpace(t *testing.T) {
 		t.Errorf("the shed's yes for the barn: %v", err)
 	}
 	if err := wk.RestoreSpaceOp(alice, "shed", yes); err != nil || mustSpace(t, wk, "shed").Ended {
-		t.Errorf("the shed's own yes: %v", err)
-	}
-}
-
-// Make private again's yes is to its space: two spaces of one title, no
-// pages, each with alice's private space of its name titled the same,
-// ask the same question, and the shed's yes asks again for the barn.
-func TestAMakePrivateAgainsYesIsToItsOwnSpace(t *testing.T) {
-	t.Parallel()
-	wk := yesBoundSpaces(t, false)
-	spacesWriteSpace(t, wk, "~alice/shed", "title = Store\n")
-	spacesWriteSpace(t, wk, "~alice/barn", "title = Store\n")
-	alice := access.AsUser("alice")
-	ph := sharedtest.HoldPages(t, wk)
-	yes := wk.MakePrivateYes(alice, "shed")
-	var ask *shared.AskError
-	if err := wk.MakePrivateOp(ph, alice, "barn", yes); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
-		t.Errorf("the shed's yes for the barn: %v", err)
-	}
-	if err := wk.MakePrivateOp(ph, alice, "shed", yes); err != nil || !mustSpace(t, wk, "shed").EndedPrivate {
 		t.Errorf("the shed's own yes: %v", err)
 	}
 }

@@ -261,14 +261,6 @@ const EndedPrivate = "private"
 // for good (Space.Erased); a private space's file saying it can't be read.
 const EndedErased = "erased"
 
-// EndedPrivateOf: sp is a space Make private ended whose file can be
-// read whole and names user alone, owning: the one who may take its name
-// back (Share…), judged from the ended file alone.
-func (sp Space) EndedPrivateOf(user string) bool {
-	return sp.EndedPrivate && sp.Broken == "" && len(sp.Unread) == 0 &&
-		len(sp.Entries) == 1 && sp.Entries[0] == SpaceEntry{Who: user, Role: SpaceOwns}
-}
-
 // SpaceRepoKey: the key of a space's file Make private writes its
 // repository's first commit under, beside ended = private (Space.Repo).
 const SpaceRepoKey = "repo"
@@ -728,23 +720,6 @@ func (b *spaceBook) Key() string {
 		return ""
 	}
 	return b.stamp
-}
-
-// WithSpace: a copy of the settings with the made space sp's file among
-// its spaces' files (one of its name in its place), as though written,
-// with a stamp of its own: what a space about to be made is asked under
-// before its file is written (Share…'s question). s is left as it is.
-func (s *Settings) WithSpace(sp Space) *Settings {
-	old := s.spaces
-	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{spaces: map[string]string{}}}
-	if old != nil {
-		maps.Copy(b.kept, old.kept)
-		b.main, b.private, b.unread = old.main, old.private, old.unread
-	}
-	b.kept[sp.Name] = &keptSpace{Space: sp, list: ListOf(sp)}
-	b.index()
-	b.stamp = fmt.Sprintf("%s+%q", old.Key(), fmt.Sprintf("%+v", sp))
-	return s.WithSpaceBook(b)
 }
 
 // stampOf: a hash of the spaces' files as b read them, each its name,

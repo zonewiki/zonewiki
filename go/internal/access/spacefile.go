@@ -67,26 +67,6 @@ func (ac *Access) RemovePrivateSpaceFile(file string) error {
 	return nil
 }
 
-// UnmakeSpace takes the file of the made space name away again, for a
-// Share… by by whose move wrote nothing (never in effect, nothing in it),
-// with its line in .zone/spaces.log as its making had one: every entry
-// taken out.
-func (ac *Access) UnmakeSpace(by, name string) error {
-	defer ac.TakeSpacesNow()
-	path, unlock, err := ac.LockSpaceFile(name)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	was := people.ReadSpace(path, name)
-	if err := os.Remove(path); err != nil {
-		return err
-	}
-	line := people.SpaceLogLine{By: by, Space: name, At: ac.Now().UTC().Format("2006-01-02T15:04:05Z")}
-	line.Diff(was, nil)
-	return ac.AppendSpaceLog(line)
-}
-
 // MainSpace: the main space's file as read, in the settings in effect: ok
 // false when there is none, and then the main space is no one's.
 func (ac *Access) MainSpace() (people.Space, bool) {

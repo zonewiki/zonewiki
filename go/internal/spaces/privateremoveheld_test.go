@@ -1,12 +1,7 @@
 package spaces
 
 import (
-	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
@@ -35,14 +30,13 @@ func TestRemovingAPrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 // question: both spaces stay as they were, nothing is written (not the
 // private space's file, no commit), and Make private is refused by its
 // own check, before it writes the private space's file.
-func TestEndingOrMakingPrivateRefusesAnotherWikisLock(t *testing.T) {
+func TestClosingRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
-	wk, other := makePrivateWiki(t), makePrivateWiki(t)
+	wk, other := shedWiki(t), shedWiki(t)
 	spacesWriteSpace(t, wk, "loft", "title = The loft\nmembers = alice:owns\n")
 	alice := access.AsUser("alice")
 	endYes := spacesEndSpaceYes(wk, alice, "shed")
 	loftYes := spacesEndSpaceYes(wk, alice, "loft")
-	privateYes := wk.MakePrivateYes(alice, "loft")
 	head := storetest.HeadSHA(t, wk.Store, "shed")
 	theirs := sharedtest.HoldPages(t, other)
 	if err := wk.EndSpaceOp(theirs, alice, "shed", endYes); err == nil {
@@ -50,12 +44,6 @@ func TestEndingOrMakingPrivateRefusesAnotherWikisLock(t *testing.T) {
 	}
 	if err := wk.EndSpaceOp(theirs, alice, "loft", loftYes); err == nil {
 		t.Error("ended the loft, which holds no pages, under another wiki's lock")
-	}
-	if err := wk.MakePrivateOp(theirs, alice, "loft", privateYes); err == nil || !strings.HasPrefix(err.Error(), "MakePrivateOp: ") {
-		t.Errorf("made private under another wiki's lock, or not refused by MakePrivateOp's own check: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, ".zone", "spaces", "~alice", "loft")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("the private space's file after the refusals: %v", err)
 	}
 	if now := storetest.HeadSHA(t, wk.Store, "shed"); now != head {
 		t.Errorf("committed under another wiki's lock: %s, was %s", now, head)

@@ -374,20 +374,17 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/taskrecords.go walkTasks":      1, // a cache key of every list's mtime
 	}
 	reads := map[string]int{
-		"internal/access/membership.go SeesTaskFiles":      1, // the task found is asked of user (CanSeeTask)
-		"internal/access/ownerholds.go OwnerHolds":         1, // counts only, for a space's move or end the wiki asked of user first (spaces: spaceend.go, spaceshare.go, spaceprivate.go, spacemakeprivate.go)
-		"internal/access/place.go taskFilesOwner":          1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
-		"internal/access/place.go taskStoreOnLayout":       1, // the owners only (EveryOwner), each folder compared with the layout's; no task is read
-		"internal/access/unsaved.go ClaimUnsaved":          2, // whether any task has the id, before the claim is kept and after, to refuse it; nothing of the task is handed on
-		"internal/access/unsaved.go KeepUnsaved":           1, // which claimed ids a task has, at the start, to end those claims; nothing of a task is handed on
-		"internal/tasks/listfollow.go FollowListOp":        1, // only ids already in user's own watches, dropped; nothing is shown
-		"internal/tasks/taskfilesmend.go taskFilesHomes":   1, // a start's mend of where a task's files lie; no reader
-		"internal/tasks/tasks.go AssignedOpen":             1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
-		"internal/tasks/tasksetup.go SetUpTasks":           1, // a start's filing; no reader
-		"internal/spaces/signup.go namedInTasks":           1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
-		"internal/spaces/spaceshare.go carriedTasksLocked": 1, // user's own private space, or a space Make private allowed (makePrivateRefused)
-		"internal/spaces/spaceshare.go carryList":          1, // a list user sees (TaskLists(user)), under a move asked first
-		"internal/spaces/spaceshare.go listMovesRead":      1, // the owners user reads (Owners(user)); only whether each can be read
+		"internal/access/membership.go SeesTaskFiles":    1, // the task found is asked of user (CanSeeTask)
+		"internal/access/ownerholds.go OwnerHolds":       1, // counts only, for a space's end the wiki asked of user first (spaces: spaceend.go, spaceprivate.go)
+		"internal/access/place.go taskFilesOwner":        1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
+		"internal/access/place.go taskStoreOnLayout":     1, // the owners only (EveryOwner), each folder compared with the layout's; no task is read
+		"internal/access/unsaved.go ClaimUnsaved":        2, // whether any task has the id, before the claim is kept and after, to refuse it; nothing of the task is handed on
+		"internal/access/unsaved.go KeepUnsaved":         1, // which claimed ids a task has, at the start, to end those claims; nothing of a task is handed on
+		"internal/tasks/listfollow.go FollowListOp":      1, // only ids already in user's own watches, dropped; nothing is shown
+		"internal/tasks/taskfilesmend.go taskFilesHomes": 1, // a start's mend of where a task's files lie; no reader
+		"internal/tasks/tasks.go AssignedOpen":           1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
+		"internal/tasks/tasksetup.go SetUpTasks":         1, // a start's filing; no reader
+		"internal/spaces/signup.go namedInTasks":         1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
 		"internal/access/access.go OwnersWritten":               1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
 		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
@@ -995,7 +992,6 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/store/configfile.go Store.SwapSpacesNow": 1, // WithSpaceBook: the spaces' files read again and swapped in now by a space's move, under ReloadMu
 		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
 		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
-		"internal/people/spacefile.go Settings.WithSpace":  1, // WithSpaceBook: a copy with a made space's file as though written, for the question before it is (Share…)
 		"internal/shared/watchfile.go SignedIn":            1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
 		"internal/spaces/settingsedit.go SettingsOf":       1, // Settings{}: empty settings, where the text has an error
@@ -1176,8 +1172,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsimport.go checkImportFolder":       1, // after nameRefusal and CanWrite of the same folder
 		"internal/pages/pages.go PageFromInput":                   1, // after NameFor of the same name
 		"internal/shared/pagereads.go PageInStore":                1, // the store's own ask, which this guard counts at its callers
-		"internal/spaces/spacemakeprivate.go folderInTheWay":      1, // the asker's own private space's folder, its name made from theirs
-		"internal/spaces/spacemakeprivate.go makePrivateAgain":    1, // the asker's own private space's folder, its name made from theirs
 		"internal/spaces/spacemoves.go pageThere":                 1, // ShareTargets' targets, after NameFor and CanWrite
 		"internal/spaces/spaceops.go guidePulledPages":            1, // no asker: the guide's own pages, shown by nothing alone
 		"internal/spaces/spaceops.go spaceFolderHolds":            1, // a new space's name: names are the wiki's, unique whoever asks (making one named as another is refused)
@@ -1272,11 +1266,10 @@ var peopleWikiOnly = map[string][]string{
 	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
 		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "ParsePrivateSpace", "NotIn"},
 	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
-		"People", "Spaces", "WithSpaceBook", "WithSpace", "WithUsers", "SameFile", "JoinGroups"},
+		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "JoinGroups"},
 	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},
 	"MemberEntry":    {"Role", "Anyone", "Fact", "Word"},
 	"Membership":     {"In", "Owns", "Writes"},
-	"Space":          {"EndedPrivateOf"},
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
 	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "PrivateShut", "SpacesNaming", "PrivateNames", "PrivateKeptNames", "PrivateFiles",

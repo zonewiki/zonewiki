@@ -11,40 +11,6 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 )
 
-// An archived space is read alone by its owner too: alice, its one entry,
-// owning, manages it but writes nothing there, so Make private, which
-// ends it, is refused, not asked: of one holding pages (whose move is
-// refused too), and of an empty one, where no move refuses it.
-func TestMakePrivateIsRefusedForAnArchivedSpace(t *testing.T) {
-	wk := makePrivateWiki(t)
-	ph := sharedtest.HoldPages(t, wk)
-	spacesWriteSpace(t, wk, "attic", "title = The attic\nmembers = alice:owns\n")
-	alice := access.AsUser("alice")
-	for _, name := range []string{"shed", "attic"} {
-		if err := wk.SpaceArchiveOp(alice, name, true); err != nil {
-			t.Fatal(err)
-		}
-		if err := wk.MakePrivateOp(ph, alice, name, ""); !spacesRefusedWith(err, refusal.RefusedReadOnly) || wk.MakePrivateYes(alice, name) != "" {
-			t.Errorf("%s, archived: %v", name, err)
-		}
-	}
-}
-
-// A member list with an entry that can't be read may name someone else:
-// alice, the one entry read, owning, isn't alone in it for Make private.
-func TestMakePrivateIsRefusedWhereAnEntryCantBeRead(t *testing.T) {
-	wk := makePrivateWiki(t)
-	ph := sharedtest.HoldPages(t, wk)
-	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns, bob:frobs\n")
-	if sp, _ := wk.Space("shed"); len(sp.Unread) != 1 || len(sp.Entries) != 1 {
-		t.Fatalf("the list as read: %+v", sp)
-	}
-	alice := access.AsUser("alice")
-	if err := wk.MakePrivateOp(ph, alice, "shed", ""); !spacesRefusedWith(err, refusal.RefusedConflict) || wk.MakePrivateYes(alice, "shed") != "" {
-		t.Errorf("an unread entry beside alice: %v", err)
-	}
-}
-
 // A private space is retitled only by its user through a connection that
 // may make private spaces: one that only reads, or isn't given Private,
 // finds no such space, and the title stays.

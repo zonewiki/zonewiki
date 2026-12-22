@@ -56,8 +56,8 @@ var sharedNotForDoors = []string{
 	"RetryWait",
 	// Words for a row of people, and the refusals' and questions' words
 	// that pages, tasks, content and spaces say and their tests compare.
-	"PeopleNamed", "MsgListsMadeInPart", "MsgListsNotSaved", "MsgMoveAskGain", "MsgMoveAskKept", "MsgMoveAskKeptMany",
-	"MsgMoveAskSame", "MsgMovePages", "MsgNoList", "MsgPeopleCount", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted",
+	"MsgListsMadeInPart", "MsgListsNotSaved",
+	"MsgNoList", "MsgPeopleCount", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted",
 	// Zonewiki's public folder found beside a binary: shared's own tests.
 	"PublicNear",
 }
@@ -76,8 +76,8 @@ var sharedForLayers = map[string][]string{
 	"internal/news":     {"MarkReadUndo", "OwnChange"},
 	"internal/reformat": {"MarkReadUndo", "SpaceAsk"},
 	"internal/pages":    {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "RetryWait", "SameUploadBytes", "TheirPlace"},
-	"internal/spaces": {"MsgMoveAskGain", "MsgMoveAskKept", "MsgMoveAskKeptMany", "MsgMoveAskSame", "MsgMovePages",
-		"MsgPeopleCount", "PeopleNamed", "SpaceAsk"},
+	"internal/spaces": {
+		"MsgPeopleCount", "SpaceAsk"},
 	"internal/tasks": {"Shared", "ErrTasksMadeInPart", "FileLand", "FileWrites", "MsgListsNotSaved", "MsgNoList", "MsgRenamePageUnreadable",
 		"MsgRenamePagesUnlisted", "PendingUnknown", "PinsApart", "PlaceFiles", "PlaceLanding", "SameUploadBytes"},
 	"internal/wiki": {"Shared", "MsgNoList", "RetryWait"},

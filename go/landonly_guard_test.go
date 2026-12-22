@@ -163,7 +163,7 @@ func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
 		}
 		return found
 	}
-	holdTo(t, nil, uses(writes), map[string]int{"internal/shared/placelanding.go LandFiles": 1, "internal/access/placefolders.go placeRemoval": 2, "internal/access/accessstruct.go commitTasks": 1},
+	holdTo(t, nil, uses(writes), map[string]int{"internal/shared/placelanding.go LandFiles": 1, "internal/access/accessstruct.go commitTasks": 1},
 		"a Landing's Writes handed to the store", "Hand a content write to LandFiles, which asks the guide's pulls of all of it first.")
 	holdTo(t, nil, uses(also), commitsWhatIsThere, "a Landing committing files as they are (Also)",
 		"Commit what is left uncommitted through shared's CommitThere, called by those who say whose it is (KeepPending, CommitOthersDraft).")

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -151,8 +152,52 @@ func TestPlaceOnDiskIsNotAskedOnSQLite(t *testing.T) {
 	for _, folder := range []string{"stray", "~/gone"} {
 		mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, filepath.FromSlash(folder)), 0o755))
 		placeOnDiskCheck(t, ac, folder, false, false, false, false)
-		if err := ac.RemovePlaceFolder(AsUser("alice"), folder, "Remove", false); err != nil {
-			t.Errorf("removing %s, which the database holds nothing of: %v", folder, err)
+		if err := ac.PlaceLeftRefused(folder); err != nil {
+			t.Errorf("%s, which the database holds nothing of: %v", folder, err)
 		}
+	}
+}
+
+// A place no store keeps, or that can't be looked at, is never "nothing
+// there": it is refused (PlaceLeftRefused) and the log says why. A place
+// where nothing lies is not.
+func TestPlaceLeftRefusesWhatNoStoreKeeps(t *testing.T) {
+	ac := placeOnDiskAccess(t)
+	refused := func(folder, why string) {
+		t.Helper()
+		var err error
+		log := stderrOf(t, func() { err = ac.PlaceLeftRefused(folder) })
+		if err == nil || err.Error() != msgPlaceFolderUnread.With(folder).String() {
+			t.Errorf("%s: %v, want it refused as unread", folder, err)
+		}
+		if !strings.Contains(log, "what is in "+folder+" couldn't all be read") || !strings.Contains(log, why) {
+			t.Errorf("%s: the log doesn't say why: %q", folder, log)
+		}
+	}
+	for _, at := range []string{"", "~/alice/"} {
+		for _, name := range []string{"full", "empty", "plain", "link"} {
+			refused(at+name, filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+name))+" lies there, which no store keeps")
+			if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+name))); err != nil {
+				t.Errorf("%s%s is gone: %v", at, name, err)
+			}
+		}
+		if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+"full/page.md"))) {
+			t.Errorf("%sfull's page is gone", at)
+		}
+		if err := ac.PlaceLeftRefused(at + "loft"); err != nil {
+			t.Errorf("%sloft, where nothing lies: %v", at, err)
+		}
+		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, "garden")); err == nil {
+			continue // a disk that ignores case: Garden is garden
+		}
+		if err := ac.PlaceLeftRefused(at + "garden"); err != nil {
+			t.Errorf("%sgarden, beside Garden alone: %v", at, err)
+		}
+	}
+	if modetest.FolderModeHolds(t) {
+		alice := filepath.Join(ac.Cfg.Data, "~", "alice")
+		mustDo(t, os.Chmod(alice, 0o600))
+		refused("~/alice/loft", "permission denied")
+		mustDo(t, os.Chmod(alice, 0o755))
 	}
 }

@@ -1,7 +1,6 @@
 package spaces
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -299,60 +298,6 @@ func TestAdoptMakersRecheckSwitchUnderLock(t *testing.T) {
 		if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, name)); !os.IsNotExist(err) {
 			t.Errorf("%s's file is there: %v", name, err)
 		}
-	}
-	sh := sharedJournal(t)
-	ph := sharedtest.HoldPages(t, sh)
-	alice := access.AsUser("alice")
-	var ask interface{ Digest() string }
-	if _, err := sh.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
-		t.Fatalf("not asked: %v", err)
-	}
-	err := adoptRaceSwitch(t, sh, "journal", func() error {
-		_, err := sh.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ask.Digest())
-		return err
-	})
-	if !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("Make shared made it: %v", err)
-	}
-	if _, err := os.Lstat(sh.StatePath(people.SpaceFilesDir, "journal")); !os.IsNotExist(err) {
-		t.Errorf("journal's file is there: %v", err)
-	}
-}
-
-// Make private asks the same of the private space's key it moves the
-// folder to: refused as taken, the made space's folder, its file and its
-// pages where they were, no private space's file and no intent.
-func TestAdoptMakePrivateRechecksSwitchUnderLock(t *testing.T) {
-	t.Parallel()
-	wk := makePrivateWiki(t)
-	ph := sharedtest.HoldPages(t, wk)
-	alice := access.AsUser("alice")
-	yes := wk.MakePrivateYes(alice, "shed")
-	if yes == "" {
-		t.Fatal("Make private isn't offered")
-	}
-	file := wk.StatePath(people.SpaceFilesDir, "shed")
-	was, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := adoptRaceSwitch(t, wk, "~/alice/shed", func() error { return wk.MakePrivateOp(ph, alice, "shed", yes) }); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("Make private made it: %v", err)
-	}
-	if now, err := os.ReadFile(file); err != nil || string(now) != string(was) {
-		t.Errorf("shed's file: %q, %v; want it as it was", now, err)
-	}
-	if _, _, err := wk.PageStore().Read(t.Context(), "shed/beds"); err != nil {
-		t.Errorf("shed's page left its folder: %v", err)
-	}
-	if _, _, err := wk.PageStore().Read(t.Context(), "~/alice/shed/beds"); err == nil {
-		t.Error("shed's page is in the private space's folder")
-	}
-	if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, "~alice", "shed")); !os.IsNotExist(err) {
-		t.Errorf("the private space's file is there: %v", err)
-	}
-	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
-		t.Errorf("an intent is written: %+v, %v", open, err)
 	}
 }
 

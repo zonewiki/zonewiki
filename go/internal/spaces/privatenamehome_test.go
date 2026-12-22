@@ -43,32 +43,6 @@ func TestAPrivateSpaceIsNeverMadeNamedHome(t *testing.T) {
 	privateNameHomeNone(t, wk, "index")
 }
 
-// A made space named home (or index), its one owner alice, is neither
-// offered Make private nor made so: the refusal says why, the space stays
-// as it is and no private space's file is written.
-func TestAMadeSpaceNamedHomeIsNeverMadePrivate(t *testing.T) {
-	alice := access.AsUser("alice")
-	for name, want := range map[string]string{
-		"home":  `"home" can't be a private space's name`,
-		"index": `"index" can't be a private space's name`,
-	} {
-		wk := spacesSpacesWiki(t)
-		spacesWriteSpace(t, wk, name, "title = Mine\nmembers = alice:owns\n")
-		page := layouttest.Space(name, "beds.md")
-		spacesByHand(t, wk, page, "# P\n")
-		if wk.OffersMakePrivate(alice, name) || wk.MakePrivateYes(alice, name) != "" {
-			t.Errorf("%s: offered", name)
-		}
-		if err := makePrivateNow(t, wk, alice, name); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", name, err)
-		}
-		if sp, _ := wk.Space(name); sp.Ended || !spacesThere(t, wk, page) {
-			t.Errorf("%s: something moved or ended", name)
-		}
-		privateNameHomeNone(t, wk, name)
-	}
-}
-
 // privateNameRemoved: alice's private space papers, with the list errands
 // and its task, made and removed.
 func privateNameRemoved(t *testing.T, ph shared.PagesHeld, wk *spacesTestWiki) {

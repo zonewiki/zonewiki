@@ -14,6 +14,9 @@ import (
 // storedInfoWhy: why storedInfo's methods stay exported.
 const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and OpenUpload's file's Stat are to the doors"
 
+// forR3: why a name stays exported until R3 has gone through its package.
+const forR3 = "for piece R3, which takes it out or unexports it: its last caller outside was Share… or Make private of a space"
+
 // contentNotUsedAbove: the exported names of package content
 // (go/internal/content) that no file outside it but a test uses, in
 // accessExports' form ("Type.Member" for a method or field, else a name
@@ -21,12 +24,15 @@ const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and Open
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
-	"Content.ApplyUndo":      forWikiTests,
-	"Content.ChangesSeen":    forWikiTests,
-	"Content.PlanUndo":       forWikiTests,
-	"Content.TagOwners":      forWikiTests,
-	"Content.UndoneTogether": forWikiTests,
-	"NewIn":                  forContentsTests,
+	"Content.SpaceStoreElsewhere": forR3,
+	"Content.SpaceStoreOwn":       forR3,
+	"Content.SpaceStoreRekeyed":   forR3,
+	"Content.ApplyUndo":           forWikiTests,
+	"Content.ChangesSeen":         forWikiTests,
+	"Content.PlanUndo":            forWikiTests,
+	"Content.TagOwners":           forWikiTests,
+	"Content.UndoneTogether":      forWikiTests,
+	"NewIn":                       forContentsTests,
 }
 
 // sharedNotUsedAbove: the exported names of package shared
@@ -67,6 +73,13 @@ func TestEverySharedExportIsUsedAbove(t *testing.T) {
 // (go/internal/pages) that no file outside it but a test uses, in
 // contentNotUsedAbove's form, each with why it is exported all the same.
 var pagesNotUsedAbove = map[string]string{
+	"LinksLeft":                    forR3,
+	"MsgFolderMoveNotYours":        forR3,
+	"MsgFolderMoveUnread":          forR3,
+	"Pages.CheckFolderPages":       forR3,
+	"Pages.MoveAskPlain":           forR3,
+	"Pages.MoveFolderPages":        forR3,
+	"Pages.UploadsRefused":         forR3,
 	"BaseBytes":                    forWikiTests,
 	"BaseCount":                    forWikiTests,
 	"baseList.Texts":               forWikiTests,
@@ -151,6 +164,9 @@ func TestEveryPagesExportIsUsedAbove(t *testing.T) {
 // (go/internal/tasks) that no file outside it but a test uses, in
 // contentNotUsedAbove's form, each with why it is exported all the same.
 var tasksNotUsedAbove = map[string]string{
+	"MsgListsChanged":            forR3,
+	"Tasks.MayCarryTaskFiles":    forR3,
+	"Tasks.MoveListTo":           forR3,
 	"APITask.MarshalJSON":        throughAnInterface,
 	"Comment":                    forWikiExternalTests,
 	"HistoryEntry":               forWikiExternalTests,

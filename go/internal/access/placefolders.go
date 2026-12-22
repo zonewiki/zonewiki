@@ -1,7 +1,5 @@
-// What is done to a place's folder (docs/spec/users.md, A space closed):
-// what no page shows removed after its pages moved into another place's
-// folder or deleted when the place ends (that move and that deletion are
-// spaces' spacefolders.go's), whether they may move, and whether it has a
+// What is asked of a place's folder (docs/spec/users.md, A space closed):
+// what it holds, whether its pages may move, and whether it has a
 // history. A place's folder is one folder with a name and a history,
 // whoever is in the place: the functions here take the folder as place.go
 // gives it, and the words that say what is done from the caller, which
@@ -20,11 +18,9 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -260,108 +256,6 @@ func placeUnseen(under string, err error) []string {
 	}
 	oplog.Logf("what is in %s couldn't all be read: %v", under, err)
 	return []string{under}
-}
-
-// UploadsKept: the uploads folder (_assets/) of the place's folder from
-// holds a file (a link too), or can't be read all through, so it may:
-// what a removal that keeps uploads leaves (RemovePlaceFolder). Asked by
-// tests alone since Close removes nothing.
-func (ac *Access) UploadsKept(from string) bool {
-	return len(ac.uploads(from, true)) > 0
-}
-
-// UploadFiles: the files of the uploads folder (_assets/) of the place's
-// folder from, by paths in the wiki, A–Z, and a part of it that can't be
-// read (placeUnseen), but a link (removed alone, what it leads to kept):
-// what Make private's end deletes with the folder (RemovePlaceFolder),
-// which git must keep.
-func (ac *Access) UploadFiles(from string) []string {
-	return ac.uploads(from, false)
-}
-
-// uploads: UploadFiles, and the links in from/_assets too where links,
-// then stopping at the first (UploadsKept asks only whether there is one).
-// What lies at the name _assets itself but is no folder (a file, a link)
-// counts as in it, as FolderHolds leaves it to them: read through
-// In(from), as a walk Under a link would refuse it and Under a file sees
-// nothing.
-func (ac *Access) uploads(from string, links bool) []string {
-	dir := from + "/_assets"
-	var files []string
-	in := storage.Under(dir).And(storage.In(from))
-	err := ac.FileStore().Entries(context.Background(), in, func(e storage.Entry) bool {
-		switch {
-		case e.Rel != dir && !strings.HasPrefix(e.Rel, dir+"/"):
-			return true
-		case e.Kind == storage.KindLink && !links:
-			return true
-		}
-		files = append(files, e.Rel)
-		return !links
-	})
-	if err != nil {
-		files = append(files, placeUnseen(from, err)...) // the walk covers In(from) too
-	}
-	slices.Sort(files)
-	return files
-}
-
-// RemovePlaceFolder deletes what is left of a place's folder (pages,
-// files), in one commit with the message given; its task folder
-// (_tasks/) stays where it is, untouched: the place's lists close with it
-// and nothing of them is lost to a removal. So do its uploads (_assets/)
-// where keepUploads; Make private's end, never reopened, deletes them. All or none (placeRemoval): what the store couldn't list
-// all of, and an entry changed since it was listed, refuse it with
-// nothing deleted; a removal left uncommitted is WrittenAnyway. A folder
-// that isn't there has nothing to delete.
-func (ac *Access) RemovePlaceFolder(user Asker, folder, message string, keepUploads bool) error {
-	l, err := ac.placeRemoval(user, folder, message, keepUploads)
-	if err != nil || len(l.Expect) == 0 { // nothing listed: nothing to delete
-		return err
-	}
-	ac.ForgetUsage()
-	_, err = ac.Land(l)
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, storage.ErrNotCommitted):
-		return pagefiles.NotCommitted(err)
-	case errors.Is(err, storage.ErrChanged):
-		return refusal.RefuseAs(refusal.RefusedConflict, msgPlaceFolderChanged, folder)
-	}
-	return pagefiles.WriteFailed(msgPlaceFolderNotRemoved.With(folder).String(), err)
-}
-
-// placeRemoval: RemovePlaceFolder's one landing: a removal of every entry
-// the store lists in folder (a link taken away alone, never followed), but
-// its task folder, a file its store keeps (place.StoreKeeps) and, where
-// keepUploads, its uploads, each expected at
-// the stamp it was listed with; refused, in words, where the store
-// couldn't list all of it (a folder it can't look at or list, a link on
-// the way, an inner repository's .git), or where it lists nothing and
-// something no store keeps lies there, or can't be told (PlaceLeftRefused):
-// never "nothing there".
-func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads bool) (store.Landing, error) {
-	l := store.Landing{User: user.Name, Message: message}
-	but := []string{folder + "/" + taskfiles.DirName}
-	if keepUploads {
-		but = append(but, folder+"/_assets")
-	}
-	err := ac.FileStore().Entries(context.Background(), storage.Under(folder).But(but...), func(e storage.Entry) bool {
-		if place.StoreKeeps(ac.Layout(), e.Rel) {
-			return true // the store's own: it stays with the store
-		}
-		l.Writes = append(l.Writes, storage.Write{Rel: e.Rel})
-		l.Expect = append(l.Expect, storage.Expect{Rel: e.Rel, At: e.At})
-		return true
-	})
-	if err != nil {
-		return store.Landing{}, placeUnreadRefused(folder, err)
-	}
-	if len(l.Expect) == 0 {
-		return l, ac.PlaceLeftRefused(folder)
-	}
-	return l, nil
 }
 
 // FolderUse: what the store holds at the folder rel (a clean rel, not

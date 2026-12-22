@@ -21,7 +21,7 @@ import (
 // wiki's type (Access, OwnerHeld, PastSeer), else a name declared at the
 // package's top.
 // They are access's inner questions and steps (SettingsUnder, SeesIn,
-// RemovePlaceFolder, TakeSpaces …), which the wiki's own operations wrap:
+// TakeSpaces …), which the wiki's own operations wrap:
 // the web, the tools and main ask the operations, never these, or they
 // would ask a raw question an operation answers with what it checks
 // beside. Being unexported kept them inside the wiki; the list keeps them
@@ -35,7 +35,7 @@ import (
 // instead of emptying it.
 var accessExports = []string{
 	"Access.AddressedPlace", "Access.AdminAt", "Access.AppendSpaceLog", "Access.ByParts", "Access.CapRefused", "Access.CarriedWith",
-	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.MakePrivateHeldSpaceFiles", "Access.ShareHeldMayWrite", "Access.ShareHeldSpaceFiles", "Access.WriteHeldSpaceFile",
+	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.WriteHeldSpaceFile",
 	"Access.EndGoneUsersGrants", "Access.EveryPart", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory", "Access.HistoryHas", "Access.LogOfStores",
 	"Access.HistoryOfRel", "Access.HistoryIn", "Access.HistoryKeys", "Access.HistoryMarks", "Access.HistoryOfVersion", "Access.HistoriesIn", "Access.HistoryRels",
 	"HistoryGroup", "HistoryGroup.History", "HistoryGroup.Rels",
@@ -47,12 +47,12 @@ var accessExports = []string{
 	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MovePullsRefused",
 	"Access.OfferedTitle", "Access.OwnerHolds", "Access.OwnersWritten", "Access.PagesAround", "Access.PartPages", "PartUnlisted", "PartUnlisted.Error", "PartUnlisted.Err", "PartUnlisted.Folder", "PartUnlisted.Unwrap", "Access.PastSeer", "Access.PinOwners",
 	"Access.PlaceLeftRefused", "Access.PlaceOnDisk", "Access.PlacePeople", "Access.ReachesLess", "Access.ReadersAmong", "Access.RegroupGrants",
-	"Access.RemovePlaceFolder", "Access.RemovePrivateSpaceFile", "Access.RoleChanges",
+	"Access.RemovePrivateSpaceFile", "Access.RoleChanges",
 	"Access.SeenFiles", "Access.SeenFolders", "Access.SeenPartsScope", "Access.PastFolders", "Access.SeenScope", "Access.SeersAmong", "Access.SeesFile",
 	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.SpaceWords", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
 	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",
-	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadFiles", "Access.UploadsKept", "Access.WalkMainPages",
+	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.WalkMainPages",
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile",

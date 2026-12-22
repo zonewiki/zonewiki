@@ -69,11 +69,9 @@ const (
 	msgPlaceFolderWouldBeGuide said.Message = "Nothing was moved: %s would be a page a guide pulls in, which every user's assistant follows, so only an admin of this wiki changes it. Choose another name, or ask an admin."
 )
 
-// Removing what is left of a place's folder (RemovePlaceFolder).
+// A place's folder of which a part can't be read (PlaceLeftRefused).
 const (
-	msgPlaceFolderUnread     said.Message = "Nothing was deleted: what is in %s couldn't all be read, so it can't be deleted whole. Try again, or ask whoever runs this wiki to look at its folder."
-	msgPlaceFolderChanged    said.Message = "Nothing was deleted: something in %s changed while it was being deleted. Try again."
-	msgPlaceFolderNotRemoved said.Message = "Nothing was deleted from %s"
+	msgPlaceFolderUnread said.Message = "Nothing was deleted: what is in %s couldn't all be read, so it can't be deleted whole. Try again, or ask whoever runs this wiki to look at its folder."
 )
 
 // Changing a guide (ReadOnlyWhy): the wiki's, a space's.
