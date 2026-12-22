@@ -13,7 +13,7 @@ A page titled "Garden shed" is usually the file `garden-shed.md`, and its addres
 Pages can live in **folders**.
 `projects/garden-shed.md` is the page `projects/garden-shed`, and you link to it by that name.
 A folder needs no setting up: it exists as soon as a page is in it.
-With several users, your private pages live in `spaces/~/<you>/` and a space's pages in `spaces/<name>/` ([Teams](teams.md#where-a-page-lives-decides-who-sees-it)).
+With several users, your private pages live in `~/<you>/home/` and a space's pages in `<name>/` ([Teams](teams.md#where-a-page-lives-decides-who-sees-it)).
 Everything else is the main space's, at first everyone's: a top-level folder named `private` is not private.
 
 Because pages are plain files, you can also edit them in any text editor on disk.
@@ -209,7 +209,7 @@ It's an ordinary page: put on it whatever helps you find your way, such as links
 While it has nothing on it but its title, it shows a **Getting started** box ([A new wiki](getting-started.md#a-new-wiki)).
 It can't be renamed or deleted.
 
-With several users, your private home (`spaces/~/<you>/index`) and each space's home (`spaces/<name>/index`) work the same way.
+With several users, your private home (`~/<you>/home/index`) and each space's home (`<name>/index`) work the same way.
 Zonewiki makes each the first time you open it.
 
 ## Frontmatter

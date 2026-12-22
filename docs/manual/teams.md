@@ -70,9 +70,9 @@ Not its tags, not its links, not its name.
 
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
-| `spaces/~/<you>/` | only you | 🔒 |
-| `spaces/~/<you>/<name>/`, a private space of yours | only you | 🔒 and its title |
-| `spaces/<name>/` | the people on the space's member list | 👥 and its title |
+| `~/<you>/home/` | only you | 🔒 |
+| `~/<you>/<name>/`, a private space of yours | only you | 🔒 and its title |
+| `<name>/` | the people on the space's member list | 👥 and its title |
 | anywhere else | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else 👥 and its title |
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
@@ -92,7 +92,7 @@ The line above a page's title says who reads and who writes it, after 🔒 or �
 To make a private page:
 
 - Write a link on your private home or another private page, and click it: the new page is made in your private folder.
-- Link to it by its path from any page, for example `[[spaces/~/anna/diary]]`.
+- Link to it by its path from any page, for example `[[/~/anna/home/diary]]`.
 - File a note into your private folder ([Notes](notes.md)).
 
 How links between private and shared pages work: [Links between private and shared pages](pages.md#links-between-private-and-shared-pages).
@@ -103,7 +103,7 @@ Files you upload to a private page are private too.
 
 ### A space's pages
 
-A folder `spaces/<name>/` is a space: only the people on its member list see and change it ([Spaces](#spaces)).
+A folder `<name>/` is a space: only the people on its member list see and change it ([Spaces](#spaces)).
 Each space you are in has a pill in the module switcher (`g g`) that opens its home page; with several, the pill says **Spaces** and opens a menu.
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).
@@ -146,7 +146,7 @@ An admin is not a superuser:
 
 ## Spaces
 
-A **space** is a folder `spaces/<name>/` with a member list: whoever is on it sees everything in it (pages, files, lists and history), and no one else does.
+A **space** is a folder `<name>/` with a member list: whoever is on it sees everything in it (pages, files, lists and history), and no one else does.
 **Settings › Spaces** lists the spaces you are in, the main space first, each with its members and your role.
 
 ### Making a space
@@ -170,7 +170,7 @@ A private space is a space of your own beside your private home, such as a journ
 Only you see it, nobody can be added to it, and an admin has no way into it.
 
 - To make one, choose **Only me** under **Make a space**, give it a name and a title, and click **Make the space**.
-  Its home page is `spaces/~/<you>/<name>/index`.
+  Its home page is `~/<you>/<name>/index`.
 - If your Private already has a folder of that name, that folder becomes the space, and its pages stay where they are.
 - It has task lists of its own, seen by you alone; on its pages `[[tasks: list=todo]]` means the space's own list `todo`.
 - Once you have one, **Private** in the module switcher opens a menu of your private spaces.
@@ -286,7 +286,7 @@ An assistant connection that had the space before doesn't get it back: change th
 
 ### The main space
 
-Everything outside `spaces/` is the **main space**, called Wiki unless its owners give it another title.
+Everything in `main/` is the **main space**, called Wiki unless its owners give it another title.
 At first everyone is in it (`everyone`) and the admins own it (`admins:owns`), so every user reads the shared pages.
 Its owners change its member list with **Manage…** on **Settings › Spaces**, like any space's.
 
@@ -476,7 +476,7 @@ Where the wiki sends mail, users with a confirmed address can get a link themsel
 **Enable** undoes it.
 
 **Remove…** asks first, then removes the account.
-Their private pages, notes and tasks stay in `spaces/~/<name>/`, seen by no one; someone added again under that name gets them back.
+Their private pages, notes and tasks stay in `~/<name>/`, seen by no one; someone added again under that name gets them back.
 Their open invite or reset link goes too.
 
 Tasks still assigned to a disabled user or a viewer show under their name as "2 open tasks to hand on", linked to the list where you select them and **Assign…** them to someone else.

@@ -17,7 +17,6 @@ Each space is a folder and a repository of its own (Each space its own repositor
 The main space's home is `/page/main/index`.
 Before format 4 the main space's pages had no prefix, a made space's were under `spaces/<name>/` and a user's under `spaces/~/<user>/`: those slugs name no page in format 4, and answer as a page that isn't there (no redirect from them is built yet).
 The routes of the Spaces page (`/spaces/<space>/…`), the uploads' addresses and the pages the server makes (`/private`, `/groups/<group>`) keep their addresses.
-Where this file says a path in `spaces/…`, it spells the folder as formats 1 to 3 had it; in format 4 that folder is the space's key, as above.
 
 ### Slugs that name no page
 
@@ -142,8 +141,8 @@ Version history is in `docs/spec/rendering.md`.
 | GET    | `/uploads/<space>/<file>` | An upload of a space, `<space>` as an address names it (`AddressedFolder`, exactly as spelled): `~<user>` a personal space's (the `~` as written or `%7E`), `~<user>/<name>` a private space's, a made space's name; the same file as the older address below, for who sees the space only |
 | GET    | `/uploads/_tasks/<id>/<file>` | A task's file, the same as `/_tasks/files/<id>/_assets/<file>`, for who sees the task only |
 | GET    | `/_assets/<file>`     | A shared upload |
-| GET    | `/spaces/<space>/_assets/<file>` | An upload kept in a user's folder, `spaces/~/<user>/_assets/` (`<space>` is the personal space's name, `~<user>`, the `~` as written or `%7E`: `AddressedFolder`), for that user only, or in a group's (`<space>` is the group's name), for its members only (404 for anyone else, and for a folder that is no one's; Group pages in `docs/spec/users.md`) |
-| GET    | `/spaces/<space>/<name>/_assets/<file>` | An upload kept in a private space's folder, `spaces/~/<user>/<name>/_assets/` (`<space>` is `~<user>`), for that user only: 404 for anyone else and for a `<name>` that is no private space of the user's, as for a file that isn't there |
+| GET    | `/spaces/<space>/_assets/<file>` | An upload kept in a user's folder, `~/<user>/home/_assets/` (`<space>` is the personal space's name, `~<user>`, the `~` as written or `%7E`: `AddressedFolder`), for that user only, or in a group's (`<space>` is the group's name), for its members only (404 for anyone else, and for a folder that is no one's; Group pages in `docs/spec/users.md`) |
+| GET    | `/spaces/<space>/<name>/_assets/<file>` | An upload kept in a private space's folder, `~/<user>/<name>/_assets/` (`<space>` is `~<user>`), for that user only: 404 for anyone else and for a `<name>` that is no private space of the user's, as for a file that isn't there |
 | GET    | `/_tasks/files/<id>/_assets/<file>` | A task's file, for who sees the task only, from the folder of the task's space (404 for anyone else; A task's files in `docs/spec/tasks.md`) |
 
 `POST /api/upload` takes:

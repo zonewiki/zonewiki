@@ -49,10 +49,10 @@ A guide steers every assistant that reads it, so only a few people may change it
 
 - **The wiki's guide** (`wiki-guide`, and an `AGENTS.md` or `CLAUDE.md` at the wiki's top): only admins.
   Every user reads it, whichever spaces they are in.
-- **A folder's guide outside `spaces/`**: the main space's owners (at first the admins).
-- **A space's guide**, such as `spaces/garden/AGENTS.md`: only the space's owners; an admin who isn't an owner can't either.
+- **A folder's guide in `main/`**: the main space's owners (at first the admins).
+- **A space's guide**, such as `garden/AGENTS.md`: only the space's owners; an admin who isn't an owner can't either.
   Assistants are told whose guide it is, and the wiki's guide wins over it.
-- **A guide in your private folder**, such as `spaces/~/<you>/AGENTS.md`: only you, and only your own assistant reads it.
+- **A guide in your private folder**, such as `~/<you>/home/AGENTS.md`: only you, and only your own assistant reads it.
 
 A page a guide pulls in (`@other.md`) counts as part of the guide: only those who may change the guide can change it.
 A guide pulls in only pages of its own space.

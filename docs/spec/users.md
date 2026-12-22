@@ -3,7 +3,7 @@
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
 Several people on one wiki: each signs in with their own name and password, their changes are committed in their name, and an assistant connected with their MCP token acts as them.
-Everything outside `spaces/` is the main space's, seen and changed by whom its member list takes in, every user at first (The main space's member list, below); each user's private folder, `spaces/~/<name>/`, and their private tasks only they see; a made space's folder, `spaces/<name>/`, only those its member list takes in see (a group's folder is the space of its name, whose list names the group).
+Everything in `main/` is the main space's, seen and changed by whom its member list takes in, every user at first (The main space's member list, below); each user's private folder, `~/<name>/`, and their private tasks only they see; a made space's folder, `<name>/`, only those its member list takes in see (a group's folder is the space of its name, whose list names the group).
 The wiki's guide is apart from all of them: every user reads it (Guides, below).
 
 Users are `[user NAME]` sections of the wiki's settings file, `.zone/config` (below).
@@ -16,14 +16,14 @@ This file says first how the settings file and its commands are used, then roles
 Three rules; the rest of this file is how they are kept.
 
 1. **A folder is yours, a group's, or everyone's.**
-   `spaces/~/<you>/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
-   `spaces/<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group has no folder of its own: what is called a group's folder is a space whose list names the group, as the upgrade wrote one for each group's folder, `@<group>:writes` (Group pages, below).
-   Everything outside `spaces/` is the main space's: whoever its member list (`.zone/spaces/main`) takes in sees and changes it, every user at first but a viewer, who changes nothing (Roles, below), and to anyone else it is not there (The main space's member list, below).
+   `~/<you>/home/` holds your private pages, your uploads (`_assets/`) and your private tasks (`_tasks/`): no one else sees it in Zonewiki, in search, in history, or through their assistant.
+   `<name>/` holds a made space's pages and their uploads: whoever its member list (`.zone/spaces/<name>`) takes in sees and changes them, and to anyone else they are not there; a group has no folder of its own: what is called a group's folder is a space whose list names the group, as the upgrade wrote one for each group's folder, `@<group>:writes` (Group pages, below).
+   Everything in `main/` is the main space's: whoever its member list (`.zone/spaces/main`) takes in sees and changes it, every user at first but a viewer, who changes nothing (Roles, below), and to anyone else it is not there (The main space's member list, below).
    `private/` and `groups/` at the wiki's top (in format 4 `main/private/` and `main/groups/`) are main-space folders like any other (Zonewiki 0.7 kept a user's and a group's pages there; 0.8 moved them into `spaces/`, The move into spaces/ in `docs/spec/deployment.md`), what lies there and what the history holds there alike (History from before spaces/, below).
    (Hidden inside Zonewiki, not encrypted: whoever has the wiki's folder or git repository has it all.)
 2. **Where something is kept is who sees it.**
    Not its tags, not its links, not its name.
-   A new page starts where it is made: from a link to `spaces/~/<you>/…` or `spaces/<group>/…`.
+   A new page starts where it is made: from a link on a page of that space, or to `/~/<you>/home/…` or `/<group>/…`.
    A task is kept where its list is: one in a private list of yours in your folder, any other with the shared tasks.
 3. **A page moves to another space by whoever writes in both, asked first.**
    A page goes from one space to another (your private folder, a group's, the shared wiki) by a rename out of its folder (Move to space…), whichever way, more people or fewer;
@@ -228,7 +228,7 @@ A running Zonewiki keeps its settings when a changed file has an error (Reloadin
 A refusal (`CheckRoom`, `RefusedFull`) is 507 Insufficient Storage, "The wiki is full: 5.0 GB of 5 GB used. Delete pages or files to make room.", and an MCP tool's error.
 The browser shows the refusal of an upload or a new note (`alert`); the editor never opens on a new page, so nothing typed is refused.
 
-What counts is every file in the data directory but `.git/` and Zonewiki's own `.zone/` (the settings file, the session key, the search cache): the user's pages, uploads (`_assets/`, `spaces/~/<user>/_assets/`), tasks and any other files there.
+What counts is every file in the data directory but `.git/` and Zonewiki's own `.zone/` (the settings file, the session key, the search cache): the user's pages, uploads (`_assets/`, `~/<user>/home/_assets/`), tasks and any other files there.
 Not the history: a deleted file still in git frees its space, and the history, mostly text, is the host's to plan for.
 
 #### How storage is counted
@@ -398,7 +398,7 @@ Lowercase letters, digits and inner hyphens (`UserNameRE`), since a name becomes
 The settings file is refused with such a section, naming its line (`fileUsers`), and `user add`, an invite, sign-up and the first-run page say so before they write (Assigning tasks, below).
 `everyone` and `admins` are no new user's name either (`UserNameKept`, `NewUserNameRefused`): a space's member list reads them as every user and the admins, so a user of such a name could never be named in one.
 The same doors refuse them, and so does any change of the settings file that adds such a user (`saveConfig`); a user made by either name before is kept, and is never written into a member list nor touched there by what is done to them (`entryNames`).
-`private` and `main` stay users' names: a personal space's folder is in `spaces/~/`, apart from the made spaces' (`spaces/~/private/` is never `spaces/private/`), and an entry names no place.
+`private` and `main` stay users' names: a personal space's folder is in `~/`, apart from the made spaces' (`~/private/` is never `private/`), and an entry names no place.
 A user's MCP token is optional: without one they have no MCP access.
 
 ### Reloading
@@ -607,7 +607,7 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 |-------|-----------|---------|
 | The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, any case, and what they pull in) | admins | every signed-in user and their assistant |
 | A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`) | who is in the main space |
-| A made space's (`spaces/<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
+| A made space's (`<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
 | A personal space's | its user | their assistant |
 
 A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`GuideRefused`, `GuidePage`, `guideImports` in `go/internal/access/access.go`; the pulled-in pages are looked up at most once a second). What the wiki's guide pulls in is read in one place (`WikiGuidePulls`), for its place and for who writes it alike, and its place is written by an admin alone (`Writes`), so a page a line has just pulled in is no one else's to write even for that second.
@@ -641,7 +641,7 @@ Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mains
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
 A guide no one sees (in a folder in `spaces/` of no user or no space, or straight in `spaces/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
-A guide in a made space's folder (`spaces/dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
+A guide in a made space's folder (`dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
 An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
 No one writes a wiki's guides before it is named: its first user, an admin, comes then.
@@ -770,8 +770,8 @@ A viewer doesn't leave either, a group as little as a space (`docs/spec/spaces.m
 
 A new group's name, or a renamed group's, is refused when a group goes by it (`GroupNameTaken`): someone is in it, it has a section, or a group is said to include it ("There is a group called dev already. Choose another name.").
 Nothing else keeps a group's name.
-A group and a space may have the same name, and a group and a user as before: `@dev` is the people, `spaces/dev/` the place.
-A folder in `spaces/`, lying there or in the history, is a space's matter, not a group's: what git holds under `spaces/<name>/` is read by who is in the made space of that name now (`HistoryPlaceOf`; under `groups/<name>/`, from before `spaces/`, as any main-space path), whichever groups there are, so a new group of any name is handed no past.
+A group and a space may have the same name, and a group and a user as before: `@dev` is the people, `dev/` the place.
+A folder in `spaces/`, lying there or in the history, is a space's matter, not a group's: what git holds under `<name>/` is read by who is in the made space of that name now (`HistoryPlaceOf`; under `groups/<name>/`, from before `spaces/`, as any main-space path), whichever groups there are, so a new group of any name is handed no past.
 A name a group went by before is free once it has another: the rename carried its entries to the new name (A group renamed, below), and a group made later by the old name has any entry left naming it taken out first.
 A `was` in a group's section, written while a rename moved a group's folder, is still read with the settings and asked by nothing.
 The groups' names are no secret among a wiki's users (the users' Groups field and Groups list them), so "taken" tells nothing new.
@@ -890,7 +890,7 @@ it takes the groups there are (`groupChoices`), never the name of a folder in `s
 any other name is refused and nothing changes: a new group is made on Groups.
 
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:
-their private pages, notes and tasks stay in `spaces/~/NAME/`, seen by no one, and someone added again under that name gets them back;
+their private pages, notes and tasks stay in `~/NAME/`, seen by no one, and someone added again under that name gets them back;
 an open link of theirs goes too, and their assistants' connections end (`RevokeGrantsOf`), as with `zonewiki user remove` and with a hand edit of the file that leaves them out (`EndGoneUsersGrants`).
 
 ### Not yourself
@@ -1393,8 +1393,8 @@ An assistant sees and changes what its user does in the browser, no more (`docs/
 ### Another user's private page is no page
 
 `read_page`, `edit_page`, `append_to_page`, `rename_page`, `delete_page`, `file_note` answer "No page …" for it, as for a page that doesn't exist (`mcpPageSlug(raw, user)`, `existingPage`).
-A new slug in `spaces/` outside your own folder (`write_page`, a rename's or a restore's target, `history` or `read_guides` of a page there) is refused with "of spaces/,
-only your own folder spaces/~/<you>/ is yours to read or write",
+A new slug in `~/` outside your own folder (`write_page`, a rename's or a restore's target, `history` or `read_guides` of a page there) is refused with "of ~/,
+only your own folder ~/<you>/home/ is yours to read or write",
 whether or not anything is there (`newSlug(raw, user)`, `NotYours`).
 `rename_page` of a folder holding pages you may not move (`spaces/` itself) moves nothing.
 
@@ -1417,12 +1417,12 @@ create_task's tag hints.
 `history` of a page lists it as `PageLog` gives it (versions from before a page was yours are left out; those from before `spaces/` as History from before spaces/ says, a page whose past alone is yours with its versions, which `restore_page` doesn't bring back);
 recent changes (`history` without a slug) show of each commit only the files you may see and leave out a commit with none of them, asking git for more until `limit` are found (`GitLogAll(…, see)`);
 the uncommitted files likewise.
-A commit message naming another user's private page (`Promote spaces/~/alice/…_idea to idea`) names it "a private page" (`HideNames`), here and in the browser's history, whole whatever its name holds (Git's lists of files are read as they are in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list changed"; a commit made by hand reads as written to who reads its whole repository (What a commit says to whom in `docs/spec/rendering.md`).
+A commit message naming another user's private page (`Promote ~/alice/home/…_idea to main/idea`) names it "a private page" (`HideNames`), here and in the browser's history, whole whatever its name holds (Git's lists of files are read as they are in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list changed"; a commit made by hand reads as written to who reads its whole repository (What a commit says to whom in `docs/spec/rendering.md`).
 `restore_page` takes only versions `PageLog` lists.
 
 ### An assistant's notes and guides
 
-Notes from `write_page` with `note` go to your folder (its guides apply: `checkGuides` with `spaces/~/<you>/note`).
+Notes from `write_page` with `note` go to your folder (its guides apply: `checkGuides` with `~/<you>/home/note`).
 A `CLAUDE.md`/`AGENTS.md` in another user's folder isn't a guide for you (`folderGuides(slug, user)`, `CanSee`), not listed in read_guides' description (`toolList(user)`), and a guide's `@import` of a page of another place, or one you can't see, stays as written (`guideText`).
 
 ### An assistant's tasks
@@ -1441,11 +1441,11 @@ The task text says "private" among its facts.
 
 ## Private pages
 
-Pages in `spaces/~/<name>/` (and its subfolders) are that user's: only they see and change them.
+Pages in `~/<name>/` (and its subfolders) are that user's: only they see and change them.
 
 ### Making a private page
 
-Make one from a link to it (`[[spaces/~/alice/diary]]` on one of your pages: the missing link opens its editor), by moving a note there (Move to wiki, folder `spaces/~/alice`), or by linking to it from a private page (A new shared page from a private page, below);
+Make one from a link to it (`[[diary]]` on one of your private pages: the missing link opens its editor), by moving a note there (Move to wiki, folder `~/alice/home`), or by linking to it from a private page (A new shared page from a private page, below);
 on a private page `[[` completion offers a new private page (Wikilink autocomplete in `docs/spec/editor.md`);
 `/new` (the form without JavaScript) has a **Private** box too (`private=1` puts the slug in your folder; the box shows only to a signed-in user).
 Rename it out of the folder, or use **Make shared…** in its ⋯ menu, to share it.
@@ -1523,7 +1523,7 @@ is copied to the uploads of the space it enters (the other pages of the space it
 A file goes only where the page goes: a page moved into a group's folder takes its files to the group's `_assets/`, and one taken into a private folder to that folder's, never to the shared `_assets/`.
 A link to an upload of any other space than the one it leaves stays as it is, and nothing of that space is copied; a link to another site's `/_assets/` (another host, or a path that only ends in one: after `=`, `#`) is no upload.
 The copy is a new file of the space it entered: its history starts with the move, and the file it was copied from keeps its past in the space it left.
-**A move whose files can't go along is refused before anything is written** (`UploadsRefused`, asked by the move's checks and a space's end before their question and again by the move's write, for every door: a rename, Move to space…, Move to wiki, a folder's move, a space ended into another; only for a page that has a file to take along): something in the way where a copy goes (something that is no folder where the uploads' folder is, something that is no file under the file's name, a link on the way), or a file that can't be read, named in the refusal ("“plans” can't take the files it shows along: spaces/dev/_assets is in the way there. Nothing was moved"); whoever moves the page writes in both spaces, so it names nothing of a space they aren't in.
+**A move whose files can't go along is refused before anything is written** (`UploadsRefused`, asked by the move's checks and a space's end before their question and again by the move's write, for every door: a rename, Move to space…, Move to wiki, a folder's move, a space ended into another; only for a page that has a file to take along): something in the way where a copy goes (something that is no folder where the uploads' folder is, something that is no file under the file's name, a link on the way), or a file that can't be read, named in the refusal ("“plans” can't take the files it shows along: dev/_assets is in the way there. Nothing was moved"); whoever moves the page writes in both spaces, so it names nothing of a space they aren't in.
 The copies are written with the move, in its one landing, each streamed from its file (a `Write` with a `Body`, read again from its start at each try) and once for the whole move, none held whole; they ask for room as any file added does (`CheckRoom`: a full wiki refuses the move), where one there already with the same bytes asks none. A copy's name must still be free when the landing is placed (a file there already with the same bytes must still be as the move found it), so a file that came where a copy goes since the move worked out its name (an upload under that name) refuses the move, nothing written: the page would show that file in place of its own. A copy that can't be read or written (its file unreadable, a full disk), or a move stopped after the plan (what is done first failing, a moved page that can't be written where it goes), leaves nothing: the landing is taken back whole, the page where it was, as it was, no copy and no folder made for one left, never what was there; the mover is told the move couldn't be written, naming where its first page would go, or no page where the move named none (the cause in the log). A start still takes away a copy an older Zonewiki's move cut off left unplaced (`.moving-<file>`, `DropStagedCopies`, each named in the log). An upload is written the same way, whole or not at all: to a temp file beside it (`.<name>.tmp-<n>`, a dot file, which no upload's name is and git leaves out), renamed into place; a write cut off (a full disk, a lost connection) leaves the file that was there, or none, and a start takes away a temp file a kill left (`SweepAtStart`, `atomicfile.TempsIn`), only in the writer's own form, older than the start, never in a linked folder, and only one git doesn't track (`git ls-files` when there are any, in shares that fit a command line; a history git can't be asked about leaves them all, said in the log; Which writes are synced in `docs/spec/deployment.md`); an uploads folder that can't be read is said in the log and stops no start.
 
 ### What "private" means
@@ -1539,7 +1539,7 @@ In a wiki not named yet `spaces/` is `spaces/` all the same, and what lies there
 **The rule lives in one place** (the access code: `go/internal/access/place.go`, `go/internal/access/membership.go`, `go/internal/access/access.go`): `PlaceOf(slug)` (the page's place: everyone's, one user's, a group's or no one's; `Sees`, `Own`, and `Within`: whoever sees this place sees that one, which a link's mark and a move ask),
 `CanSee(user, slug)`,
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
-`CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below),
+`CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `~/<user>/home/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `<group>/`: Group pages, below),
 `CanSeeInHistory(user, rel)` for what the doors that read the past alone read (History from before spaces/, below).
 A space's, a user's and a private space's folder is read only as spelled (`place.StoreOf`), their names all lower case, so `DEV/x` and `~/Alice/home/x` are no one's; a name that differs in case alone from a taken one is taken all the same (`SpaceNameTaken`, a sign-up's check).
 A path is judged only where it is clean (`dev/../main/x` is no one's):
@@ -1594,7 +1594,7 @@ a letter only Unicode folds to one of theirs (`ſpaces/kit/x`, `spaces/Kit/x` wi
 
 **Only the doors that read the past ask it**: a page's history (`PageLog`), a version, a diff, Changes and the MCP tool `history` (a commit's files, `WikiChanges`), the names in a commit's message (`HideNames`: a path is named to who reads it in the history; to anyone else "a group's page" anywhere in `spaces/` outside `~/`, "a task's file", and "a private page" anywhere else, a main-space path hidden from anyone outside the main space, a visitor or a connection too), Deleted Pages and the news of a watched page (`changesSince`).
 **What lies in `private/` or `groups/` now is the main space's** too (in format 4 `main/private/` and `main/groups/`): every door to what is on disk asks `CanSeePath` (a page's view and editor, search, grep, the uncommitted list and Commit all, uploads, guides, watching), and what rewrites pages wherever they are (links re-pointed for a rename, a folder's move, a note appended, a group renamed or ended; a tag or a list renamed in embeds) rewrites them as any main-space page.
-A no one's page (`spaces/~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
+A no one's page (`~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
 A page's history, versions and diffs are read by who sees the page (`SeesPast`: `CanSee`, and not hidden in this response, `HiddenPage`): for a page's name `HistoryPlaceOf` is `PlaceOf`'s or narrower (a spelling only Unicode folds is no one's), and `CanSeeInHistory` asks no more than `CanSee` (a task's file, whose past is read apart, is never a page), so no page is seen in its past alone, but one:
 in a wiki kept whole (the SQLite store), the past of your private space that you shared or removed stays at its old address, no one's place now, and you alone read it there (`SeesOwnPast`): never in sharing mode, nor over a connection without your private pages, nor while a file of that private space is there that can't be read; Restore isn't offered, as no one writes there.
 The naming of a wiki (its first users) keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
@@ -1624,14 +1624,14 @@ Further tests in `tests/test_privacy.py` cover what alice does with her own (not
 
 ## Group pages
 
-Pages in `spaces/<name>/` (and its subfolders) are the made space's of that name: whoever its member list takes in sees and changes them, and to anyone else there is no such page, as with another user's private page.
+Pages in `<name>/` (and its subfolders) are the made space's of that name: whoever its member list takes in sees and changes them, and to anyone else there is no such page, as with another user's private page.
 A group has no folder of its own: what this section calls a group's folder is a space whose list names the group, as Zonewiki 0.8's move into `spaces/` wrote one for each group's folder (`@<group>:writes`, and the group's owners as its owners), so whoever is in the group sees and changes its pages (A space's member list, below).
 A team inside a larger wiki keeps there what only the team should read.
 
 ### Using a group's folder
 
 A group's people are in a space once its member list names the group (a group can be made of other groups, so a space naming `@product` is for whoever is in dev or in design: Groups, above); making a group writes no list: a space's owners name the group under Manage… on Spaces (Making and managing a space, below).
-Then `spaces/dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
+Then `dev/` is theirs: make a page there from a link on one of its pages (`[[` offers "New page for @dev"; a link to a page there isn't asks, Make it a page of @dev),
 by sharing one of your private pages with it (Move to space…),
 or through an assistant (`write_page` with that slug).
 New list… with For at the space (`/tasks?newlist_for=@dev`) starts a list there.
@@ -1640,7 +1640,7 @@ There is nothing to set up for the folder itself: it is the space's whether or n
 ### A group's home
 
 The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Spaces** with a menu of their titles for who is in several (The Spaces pill in `docs/spec/navigation.md`), and **All your spaces** leading to Spaces.
-`/groups/<name>` opens the home of the made space of that name, `spaces/<name>/index` (`GroupPlace`: a space's name only, so `/groups/~alice` is a 404 and writes nothing; a group with no space of its name gets a 404 as anything outside the asker's spaces does), and makes it on the first visit of someone in the space who may write, from a small template (`# ` and the space's title, a line in italics that asks what the space is for, a team or a project, a line that its pages are seen by its members, a `## Links` heading; committed in their name, `Create spaces/dev/index`; `SpaceHomeText`).
+`/groups/<name>` opens the home of the made space of that name, `<name>/index` (`GroupPlace`: a space's name only, so `/groups/~alice` is a 404 and writes nothing; a group with no space of its name gets a 404 as anything outside the asker's spaces does), and makes it on the first visit of someone in the space who may write, from a small template (`# ` and the space's title, a line in italics that asks what the space is for, a team or a project, a line that its pages are seen by its members, a `## Links` heading; committed in their name, `Create dev/index`; `SpaceHomeText`).
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`IsGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.
 
@@ -1661,7 +1661,7 @@ Its pages are left out of search, the page list, Deleted Pages, the uncommitted 
 What the history holds in `groups/<group>/` from before `spaces/` is read as any main-space path (History from before spaces/, in Private pages above).
 A rename or a new page aimed at a group you aren't in is refused with "that folder is in no space of yours", the words for every folder of a place you aren't in (another user's, a space's, one there is none of), which say nothing of whether there is such a group.
 
-**The folder is its space's whoever is in it**: `spaces/nobody/`, whose list takes in no one (no file, a file that can't be read, a group nobody is in), is seen by no one, and so is anything in `spaces/` outside a space's or a user's folder (a page in `spaces/` itself, a folder no space can be named as, `spaces/main/`, `spaces/private/`, `spaces/everyone/`, `spaces/admins/`).
+**The folder is its space's whoever is in it**: `nobody/`, whose list takes in no one (no file, a file that can't be read, a group nobody is in), is seen by no one, and so is anything in `spaces/` outside a space's or a user's folder (a page in `spaces/` itself, a folder no space can be named as, `spaces/main/`, `spaces/private/`, `spaces/everyone/`, `spaces/admins/`).
 Zonewiki logs each such entry when it starts (`StraySpaces`; a user's folder of no user is `StrayPrivate`'s).
 So emptying a group never publishes its pages, and what is shared doesn't depend on who is in which group.
 A wiki that already had a folder `spaces/` when it got users finds its pages there seen only by the users of those names and the spaces whose file is there, or by no one: move them out on disk, or give the folder a space's file.
@@ -1669,7 +1669,7 @@ Before naming, such a wiki's start says each in the server's log (`StraySpaces`,
 
 ### A space's member list
 
-Who is in a made space, the folder `spaces/<name>/`, is the file `.zone/spaces/<name>`, out of git with the settings file (`go/internal/access/spacefile.go`):
+Who is in a made space, the folder `<name>/`, is the file `.zone/spaces/<name>`, out of git with the settings file (`go/internal/access/spacefile.go`):
 
 ```ini
 title = Recipes
@@ -1833,7 +1833,7 @@ What it holds is read strictly (`OwnerHolds`), under the space's file lock, whic
 a write of tasks asks the settings held in memory, which take up `ended` only once the end has let the space's file go (`TakeSpacesNow`), so a task or list written after the count, even after `ended` is on disk until that reload, still lands in the space: it closes with it uncounted, and Restore's question counts it;
 a list folder its `lists.json` doesn't name counts as a list, by the folder's name, and a task whose list is in neither its `lists.json` nor `lists/` (a list's move cut off between the registries) counts as in no list;
 a `lists.json` that can't be read (a link, or lists of the wrong shape, too), a folder of `_tasks/` that can't be read, a link in `lists/` or a task file that can't be read refuses it, naming the file or folder (a task file by its `_tasks/`), never read as "no lists".
-The space's folder or its `_tasks/` that is a link (made on the host; Zonewiki makes none) refuses it the same way, naming it ("spaces/garden/ can't be read"), before anything is asked or removed, so an end never empties a folder outside the wiki; a link among its pages is removed as a link, what it leads to left alone.
+The space's folder or its `_tasks/` that is a link (made on the host; Zonewiki makes none) refuses it the same way, naming it ("garden/ can't be read"), before anything is asked or removed, so an end never empties a folder outside the wiki; a link among its pages is removed as a link, what it leads to left alone.
 While it is ended, nobody sees its lists or their tasks, its members, an admin, an assignee or a follower neither (`SeesTasksAt` asks `TasksClosed`: an ended space, or one whose file can't be read): not in My tasks, the task app, its pins (which stay, naming nothing until it comes back), embeds, search, mail, an assistant's tools, a tag's rename (its tags are in use to no one), the history of its `_tasks/` (its members still read its pages' past) or a commit message naming its lists; nobody writes there, and a start's filing and the archive of old closed tasks leave its task files alone (`filedOwners`).
 Only the links in its closed tasks follow a page renamed or moved meanwhile (`landTheirs`, over `EveryTaskFile`), so a task Restore brings back still leads to the page; the rename names none of those files to whoever renames, nor puts them in their commit.
 Make private refuses with the same words.
@@ -1842,7 +1842,7 @@ Then its name leaves every connection's limit (where "only this space" becomes "
 Its members, as its list takes them in (a group's people as they are now, a disabled user none), read its history and its Deleted Pages: Changes, the versions of its pages and what each changed (`ListOf`: a closed list takes in whom its entries do, to read alone).
 Nobody changes anything in it, through any door, its owners neither: no page, upload, task or list is written there, nothing moves in or out, no deleted page comes back there and no undo writes there (`Writes` says no to who is in a closed place, `closedTo`, and `StoreUpload` asks it for every upload); the refusal says why ("The garden has ended: nothing in it changes. Restore the space first (its owners or an admin, under Ended on Spaces)": `WriteRefused`; of a space Make private ended, which is never restored, "The shed has ended: its owner closed it for good, so it can't be restored and nothing in it changes."), and Deleted Pages and a deleted page's view say it where Restore would be (`NoRestoreWhy`).
 Its member list and title stay as they stood: no one manages it while it is ended (`ManagesSpace`), and its routes refuse its members and an admin with the same words.
-**Ended** on Spaces lists it to its members, with its member list as it stood and the people it takes in, its **Changes** (`/changes?under=spaces/<name>`) and **Deleted Pages**, and to an admin, every ended space, with its list and no link into it (`EndedSpaces`); no Manage… and no Leave….
+**Ended** on Spaces lists it to its members, with its member list as it stood and the people it takes in, its **Changes** (`/changes?under=<name>`) and **Deleted Pages**, and to an admin, every ended space, with its list and no link into it (`EndedSpaces`); no Manage… and no Leave….
 A space Make private ended is listed there too, its name being taken, marked "closed for good by its owner: it can't be restored" (`Space.EndedPrivate`) and without Restore; the section's help says an owner or an admin restores an ended space "but not one closed for good", and nothing there says that a private space of its name exists.
 Nothing else lists it: not the Spaces menu, search's Where, a new page's, an import's or a list's For, Move to space…, Remove's targets, a connection's spaces or an assistant's instructions (`SpacePlaces` leaves it out).
 To anyone its list doesn't take in, an ex-member taken out before the end too, it is a name no space has, but that the name is taken.
@@ -1866,7 +1866,7 @@ They ask nothing first: the host decides. None archives a space.
 
 ### The main space's member list
 
-Who is in the main space, everything outside `spaces/`, is the file `.zone/spaces/main`, read as a made space's file is (above); no file, or one that can't be read, is no one, and so are settings not loaded. A wiki not named yet has no file until its naming writes it, and its start doesn't warn of that.
+Who is in the main space, everything in `main/`, is the file `.zone/spaces/main`, read as a made space's file is (above); no file, or one that can't be read, is no one, and so are settings not loaded. A wiki not named yet has no file until its naming writes it, and its start doesn't warn of that.
 Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes anyone out of it, `everyone` among them, asks first, with who loses it (more than eight by their number) and how many pages go dark for them ("alice, bob will no longer see Wiki: its 40 pages, lists and history"), and how many more of its pages the wiki's guide pulls in, which every user still reads (a line the guide holds already stays: `guidePulledPages`). It can't be ended, and its last owner doesn't leave it.
 Its title is Wiki where the file sets none.
 **A main space whose file is missing or can't be read is no one's, never everyone's**: no user, admin or visitor sees or writes a page of it then, and their own and their made spaces stay theirs.
@@ -1890,11 +1890,11 @@ A group's page says **👥**, the space's title and who sees the page in the row
 A page of the main space shows the same mark while its everyone isn't in it (**👥 Wiki**, its title, leading to the wiki's home, with who is in it), not in the page list; a page of a main space everyone is in has none.
 🔒 stays what is yours alone.
 **The breadcrumb names the place, not the path** (`buildBreadcrumb`): "👥 Dev team › Roadmap" (the space's title) and "🔒 Private › Diary", the first crumb leading to the place's folder view, `/folder/<path>`; a page of the main space starts with the main space's crumb, leading to `/folder/` (The folder view in `docs/spec/navigation.md`).
-**Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `spaces/dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.
+**Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.
 
 ### Move to space…
 
-**Move to space…** (the ⋯ menu, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `spaces/~/alice/notes/x` → `spaces/dev/notes/x` → `notes/x`) and the move's question (Who may move a page to another space, below).
+**Move to space…** (the ⋯ menu, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `~/alice/home/notes/x` → `dev/notes/x` → `main/notes/x`) and the move's question (Who may move a page to another space, below).
 The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, the files it shows go with it, one commit.
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Move to space… (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.
@@ -1913,7 +1913,7 @@ To the others the link is its words.
 
 ### A group's uploads
 
-Uploads for a group's page are the group's: the file is kept in `spaces/<group>/_assets/` (`UploadPlace`, `UploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, also as `/uploads/<group>/<file>`, 404 for anyone else and for any other subfolder (`serveUpload`);
+Uploads for a group's page are the group's: the file is kept in `<group>/_assets/` (`UploadPlace`, `UploadDir`; URL `/spaces/<group>/_assets/<file>`) and served to its members only, also as `/uploads/<group>/<file>`, 404 for anyone else and for any other subfolder (`serveUpload`);
 an assistant reads and adds them with `read_file` and `upload_file` (`page`), or over HTTP with its user's token.
 A file for a page of a group you aren't in is refused, as for another user's private page (Private uploads, above).
 A page that leaves the folder takes copies of the group's uploads it shows with it (`PlanUploads`, `MoveWithLinks`), as one that leaves a private folder or the main space does: to `_assets/` for everyone, to another group's or a private folder's `_assets/` when it goes there, never to more people than the page (Private uploads, above).
@@ -1922,16 +1922,16 @@ A page that moves to another space shows the lists it showed (`listsKept`, the `
 ### A group's search, guides and tasks
 
 **Search**: a group's pages are searched by its members and nobody else, as a user's private pages are by them, and a group's words take part in no one else's ranking (Who searches what in `docs/spec/search.md`).
-**Guides**: a group's guides are its space's owners' (`GuideRefused`): `spaces/dev/AGENTS.md` and what it pulls in steer the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
-**Its task lists are kept there too**: a group's lists and their tasks are in `spaces/<group>/_tasks/` (A group's lists in `docs/spec/tasks.md`), which a page anywhere can show (`[[tasks: list=dev]]`, to who sees the list).
+**Guides**: a group's guides are its space's owners' (`GuideRefused`): `dev/AGENTS.md` and what it pulls in steer the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
+**Its task lists are kept there too**: a group's lists and their tasks are in `<group>/_tasks/` (A group's lists in `docs/spec/tasks.md`), which a page anywhere can show (`[[tasks: list=dev]]`, to who sees the list).
 A `[[task:…]]` on a group's page counts as its title in search only for a task everyone sees, as on a shared page.
 
 ### A group's pages and assistants
 
-A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `spaces/dev/…` makes one, `rename_page` moves one (to another space by whoever writes in both, asked first, with its `confirm`: Who may move a page to another space, below), `upload_file` with `page` keeps a file with it.
+A group's page is a page at a path, so there is nothing new to call (`docs/spec/mcp.md`): `write_page` with `dev/…` makes one, `rename_page` moves one (to another space by whoever writes in both, asked first, with its `confirm`: Who may move a page to another space, below), `upload_file` with `page` keeps a file with it.
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
-**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
+**What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
 A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/pages/pagemoves.go`);
 what lies uncommitted anywhere else, in a space where its links follow too, stays as it lay, committed by nobody.
 The files a mover doesn't see are committed with their re-pointed links as Zonewiki's, not in the mover's commit (Who commits the links in `docs/spec/editor.md`), in the main space as in a made space.
@@ -1967,7 +1967,7 @@ Whoever writes a page can delete it, and whoever reads it can copy it, so such a
 A viewer and a connection that only reads move nothing; a connection given only some of its user's spaces moves nothing between one it was given and one it wasn't.
 A guide keeps its rule through a move: a page goes to a guide's name, leaves one, or a folder holding one moves, only by who may write that guide (`adminsOnly` in `CanWrite`).
 
-To whoever doesn't write in a space the move reads as one to a space that isn't there ("“spaces/ops/plans”: that folder is in no space of yours", whether or not there is such a space), or of a page that isn't there: the refusal names nothing they don't see.
+To whoever doesn't write in a space the move reads as one to a space that isn't there ("“ops/plans”: that folder is in no space of yours", whether or not there is such a space), or of a page that isn't there: the refusal names nothing they don't see.
 A folder's move skips the pages its mover doesn't see, so a folder of a space they aren't in is no folder to them, and `spaces/` itself, which holds others' spaces too, is refused without saying what is in it.
 
 ### What the question says
@@ -1976,9 +1976,9 @@ It names the space the page goes to by its title (a made space's own, else its n
 and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`SpaceWords` in `go/internal/access/placewords.go`); who reads a space alone sees it, so is counted among them as anyone is (`losers`):
 
 - "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it. Links to it on pages they see lead to no page. Its earlier versions stay with the main space."
-- "“spaces/dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin. Its earlier versions stay with dev."
-- "carol will no longer see “spaces/dev/plans”, moved out of dev, and bob will: in ops, @ops sees it. …"
-- Where the same people are in both: "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."
+- "“dev/plans” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin. Its earlier versions stay with dev."
+- "carol will no longer see “dev/plans”, moved out of dev, and bob will: in ops, @ops sees it. …"
+- Where the same people are in both: "“dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."
 
 Each sentence ends with where the page's versions so far stay, as a page's history doesn't cross spaces ("Its earlier versions stay with dev."; of a folder's pages, "Their earlier versions …"), in the browser and in an assistant's refusal alike.
 
@@ -1994,10 +1994,10 @@ A folder's move asks once for all its pages ("2 pages (notes/a …)"): one sente
 A sentence of who no longer sees them names the space they leave as well ("…, moved out of the main space: in dev, …"), so pages leaving two spaces for one are told apart; a page the wiki's guide pulls in leaves the guide, said as what it is ("moved out of the wiki's guide, written by admins").
 The asker writes in both spaces, so they see both lists; to anyone else the question is never put.
 
-**A yes is to the question it answers**: it carries the name and a digest of the question's text (`spaces/dev/plans#3fa1c2d4e5f6`, `ConfirmValue`), and the server puts the question again before it moves: one that changed in between (a member list, a page put into the folder) moves nothing and is asked again, so a yes never moves what it wasn't asked about. A yes to one name is none to another.
+**A yes is to the question it answers**: it carries the name and a digest of the question's text (`dev/plans#3fa1c2d4e5f6`, `ConfirmValue`), and the server puts the question again before it moves: one that changed in between (a member list, a page put into the folder) moves nothing and is asked again, so a yes never moves what it wasn't asked about. A yes to one name is none to another.
 In the browser the rename dialog (the view's, or the editor's with `from=edit`) comes back with the name alone (`rename_name`), the question put again by the server of that name, and **Yes, move it**, which sends the yes (`confirmed`).
 Move to wiki comes back the same way (`promote_to`), filled in with that name; no question and no refusal shown is read from a request, so a link can't put words of its own in the dialog; Move to space… and Make shared… show each place's question beside it, so choosing one sends the yes to it (`share_to`), taken only for a place they still offer.
-An assistant is told the question in the refusal of its first try ("Not moved: … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" …"), and passes that exact value with the second.
+An assistant is told the question in the refusal of its first try ("Not moved: … call again with confirm="dev/plans#3fa1c2d4e5f6" …"), and passes that exact value with the second.
 
 **What those left out keep** is what they had: the page's history is read by its path, so its versions up to the move are theirs to read (and a link to it on a page they see is plain text from then on); nothing written after reaches them.
 **The space it left lists it in Deleted Pages**, as a deleted page (`ListDeletedPages`: a rename into another place, as the history reads the two names, `HistoryPlaceOf`; a folder's move lists each page): whoever writes there restores the version that space last had, at the old name, as a page of its own, while the moved page stays where it went.
@@ -2061,12 +2061,12 @@ A pin decides nothing about who sees a task or whose it is.
 
 ### How private tasks are kept
 
-A user's private tasks are in `spaces/~/<user>/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
+A user's private tasks are in `~/<user>/home/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
 a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
 **Restoring a deleted task** (undo) puts it back where it was (`placeSnapshot`: in its list, when you still have one of that name that is as private as the task was, of its space; a private task whose list is gone in your Inbox; a shared one whose list is gone in the list `general` of its space, which the task's `space` names (none: the main space), made for it, and refused where you don't write in that space; never a shared task into a private list but there, nor a private one into the open, nor a space's task into another space).
 **A series' next occurrence** stays in its list, so private (`spawnRecurring`).
-**A private task's pasted files are private too**: a file pasted in a task's dialog is the task's, kept in its space's folder (`spaces/~/<user>/_tasks/files/<id>/_assets/` for a private task) and seen by who sees the task; shared, the task takes them along into its new space (the editor sends the task's id with the upload, which wins over its page; A task's files in `docs/spec/tasks.md`).
-**History**: `spaces/~/<user>/_tasks/` files (the task files and `lists.json`) show only to that user in history views (`CanSeePath`); the commit messages of task writes ("Update task") name no task.
+**A private task's pasted files are private too**: a file pasted in a task's dialog is the task's, kept in its space's folder (`~/<user>/home/_tasks/files/<id>/_assets/` for a private task) and seen by who sees the task; shared, the task takes them along into its new space (the editor sends the task's id with the upload, which wins over its page; A task's files in `docs/spec/tasks.md`).
+**History**: `~/<user>/home/_tasks/` files (the task files and `lists.json`) show only to that user in history views (`CanSeePath`); the commit messages of task writes ("Update task") name no task.
 A private list's own commits name it ("Create list #gifts", in your files): they show to you alone.
 
 ## Assigning tasks
@@ -2269,7 +2269,7 @@ Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a 
 The folder says whose it is: a write that changes many pages and writes files there
 (a rename, folder move or Append re-pointing the links on their pages and in their tasks)
 first commits what those files held uncommitted in its owner's name,
-one commit per owner (`Save spaces/~/alice/diary`, or `Save 5 files in spaces/~/alice`; `CommitOthersDrafts`),
+one commit per owner (`Save ~/alice/home/diary`, or `Save 5 files in ~/alice/home`; `CommitOthersDrafts`),
 so a rename of a shared page never carries their unfinished text in its commit;
 their other uncommitted files there it leaves as they are.
 

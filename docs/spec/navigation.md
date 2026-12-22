@@ -658,13 +658,13 @@ Quick notes: written down now, filed into the wiki later (Move to wiki, Append t
 **c** then **n** creates a note (see Keyboard Shortcuts); so do the phone's action bar's Note (see Action bar) and **+ New** in the Notes page's header (`.notes-new`, also when there are no notes yet; not shown to a viewer).
 
 The user types a title and submits → `POST /api/notes` → the server creates `<YYYY-MM-DD_HH-MM-SS>_<slug>.md` (local time;
-in your private folder, `spaces/~/<you>/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`; a title is one line, one with a line break refused, `TitleRefused`, through the form and `write_page`'s note alike;
+in your private folder, `~/<you>/home/…`, so notes are your own: see `docs/spec/users.md`) with `# Title\n\n` (`CreateQuicknote`; a title is one line, one with a line break refused, `TitleRefused`, through the form and `write_page`'s note alike;
 a `/` in the title is a hyphen in the name, so it makes no folder, and a second note of the same name in the same second takes the next second) and returns `{ slug }` → the browser navigates to `/edit/<slug>`.
 The editor opens with the cursor under the title, ready for the body, as for a brand-new page: a page that holds only its `# Title` line (`onlyTitle` in `editViewOf`, `data-cursor="end"` on the textarea) starts with the cursor at its end; any other page at its start.
 
 ### Note filenames
 
-**Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `spaces/~/<user>/`) e.g. `2026-03-24_18-50-08_my-note.md`.
+**Note filenames** match `QuicknoteRE` (`^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_(.+)$`, optionally after `~/<user>/home/`) e.g. `2026-03-24_18-50-08_my-note.md`.
 `IsQuicknote(slug)` identifies them: at the top of a user's private folder (a dated page at the top level, from before the wiki was named, is an ordinary page).
 
 ### The Notes page
