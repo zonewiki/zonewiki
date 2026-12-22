@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
 
 	"golang.org/x/sys/unix"
@@ -44,9 +45,13 @@ func TestSpaceEraseTakenBackWhereNotWritable(t *testing.T) {
 	si := spaceEraseWritten(t, st, "dev", "")
 	must(0, os.Chmod(st.Cfg.Data, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(st.Cfg.Data, 0o700) })
+	synced := storeSyncs(t)
 	var err error
 	spaceEraseUnprivileged(t, func() { err = st.EraseSpaceStore(si.ID) })
 	must(0, os.Chmod(st.Cfg.Data, 0o700))
+	if !slices.Contains(synced(), st.StatePath(sequencesFolder)) {
+		t.Errorf("the intent's removal isn't synced: %v", synced())
+	}
 	if !errors.Is(err, ErrEraseTakenBack) {
 		t.Fatalf("answers %v, want taken back", err)
 	}
@@ -58,6 +63,23 @@ func TestSpaceEraseTakenBackWhereNotWritable(t *testing.T) {
 	}
 }
 
+// A deletion taken back whose removal can't be synced is none kept, nor
+// one surely taken back: an answer of its own.
+func TestSpaceEraseTakenBackUnsynced(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "dev", "")
+	must(0, os.Chmod(st.Cfg.Data, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(st.Cfg.Data, 0o700) })
+	set(t, &atomicfile.SyncFile, func(*os.File) error { return errors.New("not synced") })
+	var err error
+	spaceEraseUnprivileged(t, func() { err = st.EraseSpaceStore(si.ID) })
+	if !errors.Is(err, ErrEraseBackUnsynced) || errors.Is(err, ErrEraseTakenBack) {
+		t.Errorf("answers %v", err)
+	}
+	if spaceEraseThere(st.StatePath(sequencesFolder, si.ID)) || !spaceEraseThere(filepath.Join(st.Cfg.Data, "dev", "p.md")) {
+		t.Error("the intent is there, or the space isn't")
+	}
+}
 
 // A folder mounted below one is found (/dev has some on any Linux), a
 // tree on one mount passes, a link in it isn't followed.

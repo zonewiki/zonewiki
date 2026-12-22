@@ -444,6 +444,22 @@ func TestSpaceEraseRefusesAHistoryElsewhere(t *testing.T) {
 	}
 }
 
+// Each removal is synced where a power cut could bring back what is gone:
+// the last-change table's, the bytes', the intent's.
+func TestSpaceEraseSyncsItsRemovals(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	st.Cfg.Sync = false
+	si := spaceEraseWritten(t, st, "dev", "")
+	names, calls := spaceEraseCalls(st, si.ID)
+	synced := storeSyncs(t)
+	for _, name := range names {
+		before := len(synced())
+		must(0, calls[name]())
+		if dir := map[string]string{"store": st.StatePath("last-change"), "bytes": st.StatePath(sequencesFolder, si.ID), "remove": st.StatePath(sequencesFolder)}[name]; dir != "" && !slices.Contains(synced()[before:], dir) {
+			t.Errorf("%s: %s isn't synced: %v", name, dir, synced()[before:])
+		}
+	}
+}
 
 // A space's folder whose intent.json is lost is kept by the start.
 func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {

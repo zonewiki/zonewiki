@@ -50,6 +50,11 @@ const erasedSpaceDir = "space"
 // else was done: its intent is removed, the space as it was.
 const ErrEraseTakenBack storeError = "the space's folder can't be moved out of its place: nothing changed, its deletion is taken back"
 
+// ErrEraseBackUnsynced: as ErrEraseTakenBack, but the intent's removal
+// couldn't be synced: nothing changed and no intent is there now, but a
+// power cut may bring it back, and the next start then deletes the space.
+const ErrEraseBackUnsynced storeError = "the space's folder can't be moved out of its place: nothing changed, but its deletion may not be taken back for good"
+
 // errEraseWhole: the refusal of a deletion in a store that keeps the wiki
 // whole, before anything is written.
 var errEraseWhole = errors.New("a space can't be deleted for good in this store yet: nothing written")
@@ -224,8 +229,9 @@ func (st *Store) readErase(id string) (*sequenceIntent, error) {
 // place, whole or not at all: its folder with its .git into the intent's
 // (eraseFolder), then its line off the list of the repositories and its
 // last-change table removed. It finds nothing left to do the second time;
-// a space never written in has only the last two. ErrEraseTakenBack where
-// the folder can't be renamed; any other error keeps the intent. The
+// a space never written in has only the last two. ErrEraseTakenBack or
+// ErrEraseBackUnsynced where the folder can't be renamed, the intent
+// gone; any other error keeps the intent. The
 // caller holds a move's locks and the repository's pack (ClaimSpacePack).
 func (st *Store) EraseSpaceStore(id string) error {
 	in, err := st.readErase(id)
@@ -309,7 +315,8 @@ func (st *Store) eraseFolder(in *sequenceIntent) error {
 // takeEraseBack: the deletion in, whose folder's rename failed with why,
 // taken back where the folder is still at its key and not in the
 // intent's: the intent removed, durably, so no start finds it again, and
-// ErrEraseTakenBack; else why, the intent kept.
+// ErrEraseTakenBack (ErrEraseBackUnsynced where that can't be synced);
+// else why, the intent kept.
 func (st *Store) takeEraseBack(in *sequenceIntent, why error) error {
 	from, err1 := st.spaceFolderThere(in.space.Rename[0])
 	to, err2 := folderThere(filepath.Join(in.dir, erasedSpaceDir))
@@ -321,7 +328,7 @@ func (st *Store) takeEraseBack(in *sequenceIntent, why error) error {
 		return errors.Join(why, left, err)
 	}
 	if err := atomicfile.SyncDirs(st.Cfg.Data, in.dir); err != nil {
-		return errors.Join(why, err)
+		return fmt.Errorf("%w (%w; %w)", ErrEraseBackUnsynced, why, err)
 	}
 	return fmt.Errorf("%w (%w)", ErrEraseTakenBack, why)
 }

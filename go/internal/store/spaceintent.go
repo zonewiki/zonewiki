@@ -543,7 +543,9 @@ func (st *Store) RefileSpaceIntent(id string, file json.RawMessage) error {
 // RemoveSpaceIntent: the space's intent id removed, once its move is
 // done; refused where it can't be read whole (never an intent whose
 // state isn't known) or isn't at the stage SpaceStageOwn; a deletion's
-// at SpaceStageClean, its bytes deleted and nothing at its key.
+// at SpaceStageClean, its bytes deleted and nothing at its key, and
+// synced, as one that came back in a power cut would hold a new space of
+// the name; an error of that sync is one after the removal.
 func (st *Store) RemoveSpaceIntent(id string) error {
 	in, err := st.readSpaceIntentID(id)
 	if err != nil {
@@ -559,7 +561,10 @@ func (st *Store) RemoveSpaceIntent(id string) error {
 	if in.space.Stage != last {
 		return fmt.Errorf("the space's intent %s is at the stage %q: kept", id, in.space.Stage)
 	}
-	return in.remove()
+	if err := in.remove(); err != nil || in.space.Direction != SpaceErase {
+		return err
+	}
+	return atomicfile.SyncDirs(st.Cfg.Data, in.dir)
 }
 
 // OpenSpaceIntents: the space intents open now, oldest first, for the
