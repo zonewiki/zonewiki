@@ -157,13 +157,16 @@ func (sps *Spaces) settingsBefore(text string) (s *people.Settings, known bool) 
 // where the entries already naming them can't be taken out of file (err):
 // to the host (by "") and an admin the file and why, to mend it (never to
 // remove an open move's intent, which may be all that says where a space's
-// pages are); to anyone
+// pages are, nor the spaces' files' folder, which holds every list); to anyone
 // else (someone signing up, a group's maker) only that it can't be done
 // now, no space named, and the log tells the host.
 func entriesStuck(before *people.Settings, by string, come []string, file string, err error) error {
 	if by == "" || before.IsAdmin(by) {
 		if strings.HasPrefix(file, moveIntentsFolder) {
 			return refusal.Refuse(msgEntriesMoveStuck, strings.Join(come, ", "), file, err)
+		}
+		if file == spaceFilesPath {
+			return refusal.Refuse(msgEntriesFolderStuck, strings.Join(come, ", "), file, err)
 		}
 		return refusal.Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}

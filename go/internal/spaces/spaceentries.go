@@ -165,7 +165,7 @@ func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[s
 	}
 	names, err := sps.SpaceFileNames()
 	if err != nil {
-		return people.StateDirName + "/" + people.SpaceFilesDir, err
+		return spaceFilesPath, err
 	}
 	for _, name := range names {
 		err := sps.rewriteSpaceMembers(h, by, name, change)
@@ -178,6 +178,10 @@ func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[s
 	}
 	return file, first
 }
+
+// spaceFilesPath: the folder of the spaces' files, as a refusal to an
+// admin and the log name it.
+const spaceFilesPath = people.StateDirName + "/" + people.SpaceFilesDir
 
 // rewriteSpaceMembers: change made to the space name's file under the
 // settings lock h holds (rewriteEntries, from saveConfig), written whole with its line in the log if it changed.

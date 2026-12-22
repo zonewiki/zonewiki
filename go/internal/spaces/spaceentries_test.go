@@ -378,8 +378,9 @@ func TestANameIsNotMadeWhileTheSpacesFilesAreAway(t *testing.T) {
 	mustDo(t, os.Rename(away+".off", away))
 	wk.TakeSpacesNow()
 	inS("the disk back")
-	if memberErr == nil || !strings.Contains(memberErr.Error(), ".zone/spaces") {
-		t.Errorf("member made again while the files are away: %v", memberErr)
+	if memberErr == nil || !strings.Contains(memberErr.Error(), ".zone/spaces, which can't be listed") ||
+		!strings.Contains(memberErr.Error(), "Don't remove it") || strings.Contains(memberErr.Error(), "or remove it") {
+		t.Errorf("member made again while the files are away: %v; want the folder named, to be mended, never removed", memberErr)
 	}
 	if opsErr == nil || strings.Contains(opsErr.Error(), ".zone/spaces") {
 		t.Errorf("the group ops made while the files are away: %v; want refused, no file named", opsErr)
