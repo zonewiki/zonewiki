@@ -81,8 +81,11 @@ type usersView struct {
 	// folder of a user who is gone), by its path alone. The rest of what no
 	// one sees in spaces/ is on /groups.
 	Stray []string
-	Tabs  []adminTab // the admin page's section tabs
-	Tab   string     // the one shown
+	// UsersFolder: the folder every user's own lies in ("~"), for the note
+	// on Stray.
+	UsersFolder string
+	Tabs        []adminTab // the admin page's section tabs
+	Tab         string     // the one shown
 	// Sequences: the notice of changes across spaces left half done
 	// (adminsequences.go), on every tab.
 	Sequences sequenceNotice
@@ -113,6 +116,8 @@ type userRow struct {
 	Pending         bool // signed up, waiting for approval
 	NoAddress       bool // asked for a mail address at sign-in (require-email, NeedsEmail)
 	Me, Private     bool // the admin themselves; has a private folder
+	// PrivateFolder: where their private pages lie (privateStoresNamed).
+	PrivateFolder string
 	// Tasks: the open tasks still assigned to a user who can't be given
 	// any (disabled, a viewer): to hand on.
 	Tasks int
@@ -123,6 +128,11 @@ type adminTab struct{ Key, Label, Href string }
 
 // adminTabs: the admin page's sections, in order; /admin opens the first.
 var adminTabs = []adminTab{{"users", "Users", "/admin/users"}, {"wiki", "Wiki", "/admin/wiki"}}
+
+// removedKept: ?done= of a removed user whose private folder holds
+// something. The removal says so, as it asks before it: once they are
+// gone, no store of theirs is listed.
+const removedKept = "remove-kept"
 
 // usersPage: GET /admin/users, the list. ?done= says what the change before did,
 // from a fixed set (a link can't make the page say anything else).
@@ -151,10 +161,10 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 		case "approve":
 			done = "Approved " + name + ": they can sign in now."
 		}
-	} else if r.URL.Query().Get("done") == "remove" && place.UserNameRE.MatchString(name) {
+	} else if did := r.URL.Query().Get("done"); (did == "remove" || did == removedKept) && place.UserNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if l := sv.wk.Store.Layout(); sv.privateFolders(r)[l.UserFolder(name)] {
-			done += " Their private pages and tasks stay in the wiki, in " + privateStoresNamed(l, name) + "/, seen by no one."
+		if did == removedKept {
+			done += " Their private pages and tasks stay in the wiki, in " + privateStoresNamed(sv.wk.Store.Layout(), name) + "/, seen by no one."
 		}
 	}
 	sv.showUsers(w, r, http.StatusOK, done, "")
@@ -179,12 +189,13 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
 	assigned, private, l := sv.wk.Tasks.AssignedOpen(), sv.privateFolders(r), sv.wk.Store.Layout()
+	v.UsersFolder, _ = l.UsersFolder()
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
-			Me: name == me.Name, Private: private[l.UserFolder(name)]}
+			Me: name == me.Name, Private: private[l.UserFolder(name)], PrivateFolder: privateStoresNamed(l, name)}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}
@@ -324,6 +335,10 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, wiki.RemovalNotNoted(u.Name, err))
 		return
 	}
+	done := "remove"
+	if sv.privateFolders(r)[sv.wk.Store.Layout().UserFolder(u.Name)] {
+		done = removedKept
+	}
 	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		spaces.DropOwner(f, u.Name)
 		f.RemoveUser(u.Name)
@@ -337,7 +352,7 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		oplog.Logf("removing %s's link: %v", u.Name, err)
 	}
 	_, _ = sv.wk.Access.RevokeGrantsOf(u.Name) // their assistants' connections
-	sv.afterChange(w, r, "remove", u.Name)
+	sv.afterChange(w, r, done, u.Name)
 }
 
 // adminWikiView: the admin page's Wiki tab (admin_wiki.html): the settings

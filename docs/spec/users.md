@@ -891,6 +891,7 @@ any other name is refused and nothing changes: a new group is made on Groups.
 
 Remove…'s dialog is opened by `js/admin.js` with what the row's `<details>` holds, and without JavaScript the `<details>` unfolds instead:
 their private pages, notes and tasks stay in `~/NAME/`, seen by no one, and someone added again under that name gets them back;
+the page after it says so again where that folder held something as they were removed (`?done=remove-kept`: once they are gone no store of theirs is listed);
 an open link of theirs goes too, and their assistants' connections end (`RevokeGrantsOf`), as with `zonewiki user remove` and with a hand edit of the file that leaves them out (`EndGoneUsersGrants`).
 
 ### Not yourself

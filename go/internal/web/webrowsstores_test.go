@@ -168,7 +168,7 @@ func TestOnBothStoresAUsersPrivatePagesAreSeen(t *testing.T) {
 			}
 		}
 		delete(wk.Store.Settings().Users, "bob") // removed
-		r := withUser(httptest.NewRequest("GET", "/admin/users?done=remove&user=bob", nil), "alice")
+		r := withUser(httptest.NewRequest("GET", "/admin/users?done=remove-kept&user=bob", nil), "alice")
 		w := httptest.NewRecorder()
 		sv.usersPage(w, r)
 		if b := w.Body.String(); !strings.Contains(b, "Their private pages and tasks stay") {

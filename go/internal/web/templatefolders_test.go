@@ -8,9 +8,9 @@ import (
 	"zonewiki/internal/people"
 )
 
-// The folder hints of import.html, new.html and users.html, which the
-// funcs spaceFolder, userFolder and privateSpaceFolder hand in from place,
-// read as the folders they name: each argument in its place (a private
+// The folder hints of import.html and new.html, which the funcs
+// spaceFolder, userFolder and privateSpaceFolder hand in from place, and
+// of users.html, which its view hands in, read as the folders they name: each argument in its place (a private
 // space's user before its name), the user mark escaped like the rest.
 func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 	sh := &pageShell{User: "alice", SpaceLabels: map[string]string{"dev": "Dev"}, MainLabel: "Everyone"}
@@ -27,7 +27,7 @@ func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 			[]string{"its members see it (in spaces/dev/)", "Only you (in spaces/~/alice/)"}},
 		{"new.html", &newPageView{Main: true},
 			[]string{"only you see it (in spaces/~/alice/)"}},
-		{"users.html", &usersView{Users: []userRow{{Name: "bob", Private: true}}, Stray: []string{"spaces/~/gone"}},
+		{"users.html", &usersView{Users: []userRow{{Name: "bob", Private: true, PrivateFolder: "spaces/~/bob"}}, UsersFolder: "spaces/~", Stray: []string{"spaces/~/gone"}},
 			[]string{"in <code>spaces/~/bob/</code>, seen by no one", "A folder <code>spaces/~/&lt;name&gt;/</code> is for"}},
 	} {
 		c.data.setShell(sh)

@@ -207,10 +207,13 @@ class TestChanges:
 
     def test_remove_says_their_files_stay(self, admin, git_wiki_dir):
         write_page(git_wiki_dir, layout.page(layout.own("carol"), "x"), "# X\n")
+        # The folder all her private spaces lie in, before and after.
+        asked = admin.get("/admin/users", headers=HOST).data.decode()
+        assert "tasks stay in the wiki, in <code>~/carol/</code>, seen by no one" in asked
         resp = post(admin, "/admin/users/carol/remove")
         assert resp.status_code == 303 and section(git_wiki_dir, "carol") is None
         body = admin.get(resp.headers["Location"], headers=HOST).data.decode()
-        assert "Removed carol." in body and "~/carol/home/" in body
+        assert "Removed carol. Their private pages and tasks stay in the wiki, in ~/carol/, seen by no one." in body
         assert (git_wiki_dir / layout.own("carol", "x.md")).exists()
 
     def test_the_change_is_logged_with_the_admin_and_not_committed(self, admin, client, git_wiki_dir):
