@@ -30,11 +30,11 @@ func oldCopyQuery(err error) string {
 // oldCopyNote: what q's old_copy says, in fixed words: the old copy is
 // still there for the mover to remove (left), or taken away at the next
 // start (pending), its old name said only to one who sees that place
-// (as a page and as a folder: at+"/x", as the folder view asks; not in
+// (as a page and as a folder, PlaceIn; not in
 // sharing mode); "" for any other old_copy.
 func (sv *Server) oldCopyNote(rq *shared.Req, q url.Values) string {
 	at := q.Get("old_at")
-	if at == "" || rq.Sharing || sv.wk.Access.NameFor(rq.Who(), at) != access.NameKept || !sv.wk.Access.CanSee(rq.Who(), at+"/x") {
+	if at == "" || rq.Sharing || sv.wk.Access.NameFor(rq.Who(), at) != access.NameKept || !sv.wk.Access.Sees(sv.wk.Access.PlaceIn(at), rq.Who()) {
 		at = ""
 	}
 	switch q.Get("old_copy") {

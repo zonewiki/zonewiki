@@ -500,6 +500,17 @@ func (ac *Access) PlaceOf(rel string) place.Place { return ac.placeOf(rel, true)
 // a line "@page.md" of the guide pulls it in (GuidePullsRefused).
 func (ac *Access) placeApart(slug string) place.Place { return ac.placeOf(slug, false) }
 
+// PlaceIn: the place of what is kept in folder ("" the wiki's top), a part
+// of the wiki (EveryPart) or a folder in one: what is asked of a folder,
+// never PlaceOf of a page made up in it, as the wiki's guide may pull in
+// the page of that very name, which every user reads, the folder not.
+func (ac *Access) PlaceIn(folder string) place.Place {
+	if folder == "" {
+		return ac.placeApart("page")
+	}
+	return ac.placeApart(folder + "/page") // not cleaned: an unclean one is no one's
+}
+
 // placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls), under
 // the wiki's layout of the time (ac.Layout(), read on every call): today's
 // reading (placeOfOneStore) or a space's store's (placeOfSpaced). A layout
@@ -899,7 +910,7 @@ func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Pl
 	if l != place.SpaceStores || folder == "" {
 		return place.Place{}, false
 	}
-	p := ac.placeOfSpaced(s, folder+"/x", true)
+	p := ac.placeOfSpaced(s, folder+"/x", false) // the store's, no page's of it (PlaceIn)
 	if got, ok := l.Folder(p); ok && got == folder {
 		return p, true
 	}

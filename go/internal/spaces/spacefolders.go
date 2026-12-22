@@ -49,11 +49,11 @@ import (
 // ended), or that it moved but not all of it is committed, or the rest
 // of from is left there (uncommitted).
 func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, plain map[string][]string, moved, out, left, doing string) (uncommitted, err error) {
-	// The name judged without a file (NameFor): what is in the folder the
+	// The name judged without a file (FolderNameFor): what is in the folder the
 	// store says (FolderUse), on every store. The caller asked that user
 	// writes in the folder's place; one they don't see (it changed
 	// meanwhile) is answered by the name alone, the store not asked.
-	if sps.NameFor(user, folder+"/page") != access.NameKept {
+	if sps.FolderNameFor(user, folder) != access.NameKept {
 		return nil, sps.UnsafeRefusal(user, folder+"/page", folder, true)
 	}
 	// A look refused is no folder free: only "nothing there" is.

@@ -185,11 +185,11 @@ func (ac *Access) CanWrite(user Asker, slug string) bool {
 // MayMakePageIn: user may make a page straight in folder ("" the wiki's
 // top), as the folder view's New page here offers it: the folder's place
 // sees and writes for them, as CanWrite asks of a page there. The place
-// by the folder alone (placeApart): a guide a page there might be, which
+// by the folder alone (PlaceIn): a guide a page there might be, which
 // the wiki's guide pulls in or a folder's guide names, is asked of that
 // page's own name at its write.
 func (ac *Access) MayMakePageIn(user Asker, folder string) bool {
-	p := ac.placeApart(path.Join(folder, "x"))
+	p := ac.PlaceIn(folder)
 	return ac.Sees(p, user) && ac.Writes(p, user)
 }
 
@@ -660,7 +660,7 @@ func (ac *Access) InQuicknote(user Asker, slug string) bool {
 // one the asker has anything of (WatchedItems).
 func (ac *Access) SeesIn(user Asker, folder string) bool {
 	switch top := strings.ToLower(path.Clean(folder)); {
-	case ac.CanSee(user, folder+"/page"):
+	case ac.Sees(ac.PlaceIn(folder), user):
 		return true
 	case ac.holdsFolders(top):
 		return ac.HasPrivate(user) || len(ac.SpacePlaces(user)) > 0
@@ -1086,7 +1086,7 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 		return seen, nil
 	}
 	var out []string
-	main := ac.PlaceOf("page") // the main space's, whose folder is the wiki's top
+	main := ac.PlaceIn("") // the main space's, whose folder is the wiki's top
 	if ac.Sees(main, user) {
 		out = append(out, "")
 	}
@@ -1095,7 +1095,7 @@ func (ac *Access) SeenFolders(user Asker) ([]string, error) {
 		return nil, err
 	}
 	for _, name := range top {
-		if p := ac.PlaceOf(name + "/page"); p.Shared() {
+		if p := ac.PlaceIn(name); p.Shared() {
 			if ac.Sees(p, user) {
 				out = append(out, name)
 			}
@@ -1133,7 +1133,7 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 	}
 	var out []string
 	for _, folder := range parts {
-		if ac.Sees(ac.PlaceOf(folder+"/page"), user) {
+		if ac.Sees(ac.PlaceIn(folder), user) {
 			out = append(out, folder)
 		}
 	}
@@ -1143,7 +1143,7 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 // EveryPart: the folders of the parts of the wiki that are listed each by
 // itself (storage.Under) where a listing of the whole fails, so that one
 // that can't be read takes nothing from the others; A–Z, in both stores
-// the same. Each is one place's folder, which PlaceOf(part + "/page")
+// the same. Each is one place's folder, which PlaceIn(part)
 // says: whoever is told of a part is judged by it (Sees), and nobody sees
 // one that is no one's now (a private space closed, or whose file can't
 // be read). On git they are the stores' folders (Repositories, those
@@ -1215,7 +1215,7 @@ func (ac *Access) seenByName(user Asker) ([]string, error) {
 	}
 	var out []string
 	for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user), ac.EndedPlaces(user), ac.PrivatePlaces(user)) {
-		if folder, ok := ac.Layout().Folder(p); ok && ac.Sees(ac.PlaceOf(folder+"/page"), user) { // as its pages are judged: no place of one who is no user
+		if folder, ok := ac.Layout().Folder(p); ok && ac.Sees(ac.PlaceIn(folder), user) { // as its pages are judged: no place of one who is no user
 			out = append(out, folder)
 		}
 	}
@@ -1239,7 +1239,7 @@ func (ac *Access) seenPlacesIn(user Asker, dir string) ([]string, error) {
 				return nil, err
 			}
 			out = append(out, in...)
-		case ac.Sees(ac.PlaceOf(folder+"/page"), user):
+		case ac.Sees(ac.PlaceIn(folder), user):
 			out = append(out, folder)
 		}
 	}

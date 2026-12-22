@@ -380,7 +380,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// SpaceStores, where a store's root is no page's name.)
 	if folder != "" {
 		probe := folder + "/page"
-		switch tl.wk.Access.NameFor(user, probe) {
+		switch tl.wk.Access.FolderNameFor(user, folder) {
 		case access.NameUnseen:
 			return "", ToolErr(strconv.Quote(folder) + strings.TrimPrefix(tl.NotYours(probe, user), strconv.Quote(probe)))
 		case access.NameUnkept: // where the store couldn't judge it, not said to be none

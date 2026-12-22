@@ -730,7 +730,7 @@ func (ac *Access) StraySpaces() ([]string, error) {
 		if strings.HasPrefix(e.name, ".") || !l.InSpaceFolder(folder) {
 			continue
 		}
-		if !e.folder || len(ac.PlaceSeers(ac.PlaceOf(folder+"/x"))) == 0 {
+		if !e.folder || len(ac.PlaceSeers(ac.PlaceIn(folder))) == 0 {
 			stray = append(stray, folder)
 		}
 	}

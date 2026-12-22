@@ -74,7 +74,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceOf(folder+"/x")) // the place of what is in it, as PlaceAt asks
+	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceIn(folder)) // the place of what is in it, as PlaceAt asks
 	v := &folderView{Folder: folder, ByEdit: byEdit, OldCopy: sv.oldCopyNote(rq, r.URL.Query())}
 	for _, p := range list.Pages {
 		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.Pages.FmtDate(p.Edited)})
@@ -123,7 +123,7 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 	}
 	var crumbs []access.Crumb
 	own := "" // the place's folder, whose names its crumb stands for
-	if p := sv.wk.Access.PlaceOf(path.Join(dir, "x")); p.Shared() && sv.wk.Access.Sees(p, rq.Who()) {
+	if p := sv.wk.Access.PlaceIn(dir); p.Shared() && sv.wk.Access.Sees(p, rq.Who()) {
 		own = sv.wk.Store.Layout().MainFolder()
 		crumbs = append(crumbs, access.Crumb{Label: sv.wk.Access.MainLabel(rq.User), Href: folderURL(own)})
 	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && sv.wk.Store.Layout().LinkedFolder(p) != "" {
@@ -167,7 +167,7 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 // given: the operation's refusal). Without to, the folder's own space and
 // path.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, refused string) *folderMove {
-	own, kept := sv.wk.Store.Layout().Folder(sv.wk.Access.PlaceOf(folder + "/x"))
+	own, kept := sv.wk.Store.Layout().Folder(sv.wk.Access.PlaceIn(folder))
 	if !kept {
 		return nil // no one's: no space it lies in, never the main space
 	}

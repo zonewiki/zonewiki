@@ -371,7 +371,7 @@ func (sps *Spaces) endTarget(user access.Asker, end *spaceEnd, to, folderText st
 		return refusal.Refuse(msgSpaceEndNoTarget, to)
 	}
 	folder = path.Join(base, folder)
-	if sps.PlaceOf(folder+"/page") != tp {
+	if sps.PlaceIn(folder) != tp {
 		return refusal.Refuse(msgSpaceEndNoTarget, to)
 	}
 	if err := sps.FolderMoveRefused(user, end.from, folder); err != nil {

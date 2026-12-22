@@ -418,7 +418,7 @@ func (r *guideReader) keep(err error, guide func(slug string) bool) {
 	}
 	sk, _ := storage.SkippedOf(err)
 	for _, f := range sk.Folders {
-		r.failed(r.placeOf(f + "/page"))
+		r.failed(r.ac.PlaceIn(f))
 		r.unlistedIn = append(r.unlistedIn, strings.ToLower(f))
 	}
 	for _, slug := range sk.Pages {

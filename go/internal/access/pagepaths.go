@@ -99,14 +99,26 @@ const (
 // reads no store and fails closed), and only then the store (PageNamed).
 // For a name its asker doesn't see the store isn't asked at all, so no
 // answer, error, log line or cost tells a made place from one listed but
-// not made or from none (design 6e-probe). A folder is asked as a page in
-// it (folder + "/page").
+// not made or from none (design 6e-probe). A folder's name is
+// FolderNameFor's.
 func (ac *Access) NameFor(user Asker, slug string) Naming {
+	return ac.nameFor(user, slug, ac.PlaceOf)
+}
+
+// FolderNameFor: NameFor for the folder's name, asked as a page in it
+// (folder + "/page") and judged by the folder's place (PlaceIn), whatever
+// page in it the wiki's guide pulls in.
+func (ac *Access) FolderNameFor(user Asker, folder string) Naming {
+	return ac.nameFor(user, folder+"/page", ac.placeApart)
+}
+
+// nameFor: NameFor of slug, its place as placeOf says it.
+func (ac *Access) nameFor(user Asker, slug string, placeOf func(string) place.Place) Naming {
 	clean, ok := ac.SafeSlug(slug)
 	switch {
 	case !ok:
 		return NameRefused
-	case !ac.CanSee(user, clean):
+	case !ac.Sees(placeOf(clean), user):
 		return NameUnseen
 	case !ac.PageNamed(clean):
 		return NameUnkept
@@ -452,7 +464,7 @@ func (ac *Access) heldByUnreadGuide(user Asker, slug string) bool {
 // another's store that fails is no matter; else all they see (SeenScope).
 func (ac *Access) strictScope(user Asker, under string) (storage.Scope, error) {
 	if key, _, ok := place.SpacedStore(path.Join(under, "page")); ok && ac.Layout() == place.SpaceStores {
-		if folder := place.StoreFolder(key); ac.Sees(ac.PlaceOf(folder+"/page"), user) {
+		if folder := place.StoreFolder(key); ac.Sees(ac.PlaceIn(folder), user) {
 			return storage.Under(folder), nil
 		}
 	}

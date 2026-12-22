@@ -49,12 +49,12 @@ func (pg *Pages) checkImportFolder(user access.Asker, folder string) (ImportInto
 			return ImportInto{}, refusal.Refuse(msgImportFolderBadName, folder)
 		}
 	}
-	// The name judged without a file (NameFor): on a store that keeps
+	// The name judged without a file (FolderNameFor): on a store that keeps
 	// none a folder is one too; what is in it the store says (FolderUse).
 	// A place user doesn't see answers as one they don't write in.
 	probe := place.IndexOf(folder)
 	notYours := pg.RefuseNotWritable(user, probe, msgPageFolderNotYours.With(folder, pg.NotYoursFolder(folder)))
-	if err := pg.nameRefusal(user, probe, folder, false, notYours); err != nil {
+	if err := pg.nameRefusal(user, pg.FolderNameFor(user, folder), probe, folder, false, notYours); err != nil {
 		return ImportInto{}, err
 	}
 	// Said first, of the folder's place, whether or not they see it: who

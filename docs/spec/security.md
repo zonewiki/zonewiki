@@ -545,6 +545,7 @@ A guide, or a page on its way, that can't be read just now is no proof that it p
 A line that can be no page's file (a folder in its place, a name longer than a file's may be, a path through a file) pulls in nothing and is no failed read: anyone may write one in their own guide, and read as a failure it would guard the pages of their place from its other members (`TestAGuidesPullThatCantBeAPagesFilePullsNothing`).
 Who reads such a page doesn't change: a guide not read pulls in less, and fewer read it.
 The wiki's guide is a place of its own that every user reads, also when the main space is narrowed or off; it is in no list, search or history of who isn't in the main space.
+A page it pulls in is read by itself: who sees the main space, or a folder in it, is asked of the folder's place (`PlaceIn`, `FolderNameFor`), never of a page in it (`TestAPartIsJudgedByItsPlaceNotByAPageInIt`, `TestTagRenameTellsNoHiddenPagesTag`).
 
 ## Public wikis
 

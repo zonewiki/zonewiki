@@ -84,7 +84,7 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	if err != nil {
 		return "", err
 	}
-	ask, plain, err := sps.shareQuestion(user, sps.PlaceOf(folder+"/x"), sp, moves, held, stores)
+	ask, plain, err := sps.shareQuestion(user, sps.PlaceIn(folder), sp, moves, held, stores)
 	if err != nil {
 		return "", err
 	}
@@ -93,7 +93,7 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 	}
 	if stores {
 		return sp.Name, sps.shareSpaceStore(ph, user, space, folder, to, sp, held, func() error {
-			return sps.shareAskedStill(user, space, sps.PlaceOf(folder+"/x"), sp, moves, yes)
+			return sps.shareAskedStill(user, space, sps.PlaceIn(folder), sp, moves, yes)
 		})
 	}
 	was := access.PrivateSpaceHomeText(sps.PrivateSpaceTitle(user, space))

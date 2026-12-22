@@ -181,9 +181,8 @@ func (pg *Pages) RekeyedTaskText(user access.Asker, owner access.Owner, text str
 	return pg.rekeyLinks(pg.SettingsUnder(user), text, pg.taskLinksFrom(owner), pg.TaskReaders(owner), owner, r)
 }
 
-// rekeyedPlace: the place whose store's folder is key (a page's rel in it
-// read, as access's storePlace reads one).
-func (pg *Pages) rekeyedPlace(key string) place.Place { return pg.PlaceOf(key + "/x") }
+// rekeyedPlace: the place whose store's folder is key.
+func (pg *Pages) rekeyedPlace(key string) place.Place { return pg.PlaceIn(key) }
 
 // ownAddressWrites: step 4's pages of a store renamed from old to new: each
 // page of new whose text names its own store by its old key (an

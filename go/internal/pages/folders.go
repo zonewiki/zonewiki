@@ -63,7 +63,7 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 func (pg *Pages) FoundFolder(rq *shared.Req, dir string) (found string, ok bool) {
 	l := pg.Layout()
 	for f := dir; f != "."; f = path.Dir(f) {
-		space := pg.PlaceOf(path.Join(f, "x"))
+		space := pg.PlaceIn(f)
 		find := func(p pagefiles.PageFile) bool {
 			ok = l.Lists(space, pg.PlaceOf(p.Slug)) && !pg.HiddenPage(rq, p.Slug)
 			return !ok

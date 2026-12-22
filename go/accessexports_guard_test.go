@@ -117,7 +117,7 @@ var accessForDoors = []string{
 	"Access.MarkLabel", "Access.MayLeave", "Access.MayMakeGroup", "Access.MayMakePageIn", "Access.MayPutAt",
 	"Access.MayWriteTasks", "Access.MayWriteTasksAt", "Access.MenuSpaces", "Access.NewGrant", "Access.NewListSpaces",
 	"Access.OwnerPlace", "Access.OwnsTasksAt", "Access.PageMark",
-	"Access.PageSeenBy", "Access.PageStore", "Access.PageWalks", "Access.PlaceAt", "Access.PlaceCrumb", "Access.PlaceOf",
+	"Access.PageSeenBy", "Access.PageStore", "Access.PageWalks", "Access.PlaceAt", "Access.PlaceCrumb", "Access.PlaceIn", "Access.PlaceOf",
 	"Access.PlaceSeers", "Access.PrivateFolder", "Access.PrivatePlaces",
 	"Access.PrivateSpaceHome", "Access.PrivateSpaceTitle", "Access.PrivateSpaces", "Access.PrivateWhere",
 	"Access.PublicMode", "Access.ReachGrant", "Access.ReachSaid", "Access.ReadGrants", "Access.ReadOnly",
@@ -180,7 +180,7 @@ var accessForDoors = []string{
 	// rules, then whether they see its place, then the store, so a place
 	// they can't see answers as one that isn't there; the MCP and web
 	// doors ask it before the store of a name they're handed.
-	"Access.NameFor", "Naming", "NameRefused", "NameUnseen", "NameUnkept", "NameKept",
+	"Access.FolderNameFor", "Access.NameFor", "Naming", "NameRefused", "NameUnseen", "NameUnkept", "NameKept",
 	// Who has My tasks, one rule for the tasks' seed and the doors that
 	// draw My tasks, its links and its views (a viewer has none).
 	"Access.HasMyTasks",

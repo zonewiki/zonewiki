@@ -150,7 +150,8 @@ func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, 
 }
 
 // nameRefusal: the one place a typed name's answer from the name gate
-// (access.NameFor of probe, for user) becomes a write's refusal: nil for
+// (named: access.NameFor of probe for user, a folder's
+// FolderNameFor) becomes a write's refusal: nil for
 // a name kept (NameKept); the name's own words for one the rules refuse
 // (pagefiles.UnsafeRefusal of name, quoted or not: the same whoever asks);
 // unseen, the door's own refusal of a place the user isn't in, built by
@@ -158,8 +159,8 @@ func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, 
 // the store not asked; and UnsafeRefusal for one they see that the store
 // gives no file (design 6e-probe). Asked before any other check of the
 // target.
-func (pg *Pages) nameRefusal(user access.Asker, probe, name string, quoted bool, unseen error) error {
-	switch pg.NameFor(user, probe) {
+func (pg *Pages) nameRefusal(user access.Asker, named access.Naming, probe, name string, quoted bool, unseen error) error {
+	switch named {
 	case access.NameKept:
 		return nil
 	case access.NameRefused:
@@ -412,7 +413,7 @@ func (pg *Pages) pageToWrite(user access.Asker, p PageWrite) (shared.FileLand, e
 		return shared.FileLand{Path: file, At: at}, err
 	}
 	notYours := pg.RefuseNotWritable(user, p.Slug, msgPageFolderNotYours.With(p.Slug, pg.NotYoursFolder(p.Slug)))
-	if err := pg.nameRefusal(user, p.Slug, p.Slug, false, notYours); err != nil {
+	if err := pg.nameRefusal(user, pg.NameFor(user, p.Slug), p.Slug, p.Slug, false, notYours); err != nil {
 		return shared.FileLand{}, err
 	}
 	if !pg.CanWrite(user, p.Slug) {

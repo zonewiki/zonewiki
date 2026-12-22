@@ -606,7 +606,7 @@ func moveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 }
 
 // WatchesFolder: user may name the folder to watch: a folder of a place
-// they see (access.NameFor of its probe page is NameKept); whether there
+// they see (access.FolderNameFor is NameKept); whether there
 // are pages in it, the answer doesn't say. One rule for every asker,
 // CanSee's: a folder of a place they don't see, made, listed but not made
 // or no place at all, is none, and the store isn't asked of it, so the
@@ -618,7 +618,7 @@ func moveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // watch; one kept from before is still listed, and taken away by
 // news.UnwatchKey.
 func (sh *Shared) WatchesFolder(user access.Asker, folder string) bool {
-	return folder != "" && sh.NameFor(user, folder+"/page") == access.NameKept
+	return folder != "" && sh.FolderNameFor(user, folder) == access.NameKept
 }
 
 // PageMention: a mention of a user on a page, in their watch file by the

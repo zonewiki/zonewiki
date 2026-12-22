@@ -49,7 +49,7 @@ func (pg *Pages) CheckRename(user access.Asker, slug, newSlug, yes string) (path
 // AskError then).
 func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error {
 	notYours := refusal.Refuse(msgPageFolderNotYours, newSlug, pg.NotYoursFolder(newSlug))
-	if err := pg.nameRefusal(user, newSlug, newSlug, false, notYours); err != nil {
+	if err := pg.nameRefusal(user, pg.NameFor(user, newSlug), newSlug, newSlug, false, notYours); err != nil {
 		return err
 	}
 	switch {
@@ -164,14 +164,14 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	// refused here (spaces/ under OneStore holds places they write in), but
 	// each page's target is, by folderMoveTarget, which asks CanWrite
 	// before the store.
-	if err := pg.nameRefusal(user, newFolder+"/page", newFolder, true, nil); err != nil {
+	if err := pg.nameRefusal(user, pg.FolderNameFor(user, newFolder), newFolder+"/page", newFolder, true, nil); err != nil {
 		return nil, err
 	}
 	// The source through the gate too (check F1): a folder of a place user
 	// doesn't see isn't listed, so the store's answer can't tell them
 	// whether it is there; to them it is none, as a name with a line break.
 	// One they see that the store can't judge is told so, as the target.
-	switch pg.NameFor(user, folder+"/page") {
+	switch pg.FolderNameFor(user, folder) {
 	case access.NameUnkept:
 		return nil, pg.UnsafeRefusal(user, folder+"/page", folder, true)
 	case access.NameKept:

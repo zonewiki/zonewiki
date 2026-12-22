@@ -120,7 +120,7 @@ func (sv *Server) changesWatchView(rq *shared.Req, of wiki.ChangesOf, v *changes
 	if of.Watched {
 		v.Watching = sv.wk.News.WatchedItems(rq.User)
 	}
-	if of.Under != "" && sv.wk.Access.NameFor(rq.User, of.Under+"/page") == access.NameKept {
+	if of.Under != "" && sv.wk.Access.FolderNameFor(rq.User, of.Under) == access.NameKept {
 		_, v.FolderWatched = sv.wk.Shared.WatchesOf(rq.User.Name).Watch[shared.FolderKey(of.Under)]
 		v.WatchFolder = of.Under
 	}

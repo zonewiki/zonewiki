@@ -11,7 +11,6 @@ import (
 	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -35,7 +34,7 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 	for i := range open {
 		for j := range open[i].Parts {
 			p := open[i].Parts[j]
-			reads := ac.Sees(ac.PlaceOf(place.IndexOf(p.Store)), user)
+			reads := ac.Sees(ac.PlaceIn(p.Store), user)
 			seen := store.OpenPart{Store: p.Store, State: p.State, Why: p.Why, Unseen: p.Unseen, Kept: p.Kept} // what it moved (Message, Texts) is no admin's to read, nor a field not named here
 			for _, rel := range p.Rels {
 				if reads && ac.Sees(ac.PlaceOf(rel), user) {

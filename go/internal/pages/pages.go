@@ -460,7 +460,7 @@ func (pg *Pages) NotYoursFolder(slug string) said {
 	return msgFolderNotYours.With()
 }
 
-// FolderChoices: PageFolders where the user may put a page (CanWrite: not
+// FolderChoices: PageFolders where the user may put a page (MayMakePageIn: not
 // a space they read alone), with the user's own places first and named:
 // their private folder and the folders of their groups, then what is in
 // them, then the wiki's folders, each A–Z. What is typed and saved is the
@@ -469,10 +469,10 @@ func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 	var own, wiki []pagefiles.FolderChoice
 	l := pg.Layout()
 	for _, f := range pg.pageFolders(rq) {
-		p := pg.PlaceOf(f + "/x")
+		p := pg.PlaceIn(f)
 		_, kept := l.Folder(p)
 		switch {
-		case !pg.CanWrite(rq.Who(), f+"/x"):
+		case !pg.MayMakePageIn(rq.Who(), f):
 		case f == l.LinkedFolder(p) && (pg.Own(p, rq.Who()) || p.ForMembers()):
 			own = append(own, pagefiles.FolderChoice{Path: f, Label: pg.FolderLabel(p, f)})
 		case p.Shared():
