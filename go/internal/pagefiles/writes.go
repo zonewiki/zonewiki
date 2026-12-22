@@ -7,6 +7,7 @@ package pagefiles
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -44,6 +45,13 @@ func (e *WriteError) Unwrap() error { return e.err }
 
 // WriteFailed: a *WriteError that says msg, then err, what failed.
 func WriteFailed(msg string, err error) error { return &WriteError{msg: msg, err: err} }
+
+// NothingChanged: err is a WriteFailed whose words say that nothing was
+// changed: one that stopped before its first write.
+func NothingChanged(err error) bool {
+	var we *WriteError
+	return errors.As(err, &we) && !we.written && strings.HasPrefix(we.msg, "nothing was changed")
+}
 
 // NotCommitted: a write's own commit failed (GitCommit): the change is on
 // disk, in the Uncommitted list, but not in the history.

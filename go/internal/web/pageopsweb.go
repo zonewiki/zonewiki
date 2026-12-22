@@ -10,6 +10,8 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -50,6 +52,18 @@ func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		badRequestPage(w)
 	}
+}
+
+// writeFailed answers a rename, a move or a list's operation that failed, no refusal: 500, in
+// words where nothing was changed (pagefiles.NothingChanged), which name
+// neither a page nor a space; anything else as serverError.
+func writeFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if !pagefiles.NothingChanged(err) {
+		serverError(w, r, err)
+		return
+	}
+	oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+	http.Error(w, wiki.MsgNothingChanged.With().String(), http.StatusInternalServerError)
 }
 
 // refusalStatus: the HTTP status that says a refusal of kind k.

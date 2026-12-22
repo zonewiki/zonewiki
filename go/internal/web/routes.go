@@ -163,17 +163,13 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 }
 
-// msgPartUnread: what who sees a part of the wiki that couldn't be read is
-// told in place of an answer that would lack it. No place is named.
-const msgPartUnread = "A part of the wiki you see couldn't be read, so this can't be shown. Try again, or ask whoever runs this wiki to look at Zonewiki's log."
-
 // searchRefused answers a search that can't be made (Search.PagesListed).
 func searchRefused(w http.ResponseWriter, r *http.Request, err error) {
 	if !errors.Is(err, search.ErrPartUnread) {
 		serverError(w, r, err)
 		return
 	}
-	http.Error(w, msgPartUnread, http.StatusInternalServerError) // the log has why, once per cause
+	http.Error(w, wiki.MsgPartUnread.With().String(), http.StatusInternalServerError) // the log has why, once per cause
 }
 
 // searched: doSearch, or why it can't be answered (Search.PagesListed),
@@ -185,6 +181,14 @@ func (sv *Server) searched(rq *shared.Req, q string, unlinked bool, limit int, q
 	}
 	results := sv.doSearch(rq, q, unlinked, limit, quicknote)
 	return results, sv.wk.Search.PagesListed(rq)
+}
+
+// partUnread answers a list that can't be shown as a part of the wiki its
+// asker sees couldn't be read (err, for the log alone): 500, in words
+// that name no part (MsgPartUnread), after said where it isn't "".
+func partUnread(w http.ResponseWriter, r *http.Request, err error, said string) {
+	oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+	http.Error(w, strings.TrimSpace(said+" "+wiki.MsgPartUnread.With().String()), http.StatusInternalServerError)
 }
 
 // withoutDataPath: err as a page says it to whoever sent the request (an

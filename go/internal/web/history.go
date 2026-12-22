@@ -55,7 +55,7 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 	}
 	pages, err := sv.wk.Pages.DeletedPagesFor(rq)
 	if err != nil {
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return
 	}
 	sv.page(w, rq, http.StatusOK, "history/deleted.html", "Deleted Pages", shell{}, &deletedListView{Pages: pages,
@@ -420,7 +420,7 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 	}
 	entries, err := sv.wk.Content.UncommittedEntries(rq.User)
 	if err != nil {
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return
 	}
 	files := sv.visibleUncommitted(rq, entries)

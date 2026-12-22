@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -35,7 +36,7 @@ func TestSearchPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 		if w := team15aGet(t, wk, "alice", target); w.Code != http.StatusOK || w.Body.String() != before[target] {
 			t.Errorf("%s, alice: %d %s\nwant as before: %s", target, w.Code, w.Body, before[target])
 		}
-		if w := team15aGet(t, wk, "bob", target); w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != msgPartUnread {
+		if w := team15aGet(t, wk, "bob", target); w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != wiki.MsgPartUnread.With().String() {
 			t.Errorf("%s, bob: %d %s", target, w.Code, w.Body)
 		}
 	}

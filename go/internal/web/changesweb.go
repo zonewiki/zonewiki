@@ -55,7 +55,14 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	limit := changesLimit(q.Get("n"))
 	entries, err := sv.wk.Content.WikiChanges(rq.User, of, limit)
 	if err != nil {
-		serverError(w, r, err)
+		said := "" // an undo that was made never looks failed
+		if !rq.Sharing {
+			var made bool
+			if said, made = sv.wk.Content.OwnUndoSaid(rq.User, history.UndoRestNamed(q.Get("undo_rest")), q.Get("undone")); made && said == "" {
+				said = wiki.MsgUndoMade.With().String()
+			}
+		}
+		partUnread(w, r, err, said)
 		return
 	}
 	shown := 0 // in the list's address only when asked for

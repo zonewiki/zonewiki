@@ -253,7 +253,9 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
 		switch pe, ok := refusal.RefusalOf(err); {
-		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly:
+		case !ok:
+			writeFailed(w, r, err)
+		case pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly:
 			pageFailed(w, r, err)
 		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, folderURL(folder), http.StatusFound)

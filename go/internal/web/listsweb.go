@@ -418,7 +418,7 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, 
 	case errors.As(err, new(*shared.AskError)):
 		listBack(w, r, ref, params...)
 	case !ok:
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 	case pe.Kind == refusal.RefusedUnchanged:
 		listBack(w, r, ref)
 	case pe.Kind == refusal.RefusedNotFound, pe.Kind == refusal.RefusedReadOnly:

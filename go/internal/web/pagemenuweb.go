@@ -154,7 +154,9 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
 		switch pe, ok := refusal.RefusalOf(err); {
-		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
+		case !ok:
+			writeFailed(w, r, err)
+		case pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
 			pageFailed(w, r, err)
 		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)

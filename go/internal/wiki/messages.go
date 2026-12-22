@@ -49,6 +49,18 @@ const (
 	MsgReadOnlyConnection         = access.MsgReadOnlyConnection
 )
 
+// A space the asker sees whose store can't be read, on the pages that then
+// show nothing (Changes, Deleted Pages, Uncommitted Changes: web's
+// partUnread), which name no space: MsgPartUnread. Before it on Changes,
+// come from an undo of the asker's that was made, and can't say what it
+// did: MsgUndoMade. A write that such a space refused before its first change (a page's or a
+// list's rename, a move; writeFailed): MsgNothingChanged.
+const (
+	MsgPartUnread     message = "A part of the wiki you see couldn't be read, so this can't be shown. Try again, or ask whoever runs this wiki to look at Zonewiki's log."
+	MsgUndoMade       message = "Your undo was made, and Changes will say what it did."
+	MsgNothingChanged message = "Nothing was changed: what this would change couldn't all be read or saved first. Try again, or ask whoever runs this wiki to look at Zonewiki's log."
+)
+
 // An Inbox is a signed-in user's own: a task put in it by one without
 // (inboxRefused), and an import into it (importTargetOf).
 const (

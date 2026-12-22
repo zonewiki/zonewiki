@@ -713,6 +713,10 @@ Each row shows:
 Found in the search modal's list (pinned above the pages, before Deleted Pages), from a page's History ("Changes across the wiki") and from Connect an assistant ("your assistants' changes": the list by you, only by an assistant).
 Not for a public wiki's visitor.
 
+The history is asked only of the spaces whose past the reader may see (`PastFolders`), so a space whose history can't be read stops nobody else.
+Who sees it is answered 500 with the sentence `MsgPartUnread`, which names no space, unless the folder filter or the watched pages leave that space out; after an undo of theirs the sentence says first that it was made (`OwnUndoSaid`).
+Names of lists in commit messages are the exception: while one space's lists can't be read they are hidden from everyone.
+
 It is the list the MCP tool `history` gives without a slug, from the same function (`WikiChanges`), so both doors show a commit alike:
 only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideNames`).
 A row's time is when its author wrote it, in the wiki's zone (the setting `timezone`, else the server's, as git read it with the wiki's `TZ`), and how long ago in git's words ("3 weeks ago", "1 year, 2 months ago": `history.RelativeAge`, a port of git's `%ar`), its text the commit's subject as git's `%s` has it (its first paragraph on one line: `history.Subject`); a merge a remote brought is listed with no files, so it shows to no one, as git's log without `-m` gave it.
