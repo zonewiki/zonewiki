@@ -34,7 +34,8 @@ func TestLayoutJSHoldsPlacesFolders(t *testing.T) {
 
 // js/layout.js spells the names place.StoreOf reads a store per space by
 // (js/mdtext.js storeOf): MAIN_SPACE, the words no space may be called
-// (NoSpaceNames, SpaceName's), and GroupNameRE's and UserNameRE's patterns, INDEX_PAGE;
+// (NoSpaceNames, SpaceName's), and GroupNameRE's and UserNameRE's patterns, INDEX_PAGE,
+// and PERSONAL_SPACE, the personal space's in its user's folder;
 // the test fails when they drift from package place's.
 func TestLayoutJSHoldsPlacesSpaceNames(t *testing.T) {
 	b, err := fs.ReadFile(BuiltInPublic, "js/layout.js")
@@ -51,6 +52,7 @@ func TestLayoutJSHoldsPlacesSpaceNames(t *testing.T) {
 		"NO_SPACE_NAMES": "[" + strings.Join(refused, ", ") + "]",
 		"USER_NAME_RE":   "/" + place.UserNameRE.String() + "/",
 		"INDEX_PAGE":     "'" + place.IndexPage + "'",
+		"PERSONAL_SPACE": "'" + strings.TrimPrefix(place.SpaceStores.LinkedFolder(place.Place{Kind: place.OfUser, Name: "alice"}), place.UserMark+"/alice/") + "'",
 	} {
 		if !strings.Contains(string(b), "\nexport const "+line+" = "+want+";\n") {
 			t.Errorf("layout.js has no `export const %s = %s;`", line, want)

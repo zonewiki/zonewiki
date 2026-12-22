@@ -4,11 +4,7 @@ import { sharingOn } from './actions.js';
 import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
 import { renderFigures } from './figures.js';
-import { acceptsWhere, queryWhere, queryWords, withFilter } from './mdtext.js';
-import { USERS } from './layout.js';
-
-// A user's private home, spaces/~/<user>/index, built from layout.js.
-const privateHomeRE = new RegExp(`^${USERS}/[^/]+/index$`);
+import { acceptsWhere, layoutOf, opensAsHome, queryWhere, queryWords, withFilter } from './mdtext.js';
 
 // ── Search modal ──────────────────────────────────────────────────────────────
 
@@ -83,8 +79,8 @@ function visitedPages() {
   const here = document.querySelector('.breadcrumb[data-slug]')?.dataset.slug;
   const tasksHref = document.querySelector('.module-link[data-module="tasks"]')?.getAttribute('href');
   return readTrail().reverse()
-    .filter(p => p.slug !== here && !['index', '/notes', '/tasks', tasksHref].includes(p.slug)
-      && !privateHomeRE.test(p.slug) && (p.url || '').split('?')[0] !== tasksHref)
+    .filter(p => p.slug !== here && !['/notes', '/tasks', tasksHref].includes(p.slug)
+      && !opensAsHome(layoutOf(document.body.dataset), String(p.slug)) && (p.url || '').split('?')[0] !== tasksHref)
     .map(p => ({ title: String(p.title || p.slug), slug: String(p.slug), href: p.url || `/page/${p.slug}`, links: '', mtime: '', visited: true }));
 }
 

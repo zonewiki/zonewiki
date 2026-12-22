@@ -1,4 +1,4 @@
-import { INDEX_PAGE, MAIN_SPACE, NO_SPACE_NAMES, SPACES, SPACE_NAME_RE, USER_MARK, USER_NAME_RE } from './layout.js';
+import { INDEX_PAGE, MAIN_SPACE, NO_SPACE_NAMES, PERSONAL_SPACE, SPACES, SPACE_NAME_RE, USER_MARK, USER_NAME_RE } from './layout.js';
 
 // ── Text functions the browser shares with the server ───────────────────────
 // Each one here does in the browser what a function of the server does (named
@@ -157,6 +157,19 @@ export function spaceFolderOf(layout, rel) {
   if (layout === ONE_STORE) return oneStoreFolderRE.exec(rel)?.[0] || '';
   const s = layout === SPACE_STORES && storeOf(layout, rel);
   return s && s.key !== MAIN_SPACE && cleanRel(s.inner) ? s.key : '';
+}
+
+// Whether the page rel is the wiki's home (StoreLayout.Home of the main
+// space) or a user's personal space's: what "/" and Private open.
+export function opensAsHome(layout, rel) {
+  if (layout === ONE_STORE) return rel === INDEX_PAGE || rel.startsWith(`${SPACES}/`) && isPersonalHome(rel.slice(SPACES.length + 1), '');
+  return rel === `${MAIN_SPACE}/${INDEX_PAGE}` || isPersonalHome(rel, `${PERSONAL_SPACE}/`);
+}
+
+// rel is ~/<user>/<folder>index.
+function isPersonalHome(rel, folder) {
+  const [mark, user, ...rest] = rel.split('/');
+  return mark === USER_MARK && !!user && rest.join('/') === folder + INDEX_PAGE;
 }
 
 // place.spaceKey: key is a space's store key under SpaceStores.

@@ -17,3 +17,7 @@ export const SPACE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const NO_SPACE_NAMES = ['private', 'main', 'everyone', 'admins', 'shared'];
 export const USER_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const INDEX_PAGE = 'index';
+
+// The name of a user's personal space in a store per space (~/<user>/home),
+// as package place's folder of it has it (the same test).
+export const PERSONAL_SPACE = 'home';

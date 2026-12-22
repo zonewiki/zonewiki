@@ -89,6 +89,15 @@ def test_store_of_agrees_with_place():
                    {"key": "~/alice/home", "inner": "x"}, None, None, None, None, None, None]
 
 
+def test_the_home_pages_are_known_in_each_layout():
+    """What the search dialog's Recently visited leaves out: the wiki's home
+    and a personal space's, not another space's or a folder's index."""
+    rels = ["index", "main/index", "main/dev/index", "dev/index", "~/alice/home/index", "~/alice/journal/index",
+            "~/alice/home/trips/index", "spaces/~/alice/index", "spaces/dev/index", "main/plans"]
+    got = run_js(f"out(['one', 'spaces'].map(l => {json.dumps(rels)}.filter(r => T.opensAsHome(l, r))));")
+    assert got == [["index", "spaces/~/alice/index"], ["main/index", "~/alice/home/index"]]
+
+
 @pytest.mark.parametrize("layout,frm,inner,pages,want", [
     # OneStore: the slug, or the name as written where it is a page (as the server).
     ("one", {"page": "dev/p"}, "Meeting Notes", [], "/page/meeting-notes"),
