@@ -68,7 +68,7 @@ func TestRenameLinksPointLinksOpLeavesTaskEmbeds(t *testing.T) {
 	t.Parallel()
 	cn := renameLinksEmbedsPages(t, map[string]string{"main/notes": renameLinksEmbedsText, "main/real": "# Real\n"})
 	withGroups(t, cn, nil, "dana:dev")
-	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/tasks-list-todo", "main/real", false); err != nil {
+	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/tasks-list-todo", "main/real"); err != nil {
 		t.Fatal(err)
 	}
 	want := "See [[tasks: list=todo]], [[task:abcd1234]], [[real|x]], [[task:abc]] and [[real|Tasks list todo]].\n"
@@ -78,7 +78,7 @@ func TestRenameLinksPointLinksOpLeavesTaskEmbeds(t *testing.T) {
 	// Only an embed of that name: nothing to re-point.
 	cn = renameLinksEmbedsPages(t, map[string]string{"main/notes": "[[task:abcd1234]]\n", "main/real": "# Real\n"})
 	withGroups(t, cn, nil, "dana:dev")
-	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/task-abcd1234", "main/real", false); err == nil || storePage(cn, "main/notes.md") != "[[task:abcd1234]]\n" {
+	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/task-abcd1234", "main/real"); err == nil || storePage(cn, "main/notes.md") != "[[task:abcd1234]]\n" {
 		t.Errorf("an embed alone: %v, %q", err, storePage(cn, "main/notes.md"))
 	}
 }

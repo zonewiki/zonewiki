@@ -550,9 +550,8 @@ func (pg *Pages) KeepMineOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 // link to slug on that page points at the page it returns from now (one
 // commit, in on's space alone); the page itself is made when its editor
 // first saves. Where a link on on leads to the page in its space already
-// (a bare one does under SpaceStores) there is nothing to point; where
-// none does, those from the top are pointed too, the only ones that name
-// a shared page there ("/main/idea", what the other way wrote).
+// (a bare one does under SpaceStores) there is nothing to point; one that
+// names the shared page from the top stays (pointLinksOp).
 func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug string) (target string, err error) {
 	if err := pg.CheckHeld(ph, "LinkNewOp"); err != nil {
 		return "", err
@@ -563,13 +562,12 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 		if target, err = pg.LinkSharedTarget(user, on, slug); err != nil {
 			return "", err
 		}
-		return target, pg.pointLinksOp(ph, user, on, slug, target, false)
+		return target, pg.pointLinksOp(ph, user, on, slug, target)
 	}
 	if target, _, err = pg.LinkNewTarget(user, on, slug); err != nil {
 		return "", err
 	}
-	top := l == place.SpaceStores
-	if top {
+	if l == place.SpaceStores {
 		text, err := pg.ReadPage(context.Background(), on)
 		if err != nil {
 			return "", err
@@ -578,7 +576,7 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 			return target, nil
 		}
 	}
-	return target, pg.pointLinksOp(ph, user, on, slug, target, top)
+	return target, pg.pointLinksOp(ph, user, on, slug, target)
 }
 
 // linkingPlace: the place of the page on, whose link to a missing page is
@@ -688,7 +686,7 @@ func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target 
 		}
 		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
-	return pg.pointLinksOp(ph, rq.User, on, slug, target, false)
+	return pg.pointLinksOp(ph, rq.User, on, slug, target)
 }
 
 // MaxSameName: how many pages of a missing page's name the editor offers.
@@ -698,18 +696,14 @@ const MaxSameName = 5
 // in one commit "Link to <target> on <on>". A link keeps its words:
 // [[Garden]] reads Garden, not the new path. Refused when on has no link
 // to slug. A link from the wiki's top ([[/idea]]) is to that page on
-// purpose, and stays (mdtext.TopLink), but where top says those are meant
-// (LinkNewOp). Links resolve from on and are written from it (LinksFrom,
+// purpose, and stays (mdtext.TopLink). Links resolve from on and are written from it (LinksFrom,
 // RewritePageLinks); a link's words are kept where it names slug as a
 // page's target does (place.TargetRels). An embed names no page and stays
 // (Kinds.IsEmbed).
-func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string, top bool) error {
+func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
 	f := pg.LinksFrom(on)
 	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(pg.Layout(), on, target), "", func(old string) (string, error) {
-		masked, stash := mdtext.MaskCode(old)
-		if !top {
-			masked, stash = mdtext.MaskTopLinks(masked, stash)
-		}
+		masked, stash := mdtext.MaskTopLinks(mdtext.MaskCode(old))
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
 			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.TargetRels(f, page), slug) {

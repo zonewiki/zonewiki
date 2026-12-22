@@ -26,7 +26,9 @@ const linkSharedText = "# N\n\n[[Idea]] [[idea|that]] [[x]] [[taken]] [[there]] 
 
 // Make it shared instead: every link to the missing page of its own space
 // points at the shared page, in one commit of that space, which names no
-// page of main; main's history has none. And back: Make it a page of @dev.
+// page of main; main's history has none. And back (Make it a page of
+// @dev): a bare link leads there already, nothing written; one from the
+// top, as the first way wrote it, is to the shared page on purpose.
 func TestLinkNewOpPointsABareLinkAtTheSharedPage(t *testing.T) {
 	t.Parallel()
 	pg, notes := linkSharedWiki(t)

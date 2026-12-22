@@ -132,7 +132,7 @@ func TestOnSQLiteLinksAcrossSpacesAreSaidAsAnotherSpace(t *testing.T) {
 		t.Errorf("the re-point says %q, want %q", got, commitwords.MovedLinksPointed.Say())
 	}
 	writersLand(t, cn, "alice", "~/alice/home/q.md", "# Q\n\nSee [[b]].\n", false)
-	if err := cn.pointLinksOp(ph, alice, "~/alice/home/q", "~/alice/home/b", "dev/b", false); err != nil {
+	if err := cn.pointLinksOp(ph, alice, "~/alice/home/q", "~/alice/home/b", "dev/b"); err != nil {
 		t.Fatalf("the relink: %v", err)
 	}
 	if got := storeOfNewestSaid(t, cn, "~/alice/home/q.md"); !strings.HasPrefix(got, commitwords.LinkedToOtherSpace.Say()) {

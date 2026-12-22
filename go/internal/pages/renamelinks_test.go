@@ -154,7 +154,7 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 		renameLinksSplit(t, cn)
 		// dana in dev and ops: a space the settings lack is no one's.
 		withGroups(t, cn, nil, "dana:dev,ops")
-		if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), c.on, c.slug, c.target, false); err != nil {
+		if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), c.on, c.slug, c.target); err != nil {
 			t.Fatalf("%s → %s: %v", c.slug, c.target, err)
 		}
 		if got := storePage(cn, c.on+".md"); got != c.want {
