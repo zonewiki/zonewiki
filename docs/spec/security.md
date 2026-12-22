@@ -104,6 +104,7 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
 - **Plain `http://` is readable on the network.**
   The password, the login cookie, the MCP token and the pages travel unencrypted.
   Anyone on the same network (public Wi-Fi, a shared LAN) can read them and sign in as you.
+  And whoever writes a page can have your browser open addresses of Zonewiki unasked when you read it (A part of a page comes from few routes, below).
   Fine on localhost; anywhere else, use HTTPS or a VPN.
 - **MCP clients can write.**
   Whoever has an MCP token can create, change, rename and delete pages and change and close tasks, as the token's user may.
@@ -862,6 +863,9 @@ A browser ends tags and quoted values by its own rules: in `<iframe a=b' srcdoc=
 A link's `ping` becomes `data-defused-ping`, wherever `ping` is a name of its own followed by `=` (not `data-ping=` or `mapping=`).
 A followed link posts to each URL in its `ping`, same-origin and with the viewer's cookie (Chromium and Safari send pings by default).
 So `<a href="/page/index" ping="/delete/plans">Read on</a>` would delete a page with the click that reads on.
+
+An `attributionsrc` (attribution reporting, in some Chromium browsers) becomes `data-defused-attributionsrc` likewise, on any element, with a value or none: the browser asks each URL in it as the page shows, with the viewer's cookie, and as a script's fetch (`empty`), so A part of a page comes from few routes (below) doesn't stop it.
+Without a value it has no `=` to be known by, so in raw HTML the word alone is renamed in a sentence too.
 
 The request checks also refuse a ping that gets past the render (403 "A link's ping changes nothing"; `isPing` in `go/internal/web/security.go`): a request with a `Ping-To` or `Ping-From` header, or of type `text/ping`.
 

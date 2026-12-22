@@ -937,6 +937,16 @@ var defusedTagRE = regexp.MustCompile(`(?i)<(/?(?:form|input|button|select|texta
 // page with the click that reads on (the request checks refuse a ping
 // too: notPing).
 //
+// attributionRE: an attributionsrc attribute (attribution reporting), on
+// any element: a browser that has it asks each URL in it as the page
+// shows, with the viewer's cookie, and the request says it is a script's
+// fetch, so the request checks let it through (partOfPage in
+// go/internal/web). With no value it is the element's own src that is
+// asked, so no "=" is looked for, and what follows isn't matched: it may
+// be the space before a second one, the one the browser would take once
+// the first is renamed. The word in a raw HTML block's sentence is renamed
+// too.
+//
 // idRE: an id or name attribute's value, wherever "id" or "name" is a name
 // of its own followed by "=" (after what can end an attribute before it:
 // HTML's whitespace, "/", a quote; not "?id=" in a URL, "data-id="). A
@@ -956,13 +966,14 @@ var defusedTagRE = regexp.MustCompile(`(?i)<(/?(?:form|input|button|select|texta
 // gradient's template, fill, clip-path, marker-*, a link), read from
 // each of hrefNameRE's and urlRefRE's matches.
 var (
-	htmlTagRE  = regexp.MustCompile(`<[A-Za-z](?:[^>"']|"[^"]*"|'[^']*')*`)
-	srcdocRE   = regexp.MustCompile(`(?i)srcdoc([\t\n\f\r ]*(?:=|$))`)
-	pingRE     = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_-])(ping[\t\n\f\r ]*(?:=|$))`)
-	idRE       = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*=[\t\n\f\r ]*["']?)`)
-	idEndRE    = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*)$`)
-	urlRefRE   = regexp.MustCompile(`(?i)url\(`)
-	hrefNameRE = regexp.MustCompile(`(?i)(?:^|[\t\n\f\r /"'])((?:xlink:)?href)`)
+	htmlTagRE     = regexp.MustCompile(`<[A-Za-z](?:[^>"']|"[^"]*"|'[^']*')*`)
+	srcdocRE      = regexp.MustCompile(`(?i)srcdoc([\t\n\f\r ]*(?:=|$))`)
+	pingRE        = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_-])(ping[\t\n\f\r ]*(?:=|$))`)
+	attributionRE = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_-])(attributionsrc)`)
+	idRE          = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*=[\t\n\f\r ]*["']?)`)
+	idEndRE       = regexp.MustCompile(`(?i)(^|[\t\n\f\r /"'])((?:id|name|for)[\t\n\f\r ]*)$`)
+	urlRefRE      = regexp.MustCompile(`(?i)url\(`)
+	hrefNameRE    = regexp.MustCompile(`(?i)(?:^|[\t\n\f\r /"'])((?:xlink:)?href)`)
 )
 
 // styleTagRE: a <style>'s start or end, for Env.NoStyle.
@@ -977,12 +988,13 @@ func (r *zoneRenderer) defuse(raw []byte) []byte {
 	return raw
 }
 
-// defuseHTML: raw HTML with defusedTagRE's tags as text, no srcdoc or
-// ping, and its ids and names its own (user-content-…), what names them
+// defuseHTML: raw HTML with defusedTagRE's tags as text, no srcdoc,
+// ping or attributionsrc, and its ids and names its own (user-content-…), what names them
 // too.
 func defuseHTML(raw []byte) []byte {
 	raw = srcdocRE.ReplaceAll(raw, []byte("data-defused-srcdoc$1"))
 	raw = pingRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
+	raw = attributionRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
 	raw = idRE.ReplaceAll(raw, []byte("${1}${2}user-content-"))
 	raw = idEndRE.ReplaceAll(raw, []byte("${1}data-defused-$2"))
 	raw = fragRefs(raw)

@@ -117,8 +117,9 @@ func isPing(r *http.Request) bool {
 // their addresses, and the manual's screenshots. A request for a part gets
 // nothing from any other route, before its code runs (partOfPage), so a
 // new route is closed to them until it is listed here. A route here must
-// change nothing and keep nothing of who asked: any page can have its
-// reader's browser ask it.
+// change nothing and keep nothing of who asked beyond what every signed-in
+// request does (checks: the session renewed, the user active): any page
+// can have its reader's browser ask it.
 var partRoutes = map[string]bool{
 	"GET /public/{path...}":  true,
 	"GET /_assets/{path...}": true, "GET /spaces/{space}/_assets/{file}": true, "GET /spaces/{space}/{sub}/_assets/{file}": true,

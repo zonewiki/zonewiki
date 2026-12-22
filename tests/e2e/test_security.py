@@ -124,6 +124,10 @@ def test_a_page_frames_no_page_of_zones(page, wiki):
     # (one click there removes a user or undoes a change) over a decoy: no
     # view of Zonewiki's may be framed, by another site or by Zonewiki itself. An
     # upload may: a page shows a PDF or a picture in an iframe.
+    # The browser's request for such a frame is refused first (partOfPage), so
+    # this passes without the framing headers too; those are held by
+    # TestAResponsesOwnPolicyGetsFrameAncestors (go/internal/web) and
+    # test_no_framing_by_other_sites_or_by_zone (tests/test_routes.py).
     (wiki.root / layout.uploads(layout.MAIN, "note.txt")).write_text("framed upload\n")
     wiki.write("main/decoy", "# Decoy\n\n"
                '<iframe id="zone" src="/page/main/index" style="opacity:0.01"></iframe>\n\n'

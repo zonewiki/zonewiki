@@ -265,6 +265,41 @@ func TestRawHTMLDefused(t *testing.T) {
 	}
 }
 
+// An element's attributionsrc has a browser with attribution reporting ask
+// its URLs as the page shows, with the viewer's cookie and no click:
+// renamed on every element, however it is written, with a value or none
+// (the element's own src is asked then), and each time it stands there
+// (the browser takes the first). A longer name ending in it stays.
+func TestRawHTMLHasNoAttributionsrc(t *testing.T) {
+	live := regexp.MustCompile(`(?i)(^|[^-])attributionsrc`)
+	for _, src := range []string{
+		`<img src="/uploads/main/a.png" attributionsrc="/groups/dev">`,
+		"<div>\n<img src=/x AttributionSrc = '/groups/dev'>\n</div>\n",
+		"<div>\n<a/attributionsrc=/groups/dev href=/x>go</a>\n</div>\n",
+		"<div>\n<a href=\"/x\"attributionsrc=\"/groups/dev\">go</a>\n</div>\n",
+		"<img src=/x\nattributionsrc\n=/groups/dev>",
+		`<img attributionsrc src="/groups/dev">`,
+		`<img src="/groups/dev" attributionsrc>`,
+		`<img src="/groups/dev" attributionsrc/>`,
+		`<img attributionsrc attributionsrc="/groups/dev" src=/x>`,
+		`<video attributionsrc="/groups/dev"></video>`,
+		"<div>\n<img a=b' attributionsrc=\"/groups/dev\" src=/x>\n</div>\n",
+		"- <pre></pre><img attributionsrc\n  =/groups/dev>\n",
+	} {
+		for _, inline := range []bool{false, true} {
+			got := Markdown(src, &Env{}, inline)
+			// goldmark shows what it takes for no tag as text.
+			asText := regexp.MustCompile(`&lt;(img|a|video)`).MatchString(got) && !regexp.MustCompile(`<(img|a|video)[\s/]`).MatchString(got)
+			if !asText && (live.MatchString(got) || !strings.Contains(strings.ToLower(got), "data-defused-attributionsrc")) {
+				t.Errorf("%s (inline %v):\n%s", src, inline, got)
+			}
+		}
+	}
+	if got := Markdown(`<span data-attributionsrc="a">b</span>`, &Env{}, false); !strings.Contains(got, `<span data-attributionsrc="a">b`) {
+		t.Errorf("another name: %s", got)
+	}
+}
+
 // A page's raw HTML gives no element one of Zonewiki's ids or names (its
 // scripts find elements by id, the browser by name: window.x): theirs get
 // "user-content-" in front, however written, and a label's for and an

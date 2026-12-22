@@ -290,7 +290,7 @@ Android installs it as a real app only over HTTPS.
 Plain `http://` is fine on localhost.
 Anywhere else, read this first.
 
-- **Use HTTPS.** Over plain `http://` your password, your login and your pages travel unencrypted: anyone on the same Wi-Fi can read them and sign in as you.
+- **Use HTTPS.** Over plain `http://` your password, your login and your pages travel unencrypted: anyone on the same Wi-Fi can read them and sign in as you. Whoever writes a page can also have your browser open addresses of your Zonewiki when you read it, without a click.
 - **Give every user a long, unique password.** There is no second factor.
 - **For just yourself, prefer a VPN** (WireGuard, Tailscale) to a public address.
 - **Know who can read what.** Every user reads the main space (unless its owners narrowed it) and the spaces they are in, never other users' private pages. Private pages are hidden inside Zonewiki, not encrypted: whoever has the folder or its git history reads them all.
