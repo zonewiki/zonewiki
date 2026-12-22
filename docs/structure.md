@@ -100,8 +100,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   mentions.go, tell.go, notify.go, digest.go.
 - **internal/spaces**: Spaces (spacesstruct.go, New, sps), in Wiki, on
   content and news: spaces and groups (spaceops.go, spaceend.go,
-  spaceprivate.go, spaceshare.go, spacemakeprivate.go, spaceview.go,
-  spaceentries.go, spacemoves.go, spacetransfer.go, spacefolders.go,
+  spaceprivate.go, spaceview.go, spacemove.go,
+  spaceentries.go, spacemoves.go, spacetransfer.go,
   spaceask.go, groupops.go), the settings' edits (settingsedit.go; keys
   and users are internal/people), links.go, signup.go, forgot.go (reset
   mail), naming.go; texts: messages_spaces.go.
