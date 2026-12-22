@@ -168,8 +168,8 @@ func (ac *Access) privateTop(folder string) bool {
 // (ClaimUnsaved), where the files a new task's dialog sends wait for the
 // task and are committed as theirs alone; else the main space's (a task
 // deleted for good there). ok false while a task file can't be read
-// (FindStrict's error): the task may be in it, so whose they are can't be
-// told, and they are no one's. Under a layout other than OneStore also
+// (FindStrict's error) and none that can has the task: it may be in the
+// one that can't, so whose they are can't be told, and they are no one's. Under a layout other than OneStore also
 // ok false while the task store keeps some owner's files elsewhere than
 // the layout's folder of that owner (taskStoreOnLayout): an absent task
 // there would read as a free id, its files main's.
@@ -263,30 +263,41 @@ func taskFilesKept(l place.StoreLayout, owner Owner, id string) (string, bool) {
 // folder being renamed that the table still has when the walk ends (the
 // moment before HandOverRepo).
 func (ac *Access) TaskFolderAnywhere(id string) bool {
-	return ac.taskFolderAnywhere(ac.FileStore(), id)
-}
-
-// taskFolderAnywhere: TaskFolderAnywhere, asked of files, the wiki's. All
-// of it is asked within one walk over the stores, which fails where one
-// that was listed as it began isn't as it ends (router.ErrGone): files
-// alone answers "nothing there" for a folder in no store.
-func (ac *Access) taskFolderAnywhere(files storage.Files, id string) bool {
-	asked, held := false, false
-	err := ac.HistoriesIn(storage.LogAsk{In: storage.Whole()}, func(storage.History) error {
-		if !asked {
-			asked, held = true, ac.taskFolderHeld(files, id)
-		}
-		return nil
-	})
+	held, err := ac.TaskFolderHolds(id)
 	return err != nil || held
 }
 
+// TaskFolderHolds: TaskFolderAnywhere, with what can't be told apart: an
+// error where a folder couldn't be looked into before one was found that
+// holds something.
+func (ac *Access) TaskFolderHolds(id string) (bool, error) {
+	return ac.taskFolderHolds(ac.FileStore(), id)
+}
+
+// taskFolderHolds: TaskFolderHolds, asked of files, the wiki's. All
+// of it is asked within one walk over the stores, which fails where one
+// that was listed as it began isn't as it ends (router.ErrGone): files
+// alone answers "nothing there" for a folder in no store.
+func (ac *Access) taskFolderHolds(files storage.Files, id string) (held bool, err error) {
+	asked := false
+	err = ac.HistoriesIn(storage.LogAsk{In: storage.Whole()}, func(storage.History) error {
+		if asked {
+			return nil
+		}
+		asked = true
+		var err error
+		held, err = ac.taskFolderHeld(files, id)
+		return err
+	})
+	return held, err
+}
+
 // taskFolderHeld: one of the folders of tasks' files holds something of
-// the task id's, or can't say (TaskFolderAnywhere).
-func (ac *Access) taskFolderHeld(files storage.Files, id string) bool {
+// the task id's; an error where one can't say (TaskFolderHolds).
+func (ac *Access) taskFolderHeld(files storage.Files, id string) (bool, error) {
 	folders, err := ac.TaskFilesFolders()
 	if err != nil {
-		return true
+		return false, err
 	}
 	for _, folder := range folders {
 		held := false
@@ -295,13 +306,13 @@ func (ac *Access) taskFolderHeld(files storage.Files, id string) bool {
 			return false
 		})
 		if err != nil || held {
-			return true
+			return held, err
 		}
 		if _, err := files.List(context.Background(), folder+"/"+id+"/_assets"); err != nil {
-			return true
+			return false, err
 		}
 	}
-	return false
+	return false, nil
 }
 
 // TaskFilesFolders: every space's folder of tasks' files there may be,

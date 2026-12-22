@@ -324,6 +324,21 @@ func OnDiskOnly(t testing.TB, why string) {
 // listing that comes to it fails at.
 func Unlisted(t testing.TB, wk *wiki.Wiki, folder, rel string) {
 	t.Helper()
+	unread(t, wk, folder, rel+".md")
+}
+
+// TasksUnread: the tasks of the space folder alone can't be read until
+// the test's end: on git its _tasks folder can't be, in the SQLite store
+// the row of its task file rel (below _tasks/) is damaged.
+func TasksUnread(t testing.TB, wk *wiki.Wiki, folder, rel string) {
+	t.Helper()
+	unread(t, wk, folder+"/_tasks", folder+"/_tasks/"+rel)
+}
+
+// unread: on git the folder can't be read until the test's end, in
+// the SQLite store the row of the file rel is damaged.
+func unread(t testing.TB, wk *wiki.Wiki, folder, rel string) {
+	t.Helper()
 	data := wk.Store.Cfg.Data
 	if store.OpenerInUse() == nil {
 		shut := filepath.Join(data, filepath.FromSlash(folder))
@@ -338,7 +353,7 @@ func Unlisted(t testing.TB, wk *wiki.Wiki, folder, rel string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	res, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = ?", rel+".md")
+	res, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = ?", rel)
 	if err != nil {
 		t.Fatal(err)
 	}

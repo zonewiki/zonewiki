@@ -13,7 +13,8 @@ import (
 // A task whose file can't be read is no "no task" to the strict reads
 // (FindStrict, EveryStrict, IDsLocked): an unreadable open file, an
 // unreadable archive, and a lists folder that can't be listed, of any
-// owner, are ErrCorrupt; what is there to read is found as before.
+// owner, are ErrCorrupt. FindStrict and IDTakenLocked find a task of
+// another owner all the same.
 func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -50,8 +51,25 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 			if got, err := f.FindStrict("t1"); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("FindStrict: %v, %v", got, err)
 			}
-			if got, err := f.FindStrict("t2"); got != nil || !errors.Is(err, ErrCorrupt) {
-				t.Errorf("FindStrict of a task in a file read: %v, %v", got, err)
+			got, err = f.FindStrict("t2")
+			if c.name == "archive" { // alice's too: hers can't all be read
+				if got != nil || !errors.Is(err, ErrCorrupt) {
+					t.Errorf("FindStrict of a task whose owner's files can't all be read: %v, %v", got, err)
+				}
+			} else if err != nil || got == nil || got.Owner != taskmodel.UserOwner("alice") {
+				t.Errorf("FindStrict of a task of another owner: %v, %v", got, err)
+			}
+			if got, err := f.FindStrict("T2"); got != nil || !errors.Is(err, ErrCorrupt) {
+				t.Errorf("FindStrict of an id read in another case only: %v, %v", got, err)
+			}
+			if got, err := f.FindEachStrict([]string{"t2"}); got != nil || !errors.Is(err, ErrCorrupt) {
+				t.Errorf("FindEachStrict: %v, %v", got, err)
+			}
+			if taken, err := f.IDTakenLocked("T2"); taken != (c.name != "archive") || (err == nil) != taken {
+				t.Errorf("IDTakenLocked of an id read: %v, %v", taken, err)
+			}
+			if taken, err := f.IDTakenLocked("none"); taken || !errors.Is(err, ErrCorrupt) {
+				t.Errorf("IDTakenLocked of an id that isn't found: %v, %v", taken, err)
 			}
 			if got, err := f.EveryStrict(); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("EveryStrict: %v, %v", ids(got), err)

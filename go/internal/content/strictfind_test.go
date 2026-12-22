@@ -61,8 +61,9 @@ func strictFindHidden(t *testing.T, cn *Content) {
 }
 
 // An id held by a task in a file that can't be read, of any owner, isn't
-// free: a task isn't created under it (a dialog's id), nor brought back by
-// an undo, while it can't be told (ErrCorrupt), so no two tasks share it.
+// free: while it can't be told, a task sent with it (a dialog's id) is
+// created under the server's own, and an undo brings none back under it
+// (ErrCorrupt), so no two tasks share it.
 func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
 	parallel := func(t *testing.T) { // the SQLite store's double is set in the package's store.OpenerInUse(): one at a time
 		if store.OpenerInUse() == nil {
@@ -80,8 +81,8 @@ func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
 		ph := sharedtest.HoldPages(t, cn)
 		data.Set("list", ownList(t, ph, cn, "alice"))
 		data.Set("id", strictFindID)
-		if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); !errors.Is(err, taskfiles.ErrCorrupt) {
-			t.Errorf("created under an id a file that can't be read may hold: %v", err)
+		if task, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err != nil || task.ID == strictFindID || !tasklogic.UUID4RE.MatchString(task.ID) {
+			t.Errorf("created under an id a file that can't be read may hold, or not at all: %+v, %v", task, err)
 		}
 	})
 	t.Run("undo", func(t *testing.T) {

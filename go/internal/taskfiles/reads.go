@@ -138,18 +138,46 @@ func (s *Store) Find(id string) *Task {
 	return folded
 }
 
-// FindStrict: Find read as a write reads (readOwnerStrict): a task file
-// or a lists folder that can't be read is ErrCorrupt, never "no task", for
-// what an absent task lets through (a folder claimed for a new task's
-// files, an unfollowed id dropped).
+// FindStrict: Find read as a write reads (readOwnerStrict): where a task
+// file or a lists folder can't be read, an id not found is ErrCorrupt,
+// never "no task", for what an absent task lets through (a folder claimed
+// for a new task's files). A task of exactly that id in the files of
+// another owner, all of whose files are read, is found all the same: one
+// space that can't be read keeps no other space's tasks from their
+// readers. Of two owners' tasks of one id it is the first in EveryOwner's
+// order whose files can be read, as its own (Task.Owner).
 func (s *Store) FindStrict(id string) (*Task, error) {
-	found, err := s.FindEachStrict([]string{id})
-	return found[id], err
+	s.readLock()
+	defer s.readUnlock()
+	tasks, err := s.everyRead()
+	t := pickID(tasks, id)
+	if err != nil && (t == nil || t.ID != id) {
+		return nil, err
+	}
+	return t, nil
 }
 
-// FindEachStrict: FindStrict of each of ids, the task files read once for
-// all of them: by id, the task found (an id found in no case is absent).
-// No ids reads nothing.
+// pickID: of tasks the first of the id, else the first whose id is it in
+// another case, nil for none.
+func pickID(tasks []*Task, id string) *Task {
+	var folded *Task
+	for _, t := range tasks {
+		if t.ID == id {
+			return t
+		}
+		if folded == nil && strings.EqualFold(t.ID, id) {
+			folded = t
+		}
+	}
+	return folded
+}
+
+// FindEachStrict: the task of each of ids, as FindStrict finds it where
+// every file can be read, the task files read once for all of them: by id
+// (an id found in no case is absent). Unlike FindStrict it fails whole
+// where one can't be: what moves files by the answer (MendTaskFiles) would
+// take those of a task that couldn't be read to another space's task of
+// the same id. No ids reads nothing.
 func (s *Store) FindEachStrict(ids []string) (map[string]*Task, error) {
 	if len(ids) == 0 {
 		return map[string]*Task{}, nil
@@ -162,18 +190,8 @@ func (s *Store) FindEachStrict(ids []string) (map[string]*Task, error) {
 	}
 	found := map[string]*Task{}
 	for _, id := range ids {
-		var folded *Task
-		for _, t := range tasks {
-			if t.ID == id {
-				folded = t
-				break
-			}
-			if folded == nil && strings.EqualFold(t.ID, id) {
-				folded = t
-			}
-		}
-		if folded != nil {
-			found[id] = folded
+		if t := pickID(tasks, id); t != nil {
+			found[id] = t
 		}
 	}
 	return found, nil
@@ -191,15 +209,40 @@ func (s *Store) EveryStrict() ([]*Task, error) {
 // everyStrict: every owner's open tasks, then their closed ones (the
 // archives too), each owner's read by readOwnerStrict.
 func (s *Store) everyStrict() ([]*Task, error) {
+	tasks, err := s.everyRead()
+	if err != nil {
+		return nil, err
+	}
+	return tasks, nil
+}
+
+// everyRead: everyStrict's tasks of the owners whose files can all be
+// read, with the first error of the others: a task that isn't among them
+// may be in a file that wasn't read.
+func (s *Store) everyRead() (tasks []*Task, err error) {
 	var open, closed []*Task
 	for _, o := range s.EveryOwner() {
-		a, c, err := s.readOwnerStrict(Everyone, o)
-		if err != nil {
-			return nil, err
+		a, c, unread := s.readOwnerStrict(Everyone, o)
+		if unread != nil {
+			if err == nil {
+				err = unread
+			}
+			continue
 		}
 		open, closed = append(open, a...), append(closed, c...)
 	}
-	return slices.Concat(open, closed), nil
+	return slices.Concat(open, closed), err
+}
+
+// IDTakenLocked: some owner's task has the id, in any case (IDsLocked). An
+// error where none that can be read has it and some owner's files can't be
+// read: whether it is free can't be told.
+func (s *Store) IDTakenLocked(id string) (bool, error) {
+	tasks, err := s.everyRead()
+	if pickID(tasks, id) != nil {
+		return true, nil
+	}
+	return false, err
 }
 
 // IDsLocked: the ids of every owner's tasks, in lower case, so a restored

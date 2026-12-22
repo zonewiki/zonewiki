@@ -48,26 +48,14 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	t := tk.newTask()
-	// id: the id its dialog made up, so that the files pasted there before
-	// it was saved are its files (TaskUploadPlace). One of Zonewiki's form, that
-	// no task has, and whose folder, if it has one, is user's: the files
-	// they pasted (SeesTaskFiles), not another's nor a deleted task's.
 	if data.Has("id") && !data.Null("id") {
 		id, err := tasklogic.AsStr(data["id"], "id")
 		if err != nil {
 			return nil, err
 		}
-		if !tasklogic.UUID4RE.MatchString(id) {
-			return nil, refusal.Refuse(msgTaskIdNotNew)
-		}
-		taken, err := tk.TaskFiles.IDsLocked()
-		if err != nil {
+		if t.ID, err = tk.dialogIDLocked(user, id, t.ID); err != nil {
 			return nil, err
 		}
-		if taken[id] || tk.TaskFolderAnywhere(id) && !tk.SeesTaskFiles(user, id) {
-			return nil, refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
-		}
-		t.ID = id
 	}
 	if err := tk.applyTaskFields(user, t, data, true); err != nil {
 		return nil, err
@@ -97,6 +85,39 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 	tk.DropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
 	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
 	return t, nil
+}
+
+// dialogIDLocked: the id a new task of user's gets that was sent with the
+// id its dialog made up, so that the files pasted there before it was saved
+// are its files (TaskUploadPlace): that one, where it is of Zonewiki's
+// form, no task has it, and its folder, if it has one, is user's: the files
+// they pasted (SeesTaskFiles), not another's nor a deleted task's; else the
+// task is refused. While a space can't be read, an id found nowhere may be
+// one of its tasks' (which a second task of that id would hide, or show its
+// files): then it stays only where user claimed it for this task, as it was
+// proved free then (OwnUnsaved), and the task gets made, the server's own,
+// otherwise. A create sent twice then may make two tasks. The caller holds
+// the task files' lock.
+func (tk *Tasks) dialogIDLocked(user access.Asker, id, made string) (string, error) {
+	if !tasklogic.UUID4RE.MatchString(id) {
+		return "", refusal.Refuse(msgTaskIdNotNew)
+	}
+	taken, err := tk.TaskFiles.IDTakenLocked(id)
+	if err == nil && !taken {
+		var held bool
+		held, err = tk.TaskFolderHolds(id)
+		taken = held && !tk.SeesTaskFiles(user, id)
+	}
+	switch {
+	case err != nil && tk.OwnUnsaved(user, id):
+		return id, nil
+	case err != nil:
+		oplog.Logf("whether the id of a new task is free can't be told, so it gets another: %v", err)
+		return made, nil
+	case taken:
+		return "", refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
+	}
+	return id, nil
 }
 
 // writeNewTaskLocked writes the open tasks active with the new task t in

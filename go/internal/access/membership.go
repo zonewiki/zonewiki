@@ -54,8 +54,9 @@ func AsUser(name string) Asker { return askerpkg.User(name) }
 // pasted for the id it made up) they are who put the first one there's
 // alone (UnsavedBy), as theirs as their private place is; once there is
 // none any more (deleted for good: the files stay, for the undo) no one's.
-// A wiki not named yet has no users: no one's; and while a task file can't
-// be read (FindStrict's error), no one's either.
+// A wiki not named yet has no users: no one's; and of an id found in no
+// task while a task file can't be read (FindStrict's error), no one's
+// either.
 func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) {
 		return false
@@ -73,6 +74,14 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && ac.CanSeeTask(user, t)
 	}
+	return ac.OwnUnsaved(user, id)
+}
+
+// OwnUnsaved: the folder of the task id was claimed by user for a new task
+// not made yet (ClaimUnsaved, UnsavedBy), so the id was no task's then;
+// asked as their private place is, so a connection not given that owns
+// none.
+func (ac *Access) OwnUnsaved(user Asker, id string) bool {
 	return ac.Own(place.Place{Kind: place.OfUser, Name: ac.UnsavedBy(id)}, user)
 }
 

@@ -98,7 +98,8 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
   (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 // A new task takes the id its files were uploaded for, or one made up now:
 // always one, so a create sent again after it got no answer can't make the
-// task twice (the server refuses an id it has).
+// task twice (the server refuses an id it has; while it can't read a space
+// it makes the task under an id of its own: the answer's is the task's).
 const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
 if (app.descTextarea) {

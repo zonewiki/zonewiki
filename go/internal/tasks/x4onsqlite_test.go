@@ -120,8 +120,8 @@ func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) 
 	ph := sharedtest.HoldPages(t, cn)
 	data.Set("list", ownList(t, ph, cn, "alice"))
 	data.Set("id", "0a1b2c3d-0000-4000-8000-00000000cccc")
-	if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
-		t.Error("a task is created under an id while _tasks/files can't be looked into")
+	if task, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err != nil || task.ID == "0a1b2c3d-0000-4000-8000-00000000cccc" {
+		t.Errorf("a task is created under an id while _tasks/files can't be looked into, or not at all: %+v, %v", task, err)
 	}
 }
 

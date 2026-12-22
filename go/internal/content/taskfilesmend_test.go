@@ -51,8 +51,8 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 
 // Where a space's folder of tasks' files can't be looked into (the main
 // space's, its mode taken away), whether it holds a folder of an id can't
-// be told: a dialog's upload doesn't claim the id, nor is a task created
-// under it, as if its files were there. (A file in its place holds no
+// be told: a dialog's upload doesn't claim the id, and a task sent
+// with it is created under the server's own. (A file in its place holds no
 // folder: the store says nothing is there.)
 func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into; SQLite's case: TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto")
@@ -76,8 +76,8 @@ func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	data.Set("list", ownList(t, ph, cn, "alice"))
 	data.Set("id", "0a1b2c3d-0000-4000-8000-00000000cccc")
-	if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
-		t.Error("a task is created under an id while _tasks/files can't be looked into")
+	if task, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err != nil || task.ID == "0a1b2c3d-0000-4000-8000-00000000cccc" {
+		t.Errorf("a task is created under an id while _tasks/files can't be looked into, or not at all: %+v, %v", task, err)
 	}
 }
 

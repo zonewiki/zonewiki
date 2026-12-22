@@ -51,7 +51,7 @@ var accessExports = []string{
 	"Access.SeenFiles", "Access.SeenFolders", "Access.SeenScope", "Access.SeersAmong", "Access.SeesFile",
 	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.SpaceWords", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
-	"Access.TaskFolderAnywhere", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",
+	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",
 	"Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadFiles", "Access.UploadsKept", "Access.WalkMainPages",
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
@@ -80,7 +80,7 @@ var accessExports = []string{
 	// Place's former methods the doors didn't call (Finds, Own,
 	// RestoredBy), the wiki's helpers and the messages of its refusals, which
 	// the doors get from its operations.
-	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.RestoredBy", "GroupHomeText", "ImportDepth",
+	"Access", "Access.Store", "Access.Finds", "Access.Own", "Access.OwnUnsaved", "Access.RestoredBy", "GroupHomeText", "ImportDepth",
 	"MsgGroupNameKept", "MsgGroupNotUser", "MsgGuide", "MsgListChangedHidden",
 	"MsgListGroupNotMember", "MsgListNoPrivateSpace", "MsgNoPage", "MsgNoPrivate", "MsgPlaceWhoNobody",
 	"MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceGuide", "MsgSpaceName", "MsgSpaceReadsOnly",

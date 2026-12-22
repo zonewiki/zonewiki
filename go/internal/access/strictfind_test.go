@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -65,6 +66,55 @@ func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
 	}
 	if ac.SeesTaskFiles(alice, id) {
 		t.Error("seen by the uploader while a task file can't be read")
+	}
+}
+
+// A space whose task files can't be read keeps no other space's task from
+// its readers: its files are kept in its own space's folder and seen by who
+// sees it, also where the space that can't be read has a task of the same
+// id, whose files stay no one's: neither its members nor the found task's
+// readers reach its folder. An id only the unread one has is no one's.
+func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
+	ac := opsAccess(t)
+	const main, twin, hidden = "0a1b2c3d-0000-4000-8000-0000000000a1", "0a1b2c3d-0000-4000-8000-0000000000a2", "0a1b2c3d-0000-4000-8000-0000000000a3"
+	file := func(ids ...string) string {
+		var tasks []string
+		for _, id := range ids {
+			tasks = append(tasks, `{"id":"`+id+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}`)
+		}
+		return "[" + strings.Join(tasks, ",") + "]"
+	}
+	garden := ac.TaskFiles.OpenPath(taskmodel.SpaceOwner("garden"))
+	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(taskmodel.SharedOwner())), file(main, twin))
+	putTestFile(t, ac, strictFindRel(t, ac, garden), file(twin, hidden))
+	frank, bob := AsUser("frank"), AsUser("bob") // bob is in garden
+	check := func(when, id, folder string, who map[string]bool) {
+		t.Helper()
+		if got, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok != (folder != "") || ok && got != folder {
+			t.Errorf("%s: the files of %s kept in %q, %v; want %q", when, id, got, ok, folder)
+		}
+		for name, want := range who {
+			if got := ac.SeesTaskFiles(AsUser(name), id); got != want {
+				t.Errorf("%s: %s sees the files of %s: %v", when, name, id, got)
+			}
+		}
+	}
+	at := func(space, id string) string { return space + "/_tasks/files/" + id + "/_assets" }
+	check("all read", twin, at("main", twin), map[string]bool{"frank": true, "bob": true})
+	check("all read", hidden, at("garden", hidden), map[string]bool{"frank": false, "bob": true})
+	if store.OpenerInUse() == nil {
+		modetest.Unreadable(t, garden)
+	} else {
+		seenStoresDamage(t, ac, strictFindRel(t, ac, garden))
+	}
+	ac.TaskFiles.ForgetParsed()
+	check("garden unread", main, at("main", main), map[string]bool{"frank": true, "bob": true, "dana": true})
+	check("garden unread", twin, at("main", twin), map[string]bool{"frank": true, "bob": true})
+	check("garden unread", hidden, "", map[string]bool{"frank": false, "bob": false, "dana": false})
+	for _, u := range []Asker{frank, bob} {
+		if ac.CanSeePath(u, at("garden", twin)+"/a.png") {
+			t.Errorf("%s sees garden's file of a task that can't be read", u.Name)
+		}
 	}
 }
 
@@ -255,7 +305,7 @@ func TestATaskFolderIsAnywhereWhereItsStoreLeaves(t *testing.T) {
 				scan(true)
 			}
 		}}
-		if !ac.taskFolderAnywhere(files, id) || !files.walked {
+		if held, err := ac.taskFolderHolds(files, id); !held && err == nil || !files.walked {
 			t.Errorf("the store gone while asked, back again %v: the id's folder is nowhere (walked %v)", back, files.walked)
 		}
 	}
