@@ -149,6 +149,38 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 	}
 }
 
+// Make private again too asks the list as stored, under its file's lock:
+// bob added since the question (written to the file, not yet in effect)
+// refuses it, no list or task of the space moved out of his reach and the
+// space not ended.
+func TestMakePrivateAgainIsRefusedForAMemberAddedInBetween(t *testing.T) {
+	wk := shedWithLists(t)
+	alice := access.AsUser("alice")
+	makePrivateBefore(t, wk)
+	yes := wk.MakePrivateYes(alice, "shed")
+	if yes == "" {
+		t.Fatal("not offered")
+	}
+	made := filesUnder(t, wk, wk.TaskFiles.Dir(shedOwner))
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("title = The shed\nmembers = alice:owns, bob\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, alice, "shed", yes)
+	})
+	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "alone") {
+		t.Errorf("made private again: %v", err)
+	}
+	if held, err := wk.OwnerHolds(shedPrivate); err != nil || held.Any() || !maps.Equal(made, filesUnder(t, wk, wk.TaskFiles.Dir(shedOwner))) {
+		t.Errorf("a list moved: %+v, %v", held, err)
+	}
+	wk.TakeSpacesNow()
+	if sp, _ := wk.Space("shed"); sp.Ended || !strings.Contains(spacesMembersOf(t, wk, "shed"), "bob") {
+		t.Errorf("ended, or bob is out: %+v", sp)
+	}
+}
+
 // A list of the same name in the made space and in the private space it
 // was going to refuses Make private again before anything moves: two
 // lists are never merged.
