@@ -124,8 +124,8 @@ func formatCutOff(dir string, p FormatProgress, err error) error {
 // progress that can't be read (formatCutOff); then the format: a newer
 // Zonewiki's refused; format 3 named to zonewiki format; a folder without
 // the file that keeps a store per space (splitWikiErrorIn: a wiki in
-// ReposFormat that lost it) told to put it back; formats 1 and 2,
-// and a folder without the file that is a wiki from before it or holds
+// ReposFormat that lost it; one in SQLite: formatNone) told to put it
+// back; formats 1 and 2, and a folder without the file that is a wiki from before it or holds
 // files (filesWithoutFormat, as NewWikiError judges it), sent to Zonewiki
 // 0.9 first (filesWithoutFormatError's words where it holds files); a
 // folder that can't be looked at refused. Nil in ReposFormat, and for a
@@ -153,7 +153,7 @@ func FormatRefusalIn(dir string) error {
 	case err != nil:
 		return err
 	case old:
-		return formatTooOld(0)
+		return formatNone(dir)
 	default:
 		return filesWithoutFormatError(dir, names)
 	}
@@ -172,6 +172,25 @@ func newerFormat(n int) error {
 func formatTooOld(n int) error {
 	return fmt.Errorf("this wiki's files are in format %d (%s; 0: none, from before the file), older than zonewiki format takes on: start it once with Zonewiki 0.9, which takes it to format %d, then run zonewiki format and start again",
 		n, OldFormatFileName, TabsFormat)
+}
+
+// formatNone: FormatRefusalIn's words for the folder dir, served before
+// and without a format file: where a store that keeps a wiki whole has
+// its database there (openStore: SQLite), a wiki that lost the file,
+// told to put it back; else one from before it (formatTooOld). An error
+// too where the database can't be looked for.
+func formatNone(dir string) error {
+	if openStore == nil {
+		return formatTooOld(0)
+	}
+	switch _, err := os.Lstat(filepath.Join(dir, DBName)); {
+	case errors.Is(err, fs.ErrNotExist):
+		return formatTooOld(0)
+	case err != nil:
+		return fmt.Errorf("%s can't be looked for in %s, to see whether the wiki there lost its %s (%v)", DBName, dir, FormatFileName, err)
+	}
+	return fmt.Errorf("the wiki in %s (%s) has lost its %s: put it back (%d for a wiki on a space's paths), from a backup where there is one, and start again",
+		dir, DBName, FormatFileName, ReposFormat)
 }
 
 // FormatStageDirName: the stage's own folder in .zone (format-stage/,
