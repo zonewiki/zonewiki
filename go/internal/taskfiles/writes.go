@@ -939,10 +939,30 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 // and, where it landed, kept with the tasks of its last text by the stamp
 // the store gave it (Landed.At), so the next read doesn't parse what was
 // just written; none on an error (parsed again on the next read). The
-// read basis takes the stamps it landed (rebased).
+// read basis takes the stamps it landed (rebased). Every landing of task
+// files comes by here, landed by the store or by who planned it
+// (TaskLanding.Settle), so here is told which tasks they hold (Filed).
 func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 	s.settleParsed(tl, d, err)
 	s.forgetLive() // never under parsed: moves.mu is taken outside it
+	s.filed(tl, err)
+}
+
+// filed: Filed told the tasks of tl's files, where the landing that
+// answered err placed any of them.
+func (s *Store) filed(tl *taskLanding, err error) {
+	if s.Filed == nil || !placedSome(err) {
+		return
+	}
+	ids := map[string]bool{}
+	for _, tasks := range tl.last {
+		for _, t := range tasks {
+			ids[strings.ToLower(t.ID)] = true
+		}
+	}
+	if len(ids) > 0 {
+		s.Filed(ids)
+	}
 }
 
 // settleParsed: settle's parse cache and read basis.

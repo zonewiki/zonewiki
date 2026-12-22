@@ -334,3 +334,128 @@ func TestTheSpacesListNamesNeverKeepAPendingRegistry(t *testing.T) {
 		t.Errorf("the names once it was dropped: %v, %v", names, ok)
 	}
 }
+
+// unsavedRestart: the claims forgotten but for their file, as a start finds
+// them.
+func unsavedRestart(ac *Access) {
+	ac.UnsavedFiles.Lock()
+	defer ac.UnsavedFiles.Unlock()
+	ac.UnsavedFiles.by, ac.UnsavedFiles.free = nil, nil
+}
+
+// The claims an earlier run left: one whose id a task has ends at the start
+// (Zonewiki stopped between the task's landing and the claim's end), also
+// while another space can't be read; one of an id no task has is known to
+// be free once every task was read. While one can't be, it is still its
+// uploader's folder, and no proof that the id is free.
+func TestTheStartEndsTheClaimsOfIdsTasksHave(t *testing.T) {
+	ac := opsAccess(t)
+	alice := AsUser("alice")
+	const had, free, hidden = "0a1b2c3d-0000-4000-8000-0000000000b1", "0a1b2c3d-0000-4000-8000-0000000000b2", "0a1b2c3d-0000-4000-8000-0000000000b3"
+	task := func(id string) string {
+		return `[{"id":"` + id + `","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
+	}
+	for _, id := range []string{had, free, hidden} {
+		if !ac.ClaimUnsaved(alice, id) || !ac.OwnUnsaved(alice, id) || ac.OwnUnsaved(AsUser("bob"), id) {
+			t.Fatalf("%s isn't alice's claim", id)
+		}
+	}
+	start := func() {
+		unsavedRestart(ac)
+		ac.TaskFiles.ForgetParsed()
+		if ac.OwnUnsaved(alice, free) {
+			t.Error("a claim read from the file alone proves its id free")
+		}
+		ac.TaskFiles.Lock()
+		ac.KeepUnsaved()
+		ac.TaskFiles.Unlock()
+	}
+	garden := strictFindRel(t, ac, ac.TaskFiles.OpenPath(taskmodel.SpaceOwner("garden")))
+	start()
+	if !ac.OwnUnsaved(alice, free) {
+		t.Error("a claim no task has the id of isn't kept by a start that read every task")
+	}
+	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(taskmodel.SharedOwner())), task(had))
+	putTestFile(t, ac, garden, task(hidden))
+	if store.OpenerInUse() == nil {
+		modetest.Unreadable(t, filepath.Join(ac.Cfg.Data, garden))
+	} else {
+		seenStoresDamage(t, ac, garden)
+	}
+	start()
+	for id, by := range map[string]string{had: "", free: "alice", hidden: "alice"} {
+		if got := ac.UnsavedBy(id); got != by || ac.OwnUnsaved(alice, id) {
+			t.Errorf("%s, garden unread: claimed by %q, want %q; proof %v", id, got, by, ac.OwnUnsaved(alice, id))
+		}
+	}
+}
+
+// A claim whose end can't be written has ended all the same: nobody's
+// while Zonewiki runs, and no proof after a start.
+func TestAClaimEndsThoughItsFileCantBeWritten(t *testing.T) {
+	ac := opsAccess(t)
+	alice := AsUser("alice")
+	const id = "0a1b2c3d-0000-4000-8000-0000000000c1"
+	if !ac.ClaimUnsaved(alice, id) {
+		t.Fatal("no claim")
+	}
+	path := ac.StatePath("unsaved-files.json")
+	kept, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustDo(t, os.Remove(path))
+	mustDo(t, os.MkdirAll(filepath.Join(path, "x"), 0o755)) // no rename goes over it
+	ac.DropUnsaved(map[string]bool{id: true})
+	if ac.UnsavedBy(id) != "" || ac.OwnUnsaved(alice, id) {
+		t.Error("the claim still stands")
+	}
+	mustDo(t, os.RemoveAll(path))
+	mustDo(t, os.WriteFile(path, kept, 0o600))
+	unsavedRestart(ac)
+	if ac.UnsavedBy(id) != "alice" || ac.OwnUnsaved(alice, id) {
+		t.Errorf("after a start, the file as it was: by %q, proof %v", ac.UnsavedBy(id), ac.OwnUnsaved(alice, id))
+	}
+}
+
+// A task of the id landed while its claim is made ends it: the tasks are
+// asked again once the claim is kept.
+func TestAClaimMadeWhileItsTaskLandsIsNone(t *testing.T) {
+	ac := opsAccess(t)
+	const id = "0a1b2c3d-0000-4000-8000-0000000000c2"
+	users, landed := ac.TaskFiles.Users, false
+	ac.TaskFiles.Users = func() []string {
+		if raw, _ := os.ReadFile(ac.StatePath("unsaved-files.json")); !landed && strings.Contains(string(raw), id) {
+			landed = true
+			putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(taskmodel.SharedOwner())), `[{"id":"`+id+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`)
+		}
+		return users()
+	}
+	if ac.ClaimUnsaved(AsUser("alice"), id) || !landed || ac.UnsavedBy(id) != "" {
+		t.Errorf("claimed by %q, landed %v", ac.UnsavedBy(id), landed)
+	}
+}
+
+// Why a space's task folders can't be listed is logged once, not at every
+// opening of a task's file, and again after they could be.
+func TestAnUnlistedTaskFolderIsLoggedOnce(t *testing.T) {
+	accessOnDiskOnly(t, "a folder that can't be listed and then can (chmod) only a disk has")
+	ac := opsAccess(t)
+	lists := filepath.Join(ac.Cfg.Data, "garden", "_tasks", "lists")
+	mustDo(t, os.MkdirAll(lists, 0o755))
+	ask := func() int {
+		return strings.Count(stderrOf(t, func() {
+			for range 3 {
+				ac.SeesTaskFiles(AsUser("frank"), "0a1b2c3d-0000-4000-8000-0000000000c3")
+			}
+		}), "task files:")
+	}
+	modetest.Unreadable(t, lists)
+	first, second := ask(), ask()
+	mustDo(t, os.Chmod(lists, 0o755))
+	whole := ask()
+	mustDo(t, os.Chmod(lists, 0))
+	if again := ask(); first != 1 || second != 0 || whole != 0 || again != 1 {
+		t.Errorf("logged %d, then %d, listed %d, unlisted again %d; want 1, 0, 0, 1", first, second, whole, again)
+	}
+}

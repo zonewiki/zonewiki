@@ -82,7 +82,6 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 	if err := tk.writeNewTaskLocked(user, t, active, message); err != nil {
 		return t, err
 	}
-	tk.DropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
 	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
 	return t, nil
 }
@@ -94,28 +93,29 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 // they pasted (SeesTaskFiles), not another's nor a deleted task's; else the
 // task is refused. While a space can't be read, an id found nowhere may be
 // one of its tasks' (which a second task of that id would hide, or show its
-// files): then it stays only where user claimed it for this task, as it was
-// proved free then (OwnUnsaved), and the task gets made, the server's own,
+// files): then it stays only where user claimed it for this task, as no task
+// has had it since (OwnUnsaved), and the task gets made, the server's own,
 // otherwise. A create sent twice then may make two tasks. The caller holds
 // the task files' lock.
 func (tk *Tasks) dialogIDLocked(user access.Asker, id, made string) (string, error) {
 	if !tasklogic.UUID4RE.MatchString(id) {
 		return "", refusal.Refuse(msgTaskIdNotNew)
 	}
-	taken, err := tk.TaskFiles.IDTakenLocked(id)
+	ids, err := tk.TaskFiles.TakenLocked([]string{id})
+	taken := ids[id]
 	if err == nil && !taken {
 		var held bool
 		held, err = tk.TaskFolderHolds(id)
 		taken = held && !tk.SeesTaskFiles(user, id)
 	}
 	switch {
+	case taken:
+		return "", refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
 	case err != nil && tk.OwnUnsaved(user, id):
 		return id, nil
 	case err != nil:
 		oplog.Logf("whether the id of a new task is free can't be told, so it gets another: %v", err)
 		return made, nil
-	case taken:
-		return "", refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
 	}
 	return id, nil
 }

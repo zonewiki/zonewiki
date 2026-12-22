@@ -13,7 +13,7 @@ import (
 // A task whose file can't be read is no "no task" to the strict reads
 // (FindStrict, EveryStrict, IDsLocked): an unreadable open file, an
 // unreadable archive, and a lists folder that can't be listed, of any
-// owner, are ErrCorrupt. FindStrict and IDTakenLocked find a task of
+// owner, are ErrCorrupt. FindStrict and TakenLocked find a task of
 // another owner all the same.
 func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 	for _, c := range []struct {
@@ -65,11 +65,8 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 			if got, err := f.FindEachStrict([]string{"t2"}); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("FindEachStrict: %v, %v", got, err)
 			}
-			if taken, err := f.IDTakenLocked("T2"); taken != (c.name != "archive") || (err == nil) != taken {
-				t.Errorf("IDTakenLocked of an id read: %v, %v", taken, err)
-			}
-			if taken, err := f.IDTakenLocked("none"); taken || !errors.Is(err, ErrCorrupt) {
-				t.Errorf("IDTakenLocked of an id that isn't found: %v, %v", taken, err)
+			if taken, err := f.TakenLocked([]string{"T2", "none"}); taken["T2"] != (c.name != "archive") || taken["none"] || !errors.Is(err, ErrCorrupt) {
+				t.Errorf("TakenLocked: %v, %v", taken, err)
 			}
 			if got, err := f.EveryStrict(); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("EveryStrict: %v, %v", ids(got), err)

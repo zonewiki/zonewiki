@@ -94,7 +94,8 @@ type Access struct {
 	// task had their id (a new task's dialog pastes a file for the id it
 	// made up, before its first Save), by id: who put it there, and when.
 	// Until a task has the id its files are theirs alone (SeesTaskFiles);
-	// the record goes when the task is made (CreateTask), so the files are
+	// the record goes when a landing files a task of the id (DropUnsaved),
+	// whoever made it or brought it back, so the files are
 	// its readers' from then on, and a task deleted for good leaves them to
 	// no one (until an undo brings the task back). Kept in Zonewiki's
 	// folder, out of git (.zone/unsaved-files.json); one older than
@@ -104,6 +105,11 @@ type Access struct {
 		sync.Mutex
 		path string // the file the records were read from (a test's wiki is another)
 		by   map[string]pagefiles.UnsavedFile
+		// free: the ids of by known to be no task's since they were claimed:
+		// claimed in this run, or no task's when the start read every task
+		// (KeepUnsaved). One read from the file alone isn't: a task may have
+		// got its id as Zonewiki stopped (OwnUnsaved).
+		free map[string]bool
 	}
 
 	// SpaceLists: the lists by name of every space that is or was a made
@@ -153,6 +159,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Land:        ac.commitTasks,
 		CatchUp:     catchUp,
 		Carry:       carry,
+		Filed:       ac.DropUnsaved,
 		OpenMoves:   ac.openTaskMoves,
 		StoreOf:     ac.taskStoreOf,
 		GiveBack:    ac.giveTaskBack,

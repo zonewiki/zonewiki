@@ -133,6 +133,17 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if ticketed {
 		page, task, requested, unique = ticket.Page, ticket.Task, ticket.Name, false
 	}
+	// The client may ask for a name (after the conflict dialog). Looked at
+	// before the place is asked: a file refused claims no new task's id
+	// (TaskUploadPlace).
+	filename := originalName
+	if requested != "" {
+		filename = pagefiles.BaseName(requested)
+	}
+	if filename = pagefiles.UploadName(filename); filename == "" && !unique {
+		http.Error(w, "Bad Request", http.StatusBadRequest) // "..", ".git" and friends: not an asset name
+		return
+	}
 	owner, ours := sv.wk.Shared.UploadPlace(userOf(r), page)
 	// task: the file is for a task (its id; the dialog's, for a new one).
 	if id := task; id != "" {
@@ -162,22 +173,13 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
-		filename := hex.EncodeToString(raw) + ext
+		filename = hex.EncodeToString(raw) + ext
 		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, via string) error {
 			return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, filename, f, via, shared.UploadSeen{})
 		}) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]string{"url": pagefiles.PageUploadURLIn(sv.wk.Store.Layout(), owner, page, filename)})
-		return
-	}
-	// The client may ask for a name (after the conflict dialog).
-	filename := originalName
-	if requested != "" {
-		filename = pagefiles.BaseName(requested)
-	}
-	if filename = pagefiles.UploadName(filename); filename == "" {
-		http.Error(w, "Bad Request", http.StatusBadRequest) // "..", ".git" and friends: not an asset name
 		return
 	}
 	save, ok := sv.uploadSaver(w, r, f, owner, &filename)

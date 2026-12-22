@@ -152,6 +152,11 @@ type Store struct {
 	// refuses the move; a removal that fails is the start's). An error (what goes along can't be told)
 	// refuses the write before anything moves; nil: nothing goes along.
 	Carry func(moved []Moved) ([]storage.Write, []storage.Expect, error)
+	// Filed: the tasks ids (in lower case) lie in files a landing placed,
+	// told once it has (settle), whatever wrote them: a task made, brought
+	// back, imported or moved, and every other of those files. nil: no one
+	// is told.
+	Filed func(ids map[string]bool)
 	// OpenMoves: the open moves of tasks between stores (OpenMove), the
 	// oldest first; an error where they can't be told. nil: none (one
 	// store).
@@ -210,6 +215,12 @@ type Store struct {
 	looked atomic.Int64
 	// parsed: the task files kept parsed, by rel (peekFile).
 	parsed parsedFiles
+	// unlistedSaid: by owner, why their folders can't be listed, as last
+	// said in the log (saidUnlisted); its own lock.
+	unlistedSaid struct {
+		sync.Mutex
+		last map[Owner]string
+	}
 	// unsaid: how many words Unsaid handed out: none is said twice.
 	unsaid atomic.Int64
 }

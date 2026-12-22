@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -166,4 +169,89 @@ func TestTaskFilesOpenPastASpaceWhoseTasksCantBeRead(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A claim of a new task's id ends as any task of that id is written,
+// whoever writes it: made from an import and moved into dev, brought back
+// there by a restore of a delete, or by an undo from Changes. While dev's
+// tasks can't be read then, alice, who had claimed the id and isn't in dev,
+// gets another id for her new task, never that of dev's.
+func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
+	const id = "0a1b2c3d-0000-4000-8000-0000000000e1"
+	do := func(t *testing.T, wk *wiki.Wiki, who, method, target, body string) string {
+		t.Helper()
+		mux := http.NewServeMux()
+		web(wk).tasksRoutes(mux)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, withUser(httptest.NewRequest(method, target, strings.NewReader(body)), who))
+		return w.Body.String()
+	}
+	claim := func(t *testing.T, wk *wiki.Wiki, id string) {
+		t.Helper()
+		if _, ok := wk.Shared.TaskUploadPlace(access.AsUser("alice"), id); !ok {
+			t.Fatal("alice doesn't claim the id")
+		}
+	}
+	for name, write := range map[string]func(t *testing.T, wk *wiki.Wiki) string{
+		"imported and moved": func(t *testing.T, wk *wiki.Wiki) string {
+			wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev", "carol")
+			if code, _ := uploadHrefsPost(t, wk, "alice", "a.txt", "task", id); code != http.StatusOK {
+				t.Fatalf("alice's file: %d", code)
+			}
+			do(t, wk, "alice", "POST", "/api/tasks/import", `{"file":{"zone_tasks":1,"tasks":[{"id":"`+id+`","title":"Planted","private":true,"created_at":"2026-01-01T00:00:00Z"}]}}`)
+			var asked struct{ Confirm string }
+			_ = json.Unmarshal([]byte(do(t, wk, "alice", "PUT", "/api/tasks/"+id, `{"list":"dev/general"}`)), &asked)
+			do(t, wk, "alice", "PUT", "/api/tasks/"+id, `{"list":"dev/general","confirm":"`+asked.Confirm+`"}`)
+			wikitest.WithGroups(t, wk, nil, "alice", "bob:dev", "carol")
+			return id
+		},
+		"restored": func(t *testing.T, wk *wiki.Wiki) string {
+			claim(t, wk, id)
+			do(t, wk, "bob", "POST", "/api/tasks/restore", `{"tasks":[{"id":"`+id+`","title":"Plan","list":"dev/general","created_at":"2026-01-01T00:00:00Z"}]}`)
+			return id
+		},
+		"undone from Changes": func(t *testing.T, wk *wiki.Wiki) string {
+			var made string
+			wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+				made = wikitest.NewTask(ph, t, wk, "bob", "Plan", false, "list", "dev/general").ID
+			})
+			do(t, wk, "bob", "DELETE", "/api/tasks/"+made, "")
+			claim(t, wk, made)
+			entries, err := wk.Content.WikiChanges(access.AsUser("bob"), wiki.ChangesOf{}, 1)
+			if err != nil || len(entries) == 0 {
+				t.Fatal(entries, err)
+			}
+			w := saveChangedPost(wk, "bob", "/changes/undo", url.Values{"sha": {entries[0].Sha.String()}}, underPagesLock(web(wk), web(wk).undoChangesRoute))
+			if w.Code != http.StatusSeeOther {
+				t.Fatalf("the undo: %d %s", w.Code, w.Body)
+			}
+			return made
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, _ := unreadSpaceTasks(t)
+			x := write(t, wk)
+			if task := wk.Access.TaskFiles.Find(x); task == nil || task.Owner != taskmodel.SpaceOwner("dev") {
+				t.Fatalf("no task of the id in dev: %+v", task)
+			}
+			wikitest.TasksUnread(t, wk, "dev", "lists/general/tasks.json")
+			wk.Access.TaskFiles.ForgetParsed()
+			if code, got := unreadSpaceMake(t, wk, "alice", x); code != http.StatusCreated || got == x {
+				t.Errorf("alice's new task with the id of dev's: %d %q", code, got)
+			}
+		})
+	}
+}
+
+// An upload refused for its name, or as no file at all, claims no id of a
+// new task.
+func TestARefusedUploadClaimsNoId(t *testing.T) {
+	wk, _ := unreadSpaceTasks(t)
+	const id = "0a1b2c3d-0000-4000-8000-0000000000e2"
+	if code, _ := uploadHrefsPost(t, wk, "alice", "a.txt", "task", id, "filename", ".git"); code != http.StatusBadRequest {
+		t.Errorf("a file named .git: %d", code)
+	}
+	if _, ok := wk.Shared.TaskUploadPlace(access.AsUser("bob"), id); !ok {
+		t.Error("the id is alice's after a refused upload")
+	}
 }

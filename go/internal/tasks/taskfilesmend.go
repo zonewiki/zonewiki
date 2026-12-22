@@ -117,10 +117,12 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 // space, or the uploader's: a folder of no task, and one that already is
 // where it belongs, stays; so do all of them while the task files can't
 // be read (T9 of the B6.3 design: never "no task"), and a folder whose
-// files can't all be listed.
+// files can't all be listed. Before, the claims of new tasks' ids an
+// earlier run left are looked at (KeepUnsaved).
 func (tk *Tasks) MendTaskFiles() {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
+	tk.KeepUnsaved()
 	open, err := tk.openSequenceRels()
 	if err != nil {
 		oplog.Logf("the tasks' files outside their spaces' folders stay there: which changes across spaces are still open can't be read: %v", err)

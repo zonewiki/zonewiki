@@ -94,3 +94,18 @@ func TestReadFileReadsALinkRelativeToItsPage(t *testing.T) {
 		}
 	}
 }
+
+// A file upload_file refuses for what it was given claims no id of a new
+// task: another user may still claim it.
+func TestARefusedUploadFileClaimsNoId(t *testing.T) {
+	tl := uploadHrefsWiki(t)
+	const id = "0a1b2c3d-0000-4000-8000-0000000000f1"
+	for _, content := range [][2]string{{"text", ""}, {"content_base64", "&"}} {
+		if got, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", "a.txt", content[0], content[1], "page", id), "", access.AsUser("alice")); err == nil {
+			t.Errorf("%s %q is taken: %s", content[0], content[1], got)
+		}
+	}
+	if _, err := writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs("filename", "b.txt", "text", "x", "page", id), "", access.AsUser("bob")); err != nil {
+		t.Errorf("the id is alice's after a refused upload: %v", err)
+	}
+}

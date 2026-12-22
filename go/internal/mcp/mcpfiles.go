@@ -69,6 +69,14 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if args.Has("text") && args.Has("content_base64") {
 		return "", ToolErr("Give the file as text (a text file) or as content_base64 (any file), not both")
 	}
+	// The content before the place: a file refused claims no new task's id
+	// (TaskUploadPlace).
+	var data []byte
+	if args.Has("text") || args.Has("content_base64") {
+		if data, err = tl.uploadData(args.Has("content_base64"), text, encoded); err != nil {
+			return "", err
+		}
+	}
 	page, err := strArg(args, "page", false)
 	if err != nil {
 		return "", err
@@ -101,32 +109,39 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 			" (a taken name gets a number; " + tl.wk.Access.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
 			"Without a shell, call again with the file as text or content_base64 (at most " + store.FormatSize(toolUploadMax) + ").", nil
 	}
-	data := []byte(text)
-	if args.Has("content_base64") {
-		clean := strings.Map(func(r rune) rune {
-			if r == '\n' || r == '\r' || r == ' ' || r == '\t' {
-				return -1
-			}
-			return r
-		}, encoded)
-		if data, err = base64.StdEncoding.DecodeString(clean); err != nil {
-			if data, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(clean, "=")); err != nil {
-				return "", ToolErr("content_base64 isn't base64")
-			}
-		}
-	}
-	if len(data) == 0 {
-		return "", ToolErr("The file is empty")
-	}
-	if limit := min(int64(toolUploadMax), tl.wk.Store.Settings().UploadLimit()); int64(len(data)) > limit {
-		return "", ToolErr("Too large to pass in a tool call: at most " + store.FormatSize(limit) + ". " + ticketHint)
-	}
 	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mcpMark(args))
 	if err != nil {
 		return "", err
 	}
 	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(tl.wk.Store.Layout(), owner, page, name), nil
+}
+
+// uploadData: the bytes upload_file was given, as text or as base64;
+// refused where they aren't base64, are none, or too many for a call.
+func (tl *Tools) uploadData(isBase64 bool, text, encoded string) ([]byte, error) {
+	data := []byte(text)
+	if isBase64 {
+		clean := strings.Map(func(r rune) rune {
+			if r == '\n' || r == '\r' || r == ' ' || r == '\t' {
+				return -1
+			}
+			return r
+		}, encoded)
+		var err error
+		if data, err = base64.StdEncoding.DecodeString(clean); err != nil {
+			if data, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(clean, "=")); err != nil {
+				return nil, ToolErr("content_base64 isn't base64")
+			}
+		}
+	}
+	if len(data) == 0 {
+		return nil, ToolErr("The file is empty")
+	}
+	if limit := min(int64(toolUploadMax), tl.wk.Store.Settings().UploadLimit()); int64(len(data)) > limit {
+		return nil, ToolErr("Too large to pass in a tool call: at most " + store.FormatSize(limit) + ". " + ticketHint)
+	}
+	return data, nil
 }
 
 // UploadMarkdown: the markdown that links the upload name of owner under

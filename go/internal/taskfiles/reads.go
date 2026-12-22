@@ -234,15 +234,19 @@ func (s *Store) everyRead() (tasks []*Task, err error) {
 	return slices.Concat(open, closed), err
 }
 
-// IDTakenLocked: some owner's task has the id, in any case (IDsLocked). An
-// error where none that can be read has it and some owner's files can't be
-// read: whether it is free can't be told.
-func (s *Store) IDTakenLocked(id string) (bool, error) {
+// TakenLocked: those of ids that some owner's task has, in any case
+// (IDsLocked), the task files read once for all of them. With the error of
+// an owner whose files can't be read, where there is one: then whether the
+// others are free can't be told.
+func (s *Store) TakenLocked(ids []string) (taken map[string]bool, err error) {
 	tasks, err := s.everyRead()
-	if pickID(tasks, id) != nil {
-		return true, nil
+	taken = map[string]bool{}
+	for _, id := range ids {
+		if pickID(tasks, id) != nil {
+			taken[id] = true
+		}
 	}
-	return false, err
+	return taken, err
 }
 
 // IDsLocked: the ids of every owner's tasks, in lower case, so a restored
@@ -337,8 +341,8 @@ func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []
 	if err = owner.Check(); err != nil {
 		return nil, nil, err
 	}
-	if _, err = s.listedDirs(owner); err != nil {
-		oplog.Logf("task files: %v", err)
+	_, err = s.listedDirs(owner)
+	if s.saidUnlisted(owner, err); err != nil {
 		return nil, nil, ErrCorrupt
 	}
 	if active, err = s.openOf(who, owner, true); err != nil {
@@ -352,6 +356,26 @@ func (s *Store) readOwnerStrict(who asker.Asker, owner Owner) (active, closed []
 	}
 	active, closed = oneOfTwo(active, closed)
 	return active, closed, nil
+}
+
+// saidUnlisted logs err, why owner's task folders can't be listed, once
+// while it stays the same: every opening of a task's file reads them
+// (FindStrict). nil: they can, and the next error is said again.
+func (s *Store) saidUnlisted(owner Owner, err error) {
+	s.unlistedSaid.Lock()
+	defer s.unlistedSaid.Unlock()
+	if err == nil {
+		delete(s.unlistedSaid.last, owner)
+		return
+	}
+	if s.unlistedSaid.last[owner] == err.Error() {
+		return
+	}
+	if s.unlistedSaid.last == nil {
+		s.unlistedSaid.last = map[Owner]string{}
+	}
+	s.unlistedSaid.last[owner] = err.Error()
+	oplog.Logf("task files: %v", err)
 }
 
 // OwnerTasksStrict: owner's open tasks and every closed one, of every
