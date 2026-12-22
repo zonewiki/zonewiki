@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
@@ -81,13 +82,16 @@ func TestSpaceEraseTakenBackUnsynced(t *testing.T) {
 	}
 }
 
-// A folder mounted below one is found (/dev has some on any Linux), a
-// tree on one mount passes, a link in it isn't followed.
+// A folder mounted below one is found (/dev has some on any Linux), as is
+// one mounted itself, a tree on one mount passes, a link in it isn't followed.
 func TestMountBelow(t *testing.T) {
 	mounted := false
 	for _, dir := range []string{"/dev/shm", "/dev/pts", "/dev/mqueue"} {
 		if same, err := SameMount(dir, "/dev"); err == nil && !same {
 			mounted = true
+			if err := mountBelow(dir); err == nil || !strings.Contains(err.Error(), "mounted at "+dir+",") {
+				t.Errorf("%s, itself mounted: %v", dir, err)
+			}
 		}
 	}
 	if !mounted {

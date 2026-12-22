@@ -244,7 +244,7 @@ func borrowsFrom(dir, lender string) (bool, error) {
 	return false, nil
 }
 
-// mountBelow: nil where every folder below dir is on its parent's mount;
+// mountBelow: nil where dir and every folder below it is on its parent's mount;
 // refused where one isn't, as what is mounted there would be emptied with
 // dir, and where one can't be read, as that can't be told. A link isn't
 // followed. SameMount says what is told: on Linux every mount, a bind
@@ -255,7 +255,7 @@ func mountBelow(dir string) error {
 		if err != nil {
 			return fmt.Errorf("what is in %s can't be told (%w): not deleted", at, err)
 		}
-		if at == dir || !e.IsDir() {
+		if !e.IsDir() {
 			return nil
 		}
 		same, err := SameMount(at, filepath.Dir(at))
@@ -466,7 +466,7 @@ func (st *Store) DropSpaceRepo(id string) error {
 // EraseSpaceBytes: the folder of the space of the open deletion id,
 // which must be at the stage SpaceStageClean, deleted from the intent's
 // own folder, and nothing else: a link in it goes, what it leads to
-// stays; refused while anything is mounted below it (mountBelow). Done
+// stays; refused while anything is mounted at it or below (mountBelow). Done
 // where it is gone; an error where something of it can't be
 // deleted, the rest for the next run, the intent kept.
 func (st *Store) EraseSpaceBytes(id string) error {
