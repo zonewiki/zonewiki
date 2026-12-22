@@ -181,7 +181,8 @@ def test_a_link_in_the_wiki_is_no_page(bob, client, wiki):
     (wiki / layout.MAIN / "peek").symlink_to(wiki / layout.own("alice"))
     (wiki / layout.MAIN / "settings.md").symlink_to(wiki / ".zone/config")
     for path in ("/page/main/leak", "/page/main/peek/diary", "/page/main/settings", "/edit/main/leak", "/edit/main/peek/diary",
-                 "/history/main/leak", "/api/page-preview/main/leak", "/api/page-preview/main/peek/diary"):
+                 "/history/main/leak", "/api/page-preview/main/leak", "/api/page-preview/main/peek/diary",
+                 "/api/page-preview/main/leak?card=1", "/api/page-preview/main/peek/diary?card=1"):
         resp = bob.get(path, headers=HOST)
         body = resp.get_data(as_text=True)
         assert resp.status_code in (400, 404) and SECRET not in body and "[user " not in body, (path, resp.status_code)

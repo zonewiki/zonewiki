@@ -114,6 +114,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | GET    | `/search?q=...`       | Full-text search results page (up to 50, with a count; `&unlinked=1` as for the API) |
 | GET    | `/api/search?q=...`   | JSON search results (used by the search UI); its parameters below |
 | GET    | `/api/page-preview/<slug>` | `{ title, html }`: a page rendered for the search modal's preview pane (heading ids as `data-pid`, no task list embeds) |
+| GET    | `/api/page-preview/<slug>?card=1` | `{ title, where, text, section, changed }`: the same page as a link's preview card, plain text; see below |
 | GET    | `/api/pages`          | JSON list of all existing page slugs (for wikilink hints) |
 | GET    | `/api/mentionable`    | `{ names }`: the users a text can name with `@name` so that they are told, A–Z, without who asks: with `?page=<slug>` who reads that page, without it who a task can be given to. Empty in sharing mode, for a page the asker doesn't see and for a visitor (Mentions in the editor in `docs/spec/editor.md`) |
 | GET    | `/api/pages-list`     | The search modal's page list: each page the user sees, plus the built-in entries; not for a visitor (Page List in `docs/spec/navigation.md`) |
@@ -121,6 +122,15 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 `/api/search` takes `&unlinked=1`: only pages nothing links to, no tasks;
 `&notes=1`: only notes (Notes page's filter; then `limit` goes up to 1000);
 `&limit=N` (default 15, max 100).
+
+`/api/page-preview/<slug>?card=1` renders nothing and answers plain text (`pageCard`, `go/internal/web/linkcards.go`), refused wherever the page's preview is:
+
+- `where`: the names of the folders the page is in, its space's first, as its breadcrumb says them.
+- `text`: the page's tldr, else its first paragraph (`render.Opening`), cut at 300 characters.
+  Headings, lists, tables, quotes, code and images are passed over; a link gives its words and never its target, a bare address its host, and an embed or a `[[task:…]]` nothing.
+- `&section=<a heading's id>`: `section` is that heading and `text` the section's first paragraph, never the tldr; without such a heading, the page's card.
+- `changed`: when the page last changed, as the page says it ("3 days ago").
+- `text`, `section` and `changed` are left out where there is none.
 
 `/api/pages-list` gives each page with `slug`, `title`, `links` (backlinks), `private`, `group`, `note` (a note: the search modal's Notes filter), `mtime`, `created`, `edited`, plus the built-in entries (Changes, Deleted Pages with git; Tasks, Notes).
 

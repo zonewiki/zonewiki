@@ -200,6 +200,7 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
 READS = [
     "/page/main/index", "/page/main/garden", "/page/main/2026-01-01_10-00-00_old-note", "/page/~/alice/home/diary", "/page/main/nosuchpage",
     "/api/page-preview/main/garden", "/api/page-preview/~/alice/home/diary",
+    "/api/page-preview/main/garden?card=1", "/api/page-preview/~/alice/home/diary?card=1",
     "/pages", "/api/pages", "/api/pages-list", "/folder/", "/folder/spaces/~/alice", "/folder/spaces",
     f"/search?q={TASKWORD}", f"/search?q={SECRET}", "/search?q=garden", "/search?q=shop",
     f"/api/search?q={TASKWORD}", f"/api/search?q={SECRET}", "/api/search?q=garden", "/api/search?q=buy",

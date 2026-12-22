@@ -590,8 +590,21 @@ class TestPagePreview:
         page = client.get("/page/main/cited", headers=HOST).get_data(as_text=True)
         assert 'id="sources-1">Sources</h2>' in page
 
+    def test_card(self, client, wiki_dir):
+        # ?card=1: a link's preview card, plain text; without it the answer stays the pane's.
+        write_page(wiki_dir, "main/plot/garden", "# Garden\n\nWhere *things* grow.\n\n## Beds\n\nSoil.\n")
+        path = "/api/page-preview/main/plot/garden"
+        card = client.get(f"{path}?card=1", headers=HOST).get_json()
+        assert card.pop("where")[-1] == "Plot"
+        card.pop("changed", None)    # only where git knows the page
+        assert card == {"title": "Garden", "text": "Where things grow."}
+        section = client.get(f"{path}?card=1&section=beds", headers=HOST).get_json()
+        assert (section["section"], section["text"]) == ("Beds", "Soil.")
+        assert set(client.get(path, headers=HOST).get_json()) == {"title", "html"}
+
     def test_missing_page(self, client, wiki_dir):
         assert client.get("/api/page-preview/main/nowhere", headers=HOST).status_code == 404
+        assert client.get("/api/page-preview/main/nowhere?card=1", headers=HOST).status_code == 404
         assert client.get("/api/page-preview/../etc/passwd", headers=HOST).status_code in (400, 404)
 
 

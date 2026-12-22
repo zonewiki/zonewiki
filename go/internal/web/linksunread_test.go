@@ -140,7 +140,7 @@ func linksUnreadOutside(t *testing.T, wk *wiki.Wiki, do func(user, method, targe
 	if err != nil {
 		t.Fatal(err)
 	}
-	targets := append([]string{"/api/page-preview/zeta/p", "/api/page-preview/main/p", "/history/zeta/p", "/search?q=two",
+	targets := append([]string{"/api/page-preview/zeta/p", "/api/page-preview/main/p", "/api/page-preview/zeta/p?card=1", "/api/page-preview/dev/p?card=1", "/history/zeta/p", "/search?q=two",
 		"/page/zeta/" + long, "/edit/zeta/" + long, "/page/zeta/P", "/page/zeta/loop", "/edit/zeta/loop", "/page/main/" + long,
 		"/page/dev/p", "/page/dev/" + long, "/page/Dev/p", "/edit/dev/p"}, linksUnreadPages...)
 	for _, user := range users {
@@ -255,7 +255,7 @@ func TestAPageBesideASpaceWithoutItsObjectsIsWhole(t *testing.T) {
 func TestAPagesTextUnreadIsSaidInWordsOnSQLiteToo(t *testing.T) {
 	wk, do := brokenPastWeb(t)
 	wikitest.Unlisted(t, wk, "dev", "dev/p")
-	for _, target := range []string{"/page/dev/p", "/api/page-preview/dev/p", "/history/dev/p", "/diff-uncommitted/dev/p"} {
+	for _, target := range []string{"/page/dev/p", "/api/page-preview/dev/p", "/api/page-preview/dev/p?card=1", "/history/dev/p", "/diff-uncommitted/dev/p"} {
 		t.Run(target, func(t *testing.T) { brokenPastRefused(t, do("bob", "GET", target, nil)) })
 	}
 	// The editor's by an admin in main: who writes no guide of the page's is
@@ -273,6 +273,7 @@ func TestAPageNotForSharingStaysHiddenWhereItCantBeRead(t *testing.T) {
 	wk.Store.Settings().NoshareFolder = []string{"dev/"}
 	const user = "bob, sharing"
 	asks := []struct{ method, target string }{{"GET", "/page/dev/p"}, {"GET", "/edit/dev/p"}, {"GET", "/api/page-preview/dev/p"},
+		{"GET", "/api/page-preview/dev/p?card=1"},
 		{"GET", "/history/dev/p"}, {"GET", "/diff-uncommitted/dev/p"}, {"POST", "/tell/dev/p"}}
 	before := map[string]string{}
 	for _, a := range asks {

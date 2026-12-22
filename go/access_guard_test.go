@@ -1153,6 +1153,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/web/history.go Server.historyView":              1, // after refusePast (CanSee) of the same name
 		"internal/web/history.go Server.versionArg":               3, // after refusePast (CanSee) of the same name
 		"internal/web/routes.go Server.viewPage":                  1, // after refuseNamed (NameFor) of the same name
+		"internal/web/linkcards.go Server.pageCard":               1, // the page apiPagePreview read, after its NameFor and HiddenPage of the same name
 		"internal/web/views.go Server.outlinks":                   2, // the view's Links to: targets of a page the user reads, each shown only where they see it
 		"internal/mcp/mcpfiles.go Tools.uploadTaskRef":            1, // part C: the MCP doors
 		"internal/mcp/mcptools.go Tools.pageLog":                  2, // after pageOrSeenSlug (NameFor) of the same name

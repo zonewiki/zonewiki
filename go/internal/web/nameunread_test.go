@@ -20,6 +20,7 @@ var nameUnreadAsks = []struct {
 }{
 	{"GET", "/page/%s", nil},
 	{"GET", "/api/page-preview/%s", nil},
+	{"GET", "/api/page-preview/%s?card=1", nil},
 	{"GET", "/edit/%s", nil},
 	{"GET", "/history/%s", nil},
 	{"GET", "/revision/%s/0123456789abcdef0123456789abcdef01234567", nil},
