@@ -913,7 +913,7 @@ function getPrevPageUrl() {
   for (let i = hist.length - 1; i >= 0; i--) {
     if (hist[i].slug !== currentSlug) return hist[i].url || '/page/' + hist[i].slug;
   }
-  return '/page/index';
+  return '/';   // the wiki's home, wherever its layout keeps it
 }
 
 function injectNextField(form) {

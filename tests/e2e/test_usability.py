@@ -230,6 +230,17 @@ def test_a_delete_from_the_editor_saves_the_text_first(page, wiki):
     assert "Old. Typed." in wiki.git("log", "-p", "--all", "--", "notes.md")
 
 
+def test_a_page_deleted_with_no_page_visited_before_leads_home(page, wiki):
+    """Nothing to go back to in this tab: the wiki's home, in main/."""
+    wiki.write("main/only", "# Only\n")
+    page.goto("/page/main/only")
+    page.locator(".page-menu-btn").first.click()
+    page.get_by_role("menuitem", name="Delete…").click()
+    page.locator("#page-delete-dialog").get_by_role("button", name="Delete").click()
+    page.wait_for_url("**/page/main/index")
+    expect(page.locator(".page-header h1")).to_have_text("Home")
+
+
 LEAVING = [("Rename…", "Rename", "/rename/"), ("Delete…", "Delete", "/delete/")]
 
 
