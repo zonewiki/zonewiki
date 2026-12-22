@@ -172,7 +172,7 @@ Only you see it, nobody can be added to it, and an admin has no way into it.
 
 - To make one, choose **Only me** under **Make a space**, give it a name and a title, and click **Make the space**.
   Its home page is `~/<you>/<name>/index`.
-- If your Private already has a folder of that name, that folder becomes the space, and its pages stay where they are.
+- A folder of that name in your Private stays there, with its pages; to bring them into the space, move the folder (**Move folder…**).
 - It has task lists of its own, seen by you alone; on its pages `[[tasks: list=todo]]` means the space's own list `todo`.
 - Once you have one, **Private** in the module switcher opens a menu of your private spaces.
 - Viewers have no private spaces.

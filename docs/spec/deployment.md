@@ -1657,8 +1657,8 @@ A `.git` that is a file naming the repository elsewhere, and a partial clone's p
 ### Uploads
 
 **Uploads are left out of the comparing** (`NoDeltaForUploads`):
-`-delta` for each uploads' folder (`_assets/**`, `spaces/*/_assets/**`, `_tasks/files/*/_assets/**`, `spaces/*/_tasks/files/*/_assets/**`,
-`spaces/~/*/_assets/**`, `spaces/~/*/_tasks/files/*/_assets/**`, `spaces/~/*/*/_assets/**`, `spaces/~/*/*/_tasks/files/*/_assets/**`) in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
+`-delta` for each uploads' folder, in the repository's own `.git/info/attributes`, which is in no commit, written at start beside what is there.
+In format 4 each space's repository gets the two its folder has, `_assets/**` and `_tasks/files/*/_assets/**` (`NoDeltaForUploadsIn`).
 Images and PDFs have no differences worth finding, and comparing them makes a join many times slower.
 
 ## How big a wiki can be
@@ -1697,8 +1697,9 @@ Who changed a page last, which a search result says (Who changed a page last in 
 The pages' last commits take some 160 bytes a page in memory.
 
 Changes and a page's history read git's log, and each commit costs git a walk of the trees it changed, so what lies beside a changed folder counts:
-that is why the users' folders are in `spaces/~/` and not beside the made spaces' in `spaces/` (Private pages in `docs/spec/users.md`).
-Measured with git's log alone (`log --no-renames --name-status`, packed, with a commit graph) on a generated wiki of 2,500 users, 500 spaces and some 85,000 files, in 2026-12:
+in format 4 each space is a repository of its own, so only what lies in the same space does, however many users and spaces there are.
+In formats 1 to 3 the whole wiki is one repository, and that is why the users' folders are in `spaces/~/` there and not beside the made spaces' in `spaces/`.
+Measured for those formats with git's log alone (`log --no-renames --name-status`, packed, with a commit graph) on a generated wiki of 2,500 users, 500 spaces and some 85,000 files, in 2026-12:
 a history written in this layout reads its newest 500 commits in 38 ms and all of it in 1.4 s, as one with `private/` and `groups/` at the top did (37 ms, 1.3 s), where one with the users' folders beside the spaces' took 53 ms and 3.2 s.
 An upgraded wiki's older commits keep the shape they were made in, so what this layout saves is in the commits made after the upgrade.
 Zonewiki 0.8's move into `spaces/` is one commit that names every file it moves (85,447 on that wiki): until 500 commits have come after it, the newest 500 take some 70 ms where they would take 33 ms without it.
