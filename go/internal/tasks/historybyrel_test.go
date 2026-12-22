@@ -84,8 +84,8 @@ func r5MarkHead(t *testing.T, tk *Tasks, key storage.StoreKey) storage.Version {
 }
 
 // The tasks' checked mark of a wiki kept in one store (SQLite's) is one
-// line with the bare version id. Whether a start takes it isn't asked:
-// on SQLite none does, as hasHistory looks for a .git (NoRepository).
+// line with the bare version id. A start takes it, so it reads no task
+// files again, until a task file changes past Zonewiki.
 func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	x4OnSQLite(t, "TestR5MarkHasALinePerStore")
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
@@ -98,6 +98,17 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	}
 	if got := TasksCheckedMark(map[storage.StoreKey]storage.Version{"": ""}); got != "2 users=true head=\n" {
 		t.Errorf("the mark of no commit: %q", got)
+	}
+	if !tk.TasksChecked() {
+		t.Error("the mark just written isn't taken")
+	}
+	storeByHand(t, tk, "main/c.md", storeText("# C\n"))
+	if !tk.TasksChecked() {
+		t.Error("a page written since: the mark isn't taken")
+	}
+	storeByHand(t, tk, "main/_tasks/tasks.json", storeText("[]\n"))
+	if tk.TasksChecked() {
+		t.Error("a task file changed since: the mark is taken")
 	}
 }
 
