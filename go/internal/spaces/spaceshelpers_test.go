@@ -346,6 +346,9 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
 		}
 		page := filepath.Join(wk.Cfg.Data, "main/plan.md")
+		if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil { // none on disk where the SQLite store keeps main's pages
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(page, []byte("# Plan\n\nAsk @alice.\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}

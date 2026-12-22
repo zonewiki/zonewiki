@@ -17,7 +17,7 @@ import (
 // its yes goes through; a task folder that can't be read then refuses it.
 // Nothing is moved meanwhile.
 func TestShareAsksAnewWhereItsYesNoLongerHolds(t *testing.T) {
-	spacesOnDiskOnly(t, "a space's folder renamed with its repository")
+	spacesOnDiskOnly(t, "the commit before the move's locks of a page changed by hand, where the test changes what the yes was to")
 	alice := access.AsUser("alice")
 	for name, c := range map[string]struct {
 		change func(t *testing.T, wk *spacesTestWiki)

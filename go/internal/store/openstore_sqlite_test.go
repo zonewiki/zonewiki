@@ -289,3 +289,30 @@ func TestASQLiteVersionCarriesItsAuthorsEmail(t *testing.T) {
 		t.Errorf("authors %q, %v; want %q", got, err, want)
 	}
 }
+
+// PagesByHand puts a test's pages in the database, not on disk, where a
+// test's wiki would pass on nothing: read back through the pages store,
+// one opened before too, each call a version, and none made for no page.
+func TestSQLitePagesByHandAreInTheDatabase(t *testing.T) {
+	st := openStoreSQLite(t)
+	ctx := t.Context()
+	rules := storage.NameRules{Page: func(string) bool { return true }}
+	var kept Pages
+	for i, pages := range []map[string]string{{"main/a": "# A\n", "~/alice/home/b": "# B\n"}, {}, {"main/a": "# A2\n"}} {
+		if err := st.PagesByHand(pages); err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		kept = st.OpenPages(rules)
+		for slug, want := range pages {
+			if text, _, err := kept.Read(ctx, slug); err != nil || text != want {
+				t.Errorf("call %d, %s: %q, %v; want %q", i, slug, text, err, want)
+			}
+			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(slug)+".md")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("%s on disk: %v", slug, err)
+			}
+		}
+	}
+	if text, _, err := kept.Read(ctx, "~/alice/home/b"); err != nil || text != "# B\n" {
+		t.Errorf("a page of the first call: %q, %v", text, err)
+	}
+}

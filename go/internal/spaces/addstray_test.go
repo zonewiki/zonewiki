@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -58,6 +59,69 @@ func TestAddStrayFolderTakesTheNameOnGitFormat4(t *testing.T) {
 	}
 	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "fresh", "", nil); err != nil {
 		t.Errorf("nothing at the space's place: %v", err)
+	}
+}
+
+// A top folder that can't be listed leaves untold what lies at a space's
+// place: the name is refused as taken, never made as though nothing lay
+// there.
+func TestAddStrayTopUnlistedTakesTheName(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder that can't be listed")
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process lists a folder past its mode")
+	}
+	wk := addStrayWiki(t, spacesSpacedWikiOn(t, nil, "main"))
+	if err := os.Chmod(wk.Cfg.Data, 0o300); err != nil { // entered, not listed
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(wk.Cfg.Data, 0o700) })
+	if _, err := wk.MakeSpaceOnHost("fresh", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("made where the top can't be listed: %v, want refused as taken", err)
+	}
+	if err := os.Chmod(wk.Cfg.Data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakeSpaceOnHost("fresh", entries(t, wk, "alice:owns"), false); err != nil {
+		t.Errorf("the top listed again: %v", err)
+	}
+}
+
+// The folder spaces/ at a format-4 wiki's top is a stray one, no place of
+// a space: spaces/dev/ takes no name of the space dev, whose place is
+// dev/, and stays as it is; a space called spaces isn't made on it.
+func TestAddStrayOldSpacesFolderTakesNoName(t *testing.T) {
+	spacesOnDiskOnly(t, "a stray folder at the top, which only a disk keeps")
+	wk := addStrayWiki(t, spacesSpacedWikiOn(t, nil, "main"))
+	page := filepath.Join(wk.Cfg.Data, "spaces", "dev", "p.md")
+	if err := os.MkdirAll(filepath.Dir(page), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(page, []byte("# P\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.MakeSpaceOnHost("dev", entries(t, wk, "alice:owns"), false); err != nil {
+		t.Errorf("dev beside a stray spaces/dev/: %v", err)
+	}
+	if _, err := wk.MakeSpaceOnHost("spaces", entries(t, wk, "alice:owns"), false); err == nil {
+		t.Error("a space called spaces made on the stray folder")
+	}
+	if text, err := os.ReadFile(page); err != nil || string(text) != "# P\n" {
+		t.Errorf("the stray page: %q, %v", text, err)
+	}
+}
+
+// A top folder whose name is a space's in another case (Dev/ for dev)
+// takes the name: on a disk that ignores case it is the space's place.
+func TestAddStrayFolderInAnotherCaseTakesTheName(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder at a space's place, which only a disk keeps")
+	wk := addStrayWiki(t, spacesSpacedWikiOn(t, nil, "main"))
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "Dev"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, existing := range []bool{false, true} {
+		if _, err := wk.MakeSpaceOnHost("dev", entries(t, wk, "alice:owns"), existing); err == nil {
+			t.Errorf("dev made beside Dev/ (--existing-folder %v)", existing)
+		}
 	}
 }
 
