@@ -27,10 +27,11 @@ import (
 // new page can be made in.
 type newPageView struct {
 	view
-	Main   bool // the user writes in the main space
-	Groups []string
-	For    string // what For starts at: "", "private", "group:<name>"
-	In     string // the folder it is made in (newPageFolder), which then decides its space; "" none
+	Main    bool // the user writes in the main space
+	Groups  []string
+	Folders wikiFolders // how the choices name their folders
+	For     string      // what For starts at: "", "private", "group:<name>"
+	In      string      // the folder it is made in (newPageFolder), which then decides its space; "" none
 }
 
 // createPage: /new, the form for a new page's name (pages are made from

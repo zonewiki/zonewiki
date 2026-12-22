@@ -41,6 +41,7 @@ type importView struct {
 	Main           bool           // the user writes in the main space
 	Groups         []string       // the spaces the user writes in, whose folders the pages can go into
 	PrivateSpaces  []people.Space // the user's private spaces besides the personal one (Access.PrivateSpaces)
+	Folders        wikiFolders    // how the choices name those folders
 	For            string         // what Space says: "", "private", "private:<space>", "group:<name>"
 	Folder         string         // the folder typed
 	Error          string
@@ -71,6 +72,7 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, 
 	if v.Report == nil {
 		v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.User)
 		v.PrivateSpaces = sv.wk.Access.PrivateSpaces(rq.User)
+		v.Folders = wikiFolders{sv.wk.Store.Layout(), rq.User.Name}
 	}
 	max := sv.wk.Store.Settings().UploadLimit()
 	v.MaxUpload, v.MaxUploadBytes = store.FormatSize(max), max

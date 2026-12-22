@@ -62,7 +62,8 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 		// in: the folder the folder view's New page here makes it in.
 		rq := sv.newReq(r)
 		sv.page(w, rq, http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Main: main, Groups: groups, For: who,
-			In: sv.newPageFolder(rq, r.URL.Query().Get("in"))})
+			Folders: wikiFolders{sv.wk.Store.Layout(), rq.User.Name},
+			In:      sv.newPageFolder(rq, r.URL.Query().Get("in"))})
 	})
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
 	mux.HandleFunc("POST /link-new", sv.writesPages(sv.linkNew))

@@ -47,17 +47,31 @@ var templateFS embed.FS
 // M is a template's data.
 type M = map[string]any
 
+// wikiFolders: the folders /new and /import name to their reader, as the
+// wiki's layout keeps them.
+type wikiFolders struct {
+	layout place.StoreLayout
+	user   string // the reader's name
+}
+
+// Space: the folder of the made space name.
+func (f wikiFolders) Space(name string) string { return f.layout.SpaceFolder(name) }
+
+// Own: the folder the reader's private pages lie in (privateStoresNamed).
+func (f wikiFolders) Own() string { return privateStoresNamed(f.layout, f.user) }
+
+// PrivateSpace: the folder of the reader's private space name, one the
+// wiki has (Access.PrivateSpaces), so never without a folder.
+func (f wikiFolders) PrivateSpace(name string) string {
+	folder, _ := f.layout.PrivateSpaceFolder(f.user, name)
+	return folder
+}
+
 var funcs = template.FuncMap{
 	"url": mdtext.PathURL,
-	// spaceFolder, userFolder, privateSpaceFolder: the wiki folders
-	// the pages name to the reader, as place spells them under today's
-	// layout: the templates are 6e's to hand the wiki's (design-R7).
-	"spaceFolder": place.OneStore.SpaceFolder,
-	"userFolder":  place.OneStore.UserFolder,
-	"privateSpaceFolder": func(user, space string) string {
-		folder, _ := place.OneStore.PrivateSpaceFolder(user, space) // never false under OneStore
-		return folder
-	},
+	// userFolder: a user's folder as users.html names it, under the old
+	// layout; new.html and import.html name the wiki's (wikiFolders).
+	"userFolder": place.OneStore.UserFolder,
 	// public: the URL of a file of public/, under its stamp (publicURL).
 	"public": publicURL,
 	"dict": func(kv ...any) M {
