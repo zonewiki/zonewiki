@@ -79,6 +79,13 @@ func (s *Store) Pending(paths ...string) bool {
 	return false
 }
 
+// written: those of paths already on disk, no registry pending: what a
+// refused write commits alone (landAlso); a pending one it made nowhere,
+// so it goes with the write.
+func (s *Store) written(paths []string) []string {
+	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return s.Pending(p) })
+}
+
 // alsoLanding: paths as a landing's parts: each pending registry among
 // them a Durable write of its text expecting the file as it was (regs:
 // their rels), every other file as it is (Also).
@@ -108,7 +115,7 @@ func (s *Store) alsoLanding(paths []string) (writes []storage.Write, expect []st
 // answered d and err, placed them (placedSome: what is on disk now is
 // read there; made in part: those d wrote, the landed parts'), each
 // change counted; kept where it was refused, for a landing of them alone
-// (landAlso) or the drop at Unlock.
+// (landAlso, of a landing made in part) or the drop at Unlock.
 func (s *Store) landedRegistries(regs []string, d storage.Landed, err error) {
 	if !placedSome(err) {
 		return

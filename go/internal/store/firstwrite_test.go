@@ -13,6 +13,7 @@ import (
 	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
 
@@ -227,6 +228,26 @@ func TestFirstWriteFolderThereNotRenamedOver(t *testing.T) {
 		t.Errorf("plans holds %v, want mine.md alone", es)
 	}
 	firstWriteTmpEmpty(t, st)
+}
+
+// A landing across stores refused as one of them keeps no history
+// (acrossKeepsHistory) makes no store for the listed space it reaches
+// first: no folder, no key.
+func TestFirstWriteAcrossWithoutHistoryMakesNothing(t *testing.T) {
+	st := firstWriteStore(t, false, "main")
+	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Both", AsksNoRoom: true,
+		Writes: []storage.Write{routedText("main/p.md", "# p\n"), routedText("~/alice/journal/p.md", "# p\n")}}, sequenceIntentMoveSays())
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict {
+		t.Fatalf("%v, want refused as keeping no history", err)
+	}
+	if slices.Contains(takeFolderKeys(st), "~/alice/journal") {
+		t.Error("the refused landing's store is in the table")
+	}
+	for _, rel := range []string{"~/alice/journal", "main/p.md"} {
+		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %v, want nothing there", rel, err)
+		}
+	}
 }
 
 // firstWriteFile: text written at rel in st's folder (its folders made),

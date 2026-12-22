@@ -715,7 +715,8 @@ func sameTasks(raw []byte, text string) bool {
 // anything (an Expect, room, busy, a stage that failed) or taken back
 // whole after placing began (a full disk) still commits also alone, as
 // landOrAlso does where the plan was refused: what was written above the
-// store is never left there uncommitted. A landing across stores made in
+// store is never left there uncommitted; a registry still pending was
+// not written, and is made by no refused write (written). A landing across stores made in
 // part (madeInPart) answers saved where every gain is in place, else
 // ErrChanged (madeInPartAnswer).
 // sha: the commit (Landed.Version), "" for none.
@@ -727,7 +728,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	}
 	carried, carriedExpect, err := s.carry(tl, moved)
 	if err != nil {
-		s.landAlso(user, message, tl.in, also) // refused before anything moved: also alone, as landOrAlso
+		s.landAlso(user, message, tl.in, s.written(also)) // refused before anything moved: also alone, as landOrAlso
 		return "", err
 	}
 	regWrites, regExpect, rels, regs, err := s.alsoLanding(also)
@@ -751,7 +752,7 @@ func (s *Store) landTasks(user asker.Asker, message string, tl *taskLanding, als
 	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || s.sequenceLeft(tl, err)): // only not committed: in place, answered so
 		return s.madeInPartAnswer(user, message, tl, regs, d, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
-		s.landAlso(user, message, tl.in, also) // refused, or taken back whole: also alone, as landOrAlso
+		s.landAlso(user, message, tl.in, s.written(also)) // refused, or taken back whole: also alone, as landOrAlso
 	}
 	if errors.Is(err, storage.ErrChanged) {
 		return "", ErrChanged
@@ -1034,8 +1035,8 @@ func (s *Store) WriteBothSaidLocked(user asker.Asker, active, closed []*Task, me
 }
 
 // landOrAlso: landTasks of tl, or where its plan failed (err), also
-// alone, committed as they are (written before the plan was refused:
-// a registry), and err; each store's part said in in's words (Land's
+// alone, committed as they are (written before the plan was refused;
+// a registry still pending isn't: written), and err; each store's part said in in's words (Land's
 // in; nil: message).
 func (s *Store) landOrAlso(user asker.Asker, message string, in PartWords, tl *taskLanding, err error, also []string) (string, error) {
 	if err == nil {
@@ -1043,7 +1044,7 @@ func (s *Store) landOrAlso(user asker.Asker, message string, in PartWords, tl *t
 		return s.landTasks(user, message, tl, also)
 	}
 	s.Touched()
-	s.landAlso(user, message, in, also)
+	s.landAlso(user, message, in, s.written(also))
 	return "", err
 }
 

@@ -94,7 +94,8 @@ func (st *Store) pathsUnmade(message string, rels []string) error {
 // none, and the landing is refused as before. An error where the
 // registry can't judge (registryError, storeListed) or a store can't be
 // made: never read as not listed. None is made at a key an open space's
-// move names (spaceNamed).
+// move names (spaceNamed), nor for a landing across stores one of which
+// keeps no history (acrossKeepsHistory).
 func (st *Store) storesMadeFor(l Landing, sl storage.Landing, one bool) error {
 	missing := st.storesMissing(sl, one)
 	if len(missing) == 0 {
@@ -113,8 +114,33 @@ func (st *Store) storesMadeFor(l Landing, sl storage.Landing, one bool) error {
 	if err := st.spaceNamed(missing); err != nil {
 		return err
 	}
+	if err := st.acrossKeepsHistory(sl); err != nil {
+		return err
+	}
 	for _, key := range missing {
 		if err := st.makeStore(key, repoByWrite, l); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// acrossKeepsHistory: the refusal of a landing whose rels (sl) lie in
+// more than one store where one of them keeps no history
+// (SequenceHistoryRefused), asked before a store is made for it, as
+// beginSequence would refuse it after; nil for one in a single store.
+func (st *Store) acrossKeepsHistory(sl storage.Landing) error {
+	var keys []storage.StoreKey
+	for _, rel := range landingRels(sl) {
+		if key, _, ok := st.StoreOf(rel); ok && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) < 2 {
+		return nil
+	}
+	for _, key := range keys {
+		if err := st.SequenceHistoryRefused(key); err != nil {
 			return err
 		}
 	}

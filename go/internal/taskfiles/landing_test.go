@@ -369,6 +369,33 @@ func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 	}
 }
 
+// A registry still pending (WriteListsOf), written nowhere yet, isn't
+// made by a task landing the store refuses, unlike a file written above
+// the store before: nothing of it is there after.
+func TestARefusedTaskLandingMakesNoPendingRegistry(t *testing.T) {
+	f := newStore(t, "alice")
+	refused := errors.New("refused")
+	land := f.Land
+	f.Land = func(user, message string, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		if slices.Contains(landedRels(l), "main/_tasks/tasks.json") {
+			return storage.Landed{}, refused
+		}
+		return land(user, message, in, tasks, l)
+	}
+	f.Lock()
+	paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "general"}}})
+	if err == nil {
+		err = f.WriteBothLocked(asker.User("alice"), []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Import a task", paths...)
+	}
+	f.Unlock()
+	if !errors.Is(err, refused) || len(paths) != 1 {
+		t.Fatalf("%v (paths %q), want refused", err, paths)
+	}
+	if _, err := f.Storage().Stat(t.Context(), "main/_tasks/lists.json"); !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("the registry: %v, want none made", err)
+	}
+}
+
 // A file a read for a write can't look at refuses the write's basis there
 // (baseOwner), rather than leaving it to a later look that may succeed
 // and take its basis after a hand edit.

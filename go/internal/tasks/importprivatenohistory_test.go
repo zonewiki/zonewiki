@@ -34,8 +34,9 @@ func importPrivateNoHistoryFiles(t *testing.T, root string) map[string]string {
 // An import holding private tasks reaches two stores kept apart, main's
 // and the importer's own, which only a change with history may do: a
 // wiki without history refuses it as a conflict, by design, and writes
-// nothing, neither the general tasks nor the private ones. (An import
-// into one of them alone goes through: here the two stores' first.)
+// nothing, neither the general tasks nor the private ones, nor the folder
+// or the list general of a store that has none yet; an import into one of
+// them alone goes through.
 func TestAnImportOfPrivateTasksWithoutHistoryIsRefused(t *testing.T) {
 	t.Parallel()
 	tk := testTasks(t, nil)
@@ -48,11 +49,6 @@ func TestAnImportOfPrivateTasksWithoutHistoryIsRefused(t *testing.T) {
 		})
 		return err
 	}
-	for _, file := range []string{`[{"title": "Bread"}]`, `[{"title": "Letter", "private": true}]`} {
-		if err := importOne(file); err != nil {
-			t.Fatalf("the import of %s alone: %v", file, err)
-		}
-	}
 	before := importPrivateNoHistoryFiles(t, tk.Store.Cfg.Data)
 	err := importOne(`[{"title": "Milk"}, {"title": "Diary", "private": true}]`)
 	if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "one of them keeps no history") {
@@ -62,6 +58,11 @@ func TestAnImportOfPrivateTasksWithoutHistoryIsRefused(t *testing.T) {
 	for p, text := range after {
 		if was, ok := before[p]; !ok || was != text {
 			t.Errorf("a refused import wrote %s: %q (was %q)", p, text, before[p])
+		}
+	}
+	for _, file := range []string{`[{"title": "Bread"}]`, `[{"title": "Letter", "private": true}]`} {
+		if err := importOne(file); err != nil {
+			t.Errorf("the import of %s alone: %v", file, err)
 		}
 	}
 }
