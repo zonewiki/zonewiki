@@ -112,13 +112,6 @@ type Store struct {
 	// took (TakeFolderLock) and holds as long as the process runs; nil:
 	// not held (not taken, or not to be had).
 	folderLock *os.File
-	// madeWiki: this start made the wiki, main's repository and then its
-	// format file (InitFolder, or StartFolder on a new one:
-	// madeWikiFormat), so users in its settings are its first, named by
-	// this start (StartKind's NameNow); never set by a start that found
-	// main's repository made, nor by a later one, which finds the format
-	// file there.
-	madeWiki bool
 
 	// spoolMu: one mail is counted and written at a time, so the mail
 	// folder never holds more than SpoolMax.

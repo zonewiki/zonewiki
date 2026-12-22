@@ -24,6 +24,7 @@ func TestASecondStartOnAFolderIsRefusedBeforeItMendsAPack(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	grantsNamed(t, wk)
 	storetest.GitOn(t, wk.Store)
 	idx := folderLockLonePack(t, wk)
 	lock, err := store.LockFolder(wk.Store.Cfg.Data)

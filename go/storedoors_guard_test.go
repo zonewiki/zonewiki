@@ -96,6 +96,9 @@ var storeNotForDoors = []string{
 	// The database's files and name, the format's steps, a start's kinds,
 	// a landing and its steps, the spool's bound, a line of a mail.
 	"DBFiles", "DBName", "FirstFormat", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
+	// The format file's word of a wiki not named yet: read as false where
+	// it isn't there, it decides who may be named.
+	"UnnamedIn", "WriteUnnamedIn",
 	"Landing", "Step", "StepCommit", "StepIntent", "StepLand", "StepPart", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
 	// A landing across stores and its kinds (LandSequence): a door that
 	// cut one itself would land a change in part.

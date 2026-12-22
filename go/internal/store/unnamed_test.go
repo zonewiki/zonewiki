@@ -1,0 +1,336 @@
+package store
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/history"
+	"zonewiki/internal/place"
+)
+
+// startUnnamedText: what st's format file holds, "" where there is none.
+func startUnnamedText(t *testing.T, st *Store) string {
+	t.Helper()
+	b, err := os.ReadFile(st.FormatPath())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// startUnnamedNext: the next start of st's folder by another process, with
+// alice in its settings where users: the folder taken, --init's part where
+// init (no question expected), its stores' start; the store and the error
+// of the first that refused.
+func startUnnamedNext(t *testing.T, st *Store, init, users bool) (*Store, error) {
+	t.Helper()
+	next := testStore(t, nil)
+	cfg := *st.Cfg
+	cfg.Init = init
+	next.Cfg = &cfg
+	if users {
+		withUsers(t, next, "alice")
+	}
+	if init {
+		if err := next.InitFolder(func(q string) (bool, bool) { t.Errorf("asked: %s", q); return false, true }); err != nil {
+			return next, err
+		}
+	}
+	if err := next.TakeFolder(next.Cfg); err != nil {
+		return next, err
+	}
+	if err := next.StartFolderError(); err != nil {
+		return next, err
+	}
+	return next, next.StartFolder(next.Settings())
+}
+
+// startUnnamedKept: st's folder is as a refused start leaves it: the
+// format file's text as it was, no .git in main/.
+func startUnnamedKept(t *testing.T, st *Store, what, format string) {
+	t.Helper()
+	if got := startUnnamedText(t, st); got != format {
+		t.Errorf("%s: the format file %q, was %q", what, got, format)
+	}
+	if git, err := history.HasGitDir(filepath.Join(st.Cfg.Data, "main")); git || err != nil {
+		t.Errorf("%s: main/.git made: %v, %v", what, git, err)
+	}
+}
+
+// What a format file says, number and word in one read: "4 unnamed" is
+// format 4 not named yet; the word with a lower number, in the root's old
+// file, or any other text is an error, never an answer; a number above 4
+// is a newer Zonewiki's, whatever follows as the word.
+func TestFormatFileSaysUnnamed(t *testing.T) {
+	for _, c := range []struct {
+		file, text string
+		n          int
+		unnamed    bool
+		fails      bool
+	}{
+		{FormatFileName, "4\n", 4, false, false},
+		{FormatFileName, "4 unnamed\n", 4, true, false},
+		{FormatFileName, "4 unnamed", 4, true, false},
+		{FormatFileName, "5 unnamed\n", 5, false, false},
+		{FormatFileName, "3 unnamed\n", 0, false, true},
+		{FormatFileName, "0 unnamed\n", 0, false, true},
+		{FormatFileName, "4 unn\n", 0, false, true},
+		{FormatFileName, "4  unnamed\n", 0, false, true},
+		{FormatFileName, "4\nunnamed\n", 0, false, true},
+		{FormatFileName, "4 Unnamed\n", 0, false, true},
+		{FormatFileName, "unnamed\n", 0, false, true},
+		{FormatFileName, "", 0, false, true},
+		{OldFormatFileName, "4 unnamed\n", 0, false, true},
+		{OldFormatFileName, "3 unnamed\n", 0, false, true},
+	} {
+		dir := t.TempDir()
+		if err := os.MkdirAll(StateDirIn(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(c.file)), []byte(c.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		n, err := ReadFormatIn(dir)
+		unnamed, uerr := UnnamedIn(dir)
+		if n != c.n || unnamed != c.unnamed || (err != nil) != c.fails || (uerr != nil) != c.fails {
+			t.Errorf("%s %q: %d (%v), not named %v (%v); want %d, %v, an error %v", c.file, c.text, n, err, unnamed, uerr, c.n, c.unnamed, c.fails)
+		}
+	}
+	both := t.TempDir()
+	if err := WriteUnnamedIn(both); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(both, OldFormatFileName), []byte("4 unnamed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UnnamedIn(both); err == nil {
+		t.Error("the word in the root's old file beside the format file: taken, want an error")
+	}
+	if unnamed, err := UnnamedIn(t.TempDir()); unnamed || err != nil {
+		t.Errorf("no file: %v, %v; want not said", unnamed, err)
+	}
+}
+
+// A new wiki's start stopped at each of its steps (the format file
+// written; main/ made and not in place; in place and not listed; listed)
+// is finished by the next start, --init or not: main/ made once and
+// listed, and the wiki not named yet, or named now where it has users,
+// again at each start until its naming ends (NoteFormat).
+func TestUnnamedStopFinishedByTheNextStart(t *testing.T) {
+	for _, at := range []string{"file", string(stepMakeStore), string(stepSyncStore), "unlisted", "listed"} {
+		for _, init := range []bool{false, true} {
+			for _, users := range []bool{false, true} {
+				st := initFolderStore(t)
+				st.Cfg.Init = false
+				stop := errors.New("killed")
+				st.Steps = func(step Step, _ Landing) error {
+					if at == "unlisted" && step == stepSyncStore { // in place, and no listing goes through
+						return os.WriteFile(reposListPath(st.Cfg.Data), []byte("no line\n"), 0o600)
+					}
+					if string(step) == at {
+						return stop
+					}
+					return nil
+				}
+				var err error
+				if at == "file" {
+					err = WriteUnnamedIn(st.Cfg.Data)
+				} else {
+					err = st.StartFolder(st.Settings())
+				}
+				if (at == "file" || at == "listed") != (err == nil) {
+					t.Fatalf("%s: the stopped start: %v", at, err)
+				}
+				if at == "unlisted" {
+					if err := os.Remove(reposListPath(st.Cfg.Data)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				want := NotNamed
+				if users {
+					want = NameNow
+				}
+				for _, start := range []string{"the next start", "the one after"} {
+					next, err := startUnnamedNext(t, st, init, users)
+					if err != nil {
+						t.Fatalf("%s, --init %v: %s: %v", at, init, start, err)
+					}
+					if kind, err := next.StartKind(); kind != want || err != nil {
+						t.Errorf("%s, --init %v: %s: %v, %v; want %v", at, init, start, kind, err, want)
+					}
+					if _, listed := reposListOf(t, next)["main"]; !listed || !slices.Contains(takeFolderKeys(next), "main") {
+						t.Errorf("%s, --init %v: %s: main listed %v, keys %v", at, init, start, listed, takeFolderKeys(next))
+					}
+					firstWriteTmpEmpty(t, next)
+				}
+			}
+		}
+	}
+}
+
+// On a wiki not named yet whose main/ isn't made, files put at the top
+// are judged as in a folder without a format file: refused without
+// --init, nothing made; with it asked for and moved into main/. Once
+// main/ is made, one is only logged.
+func TestUnnamedTopFilesBeforeMain(t *testing.T) {
+	st := initFolderStore(t, "x.md")
+	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startUnnamedNext(t, st, false, false); err == nil || !strings.Contains(err.Error(), "x.md") || !strings.Contains(err.Error(), "--init") {
+		t.Errorf("without --init: %v, want refused naming x.md and --init", err)
+	}
+	startUnnamedKept(t, st, "without --init", "4 unnamed\n")
+	if err := st.InitFolder(func(string) (bool, bool) { return false, true }); err == nil {
+		t.Error("--init, a no: not refused")
+	}
+	startUnnamedKept(t, st, "--init, a no", "4 unnamed\n")
+	var q string
+	if err := st.InitFolder(initFolderAsk(&q)); err != nil || !strings.Contains(q, "x.md") {
+		t.Fatalf("--init: %v, asked %q", err, q)
+	}
+	initFolderMade(t, st, "1", "x.md")
+	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "late.md"), []byte("x\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, init := range []bool{false, true} {
+		log := finishStderr(t, func() {
+			if _, err := startUnnamedNext(t, st, init, false); err != nil {
+				t.Errorf("a late file, --init %v: %v", init, err)
+			}
+		})
+		if !strings.Contains(log, "late.md") {
+			t.Errorf("a late file, --init %v: not said in the log: %q", init, log)
+		}
+	}
+}
+
+// --init stopped between the format file and main's repository leaves the
+// files in main/ without a history: the next --init makes them its first
+// commit without asking again; without --init the start is refused,
+// naming it, and begins no history. A history there not on the list is
+// refused both ways.
+func TestUnnamedMainWithFilesNeedsInit(t *testing.T) {
+	st := initFolderStore(t, "main/a.md")
+	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startUnnamedNext(t, st, false, true); err == nil || !strings.Contains(err.Error(), "--init") {
+		t.Errorf("without --init: %v, want refused naming it", err)
+	}
+	startUnnamedKept(t, st, "without --init", "4 unnamed\n")
+	if _, err := startUnnamedNext(t, st, true, true); err != nil {
+		t.Fatalf("--init: %v", err)
+	}
+	initFolderMade(t, st, "1", "a.md")
+
+	foreign := initFolderStore(t, "main/a.md")
+	initFolderGit(t, foreign, "main", "init", "-q")
+	if err := WriteUnnamedIn(foreign.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	for _, init := range []bool{false, true} {
+		if _, err := startUnnamedNext(t, foreign, init, true); err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") {
+			t.Errorf("a history not on the list, --init %v: %v, want refused", init, err)
+		}
+	}
+}
+
+// main/ on .zone/repos and gone, or without its history (a volume not
+// mounted, a restore cut short), is lost: refused, --init too, on a wiki
+// not named yet and on one without its format file; nothing is made in
+// its place.
+func TestUnnamedMainListedAndGoneRefused(t *testing.T) {
+	for _, format := range []string{"4 unnamed\n", ""} {
+		for _, files := range [][]string{nil, {"main/a.md"}} {
+			for _, init := range []bool{false, true} {
+				st := initFolderStore(t, files...)
+				reposListedIn(t, st.Cfg.Data, "main")
+				if format != "" {
+					if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before := startFolderRoot(t, st)
+				_, err := startUnnamedNext(t, st, init, true)
+				if err == nil || (init || format != "") && !strings.Contains(err.Error(), "Take main/ back") {
+					t.Errorf("format %q, %v, --init %v: %v, want refused as lost", format, files, init, err)
+				}
+				startUnnamedKept(t, st, "refused", format)
+				if got := startFolderRoot(t, st); !slices.Equal(got, before) {
+					t.Errorf("format %q, %v, --init %v: the top %v, was %v", format, files, init, got, before)
+				}
+			}
+		}
+	}
+}
+
+// Without git, main/ in place and not listed (a stop: no .git says so)
+// holds the empty ignore file alone and is listed by the next start; one
+// holding anything else is refused without --init.
+func TestUnnamedWithoutGitMainPlacedIsListed(t *testing.T) {
+	for _, files := range [][]string{nil, {"main/a.md"}} {
+		st := initFolderStore(t, files...)
+		st.Cfg.Caps.History = false
+		if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "main"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(st.Cfg.Data, "main", place.StoreIgnoreFile), nil, 0o666); err != nil {
+			t.Fatal(err)
+		}
+		next, err := startUnnamedNext(t, st, false, true)
+		_, listed := reposListOf(t, st)["main"]
+		if files != nil {
+			if err == nil || !strings.Contains(err.Error(), "--init") || listed {
+				t.Errorf("%v: %v, listed %v; want refused naming --init", files, err, listed)
+			}
+			continue
+		}
+		if err != nil || !listed {
+			t.Fatalf("placed alone: %v, listed %v", err, listed)
+		}
+		if kind, err := next.StartKind(); kind != NameNow || err != nil {
+			t.Errorf("placed alone: %v, %v; want NameNow", kind, err)
+		}
+	}
+}
+
+// A format file or a list of repositories that can't be read stops the
+// start and --init: never read as a wiki not named yet, nor as named.
+func TestUnnamedUnreadableIsAnError(t *testing.T) {
+	for _, what := range []string{"format", "list"} {
+		for _, init := range []bool{false, true} {
+			st := initFolderStore(t)
+			if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+				t.Fatal(err)
+			}
+			path := reposListPath(st.Cfg.Data)
+			if what == "format" {
+				path = st.FormatPath()
+			}
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Base(path), path); err != nil { // a link to itself: there, and no read opens it
+				t.Fatal(err)
+			}
+			next, err := startUnnamedNext(t, st, init, true)
+			if err == nil {
+				t.Errorf("%s unreadable, --init %v: the start goes on", what, init)
+			}
+			if _, err := next.StartKind(); what == "format" && err == nil {
+				t.Errorf("%s unreadable: StartKind answers", what)
+			}
+			if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "main")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s unreadable, --init %v: main/ made (%v)", what, init, err)
+			}
+		}
+	}
+}

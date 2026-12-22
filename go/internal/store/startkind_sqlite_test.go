@@ -64,10 +64,10 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 
 // The same wiki.db with its format file (4) but its settings lost: a
 // user's folder (~/), a space's at its top or a user's version says the
-// users' file is lost; main's pages by Zonewiki alone leave it never named.
+// users' file is lost; so does the file alone, main's pages being Zonewiki's.
 func TestASQLiteFormat4WikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 	for _, c := range []struct{ user, rel, says string }{
-		{"", "main/home.md", ""},
+		{"", "main/home.md", "once it is named"},
 		{"alice", "main/ideas.md", "a version by alice is there"},
 		{"", "~/bob/home/plan.md", "~ is there"},
 		{"", "garden/plan.md", "garden is there"},
@@ -79,10 +79,7 @@ func TestASQLiteFormat4WikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 				t.Fatal(err)
 			}
 			kind, err := st.StartKind()
-			switch {
-			case c.says == "" && (err != nil || kind != NotNamed):
-				t.Errorf("start: %v %v, want never named", kind, err)
-			case c.says != "" && (err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), "users' file is lost")):
+			if err == nil || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), "users' file is lost") {
 				t.Errorf("start: %v %v, want the users' file said lost, naming %s", kind, err, c.says)
 			}
 		})

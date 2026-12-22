@@ -23,7 +23,7 @@ func Remove(path string) error {
 }
 
 // Fault: what the fault point of a build for the fault matrix (the tag
-// faultpoints, ZONE_FAULT) says of a write at step (write, sync, commit,
-// tell) for path: nil in every other build. Land asks it at its steps,
-// the synced writes, Rename and Remove at write.
+// faultpoints, ZONE_FAULT) says of a write at step (write, durable,
+// sync, commit, tell) for path: nil in every other build. Land asks it at its steps,
+// the synced writes, Rename and Remove at write, WriteDurable at durable.
 func Fault(step, path string) error { return fault(step, path) }

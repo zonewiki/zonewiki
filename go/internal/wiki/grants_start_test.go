@@ -10,11 +10,22 @@ import (
 	"zonewiki/internal/store"
 )
 
+// grantsNamed: wk's folder says the wiki is named, as its naming's last
+// step does (NoteFormat): configWiki makes the folder and its lists, and
+// runs no naming.
+func grantsNamed(t *testing.T, wk *Wiki) {
+	t.Helper()
+	if err := wk.Store.NoteFormat(store.WikiFormat); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // grantsLaterStart: the start of another process on wk's folder, its
-// settings file now holding text; the one that made the folder would name
-// the wiki (StartKind), which ends every connection of before.
+// settings file now holding text; the wiki named before (grantsNamed), as a
+// start that names it ends every connection of before.
 func grantsLaterStart(t *testing.T, wk *Wiki, text string) *Wiki {
 	t.Helper()
+	grantsNamed(t, wk)
 	wk.Settle()
 	wk, err := NewWikiIn(wk.Store.Cfg.Data, nil, text)
 	if err != nil {
@@ -54,6 +65,7 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 // the refusal is seen.
 func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing.T) {
 	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	grantsNamed(t, wk)
 	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}

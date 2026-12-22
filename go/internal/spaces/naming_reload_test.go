@@ -444,3 +444,31 @@ func namingReloadUsersCommit(t *testing.T, wk *spacesTestWiki) {
 		t.Fatal(err)
 	}
 }
+
+// A naming at a reload whose sweep of the connections from before fails
+// leaves the format file saying the wiki is not named yet, so the next
+// try, or the next start, sweeps again; one that goes through takes the
+// word away as its last step.
+func TestNamingAtReloadKeepsTheWordUntilItsEnd(t *testing.T) {
+	t.Parallel()
+	wk := spacesNamingWiki(t, store.ReposFormat, false)
+	if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(wk.GrantsPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := namingReloadSetup(wk); err == nil {
+		t.Error("a naming whose sweep fails goes through")
+	}
+	if unnamed, err := store.UnnamedIn(wk.Cfg.Data); !unnamed || err != nil {
+		t.Errorf("after the failed sweep: not named %v, %v", unnamed, err)
+	}
+	if err := os.Remove(wk.GrantsPath()); err != nil {
+		t.Fatal(err)
+	}
+	if err := namingReloadSetup(wk); err != nil {
+		t.Fatal(err)
+	}
+	spacesNamingNamed(t, wk)
+}

@@ -178,23 +178,30 @@ func TestStartRefusesRootGitFormat4(t *testing.T) {
 	}
 }
 
-// A wiki in format 4 whose settings name no user is refused where it
-// shows it had users: the users' folder (~/), a made space's folder (a
-// listed one, or a repository no one's); with main alone it is a wiki
-// not named yet (NotNamed). Without main/ it is refused before
+// A named wiki in format 4 whose settings name no user is refused,
+// whatever it holds: main alone too, whose words name no user add. One
+// whose format file says it is not named yet waits for its first user
+// (NotNamed) with main alone, and is refused where it shows it had users:
+// the users' folder (~/), a made space's folder (a listed one, or a
+// repository no one's). Without main/ it is refused before
 // (TestStartFormat4WithoutMainRefuses).
 func TestStartLostUsersFormat4(t *testing.T) {
 	for _, c := range []struct {
+		format  string
 		entries []string
 		lost    bool
 	}{
-		{[]string{"main/.git"}, false},
-		{[]string{"main/.git", "~/alice/home/.git"}, true},
-		{[]string{"main/.git", "dev/.git"}, true},
-		{[]string{"main/.git", "dev/"}, true},
-		{[]string{"main/.git", "old/.git"}, true},
+		{"4\n", []string{"main/.git"}, true},
+		{"4\n", []string{"main/.git", "~/alice/home/.git"}, true},
+		{"4\n", []string{"main/.git", "dev/.git"}, true},
+		{"4\n", []string{"main/.git", "dev/"}, true},
+		{"4\n", []string{"main/.git", "old/.git"}, true},
+		{"4 unnamed\n", []string{"main/.git"}, false},
+		{"4 unnamed\n", []string{"main/.git", "~/alice/home/.git"}, true},
+		{"4 unnamed\n", []string{"main/.git", "dev/"}, true},
+		{"4 unnamed\n", []string{"main/.git", "old/.git"}, true},
 	} {
-		st, err := startFolderStore(t, "4\n", c.entries...)
+		st, err := startFolderStore(t, c.format, c.entries...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,20 +211,21 @@ func TestStartLostUsersFormat4(t *testing.T) {
 		kind, err := st.StartKind()
 		switch {
 		case c.lost && (err == nil || !strings.Contains(err.Error(), "names no user")):
-			t.Errorf("%v: %v, %v; want the users' file said lost", c.entries, kind, err)
+			t.Errorf("%q %v: %v, %v; want the users' file said lost", c.format, c.entries, kind, err)
+		case c.lost && len(c.entries) == 1 && strings.Contains(err.Error(), "user add"):
+			t.Errorf("%q %v: %v; want no user add named", c.format, c.entries, err)
 		case !c.lost && (err != nil || kind != NotNamed):
-			t.Errorf("%v: %v, %v; want NotNamed", c.entries, kind, err)
+			t.Errorf("%q %v: %v, %v; want NotNamed", c.format, c.entries, kind, err)
 		}
 	}
 }
 
-// A new wiki (an empty folder) gets main's repository first, as a first
-// write makes a store, and its format file last: a stop before main/ is
-// in place leaves no format file and no main/ (the next start clears the
-// temp folder), a stop after it main/ as made (its .git and an empty
-// ignore file) and no format file; either is still a new wiki, which the next start (its
-// checks too) finishes.
-func TestStartNewWikiMainThenFile(t *testing.T) {
+// A new wiki (an empty folder) gets its format file first, saying it is
+// not named yet, then main's repository, as a first write makes a store:
+// a stop before main/ is in place leaves the file alone (the next start
+// clears the temp folder), a stop after it main/ as made, not yet on the
+// list; either the next start (its checks too) finishes, --init or not.
+func TestStartNewWikiFileThenMain(t *testing.T) {
 	for step, root := range map[Step][]string{stepMakeStore: {".zone"}, stepSyncStore: {".zone", "main"}} {
 		st, err := startFolderStore(t, "")
 		if err != nil {
@@ -232,8 +240,8 @@ func TestStartNewWikiMainThenFile(t *testing.T) {
 		if err := st.StartFolder(st.Settings()); err == nil {
 			t.Fatalf("%s: StartFolder went on past the stop", step)
 		}
-		if n, err := st.ReadWikiFormat(); n != 0 || err != nil {
-			t.Errorf("%s: format %d, %v; want no file before main", step, n, err)
+		if got := startUnnamedText(t, st); got != "4 unnamed\n" {
+			t.Errorf("%s: the format file %q, want it before main", step, got)
 		}
 		if got := startFolderRoot(t, st); !slices.Equal(got, root) {
 			t.Errorf("%s: root %v after the stop, want %v", step, got, root)
@@ -241,8 +249,8 @@ func TestStartNewWikiMainThenFile(t *testing.T) {
 		startNewWikiLeftChecked(t, st, string(step))
 		st.Steps = nil
 		startNewWikiCompletes(t, st)
-		if n, err := st.ReadWikiFormat(); n != ReposFormat || err != nil {
-			t.Errorf("%s: format %d, %v after the next start", step, n, err)
+		if got := startUnnamedText(t, st); got != "4 unnamed\n" {
+			t.Errorf("%s: the format file %q after the next start", step, got)
 		}
 	}
 }
@@ -250,7 +258,7 @@ func TestStartNewWikiMainThenFile(t *testing.T) {
 // startNewWikiLeftChecked: every check the next start asks of st's
 // folder before it writes (the wiki's folderError: the format's, the
 // folder taken, the git store's of each repository, the start's) lets a
-// new wiki's start that stopped before its format file through.
+// new wiki's start that a stop cut off through.
 func startNewWikiLeftChecked(t *testing.T, st *Store, what string) {
 	t.Helper()
 	if err := FormatRefusalIn(st.Cfg.Data); err != nil {
@@ -259,8 +267,10 @@ func startNewWikiLeftChecked(t *testing.T, st *Store, what string) {
 	if err := st.TakeFolder(st.Cfg); err != nil {
 		t.Errorf("%s: the next start's folder taken: %v", what, err)
 	}
-	if err := st.WikiFolderError(); err != nil {
-		t.Errorf("%s: the next start's git check: %v", what, err)
+	if st.Layout() != place.SpaceStores { // else asked once its stores are read
+		if err := st.WikiFolderError(); err != nil {
+			t.Errorf("%s: the next start's git check: %v", what, err)
+		}
 	}
 	if err := st.StartFolderError(); err != nil {
 		t.Errorf("%s: the next start's checks: %v", what, err)
@@ -333,8 +343,8 @@ func startNewWikiCompletes(t *testing.T, st *Store) {
 	firstWriteTmpEmpty(t, st)
 }
 
-// A wiki in format 4 without main/ lost it (a new wiki's start writes
-// the file only once main/ is made): the start refuses, saying main/ is
+// A named wiki in format 4 without main/ lost it (it was named only once
+// main/ was made): the start refuses, saying main/ is
 // missing, users named or not, and makes nothing.
 func TestStartFormat4WithoutMainRefuses(t *testing.T) {
 	for _, entries := range [][]string{nil, {"notes.txt"}} {
@@ -352,15 +362,18 @@ func TestStartFormat4WithoutMainRefuses(t *testing.T) {
 	}
 }
 
-// A folder without a format file whose main/ holds more than a new
-// wiki's .git is no new wiki left by a stop: refused, main/ kept.
+// A folder without a format file whose main/ holds a repository, with a
+// page or without, lost the file (no stop leaves main/ without it):
+// refused, main/ kept.
 func TestStartMainWithFilesNoFormatRefuses(t *testing.T) {
-	st, err := startFolderStore(t, "", "main/.git", "main/p.md")
-	if err == nil {
-		err = st.StartFolderError()
-	}
-	if err == nil {
-		t.Error("main/ with a page and no format file: taken, want refused")
+	for _, entries := range [][]string{{"main/.git", "main/p.md"}, {"main/.git"}} {
+		st, err := startFolderStore(t, "", entries...)
+		if err == nil {
+			err = st.StartFolderError()
+		}
+		if err == nil {
+			t.Errorf("%v and no format file: taken, want refused", entries)
+		}
 	}
 }
 

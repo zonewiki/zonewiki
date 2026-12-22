@@ -8,12 +8,12 @@ import (
 	"zonewiki/internal/store"
 )
 
-// A wiki the start made in format 4 with users in its settings (NameNow
-// in ReposFormat, StartKind's madeWiki) is named: the main space's first
+// A wiki in format 4 not named yet with users in its settings (NameNow
+// in ReposFormat) is named: the main space's first
 // list written, and its format stays 4, never noted as an older one.
 func TestMadeWikiNamedAtStartKeepsFormat4(t *testing.T) {
 	wk := spacesNamingWiki(t, 0, true)
-	if _, err := wk.WriteWikiFormat(store.ReposFormat); err != nil { // kept out of git
+	if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil { // kept out of git
 		t.Fatal(err)
 	}
 	if err := wk.NameAtStart(store.ReposFormat, store.NameNow); err != nil {

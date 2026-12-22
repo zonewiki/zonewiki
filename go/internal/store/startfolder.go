@@ -1,8 +1,8 @@
 // The start's stores (design-6e section 2, S4's root and S5–S7): a .git
 // at the root of a wiki kept in a repository per space refused
 // (rootRepoError), the temp folders of first writes a stop cut off
-// cleared, a new wiki's main store made before its format file is
-// written, and each root entry no store's said in the log (StartFolder).
+// cleared, a new wiki's format file written and its main store made
+// (mainstate.go says from what), and each root entry no store's said in the log (StartFolder).
 
 package store
 
@@ -62,19 +62,13 @@ func (st *Store) rootRepoError() error {
 // checks (the format's, StartFolderError): the stores a stop cut off on
 // their first write once in place listed (listPlacedStores), their temp
 // folders and those of stores never in place cleared (dropStoreTemps); for a new
-// wiki (no format file: the format's check let it through as new) main's
-// repository made as a first write makes a store (newWikiMain), then the
-// format file written last (ReposFormat, durable) and the folder taken
-// again, a store per space now (TakeFolder); a wiki in ReposFormat
-// without main/ refused (mainMissing); on a store that keeps a wiki
-// whole (openStore: SQLite) no repository, a new wiki's database made
-// and then its format file (storeNewWiki), and one in ReposFormat
-// without its database refused (storeMissing); s put in effect and the
-// stores read (StartStores), each root entry no store's said in the log
-// (logNoOnes). A stop before the file leaves no format file and main/
-// as made (newWikiMainLeft), or none, still a new wiki
-// that the next start finishes; never the file without main/. Its error
-// stops the start.
+// wiki (no format file: the format's check let it through as new), or
+// one not named yet, its format file written and main's repository made
+// where they aren't yet (startNotNamed); a named one without main/
+// refused (mainMissing); on a store that keeps a wiki whole (openStore:
+// SQLite) startWhole's; s put in effect and the stores read
+// (StartStores), each root entry no store's said in the log (logNoOnes).
+// Its error stops the start.
 func (st *Store) StartFolder(s *Settings) error {
 	kept, err := st.listPlacedStores("")
 	if err != nil {
@@ -83,34 +77,20 @@ func (st *Store) StartFolder(s *Settings) error {
 	if err := st.dropStoreTemps(kept); err != nil {
 		return err
 	}
-	n, err := st.ReadWikiFormat()
+	said, err := readFormatIn(st.Cfg.Data, false)
 	if err != nil {
 		return fmt.Errorf("%s can't be read: %v", FormatFileName, err)
 	}
 	switch {
-	case n == 0 && openStore != nil:
-		if err := st.storeNewWiki(); err != nil {
-			return err
-		}
-	case n == 0:
-		made, err := st.newWikiMain()
-		if err != nil {
-			return err
-		}
-		if err := st.madeWikiFormat(made); err != nil {
-			return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
-		}
-		if err := st.TakeFolder(st.Cfg); err != nil {
-			return err
-		}
-	case n == ReposFormat && openStore == nil:
-		if err := st.mainMissing(); err != nil {
-			return err
-		}
-	case n == ReposFormat:
-		if err := st.storeMissing(); err != nil {
-			return err
-		}
+	case openStore != nil:
+		err = st.startWhole(said)
+	case said.n == 0 || said.unnamed:
+		err = st.startNotNamed(said)
+	case said.n == ReposFormat:
+		err = st.mainMissing()
+	}
+	if err != nil {
+		return err
 	}
 	noOnes, err := st.StartStores(s)
 	if err != nil {
@@ -119,13 +99,30 @@ func (st *Store) StartFolder(s *Settings) error {
 	return st.logNoOnes(noOnes)
 }
 
+// startWhole: StartFolder on a store that keeps a wiki whole (openStore:
+// SQLite), whose format file says said: no repository; a new wiki's
+// database made and then its format file (storeNewWiki), and one in
+// ReposFormat, named or not, without its database refused (storeMissing).
+func (st *Store) startWhole(said formatSaid) error {
+	switch said.n {
+	case 0:
+		return st.storeNewWiki()
+	case ReposFormat:
+		return st.storeMissing()
+	}
+	return nil
+}
+
 // storeNewWiki: a new wiki on a store that keeps a wiki whole
 // (openStore: SQLite): no repository to make; the format file written,
-// saying the new paths, as TakeFolder took it already, where the store
+// saying the new paths, as TakeFolder took it already, and that the wiki
+// is not named yet (WriteUnnamedIn), where the store
 // holds nothing (storeNewWikiError): written before StartKind, it must
 // not make a wiki that had users one in format 4 never named. The
 // database made first (opened and closed), so that the format file is
-// never there without it (storeMissing), as git's is never without main/;
+// never there without it (storeMissing): a database without the file is
+// known to hold nothing (storeNewWikiError), which a main/ on disk can't
+// show, so there the file comes first (startNotNamed);
 // a wiki.db or its -wal, -shm SQLite mustn't open refused first
 // (storeNewFilesRefused), nothing written.
 func (st *Store) storeNewWiki() error {
@@ -140,10 +137,7 @@ func (st *Store) storeNewWiki() error {
 		return fmt.Errorf("%s can't be made in %s (%v): mend that (the folder, its owner, the disk) and start again", DBName, st.Cfg.Data, err)
 	}
 	closeStore(s)
-	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
-		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again", FormatFileName, err)
-	}
-	return nil
+	return st.writeUnnamed()
 }
 
 // storeNewWikiError: why the store openStore names, in a folder without
@@ -169,24 +163,9 @@ func (st *Store) storeNewWikiError() error {
 
 // newWikiMain: a new wiki's main/ made the main space's repository in
 // .zone/tmp, as a first write makes a store (storeMadeIn), renamed into
-// place (placeStore) and listed (listMade); kept where a stop left it made
-// (newWikiMainLeft), refused where it holds more; made: this call made
-// it (false for one kept).
-func (st *Store) newWikiMain() (bool, error) {
+// place (placeStore: never over an entry there) and listed (listMade).
+func (st *Store) newWikiMain() error {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
-	if _, err := os.Lstat(main); err == nil {
-		left, err := newWikiMainLeft(st.Cfg.Data)
-		if err != nil {
-			return false, err
-		}
-		if !left {
-			return false, fmt.Errorf("%s holds more than a new wiki's repository, and the wiki has no %s: put the file back "+
-				"(git log in main/ has it), or move main/ away", main, FormatFileName)
-		}
-		return false, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return false, err
-	}
 	l := Landing{Message: "Make the main space's store of a new wiki"}
 	tmp, made, sha, err := st.storeMadeIn(mainStore, repoByStart, l)
 	unlisted := false
@@ -202,55 +181,15 @@ func (st *Store) newWikiMain() (bool, error) {
 		os.RemoveAll(tmp) //nolint:errcheck // a temp folder left is the next start's to clear (dropStoreTemps)
 	}
 	if err != nil {
-		return false, fmt.Errorf("the main space's repository of the new wiki can't be made (%v): mend that and start again", err)
+		return fmt.Errorf("the main space's repository of the new wiki can't be made (%v): mend that and start again", err)
 	}
 	oplog.Logf("made the main space's store at %s for the new wiki", main)
-	return true, nil
+	return nil
 }
 
-// newWikiMainLeft: the folder data's main/ is what a new wiki's start
-// makes before it writes the format file (newWikiMain), so a start
-// stopped between the two left it: a folder holding nothing but the
-// empty ignore file a store's folder is made with (makeSpaceFolder) and,
-// with git, its .git, a folder (not a file or a symlink naming a
-// repository elsewhere). The checks of a folder without a format file
-// (NewWikiError, storeRepoWithoutFormat) take it as a new wiki's. An
-// error where main/ can't be listed.
-func newWikiMainLeft(data string) (bool, error) {
-	main := filepath.Join(data, string(mainStore))
-	if fi, err := os.Lstat(main); err != nil || !fi.IsDir() {
-		return false, nil
-	}
-	es, err := os.ReadDir(main)
-	if err != nil {
-		return false, fmt.Errorf("%s can't be listed, to see whether a new wiki's start left it: %v", main, err)
-	}
-	ignore, others, folders := false, 0, 0
-	for _, e := range es {
-		switch fi, err := e.Info(); {
-		case err != nil:
-			return false, err
-		case e.Name() == place.StoreIgnoreFile && fi.Mode().IsRegular() && fi.Size() == 0:
-			ignore = true
-		default:
-			others++
-			if fi.IsDir() { // Info is Lstat's: a symlink is no folder
-				folders++
-			}
-		}
-	}
-	switch {
-	case !ignore || others > folders || others > 1:
-		return false, nil
-	case others == 0:
-		return true, nil
-	}
-	return history.HasGitDir(main) // the one other entry, a folder, is its .git
-}
-
-// mainMissing: why a wiki in ReposFormat isn't started without main/: a
-// new wiki's start writes the format file only once main/ is made
-// (newWikiMain), so it was lost, and an empty one made would hide that.
+// mainMissing: why a named wiki in ReposFormat isn't started without
+// main/: it was named only once main/ was made (startNotNamed), so it
+// was lost, and an empty one made would hide that.
 // An error too where main/ can't be looked at.
 func (st *Store) mainMissing() error {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))

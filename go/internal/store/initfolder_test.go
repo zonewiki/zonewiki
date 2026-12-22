@@ -185,9 +185,8 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 
 // A stop after any step leaves what the next start with --init finishes:
 // after one entry moved (the rest asked for again and moved), after
-// main's first commit, listed, without the format file (refused as a
-// wiki without its file where --init isn't given; with it, the file
-// written, no second commit).
+// main's first commit, listed (made: the start goes on without --init
+// too, and with it nothing is asked and nothing committed again).
 func TestInitCutOffFinishedByNextStart(t *testing.T) {
 	stop := errors.New("killed")
 	for _, at := range []Step{stepInitMoved, stepInitMade} {
@@ -204,8 +203,8 @@ func TestInitCutOffFinishedByNextStart(t *testing.T) {
 		}
 		st.Steps = nil
 		if at == stepInitMade {
-			if err := st.TakeFolder(st.Cfg); err == nil || !strings.Contains(err.Error(), FormatFileName) {
-				t.Errorf("without --init: %v", err)
+			if unnamed, err := UnnamedIn(st.Cfg.Data); !unnamed || err != nil {
+				t.Errorf("main made, the format file says not named yet: %v, %v", unnamed, err)
 			}
 		}
 		q = ""
@@ -292,18 +291,21 @@ func TestInitTakesNoMainHistoryMadeAfterTheQuestion(t *testing.T) {
 }
 
 // Where main/ can't be put on .zone/repos (a list no line of which can be
-// read), --init refuses, naming the list, with main/.git made and no
-// format file; the next --init refuses so too, never taking the history
+// read, damaged while --init waits for its answer; before, it stops
+// --init at once), --init refuses, naming the list, with main/.git made
+// and the format file saying the wiki isn't named yet; the next --init refuses so too, never taking the history
 // on, while the list stays as it is, then main/.git unlisted; once the
 // list is mended and that main/.git removed, as the refusal said, it
 // finishes the wiki.
 func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
 	st := initFolderStore(t, "x.md")
 	list := reposListPath(st.Cfg.Data)
-	if err := os.WriteFile(list, []byte("no line\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	err := st.InitFolder(initFolderAsk(new(string)))
+	err := st.InitFolder(func(string) (bool, bool) {
+		if err := os.WriteFile(list, []byte("no line\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		return true, true
+	})
 	if err == nil || !strings.Contains(err.Error(), "can't be put on .zone/repos") {
 		t.Fatalf("not refused: %v", err)
 	}
@@ -311,8 +313,8 @@ func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
 	if ok, _ := history.HasGitDir(main); !ok {
 		t.Error("no main/.git made")
 	}
-	if _, err := os.Lstat(st.FormatPath()); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the format file: %v", err)
+	if unnamed, err := UnnamedIn(st.Cfg.Data); !unnamed || err != nil {
+		t.Errorf("the format file says not named yet: %v, %v", unnamed, err)
 	}
 	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || !strings.Contains(err.Error(), "mend it") {
 		t.Errorf("the list still damaged: %v", err)
@@ -322,9 +324,6 @@ func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
 	}
 	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") {
 		t.Errorf("main/.git unlisted: %v", err)
-	}
-	if _, err := os.Lstat(st.FormatPath()); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the format file: %v", err)
 	}
 	if err := os.RemoveAll(filepath.Join(main, ".git")); err != nil {
 		t.Fatal(err)
@@ -378,43 +377,34 @@ func TestInitCutOffInAMoveFinished(t *testing.T) {
 	initFolderMade(t, st, "1", "x.md", "notes/y.md")
 }
 
-// A kill while the format file is written (its temp in .zone, main's
-// first commit made) is finished by the next --init: the temp dropped,
-// never moved; a file put at the top since is refused without asking
-// that main/.git, Zonewiki's own, be moved away.
+// A kill while the format file is written (its temp in .zone, the files
+// in main/, no history there yet) is finished by the next --init: the
+// temp dropped, never moved. Once main/ is made, a file put at the top is
+// neither refused nor moved nor asked for: it is no one's (logNoOnes).
 func TestInitFormatTempCutOffFinished(t *testing.T) {
-	st := initFolderStore(t, "x.md")
-	stop := errors.New("killed")
-	st.Steps = func(step Step, _ Landing) error {
-		if step == stepInitMade {
-			return stop
-		}
-		return nil
-	}
-	if err := st.InitFolder(initFolderAsk(new(string))); !errors.Is(err, stop) {
-		t.Fatal(err)
-	}
-	st.Steps = nil
+	st := initFolderStore(t, "main/x.md")
 	temp := filepath.Join(StateDirIn(st.Cfg.Data), "."+filepath.Base(FormatFileName)+".tmp-12")
 	late := filepath.Join(st.Cfg.Data, "late.md")
-	for _, p := range []string{temp, late} {
-		if err := os.WriteFile(p, []byte("4\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || strings.Contains(err.Error(), "isn't on") || !strings.Contains(err.Error(), "late.md") {
-		t.Errorf("a file at the top beside main's first commit: %v", err)
-	}
-	if err := os.Remove(late); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(temp, []byte("4\n"), 0o666); err != nil {
+	if err := os.WriteFile(temp, []byte("4 unn"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Lstat(temp); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the temp file: %v, want dropped", err)
+	}
 	initFolderMade(t, st, "1", "x.md")
+	if err := os.WriteFile(late, []byte("x\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	var q string
+	if err := st.InitFolder(initFolderAsk(&q)); err != nil || q != "" {
+		t.Errorf("a file at the top of a made wiki: %v, asked %q", err, q)
+	}
+	if _, err := os.Lstat(late); err != nil {
+		t.Errorf("the file at the top: %v, want left", err)
+	}
 }
 
 // Entries part moved and a start without --init: refused plainly, the

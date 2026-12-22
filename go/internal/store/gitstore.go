@@ -247,8 +247,7 @@ func (r *repo) foundSetUp() {
 
 // spacesReposError: why no repository is made at the wiki's root (the
 // repository "") where its folder keeps stores of their own
-// (storeRepoWithoutFormat: ~/, or a space's folder with its .git, not a
-// main/ a new wiki's start left before its format file): a wiki kept in a
+// (storeRepoIn: ~/, or a space's folder with its .git): a wiki kept in a
 // repository per space whose format file says otherwise (taken back to
 // 3 by hand) would get one over its spaces', which would take their
 // files in. An error too where the folder can't be looked at; nil for
@@ -258,7 +257,7 @@ func (r *repo) spacesReposError() error {
 		return nil
 	}
 	data := r.dir()
-	at, err := storeRepoWithoutFormat(data)
+	at, err := storeRepoIn(data, "")
 	switch {
 	case err != nil:
 		return fmt.Errorf("%s in %s can't be looked at (%v), so whether the wiki keeps a repository per space can't "+

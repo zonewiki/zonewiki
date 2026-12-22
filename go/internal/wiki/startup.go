@@ -149,8 +149,9 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	// had no user before (a set without any): every user's connection and
 	// admin link from a time it had some ends, as at a naming at /setup
 	// (settingsTaken), else one came alive again for a user named the
-	// same now; before the naming, which the next start may finish as
-	// named.
+	// same now; before the naming, whose end takes away the format file's
+	// word that the wiki isn't named (store.UnnamedIn), so a start stopped
+	// in between is swept again by the next.
 	var before *Settings
 	if kind == store.NameNow {
 		if before, err = people.LoadSettings(nil); err != nil { // an empty file's: no user
@@ -161,8 +162,8 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 		return format, kind
 	}
 	// Demoted or removed while Zonewiki was down. At a naming a failed
-	// sweep stops the start, before format 2: every later start sweeps only
-	// who went while it was down.
+	// sweep stops the start, before the wiki is named: every start of a
+	// named one sweeps only who went while it was down.
 	linksErr := wk.Spaces.EndFormerAdminsLinks(before, s)
 	grantsErr := wk.Access.EndGoneUsersGrants(before, s)
 	if err := errors.Join(linksErr, grantsErr); err != nil && kind == store.NameNow {

@@ -9,9 +9,9 @@ import (
 // A wiki this start makes (--init on a folder of files, or a new wiki's
 // start on an empty one) with users in its settings is named in the same
 // start (NameNow), as one in format 0 was before the format file came
-// first: its main space's first list is written. A wiki in format 4
-// with users that the start didn't make is named already (Named), and
-// so is the same wiki at its next start.
+// first: its main space's first list is written. So does its
+// next start, as long as no naming ended (the format file says so);
+// once one did (NoteFormat), it is Named.
 func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 	for _, files := range [][]string{{"notes.md"}, {"main/plans.md"}, nil} {
 		st := initFolderStore(t, files...)
@@ -37,8 +37,14 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 		if err := again.StartFolder(again.Settings()); err != nil {
 			t.Fatal(err)
 		}
+		if kind, err := again.StartKind(); kind != NameNow || err != nil {
+			t.Errorf("%v: the next start's StartKind %v, %v; want NameNow", files, kind, err)
+		}
+		if err := again.NoteFormat(WikiFormat); err != nil {
+			t.Fatal(err)
+		}
 		if kind, err := again.StartKind(); kind != Named || err != nil {
-			t.Errorf("%v: the next start's StartKind %v, %v; want Named", files, kind, err)
+			t.Errorf("%v: StartKind once named %v, %v; want Named", files, kind, err)
 		}
 	}
 }
@@ -46,7 +52,7 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 // A wiki --init made earlier that lost its format file, started again
 // with --init (ZONE_INIT=1 left in .env), is not made by this start:
 // --init writes the file back and the start reads the wiki as named
-// (Named), as before madeWiki. Neither refused for a user's commit in
+// (Named). Neither refused for a user's commit in
 // main nor named again where main has none (its first list written
 // over a main that had none would open it to everyone).
 func TestMadeWikiNotForAFormatFileLost(t *testing.T) {

@@ -49,7 +49,7 @@ func setFault(v string) error {
 }
 
 // faultFrom: the fault point that v (<step>:<nth>:<kill|fail>) says: the
-// nth time a write comes to step (write, sync, commit, tell), kill sends
+// nth time a write comes to step (write, durable, sync, commit, tell), kill sends
 // the process SIGKILL and fail fails the write there. Each is said on
 // stderr first, so the matrix sees that it took effect.
 func faultFrom(v string) (func(step, path string) error, error) {

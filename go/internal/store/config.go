@@ -417,8 +417,8 @@ func (st *Store) StartFolderError() error {
 // Zonewiki writes anything in the folder. Zonewiki's own checkout (git clone
 // in the home folder makes ~/zonewiki, the default wiki) is told apart:
 // --init is never what it wants. A folder that can't be listed is
-// refused: what it holds can't be seen. A main/ a new wiki's start left
-// before its format file (newWikiMainLeft) is a new wiki's.
+// refused: what it holds can't be seen. A wiki whose format file is there
+// and main/ not made yet is judged alike by StartFolder (topBeforeMain).
 func (st *Store) NewWikiError() error {
 	if st.Cfg.Init {
 		return nil
@@ -452,11 +452,7 @@ func filesWithoutFormat(dir string) (old bool, names []string, err error) {
 	if err != nil { // never "nothing there": the start would make it a wiki over what it can't see
 		return false, nil, fmt.Errorf("%s can't be listed, to see whether it holds a wiki (%v)", dir, err)
 	}
-	names, err = notNewWikisEntries(dir, entries)
-	if err != nil {
-		return false, nil, err
-	}
-	return false, names, nil
+	return false, notNewWikisEntries(entries), nil
 }
 
 // wikiBeforeFormatFile: the folder dir, without a format file, is a wiki
@@ -491,30 +487,21 @@ func filesWithoutFormatError(dir string, names []string) error {
 			"Set ZONE_DATA to your wiki's folder, an empty one for a new wiki; "+
 			"~/zonewiki is the wiki's default, so clone Zonewiki under another name.", dir)
 	}
-	shown := strings.Join(names[:min(len(names), 3)], ", ")
-	if len(names) > 3 {
-		shown += fmt.Sprintf(" and %d more", len(names)-3)
-	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files move into main/, "+
 		"the main space's folder, and become its pages and the first commit of its history. If that is what you want, "+
 		"start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself "+
 		"and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s, "+
 		"start it once with Zonewiki 0.9, then run zonewiki format; else set ZONE_DATA to an empty folder or to your wiki.",
-		dir, shown, FormatFileName, OldFormatFileName)
+		dir, namesShown(names), FormatFileName, OldFormatFileName)
 }
 
-// notNewWikisEntries: the names of the entries of the wiki's folder
-// data that are none of a new wiki's (notNewWikisFile, and a main/ a new
-// wiki's start left before its format file: newWikiMainLeft), a folder's
-// with a slash (filesWithoutFormat).
-func notNewWikisEntries(data string, entries []os.DirEntry) ([]string, error) {
-	mainLeft, err := newWikiMainLeft(data)
-	if err != nil {
-		return nil, err
-	}
+// notNewWikisEntries: the names of the entries of the wiki's folder that
+// are none of a new wiki's (notNewWikisFile), a folder's
+// with a slash (filesWithoutFormat, topBeforeMain).
+func notNewWikisEntries(entries []os.DirEntry) []string {
 	var names []string
 	for _, e := range entries {
-		if notNewWikisFile(e.Name()) || mainLeft && e.Name() == string(mainStore) {
+		if notNewWikisFile(e.Name()) {
 			continue
 		}
 		name := e.Name()
@@ -523,7 +510,16 @@ func notNewWikisEntries(data string, entries []os.DirEntry) ([]string, error) {
 		}
 		names = append(names, name)
 	}
-	return names, nil
+	return names
+}
+
+// namesShown: the first three of names, and how many more there are.
+func namesShown(names []string) string {
+	shown := strings.Join(names[:min(len(names), 3)], ", ")
+	if len(names) > 3 {
+		shown += fmt.Sprintf(" and %d more", len(names)-3)
+	}
+	return shown
 }
 
 // notNewWikisFile: name, in the wiki's folder, is none of a new wiki's

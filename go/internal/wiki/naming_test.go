@@ -80,8 +80,8 @@ func namingNamed(t *testing.T, wk *Wiki) {
 	}
 }
 
-// A new wiki without users is made in format 4 and not named: no main
-// space's file. Its next start finds it the same, and commits nothing.
+// A new wiki without users is made in format 4 and not named, as its
+// format file says: no main space's file. Its next start finds it the same, and commits nothing.
 func TestNamingAtStartWithoutUsers(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, false)
@@ -90,7 +90,7 @@ func TestNamingAtStartWithoutUsers(t *testing.T) {
 		if kind := namingStart(wk); kind != store.NotNamed {
 			t.Fatalf("%s: %v", start, kind)
 		}
-		if got := fileText(t, wk.Store.FormatPath()); got != "4\n" || namingThere(namingMain(wk)) {
+		if got := fileText(t, wk.Store.FormatPath()); got != "4 unnamed\n" || namingThere(namingMain(wk)) {
 			t.Errorf("%s: the format file %q, the main space's file there: %v", start, got, namingThere(namingMain(wk)))
 		}
 		now := storetest.HeadSHA(t, wk.Store, "main")
@@ -264,4 +264,24 @@ func TestNamingStoppedAtItsSweepIsDoneByTheNextStart(t *testing.T) {
 			namingNoOldAccess(t, wk)
 		})
 	}
+}
+
+// A wiki that ran without users and was stopped, its first user then put
+// in its settings by hand with a connection and an admin link from a time
+// it had users still there: the next start names it, ending both, however
+// long it ran unnamed.
+func TestNamingAfterARunWithoutUsersSweepsAndNames(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, false)
+	if kind := namingStart(wk); kind != store.NotNamed {
+		t.Fatalf("the start without users: %v", kind)
+	}
+	wk.Settle()
+	wk = namingOpen(t, wk.Store.Cfg.Data, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	namingOldAccess(t, wk)
+	if kind := namingStart(wk); kind != store.NameNow {
+		t.Errorf("the start with the first user: %v", kind)
+	}
+	namingNoOldAccess(t, wk)
+	namingNamed(t, wk)
 }

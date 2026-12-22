@@ -28,7 +28,8 @@ import (
 // (beforeFormat: at start noshare's folders in private/ and groups/ said
 // in spaces/ too, noshareToSpaces; at a reload nameAtReload's), and last
 // the format noted (NoteFormat: format 2 in a commit of its own; in
-// ReposFormat only written, committed into no repository). HadUsersBefore
+// ReposFormat only written, committed into no repository, which takes
+// away the word that the wiki is not named yet: store.UnnamedIn). HadUsersBefore
 // reads every repository's history. A step that fails is the error, and the
 // next naming begins again; each is done once (the main space's file, the
 // filed tasks and noshare are left as they are). The caller puts the
@@ -130,13 +131,15 @@ func (sps *Spaces) noshareTakenBack(f *settingsfile.File) {
 }
 
 // NameAtStart: what MakeReady does with the users StartKind found: names
-// the wiki (NameNow; in ReposFormat, a wiki this start made, kept there
-// and without noshare's step, as nameAtReload names it) and puts its
+// the wiki (NameNow; in ReposFormat, a wiki whose format file says it is
+// not named yet, kept there and without noshare's step, as nameAtReload
+// names it; the connections and links of before ended by
+// StartFromSettings) and puts its
 // spaces' files in effect, or notes a new
 // wiki not named yet as FirstFormat; an error stops the start.
 func (sps *Spaces) NameAtStart(format int, kind store.StartKind) error {
 	switch {
-	case kind == store.NameNow && format == store.ReposFormat: // a wiki this start made: as at a reload, no noshare step
+	case kind == store.NameNow && format == store.ReposFormat: // as at a reload, no noshare step
 		if err := sps.nameWiki(store.WikiFormat, func() error { return nil }); err != nil {
 			return err
 		}

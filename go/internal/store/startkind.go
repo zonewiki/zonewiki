@@ -1,5 +1,5 @@
-// What a start finds the wiki to be: named (a user in its settings, format
-// 2), to be named now, or not named yet; or why it won't start on it
+// What a start finds the wiki to be: named (a user in its settings, its
+// format file not saying otherwise), to be named now, or not named yet; or why it won't start on it
 // (StartKind). It only reads; first the start takes the folder's lock
 // (TakeFolderLock).
 
@@ -78,24 +78,26 @@ func folderLockErr(err error) error {
 type StartKind int
 
 const (
-	// NotNamed: no user yet (format 0 or 1, none in the settings).
+	// NotNamed: no user yet, by the format file's word (UnnamedIn; format
+	// 0 or 1), none in the settings.
 	NotNamed StartKind = iota
-	// NameNow: users in the settings of a wiki in format 0 or 1 that had
-	// none before (zonewiki user add, or a naming cut off), or of one this
-	// start made (madeWiki): the start names it (format 2; ReposFormat
-	// as it is for the one made).
+	// NameNow: users in the settings of a wiki not named yet (a new one's
+	// first start, zonewiki user add, or a naming cut off): the start names
+	// it (NameAtStart; a wiki in format 0 or 1 takes format 2).
 	NameNow
-	// Named: users, format 2.
+	// Named: users, format 2 or above without the word of UnnamedIn.
 	Named
 )
 
 // StartKind: what the wiki is to this start, by its format on disk (none:
 // 0), the users in the settings taken, its history and the folders of an
 // older layout (oldFoldersError); every answer it can't give is an error,
-// never "no users". Format 2 means named (but in ReposFormat for a wiki
-// this start made, madeWiki: its users are named now, NameNow, asked
-// HadUsersBefore as well): without a user it is refused,
-// no git asked. Format 0 or 1 with users is refused where it had users
+// never "no users". ReposFormat with the word of UnnamedIn is a wiki not
+// named yet, whichever start made it: with users they are named now
+// (NameNow, asked HadUsersBefore), without any it waits for them, but
+// where it shows it had some (reposLostUsers). Any format from 2 on
+// without the word means named: without a user it is refused, whatever
+// it holds (usersLost). Format 0 or 1 with users is refused where it had users
 // before (a user's commit, or folders in private/ or groups/), which only
 // Zonewiki 0.8 takes on; with none, where the settings file lost them
 // (a user's commit, or without .git a folder in spaces/~/, private/ or
@@ -115,16 +117,18 @@ func (st *Store) StartKind() (StartKind, error) {
 	if err := st.mendPackIndex(); err != nil {
 		return NotNamed, err
 	}
-	format, err := st.ReadWikiFormat()
+	said, err := readFormatIn(st.Cfg.Data, false)
 	if err != nil {
 		return NotNamed, fmt.Errorf("%s can't be read: %v", FormatFileName, err)
 	}
-	s := st.Settings()
+	format, s := said.n, st.Settings()
 	switch {
-	case format == ReposFormat && s.Users == nil:
+	case said.unnamed && s.Users == nil:
 		return NotNamed, st.reposLostUsers()
-	case format == ReposFormat && st.madeWiki && s.Users != nil:
+	case said.unnamed:
 		return NameNow, st.HadUsersBefore()
+	case format == ReposFormat && s.Users == nil:
+		return NotNamed, st.usersLost()
 	case format >= SpacesFormat && s.Users != nil:
 		return Named, nil
 	case format >= SpacesFormat:
@@ -136,13 +140,28 @@ func (st *Store) StartKind() (StartKind, error) {
 	return NotNamed, st.lostUsers()
 }
 
+// usersLost: why a named wiki in ReposFormat whose settings name no user
+// isn't started: always an error, main/ alone too, since its format file
+// says it had users. With main/ alone adding a user isn't named: it ends
+// no connection or admin link from before (EndGoneUsersGrants looks only
+// at who is no user now).
+func (st *Store) usersLost() error {
+	if err := st.reposLostUsers(); err != nil {
+		return err
+	}
+	return fmt.Errorf("the wiki's files are in format %d (%s), as a wiki with users is once it is named, and its settings file %s "+
+		"names no user: the users' file is lost. Restore %s from a backup",
+		ReposFormat, FormatFileName, people.ConfigName(), people.ConfigName())
+}
+
 // reposLostUsers: why a wiki in ReposFormat whose settings name no user
 // lost its users' file: the users' folder (~/) is there, or a made
 // space's folder (a store the table keys but main, or a repository no
 // one's at the root); on a store that keeps a wiki whole (openStore:
 // SQLite) the store is asked (storeHeldBeyondMain), as its folders are
 // no store's; nil with main alone, or nothing: a wiki not named
-// yet (NotNamed). An error where a folder can't be looked at.
+// yet (NotNamed) where the format file says so, else lost all the same
+// (usersLost). An error where a folder can't be looked at.
 func (st *Store) reposLostUsers() error {
 	at, err := "", error(nil)
 	if openStore != nil {

@@ -156,13 +156,13 @@ func closeStaged(tmp *os.File, s *Staged, err error, synced bool) (*Staged, erro
 // Place: the staged file under its name, renamed onto it (StageSynced) or
 // linked there (StageNew), asking the fault point at write first as
 // a synced write does; its temp is gone either way.
-func (s *Staged) Place() error { return s.place(true) }
+func (s *Staged) Place() error { return s.place("write") }
 
-// place: Place, the fault point asked only when asked.
-func (s *Staged) place(asked bool) error {
+// place: Place, the fault point asked at step ("": not asked).
+func (s *Staged) place(step string) error {
 	err := beforeRename(s.tmp)
-	if err == nil && asked {
-		err = fault("write", s.path)
+	if err == nil && step != "" {
+		err = fault(step, s.path)
 	}
 	switch {
 	case err != nil:

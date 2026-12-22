@@ -125,34 +125,16 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 // taken as one store, the one check of it that the start's folderLayout
 // and the commands' FormatRefusalIn share: it holds the users' folder of a store per space (~/) or a
 // store's folder with its own repository (main/.git, a space's), as a
-// wiki in ReposFormat whose format file went away does (not a main/ a new
-// wiki's start left before its format file: newWikiMainLeft). Taken as one
+// wiki in ReposFormat whose format file went away does (main/ alone too:
+// what makes a wiki writes the file first, startNotNamed). Taken as one
 // store, its spaces would read as not there and a start would make one
 // repository of them all, and Zonewiki 0.9 would make one at the root
 // over the spaces' own. An error too where a folder can't be looked at.
 func splitWikiErrorIn(data string) error {
-	if at, err := storeRepoWithoutFormat(data); at != "" || err != nil {
+	if at, err := storeRepoIn(data, ""); at != "" || err != nil {
 		return formatMissing(data, at, err)
 	}
 	return nil
-}
-
-// storeRepoWithoutFormat: storeRepoIn of the folder data, which has no
-// format file, the one answer of every check of such a folder
-// (splitWikiErrorIn, spacesReposError): main/ not looked at where it is
-// as a new wiki's start left it before the format file (newWikiMainLeft),
-// which the next start finishes. An error, with the entry, where one
-// can't be looked at.
-func storeRepoWithoutFormat(data string) (string, error) {
-	left, err := newWikiMainLeft(data)
-	if err != nil {
-		return string(mainStore), err
-	}
-	except := ""
-	if left {
-		except = string(mainStore)
-	}
-	return storeRepoIn(data, except)
 }
 
 // storeRepoIn: the first entry of the folder data that says it keeps a

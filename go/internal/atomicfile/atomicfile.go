@@ -74,7 +74,7 @@ func WriteFromSynced(path string, r io.Reader, mode os.FileMode) error {
 func CreateFrom(path string, r io.Reader, perm os.FileMode, synced bool) (int64, error) {
 	s, err := stageNew(path, r, perm, synced)
 	if err == nil {
-		err = s.place(false)
+		err = s.place("")
 	}
 	if err != nil {
 		return 0, err
@@ -95,7 +95,7 @@ const (
 func writeFrom(path string, r io.Reader, mode os.FileMode, sync syncs) error {
 	s, err := stage(path, r, mode, sync != syncNone)
 	if err == nil {
-		err = s.place(sync == syncFile) // a synced write is a content write (Fault)
+		err = s.place(map[syncs]string{syncFile: "write", syncFileAndDir: "durable"}[sync]) // a synced write is a content write, a durable one the wiki's state (Fault)
 	}
 	if err != nil {
 		return err

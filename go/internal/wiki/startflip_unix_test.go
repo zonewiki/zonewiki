@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 )
 
@@ -57,7 +58,8 @@ func startFlipSkipNoGit(t *testing.T) {
 func TestStartWritesNothingBeforeLock(t *testing.T) {
 	startFlipSkipNoGit(t)
 	temp := ".zone/.format.tmp-1"
-	dir := startFlipFolder(t, map[string]string{store.FormatFileName: "4\n", temp: "4", "main/.git": ""})
+	dir := startFlipFolder(t, map[string]string{store.FormatFileName: "4\n", temp: "4", "main/.git": "",
+		people.ConfigName(): "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n"})
 	lock, err := store.LockFolder(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -125,14 +127,14 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 }
 
 // A start on an empty folder makes a new wiki: its format file says 4,
-// and main/ is a repository.
-func TestStartNewWikiMainThenFileThroughStart(t *testing.T) {
+// not named yet, and main/ is a repository.
+func TestStartNewWikiFileThenMainThroughStart(t *testing.T) {
 	startFlipSkipNoGit(t)
 	dir := t.TempDir()
 	if out, err := startKindChildRun(dir); err != nil {
 		t.Fatalf("start: %v\n%s", err, out)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err != nil || string(b) != "4\n" {
+	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err != nil || string(b) != "4 unnamed\n" {
 		t.Errorf("format file %q, %v", b, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "main", ".git", "HEAD")); err != nil {
@@ -140,11 +142,10 @@ func TestStartNewWikiMainThenFileThroughStart(t *testing.T) {
 	}
 }
 
-// A start stopped after it made a new wiki's main/ and before its format
-// file left main/ as made (its empty ignore file and repository) and no
-// file: the next full start, every check of the folder included,
-// finishes the new wiki, format 4 written, rather than refusing.
-func TestStartNewWikiMainLeftThroughStart(t *testing.T) {
+// main/ as a new wiki's start makes it (its empty ignore file and
+// repository) without a format file is no stopped start's, which writes
+// the file first, but a wiki that lost it: refused, no file written.
+func TestStartMainWithoutFormatFileRefusedThroughStart(t *testing.T) {
 	startFlipSkipNoGit(t)
 	dir := t.TempDir()
 	main := filepath.Join(dir, "main")
@@ -160,11 +161,11 @@ func TestStartNewWikiMainLeftThroughStart(t *testing.T) {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	if out, err := startKindChildRun(dir); err != nil {
-		t.Fatalf("the next start: %v\n%s", err, out)
+	if out, err := startKindChildRun(dir); err == nil || !strings.Contains(out, "isn't on .zone/"+store.ReposListName) {
+		t.Fatalf("the start: %v, want refused\n%s", err, out)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err != nil || string(b) != "4\n" {
-		t.Errorf("format file %q, %v; want 4", b, err)
+	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err == nil {
+		t.Errorf("format file %q written, want none", b)
 	}
 }
 

@@ -3069,7 +3069,7 @@ class TestVersion:
         r = self._start_on_a_terminal(wiki, tmp_path, "y\n", *args, **env)
         assert r.returncode == 0, r.stderr
         listed = subprocess.run(["git", "ls-files"], cwd=wiki / layout.MAIN, capture_output=True, text=True, check=True).stdout
-        assert {"a.md", "projects/b.md"} <= set(listed.split()) and (wiki / ".zone/format").read_text() == "4\n"
+        assert {"a.md", "projects/b.md"} <= set(listed.split()) and (wiki / ".zone/format").read_text() == "4 unnamed\n"
         assert (wiki / layout.MAIN / "a.md").read_text() == "# Note\n" and not (wiki / "a.md").exists() and not (wiki / ".git").exists()
         r = self._start(wiki, home=tmp_path)
         assert r.returncode == 0, r.stderr

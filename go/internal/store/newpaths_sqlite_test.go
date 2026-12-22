@@ -127,8 +127,8 @@ func TestSQLiteVersionStoreIsRoot(t *testing.T) {
 // A SQLite wiki in format 4 whose settings name no user lost its users'
 // file where its store holds a user's or a made space's folder, or a
 // user's version: StartKind refuses, never "not named yet" (which would
-// make /setup's first visitor its admin). Main's pages by Zonewiki alone
-// are a wiki not named yet. A visitor's version too is refused (L-b):
+// make /setup's first visitor its admin). So is one with main's pages
+// by Zonewiki alone, but where the format file says it is not named yet. A visitor's version too is refused (L-b):
 // a visitor writes only in a public wiki, and a wiki is public only once
 // it has users (Access.PublicMode), so one in its history says it had users once.
 func TestSQLiteReposLostUsersAsksTheStore(t *testing.T) {
@@ -149,8 +149,14 @@ func TestSQLiteReposLostUsersAsksTheStore(t *testing.T) {
 	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
 		t.Fatal(err)
 	}
+	if kind, err := st.StartKind(); err == nil {
+		t.Errorf("main by Zonewiki alone, named: %v; want the users' file said lost", kind)
+	}
+	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
 	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
-		t.Errorf("main by Zonewiki alone: %v, %v; want not named yet", kind, err)
+		t.Errorf("main by Zonewiki alone, not named: %v, %v; want not named yet", kind, err)
 	}
 }
 

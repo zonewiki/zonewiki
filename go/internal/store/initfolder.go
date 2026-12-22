@@ -1,8 +1,9 @@
 // --init on a folder of files (InitFolder): the files at the top moved
 // into main/ once asked, and main/ made the main space's repository in
 // place, the one exception to "never init in a store's place"
-// (design-6e section 11); then the format file, so a stop at any step
-// leaves what the next start with --init finishes, or refuses plainly.
+// (design-6e section 11), the format file written right before; so a
+// stop at any step leaves what the next start with --init finishes, or
+// refuses plainly.
 
 package store
 
@@ -26,7 +27,7 @@ import (
 // The steps of InitFolder a test stops at, as a kill there would.
 const (
 	stepInitMoved Step = "init-moved" // after each entry moved into main/
-	stepInitMade  Step = "init-made"  // main's repository made, the format file not yet written
+	stepInitMade  Step = "init-made"  // main's repository made and listed
 )
 
 // InitAsk: how InitFolder asks whether the files at the top may move
@@ -35,76 +36,78 @@ const (
 type InitAsk func(question string) (yes, asked bool)
 
 // InitFolder: under --init (Config.Init), a folder that is no wiki yet
-// (no format file, none from before it) made one in format ReposFormat:
+// (no format file, none from before it; or one not named yet whose main/
+// isn't made: UnnamedIn) made one in format ReposFormat:
 // the entries at its top but .zone and main/ moved into main/ once ask
 // says yes (none moves on a no, or where no one can be asked: refused,
-// naming them), main/ made the main space's repository in place
-// (MakeSpaceRepo), then the format file written, durable. Nothing to do
-// where the top holds nothing but .zone (the start's S7 makes main/).
+// naming them), the format file written, durable, saying the wiki is not
+// named yet, then main/ made the main space's repository in place
+// (MakeSpaceRepo) and listed. Nothing to do where the top holds nothing
+// but .zone (the start makes main/: startNotNamed).
 // What a stop leaves, each finished by the next start with --init:
 // entries part moved (asked again for the rest; a file linked into
-// main/ and not yet taken from the top moved on), main/ without .git
-// (made in place), main/.git made and listed on .zone/repos and no
-// format file (the file written; its temp dropped first). A refusal,
+// main/ and not yet taken from the top moved on), main/ without .git,
+// the format file there or not (made in place, not asked again), main/
+// made and listed (nothing to do; with the format file lost, the file
+// written: initFormatLost). A refusal,
 // never a guess: the other store's wiki or a format cut off
 // (TakeFolder's first two checks), a .git at the top or at any depth of
 // an entry to move, an older wiki's folders, an entry main/ holds
 // already (asked again right at each move: nothing is moved over),
 // main/ not a folder, or a main/.git not on .zone/repos (--init lists
 // only the one it made: a stop between making and listing it is refused
-// too, initForeignMain). The caller takes the folder again (TakeFolder)
+// too, initForeignMain), one on it that is lost (mainLostError). The caller takes the folder again (TakeFolder)
 // after it.
 func (st *Store) InitFolder(ask InitAsk) error {
 	if skip, err := st.initSkipped(); skip || err != nil {
 		return err
 	}
-	st.DropFormatTemps() // a kill in WriteWikiFormat's: no file of the folder's, never moved
-	main := filepath.Join(st.Cfg.Data, string(mainStore))
+	st.DropFormatTemps() // a kill in a write of the format file: no file of the folder's, never moved
+	state, unnamed, err := st.initMainState()
+	if err != nil || state == mainMade && unnamed {
+		return err // made: the start's to go on with
+	}
 	top, err := st.initTop()
 	if err != nil {
 		return err
 	}
-	made, err := st.initMainState(main, top)
-	if err != nil {
-		return err
+	if state == mainMade {
+		return st.initFormatLost(top)
 	}
-	if len(top) == 0 && made == "" {
-		return nil // nothing at the top: a new wiki, S7's
+	if len(top) == 0 && state == mainNone {
+		return nil // nothing at the top: a new wiki, the start's (startNotNamed)
 	}
+	main := filepath.Join(st.Cfg.Data, string(mainStore))
 	if len(top) > 0 {
 		if err := st.initMove(main, top, ask); err != nil {
 			return err
 		}
 	}
-	if made != "ours" {
-		if err := st.initMakeMain(main); err != nil {
-			return err
-		}
+	return st.initMakeMain(main)
+}
+
+// initFormatLost: the format file written again for a wiki whose main/
+// Zonewiki made and listed: only a loss leaves it without the file
+// (startNotNamed), so it says ReposFormat alone, a named wiki, never one
+// not named yet: a missing file says nothing about who had users.
+// Refused where the top holds entries (top): moved means moved before
+// main/'s first commit.
+func (st *Store) initFormatLost(top []string) error {
+	if len(top) > 0 {
+		return fmt.Errorf("%s holds %s at its top beside main/'s history, which Zonewiki made: move them into "+
+			"main/ or out of the folder, then start again with --init, which finishes the wiki", st.Cfg.Data, strings.Join(top, ", "))
 	}
-	if err := st.madeWikiFormat(made != "ours"); err != nil {
+	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
 	}
 	return nil
 }
 
-// madeWikiFormat: the format file of a new wiki written (ReposFormat,
-// durable), its last step; made: this start made main's repository
-// (initMakeMain, newWikiMain), so the wiki is noted as made by this
-// start (madeWiki) and its users are named now (StartKind). A main/
-// found made (a stop before the file, or a wiki that lost it) is never
-// taken as made now: a missing file says nothing about whose wiki it is.
-func (st *Store) madeWikiFormat(made bool) error {
-	if _, err := st.WriteWikiFormat(ReposFormat); err != nil {
-		return err
-	}
-	st.madeWiki = made
-	return nil
-}
-
 // initSkipped: InitFolder has nothing to do: no --init, a format file
-// there, a wiki from before the file (the format's check refuses it),
+// there (but one of a wiki not named yet, whose main/ may not be made:
+// initMainState), a wiki from before the file (the format's check refuses it),
 // or a store that keeps a wiki whole (its own start takes the files).
-// An error where the file can't be looked for, and where TakeFolder
+// An error where the file can't be read, and where TakeFolder
 // refuses the folder before its format (OtherStoreError, FormatCutOffIn):
 // never a wiki of files.
 func (st *Store) initSkipped() (bool, error) {
@@ -117,11 +120,13 @@ func (st *Store) initSkipped() (bool, error) {
 	if err := FormatCutOffIn(st.Cfg.Data); err != nil {
 		return true, err
 	}
-	switch _, err := os.Lstat(st.FormatPath()); {
-	case err == nil:
+	switch said, err := readFormatIn(st.Cfg.Data, false); {
+	case err != nil:
+		return true, fmt.Errorf("%s can't be read (%v), to see whether the folder is a wiki already", FormatFileName, err)
+	case said.unnamed:
+		return false, nil
+	case said.n != 0:
 		return true, nil
-	case !errors.Is(err, fs.ErrNotExist):
-		return true, fmt.Errorf("%s can't be looked for (%v), to see whether the folder is a wiki already", FormatFileName, err)
 	}
 	return wikiBeforeFormatFile(st.Cfg.Data)
 }
@@ -194,40 +199,28 @@ func initGitIn(data, name string) (string, error) {
 	return found, nil
 }
 
-// initMainState: what main/ holds for InitFolder: "" nothing there,
-// "files" a folder without a history, "ours" one whose history is on
-// .zone/repos (made and listed by an --init stopped before the format
-// file); refused: an entry there that is no folder, a history not on
-// the list (initForeignMain: --init lists only what it made, so it is no
-// run's of its own, whatever its commits say), or one beside entries
-// still at the top (top: moved means made after). An error where it, or
-// the list, can't be read: never a history taken as ours.
-func (st *Store) initMainState(main string, top []string) (string, error) {
-	info, err := os.Lstat(main)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return "", nil
+// initMainState: what main/ is for InitFolder (mainStateNow, after a
+// store a stop left in place is listed: listPlacedStores), and whether
+// the format file says the wiki is not named yet; refused: one whose
+// history isn't on .zone/repos (initForeignMain: --init lists only what
+// it made, so it is no run's of its own, whatever its commits say), and
+// one on it that is gone or has no history (mainLostError).
+func (st *Store) initMainState() (state mainState, unnamed bool, err error) {
+	if _, err := st.listPlacedStores(""); err != nil {
+		return mainNone, false, err
+	}
+	if unnamed, err = UnnamedIn(st.Cfg.Data); err != nil {
+		return mainNone, false, err
+	}
+	switch state, err = st.mainStateNow(); {
 	case err != nil:
-		return "", fmt.Errorf("%s can't be looked at, to make it the main space's folder: %v", main, err)
-	case !info.IsDir():
-		return "", fmt.Errorf("%s is no folder, and --init makes it the main space's folder: rename it, then start again with --init", main)
+		return mainNone, false, err
+	case state == mainForeign:
+		return state, unnamed, initForeignMain(filepath.Join(st.Cfg.Data, string(mainStore)))
+	case state == mainLost:
+		return state, unnamed, st.mainLostError()
 	}
-	git, err := history.HasGitDir(main)
-	if err != nil || !git {
-		return "files", err
-	}
-	list, err := readReposList(st.Cfg.Data)
-	if err != nil {
-		return "", err
-	}
-	if _, listed := list[string(mainStore)]; !listed {
-		return "", initForeignMain(main)
-	}
-	if len(top) > 0 {
-		return "", fmt.Errorf("%s holds %s at its top beside main/'s history, which Zonewiki made: move them into "+
-			"main/ or out of the folder, then start again with --init, which finishes the wiki", st.Cfg.Data, strings.Join(top, ", "))
-	}
-	return "ours", nil
+	return state, unnamed, nil
 }
 
 // initForeignMain: the refusal of a main/.git that isn't on .zone/repos:
@@ -331,7 +324,8 @@ func initLinked(from, to string) bool {
 // made is listed), then the test's stop asked (stepInitMade). Under the
 // lock, right before git runs, main/ is looked at again: a .git there now
 // (made while the question waited) is refused (initForeignMain), never
-// taken over by git init and listed. A stop between making and listing
+// taken over by git init and listed; then the format file is written
+// (WriteUnnamedIn), so that no main/ is made without it. A stop between making and listing
 // leaves a history not listed: refused by the next --init too.
 func (st *Store) initMakeMain(main string) error {
 	unlock, err := st.ShareSettings()
@@ -344,6 +338,9 @@ func (st *Store) initMakeMain(main string) error {
 		return err
 	case git:
 		return initForeignMain(main)
+	}
+	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
 	}
 	run := SpaceRepoRun{}
 	if st.Cfg.Caps.History {
