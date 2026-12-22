@@ -390,7 +390,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/spaces/spaceshare.go listMovesRead":      1, // the owners user reads (Owners(user)); only whether each can be read
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
 		"internal/access/access.go OwnersWritten":               1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
-		"internal/access/closedspaces.go closedTaskSpaces":      1, // the owners left out of the closed spaces, whose ids alone IDsLocked takes
+		"internal/access/closedspaces.go closedTaskSpaces":      1, // the owners left out of the closed spaces, whose ids alone IDsLocked and TakenLocked take
 		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
 		"internal/tasks/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/tagrename.go readTagFiles":            3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
@@ -484,7 +484,7 @@ func everyoneLiteral(x ast.Node) (string, bool) {
 // everyoneReads: the Store's exported reads that ask no one: they read as
 // Everyone, every owner's tasks (or owner's, whoever asks), or every
 // owner's names, files or task ids (EveryOwner, Files, IDsLocked).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "PlanFiledLocked", "TakenLocked", "Unfiled"}
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDTaken", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "PlanFiledLocked", "TakenLocked", "Unfiled"}
 
 // everyoneReadsByPath: taskfiles.Store's methods that read the tasks
 // of a file by its path, asking no one. Any owner's path is to be had

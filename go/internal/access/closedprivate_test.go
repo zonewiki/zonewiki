@@ -286,6 +286,9 @@ func TestAClosedPrivateSpacesTaskIDsAreTaken(t *testing.T) {
 		if ids, err := ac.TaskFiles.IDsLocked(); err != nil || !ids["t1"] {
 			t.Errorf("%s: ids %v, %v; want t1 taken", how, ids, err)
 		}
+		if ids, err := ac.TaskFiles.TakenLocked([]string{"t1", "t2"}); err != nil || !ids["t1"] || ids["t2"] {
+			t.Errorf("%s: of t1 and t2 taken %v, %v; want t1", how, ids, err)
+		}
 	}
 	putTestFile(t, ac, "~/alice/journal/_tasks/tasks.json", oneTaskJSON)
 	taken("open")
@@ -299,6 +302,9 @@ func TestAClosedPrivateSpacesTaskIDsAreTaken(t *testing.T) {
 	defer ac.TaskFiles.Unlock()
 	if ids, err := ac.TaskFiles.IDsLocked(); err == nil {
 		t.Errorf("its task file can't be read: ids %v", ids)
+	}
+	if ids, err := ac.TaskFiles.TakenLocked([]string{"t1"}); err == nil {
+		t.Errorf("its task file can't be read: of t1 taken %v, and no error", ids)
 	}
 }
 

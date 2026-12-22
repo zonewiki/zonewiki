@@ -89,7 +89,7 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 // dialogIDLocked: the id a new task of user's gets that was sent with the
 // id its dialog made up, so that the files pasted there before it was saved
 // are its files (TaskUploadPlace): that one, where it is of Zonewiki's
-// form, no task has it, and its folder, if it has one, is user's: the files
+// form, no task has it, a closed private space's neither, and its folder, if it has one, is user's: the files
 // they pasted (SeesTaskFiles), not another's nor a deleted task's; else the
 // task is refused. While a space can't be read, an id found nowhere may be
 // one of its tasks' (which a second task of that id would hide, or show its

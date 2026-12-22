@@ -1,5 +1,6 @@
 // The private spaces that are open to no one but whose tasks are kept,
-// for the task store alone: which ids are taken (taskfiles' IDsLocked).
+// for the task store alone: which ids are taken (taskfiles'
+// IDsLocked and TakenLocked).
 
 package access
 

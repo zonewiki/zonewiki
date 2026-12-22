@@ -149,11 +149,18 @@ func TestFindReachesTheArchivesAndAnotherCase(t *testing.T) {
 	}
 }
 
-// IDsLocked takes the ids of the closed spaces' tasks too, which no other
-// read finds; which spaces there are, or one of their files, unread is
+// IDsLocked and TakenLocked take the ids of the closed spaces' tasks too,
+// which no other read finds: TakenLocked those of the spaces it can read
+// where another can't be; which spaces there are, or one of their files, unread is
 // ErrCorrupt, never none.
 func TestTheClosedSpacesIDsAreTaken(t *testing.T) {
 	f := newStore(t, "alice")
+	takes := func(how string, found bool, want error) {
+		t.Helper()
+		if taken, err := f.TakenLocked([]string{"OPEN1", "none"}); taken["OPEN1"] != found || taken["none"] || !errors.Is(err, want) {
+			t.Errorf("TakenLocked, %s: %v, %v", how, taken, err)
+		}
+	}
 	shut := taskmodel.UserOwner("carol") // any owner EveryOwner leaves out: the fixture keeps no private spaces
 	f.ClosedSpaces = func() ([]Owner, error) { return []Owner{shut}, nil }
 	f.putTasks(t, f.OpenPath(shut), []*Task{task("Open1", shut, "")})
@@ -161,15 +168,22 @@ func TestTheClosedSpacesIDsAreTaken(t *testing.T) {
 	if taken, err := f.IDsLocked(); err != nil || !maps.Equal(taken, map[string]bool{"open1": true, "old": true}) {
 		t.Errorf("IDsLocked: %v, %v", taken, err)
 	}
+	takes("all read", true, nil)
 	if got, err := f.EveryStrict(); err != nil || len(got) != 0 {
 		t.Errorf("EveryStrict: %v, %v; want none of a closed space", ids(got), err)
 	}
+	f.put(t, "~/dora/home/_tasks/tasks.json", "[{")
+	f.ClosedSpaces = func() ([]Owner, error) { return []Owner{taskmodel.UserOwner("dora"), shut}, nil }
+	takes("another closed space unread", true, ErrCorrupt)
 	f.put(t, "~/carol/home/_tasks/closed.json", "[{")
+	f.ClosedSpaces = func() ([]Owner, error) { return []Owner{shut}, nil }
 	if taken, err := f.IDsLocked(); taken != nil || !errors.Is(err, ErrCorrupt) {
 		t.Errorf("a file unread: %v, %v", taken, err)
 	}
+	takes("its own file unread", false, ErrCorrupt)
 	f.ClosedSpaces = func() ([]Owner, error) { return nil, errors.New("not listed") }
 	if taken, err := f.IDsLocked(); taken != nil || !errors.Is(err, ErrCorrupt) {
 		t.Errorf("the spaces unread: %v, %v", taken, err)
 	}
+	takes("the spaces unread", false, ErrCorrupt)
 }

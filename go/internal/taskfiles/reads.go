@@ -140,11 +140,10 @@ func (s *Store) Find(id string) *Task {
 
 // FindStrict: Find read as a write reads (readOwnerStrict): where a task
 // file or a lists folder can't be read, an id not found is ErrCorrupt,
-// never "no task", for what an absent task lets through (a folder claimed
-// for a new task's files). A task of exactly that id in the files of
-// another owner, all of whose files are read, is found all the same: one
-// space that can't be read keeps no other space's tasks from their
-// readers. Of two owners' tasks of one id it is the first in EveryOwner's
+// never "no task", for what an absent task lets through. A task of exactly
+// that id in the files of another owner, all of whose files are read, is
+// found all the same: one space that can't be read keeps no other space's
+// tasks from their readers. Of two owners' tasks of one id it is the first in EveryOwner's
 // order whose files can be read, as its own (Task.Owner).
 func (s *Store) FindStrict(id string) (*Task, error) {
 	s.readLock()
@@ -219,9 +218,14 @@ func (s *Store) everyStrict() ([]*Task, error) {
 // everyRead: everyStrict's tasks of the owners whose files can all be
 // read, with the first error of the others: a task that isn't among them
 // may be in a file that wasn't read.
-func (s *Store) everyRead() (tasks []*Task, err error) {
+func (s *Store) everyRead() ([]*Task, error) {
+	return s.readEachStrict(s.EveryOwner())
+}
+
+// readEachStrict: everyRead of these owners alone.
+func (s *Store) readEachStrict(owners []Owner) (tasks []*Task, err error) {
 	var open, closed []*Task
-	for _, o := range s.EveryOwner() {
+	for _, o := range owners {
 		a, c, unread := s.readOwnerStrict(Everyone, o)
 		if unread != nil {
 			if err == nil {
@@ -234,12 +238,20 @@ func (s *Store) everyRead() (tasks []*Task, err error) {
 	return slices.Concat(open, closed), err
 }
 
-// TakenLocked: those of ids that some owner's task has, in any case
-// (IDsLocked), the task files read once for all of them. With the error of
-// an owner whose files can't be read, where there is one: then whether the
-// others are free can't be told.
+// IDTaken: TakenLocked of one id, for a caller that doesn't hold the lock.
+func (s *Store) IDTaken(id string) (bool, error) {
+	s.readLock()
+	defer s.readUnlock()
+	taken, err := s.TakenLocked([]string{id})
+	return taken[id], err
+}
+
+// TakenLocked: those of ids that some owner's task has, in any case, a
+// closed private space's too (IDsLocked), the task files read once for all
+// of them. With the error of an owner whose files can't be read, where
+// there is one: then whether the others are free can't be told.
 func (s *Store) TakenLocked(ids []string) (taken map[string]bool, err error) {
-	tasks, err := s.everyRead()
+	tasks, err := s.everyIDsTasks()
 	taken = map[string]bool{}
 	for _, id := range ids {
 		if pickID(tasks, id) != nil {
@@ -249,46 +261,40 @@ func (s *Store) TakenLocked(ids []string) (taken map[string]bool, err error) {
 	return taken, err
 }
 
-// closedSpacesStrict: every task of the closed spaces (ClosedSpaces), read
-// by readOwnerStrict: an error, never none, where one can't be read or
-// which there are can't be told.
-func (s *Store) closedSpacesStrict() ([]*Task, error) {
+// everyIDsTasks: the tasks whose ids are taken, for their ids alone:
+// everyRead's and those of the closed spaces (ClosedSpaces), which have
+// them again once opened. With the first error, as everyRead's, also where
+// which closed spaces there are can't be told.
+func (s *Store) everyIDsTasks() ([]*Task, error) {
+	tasks, err := s.everyRead()
 	if s.ClosedSpaces == nil {
-		return nil, nil
+		return tasks, err
 	}
-	owners, err := s.ClosedSpaces()
-	if err != nil {
-		oplog.Logf("the closed spaces' task files can't be told: %v", err)
-		return nil, ErrCorrupt
+	owners, untold := s.ClosedSpaces()
+	if untold != nil {
+		oplog.Logf("the closed spaces' task files can't be told: %v", untold)
+		return tasks, ErrCorrupt
 	}
-	var tasks []*Task
-	for _, o := range owners {
-		open, closed, err := s.readOwnerStrict(Everyone, o)
-		if err != nil {
-			return nil, err
-		}
-		tasks = append(append(tasks, open...), closed...)
+	closed, unread := s.readEachStrict(owners)
+	if err == nil {
+		err = unread
 	}
-	return tasks, nil
+	return append(tasks, closed...), err
 }
 
 // IDsLocked: the ids of every owner's tasks, a closed private space's too
-// (closedSpacesStrict: reopened, it has them again), in lower case, so a restored
-// or imported task never takes one another file has, in any case (their
-// files' folders would be one on a file system that ignores case): look an
-// id up in lower case. Read strictly, wiki-wide: where a file of any owner
-// can't be read, which ids are free can't be told (ErrCorrupt).
+// (everyIDsTasks), in lower case, so a restored or imported task never
+// takes one another file has, in any case (their files' folders would be
+// one on a file system that ignores case): look an id up in lower case.
+// Read strictly, wiki-wide: where a file of any owner can't be read, which
+// ids are free can't be told (ErrCorrupt).
 func (s *Store) IDsLocked() (map[string]bool, error) {
-	tasks, err := s.everyStrict()
-	if err != nil {
-		return nil, err
-	}
-	closed, err := s.closedSpacesStrict()
+	tasks, err := s.everyIDsTasks()
 	if err != nil {
 		return nil, err
 	}
 	ids := map[string]bool{}
-	for _, t := range append(tasks, closed...) {
+	for _, t := range tasks {
 		ids[strings.ToLower(t.ID)] = true
 	}
 	return ids, nil

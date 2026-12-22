@@ -68,24 +68,25 @@ func (ac *Access) WriteUnsaved() error {
 }
 
 // ClaimUnsaved: user puts the first file in the folder of the task id,
-// which no task has (in any case of the id: Find) and nothing is in yet
-// (also as the file system spells it), and which nobody claimed: it is
+// which no task has, a closed private space's neither (in any case of the
+// id: taskfiles' IDTaken), and nothing is in yet (also as the file system
+// spells it), and which nobody claimed: it is
 // theirs from now on, until a task has the id. False for anything else: a
 // task's folder (SeesTaskFiles answers for it), another's, or one with
 // files and no record in any space's folder (a task deleted for good, a
 // record forgotten), and
 // for an asker that may keep no such folder (keepsUnsaved). Where a task
-// file can't be read (FindStrict's error) a task may have the id: false.
+// file can't be read (IDTaken's error) a task may have the id: false.
 // The tasks are asked again once the claim is kept: one landed meanwhile is
 // found there, one landed later ends the claim (DropUnsaved).
 func (ac *Access) ClaimUnsaved(user Asker, id string) bool {
 	if !ac.KeepsUnsaved(user) {
 		return false
 	}
-	if t, err := ac.TaskFiles.FindStrict(id); t != nil || err != nil || !ac.keepClaim(user, id) {
+	if taken, err := ac.TaskFiles.IDTaken(id); taken || err != nil || !ac.keepClaim(user, id) {
 		return false
 	}
-	if t, err := ac.TaskFiles.FindStrict(id); t != nil || err != nil {
+	if taken, err := ac.TaskFiles.IDTaken(id); taken || err != nil {
 		ac.DropUnsaved(map[string]bool{strings.ToLower(id): true})
 		return false
 	}

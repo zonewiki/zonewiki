@@ -128,7 +128,8 @@ type Store struct {
 	EverySpace func(name string) []string
 	// ClosedSpaces: the owners EveryOwner leaves out whose task files are
 	// kept all the same (closed private spaces, and those whose file
-	// can't be read), for IDsLocked alone: their tasks come back with
+	// can't be read), for which ids are taken alone (IDsLocked,
+	// TakenLocked): their tasks come back with
 	// their ids. An error where they can't be told; nil: none.
 	ClosedSpaces func() ([]Owner, error)
 	// Land lands a write's files (l: its writes, the stamps they rest on,
