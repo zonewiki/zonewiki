@@ -459,23 +459,22 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 
 // folderArg: the folder rename_page's slug names, if it names one: a
 // trailing "/" ("projects/"), or no page by that name but pages below it.
-// "" for a page.
-func (tl *Tools) folderArg(raw string, user asker.Asker) string {
+// "" for a page; an error where the pages couldn't all be listed (anyPage).
+func (tl *Tools) folderArg(raw string, user asker.Asker) (string, error) {
 	folder := pagefiles.CleanFolder(raw)
 	if folder == "" {
-		return ""
+		return "", nil
 	}
 	// A page whose being there couldn't be told is taken for the page: the
 	// rename then reads it, and says why it can't.
 	if slug, err := tl.mcpPageSlug(raw, user); !strings.HasSuffix(strings.TrimSpace(raw), "/") && (slug != "" || err != nil) {
-		return ""
+		return "", nil
 	}
-	for _, p := range tl.wk.Access.VisiblePages(user) {
-		if strings.HasPrefix(p.Slug, folder+"/") {
-			return folder
-		}
+	some, err := tl.anyPage(user, func(slug string) bool { return strings.HasPrefix(slug, folder+"/") })
+	if err != nil || !some {
+		return "", err
 	}
-	return ""
+	return folder, nil
 }
 
 // A list of moved pages in rename_page's result stops after this many.
@@ -639,7 +638,9 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	}
-	if folder := tl.folderArg(raw, user); folder != "" {
+	if folder, err := tl.folderArg(raw, user); err != nil {
+		return "", err
+	} else if folder != "" {
 		return tl.renameFolder(ph, folder, args, base, user)
 	}
 	slug, err := tl.existingPage(args, "slug", user)

@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasksyntax"
-	"zonewiki/internal/wiki"
 )
 
 // ── Guides ──────────────────────────────────────────────────────────────────
@@ -341,6 +340,29 @@ func (tl *Tools) toolList(user asker.Asker) []map[string]any {
 	return tools
 }
 
+// noPageOrFolder: the refusal of a name that is neither to anyone.
+func noPageOrFolder(name string) error {
+	return ToolErr(strconv.Quote(name) + " is no page or folder of this wiki")
+}
+
+// guidedSlug: the page whose guides name, given without a "/" at its end,
+// asks for: one in the folder of that name where user finds pages in it,
+// else the page of that name (pageOrSeenSlug). Where the pages couldn't all
+// be listed (anyPage), only a page that is there; else that error.
+func (tl *Tools) guidedSlug(name string, user asker.Asker) (string, error) {
+	some, unlisted := tl.anyPage(user, func(slug string) bool { return strings.HasPrefix(slug, name+"/") })
+	if some {
+		return name + "/page", nil
+	}
+	if unlisted != nil {
+		if slug, err := tl.mcpPageSlug(name, user); slug != "" || err != nil {
+			return slug, err
+		}
+		return "", unlisted
+	}
+	return tl.pageOrSeenSlug(name, user)
+}
+
 func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, "slug", false)
 	if err != nil {
@@ -361,8 +383,13 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 		switch tl.wk.Access.NameFor(user, probe) {
 		case access.NameUnseen:
 			return "", ToolErr(strconv.Quote(folder) + strings.TrimPrefix(tl.NotYours(probe, user), strconv.Quote(probe)))
-		case access.NameRefused, access.NameUnkept:
-			return "", ToolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
+		case access.NameUnkept: // where the store couldn't judge it, not said to be none
+			if _, err := tl.anyPage(user, func(slug string) bool { return strings.HasPrefix(slug, folder+"/") }); err != nil {
+				return "", err
+			}
+			return "", noPageOrFolder(folder)
+		case access.NameRefused:
+			return "", noPageOrFolder(folder)
 		}
 	}
 	// The wiki's guides are those of the main space's folder: the wiki's
@@ -372,12 +399,10 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	switch {
 	case folder == "":
 		slug = path.Join(main, "page")
-	case strings.HasSuffix(raw, "/") || slices.ContainsFunc(tl.wk.Access.VisiblePages(user), func(p wiki.PageFile) bool {
-		return strings.HasPrefix(p.Slug, folder+"/")
-	}):
+	case strings.HasSuffix(raw, "/"):
 		slug = folder + "/page"
 	default:
-		if slug, err = tl.pageOrSeenSlug(folder, user); err != nil {
+		if slug, err = tl.guidedSlug(folder, user); err != nil {
 			return "", err
 		}
 	}

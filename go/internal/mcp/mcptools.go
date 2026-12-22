@@ -808,9 +808,8 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	if err != nil {
 		return "", err
 	}
-	if under != "" && !tl.anyPageIn(under, user) {
-		return "", ToolErr("No pages under " + strconv.Quote(under) + ". list_pages shows the slugs, " +
-			"whose folders are the part before the last '/'.")
+	if err := tl.underSeen(under, user); err != nil {
+		return "", err
 	}
 	limit, err := mcpInt(args, "limit", 8, 20)
 	if err != nil {
@@ -858,13 +857,40 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	return strings.Join(out, "\n\n---\n\n"), nil
 }
 
-func (tl *Tools) anyPageIn(folder string, user asker.Asker) bool {
-	for _, p := range tl.wk.Access.VisiblePages(user) {
-		if shared.InFolder(p.Slug, folder) {
-			return true
-		}
+// underSeen: nil where user finds a page in the folder an argument under
+// names ("" the whole wiki), in any case; else the refusal, or that the
+// pages couldn't all be listed (anyPage).
+func (tl *Tools) underSeen(under string, user asker.Asker) error {
+	if under == "" {
+		return nil
 	}
-	return false
+	some, err := tl.anyPage(user, func(slug string) bool { return shared.InFolder(slug, under) })
+	if err == nil && !some {
+		err = ToolErr("No pages under " + strconv.Quote(under) + ". list_pages shows the slugs, whose folders are the part before the last '/'.")
+	}
+	return err
+}
+
+// anyPage: whether is holds of the slug of a page user finds in a list.
+// None is said only of a listing with nothing unread in it; of another
+// the error (listedWhole), never "no such page".
+func (tl *Tools) anyPage(user asker.Asker, is func(slug string) bool) (bool, error) {
+	if slices.ContainsFunc(tl.wk.Access.VisiblePages(user), func(p wiki.PageFile) bool { return is(p.Slug) }) {
+		return true, nil
+	}
+	_, err := listedWhole(tl.wk.Access.SeenPagesStrict(user))
+	return false, err
+}
+
+// listedWhole: a strict listing's answer (Access.SeenPagesStrict), its
+// error, a part that couldn't be listed, as a refusal that names no place;
+// why in the log.
+func listedWhole(listed []wiki.PageFile, err error) ([]wiki.PageFile, error) {
+	if err != nil {
+		oplog.Logf("the pages a tool goes by couldn't all be listed: %v", err)
+		return nil, ToolErr("Nothing was done: the wiki's pages couldn't all be listed (Zonewiki's log says why). Try again later.")
+	}
+	return listed, nil
 }
 
 // ── Dispatch ────────────────────────────────────────────────────────────────

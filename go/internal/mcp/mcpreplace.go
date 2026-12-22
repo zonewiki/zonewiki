@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"regexp/syntax"
 	"strconv"
 	"strings"
 	"unicode"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
@@ -205,7 +207,7 @@ func pyPattern(p string) string {
 
 type replaceHit struct {
 	pages.PageNewText // the page, its new text and the stamp of the read it was made from
-	path, old         string
+	old               string
 	changed           []changedLine
 }
 
@@ -261,8 +263,8 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	if spec.under, err = underArg(args); err != nil {
 		return nil, err
 	}
-	if spec.under != "" && !tl.anyPageIn(spec.under, user) {
-		return nil, ToolErr("No pages under " + strconv.Quote(spec.under) + ". list_pages shows the slugs.")
+	if err := tl.underSeen(spec.under, user); err != nil {
+		return nil, err
 	}
 	if spec.maxPages, err = mcpInt(args, "max_pages", 50, 1000); err != nil {
 		return nil, err
@@ -279,6 +281,20 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	}
 	spec.re = regexp.MustCompile(pattern)
 	return spec, nil
+}
+
+// replaceablePages: the pages user may write are all among these, by slug,
+// none passed over (listedWhole): those they see; for an admin outside the
+// main space, who writes the wiki's guide (and what it pulls in) though no
+// list of theirs has it (Access.Finds), every page.
+func replaceablePages(wk *wiki.Wiki, user asker.Asker) ([]wiki.PageFile, error) {
+	list := func() ([]wiki.PageFile, error) { return wk.Access.SeenPagesStrict(user) }
+	guide := path.Join(wk.Store.Layout().MainFolder(), access.GuideSlug)
+	if wk.Access.CanWrite(user, guide) && !wk.Access.CanFind(user, guide) {
+		list = wk.Access.IterPagesStrict
+	}
+	listed, err := listedWhole(list())
+	return pagefiles.SortPages(listed), err
 }
 
 // hits: the pages under spec.under that user may write and the replacement
@@ -301,7 +317,11 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 	}
 	var hits []replaceHit
 	total := 0
-	for _, p := range wk.Access.SortedPages() {
+	listed, err := replaceablePages(wk, user)
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, p := range listed {
 		if !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug) {
 			continue
 		}
@@ -314,7 +334,7 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 			return nil, 0, err
 		}
 		if len(changed) > 0 {
-			hits = append(hits, replaceHit{pages.PageNewText{Slug: p.Slug, Text: text, At: at}, p.Path, content, changed})
+			hits = append(hits, replaceHit{pages.PageNewText{Slug: p.Slug, Text: text, At: at}, content, changed})
 			for _, c := range changed {
 				total += c.matches
 			}
@@ -386,10 +406,9 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", ToolErr(fmt.Sprintf("%s would change %d pages, more than max_pages (%d); nothing was "+
 			"written. Check with dry_run, then raise max_pages, or narrow find or under.", strconv.Quote(spec.find), len(hits), spec.maxPages))
 	}
-	var slugs, paths []string
+	var slugs []string
 	for _, h := range hits {
 		slugs = append(slugs, h.Slug)
-		paths = append(paths, h.path)
 	}
 	if err := tl.checkGuides(args, slugs, user); err != nil {
 		return "", err

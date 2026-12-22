@@ -1,0 +1,136 @@
+package mcp
+
+// What the tools say, and leave undone, where a part of what the asker
+// sees can't be listed: never "no such page", nor a replace in part.
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// unlistedShut makes the folder rel of wk unreadable until the test's end.
+func unlistedShut(t *testing.T, wk *wiki.Wiki, rel string) {
+	t.Helper()
+	shut := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+}
+
+// unlistedAsks: what alice's tools answer that go by a listing, by name.
+func unlistedAsks(tl *Tools) map[string]func() (string, error) {
+	alice := access.AsUser("alice")
+	return map[string]func() (string, error){
+		"replace_in_pages": func() (string, error) {
+			args := storeReadsArgs("find", "BUG", "replace", "ISSUE")
+			args["dry_run"] = []byte("false")
+			return writeHeld(tl, (*Tools).replaceInPages, args, "", alice)
+		},
+		"replace_in_pages under": func() (string, error) {
+			return writeHeld(tl, (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", "main/shut"), "", alice)
+		},
+		"search_wiki under": func() (string, error) {
+			return tl.searchWiki(storeReadsArgs("query", "bug", "under", "main/shut"), "", alice)
+		},
+		"rename_page": func() (string, error) {
+			return writeHeld(tl, (*Tools).renamePageTool, storeReadsArgs("slug", "main/shut", "new_slug", "main/open"), "", alice)
+		},
+		"read_guides": func() (string, error) { return tl.readGuides(storeReadsArgs("slug", "main/shut"), "", alice) },
+	}
+}
+
+// unlistedRefused fails the test where a tool of unlistedAsks answers
+// anything but that the pages couldn't all be listed.
+func unlistedRefused(t *testing.T, tl *Tools) {
+	t.Helper()
+	for name, ask := range unlistedAsks(tl) {
+		got, err := ask()
+		if te := (*toolError)(nil); !errors.As(err, &te) || !strings.Contains(err.Error(), "couldn't all be listed") || strings.Contains(err.Error(), "shut") {
+			t.Errorf("%s: %q, %v; want refused, the pages not all listed, no place named", name, got, err)
+		}
+	}
+}
+
+func TestToolsRefuseWhereAFolderCantBeListed(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nBUG-1\n", "main/shut/b": "# B\n\nBUG-2\n", "main/z": "# Z\n\nBUG-3\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	unlistedShut(t, wk, "main/shut")
+	tl := toolsFor(wk)
+	unlistedRefused(t, tl)
+	for slug, want := range map[string]string{"main/a": "# A\n\nBUG-1\n", "main/z": "# Z\n\nBUG-3\n"} {
+		if got, _, err := wk.Access.PageStore().Read(context.Background(), slug); err != nil || got != want {
+			t.Errorf("%s holds %q, %v; want %q", slug, got, err, want)
+		}
+	}
+	alice := access.AsUser("alice")
+	if err := tl.underSeen("main/a", alice); err != nil {
+		t.Errorf("a page that was listed: %v", err)
+	}
+	if got, err := tl.readGuides(storeReadsArgs("slug", "main/a"), "", alice); err != nil {
+		t.Errorf("read_guides of a page that is there: %q, %v", got, err)
+	}
+}
+
+// A folder that can't be read in a place alice doesn't see refuses her
+// nothing and is told to her by nothing.
+func TestToolsPassOverAnUnlistedFolderNotSeen(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nBUG-1\n", "~/bob/home/shut/b": "# B\n\nBUG-2\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	unlistedShut(t, wk, "~/bob/home/shut")
+	tl := toolsFor(wk)
+	if got, err := unlistedAsks(tl)["replace_in_pages"](); err != nil || !strings.HasPrefix(got, "Replaced 1 occurrence on 1 page") {
+		t.Errorf("replace_in_pages: %q, %v", got, err)
+	}
+	for _, under := range []string{"~/bob/home/shut", "~/bob/home/none"} {
+		if err := tl.underSeen(under, access.AsUser("alice")); err == nil || !strings.HasPrefix(err.Error(), "No pages under") {
+			t.Errorf("%s: %v; want no pages", under, err)
+		}
+	}
+}
+
+func TestOnSQLiteToolsRefuseWhereThePagesCantBeListed(t *testing.T) {
+	wk, tl := mcpOnSQLite(t, map[string]string{"main/a": "# A\n\nBUG-1\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	file := filepath.Join(t.TempDir(), "file") // the database below it can't be opened
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.Store.Cfg.Data = filepath.Join(file, "data")
+	unlistedRefused(t, tl)
+}
+
+// An admin outside the main space still replaces in the wiki's guide, which
+// they write though no list of theirs has it, and in no other page there.
+func TestReplaceTakesTheWikisGuideOfAnAdminOutsideMain(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# Guide\n\nBUG-1\n", "main/a": "# A\n\nBUG-2\n"})
+	main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
+	if err := os.MkdirAll(filepath.Dir(main), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(main, []byte("members = bob:owns\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithUsers(t, wk, "alice", "bob") // the stores read again, the file taken up
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	alice := access.AsUser("alice")
+	if wk.Access.CanFind(alice, "main/a") || !wk.Access.CanWrite(alice, "main/wiki-guide") {
+		t.Fatal("alice is no admin outside the main space")
+	}
+	got, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
+	if err != nil || !strings.Contains(got, "main/wiki-guide") || strings.Contains(got, "main/a") {
+		t.Errorf("replace_in_pages, dry: %q, %v", got, err)
+	}
+}
