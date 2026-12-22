@@ -175,6 +175,9 @@ func TestPrivateHomePastAFileIsRefused(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "a file is where a folder on its way would be") {
 		t.Errorf("%d %q", w.Code, w.Body.String())
 	}
+	if b, err := os.ReadFile(dir); err != nil || string(b) != "raw" {
+		t.Errorf("the file in the way: %q, %v; want it as it was", b, err)
+	}
 }
 
 // A folder whose pages couldn't all be listed is no folder that isn't:

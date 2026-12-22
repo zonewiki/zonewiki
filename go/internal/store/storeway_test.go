@@ -80,6 +80,7 @@ func TestStoreWayRefusesALinkedStore(t *testing.T) {
 // A file at a store's folder, or on the way to it, is told as a file on a
 // page's way below the root is (syscall.ENOTDIR: no page can be there),
 // still never "not there"; a link isn't (its folder may hold the pages).
+// Of a store not made yet the same (unmadeWay), which names no folder.
 func TestStoreWayTellsAFileFromALink(t *testing.T) {
 	st := firstWriteStore(t, true)
 	data := st.dataDir()
@@ -90,10 +91,15 @@ func TestStoreWayTellsAFileFromALink(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key, file := range map[storage.StoreKey]bool{"plans": true, "linked": false} {
-		err := st.storeWay(key)
-		storeWayRefused(t, string(key), err)
-		if errors.Is(err, syscall.ENOTDIR) != file {
-			t.Errorf("%s: %v; ENOTDIR wanted: %v", key, err, file)
+		root, unmade := st.unmadeWay(key)
+		if root != "" {
+			t.Errorf("unmadeWay(%s): the folder %q, want none", key, root)
+		}
+		for what, err := range map[string]error{"storeWay": st.storeWay(key), "unmadeWay": unmade} {
+			storeWayRefused(t, what+" "+string(key), err)
+			if errors.Is(err, syscall.ENOTDIR) != file {
+				t.Errorf("%s(%s): %v; ENOTDIR wanted: %v", what, key, err, file)
+			}
 		}
 	}
 }

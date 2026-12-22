@@ -6,8 +6,10 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
+	"syscall"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -33,8 +35,9 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r) // nothing private to who is no user; and who writes nothing there (a viewer) has no private home
 		return
 	}
-	// A home that can't be looked at is neither there nor made anew.
-	if there, err := sv.wk.Pages.PageThere(sv.newReq(r), home); err != nil {
+	// A home that can't be looked at is neither there nor made anew; one a
+	// file is in the way of can't be there, which EnsurePrivateHome refuses.
+	if there, err := sv.wk.Pages.PageThere(sv.newReq(r), home); err != nil && !errors.Is(err, syscall.ENOTDIR) {
 		serverError(w, r, err)
 		return
 	} else if there {

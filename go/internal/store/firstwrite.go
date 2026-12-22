@@ -172,9 +172,10 @@ func (st *Store) unmadePath(key storage.StoreKey) (string, error) {
 // unmadeWay: the folder of the store key below the wiki's folder (its
 // links resolved, as a made git store's root is: gitstore.Open), each
 // part of the way judged by an lstat (walkWay): the folder where a part
-// isn't there; an error where a part is a link or a file, the last part
-// is there already (a folder Zonewiki didn't make, or a make a stop cut
-// off, which the start's scan finishes), or a part can't be looked at.
+// isn't there; an error where a part is a link or a file (a file's wraps
+// syscall.ENOTDIR, a link's doesn't, as storeWay's), the last part is
+// there already (a folder Zonewiki didn't make, or a make a stop cut off,
+// which the start's scan finishes), or a part can't be looked at.
 func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 	data, err := filepath.Abs(st.dataDir())
 	if err == nil {
@@ -185,13 +186,15 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %v", key, err)
 	}
 	folder := filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(key))))
-	there, blocked, _, err := walkWay(data, key)
+	there, blocked, link, err := walkWay(data, key)
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
+	case link:
+		return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a link: move it away", key, blocked)
 	case blocked != "":
-		return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a link or a file: "+
-			"move it away", key, blocked)
+		return "", fmt.Errorf("the store %q isn't made, and %s on its way is no folder but a file: move it away: %w",
+			key, blocked, syscall.ENOTDIR)
 	case there:
 		return "", fmt.Errorf("the store %q isn't made, but %s is there: move it away, or start Zonewiki "+
 			"again where a first write was cut off", key, folder)
