@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -51,5 +52,39 @@ func TestTransferReposUsersFilesFromWhereTheyAre(t *testing.T) {
 		if b, err := os.ReadFile(filepath.Join(clone, filepath.FromSlash(name))); err != nil || string(b) != `{"watch":{"a":1}}` {
 			t.Errorf("%s: %q %v", name, b, err)
 		}
+	}
+}
+
+// A user's file an export can't read is said in the log, by its name, and
+// the export goes on with the others; one that isn't there is no news.
+// Not parallel: it swaps os.Stderr, the process's.
+func TestTransferSaysWhichUsersFileItCantRead(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	data, clone := wk.Store.Cfg.Data, t.TempDir()
+	bobs := filepath.Join(data, ".zone", "watch", "bob.json")
+	log, err := os.Create(filepath.Join(t.TempDir(), "log"))
+	if err == nil {
+		err = os.MkdirAll(filepath.Join(data, ".zone", "watch", "alice.json"), 0o777) // a folder: unreadable for root too
+	}
+	if err == nil {
+		err = os.WriteFile(bobs, []byte("{}"), 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stderr
+	os.Stderr = log
+	n, err := exportUserFiles(wk, clone, []string{"alice", "bob"})
+	os.Stderr = was
+	log.Close()
+	if err != nil || n != 1 {
+		t.Errorf("%d users' files: %v, want bob's alone", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(clone, ".zone", "watch", "bob.json")); err != nil {
+		t.Errorf("bob's file: %v", err)
+	}
+	said, err := os.ReadFile(log.Name())
+	if err != nil || strings.Count(string(said), "\n") != 1 || !strings.Contains(string(said), ".zone/watch/alice.json can't be read") {
+		t.Errorf("the log: %q %v, want one line, of alice's watch file", said, err)
 	}
 }

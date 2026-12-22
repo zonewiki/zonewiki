@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/news"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -52,7 +53,8 @@ func userFileName(user string) string {
 
 // exportUserFiles copies the files of users (the settings file's) into the
 // clone an export writes, and says how many users have one. A file that
-// isn't there is nobody's loss; Zonewiki writes each whole, by a rename, so
+// isn't there is nobody's loss, one that can't be read is said in the log
+// and left out; Zonewiki writes each whole, by a rename, so
 // one read while it runs is never half of it.
 func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (int, error) {
 	have := map[string]bool{}
@@ -63,6 +65,9 @@ func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (int, error) {
 				continue
 			}
 			raw, err := os.ReadFile(filepath.Join(wk.Store.StatePath(folder), name))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				oplog.Logf("export: %s/%s/%s can't be read, and isn't in the archive: %v", people.StateDirName, folder, name, err)
+			}
 			if err != nil || len(raw) == 0 || len(raw) > wikiarchive.UserFileMax {
 				continue
 			}

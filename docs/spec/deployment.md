@@ -1359,6 +1359,7 @@ The archive keeps them a repository, in its folder's `.zone/` (`wiki/<folder>/.z
 | `.zone/seen/<user>.json` | the tasks whose news they have read | News on your tasks in `docs/spec/tasks.md` |
 
 So after a move a user watches what they watched, old news is not new again, and the mail they ticked is still ticked (it goes out once the address is confirmed where the wiki now is, if the import was made with `--users-only`).
+The export leaves out one it can't read and says which in the log (`TestTransferSaysWhichUsersFileItCantRead`).
 An archive without these files (an older export, a wiki nobody watches a page in) imports as before.
 The import says "What they watch, have read and want mailed came along (3 users)."
 
