@@ -1,8 +1,8 @@
 // The fields of a task app's edit modal, filled for a task and read for a
 // save: Title, Tags as chips, Assignee and Importance are this part's own,
 // the others it asks of theirs (the List field js/tasklistfield.js, the notes
-// js/tasknotes.js, the dates js/taskdates.js). It knows nothing of the modal
-// around them, nor of saving (js/taskmodal.js).
+// js/tasknotes.js, the dates js/taskdates.js). Of the modal (js/taskmodal.js)
+// it asks only whether it is open, and for which task; it saves nothing.
 import TasksCore from '../tasks-core.js';
 import { attachTagAc, loadPeople, people, tagWordOf } from './taskutil.js';
 

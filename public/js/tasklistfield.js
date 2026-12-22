@@ -1,8 +1,8 @@
 // The List field of a task app's edit modal: the lists a task can go to, New
 // list…, and the lines that say who sees the task there (syncTarget under a
 // new task's title, syncListNote under the fields of one being edited). It
-// asks for a shared list where the task needs one (askForList). It knows
-// nothing of the modal around it, nor of saving (js/taskmodal.js).
+// asks for a shared list where the task needs one (askForList). Of the modal
+// (js/taskmodal.js) it asks only which opening it is for; it saves nothing.
 import { html, putHtml } from './html.js';
 import { listForField, people, showNotice } from './taskutil.js';
 
