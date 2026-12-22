@@ -414,13 +414,14 @@ func TestHashRefsHrefLeftOpen(t *testing.T) {
 }
 
 // Values read anew from each "href" may overlap, each to the one ">" at
-// the end: past the budget an href is renamed, and the render stays fast.
+// the end: past the budget, four times the text's length, an href is
+// renamed unread. So of 20,001 values, each nearly as long as the text
+// until the last few, at most five are read, whatever the machine's speed.
 func TestHashRefsBudgetFailsClosed(t *testing.T) {
 	src := "<div>\n<svg><use href=" + strings.Repeat("/href=", 20000) + "#modal></svg>\n</div>\n"
-	start := time.Now()
 	h := render(t, src, Env{})
-	if hashRefsLive(h) || !strings.Contains(h, "data-defused-href") || time.Since(start) > 5*time.Second {
-		t.Errorf("%v, live %v, renamed %v", time.Since(start), hashRefsLive(h), strings.Contains(h, "data-defused-href"))
+	if read := strings.Count(src, "href=") - strings.Count(h, "data-defused-href"); hashRefsLive(h) || read > 5 {
+		t.Errorf("live %v, %d values read, want at most 5", hashRefsLive(h), read)
 	}
 }
 
