@@ -34,9 +34,7 @@ const mainStore = storage.StoreKey(place.MainSpaceName)
 // .git at its root: no repository holds another, and git would take the
 // spaces' files for the root repository's (F13: each space's own check,
 // outerRepo, doesn't see it once the space has its .git). Said once, for
-// the root; for a new one, zonewiki space adopt (the repository made a
-// space) and zonewiki format (an older wiki) named, never --init
-// (NewWikiError, asked after, leaves a .git to this). An error too where the format file or the .git can't be
+// the root; for a new one in rootRepoNoWiki's words. An error too where the format file or the .git can't be
 // looked at.
 func (st *Store) rootRepoError() error {
 	git, err := history.HasGitDir(st.Cfg.Data)
@@ -48,14 +46,31 @@ func (st *Store) rootRepoError() error {
 	case err != nil || n != 0 && n != ReposFormat:
 		return err // an older format: refused by the format's check
 	case n == 0:
-		return fmt.Errorf("%s has a git repository at its root and isn't a wiki yet (no %s). A wiki keeps each space's "+
-			"pages in a repository of its own (main/ the main space's) and commits into no other: to make that repository "+
-			"a space of a wiki, use zonewiki space adopt; if the folder is an older wiki's, run zonewiki format; else move "+
-			"the repository away, or set ZONE_DATA to an empty folder or to your wiki", st.Cfg.Data, FormatFileName)
+		return rootRepoNoWiki(st.Cfg.Data, nil)
 	}
 	return fmt.Errorf("%s has a git repository at its root; this Zonewiki keeps each space of the wiki in a "+
 		"repository of its own in that folder (format %d), and no repository holds another: move the root's "+
 		"repository away (it is no space's), then start again", st.Cfg.Data, ReposFormat)
+}
+
+// rootRepoNoWiki: why the folder dir, with a .git at its root and no
+// format file, holding names, isn't taken as a wiki, in the one wording
+// of every check (rootRepoError, filesWithoutFormatError): what works for
+// it, zonewiki space adopt in a wiki elsewhere (the repository made a
+// space, its history kept) or, for an old wiki cloned without its .zone,
+// Zonewiki 0.9 and zonewiki format; never --init, which refuses it.
+func rootRepoNoWiki(dir string, names []string) error {
+	holds := ""
+	if len(names) > 0 {
+		holds = fmt.Sprintf("; it holds files (%s)", namesShown(names))
+	}
+	return fmt.Errorf("%s has a git repository at its root and isn't a wiki yet (no %s)%s. A wiki keeps each space's "+
+		"pages in a repository of its own (main/ the main space's) and commits into no other. To make this repository "+
+		"a space of a wiki, its history kept: start Zonewiki on another folder, an empty one, and make its first user; stop it, "+
+		"move this folder into that one, as dev/ say, and run zonewiki space adopt dev +NAME:owns there; if it is a wiki of an "+
+		"older Zonewiki, from before %s, start it once with Zonewiki 0.9, then run zonewiki format (a clone has no %s/, where "+
+		"its users are: put that back from a backup first, and Zonewiki 0.9 says what else it needs); else set ZONE_DATA to an "+
+		"empty folder or to your wiki", dir, FormatFileName, holds, OldFormatFileName, people.StateDirName)
 }
 
 // StartFolder: the start's stores, after the folder's lock and its

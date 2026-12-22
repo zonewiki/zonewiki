@@ -91,7 +91,7 @@ const (
 
 // StartKind: what the wiki is to this start, by its format on disk (none:
 // 0), the users in the settings taken, its history and the folders of an
-// older layout (oldFoldersError); every answer it can't give is an error,
+// older layout (oldFolder); every answer it can't give is an error,
 // never "no users". ReposFormat with the word of UnnamedIn is a wiki not
 // named yet, whichever start made it: with users they are named now
 // (NameNow, asked HadUsersBefore), without any it waits for them, but
@@ -142,16 +142,48 @@ func (st *Store) StartKind() (StartKind, error) {
 
 // usersLost: why a named wiki in ReposFormat whose settings name no user
 // isn't started: always an error, main/ alone too, since its format file
-// says it had users. With main/ alone adding a user isn't named: it ends
-// no connection or admin link from before (EndGoneUsersGrants looks only
-// at who is no user now).
+// says it had users. Where nothing on disk shows a user
+// (neverNamedShown), the way on of a wiki that never had one, whose
+// format file was lost and written again as 4, is said too.
 func (st *Store) usersLost() error {
 	if err := st.reposLostUsers(); err != nil {
 		return err
 	}
+	never := ""
+	if st.neverNamedShown() {
+		never = fmt.Sprintf(". Only if this wiki never had a user, write \"%d %s\" into %s instead: whoever opens it first then makes "+
+			"its first user", ReposFormat, formatUnnamed, FormatFileName)
+	}
 	return fmt.Errorf("the wiki's files are in format %d (%s), as a wiki with users is once it is named, and its settings file %s "+
-		"names no user: the users' file is lost. Restore %s from a backup",
-		ReposFormat, FormatFileName, people.ConfigName(), people.ConfigName())
+		"names no user: the users' file is lost. Restore %s from a backup, or add a user (zonewiki user add NAME)%s",
+		ReposFormat, FormatFileName, people.ConfigName(), people.ConfigName(), never)
+}
+
+// neverNamedShown: everything usersLost can ask says the wiki never had
+// a user: the main space has no file (the naming writes it), and the
+// history was read and names no user (HadUsersBefore). False where any
+// of it can't be told, a wiki without a history too: the words it lets
+// usersLost say open the first-run page to whoever comes first.
+func (st *Store) neverNamedShown() bool {
+	if _, err := os.Lstat(st.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	there, err := st.anyHistory()
+	return err == nil && there && st.HadUsersBefore() == nil
+}
+
+// anyHistory: whether the wiki has a history to read: a repository
+// (anyRepository), on the store openStore names its database.
+func (st *Store) anyHistory() (bool, error) {
+	if openStore == nil {
+		return st.anyRepository()
+	}
+	s, done, err := st.openedStore()
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	return s != nil, nil
 }
 
 // reposLostUsers: why a wiki in ReposFormat whose settings name no user
@@ -227,9 +259,11 @@ func (st *Store) storeHeldBeyondMain() (string, error) {
 	return "", nil
 }
 
-// HadUsersBefore: why a wiki in format 0 or 1 whose settings name users
-// had users before they were named (a user's commit, folders in private/
-// or groups/), which only Zonewiki 0.8 takes on; nil where it had none.
+// HadUsersBefore: why a wiki not named yet (NotNamedYet) whose settings
+// name users had users before they were named (a user's commit, folders
+// in private/ or groups/), which in format 0 or 1 only Zonewiki 0.8 takes
+// on, and in ReposFormat (its format file's word lost or put back from
+// before) only a backup; nil where it had none.
 // Asked wherever a wiki is named: at a start (StartKind), at /setup and
 // at a reload that brings the first users (nameWiki), so every door
 // answers a wiki alike. A history that can't be read is an error.
@@ -238,11 +272,25 @@ func (st *Store) HadUsersBefore() error {
 	if err != nil {
 		return err
 	}
-	if user != "" {
-		return fmt.Errorf("this wiki had users before (%s made changes in its history), and its files are in an older format (%s): "+
-			"start it once with Zonewiki 0.8, which takes them on, then this release", user, FormatFileName)
+	folder := ""
+	if user == "" {
+		if folder, err = st.oldFolder(); err != nil || folder == "" {
+			return err
+		}
 	}
-	return st.oldFoldersError()
+	format, err := st.ReadWikiFormat()
+	switch {
+	case err != nil:
+		return fmt.Errorf("%s can't be read: %v", FormatFileName, err)
+	case user == "":
+		return oldFoldersError(folder, format)
+	case format == ReposFormat:
+		return fmt.Errorf("this wiki had users before (%s made changes in its history), and %s says it was never named: "+
+			"what %s/ held is lost, or an older copy was put back. Restore %s/ whole from one backup",
+			user, FormatFileName, people.StateDirName, people.StateDirName)
+	}
+	return fmt.Errorf("this wiki had users before (%s made changes in its history), and its files are in an older format (%s): "+
+		"start it once with Zonewiki 0.8, which takes them on, then this release", user, FormatFileName)
 }
 
 // lostUsers: why a wiki in format 0 or 1 whose settings name no user lost
@@ -317,14 +365,15 @@ func (st *Store) topFolder() (string, error) {
 	return firstFolder(os.DirFS(st.Cfg.Data), ".")
 }
 
-// oldFoldersError: why a wiki can't be named while private/ or groups/
-// hold a folder, as a user's or a group's pages were kept before spaces/
-// (place.FormerUsersFolder), which only Zonewiki 0.8 moves; an error too
-// where either can't be listed (HadUsersBefore).
-func (st *Store) oldFoldersError() error {
-	folder, err := st.oldFolder()
-	if err != nil || folder == "" {
-		return err
+// oldFoldersError: why a wiki in format can't be named while private/ or
+// groups/ hold a folder (folder: oldFolder), as a user's or a group's
+// pages were kept before spaces/ (place.FormerUsersFolder), which only
+// Zonewiki 0.8 moves, and not in a wiki in ReposFormat (HadUsersBefore).
+func oldFoldersError(folder string, format int) error {
+	if format == ReposFormat {
+		return fmt.Errorf("%s holds a folder, as a wiki with users kept its users' and groups' pages before spaces/, and %s says "+
+			"this wiki was never named: if it had users, restore its whole folder from one backup; if not, rename %s/ and %s/, "+
+			"or move them out of the wiki's folder", folder, FormatFileName, place.FormerUsersFolder(), place.FormerGroupsFolder())
 	}
 	return fmt.Errorf("%s holds a folder, as a wiki with users kept its users' and groups' pages before spaces/: "+
 		"if it had users, start it once with Zonewiki 0.8, which moves them into spaces/, then this release; "+

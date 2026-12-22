@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -407,8 +408,8 @@ func (st *Store) StartFolderError() error {
 // project's checkout) must never get. A .git doesn't make a folder a
 // wiki: a checkout and a home folder kept in git have one, and a wiki
 // keeps each space in a repository of its own, committing into no other:
-// rootRepoError, asked first, refuses such a folder, naming zonewiki
-// space adopt and zonewiki format, not --init. An empty folder needs nothing, nor
+// such a folder is refused naming zonewiki space adopt and Zonewiki 0.9,
+// not --init (rootRepoNoWiki, rootRepoError's words too). An empty folder needs nothing, nor
 // one with only what Zonewiki's own commands write before a first start
 // (.zone/, the settings file) or an older start made (_assets/). A wiki
 // from before the format file is one too: only a start writes the session key
@@ -477,7 +478,8 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 // it holds none. Zonewiki's own checkout is told apart; else it may be a
 // folder of notes (--init moves it into main/) or a wiki of an older Zonewiki
 // from before the file, cloned without its .zone (Zonewiki 0.9 takes it
-// on first).
+// on first). A .git beside the files gets rootRepoNoWiki's words, as
+// --init refuses such a folder.
 func filesWithoutFormatError(dir string, names []string) error {
 	if len(names) == 0 {
 		return nil
@@ -486,6 +488,11 @@ func filesWithoutFormatError(dir string, names []string) error {
 		return fmt.Errorf("%s is Zonewiki's source code (a checkout of its repository), not a wiki. "+
 			"Set ZONE_DATA to your wiki's folder, an empty one for a new wiki; "+
 			"~/zonewiki is the wiki's default, so clone Zonewiki under another name.", dir)
+	}
+	if git, err := history.HasGitDir(dir); err != nil {
+		return err
+	} else if git {
+		return rootRepoNoWiki(dir, names)
 	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files move into main/, "+
 		"the main space's folder, and become its pages and the first commit of its history. If that is what you want, "+

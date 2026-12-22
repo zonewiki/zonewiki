@@ -26,12 +26,15 @@ func adoptWords(wk *spacesTestWiki, key, title string, given []people.SpaceEntry
 	return slices.Compact(words)
 }
 
-// adoptSpacedWiki: a wiki of a store per space (main alone), its users
+// adoptSpacedWiki: a named wiki of a store per space (main alone), its users
 // alice, bob and frank, and the space garden (its file).
 func adoptSpacedWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesSpacedWikiOn(t, nil, "main")
 	spacesWithUsers(t, wk, "alice", "bob", "frank")
+	if err := wk.NoteFormat(store.ReposFormat); err != nil {
+		t.Fatal(err)
+	}
 	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	return wk
 }

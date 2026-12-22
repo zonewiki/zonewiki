@@ -29,16 +29,17 @@ def adopt_git(folder, *args):
 
 
 def adopt_wiki(tmp_path, files):
-    """A wiki in format 4 at tmp_path/wiki, made by a first start and
-    stopped, its users ADOPT_USERS, whose folder dev is a repository git
+    """A wiki in format 4 at tmp_path/wiki, made and named by a first
+    start with its users ADOPT_USERS (adopt takes nothing into one not
+    named yet) and stopped, whose folder dev is a repository git
     made, on main, with files (rel: text) in one commit: the wiki's
     folder and dev's."""
     wiki = tmp_path / "wiki"
-    wiki.mkdir(parents=True)
-    proc = adopt_serve(wiki)
-    adopt_stop(proc)
+    (wiki / ".zone").mkdir(parents=True)
     (wiki / ".zone" / "config").write_text("".join(f"[user {u}]\npassword = {password_hash(p)}\n" for u, p in ADOPT_USERS.items()))
     (wiki / ".zone" / "config").chmod(0o600)
+    proc = adopt_serve(wiki)
+    adopt_stop(proc)
     for rel, text in files.items():
         (wiki / "dev" / rel).parent.mkdir(parents=True, exist_ok=True)
         (wiki / "dev" / rel).write_text(text)

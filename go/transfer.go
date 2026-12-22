@@ -146,6 +146,7 @@ type exportRun struct {
 	spacesOut []string // the spaces' files left out for their size
 	size      int64    // the size of the file written; 0 for stdout
 	format    int      // of the wiki's files, which the archive says (readFormat)
+	unnamed   bool     // the wiki is not named yet, which the archive says too (readFormat)
 }
 
 func exportMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
@@ -393,7 +394,8 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 }
 
 // readFormat: the format of the wiki's files, which the archive says:
-// its root's format file (none: 0). Of a wiki kept whole it is in the
+// its root's format file (none: 0), with its word that the wiki is not
+// named yet (store.UnnamedIn). Of a wiki kept whole it is in the
 // top's repository too, where an import holds it against this number
 // (checkFormat); of one kept in a store per space in none. One that
 // can't be read refuses.
@@ -401,6 +403,9 @@ func (r *exportRun) readFormat(wk *wiki.Wiki) error {
 	format, err := wk.Store.ReadWikiFormat()
 	if err != nil {
 		return fmt.Errorf("the wiki's %s can't be read (%v), and the archive says which format its files are in.", store.FormatFileName, err)
+	}
+	if r.unnamed, err = store.UnnamedIn(wk.Store.Cfg.Data); err != nil {
+		return fmt.Errorf("the wiki's %s can't be read (%v), and the archive says whether the wiki is named.", store.FormatFileName, err)
 	}
 	r.format = format
 	return nil
@@ -456,9 +461,9 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 // writeArchive: the archive of the clone, to stdout or as the new file.
 func (r *exportRun) writeArchive() error {
 	if r.toStdout {
-		return wikiarchive.Write(r.stdout, r.clone, r.archivedRepos(), r.format)
+		return wikiarchive.Write(r.stdout, r.clone, r.archivedRepos(), r.format, r.unnamed)
 	}
-	size, err := writeArchiveFile(r.output, r.clone, r.archivedRepos(), r.format)
+	size, err := writeArchiveFile(r.output, r.clone, r.archivedRepos(), r.format, r.unnamed)
 	r.size = size
 	return err
 }
@@ -499,13 +504,13 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 // writeArchiveFile writes the archive of dir as the new file at path, for
 // its owner alone, and returns its size. The file is there whole or not at
 // all, and one that appeared meanwhile isn't written over.
-func writeArchiveFile(path, dir string, repos []string, format int) (int64, error) {
+func writeArchiveFile(path, dir string, repos []string, format int, unnamed bool) (int64, error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*") // mode 0600
 	if err != nil {
 		return 0, err
 	}
 	defer os.Remove(tmp.Name())
-	if err = wikiarchive.Write(tmp, dir, repos, format); err == nil {
+	if err = wikiarchive.Write(tmp, dir, repos, format, unnamed); err == nil {
 		err = tmp.Sync()
 	}
 	st, serr := tmp.Stat()
@@ -1072,7 +1077,14 @@ func (r *importRun) writeState() error {
 	if r.perSpace() {
 		// Its format (archiveFormat) is the one of a store per space: its
 		// root, where the file is, is in no repository the archive holds.
-		if err := store.WriteFormatIn(r.wiki, r.format); err != nil {
+		// The archive's list says too whether the wiki was named.
+		var err error
+		if r.found.Unnamed {
+			err = store.WriteUnnamedIn(r.wiki)
+		} else {
+			err = store.WriteFormatIn(r.wiki, r.format)
+		}
+		if err != nil {
 			return err
 		}
 	} else if err := r.checkFormat(); err != nil {
@@ -1233,7 +1245,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 		said += ". The archive held no settings file, so no users."
 	}
 	if len(r.users) == 0 {
-		said += usersWantedSaid(r.format)
+		said += usersWantedSaid(r.format, r.found.Unnamed)
 	}
 	fmt.Fprintln(r.stdout, said)
 	if len(r.left) > 0 {
@@ -1252,7 +1264,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	for _, l := range r.spaces.left {
 		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)
 	}
-	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= store.SpacesFormat {
+	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= store.SpacesFormat && !r.found.Unnamed { // the naming writes the main space's
 		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
 			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
 	}
@@ -1266,8 +1278,12 @@ func (r *importRun) report(wk *wiki.Wiki) {
 // usersWantedSaid: what an import without users says its start refuses
 // (StartKind), before it is tried: a wiki in format (its archive's) 2 had
 // users, and wants one; an older one wants its users again where its
-// history has their changes.
-func usersWantedSaid(format int) string {
+// history has their changes; nothing of one not named yet (unnamed),
+// whose first user comes after its start.
+func usersWantedSaid(format int, unnamed bool) string {
+	if unnamed {
+		return ""
+	}
 	if format >= store.SpacesFormat {
 		return " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
 			"restore its settings file, or add a user (zonewiki user add NAME)."

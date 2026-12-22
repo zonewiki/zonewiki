@@ -331,6 +331,24 @@ class TestImport:
             private = c.get(f"/page/{layout.own("alice", "secret")}", headers=HOST)
             assert private.status_code in (403, 404) and b"Only Alice" not in private.data
 
+    def test_a_wiki_without_users_arrives_as_one(self, no_users, git_wiki_dir, client, out, monkeypatch, tmp_path_factory):
+        """A wiki not named yet, exported and imported, starts where it
+        arrives and waits for its first user, who names it."""
+        write_page(git_wiki_dir, "main/plans", "# Plans\n")
+        assert client.get("/setup", headers=HOST).status_code == 200
+        commit(git_wiki_dir, "Pages")
+        dest = out / "wiki"
+        r = zonewiki("import", export(git_wiki_dir, out), data=dest)
+        assert r.returncode == 0, r.stderr
+        assert "start on it without" not in r.stdout.decode()
+        assert (dest / ".zone/format").read_text() == "4 unnamed\n"
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            assert c.get("/page/main/plans", headers=HOST).headers["Location"] == "/setup"
+            r = c.post("/setup", headers=HOST, data={"username": "anna", "password": "anna-pw-1", "again": "anna-pw-1"})
+            assert r.status_code == 303, r.data
+            assert b"Plans" in c.get("/page/main/plans", headers=HOST).data
+        assert (dest / ".zone/format").read_text() == "4\n"
+
     @pytest.mark.parametrize("listed", [False, True], ids=["archive format 1", "archive format 2"])
     def test_an_older_wikis_archive_imports_and_is_formatted(self, old_source, out, monkeypatch, tmp_path_factory, listed):
         """An archive of a wiki in format 3, one repository at wiki/: format

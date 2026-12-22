@@ -293,7 +293,7 @@ func TestImportStopLeavesNoHalfRepository(t *testing.T) {
 	transferSpacesWrite(t, tree, map[string]string{"~/alice/home/.git/HEAD": "ref: refs/heads/gone\n", ".zone/config": string(config),
 		people.SpaceFileName("dev"): "title = Dev\n"})
 	var buf bytes.Buffer
-	if err := wikiarchive.Write(&buf, tree, folders, store.ReposFormat); err != nil {
+	if err := wikiarchive.Write(&buf, tree, folders, store.ReposFormat, false); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "w.tar.gz")
@@ -336,7 +336,7 @@ func TestImportRefusesKeyOutsideStorePlace(t *testing.T) {
 			names = append(names, filepath.Join(folder, ".git/HEAD"), filepath.Join(folder, ".git/objects/ab/cd"))
 		}
 		var buf bytes.Buffer
-		if err := wikiarchive.Write(&buf, transferReposTree(t, names...), c.repos, store.ReposFormat); err != nil {
+		if err := wikiarchive.Write(&buf, transferReposTree(t, names...), c.repos, store.ReposFormat, false); err != nil {
 			t.Fatal(err)
 		}
 		r := &importRun{unpacked: t.TempDir()}

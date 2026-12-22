@@ -74,10 +74,17 @@ const (
 // ZONE_DATA ("": the top), whose clone, with its git data in .git, is at
 // wiki/<folder>.
 type List struct {
-	Format int    `json:"format"`
-	Wiki   *int   `json:"wiki_format,omitempty"`
-	Repos  []Repo `json:"repos"`
+	Format int  `json:"format"`
+	Wiki   *int `json:"wiki_format,omitempty"`
+	// Unnamed: the wiki has not been named yet, as its format file says
+	// beside unnamedFormat ("4 unnamed"); without the key it has.
+	Unnamed bool   `json:"unnamed,omitempty"`
+	Repos   []Repo `json:"repos"`
 }
+
+// unnamedFormat: the one format of a wiki's files whose format file says
+// that the wiki is not named yet (List.Unnamed; store.ReposFormat).
+const unnamedFormat = 4
 
 // Repo: one repository of an archive's List.
 type Repo struct {
@@ -173,10 +180,13 @@ func (e *TooManyError) Error() string {
 // refuses a listed folder without a history, so an import of such an
 // archive writes nothing; tests/test_transfer.py's export-then-import
 // round trips catch it before a release.
-func Write(w io.Writer, dir string, repos []string, wikiFormat int) error {
+//
+// wikiFormat, unnamed: the format of the wiki's files, and whether its
+// format file says it is not named yet.
+func Write(w io.Writer, dir string, repos []string, wikiFormat int, unnamed bool) error {
 	zw := gzip.NewWriter(w)
 	tw := tar.NewWriter(zw)
-	if err := writeList(tw, repos, wikiFormat); err != nil {
+	if err := writeList(tw, repos, wikiFormat, unnamed); err != nil {
 		return err
 	}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -225,10 +235,11 @@ func Write(w io.Writer, dir string, repos []string, wikiFormat int) error {
 	return err
 }
 
-// writeList writes the List of repos and the wiki's format to tw, as
+// writeList writes the List of repos and the wiki's format (and whether it
+// is unnamed: List.Unnamed) to tw, as
 // wiki/.zone/ListName.
-func writeList(tw *tar.Writer, repos []string, wikiFormat int) error {
-	list := List{Format: Format, Wiki: &wikiFormat}
+func writeList(tw *tar.Writer, repos []string, wikiFormat int, unnamed bool) error {
+	list := List{Format: Format, Wiki: &wikiFormat, Unnamed: unnamed}
 	for _, folder := range repos {
 		list.Repos = append(list.Repos, Repo{Folder: folder})
 	}
@@ -259,6 +270,7 @@ type Found struct {
 	// doesn't say: its top's repository's .zone-format does.
 	WikiFormat    int
 	HasWikiFormat bool
+	Unnamed       bool // the List says the wiki is not named yet
 	// StateFormat: the format the archive's wiki/.zone/StateFormatName
 	// says (0: it holds none); one that says anything but a format is an
 	// error of Read's.
@@ -401,6 +413,7 @@ func (rd *reading) checkRepos(dir string) error {
 	}
 	if list.Wiki != nil {
 		rd.found.WikiFormat, rd.found.HasWikiFormat = *list.Wiki, true
+		rd.found.Unnamed = list.Unnamed
 	}
 	for _, repo := range list.Repos {
 		rd.found.Repos = append(rd.found.Repos, repo.Folder)
@@ -481,7 +494,7 @@ func readList(dir, name string) (List, error) {
 }
 
 // listKeyNames: the keys a List's JSON has, as written.
-var listKeyNames = map[string]bool{"format": true, "wiki_format": true, "repos": true, "folder": true}
+var listKeyNames = map[string]bool{"format": true, "wiki_format": true, "unnamed": true, "repos": true, "folder": true}
 
 // listKeys: the next JSON value of d holds, in each of its objects, only
 // keys of listKeyNames, spelt as there, and none twice.
@@ -524,7 +537,8 @@ func listKeys(d *json.Decoder) error {
 }
 
 // checkList: list is one of format 2 or Format: the wiki's format said
-// (as a number, 0 or more) in Format and not in 2; at least one
+// (as a number, 0 or more) in Format and not in 2, not named yet only in
+// unnamedFormat; at least one
 // repository, each in a folder a repository may have (repoFolderOK),
 // none twice.
 func checkList(list List) error {
@@ -535,13 +549,11 @@ func checkList(list List) error {
 		return errors.New("says format 1, which has no list")
 	case list.Format != 2 && list.Format != Format:
 		return fmt.Errorf("is of an unknown format (%d)", list.Format)
-	case list.Format == 2 && list.Wiki != nil:
-		return errors.New("says the format of the wiki's files, which one of format 2 doesn't")
-	case list.Format == Format && list.Wiki == nil:
-		return fmt.Errorf("doesn't say the format of the wiki's files, which one of format %d does", Format)
-	case list.Wiki != nil && *list.Wiki < 0:
-		return fmt.Errorf("says the wiki's files are in format %d, which none is", *list.Wiki)
-	case len(list.Repos) == 0:
+	}
+	if err := checkListWiki(list); err != nil {
+		return err
+	}
+	if len(list.Repos) == 0 {
 		return errors.New("names no repository")
 	}
 	seen := map[string]bool{}
@@ -553,6 +565,21 @@ func checkList(list List) error {
 			return fmt.Errorf("names the folder %q twice", repo.Folder)
 		}
 		seen[repo.Folder] = true
+	}
+	return nil
+}
+
+// checkListWiki: checkList of what list says of the wiki's files.
+func checkListWiki(list List) error {
+	switch {
+	case list.Format == 2 && list.Wiki != nil:
+		return errors.New("says the format of the wiki's files, which one of format 2 doesn't")
+	case list.Format == Format && list.Wiki == nil:
+		return fmt.Errorf("doesn't say the format of the wiki's files, which one of format %d does", Format)
+	case list.Wiki != nil && *list.Wiki < 0:
+		return fmt.Errorf("says the wiki's files are in format %d, which none is", *list.Wiki)
+	case list.Unnamed && (list.Wiki == nil || *list.Wiki != unnamedFormat):
+		return fmt.Errorf("says the wiki is unnamed, which only one whose files are in format %d is", unnamedFormat)
 	}
 	return nil
 }

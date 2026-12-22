@@ -54,17 +54,17 @@ func (sps *Spaces) nameWiki(format int, beforeFormat func() error) error {
 }
 
 // NamingRefused: why a first user can't be added to the wiki, asked by
-// zonewiki user add before it writes anything: in a format before 2 (not
-// named yet), what every naming door asks (HadUsersBefore), in the words
-// a running Zonewiki and a start refuse it with; a format that can't be
-// read refuses too. In format 2 (its users' file lost) a user is what it
-// needs: nil.
+// zonewiki user add and /setup before they write anything: on a wiki not
+// named yet (store.NotNamedYet), what every naming door asks
+// (HadUsersBefore), in the words a running Zonewiki and a start refuse it
+// with; a format that can't be read refuses too. On a named one (its
+// users' file lost) a user is what it needs: nil.
 func (sps *Spaces) NamingRefused() error {
-	format, err := sps.ReadWikiFormat()
+	notNamed, err := sps.NotNamedYet()
 	if err != nil {
 		return fmt.Errorf("%s can't be read (%v), to see whether the wiki can be named", store.FormatFileName, err)
 	}
-	if format >= store.SpacesFormat {
+	if !notNamed {
 		return nil
 	}
 	if err := sps.HadUsersBefore(); err != nil {
@@ -73,13 +73,60 @@ func (sps *Spaces) NamingRefused() error {
 	return nil
 }
 
+// ReadyForFirstUser: what zonewiki user add does on the wiki before it
+// saves the first user; on an error nothing may be saved. A wiki not
+// named yet gets the main space's first list, so that they are in it
+// (before the naming the file is asked nothing). A named one lost its
+// users' file: every connection and admin link from before ends
+// (endAccessFromBefore, under the settings lock, shared), else one opened
+// for a user added under the same name, as its next start ends only those
+// of who is no user then; and no list is written, as the one it lost may
+// have been narrower. mainLost: it lost that list too, so the main space
+// is no one's until the host writes who is in it.
+func (sps *Spaces) ReadyForFirstUser() (mainLost bool, err error) {
+	notNamed, err := sps.NotNamedYet()
+	if err != nil {
+		return false, err
+	}
+	if notNamed {
+		return false, sps.WriteMainSpace("")
+	}
+	there, err := sps.SpaceFileThere(place.MainSpaceFile)
+	if err != nil {
+		return false, err
+	}
+	unlock, err := sps.ShareSettings()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	if err := sps.endAccessFromBefore(); err != nil {
+		return false, fmt.Errorf("the wiki lost its users' file, so every connection and admin link from before ends before a user is added, "+
+			"and that failed (%v): mend that (the file, its folder, its owner, the disk) and try again. No user was added", err)
+	}
+	return !there, nil
+}
+
+// endAccessFromBefore: every user's connection and every admin's link
+// ended (EndGoneUsersGrants, EndFormerAdminsLinks, against settings
+// without a user), whoever they were: they are from a time the wiki had
+// users, and one kept would open for a user named the same now. Asked
+// before the first users take effect, by the naming at a reload and
+// ReadyForFirstUser. An error says that some may be left.
+func (sps *Spaces) endAccessFromBefore() error {
+	none, err := people.LoadSettings(nil) // an empty file's: no user
+	if err != nil {
+		return err
+	}
+	return errors.Join(sps.EndFormerAdminsLinks(nil, none), sps.EndGoneUsersGrants(nil, none))
+}
+
 // nameAtReload: a reload whose settings s, read from f, bring a wiki
 // not named yet (old) its first ones (/setup, zonewiki user add while
 // Zonewiki runs) names it (nameWiki, in WikiFormat) before they are in
 // effect: s, or why it can't be, and the reload keeps the settings before
 // (ChangeSettings takes the change back). First every connection and
-// admin link from a time the wiki had users ends (EndFormerAdminsLinks,
-// EndGoneUsersGrants against old), and a sweep that fails stops the
+// admin link from a time the wiki had users ends (endAccessFromBefore), and a sweep that fails stops the
 // naming: once named, every later sweep looks only at who went since.
 // No noshare step (noshareInFile): a wiki in ReposFormat has no private/
 // or groups/ whose folders noshare would name again in spaces/, and f is
@@ -90,7 +137,7 @@ func (sps *Spaces) nameAtReload(old, s *people.Settings, _ *settingsfile.File) (
 		return s, nil
 	}
 	err := sps.nameWiki(store.WikiFormat, func() error {
-		if err := errors.Join(sps.EndFormerAdminsLinks(old, s), sps.EndGoneUsersGrants(old, s)); err != nil {
+		if err := sps.endAccessFromBefore(); err != nil {
 			return fmt.Errorf("the wiki's naming first ends every connection and admin link from a time it had users, "+
 				"and that failed (%v): mend that (the file, its folder, its owner, the disk) and name it again", err)
 		}

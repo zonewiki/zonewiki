@@ -151,7 +151,7 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 
 // A naming at /setup is refused where a start would refuse it: a folder
 // in private/ or groups/ holding a page, a user's commit in the history
-// (only Zonewiki 0.8 takes those on); and where ending the connections and
+// (in format 4 only a backup is the way out); and where ending the connections and
 // admin links from a time the wiki had users fails, before format 2. The
 // form says why and how out of it, the change is taken back, the settings
 // from before stay in effect, the format stays 1.
@@ -162,8 +162,8 @@ func TestNamingAtReloadRefused(t *testing.T) {
 		says []string
 	}{
 		"an old folder": {func(t *testing.T, wk *spacesTestWiki) { spacesWriteTestPage(t, wk, "groups/dev/plan.md") },
-			[]string{"groups/dev holds a folder", "Zonewiki 0.8", "rename"}},
-		"a user's commit": {namingReloadUsersCommit, []string{"maria made changes", "Zonewiki 0.8"}},
+			[]string{"groups/dev holds a folder", "from one backup", "rename"}},
+		"a user's commit": {namingReloadUsersCommit, []string{"maria made changes", "from one backup"}},
 		"the connections can't be read": {func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.GrantsPath()) },
 			[]string{"ends every connection and admin link"}},
 		"the links can't be read": {func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.linksPath()) },
@@ -210,7 +210,7 @@ func TestNamingAtReloadAfterUserAddRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if wk.Settings().Users != nil || !strings.Contains(wk.SettingsError(), "Zonewiki 0.8") {
+	if wk.Settings().Users != nil || !strings.Contains(wk.SettingsError(), "maria made changes in its history") {
 		t.Errorf("taken: users %v, %q", wk.Settings().Users != nil, wk.SettingsError())
 	}
 	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != text {

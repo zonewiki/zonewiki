@@ -498,6 +498,8 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/links.go ReadLinks":                      1,
 	"internal/spaces/links.go changeLinks":                    2,
 	"internal/spaces/naming.go NamingRefused":                 2,
+	"internal/spaces/naming.go ReadyForFirstUser":             2, // user add: the main space's file looked for, and the settings lock, shared, around the sweep of .zone's connections and links
+	"internal/spaces/spaceadopt.go adoptNotNamed":             1, // the format file's word that the wiki is not named yet
 	"internal/spaces/naming.go NameAtStart":                   1,
 	"internal/spaces/naming.go nameWiki":                      2,
 	"internal/spaces/naming.go noshareTakenBack":              3,
@@ -542,8 +544,8 @@ var storageReadsToday = map[string]int{
 	"transfer.go writtenBeside":                               2, // the folder and its .zone listed under the settings lock, for what a command wrote during the import
 	"transfer.go importRun.readSettings":                      1,
 	"transfer.go importRun.unpack":                            1,
-	"transfer.go importRun.writeState":                        5, // and the list of the repositories it brought (store.ListImported)
-	"transfer.go exportRun.readFormat":                        1, // the wiki's format file (ReadWikiFormat), which its archive says
+	"transfer.go importRun.writeState":                        6, // the format file, one of two writes; and the list of the repositories it brought (store.ListImported)
+	"transfer.go exportRun.readFormat":                        2, // the wiki's format file (ReadWikiFormat, UnnamedIn), which its archive says
 	"transfer.go importRun.checkFormat":                       1, // the format file of the wiki kept whole in the archive (ReadFormatIn), read from writeState before
 	"transfer.go takeStores":                                  2, // a wiki per space: its settings (SettingsIn) put in effect and its stores read from its folders (StartStores), as the start
 	"transfer.go importWiki":                                  2,

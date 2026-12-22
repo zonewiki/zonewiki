@@ -1,0 +1,201 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
+)
+
+// userAddLostStarted: the wiki in dir opened with the settings text and
+// started, as a process does.
+func userAddLostStarted(t *testing.T, dir, text string) *wiki.Wiki {
+	t.Helper()
+	wk, err := wiki.NewWikiIn(dir, nil, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(wk.Settle)
+	wk.Store.Cfg.Caps.History = true
+	wk.MakeReady(wk.StartFromSettings(wk.Store.Settings()))
+	return wk
+}
+
+// userAddLostWiki: the folder of a wiki named by its start with the admin
+// alice, her connection and an invite she made in it, which then lost its
+// settings file.
+func userAddLostWiki(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	wk := userAddLostStarted(t, dir, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	wk.Settle()
+	if err := os.Remove(filepath.Join(dir, people.ConfigName())); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// userAddLostAdd: zonewiki user add alice on the wiki in dir; its exit
+// code, stdout and stderr.
+func userAddLostAdd(t *testing.T, dir string) (int, string, string) {
+	t.Helper()
+	getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+	var out, errs bytes.Buffer
+	code := userMain(wiki.NewWiki(), []string{"add", "alice"}, getenv, strings.NewReader("password\npassword\n"), &out, &errs)
+	return code, out.String(), errs.String()
+}
+
+// userAddLostText: what the file rel of dir holds, "(none)" where it isn't there.
+func userAddLostText(t *testing.T, dir, rel string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "(none)"
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// userAddLostEnds: zonewiki user add on the named wiki in dir, which lost
+// its settings, ends the connection and the admin link from before: the
+// next start, which takes alice for the user she always was, finds
+// neither.
+func userAddLostEnds(t *testing.T, dir string) {
+	t.Helper()
+	if code, _, errs := userAddLostAdd(t, dir); code != 0 {
+		t.Fatalf("user add: %d %s", code, errs)
+	}
+	wk := userAddLostStarted(t, dir, userAddLostText(t, dir, people.ConfigName()))
+	if wk.Store.Settings().Users["alice"] == nil {
+		t.Fatal("alice is no user")
+	}
+	if grants, err := wk.Access.ReadGrants(); len(grants) != 0 || err != nil {
+		t.Errorf("connections left: %+v, %v", grants, err)
+	}
+	if links, err := wk.Spaces.ReadLinks(); len(links) != 0 || err != nil {
+		t.Errorf("links left: %+v, %v", links, err)
+	}
+}
+
+// userAddLostSkip: skipped without git, or on another store (whose test
+// is the SQLite build's own).
+func userAddLostSkip(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil || store.OpenerInUse() != nil {
+		t.Skip("no git store")
+	}
+}
+
+// A new alice, added where the users' file was lost, never gets the old
+// one's connection, nor stays an invite the old one made open: with the
+// users' folder (~/) there and with main/ alone.
+func TestUserAddAfterLostSettingsEndsAccessFromBefore(t *testing.T) {
+	userAddLostSkip(t)
+	for _, home := range []bool{true, false} {
+		dir := userAddLostWiki(t)
+		if home {
+			if err := os.MkdirAll(filepath.Join(dir, "~", "alice", "home"), 0o777); err != nil {
+				t.Fatal(err)
+			}
+		}
+		userAddLostEnds(t, dir)
+	}
+}
+
+// Where the connections or the links from before can't be ended (a file
+// that can't be read), no user is added and nothing is written.
+func TestUserAddAfterLostSettingsRefusesWhereItsSweepFails(t *testing.T) {
+	userAddLostSkip(t)
+	for _, file := range []string{"connections", "links"} {
+		dir := userAddLostWiki(t)
+		wk, err := wiki.NewWikiIn(dir, nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := map[string]string{"connections": wk.Store.StatePath("grants"), "links": wk.Store.StatePath("links")}[file]
+		wk.Settle()
+		if err := os.Remove(filepath.Join(dir, people.ConfigName())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		if err := os.Remove(path); err != nil || os.Mkdir(path, 0o700) != nil {
+			t.Fatal("no folder in the file's place")
+		}
+		main := people.SpaceFileName(place.MainSpaceFile)
+		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(main))); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errs := userAddLostAdd(t, dir)
+		if code == 0 || out != "" || !strings.Contains(errs, "No user was added") {
+			t.Errorf("%s: %d %q %q, want refused", file, code, out, errs)
+		}
+		for _, rel := range []string{people.ConfigName(), main} {
+			if got := userAddLostText(t, dir, rel); got != "(none)" {
+				t.Errorf("%s: %s written: %q", file, rel, got)
+			}
+		}
+	}
+}
+
+// userAddLostMainList: the main space's first list is written for a
+// wiki's first user only where the wiki isn't named yet. A named one
+// that lost the list too stays closed, and the host is told the line.
+func userAddLostMainList(t *testing.T, database bool) {
+	t.Helper()
+	const list = "members = everyone:writes, admins:owns"
+	main := people.SpaceFileName(place.MainSpaceFile)
+	for format, written := range map[string]bool{"": true, "4 unnamed\n": true, "4\n": false} {
+		if database && format == "" {
+			continue // a database without its format file is no new wiki
+		}
+		dir := t.TempDir()
+		if format != "" {
+			userAddLostStarted(t, dir, "").Settle()
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(store.FormatFileName)), []byte(format), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		code, out, errs := userAddLostAdd(t, dir)
+		if code != 0 {
+			t.Fatalf("%q: %d %s", format, code, errs)
+		}
+		want := "(none)"
+		if written {
+			want = list + "\n"
+		}
+		if got := userAddLostText(t, dir, main); got != want {
+			t.Errorf("%q: the main space's file %q, want %q", format, got, want)
+		}
+		if said := strings.Contains(out, main+" isn't there") && strings.Contains(out, list); said == written {
+			t.Errorf("%q: the line to write said: %v: %q", format, said, out)
+		}
+	}
+	dir := t.TempDir()
+	userAddLostStarted(t, dir, "").Settle()
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(store.FormatFileName)), []byte("4 un\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := userAddLostAdd(t, dir); code == 0 || out != "" || userAddLostText(t, dir, main) != "(none)" {
+		t.Errorf("a format file cut off: %d %q, the main space's file %q", code, out, userAddLostText(t, dir, main))
+	}
+}
+
+func TestUserAddWritesMainsListOnlyBeforeTheNaming(t *testing.T) {
+	userAddLostSkip(t)
+	userAddLostMainList(t, false)
+}

@@ -179,7 +179,8 @@ func TestStartRefusesRootGitFormat4(t *testing.T) {
 }
 
 // A named wiki in format 4 whose settings name no user is refused,
-// whatever it holds: main alone too, whose words name no user add. One
+// whatever it holds: main alone too; each names the backup and user add,
+// which ends every connection and link from before. One
 // whose format file says it is not named yet waits for its first user
 // (NotNamed) with main alone, and is refused where it shows it had users:
 // the users' folder (~/), a made space's folder (a listed one, or a
@@ -212,8 +213,8 @@ func TestStartLostUsersFormat4(t *testing.T) {
 		switch {
 		case c.lost && (err == nil || !strings.Contains(err.Error(), "names no user")):
 			t.Errorf("%q %v: %v, %v; want the users' file said lost", c.format, c.entries, kind, err)
-		case c.lost && len(c.entries) == 1 && strings.Contains(err.Error(), "user add"):
-			t.Errorf("%q %v: %v; want no user add named", c.format, c.entries, err)
+		case c.lost && !strings.Contains(err.Error(), "zonewiki user add NAME"):
+			t.Errorf("%q %v: %v; want user add named", c.format, c.entries, err)
 		case !c.lost && (err != nil || kind != NotNamed):
 			t.Errorf("%q %v: %v, %v; want NotNamed", c.format, c.entries, kind, err)
 		}

@@ -121,6 +121,16 @@ func UnnamedIn(dir string) (bool, error) {
 	return said.unnamed, err
 }
 
+// NotNamedYet: whether the wiki has yet to be named: its format file says
+// so (UnnamedIn, or a format before SpacesFormat), or there is none, as
+// before a new wiki's first start (a folder that lost the file is
+// refused before anyone asks: FormatRefusalIn). An error where the
+// format can't be read, never an answer.
+func (st *Store) NotNamedYet() (bool, error) {
+	said, err := readFormatIn(st.Cfg.Data, false)
+	return err == nil && (said.unnamed || said.n < SpacesFormat), err
+}
+
 // readFormatIn: ReadFormatIn and UnnamedIn in one read; switching where a format's journal is
 // beside it, whose switch writes the tombstone before it moves the old
 // root file away: the tombstone decides.
@@ -252,7 +262,8 @@ func WriteFormatIn(dir string, n int) error { return writeFormatText(dir, strcon
 // WriteUnnamedIn: the format file of the wiki in the folder dir says
 // ReposFormat and that the wiki is not named yet (UnnamedIn). Only what
 // makes a wiki writes it, before main/ (startNotNamed, initMakeMain; on
-// a store that keeps a wiki whole after its database, storeNewWiki): no
+// a store that keeps a wiki whole after its database, storeNewWiki), and
+// an import, of a wiki whose archive says it: no
 // start or command that finds one there, as a missing file or list never
 // says that a wiki had no users. The naming's NoteFormat ends it.
 func WriteUnnamedIn(dir string) error {

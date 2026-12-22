@@ -332,7 +332,8 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 // setPassword: add NAME and passwd NAME.
 func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	add := c.cmd == "add"
-	if add && len(c.f.Users) == 0 {
+	firstUser := add && len(c.f.Users) == 0
+	if firstUser {
 		if err := wk.Spaces.NamingRefused(); err != nil {
 			return c.fail("%v", err)
 		}
@@ -344,11 +345,10 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	c.f.Set(c.name, "password", people.HashPassword(password))
 	firstAdmin := c.setAddedRole(add)
 	replaced := c.ownKeysGiveWay(add)
-	// The first user: the main space's first list, so that they are in it
-	// (before the naming the file is asked nothing).
-	firstUser := add && len(c.f.Users) == 0
+	mainLost := false
 	if firstUser {
-		if err := wk.Access.WriteMainSpace(""); err != nil {
+		var err error
+		if mainLost, err = wk.Spaces.ReadyForFirstUser(); err != nil {
 			return c.fail("%v", err)
 		}
 	}
@@ -361,11 +361,26 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 		return 1
 	}
 	c.sayPasswordSet(add, firstAdmin)
+	if mainLost {
+		c.sayMainSpaceLost()
+	}
 	if token != "" {
 		fmt.Fprintf(c.stdout, "%s's MCP token (shown only now): %s\n", c.name, token)
 	}
 	c.sayGivenWay(replaced)
 	return 0
+}
+
+// sayMainSpaceLost: what user add says after a first user where the main
+// space has no file (a named wiki that lost it with its users' file): it
+// is no one's until the host writes who is in it, never opened here.
+func (c *userCommand) sayMainSpaceLost() {
+	var words []string
+	for _, e := range people.MainFirstList() {
+		words = append(words, e.String())
+	}
+	fmt.Fprintf(c.stdout, "%s isn't there: the main space is no one's, and no one sees it. Write who is in it into that file, "+
+		"as a new wiki has it (members = %s) or narrower.\n", people.SpaceFileName(place.MainSpaceFile), strings.Join(words, ", "))
 }
 
 // setAddedRole: the role of a user added (add), the first one an admin

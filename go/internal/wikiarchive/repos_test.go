@@ -47,7 +47,7 @@ func TestReposTwoReadBack(t *testing.T) {
 		"docs/.zone/watch/a.json":   "{}",
 	})
 	var buf bytes.Buffer
-	if err := Write(&buf, src, []string{"", "dev"}, 3); err != nil {
+	if err := Write(&buf, src, []string{"", "dev"}, 3, false); err != nil {
 		t.Fatal(err)
 	}
 	dest := t.TempDir()
@@ -108,6 +108,12 @@ func TestReposBadListRefused(t *testing.T) {
 		"the wiki's format below 0":         {with(reposList(`{"format":3,"wiki_format":-1,"repos":[{"folder":""}]}`)), "which none is"},
 		"the wiki's format not a number":    {with(reposList(`{"format":3,"wiki_format":"4","repos":[{"folder":""}]}`)), "can't be read"},
 		"the wiki's format twice":           {with(reposList(`{"format":3,"wiki_format":3,"wiki_format":5,"repos":[{"folder":""}]}`)), `the key "wiki_format" twice`},
+		"unnamed beside format 3":           {with(reposList(`{"format":3,"wiki_format":3,"unnamed":true,"repos":[{"folder":""}]}`)), "says the wiki is unnamed"},
+		"unnamed beside a newer format":     {with(reposList(`{"format":3,"wiki_format":5,"unnamed":true,"repos":[{"folder":""}]}`)), "says the wiki is unnamed"},
+		"unnamed in a list of format 2":     {with(reposList(`{"format":2,"unnamed":true,"repos":[{"folder":""}]}`)), "says the wiki is unnamed"},
+		"unnamed as a word":                 {with(reposList(`{"format":3,"wiki_format":4,"unnamed":"yes","repos":[{"folder":""}]}`)), "can't be read"},
+		"unnamed in capitals":               {with(reposList(`{"format":3,"wiki_format":4,"Unnamed":true,"repos":[{"folder":""}]}`)), `the key "Unnamed"`},
+		"unnamed twice":                     {with(reposList(`{"format":3,"wiki_format":4,"unnamed":true,"unnamed":false,"repos":[{"folder":""}]}`)), `the key "unnamed" twice`},
 		"format 1, which has none":          {with(reposList(`{"format":1,"repos":[{"folder":""}]}`)), "format 1, which has no list"},
 		"a key in capitals":                 {with(reposList(`{"FORMAT":2,"repos":[{"folder":""}]}`)), `the key "FORMAT"`},
 		"a folder's key in capitals":        {with(reposList(`{"format":2,"repos":[{"Folder":""}]}`)), `the key "Folder"`},
@@ -143,9 +149,37 @@ func TestReposBadListRefused(t *testing.T) {
 func TestReposWriteRefusesABadList(t *testing.T) {
 	src := reposTree(t, map[string]string{".git/HEAD": "x"})
 	for _, repos := range [][]string{nil, {"", ""}, {"../x"}, {"", ".git"}} {
-		if err := Write(&bytes.Buffer{}, src, repos, 3); err == nil {
+		if err := Write(&bytes.Buffer{}, src, repos, 3, false); err == nil {
 			t.Errorf("%q written", repos)
 		}
+	}
+}
+
+// The archive says whether the wiki is not named yet, and only where it
+// isn't: a list without the key, or saying false, is a named wiki's.
+// Write refuses the word beside a format that never has it.
+func TestArchiveCarriesUnnamed(t *testing.T) {
+	src := reposTree(t, map[string]string{"main/.git/HEAD": "ref: refs/heads/main\n", "main/.git/objects/ab/cdef": "x"})
+	for _, unnamed := range []bool{true, false} {
+		var buf bytes.Buffer
+		if err := Write(&buf, src, []string{"main"}, 4, unnamed); err != nil {
+			t.Fatal(err)
+		}
+		dest := t.TempDir()
+		found, err := Read(bytes.NewReader(buf.Bytes()), dest, 0)
+		if err != nil || found.Unnamed != unnamed || found.WikiFormat != 4 {
+			t.Errorf("written %v: found = %+v, %v", unnamed, found, err)
+		}
+		if list := files(t, dest)["wiki/.zone/"+ListName]; strings.Contains(list, "unnamed") != unnamed {
+			t.Errorf("written %v: the list %s", unnamed, list)
+		}
+	}
+	list := reposList(`{"format":3,"wiki_format":4,"unnamed":false,"repos":[{"folder":""}]}`)
+	if found, err := Read(bytes.NewReader(archive(t, append(repo(), list)...)), t.TempDir(), 0); err != nil || found.Unnamed {
+		t.Errorf("saying false: found = %+v, %v", found, err)
+	}
+	if err := Write(&bytes.Buffer{}, src, []string{"main"}, 3, true); err == nil {
+		t.Error("unnamed written beside format 3")
 	}
 }
 
@@ -157,7 +191,7 @@ func TestArchiveCarriesFormat(t *testing.T) {
 	src := reposTree(t, map[string]string{".git/HEAD": "ref: refs/heads/main\n", ".git/objects/ab/cdef": "top"})
 	for _, n := range []int{0, 3, 4, 99} {
 		var buf bytes.Buffer
-		if err := Write(&buf, src, []string{""}, n); err != nil {
+		if err := Write(&buf, src, []string{""}, n, false); err != nil {
 			t.Fatal(err)
 		}
 		found, err := Read(bytes.NewReader(buf.Bytes()), t.TempDir(), 0)
@@ -168,7 +202,7 @@ func TestArchiveCarriesFormat(t *testing.T) {
 			t.Errorf("written with %d: found = %+v", n, found)
 		}
 	}
-	if err := Write(&bytes.Buffer{}, src, []string{""}, -1); err == nil {
+	if err := Write(&bytes.Buffer{}, src, []string{""}, -1, false); err == nil {
 		t.Error("format -1 written")
 	}
 	found, err := Read(bytes.NewReader(archive(t, append(repo(), reposList(`{"format":2,"repos":[{"folder":""}]}`))...)), t.TempDir(), 0)
@@ -191,7 +225,7 @@ func TestArchiveKeepsTopUserFilesPerSpace(t *testing.T) {
 		"main/docs/.zone/watch/a.json": "{}",
 	})
 	var buf bytes.Buffer
-	if err := Write(&buf, src, []string{"main", "dev"}, 4); err != nil {
+	if err := Write(&buf, src, []string{"main", "dev"}, 4, false); err != nil {
 		t.Fatal(err)
 	}
 	dest := t.TempDir()

@@ -105,7 +105,7 @@ func TestWriteThenRead(t *testing.T) {
 		}
 	}
 	var buf bytes.Buffer
-	if err := Write(&buf, src, []string{""}, 3); err != nil {
+	if err := Write(&buf, src, []string{""}, 3, false); err != nil {
 		t.Fatal(err)
 	}
 	dest := t.TempDir()
@@ -149,7 +149,7 @@ func TestWriteRefusesWhatAReaderWould(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(src, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(&bytes.Buffer{}, src, []string{""}, 3); err == nil || !strings.Contains(err.Error(), "neither a file nor a folder") {
+	if err := Write(&bytes.Buffer{}, src, []string{""}, 3, false); err == nil || !strings.Contains(err.Error(), "neither a file nor a folder") {
 		t.Errorf("a link was written: %v", err)
 	}
 }

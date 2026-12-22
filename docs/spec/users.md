@@ -278,15 +278,18 @@ Back up `.zone/config` too where the git remote is the only copy, or add the use
 
 Zonewiki doesn't start on settings that name no user (an old `password` or `no-login` line doesn't count) where the wiki is named or had users (`Store.StartKind`, `go/internal/store/startkind.go`).
 A start asks it after the folder's checks and `Store.StartFolder`, so the wiki it judges is in format 4: those checks refuse formats 1 to 3, a wiki from before the format file, and a copy that lost `.zone/format`, and a new wiki is given format 4 first (The start's refusals in `docs/spec/deployment.md`).
-In format 4 settings that name no user are refused where the users' folder (`~/`) or a made space's is there (on the SQLite store a folder its store lists at its top other than `main/`, or a user's version): "the users' file is lost", restore `.zone/config` from a backup, or add a user (`zonewiki user add NAME`).
-With `main/` alone the wiki is new, not named yet, and starts, with or without a settings file.
+In format 4 the format file says whether the wiki was ever named (`4`, or `4 unnamed` until its first user; Naming a wiki in `docs/spec/deployment.md`).
+Where it says `4`, settings that name no user are refused whatever the folder holds, `main/` alone too: "the users' file is lost", restore `.zone/config` from a backup, or add a user (`zonewiki user add NAME`).
+Where it says `4 unnamed`, the wiki starts and waits for its first user, with or without a settings file, but is refused in the same words where the users' folder (`~/`) or a made space's is there (on the SQLite store a folder its store lists at its top other than `main/`, or a user's version).
+A wiki that never had a user, lost its format file and was given a `4` is told to write `4 unnamed` instead, but only where nothing speaks against it (`neverNamedShown`): the main space has no file, no such folder is there, and the history was read and names no user.
 It doesn't matter whether the file is missing (a clone of its git remote), empty (a failed write, a truncation, a bad restore), of comments only, or holds only other keys, an old `password` or `no-login`.
 Settings with users ask no git here.
 A copy made without its dot-files is refused before that, in the words of the check that stops it:
-with git, a space's repository or `~/` there says to write `4` into `.zone/format` rather than start the wiki as one store, and a folder holding files says the folder "holds files (…) but isn't a wiki yet", naming `--init` and Zonewiki 0.9 (`FormatRefusalIn`);
+with git, a space's repository or `~/` there says to write `4` into `.zone/format` rather than start the wiki as one store, and a folder holding files says the folder "holds files (…) but isn't a wiki yet", naming `--init` and Zonewiki 0.9, or with a `.git` at its top (an older wiki's clone) `zonewiki space adopt` and Zonewiki 0.9 (`FormatRefusalIn`);
 on the SQLite store `wiki.db` alone passes the checks as a new wiki's file, and the start refuses it where the database holds any folder (main's too) or a user's version: it "holds `~` (in `wiki.db`) but has no `.zone/format`, so it isn't a new wiki", put the format file back and the settings with it (`storeNewWikiError`).
 `StartKind` still answers formats 0 to 3 (a user's commit in the history, or without one a folder in `spaces/`, `private/`, `groups/` or at the top other than `main/`, `.zone/` and `_assets/`), a second guard a start doesn't reach.
-Every naming (the first-run page, a reload that brings the first users, `zonewiki user add`; in format 0 or 1 the start refuses the wiki before, and the refusal here is a second guard) is refused where the history has a user's commit, or `private/` or `groups/` hold a folder (`HadUsersBefore`).
+Every naming (the first-run page, a reload that brings the first users, `zonewiki user add`; in format 0 or 1 the start refuses the wiki before, and the refusal here is a second guard) is refused where the history has a user's commit, or `private/` or `groups/` hold a folder (`HadUsersBefore`), in format 4 naming a backup to restore, before that Zonewiki 0.8.
+So nothing is adopted into a wiki not named yet: a repository with users' commits would refuse its naming for good, and `zonewiki space adopt` says to add the first user and start Zonewiki once before.
 A history git can't read (an object lost, a git that can't start) refuses that naming too, with git's error: it can't say that no user made a commit.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
 Only a data folder without `.git` has no history; a `.git` file pointing at the repository (a worktree, `git clone --separate-git-dir`) is read as git reads it.
@@ -368,6 +371,8 @@ An import (`zonewiki import`) takes the archive's file as it is, an old `no-logi
 #### The first user and the last
 
 The first `user add` ends the wiki's old `password` and takes out its old `mcp-token` and `mcp-read-token` lines, which opened nothing (each user has their own), and says so.
+On a named wiki that lost its users' file, the first `user add` first ends every user's connection and every link an admin made (`ReadyForFirstUser`): one from before would open for a user added now under the same name.
+Where that fails (a file that can't be read) it adds no one and says what to mend.
 The last user never goes: a named wiki keeps one, as it is named (format 2 or later) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file that names no user on a named wiki too (`loginTakenAway`, `StartKind`).
 
 #### Never back to no admin
@@ -1870,7 +1875,7 @@ Its title is Wiki where the file sets none.
 | `anna`, `@family`, `admins` | as in a made space |
 
 A user who is disabled or waits for approval is in it no more than in a made space.
-Its first list is written by the start that makes a wiki new with users (no `.zone/format` yet), by the first user set in the browser (First run in `docs/spec/security.md`) and by `zonewiki user add` of a wiki's first user (`WriteMainSpace`, which leaves a file that is there as it is, one that can't be read too); a wiki that had users before the main space had a list has none until it is written.
+Its first list is written by the start that makes a wiki new with users (no `.zone/format` yet), by the first user set in the browser (First run in `docs/spec/security.md`) and by `zonewiki user add` of the first user of a wiki not named yet (`WriteMainSpace`, which leaves a file that is there as it is, one that can't be read too; on a named wiki, which lost the file with its users, it writes none and says the line to write, as the lost list may have been narrower); a wiki that had users before the main space had a list has none until it is written.
 
 **Who isn't in it gets from every door what they get for a page that isn't there**: its pages, uploads (`/_assets/…`, `read_file`, an upload for one of its pages), shared task lists and tasks, Changes, history, Deleted Pages, backlinks, mentions and Tell…, watches, search and grep, and a commit message's paths of it.
 `/` leads them to their personal space's home (`/private`).

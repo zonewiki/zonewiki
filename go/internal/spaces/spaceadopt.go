@@ -44,7 +44,7 @@ const (
 )
 
 // AdoptRefusal: one reason AdoptSpaceChecks refuses a key: its word
-// (name, taken, members: zonewiki space adopt's refused: WORD) and why.
+// (name, taken, members, format: zonewiki space adopt's refused: WORD) and why.
 type AdoptRefusal struct{ Word, Text string }
 
 // AdoptSpaceChecks: why the store key (a made space's name, ~/<user>/<name>
@@ -54,7 +54,8 @@ type AdoptRefusal struct{ Word, Text string }
 // owner; a private or personal space's user is the wiki's, a private
 // one has no file, and neither takes entries; no key is on the list of
 // the repositories Zonewiki made. The key's own spelling is adopt's
-// (adopt.KeyKind); one that is no space's here is refused too. What
+// (adopt.KeyKind); one that is no space's here is refused too, and any
+// on a wiki not named yet (adoptNotNamed). What
 // can't be read refuses. at: how far key's own adopt got before (a
 // rerun's journal, AdoptResume), whose writes these rows don't count as
 // a taker's; at AdoptListing with the space's file there, the file names
@@ -69,6 +70,9 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	if title != "" && people.SpaceTitleBad(strings.TrimSpace(title)) {
 		refuse("name", errors.New("the title is no space's: it holds a character that turns the text or controls the terminal, or is too long"))
 	}
+	if at == AdoptFirst {
+		sps.adoptNotNamed(refuse)
+	}
 	listed, err := sps.RepoListed(key)
 	sps.adoptKindRows(key, owner, entries, at, listed && err == nil, refuse)
 	switch {
@@ -80,6 +84,22 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 			people.StateDirName, store.ReposListName))
 	}
 	return refused
+}
+
+// adoptNotNamed: AdoptSpaceChecks' row of a wiki not named yet
+// (store.UnnamedIn), given to refuse: a repository taken in may hold a
+// user's commits, and the naming, which asks every repository
+// (HadUsersBefore), would then be refused for good. Until the naming is
+// done, so with the first user added and not started since too. Not asked
+// of a run that finishes a switch: half a switch helps no one.
+func (sps *Spaces) adoptNotNamed(refuse func(string, error)) {
+	switch unnamed, err := store.UnnamedIn(sps.Cfg.Data); {
+	case err != nil:
+		refuse("format", fmt.Errorf("%s can't be read (%v), to see whether the wiki is named", store.FormatFileName, err))
+	case unnamed:
+		refuse("format", fmt.Errorf("the wiki has no user yet, or wasn't started since its first one was added (%s says so): add the first "+
+			"user first (zonewiki user add NAME), start Zonewiki once, then adopt", store.FormatFileName))
+	}
 }
 
 // adoptKindRows: AdoptSpaceChecks' rows of the store key by its kind,

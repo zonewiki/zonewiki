@@ -58,7 +58,7 @@ func transferFormatWhole(t *testing.T, format int) string {
 func transferFormatArchive(t *testing.T, tree string, folders []string, format int, list string) string {
 	t.Helper()
 	var buf bytes.Buffer
-	if err := wikiarchive.Write(&buf, tree, folders, format); err != nil {
+	if err := wikiarchive.Write(&buf, tree, folders, format, false); err != nil {
 		t.Fatal(err)
 	}
 	b := buf.Bytes()
