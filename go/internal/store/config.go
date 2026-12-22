@@ -76,7 +76,6 @@ type Config struct {
 	// handed it starts Zonewiki on again; 0: never (ZONE_IDLE_EXIT).
 	IdleExit time.Duration
 	Data     string // the wiki (ZONE_DATA)
-	Uploads  string // Data/_assets
 	// Caps: what the wiki's store can do beyond keeping pages
 	// (storage.Caps), set here once (gitCaps): the git store's history,
 	// remote and transfer where git is on the PATH; without them no
@@ -229,7 +228,6 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	if real, err := filepath.EvalSymlinks(c.Data); err == nil {
 		c.Data = real // pages' paths are resolved too (SafePath)
 	}
-	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (WikiFolderError)
 	git, err := gitOnPath()
 	if err != nil {
 		return nil, err

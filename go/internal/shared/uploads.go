@@ -1,7 +1,7 @@
-// Uploads: _assets/ (a private page's in spaces/~/<user>/_assets/, a
-// group's in spaces/<group>/_assets/, a task's in _tasks/files/<id>/_assets/
-// of its space's folder): where a file is kept and under what name,
-// and how it is written; served and saved in the browser by uploadsweb.go.
+// Uploads: _assets/ of the page's space (main/_assets/, a private page's
+// in ~/<user>/home/_assets/, a group's in <group>/_assets/, a task's in
+// _tasks/files/<id>/_assets/ of its space's folder): where a file is kept
+// and under what name, and how it is written; served and saved in the browser by uploadsweb.go.
 
 package shared
 
@@ -13,7 +13,6 @@ import (
 	"io"
 	"io/fs"
 	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -27,23 +26,6 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
-
-// UploadDir: where the uploads of a place are kept: _assets/ for the shared
-// ones, spaces/~/<user>/_assets/ for a user's private ones and
-// spaces/<group>/_assets/ for a group's, in the folder like its pages. Their
-// URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
-// /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
-// (StoreLayout.Uploads).
-func (sh *Shared) UploadDir(p place.Place) string {
-	if p.Shared() {
-		return sh.Cfg.Uploads
-	}
-	folder, ok := sh.KeptFolder(p)
-	if !ok {
-		return "" // no one's: it keeps no uploads
-	}
-	return filepath.Join(sh.Cfg.Data, filepath.FromSlash(folder))
-}
 
 // UploadPlace: where a file that user uploads for page is kept: with the
 // page's place, in _assets/ of the main space for a page outside spaces/

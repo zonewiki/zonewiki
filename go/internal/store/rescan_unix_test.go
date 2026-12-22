@@ -37,7 +37,7 @@ func TestRescanTakeFolderWindowRefuses(t *testing.T) {
 		t.Skipf("no pipe: %v", err)
 	}
 	c := *st.Cfg
-	c.Data, c.Uploads = next, filepath.Join(next, "_assets")
+	c.Data = next
 	done := make(chan error, 1)
 	go func() {
 		err := st.TakeFolder(&c)

@@ -40,7 +40,6 @@ var sharedNotUsedAbove = map[string]string{
 	"TicketsPerUser":        forOtherTests,
 	"Shared.SignedIn":       forWikiTests,
 	"Shared.SignedInCopies": forWikiTests,
-	"Shared.UploadDir":      forTheOtherLayersTests,
 	"Shared.WatchStore.By":  forWikiTests,
 	"Watched.MarshalJSON":   throughAnInterface,
 	"Watched.UnmarshalJSON": throughAnInterface,
