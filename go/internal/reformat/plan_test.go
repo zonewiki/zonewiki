@@ -334,6 +334,29 @@ func TestReformatRefusesUnreadableSpaceFile(t *testing.T) {
 	}
 }
 
+// A made space's file or main's that is a link is not read as none: the
+// plan refuses, naming each, or the space would lose its member list.
+func TestReformatRefusesLinkedSpaceFile(t *testing.T) {
+	dir := t.TempDir()
+	files := filepath.Join(dir, people.StateDirName, people.SpaceFilesDir)
+	if err := errors.Join(os.MkdirAll(files, 0o700),
+		os.WriteFile(filepath.Join(dir, people.StateDirName, "config"), []byte("[user alice]\npassword = "+people.HashPassword("a")+"\n"), 0o600),
+		os.WriteFile(filepath.Join(dir, "away"), []byte("members = alice:owns\n"), 0o600),
+		os.Symlink(filepath.Join(dir, "away"), filepath.Join(files, "main")), os.Symlink(filepath.Join(dir, "away"), filepath.Join(files, "dev"))); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.SettingsIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = NewPlan(s, []string{"index.md"}, nil)
+	for _, file := range []string{".zone/spaces/dev can't be read", ".zone/spaces/main can't be read"} {
+		if err == nil || !strings.Contains(err.Error(), file) {
+			t.Errorf("the plan: %v; want refused, saying %q", err, file)
+		}
+	}
+}
+
 // A wiki with no users refuses (O7, until 6e), and so do no settings.
 func TestReformatRefusesNoUsers(t *testing.T) {
 	for _, s := range []*people.Settings{reformatPlanSettings(t, nil, nil), nil} {

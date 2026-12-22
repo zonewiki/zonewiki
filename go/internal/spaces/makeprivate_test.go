@@ -490,7 +490,8 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	if sp := people.ParseSpace(place.MainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
 		t.Errorf("the main space ended: %+v", sp)
 	}
-	out, _, why := ImportedSpaceFile("shed", "members = alice:owns\nended = private\n", wk.Settings())
+	in := ImportedSpaceFile("shed", "members = alice:owns\nended = private\n", wk.Settings())
+	out, why := in.Text, in.Why
 	if why != "" || !strings.Contains(out, "ended = private") || strings.Contains(out, "ended = yes") {
 		t.Errorf("imported: %q %s", out, why)
 	}

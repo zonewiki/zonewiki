@@ -148,3 +148,28 @@ func TestFindReachesTheArchivesAndAnotherCase(t *testing.T) {
 		}
 	}
 }
+
+// IDsLocked takes the ids of the closed spaces' tasks too, which no other
+// read finds; which spaces there are, or one of their files, unread is
+// ErrCorrupt, never none.
+func TestTheClosedSpacesIDsAreTaken(t *testing.T) {
+	f := newStore(t, "alice")
+	shut := taskmodel.UserOwner("carol") // any owner EveryOwner leaves out: the fixture keeps no private spaces
+	f.ClosedSpaces = func() ([]Owner, error) { return []Owner{shut}, nil }
+	f.putTasks(t, f.OpenPath(shut), []*Task{task("Open1", shut, "")})
+	f.putTasks(t, f.ArchivePath(shut, "2026-03"), []*Task{task("old", shut, "2026-03-02T10:00:00Z")})
+	if taken, err := f.IDsLocked(); err != nil || !maps.Equal(taken, map[string]bool{"open1": true, "old": true}) {
+		t.Errorf("IDsLocked: %v, %v", taken, err)
+	}
+	if got, err := f.EveryStrict(); err != nil || len(got) != 0 {
+		t.Errorf("EveryStrict: %v, %v; want none of a closed space", ids(got), err)
+	}
+	f.put(t, "~/carol/home/_tasks/closed.json", "[{")
+	if taken, err := f.IDsLocked(); taken != nil || !errors.Is(err, ErrCorrupt) {
+		t.Errorf("a file unread: %v, %v", taken, err)
+	}
+	f.ClosedSpaces = func() ([]Owner, error) { return nil, errors.New("not listed") }
+	if taken, err := f.IDsLocked(); taken != nil || !errors.Is(err, ErrCorrupt) {
+		t.Errorf("the spaces unread: %v, %v", taken, err)
+	}
+}

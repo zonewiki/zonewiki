@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -33,27 +34,43 @@ const (
 	SpacesLogFile    = people.SpacesLogName
 )
 
+// ImportedFile: what an import takes of a space's file in an archive:
+// Text, the file it writes; Left, the entries of a member list it left
+// out; Why the file can't be read or taken, and is written not at all
+// (Text ""). Untold: such a file may say that the space is closed or
+// deleted for good (endedSaid): an import refuses it, since passed over
+// it would leave the space open, or its name free. Closed, Erased: the
+// file written says so.
+type ImportedFile struct {
+	Text                   string
+	Left                   []string
+	Why                    string
+	Untold, Closed, Erased bool
+}
+
 // ImportedSpaceFile: what an import writes for the space name's file found
 // in an archive (text), with the imported settings s: its title (one that
-// is no space's title left out), whether it is archived, listed or ended,
-// and its entries that name a user or a group of s, or everyone or admins;
-// an entry that can't be read, or that names no one, is left out (left
-// says which). A file that can't be read at all, or of a name no space's
-// file has, is written not at all (why says so): its space is no one's,
-// as with no file, until an admin says who is in it.
-func ImportedSpaceFile(name, text string, s *people.Settings) (out string, left []string, why string) {
+// is no space's title left out), whether it is archived, listed or ended
+// (yes, or private as Make private ended it; of one deleted for good that
+// alone, so its name stays taken), and its entries that name a user or a
+// group of s, or everyone or admins; an entry that can't be read, or that
+// names no one, is left out (Left). A file that can't be read at all, or
+// of a name no space's file has, is written not at all (Why): its space is
+// no one's, as with no file, until an admin says who is in it.
+func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	if !IsSpaceFile(name) {
-		return "", nil, "no space's name"
+		return ImportedFile{Why: "no space's name"}
 	}
 	sp := people.ParseSpace(name, text)
 	if sp.Broken != "" {
-		return "", nil, sp.Broken
+		return ImportedFile{Why: sp.Broken, Untold: endedSaid(text)}
 	}
 	if sp.Erased { // its name stays taken here too, never a space to restore
 		f := settingsfile.Empty()
 		f.Set("", "ended", people.EndedErased)
-		return f.Text(), nil, ""
+		return ImportedFile{Text: f.Text(), Erased: true}
 	}
+	var left []string
 	named := entryNames(s)
 	var keep []string
 	for _, e := range sp.Entries {
@@ -80,7 +97,7 @@ func ImportedSpaceFile(name, text string, s *people.Settings) (out string, left 
 	if sp.EndedPrivate {
 		f.Set("", "ended", people.EndedPrivate) // never restored here either
 	}
-	return f.Text(), left, ""
+	return ImportedFile{Text: f.Text(), Left: left, Closed: sp.Ended}
 }
 
 // ImportedSpacesLog: the lines of a spaces.log from an archive that
@@ -163,36 +180,61 @@ func privateSpacesUser(folder string) (string, bool) {
 	return user, ok && place.UserNameRE.MatchString(user)
 }
 
+// SpaceFileOf: the spaces' file, by its path in .zone/spaces/, that says
+// what the store key's space is ("main", "dev", "~alice/journal"); "" for
+// a user's personal space, which has none, and for no store's key.
+func SpaceFileOf(key string) string {
+	owner, ok := place.SpaceStores.FolderOwner(key)
+	user, _ := owner.User()
+	name, private := owner.Space()
+	made, isMade := owner.Group()
+	switch {
+	case !ok:
+		return ""
+	case private:
+		return privateSpaceFile(user, name)
+	case isMade:
+		return made
+	case owner.Shared():
+		return place.MainSpaceFile
+	}
+	return ""
+}
+
+// endedSaid: the text of a space's file has a line of the key ended,
+// however else it reads (ImportedFile.Untold).
+func endedSaid(text string) bool { return endedLineRE.MatchString(text) }
+
+// endedLineRE: a line that sets ended, a misspelled one too.
+var endedLineRE = regexp.MustCompile(`(?im)^[^\n=:#]*\bended`)
+
 // ImportedPrivateSpaceFile: what an import writes for the private space
 // file folder/name found in an archive (text), with the imported
-// settings s: its title alone, the name where it has none or one no space
-// may have, so the file never takes a key a made space's file has. A file
-// of a user s doesn't have, of a name no private space has, or that can't
-// be read is written not at all (why says so): the user's folder, which
-// the history brings, stays a folder of Private. home, no new private
-// space's name (MakeablePrivateSpaceName), comes as it was: a space that
-// is there already, whose task lists are seen only while its file is.
-func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) (out, why string) {
+// settings s: its title, the name where it has none or one no space
+// may have, and ended = yes where it is closed, so it stays closed; no
+// other key a made space's file has. A file of a user s doesn't have, of
+// a name no private space has, or that can't be read is written not at
+// all (Why). home, no new private space's name (MakeablePrivateSpaceName),
+// comes as it was: a space that is there already, whose task lists are
+// seen only while its file is.
+func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) ImportedFile {
 	user, ok := privateSpacesUser(folder)
 	switch {
 	case !ok:
-		return "", "no user's folder"
+		return ImportedFile{Why: "no user's folder"}
 	case !place.PrivateSpaceName(name):
-		return "", "no private space's name"
+		return ImportedFile{Why: "no private space's name"}
 	case s.Users[user] == nil:
-		return "", user + " is no user here"
-	case strings.TrimSpace(text) == "":
-		return "", people.MsgSpaceFileEmpty
+		return ImportedFile{Why: user + " is no user here"}
 	}
-	f, err := settingsfile.Parse(name, text, people.SpaceKeys)
-	if err != nil {
-		return "", err.Error()
+	sp := people.ParsePrivateSpace(user, name, text)
+	if sp.Broken != "" {
+		return ImportedFile{Why: sp.Broken, Untold: endedSaid(text)}
 	}
-	title := strings.TrimSpace(f.Top["title"].Value)
-	if title == "" || people.SpaceTitleBad(title) {
-		title = name
+	f := settingsfile.Empty()
+	f.Set("", "title", sp.Title)
+	if sp.Ended {
+		f.Set("", "ended", "yes")
 	}
-	f = settingsfile.Empty()
-	f.Set("", "title", title)
-	return f.Text(), ""
+	return ImportedFile{Text: f.Text(), Closed: sp.Ended}
 }

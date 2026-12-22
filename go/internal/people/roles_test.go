@@ -494,9 +494,9 @@ func (e namesUnlookedEntry) Info() (fs.FileInfo, error) { return nil, e.err }
 func TestSettingsNamesUnlookedSpace(t *testing.T) {
 	s, _ := peopleRolesSettings(t)
 	b := *s.Spaces()
-	b.unread.spaces = map[string]bool{}
+	b.unread.spaces = map[string]string{}
 	for _, e := range []namesUnlookedEntry{{"hush", fs.ErrPermission}, {"gone", fs.ErrNotExist}, {"Caps", fs.ErrPermission}} {
-		if _, ok := b.spaceFileInfo(e); ok {
+		if _, ok := b.spaceFileInfo(e, nil); ok {
 			t.Errorf("%s: a space's file", e.name)
 		}
 	}

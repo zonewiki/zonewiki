@@ -143,6 +143,7 @@ type exportRun struct {
 	hasConfig bool     // the settings file came along
 	withFiles int      // of how many users their own files came along
 	spaces    int      // how many spaces' files came along
+	closed    int      // how many of the spaces that came along are closed
 	spacesOut []string // the spaces' files left out for their size
 	size      int64    // the size of the file written; 0 for stdout
 	format    int      // of the wiki's files, which the archive says (readFormat)
@@ -237,6 +238,9 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err := wk.Store.TakeFolder(c); err != nil {
 		return err
 	}
+	if err := noSpaceUnderway(wk); err != nil { // before takeStores, which a space half moved would puzzle
+		return err
+	}
 	if err := takeStores(wk); err != nil {
 		return err
 	}
@@ -261,14 +265,29 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	return nil
 }
 
+// noSpaceUnderway: no space is halfway through a move or a deletion for
+// good (Store.SpaceUnderway), or an error: a copy made now would hold
+// part of it, or what is being erased.
+func noSpaceUnderway(wk *wiki.Wiki) error {
+	underway, err := wk.Store.SpaceUnderway()
+	if err != nil {
+		return fmt.Errorf("whether a space is being deleted or moved can't be told: %w", err)
+	}
+	if underway {
+		return errors.New("A space is being deleted or moved. Start Zonewiki once to finish it, then export again.")
+	}
+	return nil
+}
+
 // takeStores: a wiki kept in a store per space has its stores read from
 // its folders, judged by its settings put in effect (Store.StartStores;
 // the registry: which folders are its spaces). Settings that can't be
 // read refuse, as a scan that fails does, and so do folders holding a
 // repository no space or user in the settings has, or that isn't on
 // the list of those Zonewiki made (.zone/repos), which the archive
-// would leave out: never a wiki of fewer stores than it has. A wiki kept
-// whole needs neither.
+// would leave out: never a wiki of fewer stores than it has; of a
+// removed user's it says who can delete them. A wiki kept whole needs
+// neither.
 func takeStores(wk *wiki.Wiki) error {
 	if wk.Store.Layout() != place.SpaceStores {
 		return nil
@@ -282,11 +301,19 @@ func takeStores(wk *wiki.Wiki) error {
 		return err
 	}
 	if len(noOnes) > 0 {
+		removed := ""
+		if slices.ContainsFunc(noOnes, func(key string) bool {
+			owner, _ := wk.Store.Layout().FolderOwner(key)
+			user, mine := owner.User()
+			return mine && s.Users[user] == nil
+		}) {
+			removed = ". An admin can delete a removed user's spaces for good under Closed on the Spaces page"
+		}
 		return fmt.Errorf("%s in %s: a git repository of no space or user listed in the wiki's settings, or one Zonewiki "+
 			"didn't make (not in %s/%s), which the archive would leave out. Put back the settings or space files that "+
 			"list it, take a space's history in with zonewiki space adopt KEY, or move it out of the wiki's folder, "+
-			"then export again (the log names which)", strings.Join(noOnes, ", "), wk.Store.Cfg.Data, people.StateDirName,
-			store.ReposListName)
+			"then export again (the log names which)%s", strings.Join(noOnes, ", "), wk.Store.Cfg.Data, people.StateDirName,
+			store.ReposListName, removed)
 	}
 	return nil
 }
@@ -442,8 +469,8 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 	// name (one removed since) nothing. The archive keeps them a
 	// repository, at its folder (wiki/<folder>/.zone/): today the top's,
 	// from where Zonewiki keeps them.
+	var names []string
 	if f, err := people.ParseConfig(string(b)); err == nil {
-		var names []string
 		for _, u := range f.Users {
 			names = append(names, u.Name)
 		}
@@ -456,9 +483,29 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 	if r.spaces, r.spacesOut, err = exportSpaceFiles(wk, r.clone); err != nil {
 		return err
 	}
+	if err := r.checkSpaces(wk, string(b), names); err != nil {
+		return err
+	}
 	// Who changed each page before the format: a formatted wiki's pages
 	// would name no one where it moves to (O2 a).
 	return exportLastChange(wk, r.clone)
+}
+
+// checkSpaces: the copy holds whole spaces an import of it takes: none
+// moved or was deleted while it was made (Zonewiki may be running), and
+// each repository has its user, among users of the settings config, and
+// its file (reposKnown, the import's own check); and how many of the
+// spaces are closed.
+func (r *exportRun) checkSpaces(wk *wiki.Wiki, config string, users []string) error {
+	if err := noSpaceUnderway(wk); err != nil {
+		return err
+	}
+	files := readSpaceFiles(r.clone, config)
+	r.closed = files.closed
+	if wk.Store.Layout() != place.SpaceStores || len(users) == 0 { // without users none comes (readSpaceFiles)
+		return nil
+	}
+	return files.reposKnown(r.archivedRepos(), users)
 }
 
 // writeArchive: the archive of the clone, to stdout or as the new file.
@@ -494,6 +541,9 @@ func (r *exportRun) report(wk *wiki.Wiki) {
 		}
 		if r.spaces > 0 {
 			what += ", and who is in each space"
+		}
+		if r.closed > 0 {
+			what += fmt.Sprintf(" (%s, still closed)", history.Counted(r.closed, "closed space", "closed spaces"))
 		}
 		private += " and the hashes of their passwords"
 	}
@@ -971,30 +1021,10 @@ func newerFormatError(n, known int, where string) error {
 		"and would misread it. Import it with the newer Zonewiki.", n, where, store.Version, known)
 }
 
-// checkRepoOwners: each of the archive's repositories at a store's place
-// is one the wiki's registry, as the import writes it, lists, as the
-// scan would (place's FolderOwner): one in a user's folder
-// (~/<user>/<space>) of a user the archive's settings list (users; none
-// without settings), one of a made space of a space whose file comes
-// along (spaces). Any other is refused: no one's here, it would become
-// the space of whoever is later made a user, or the space made later, of
-// that name, whose people would read and own its pages.
-func (r *importRun) checkRepoOwners() error {
-	for _, folder := range r.found.Repos {
-		owner, _ := place.SpaceStores.FolderOwner(folder)
-		if user, mine := owner.User(); mine && !slices.Contains(r.users, user) {
-			return fmt.Errorf("the archive's repository %s is of the user %s, whom the archive's settings don't list: "+
-				"imported, it would be the space of whoever is made a user named %s later. Put the user back in the "+
-				"wiki's settings, or move the folder out of the wiki, then export again", folder, user, user)
-		}
-		if space, made := owner.Group(); made && !r.spaces.has(space) {
-			return fmt.Errorf("the archive's repository %s is of the space %s, whose file (who is in it) doesn't come "+
-				"along with the archive's settings: imported, it would be the pages of whatever space is made named %s "+
-				"later. Put the space's file back, or move the folder out of the wiki, then export again", folder, space, space)
-		}
-	}
-	return nil
-}
+// checkRepoOwners: each of the archive's repositories is one its settings
+// and spaces' files list, and none of those files leaves untold whether
+// its space is closed (spaceFiles.reposKnown).
+func (r *importRun) checkRepoOwners() error { return r.spaces.reposKnown(r.found.Repos, r.users) }
 
 // fetchHistory: each repository's history fetched into one made here
 // at its folder (fetchRepo). The size of all of them is checked before

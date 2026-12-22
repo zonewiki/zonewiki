@@ -567,6 +567,7 @@ var storageReadsToday = map[string]int{
 	"transfer.go importRun.writeState":                        6, // the format file, one of two writes; and the list of the repositories it brought (store.ListImported)
 	"transfer.go exportRun.readFormat":                        1, // the wiki's format file (FormatSaidIn), which its archive says
 	"transfer.go importRun.checkFormat":                       1, // the format file of the wiki kept whole in the archive (ReadFormatIn), read from writeState before
+	"transfer.go noSpaceUnderway":                             1, // the open intents of spaces' moves and deletions (SpaceUnderway), as the start reads them
 	"transfer.go takeStores":                                  2, // a wiki per space: its settings (SettingsIn) put in effect and its stores read from its folders (StartStores), as the start
 	"transfer.go importWiki":                                  2,
 	"transfer.go writeArchiveFile":                            1,
@@ -574,7 +575,8 @@ var storageReadsToday = map[string]int{
 	"transferstate.go exportSpaceFiles":                       5,
 	"transferstate.go exportUserFiles":                        2,
 	"transferstate.go exportLastChange":                       4,
-	"transferstate.go readSpaceFiles":                         3,
+	"transferstate.go readSpaceFiles":                         2,
+	"transferstate.go spaceFiles.readMade":                    1,
 	"transferstate.go readUserFiles":                          2,
 	"transferstate.go spaceFiles.readPrivate":                 2,
 	"transferstate.go spaceFiles.write":                       2,
@@ -689,6 +691,7 @@ var storageReadsStay = map[string]string{
 	"transferstate.go exportUserFiles":                        zoneTransfer,
 	"transferstate.go exportLastChange":                       zoneTransfer,
 	"transferstate.go readSpaceFiles":                         zoneTransfer,
+	"transferstate.go spaceFiles.readMade":                    zoneTransfer,
 	"transferstate.go readUserFiles":                          zoneTransfer,
 	"transferstate.go spaceFiles.readPrivate":                 zoneTransfer,
 	"transferstate.go spaceFiles.write":                       zoneTransfer,

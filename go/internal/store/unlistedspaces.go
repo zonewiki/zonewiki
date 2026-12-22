@@ -8,6 +8,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -21,12 +22,18 @@ import (
 
 // UnlistedSpaces: the made spaces' names among the folders at the wiki's
 // top that no store of the table is kept in, A–Z: a space whose file is
-// gone. A link or a file there is none. None where the wiki is kept whole
-// in one store (its Folders name such a space); an error where the table
-// refuses or the top can't be listed, never read as none.
+// gone. A link or a file there is none. Where one store that is no
+// folder keeps the wiki (openStore), whose table lists no space, every
+// made space's folder that holds something in it, one whose file is gone
+// among them. None under a layout that keeps no space at the top; an
+// error where the table refuses or the top can't be listed, never read
+// as none.
 func (st *Store) UnlistedSpaces() ([]string, error) {
-	if openStore != nil || st.Layout() != place.SpaceStores {
+	if st.Layout() != place.SpaceStores {
 		return nil, nil
+	}
+	if openStore != nil {
+		return st.spacesInStore()
 	}
 	keys, err := st.storeKeys()
 	if err != nil {
@@ -43,6 +50,23 @@ func (st *Store) UnlistedSpaces() ([]string, error) {
 			names = append(names, name)
 		}
 	}
+	return names, nil
+}
+
+// spacesInStore: the made spaces' names among the folders at the top of
+// the store openStore names, A–Z.
+func (st *Store) spacesInStore() ([]string, error) {
+	s, done, err := st.openedStore()
+	if err != nil || s == nil {
+		return nil, err
+	}
+	defer done()
+	folders, err := s.Folders(context.Background(), "")
+	if err != nil {
+		return nil, err
+	}
+	names := slices.DeleteFunc(folders, func(name string) bool { return !place.IsStoreKey(name) || !place.SpaceName(name) })
+	slices.Sort(names)
 	return names, nil
 }
 

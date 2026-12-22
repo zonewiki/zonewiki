@@ -1,0 +1,178 @@
+package main
+
+// Closed spaces, and those deleted for good, through an export and an
+// import (Who is in each space in docs/spec/deployment.md).
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
+)
+
+// transferClosedWiki: transferSpacesWiki's with dev closed, alice's
+// private space shed closed, and a space deleted for good, gone, of which
+// the file alone is left.
+func transferClosedWiki(t *testing.T) string {
+	t.Helper()
+	data := transferSpacesWiki(t, nil)
+	dir := filepath.Join(data, "~", "alice", "shed")
+	transferSpacesWrite(t, dir, map[string]string{"s.md": "# Shed\n"})
+	transferSpacesGit(t, dir, "init", "-q", "-b", "main")
+	transferSpacesGit(t, dir, "add", "-A")
+	transferSpacesGit(t, dir, "commit", "-q", "-m", "first")
+	transferReposListed(t, data, "~/alice/shed")
+	transferSpacesWrite(t, data, map[string]string{
+		people.SpaceFileName("dev"):         "title = Dev\nmembers = alice:owns\nended = yes\n",
+		people.SpaceFileName("gone"):        "ended = erased\n",
+		people.SpaceFileName("~alice/shed"): "title = Shed\nended = yes\n",
+	})
+	return data
+}
+
+// transferClosedExport: an export of the wiki in data; what it said and
+// its error, and that a refused one left no archive.
+func transferClosedExport(t *testing.T, data string) (said string, err error) {
+	t.Helper()
+	to := t.TempDir()
+	var out bytes.Buffer
+	r, _ := exportOptions([]string{"--output", filepath.Join(to, "w.tar.gz")}, &out, io.Discard)
+	err = exportWiki(wiki.NewWiki(), r, transferSpacesEnv(data))
+	if left := folderNames(t, to); err != nil && len(left) != 0 {
+		t.Errorf("the refused export left %q", left)
+	}
+	return out.String(), err
+}
+
+// Closed spaces of both kinds come along with their repositories and are
+// closed where the wiki moves to; a space deleted for good comes as its
+// name alone, taken there too. The export says how many are closed.
+func TestClosedSpacesMoveClosed(t *testing.T) {
+	data := transferClosedWiki(t)
+	if said, err := transferClosedExport(t, data); err != nil || !strings.Contains(said, "(2 closed spaces, still closed)") {
+		t.Errorf("the export: %q, %v", said, err)
+	}
+	to := filepath.Join(t.TempDir(), "w")
+	if err := transferSpacesImport(t, transferSpacesExport(t, data), to); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	for name, want := range map[string]string{"dev": "title = Dev\nmembers = alice:owns\nended = yes\n",
+		"gone": "ended = erased\n", "~alice/shed": "title = Shed\nended = yes\n"} {
+		if b, err := os.ReadFile(filepath.Join(to, filepath.FromSlash(people.SpaceFileName(name)))); err != nil || string(b) != want {
+			t.Errorf("%s: %q, %v; want %q", name, b, err, want)
+		}
+	}
+	for _, page := range []string{"dev/b.md", "~/alice/shed/s.md"} {
+		if _, err := os.Stat(filepath.Join(to, filepath.FromSlash(page))); err != nil {
+			t.Errorf("%s: %v", page, err)
+		}
+	}
+	s, err := store.SettingsIn(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := s.Spaces(); b.PrivateSpace("alice", "shed") || !b.PrivateShut("alice", "shed") || !b.Space("dev").Ended || !b.Space("gone").Erased {
+		t.Errorf("not closed there: shed open %v, dev %+v, gone %+v", b.PrivateSpace("alice", "shed"), b.Space("dev"), b.Space("gone"))
+	}
+	if _, err := transferClosedExport(t, to); err != nil { // its stores are the wiki's
+		t.Errorf("exported again: %v", err)
+	}
+}
+
+// Where a space's file can't be read, or says a space with a repository
+// was deleted for good, the export refuses, naming it: no import would
+// take the archive, or it would open what may be closed. So does the
+// import of such an archive (TestImportRefusesRepositoryOfAUserNotListed).
+func TestExportRefusesWhereClosedCantBeTold(t *testing.T) {
+	for name, tc := range map[string]struct{ file, text, want string }{
+		"a private file's word":        {"~alice/shed", "title = Shed\nended = maybe\n", ".zone/spaces/~alice/shed of the archive can't be read"},
+		"a private file's key":         {"~alice/shed", "title = Shed\nopen = yes\n", "~/alice/shed is of a private space whose file"},
+		"a made file's word":           {"dev", "ended = maybe\n", ".zone/spaces/dev of the archive can't be read"},
+		"a deleted one's, broken":      {"gone", "ended = erased\nopen = yes\n[x]\n", ".zone/spaces/gone of the archive can't be read"},
+		"a repository and a tombstone": {"dev", "ended = erased\n", "dev is of the space dev, whose file says it was deleted for good"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := transferClosedWiki(t)
+			transferSpacesWrite(t, data, map[string]string{people.SpaceFileName(tc.file): tc.text})
+			if _, err := transferClosedExport(t, data); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("the export: %v; want refused, saying %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// An import refuses an archive whose private space's file may say closed
+// and can't be read, before anything is fetched, and leaves nothing.
+func TestImportRefusesWhereClosedCantBeTold(t *testing.T) {
+	src, config := t.TempDir(), "[user alice]\npassword = "+people.HashPassword("p")+"\n"
+	transferSpacesWrite(t, src, map[string]string{
+		people.SpaceFileName("~alice/shed"): "ended = maybe\n", people.SpaceFileName("~alice/odd"): "open = yes\n",
+		people.SpaceFileName("~carol/shed"): "ended = maybe\n", people.SpaceFileName("gone"): "ended = erased\nopen = yes\n[x\n",
+		people.SpaceFileName("odd"): "open = yes\n"})
+	f := readSpaceFiles(src, config)
+	if len(f.refused) != 2 || !strings.Contains(f.refused[0]+f.refused[1], "~alice/shed") || !strings.Contains(f.refused[0]+f.refused[1], "spaces/gone") {
+		t.Errorf("refused: %q", f.refused)
+	}
+	transferSpacesWrite(t, src, map[string]string{people.SpaceFileName("gone"): "ended = erased\n"})
+	if f := readSpaceFiles(src, ""); len(f.files) != 1 || f.files["gone"] != "ended = erased\n" || len(f.private) != 0 || len(f.refused) != 0 {
+		t.Errorf("without users: %+v, want the name of the space deleted for good alone", f)
+	}
+	if len(f.left) != 3 {
+		t.Errorf("left out: %q, want odd, ~alice/odd and ~carol/shed", f.left)
+	}
+}
+
+// An export refuses while a space is being deleted for good, at every
+// stage, or moved until its move is renamed, and where the intents can't
+// be read; a move left open for its last links doesn't stop it. Asked
+// again once the copy is made: a running Zonewiki may have begun one.
+// The intents are written as the store's file says them (spaceIntentFile,
+// whose SpaceUnderway package store tests).
+func TestExportRefusesWhileASpaceIsUnderway(t *testing.T) {
+	const words = "A space is being deleted or moved. Start Zonewiki once to finish it, then export again."
+	erase := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["ops", ""], "direction": "erase", "erase": {}, "stage": "clean"}`
+	own := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["~/alice/plans", "plans"], "direction": "share", "file": {}, "stage": "own"}`
+	intent := func(data, text string) {
+		transferSpacesWrite(t, data, map[string]string{".zone/sequences/00000000000000aa/intent.json": text})
+	}
+	data := transferSpacesWiki(t, nil)
+	for text, want := range map[string]string{own: "", erase: words, "{": "whether a space is being deleted or moved can't be told"} {
+		intent(data, text)
+		if _, err := transferClosedExport(t, data); want == "" && err != nil || want != "" && (err == nil || !strings.HasPrefix(err.Error(), want)) {
+			t.Errorf("%s: %v, want %q", text, err, want)
+		}
+	}
+	intent(data, own)
+	wk := wiki.NewWiki()
+	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, io.Discard, io.Discard)
+	if err := r.openWiki(wk, transferSpacesEnv(data)); err != nil {
+		t.Fatal(err)
+	}
+	intent(data, erase)
+	if err := r.archiveWiki(wk); err == nil || err.Error() != words {
+		t.Errorf("begun while the copy is made: %v", err)
+	}
+}
+
+// Of a removed user's folders the export's refusal says who can delete
+// them; of others it doesn't.
+func TestExportSaysWhoDeletesARemovedUsersSpaces(t *testing.T) {
+	const words = "An admin can delete a removed user's spaces for good under Closed"
+	data := transferSpacesWiki(t, nil)
+	transferSpacesWrite(t, data, map[string]string{".zone/config": "[user carol]\npassword = " + people.HashPassword("p") + "\n"})
+	if _, err := transferClosedExport(t, data); err == nil || !strings.Contains(err.Error(), "~/alice/home") || !strings.Contains(err.Error(), words) {
+		t.Errorf("a removed user's: %v", err)
+	}
+	data = transferSpacesWiki(t, nil)
+	if err := os.Remove(filepath.Join(data, filepath.FromSlash(people.SpaceFileName("dev")))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := transferClosedExport(t, data); err == nil || strings.Contains(err.Error(), words) {
+		t.Errorf("a space without its file: %v", err)
+	}
+}

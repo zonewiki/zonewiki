@@ -20,12 +20,14 @@ func TestImportedSpaceFile(t *testing.T) {
 			"title = Dev team\nmembers = @dev:writes, alice:owns, bob:reads\nlisted = yes\n", "carol:owns @ops:writes", ""},
 		{"main", "members = everyone:writes, admins:owns\n", "members = everyone:writes, admins:owns\n", "", ""},
 		{"old", "members = @old\nended = yes\n", "members = \nended = yes\n", "@old:writes", ""},
+		{"half", "members = alice:owns\nended = private\n", "members = alice:owns\nended = private\n", "", ""},
 		{"dev", "members = @dev\nended = erased\ntitle = Secret\n", "ended = erased\n", "", ""}, // a tombstone, never a space to restore
 		{"dev", "members = @dev\nshared = yes\n", "", "", "isn't a setting"},
 		{"Dev", "members = @dev\n", "", "", "no space's name"},
 		{"private", "members = everyone\n", "", "", "no space's name"},
 	} {
-		out, left, why := ImportedSpaceFile(c.name, c.in, s)
+		in := ImportedSpaceFile(c.name, c.in, s)
+		out, left, why := in.Text, in.Left, in.Why
 		if out != c.out || strings.Join(left, " ") != c.left || c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
 			t.Errorf("%s %q: %q, left %q, why %q", c.name, c.in, out, left, why)
 		}
@@ -71,8 +73,8 @@ func TestImportedSpacesLogLeavesOutWhatZonewikiNeverWrites(t *testing.T) {
 	}
 }
 
-// An import writes a private space's file anew with its title alone (the
-// name where it has none a reader shows), for a user of the imported
+// An import writes a private space's file anew with its title (the name
+// where it has none a reader shows) and whether it is closed, for a user of the imported
 // settings, in a folder ~<user> and of a name a private space may have;
 // any other file is written not at all, and why says so.
 func TestImportedPrivateSpaceFile(t *testing.T) {
@@ -83,6 +85,12 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 		{"~alice", "journal", "title = Mine\nmembers = everyone:owns\nlisted = yes\n", "title = Mine\n", ""},
 		{"~alice", "journal", "title = a\x1bb\n", "title = journal\n", ""},
 		{"~alice", "journal", "archived = yes\n", "title = journal\n", ""},
+		{"~alice", "journal", "title = Mine\nended = yes\nmembers = everyone:owns\n", "title = Mine\nended = yes\n", ""},
+		{"~alice", "journal", "ended = Yes\n", "title = journal\nended = yes\n", ""},
+		{"~alice", "journal", "title = J\nended = no\n", "title = J\n", ""},
+		{"~alice", "journal", "title = J\nended = private\n", "", "isn't yes or no"},
+		{"~alice", "journal", "title = J\nended = erased\n", "", "isn't yes or no"},
+		{"~alice", "journal", "title = J\nended = yess\n", "", "isn't yes or no"},
 		{"~alice", "journal", "", "", "empty"},
 		{"~alice", "journal", "open = yes\n", "", "isn't a setting"},
 		{"~alice", "index", "title = Home\n", "", "no private space's name"},
@@ -94,12 +102,60 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 		{"alice", "journal", "title = J\n", "", "no user's folder"},
 		{"~..", "journal", "title = J\n", "", "no user's folder"},
 	} {
-		out, why := ImportedPrivateSpaceFile(c.folder, c.name, c.in, s)
+		in := ImportedPrivateSpaceFile(c.folder, c.name, c.in, s)
+		out, why := in.Text, in.Why
 		if out != c.out || c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
 			t.Errorf("%s/%s %q: %q, why %q", c.folder, c.name, c.in, out, why)
 		}
 	}
 	if !IsPrivateSpaceFile("~alice", "journal") || !IsPrivateSpaceFile("~alice", "home") || IsPrivateSpaceFile("~alice", "index") || IsPrivateSpaceFile("alice", "journal") || IsPrivateSpaceFile("~al/ice", "j") {
 		t.Error("IsPrivateSpaceFile")
+	}
+}
+
+// A file that can't be read says ended where any line of it may set it:
+// an import passes over no such file.
+func TestEndedSaid(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		"title = J\nended = yess\n": true, "open = yes\n  Ended= yes": true, "\ufeffended yes\n": true, "endedd = erased\n": true,
+		"": false, "open = yes\n": false, "title = It ended\nopen = yes\n": false, "# ended = yes\nopen = yes\n": false,
+	} {
+		if got := endedSaid(text); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+}
+
+// What an import is told of a file beside its text: closed, deleted for
+// good, or that it may say either and can't be read; not of a file of a
+// user the settings don't have, whose space is no one's.
+func TestImportedFileSaysClosed(t *testing.T) {
+	t.Parallel()
+	s := &people.Settings{Users: map[string]*people.User{"alice": {Name: "alice"}}}
+	for text, want := range map[string]string{"ended = yes\n": "closed", "ended = private\n": "closed", "ended = erased\n": "erased",
+		"ended = maybe\n": "untold", "open = yes\nended = erased\n": "untold", "open = yes\n": "", "listed = yes\n": ""} {
+		in := ImportedSpaceFile("dev", text, s)
+		if got := map[bool]string{true: "closed"}[in.Closed] + map[bool]string{true: "erased"}[in.Erased] + map[bool]string{true: "untold"}[in.Untold]; got != want {
+			t.Errorf("a made space's %q: %q, want %q", text, got, want)
+		}
+	}
+	for text, want := range map[string][2]bool{"ended = yes\n": {true, false}, "ended = private\n": {false, true}, "ended = erased\n": {false, true}, "title = J\n": {}} {
+		if in := ImportedPrivateSpaceFile("~alice", "journal", text, s); in.Closed != want[0] || in.Untold != want[1] || in.Erased {
+			t.Errorf("a private space's %q: %+v", text, in)
+		}
+	}
+	if in := ImportedPrivateSpaceFile("~carol", "journal", "ended = maybe\n", s); in.Untold || in.Why == "" {
+		t.Errorf("of no user here: %+v", in)
+	}
+}
+
+// The file that says what a store's space is, by the store's key.
+func TestSpaceFileOf(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]string{"main": "main", "dev": "dev", "~/alice/journal": "~alice/journal", "~/alice/home": "", "~/alice": "", "a/b": ""} {
+		if got := SpaceFileOf(key); got != want {
+			t.Errorf("%q: %q, want %q", key, got, want)
+		}
 	}
 }

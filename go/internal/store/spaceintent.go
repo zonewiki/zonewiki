@@ -274,6 +274,19 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	return open, nil
 }
 
+// SpaceUnderway: a space's move or deletion for good is open and holds
+// what is on disk halfway: a move before the stage "renamed" (its folder,
+// files and settings not all there yet), a deletion at every stage. What
+// a copy of the whole wiki (an export) asks, which would hold part of the
+// space or one being erased. An error where it can't be told
+// (openSpaceIntents), never read as none.
+func (st *Store) SpaceUnderway() (bool, error) {
+	open, err := st.openSpaceIntents()
+	return slices.ContainsFunc(open, func(f spaceIntentFile) bool {
+		return f.Direction == SpaceErase || f.Stage == SpaceStageStart || f.Stage == SpaceStageFiles
+	}), err
+}
+
 // sequenceEntryStray: e, an entry of the sequences' folder top, is no
 // folder and so no sequence (an editor's backup, a .DS_Store), to be
 // skipped by every reader of the folder; said in the log once since the

@@ -136,6 +136,22 @@ func closedPrivateCheck(t *testing.T) {
 	if got := closedPrivateDoors(ac, all[0]); !slices.Equal(got, was) {
 		t.Errorf("reopened, alice gets %q, before %q", got, was)
 	}
+	t.Run("an open space's folder that can't be searched, and can again", func(t *testing.T) {
+		if !modetest.FolderModeHolds(t) {
+			t.Skip("a folder's mode holds back nobody here")
+		}
+		ac := closedPrivateAccess(t, "")
+		dir := ac.StatePath(people.SpaceFilesDir, "~alice")
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		mustDo(t, os.Chmod(dir, 0o400))
+		ac.TakeSpacesNow()
+		closedPrivateShut(t, ac, "its folder 0400", all, true)
+		mustDo(t, os.Chmod(dir, 0o700))
+		ac.TakeSpacesNow()
+		if got := closedPrivateDoors(ac, all[0]); !slices.Equal(got, was) {
+			t.Errorf("0700 again, alice gets %q, before %q", got, was)
+		}
+	})
 	for _, c := range closedPrivateAway {
 		t.Run(c.how, func(t *testing.T) {
 			ac := closedPrivateAccess(t, "ended = yes\n")
@@ -224,23 +240,65 @@ func TestAnErasedSpaceIsThereToNoOne(t *testing.T) {
 	}
 }
 
-// A URL naming a made space whose file was deleted by hand, its folder
-// still there, is hidden as a word of it is; one naming no folder stays.
-func TestAURLOfASpaceWithoutItsFileIsHidden(t *testing.T) {
-	accessOnDiskOnly(t, "the folder of a space without its file is told on disk")
+// closedURLHidden: a wiki with the made space garden, its file taken away
+// by away; a URL into it is hidden from its owner and from another, as a
+// word of it is, and one naming no folder stays.
+func closedURLHidden(t *testing.T, away func(t *testing.T, file string)) {
+	t.Helper()
 	ac := closedPrivateAccess(t, "")
 	writeSpace(t, ac, "garden", "members = alice:owns\n")
 	putTestFile(t, ac, "garden/a.md", "# A\n")
-	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "garden")))
+	away(t, ac.StatePath(people.SpaceFilesDir, "garden"))
 	ac.TakeSpacesNow()
 	if _, err := ac.StartStores(ac.Settings()); err != nil {
 		t.Fatal(err)
 	}
-	if got := ac.HideNames(AsUser("alice"), "See https://h.example/garden", nil); strings.Contains(got, "garden") {
-		t.Errorf("shown: %q", got)
+	for _, msg := range []string{"See https://h.example/garden", "See https://h.example/garden/wombat", "See garden/wombat"} {
+		for _, user := range []string{"alice", "bob"} {
+			if got := ac.HideNames(AsUser(user), msg, nil); strings.Contains(got, "garden") {
+				t.Errorf("shown to %s: %q", user, got)
+			}
+		}
 	}
 	if msg := "See https://h.example/meadow"; ac.HideNames(AsUser("alice"), msg, nil) != msg {
 		t.Errorf("no space's: %q", ac.HideNames(AsUser("alice"), msg, nil))
+	}
+}
+
+// A URL naming a made space whose file was deleted by hand, its folder
+// still there, is hidden, on SQLite too, which has no folder on disk.
+func TestAURLOfASpaceWithoutItsFileIsHidden(t *testing.T) {
+	closedURLHidden(t, func(t *testing.T, file string) { mustDo(t, os.Remove(file)) })
+}
+
+// So is one naming a made space whose file is a link.
+func TestAURLOfASpaceWhoseFileIsALinkIsHidden(t *testing.T) { closedURLHidden(t, closedPrivateLink) }
+
+// The ids of a closed private space's tasks are taken, in whatever way it
+// is shut: reopened, it has them again.
+// Where its task file can't be read, which ids are free can't be told.
+func TestAClosedPrivateSpacesTaskIDsAreTaken(t *testing.T) {
+	ac := closedPrivateAccess(t, "")
+	taken := func(how string) {
+		t.Helper()
+		ac.TaskFiles.Lock()
+		defer ac.TaskFiles.Unlock()
+		if ids, err := ac.TaskFiles.IDsLocked(); err != nil || !ids["t1"] {
+			t.Errorf("%s: ids %v, %v; want t1 taken", how, ids, err)
+		}
+	}
+	putTestFile(t, ac, "~/alice/journal/_tasks/tasks.json", oneTaskJSON)
+	taken("open")
+	writeSpace(t, ac, "~alice/journal", "title = J\nended = yes\n")
+	taken("closed")
+	writeSpace(t, ac, "~alice/journal", "title = J\nended = maybe\n")
+	taken("unreadable")
+	writeSpace(t, ac, "~alice/journal", "title = J\nended = yes\n")
+	putTestFile(t, ac, "~/alice/journal/_tasks/tasks.json", "[{")
+	ac.TaskFiles.Lock()
+	defer ac.TaskFiles.Unlock()
+	if ids, err := ac.TaskFiles.IDsLocked(); err == nil {
+		t.Errorf("its task file can't be read: ids %v", ids)
 	}
 }
 

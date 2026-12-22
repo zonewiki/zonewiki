@@ -191,7 +191,7 @@ func ReadSpace(path, name string) Space {
 // off, or a file made by hand, whose list is no one's.
 const MsgSpaceFileEmpty = "it is empty, as a write of it cut off leaves it"
 
-// msgSpaceNoFile: why what lies at a private space's file's name isn't read.
+// msgSpaceNoFile: why what lies at a space's file's name isn't read.
 const msgSpaceNoFile = "it is a link, a folder or a device, not a file: put the file itself there"
 
 // SpaceFileEmpty: the file at path is there and empty (spaces aside).
@@ -324,12 +324,13 @@ type spaceBook struct {
 // folders name no list (PrivateUnread): every user's while the spaces'
 // folder itself can't be (all), else the users whose ~<user> can't be,
 // or is there but no folder (a link);
-// and the made spaces whose file can't be looked at (spaces), no one's
-// but named all the same (Settings.Names).
+// and the made spaces, and the main space (its file's name), whose file
+// can't be looked at or is none (a link, a folder), by why (spaces): no
+// one's but named all the same (Settings.Names) and said (Unreadable).
 type unlisted struct {
 	all    bool
 	users  map[string]bool
-	spaces map[string]bool
+	spaces map[string]string
 }
 
 // keptSpace: a space's file as read, the file as it was then (to see it
@@ -399,11 +400,11 @@ func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	if err != nil {
 		oplog.Logf("%s/%s can't be read (%v): every made space is no one's until it can", StateDirName, SpaceFilesDir, err)
 	}
-	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil, spaces: map[string]bool{}}}
+	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil, spaces: map[string]string{}}}
 	same := old != nil
 	for _, e := range entries {
 		name := e.Name()
-		st, ok := b.spaceFileInfo(e)
+		st, ok := b.spaceFileInfo(e, old)
 		if !ok {
 			continue
 		}
@@ -435,23 +436,30 @@ func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
 
 // spaceFileInfo: the file of the entry e of the spaces' files' folder,
 // and whether it is a space's (a made space's name or the main space's
-// file, a regular file). A made space's whose file can't be looked at
-// (but is there) is kept in b.unread.spaces and said in the log: no
+// file, a regular file). One that is there but can't be looked at, or is
+// no regular file (a link, not followed; a folder), is kept in
+// b.unread.spaces and said in the log, once while it stays so (old): no
 // one's, yet a space the settings name (Names), so its paths fail closed.
-func (b *spaceBook) spaceFileInfo(e fs.DirEntry) (fs.FileInfo, bool) {
+func (b *spaceBook) spaceFileInfo(e fs.DirEntry, old *spaceBook) (fs.FileInfo, bool) {
 	name := e.Name()
 	if !place.SpaceName(name) && name != place.MainSpaceFile {
 		return nil, false
 	}
 	st, err := e.Info()
-	if err != nil {
-		if place.SpaceName(name) && !errors.Is(err, fs.ErrNotExist) {
-			oplog.Logf("%s/%s/%s can't be looked at (%v): the space is no one's until it can", StateDirName, SpaceFilesDir, name, err)
-			b.unread.spaces[name] = true
-		}
+	why := msgSpaceNoFile
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, false
+	case err != nil:
+		why = err.Error()
+	case st.Mode().IsRegular():
+		return st, true
 	}
-	return st, st.Mode().IsRegular()
+	b.unread.spaces[name] = why
+	if old == nil || old.unread.spaces[name] != why {
+		oplog.Logf("%s can't be read (%s): the space %s is no one's until it can", SpaceFileName(name), why, name)
+	}
+	return nil, false
 }
 
 // loadPrivate: the users' private spaces' files into b, from the folders
@@ -492,7 +500,7 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 			k := old.PrivateKept(user, name)
 			if k == nil || fileChanged(k.stat, st) {
 				same = false
-				k = &keptSpace{Space: ReadPrivateSpace(filepath.Join(dir, e.Name(), name), user, name), stat: st}
+				k = keepPrivate(ReadPrivateSpace(filepath.Join(dir, e.Name(), name), user, name), st, err)
 			}
 			kept[name] = k
 		}
@@ -500,6 +508,17 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 	}
 	return same && b.privateCount() == old.privateCount() &&
 		b.unread.all == old.unread.all && maps.Equal(b.unread.users, old.unread.users)
+}
+
+// keepPrivate: the private space's file read as sp, kept with st, what
+// looking at it said before; where it couldn't be looked at (err, st nil)
+// it is Broken whatever was read since: kept without a stat an answer
+// would stay for as long as the file can't be looked at.
+func keepPrivate(sp Space, st fs.FileInfo, err error) *keptSpace {
+	if st == nil && sp.Broken == "" {
+		sp = Space{Name: sp.Name, Title: sp.Name, Broken: err.Error()}
+	}
+	return &keptSpace{Space: sp, stat: st}
 }
 
 // errNoFolder: why a ~<user> that is a link or a file lists no files.
@@ -525,7 +544,6 @@ func fileChanged(was, st os.FileInfo) bool {
 // neither yes nor no), can't be looked at or is no regular file (a link,
 // not followed; a folder) is Broken, said in the log.
 func ReadPrivateSpace(path, user, name string) Space {
-	file := StateDirName + "/" + SpaceFilesDir + "/" + place.UserMark + user + "/" + name
 	sp := Space{Name: name, Title: name}
 	var b []byte
 	st, err := os.Lstat(path)
@@ -533,27 +551,44 @@ func ReadPrivateSpace(path, user, name string) Space {
 	if regular {
 		b, err = os.ReadFile(path)
 	}
-	var f *settingsfile.File
 	switch {
 	case err != nil:
 		sp.Broken = err.Error()
 	case !regular:
 		sp.Broken = msgSpaceNoFile
-	case strings.TrimSpace(string(b)) == "":
-		sp.Broken = MsgSpaceFileEmpty
 	default:
-		if f, err = settingsfile.Parse(file, string(b), SpaceKeys); err != nil {
-			sp.Broken = err.Error()
-		} else if sp.Ended, err = yesOrNo(f, file, "ended"); err != nil {
-			sp.Broken = err.Error()
-		} else if t := strings.TrimSpace(f.Top["title"].Value); t != "" && !SpaceTitleBad(t) {
-			sp.Title = t
-		}
+		sp = ParsePrivateSpace(user, name, string(b))
 	}
 	if sp.Broken != "" {
-		oplog.Logf("%s can't be read (%s): its folder is a folder of Private until it can", file, sp.Broken)
+		oplog.Logf("%s can't be read (%s): its folder is a folder of Private until it can", privateSpaceFileName(user, name), sp.Broken)
 	}
 	return sp
+}
+
+// ParsePrivateSpace: the private space name of user as its file's text
+// says it (ReadPrivateSpace), nothing logged: an import's too, so that
+// it reads a file as the wiki it makes would.
+func ParsePrivateSpace(user, name, text string) Space {
+	file, sp := privateSpaceFileName(user, name), Space{Name: name, Title: name}
+	if strings.TrimSpace(text) == "" {
+		sp.Broken = MsgSpaceFileEmpty
+		return sp
+	}
+	f, err := settingsfile.Parse(file, text, SpaceKeys)
+	if err == nil {
+		sp.Ended, err = yesOrNo(f, file, "ended")
+	}
+	if err != nil {
+		sp.Broken = err.Error()
+	} else if t := strings.TrimSpace(f.Top["title"].Value); t != "" && !SpaceTitleBad(t) {
+		sp.Title = t
+	}
+	return sp
+}
+
+// privateSpaceFileName: SpaceFileName of user's private space name.
+func privateSpaceFileName(user, name string) string {
+	return SpaceFileName(place.UserMark + user + "/" + name)
 }
 
 // PrivateKept: the file of user's private space name as b keeps it, a
@@ -701,7 +736,7 @@ func (b *spaceBook) Key() string {
 // before its file is written (Share…'s question). s is left as it is.
 func (s *Settings) WithSpace(sp Space) *Settings {
 	old := s.spaces
-	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{spaces: map[string]bool{}}}
+	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{spaces: map[string]string{}}}
 	if old != nil {
 		maps.Copy(b.kept, old.kept)
 		b.main, b.private, b.unread = old.main, old.private, old.unread

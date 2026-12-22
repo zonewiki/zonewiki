@@ -254,7 +254,7 @@ func (s *Settings) Spaces() *spaceBook { return s.spaces }
 // Names: key is a place s has, its store made or not: the main space, a
 // made space ("dev", closed or erased too), a user's private space
 // ("~/alice/journal", closed too) or a user's folder ("~/alice"), a made
-// space whose file can't be looked at (fail closed), and by its spelling
+// space whose file can't be looked at or is a link (fail closed), and by its spelling
 // alone any space of a user s doesn't have ("~/ghost/journal"), as no
 // folder of a known user stands for it; one of a user s has with no file
 // is no place of its own but in their folder, seen by them alone. False
@@ -273,7 +273,7 @@ func (s *Settings) Names(key string) bool {
 		}
 		return s.Users[u] == nil && place.IsStoreKey(key) || s.Spaces().PrivateKept(u, name) != nil
 	}
-	return key == place.MainSpaceName || s.Spaces().Space(key) != nil || s.Spaces() != nil && s.Spaces().unread.spaces[key]
+	return key == place.MainSpaceName || s.Spaces().Space(key) != nil || s.Spaces() != nil && s.Spaces().unread.spaces[key] != ""
 }
 
 // WithSpaceBook: a copy of the settings that carries the spaces' files book,

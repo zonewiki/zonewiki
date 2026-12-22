@@ -249,7 +249,31 @@ func (s *Store) TakenLocked(ids []string) (taken map[string]bool, err error) {
 	return taken, err
 }
 
-// IDsLocked: the ids of every owner's tasks, in lower case, so a restored
+// closedSpacesStrict: every task of the closed spaces (ClosedSpaces), read
+// by readOwnerStrict: an error, never none, where one can't be read or
+// which there are can't be told.
+func (s *Store) closedSpacesStrict() ([]*Task, error) {
+	if s.ClosedSpaces == nil {
+		return nil, nil
+	}
+	owners, err := s.ClosedSpaces()
+	if err != nil {
+		oplog.Logf("the closed spaces' task files can't be told: %v", err)
+		return nil, ErrCorrupt
+	}
+	var tasks []*Task
+	for _, o := range owners {
+		open, closed, err := s.readOwnerStrict(Everyone, o)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(append(tasks, open...), closed...)
+	}
+	return tasks, nil
+}
+
+// IDsLocked: the ids of every owner's tasks, a closed private space's too
+// (closedSpacesStrict: reopened, it has them again), in lower case, so a restored
 // or imported task never takes one another file has, in any case (their
 // files' folders would be one on a file system that ignores case): look an
 // id up in lower case. Read strictly, wiki-wide: where a file of any owner
@@ -259,8 +283,12 @@ func (s *Store) IDsLocked() (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
+	closed, err := s.closedSpacesStrict()
+	if err != nil {
+		return nil, err
+	}
 	ids := map[string]bool{}
-	for _, t := range tasks {
+	for _, t := range append(tasks, closed...) {
 		ids[strings.ToLower(t.ID)] = true
 	}
 	return ids, nil

@@ -1390,7 +1390,11 @@ An import doesn't copy such a file: it reads it and writes what it understood (`
 ### Who is in each space
 
 An export takes `.zone/spaces/` along, a file a space with its member list and title (the main space's `main`), and `.zone/spaces.log`, the changes to them, with the settings file; a file over 1 MB (the log: over 64 MB) is left out, and the export says so on stderr.
-Where `.zone/spaces/` or a user's folder in it can't be listed (no permission, a link that leads nowhere), or a user's folder or a private space's file in it is a link or can't be read, the export refuses and writes no archive, rather than one without the lists (`TestExportRefusesSpacesFilesItCantList`).
+Where `.zone/spaces/` or a user's folder in it can't be listed (no permission, a link that leads nowhere), or a user's folder or a space's file in it (the main space's too) is a link or can't be read, the export refuses and writes no archive, rather than one without the lists (`TestExportRefusesSpacesFilesItCantList`).
+**Closed spaces come along, still closed**, their repositories with them, and the export says how many; of a space deleted for good its file comes along, `ended = erased`, so that its name stays taken (`TestClosedSpacesMoveClosed`).
+**While a space is being deleted for good, or moved to another folder, the export refuses**: "A space is being deleted or moved. Start Zonewiki once to finish it, then export again."
+A move left open only for links elsewhere doesn't stop it, an intent that can't be read does (`Store.SpaceUnderway`, asked before the copy is made and again after it, as Zonewiki may be running; `TestExportRefusesWhileASpaceIsUnderway`).
+Last the export holds its copy against the import's own check of the repositories and files (`spaceFiles.reposKnown`, below), so it writes no archive an import would refuse for a space's file that is broken, too big or gone.
 So after a move every space is its members' as before, the main space too.
 Each user's private spaces' files (`.zone/spaces/~<user>/<name>`, Private spaces in `docs/spec/spaces.md`) come along under the same limit, not counted among the spaces: a private space is one again where the wiki moves to, with its title (its folder and pages are in the history anyway).
 
@@ -1399,15 +1403,18 @@ It doesn't copy such a file: it reads it as a start would and writes what it und
 
 | In an archive | The import |
 |---|---|
-| A space's file, with settings that name users | writes it anew: its title, archived, listed and ended, and its entries that name a user or a group of the imported settings, `everyone` or `admins` |
+| A space's file, with settings that name users | writes it anew: its title, archived, listed and ended (`yes` or `private`), and its entries that name a user or a group of the imported settings, `everyone` or `admins` |
 | An entry that names no user and no group of the imported settings, or can't be read | leaves it out, and says so: a later user or group of that name is in no space by its name alone |
 | A file that can't be read, or of a name no space has | passes it over, and says so: that space is no one's until an admin says who is in it |
-| Settings that name no user | passes every space's file over: no one is asked |
+| The file of a space deleted for good (`ended = erased`) | writes that alone, with settings that name no user too: its name stays taken |
+| A repository of such a space, of a made space without its file, or of a private space without its file or with one that can't be read | refuses the archive: whose it is, or whether it is closed, can't be told |
+| A file that can't be read and has a line of `ended` | refuses the archive, whether or not a repository goes with it: passed over, a closed space would be open again, or a deleted one's name free |
+| Settings that name no user | passes every other space's file over: no one is asked |
 | A line of `spaces.log` that isn't one Zonewiki writes (its time no RFC 3339 one, its `by` neither empty nor a user's name, an entry a member list doesn't read, a name in `came_in` or `left` no user can have, a title no space can have) | leaves it out, and counts it: no forged line says who changed what |
-| A private space's file (`~<user>/<name>`) of a user of the imported settings | writes it anew with its title alone (the name where it has none, or one no space may have); any other key a space's file has, a member list above all, is left out: a private space lets no one in |
+| A private space's file (`~<user>/<name>`) of a user of the imported settings | writes it anew with its title (the name where it has none, or one no space may have) and, where it is closed, `ended = yes`; any other key a space's file has, a member list above all, is left out: a private space lets no one in |
 | A private space's file of a user the imported settings don't have | leaves it out, and says so, as an entry naming no one: the user's folder, which the history brings, is no one's, and a user added later under the name has it as a folder of Private |
 | Under `.zone/spaces/`, a folder whose name is not `~` and a user's name, a file in it whose name no private space has (`index`, a capital, a temporary file), a file directly named `~<user>`, anything deeper | not unpacked: no such entry makes a made space or writes anywhere else |
-| A private space's file that can't be read (an empty one, a key no space's file has) | leaves it out, and says so: its folder is a folder of Private |
+| A private space's file that can't be read (an empty one, a key no space's file has), with no line of `ended` and no repository of its own | leaves it out, and says so: in a wiki kept whole its folder is a folder of Private |
 | A lock, a link or a folder where a file should be | not unpacked |
 | No space's file, in format 2 or later | the import says that every made space and the main space are no one's until an admin says who is in them; an archive in format 0/1, and one of a wiki not named yet, gets the main space's at the first start that names it, and is refused there if it had users (The data format, above) |
 
@@ -1487,7 +1494,8 @@ So nothing of it is used as it is:
    The host's keys (`HostKeys` in `go/internal/people/configfile.go`) are taken out; with `--users-only` every key but the users, the groups and `UsersOnlyKeys`.
    It is written 0600.
    The users' files are written beside it, each anew from what was read of it, for the users these settings have (`readUserFiles`), and so are the spaces' files (`readSpaceFiles`).
-6. **Move into place**: the wiki's entries are renamed up into `ZONE_DATA`, the format file first (a folder of space repositories without it is refused), the top's `.git` last, and `.zone-import/` is removed after that. The import then writes `.zone/repos` (A repository per space, above): the repositories it brought that the settings it wrote list; one they don't list stays off, and settings that can't tell refuse the import.
+6. **Move into place**: the wiki's entries are renamed up into `ZONE_DATA`, the format file first (a folder of space repositories without it is refused), the top's `.git` last, and `.zone-import/` is removed after that.
+   All of `.zone/` is written in the stage before, `.zone/repos` (A repository per space, above) after the settings and the spaces' files it is judged by, and is moved in before any space's folder: so no space's pages are in place without the file that says it is closed, and a stop between leaves `.zone-import/`, on which no Zonewiki starts.
 
 A failure before step 6 leaves `ZONE_DATA` empty again.
 `.zone-import/` is there from the first step to the last, so a folder that holds it holds an import that didn't finish (killed, or out of room while moving):

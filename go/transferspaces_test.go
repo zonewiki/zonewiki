@@ -203,7 +203,8 @@ func TestExportFormat4RefusesRepositoriesNoStoreListed(t *testing.T) {
 // it, once the export has read the wiki's stores, it refuses, saying the
 // folder and why: never an archive that says nothing of the member lists
 // it is without. Nothing is left of it: no archive, no folder it was put
-// together in. A wiki without the folder has no list to miss.
+// together in. Nor does it write an archive no import takes, where the
+// folder went once the stores were read (checkSpaces).
 func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 	unlisted := func(folder string) func(t *testing.T, spaces string) {
 		return func(t *testing.T, spaces string) {
@@ -223,7 +224,7 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		away func(t *testing.T, spaces string)
-		want string // in the refusal; "": the export goes on
+		want string // in the refusal
 	}{
 		"a disk not mounted": {func(t *testing.T, spaces string) {
 			disk := filepath.Join(t.TempDir(), "disk")
@@ -234,6 +235,8 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 		"no permission":                 {unlisted(""), ".zone/spaces can't be listed ("},
 		"a user's folder no permission": {unlisted("~alice"), ".zone/spaces/~alice can't be read ("},
 		"a user's folder a link":        {linked("~alice"), ".zone/spaces/~alice can't be read (it is a link"},
+		"a made space's file a link":    {linked("dev"), ".zone/spaces/dev can't be read (it is a link"},
+		"the main space's file a link":  {linked("main"), ".zone/spaces/main can't be read (it is a link"},
 		"a private space's file a link": {linked("~alice/shed"), ".zone/spaces/~alice/shed can't be read (it is a link"},
 		"a user's folder not searchable": {func(t *testing.T, spaces string) {
 			if !modetest.FolderModeHolds(t) {
@@ -249,11 +252,11 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 			if err := os.RemoveAll(spaces); err != nil {
 				t.Fatal(err)
 			}
-		}, ""},
+		}, "dev is of the space dev, whose file"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			data, to := transferSpacesWiki(t, nil), t.TempDir()
-			transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("~alice/shed"): "title = Shed\n"})
+			transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("~alice/shed"): "title = Shed\n", people.SpaceFileName("main"): "members = everyone\n"})
 			r, _ := exportOptions([]string{"--output", filepath.Join(to, "w.tar.gz")}, io.Discard, io.Discard)
 			wk := wiki.NewWiki()
 			if err := r.openWiki(wk, transferSpacesEnv(data)); err != nil {
@@ -261,12 +264,6 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 			}
 			tc.away(t, filepath.Join(data, people.StateDirName, people.SpaceFilesDir))
 			err := r.archiveWiki(wk)
-			if tc.want == "" {
-				if err != nil {
-					t.Errorf("the export of a wiki without the folder: %v", err)
-				}
-				return
-			}
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("the export: %v, %d spaces' files; want refused, saying %q", err, r.spaces, tc.want)
 			}
@@ -444,7 +441,8 @@ func TestImportRefusesKeyOutsideStorePlace(t *testing.T) {
 // later of that name. Refused after the settings are read, before any
 // fetch.
 func TestImportRefusesRepositoryOfAUserNotListed(t *testing.T) {
-	dev := spaceFiles{files: map[string]string{"dev": "title = Dev\n"}}
+	dev := spaceFiles{files: map[string]string{"dev": "title = Dev\n"}, private: map[string]string{"~alice/journal": "title = J\nended = yes\n"}}
+	erased := spaceFiles{files: map[string]string{"dev": "ended = erased\n"}, erased: map[string]bool{"dev": true}}
 	for _, c := range []struct {
 		repos  []string
 		users  []string
@@ -459,6 +457,10 @@ func TestImportRefusesRepositoryOfAUserNotListed(t *testing.T) {
 		{[]string{"main", "~/alice/home"}, nil, dev, "~/alice/home is of the user alice"},
 		{[]string{"main", "ops"}, []string{"alice"}, dev, "ops is of the space ops, whose file"},
 		{[]string{"main", "dev"}, []string{"alice"}, spaceFiles{}, "dev is of the space dev, whose file"},
+		{[]string{"main", "~/alice/plans"}, []string{"alice"}, dev, "~/alice/plans is of a private space whose file"},
+		{[]string{"main"}, []string{"alice"}, erased, ""},
+		{[]string{"main", "dev"}, []string{"alice"}, erased, "dev is of the space dev, whose file says it was deleted for good"},
+		{[]string{""}, []string{"alice"}, spaceFiles{refused: []string{"x can't be read"}}, "x can't be read: whether the space is closed"},
 	} {
 		r := &importRun{found: wikiarchive.Found{Repos: c.repos}, users: c.users, spaces: c.spaces}
 		err := r.checkRepoOwners()

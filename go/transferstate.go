@@ -244,6 +244,8 @@ func importedSeen(raw []byte) string {
 // private spaces' files come along too (exportPrivateSpaceFiles), not
 // counted among the spaces. A folder that can't be listed
 // (people.ListSpaceFiles) stops the export; one that isn't there has none.
+// So does a space's file, main's too, that can't be read or is a link or a
+// folder: the archive would be without its member list.
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
 	dir := wk.Store.StatePath(spaces.SpaceFilesFolder)
 	entries, err := people.ListSpaceFiles(dir)
@@ -253,13 +255,16 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 	}
 	to := filepath.Join(clone, people.StateDirName, wikiarchive.SpacesFolder)
 	for _, e := range entries {
-		if !spaces.IsSpaceFile(e.Name()) || !e.Type().IsRegular() {
+		if !spaces.IsSpaceFile(e.Name()) {
 			continue
+		}
+		if !e.Type().IsRegular() {
+			return 0, nil, spaceFileAway(e.Name(), "it is a link or a folder, not a file")
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		switch {
 		case err != nil:
-			return 0, nil, err
+			return 0, nil, spaceFileAway(e.Name(), err)
 		case len(raw) > wikiarchive.SpaceFileMax:
 			left = append(left, people.StateDirName+"/"+spaces.SpaceFilesFolder+"/"+e.Name())
 			continue
@@ -299,23 +304,23 @@ func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left
 			continue
 		}
 		if !e.IsDir() {
-			return nil, privateFileAway(e.Name(), "it is a link or a file, not a folder")
+			return nil, spaceFileAway(e.Name(), "it is a link or a file, not a folder")
 		}
 		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
 		if err != nil {
-			return nil, privateFileAway(e.Name(), err)
+			return nil, spaceFileAway(e.Name(), err)
 		}
 		for _, f := range files {
 			if !spaces.IsPrivateSpaceFile(e.Name(), f.Name()) {
 				continue
 			}
 			if !f.Type().IsRegular() {
-				return nil, privateFileAway(e.Name()+"/"+f.Name(), "it is a link or a folder, not a file")
+				return nil, spaceFileAway(e.Name()+"/"+f.Name(), "it is a link or a folder, not a file")
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, e.Name(), f.Name()))
 			switch {
 			case err != nil:
-				return nil, privateFileAway(e.Name()+"/"+f.Name(), err)
+				return nil, spaceFileAway(e.Name()+"/"+f.Name(), err)
 			case len(raw) > wikiarchive.SpaceFileMax:
 				left = append(left, people.StateDirName+"/"+spaces.SpaceFilesFolder+"/"+e.Name()+"/"+f.Name())
 			default:
@@ -329,10 +334,11 @@ func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left
 	return left, nil
 }
 
-// privateFileAway: the export's refusal over name, a user's folder of
-// private spaces' files or a file in it, that is there but can't be read.
-func privateFileAway(name string, why any) error {
-	return fmt.Errorf("%s/%s/%s can't be read (%v), and the archive would be without what it says of a private space: "+
+// spaceFileAway: the export's refusal over name, a space's file, a user's
+// folder of private spaces' files or a file in it, that is there but
+// can't be read.
+func spaceFileAway(name string, why any) error {
+	return fmt.Errorf("%s/%s/%s can't be read (%v), and the archive would be without what it says of a space: "+
 		"make it readable (a link: put what it leads to in its place), then export again", people.StateDirName, spaces.SpaceFilesFolder, name, why)
 }
 
@@ -344,6 +350,51 @@ type spaceFiles struct {
 	private map[string]string // the users' private spaces' files (ImportedPrivateSpaceFile), by ~<user>/<name>
 	log     string
 	left    []string
+	refused []string        // files that may say a space is closed or deleted, which can't be told: no wiki is made without them
+	erased  map[string]bool // the made spaces deleted for good, by name: their files alone come along
+	closed  int             // how many of the spaces that come along are closed, the private ones too
+}
+
+// reposKnown: each of the repositories repos, at a store's place, is one
+// the wiki's registry, as an import writes it, lists, as the scan would
+// (place's FolderOwner): one in a user's folder (~/<user>/<space>) of a
+// user the settings list (users; none without settings), a private
+// space's only with its file, one of a made space of a space whose file
+// comes along and says no deletion for good. Any other is refused: no
+// one's in the wiki made of them, it would become the space of whoever is
+// later made a user, or the space made later, of that name, whose people
+// would read and own its pages; a private space without its file may have
+// been closed, and its user would read its past. So is a file that may say
+// a space is closed or deleted and can't be read (refused).
+func (f spaceFiles) reposKnown(repos, users []string) error {
+	if len(f.refused) > 0 {
+		return fmt.Errorf("%s: whether the space is closed or deleted can't be told, and it would be open, or its name free. "+
+			"Correct the file in the wiki, then export again", strings.Join(f.refused, "; "))
+	}
+	for _, folder := range repos {
+		owner, _ := place.SpaceStores.FolderOwner(folder)
+		user, mine := owner.User()
+		space, made := owner.Group()
+		file := spaces.SpaceFileOf(folder)
+		switch {
+		case mine && !slices.Contains(users, user):
+			return fmt.Errorf("the archive's repository %s is of the user %s, whom the archive's settings don't list: "+
+				"imported, it would be the space of whoever is made a user named %s later. Put the user back in the "+
+				"wiki's settings, or move the folder out of the wiki, then export again", folder, user, user)
+		case mine && file != "" && f.private[file] == "":
+			return fmt.Errorf("the archive's repository %s is of a private space whose file doesn't come along or can't be read: "+
+				"imported, it would be open to %s though it may be closed. Put the space's file back or correct it, or "+
+				"move the folder out of the wiki, then export again", folder, user)
+		case made && !f.has(space):
+			return fmt.Errorf("the archive's repository %s is of the space %s, whose file (who is in it) doesn't come "+
+				"along with the archive's settings: imported, it would be the pages of whatever space is made named %s "+
+				"later. Put the space's file back, or move the folder out of the wiki, then export again", folder, space, space)
+		case made && f.erased[space]:
+			return fmt.Errorf("the archive's repository %s is of the space %s, whose file says it was deleted for good: "+
+				"which is right can't be told. Move the folder out of the wiki, then export again", folder, space)
+		}
+	}
+	return nil
 }
 
 // has: the space's file comes along (files).
@@ -355,40 +406,35 @@ func (f spaceFiles) has(space string) bool {
 // readSpaceFiles reads the spaces' files an archive was unpacked with
 // (src: its wiki/), with the imported settings file (config): each made
 // anew of what Zonewiki reads in it, its entries that name no user and no
-// group of those settings left out. Without users in the settings no
-// space's file is asked, and none comes. An import makes a whole wiki and
+// group of those settings left out. Without users in the settings none
+// comes but that of a space deleted for good, whose name stays taken. An import makes a whole wiki and
 // never adds to one, so no space it writes is there before it: a list
 // written is the archive's, never wider.
 func readSpaceFiles(src, config string) spaceFiles {
-	out := spaceFiles{files: map[string]string{}, private: map[string]string{}}
+	out := spaceFiles{files: map[string]string{}, private: map[string]string{}, erased: map[string]bool{}}
 	f, err := people.ParseConfig(config)
 	if err != nil {
 		return out
 	}
 	s, err := people.LoadSettings(f)
-	if err != nil || s.Users == nil {
+	if err != nil {
 		return out
 	}
 	dir := filepath.Join(src, people.StateDirName, wikiarchive.SpacesFolder)
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if e.IsDir() {
-			out.readPrivate(dir, e.Name(), s)
+			if s.Users != nil {
+				out.readPrivate(dir, e.Name(), s)
+			}
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if !e.Type().IsRegular() || err != nil {
-			continue
+		if e.Type().IsRegular() {
+			out.readMade(dir, e.Name(), s)
 		}
-		text, dropped, why := spaces.ImportedSpaceFile(e.Name(), string(raw), s)
-		if why != "" {
-			out.left = append(out.left, fmt.Sprintf("the space %s's file, which can't be read (%s): the space is no one's until an admin says who is in it", e.Name(), why))
-			continue
-		}
-		if len(dropped) > 0 {
-			out.left = append(out.left, fmt.Sprintf("of the space %s's list, %s, which name no user or group here or can't be read", e.Name(), strings.Join(dropped, ", ")))
-		}
-		out.files[e.Name()] = text
+	}
+	if s.Users == nil {
+		return out
 	}
 	if raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog)); err == nil {
 		var n int
@@ -399,25 +445,75 @@ func readSpaceFiles(src, config string) spaceFiles {
 	return out
 }
 
+// readMade reads the file name of the archive's .zone/spaces (dir), a made
+// space's or the main space's (readSpaceFiles).
+func (f *spaceFiles) readMade(dir, name string, s *wiki.Settings) {
+	raw, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		f.refuse(name, err)
+		return
+	}
+	in := spaces.ImportedSpaceFile(name, string(raw), s)
+	if s.Users == nil && !in.Erased && !in.Untold || f.refusedOrCounted(name, in) {
+		return
+	}
+	if in.Why != "" {
+		f.left = append(f.left, fmt.Sprintf("the space %s's file, which can't be read (%s): the space is no one's until an admin says who is in it", name, in.Why))
+		return
+	}
+	if len(in.Left) > 0 {
+		f.left = append(f.left, fmt.Sprintf("of the space %s's list, %s, which name no user or group here or can't be read", name, strings.Join(in.Left, ", ")))
+	}
+	f.files[name] = in.Text
+	if in.Erased {
+		f.erased[name] = true
+	}
+}
+
+// refuse: name, a space's file of the archive that can't be read (why)
+// and may say that its space is closed or deleted for good.
+func (f *spaceFiles) refuse(name string, why any) {
+	f.refused = append(f.refused, fmt.Sprintf("the file %s of the archive can't be read (%v)", people.SpaceFileName(name), why))
+}
+
+// refusedOrCounted: whether in, read of the file name, is refused (Untold); a
+// closed space's counted.
+func (f *spaceFiles) refusedOrCounted(name string, in spaces.ImportedFile) bool {
+	if in.Untold {
+		f.refuse(name, in.Why)
+	}
+	if in.Closed {
+		f.closed++
+	}
+	return in.Untold
+}
+
 // readPrivate reads the private spaces' files of the folder (an archive's
 // .zone/spaces/<folder>, unpacked, so a folder of plain files), each made
 // anew (ImportedPrivateSpaceFile): only one for a user of the imported
-// settings, of a name a private space has, that can be read, and its
-// title alone; any other is left out and said. A folder that isn't one
-// of a user's private spaces' files was not unpacked.
+// settings, of a name a private space has, that can be read, its title
+// and whether it is closed; any other is left out and said, one of such a
+// user that may say it is closed refused (refuse). A folder that isn't
+// one of a user's private spaces' files was not unpacked.
 func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
 	entries, _ := os.ReadDir(filepath.Join(dir, folder))
 	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
 		raw, err := os.ReadFile(filepath.Join(dir, folder, e.Name()))
-		if !e.Type().IsRegular() || err != nil {
+		if err != nil {
+			f.refuse(folder+"/"+e.Name(), err)
 			continue
 		}
-		text, why := spaces.ImportedPrivateSpaceFile(folder, e.Name(), string(raw), s)
-		if why != "" {
-			f.left = append(f.left, fmt.Sprintf("the private space file %s/%s (%s)", folder, e.Name(), why))
-			continue
+		in := spaces.ImportedPrivateSpaceFile(folder, e.Name(), string(raw), s)
+		switch {
+		case f.refusedOrCounted(folder+"/"+e.Name(), in):
+		case in.Why != "":
+			f.left = append(f.left, fmt.Sprintf("the private space file %s/%s (%s)", folder, e.Name(), in.Why))
+		default:
+			f.private[folder+"/"+e.Name()] = in.Text
 		}
-		f.private[folder+"/"+e.Name()] = text
 	}
 }
 

@@ -53,14 +53,18 @@ func (s *Settings) SpaceGoneIn(p place.Place) bool {
 }
 
 // MadeUnread: the made spaces whose file is there and can't be read
-// (Broken) or looked at, A–Z: what each says, that Make private ended it
+// (Broken) or looked at, or is a link, A–Z: what each says, that Make private ended it
 // among them (EndedPrivate), isn't known. all where no space's file can
 // be told: their folder can't be listed, or there is no book.
 func (b *spaceBook) MadeUnread() (names []string, all bool) {
 	if b == nil || b.unread.all {
 		return nil, true
 	}
-	names = slices.Collect(maps.Keys(b.unread.spaces))
+	for name := range b.unread.spaces {
+		if name != place.MainSpaceFile {
+			names = append(names, name)
+		}
+	}
 	for name, k := range b.kept {
 		if k.Broken != "" {
 			names = append(names, name)
@@ -84,8 +88,9 @@ func (b *spaceBook) PrivateFiles(user string) (names []string, unread bool) {
 // Unreadable: the spaces' files and folders b keeps as there but couldn't
 // read, relative to the wiki, A–Z: the spaces' folder itself where it
 // can't be listed, a user's folder of private spaces' files that can't
-// be (~<user>), and every file that can't be read as a space's (Broken:
-// the main space's, a made space's, a private space's). What a reader
+// be (~<user>), and every file that can't be read as a space's (Broken,
+// can't be looked at, a link: the main space's, a made space's, a private
+// space's). What a reader
 // that may not guess (the format) refuses, never reading such a space as
 // none; none for no book.
 func (b *spaceBook) Unreadable() []string {
@@ -99,6 +104,9 @@ func (b *spaceBook) Unreadable() []string {
 	}
 	for user := range b.unread.users {
 		out = append(out, dir+"/"+place.UserMark+user)
+	}
+	for name := range b.unread.spaces {
+		out = append(out, SpaceFileName(name))
 	}
 	for _, k := range append(slices.Collect(maps.Values(b.kept)), b.main) {
 		if k != nil && k.Broken != "" {

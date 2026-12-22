@@ -22,9 +22,11 @@ var spacesForDoors = []string{
 	"SpaceEntriesText", "SpaceNameOf",
 	// A link's name, check and address (the commands and the links' page).
 	"LinkFor", "LinkHolds", "LinkURL",
-	// A transfer's spaces' files (transferstate.go).
+	// A transfer's spaces' files (transferstate.go), and the type of what
+	// it takes of one, which its helper is handed: text and flags, no list.
+	"ImportedFile",
 	"ImportedPrivateSpaceFile", "ImportedSpaceFile", "ImportedSpacesLog", "IsPrivateSpaceFile",
-	"IsPrivateSpacesFolder", "IsSpaceFile",
+	"IsPrivateSpacesFolder", "IsSpaceFile", "SpaceFileOf",
 	// How far an adopt got before its rerun (AdoptSpaceChecks' at), which
 	// zonewiki space adopt spells from its journal.
 	"AdoptFirst", "AdoptInSwitch", "AdoptListing",

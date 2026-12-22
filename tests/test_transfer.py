@@ -1096,9 +1096,9 @@ class TestPrivateSpacesMove:
             seen = c.get("/api/tasks/export", headers=HOST).data.decode()
             assert not any(id in seen for id in ids.values())
 
-    def test_a_removed_private_space_is_never_left_out_unsaid(self, journals, out):
-        """A private space whose file is gone (removed: its folder and its
-        repository stay on disk, no one's) is in no list the export reads.
+    def test_a_private_space_without_its_file_is_never_left_out_unsaid(self, journals, out):
+        """A private space whose file is gone (deleted by hand: its folder and
+        its repository stay on disk, no one's) is in no list the export reads.
         An archive without it would be taken for the whole wiki, so the
         export is refused, naming the folder, and writes none."""
         (journals / layout.private_space_file("alice", "journal")).unlink()
@@ -1107,3 +1107,23 @@ class TestPrivateSpacesMove:
         assert r.returncode == 1 and layout.private("alice", "journal") in r.stderr and layout.private("bob", "journal") not in r.stderr, r.stderr
         assert not archive.exists()
         assert (journals / layout.private("alice", "journal", "today.md")).exists()
+
+    def test_a_closed_private_space_moves_closed(self, journals, out, monkeypatch, tmp_path_factory):
+        """A private space that is closed (its file there, ended = yes) goes
+        along, the export saying so, and is closed where the wiki moves to:
+        its page is there and shown to nobody, alice neither. Bob's, open,
+        is his."""
+        file = layout.private_space_file("alice", "journal")
+        (journals / file).write_text("title = Alice's journal\nended = yes\n")
+        archive = out / "wiki.tar.gz"
+        r = zonewiki("export", "--output", archive, data=journals)
+        assert r.returncode == 0 and "1 closed space, still closed" in r.stdout.decode(), r.stderr
+        dest = out / "wiki"
+        r = zonewiki("import", archive, data=dest)
+        assert r.returncode == 0, r.stderr
+        assert (dest / file).read_text() == "title = Alice's journal\nended = yes\n"
+        assert (dest / layout.private("alice", "journal", "today.md")).exists()
+        with served(dest, monkeypatch, tmp_path_factory) as c:
+            for user, status in (("alice", 404), ("bob", 200)):
+                assert login(c, user).status_code == 302
+                assert c.get(f"/page/{layout.private(user, 'journal', 'today')}", headers=HOST).status_code == status
