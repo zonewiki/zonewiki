@@ -636,3 +636,73 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 		t.Error("dev went")
 	}
 }
+
+// A .git that borrows from another repository (alternates, a linked
+// worktree's commondir, a link in its objects) leaves history there when
+// it goes: refused as a clone of it is, before the intent, nothing
+// written, and before the rename, nothing taken.
+func TestSpaceEraseRefusesABorrowingHistory(t *testing.T) {
+	for name, put := range map[string]func(git, away string) error{
+		"alternates": func(git, away string) error {
+			return os.WriteFile(filepath.Join(git, "objects", "info", "alternates"), []byte(filepath.Join(away, "objects")+"\n"), 0o600)
+		},
+		"commondir": func(git, away string) error {
+			return os.WriteFile(filepath.Join(git, "commondir"), []byte(away+"\n"), 0o600)
+		},
+		"linked objects": func(git, away string) error { return os.Symlink(away, filepath.Join(git, "objects", "ff")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, _ := spaceEraseWiki(t)
+			si := spaceEraseWritten(t, st, "dev", "")
+			git := filepath.Join(st.Cfg.Data, "dev", ".git")
+			must(0, os.MkdirAll(filepath.Join(git, "objects", "info"), 0o700))
+			must(0, put(git, t.TempDir()))
+			if err := st.EraseSpaceStore(si.ID); err == nil || !spaceEraseThere(git) {
+				t.Errorf("taken: %v", err)
+			}
+			must(0, os.RemoveAll(st.StatePath(sequencesFolder, si.ID)))
+			if si, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); err == nil {
+				t.Errorf("written: %+v", si)
+			}
+			if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
+				t.Errorf("the sequences hold %v", es)
+			}
+		})
+	}
+}
+
+// Another space whose repository borrows this one's objects would lose
+// its history with them: refused, naming it, whether the path is said
+// whole or from its objects; one that borrows elsewhere is no hindrance.
+func TestSpaceEraseRefusesWhatAnotherSpaceBorrows(t *testing.T) {
+	for name, c := range map[string]struct {
+		from    func(st *Store) string
+		refused bool
+	}{
+		"whole":        {func(st *Store) string { return filepath.Join(st.Cfg.Data, "dev", ".git", "objects") }, true},
+		"relative":     {func(*Store) string { return "../../../dev/.git/objects" }, true},
+		"quoted":       {func(st *Store) string { return `"` + filepath.Join(st.Cfg.Data, "dev", ".git", "objects") + `"` }, true},
+		"elsewhere":    {func(*Store) string { return t.TempDir() }, false},
+		"what is gone": {func(*Store) string { return "/nowhere/objects" }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, outside := spaceEraseWiki(t)
+			info := filepath.Join(st.Cfg.Data, "main", ".git", "objects", "info")
+			must(0, os.MkdirAll(info, 0o700))
+			must(0, os.WriteFile(filepath.Join(info, "alternates"), []byte("# borrowed\n"+c.from(st)+"\n"), 0o600))
+			si, err := st.WriteSpaceIntent(spaceEraseOf("dev", ""))
+			if !c.refused {
+				must(0, err)
+				spaceEraseFinish(t, st, si.ID)
+				spaceEraseAllGone(t, st, outside)
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), `"main"`) {
+				t.Errorf("answers %+v, %v; want refused, naming main", si, err)
+			}
+			if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
+				t.Errorf("the sequences hold %v", es)
+			}
+		})
+	}
+}

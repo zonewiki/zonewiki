@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
@@ -141,23 +142,29 @@ func (st *Store) spaceErasable(key storage.StoreKey) error {
 }
 
 // eraseFolderWhole: nil where the folder of key, listed, holds its
-// repository itself (gitInside, repoGoesAlong) and nothing mounted
-// (mountBelow): what is deleted with it is the space's, and all of it.
+// repository itself (gitInside, repoGoesAlong), none of whose objects
+// another space borrows (gitLent), and nothing mounted (mountBelow): what
+// is deleted with it is the space's alone, and all of it.
 func (st *Store) eraseFolderWhole(key storage.StoreKey) error {
 	dir := keyDir(st.Cfg.Data, key)
-	if err := gitInside(dir); err != nil {
+	if err := gitInside(st.Cfg.Data, dir); err != nil {
 		return err
 	}
 	if err := st.repoGoesAlong(key, true, "deleted"); err != nil {
 		return err
 	}
+	if err := st.gitLent(key); err != nil {
+		return err
+	}
 	return mountBelow(dir)
 }
 
-// gitInside: nil where dir holds its history itself, or none; refused,
-// naming where it is, where it is kept elsewhere (history.GitElsewhere):
-// it would stay after its space is said to be deleted.
-func gitInside(dir string) error {
+// gitInside: nil where dir, a space's folder in the wiki's (data), holds
+// its history itself, or none; refused, naming where it is, where it is
+// kept elsewhere (history.GitElsewhere), or some of it is, as a clone is
+// refused (cloneOwnObjects): it would stay after its space is said to be
+// deleted.
+func gitInside(data, dir string) error {
 	at, err := history.GitElsewhere(dir)
 	if err != nil {
 		return fmt.Errorf("where the history of the space's folder %s is can't be told (%w): the space isn't deleted, nothing written", dir, err)
@@ -166,7 +173,75 @@ func gitInside(dir string) error {
 		return fmt.Errorf("the history of the space's folder %s is kept at %s, where it would stay: the space isn't deleted, nothing written; "+
 			"move it back into the space's folder first", dir, at)
 	}
+	if err := cloneOwnObjects(data, filepath.Join(dir, ".git")); err != nil && !errors.Is(err, ErrCloneNotThere) {
+		return fmt.Errorf("the history of the space's folder %s isn't all its own, or that can't be told (%w): what is kept elsewhere would stay, "+
+			"the space isn't deleted", dir, err)
+	}
 	return nil
+}
+
+// gitLent: nil where no other repository on the list borrows key's
+// objects; refused, naming it, where one's alternates lead into key's
+// folder, as it would lose its history with them, or where that can't be
+// told. One outside the wiki can't be known, nor one that borrows by way
+// of it.
+func (st *Store) gitLent(key storage.StoreKey) error {
+	list, err := readReposList(st.Cfg.Data)
+	if err != nil {
+		return err
+	}
+	lender, err := filepath.EvalSymlinks(keyDir(st.Cfg.Data, key))
+	if err != nil {
+		return err
+	}
+	for other := range list {
+		if other == string(key) {
+			continue
+		}
+		switch lent, err := borrowsFrom(keyDir(st.Cfg.Data, storage.StoreKey(other)), lender); {
+		case err != nil:
+			return fmt.Errorf("whether the space %q borrows its history from %q can't be told (%w): %q isn't deleted", other, key, err, key)
+		case lent:
+			return fmt.Errorf("the space %q borrows its history from %q (.git/objects/info/alternates) and would lose it: %q isn't deleted; "+
+				"give it its own objects first (git repack -a -d in its folder, then remove that file)", other, key, key)
+		}
+	}
+	return nil
+}
+
+// borrowsFrom: whether the alternates of the repository in dir name a
+// folder in lender (its real path); none there, or one that leads
+// nowhere, borrows nothing. An error where that can't be told, as for a
+// path in quotes, which only git reads.
+func borrowsFrom(dir, lender string) (bool, error) {
+	objects := filepath.Join(dir, ".git", "objects")
+	b, err := os.ReadFile(filepath.Join(objects, "info", "alternates"))
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	for at := range strings.Lines(string(b)) {
+		at = strings.TrimSuffix(at, "\n")
+		switch {
+		case at == "" || at[0] == '#':
+			continue
+		case at[0] == '"':
+			return false, fmt.Errorf("its alternates name %s", at)
+		case !filepath.IsAbs(at):
+			at = filepath.Join(objects, at)
+		}
+		real, err := filepath.EvalSymlinks(at)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return false, err
+		}
+		if rel, err := filepath.Rel(lender, real); err != nil || filepath.IsLocal(rel) {
+			return err == nil, err
+		}
+	}
+	return false, nil
 }
 
 // mountBelow: nil where every folder below dir is on its parent's mount;
