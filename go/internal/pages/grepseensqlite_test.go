@@ -135,6 +135,12 @@ func TestGrepDropsAHitOfNoListedPage(t *testing.T) {
 	}
 }
 
+// Where the SQLite store can't list its folders, or the pages of those the
+// asker sees, the grep is refused.
+func TestOnSQLiteTheGrepRefusesWhereTheStoreCantList(t *testing.T) {
+	x3GrepRefusesWhereTheStoreCantList(t)
+}
+
 // A folder of a space the asker sees that can't be listed refuses their
 // grep, at whatever depth; who isn't in the space gets their hits.
 func TestGrepRefusesPastASeenUnreadableFolder(t *testing.T) {

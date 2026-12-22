@@ -102,7 +102,7 @@ func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
 // never fewer folders read as all.
 func x3GrepRefusesWhereTheStoreCantList(t *testing.T) {
 	cn, fail := x3FailingWiki(t, "", nil)
-	storeLand(t, cn, "alice", "Create", map[string]string{"top.md": "needle\n", "notes/n.md": "needle\n"})
+	storeLand(t, cn, "alice", "Create", map[string]string{"main/top.md": "needle\n", "main/notes/n.md": "needle\n"})
 	if hits, err := cn.GrepPages(access.Asker{}, "needle", false); err != nil || len(hits) != 2 {
 		t.Fatalf("the grep, the store listing: %v, %v", hits, err)
 	}
