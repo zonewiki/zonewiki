@@ -165,12 +165,8 @@ func (n Names) rels(inner []string) []string {
 }
 
 // landingIn: l in the store's names; false where a rel of it isn't the
-// store's, and for a space's move, whose keys name the wiki's stores and
-// have no name in one of them.
-func (n Names) landingIn(l storage.Landing) (storage.Landing, bool) {
-	in, ok := n.landing(l, n.Inner)
-	return in, ok && l.SpaceMove == nil
-}
+// store's.
+func (n Names) landingIn(l storage.Landing) (storage.Landing, bool) { return n.landing(l, n.Inner) }
 
 // landingOut: l, a Landing in the store's names, seen with n's.
 func (n Names) landingOut(l storage.Landing) storage.Landing {

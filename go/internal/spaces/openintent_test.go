@@ -25,7 +25,7 @@ func openIntentWiki(t *testing.T) (*spacesTestWiki, string) {
 	t.Helper()
 	wk := shedWiki(t)
 	spacesWriteSpace(t, wk, "~alice/garden", "title = Garden\n")
-	si, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: "~/alice/garden", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "alice"}})
+	si, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: "~/alice/garden", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestAnOpenIntentHoldsAMadeSpacesName(t *testing.T) {
 	if wk.SpaceNameTaken("cellar") {
 		t.Fatal("cellar is taken before anything names it")
 	}
-	if _, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: "cellar", Direction: store.SpaceErase, Erase: &store.SpaceErased{}}); err != nil {
+	if _, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: "cellar", Direction: store.SpaceErase, Erase: &store.SpaceErased{}}); err != nil {
 		t.Fatal(err)
 	}
 	if !wk.SpaceNameTaken("cellar") {

@@ -128,7 +128,7 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 func (st *Store) openSpace(in *sequenceIntent) OpenSequence {
 	f := in.space
 	taken, err := st.eraseKeyTaken(in)
-	return OpenSequence{ID: f.ID, Kind: f.Kind, At: f.At, Stage: f.Stage, Erase: string(f.Rename[0]), KeyTaken: taken || err != nil}
+	return OpenSequence{ID: f.ID, Kind: f.Kind, At: f.At, Stage: f.Stage, Erase: string(f.Key), KeyTaken: taken || err != nil}
 }
 
 // GiveBack: the tasks ids noted in the open sequence id's intent as put

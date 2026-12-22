@@ -240,7 +240,7 @@ func TestLostStoresOfAUserWithoutAFolderAreKeysOnce(t *testing.T) {
 func TestAStoreLostToADeletionIsFinishedAfterItsBytes(t *testing.T) {
 	storeLostStops(t, []Step{stepEraseBytes}, func(t *testing.T, stop func(st *Store) *Store) {
 		st, outside := spaceEraseWiki(t)
-		id := spaceEraseWritten(t, st, "dev", "").ID
+		id := spaceEraseWritten(t, st, "dev").ID
 		names, calls := spaceEraseCalls(stop(st), id)
 		var err error
 		for _, name := range names {

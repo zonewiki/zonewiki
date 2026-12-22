@@ -121,8 +121,7 @@ func (s *Store) named(w storage.Write) bool {
 // Expect's: clean, storage.Write.Removes), named once in a segment and under
 // no file written with it (else ErrBadName: storage.NamedTwice,
 // storage.LeadsThroughAWrite) and a draft only puts texts (a removal or
-// a move unversioned has no row), and a space's move moves that space
-// alone (spaceMovable).
+// a move unversioned has no row).
 func (s *Store) landable(l storage.Landing) error {
 	if err := storage.NamedTwice(l.Writes); err != nil {
 		return err
@@ -131,9 +130,6 @@ func (s *Store) landable(l storage.Landing) error {
 		return err
 	}
 	if err := s.alsoable(l); err != nil {
-		return err
-	}
-	if err := spaceMovable(l); err != nil {
 		return err
 	}
 	removed := map[string]bool{}
@@ -220,9 +216,6 @@ func (s *Store) landIn(ctx context.Context, tx *sql.Tx, l storage.Landing) (stor
 		return d, nil
 	}
 	if err := s.also(ctx, ld); err != nil {
-		return storage.Landed{}, err
-	}
-	if err := ld.leftBehind(ctx); err != nil {
 		return storage.Landed{}, err
 	}
 	return d, s.version(ctx, ld, &d)
@@ -592,8 +585,7 @@ type change struct {
 
 // version: the version of what the Landing changed against the last one
 // (each touched rel's landed blob before and its blob now), its entries
-// marked landed; none where nothing changed, but for a space's move,
-// whose boundary is a row of the version's.
+// marked landed; none where nothing changed.
 func (s *Store) version(ctx context.Context, ld *landing, d *storage.Landed) error {
 	after := map[string]sql.NullInt64{}
 	for _, rel := range ld.touched {
@@ -619,7 +611,7 @@ func (s *Store) version(ctx context.Context, ld *landing, d *storage.Landed) err
 			changes = append(changes, c)
 		}
 	}
-	if len(changes) == 0 && ld.l.SpaceMove == nil {
+	if len(changes) == 0 {
 		return nil
 	}
 	res, err := ld.tx.ExecContext(ctx, "INSERT INTO versions (at, author, email, message) VALUES (?, ?, ?, ?)", ld.now, ld.l.User, ld.l.Email, ld.l.Message)
@@ -638,7 +630,7 @@ func (s *Store) version(ctx context.Context, ld *landing, d *storage.Landed) err
 		return err
 	}
 	d.Version = storage.Version(strconv.FormatInt(id, 10))
-	return ld.boundary(ctx, id)
+	return nil
 }
 
 // changeOf: the change of rel, which changed (after: each touched rel's

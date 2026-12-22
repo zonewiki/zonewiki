@@ -19,7 +19,7 @@ func spaceUnderwayIs(t *testing.T, st *Store, after string, want bool) {
 func TestSpaceUnderwayWhileOneIsErased(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
 	spaceUnderwayIs(t, st, "nothing", false)
-	si := spaceEraseWritten(t, st, "dev", "")
+	si := spaceEraseWritten(t, st, "dev")
 	names, calls := spaceEraseCalls(st, si.ID)
 	spaceUnderwayIs(t, st, "the intent", true)
 	for _, name := range names {

@@ -413,14 +413,14 @@ While an intent can't be read, no user and no group is made (`moveIntentsRead`, 
 Every write in the wiki is refused then too, nothing written, as which spaces the intent holds back can't be told (`openSpaceIntents`): "Nothing was written: the record of an unfinished change can't be read, so Zonewiki can't tell what it holds back. An admin must look at it (the Admin page and the log say more); trying again won't help until then.", a conflict at every door, a tool's answer to an assistant (`pagefiles.SequenceUnread`, `TestSequenceUnreadIsSaidInPlainWords`, `TestDoorsSayAWriteHeldBack`).
 A dialog that goes back with its refusal (Rename…, Move folder…, a list's or a tag's, Undo on Changes) carries either refusal as its code (`refused=erasing`, `refused=unread`: `landingRefusals` in `go/internal/web/pagemenuweb.go`, `TestDialogsSayAWriteHeldBack`), in the same words, which name no space.
 The start goes on and keeps the intent, logged and on the admin page, until an admin mends or removes it.
-One of a direction this version doesn't know is a move of a space an older version began: this version can't finish it, which its log line says.
+One of a direction this version doesn't know is a move of a space an older version began, and one of an older format, a deletion's too, is an older version's: this version can't finish either, which its log line says (`intentKnown`, `TestAnOlderVersionsOpenIntentIsKeptAndHolds`).
 Removing its folder by hand lets writes through again, and can leave a move that stopped halfway half done (the space's folder at its new name, its line, lists or members still at the old): look at both places first.
 An intent counts as one that can't be read when its `intent.json` is damaged, names none of the kinds of a change landed in parts, or is a space's of a direction other than `erase` (`TestSpaceIntentUnreadRefuses`, `TestAnOlderVersionsOpenIntentIsKeptAndHolds`).
 
 ### A space's folder deleted for good
 
 The store's part of deleting a space for good (`go/internal/store/spaceerase.go`); no page, command or tool does it yet; in the SQLite store there is no folder, and its rows go instead (below).
-Its intent is a space's (`.zone/sequences/<id>/intent.json`, kind `space`) of the direction `erase`: the space's key, its owner, the made space Make private ended it from (its half), its lists' names and the folders an adopt of its key replaced.
+Its intent is a space's (`.zone/sequences/<id>/intent.json`, kind `space`) of the direction `erase`: the space's key, its owner, its lists' names and the folders an adopt of its key replaced.
 It is written only where the space's folder is there, on the list `.zone/repos`, or, for a space never written in, where there is neither folder nor line.
 Refused, nothing written, is also a link at the space's place or above it, a `.git` that is a link or a file (the history it leads to would stay; the refusal names where it is), a `.git` that borrows from another repository, as a clone of it is refused, a space in whose folder another one on the list has its history or borrows objects (its `.git` a link or a file leading there, or its alternates or theirs; that one would lose its history), another disk or folder mounted at the space's folder or anywhere below it (its files would be deleted too: unmount it first; asked again before the rename and before the bytes go), and anything that can't be told, such as a folder that can't be read.
 Off Linux a mount is told by its device; where the system can't tell even that (neither Linux nor macOS), a space with a folder in it isn't deleted.
@@ -432,7 +432,7 @@ Once it is written the space is certain to go; every step may run again, from wh
 | `gone` | nothing of it is at its place; what other places keep of it goes |
 | `clean` | the folder `space` is deleted, a link in it and never what it leads to (`EraseSpaceBytes`; in the SQLite store what its rows held, below), then the intent |
 
-- **Until the intent is removed** a write in the space or its half (in the SQLite store also at the private name a half's space went to), a store made there, and a move or another deletion naming either is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written."
+- **Until the intent is removed** a write in the space, a store made there, and a move or another deletion naming it is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written."
   An older Zonewiki can't read the intent and refuses every write.
 - **A rename that fails** (another file system, a folder not writable) with nothing else done takes the intent back: the space is as it was.
 - **A folder at the space's place again** (put back from a backup) is never touched: every step refuses, the intent is kept, and the admin page says so until that folder is moved out of the wiki's.
@@ -440,23 +440,16 @@ Once it is written the space is certain to go; every step may run again, from wh
   That holds without a history too (git not installed or turned off), where it has a cost: a folder that Zonewiki shows as the space but never listed, as it was put there by hand, can't be deleted for good until the list names it.
 - **Something that can't be deleted** keeps the intent, for the next run. A folder `space` whose `intent.json` is lost is kept too, said in the log at each start.
 
-**In a wiki kept whole in the SQLite store** (The SQLite store in `docs/spec/deployment.md`) a space's past can lie at two names: an older version moved a space's entries to another name, in one version, and recorded between which two (a boundary, the table `space_moves`); the versions before stay at the old name.
-`SpacePast` in `go/internal/store/spacepast.go` reads from the boundaries which versions at a name are the space's now there, and which an earlier one's.
-A made space's name that a boundary leaves is taken for good, should the space's file be deleted by hand (`SpaceMovedAt`, asked where a name is given out; boundaries that can't be read take every name).
-The past a private space left at its old place, at the old addresses, is read by nobody.
+**In a wiki kept whole in the SQLite store** (The SQLite store in `docs/spec/deployment.md`) a space's past is told by its name: a space keeps its place for life, so every version's changes there are its own.
+What an earlier space of the name held went with that one's deletion, so a name used again starts with nothing of it (`TestEraseSpaceANameUsedAgainStartsEmpty`).
+The first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go/internal/store/spaceeraserows.go`, `EraseSpace` in `go/internal/sqlitestore/erase.go`):
 
-There the first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go/internal/store/spaceeraserows.go`, `EraseSpace` in `go/internal/sqlitestore/erase.go`):
-
-- **Whose a version is** is read from the recorded moves (`SpacePast`), never from a name alone: a space shared and made private again has its past at both names, and an earlier space's past may lie at a private name used again.
-  A half whose private space is nowhere any more is deleted with the past of the space it went to.
-  Which versions they are is worked out once, before the intent, and kept in it (`past`); every run deletes those alone, so none made later goes, nor an earlier space's when a stop runs the step again.
-- **What an earlier space left at a private name stays** where another space lay there between: versions of a private space removed and made again under its name, from before a shared space was made private there and left, aren't deleted with it, and its user alone still reads them.
+- **The newest version as the deletion begins** is kept in the intent (`head`), so a stop that runs the step again takes nothing a later version put there.
 - **Pages, uploads and tasks** of the space go, with every version's changes in them and the texts nothing else holds.
 - **Another space's history stays as it was**, but for its pages that crossed: one moved into the deleted space reads as deleted where it was, with its last text, and one moved out of it as new where it went.
   A version that changed both spaces keeps who made it and when, but says "Change files" in place of its message, source and co-writers: those may tell of the deleted space, and who wasn't in it read Zonewiki's words for them until then.
-- **A version that held nothing else** is kept without author, email and message, as the database counts its versions, and no list of versions shows it; so are the space's own moves, whose record goes.
-- **Refused, nothing written**, is what can't be told exactly: recorded moves that can't be read, two moves away from a name with none back between them (one was lost in a power cut, or the name was given again), a half whose private space is a space still or went on to another name, a half something was written in since, a deletion whose intent doesn't say its versions, and one whose recorded moves aren't as the intent says.
-- **Something changed at its place since**, and a deletion whose intent says no newest version where there are some, or one not made yet, are refused in the same transaction.
+- **A version that held nothing else** is kept without author, email and message, as the database counts its versions, and no list of versions shows it.
+- **Refused, nothing written**, is a deletion whose intent doesn't say its newest version, says none where there are some or one not made yet, and one where a later version changed something at the space's place.
 - **What the rows held** is cleared out of the database's files at the stage `clean` (`EraseSpaceBytes`, `ClearErased` in `go/internal/sqlitestore/erasebytes.go`): the rows are deleted once more first, as a power cut may have lost that since the stage was noted; then the database is written anew from its rows (SQLite's `VACUUM`), and the log (`wiki.db-wal`) written into it and cut to nothing, both synced whatever `ZONE_SYNC` says.
   SQLite's `secure_delete` wouldn't do: it leaves copies of rows on pages they were moved away from.
   A reader or another process that holds the log is waited for; where that doesn't end, or the disk is full, it is an error, the database is as it was and the intent stays, never said to be done.

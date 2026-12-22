@@ -127,22 +127,6 @@ type Landing struct {
 	// (B6.3): readers kept out while the writes go in, so none sees a
 	// task in no file. Nil: nothing.
 	Placing func() (placed func())
-	// SpaceMove: this landing moves the whole space at Old to New: its
-	// version is the space's boundary, kept with it (SpaceMover). The
-	// SQLite store makes that version also where nothing is moved, and
-	// refuses the landing, nothing written, where it is more or less than
-	// that move: a draft, an Also, a write that isn't a move from below Old
-	// to below New, or an entry still below Old after it. The git store
-	// refuses any: there a space's history goes along with its folder. Nil:
-	// no space's move. Nothing sets it any more.
-	SpaceMove *SpaceMove
-}
-
-// SpaceMove: a space moved whole from the store key Old to New, as an
-// older version did; nothing lands one any more.
-type SpaceMove struct {
-	Old StoreKey `json:"old"`
-	New StoreKey `json:"new"`
 }
 
 // Write: one rel's new text, its new bytes (Body), its removal (Text
@@ -347,7 +331,7 @@ type Hooks struct {
 
 // Lander: the one way what a store holds changes. err == nil: every write
 // but the reported MayFail ones is in place, in one version unless Draft
-// or nothing changed (a SpaceMove makes one all the same), and the hook
+// or nothing changed, and the hook
 // has run. ErrNotCommitted (ErrTakeBack
 // among them): no version, and Landed.Written names what is in place all
 // the same, uncommitted, User's drafts. Any other error (ErrChanged,

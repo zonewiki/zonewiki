@@ -139,7 +139,7 @@ func TestImportRefusesWhereClosedCantBeTold(t *testing.T) {
 // whose SpaceUnderway package store tests).
 func TestExportRefusesWhileASpaceIsUnderway(t *testing.T) {
 	const words = "A space is being deleted or moved. Start Zonewiki once to finish it, then export again."
-	erase := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["ops", ""], "direction": "erase", "erase": {}, "stage": "clean"}`
+	erase := `{"format": 2, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "key": "ops", "direction": "erase", "erase": {}, "stage": "clean"}`
 	older := `{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["~/alice/plans", "plans"], "direction": "share", "file": {}, "stage": "own"}`
 	intent := func(data, text string) {
 		transferSpacesWrite(t, data, map[string]string{".zone/sequences/00000000000000aa/intent.json": text})

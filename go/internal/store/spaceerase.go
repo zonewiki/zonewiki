@@ -14,7 +14,7 @@
 // (ErrEraseTakenBack).
 //
 // In a store that keeps the wiki whole (SQLite) EraseSpaceStore deletes
-// the space's entries and its past instead, in one transaction
+// the space's entries and its history instead, in one transaction
 // (spaceeraserows.go), and EraseSpaceBytes does so once more and clears
 // what they held out of the database's files.
 //
@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -67,62 +66,40 @@ const ErrEraseTakenBack storeError = "the space's folder can't be moved out of i
 const ErrEraseBackUnsynced storeError = "the space's folder can't be moved out of its place: nothing changed, but its deletion may not be taken back for good"
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
-// owner (a private space's user, "" for a made one), its half (the made
-// space Make private ended it from, which has its name; "" none), its lists' names, and the
-// folders in .zone/archive/adopted an adopt of its key replaced, by name.
+// owner (a private space's user, "" for a made one), its lists' names, and
+// the folders in .zone/archive/adopted an adopt of its key replaced, by
+// name.
 type SpaceErased struct {
-	Owner    string           `json:"owner"`
-	Half     storage.StoreKey `json:"half"`
-	Lists    []string         `json:"lists"`
-	Archives []string         `json:"archives"`
-	// Past: which versions are the space's, in a store that keeps the wiki
-	// whole (spaceErasure), set as the intent is written; nil on git.
-	Past *storage.SpaceErasure `json:"past,omitempty"`
-}
-
-// pastOf: whether e's past, where it says one, can be the space's at key:
-// newest at key itself, or at the private space a made one went to.
-func (e SpaceErased) pastOf(key storage.StoreKey) bool {
-	if e.Past == nil {
-		return true
-	}
-	if e.Past.Key != key || len(e.Past.Stretches) == 0 {
-		return false
-	}
-	at := e.Past.Stretches[0].Key
-	return at == key || !privateKey(key) && privateKey(at)
+	Owner    string   `json:"owner"`
+	Lists    []string `json:"lists"`
+	Archives []string `json:"archives"`
+	// Head: the newest version as the intent was written ("": none), set
+	// then, in a store that keeps the wiki whole (eraseHead): no later one's
+	// changes are the deletion's. Nil on git.
+	Head *storage.Version `json:"head,omitempty"`
 }
 
 // checkErase: why f can't be a deletion's intent, nil where it can (its
 // format, kind, id and user are checked: check).
 func (f spaceIntentFile) checkErase() error {
-	key, e := f.Rename[0], f.Erase
+	key, e := f.Key, f.Erase
 	owner, _ := place.SpaceStores.FolderOwner(string(key))
 	user, _ := owner.User()
 	switch {
-	case !repoKeyOK(string(key)) || key == mainStore || f.Rename[1] != "":
-		return fmt.Errorf("a space's intent deleting %q (and %q), which is no space that can be", key, f.Rename[1])
+	case !repoKeyOK(string(key)) || key == mainStore:
+		return fmt.Errorf("a space's intent deleting %q, which is no space that can be", key)
 	case e == nil:
 		return errors.New("a space's intent deleting it without what it erases")
 	case e.Owner != user:
 		return fmt.Errorf("a space's intent deleting %q as the owner %q's", key, e.Owner)
-	case e.Half != "" && !halfOK(key, e.Half):
-		return fmt.Errorf("a space's intent deleting %q with the half %q", key, e.Half)
 	case slices.ContainsFunc(e.Lists, badListName):
 		return fmt.Errorf("a space's intent deleting %q with a list's name that can't be kept (empty, or a comma or a control character in it)", key)
 	case slices.ContainsFunc(e.Archives, func(name string) bool { return !archiveOf(key, name) }):
 		return fmt.Errorf("a space's intent deleting %q with an archive that isn't one of its key: %q", key, e.Archives)
-	case !e.pastOf(key):
-		return fmt.Errorf("a space's intent deleting %q with a past that isn't its own", key)
 	case !slices.Contains(eraseStages, f.Stage):
 		return fmt.Errorf("a space's intent deleting it at the stage %q, not known", f.Stage)
 	}
 	return nil
-}
-
-// halfOK: whether half can be the made space whose private half lies at key.
-func halfOK(key, half storage.StoreKey) bool {
-	return privateKey(key) && string(half) == path.Base(string(key)) && repoKeyOK(string(half)) && half != mainStore
 }
 
 // badListName: name can't be one of the names kept in a line, commas
@@ -144,7 +121,7 @@ func archiveOf(key storage.StoreKey, name string) bool {
 // the repositories Zonewiki made and holding all that goes with it
 // (eraseFolderWhole), or, for a space never written in, neither a folder
 // nor a line. Refused where that can't be told. On git; in a store that
-// keeps the wiki whole spaceErasure is asked.
+// keeps the wiki whole nothing is.
 func (st *Store) spaceErasable(key storage.StoreKey) error {
 	there, err := st.spaceFolderThere(key)
 	if err != nil {
@@ -277,16 +254,6 @@ func (st *Store) spaceFolderThere(key storage.StoreKey) (bool, error) {
 	return true, nil
 }
 
-// readErase: the space's intent id read whole, an error where it deletes
-// no space.
-func (st *Store) readErase(id string) (*sequenceIntent, error) {
-	in, err := st.readSpaceIntentID(id)
-	if err == nil && in.space.Direction != SpaceErase {
-		return nil, fmt.Errorf("the space's intent %s is a move, not a deletion: nothing deleted", id)
-	}
-	return in, err
-}
-
 // EraseSpaceStore: the space of the open deletion id taken out of its
 // place, whole or not at all: its folder with its .git into the intent's
 // (eraseFolder), then its line off the list of the repositories and its
@@ -296,9 +263,9 @@ func (st *Store) readErase(id string) (*sequenceIntent, error) {
 // cut may have lost them the first time. ErrEraseTakenBack or
 // ErrEraseBackUnsynced where the folder can't be renamed, the intent
 // gone; any other error keeps the intent. The
-// caller holds a move's locks and the repository's pack (ClaimSpacePack).
+// caller holds the deletion's locks and the repository's pack (ClaimSpacePack).
 func (st *Store) EraseSpaceStore(id string) error {
-	in, err := st.readErase(id)
+	in, err := st.readSpaceIntentID(id)
 	if err != nil {
 		return err
 	}
@@ -310,7 +277,7 @@ func (st *Store) EraseSpaceStore(id string) error {
 
 // eraseSpaceRepo: EraseSpaceStore on git.
 func (st *Store) eraseSpaceRepo(in *sequenceIntent) error {
-	key := in.space.Rename[0]
+	key := in.space.Key
 	if err := st.eraseFolder(in); err != nil {
 		return err
 	}
@@ -346,7 +313,7 @@ func (st *Store) eraseFolder(in *sequenceIntent) error {
 	if err := st.eraseKeyFree(in); err != nil {
 		return err
 	}
-	key := in.space.Rename[0]
+	key := in.space.Key
 	from, to := keyDir(st.Cfg.Data, key), filepath.Join(in.dir, erasedSpaceDir)
 	fromThere, err := st.spaceFolderThere(key)
 	if err != nil {
@@ -378,7 +345,7 @@ func (st *Store) eraseFolder(in *sequenceIntent) error {
 // ErrEraseTakenBack (ErrEraseBackUnsynced where that can't be synced);
 // else why, the intent kept.
 func (st *Store) takeEraseBack(in *sequenceIntent, why error) error {
-	from, err1 := st.spaceFolderThere(in.space.Rename[0])
+	from, err1 := st.spaceFolderThere(in.space.Key)
 	to, err2 := folderThere(filepath.Join(in.dir, erasedSpaceDir))
 	if err := errors.Join(err1, err2); err != nil || !from || to {
 		return errors.Join(why, err)
@@ -401,7 +368,7 @@ func (st *Store) eraseKeyTaken(in *sequenceIntent) (bool, error) {
 	if openStore != nil {
 		return false, nil
 	}
-	there, err := st.spaceFolderThere(in.space.Rename[0])
+	there, err := st.spaceFolderThere(in.space.Key)
 	if err != nil || !there || in.space.Stage != SpaceStageStart {
 		return there, err
 	}
@@ -414,7 +381,7 @@ func (st *Store) eraseKeyFree(in *sequenceIntent) error {
 	taken, err := st.eraseKeyTaken(in)
 	if err == nil && taken {
 		err = fmt.Errorf("a folder is at %s again, though the space there is being deleted for good (%s): it isn't touched, the deletion waits; "+
-			"move that folder out of the wiki's and start Zonewiki again", keyDir(st.Cfg.Data, in.space.Rename[0]), in.space.ID)
+			"move that folder out of the wiki's and start Zonewiki again", keyDir(st.Cfg.Data, in.space.Key), in.space.ID)
 	}
 	return err
 }
@@ -427,11 +394,11 @@ func (st *Store) eraseKeyFree(in *sequenceIntent) error {
 // while a folder is still at its key. Called with EraseSpaceStore's locks
 // held.
 func (st *Store) DropSpaceRepo(id string) error {
-	in, err := st.readErase(id)
+	in, err := st.readSpaceIntentID(id)
 	if err != nil {
 		return err
 	}
-	key := in.space.Rename[0]
+	key := in.space.Key
 	if openStore == nil {
 		if there, err := st.spaceFolderThere(key); err != nil {
 			return err
@@ -456,7 +423,7 @@ func (st *Store) DropSpaceRepo(id string) error {
 // keeps the wiki whole clearSpaceRows. Only once it answers nil may the
 // intent be removed.
 func (st *Store) EraseSpaceBytes(id string) error {
-	in, err := st.readErase(id)
+	in, err := st.readSpaceIntentID(id)
 	switch {
 	case err != nil:
 		return err

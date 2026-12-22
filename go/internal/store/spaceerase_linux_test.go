@@ -43,7 +43,7 @@ func spaceEraseUnprivileged(t *testing.T, f func()) {
 // takes the deletion back.
 func TestSpaceEraseTakenBackWhereNotWritable(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
-	si := spaceEraseWritten(t, st, "dev", "")
+	si := spaceEraseWritten(t, st, "dev")
 	must(0, os.Chmod(st.Cfg.Data, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(st.Cfg.Data, 0o700) })
 	synced := storeSyncs(t)
@@ -68,7 +68,7 @@ func TestSpaceEraseTakenBackWhereNotWritable(t *testing.T) {
 // one surely taken back: an answer of its own.
 func TestSpaceEraseTakenBackUnsynced(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
-	si := spaceEraseWritten(t, st, "dev", "")
+	si := spaceEraseWritten(t, st, "dev")
 	must(0, os.Chmod(st.Cfg.Data, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(st.Cfg.Data, 0o700) })
 	set(t, &atomicfile.SyncFile, func(*os.File) error { return errors.New("not synced") })
@@ -117,10 +117,10 @@ func TestSpaceEraseAsksWhatIsMountedBelow(t *testing.T) {
 			st, outside := spaceEraseWiki(t)
 			shut := filepath.Join(st.Cfg.Data, "dev", "shut")
 			must(0, os.Mkdir(shut, 0o700))
-			ask := func() error { _, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); return err }
+			ask := func() error { _, err := st.WriteSpaceIntent(spaceEraseOf("dev")); return err }
 			id := ""
 			if at != "intent" {
-				id = spaceEraseWritten(t, st, "dev", "").ID
+				id = spaceEraseWritten(t, st, "dev").ID
 				names, calls := spaceEraseCalls(st, id)
 				for _, name := range names[:slices.Index(names, at)] {
 					must(0, calls[name]())
@@ -156,7 +156,7 @@ func TestSpaceEraseBytesNotDeletable(t *testing.T) {
 	if _, err := firstWriteLand(t, st, "dev/sub/q.md", "# q\n"); err != nil {
 		t.Fatal(err)
 	}
-	si := spaceEraseWritten(t, st, "dev", "")
+	si := spaceEraseWritten(t, st, "dev")
 	names, calls := spaceEraseCalls(st, si.ID)
 	for _, name := range names[:slices.Index(names, "bytes")] {
 		must(0, calls[name]())

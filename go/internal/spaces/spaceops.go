@@ -33,7 +33,6 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -110,15 +109,13 @@ func newSpaceNameOf(text string) (string, error) {
 // SpaceNameTaken: no new space may have the name, for good: a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
 // spaces/ (FolderLies: in a store per space anything at its place on the
-// disk), the history holds anything under spaces/<name>/, a space's
-// recorded move names it (SpaceMovedAt: one that held nothing left no
-// version there; not read counts as one), a connection's limit or a watch
-// names it, or an open intent or an adopt cut off holds it (keyHeld). What the
-// history holds there is read by who is in the space of that name
-// (HistoryPlaceOf), so a new space on such a name would be shown a
-// stranger's past. Folders are
-// judged in any case, as PlaceOf and HistoryPlaceOf read a path. A user's
-// or a group's name is no space's, so neither takes it.
+// disk), the history holds anything under spaces/<name>/, a connection's
+// limit or a watch names it, or an open intent or an adopt cut off holds
+// it (keyHeld). What the history holds there is read by who is in the
+// space of that name (HistoryPlaceOf), so a new space on such a name would
+// be shown a stranger's past. Folders are judged in any case, as PlaceOf
+// and HistoryPlaceOf read a path. A user's or a group's name is no space's,
+// so neither takes it.
 func (sps *Spaces) SpaceNameTaken(name string) bool {
 	if _, ok := sps.Space(name); ok {
 		return true
@@ -128,12 +125,6 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 	}
 	folder := sps.Layout().SpaceFolder(name)
 	if sps.FolderLies(folder) || sps.FolderHasHistory(folder) {
-		return true
-	}
-	if moved, err := sps.SpaceMovedAt(storage.StoreKey(folder)); err != nil {
-		oplog.Logf("the space name %s counts as taken: %v", name, err)
-		return true
-	} else if moved {
 		return true
 	}
 	return sps.grantsName(name) || sps.watchesName(name) || sps.keyHeld(name) != nil

@@ -207,7 +207,7 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		{"the spaces' files on a disk not mounted", "", shed, away},
 		{"the wiki's top not listed", "a folder's mode", spaceListsWiki, unlisted("")},
 		{"a deletion for good at its start", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
-			si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Old: "~/owner/unwritten", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "owner"}})
+			si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Key: "~/owner/unwritten", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "owner"}})
 			mustDo(t, err)
 			return func() {
 				mustDo(t, ac.EraseSpaceStore(si.ID))

@@ -212,6 +212,38 @@ func TestClearErasedSaysWhatItCantClear(t *testing.T) {
 	}
 }
 
+// The log is asked for again where it is busy, up to emptyLogTries, and is
+// cleared only once its cut is synced: at each try, the file empty then,
+// and no other error asked again.
+func TestClearErasedAsksAgainAndSyncsTheCut(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("broken")
+	for name, c := range map[string]struct {
+		answers []error // the syncs', the last for good
+		tries   int
+		want    error
+	}{
+		"at once":         {answers: []error{nil}, tries: 1},
+		"free at last":    {answers: []error{storage.ErrBusy, storage.ErrBusy, nil}, tries: 3},
+		"busy throughout": {answers: []error{storage.ErrBusy}, tries: 3, want: storage.ErrBusy},
+		"broken":          {answers: []error{broken}, tries: 1, want: broken},
+	} {
+		s, path := sqliteOpenFresh(t, Options{NoSync: true})
+		tries := 0
+		s.syncLog = func(f *os.File) error {
+			if at, err := f.Stat(); err != nil || at.Size() != 0 || f.Name() != path+"-wal" {
+				t.Errorf("%s: %s synced at %+v, %v; want the log, cut", name, f.Name(), at, err)
+			}
+			tries++
+			return c.answers[min(tries, len(c.answers))-1]
+		}
+		eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("main/a.md", "A")}})
+		if err := s.ClearErased(context.Background()); !errors.Is(err, c.want) || tries != c.tries {
+			t.Errorf("%s: %v after %d tries, want %v after %d", name, err, tries, c.want, c.tries)
+		}
+	}
+}
+
 // The database written anew is a store as before: its settings, its ids'
 // counter, its tables with none whose rows SQLite alone numbers (it would
 // number them anew), and it opens again.

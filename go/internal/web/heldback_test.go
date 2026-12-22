@@ -29,7 +29,7 @@ const (
 // dialog's address: dev's deletion for good open, and an older version's
 // move of a space, which this one can't read.
 var heldBackIntents = map[string][2]string{
-	"erasing": {`{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["dev", ""], "direction": "erase", "erase": {}, "stage": ""}`, heldBackErasing},
+	"erasing": {`{"format": 2, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "key": "dev", "direction": "erase", "erase": {}, "stage": ""}`, heldBackErasing},
 	"unread":  {`{"format": 1, "id": "00000000000000aa", "kind": "space", "user": "alice", "at": "", "rename": ["~/alice/garden", "garden"], "direction": "share", "file": {}, "stage": "files"}`, heldBackUnread},
 }
 

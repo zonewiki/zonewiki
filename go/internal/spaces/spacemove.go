@@ -57,6 +57,6 @@ func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
 	}
 	for _, si := range open {
 		oplog.Logf("a space's operation is left open and isn't finished by this version: %s/%s (%s of %s, at %q). It is kept, and the space names in it stay taken",
-			moveIntentsFolder, si.ID, si.Direction, si.Old, si.Stage)
+			moveIntentsFolder, si.ID, si.Direction, si.Key, si.Stage)
 	}
 }

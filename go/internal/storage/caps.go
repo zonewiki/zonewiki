@@ -2,8 +2,7 @@
 // capabilities it says it has (Caps), and the optional pieces a store, or
 // its git side, may have: a remote its history is pointed at (Remote),
 // work at a start and in the background (Upkeep), its own grep (Grepper),
-// the moves of whole spaces it recorded, and a space deleted for good by
-// them (SpaceMover).
+// a space deleted for good (SpaceEraser).
 // Each is reached by its XOf here, never by a type assertion above the
 // store (TestOptionalStorePiecesAreAskedInStorage).
 
@@ -46,42 +45,23 @@ type Upkeep interface {
 	Busy() bool
 }
 
-// SpaceBoundary: a move of a whole space and the version it is
-// (Landing.SpaceMove): what lies below Old and New before it and after it
-// may be different spaces'. The version itself is the moved space's.
-type SpaceBoundary struct {
-	Version Version `json:"version"`
-	SpaceMove
-}
-
-// SpaceMover: a store that keeps the wiki whole, so a space moved to
-// another key leaves its past at the old one (the SQLite store).
-// SpaceMoves: every such move it landed, the newest first; an error where
-// they can't all be read, never fewer. EraseSpace: a space deleted for
-// good, by where its past lies. ClearErased: what the rows deleted before
-// it held is in none of the store's files any more, and that is synced; an
-// error, ErrBusy where it may be asked again, wherever it isn't so.
-type SpaceMover interface {
-	SpaceMoves(ctx context.Context) ([]SpaceBoundary, error)
+// SpaceEraser: a store that keeps the wiki whole, so a space deleted for
+// good is rows of it and no folder (the SQLite store). EraseSpace: its
+// rows. ClearErased: what the rows deleted before it held is in none of
+// the store's files any more, and that is synced; an error, ErrBusy where
+// it may be asked again, wherever it isn't so.
+type SpaceEraser interface {
 	EraseSpace(ctx context.Context, e SpaceErasure) error
 	ClearErased(ctx context.Context) error
 }
 
-// SpaceStretch: the versions in which a space lay at Key: those made
-// after After ("": from the first) and before Before ("": up to now),
-// neither of the two among them.
-type SpaceStretch struct {
-	Key    StoreKey `json:"key"`
-	After  Version  `json:"after"`
-	Before Version  `json:"before"`
-}
-
-// SpaceErasure: a space to be deleted for good (SpaceMover.EraseSpace):
-// what lies at Key now, and its past, in Stretches and in the versions of
-// the boundaries Passed. Head: the newest version when that was read ("":
-// none): nothing in a later one goes, and where one changed something at
-// Key, or Head is none of the store's, it is refused. Said: the message,
-// not empty, of the versions below that keep another space's changes.
+// SpaceErasure: a space to be deleted for good (SpaceEraser.EraseSpace):
+// what lies at Key now, and every version's changes there. Head: the
+// newest version when the deletion was begun ("": none); where a later one
+// changed something at Key, or Head is none of the store's, it is refused;
+// a draft put there since has no version, isn't told and goes.
+// Said: the message, not empty, of the versions that keep another space's
+// changes.
 //
 // All of it goes or nothing. Another space's rows stay as they were, but
 // for what they say of the erased one: a page moved into it reads as
@@ -89,22 +69,17 @@ type SpaceStretch struct {
 // changed a row and keeps others has the message Said, as its own may tell
 // of the erased space to who couldn't read it before. A version left
 // without a change is kept without author, email and message, and Log
-// leaves it out; so is each of Passed, which is a boundary no more. The
-// past is read once and kept, never worked out again of a store it was
-// erased from: with the same erasure, erased again, it finds nothing to
-// do.
+// leaves it out. Erased again, it finds nothing to do.
 type SpaceErasure struct {
-	Key       StoreKey        `json:"key"`
-	Head      Version         `json:"head"`
-	Stretches []SpaceStretch  `json:"stretches"`
-	Passed    []SpaceBoundary `json:"passed"`
-	Said      string          `json:"-"`
+	Key  StoreKey
+	Head Version
+	Said string
 }
 
-// SpaceMoverOf: st's recorded moves of spaces, if it keeps the wiki whole.
-func SpaceMoverOf(st any) (SpaceMover, bool) {
-	m, ok := st.(SpaceMover)
-	return m, ok
+// SpaceEraserOf: st's own deletion of a space, if it keeps the wiki whole.
+func SpaceEraserOf(st any) (SpaceEraser, bool) {
+	e, ok := st.(SpaceEraser)
+	return e, ok
 }
 
 // GrepperOf: st's own grep, if it has one; GrepTexts greps one without.

@@ -152,7 +152,7 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 	alice := access.AsUser("alice")
 	erase := func(key string) func(t *testing.T, wk *spacesTestWiki) {
 		return func(t *testing.T, wk *spacesTestWiki) {
-			_, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: storage.StoreKey(key), Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
+			_, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: storage.StoreKey(key), Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
 			mustDo(t, err)
 		}
 	}
@@ -214,7 +214,7 @@ func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 		text string
 		want string // "" not held
 	}{
-		"its deletion":     {`{"format": 1, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "rename": ["garden", ""], "direction": "erase", "erase": {}, "stage": "clean"}`, nextStart},
+		"its deletion":     {`{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "garden", "direction": "erase", "erase": {}, "stage": "clean"}`, nextStart},
 		"its part":         {part("garden", "left"), forAdmin},
 		"its pending part": {part("garden", "pending"), nextStart},
 		"another's part":   {part("dev", "left"), ""},

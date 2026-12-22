@@ -220,8 +220,8 @@ func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
 		t.Fatal(err)
 	}
 	for stage, held := range map[string]bool{"": false, "gone": true} {
-		if err := os.WriteFile(filepath.Join(dir, "intent.json"), []byte(`{"format": 1, "id": "`+id+`", "kind": "space", "user": "dana", "at": "2026-12-20T10:00:00Z",
-			"rename": ["dev", ""], "direction": "erase", "erase": {"owner": "", "half": "", "lists": ["hushlist"], "archives": ["dev-1790000000"]}, "stage": "`+stage+`"}`), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "intent.json"), []byte(`{"format": 2, "id": "`+id+`", "kind": "space", "user": "dana", "at": "2026-12-20T10:00:00Z",
+			"key": "dev", "direction": "erase", "erase": {"owner": "", "lists": ["hushlist"], "archives": ["dev-1790000000"]}, "stage": "`+stage+`"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		body := adminSequencesBody(t, web(wk), "/admin/wiki")

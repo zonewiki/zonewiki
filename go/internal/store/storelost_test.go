@@ -185,7 +185,7 @@ func storeLostStops(t *testing.T, steps []Step, run func(t *testing.T, stop func
 func TestAStoreLostToADeletionIsFinished(t *testing.T) {
 	storeLostStops(t, []Step{stepEraseFolder, stepEraseList}, func(t *testing.T, stop func(st *Store) *Store) {
 		st, outside := spaceEraseWiki(t)
-		id := spaceEraseWritten(t, st, "dev", "").ID
+		id := spaceEraseWritten(t, st, "dev").ID
 		if err := stop(st).EraseSpaceStore(id); err == nil {
 			t.Fatal("not cut off")
 		}

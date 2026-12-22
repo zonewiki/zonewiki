@@ -39,7 +39,7 @@ func heldWiki(t *testing.T) (*Store, Pages) {
 // and its repository is still in the table.
 func heldErased(t *testing.T, st *Store, key storage.StoreKey, between func()) {
 	t.Helper()
-	si := spaceEraseWritten(t, st, key, "")
+	si := spaceEraseWritten(t, st, key)
 	if err := st.EraseSpaceStore(si.ID); err != nil {
 		t.Fatal(err)
 	}

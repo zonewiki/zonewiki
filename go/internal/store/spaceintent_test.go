@@ -21,7 +21,7 @@ func spaceIntentOfDev(t *testing.T, st *Store) SpaceIntent {
 	if err := ListRepos(st.Cfg.Data, true, RepoMade{Key: "dev", How: RepoByFormat, Sha: "abc"}); err != nil {
 		t.Fatal(err)
 	}
-	return spaceEraseWritten(t, st, "dev", "")
+	return spaceEraseWritten(t, st, "dev")
 }
 
 // spaceIntentLand: text written to rel by alice (LandWrites).
@@ -49,7 +49,7 @@ func spaceIntentFileAt(t *testing.T, st *Store, id, text string) {
 // own; removed, its folder is gone.
 func TestSpaceIntentLeftByTheSequences(t *testing.T) {
 	st, _ := spaceEraseWiki(t)
-	si := spaceEraseWritten(t, st, "plans", "")
+	si := spaceEraseWritten(t, st, "plans")
 	dir := st.StatePath(sequencesFolder, si.ID)
 	if fi, err := os.Stat(filepath.Join(dir, "intent.json")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("intent.json: %v, %v", fi, err)
@@ -77,8 +77,9 @@ func TestSpaceIntentLeftByTheSequences(t *testing.T) {
 // Unreadable, named by SequencesNaming as unread, and the start keeps
 // it; so does a folder of the sequences that can't be listed.
 func TestSpaceIntentUnreadRefuses(t *testing.T) {
-	const erase = `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", ""], "direction": "erase", "erase": {"owner": "", "half": "", "lists": null, "archives": null}, "stage": ""}`
-	older := strings.NewReplacer(`["dev", ""]`, `["dev", "~/alice/plans"]`, `"erase", "erase": {"owner": "", "half": "", "lists": null, "archives": null}`, `"private", "file": {"title": "Dev"}`)
+	const erase = `{"format": 2, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "key": "dev", "direction": "erase", "erase": {"owner": "", "lists": null, "archives": null}, "stage": ""}`
+	const older = `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {"title": "Dev"}, "stage": ""}`
+	const olderErase = `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", ""], "direction": "erase", "erase": {"owner": "", "half": "", "lists": null, "archives": null}, "stage": ""}`
 	with := func(old, new string) string {
 		if !strings.Contains(erase, old) {
 			t.Fatalf("%s isn't in the intent", old)
@@ -92,8 +93,8 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 	}
 	for name, text := range map[string]string{
 		"cut":             erase[:90],
-		"no rename":       with(`"rename": ["dev", ""], `, ""),
-		"two keys":        with(`["dev", ""]`, `["dev", "plans"]`),
+		"no key":          with(`"key": "dev", `, ""),
+		"two keys":        with(`"key": "dev"`, `"key": ["dev", "plans"]`),
 		"field":           with(`"stage"`, `"more": 1, "stage"`),
 		"stage":           with(`"stage": ""`, `"stage": "later"`),
 		"a move's stage":  with(`"stage": ""`, `"stage": "renamed"`),
@@ -104,11 +105,18 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 		"other kind":      with(`"space"`, `"spaces"`),
 		"direction":       with(`"direction": "erase"`, `"direction": "burn"`),
 		"no direction":    with(`"direction": "erase", `, ""),
-		"nothing erased":  with(`"erase": {"owner": "", "half": "", "lists": null, "archives": null}, `, ""),
-		"new format":      with(`"format": 1`, `"format": 2`),
-		"older, private":  older.Replace(erase),
-		"older, share":    strings.Replace(older.Replace(erase), `"private"`, `"share"`, 1),
-		"older, its last": strings.Replace(older.Replace(erase), `"stage": ""`, `"stage": "own"`, 1),
+		"nothing erased":  with(`"erase": {"owner": "", "lists": null, "archives": null}, `, ""),
+		"new format":      with(`"format": 2`, `"format": 3`),
+		"no format":       with(`"format": 2, `, ""),
+		"a half":          with(`"lists"`, `"half": "", "lists"`),
+		"older, private":  older,
+		"older, share":    strings.Replace(older, `"private"`, `"share"`, 1),
+		"older, rename":   strings.Replace(older, `"private"`, `"rename"`, 1),
+		"older, its last": strings.Replace(older, `"stage": ""`, `"stage": "own"`, 1),
+		"older, erase":    olderErase,
+		"older, clean":    strings.Replace(olderErase, `"stage": ""`, `"stage": "clean"`, 1),
+		"older, its past": strings.Replace(olderErase, `null}`, `null, "past": {"key": "dev", "head": "4", "stretches": [{"key": "~/alice/dev", "after": "", "before": ""}], "passed": null}}`, 1),
+		"older, its key":  with(`"format": 2`, `"format": 1`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, main, dev, _ := routedStore(t)
@@ -121,8 +129,8 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 				t.Errorf("SequencesNaming answers %v, want unread", err)
 			}
 			if open, err := st.OpenSpaceIntents(); !errors.Is(err, storage.ErrSequenceUnread) || len(open) != 0 ||
-				strings.HasPrefix(name, "older") && !strings.Contains(err.Error(), "of the direction") {
-				t.Errorf("the open intents %+v, %v, want unread, an older one's direction said", open, err)
+				strings.HasPrefix(name, "older") && !strings.Contains(err.Error(), "an older version of Zonewiki began it") {
+				t.Errorf("the open intents %+v, %v, want unread, an older one said as that", open, err)
 			}
 			if open, err := st.OpenSequences(); err != nil || len(open) != 1 || !open[0].Unreadable {
 				t.Errorf("listed %+v, %v", open, err)
@@ -150,7 +158,7 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 		if err := st.SequencesNaming("plans"); !errors.Is(err, storage.ErrSequenceUnread) {
 			t.Errorf("SequencesNaming answers %v, want unread", err)
 		}
-		if _, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); err == nil {
+		if _, err := st.WriteSpaceIntent(spaceEraseOf("dev")); err == nil {
 			t.Error("an intent written beside sequences that can't be listed")
 		}
 	})
@@ -204,7 +212,7 @@ func TestSpaceIntentHoldsItsKey(t *testing.T) {
 // store as before.
 func TestSpaceIntentMakesNoStore(t *testing.T) {
 	st := firstWriteStore(t, true)
-	si := spaceEraseWritten(t, st, "~/alice/journal", "")
+	si := spaceEraseWritten(t, st, "~/alice/journal")
 	for _, stage := range eraseStages {
 		must(0, st.StageSpaceIntent(si.ID, stage))
 		if _, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# p\n"); !errors.Is(err, storage.ErrSpaceErasing) {
@@ -230,7 +238,7 @@ func TestSpaceIntentRefusesASequence(t *testing.T) {
 	spaceIntentOfDev(t, st)
 	sequenceWaitsRefused(t, st, main, dev, storage.ErrSpaceErasing)
 	st, _, _, _ = routedStore(t)
-	spaceEraseWritten(t, st, "plans", "")
+	spaceEraseWritten(t, st, "plans")
 	l, seq := sequenceWaitsMove(t, st, "index", "again")
 	if _, err := st.LandSequence(t.Context(), l, seq); err != nil {
 		t.Errorf("a move not naming its key: %v", err)
@@ -259,14 +267,14 @@ func TestSpaceIntentSequencesNaming(t *testing.T) {
 	if err := st.SequencesNaming("plans", "~/alice/journal"); err != nil {
 		t.Errorf("keys no intent names: %v", err)
 	}
-	if _, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); !errors.Is(err, storage.ErrSequencePending) {
+	if _, err := st.WriteSpaceIntent(spaceEraseOf("dev")); !errors.Is(err, storage.ErrSequencePending) {
 		t.Errorf("a space's intent from dev answers %v, want refused", err)
 	}
-	spaceEraseWritten(t, st, "plans", "")
+	spaceEraseWritten(t, st, "plans")
 	if err := st.SequencesNaming("plans"); !errors.Is(err, storage.ErrSpaceErasing) {
 		t.Errorf("plans: %v, want refused as a space's", err)
 	}
-	if _, err := st.WriteSpaceIntent(spaceEraseOf("plans", "")); !errors.Is(err, storage.ErrSpaceErasing) {
+	if _, err := st.WriteSpaceIntent(spaceEraseOf("plans")); !errors.Is(err, storage.ErrSpaceErasing) {
 		t.Errorf("a second space's intent from plans answers %v, want refused", err)
 	}
 	if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 2 {
@@ -284,7 +292,7 @@ func TestSpaceIntentWriteRefusesNotWhole(t *testing.T) {
 		"gone":         func(si *SpaceIntent) { si.Stage = SpaceStageGone },
 	} {
 		st, _, _, _ := routedStore(t)
-		si := spaceEraseOf("dev", "")
+		si := spaceEraseOf("dev")
 		edit(&si)
 		if _, err := st.WriteSpaceIntent(si); err == nil {
 			t.Errorf("%s: written", name)

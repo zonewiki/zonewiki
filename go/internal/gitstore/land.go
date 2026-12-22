@@ -288,8 +288,7 @@ type landPlan struct {
 // plan: l's writes judged by the name rules (ErrBadName for any they
 // refuse, or that leads through a link or a file, there or written with
 // it: storage.LeadsThroughAWrite, and for a path named twice:
-// storage.NamedTwice), before anything is staged; a space's move
-// (SpaceMove) refused, as no boundary is kept here.
+// storage.NamedTwice), before anything is staged.
 func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	p := &landPlan{s: s, l: l, was: map[string]fs.FileInfo{}, aside: &asides{root: s.root, top: s.opts.Aside, at: map[string]string{}},
 		failed: map[int]error{}, unmade: map[string]bool{}}
@@ -299,9 +298,6 @@ func (s *Store) plan(l storage.Landing) (*landPlan, error) {
 	p.segments()
 	if err := storage.LeadsThroughAWrite(l.Writes); err != nil {
 		return nil, err
-	}
-	if l.SpaceMove != nil {
-		return nil, fmt.Errorf("gitstore: a space's move from %q to %q as a landing: its folder is renamed here; refused, nothing written", l.SpaceMove.Old, l.SpaceMove.New)
 	}
 	if l.Draft && len(l.Also) > 0 {
 		return nil, errors.New("gitstore: a draft with rels already in place (Also): refused, nothing written")

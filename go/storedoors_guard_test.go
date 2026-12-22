@@ -110,9 +110,6 @@ var storeNotForDoors = []string{
 	// A move's own check's refusal of a name in no store (pages'
 	// historyAcrossRefused), in the store's words.
 	"MsgSequenceNoStore",
-	// Which versions are a space's own (Store.SpacePast): it names the
-	// private space a shared one came from, which a door must not show.
-	"SpacePast",
 	// A space deleted for good (spaceerase.go): a door that wrote or staged
 	// its intent itself would delete a space past the operation's checks.
 	"SequenceSpace", "SpaceIntent", "SpaceStageStart", "SpaceErase", "SpaceErased", "SpaceStageGone", "SpaceStageClean", "ErrEraseTakenBack", "ErrEraseBackUnsynced",

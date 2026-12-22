@@ -21,7 +21,7 @@ import (
 // a write waits (Options.busy).
 const emptyLogTries = 3
 
-// ClearErased: storage.SpaceMover's: the database written anew, in one
+// ClearErased: storage.SpaceEraser's: the database written anew, in one
 // transaction, then the log written into it and cut to nothing, both
 // synced (whatever Options.NoSync says). storage.ErrBusy where another
 // process writes, or a reader holds the log, for longer than it waits;
@@ -64,5 +64,5 @@ func (s *Store) emptyLog(ctx context.Context, c *sql.Conn) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(f.Sync(), f.Close())
+	return errors.Join(s.syncLog(f), f.Close())
 }

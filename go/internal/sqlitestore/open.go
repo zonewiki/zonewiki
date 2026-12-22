@@ -60,12 +60,13 @@ const busyWait = 5 * time.Second
 // Store: a wiki kept in one SQLite database; made by Open, ended by Close.
 // It is a storage.Store.
 type Store struct {
-	write *sql.DB // one connection; its transactions begin IMMEDIATE
-	read  *sql.DB // up to readConns, query_only
-	rules storage.NameRules
-	hooks storage.Hooks
-	path  string   // the database's file; its log is path + "-wal"
-	id    [2]int64 // meta's 'store', the first two numbers of every stamp
+	write   *sql.DB // one connection; its transactions begin IMMEDIATE
+	read    *sql.DB // up to readConns, query_only
+	rules   storage.NameRules
+	hooks   storage.Hooks
+	path    string               // the database's file; its log is path + "-wal"
+	syncLog func(*os.File) error // the log's cut synced (emptyLog); a test's own sees it, or fails
+	id      [2]int64             // meta's 'store', the first two numbers of every stamp
 }
 
 // Open: the store in the database file at path, holding to rules on every
@@ -106,7 +107,7 @@ func Open(ctx context.Context, path string, rules storage.NameRules, o Options) 
 		return nil, err
 	}
 	w.SetMaxOpenConns(1)
-	s := &Store{write: w, rules: rules, hooks: o.Hooks, path: path}
+	s := &Store{write: w, rules: rules, hooks: o.Hooks, path: path, syncLog: (*os.File).Sync}
 	if err := s.prepare(ctx, fresh); err != nil {
 		w.Close()
 		return nil, fmt.Errorf("sqlitestore %s: %w", path, err)
@@ -149,7 +150,7 @@ func (s *Store) Close() error {
 
 // storeTables: the tables a store has, which probe asks for in a database
 // at SchemaVersion.
-var storeTables = []string{"meta", "blobs", "chunks", "entries", "versions", "changes", "space_moves"}
+var storeTables = []string{"meta", "blobs", "chunks", "entries", "versions", "changes"}
 
 // probe: whether the database at path (name: its URI, ending in "?") is
 // new, missing or empty, to be made; nil for a store at SchemaVersion with
@@ -193,23 +194,9 @@ func probe(ctx context.Context, path, name string) (fresh bool, err error) {
 		}
 	}
 	if ours != len(storeTables) || rows != 2 {
-		return false, notAStore(ctx, db, version, ours, rows)
+		return false, fmt.Errorf("schema version %d without a store's tables and meta's two rows (%d of %d tables, %d rows): not a store", version, ours, len(storeTables), rows)
 	}
 	return false, versionsWhole(ctx, db)
-}
-
-// notAStore: why probe refuses the database at the schema version with
-// ours of the store's tables and rows of meta's two: one that lacks
-// space_moves alone is a development build's, and the words say so.
-func notAStore(ctx context.Context, db *sql.DB, version, ours, rows int) error {
-	var moves int
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'space_moves'").Scan(&moves); err != nil {
-		return err
-	}
-	if moves == 0 && ours == len(storeTables)-1 {
-		return errors.New("made by a development build of Zonewiki before it recorded the moves of spaces (no table space_moves): not a store this one opens, and left as it is; make the wiki anew")
-	}
-	return fmt.Errorf("schema version %d without a store's tables and meta's two rows (%d of %d tables, %d rows): not a store", version, ours, len(storeTables), rows)
 }
 
 // versionsWhole: nil where the versions are 1 to the last one SQLite's

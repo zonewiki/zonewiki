@@ -321,11 +321,6 @@ func underLandCheck(t *testing.T, st storage.Store, f *underFake) {
 	if !errors.Is(err, storage.ErrBadName) {
 		t.Errorf("a move from another store's rel: %v; want ErrBadName", err)
 	}
-	was := f.landing
-	_, err = st.Land(underCtx, storage.Landing{Message: "a space's move", SpaceMove: &storage.SpaceMove{Old: "dev", New: "~/alice/dev"}})
-	if !errors.Is(err, storage.ErrBadName) || !reflect.DeepEqual(f.landing, was) {
-		t.Errorf("a space's move: %v, handed on %+v; want ErrBadName, nothing handed on", err, f.landing)
-	}
 }
 
 func underChangeCheck(t *testing.T, st storage.Store, f *underFake) {
@@ -475,7 +470,6 @@ func TestUnderAsksNothingOfItsFolderAsAFile(t *testing.T) {
 // under leaves as it is, each with why.
 var underUntouched = map[string]string{
 	"Landing.User": "a user's name", "Landing.Email": "an address", "Landing.Message": "the commit's words",
-	"SpaceMove.Old": "a store's key: the landing is refused", "SpaceMove.New": "a store's key: the landing is refused",
 	"Write.Text":          "a page's text",
 	"Landed.Version":      "a version",
 	"Landed.Parent":       "a version",

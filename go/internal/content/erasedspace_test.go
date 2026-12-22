@@ -64,7 +64,7 @@ func TestSpaceErasedSQLiteUncoversNoMessage(t *testing.T) {
 		return authors
 	}
 	was := read("before")
-	si, err := cn.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: "garden", Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
+	si, err := cn.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: "garden", Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
 	if err != nil {
 		t.Fatal(err)
 	}

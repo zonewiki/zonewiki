@@ -12,7 +12,7 @@ import (
 func TestAStartKeepsAnOpenSpaceIntent(t *testing.T) {
 	wk, _ := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\nrole = editor\n",
 		map[string]string{"dev": "title = Dev\nmembers = alice:owns\n"})
-	if _, err := wk.Store.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: "dev", Direction: store.SpaceErase, Erase: &store.SpaceErased{}}); err != nil {
+	if _, err := wk.Store.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: "dev", Direction: store.SpaceErase, Erase: &store.SpaceErased{}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.Store.CheckWikiFormat(); err != nil {

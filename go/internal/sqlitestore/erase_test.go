@@ -19,7 +19,6 @@ func eraseDump(t *testing.T, s *Store) (lines []string) {
 		"SELECT 'e ' || rel || ' ' || blob || ' ' || stamp || ' ' || coalesce(landed, '-') || ' ' || coalesce(writer, '-') FROM entries ORDER BY rel",
 		"SELECT 'v ' || id || ' ' || at || ' ' || author || '|' || email || '|' || message || '|' || coalesce(author_at, '-') FROM versions ORDER BY id",
 		"SELECT 'c ' || version || ' ' || rel || ' ' || how || ' ' || coalesce(blob, '-') || ' ' || coalesce(before, '-') || ' ' || coalesce(from_rel, '-') FROM changes ORDER BY version, rel",
-		"SELECT 'm ' || version || ' ' || old || ' ' || new FROM space_moves ORDER BY version",
 		"SELECT 'b ' || id || ' ' || size FROM blobs ORDER BY id",
 		"SELECT 'k ' || blob || ' ' || n FROM chunks ORDER BY blob, n",
 		"SELECT 's ' || value FROM meta WHERE key = 'stamp'",
@@ -64,14 +63,14 @@ func eraseLand(t *testing.T, s *Store, l storage.Landing) storage.Version {
 // eraseText: text put at rel.
 func eraseText(rel, text string) storage.Write { return storage.Write{Rel: rel, Text: &text} }
 
-// eraseUnmoved: the deletion of the space at key that never moved.
+// eraseUnmoved: the deletion of the space at key, begun now.
 func eraseUnmoved(t *testing.T, s *Store, key storage.StoreKey) storage.SpaceErasure {
 	t.Helper()
 	head, err := s.Head(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return storage.SpaceErasure{Key: key, Head: head, Said: "Said", Stretches: []storage.SpaceStretch{{Key: key}}}
+	return storage.SpaceErasure{Key: key, Head: head, Said: "Said"}
 }
 
 // eraseReads: what rel reads as in v, "-" where it isn't there.
@@ -198,62 +197,22 @@ func TestEraseSpaceSaysAMoveInOnce(t *testing.T) {
 	}
 }
 
-// erasePast: a space made private and shared again, dev, holding a.md;
-// another at alice's dev since; and dev's deletion.
-func erasePast(t *testing.T) (*Store, storage.SpaceErasure) {
-	t.Helper()
-	s, _ := sqliteOpenFresh(t, Options{})
-	move := func(old, new storage.StoreKey) storage.SpaceBoundary {
-		m := storage.SpaceMove{Old: old, New: new}
-		return storage.SpaceBoundary{SpaceMove: m, Version: eraseLand(t, s, storage.Landing{Message: "Move", SpaceMove: &m,
-			Writes: []storage.Write{{Rel: string(new) + "/a.md", From: string(old) + "/a.md"}}})}
-	}
-	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("dev/a.md", "A")}})
-	first := move("dev", "~/alice/dev")
-	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("~/alice/dev/a.md", "A2")}})
-	second := move("~/alice/dev", "dev")
-	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("~/alice/dev/a.md", "Other")}})
-	return s, storage.SpaceErasure{Key: "dev", Head: "5", Said: "Said", Passed: []storage.SpaceBoundary{second, first}, Stretches: []storage.SpaceStretch{
-		{Key: "dev", After: "4"}, {Key: "~/alice/dev", After: "2", Before: "4"}, {Key: "dev", Before: "2"}}}
-}
-
-// A space's past goes at both keys with its boundaries, and the space
-// made since at the key it left stays.
-func TestEraseSpaceTakesItsPastAtBothKeys(t *testing.T) {
-	t.Parallel()
-	s, e := erasePast(t)
-	if err := s.EraseSpace(context.Background(), e); err != nil {
-		t.Fatal(err)
-	}
-	if got := eraseChanges(t, s); got != "5 ~/alice/dev/a.md 1" {
-		t.Errorf("the changes %s", got)
-	}
-	spaceMovesWant(t, s)
-	if n := sqliteAsk[int](t, s.write, "SELECT count(*) FROM versions v WHERE "+blankVersion); n != 4 {
-		t.Errorf("%d blank versions, want 4", n)
-	}
-}
-
-// The same erasure again takes nothing more, whatever was at its keys
-// before the space or came elsewhere since it was read; the boundaries it
-// deleted the first time don't stop it. Where something came at its key,
-// past the refusal of whoever holds the erasure open, it is refused.
+// The same erasure again takes nothing more, whatever came elsewhere since
+// it was begun. Where something came at its key, past the refusal of
+// whoever holds the erasure open, it is refused.
 func TestEraseSpaceAgainTakesNothingMore(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s, _ := sqliteOpenFresh(t, Options{})
 	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("~/alice/dev/old.md", "Old"), eraseText("dev/a.md", "A")}})
 	eraseLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "~/alice/dev/old.md"}}})
-	m := storage.SpaceMove{Old: "dev", New: "~/alice/dev"}
-	v := eraseLand(t, s, storage.Landing{Message: "Move", SpaceMove: &m, Writes: []storage.Write{{Rel: "~/alice/dev/a.md", From: "dev/a.md"}}})
-	e := storage.SpaceErasure{Key: "~/alice/dev", Head: v, Said: "Said", Passed: []storage.SpaceBoundary{{Version: v, SpaceMove: m}},
-		Stretches: []storage.SpaceStretch{{Key: "~/alice/dev", After: v}, {Key: "dev", Before: v}}}
+	e := eraseUnmoved(t, s, "~/alice/dev")
 	if err := s.EraseSpace(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	const old = "1 ~/alice/dev/old.md 1, 2 ~/alice/dev/old.md 3"
-	if got := eraseChanges(t, s); got != old {
-		t.Errorf("the changes %s, want %s", got, old)
+	const others = "1 dev/a.md 1"
+	if got := eraseChanges(t, s); got != others {
+		t.Errorf("the changes %s, want %s", got, others)
 	}
 	was := eraseDump(t, s)
 	if err := s.EraseSpace(ctx, e); err != nil {
@@ -266,7 +225,7 @@ func TestEraseSpaceAgainTakesNothingMore(t *testing.T) {
 	if err := s.EraseSpace(ctx, e); err != nil {
 		t.Fatal(err)
 	}
-	if got := eraseChanges(t, s); got != old+", 4 ~/alice/dev2/new.md 1" {
+	if got := eraseChanges(t, s); got != others+", 3 ~/alice/dev2/new.md 1" {
 		t.Errorf("a version since: the changes %s", got)
 	}
 	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("~/alice/dev/new.md", "New")}})
@@ -279,54 +238,72 @@ func TestEraseSpaceAgainTakesNothingMore(t *testing.T) {
 	}
 }
 
-// What isn't one space's past, or is no more, is refused with nothing
-// written; so is a deletion that fails half way.
+// A name used again after its space was erased starts with nothing of the
+// old one, in no version, and a second erasure takes the second's alone.
+func TestEraseSpaceANameUsedAgainStartsEmpty(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := sqliteOpenFresh(t, Options{})
+	eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("dev/a.md", "Old"), eraseText("main/m.md", "M")}})
+	eraseLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "dev/a.md"}}})
+	if err := s.EraseSpace(ctx, eraseUnmoved(t, s, "dev")); err != nil {
+		t.Fatal(err)
+	}
+	v := eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("dev/a.md", "New")}})
+	var logged []storage.Version
+	if err := s.Log(ctx, storage.LogAsk{In: storage.Under("dev")}, func(c storage.Change) bool { logged = append(logged, c.ID); return true }); err != nil || !slices.Equal(logged, []storage.Version{v}) {
+		t.Errorf("the new space's versions %v, %v; want %s alone", logged, err, v)
+	}
+	if err := s.Deleted(ctx, storage.DeletedAsk{In: storage.Under("dev")}, func(r storage.Removal) bool {
+		t.Errorf("the new space has a deleted page: %+v", r)
+		return true
+	}); err != nil {
+		t.Error(err)
+	}
+	for _, old := range []storage.Version{"1", "2"} {
+		if got := eraseReads(t, s, old, "dev/a.md"); got != "-" {
+			t.Errorf("dev/a.md in %s reads %q", old, got)
+		}
+	}
+	if err := s.EraseSpace(ctx, eraseUnmoved(t, s, "dev")); err != nil {
+		t.Fatal(err)
+	}
+	if got := eraseChanges(t, s); got != "1 main/m.md 1" {
+		t.Errorf("both erased, the changes %s", got)
+	}
+}
+
+// What names no space or no version of the store, or comes too late, is
+// refused with nothing written; so is a deletion that fails half way.
 func TestEraseSpaceRefusesWithNothingWritten(t *testing.T) {
 	t.Parallel()
+	const edit = "INSERT INTO versions (at, author, email, message) VALUES (1, 'alice', '', 'Edit'); INSERT INTO changes (version, rel, how, from_rel) VALUES "
 	for name, c := range map[string]struct {
-		bend  func(e *storage.SpaceErasure)
+		e     storage.SpaceErasure
 		first string // run on the database first
 	}{
-		"no message to say":           {bend: func(e *storage.SpaceErasure) { e.Said = "" }},
-		"no version when it was read": {bend: func(e *storage.SpaceErasure) { e.Head = "" }},
-		"a version not made yet":      {bend: func(e *storage.SpaceErasure) { e.Head = "6" }},
-		"no version, and none passed": {bend: func(e *storage.SpaceErasure) {
-			e.Head, e.Passed, e.Stretches = "", nil, []storage.SpaceStretch{{Key: "dev"}}
-		}},
-		"none passed, nothing there": {bend: func(e *storage.SpaceErasure) {
-			e.Key, e.Head, e.Passed, e.Stretches = "ops", "", nil, []storage.SpaceStretch{{Key: "ops"}}
-		}},
-		"no stretch":                       {bend: func(e *storage.SpaceErasure) { e.Stretches, e.Passed = nil, nil }},
-		"a stretch of no key":              {bend: func(e *storage.SpaceErasure) { e.Stretches[2].Key, e.Passed[1].Old = "", "" }},
-		"no key":                           {bend: func(e *storage.SpaceErasure) { e.Stretches, e.Passed = []storage.SpaceStretch{{}}, nil }},
-		"a stretch at another's key":       {bend: func(e *storage.SpaceErasure) { e.Stretches[1].Key = "ops" }},
-		"a boundary short":                 {bend: func(e *storage.SpaceErasure) { e.Passed = e.Passed[:1] }},
-		"a boundary that leaves":           {bend: func(e *storage.SpaceErasure) { e.Passed[0].Old, e.Passed[0].New = e.Passed[0].New, e.Passed[0].Old }},
-		"a boundary not recorded":          {first: "DELETE FROM space_moves WHERE version = 2"},
-		"a boundary recorded as another's": {first: "UPDATE space_moves SET old = 'ops' WHERE version = 4"},
-		"another's change in a boundary":   {first: "INSERT INTO changes (version, rel, how) VALUES (4, 'main/m.md', 3)"},
-		"another's page moved in one":      {first: "INSERT INTO changes (version, rel, how, from_rel) VALUES (4, 'dev/m.md', 4, 'main/m.md')"},
-		"a stretch ending elsewhere":       {bend: func(e *storage.SpaceErasure) { e.Stretches[1].Before = "3" }},
-		"a stretch beginning elsewhere":    {bend: func(e *storage.SpaceErasure) { e.Stretches[2].Before, e.Stretches[1].After = "1", "1" }},
-		"no version's name": {bend: func(e *storage.SpaceErasure) {
-			e.Stretches[0].After, e.Passed[0].Version, e.Stretches[1].Before = "x", "x", "x"
-		}},
-		"a page written there since":    {first: "INSERT INTO versions (at, author, email, message) VALUES (1, 'alice', '', 'Edit'); INSERT INTO changes (version, rel, how) VALUES (6, 'dev/a.md', 2)"},
-		"a page moved from there since": {first: "INSERT INTO versions (at, author, email, message) VALUES (1, 'alice', '', 'Move'); INSERT INTO changes (version, rel, how, from_rel) VALUES (6, 'main/a.md', 4, 'dev/a.md')"},
+		"no message to say":             {e: storage.SpaceErasure{Key: "dev", Head: "2"}},
+		"no key":                        {e: storage.SpaceErasure{Head: "2", Said: "Said"}},
+		"no version when it was begun":  {e: storage.SpaceErasure{Key: "dev", Said: "Said"}},
+		"none, and nothing there":       {e: storage.SpaceErasure{Key: "ops", Said: "Said"}},
+		"no version's name":             {e: storage.SpaceErasure{Key: "dev", Head: "x", Said: "Said"}},
+		"a version not made yet":        {e: storage.SpaceErasure{Key: "dev", Head: "3", Said: "Said"}},
+		"a page written there since":    {first: edit + "(3, 'dev/a.md', 2, NULL)"},
+		"a page moved from there since": {first: edit + "(3, 'main/a.md', 4, 'dev/a.md')"},
 		"the last step failing":         {first: "CREATE TRIGGER f BEFORE DELETE ON blobs BEGIN SELECT RAISE(ABORT, 'planted'); END"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, e := erasePast(t)
-			if c.bend != nil {
-				c.bend(&e)
-			}
+			s, _ := sqliteOpenFresh(t, Options{})
+			eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("dev/a.md", "A")}})
+			eraseLand(t, s, storage.Landing{Writes: []storage.Write{eraseText("dev/a.md", "A2")}})
 			if c.first != "" {
+				c.e = eraseUnmoved(t, s, "dev")
 				if _, err := s.write.Exec(c.first); err != nil {
 					t.Fatal(err)
 				}
 			}
 			was := eraseDump(t, s)
-			if err := s.EraseSpace(context.Background(), e); err == nil {
+			if err := s.EraseSpace(context.Background(), c.e); err == nil {
 				t.Error("not refused")
 			}
 			if now := eraseDump(t, s); !slices.Equal(now, was) {
@@ -336,34 +313,17 @@ func TestEraseSpaceRefusesWithNothingWritten(t *testing.T) {
 	}
 }
 
-// A boundary without a change, an empty space's, is in the log until its
-// space is erased, then blank.
-func TestEraseSpaceBlanksAnEmptySpacesBoundary(t *testing.T) {
+// A page only drafted, then moved, lands as added at its new name, saying
+// nothing of the old one.
+func TestLandAMoveOfWhatWasNeverLandedIsAnAddition(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	s, _ := sqliteOpenFresh(t, Options{})
-	m := storage.SpaceMove{Old: "~/alice/dev", New: "dev"}
-	d, err := s.Land(ctx, storage.Landing{SpaceMove: &m}) // said by no one and in no word, still no blank version
-	if err != nil {
+	if _, err := s.Land(context.Background(), storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{eraseText("dev/a.md", "draft")}}); err != nil {
 		t.Fatal(err)
 	}
-	v := d.Version
-	logged := func() (n int) {
-		if err := s.Log(ctx, storage.LogAsk{In: storage.Whole()}, func(storage.Change) bool { n++; return true }); err != nil {
-			t.Fatal(err)
-		}
-		return n
-	}
-	if n := logged(); n != 1 {
-		t.Errorf("%d versions logged before, want the boundary", n)
-	}
-	if err := s.EraseSpace(ctx, storage.SpaceErasure{Key: "dev", Head: v, Said: "Said", Passed: []storage.SpaceBoundary{{Version: v, SpaceMove: m}},
-		Stretches: []storage.SpaceStretch{{Key: "dev", After: v}, {Key: "~/alice/dev", Before: v}}}); err != nil {
-		t.Fatal(err)
-	}
-	spaceMovesWant(t, s)
-	if n := logged(); n != 0 {
-		t.Errorf("%d versions logged after, want none", n)
+	eraseLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "main/a.md", From: "dev/a.md"}}})
+	if got := eraseChanges(t, s); got != "1 main/a.md 1" {
+		t.Errorf("the change %s, want added, from nowhere", got)
 	}
 }
 

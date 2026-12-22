@@ -827,25 +827,3 @@ func TestGitstoreLandDropsAFailedBodysFoldersUnderTheLock(t *testing.T) {
 		}
 	}
 }
-
-// A space's move as a landing is refused, nothing written: the git store
-// keeps no boundary, its spaces' history goes along with their folders.
-func TestGitLandRefusesASpacesMove(t *testing.T) {
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"dev/a.md": "# A\n"})
-	was, err := st.Head(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, writes := range map[string][]storage.Write{"with entries": {{Rel: "~/alice/dev/a.md", From: "dev/a.md"}}, "without": nil} {
-		d, err := st.Land(t.Context(), storage.Landing{User: "alice", Message: "Move", Writes: writes, SpaceMove: &storage.SpaceMove{Old: "dev", New: "~/alice/dev"}})
-		if err == nil || !strings.Contains(err.Error(), "a space's move") || len(d.Written) != 0 {
-			t.Errorf("%s: %+v, %v; want it refused", name, d, err)
-		}
-		if now, err := st.Head(t.Context()); err != nil || now != was {
-			t.Errorf("%s: a version %s, %v; want %s still", name, now, err, was)
-		}
-		if _, err := os.Stat(filepath.Join(st.root, "dev", "a.md")); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-}

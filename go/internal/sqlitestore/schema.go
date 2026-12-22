@@ -34,9 +34,6 @@ const SchemaVersion = 1
 //     ids are 1, 2, … with none left out (never taken back), its parent
 //     the one before; at: unix nanoseconds; author_at: when its author
 //     wrote it, RFC 3339 with the author's offset (NULL: at, in UTC).
-//   - space_moves: the boundaries, each a version that moved a whole space
-//     from the key old to the key new (storage.Landing.SpaceMove), written
-//     in the version's own transaction (spacemoves.go).
 //
 // A space deleted for good (EraseSpace) leaves its versions' rows, blank.
 // entries_blob, entries_landed, changes_blob and changes_before are for
@@ -97,10 +94,4 @@ CREATE INDEX changes_rel ON changes(rel, version);
 CREATE INDEX changes_from ON changes(from_rel, version) WHERE from_rel IS NOT NULL;
 CREATE INDEX changes_blob ON changes(blob);
 CREATE INDEX changes_before ON changes(before);
-
-CREATE TABLE space_moves (
-  version INTEGER PRIMARY KEY REFERENCES versions(id),
-  old     TEXT NOT NULL,
-  new     TEXT NOT NULL
-);
 `
