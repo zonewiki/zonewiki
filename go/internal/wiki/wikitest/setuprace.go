@@ -4,6 +4,8 @@
 package wikitest
 
 import (
+	"errors"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -25,6 +27,29 @@ func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	move()
 	unlock()
 	<-done
+}
+
+// SetupReloadRace: do's change of the settings file is written (the file
+// holds wrote), and move changes the file again before do's own reload
+// reads it. Returns once do returned.
+func SetupReloadRace(t *testing.T, wk *wiki.Wiki, wrote string, do func(), move func() error) {
+	t.Helper()
+	moved := errors.New("the change was never in the file")
+	SetupFileRace(t, wk, do, func() {
+		wk.Store.ReloadMu.Lock() // do has read the file; its reload waits here once it has written
+		go func() {
+			defer wk.Store.ReloadMu.Unlock()
+			for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(time.Millisecond) {
+				if b, _ := os.ReadFile(wk.Store.ConfigPath()); strings.Contains(string(b), wrote) {
+					moved = move()
+					return
+				}
+			}
+		}()
+	})
+	if moved != nil {
+		t.Fatal(moved)
+	}
 }
 
 func setupLock(t *testing.T, path string) func() {

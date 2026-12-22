@@ -932,6 +932,24 @@ func TestSetupAfterAHostsEdit(t *testing.T) {
 	}
 }
 
+// The file changed again, its user gone, between the form's write and the
+// reload that would put them in effect: the form is told to send it again,
+// with no session for a user who isn't in effect.
+func TestSetupWhoseUserIsGoneBeforeTheReload(t *testing.T) {
+	wk, path := wikitest.ConfigWiki(t, "")
+	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	sv := web(wk)
+	var w *httptest.ResponseRecorder
+	wikitest.SetupReloadRace(t, wk, "[user alice]", func() { w = setupSend(t, sv, setupAlice, nil) },
+		func() error { return settingsfile.Write(path, "# moved\n") })
+	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || !strings.Contains(w.Body.String(), "send the form again") {
+		t.Errorf("POST /setup: %d, cookie %v, %s", w.Code, setupCookie(w), w.Body)
+	}
+	if wk.Store.LatestSettings().Users != nil {
+		t.Error("alice is in effect")
+	}
+}
+
 // The second read finds this form's own change in the file (the first
 // failed after its write): it isn't made again, the first error is said.
 func TestSetupOwnChangeIsNotMadeTwice(t *testing.T) {
