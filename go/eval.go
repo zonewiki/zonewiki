@@ -38,7 +38,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/store"
@@ -70,28 +72,32 @@ func evalConfig(wk *wiki.Wiki, getenv func(string) string) error {
 }
 
 // evalOpen: the wiki to measure set on wk (evalConfig): ZONE_DATA's, or
-// where sample names a folder its copy (evalSample). done, never nil,
-// clears what it made.
-func evalOpen(wk *wiki.Wiki, sample string) (done func(), err error) {
+// where sample names a folder its copy (evalSample). tmp is a temporary
+// folder of the run's own, which holds the copy and the semantic cache
+// (evalSemanticIndex); done, never nil, takes it away, as a stop by a
+// signal does (onInterrupt), which waits for a copy being made.
+func evalOpen(wk *wiki.Wiki, sample string) (tmp string, done func(), err error) {
+	if tmp, err = os.MkdirTemp("", "zonewiki-eval-"); err != nil {
+		return "", func() {}, err
+	}
+	clear := func() { _ = os.RemoveAll(tmp) }
+	stop, end := onInterrupt(clear)
+	done = func() { clear(); end() }
 	if sample == "" {
-		return func() {}, evalConfig(wk, store.Environ)
+		return tmp, done, evalConfig(wk, store.Environ)
 	}
-	dir, err := os.MkdirTemp("", "zonewiki-eval-")
-	if err != nil {
-		return func() {}, err
-	}
-	return func() { _ = os.RemoveAll(dir) }, evalSample(wk, sample, dir)
+	stop.running.Lock()
+	defer stop.running.Unlock()
+	return tmp, done, evalSample(wk, sample, filepath.Join(tmp, "wiki"))
 }
 
 // evalSample: the files of the folder sample, no wiki yet, copied into
-// the empty folder dir and made a wiki there as a start with --init makes
-// one (InitFolder), set on wk. sample itself is only read: one that holds
-// a .zone is refused, as a link there would lead InitFolder out of dir.
+// the folder dir (not there yet) and made a wiki there as a start with
+// --init makes one (InitFolder), set on wk. sample itself is only read,
+// and refused first where it is no new wiki's files (evalSampleFits).
 func evalSample(wk *wiki.Wiki, sample, dir string) error {
-	if has, err := store.HasStateDir(sample); err != nil {
+	if err := evalSampleFits(sample); err != nil {
 		return err
-	} else if has {
-		return fmt.Errorf("%s holds a .zone: a sample is a new wiki's files, without it", sample)
 	}
 	if err := os.CopyFS(dir, os.DirFS(sample)); err != nil {
 		return err
@@ -112,6 +118,34 @@ func evalSample(wk *wiki.Wiki, sample, dir string) error {
 		return err
 	}
 	return evalConfig(wk, getenv)
+}
+
+// evalSampleFits: nil where the folder sample is a new wiki's files:
+// main/ alone, with no history. Refused in words that name sample, where
+// InitFolder's would name the copy and --init: one that holds a .zone (a
+// link there would lead InitFolder out of the copy), anything else at its
+// top (which --init would ask to move) or a repository in main/; an error
+// where it can't be told.
+func evalSampleFits(sample string) error {
+	if has, err := store.HasStateDir(sample); err != nil {
+		return err
+	} else if has {
+		return fmt.Errorf("%s holds a .zone: a sample is a new wiki's files, without it", sample)
+	}
+	entries, err := os.ReadDir(sample)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Name() != place.MainSpaceFile {
+			return fmt.Errorf("%s holds %s at its top: a sample is a new wiki's files, all in main/", sample, e.Name())
+		}
+	}
+	has, err := history.HasGitDir(filepath.Join(sample, place.MainSpaceFile))
+	if has {
+		return fmt.Errorf("%s holds a git repository in main/: a sample is a new wiki's files, without a history", sample)
+	}
+	return err
 }
 
 // evalMain runs `zonewiki eval`; its exit code.
@@ -147,7 +181,7 @@ func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, err); return 1 }
-	done, err := evalOpen(wk, *sample)
+	tmp, done, err := evalOpen(wk, *sample)
 	defer done()
 	if err != nil {
 		return fail(err)
@@ -174,7 +208,7 @@ func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 	byMode := map[string][]int{}
 	wk.Search.Semantic = nil
 	byMode["keyword"] = evalRun(wk, questions, *k)
-	if x := evalSemanticIndex(wk); x != nil {
+	if x := evalSemanticIndex(wk, tmp); x != nil {
 		wk.Search.Semantic = x
 		modes = append(modes, "hybrid")
 		byMode["hybrid"] = evalRun(wk, questions, *k)
@@ -500,19 +534,14 @@ func evalSummary(ranks []int, k int) [][2]string {
 }
 
 // evalSemanticIndex: the wiki's semantic index, brought up to date in a
-// temporary cache; nil without ZONE_SEMANTIC_SEARCH or its model (the log
-// says why).
-func evalSemanticIndex(wk *wiki.Wiki) *semantic.Index {
+// cache in the run's folder tmp (evalOpen's); nil without
+// ZONE_SEMANTIC_SEARCH or its model (the log says why).
+func evalSemanticIndex(wk *wiki.Wiki, tmp string) *semantic.Index {
 	x := wk.Search.SemanticFromEnv(store.Environ)
 	if x == nil {
 		return nil
 	}
-	dir, err := os.MkdirTemp("", "zonewiki-eval-")
-	if err != nil {
-		semantic.Logf("%v", err)
-		return nil
-	}
-	x.CachePath = filepath.Join(dir, "embeddings.json")
+	x.CachePath = filepath.Join(tmp, "embeddings.json")
 	x.Sync()
 	return x
 }

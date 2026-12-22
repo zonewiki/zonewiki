@@ -10,12 +10,14 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/search"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -274,12 +276,13 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 }
 
 // --sample's copy goes on every way out: a sample refused (files at its
-// top, which no one is asked to move into main/), and one measured no
-// further (no questions' file). The sample is only read, reached through
-// a link too.
+// top, a history in main/), and one measured no further (no questions'
+// file), with semantic search on too, whose cache is a temporary file. The
+// sample is only read, reached through a link too; a refusal names it, not
+// the copy, and no way to start a wiki.
 func TestEvalSampleCopyGoesWhereEvalFails(t *testing.T) {
-	refused, stopped, link := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "sample")
-	for _, page := range []string{filepath.Join(refused, "x.md"), filepath.Join(stopped, "main", "x.md")} {
+	refused, history, stopped, link := t.TempDir(), t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "sample")
+	for _, page := range []string{filepath.Join(refused, "x.md"), filepath.Join(history, "main", ".git", "HEAD"), filepath.Join(stopped, "main", "x.md")} {
 		if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -292,20 +295,20 @@ func TestEvalSampleCopyGoesWhereEvalFails(t *testing.T) {
 	}
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	for name, c := range map[string]struct{ sample, holds, says string }{
-		"refused":        {refused, "x.md", "nothing moved"},
+		"refused":        {refused, "x.md", refused + " holds x.md at its top"},
+		"a history":      {history, "main/.git/HEAD", history + " holds a git repository in main/"},
 		"no questions":   {stopped, "main/x.md", "Can't read"},
 		"through a link": {link, "main/x.md", "Can't read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk := wikitest.New(t, nil)
-			old, oldSettings := wk.Store.Cfg, wk.Store.Settings()
-			t.Cleanup(func() { wk.Store.Cfg = old; wk.Store.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
-			wikitest.RestartSearch(wk)
-			tmp := t.TempDir()
-			t.Setenv("TMPDIR", tmp)
+			tmp := evalTemporary(t, wk)
 			var out, errOut bytes.Buffer
 			if code := evalMain(wk, []string{"--sample", c.sample, filepath.Join(refused, "none.json")}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), c.says) {
 				t.Errorf("exit %d, %q, want 1 saying %q", code, errOut.String(), c.says)
+			}
+			if said := errOut.String(); strings.Contains(said, tmp) || strings.Contains(said, "--init") {
+				t.Errorf("%q names the copy or --init", said)
 			}
 			if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 				t.Errorf("the copy is left: %v, %v", left, err)
@@ -342,5 +345,41 @@ func TestEvalSampleWithAZoneFolderIsRefused(t *testing.T) {
 	}
 	if wrote, err := os.ReadDir(outside); err != nil || len(wrote) != 0 {
 		t.Errorf("written through the sample's link: %v, %v", wrote, err)
+	}
+}
+
+// evalTemporary: wk's settings and search put back after the test, and the
+// temporary folders' folder, empty, for eval to make its own in.
+func evalTemporary(t *testing.T, wk *wiki.Wiki) string {
+	t.Helper()
+	old, oldSettings := wk.Store.Cfg, wk.Store.Settings()
+	t.Cleanup(func() { wk.Store.Cfg = old; wk.Store.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
+	wikitest.RestartSearch(wk)
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	return tmp
+}
+
+// A run with semantic search on (its model missing here) leaves nothing
+// of its temporary cache.
+func TestEvalSemanticCacheGoes(t *testing.T) {
+	sample := t.TempDir()
+	questions := filepath.Join(t.TempDir(), "questions.json")
+	if err := os.CopyFS(filepath.Join(sample, "main"), fstest.MapFS{"golf.md": {Data: []byte("# Golf\n\nThe mechanic.\n")}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(questions, []byte(`[{"q": "mechanic", "expect": "main/golf"}]`), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	wk := wikitest.New(t, nil)
+	tmp := evalTemporary(t, wk)
+	t.Setenv("ZONE_MODEL_DIR", filepath.Join(questions, "model")) // past a file: no model there, and none downloaded
+	t.Setenv("ZONE_SEMANTIC_SEARCH", "on")
+	var out, errOut bytes.Buffer
+	if code := evalMain(wk, []string{"--sample", sample, questions}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "hybrid") {
+		t.Errorf("exit %d, %s%s; want 0, measured hybrid too", code, out.String(), errOut.String())
+	}
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Errorf("left: %v, %v", left, err)
 	}
 }
