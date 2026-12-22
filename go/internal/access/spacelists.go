@@ -1,73 +1,340 @@
 // The names of the spaces' lists, for what a commit message names only to
-// who sees that space's tasks (namesListUnseen, access.go): read from the
-// task store's registries and kept while the spaces' folders and their
-// files look the same.
+// who sees that space's tasks (NamesListUnseen, access.go): read from the
+// registries of every space that is or was a made one, and kept while
+// those spaces are the same and their files look the same.
 
 package access
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"path"
 	"slices"
 	"strings"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
-// spaceListNames: the names of every space's lists, and whose (each
-// space's owner in the task store that has a list of that name, as a name
-// is one list's in its space only): what a commit message names only to
-// who sees that space's tasks (HideNames). The main space's lists
-// (SharedOwner), and every made space's with a folder (madeSpaces),
-// whether or not it has a file and whatever the groups are called: a list
-// is the space's, whoever its members are.
-// Kept as read (spaceLists) for as long as the spaces' folders are the
-// same ones and the stamps of the files it was read from are the same
-// (spaceListsLook): spaces/ is listed, but no registry read again while
-// nothing changed. The folders are listed, not told by spaces/'s time: a
-// folder made within one tick of the file system's clock, or while the
-// names were read, would otherwise be missed for good. ok false when
-// spaces/ can't be listed or a registry there can't be read (ReadListsStrict;
-// one that isn't there has no lists): their names aren't known, and nothing
-// is kept.
+// listNamesTries: how often spaceListNames reads where the settings or
+// the wiki's stores changed while it read.
+const listNamesTries = 2
+
+// stepListNamesRead: the names are read and not yet judged current
+// (spaceListNames): a test's change of the settings meanwhile.
+const stepListNamesRead store.Step = "list-names-read"
+
+// spaceListNames: the names of the lists of every space that is or was a
+// made one, and whose (listNameOwners; each owner in the task store that
+// has a list of that name, as a name is one list's in its space only):
+// what a commit message names only to who sees that space's tasks
+// (HideNames). A space keeps its lists' names hidden when its file is
+// gone, and when Make private ended it.
+//
+// Kept as read (SpaceLists) for as long as the owners are the same and
+// their registries look the same (spaceListsLook): the folders are
+// listed on every call, but no registry read again while nothing
+// changed.
+//
+// ok false where the names aren't known: a folder, a space's file or a
+// registry that can't be read ("not there" alone means no lists), a
+// space on its way between a made one and a private one (spaceMoving), or
+// settings that changed during each try. Nothing is kept then. A space's
+// move that no start can finish, and a space whose store can't be opened
+// (its .git gone), so hide every message with "#" until the host mends
+// them; the log names both.
 func (ac *Access) spaceListNames() (names map[string][]Owner, ok bool) {
-	spaces, err := ac.madeSpaces()
-	if err != nil {
-		return nil, false
-	}
-	look, sure := ac.spaceListsLook(spaces)
-	if b := ac.SpaceLists.Load(); sure && b != nil && slices.Equal(b.Spaces, spaces) && b.Look == look {
-		return b.Names, true
-	}
-	b := &tasksyntax.SpaceListBook{Spaces: spaces, Look: look, Names: map[string][]Owner{}}
-	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
-		r, err := ac.TaskFiles.ReadListsStrict(owner)
+	for range listNamesTries {
+		s, keys := ac.Settings(), ac.HistoryKeys()
+		b, keep, err := ac.readSpaceLists(s, keys)
 		if err != nil {
 			return nil, false
+		}
+		if ac.Steps != nil {
+			_ = ac.Steps(stepListNamesRead, store.Landing{}) // a test's change meanwhile; no stop
+		}
+		// The moves before the settings: a move swaps the settings and then
+		// goes on to the next stage, so one that began before the look at
+		// the moves is seen by one of the two, never by neither.
+		if ac.spaceMoving() {
+			return nil, false
+		}
+		if ac.Settings().Spaces() != s.Spaces() || !slices.Equal(ac.HistoryKeys(), keys) {
+			continue
+		}
+		if keep {
+			ac.SpaceLists.Store(b)
+		}
+		return b.Names, true
+	}
+	return nil, false
+}
+
+// spaceMoving: a space is on its way between a made one and a private one
+// (Share…, Make private: an open intent before its settings are swapped),
+// so that its registry may lie under neither owner; so too where the open
+// moves can't be told.
+func (ac *Access) spaceMoving() bool {
+	open, err := ac.OpenSpaceIntents()
+	return err != nil || slices.ContainsFunc(open, func(si store.SpaceIntent) bool {
+		return si.Stage == store.SpaceStageStart || si.Stage == store.SpaceStageFiles
+	})
+}
+
+// readSpaceLists: the lists' names under the settings s and the wiki's
+// stores keys: the book kept where the owners and the look are its own,
+// else read anew. keep false where what was read isn't to be kept
+// (spaceListsLook's sure).
+func (ac *Access) readSpaceLists(s *people.Settings, keys []storage.StoreKey) (b *tasksyntax.SpaceListBook, keep bool, err error) {
+	owners, err := ac.listNameOwners(s)
+	if err != nil {
+		return nil, false, err
+	}
+	look, sure := ac.spaceListsLook(owners, keys)
+	if b := ac.SpaceLists.Load(); sure && b != nil && slices.Equal(b.Owners, owners) && b.Look == look {
+		return b, true, nil
+	}
+	b = &tasksyntax.SpaceListBook{Owners: owners, Look: look, Names: map[string][]Owner{}}
+	for _, owner := range owners {
+		r, err := ac.spaceRegistry(owner, keys)
+		if err != nil {
+			return nil, false, err
 		}
 		for _, l := range r.Lists {
 			b.Names[l.Name] = append(b.Names[l.Name], owner)
 		}
 	}
-	if sure {
-		ac.SpaceLists.Store(b)
-	}
-	return b.Names, true
+	return b, sure, nil
 }
 
-// spaceListsLook: a word that is another one when the spaces' lists may
-// have changed: the main space's registry and each of spaces' by its stamp
-// (taskfiles' RegistryStamp: the store's look at the file, a change by
-// hand too, a file put in its place), and the task store's count of its
-// own writes to them (Word). A look at each file, not a read. sure false
-// where a registry couldn't be looked at (an error but "not there"): the
-// word then says nothing, and what is read by it is not kept, so the
-// next look reads again rather than keeping names a blank stood for; so
-// where a registry is pending (a write's, not landed: RegistryPending).
-func (ac *Access) spaceListsLook(spaces []string) (word string, sure bool) {
+// listNameOwners: whose lists' names are hidden from who doesn't see
+// them, under the settings s: the main space's (SharedOwner); every made
+// space's with a folder, those of the wiki's stores (madeSpaces) and
+// those no store lists, their file gone (UnlistedSpaces); and those of
+// each private space Make private made of a made one (endedPrivateOwners).
+// Never those of a space that was always private: whoever writes a name
+// in a message learns whether it is a hidden list's, and so could test
+// for them.
+//
+// An error where a folder can't be listed, where no space's file can be
+// told, and where one that can't be read may be of a space Make private
+// ended: it has no folder of its own, and some user has a private space's
+// folder of its name.
+func (ac *Access) listNameOwners(s *people.Settings) ([]Owner, error) {
+	spaces, err := ac.madeSpaces()
+	if err != nil {
+		return nil, err
+	}
+	unlisted, err := ac.UnlistedSpaces()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range unlisted {
+		if !slices.Contains(spaces, name) {
+			spaces = append(spaces, name)
+		}
+	}
+	unread, all := s.Spaces().MadeUnread()
+	if all {
+		return nil, errors.New("the spaces' files can't be told")
+	}
+	for _, name := range unread {
+		if slices.Contains(spaces, name) {
+			continue
+		}
+		if holders, err := ac.privateHolders(name); err != nil || len(holders) > 0 {
+			return nil, fmt.Errorf("the space %s: its file can't be read, and Make private may have ended it (%v)", name, err)
+		}
+	}
+	owners := tasksyntax.SpaceListOwners(spaces)
+	for _, sp := range s.Spaces().ByName() {
+		if !sp.EndedPrivate {
+			continue
+		}
+		ended, err := ac.endedPrivateOwners(s, sp.Space)
+		if err != nil {
+			return nil, err
+		}
+		owners = append(owners, ended...)
+	}
+	return owners, nil
+}
+
+// endedPrivateOwners: whose private space the made space sp, which Make
+// private ended, became. Its file names its one owner, but loses the name
+// when that user is removed, so, in this order: the private spaces of its
+// name whose repository is the file's (Repo, told by .zone/repos, which
+// keeps a removed user's); the one owner its file names; every private
+// space of its name whose user the settings lack, seen by no one. The last
+// two leave out a space that .zone/repos says is another repository. None
+// is no lists.
+//
+// Left over: a file that names neither (an import's), and its user added
+// again. Whose it is can't be told then, and its names show, as those of a
+// space that was always private. An error where .zone/repos or the users'
+// folders can't be read.
+func (ac *Access) endedPrivateOwners(s *people.Settings, sp people.Space) ([]Owner, error) {
+	l := ac.Layout()
+	var first map[storage.StoreKey]string
+	if sp.Repo != "" {
+		var err error
+		if first, err = ac.RepoFirstCommits(); err != nil {
+			return nil, err
+		}
+	}
+	var same []Owner
+	for key, sha := range first {
+		owner, ok := l.FolderOwner(string(key))
+		if name, private := owner.Space(); ok && private && name == sp.Name && sha == sp.Repo {
+			same = append(same, owner)
+		}
+	}
+	if len(same) > 0 {
+		slices.SortFunc(same, func(a, b Owner) int { return strings.Compare(l.OwnerFolder(a), l.OwnerFolder(b)) })
+		return same, nil
+	}
+	var users []string
+	if len(sp.Entries) == 1 && sp.EndedPrivateOf(sp.Entries[0].Who) {
+		users = []string{sp.Entries[0].Who}
+	} else {
+		holders, err := ac.privateHolders(sp.Name)
+		if err != nil {
+			return nil, err
+		}
+		users = slices.DeleteFunc(holders, func(u string) bool { return s.Users[u] != nil })
+	}
+	var out []Owner
+	for _, u := range users {
+		owner := taskmodel.PrivateSpaceOwner(u, sp.Name)
+		folder := l.OwnerFolder(owner)
+		if folder == place.NoOwnersFolder || first[storage.StoreKey(folder)] != "" { // no private space's name, or another repository
+			continue
+		}
+		out = append(out, owner)
+	}
+	return out, nil
+}
+
+// privateHolders: the users with a folder for a private space called
+// name, in the settings or not, A–Z: on disk (store.PrivateHolders), or,
+// where the wiki is kept whole in one store, those it holds something for.
+func (ac *Access) privateHolders(name string) ([]string, error) {
+	l := ac.Layout()
+	if l == place.SpaceStores && store.OpenerInUse() == nil {
+		return ac.PrivateHolders(name)
+	}
+	top, ok := l.UsersFolder()
+	if !ok {
+		return nil, errNoLayout
+	}
+	folders, err := ac.wikiPages().Folders(context.Background(), top)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, f := range folders {
+		inner, err := ac.wikiPages().Folders(context.Background(), f)
+		if err != nil {
+			return nil, err
+		}
+		if place.UserNameRE.MatchString(path.Base(f)) && slices.Contains(inner, path.Join(f, name)) {
+			out = append(out, path.Base(f))
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// unlistedFiles: the files of owner's space where none of the wiki's
+// stores keys is its folder, by the disk (store.UnlistedFiles);
+// listed true where one is (or the wiki is one store), whose registry the
+// task store reads. The task store asked of an unlisted one says "not
+// there", which is no answer.
+func (ac *Access) unlistedFiles(owner Owner, keys []storage.StoreKey) (files storage.Files, listed bool, err error) {
+	key := storage.StoreKey(ac.Layout().OwnerFolder(owner))
+	if owner.Shared() || slices.Contains(keys, "") || slices.Contains(keys, key) {
+		return nil, true, nil
+	}
+	files, err = ac.UnlistedFiles(key, ac.SpaceStoreRules(string(key)))
+	return files, false, err
+}
+
+// unlistedRegistry: a registry's rel in its space's own store.
+const unlistedRegistry = taskfiles.DirName + "/" + taskfiles.ListsName
+
+// spaceRegistry: owner's registry, wherever its space is kept
+// (unlistedFiles); an empty one where there is none, an error where it
+// can't be read or is none.
+func (ac *Access) spaceRegistry(owner Owner, keys []storage.StoreKey) (*taskfiles.Registry, error) {
+	files, listed, err := ac.unlistedFiles(owner, keys)
+	if listed {
+		return ac.TaskFiles.ReadListsStrict(owner)
+	}
+	var file storage.File
+	if err == nil {
+		file, err = files.Open(context.Background(), unlistedRegistry)
+	}
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return &taskfiles.Registry{}, nil
+	case err != nil:
+		return nil, err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		return nil, err
+	}
+	r, ok := taskfiles.ParseRegistry(raw)
+	if !ok {
+		return nil, taskfiles.ErrCorrupt
+	}
+	return r, nil
+}
+
+// spaceRegistryStamp: the stamp of owner's registry, wherever its space
+// is kept (unlistedFiles); "" where there is none, an error where it
+// can't be looked at.
+func (ac *Access) spaceRegistryStamp(owner Owner, keys []storage.StoreKey) (string, error) {
+	files, listed, err := ac.unlistedFiles(owner, keys)
+	if listed {
+		return ac.TaskFiles.RegistryStamp(owner)
+	}
+	var info storage.FileInfo
+	if err == nil {
+		info, err = files.Stat(context.Background(), unlistedRegistry)
+	}
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	return info.At.String(), nil
+}
+
+// spaceListsLook: a word that is another one when the lists of owners may
+// have changed: each one's registry by its stamp (spaceRegistryStamp: the
+// store's look at the file, a change by hand too, a file put in its
+// place), and the task store's count of its own writes to them (Word). A
+// look at each file, not a read; for a space no store lists, its folder
+// and the way to it are looked at and opened too. sure false where a
+// registry couldn't be looked at (an error but "not there"): the word then
+// says nothing, and what is read by it is not kept, so the next look reads
+// again rather than keeping names a blank stood for; so where a registry
+// is pending (a write's, not landed: RegistryPending).
+func (ac *Access) spaceListsLook(owners []Owner, keys []storage.StoreKey) (word string, sure bool) {
 	var b strings.Builder
 	sure = true
 	var places []taskfiles.Place
-	for _, owner := range tasksyntax.SpaceListOwners(spaces) {
-		stamp, err := ac.TaskFiles.RegistryStamp(owner)
+	for _, owner := range owners {
+		stamp, err := ac.spaceRegistryStamp(owner, keys)
 		if err != nil || ac.TaskFiles.RegistryPending(owner) {
 			sure = false // a pending registry's lists are never kept: its write may not land
 		}

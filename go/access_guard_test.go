@@ -1274,7 +1274,7 @@ var peopleWikiOnly = map[string][]string{
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
 	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames",
-		"PrivateIn", "PrivateUnread", "Unreadable", "OfGroup", "MainKept", "ByName"},
+		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "OfGroup", "MainKept", "ByName"},
 }
 
 // peopleForAnyone: the exported names of package people that any package

@@ -51,6 +51,24 @@ func (s *Settings) SpaceGoneIn(p place.Place) bool {
 	return p.Kind == place.OfUser && p.Space != "" && !s.spaces.PrivateSpace(p.Name, p.Space)
 }
 
+// MadeUnread: the made spaces whose file is there and can't be read
+// (Broken) or looked at, A–Z: what each says, that Make private ended it
+// among them (EndedPrivate), isn't known. all where no space's file can
+// be told: their folder can't be listed, or there is no book.
+func (b *spaceBook) MadeUnread() (names []string, all bool) {
+	if b == nil || b.unread.all {
+		return nil, true
+	}
+	names = slices.Collect(maps.Keys(b.unread.spaces))
+	for name, k := range b.kept {
+		if k.Broken != "" {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, false
+}
+
 // Unreadable: the spaces' files and folders b keeps as there but couldn't
 // read, relative to the wiki, A–Z: the spaces' folder itself where it
 // can't be listed, a user's folder of private spaces' files that can't

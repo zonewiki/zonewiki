@@ -1,0 +1,312 @@
+package access
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/modetest"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// everMadeRegistry: the registry of the space at folder (dev,
+// ~/owner/shed), by hand, with one list of each of names.
+func everMadeRegistry(t *testing.T, ac *Access, folder string, names ...string) {
+	t.Helper()
+	putTestFile(t, ac, folder+"/_tasks/lists.json", `{"lists": [{"name": "`+strings.Join(names, `"}, {"name": "`)+`"}]}`+"\n")
+}
+
+// everMadeTake: the settings and the stores as the files on disk are now.
+func everMadeTake(t *testing.T, ac *Access) {
+	t.Helper()
+	ac.TakeSpacesNow()
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// everMadeShown: whether each of users reads a message naming list as
+// written, against want ("A list changed" where it isn't).
+func everMadeShown(t *testing.T, ac *Access, when, list string, want bool, users ...Asker) {
+	t.Helper()
+	msg, as := "Rename #"+list+" to x", MsgListChangedHidden.With().String()
+	if want {
+		as = msg
+	}
+	for _, user := range users {
+		if got := ac.HideNames(user, msg, nil); got != as {
+			t.Errorf("%s: %s reads %q, want %q", when, user.Name, got, as)
+		}
+	}
+}
+
+// everMadePrivate: a wiki of owner and outsider whose made space shed
+// Make private ended (its file with more) and made owner's private space
+// of the name, with the list attic; owner's diary was always private and
+// has the list dreams.
+func everMadePrivate(t *testing.T, more string) *Access {
+	t.Helper()
+	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", ""))
+	everMadeRegistry(t, ac, "~/owner/shed", "attic")
+	everMadeRegistry(t, ac, "~/owner/diary", "dreams")
+	writeSpaceFile(t, ac, "~owner/shed", "title = Shed\n")
+	writeSpaceFile(t, ac, "~owner/diary", "title = Diary\n")
+	writeSpace(t, ac, "shed", "ended = private\n"+more)
+	return ac
+}
+
+// everMadeRepos: .zone/repos with a line of each key's first commit.
+func everMadeRepos(t *testing.T, ac *Access, first map[string]string) {
+	t.Helper()
+	text := ""
+	for key, sha := range first {
+		text += key + "\t" + store.RepoByFormat + "\t" + sha + "\n"
+	}
+	mustDo(t, os.WriteFile(ac.StatePath(store.ReposListName), []byte(text), 0o600))
+}
+
+// A made space whose file is gone is no one's, and its lists' names are
+// hidden from everyone, who was in it too, at once and after a start: its
+// folder is there, though no store of the wiki's.
+func TestASpaceWithoutItsFileKeepsItsListNamesHidden(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	owner, outsider := AsUser("owner"), AsUser("outsider")
+	everMadeShown(t, ac, "its file there", "newplan", true, owner)
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
+	ac.TakeSpacesNow()
+	everMadeShown(t, ac, "its file gone", "newplan", false, owner, outsider)
+	everMadeShown(t, ac, "its file gone", "nolist", true, owner, outsider)
+	everMadeTake(t, ac)
+	everMadeShown(t, ac, "after a start", "newplan", false, owner, outsider)
+}
+
+// A space Make private ended keeps its lists' names hidden from all but
+// its owner, whose connection without their Private doesn't read them
+// either. A list of a space that was always private is hidden only where
+// the commit wrote its files, so whoever writes "#dreams" doesn't learn
+// that someone has it: held on purpose.
+func TestASpaceMadePrivateKeepsItsListNamesHidden(t *testing.T) {
+	t.Parallel()
+	ac := everMadePrivate(t, "members = owner:owns\n")
+	owner, outsider := AsUser("owner"), AsUser("outsider")
+	everMadeShown(t, ac, "made private", "attic", true, owner)
+	everMadeShown(t, ac, "made private", "attic", false, outsider, Less{NoPrivate: true}.Asker("owner"))
+	everMadeShown(t, ac, "always private", "dreams", true, owner, outsider)
+	// Today's choice, not a need: a list made after Make private counts too,
+	// as telling it from the older ones would take a state of its own.
+	everMadeRegistry(t, ac, "~/owner/shed", "attic", "later")
+	everMadeShown(t, ac, "a list made since", "later", false, outsider)
+	everMadeShown(t, ac, "a list made since", "later", true, owner)
+}
+
+// Whose the private space is, where the ended file names no one (its
+// user removed) or two: the space whose repository the file names, a
+// removed user's too; without one, each space of the name of a user the
+// settings lack. Its lists' names stay hidden, and no other message is.
+func TestASpaceMadePrivateIsFoundWithoutItsMember(t *testing.T) {
+	const sha, other = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
+	for _, c := range []struct {
+		name, file string
+		repos      map[string]string
+		gone       bool // owner is no user of the wiki
+		hidden     bool
+	}{
+		{"removed, by the repository", "members =\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": sha}, true, true},
+		{"added again, by the repository", "members =\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": sha}, false, true},
+		{"two owners, by the repository", "members = owner:owns, outsider:owns\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": sha}, false, true},
+		{"removed, no repository named", "members =\n", nil, true, true},
+		{"removed, its line lost", "members =\nrepo = " + sha + "\n", nil, true, true},
+		{"its one owner, its line lost", "members = owner:owns\nrepo = " + sha + "\n", nil, false, true},
+		{"another repository of the name", "members = owner:owns\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": other}, false, false},
+		{"no one told, as an import leaves it", "members =\n", nil, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			ac := everMadePrivate(t, c.file)
+			if c.repos != nil {
+				everMadeRepos(t, ac, c.repos)
+			}
+			if c.gone {
+				delete(ac.Settings().Users, "owner")
+				everMadeTake(t, ac)
+			}
+			outsider := AsUser("outsider")
+			everMadeShown(t, ac, "the once-made space's", "attic", !c.hidden, outsider)
+			everMadeShown(t, ac, "the always private one's", "dreams", true, outsider)
+			everMadeShown(t, ac, "no list's", "nolist", true, outsider)
+		})
+	}
+}
+
+// Where a name may be missed, no message with "#" is read, nothing is
+// kept, and once it is mended the names are read again.
+func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
+	const sha = "1111111111111111111111111111111111111111"
+	frsh := func(t *testing.T) *Access { // its file gone: read from its folder
+		ac := spaceListsWiki(t)
+		mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
+		ac.TakeSpacesNow()
+		return ac
+	}
+	intent := func(direction string, from, to storage.StoreKey) func(*testing.T, *Access) func() {
+		return func(t *testing.T, ac *Access) func() {
+			si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Old: from, New: to, Direction: direction, File: json.RawMessage(`{}`)})
+			mustDo(t, err)
+			everMadeShown(t, ac, "at the start", "nolist", false, AsUser("owner"))
+			mustDo(t, ac.StageSpaceIntent(si.ID, store.SpaceStageFiles))
+			return func() { mustDo(t, ac.StageSpaceIntent(si.ID, store.SpaceStageRenamed)) }
+		}
+	}
+	for _, c := range []struct {
+		name string
+		disk string // why only a disk has it, "" where every store does
+		wiki func(t *testing.T) *Access
+		harm func(t *testing.T, ac *Access) (mend func())
+	}{
+		{"an unlisted registry that is none", "", frsh, func(t *testing.T, ac *Access) func() {
+			putTestFile(t, ac, "frsh/_tasks/lists.json", "{not a registry")
+			return func() { everMadeRegistry(t, ac, "frsh", "newplan") }
+		}},
+		{"an unlisted registry's folder that can't be searched", "a folder's mode", frsh, func(t *testing.T, ac *Access) func() {
+			dir := filepath.Join(ac.Cfg.Data, "frsh", "_tasks")
+			modetest.Unreadable(t, dir)
+			return func() { mustDo(t, os.Chmod(dir, 0o755)) }
+		}},
+		{"a broken file beside a private space of its name", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
+			everMadeRegistry(t, ac, "~/owner/barn", "hay")
+			writeSpaceFile(t, ac, "barn", "nokey = 1\n")
+			return func() { writeSpaceFile(t, ac, "barn", "members = owner:owns\n") }
+		}},
+		{"the list of the repositories", "a file's place taken", func(t *testing.T) *Access {
+			ac := everMadePrivate(t, "members = owner:owns\nrepo = "+sha+"\n")
+			everMadeRepos(t, ac, map[string]string{"~/owner/shed": sha})
+			return ac
+		}, func(t *testing.T, ac *Access) func() {
+			mustDo(t, os.WriteFile(ac.StatePath(store.ReposListName), []byte("no line of it\n"), 0o600))
+			return func() { everMadeRepos(t, ac, map[string]string{"~/owner/shed": sha}) }
+		}},
+		{"Make private under way", "", spaceListsWiki, intent(store.SpacePrivate, "frsh", "~/owner/frsh")},
+		{"Share… under way", "", spaceListsWiki, intent(store.SpaceShare, "~/owner/frsh", "frsh")},
+		{"the open moves unread", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
+			at := ac.StatePath("sequences")
+			mustDo(t, os.RemoveAll(filepath.Clean(at)))
+			mustDo(t, os.WriteFile(at, nil, 0o600))
+			return func() { mustDo(t, os.Remove(at)) }
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.disk != "" {
+				accessOnDiskOnly(t, c.disk)
+			}
+			t.Parallel()
+			ac, outsider := c.wiki(t), AsUser("outsider")
+			everMadeShown(t, ac, "before", "nolist", true, outsider)
+			mend := c.harm(t, ac)
+			kept := ac.SpaceLists.Load()
+			everMadeShown(t, ac, "not told", "nolist", false, outsider)
+			if ac.SpaceLists.Load() != kept {
+				t.Error("what couldn't be told was kept")
+			}
+			mend()
+			everMadeShown(t, ac, "mended", "nolist", true, outsider)
+		})
+	}
+}
+
+// A file that can't be read hides only what it may stand for: with no
+// folder of the name at the top nor in a user's, there is no registry to
+// miss, and messages read as written.
+func TestABrokenSpaceFileWithoutAFolderHidesNoMessage(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	writeSpaceFile(t, ac, "barn", "nokey = 1\n")
+	everMadeShown(t, ac, "barn's file broken", "nolist", true, AsUser("outsider"))
+	everMadeShown(t, ac, "barn's file broken", "newplan", false, AsUser("outsider"))
+}
+
+// The names read while the settings changed are read again, and where they
+// change each time, not known and not kept.
+func TestTheListNamesAreReadAgainWhenTheSettingsChangeMeanwhile(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	kept, reads, changes := ac.SpaceLists.Load(), 0, 1
+	ac.Steps = func(at store.Step, _ store.Landing) error {
+		if at == stepListNamesRead {
+			if reads++; reads <= changes {
+				everMadeRegistry(t, ac, "late", "soon")
+				writeSpace(t, ac, "late", strings.Repeat("\n", reads)+"members = owner:owns\n")
+			}
+		}
+		return nil
+	}
+	if names, ok := ac.spaceListNames(); !ok || names["soon"] == nil || reads != 2 {
+		t.Errorf("changed once: %v, %v after %d reads", names, ok, reads)
+	}
+	ac.SpaceLists.Store(kept)
+	reads, changes = 0, 9
+	if names, ok := ac.spaceListNames(); ok || reads != listNamesTries {
+		t.Errorf("changed at each read: %v after %d reads", names, reads)
+	}
+	if ac.SpaceLists.Load() != kept {
+		t.Error("names read under other settings were kept")
+	}
+}
+
+// The names of a space no store lists are kept while its registry looks
+// the same, and read again when it is replaced by hand, at the same size
+// and time too.
+func TestAnUnlistedSpacesListNamesAreKeptByItsRegistrysStamp(t *testing.T) {
+	accessOnDiskOnly(t, "a registry replaced by hand at the same size and time (os.Rename, os.Chtimes)")
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
+	ac.TakeSpacesNow()
+	if names, ok := ac.spaceListNames(); !ok || names["newplan"] == nil {
+		t.Fatalf("the names read: %v, %v", names, ok)
+	}
+	kept := ac.SpaceLists.Load()
+	if _, ok := ac.spaceListNames(); !ok || ac.SpaceLists.Load() != kept {
+		t.Error("read again while nothing changed")
+	}
+	reg := filepath.Join(ac.Cfg.Data, "frsh", "_tasks", "lists.json")
+	was, err := os.Stat(reg)
+	mustDo(t, err)
+	text, err := os.ReadFile(reg)
+	mustDo(t, err)
+	mustDo(t, os.WriteFile(reg+".new", []byte(strings.Replace(string(text), "newplan", "oldplan", 1)), 0o644))
+	mustDo(t, os.Chtimes(reg+".new", was.ModTime(), was.ModTime()))
+	mustDo(t, os.Rename(reg+".new", reg))
+	if names, ok := ac.spaceListNames(); !ok || names["oldplan"] == nil || names["newplan"] != nil {
+		t.Errorf("the names after the registry was replaced: %v, %v", names, ok)
+	}
+}
+
+// The spaces read by the disk are counted beside the stores' own, each
+// owner once.
+func TestTheListNamesOwnersAreTheSpacesOnceMade(t *testing.T) {
+	t.Parallel()
+	ac := everMadePrivate(t, "members = owner:owns\n")
+	everMadeRegistry(t, ac, "lone", "lonelist")
+	writeSpace(t, ac, "dev", "members = owner:owns\n")
+	everMadeRegistry(t, ac, "dev", "plan")
+	everMadeTake(t, ac)
+	owners, err := ac.listNameOwners(ac.Settings())
+	mustDo(t, err)
+	got := map[string]int{}
+	for _, o := range owners {
+		got[ac.Layout().OwnerFolder(o)]++
+	}
+	for _, folder := range []string{place.MainSpaceName, "dev", "lone", "~/owner/shed"} {
+		if got[folder] != 1 {
+			t.Errorf("%s counted %d times", folder, got[folder])
+		}
+	}
+	if len(got) != 4 {
+		t.Errorf("the owners: %v", got)
+	}
+}

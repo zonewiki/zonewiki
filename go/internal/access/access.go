@@ -1261,8 +1261,9 @@ func sameLength(s string) string {
 // (HideCommitNames; HideNames has no commit, and any such file hides it),
 // as the names the lists have today may have changed since (a list
 // renamed, deleted, its name given to another); and by those names too
-// (spaceListNames: the main space's and every made space's, whatever the
-// groups are called, a space with no file no one's), for a message read
+// (spaceListNames: the main space's and those of every space that is or
+// was a made one, whatever the groups are called: a space with no file is
+// no one's, one Make private ended its one user's), for a message read
 // without the commit's files.
 func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
 	return ac.HideCommitNames(user, storage.VersionAt{}, msg, hidden)

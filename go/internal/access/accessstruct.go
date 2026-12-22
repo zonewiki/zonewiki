@@ -106,8 +106,9 @@ type Access struct {
 		by   map[string]pagefiles.UnsavedFile
 	}
 
-	// SpaceLists: the made spaces' lists by name, and the look at the
-	// files they were read with (spaceListNames, spacelists.go): what a
+	// SpaceLists: the lists by name of every space that is or was a made
+	// one, whose they are, and the look at the files they were read with
+	// (spaceListNames, spacelists.go): what a
 	// commit message names only to who sees a space's tasks (HideNames),
 	// asked for every commit shown. Replaced whole.
 	SpaceLists atomic.Pointer[tasksyntax.SpaceListBook]

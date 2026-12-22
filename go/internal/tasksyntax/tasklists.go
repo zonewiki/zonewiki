@@ -90,11 +90,11 @@ func SpaceListOwners(spaces []string) []taskmodel.Owner {
 }
 
 // SpaceListBook: the spaces' lists by name (spaceListNames), the
-// spaces they were read from, and the look at their files taken before
+// owners they were read from, and the look at their files taken before
 // they were read, so that a change while they were read makes the next
 // call read them again.
 type SpaceListBook struct {
-	Spaces []string
+	Owners []taskmodel.Owner
 	Look   string
 	Names  map[string][]taskmodel.Owner
 }
