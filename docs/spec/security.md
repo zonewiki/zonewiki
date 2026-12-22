@@ -1047,7 +1047,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   So a page of a removed space is named there.
   Where each space has its repository, so is one of a space the wiki still has whose repository is missing or can't be opened, but for the URL, which is hidden: "main/dev/Plan (x)" and "main/x dev/Plan (x)" are read whole by who isn't in dev.
   That is so on reading alone: a message lands judged by the settings, which still name the space.
-  What stands before the name stays, also where it tells the page's title: "[Plan (wombat)](dev/plan)", "dev: Plan (wombat)" and "dev / Plan (wombat)" are not covered.
+  What stands before the name stays, also where it tells the page's title: `[Plan (wombat)](dev/plan)`, "dev: Plan (wombat)" and "dev / Plan (wombat)" are not covered.
   Who sees every file of the commit reads those files' names and the folders they are in whole, a space in the name too (`ownFiles`, `place.StoreLayout.OwnWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, in the message and in its Source, through `CommitSaid`.
   In such a name a word of another space ("dev/plan" in `main/dev/plan`, a page of the main space) hides that name alone, and the message goes on after it; the same path in a commit that doesn't write that page hides the rest of its line, however it is spelled.
   A folder reads as a page does, so the words tell nothing of what moved: "Move ~/alice/home/how to quit/ to main/notes/x/" reads "Move a private page to main/notes/x/", as "Rename ~/alice/home/how to quit to main/notes/plan" reads "Rename a private page to main/notes/plan".

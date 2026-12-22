@@ -44,7 +44,7 @@ Zonewiki reloads it when it changes, so nothing here needs a restart.
 # Zonewiki's settings and users (docs/spec/users.md). Zonewiki reloads this file when it changes.
 locale = de-AT
 hosts = wiki.example.org, nas.local
-noshare = #noshare, people/
+noshare = #noshare, main/people/
 
 [user alice]
 password = pbkdf2-sha256:600000:<salt>:<hash>

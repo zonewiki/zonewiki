@@ -627,7 +627,7 @@ The search modal lists nothing until something is typed (no recent pages, no Rec
 
 ### Pages not for sharing
 
-Which pages are not for sharing is the setting `noshare` in the settings file (`docs/spec/users.md`), comma-separated, e.g. `noshare = #noshare, #people, people/, personal/`; don't quote the value.
+Which pages are not for sharing is the setting `noshare` in the settings file (`docs/spec/users.md`), comma-separated, e.g. `noshare = #noshare, #people, main/people/, main/personal/`; don't quote the value.
 
 | Entry | Hides |
 |-------|-------|
