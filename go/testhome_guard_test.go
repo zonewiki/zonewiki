@@ -94,8 +94,8 @@ var testHomeFixtures = map[string]bool{
 	"internal/search testSearch": true, "internal/search New": true,
 	"internal/news testNews": true, "internal/news New": true,
 	"internal/spaces testSpaces": true, "internal/spaces New": true,
-	"internal/access testAccess": true, "internal/access NewIn": true,
-	"internal/store testStore": true, "internal/store NewIn": true, "internal/store New": true,
+	"internal/access testAccess": true,
+	"internal/store testStore":   true, "internal/store NewIn": true, "internal/store New": true,
 	"internal/mcp toolsFor": true, "internal/web web": true, "internal/web New": true, "internal/web newServer": true,
 }
 
