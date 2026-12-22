@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -281,6 +282,28 @@ func TestExportRefusesASpaceWhoseFolderIsAway(t *testing.T) {
 		}
 		if _, err := transferClosedExport(t, data); err == nil || !strings.HasPrefix(err.Error(), folder+": ") {
 			t.Errorf("%s away: %v", folder, err)
+		} else if !strings.Contains(err.Error(), "take the space's line out of that file") {
+			t.Errorf("%s away: no way out for who removed it: %v", folder, err)
+		}
+		// Done as said: a space never written in, in the wiki imported too.
+		list := filepath.Join(data, ".zone", store.ReposListName)
+		b, err := os.ReadFile(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := slices.DeleteFunc(strings.SplitAfter(string(b), "\n"), func(l string) bool { return strings.HasPrefix(l, folder+"\t") })
+		if err := os.WriteFile(list, []byte(strings.Join(lines, "")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		to := filepath.Join(t.TempDir(), "w")
+		if err := transferSpacesImport(t, transferSpacesExport(t, data), to); err != nil {
+			t.Fatalf("%s, its line taken out: %v", folder, err)
+		}
+		if _, err := os.Stat(filepath.Join(to, filepath.FromSlash(folder))); err == nil {
+			t.Errorf("%s, its line taken out: there again", folder)
+		}
+		if _, err := transferClosedExport(t, to); err != nil {
+			t.Errorf("%s, its line taken out: the wiki imported: %v", folder, err)
 		}
 	}
 	data := transferClosedWiki(t)

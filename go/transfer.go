@@ -301,7 +301,8 @@ func listedRepos(wk *wiki.Wiki, repos []exportRepo) ([]store.RepoMade, error) {
 	for _, m := range listed {
 		if m.How != "" && !slices.ContainsFunc(repos, func(r exportRepo) bool { return string(r.key) == m.Key }) {
 			return nil, fmt.Errorf("%s: Zonewiki made a repository for this space (%s/%s), and its folder isn't in %s: the archive would "+
-				"be without its pages. Put the folder back, then export again", m.Key, people.StateDirName, store.ReposListName, wk.Store.Cfg.Data)
+				"be without its pages. Put the folder back, then export again. If you removed it on purpose, stop Zonewiki and take "+
+				"the space's line out of that file: the export then holds the space without pages", m.Key, people.StateDirName, store.ReposListName, wk.Store.Cfg.Data)
 		}
 	}
 	return listed, nil
