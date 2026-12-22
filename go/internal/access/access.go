@@ -39,6 +39,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -360,12 +361,17 @@ func (ac *Access) SpaceGuidesReading() GuideReading {
 }
 
 // keepImports: imports read anew where they are older than a second or
-// forgotten (ForgetGuideReadings); under imports' lock.
+// forgotten (ForgetGuideReadings); under imports' lock. Why they were
+// listed part by part is said in the log when it changes or ends, not at
+// each reading.
 func (ac *Access) keepImports() {
 	if ac.imports.files != nil && time.Since(ac.imports.at) < time.Second {
 		return
 	}
 	r := ac.spaceGuidesReading()
+	if was := ac.imports.reading.byParts; r.byParts != was {
+		oplog.Logf("%s", cmp.Or(r.byParts, "the guides can be listed all at once again"))
+	}
 	ac.imports.files, ac.imports.reading, ac.imports.at = r.pulled(), r, time.Now()
 }
 
@@ -422,11 +428,16 @@ func (ac *Access) samePlace(root, a, b string) bool {
 // of a wiki that is public to read signs in first, a viewer changes
 // nothing, nor does a connection that only reads, nobody anything of an
 // ended space, who reads a space alone nothing there, and the wiki's
-// guide but its admins); anyone else no guide of a space but its owners.
+// guide but its admins); anyone else no guide of a space but its owners,
+// nor a page that is none while a guide it may be part of can't be read
+// (writesUnread).
 func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 	p := ac.PlaceOf(slug)
 	if !ac.Writes(p, user) {
 		return ac.WriteRefused(user, p)
+	}
+	if !ac.GuidePage(slug) {
+		return msgGuideUnreadWhy.With()
 	}
 	return MsgSpaceGuide.With(ac.SpaceTitle(p))
 }
@@ -1131,41 +1142,56 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 
 // EveryPart: the folders of the parts of the wiki that are listed each by
 // itself (storage.Under) where a listing of the whole fails, so that one
-// that can't be read takes nothing from the others; whoever may see them,
-// so what is told of one that failed asks first (Sees). On git the folder
-// of each store (Repositories); in a store that keeps the wiki whole
-// (SQLite), whose folders can't be asked past a damaged row, the places
-// the settings name: the main space's, each made space's, ended ones and
-// those whose file can't be read too, and each user's folder, their
-// personal and private spaces' in one. A folder no part holds is no
-// place's of the settings. The error where they can't be told: the
-// table's where it refuses, the spaces' files not listed (MadeUnread's
-// all), a layout without parts; never fewer parts.
+// that can't be read takes nothing from the others; A–Z, in both stores
+// the same. Each is one place's folder, which PlaceOf(part + "/page")
+// says: whoever is told of a part is judged by it (Sees), and nobody sees
+// one that is no one's now (a private space closed, or whose file can't
+// be read). On git they are the stores' folders (Repositories, those
+// made); in a store that keeps the wiki whole (SQLite), whose folders
+// can't be asked past a damaged row, the settings' (settingsParts). What
+// lies in no part is no one's (a folder of no space's file, of no user).
+// The error where they can't be told, never fewer parts: the table's
+// where it refuses, the spaces' files or a user's private spaces' not
+// listed, a layout without parts. The parts may change while they are
+// listed: who goes by all of them asks again after (keepListing).
 func (ac *Access) EveryPart() ([]string, error) {
 	l := ac.Layout()
 	if l != place.SpaceStores {
 		return nil, errNoParts
 	}
-	var out []string
-	if store.OpenerInUse() == nil {
-		repos, err := ac.Repositories()
-		for _, r := range repos {
-			out = append(out, r.Folder)
-		}
-		return out, err
+	if store.OpenerInUse() != nil {
+		return settingsParts(l, ac.Settings())
 	}
-	s := ac.Settings()
+	repos, err := ac.Repositories()
+	var out []string
+	for _, r := range repos {
+		out = append(out, r.Folder)
+	}
+	slices.Sort(out)
+	return out, err
+}
+
+// settingsParts: EveryPart's folders under l as the settings s name them, a page
+// there or not: the main space's, each made space's and each user's
+// personal space's, and their private spaces' (PrivateFiles).
+func settingsParts(l place.StoreLayout, s *people.Settings) ([]string, error) {
 	unread, all := s.Spaces().MadeUnread()
 	if all {
 		return nil, errSpacesUnread
 	}
-	out = append(out, l.MainFolder())
+	out := []string{l.MainFolder()}
 	for _, name := range slices.Concat(s.Spaces().Names(), unread) {
 		out = append(out, l.SpaceFolder(name))
 	}
-	for name := range s.Users {
-		if folder, ok := l.PrivateStoresFolder(name); ok {
-			out = append(out, folder)
+	for user := range s.Users {
+		names, unread := s.Spaces().PrivateFiles(user)
+		if unread {
+			return nil, errSpacesUnread
+		}
+		for _, name := range append(names, "") { // "": the personal space
+			if folder, ok := l.PrivateSpaceFolder(user, name); ok {
+				out = append(out, folder)
+			}
 		}
 	}
 	slices.Sort(out)

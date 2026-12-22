@@ -146,12 +146,18 @@ func TestSQLiteTaskFilesLieInTheOneStore(t *testing.T) {
 // comes to it fails.
 func seenStoresDamage(t *testing.T, ac *Access, rel string) {
 	t.Helper()
+	seenStoresStamp(t, ac, rel, "'broken'")
+}
+
+// seenStoresStamp sets the stamp of the row of rel to what the SQL says.
+func seenStoresStamp(t *testing.T, ac *Access, rel, value string) {
+	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.Join(ac.Cfg.Data, store.DBName)}).EscapedPath()+"?_pragma=busy_timeout(10000)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = ?", rel); err != nil {
+	if _, err := db.Exec("UPDATE entries SET stamp = "+value+" WHERE rel = ?", rel); err != nil {
 		t.Fatal(err)
 	}
 }

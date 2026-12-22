@@ -70,6 +70,17 @@ func (b *spaceBook) MadeUnread() (names []string, all bool) {
 	return names, false
 }
 
+// PrivateFiles: the names of user's private spaces with a file, the closed
+// ones and those whose file can't be read too, A–Z; unread where the
+// user's files, or the spaces' folder, can't be listed, or there is no
+// book: which there are isn't known then.
+func (b *spaceBook) PrivateFiles(user string) (names []string, unread bool) {
+	if b == nil || b.unread.all || b.unread.users[user] {
+		return nil, true
+	}
+	return slices.Sorted(maps.Keys(b.private[user])), false
+}
+
 // Unreadable: the spaces' files and folders b keeps as there but couldn't
 // read, relative to the wiki, A–Z: the spaces' folder itself where it
 // can't be listed, a user's folder of private spaces' files that can't

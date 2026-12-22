@@ -1,8 +1,10 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -79,7 +81,10 @@ func TestGuidePartsAnUnlistedSpaceStopsItsOwnAlone(t *testing.T) {
 	} {
 		t.Run(strings.ReplaceAll(c.folder, "/", "_"), func(t *testing.T) {
 			ac := guidePartsWiki(t)
-			before := guidePartsWrites(ac)
+			before, read := guidePartsWrites(ac), ac.SpaceGuidesReading()
+			if len(read.steps) != 3 || read.unreadAny() {
+				t.Fatalf("all listed: the guides pull in %v, unread %v", read.steps, read.unreadAny())
+			}
 			for _, w := range slices.Concat(c.lost, []string{"alice main/b", "alice zeta/b", "bob dev/b", "carol dev/b", "dana main/b", "alice ~/alice/plans/b"}) {
 				if !before[w] {
 					t.Fatalf("all listed, refused: %s", w)
@@ -103,6 +108,15 @@ func TestGuidePartsAnUnlistedSpaceStopsItsOwnAlone(t *testing.T) {
 			slices.Sort(lost)
 			if !slices.Equal(lost, c.lost) {
 				t.Errorf("refused since %s can't be listed: %q; want %q", c.folder, lost, c.lost)
+			}
+			now := ac.SpaceGuidesReading()
+			if now.unlisted != nil || len(now.failedIn) > 0 || !slices.Equal(now.unlistedIn, []string{c.folder}) {
+				t.Errorf("unread: %q, in %v, all %v; want %s alone", now.unlistedIn, now.failedIn, now.unlisted, c.folder)
+			}
+			for file, step := range read.steps {
+				if in := strings.HasPrefix(file, filepath.Join(ac.WikiRoot(), filepath.FromSlash(c.folder))+string(filepath.Separator)); !in && now.steps[file] != step {
+					t.Errorf("%s, pulled in at step %d before, at %d now", file, step, now.steps[file])
+				}
 			}
 		})
 	}
@@ -172,35 +186,43 @@ func TestGuidePartsKeepsWhatAPartMissed(t *testing.T) {
 	}
 }
 
-// Every place a page may be in lies in one part: the main space, a made
-// space, one ended, one whose file can't be read, a personal space and a
-// private one, closed too.
-func TestEveryPartHoldsEveryPlaceOnce(t *testing.T) {
+// The parts are the same in both stores, each one place's folder, as
+// PlaceOf says: the main space, a made space, one ended, one whose file
+// can't be read, each personal space, and each private space, one closed
+// and one whose file can't be read too. A folder in a user's that has no
+// space's file is in no part, and no one's.
+func TestEveryPartIsOnePlacesFolder(t *testing.T) {
 	ac := guidePartsWiki(t)
 	writeSpace(t, ac, "gone", "members = carol:owns\nended = yes\n")
-	writeSpace(t, ac, "torn", "members = carol:owns\n")
 	writeSpace(t, ac, "~alice/shut", "title = Shut\nended = yes\n")
-	torn := ac.StatePath("spaces", "torn")
-	if err := os.Chmod(torn, 0); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"torn", "~alice/rent"} {
+		writeSpace(t, ac, name, "title = Torn\n")
+		file := ac.StatePath("spaces", filepath.FromSlash(name))
+		if err := os.Chmod(file, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(file, 0o600) })
 	}
-	t.Cleanup(func() { _ = os.Chmod(torn, 0o600) })
 	ac.TakeSpacesNow()
-	storetest.GitOn(t, ac.Store, "gone", "torn", "~/alice/shut", "~/dana/home") // a store no page is in yet
-	parts, err := ac.EveryPart()
-	if err != nil {
-		t.Fatal(err)
+	places := map[string]place.Place{
+		"main": place.Everyone(), "dev": SpacePlace("dev"), "zeta": SpacePlace("zeta"), "gone": SpacePlace("gone"), "torn": SpacePlace("torn"),
+		"~/alice/plans": {Kind: place.OfUser, Name: "alice", Space: "plans"}, "~/alice/shut": {Kind: place.OfNoOne}, "~/alice/rent": {Kind: place.OfNoOne},
 	}
-	for _, folder := range []string{"main", "dev", "gone", "torn", "~/alice/home", "~/alice/plans", "~/alice/shut", "~/dana/home"} {
-		var in []string
-		for _, p := range parts {
-			if storage.Under(p).Covers(folder + "/x") {
-				in = append(in, p)
-			}
+	for _, user := range []string{"alice", "bob", "carol", "dana"} {
+		places["~/"+user+"/home"] = place.Place{Kind: place.OfUser, Name: user}
+	}
+	storetest.GitOn(t, ac.Store, "gone", "torn", "~/alice/shut", "~/alice/rent", "~/carol/home", "~/dana/home") // the stores no page is in yet
+	parts, err := ac.EveryPart()
+	if want := slices.Sorted(maps.Keys(places)); err != nil || !slices.Equal(parts, want) {
+		t.Fatalf("the parts: %q, %v; want %q", parts, err, want)
+	}
+	for _, folder := range parts {
+		if got := ac.PlaceOf(folder + "/page"); got != places[folder] {
+			t.Errorf("%s is the place %+v; want %+v", folder, got, places[folder])
 		}
-		if len(in) != 1 {
-			t.Errorf("%s lies in the parts %q of %q; want one", folder, in, parts)
-		}
+	}
+	if got := ac.PlaceOf("~/alice/trips/page"); got.Kind != place.OfNoOne {
+		t.Errorf("~/alice/trips, in no part, is the place %+v; want no one's", got)
 	}
 }
 
@@ -210,6 +232,15 @@ func TestEveryPartHoldsEveryPlaceOnce(t *testing.T) {
 func TestEveryPartUntoldIsAnError(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		ac := guidePartsWiki(t)
+		alices := ac.StatePath("spaces", "~alice")
+		if err := os.Chmod(alices, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(alices, 0o700) })
+		ac.TakeSpacesNow()
+		if parts, err := ac.EveryPart(); err == nil {
+			t.Errorf("alice's private spaces' files not listed: %q, no error", parts)
+		}
 		dir := ac.StatePath("spaces")
 		if err := os.Chmod(dir, 0); err != nil {
 			t.Fatal(err)
@@ -228,5 +259,87 @@ func TestEveryPartUntoldIsAnError(t *testing.T) {
 	none.SplitStores(place.OneStore, nil)
 	if parts, err := none.EveryPart(); err == nil {
 		t.Errorf("the layout before: %q, no error", parts)
+	}
+}
+
+// A part that comes while the parts are listed was listed by nobody: every
+// place is unread for that reading, never the new one's guides taken for
+// none.
+func TestGuidePartsAPartComeMeanwhileLeavesAllUnread(t *testing.T) {
+	ac := guidePartsWiki(t)
+	come := func() { writeSpace(t, ac, "late", "members = carol:owns\n") }
+	if store.OpenerInUse() == nil {
+		keys := ac.HistoryKeys()
+		come = func() { ac.SplitStores(place.SpaceStores, keys) }
+		ac.SplitStores(place.SpaceStores, slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == "zeta" }))
+	}
+	guidePartsUnlisted(t, ac, "dev")
+	r, listings := guideReader{ac: ac, placeOf: ac.PlaceOf}, 0
+	r.keepListing(func(in storage.Scope) error {
+		if listings++; listings == 2 { // the first part
+			come()
+		}
+		return ac.wikiPages().Names(context.Background(), in, func(string) bool { return true })
+	}, func(string) bool { return false })
+	if g := r.reading(nil, nil, nil); !g.unread(ac.PlaceOf("zeta/x")) || !g.unread(place.Everyone()) {
+		t.Error("a part came while the parts were listed, yet a place reads as listed")
+	}
+}
+
+// Who sees a page they may not change only because a guide couldn't be
+// read is told that, by no space's name, an owner of the main space too;
+// a guide's own words stay the guide's.
+func TestReadOnlyWhySaysAGuideIsUnread(t *testing.T) {
+	for _, c := range []struct{ folder, user string }{{"dev", "bob"}, {"main", "carol"}} {
+		ac := guidePartsWiki(t)
+		if !guidePartsWrites(ac)[c.user+" "+c.folder+"/b"] {
+			t.Fatalf("all listed, %s doesn't write %s/b", c.user, c.folder)
+		}
+		guidePartsUnlisted(t, ac, c.folder)
+		guidePartsWrites(ac)
+		for _, slug := range []string{c.folder + "/b", c.folder + "/new"} {
+			if got := ac.ReadOnlyWhy(AsUser(c.user), slug); !ac.ReadOnly(AsUser(c.user), slug) || got.String() != msgGuideUnreadWhy.With().String() {
+				t.Errorf("%s, %s: %s", c.user, slug, got)
+			}
+		}
+	}
+	ac := guidePartsWiki(t)
+	guidePartsUnlisted(t, ac, "dev")
+	guidePartsWrites(ac)
+	if got, want := ac.ReadOnlyWhy(AsUser("bob"), "dev/AGENTS"), MsgSpaceGuide.With(ac.SpaceTitle(SpacePlace("dev"))); got.String() != want.String() {
+		t.Errorf("dev's guide: %s; want %s", got, want)
+	}
+}
+
+// A space that can't be listed is said in the log once, not at each
+// reading, another one beside it is said again, and so is the end.
+func TestGuidePartsLogsAChangeAlone(t *testing.T) {
+	ac := guidePartsWiki(t)
+	said := func() []string {
+		return slices.DeleteFunc(strings.Split(stderrOf(t, func() { guidePartsWrites(ac) }), "\n"), func(line string) bool { return !strings.Contains(line, "the guides ") })
+	}
+	if got := said(); len(got) != 0 {
+		t.Errorf("all listed: %q", got)
+	}
+	for _, folder := range []string{"zeta", "dev"} {
+		guidePartsUnlisted(t, ac, folder)
+		if got := said(); len(got) != 1 || !strings.Contains(got[0], "in "+folder+" ") {
+			t.Errorf("%s not listed: %q; want one line naming it", folder, got)
+		}
+		if got := said(); len(got) != 0 {
+			t.Errorf("%s not listed, read again: %q; want nothing", folder, got)
+		}
+	}
+	for _, folder := range []string{"zeta", "dev"} {
+		if store.OpenerInUse() == nil {
+			if err := os.Chmod(filepath.Join(ac.Cfg.Data, folder), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		seenStoresStamp(t, ac, folder+"/b.md", "(SELECT stamp FROM entries WHERE rel = 'main/b.md')")
+	}
+	if got := said(); len(got) != 1 || !strings.Contains(got[0], "again") {
+		t.Errorf("all listed again: %q; want one line", got)
 	}
 }

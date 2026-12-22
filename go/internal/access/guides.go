@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"path/filepath"
@@ -147,6 +148,9 @@ type GuideReading struct {
 	// layout: the one the reading was read under, whose folders
 	// unlistedIn names.
 	layout place.StoreLayout
+	// byParts: why the guides were listed part by part (keepListing), for
+	// the log; "" where the whole wiki was.
+	byParts string
 }
 
 // unread: the reading may have missed what a guide of p pulls in.
@@ -319,6 +323,7 @@ type guideReader struct {
 	unlisted   error
 	failedIn   map[place.Place]bool
 	unlistedIn []string
+	byParts    string
 }
 
 // reading: the reading of starts, the steps they pull in at and pulls,
@@ -326,7 +331,7 @@ type guideReader struct {
 // both readings and their tests build it here, so none reads unlistedIn
 // as another layout's folders (a skipped folder counted as read).
 func (r *guideReader) reading(starts map[string]bool, steps map[string]int, pulls func(from, target string) bool) GuideReading {
-	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.ac.Layout()}
+	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.ac.Layout(), r.byParts}
 }
 
 // text: the text of the page whose file is file (absolute, resolved, in
@@ -354,30 +359,41 @@ func (r *guideReader) text(root, file string) (string, bool) {
 // keepListing: the spaces' guides listed by list, the whole wiki at once
 // or, where that fails (or skipped an entry it doesn't name), each part by
 // itself (EveryPart): what a part's listing says is kept (keep), and one
-// that failed leaves the places in its folder unread (unlistedIn), no
-// other's; any place's where the parts can't be told.
+// that failed leaves its place unread (unlistedIn), no other's; every
+// place is where the parts can't be told, or others are there once they
+// were listed (one that came meanwhile was listed by nobody). Why is kept
+// in byParts, for the log.
 func (r *guideReader) keepListing(list func(storage.Scope) error, guide func(slug string) bool) {
 	whole := list(storage.Whole())
 	if whole == nil || namesAllSkipped(whole) {
 		r.keep(whole, guide)
 		return
 	}
+	r.byParts = fmt.Sprintf("the guides are listed space by space, the whole wiki couldn't be: %v", whole)
 	parts, err := r.ac.EveryPart()
-	if err != nil {
-		r.keep(errors.Join(whole, err), guide)
-		return
-	}
-	oplog.Logf("the guides are listed space by space, the whole wiki couldn't be: %v", whole)
 	for _, folder := range parts {
 		err := list(storage.Under(folder))
 		if err == nil || namesAllSkipped(err) {
 			r.keep(err, guide)
 			continue
 		}
-		oplog.Logf("the guides in %s couldn't be listed: %v", folder, err)
+		r.byParts += fmt.Sprintf("; those in %s couldn't be: %v", folder, err)
 		r.unlistedIn = append(r.unlistedIn, strings.ToLower(folder))
 	}
+	if err == nil {
+		var now []string
+		if now, err = r.ac.EveryPart(); err == nil && !slices.Equal(now, parts) {
+			err = errPartsChanged
+		}
+	}
+	if err != nil {
+		r.byParts += fmt.Sprintf("; every space's count as unread: %v", err)
+		r.unlisted = cmp.Or(r.unlisted, err)
+	}
 }
+
+// errPartsChanged: why a listing by the parts is none of the wiki.
+var errPartsChanged = errors.New("the spaces changed while they were listed")
 
 // namesAllSkipped: err is a listing's skip that names every entry it left
 // out (storage.Skipped's Folders and Pages), all else handed out.

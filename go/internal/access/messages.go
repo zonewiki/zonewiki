@@ -86,7 +86,10 @@ const (
 	// title.
 	// msgGuideUnread: a write a guide that couldn't be read may be about.
 	msgGuideUnread said.Message = "Nothing was changed: a guide this may be part of couldn't be read just now, so who may change it can't be told. Try again in a moment."
-	MsgSpaceGuide  said.Message = "Only an owner of the space %s can change this page: it is a guide, which the " +
+	// msgGuideUnreadWhy: why a page that is no guide can't be changed while
+	// one it may be part of can't be read, on its view as in a refusal.
+	msgGuideUnreadWhy said.Message = "This page can't be changed just now: a guide it may be part of couldn't be read, so who may change it can't be told."
+	MsgSpaceGuide     said.Message = "Only an owner of the space %s can change this page: it is a guide, which the " +
 		"assistant of everyone in the space follows (or a page a guide pulls in). Ask one of its owners."
 )
 
