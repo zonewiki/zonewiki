@@ -256,3 +256,29 @@ func TestHeldPagesOnARefusingTable(t *testing.T) {
 		}
 	}
 }
+
+// Pages held while the wiki is kept in other stores (setLayout), or its
+// folder is taken again (TakeFolder), are closed over the stores they
+// had: their list is told before the table changes, never the emptied
+// one, which would read as a wiki without pages, nor the refusing one.
+func TestHeldPagesClosedBeforeTheTableChanges(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, st *Store){
+		"setLayout": func(_ *testing.T, st *Store) { st.SplitStores(st.Layout(), nil) },
+		"TakeFolder": func(t *testing.T, st *Store) {
+			if err := st.TakeFolder(st.Cfg); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, held := heldWiki(t)
+			change(t, st)
+			if err := held.Names(t.Context(), storage.Whole(), func(string) bool { return true }); !errors.Is(err, router.ErrClosed) {
+				t.Errorf("Names on pages held: %v, want router.ErrClosed", err)
+			}
+			if keys := held.Keys(); !slices.Equal(keys, []storage.StoreKey{"dev"}) {
+				t.Errorf("Keys of pages held: %q, want dev, as before", keys)
+			}
+		})
+	}
+}

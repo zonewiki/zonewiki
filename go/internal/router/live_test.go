@@ -177,7 +177,8 @@ func liveGone(t *testing.T, what string, err error) {
 
 // A store that goes while a call over several asks, one asked already
 // or one still to come, or that goes and comes back meanwhile, fails the
-// call: never a part of the answer without an error.
+// call: never a part of the answer without an error. One still to come is
+// never asked, back again or not: what it holds now isn't the call's.
 func TestRouterStoreGoneInAWalkIsAnError(t *testing.T) {
 	t.Parallel()
 	changes := map[string]func(l *liveList){
@@ -192,14 +193,17 @@ func TestRouterStoreGoneInAWalkIsAnError(t *testing.T) {
 				if skip != nil && name == "Folders of top" {
 					continue // whether a store holds something: a skip there is the call's failure itself
 				}
-				l, changed := liveOf("main", "dev"), false
+				l := liveOf("main", "dev")
+				var asked []Key
 				r := liveRouter(l, func(key Key) {
-					if !changed {
-						changed = true
+					if asked = append(asked, key); len(asked) == 1 {
 						change(l)
 					}
 				}, skip)
 				liveGone(t, name+", "+how+skipping, call(r))
+				if strings.HasPrefix(how, "to come") && slices.Contains(asked, "dev") {
+					t.Errorf("%s, %s%s: dev asked after it went", name, how, skipping)
+				}
 			}
 		}
 	}
