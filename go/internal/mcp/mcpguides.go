@@ -276,16 +276,14 @@ func guideFolder(g string) string {
 // guidedFolders: the folders with a guide of their own, as (folder, the
 // guide's title), the main space's own (the whole wiki's) first, the others in the order of a walk
 // of the folders; those user may see. Found in the store (GuidedFolders);
-// those it found where it skipped a folder it couldn't read (a list shown
-// keeps what it was handed), none where the listing failed otherwise, as
-// nothing to name is no gate: the write check reads the guides itself
-// (guidesFor).
-func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
-	folders, err := tl.wk.Pages.GuidedFolders() // those found beside a folder skipped
+// unread where a space user sees couldn't be listed, the others' found all
+// the same; none where nothing could be, as nothing to name is no gate: the
+// write check reads the guides itself (guidesFor).
+func (tl *Tools) guidedFolders(user asker.Asker) (out [][2]string, unread bool) {
+	folders, unread, err := tl.wk.Pages.GuidedFolders(user)
 	if err != nil {
 		oplog.Logf("the folders with guides couldn't be listed: %v", err)
 	}
-	var out [][2]string
 	for _, folder := range folders {
 		page := "page"
 		if folder != "" {
@@ -302,20 +300,24 @@ func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
 			}
 		}
 	}
-	return out
+	return out, unread
 }
+
+// guidesUnread: what the tool list says beside the folders with guides
+// where some of a space the user sees may be missing; it names no space.
+const guidesUnread = "- A part of the wiki couldn't be read just now: folders there may have guides too"
 
 // toolList: the tools for tools/list. read_guides' description names the
 // folders that have guides, so the model knows to read one before drafting
-// for it. Who changes nothing (a viewer, a connection that only reads) is
+// for it, and says so where some may be missing (guidesUnread). Who changes nothing (a viewer, a connection that only reads) is
 // given no tool that writes.
 func (tl *Tools) toolList(user asker.Asker) []map[string]any {
 	all := mcpTools
 	if tl.wk.Access.ChangesNothing(user) {
 		all = slices.DeleteFunc(slices.Clone(all), func(t map[string]any) bool { return writeTool(t["name"].(string)) })
 	}
-	folders := tl.guidedFolders(user)
-	if len(folders) == 0 {
+	folders, unread := tl.guidedFolders(user)
+	if len(folders) == 0 && !unread {
 		return all
 	}
 	var lines []string
@@ -328,6 +330,9 @@ func (tl *Tools) toolList(user asker.Asker) []map[string]any {
 	}
 	if len(folders) > guidedShown {
 		lines = append(lines, fmt.Sprintf("- … and %d more folders", len(folders)-guidedShown))
+	}
+	if unread {
+		lines = append(lines, guidesUnread)
 	}
 	tools := make([]map[string]any, len(all))
 	for i, t := range all {

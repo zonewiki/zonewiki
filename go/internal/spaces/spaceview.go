@@ -32,17 +32,18 @@ import (
 // SpaceShown: a space as the Spaces page shows it to someone.
 type SpaceShown struct {
 	people.Space
-	People  []string // the users its list takes in, A–Z
-	Owns    bool     // the one it is shown to owns it
-	Writes  bool     // they change what is in it (Writes): not who reads it alone, nor a viewer
-	In      bool     // the one it is shown to is in it
-	Manages bool     // they change its list and title and end it (ManagesSpace)
-	Lists   bool     // they mark it listed, or not (OwnsSpace)
-	Leaves  bool     // the list names them, and theirs isn't its last owning entry
-	Pages   int      // how many pages its folder holds
-	NoOwner bool     // no entry that owns takes in anyone who may change things
-	NoOne   []string // its entries that name no user and no group of the wiki
-	Main    bool     // the main space: never ended, its home the wiki's
+	People    []string // the users its list takes in, A–Z
+	Owns      bool     // the one it is shown to owns it
+	Writes    bool     // they change what is in it (Writes): not who reads it alone, nor a viewer
+	In        bool     // the one it is shown to is in it
+	Manages   bool     // they change its list and title and end it (ManagesSpace)
+	Lists     bool     // they mark it listed, or not (OwnsSpace)
+	Leaves    bool     // the list names them, and theirs isn't its last owning entry
+	Pages     int      // how many pages its folder holds
+	Uncounted bool     // its pages couldn't be listed: Pages is 0, and says nothing
+	NoOwner   bool     // no entry that owns takes in anyone who may change things
+	NoOne     []string // its entries that name no user and no group of the wiki
+	Main      bool     // the main space: never ended, its home the wiki's
 	// Restores: they bring it back, an ended space (RestoresSpace).
 	Restores bool
 }
@@ -173,7 +174,7 @@ func listedOwners(s *people.Settings, sp people.Space) []string {
 // spaceShown: the space name (main: the main space), as shown to user,
 // with pages its count of pages (spacePages) and named the names an entry
 // may name (entryNames), both worked out once for all the rows.
-func (sps *Spaces) spaceShown(user access.Asker, name string, pages map[string]int, named map[string]bool) (SpaceShown, bool) {
+func (sps *Spaces) spaceShown(user access.Asker, name string, pages pageCounts, named map[string]bool) (SpaceShown, bool) {
 	sp, ok := sps.spaceOf(name)
 	p, placed := managedPlace(name)
 	if !ok || !placed {
@@ -182,7 +183,7 @@ func (sps *Spaces) spaceShown(user access.Asker, name string, pages map[string]i
 	s := sps.Settings()
 	them := sps.PlacePeople(s, p)
 	v := SpaceShown{Space: sp, People: slices.Clone(them.In()), Owns: sps.OwnedBy(p, user), In: sps.Sees(p, user), Writes: sps.Writes(p, user),
-		Manages: sps.ManagesSpace(user, name), Lists: sps.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && sps.RestoresSpace(user, name)}
+		Manages: sps.ManagesSpace(user, name), Lists: sps.OwnsSpace(user, name), Pages: pages.of[name], Uncounted: pages.unread(name), Restores: sp.Ended && sps.RestoresSpace(user, name)}
 	for _, e := range sp.Entries {
 		if e.Who != place.EveryoneEntry && e.Who != place.AdminsEntry && !named[e.Who] {
 			v.NoOne = append(v.NoOne, e.Who)
@@ -200,15 +201,34 @@ func (sps *Spaces) spaceShown(user access.Asker, name string, pages map[string]i
 	return v, true
 }
 
+// pageCounts: how many pages each space holds, by its name (spacePages).
+type pageCounts struct {
+	of map[string]int
+	// unread: the pages of the space name couldn't be listed, so it has no
+	// count: never 0.
+	unread func(name string) bool
+}
+
+// said: the count of the space name in words (pagesSaid), "pages" where it
+// has none.
+func (c pageCounts) said(name string) said {
+	if c.unread(name) {
+		return msgPagesUncounted.With()
+	}
+	return pagesSaid(c.of[name])
+}
+
 // spacePages: how many pages each space holds, by its name: a made
 // space's folder under the layout (spaces/dev, dev), the main space
 // (main) the pages of the main space's place; from rq's list of the pages
-// (PageFiles), walked once for the request.
-func (sps *Spaces) spacePages(rq *shared.Req) map[string]int {
+// (PagesApart), walked once for the request: a space that couldn't be
+// listed has no count, and takes no other's away.
+func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 	out := map[string]int{}
 	l := sps.Layout()
+	files, unlisted, err := rq.PagesApart(sps.Content.Shared)
 	spaces := l.SpaceFolder("") // what a made space's folder starts with: "spaces/", nothing
-	for _, p := range rq.PageFiles(sps.Content.Shared) {
+	for _, p := range files {
 		switch {
 		case l.InSpaceFolder(p.Slug) && !l.InUserFolder(p.Slug):
 			name, _, _ := strings.Cut(strings.TrimPrefix(p.Slug, spaces), "/")
@@ -217,7 +237,13 @@ func (sps *Spaces) spacePages(rq *shared.Req) map[string]int {
 			out[place.MainSpaceFile]++
 		}
 	}
-	return out
+	return pageCounts{out, func(name string) bool {
+		folder := l.SpaceFolder(name)
+		if name == place.MainSpaceFile {
+			folder = l.MainFolder()
+		}
+		return err != nil || unlisted.Failed(folder)
+	}}
 }
 
 // FoldersNoSpace: the folders in spaces/ that are no space, for an admin:

@@ -39,6 +39,7 @@ type Req struct {
 	stats      []pagefiles.PageStat  // the same with their mtimes, once
 	around     []pagefiles.PageFile  // PageFiles where that listing failed, once
 	shown      []pagefiles.PageStat  // ShownStats where it failed, once
+	apart      *apartList            // StatsApart where it failed, once
 	TasksTimes string                // TasksMtimes, once (tasksKeyFor)
 	slugs      map[string]bool
 	Lists      map[string]tasksyntax.ListInfo
@@ -198,6 +199,94 @@ func (rq *Req) ShownStats(sh *Shared) (stats []pagefiles.PageStat, whole bool, e
 		rq.shown = out
 	}
 	return out, false, nil
+}
+
+// apartList: a listing part by part (StatsApart), kept for the request.
+type apartList struct {
+	stats    []pagefiles.PageStat
+	unlisted access.Unlisted
+}
+
+// StatsApart: ListedStats for what every asker shares (an index, a count,
+// the page's last commits), so that one space that can't be listed stops
+// nobody outside it: where the listing of the whole failed, the pages of
+// each part of the wiki that could be listed by itself (Access.ByParts),
+// the parts A–Z, and what is left out (unlisted: ask it of a page that
+// isn't among them, and of the asker). A part that failed hands over
+// nothing, the pages it gave before it failed neither. The error where the
+// parts can't be told or the request ended: nothing is known then. Never
+// for what writes or judges names, which goes on refusing by the whole's
+// error (PageListing, Access.IterPagesStrict). Once per request.
+func (rq *Req) StatsApart(sh *Shared) (stats []pagefiles.PageStat, unlisted access.Unlisted, err error) {
+	if rq != nil && rq.apart != nil {
+		return rq.apart.stats, rq.apart.unlisted, nil
+	}
+	if stats, err = rq.ListedStats(sh); err == nil {
+		return stats, access.Unlisted{}, nil
+	}
+	return rq.listApart(sh)
+}
+
+// PagesApart: StatsApart's pages without their stamps, which a healthy
+// wiki's listing doesn't look up for them (PageListing).
+func (rq *Req) PagesApart(sh *Shared) ([]pagefiles.PageFile, access.Unlisted, error) {
+	if rq == nil || rq.apart == nil {
+		if files, err := rq.PageListing(sh); err == nil {
+			return files, access.Unlisted{}, nil
+		}
+	}
+	stats, unlisted, err := rq.listApart(sh)
+	if err != nil {
+		return nil, unlisted, err
+	}
+	files := make([]pagefiles.PageFile, len(stats))
+	for i, p := range stats {
+		files[i] = p.PageFile
+	}
+	return files, unlisted, nil
+}
+
+// listApart: StatsApart once the listing of the whole failed.
+func (rq *Req) listApart(sh *Shared) ([]pagefiles.PageStat, access.Unlisted, error) {
+	if rq != nil && rq.apart != nil {
+		return rq.apart.stats, rq.apart.unlisted, nil
+	}
+	ctx := rq.Context()
+	if err := ctx.Err(); err != nil {
+		return nil, access.Unlisted{}, err
+	}
+	type partStats struct {
+		part  string
+		stats []pagefiles.PageStat
+	}
+	var parts []partStats
+	unlisted, err := sh.ByParts(ctx, func(in storage.Scope, part string) error {
+		sh.PageWalks.Add(1)
+		of := partStats{part: part}
+		err := sh.PageStore().List(ctx, in, func(pi storage.PageInfo) bool {
+			of.stats = append(of.stats, pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
+			return true
+		})
+		if sk, ok := storage.SkippedOf(err); ok {
+			sh.logSkipped(sk.Entries...)
+			err = nil
+		}
+		parts = append(parts, of)
+		return err
+	})
+	if err != nil {
+		return nil, access.Unlisted{}, err
+	}
+	out := []pagefiles.PageStat{}
+	for _, of := range parts {
+		if !unlisted.Failed(of.part) {
+			out = append(out, of.stats...)
+		}
+	}
+	if rq != nil {
+		rq.apart = &apartList{out, unlisted}
+	}
+	return out, unlisted, nil
 }
 
 // ListSeen: the pages of the places rq's user sees (Access.SeenScope)

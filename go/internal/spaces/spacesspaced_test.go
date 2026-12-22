@@ -79,8 +79,8 @@ func TestSpacedSpacePagesCountEachStoresPages(t *testing.T) {
 	w := spacesSpacedWiki(t, map[string]string{"main/a": "# A\n", "main/b/c": "# C\n", "dev/x": "# X\n", "dev/y/z": "# Z\n",
 		"~/alice/home/p": "# P\n", "~/alice/journal/q": "# Q\n"})
 	got := w.spacePages(&shared.Req{User: access.AsUser("alice")})
-	if want := map[string]int{place.MainSpaceFile: 2, "dev": 2}; !maps.Equal(got, want) {
-		t.Errorf("%v, want %v", got, want)
+	if want := map[string]int{place.MainSpaceFile: 2, "dev": 2}; !maps.Equal(got.of, want) || got.unread("dev") || got.unread(place.MainSpaceFile) {
+		t.Errorf("%v, want %v", got.of, want)
 	}
 }
 

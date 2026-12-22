@@ -38,6 +38,7 @@ var sharedNotUsedAbove = map[string]string{
 	"MsgListsMadeInPart":      forTheOtherLayersTests,
 	"PlaceLanding.TheirPlace": "the embedded TheirPlace, whose Pages, Tasks and Regs a list's rename (go/internal/tasks) fills",
 	"PublicNear":              forWikiExternalTests,
+	"Req.StatsApart":          "the listing by parts with its stamps, for the search's indexes and the last commits, whose pieces take this entry away",
 	"TicketsPerUser":          forOtherTests,
 	"Shared.SignedIn":         forWikiTests,
 	"Shared.SignedInCopies":   forWikiTests,

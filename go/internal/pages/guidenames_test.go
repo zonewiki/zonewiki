@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -31,7 +32,7 @@ func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 		if got, err := cn.GuidesIn("main/nowhere"); err != nil || len(got) != 0 {
 			t.Errorf("a folder not there: %v, %v", got, err)
 		}
-		if got, err := cn.GuidedFolders(); err != nil || !slices.Equal(got, []string{"main", "main/a/b", "main/a-c"}) {
+		if got, _, err := cn.GuidedFolders(access.AsUser("alice")); err != nil || !slices.Equal(got, []string{"main", "main/a/b", "main/a-c"}) {
 			t.Errorf("the guided folders: %v, %v", got, err)
 		}
 		file := cn.GuideFile("main/a/b/AGENTS")

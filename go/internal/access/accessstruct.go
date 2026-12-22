@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -65,6 +66,10 @@ type Access struct {
 		files   map[string]bool
 		reading GuideReading
 	}
+
+	// partsSaid: the parts of the wiki that couldn't be listed (ByParts),
+	// as the log has them.
+	partsSaid oplog.Said
 
 	// GuidePulls: the pages the wiki's guide pulls in (WikiGuidePulls),
 	// which are its place: looked up at most once a second (the guide's

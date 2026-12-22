@@ -484,13 +484,13 @@ func (sps *Spaces) sightSaid(sp people.Space, lose, gain []string) (sight said, 
 	}
 	switch {
 	case len(lose) > 0 && main && len(gain) > 0 && pulled > 0:
-		return msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, pagesSaid(sps.spacePages(nil)[place.MainSpaceFile]), peopleSaid(gain), pulled), true
+		return msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile), peopleSaid(gain), pulled), true
 	case len(lose) > 0 && main && len(gain) > 0:
-		return msgMainTakesShows.With(peopleSaid(lose), sp.Title, pagesSaid(sps.spacePages(nil)[place.MainSpaceFile]), peopleSaid(gain)), true
+		return msgMainTakesShows.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile), peopleSaid(gain)), true
 	case len(lose) > 0 && main && pulled > 0:
-		return msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, pagesSaid(sps.spacePages(nil)[place.MainSpaceFile]), pulled), true
+		return msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile), pulled), true
 	case len(lose) > 0 && main:
-		return msgMainTakesFrom.With(peopleSaid(lose), sp.Title, pagesSaid(sps.spacePages(nil)[place.MainSpaceFile])), true
+		return msgMainTakesFrom.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile)), true
 	case len(lose) > 0 && len(gain) > 0:
 		return msgSpaceTakesShows.With(peopleSaid(lose), sp.Title, peopleSaid(gain)), true
 	case len(lose) > 0:

@@ -316,14 +316,14 @@ func naiveEndedSpaces(wk *spacesTestWiki, user access.Asker) []SpaceShown {
 
 // naiveSpaceShown: spaceShown worked out anew: the names an entry may
 // name and the people its list would take in, for each space.
-func naiveSpaceShown(wk *spacesTestWiki, user access.Asker, name string, pages map[string]int) (SpaceShown, bool) {
+func naiveSpaceShown(wk *spacesTestWiki, user access.Asker, name string, pages pageCounts) (SpaceShown, bool) {
 	sp, ok := wk.spaceOf(name)
 	p, placed := managedPlace(name)
 	if !ok || !placed {
 		return SpaceShown{}, false
 	}
 	v := SpaceShown{Space: sp, People: naivePlaceSeers(wk, p), Owns: wk.OwnedBy(p, user), In: wk.Sees(p, user), Writes: wk.Writes(p, user),
-		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
+		Manages: wk.ManagesSpace(user, name), Lists: wk.OwnsSpace(user, name), Pages: pages.of[name], Restores: sp.Ended && wk.RestoresSpace(user, name)}
 	s := wk.Settings()
 	named := map[string]bool{}
 	for n := range s.Users {

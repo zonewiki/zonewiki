@@ -223,9 +223,9 @@ func (wk *Wiki) SpaceImport(rq *shared.Req, slug string) string {
 	if who == "" || wk.ImportFor(rq.User, who, "") != who {
 		return ""
 	}
-	files, err := rq.PageListing(wk.Shared)
-	if err != nil {
-		return "" // a listing that failed tells nothing: no "no pages yet"
+	files, unlisted, err := rq.PagesApart(wk.Shared)
+	if err != nil || unlisted.Failed(slug) {
+		return "" // a space that couldn't be listed tells nothing: no "no pages yet"
 	}
 	for _, f := range files {
 		if f.Slug != slug && ac.PlaceOf(f.Slug) == p {

@@ -25,7 +25,8 @@ func TestAnUnreadableFolderHidesNoOtherGuidedFolder(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
 	var folders []string
-	for _, f := range toolsFor(wk).guidedFolders(access.AsUser("alice")) {
+	found, _ := toolsFor(wk).guidedFolders(access.AsUser("alice"))
+	for _, f := range found {
 		folders = append(folders, f[0])
 	}
 	if !slices.Equal(folders, []string{"main", "main/garden"}) {

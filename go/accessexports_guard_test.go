@@ -34,7 +34,7 @@ import (
 // so that a later rename fails the guard (each name must still be there)
 // instead of emptying it.
 var accessExports = []string{
-	"Access.AddressedPlace", "Access.AdminAt", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
+	"Access.AddressedPlace", "Access.AdminAt", "Access.AppendSpaceLog", "Access.ByParts", "Access.CapRefused", "Access.CarriedWith",
 	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.MakePrivateHeldSpaceFiles", "Access.ShareHeldMayWrite", "Access.ShareHeldSpaceFiles", "Access.WriteHeldSpaceFile",
 	"Access.EndGoneUsersGrants", "Access.EveryPart", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory", "Access.HistoryHas", "Access.LogOfStores",
 	"Access.HistoryOfRel", "Access.HistoryIn", "Access.HistoryKeys", "Access.HistoryOfVersion", "Access.HistoriesIn", "Access.HistoryRels",
@@ -52,7 +52,7 @@ var accessExports = []string{
 	"Access.SeesIn", "Access.SeesTaskFiles", "Access.SeesTasksAt", "Access.SettingsUnder", "Access.SpaceFileCutOff",
 	"Access.SpaceWords", "Access.TakeSpaces", "Access.TakeSpacesNow", "Access.TaskFilesFolders",
 	"Access.TaskFolderAnywhere", "Access.TaskFolderHolds", "Access.TaskPrivateSpaces", "Access.TaskSpaces", "Access.UnderBoth",
-	"Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadFiles", "Access.UploadsKept", "Access.WalkMainPages",
+	"Unlisted", "Unlisted.Failed", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnmakeSpace", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.UploadFiles", "Access.UploadsKept", "Access.WalkMainPages",
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
 	"Access.WritesIn", "Access.WriteSpaceFile",

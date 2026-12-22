@@ -31,7 +31,7 @@
       {{- end}}
       {{- if $s.In}} <span class="user-you space-role">· you {{if $s.Owns}}own it{{else if $s.Writes}}write in it{{else}}read in it{{end}}</span>{{end}}
       {{- if and $s.Listed $.Listing}} <span class="user-you space-listed">· listed</span>{{end}}
-      {{- if $.Admin}} <span class="user-you space-pages">· {{$s.Pages}} pages</span>{{end}}
+      {{- if and $.Admin (not $s.Uncounted)}} <span class="user-you space-pages">· {{$s.Pages}} pages</span>{{end}}
       {{- if $s.NoOwner}} <span class="users-error space-no-owner">· without an owner</span>{{end}}
       {{- with $s.NoOne}} <span class="users-error space-no-one">· naming no one: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}
       {{- with $s.Unread}} <span class="users-error space-unread">· can't be read: {{range $i, $w := .}}{{if $i}}, {{end}}{{$w}}{{end}}</span>{{end}}

@@ -102,7 +102,7 @@ func TestTheWikisGuideInAnotherCaseIsGiven(t *testing.T) {
 	if !strings.Contains(text.String(), "main/Wiki-Guide: # G\n\n# Style\n\nRule S.") {
 		t.Errorf("given:\n%s", text.String())
 	}
-	if folders := toolsFor(wk).guidedFolders(asker.Asker{}); len(folders) != 1 || folders[0][0] != "main" {
+	if folders, _ := toolsFor(wk).guidedFolders(asker.Asker{}); len(folders) != 1 || folders[0][0] != "main" {
 		t.Errorf("guided folders: %v", folders)
 	}
 }

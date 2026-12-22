@@ -80,15 +80,14 @@ func TestOnSQLiteAnImportLandsWithItsHome(t *testing.T) {
 	}
 }
 
-// The guided folders the store could list are given with its Skipped: a
-// list shown keeps what it was handed.
+// The guided folders the store could list are given where it skipped a
+// folder: a list shown keeps what it was handed, no part of the wiki unread.
 func TestGuidedFoldersGivesWhatItFoundBesideASkip(t *testing.T) {
 	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return guidedFoldersSkipping{s} })
 	writersLand(t, cn, "alice", "main/a/AGENTS.md", "# A\n", false)
-	got, err := cn.GuidedFolders()
-	var skipped *storage.Skipped
-	if !errors.As(err, &skipped) || !slices.Contains(got, "main/a") {
-		t.Errorf("%v, %v; want main/a with the Skipped", got, err)
+	got, unread, err := cn.GuidedFolders(access.AsUser("alice"))
+	if err != nil || unread || !slices.Contains(got, "main/a") {
+		t.Errorf("%v, %v; want main/a", got, err)
 	}
 }
 

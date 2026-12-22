@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -76,12 +77,18 @@ func guidesSkipped(l place.StoreLayout, folder string, err error) bool {
 
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the
 // main space's own (StoreLayout.MainFolder: the whole wiki's guides)
-// first, the others in the order a walk of the folders meets them. An error where the store couldn't list every page, with what it
-// found where it is a storage.Skipped (a folder it couldn't read: a list
-// shown keeps what it was handed), none with any other.
-func (pg *Pages) GuidedFolders() ([]string, error) {
+// first, the others in the order a walk of the folders meets them. Of a
+// part of the wiki that couldn't be listed there are none, unread where
+// user sees such a part (Req.PagesApart); a folder the store skipped is left
+// out (logged). An error where nothing could be listed.
+func (pg *Pages) GuidedFolders(user access.Asker) (folders []string, unread bool, err error) {
+	pages, unlisted, err := (*shared.Req)(nil).PagesApart(pg.Shared)
+	if err != nil {
+		return nil, false, err
+	}
 	seen, l := map[string]bool{}, pg.Layout()
-	err := pg.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
+	for _, p := range pages {
+		slug := p.Slug
 		folder, name := "", slug
 		if i := strings.LastIndex(slug, "/"); i >= 0 {
 			folder, name = slug[:i], slug[i+1:]
@@ -89,19 +96,16 @@ func (pg *Pages) GuidedFolders() ([]string, error) {
 		if guideKind(l, folder, name) != 0 {
 			seen[folder] = true
 		}
-		return true
-	})
-	if err != nil && !storage.OnlySkipped(err) {
-		return nil, err
 	}
-	folders, top := []string{}, l.MainFolder()
+	folders = []string{}
+	top := l.MainFolder()
 	if seen[top] {
 		folders = append(folders, top)
 		delete(seen, top)
 	}
 	return slices.AppendSeq(folders, slices.Values(slices.SortedFunc(maps.Keys(seen), func(a, b string) int {
 		return slices.Compare(strings.Split(a, "/"), strings.Split(b, "/"))
-	}))), err
+	}))), unlisted.SeenBy(user), nil
 }
 
 // GuideFile: the name the guide readings (access.GuideReading) give the

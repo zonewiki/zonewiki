@@ -256,6 +256,8 @@ const (
 const (
 	msgOnePage    message = "1 page"
 	msgPagesCount message = "%d pages"
+	// msgPagesUncounted: in their place where they couldn't be listed.
+	msgPagesUncounted message = "pages"
 )
 
 // Changing who is in a group (GroupPeopleOp).
