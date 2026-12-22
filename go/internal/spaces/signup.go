@@ -21,7 +21,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -29,7 +28,6 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 )
 
 // How long a sign-up link works.
@@ -226,15 +224,17 @@ func (sps *Spaces) authoredBy(name string) bool {
 	return sps.HistoryHas(storage.LogAsk{In: storage.Whole(), Author: name})
 }
 
-// namedInTasks: a shared or a group's list names name among its owners, or
-// a task as its assignee or a follower: what a user is named in that others
-// wrote. A file that can't be read may name them: named.
+// namedInTasks: a list of any owner's names name among its owners, or a
+// task as its assignee or a follower: what a user is named in that others
+// wrote; in a closed space too, which may be opened again. A file that
+// can't be read may name them: named.
 func (sps *Spaces) namedInTasks(name string) bool {
-	owners := []access.Owner{taskmodel.SharedOwner()}
-	for _, g := range access.KnownGroups(sps.Settings()) {
-		owners = append(owners, taskmodel.SpaceOwner(g))
+	owners := sps.TaskFiles.EveryOwner()
+	closed, err := sps.TaskFiles.ClosedSpaces(owners)
+	if err != nil {
+		return true
 	}
-	for _, o := range owners {
+	for _, o := range append(owners, closed...) {
 		reg, err := sps.TaskFiles.ReadListsStrict(o)
 		if err != nil {
 			return true
@@ -248,6 +248,13 @@ func (sps *Spaces) namedInTasks(name string) bool {
 	every, err := sps.TaskFiles.EveryStrict()
 	if err != nil {
 		return true
+	}
+	for _, o := range closed {
+		open, done, err := sps.TaskFiles.OwnerTasksStrict(o)
+		if err != nil {
+			return true
+		}
+		every = append(append(every, open...), done...)
 	}
 	for _, t := range every {
 		if t.Assignee == name || slices.Contains(t.Followers, name) {
