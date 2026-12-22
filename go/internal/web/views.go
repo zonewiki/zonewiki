@@ -70,9 +70,6 @@ func (f wikiFolders) PrivateSpace(name string) string {
 
 var funcs = template.FuncMap{
 	"url": mdtext.PathURL,
-	// userFolder: a user's folder as users.html names it, under the old
-	// layout; new.html and import.html name the wiki's (wikiFolders).
-	"userFolder": place.OneStore.UserFolder,
 	// public: the URL of a file of public/, under its stamp (publicURL).
 	"public": publicURL,
 	"dict": func(kv ...any) M {

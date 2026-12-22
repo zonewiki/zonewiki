@@ -26,8 +26,8 @@ var (
 )
 
 // A wiki folder under spaces/ that a template shows to the reader is handed
-// in from Go (the template funcs spaceFolder, userFolder,
-// privateSpaceFolder, spelled by package place), never written in
+// in from Go (wikiFolders, or a view's field,
+// spelled by package place), never written in
 // the template's text, so that a change of the layout is made in place
 // alone. The test fails for a template text outside action="/spaces/…"
 // and href="/spaces/…" (URL routes) that holds spaces/, but for the texts
@@ -65,7 +65,7 @@ func TestNoTemplateTextSpellsAFolderUnderSpaces(t *testing.T) {
 	}
 	slices.Sort(found)
 	if len(found) > 0 {
-		t.Errorf("a template's text spells a folder under spaces/:\n%s\nHand it in with the funcs spaceFolder, userFolder, or privateSpaceFolder; "+
+		t.Errorf("a template's text spells a folder under spaces/:\n%s\nHand it in from Go (wikiFolders, or a view's field); "+
 			"or, where it is no folder of the wiki's pages, list its file and text in templateLayoutExceptions with why.", strings.Join(found, "\n"))
 	}
 	for key, why := range templateLayoutExceptions {

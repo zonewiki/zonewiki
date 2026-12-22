@@ -68,12 +68,9 @@ func TestLayoutNamesGuardRefusesItsPlants(t *testing.T) {
 			t.Errorf("%q in an unlisted func of access: refused %v, want %v (%q)", c.body, len(found) > 0, c.refused, found)
 		}
 	}
-	// views.go's listed decl is its var funcs alone: another var there is refused.
-	for name, refused := range map[string]bool{"funcs": false, "other": true} {
-		found := layoutNamesFound("internal/web/views.go", "package x\n\nvar "+name+" = place.OneStore\n", map[layoutFunc]bool{})
-		if (len(found) > 0) != refused {
-			t.Errorf("var %s of views.go naming a layout: refused %v, want %v", name, len(found) > 0, refused)
-		}
+	// A var that names a layout is refused like a func.
+	if found := layoutNamesFound("internal/web/views.go", "package x\n\nvar other = place.OneStore\n", map[layoutFunc]bool{}); len(found) == 0 {
+		t.Error("a var naming a layout isn't refused")
 	}
 }
 
@@ -128,7 +125,6 @@ var layoutTodayFuncs = map[layoutFunc]string{
 	{"internal/history/gitstore.go", "NoDeltaForUploads"}:       "the uploads' globs of the one repository at Data/.git (design-R7 section 5, F11)",
 	{"internal/pagefiles/pages.go", "LinkTarget"}:               "6b's, until it is handed a From (design-R7, R7h's list)",
 	{"internal/pagefiles/pages.go", "RelHref"}:                  "6b's, until it is handed a From (design-R7, R7h's list)",
-	{"internal/web/views.go", "funcs"}:                          "the templates' folder words: templates are 6e's (design-R7 section 5)",
 	{"internal/wiki/wikitest/wikitest.go", "OldLayout"}:         "the upgrade from 0.7's folders into today's, for the tests",
 	{"internal/wiki/wikitest/spacestores.go", "OnSpaceStores"}:  "the tests' split of a wiki among stores (store.Store.SplitStores)",
 	{"internal/wiki/wikitest/wikitest.go", "New"}:               "a test's pages named by wiki rels of today's layout, one in no store's folder refused (place.StoreOf)",
