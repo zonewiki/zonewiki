@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
@@ -295,36 +294,44 @@ func TestMoveFolderTakesAnIndexWithAPrivateHomesText(t *testing.T) {
 	}
 }
 
-// Text not in git yet, of a page in the space or of one of dev that links
-// there, is committed first; where that can't be (a stopped git's
-// index.lock), the move is refused with nothing written.
+// Text not in the history yet, of a page in the space or of one of dev that
+// links there, is committed first; where that commit fails, the move into
+// a space's top or a folder of it is refused with nothing written.
 func TestMoveTopRefusesWhereADraftCantBeCommittedFirst(t *testing.T) {
-	storeOnDiskOnly(t, "a stopped git's index.lock")
-	for _, locked := range []string{moveTopFrom, "dev"} {
-		t.Run(strings.ReplaceAll(locked, "/", "-"), func(t *testing.T) {
-			pg := moveTopOnGit(t, map[string]string{moveTopFrom + "/a": "# A\n"})
-			clock(t, pg, time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
-			was := map[string]string{moveTopFrom + "/a": "# A\n\ntyped\n", "dev/x": "# X\n\n[[/~/alice/journal/a]] bob's\n"}
-			x1LandDraft(t, pg, moveTopFrom+"/a.md", "alice", was[moveTopFrom+"/a"])
-			x1LandDraft(t, pg, "dev/x.md", "bob", was["dev/x"])
-			lock := filepath.Join(pg.Cfg.Data, filepath.FromSlash(locked), ".git", "index.lock")
-			if err := os.WriteFile(lock, nil, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := moveTopMove(t, pg, "dev/journal"); err == nil || pagefiles.WrittenAnyway(err) {
-				t.Errorf("the move: %v, want refused", err)
-			}
-			if err := os.Remove(lock); err != nil {
-				t.Fatal(err)
-			}
-			for slug, text := range was {
-				if got := storePage(pg, slug+".md"); got != text {
-					t.Errorf("%s holds %q, want %q", slug, got, text)
+	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
+		for _, draft := range []struct{ slug, by, text string }{
+			{moveTopFrom + "/a", "alice", "# A\n\ntyped\n"},
+			{"dev/x", "bob", "# X\n\n[[/~/alice/journal/a]] bob's\n"},
+		} {
+			for _, to := range []string{"dev", "dev/journal"} {
+				pg := wiki(t, map[string]string{moveTopFrom + "/a": "# A\n", moveTopFrom + "/b": "# B\n"})
+				x1LandDraft(t, pg, draft.slug+".md", draft.by, draft.text)
+				was := map[string]string{moveTopFrom + "/a": storePage(pg, moveTopFrom+"/a.md"), moveTopFrom + "/b": "# B\n", "dev/x": storePage(pg, "dev/x.md")}
+				commits := 0
+				pg.Steps = func(step store.Step, _ store.Landing) error {
+					if step != store.StepCommit {
+						return nil
+					}
+					if commits++; commits == 1 {
+						return errors.New("the commit failed")
+					}
+					return nil
 				}
+				if _, err := moveTopMove(t, pg, to); err == nil || pagefiles.WrittenAnyway(err) || commits == 0 {
+					t.Errorf("%s to %s: %v after %d commits, want refused at the first", draft.slug, to, err, commits)
+				}
+				if was[draft.slug] != draft.text {
+					t.Fatalf("%s isn't a draft: %q", draft.slug, was[draft.slug])
+				}
+				for slug, text := range was {
+					if got := storePage(pg, slug+".md"); got != text {
+						t.Errorf("%s to %s: %s holds %q, want %q", draft.slug, to, slug, got, text)
+					}
+				}
+				moveTopHolds(t, pg, map[string]bool{to + "/a": false, to + "/b": false})
 			}
-			moveTopHolds(t, pg, map[string]bool{"dev/journal/a": false})
-		})
-	}
+		}
+	})
 }
 
 // No folder's name given is refused saying that one is wanted.

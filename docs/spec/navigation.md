@@ -139,7 +139,9 @@ It is how a space's pages are found without a search or a link: its table of con
   The dialog opened again holds the target asked about, the space chosen and the path in it (none for a space's top), so the yes goes where the question said; sent with another space or path it is no yes, and the move asks about that one.
   The same path in the folder's own space renames the folder.
   A move of all of a private space's pages goes on to the new folder with `?said=<code>`, by which the view tells the mover, in fixed words, that the space is still there and what stayed in it.
-  The code is signed for the mover and the folder (`moveSaidCode`): the address tells anyone else nothing, and nothing is said in sharing mode; the script takes it out of the address once said.
+  The code is signed for the mover and the folder (`moveSaidCode`): to anyone else the view says nothing, as to anyone in sharing mode, and the code tells them neither whose space it was nor which.
+  That the parameter is there does tell something: that the folder's pages came from somebody's private space, all of them at once.
+  So the script takes it out of the address once the line is said; without JavaScript it stays until the next click, and a link copied before that has it.
   Where the target is in no space offered (one they no longer write in, no folder in the main space), the dialog says the refusal and holds what it opens with, never no space chosen.
   A page of the folder the asker sees but doesn't find in it (in sharing mode one not for sharing, a page the wiki's guide pulls in) moves with it, as it does for the assistant, and the question may name it as it names it to the assistant.
 

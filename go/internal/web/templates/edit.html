@@ -79,7 +79,7 @@
   </div>
   {{- end}}
   {{- with .Paste}}{{template "paste_hint" .}}{{end}}
-  {{- with .OldCopy}}<p class="page-reads old-copy" role="status">{{.}}</p>{{end}}
+  {{- with .OldCopy}}<p class="page-reads old-copy" role="status" data-said="old_copy old_at">{{.}}</p>{{end}}
   {{- with .LeftDraft}}
   {{- /* Changes the user left here in conflict (pages' merge.go LeftDraft):
       editor.js offers the conflict banner's choices for them. */}}

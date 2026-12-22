@@ -267,11 +267,12 @@ function openDialog(dialog) {
   field?.focus();
   field?.select?.();
 }
-// A line said once after a move (templates/folder.html): the parameter that
-// brought it leaves the address, so a reload or a copied link says it no more.
+// A line said once after a move (templates/folder.html, view.html, edit.html):
+// the parameters that brought it (data-said, parted by spaces) leave the
+// address, so a reload or a copied link says it no more, nor names a place.
 for (const line of document.querySelectorAll('[data-said]')) {
   const url = new URL(location.href);
-  url.searchParams.delete(line.dataset.said);
+  for (const name of line.dataset.said.split(' ')) url.searchParams.delete(name);
   history.replaceState(null, '', url);
 }
 for (const dialog of document.querySelectorAll('dialog[data-params]')) {

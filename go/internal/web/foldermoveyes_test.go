@@ -252,3 +252,15 @@ func TestMoveSaidQueryFollowsTheOldCopys(t *testing.T) {
 		}
 	}
 }
+
+// An address that spells the target otherwise than a space offered (./ops)
+// is asked about as ops, but the dialog can't hold it: it keeps what it
+// opens with, her personal space, and no yes, which would be to another
+// target than the form's.
+func TestFolderMoveAskedOfASpelledTargetHoldsNoYes(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	form := folderMoveForm(d, "/folder/~/alice/journal?move_to="+url.QueryEscape("./ops"))
+	if want := (url.Values{"space": {"~/alice/home"}, "path": {"journal"}}); form.Encode() != want.Encode() {
+		t.Errorf("the dialog asked of ./ops holds %v, want %v and no yes", form, want)
+	}
+}

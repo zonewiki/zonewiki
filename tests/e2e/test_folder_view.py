@@ -34,3 +34,16 @@ def test_a_folder_opens_from_the_breadcrumb_sorts_and_makes_a_page(page, wiki):
     page.get_by_role("button", name="Create").click()
     expect(page).to_have_url(re.compile(r"/edit/main/recipes/soup$"))
     assert (wiki.root / "main/recipes/soup.md").exists()
+
+
+def test_an_old_copys_line_takes_its_parameters_out_of_the_address(page, wiki):
+    """After a move that kept its old copy the view says so once: its
+    parameters, which name the old place, leave the address, the others
+    stay, and a reload says it no more."""
+    wiki.write("main/projects/plan", "# Plan\n")
+    for view in ("/folder/main/projects", "/page/main/projects/plan"):
+        page.goto(f"{view}?old_copy=left&old_at=main/old/plan&x=1")
+        expect(page.locator(".old-copy")).to_contain_text("its old copy is still at")
+        page.wait_for_url(f"**{view}?x=1")
+        page.reload()
+        expect(page.locator(".old-copy")).to_have_count(0)
