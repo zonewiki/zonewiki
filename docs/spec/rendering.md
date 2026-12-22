@@ -292,11 +292,13 @@ Touch has none: a tap opens the link.
 
 ### When the card opens and closes
 
-It opens once the pointer has rested on the link for 350 ms, or at once when the link is reached by the keyboard.
+It opens once the pointer has rested on the link for 350 ms, or at once when Tab moves the focus to the link; focus given back by a dialog or the window opens none, and nothing opens while a mouse button is held.
+It stands under the link, or above where there is more room, never over the line of the link pointed at: in a low window its text gets fewer lines.
 It stays while the pointer is on the link or the card, or the link has the focus the card was opened by; it goes 200 ms after the pointer left both.
-It goes at once on Escape (and stays away until the link was left), a click on the link, a key that types (a shortcut), a resize, the tab hidden, and when the link is replaced, removed or folded away.
+It goes at once on Escape (and stays away until the link was left), a click or any button pressed on the link, a key that types (a shortcut; not one with Ctrl or Cmd while words of the card are selected, so they can be copied), a resize, the tab hidden, and when the link is replaced, removed or folded away.
 A scroll closes one the pointer opened; one opened by the keyboard goes along with its link, until that leaves the window.
-The card has nothing to click, is the link's description to a screen reader (`role="tooltip"`, `aria-describedby`), and the link's own `title` is off while it shows.
+The card has nothing to click, and the link's own `title` is off while it shows.
+It is a `role="tooltip"` that the link names in `aria-describedby`, set once the answer is there, so after the link got the focus.
 
 ### What the card asks and shows
 

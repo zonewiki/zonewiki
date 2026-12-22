@@ -51,6 +51,15 @@ def rest(page, target):
     settle(page)   # a request it sent is in page.asked, its answer shown
 
 
+def tab_to(page, target):
+    """The focus moved to target by the Tab key."""
+    page.evaluate("""a => { const before = document.createElement('button');
+        before.id = 'before'; document.getElementById('before')?.remove();
+        a.before(before); before.focus({ preventScroll: true }); }""", target.element_handle())
+    page.keyboard.press("Tab")
+    expect(target).to_be_focused()
+
+
 def leave(page):
     page.mouse.move(1, 1)
     page.clock.run_for(250)
@@ -192,11 +201,7 @@ def test_the_keyboard_opens_it_at_once(page, wiki):
     reading(page, "main/shed")
     for words in ("barrel", "the last"):   # the second is below the fold: Tab scrolls to it
         target = link(page, words)
-        page.evaluate("""a => { const before = document.createElement('button');
-            before.id = 'before'; document.getElementById('before')?.remove();
-            a.before(before); before.focus({ preventScroll: true }); }""", target.element_handle())
-        page.keyboard.press("Tab")
-        expect(target).to_be_focused()
+        tab_to(page, target)
         expect(card(page)).to_be_visible()
         expect(target).to_have_attribute("aria-describedby", "link-card")
         settle(page)   # the scroll's event has come
@@ -248,13 +253,92 @@ def test_it_goes_when_the_page_under_it_changed(shed, change):
 def test_a_shortcut_closes_it(shed, wiki):
     wiki.write("main/shed", "# Shed\n\n[[garden/rain barrel]]\n\n## Plan\n\nBoards.\n")
     shed.goto("/page/main/shed")
-    shed.evaluate("a => a.focus({ focusVisible: true })", link(shed, "rain barrel").element_handle())
+    tab_to(shed, link(shed, "rain barrel"))
     expect(card(shed)).to_be_visible()
     shed.keyboard.press("p")
     expect(shed.locator(".presentation-overlay")).to_be_visible()
     expect(card(shed)).to_be_hidden()
     shed.keyboard.press("Escape")   # is the slides', not a hidden card's
     expect(shed.locator(".presentation-overlay")).to_have_count(0)
+
+
+def test_a_shortcut_while_the_ask_is_out_ends_it(shed, wiki):
+    wiki.write("main/shed", "# Shed\n\n[[garden/rain barrel]]\n\n## Plan\n\nBoards.\n")
+    shed.goto("/page/main/shed")
+    held = held_back(shed, "rain-barrel")
+    tab_to(shed, link(shed, "rain barrel"))
+    wait_until(shed, lambda: held, settled=False)
+    shed.keyboard.press("p")
+    expect(shed.locator(".presentation-overlay")).to_be_visible()
+    let_go(shed, held[0])
+    expect(card(shed)).to_be_hidden()
+    shed.keyboard.press("Escape")
+    expect(shed.locator(".presentation-overlay")).to_have_count(0)
+
+
+def test_words_can_be_copied_from_it(shed):
+    shed.evaluate("document.addEventListener('copy', () => { window.copied = String(getSelection()).trim(); })")
+    rest(shed, link(shed, "rain barrel"))
+    title = card(shed).locator(".link-card-title")
+    title.dblclick(position={"x": 5, "y": 10})
+    shed.keyboard.press("Control+c")
+    assert shed.evaluate("window.copied") == "Rain"
+    expect(card(shed)).to_be_visible()
+    shed.evaluate("getSelection().removeAllRanges()")
+    shed.keyboard.press("Control+c")   # any other such key closes it
+    expect(card(shed)).to_be_hidden()
+
+
+def test_selecting_text_across_a_link_opens_none(shed):
+    box = box_of(link(shed, "rain barrel"))
+    shed.mouse.move(box["x"] - 10, box["y"] + 5)
+    shed.mouse.down()
+    shed.mouse.move(box["x"] + 20, box["y"] + 5, steps=4)
+    shed.clock.run_for(1000)
+    settle(shed)
+    shed.mouse.up()
+    assert shed.asked == []
+
+
+def test_a_button_pressed_on_the_link_stops_it(shed):
+    barrel = link(shed, "rain barrel")
+    still(shed)
+    barrel.hover()
+    barrel.click(button="right")   # before it opened
+    shed.clock.run_for(1000)
+    settle(shed)
+    assert shed.asked == []
+    leave(shed)
+    rest(shed, barrel)
+    expect(card(shed)).to_be_visible()
+    barrel.click(button="right")
+    expect(card(shed)).to_be_hidden()
+
+
+def test_focus_given_back_opens_none(shed):
+    shed.evaluate("document.addEventListener('click', e => e.preventDefault())")   # stay on the page
+    barrel = link(shed, "rain barrel")
+    barrel.click()
+    leave(shed)
+    before = len(shed.asked)
+    shed.keyboard.press("Control+p")
+    expect(shed.locator("#search-modal")).to_be_visible()
+    shed.keyboard.press("Escape")
+    expect(shed.locator("#search-modal")).to_be_hidden()
+    expect(barrel).to_be_focused()
+    settle(shed)
+    assert len(shed.asked) == before
+
+
+def test_escape_holds_when_the_window_gives_the_focus_back(shed):
+    barrel = link(shed, "rain barrel")
+    tab_to(shed, barrel)
+    expect(card(shed)).to_be_visible()
+    shed.keyboard.press("Escape")
+    barrel.evaluate("a => { a.blur(); a.focus({ focusVisible: true }); }")   # as leaving and coming back does
+    settle(shed)
+    expect(card(shed)).to_be_hidden()
+    assert len(shed.asked) == 1
 
 
 def test_the_links_own_title_waits_under_the_card(page, wiki):
@@ -320,8 +404,7 @@ def test_an_answer_for_the_link_before_shows_nothing(shed):
 
 def test_an_ask_given_up_takes_no_other_links_card_along(shed):
     held = held_back(shed, "rain-barrel")
-    barrel = link(shed, "rain barrel")
-    shed.evaluate("a => a.focus({ focusVisible: true })", barrel.element_handle())
+    tab_to(shed, link(shed, "rain barrel"))
     wait_until(shed, lambda: held, settled=False)
     link(shed, "compost").hover()   # the focus stays, so only this link's turn ends the other's
     shed.clock.run_for(400)
@@ -411,6 +494,39 @@ def test_a_wrapped_links_card_stands_by_the_line_pointed_at(new_page, wiki):
     assert abs(inside(page)["y"] - second["bottom"] - 8) < 1
 
 
+@pytest.mark.parametrize("y", [120, 260, 300, 340, 480])
+def test_a_long_card_leaves_its_link_free(new_page, wiki, y):
+    wiki.write("main/barrel", "# Barrel\n")
+    wiki.write("main/shed", "# Shed\n\n" + "Boards.\n\n" * 60 + "[from the barrel](/page/main/barrel)\n\n" + "Boards.\n\n" * 60)
+    page = new_page(viewport={"width": 1366, "height": 600})
+    page.route(ASKED, lambda r: r.fulfill(json={
+        "title": "The barrel by the shed and all it waters", "where": ["Garden"], "changed": "just now", "text": "Water it. " * 30}))
+    reading(page, "main/shed")
+    target = link(page, "from the barrel")
+    target.evaluate("(a, y) => window.scrollBy(0, a.getBoundingClientRect().top - y)", y)
+    rest(page, target)
+    expect(card(page)).to_be_visible()
+    inside(page)
+    spot = box_of(target)
+    at = [spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2]
+    assert page.evaluate("at => document.elementFromPoint(...at).textContent", at) == "from the barrel"
+    # Its last line is all there: the words gave way, not the facts.
+    facts, shown = box_of(card(page).locator(".link-card-facts")), box_of(card(page))
+    assert facts["y"] + facts["height"] <= shown["y"] + shown["height"]
+
+
+def test_code_in_a_wrapped_link_is_not_covered(new_page, wiki):
+    wiki.write("main/barrel", "# Barrel\n")
+    wiki.write("main/shed", f"# Shed\n\n[{'the barrel by the shed ' * 3}`tap` and more](/page/main/barrel)\n")
+    page = new_page(viewport={"width": 420, "height": 800})
+    reading(page, "main/shed")
+    code = box_of(link(page, "the barrel").locator("code"))
+    page.mouse.move(code["x"] + 5, code["y"] + 1)   # its box is taller than the link's line
+    page.clock.run_for(400)
+    expect(card(page)).to_be_visible()
+    assert box_of(card(page))["y"] >= code["y"] + code["height"]
+
+
 def test_it_is_not_on_paper(shed):
     rest(shed, link(shed, "rain barrel"))
     expect(card(shed)).to_be_visible()
@@ -436,6 +552,20 @@ def test_a_tap_opens_the_page_and_no_card(new_page, wiki):
     link(phone, "barrel").tap()
     phone.wait_for_url("**/page/main/barrel")
     assert phone.asked == []
+
+
+def test_a_pointer_that_touches_opens_none(page, wiki):
+    wiki.write("main/barrel", "# Barrel\n")
+    wiki.write("main/shed", "# Shed\n\n[[barrel]]\n")
+    page.add_init_script("window.addEventListener('pointerover', e => "
+                         "Object.defineProperty(e, 'pointerType', { value: window.kind || 'touch' }), true)")
+    reading(page, "main/shed")
+    rest(page, link(page, "barrel"))
+    assert page.asked == []
+    leave(page)
+    page.evaluate("window.kind = 'mouse'")   # the same move by a mouse has one
+    rest(page, link(page, "barrel"))
+    assert len(page.asked) == 1
 
 
 def test_links_without_a_card(page, wiki):

@@ -24,7 +24,8 @@ let open = null;      // the opening: { link, at, byFocus, ask, title }, asked f
 let waiting = null;   // the link the pointer rests on, before its OPEN_MS are over
 let opening = 0;      // that wait's timer
 let leaving = 0;      // CLOSE_MS's timer
-let quiet = null;     // a link closed by Escape or clicked: no card until it was left
+let quiet = null;     // a link closed by Escape or pressed: no card until it was left
+let tabbed = false;   // a Tab key is moving the focus
 
 // cardLink: the link el is in, if it gets a card, else null.
 function cardLink(el) {
@@ -89,20 +90,33 @@ function makeCard() {
   document.body.append(card);
 }
 
-// place: the card under its link (the line of it the pointer is on, as a link
-// may wrap), above where there is more room; false where the link isn't in
-// the window any more, or is gone or folded away.
+// place: the card under its link (the line of it nearest the pointer, as a
+// link may wrap), or above where there is more room; never over that line,
+// which it would keep from a click: its text gets fewer lines instead. false
+// where the link isn't in the window any more, or is gone or folded away.
 function place() {
   const { link, at } = open;
-  const rects = [...link.getClientRects()];
-  const r = rects.find(b => at && at.x >= b.left && at.x <= b.right && at.y >= b.top && at.y <= b.bottom) || rects[0];
+  const off = b => at ? Math.hypot(Math.max(b.left - at.x, 0, at.x - b.right), Math.max(b.top - at.y, 0, at.y - b.bottom)) : 0;
+  const [r] = [...link.getClientRects()].sort((a, b) => off(a) - off(b));
   if (!r || r.bottom <= 0 || r.top >= innerHeight) return false;
-  const width = card.offsetWidth, height = card.offsetHeight;
-  const above = r.bottom + GAP + height > innerHeight - GAP && r.top > innerHeight - r.bottom;
-  const inside = (from, size, room) => Math.max(GAP, Math.min(from, room - size - GAP));
-  card.style.top = `${inside(above ? r.top - GAP - height : r.bottom + GAP, height, innerHeight)}px`;
-  card.style.left = `${inside(r.left, width, document.documentElement.clientWidth)}px`;
+  const over = r.top - 2 * GAP, under = innerHeight - r.bottom - 2 * GAP;
+  fit(Math.max(over, under));
+  const above = card.offsetHeight > under && over > under;
+  card.style.top = `${above ? r.top - GAP - card.offsetHeight : r.bottom + GAP}px`;
+  card.style.left = `${Math.max(GAP, Math.min(r.left, document.documentElement.clientWidth - card.offsetWidth - GAP))}px`;
   return true;
+}
+
+// fit: the card at most room high, by fewer lines of its text.
+function fit(room) {
+  card.style.maxHeight = `${room}px`;
+  const text = card.querySelector('.link-card-text');
+  if (!text) return;
+  text.style.webkitLineClamp = '';
+  const more = card.scrollHeight - card.clientHeight;
+  if (more <= 0) return;
+  const line = parseFloat(getComputedStyle(text).lineHeight);
+  text.style.webkitLineClamp = Math.max(1, Math.floor((text.offsetHeight - more) / line));
 }
 
 // wanted: whether the reader is still at the link, or on its card.
@@ -119,6 +133,7 @@ async function show(link, at) {
   if (!card) makeCard();
   const ask = new AbortController();
   open = { link, at, byFocus: !at, ask, title: null };
+  document.addEventListener('keydown', onKey, true);
   const { path, lines } = askFor(link);
   const data = await askJson(path, ask.signal);
   if (ask.signal.aborted) return;   // closed, or another link's turn
@@ -130,7 +145,6 @@ async function show(link, at) {
   link.removeAttribute('title');
   link.setAttribute('aria-describedby', card.id);
   changes.observe(link.closest(TEXT), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-  document.addEventListener('keydown', onKey, true);
   follow();
 }
 
@@ -141,11 +155,11 @@ function close() {
   const { link, ask, title } = open;
   open = null;
   ask.abort();
+  document.removeEventListener('keydown', onKey, true);
   if (card.hidden) return;
   card.hidden = true;
   card.replaceChildren();
   changes.disconnect();
-  document.removeEventListener('keydown', onKey, true);
   link.removeAttribute('aria-describedby');
   if (title !== null) link.setAttribute('title', title);
 }
@@ -166,11 +180,16 @@ const changes = new MutationObserver(() => { if (open) follow(); });
 
 function onKey(e) {
   if (e.key === 'Escape') {
-    e.preventDefault();
-    e.stopPropagation();
+    if (!card.hidden) { e.preventDefault(); e.stopPropagation(); }   // else it is for something else
     quiet = open.link;
     stop();
-  } else if (e.key.length === 1) stop();   // a shortcut: what it opens isn't to have a card over it
+  } else if (e.key.length === 1 && !((e.ctrlKey || e.metaKey) && selected())) stop();   // a shortcut: what it opens isn't to have a card over it
+}
+
+// selected: whether words of the card are, to be copied.
+function selected() {
+  const said = getSelection();
+  return !said.isCollapsed && card.contains(said.anchorNode);
 }
 
 function later(link, at) {
@@ -199,7 +218,7 @@ document.addEventListener('pointerover', e => {
     return;
   }
   leave();
-  if (link) later(link, { x: e.clientX, y: e.clientY });
+  if (link && !e.buttons) later(link, { x: e.clientX, y: e.clientY });
 });
 document.documentElement.addEventListener('pointerleave', () => {
   clearTimeout(opening);
@@ -207,10 +226,17 @@ document.documentElement.addEventListener('pointerleave', () => {
   leave();
 });
 
+// By focus only where a Tab key moved it: one given back by a dialog or the
+// window opens nothing. The browser moves it right after the keydown.
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  tabbed = true;
+  setTimeout(() => { tabbed = false; });
+}, true);
 document.addEventListener('focusin', e => {
   const link = cardLink(e.target);
   if (open && open.link !== link) close();
-  if (!link?.matches(':focus-visible')) return;
+  if (!link || !tabbed) return;
   if (open) open.byFocus = true;
   else show(link, null);
 });
@@ -219,10 +245,13 @@ document.addEventListener('focusout', e => {
   if (open?.byFocus && e.target === open.link) close();
 });
 
-document.addEventListener('click', e => {
-  const link = [open?.link, waiting].find(l => l?.contains(e.target));
-  if (link) { quiet = link; stop(); }
-}, true);
+// Any button, and Enter, which is a click alone.
+for (const type of ['pointerdown', 'click']) {
+  document.addEventListener(type, e => {
+    const link = [open?.link, waiting].find(l => l?.contains(e.target));
+    if (link) { quiet = link; stop(); }
+  }, true);
+}
 
 // Tab to a link further down scrolls right after its focusin, so a scroll
 // closes only what the pointer opened.

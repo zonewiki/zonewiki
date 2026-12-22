@@ -3845,7 +3845,7 @@ a.external-image::before { content: "🖼 "; }
 #link-card {
   position: fixed; z-index: 500; width: min(380px, 100vw - 16px); padding: 18px 20px 16px;
   border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--fg);
-  box-shadow: 0 8px 28px rgba(30, 30, 20, .16); overflow-wrap: anywhere;
+  box-shadow: 0 8px 28px rgba(30, 30, 20, .16); overflow: hidden; overflow-wrap: anywhere;
 }
 #link-card[hidden] { display: none; }
 #link-card :is(.link-card-where, .link-card-facts) { font-size: 14px; line-height: 1.5; color: var(--muted); }
