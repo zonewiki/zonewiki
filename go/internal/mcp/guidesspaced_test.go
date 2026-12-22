@@ -47,3 +47,22 @@ func TestGuidesSpacedNoSlugReadsTheWikisGuide(t *testing.T) {
 		}
 	}
 }
+
+// read_guides of a folder of the main space whose page named "page" the
+// wiki's guide pulls in is refused to an admin outside the main space in
+// the words of one that isn't there: the page is every user's to read,
+// the folder not.
+func TestReadGuidesOfAFolderIsJudgedByItsPlaceNotByAPulledPage(t *testing.T) {
+	wk, alice := unlistedAdminOutsideMain(t, map[string]string{
+		"main/a": "# A\n", "main/wiki-guide": "# Guide\n\n@notes/page.md\n", "main/notes/page": "# Page\n", "main/notes/x": "# X\n",
+	})
+	if !wk.Access.CanSee(alice, "main/notes/page") {
+		t.Fatal("the guide's page isn't alice's to read")
+	}
+	tl := toolsFor(wk)
+	_, none := tl.readGuides(storeReadsArgs("slug", "main/nosuch/"), "", alice)
+	out, err := tl.readGuides(storeReadsArgs("slug", "main/notes/"), "", alice)
+	if none == nil || err == nil || err.Error() != strings.ReplaceAll(none.Error(), "nosuch", "notes") {
+		t.Errorf("read_guides of main/notes: %.200q, %v; of a folder not there: %v", out, err, none)
+	}
+}

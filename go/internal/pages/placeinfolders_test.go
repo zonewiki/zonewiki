@@ -3,6 +3,7 @@ package pages
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
@@ -38,5 +39,26 @@ func TestAFolderIsJudgedByItsPlaceNotByAPageInIt(t *testing.T) {
 	}
 	if offered(dana) || !offered(alice) {
 		t.Errorf("main/notes offered to dana: %v, to alice: %v; want alice alone", offered(dana), offered(alice))
+	}
+}
+
+// An import's folder is judged by its place too: the guide pulling in the
+// index of a folder not there yet (and the page of the name PlaceIn asks
+// by) lets no one outside the main space import there, in the words of a
+// folder it doesn't name.
+func TestAnImportsFolderIsJudgedByItsPlaceNotByAPageInIt(t *testing.T) {
+	cn := testPages(t, map[string]string{"main/wiki-guide": "# Guide\n\n@fresh/page.md\n@fresh/index.md\n", "main/x": "# X\n", "dev/b": "# B\n"})
+	withGroups(t, cn, nil, "alice:dev", "dana:dev")
+	cn.Settings().Users["dana"].Role = people.RoleAdmin
+	writeSpace(t, cn, place.MainSpaceFile, "members = alice:owns\n")
+	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
+	dana := access.AsUser("dana")
+	if !cn.CanWrite(dana, "main/fresh/index") {
+		t.Fatal("dana doesn't write the index the guide pulls in")
+	}
+	_, none := cn.checkImportFolder(dana, "main/nosuch")
+	_, err := cn.checkImportFolder(dana, "main/fresh")
+	if none == nil || err == nil || err.Error() != strings.ReplaceAll(none.Error(), "nosuch", "fresh") {
+		t.Errorf("dana imports into main/fresh: %v; into one the guide doesn't name: %v", err, none)
 	}
 }
