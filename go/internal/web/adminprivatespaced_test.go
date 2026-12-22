@@ -1,19 +1,21 @@
 package web
 
 import (
+	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // Under SpaceStores the Users tab marks a user Private where any of their
 // private stores holds a page (their home or another private space), as
-// the users' folders' keys UserFoldersHeld gives (~/alice/home); a removal
-// names the folder all their private stores lie in (~/bob/, where bob's
-// pages are in ~/bob/journal, not his empty home), never a private
-// space's name (an admin sees no private store's name).
+// the users' folders' keys UserFoldersHeld gives (~/alice/home); the
+// Remove dialog names the folder all their private stores lie in (~/bob/,
+// where bob's pages are in ~/bob/journal, not his empty home).
 func TestAdminPrivateSpacedMarksUsersByTheirStores(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
 		"main/index": "# Home\n", "~/alice/home/diary": "# Diary\n", "~/bob/journal/secretplan": "# Plan\n",
@@ -41,14 +43,89 @@ func TestAdminPrivateSpacedMarksUsersByTheirStores(t *testing.T) {
 			t.Errorf("the Users tab doesn't say %q", want)
 		}
 	}
-	for name, folder := range map[string]string{"alice": "~/alice/, seen", "bob": "~/bob/, seen"} {
-		delete(wk.Store.Settings().Users, name) // removed
-		w := httptest.NewRecorder()
-		sv.usersPage(w, withUser(httptest.NewRequest("GET", "/admin/users?done=remove-kept&user="+name, nil), "dana"))
-		_, done, _ := strings.Cut(w.Body.String(), "users-done")
-		done, _, _ = strings.Cut(done, "</")
-		if !strings.Contains(done, "Their private pages and tasks stay in the wiki, in "+folder) || strings.Contains(done, "journal") {
-			t.Errorf("%s removed: %d %q", name, w.Code, done)
+}
+
+// removalWiki: a wiki of a store per space whose settings file names dana,
+// an admin, and alice, bob and carol: alice has a page in her personal
+// space, bob one in another private space, carol nothing. Its stores follow
+// the settings (not OnSpaceStores, whose set stays): a removed user's is
+// listed no more.
+func removalWiki(t *testing.T) *Server {
+	t.Helper()
+	hash := people.HashPassword("a-password")
+	cfg := "[user dana]\npassword = " + hash + "\nrole = admin\n"
+	for _, name := range []string{"alice", "bob", "carol"} {
+		cfg += "[user " + name + "]\npassword = " + hash + "\n"
+	}
+	wk, _ := wikitest.ConfigWikiSpaces(t, cfg, map[string]string{"~bob/journal": "title = Journal\n"})
+	storetest.GitOn(t, wk.Store, "~/alice/home", "~/bob/journal", "~/carol/home")
+	diary, plan := "# Diary\n", "# Plan\n"
+	wikitest.LandTexts(t, wk, "alice", "Diary", map[string]*string{"~/alice/home/diary.md": &diary})
+	wikitest.LandTexts(t, wk, "bob", "Plan", map[string]*string{"~/bob/journal/secretplan.md": &plan})
+	return web(wk)
+}
+
+// failingListing: r with its context ended, so the store's listing of the
+// users' folders fails.
+func failingListing(r *http.Request) *http.Request {
+	ctx, stop := context.WithCancel(r.Context())
+	stop()
+	return r.WithContext(ctx)
+}
+
+// A removal says what stays, as it was before it: the folder of all of the
+// user's private spaces, never a space's name; nothing of one who has
+// nothing; and where the listing failed that it couldn't be read, never as
+// if nothing stayed. The user is removed all the same.
+func TestAdminRemovalSaysWhatStays(t *testing.T) {
+	const stay = " Their private pages and tasks stay in the wiki, in "
+	const unread = " Whether they have private pages or tasks couldn&#39;t be read: any there are stay in the wiki, in "
+	for _, c := range []struct {
+		name  string
+		fails bool
+		want  string
+	}{
+		{"alice", false, "Removed alice." + stay + "~/alice/, seen by no one."},
+		{"bob", false, "Removed bob." + stay + "~/bob/, seen by no one."},
+		{"carol", false, "Removed carol."},
+		{"alice", true, "Removed alice." + unread + "~/alice/, seen by no one."},
+		{"carol", true, "Removed carol." + unread + "~/carol/, seen by no one."},
+	} {
+		sv := removalWiki(t)
+		r := withUser(httptest.NewRequest("POST", "/admin/users/"+c.name+"/remove", nil), "dana")
+		r.SetPathValue("name", c.name)
+		if c.fails {
+			r = failingListing(r)
 		}
+		w := httptest.NewRecorder()
+		sv.userRemoveRoute(w, r)
+		if w.Code != http.StatusSeeOther || sv.wk.Store.LatestSettings().Users[c.name] != nil {
+			t.Errorf("%s, the listing failing %v: %d, not removed: %.300s", c.name, c.fails, w.Code, w.Body.String())
+			continue
+		}
+		page := httptest.NewRecorder()
+		sv.usersPage(page, withUser(httptest.NewRequest("GET", w.Header().Get("Location"), nil), "dana"))
+		_, done, _ := strings.Cut(page.Body.String(), `users-done" role="status">`)
+		done, _, _ = strings.Cut(done, "</")
+		if done != c.want {
+			t.Errorf("%s, the listing failing %v: the page says %q, want %q", c.name, c.fails, done, c.want)
+		}
+	}
+}
+
+// Where the listing fails, each Remove dialog says that what stays
+// couldn't be read, and none that it stays.
+func TestAdminRemoveDialogSaysTheListingFailed(t *testing.T) {
+	sv := removalWiki(t)
+	w := httptest.NewRecorder()
+	sv.usersPage(w, failingListing(withUser(httptest.NewRequest("GET", "/admin/users", nil), "dana")))
+	b := w.Body.String()
+	for _, name := range []string{"alice", "bob", "carol"} {
+		if !strings.Contains(b, "couldn't be read: any there are stay in the wiki, in <code>~/"+name+"/</code>, seen by no one") {
+			t.Errorf("%s's dialog doesn't say the listing failed", name)
+		}
+	}
+	if strings.Contains(b, "Their private pages, notes and tasks stay") {
+		t.Error("a dialog says pages stay though none could be listed")
 	}
 }

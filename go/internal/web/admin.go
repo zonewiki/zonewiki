@@ -84,8 +84,11 @@ type usersView struct {
 	// UsersFolder: the folder every user's own lies in ("~"), for the note
 	// on Stray.
 	UsersFolder string
-	Tabs        []adminTab // the admin page's section tabs
-	Tab         string     // the one shown
+	// PrivateUnread: the users' folders couldn't be listed, so no row's
+	// Private is known.
+	PrivateUnread bool
+	Tabs          []adminTab // the admin page's section tabs
+	Tab           string     // the one shown
 	// Sequences: the notice of changes across spaces left half done
 	// (adminsequences.go), on every tab.
 	Sequences sequenceNotice
@@ -129,10 +132,28 @@ type adminTab struct{ Key, Label, Href string }
 // adminTabs: the admin page's sections, in order; /admin opens the first.
 var adminTabs = []adminTab{{"users", "Users", "/admin/users"}, {"wiki", "Wiki", "/admin/wiki"}}
 
-// removedKept: ?done= of a removed user whose private folder holds
-// something. The removal says so, as it asks before it: once they are
-// gone, no store of theirs is listed.
-const removedKept = "remove-kept"
+// removedKept, removedUnread: ?done= of a removed user whose private
+// folder holds something, and of one for whom that couldn't be read
+// ("remove": it holds nothing). The removal says which, as it asks before
+// it: once they are gone, no store of theirs is listed.
+const (
+	removedKept   = "remove-kept"
+	removedUnread = "remove-unread"
+)
+
+// removedSaid: what the page says of the removed user name for ?done=did,
+// where their private pages lie in folder; "" for any other.
+func removedSaid(did, name, folder string) string {
+	switch did {
+	case "remove":
+		return "Removed " + name + "."
+	case removedKept:
+		return "Removed " + name + ". Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
+	case removedUnread:
+		return "Removed " + name + ". Whether they have private pages or tasks couldn't be read: any there are stay in the wiki, in " + folder + "/, seen by no one."
+	}
+	return ""
+}
 
 // usersPage: GET /admin/users, the list. ?done= says what the change before did,
 // from a fixed set (a link can't make the page say anything else).
@@ -161,11 +182,8 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 		case "approve":
 			done = "Approved " + name + ": they can sign in now."
 		}
-	} else if did := r.URL.Query().Get("done"); (did == "remove" || did == removedKept) && place.UserNameRE.MatchString(name) {
-		done = "Removed " + name + "."
-		if did == removedKept {
-			done += " Their private pages and tasks stay in the wiki, in " + privateStoresNamed(sv.wk.Store.Layout(), name) + "/, seen by no one."
-		}
+	} else if place.UserNameRE.MatchString(name) {
+		done = removedSaid(r.URL.Query().Get("done"), name, privateStoresNamed(sv.wk.Store.Layout(), name))
 	}
 	sv.showUsers(w, r, http.StatusOK, done, "")
 }
@@ -188,7 +206,9 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	var err error
 	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
-	assigned, private, l := sv.wk.Tasks.AssignedOpen(), sv.privateFolders(r), sv.wk.Store.Layout()
+	assigned, l := sv.wk.Tasks.AssignedOpen(), sv.wk.Store.Layout()
+	private, err := sv.privateFolders(r)
+	v.PrivateUnread = err != nil
 	v.UsersFolder, _ = l.UsersFolder()
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
@@ -336,7 +356,9 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	done := "remove"
-	if sv.privateFolders(r)[sv.wk.Store.Layout().UserFolder(u.Name)] {
+	if held, err := sv.privateFolders(r); err != nil {
+		done = removedUnread
+	} else if held[sv.wk.Store.Layout().UserFolder(u.Name)] {
 		done = removedKept
 	}
 	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
@@ -511,12 +533,12 @@ func privateStoresNamed(l place.StoreLayout, name string) string {
 }
 
 // privateFolders: the users' folders that hold something
-// (UserFoldersHeld); none, logged, where the store couldn't list them
-// (Private only says what of a user stays).
-func (sv *Server) privateFolders(r *http.Request) map[string]bool {
+// (UserFoldersHeld); an error, logged, where the store couldn't list them,
+// which a page says rather than that nothing stays.
+func (sv *Server) privateFolders(r *http.Request) (map[string]bool, error) {
 	held, err := sv.wk.Pages.UserFoldersHeld(r.Context())
 	if err != nil {
 		oplog.Logf("the users' private folders couldn't be listed: %v", err)
 	}
-	return held
+	return held, err
 }

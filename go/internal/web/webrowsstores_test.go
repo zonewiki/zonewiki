@@ -155,8 +155,8 @@ func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
 	})
 }
 
-// A user with private pages is listed with them, and their removal says
-// those stay.
+// A user with private pages is listed with them, and the page after their
+// removal says those stay (TestAdminRemovalSaysWhatStays posts one).
 func TestOnBothStoresAUsersPrivatePagesAreSeen(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{layouttest.Own("bob", "diary"): "# Diary\n"}, func(t *testing.T, wk *wiki.Wiki) {
 		wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
