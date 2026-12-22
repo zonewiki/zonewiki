@@ -53,20 +53,6 @@ func (ac *Access) PrivateSpaceTitle(user Asker, name string) string {
 	return ""
 }
 
-// RemovePrivateSpaceFile: the private space's file (~<user>/<name>) taken
-// away under its lock; one that is gone already is no error.
-func (ac *Access) RemovePrivateSpaceFile(file string) error {
-	path, unlock, err := ac.LockSpaceFile(file)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return nil
-}
-
 // MainSpace: the main space's file as read, in the settings in effect: ok
 // false when there is none, and then the main space is no one's.
 func (ac *Access) MainSpace() (people.Space, bool) {
@@ -237,7 +223,7 @@ func writeHeldSpaceFile(path, file string, read func(path string) people.Space, 
 
 // LockSpaceFile: the path of the space's file (a made space's name, or
 // ~<user>/<name> for a private space's), locked against every other write
-// of it (WriteSpaceFile, rewriteSpaceMembers, RemovePrivateSpaceFile)
+// of it (WriteSpaceFile, rewriteSpaceMembers)
 // until unlock; its folder made where it isn't there. Its own lock is
 // taken under the settings file's, shared (store's ShareSettings): the
 // spaces' files are written beside each other, one at a time each, and

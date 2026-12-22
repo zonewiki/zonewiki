@@ -28,25 +28,6 @@ func (l StoreLayout) MainFolder() string {
 	return NoOwnersFolder
 }
 
-// PrivateFolderHolds: rel is below folder, the folder of a user's
-// private space (PrivateSpaceFolder), as l reads a rel's place by its
-// names: under OneStore in any case of the space's name, as PlaceOf reads
-// a path (spaces/~/alice/Journal/x is in alice's journal there); under
-// SpaceStores in folder's store as spelled, the rel clean (spacedRel);
-// false for a layout that is neither.
-func (l StoreLayout) PrivateFolderHolds(folder, rel string) bool {
-	switch l {
-	case OneStore:
-		rest, in := strings.CutPrefix(rel, path.Dir(folder)+"/")
-		first, _, below := strings.Cut(rest, "/")
-		return in && below && strings.EqualFold(first, path.Base(folder))
-	case SpaceStores:
-		key, _, ok := spacedRel(rel)
-		return ok && key == folder
-	}
-	return false
-}
-
 // MainHolds: rel is in the main space's folder under l, by its names
 // alone: under OneStore MainHolds; under SpaceStores its first name is
 // exactly main, more follows, and the rel is clean (spacedRel).

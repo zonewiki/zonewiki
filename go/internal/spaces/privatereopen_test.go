@@ -63,7 +63,7 @@ func TestAnAdminReopensAPrivateSpaceForItsOwnerAlone(t *testing.T) {
 	}
 	privateReopenTells(t, "the question", ask.Error()+ask.Facts)
 	log := spacesStderrOf(t, func() { privateReopened(t, wk, dana, "alice", "journal") })
-	if !strings.Contains(log, "dana reopens the private space journal of alice") {
+	if !strings.Contains(log, "dana reopened the private space journal of alice") {
 		t.Errorf("the log: %q", log)
 	}
 	privateReopenTells(t, "the server's log", log)

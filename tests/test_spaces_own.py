@@ -1,6 +1,6 @@
 """Spaces made and managed in the browser (docs/spec/users.md, Making
 and managing a space): whoever may write makes a space on /spaces and owns it; its owners,
-and an admin who isn't in it, change its member list and title and remove
+and an admin who isn't in it, change its member list and title and close
 it; whoever its list names leaves it, but its last owner. Each change is a
 write, so a viewer who owns changes nothing. A change that takes the space
 from anyone, or shows it to anyone new, is asked first, and so is an end.

@@ -110,9 +110,9 @@ func (ac *Access) FolderLies(folders ...string) bool {
 // store's folder (place.IsStoreKey) or the one all of a user's stores lie
 // in (~/alice: PrivateStoresFolder) and none of the wiki's stores is kept
 // there or below it (HistoryKeys), so that no store can say: a repository
-// Zonewiki didn't make, a removed private space's folder, what a user
-// taken out of the settings by hand left, any stray entry (the
-// store's StorePlaceOnDisk: there, notFolder, or an error where it can't
+// Zonewiki didn't make, the folder of a private space whose file is
+// gone, what a user taken out of the settings by hand left, any stray
+// entry (the store's StorePlaceOnDisk: there, notFolder, or an error where it can't
 // be told). Nothing for any other folder, whose store answers, and for a
 // wiki kept whole (the one store "": OneStore, SQLite), no folder on the
 // disk being a space's there. A git wiki whose pages can't be opened

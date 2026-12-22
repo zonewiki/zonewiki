@@ -1,10 +1,10 @@
 """Private spaces made and managed on Spaces (docs/spec/spaces.md, Making a
-private space, A private space removed, Where private spaces appear):
+private space, A private space closed, Where private spaces appear):
 Only me on Make a space makes a private space of the asker's, its file
 .zone/spaces/~<user>/<name> alone, the members field not read; its home is
 made at the first visit; Spaces lists it under Only you with Manage…: its
-title, Remove, which takes the file away and leaves its pages a folder of
-Private. Its name is checked against the asker's own private spaces alone,
+title, and Close…, which keeps everything and lets nobody open it until
+Reopen… under Closed. Its name is checked against the asker's own private spaces alone,
 so two users each have a journal and nothing said tells of another's.
 And a new page from a link on a page of a private space is offered in that
 space's folder.

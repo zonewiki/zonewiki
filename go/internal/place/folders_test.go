@@ -309,34 +309,3 @@ func TestFoldersUnderSpaceStoresAreStoreKeys(t *testing.T) {
 		t.Errorf("the no one's folder %q is a store's key", f)
 	}
 }
-
-// A private space's folder holds the rels below it as the layout reads a
-// rel's place by its names: under OneStore in any case of the space's
-// name, cleaned, as PlaceOf reads spaces/~/alice/Journal/x; under
-// SpaceStores in its store as spelled, an unclean rel no one's; under a
-// layout that is neither, none.
-func TestPrivateFolderHoldsAsTheLayoutReadsNames(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct {
-		l           place.StoreLayout
-		folder, rel string
-		want        bool
-	}{
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/journal/day", true},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/Journal/a/b", true},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/journal", false},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/alice/notes/day", false},
-		{place.OneStore, "spaces/~/alice/journal", "spaces/~/Alice/journal/day", false},
-		{place.SpaceStores, "~/alice/journal", "~/alice/journal/day", true},
-		{place.SpaceStores, "~/alice/journal", "~/alice/journal/a/b", true},
-		{place.SpaceStores, "~/alice/journal", "~/alice/Journal/day", false},
-		{place.SpaceStores, "~/alice/journal", "~/alice/home/journal/day", false},
-		{place.SpaceStores, "~/alice/journal", "~/alice/journal/a/../day", false},
-		{place.SpaceStores, "~/alice/journal/../journal", "~/alice/journal/day", false},
-		{place.StoreLayout(99), "~/alice/journal", "~/alice/journal/day", false},
-	} {
-		if got := c.l.PrivateFolderHolds(c.folder, c.rel); got != c.want {
-			t.Errorf("layout %d, %s holds %s: %v, want %v", c.l, c.folder, c.rel, got, c.want)
-		}
-	}
-}

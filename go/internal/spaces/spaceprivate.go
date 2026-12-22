@@ -135,14 +135,15 @@ func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *set
 	var cut error
 	read := func(path string) people.Space { return people.ReadPrivateSpace(path, user, name) }
 	err := put(PrivateSpaceFile(user, name), read, func(f *settingsfile.File, was people.Space) {
+		if !write(f, was) {
+			return
+		}
 		if claimed != nil && keyed && strings.TrimSpace(f.Text()) == "" {
 			if cut = claimed(key); cut != nil {
 				return
 			}
 		}
-		if write(f, was) {
-			f.Set("", "title", title)
-		}
+		f.Set("", "title", title)
 	}, nil)
 	if there := (placeKept{}); errors.As(cut, &there) {
 		return refusal.RefuseAs(refusal.RefusedExists, msgPrivatePlaceTaken, name, there.key)

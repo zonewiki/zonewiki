@@ -169,7 +169,7 @@ Someone named in the list leaves by **Leave…**, a reader too, unless theirs is
 | Action | Who may | Where |
 |--------|---------|-------|
 | Make a space | whoever may write | Spaces |
-| Make a private space; change its title, remove it | whoever may write, for themselves | Spaces: Only me; Manage… |
+| Make a private space; change its title, close and reopen it | whoever may write, for themselves (an admin too reopens it) | Spaces: Only me; Manage… |
 | Move a folder to another space | who writes where it is and where it lands | Move folder… in the folder view |
 | See a space, its pages, lists and member list | its members | everywhere |
 | Change its pages, uploads, tasks, lists | members who write or own, not who reads | everywhere |
@@ -709,7 +709,7 @@ title = Journal
 It holds `title`, a line with no control or direction character, the name where it has none, and `ended`, `yes` where the space is closed; any other key a space's file has is read as nothing: no member list, no `archived` or `listed`.
 **A closed private space is read by nobody**, its user neither: its pages, their history, its uploads, tasks and lists are no one's through every door (`PrivateSpace` says no, so `PlaceOf` does, and so does `HistoryPlaceOf`), as if it weren't there, while its repository and everything in it stay as they are.
 Its name stays used (`PrivateKept`): Only me of the name is refused, a move left open that would go into it stops, a message naming its pages stays hidden; `ended` taken out of the file gives all of it back.
-Nothing in Zonewiki writes `ended` into a private space's file yet; an export and an import keep it (Who is in each space in `docs/spec/deployment.md`).
+Close writes `ended` into it and Reopen takes it out (A private space closed, above); an export and an import keep it (Who is in each space in `docs/spec/deployment.md`).
 The ids of its tasks stay taken, so no import, restore, undo or new task gives one of them to another task, which it would share it with once opened again, and no file for a new task claims one (`IDsLocked` and `TakenLocked`, by `closedTaskSpaces`; A task keeps its id in `docs/spec/tasks.md`).
 One that can't be read as a space's file (a key no space's file has, a section, an empty file, an `ended` that is neither yes nor no, `private` and `erased` among them) is no open space and its past is no one's either, as whether it is closed isn't known; it is said in the log and makes no space.
 The same holds for one that is there but can't be looked at, and for a link (never followed), a folder or a device at its name.

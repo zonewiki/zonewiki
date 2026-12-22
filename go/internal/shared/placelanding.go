@@ -658,8 +658,8 @@ func (sh *Shared) EveryTaskFile(take func(access.Owner) bool) (files []taskfiles
 
 // closedPrivateOwners: the private spaces of the users whose task folder
 // is there though every (EveryOwner) leaves them out, their file gone
-// (removed) or unreadable: their lists are closed, kept as they were for
-// Only me of the name to bring back (A private space removed in
+// (taken away by hand) or unreadable: their lists are no one's, kept as
+// they were until the file is there again (A private space's file in
 // docs/spec/spaces.md), as an ended space's are, which every holds. Only
 // a folder the store holds a task folder in: one it can't list all of
 // (a link on the way) gives none, logged; a user's folder it can't list

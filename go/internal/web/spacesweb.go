@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -457,7 +458,8 @@ func (sv *Server) spaceEndRoute(ph shared.PagesHeld, w http.ResponseWriter, r *h
 }
 
 // closingFile: the space a route of Close or Reopen is of, by its file's
-// name (EndSpaceOp): {space}, or {user}'s private one, ~{user}/{space}.
+// name (EndSpaceOp): {space}, or {user}'s private one, ~{user}/{space}. A
+// {space} that is itself a private one's file is none (noPrivateHere).
 func closingFile(r *http.Request) string {
 	if user := r.PathValue("user"); user != "" {
 		return spaces.PrivateSpaceFile(user, r.PathValue("space"))
@@ -466,9 +468,15 @@ func closingFile(r *http.Request) string {
 }
 
 // noPrivateHere answers 404 to a route of a private space ({user}) in
-// sharing mode, which shows nothing private; true where it did.
+// sharing mode, which shows nothing private, and in any mode to a made
+// space's route whose {space} is a private one's file ("~alice%2Fjournal"
+// comes decoded); true where it did.
 func (sv *Server) noPrivateHere(w http.ResponseWriter, r *http.Request) bool {
-	if r.PathValue("user") == "" || !sv.newReq(r).Sharing {
+	private := strings.Contains(r.PathValue("space"), "/") // no made space's name has one
+	if r.PathValue("user") != "" {
+		private = sv.newReq(r).Sharing
+	}
+	if !private {
 		return false
 	}
 	http.NotFound(w, r)

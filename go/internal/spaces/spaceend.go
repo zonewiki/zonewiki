@@ -270,17 +270,19 @@ func (sps *Spaces) RestoreSpaceOp(user access.Asker, file, confirmed string) err
 		}
 		return refusal.ErrNotFound
 	}
-	return sps.changeClosing(user, c, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
+	reopened := false
+	err := sps.changeClosing(user, c, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
 		if err := sps.restoreRefused(user, c, was, confirmed); err != nil || !was.Ended {
 			return err
 		}
 		f.Unset("", "ended")
-		line.Restored = true
-		if c.theirs(user) {
-			oplog.Logf("%s reopens the private space %s of %s", user.Name, c.name, c.user)
-		}
+		line.Restored, reopened = true, true
 		return nil
 	})
+	if err == nil && reopened && c.theirs(user) {
+		oplog.Logf("%s reopened the private space %s of %s", user.Name, c.name, c.user)
+	}
+	return err
 }
 
 // restoreRefused: why reopening the space c as its file has it (was), said

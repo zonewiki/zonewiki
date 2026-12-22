@@ -1288,7 +1288,7 @@ var spacesImports = map[string]string{
 	"zonewiki/internal/place":        "what a place is and where it is kept: a space's folder, a private space's",
 	"zonewiki/internal/refusal":      "an operation's refusal, its kind and its text of the catalog",
 	"zonewiki/internal/said":         "the types of the catalog's texts (messages_spaces.go)",
-	"zonewiki/internal/storage":      "the store's listing of a folder's pages (Under), whose skipped entry Only me of that folder refuses (privateFolderPages)",
+	"zonewiki/internal/storage":      "the store's listing of a space's pages (Under), its keys and its refusals",
 	"zonewiki/internal/settingsfile": "the settings file's and the spaces' files' format, read and edited",
 	"zonewiki/internal/store":        "the wiki's store: the settings in effect and their reload, the state folder, the clock, a write landed",
 	"zonewiki/internal/taskfiles":    "the task store's files and registries, which a space's lists move with it",
@@ -1302,6 +1302,7 @@ var spacesImports = map[string]string{
 // the wiki that don't import spaces. Not search: spaces' tests call none
 // of its methods.
 var spacesTestImports = map[string]string{
+	"zonewiki/internal/mdimport":          "an import's plan (Plan), as a test hands one converted before its space was closed to ImportOp",
 	"zonewiki/internal/probetest":         "the probe of a place its asker can't see (design 6e-probe): its places, files and look at the store",
 	"zonewiki/internal/layouttest":        "the layout's paths a test spells its files by (layouttest), built on place and taskfiles",
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
