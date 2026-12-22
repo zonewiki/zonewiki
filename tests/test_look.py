@@ -1,12 +1,13 @@
 """The look's scale (Styling guidelines in docs/spec/rendering.md), read from
 the stylesheets, no browser: every text size and corner is one of the few
-steps or an exception named here with its reason, --btn-primary is a filled
-button's ground and nothing else, every var() names a variable that is
-defined, every opacity is on a list with its reason, and the pairs of colours
-listed here (:root's text colours on its grounds, the callouts, a search's
-hit, the Sharing chip) have the contrast they need, light and dark. A colour
-written out in a rule, one set anew inside a part of the page, and what an
-opacity leaves of a contrast are not measured.
+steps or an exception named here with its reason, what is filled with the
+accent has the ink made for it, every var() names a variable that is defined,
+every opacity is on a list with its reason, and the pairs of colours listed
+here (:root's text colours on its grounds, the callouts, a search's hit, the
+Sharing chip, notices, a diff, the task cards) have the contrast they need,
+light and dark, a see-through colour laid on what is under it. A colour
+written out in a rule and what an opacity leaves of a contrast are not
+measured.
 
 An exception that no longer occurs fails too, so the lists only hold what is
 there."""
@@ -22,7 +23,8 @@ SHEETS = ("style.css", "tasks.css")
 STEPS = {
     "--text-xs": ".8125rem", "--text-s": ".875rem", "--text-m": "1rem",
     "--text-l": "1.125rem", "--text-xl": "1.5rem", "--text-xxl": "2.125rem",
-    "--radius-s": "4px", "--radius-m": "8px", "--radius-l": "12px", "--radius-round": "999px",
+    "--radius-s": "4px", "--radius-m": "8px", "--radius-l": "12px", "--radius-xl": "18px",
+    "--radius-round": "999px",
 }
 # Beside the steps: the page's own size, a page's text, and a phone's fields
 # (iOS zooms the page on focusing one under 16px).
@@ -37,36 +39,18 @@ OFF_THE_SCALE = {
         "a count beside such a tab's icon",
     (".place-pill.place-bar", "2px"): "a 3px bar",
     (".slide-body :is(h1, h2, h3)::after", "2px"): "a 3px bar",
-    (".edit-bar", "10px 10px 0 0"): "the card's 12px less its ring",
+    (".edit-bar", "16px 16px 0 0"): "the sheet's 18px less its ring",
     (".tasks-places-group", "var(--places-radius)"): "worked out from the pill's height",
     (".tasks-places.more-before::before", "var(--places-radius) 0 0 var(--places-radius)"): "the same capsule's end",
     (".tasks-places.more-after::after", "0 var(--places-radius) var(--places-radius) 0"): "the same capsule's end",
 }
 
-# --btn-primary where it isn't a filled button's ground: (selector, property)
-# and who changes it. Empty once the redesign's task rows (L5) are in; then
-# this list goes.
-L4_TABS = "L4: a chosen tab, sort or date turns neutral"
-L5_ROWS = "L5: the task rows and chips get their own colours"
-FILL_AS_TEXT = {
-    (".view-tabs", "border"): L4_TABS,
-    (".view-tabs button + button", "border-left"): L4_TABS,
-    (".view-tabs button:hover", "background"): L4_TABS,
-    (".tasks-toolbar select.tasks-sort--on", "border-color"): L4_TABS,
-    (".tasks-toolbar select.tasks-sort--on", "background-color"): L4_TABS,
-    (".tasks-datepicker .dp-quick-btn.dp-selected", "border-color"): L4_TABS,
-    (".task-ref-due.due-today", "color"): L5_ROWS,
-    (".board-day-divider.board-drop-over", "border-color"): L5_ROWS,
-    (".board-day-divider.board-drop-over", "color"): L5_ROWS,
-    (".board-day-divider.board-drop-over", "background"): L5_ROWS,
-    (".task-drag-chip", "border"): L5_ROWS,
-    (".task-item.task-drag-over", "border-color"): L5_ROWS,
-    (".task-item.task-drag-over", "box-shadow"): L5_ROWS,
-    (".task-item:is(.task-drop-before, .task-drop-after)::before", "background"): L5_ROWS,
-    (".task-item.task-selected", "outline"): L5_ROWS,
-    (".task-item.task-selected", "box-shadow"): L5_ROWS,
-    (".task-due.task-due-today", "color"): L5_ROWS,
-    (".task-subtasks-done", "color"): L5_ROWS,
+# Filled with the accent and sets no ink: why. (A ::before is a mask or a dot.)
+FILLED_WITHOUT_TEXT = {
+    ".changed-out": "a line",
+    ".slide-progress-fill": "a bar",
+    ".bulk-tag-row[aria-checked=\"true\"] .bulk-tag-box": "its tick has the box's own ink, --bg",
+    ".tasks-datepicker .dp-selected:hover": "the ink is .dp-selected's",
 }
 
 # Variables no stylesheet defines: what sets them.
@@ -217,19 +201,33 @@ def test_every_text_size_and_corner_is_a_step_or_a_named_exception(look_rules):
     assert set(OFF_THE_SCALE) - set(off) == set(), "an exception that is gone: take it off the list"
 
 
-# ── The accent's two colours ─────────────────────────────────────────────────
+# ── What is filled with the accent ───────────────────────────────────────────
 
-def test_the_filled_buttons_green_is_only_a_ground(look_rules):
-    fill = "var(--btn-primary)"
-    other = set()
+FILLS = ("--btn-primary", "--accent", "--link")
+INKS = ("var(--btn-primary-fg)", "var(--bg)")   # what is dark on dark's light accent
+
+
+def test_the_filled_buttons_ground_is_the_accent(look_rules):
+    """So it may be text, a frame or a ring too. The rule before, that it is a
+    ground and nothing else, was for a dark mode whose button was a dark green
+    (2.5:1 as a ring); its accent is a light mint now, for both."""
+    for dark in (False, True):
+        names = look_colours(look_rules, dark)
+        assert names["--btn-primary"] == names["--accent"] == names["--link"]
+
+
+def test_text_on_the_accent_has_the_ink_made_for_it(look_rules):
+    """Dark on the light mint, white or paper on the light mode's green: a
+    colour written out (white) is right in one of them only."""
+    bare = set()
     for _, selector, decls in look_rules:
-        # The filled ground, plain or under a sign (a tick), and its own frame.
-        grounds = [v for p, v in decls if p in ("background", "background-color") and v.startswith(fill)]
-        for prop, value in decls:
-            if fill in value and value not in grounds and not (grounds and prop == "border-color"):
-                other.add((selector, prop))
-    assert other - set(FILL_AS_TEXT) == set(), "text, frames, rings and dots take --accent"
-    assert set(FILL_AS_TEXT) - other == set(), "changed since: take it off the list"
+        own = dict(decls)
+        ground = own.get("background", own.get("background-color", ""))
+        if any(ground.startswith(f"var({fill})") for fill in FILLS) and own.get("color") not in INKS \
+                and not selector.endswith(("::before", "::after")):
+            bare.add(selector)
+    assert bare - set(FILLED_WITHOUT_TEXT) == set(), "give it --btn-primary-fg, or say on the list why it has no text"
+    assert set(FILLED_WITHOUT_TEXT) - bare == set(), "changed since: take it off the list"
 
 
 # ── Opacities ────────────────────────────────────────────────────────────────
@@ -244,7 +242,8 @@ def test_every_opacity_is_on_the_list(look_rules):
 # ── Contrast ─────────────────────────────────────────────────────────────────
 
 def css_colour(value, names):
-    """(r, g, b, alpha) of a value: #hex, transparent, var(), color-mix()."""
+    """(r, g, b, alpha) of a value: #hex, rgba(), transparent, var(), color-mix()."""
+    value = re.sub(r"var\((--[\w-]+)\)(?=%?, )", lambda m: names[m[1]], value) if value.startswith("color-mix") else value
     if m := re.fullmatch(r"var\((--[\w-]+)\)", value):
         return css_colour(names[m[1]], names)
     if value == "transparent":
@@ -252,6 +251,8 @@ def css_colour(value, names):
     if m := re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})", value):
         h = m[1] if len(m[1]) == 6 else "".join(c * 2 for c in m[1])
         return *(int(h[i:i + 2], 16) for i in (0, 2, 4)), 1
+    if m := re.fullmatch(r"rgba\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)", value):
+        return tuple(float(part) for part in m.groups())
     m = re.fullmatch(r"color-mix\(in srgb, (.+) ([\d.]+)%, (.+)\)", value)
     assert m, f"a colour this test can't read: {value}"
     one, two, share = css_colour(m[1], names), css_colour(m[3], names), float(m[2]) / 100
@@ -272,9 +273,21 @@ def contrast(one, two):
     return (b + .05) / (a + .05)
 
 
-GROUNDS = ("--bg", "--surface", "--btn-bg", "--picked", "--row-picked")
-TEXTS = ("--fg", "--muted", "--link", "--accent", "--link-missing", "--due", "--overdue", "--warning-text", "--sharing-text")
+# What lies under everything: the paper, a sidebar and the sheet, all opaque;
+# and what is laid on them, some of it see-through in dark.
+UNDER = ("--bg", "--nav-bg", "--surface")
+ON_IT = ("--field", "--btn-bg", "--code-bg", "--picked", "--row-picked")
+TEXTS = ("--fg", "--btn-fg", "--muted", "--link", "--link-hover", "--accent", "--link-missing", "--due", "--overdue",
+         "--warning-text", "--sharing-text", "--start-today", "--start-later", "--over-limit", "--unplan",
+         "--importance-high", "--wontdo")
 CALLOUTS = ("note", "tip", "important", "warning", "caution")
+CARD_TINTS = (("--overdue", 8), ("--due-today", 7), ("--due-soon", 5), ("--due-upcoming", 4))   # tasks.css .task-urg-…
+NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
+           ("--diff-add-text", "--diff-add-bg"), ("--diff-del-text", "--diff-del-bg"))
+
+# Not measured: --border as a field's frame, which should have 3:1. It is
+# Gernot's own value (.16, decided 2026-12-22) and gives 1.3 in light and 1.5
+# in dark; the nearest that passes is .54 in light and .42 in dark.
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
@@ -288,23 +301,42 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
             faint.append(f"{what}: {ratio:.2f}, under {least}")
 
     def colour(value):
-        return css_colour(value, names)
+        return css_colour(f"var({value})" if value.startswith("--") else value, names)
 
-    for ground in GROUNDS:
-        on = colour(f"var({ground})")
-        for text in TEXTS:
-            pair(f"{text} on {ground}", colour(f"var({text})"), on)
-        pair(f"a muted sign at .8 on {ground}", (*colour("var(--muted)")[:3], .8), on, 3)
     for ground in ("--btn-primary", "--btn-primary-hover"):
-        pair(f"a filled button's word on {ground}", colour("var(--btn-primary-fg)"), colour(f"var({ground})"))
-    for under in ("--surface", "--bg"):
-        base = colour(f"var({under})")
+        pair(f"a filled button's word on {ground}", colour("--btn-primary-fg"), colour(ground))
+    pair("#111 on the hit jumped to", colour("#111"), colour("--hit-current"))
+    for under in UNDER:
+        base = colour(under)
+        assert base[3] == 1, f"{under} lies under everything"
+        pair(f"{under} as text on the accent", base, colour("--accent"))
+        for name in (None, *ON_IT):
+            on, where = (laid_on(colour(name), base), f"{name} on {under}") if name else (base, under)
+            for text in TEXTS:
+                pair(f"{text} on {where}", colour(text), on)
+            pair(f"a muted sign at .8 on {where}", (*colour("--muted")[:3], .8), on, 3)
         for kind in CALLOUTS:
-            on = laid_on(colour(f"color-mix(in srgb, var(--callout-{kind}) 8%, transparent)"), base)
-            for text in ("--fg", "--link", "--link-missing", f"--callout-{kind}"):
-                pair(f"{text} in a {kind} on {under}", colour(f"var({text})"), on)
-        pair(f"--fg in a search's hit on {under}", colour("var(--fg)"), laid_on(colour("var(--hit-ground)"), base))
+            on = laid_on(colour(f"color-mix(in srgb, var(--callout-{kind}) var(--callout-tint), transparent)"), base)
+            for text in ("--fg", "--muted", "--link", "--link-hover", "--link-missing", f"--callout-{kind}"):
+                pair(f"{text} in a {kind} on {under}", colour(text), on)
+        pair(f"--fg in a search's hit on {under}", colour("--fg"), laid_on(colour("--hit-ground"), base))
+        for text, ground in NOTICES:
+            pair(f"{text} on {ground} on {under}", colour(text), laid_on(colour(ground), base))
         for share in (18, 28):   # the Sharing chip, and under the pointer
             chip = laid_on(colour(f"color-mix(in srgb, var(--sharing) {share}%, transparent)"), base)
-            pair(f"--sharing-text on its chip at {share}% on {under}", colour("var(--sharing-text)"), chip)
+            pair(f"--sharing-text on its chip at {share}% on {under}", colour("--sharing-text"), chip)
+    # A task's card, plain, tinted by its deadline, selected.
+    card = colour(card_ground(look_rules, dark))
+    for tint, share in ((None, 0), *CARD_TINTS):
+        on = laid_on((*colour(tint)[:3], share / 100), card) if tint else card
+        for ground, where in ((on, "a card"), (laid_on(colour("--row-picked"), on), "a selected card")):
+            for text in TEXTS:
+                pair(f"{text} on {where} tinted {tint}", colour(text), ground)
     assert faint == []
+
+
+def card_ground(rules, dark):
+    """A sheet's --card-bg: the last one set for it."""
+    media = "(prefers-color-scheme: dark)"
+    return [value for around, selector, decls in rules for prop, value in decls
+            if prop == "--card-bg" and ".sheet" in selector and (dark or not any(media in a for a in around))][-1]

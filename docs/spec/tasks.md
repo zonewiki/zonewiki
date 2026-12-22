@@ -1394,11 +1394,8 @@ A card's coloured left edge (3px; The planned cue) never shifts its content: a c
 Titles are bold and tags plain muted words (the list's chip has its tint and icon), so the cards' urgency colours stand out.
 Every card of a list looks alike: a new one is told by its place, on top, not by a frame of its own.
 
-Dates as text take readable shades (`--amber-text` for a start today and the carried-over badge and count: `#d97706`, the Today limit warning's amber, in both modes;
-bold, since in light mode it is about 3:1;
-`--blue-text` for a later start, a slate blue in Zonewiki's palette (the note callout's), `--green-text` for a deadline today): the bright colours of the cards' left edges are only about 2:1 on a card;
-the blue and green are at least 4.5:1, a darker shade in light mode and a brighter one in dark.
-Each with a dark-mode value.
+Dates as text take readable shades, at least 4.5:1 on every card, light and dark: `--start-today` (an ochre) for a start today, the carried-over badge and count and the Today limit's warning, `--start-later` (the note callout's slate blue) for a later start, `--due` for a deadline today and `--overdue` for one past.
+The bright colours of the cards' left edges are only about 2:1 on a card.
 
 ## Title links
 

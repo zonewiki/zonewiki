@@ -456,7 +456,7 @@ def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
         still(page)
         edit = page.evaluate(EDIT_LOOK_JS)
         assert edit["border"] == edit["accent"], (surface, edit)
-        assert edit["ring"] == edit["accent"] + " 0px 0px 0px 1px inset", (surface, edit)
+        assert edit["ring"].startswith(edit["accent"] + " 0px 0px 0px 1px inset, "), (surface, edit)   # over the sheet's shadow
         assert edit["bar"] not in (edit["card"], "rgba(0, 0, 0, 0)"), (surface, edit)
         assert not edit["line"], (surface, edit)
         if surface == "visual":

@@ -1033,19 +1033,25 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
 - Headings in pages: `#` 34px, `##` 24px and `###` 18px in the serif, `####` 16px and `#####` 14px in the sans, all 600; size and space set sections apart, there are no rules under headings.
 - Tables: 16px (14px on a phone), the header row a step smaller and muted; lines only under rows.
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
-- Light/dark mode via `prefers-color-scheme` media query.
+- Light/dark mode via `prefers-color-scheme` media query; the browser's own parts (scrollbars, unticked boxes, lists of options) follow by `color-scheme`.
 - Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
   - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs a dark twin only where more than the colour differs.
     `.tasks-app` and the sheet set a few anew for what is inside them (`--border`, `--card-bg`, `--bg`); a variable in `:root` made of another (`--error-text`) keeps the page's value there.
-  - `--btn-primary` is a filled button's ground and nothing else; green text, frames, rings, dots and ticked boxes are `--accent`.
-    What is chosen stands on `--picked`, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
+  - The look, light and dark: warm paper with a white sheet, and a petrol ground with a lighter petrol sheet; the accent is a deep green on the first, a light mint on the second.
+    So what stands on the accent (`--btn-primary` is the same colour, a filled button's ground) takes `--btn-primary-fg` or `--bg`, white or paper in light and dark ink in dark, never `white`.
+  - `--bg` is the page's ground, `--nav-bg` a sidebar's and the phone's bar, `--surface` the sheet, dialogs and menus, `--field` a field's and a quiet button's, `--code-bg` code's.
+    In dark `--field`, `--picked`, `--row-picked`, `--border` and the notices' grounds are see-through: what floats over text needs `--surface` under it.
+  - Three shadows: `--sheet-shadow`, `--btn-primary-shadow` under a filled button, and `--float-shadow` for what floats (menus, dialogs, toasts), with a light edge in dark, where a shadow alone doesn't show; `--shadow` lifts a card under the pointer.
+    Print has none.
+  - A callout's ground is `--callout-tint` of its colour.
+  - What is chosen stands on `--picked`, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
   - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.
     An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows and the read rows of Updates still have thinner ones, named in the test's list.
-  - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; three corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for sheets and dialogs, and `-round`.
+  - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
-  - `tests/test_look.py` checks the steps, where `--btn-primary` stands, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
-    It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule or set anew inside a part of the page is checked by eye.
+  - `tests/test_look.py` checks the steps, the ink on what the accent fills, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
+    It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
 - No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1320px): page views get side columns, TOC left and links right (see Side columns in `docs/spec/routes.md`); the text keeps its width.
   The Tasks page has its lists' column already from 1024px (The lists in the left column in `docs/spec/tasks.md`).
