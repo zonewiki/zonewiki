@@ -27,7 +27,7 @@ const blankVersion = "v.author = '' AND v.email = '' AND v.message = '' " +
 // erasing: what EraseSpace keeps while it deletes.
 type erasing struct {
 	tx       *sql.Tx
-	versions []int64 // those a change was deleted of, and the boundaries
+	versions []int64 // those a change was deleted of or changed in, and the boundaries
 	entries  int64   // how many entries went
 }
 
@@ -66,33 +66,32 @@ func (s *Store) EraseSpace(ctx context.Context, e storage.SpaceErasure) error {
 
 // erasedRanges: e's stretches as ranges; an error where one names no
 // folder or no version, or where they aren't the past of one space: the
-// newest first, up to now, each ending at the boundary the next
+// newest first, up to Head, each ending at the boundary the next
 // begins at (Passed), which moved it from the one's key to the other's,
 // down to the first version.
 func erasedRanges(e storage.SpaceErasure) ([]erasedRange, error) {
 	bad := fmt.Errorf("sqlitestore: the space %q's past isn't one space's from now back: refused, nothing written", e.Key)
-	if len(e.Stretches) == 0 || len(e.Passed) != len(e.Stretches)-1 {
+	if e.Said == "" || len(e.Stretches) == 0 || len(e.Passed) != len(e.Stretches)-1 {
+		return nil, bad
+	}
+	head, ok := versionOr(e.Head, 0)
+	if !ok {
 		return nil, bad
 	}
 	var out []erasedRange
 	var before storage.Version
 	for i, st := range e.Stretches {
-		r := erasedRange{from: string(st.Key) + "/", before: 1<<63 - 1}
-		r.to = past(r.from)
 		ok := st.Key != "" && st.Before == before
 		if i < len(e.Passed) {
 			b := e.Passed[i]
 			ok = ok && st.After == b.Version && st.Key == b.New && e.Stretches[i+1].Key == b.Old
 		}
-		if st.After != "" {
-			id, is := versionOf(st.After)
-			r.after, ok = id, ok && is
-		}
-		if st.Before != "" {
-			id, is := versionOf(st.Before)
-			r.before, ok = id, ok && is
-		}
-		if !ok || r.after >= r.before {
+		r := erasedRange{from: string(st.Key) + "/"}
+		r.to = past(r.from)
+		var afterOK, beforeOK bool
+		r.after, afterOK = versionOr(st.After, 0)
+		r.before, beforeOK = versionOr(st.Before, head+1)
+		if !ok || !afterOK || !beforeOK || r.after >= r.before {
 			return nil, bad
 		}
 		out, before = append(out, r), st.After
@@ -100,12 +99,17 @@ func erasedRanges(e storage.SpaceErasure) ([]erasedRange, error) {
 	return out, nil
 }
 
+// versionOr: v's number, none where v names no version, or none for no v.
+func versionOr(v storage.Version, none int64) (int64, bool) {
+	if v == "" {
+		return none, true
+	}
+	return versionOf(v)
+}
+
 // all: the steps of EraseSpace in their order. The history's stamp is
 // raised where anything went, so what was read before is read again.
 func (er *erasing) all(ctx context.Context, e storage.SpaceErasure, ranges []erasedRange) error {
-	if err := er.unchanged(ctx, e.Head); err != nil {
-		return err
-	}
 	for _, r := range ranges {
 		if err := er.stretch(ctx, r); err != nil {
 			return err
@@ -125,6 +129,10 @@ func (er *erasing) all(ctx context.Context, e storage.SpaceErasure, ranges []era
 		WHERE id IN (SELECT value FROM json_each(?)) AND NOT EXISTS (SELECT 1 FROM changes c WHERE c.version = versions.id)`, idsJSON(er.versions)); err != nil {
 		return err
 	}
+	if _, err := er.exec(ctx, `UPDATE versions SET message = ?
+		WHERE id IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM changes c WHERE c.version = versions.id)`, e.Said, idsJSON(er.versions)); err != nil {
+		return err
+	}
 	if len(er.versions) > 0 || er.entries > 0 {
 		if _, err := er.exec(ctx, "UPDATE meta SET value = value + 1 WHERE key = 'stamp'"); err != nil {
 			return err
@@ -140,23 +148,6 @@ func (er *erasing) exec(ctx context.Context, q string, args ...any) (int64, erro
 		return 0, err
 	}
 	return res.RowsAffected()
-}
-
-// unchanged: ErrChanged where the newest version isn't head: the ranges
-// were read of a history that has gone on.
-func (er *erasing) unchanged(ctx context.Context, head storage.Version) error {
-	var newest sql.NullInt64
-	if err := er.tx.QueryRowContext(ctx, "SELECT max(id) FROM versions").Scan(&newest); err != nil {
-		return err
-	}
-	now := storage.Version("")
-	if newest.Valid {
-		now = versionID(newest.Int64)
-	}
-	if now != head {
-		return fmt.Errorf("the newest version is %q, not %q: %w", now, head, storage.ErrChanged)
-	}
-	return nil
 }
 
 // stretch: the changes in r deleted, and what they say of other spaces
@@ -183,11 +174,14 @@ func (er *erasing) stretch(ctx context.Context, r erasedRange) error {
 	return err
 }
 
-// changesIn: the versions of the changes in r noted, and the pages they
-// moved in from outside it.
+// holds: whether rel lies in the range's folder.
+func (r erasedRange) holds(rel string) bool { return rel >= r.from && rel < r.to }
+
+// changesIn: the versions noted of the changes in r, and of the pages moved
+// out of it; and the pages moved in from outside it.
 func (er *erasing) changesIn(ctx context.Context, r erasedRange) ([]movedIn, error) {
-	rows, err := er.tx.QueryContext(ctx, "SELECT version, from_rel, before FROM changes WHERE rel >= ? AND rel < ? AND version > ? AND version < ? ORDER BY version, rel",
-		r.from, r.to, r.after, r.before)
+	rows, err := er.tx.QueryContext(ctx, `SELECT version, rel, from_rel, before FROM changes
+		WHERE (rel >= ?1 AND rel < ?2 OR from_rel >= ?1 AND from_rel < ?2) AND version > ?3 AND version < ?4 ORDER BY version, rel`, r.from, r.to, r.after, r.before)
 	if err != nil {
 		return nil, err
 	}
@@ -195,14 +189,15 @@ func (er *erasing) changesIn(ctx context.Context, r erasedRange) ([]movedIn, err
 	var in []movedIn
 	for rows.Next() {
 		var m movedIn
+		var rel string
 		var from sql.NullString
-		if err := rows.Scan(&m.version, &from, &m.before); err != nil {
+		if err := rows.Scan(&m.version, &rel, &from, &m.before); err != nil {
 			return nil, err
 		}
 		if n := len(er.versions); n == 0 || er.versions[n-1] != m.version {
 			er.versions = append(er.versions, m.version)
 		}
-		if m.from = from.String; from.Valid && (m.from < r.from || m.from >= r.to) {
+		if m.from = from.String; r.holds(rel) && from.Valid && !r.holds(m.from) {
 			in = append(in, m)
 		}
 	}
@@ -210,14 +205,14 @@ func (er *erasing) changesIn(ctx context.Context, r erasedRange) ([]movedIn, err
 }
 
 // boundary: b, a move of the erased space itself, gone with every change
-// of its version; an error where it isn't recorded as b, or its version
+// of its version, or gone already (erasedBefore); an error where it isn't recorded as b, or its version
 // holds another change than that move's.
 func (er *erasing) boundary(ctx context.Context, b storage.SpaceBoundary) error {
 	id, _ := versionOf(b.Version)
 	if n, err := er.exec(ctx, "DELETE FROM space_moves WHERE version = ? AND old = ? AND new = ?", id, string(b.Old), string(b.New)); err != nil {
 		return err
 	} else if n != 1 {
-		return fmt.Errorf("the version %s is no move from %q to %q", b.Version, b.Old, b.New)
+		return er.erasedBefore(ctx, id, b)
 	}
 	old, new := string(b.Old)+"/", string(b.New)+"/"
 	var foreign bool
@@ -231,6 +226,19 @@ func (er *erasing) boundary(ctx context.Context, b storage.SpaceBoundary) error 
 	er.versions = append(er.versions, id)
 	_, err := er.exec(ctx, "DELETE FROM changes WHERE version = ?", id)
 	return err
+}
+
+// erasedBefore: nil where the boundary b, which isn't recorded, was erased
+// already: its version id is there, blank; else an error.
+func (er *erasing) erasedBefore(ctx context.Context, id int64, b storage.SpaceBoundary) error {
+	var blank bool
+	if err := er.tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM versions v WHERE v.id = ? AND "+blankVersion+")", id).Scan(&blank); err != nil {
+		return err
+	}
+	if !blank {
+		return fmt.Errorf("the version %s is no move from %q to %q", b.Version, b.Old, b.New)
+	}
+	return nil
 }
 
 // blobs: every blob nothing names any more deleted with its chunks: the

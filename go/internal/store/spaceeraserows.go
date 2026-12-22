@@ -2,33 +2,37 @@
 // spaceerase.go): whose rows go is told from the boundaries the moves of
 // spaces left (SpacePast), never from a name alone, as an earlier space's
 // past may lie at the same key and a shared one's at another. Where the
-// past can't be told exactly the deletion is refused, nothing written:
-// before its intent (spaceErasable) and again before the rows are
-// deleted.
+// past can't be told exactly the deletion is refused before its intent,
+// nothing written (spaceErasable); the intent keeps the past.
 
 package store
 
 import (
 	"context"
 	"fmt"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
 
 // eraseSpaceEntries: EraseSpaceStore in a store that keeps the wiki
-// whole: the entries and the past of the space of in (spaceErasure)
-// deleted in one transaction, tried again while the store is busy.
+// whole: the entries and the past of the space of in deleted in one
+// transaction, tried again while the store is busy: the past its intent
+// keeps (spaceErasure, WriteSpaceIntent) at every run, never worked out
+// again, as the first run deletes the boundaries that tell it from an
+// earlier space's. Refused where the intent keeps none.
 func (st *Store) eraseSpaceEntries(in *sequenceIntent) error {
-	e, err := st.spaceErasure(in.space.Rename[0], in.space.Erase.Half)
-	if err != nil {
-		return err
+	if in.space.Erase.Past == nil {
+		return fmt.Errorf("the space's intent %s doesn't say which versions are the space's: nothing deleted", in.space.ID)
 	}
+	e := *in.space.Erase.Past
+	e.Said = commitwords.OthersErased.Say()
 	s, _ := st.pagesOpened()
 	m, ok := storage.SpaceMoverOf(s)
 	if !ok {
 		return fmt.Errorf("the pages' store isn't open: %q not deleted", e.Key)
 	}
-	_, err = landTried(func() (storage.Landed, error) { return storage.Landed{}, m.EraseSpace(context.Background(), e) })
+	_, err := landTried(func() (storage.Landed, error) { return storage.Landed{}, m.EraseSpace(context.Background(), e) })
 	if err != nil {
 		return err
 	}
@@ -43,32 +47,32 @@ func (st *Store) eraseSpaceEntries(in *sequenceIntent) error {
 // at: a move back was lost, or the name was given again, and what lies
 // before it may be another space's; and where half isn't the half
 // (halfOf).
-func (st *Store) spaceErasure(key, half storage.StoreKey) (storage.SpaceErasure, error) {
+func (st *Store) spaceErasure(key, half storage.StoreKey) (*storage.SpaceErasure, error) {
 	s, ok := st.pagesOpened()
 	if !ok {
-		return storage.SpaceErasure{}, fmt.Errorf("the pages' store isn't open, so the past of %q can't be told: not deleted", key)
+		return nil, fmt.Errorf("the pages' store isn't open, so the past of %q can't be told: not deleted", key)
 	}
-	head, err := s.Head(context.Background()) // before the boundaries: one landed after it is refused in the transaction
+	head, err := s.Head(context.Background()) // before the boundaries: nothing landed after it goes
 	if err != nil {
-		return storage.SpaceErasure{}, err
+		return nil, err
 	}
 	past, err := st.SpacePast(key)
 	if err == nil && past.Left != "" && !privateKey(key) {
 		past, err = st.halfPast(key, past)
 	}
 	if err != nil {
-		return storage.SpaceErasure{}, err
+		return nil, err
 	}
 	for i, b := range past.Passed {
 		if b.New != past.Stretches[i].Key {
-			return storage.SpaceErasure{}, fmt.Errorf("the past of the space %q can't be told from another's: the version %s moved it from %q to %q, "+
+			return nil, fmt.Errorf("the past of the space %q can't be told from another's: the version %s moved it from %q to %q, "+
 				"and none before the next move brought it back: not deleted, nothing written", key, b.Version, b.Old, b.New)
 		}
 	}
 	if err := st.halfOf(key, half, past); err != nil {
-		return storage.SpaceErasure{}, err
+		return nil, err
 	}
-	return storage.SpaceErasure{Key: key, Head: head, Stretches: past.Stretches, Passed: past.Passed}, nil
+	return &storage.SpaceErasure{Key: key, Head: head, Stretches: past.Stretches, Passed: past.Passed}, nil
 }
 
 // halfPast: the past of the half key, a made space whose newest boundary

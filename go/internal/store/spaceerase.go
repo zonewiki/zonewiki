@@ -74,6 +74,22 @@ type SpaceErased struct {
 	Half     storage.StoreKey `json:"half"`
 	Lists    []string         `json:"lists"`
 	Archives []string         `json:"archives"`
+	// Past: which versions are the space's, in a store that keeps the wiki
+	// whole (spaceErasure), set as the intent is written; nil on git.
+	Past *storage.SpaceErasure `json:"past,omitempty"`
+}
+
+// pastOf: whether e's past, where it says one, can be the space's at key:
+// newest at key itself, or at the private space a made one went to.
+func (e SpaceErased) pastOf(key storage.StoreKey) bool {
+	if e.Past == nil {
+		return true
+	}
+	if e.Past.Key != key || len(e.Past.Stretches) == 0 {
+		return false
+	}
+	at := e.Past.Stretches[0].Key
+	return at == key || !privateKey(key) && privateKey(at)
 }
 
 // checkErase: why f can't be a deletion's intent, nil where it can (its
@@ -89,16 +105,23 @@ func (f spaceIntentFile) checkErase() error {
 		return errors.New("a space's intent deleting it without what it erases, or with a space file")
 	case e.Owner != user:
 		return fmt.Errorf("a space's intent deleting %q as the owner %q's", key, e.Owner)
-	case e.Half != "" && (!privateKey(key) || string(e.Half) != path.Base(string(key)) || !repoKeyOK(string(e.Half)) || e.Half == mainStore):
+	case e.Half != "" && !halfOK(key, e.Half):
 		return fmt.Errorf("a space's intent deleting %q with the half %q", key, e.Half)
 	case slices.ContainsFunc(e.Lists, badListName):
 		return fmt.Errorf("a space's intent deleting %q with a list's name that can't be kept (empty, or a comma or a control character in it)", key)
 	case slices.ContainsFunc(e.Archives, func(name string) bool { return !archiveOf(key, name) }):
 		return fmt.Errorf("a space's intent deleting %q with an archive that isn't one of its key: %q", key, e.Archives)
+	case !e.pastOf(key):
+		return fmt.Errorf("a space's intent deleting %q with a past that isn't its own", key)
 	case !slices.Contains(eraseStages, f.Stage):
 		return fmt.Errorf("a space's intent deleting it at the stage %q, not known", f.Stage)
 	}
 	return nil
+}
+
+// halfOK: whether half can be the made space whose private half lies at key.
+func halfOK(key, half storage.StoreKey) bool {
+	return privateKey(key) && string(half) == path.Base(string(key)) && repoKeyOK(string(half)) && half != mainStore
 }
 
 // badListName: name can't be one of the names kept in a line, commas
@@ -119,13 +142,9 @@ func archiveOf(key storage.StoreKey, name string) bool {
 // asked before its intent is written: its folder there, on the list of
 // the repositories Zonewiki made and holding all that goes with it
 // (eraseFolderWhole), or, for a space never written in, neither a folder
-// nor a line. Refused where that can't be told. In a store that keeps the
-// wiki whole: its past, and its half's, told exactly (spaceErasure).
-func (st *Store) spaceErasable(key, half storage.StoreKey) error {
-	if openStore != nil {
-		_, err := st.spaceErasure(key, half)
-		return err
-	}
+// nor a line. Refused where that can't be told. On git; in a store that
+// keeps the wiki whole spaceErasure is asked.
+func (st *Store) spaceErasable(key storage.StoreKey) error {
 	there, err := st.spaceFolderThere(key)
 	if err != nil {
 		return err
@@ -337,7 +356,7 @@ func (st *Store) eraseFolder(in *sequenceIntent) error {
 	case err != nil:
 		return err
 	case fromThere:
-		if err := st.spaceErasable(key, in.space.Erase.Half); err != nil { // a folder put there by hand since the intent is no space's
+		if err := st.spaceErasable(key); err != nil { // a folder put there by hand since the intent is no space's
 			return err
 		}
 		if err := renameNew(from, to); err != nil {

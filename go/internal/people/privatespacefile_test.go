@@ -8,7 +8,7 @@ import (
 )
 
 // A private space's file is there or not; where its folder, or that of all
-// the spaces' files, is a link that leads nowhere, or the key is no
+// the spaces' files, is a link that leads nowhere, or that is missing, or the key is no
 // private space's, that is an error, never "not there".
 func TestPrivateSpaceFileThere(t *testing.T) {
 	t.Parallel()
@@ -25,7 +25,7 @@ func TestPrivateSpaceFileThere(t *testing.T) {
 		{"wiki", "~/alice/dev", true, false},
 		{"wiki", "~/alice/ops", false, false},
 		{"wiki", "~/carol/dev", false, false},
-		{"none", "~/alice/dev", false, false},
+		{"none", "~/alice/dev", false, true},
 		{"wiki", "~/bob/dev", false, true},
 		{"away", "~/alice/dev", false, true},
 		{"wiki", "dev", false, true},

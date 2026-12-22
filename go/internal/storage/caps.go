@@ -50,7 +50,7 @@ type Upkeep interface {
 // (Landing.SpaceMove): what lies below Old and New before it and after it
 // may be different spaces'. The version itself is the moved space's.
 type SpaceBoundary struct {
-	Version Version
+	Version Version `json:"version"`
 	SpaceMove
 }
 
@@ -68,26 +68,33 @@ type SpaceMover interface {
 // after After ("": from the first) and before Before ("": up to now),
 // neither of the two among them.
 type SpaceStretch struct {
-	Key           StoreKey
-	After, Before Version
+	Key    StoreKey `json:"key"`
+	After  Version  `json:"after"`
+	Before Version  `json:"before"`
 }
 
 // SpaceErasure: a space to be deleted for good (SpaceMover.EraseSpace):
 // what lies at Key now, and its past, in Stretches and in the versions of
 // the boundaries Passed. Head: the newest version when that was read ("":
-// none): refused, ErrChanged, where another is by now.
+// none): nothing in a later one goes. Said: the message, not empty, of the
+// versions below that keep another space's changes.
 //
 // All of it goes or nothing. Another space's rows stay as they were, but
 // for what they say of the erased one: a page moved into it reads as
-// removed, one moved out of it as added. A version left without a change
-// is kept without author, email and message, and Log leaves it out; so is
-// each of Passed, which is a boundary no more. Erased again, it finds
-// nothing to do.
+// removed, one moved out of it as added; and a version that lost or
+// changed a row and keeps others has the message Said, as its own may tell
+// of the erased space to who couldn't read it before. A version left
+// without a change is kept without author, email and message, and Log
+// leaves it out; so is each of Passed, which is a boundary no more. The
+// past is read once and kept, never worked out again of a store it was
+// erased from: with the same erasure, erased again, it finds nothing to
+// do.
 type SpaceErasure struct {
-	Key       StoreKey
-	Head      Version
-	Stretches []SpaceStretch
-	Passed    []SpaceBoundary
+	Key       StoreKey        `json:"key"`
+	Head      Version         `json:"head"`
+	Stretches []SpaceStretch  `json:"stretches"`
+	Passed    []SpaceBoundary `json:"passed"`
+	Said      string          `json:"-"`
 }
 
 // SpaceMoverOf: st's recorded moves of spaces, if it keeps the wiki whole.

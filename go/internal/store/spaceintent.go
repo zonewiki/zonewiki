@@ -158,15 +158,21 @@ func privateKey(key storage.StoreKey) bool {
 }
 
 // keys: the store keys f names: the two it renames between, or the one
-// it erases and its half's, where it has one.
+// it erases, its half's, where it has one, and where its past lies up to
+// now, the private space's a half went to: one made there meanwhile
+// would lie in that past.
 func (f spaceIntentFile) keys() []storage.StoreKey {
-	switch {
-	case f.Direction != SpaceErase:
+	if f.Direction != SpaceErase {
 		return f.Rename[:]
-	case f.Erase.Half != "":
-		return []storage.StoreKey{f.Rename[0], f.Erase.Half}
 	}
-	return f.Rename[:1]
+	keys := []storage.StoreKey{f.Rename[0]}
+	if f.Erase.Half != "" {
+		keys = append(keys, f.Erase.Half)
+	}
+	if p := f.Erase.Past; p != nil && p.Stretches[0].Key != f.Rename[0] {
+		keys = append(keys, p.Stretches[0].Key)
+	}
+	return keys
 }
 
 // names: whether f names key (keys).
@@ -433,12 +439,30 @@ func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
 	return nil
 }
 
+// eraseJudged: the deletion f, not written yet, asked whether this store
+// can erase its space: on git spaceErasable; in a store that keeps the
+// wiki whole its past, set in f for every run (spaceErasure), no open
+// intent naming where it lies.
+func (st *Store) eraseJudged(f *spaceIntentFile) error {
+	if openStore == nil {
+		return st.spaceErasable(f.Rename[0])
+	}
+	past, err := st.spaceErasure(f.Rename[0], f.Erase.Half)
+	if err != nil {
+		return err
+	}
+	e := *f.Erase
+	e.Past = past
+	f.Erase = &e
+	return st.SequencesNaming(f.keys()...)
+}
+
 // WriteSpaceIntent: si written as a new space's intent at the stage
 // SpaceStageStart (its id and time set here, both returned in it), its
 // folder made (0700) and synced, intent.json written durably; refused,
 // nothing written, where si isn't whole or an intent already names
 // a key it names (SequencesNaming), or where a space to be deleted for
-// good isn't one this store can erase (spaceErasable). The caller holds
+// good isn't one this store can erase (eraseJudged, which sets its past). The caller holds
 // the locks of the move.
 func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 	f := spaceIntentFile{Format: spaceIntentFormat, ID: newSequenceID(), Kind: SequenceSpace, User: si.User,
@@ -453,7 +477,7 @@ func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 		return SpaceIntent{}, err
 	}
 	if f.Direction == SpaceErase {
-		if err := st.spaceErasable(si.Old, si.Erase.Half); err != nil {
+		if err := st.eraseJudged(&f); err != nil {
 			return SpaceIntent{}, err
 		}
 	}

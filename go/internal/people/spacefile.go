@@ -359,7 +359,7 @@ func PrivateSpaceFileThere(data, key string) (bool, error) {
 	if !private || !named {
 		return false, fmt.Errorf("%q is no private space's key", key)
 	}
-	if _, err := ListSpaceFiles(dir); err != nil { // away, not gone
+	if _, err := os.Stat(dir); err != nil { // missing, or away: no word of any file
 		return false, err
 	}
 	entries, err := ListSpaceFiles(filepath.Join(dir, place.UserMark+user))

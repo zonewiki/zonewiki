@@ -218,6 +218,9 @@ var (
 	SomeUpdated   = commitWords("Update %s %s", aCount, aKind)
 	TasksChanged  = commitWords("Change tasks")
 	NoneSeen      = commitWords("Change files you don't see")
+	// OthersErased: a version that changed a space deleted for good too,
+	// in place of its message, which may tell of that space.
+	OthersErased = commitWords("Change files").labelled(says("Changed"))
 )
 
 // commitWordings: every entry, in the order a subject is read: the first
@@ -227,7 +230,7 @@ var commitWordings = []Word{
 	PageSetAside, PageReloaded, PagesImported, FolderMoved,
 	PageRenamed, NotePromoted, NoteAppendedHere, NoteAppendedAway, NoteAppended, PageRestored, ChangeUndone, ChangesUndone, OthersUndone,
 	PageMovedAway, PageMovedHere, FolderMovedAway, FolderMovedHere, PageMovedOut, PageMovedIn, PageMovedTo, PageMovedFrom, PagesMoved, SomeDeleted, SomeCreated, SomeUpdated,
-	TasksChanged, NoneSeen,
+	TasksChanged, NoneSeen, OthersErased,
 }
 
 // aList: a list's name, one word (CleanList), as a commit names it right

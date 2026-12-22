@@ -39,6 +39,7 @@ func eraseRowsWiki(t *testing.T) (*Store, storage.Store, *sql.DB) {
 	st.Cfg.Caps = openStore.Caps
 	all := func(string) bool { return true }
 	st.OpenPages(storage.NameRules{Page: all, File: all})
+	must(0, os.MkdirAll(st.StatePath("spaces"), 0o700))
 	s, ok := st.pagesOpened()
 	if !ok {
 		t.Fatal("the store isn't open")
@@ -138,8 +139,15 @@ func TestSpaceEraseSQLiteTakesTheSpacesOwnPast(t *testing.T) {
 		"a name used twice, the first": {steps: "~/alice/dev/a.md ~/alice/dev/gone.md -~/alice/dev/gone.md ~/alice/dev>dev ~/alice/dev/a.md ~/alice/dev/b.md", key: "dev",
 			left: "5 ~/alice/dev/a.md,6 ~/alice/dev/b.md"},
 		"a name used twice, the second": {steps: "~/alice/dev/a.md ~/alice/dev>dev ~/alice/dev/a.md dev/b.md", key: p, left: "1 ~/alice/dev/a.md,2 dev/a.md,4 dev/b.md", moves: 1},
-		"an empty space shared":         {steps: "main/m.md ~/alice/dev>dev", key: "dev", left: "1 main/m.md"},
-		"a space never written in":      {steps: "main/m.md", key: p, half: "dev", left: "1 main/m.md"},
+		"a private name with an older past": {steps: "~/alice/dev/old.md -~/alice/dev/old.md dev/a.md dev>~/alice/dev ~/alice/dev/b.md", key: p, half: "dev",
+			left: "1 ~/alice/dev/old.md,2 ~/alice/dev/old.md"},
+		"a shared name with an older past": {steps: "dev/old.md -dev/old.md ~/alice/dev/a.md ~/alice/dev>dev", key: "dev", left: "1 dev/old.md,2 dev/old.md"},
+		"a name another space lay at between": {steps: "~/alice/dev/old.md -~/alice/dev/old.md dev/a.md dev>~/alice/dev ~/alice/dev>dev ~/alice/dev/b.md", key: p,
+			left: "1 ~/alice/dev/old.md,2 ~/alice/dev/old.md,3 dev/a.md,4 ~/alice/dev/a.md,5 dev/a.md", moves: 2},
+		"names that begin alike": {steps: "dev2/a.md Dev/a.md devx.md dev/a.md ~/alice/dev2/x.md main/dev/a.md", key: "dev",
+			left: "1 dev2/a.md,2 Dev/a.md,3 devx.md,5 ~/alice/dev2/x.md,6 main/dev/a.md"},
+		"an empty space shared":    {steps: "main/m.md ~/alice/dev>dev", key: "dev", left: "1 main/m.md"},
+		"a space never written in": {steps: "main/m.md", key: p, half: "dev", left: "1 main/m.md"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, s, db := eraseRowsWiki(t)
@@ -181,7 +189,8 @@ func TestSpaceEraseSQLiteTakesTheSpacesOwnPast(t *testing.T) {
 }
 
 // A deletion whose space's past can't be told from another's is refused
-// before its intent, and by one written before, nothing written.
+// before its intent, nothing written, and so is the step of an intent
+// that keeps no past.
 func TestSpaceEraseSQLiteRefusesAPastItCantTell(t *testing.T) {
 	const p = "~/alice/dev"
 	for name, c := range map[string]struct {
@@ -215,8 +224,8 @@ func TestSpaceEraseSQLiteRefusesAPastItCantTell(t *testing.T) {
 			const id = "00000000000000bb"
 			f := spaceIntentFile{Format: spaceIntentFormat, ID: id, Kind: SequenceSpace, User: "dana", Rename: [2]storage.StoreKey{c.key}, Direction: SpaceErase, Erase: eraseRowsOf(c.key, c.half).Erase}
 			spaceIntentFileAt(t, st, id, string(must(json.Marshal(f))))
-			if err := st.EraseSpaceStore(id); err == nil || !strings.Contains(err.Error(), c.says) {
-				t.Errorf("erased: %v; want %q", err, c.says)
+			if err := st.EraseSpaceStore(id); err == nil || !strings.Contains(err.Error(), "doesn't say which versions") {
+				t.Errorf("erased: %v; want it refused", err)
 			}
 			if now := eraseRowsRaw(t, db); now != was {
 				t.Errorf("written:\n%s\nwas\n%s", now, was)
@@ -225,11 +234,62 @@ func TestSpaceEraseSQLiteRefusesAPastItCantTell(t *testing.T) {
 	}
 }
 
+// An intent whose past isn't its space's, or can't be read, is refused as
+// one that can't be read, nothing written; and while a half's is open,
+// nothing is made or written at the private key its past lies at.
+func TestSpaceEraseSQLiteKeepsItsPastInTheIntent(t *testing.T) {
+	st, s, db := eraseRowsWiki(t)
+	eraseRowsSteps(t, st, s, "main/m.md dev/a.md dev>~/alice/dev -~/alice/dev/a.md")
+	si, err := st.WriteSpaceIntent(eraseRowsOf("dev", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if past := si.Erase.Past; past == nil || past.Head != "4" || len(past.Stretches) != 2 || len(past.Passed) != 1 || past.Passed[0].New != "~/alice/dev" {
+		t.Errorf("the past kept: %+v", past)
+	}
+	if err := st.SequencesNaming("~/alice/dev"); !errors.Is(err, storage.ErrSpaceErasing) {
+		t.Errorf("a space made where the half's past lies: %v", err)
+	}
+	path := st.StatePath(sequencesFolder, si.ID, "intent.json")
+	whole := string(must(os.ReadFile(path)))
+	was := eraseRowsRaw(t, db)
+	for name, bend := range map[string][2]string{
+		"another's":         {`"key":"dev"`, `"key":"main"`},
+		"at another's key":  {`"key":"~/alice/dev"`, `"key":"main"`},
+		"an unknown field":  {`"stretches"`, `"ranges"`},
+		"no stretch":        {`"past":{`, `"past":{"stretches":[],"key":"dev"},"x":{`},
+		"no version's name": {`"head":"4"`, `"head":"x"`},
+	} {
+		compact := strings.NewReplacer("\n", "", "\t", "", ": ", ":").Replace(whole)
+		bent := strings.Replace(compact, bend[0], bend[1], 1)
+		if bent == compact {
+			t.Fatalf("%s: nothing bent in %s", name, compact)
+		}
+		must(0, os.WriteFile(path, []byte(bent), 0o600))
+		if err := st.EraseSpaceStore(si.ID); err == nil {
+			t.Errorf("%s: not refused", name)
+		}
+	}
+	if now := eraseRowsRaw(t, db); now != was {
+		t.Errorf("written:\n%s", now)
+	}
+	must(0, os.WriteFile(path, []byte(whole), 0o600))
+	if err := st.EraseSpaceStore(si.ID); err != nil {
+		t.Error(err)
+	}
+}
+
 // eraseRowsSpace: a space of the model: where it lies ("": nowhere, its
-// file gone), the private key it lay at last, and its half ("": none).
+// file gone), where it lay at last then, and its half ("": none).
 type eraseRowsSpace struct {
 	id              int
 	key, last, half storage.StoreKey
+}
+
+// eraseRowsMoved: a recorded move, of the space id.
+type eraseRowsMoved struct {
+	id int
+	storage.SpaceMove
 }
 
 // eraseRowsModel: a random history, and beside it whose what is.
@@ -242,10 +302,11 @@ type eraseRowsModel struct {
 	spaces []*eraseRowsSpace                  // main first
 	taken  map[storage.StoreKey]bool          // the shared names ever given
 	owners map[storage.Version]map[string]int // each version's: whose each key was
-	moved  map[storage.Version]int            // the boundaries': whose
+	moved  map[storage.Version]eraseRowsMoved // the boundaries': whose
 	rels   map[string]bool                    // every name ever written
 	next   int                                // the last space's id
 	did    []string                           // the steps
+	reused map[storage.StoreKey]bool          // the shared names given again
 	erased map[string]int                     // the deletions, by what they were of
 }
 
@@ -284,7 +345,7 @@ func (m *eraseRowsModel) land(l storage.Landing, sp *eraseRowsSpace) {
 	}
 	m.owners[d.Version] = owners
 	if sp != nil {
-		m.moved[d.Version] = sp.id
+		m.moved[d.Version] = eraseRowsMoved{sp.id, *l.SpaceMove}
 	}
 }
 
@@ -298,10 +359,62 @@ func (m *eraseRowsModel) at(key storage.StoreKey) *eraseRowsSpace {
 	return nil
 }
 
-// free: whether a private space can be made at key: none lies there, and
-// none that is nowhere did last (it would be taken for that one).
-func (m *eraseRowsModel) free(key storage.StoreKey) bool {
-	return m.at(key) == nil && !slices.ContainsFunc(m.spaces, func(sp *eraseRowsSpace) bool { return sp.key == "" && sp.last == key })
+// absorb: the spaces removed with nothing left to name them that the
+// store can't tell from the one at their key next, as no recorded move
+// lies between the two (none came, or it went with its space): their
+// versions are that one's.
+func (m *eraseRowsModel) absorb() {
+	for i := 0; i < len(m.spaces); i++ {
+		o := m.spaces[i]
+		if o.key != "" || o.half != "" {
+			continue
+		}
+		next := m.nextAt(o)
+		if next < 0 {
+			continue
+		}
+		for _, owners := range m.owners {
+			for at, id := range owners {
+				if id == o.id {
+					owners[at] = next
+				}
+			}
+		}
+		for v, b := range m.moved {
+			if b.id == o.id {
+				m.moved[v] = eraseRowsMoved{next, b.SpaceMove}
+			}
+		}
+		m.did = append(m.did, fmt.Sprintf("space %d counts as %d", o.id, next))
+		m.spaces = slices.Delete(m.spaces, i, i+1)
+		i = -1 // another may count as o's
+	}
+}
+
+// nextAt: the space at o's last key after it, up to the next recorded move
+// to that key, the one a move takes away among them; -1 for none.
+func (m *eraseRowsModel) nextAt(o *eraseRowsSpace) int {
+	was := false
+	for i := range len(m.owners) {
+		v := storage.Version(fmt.Sprint(i + 1))
+		id, there := m.owners[v][string(o.last)]
+		if there && id == o.id {
+			was = true
+			continue
+		}
+		if b, ok := m.moved[v]; was && ok && b.Old == o.last {
+			return b.id
+		} else if was && ok && b.New == o.last {
+			return -1
+		}
+		if was && there && slices.ContainsFunc(m.spaces, func(sp *eraseRowsSpace) bool { return sp.id == id }) { // not one erased
+			return id
+		}
+	}
+	if sp := m.at(o.last); was && sp != nil {
+		return sp.id
+	}
+	return -1
 }
 
 // text: a text now and then the same in many spaces.
@@ -341,6 +454,20 @@ func (m *eraseRowsModel) edit() {
 		m.land(storage.Landing{Message: fmt.Sprintf("Edit %s and %s", a.key, b.key), Writes: ws}, nil)
 	case k == 3:
 		m.land(storage.Landing{Draft: true, Writes: []storage.Write{{Rel: m.rel(a), Text: m.text()}}}, nil)
+	case k == 5: // several moves at once
+		l := storage.Landing{Message: "Move many"}
+		var to []string
+		for _, from := range held {
+			rel := m.rel(m.live())
+			if slices.Contains(to, rel) || slices.Contains(spaceRenameSQLiteRels(m.t, m.st, storage.StoreKey(eraseRowsKey(rel))), rel) {
+				continue
+			}
+			to = append(to, rel)
+			l.Writes = append(l.Writes, storage.Write{Rel: rel, From: from})
+		}
+		if len(l.Writes) > 0 {
+			m.land(l, nil)
+		}
 	case k == 4:
 		m.land(storage.Landing{Message: "Remove in " + string(a.key), Writes: []storage.Write{{Rel: held[m.r.Intn(len(held))]}}}, nil)
 	default:
@@ -372,7 +499,7 @@ func (m *eraseRowsModel) moveSpace(sp *eraseRowsSpace) {
 	name := storage.StoreKey(filepath.Base(string(sp.key)))
 	to := name
 	if !privateKey(sp.key) {
-		if to = storage.StoreKey("~/"+[]string{"alice", "bob"}[m.r.Intn(2)]) + "/" + name; !m.free(to) {
+		if to = storage.StoreKey("~/"+[]string{"alice", "bob"}[m.r.Intn(2)]) + "/" + name; m.at(to) != nil {
 			return
 		}
 	} else if m.taken[name] && sp.half != name {
@@ -385,7 +512,7 @@ func (m *eraseRowsModel) moveSpace(sp *eraseRowsSpace) {
 	}
 	m.land(l, sp)
 	if sp.key, sp.half = to, ""; privateKey(to) {
-		sp.last, sp.half = to, old
+		sp.half = old
 	}
 	m.taken[name] = true
 }
@@ -402,12 +529,19 @@ func (m *eraseRowsModel) step() {
 		if m.r.Intn(3) == 0 {
 			key = name
 		}
-		if privateKey(key) && !m.free(key) || !privateKey(key) && m.taken[key] {
+		if privateKey(key) && m.at(key) != nil || !privateKey(key) && m.taken[key] {
 			return
 		}
-		m.next++
 		m.taken[key] = !privateKey(key)
-		m.spaces = append(m.spaces, &eraseRowsSpace{id: m.next, key: key, last: key})
+		for _, o := range m.spaces {
+			if o.key == "" && o.last == key && o.half != "" { // its half says the two are one
+				o.key = key
+				m.did = append(m.did, fmt.Sprintf("space %d back at %s", o.id, key))
+				return
+			}
+		}
+		m.next++
+		m.spaces = append(m.spaces, &eraseRowsSpace{id: m.next, key: key})
 		m.did = append(m.did, fmt.Sprintf("space %d made at %s", m.next, key))
 	case sp.id == 0 || sp.key == "" && k < 19:
 	case k < 17:
@@ -415,11 +549,12 @@ func (m *eraseRowsModel) step() {
 	case k == 17:
 		m.empty(sp)
 	case k == 18:
-		if sp.half != "" { // its file gone: a half alone is left
-			m.empty(sp)
-			sp.key = ""
-			m.did = append(m.did, fmt.Sprintf("space %d nowhere", sp.id))
+		m.empty(sp) // its file gone: a half alone is left, or a name free again
+		if !privateKey(sp.key) {
+			m.taken[sp.key], m.reused[sp.key] = false, true
 		}
+		sp.key, sp.last = "", sp.key
+		m.did = append(m.did, fmt.Sprintf("space %d nowhere, last at %s", sp.id, sp.last))
 	default:
 		m.erase(sp)
 	}
@@ -466,7 +601,7 @@ func (m *eraseRowsModel) view() eraseRowsView {
 
 // without: v as it must be once the space x is erased: nothing of x's,
 // a page it took in from another removed there, one it gave new there,
-// all else as it was. gone: the versions that are blank then.
+// a version that told of it told anew, all else as it was. gone: the versions that are blank then.
 func (m *eraseRowsModel) without(v eraseRowsView, x int) (want eraseRowsView, gone []storage.Version) {
 	of := func(id storage.Version, rel string) bool {
 		o, there := m.owners[id][eraseRowsKey(rel)]
@@ -475,7 +610,9 @@ func (m *eraseRowsModel) without(v eraseRowsView, x int) (want eraseRowsView, go
 	want.texts, want.entries = map[string]string{}, map[string]string{}
 	for _, c := range v.log {
 		var files []storage.FileChange
+		touched := false
 		for _, f := range c.Files {
+			touched = touched || of(c.ID, f.Rel) || of(c.ID, f.From)
 			switch mine, from := of(c.ID, f.Rel), of(c.ID, f.From); {
 			case mine && f.From != "" && !from:
 				files = append(files, storage.FileChange{Rel: f.From, How: storage.Removed})
@@ -488,11 +625,13 @@ func (m *eraseRowsModel) without(v eraseRowsView, x int) (want eraseRowsView, go
 		}
 		slices.SortFunc(files, func(a, b storage.FileChange) int { return strings.Compare(a.Rel, b.Rel) })
 		o, move := m.moved[c.ID]
-		if len(files) == 0 && !(move && o != x) {
+		if len(files) == 0 && !(move && o.id != x) {
 			gone = append(gone, c.ID)
 			continue
 		}
-		c.Files = files
+		if c.Files = files; touched {
+			c.Message = "Change files"
+		}
 		want.log = append(want.log, c)
 	}
 	for _, r := range v.deleted {
@@ -553,9 +692,10 @@ func eraseRowsLines(v eraseRowsView) []string {
 // it was; its private name is free then, its shared one taken for good.
 func (m *eraseRowsModel) erase(sp *eraseRowsSpace) {
 	t := m.t
-	want, gone := m.without(m.view(), sp.id)
 	key, half, kind := sp.key, sp.half, "shared"
-	if key == "" {
+	if key == "" && half == "" {
+		return // nothing names it
+	} else if key == "" {
 		key, half, kind = half, "", "a half alone"
 	} else if privateKey(key) {
 		kind = "private"
@@ -565,8 +705,13 @@ func (m *eraseRowsModel) erase(sp *eraseRowsSpace) {
 		t.Helper()
 		t.Fatalf("%s\n%s", fmt.Sprintf(format, args...), strings.Join(m.did, "\n"))
 	}
+	m.absorb()
+	want, gone := m.without(m.view(), sp.id)
 	past, err := m.st.spaceErasure(key, half)
-	if err != nil {
+	if err != nil && m.reused[storage.StoreKey(filepath.Base(string(key)))] && strings.Contains(err.Error(), "can't be told from another's") {
+		m.erased["refused"]++ // a shared name given again
+		return
+	} else if err != nil {
 		fail("its past: %v", err)
 	}
 	si, err := m.st.WriteSpaceIntent(eraseRowsOf(key, half))
@@ -606,6 +751,7 @@ func (m *eraseRowsModel) erase(sp *eraseRowsSpace) {
 	}
 	must(0, os.RemoveAll(m.st.StatePath(sequencesFolder)))
 	m.spaces = slices.DeleteFunc(m.spaces, func(o *eraseRowsSpace) bool { return o == sp })
+	maps.DeleteFunc(m.moved, func(_ storage.Version, b eraseRowsMoved) bool { return b.id == sp.id })
 	m.erased["all"]++
 	m.erased[kind]++
 	m.erased[fmt.Sprintf("%d moves", min(len(past.Passed), 3))]++
@@ -616,18 +762,22 @@ func (m *eraseRowsModel) erase(sp *eraseRowsSpace) {
 // and deleted for good: every other space's pages, histories, Deleted
 // Pages and versions stay as they were, and the database opens again.
 func TestSpaceEraseSQLiteRandomHistories(t *testing.T) {
-	const histories, steps = 25, 60
+	const histories, steps = 40, 90
 	erased := map[string]int{}
 	for seed := range int64(histories) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			st, s, db := eraseRowsWiki(t)
-			m := &eraseRowsModel{t: t, r: rand.New(rand.NewSource(seed)), st: st, s: s, db: db, spaces: []*eraseRowsSpace{{key: "main", last: "main"}},
-				taken: map[storage.StoreKey]bool{}, owners: map[storage.Version]map[string]int{}, moved: map[storage.Version]int{}, rels: map[string]bool{}, erased: erased}
+			m := &eraseRowsModel{t: t, r: rand.New(rand.NewSource(seed)), st: st, s: s, db: db, spaces: []*eraseRowsSpace{{key: "main"}}, reused: map[storage.StoreKey]bool{},
+				taken: map[storage.StoreKey]bool{}, owners: map[storage.Version]map[string]int{}, moved: map[storage.Version]eraseRowsMoved{}, rels: map[string]bool{}, erased: erased}
 			for range steps {
 				m.step()
 			}
-			for len(m.spaces) > 1 {
-				m.erase(m.spaces[1+m.r.Intn(len(m.spaces)-1)])
+			var last []*eraseRowsSpace
+			for _, i := range m.r.Perm(len(m.spaces) - 1) {
+				last = append(last, m.spaces[1+i])
+			}
+			for _, sp := range last {
+				m.erase(sp)
 			}
 			again, err := sqlitestore.Open(context.Background(), filepath.Join(st.Cfg.Data, DBName), storage.NameRules{Page: func(string) bool { return true }}, sqlitestore.Options{})
 			if err != nil {
@@ -637,7 +787,7 @@ func TestSpaceEraseSQLiteRandomHistories(t *testing.T) {
 		})
 	}
 	t.Logf("%d histories, erased: %v", histories, erased)
-	for _, kind := range []string{"shared", "private", "a half alone", "0 moves", "1 moves", "2 moves", "3 moves"} {
+	for _, kind := range []string{"shared", "private", "a half alone", "0 moves", "1 moves", "2 moves", "3 moves", "refused"} {
 		if erased[kind] == 0 {
 			t.Errorf("no space erased of the kind %q: %v", kind, erased)
 		}

@@ -145,7 +145,10 @@ type Landing struct {
 
 // SpaceMove: a space moved whole from the store key Old to New (Share…,
 // Make private).
-type SpaceMove struct{ Old, New StoreKey }
+type SpaceMove struct {
+	Old StoreKey `json:"old"`
+	New StoreKey `json:"new"`
+}
 
 // Write: one rel's new text, its new bytes (Body), its removal (Text
 // and Body nil, From ""), or its move from From (Text nil: the bytes as

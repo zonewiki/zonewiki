@@ -510,7 +510,7 @@ Once it is written the space is certain to go; every step may run again, from wh
 | `gone` | nothing of it is at its place; what other places keep of it goes |
 | `clean` | the folder `space` is deleted, a link in it and never what it leads to (`EraseSpaceBytes`), then the intent |
 
-- **Until the intent is removed** a write in the space or its half, a store made there, and a move or another deletion naming either is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written."
+- **Until the intent is removed** a write in the space or its half (in the SQLite store also at the private name a half's space went to), a store made there, and a move or another deletion naming either is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written."
   An older Zonewiki can't read the intent and refuses every write.
 - **A rename that fails** (another file system, a folder not writable) with nothing else done takes the intent back: the space is as it was.
 - **A folder at the space's place again** (put back from a backup) is never touched: every step refuses, the intent is kept, and the admin page says so until that folder is moved out of the wiki's.
@@ -522,11 +522,13 @@ Once it is written the space is certain to go; every step may run again, from wh
 
 - **Whose a version is** is read from the recorded moves (`SpacePast`), never from a name alone: a space shared and made private again has its past at both names, and an earlier space's past may lie at a private name used again.
   A half whose private space is nowhere any more is deleted with the past of the space it went to.
+  Which versions they are is worked out once, before the intent, and kept in it (`past`); every run deletes those alone, so none made later goes, nor an earlier space's when a stop runs the step again.
+- **What an earlier space left at a private name stays** where another space lay there between: versions of a private space removed and made again under its name, from before a shared space was made private there and left, aren't deleted with it, and its user alone still reads them.
 - **Pages, uploads and tasks** of the space go, with every version's changes in them and the texts nothing else holds.
 - **Another space's history stays as it was**, but for its pages that crossed: one moved into the deleted space reads as deleted where it was, with its last text, and one moved out of it as new where it went.
-  A version that changed both spaces keeps its author and its message, which may name a page of the deleted one.
+  A version that changed both spaces keeps who made it and when, but says "Change files" in place of its message, source and co-writers: those may tell of the deleted space, and who wasn't in it read Zonewiki's words for them until then.
 - **A version that held nothing else** is kept without author, email and message, as the database counts its versions, and no list of versions shows it; so are the space's own moves, whose record goes.
-- **Refused, nothing written**, is what can't be told exactly: recorded moves that can't be read, two moves away from a name with none back between them (one was lost in a power cut, or the name was given again), a half whose private space is a space still or went on to another name, a half something was written in since, and a version landed meanwhile.
+- **Refused, nothing written**, is what can't be told exactly: recorded moves that can't be read, two moves away from a name with none back between them (one was lost in a power cut, or the name was given again), a half whose private space is a space still or went on to another name, a half something was written in since, a deletion whose intent doesn't say its versions, and one whose recorded moves aren't as the intent says.
 - **What the rows held** may still be read in the database's file and its log; clearing that isn't built yet, so the last stage refuses and the deletion stays open (`EraseSpaceBytes`).
 
 ### What a move does to links
