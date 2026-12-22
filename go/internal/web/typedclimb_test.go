@@ -41,7 +41,7 @@ func TestFolderMoveRefusesATypedClimb(t *testing.T) {
 // dialog, which says it, nothing renamed.
 func TestPageDoorsWriteNothingOfATypedClimb(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n"})
-	for _, typed := range []string{"ops/../dev/d", "dev/./d", "!!!"} {
+	for _, typed := range []string{"ops/../dev/d", "dev/./d", "!!!", "dev/!!!", "~/alice/home/-/", "~alice/x"} {
 		if w := d.do("alice", "POST", "/new", url.Values{"slug": {typed}}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), typedClimbSaid(typed)) {
 			t.Errorf("new page %q: %d %q %q, want a 400 saying %s", typed, w.Code, w.Header().Get("Location"), w.Body.String(), typedClimbSaid(typed))
 		}

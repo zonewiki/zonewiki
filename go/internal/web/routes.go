@@ -110,15 +110,27 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 
 func badRequestPage(w http.ResponseWriter) { http.Error(w, "Bad Request", http.StatusBadRequest) }
 
+// typedSlug: the slug a page's typed name says (the layout's Slug); "" too
+// for a space's key followed by nothing a slug keeps ("dev/!!!"), which
+// Slug gives as the key alone: a space's folder, no page's name.
+func (sv *Server) typedSlug(typed string) string {
+	l, typed := sv.wk.Store.Layout(), strings.TrimRight(strings.TrimSpace(typed), "/")
+	slug := l.Slug(typed)
+	if key, _, ok := place.StoreOf(l, typed+"/."); ok && slug == key && typed != key {
+		return ""
+	}
+	return slug
+}
+
 // nameUnusablePage: 400 for a typed name the layout slugs to nothing (a
 // climb, "!!!"), saying so quoting it (pages.NameUnusable), never slugged
 // into another name; a bare Bad Request where nothing was typed.
-func nameUnusablePage(w http.ResponseWriter, typed string) {
+func (sv *Server) nameUnusablePage(w http.ResponseWriter, typed string) {
 	if strings.TrimSpace(typed) == "" {
 		badRequestPage(w)
 		return
 	}
-	http.Error(w, pages.NameUnusable(typed).Error(), http.StatusBadRequest)
+	http.Error(w, pages.NameUnusable(sv.wk.Store.Layout(), typed).Error(), http.StatusBadRequest)
 }
 
 // badPageName: 400 for a slug SafePath refuses, with the reason where it

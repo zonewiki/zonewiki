@@ -260,7 +260,7 @@ func (wk *Wiki) importFolderNamed(typed, zip string) (string, error) {
 		if folder := wk.Store.Layout().Slug(typed); folder != "" {
 			return folder, nil
 		}
-		return "", pages.NameUnusable(typed)
+		return "", pages.NameUnusable(wk.Store.Layout(), typed)
 	}
 	if folder := mdtext.ToSlug(strings.TrimSuffix(pagefiles.BaseName(zip), filepath.Ext(zip))); folder != "" {
 		return folder, nil

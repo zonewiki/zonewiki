@@ -75,6 +75,30 @@ func TestLinkNewOpPointsATopLinkIntoTheSpaceAtTheSharedPage(t *testing.T) {
 	}
 }
 
+// Make it a page of @dev is offered (LinkNewPoints) just where LinkNewOp
+// has a link to go by: a bare one, leading there already, never one from
+// the top alone, whose refusal says that it stays, nor none.
+func TestLinkNewPointsAsLinkNewOpDoes(t *testing.T) {
+	t.Parallel()
+	pg := movedAcrossWiki(t, map[string]string{"dev/bare": "[[idea]]\n", "dev/top": "[[/main/idea]]\n", "dev/both": "[[/main/idea]] [[idea]]\n",
+		"dev/none": "[[x]] `[[idea]]`\n"})
+	withGroups(t, pg, nil, "alice")
+	writeSpace(t, pg, "dev", "members = alice:owns\n")
+	ph, alice := sharedtest.HoldPages(t, pg), access.AsUser("alice")
+	for on, says := range map[string]string{"dev/bare": "", "dev/both": "", "dev/top": "by its full name", "dev/none": "has no link to"} {
+		_, err := pg.LinkNewOp(ph, alice, on, "main/idea")
+		if (err == nil) != (says == "") || err != nil && !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v; want %q", on, err, says)
+		}
+		if got := pg.LinkNewPoints(on, "main/idea", "dev/idea"); got != (says == "") {
+			t.Errorf("%s: offered %v, the click answers %v", on, got, err)
+		}
+	}
+	if pg.LinkNewPoints("dev/gone", "main/idea", "dev/idea") {
+		t.Error("offered for a page that isn't there")
+	}
+}
+
 // A page the store can't look at, the linking one or either new one, is no
 // page to make shared; the log says which and why, the refusal doesn't.
 func TestLinkSharedTargetLogsAPageItCouldntLookAt(t *testing.T) {

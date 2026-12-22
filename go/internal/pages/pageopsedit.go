@@ -574,11 +574,30 @@ func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug stri
 		if err != nil {
 			return "", err
 		}
-		if pagefiles.PageLinkTargets(text, pg.LinksFrom(on), pg.Kinds)[target] {
+		if pg.leadsThere(text, on, target) {
 			return target, nil
 		}
 	}
 	return target, pg.pointLinksOp(ph, user, on, slug, target)
+}
+
+// leadsThere: whether a link in text, the page on's, leads to target already.
+func (pg *Pages) leadsThere(text, on, target string) bool {
+	return pagefiles.PageLinkTargets(text, pg.LinksFrom(on), pg.Kinds)[target]
+}
+
+// LinkNewPoints: whether the page on has a link LinkNewOp of slug goes by,
+// target the page LinkNewTarget gave for them: one that leads to target
+// already, or one to slug it points there, not from the top. What the
+// editor asks before it offers the click, which would be refused; false,
+// logged, where the page can't be read.
+func (pg *Pages) LinkNewPoints(on, slug, target string) bool {
+	text, err := pg.ReadPage(context.Background(), on)
+	if err != nil {
+		oplog.Logf("link new page: %s couldn't be read: %v", on, err)
+		return false
+	}
+	return pg.Layout() == place.SpaceStores && pg.leadsThere(text, on, target) || pg.pointedText(text, on, slug, target, maskedTop) != text
 }
 
 // linkingPlace: the place of the page on, whose link to a missing page is
@@ -710,32 +729,44 @@ const MaxSameName = 5
 // page's target does (place.TargetRels). An embed names no page and stays
 // (Kinds.IsEmbed).
 func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
-	return pg.pointUnmaskedOp(ph, user, on, slug, target, func(text string) (string, []string) {
-		return mdtext.MaskTopLinks(mdtext.MaskCode(text))
-	})
+	return pg.pointUnmaskedOp(ph, user, on, slug, target, maskedTop)
 }
 
+// maskedTop: text with its code and its links from the top masked.
+func maskedTop(text string) (string, []string) { return mdtext.MaskTopLinks(mdtext.MaskCode(text)) }
+
 // pointUnmaskedOp: pointLinksOp for the links mask leaves in the page's
-// text (its answer as mdtext.MaskCode's: the text and what it masked).
+// text (pointedText). Where it leaves none but masked one to slug (from
+// the top), the refusal says so, not that there is no link.
 func (pg *Pages) pointUnmaskedOp(ph shared.PagesHeld, user access.Asker, on, slug, target string, mask func(text string) (string, []string)) error {
-	f := pg.LinksFrom(on)
 	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(pg.Layout(), on, target), "", func(old string) (string, error) {
-		masked, stash := mask(old)
-		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
-			l := mdtext.ParseWikilink(m)
-			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.TargetRels(f, page), slug) {
-				l.Label, l.HasLabel = page, true
-				return l.String()
-			}
-			return m
-		})
-		text := mdtext.UnmaskCode(pg.RewritePageLinks(masked, slug, target, on, ""), stash)
-		if text == old {
-			return "", refusal.Refuse(msgPageNoLinkTo, on, slug)
+		text := pg.pointedText(old, on, slug, target, mask)
+		switch {
+		case text != old:
+			return text, nil
+		case pg.pointedText(old, on, slug, target, mdtext.MaskCode) != old:
+			return "", refusal.Refuse(msgPageTopLinkStays, on, slug)
 		}
-		return text, nil
+		return "", refusal.Refuse(msgPageNoLinkTo, on, slug)
 	})
 	return err
+}
+
+// pointedText: text, the page on's, with every link to slug that mask
+// leaves in it (its answer as mdtext.MaskCode's: the text and what it
+// masked) pointed at target, its words kept.
+func (pg *Pages) pointedText(text, on, slug, target string, mask func(text string) (string, []string)) string {
+	f := pg.LinksFrom(on)
+	masked, stash := mask(text)
+	masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
+		l := mdtext.ParseWikilink(m)
+		if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.TargetRels(f, page), slug) {
+			l.Label, l.HasLabel = page, true
+			return l.String()
+		}
+		return m
+	})
+	return mdtext.UnmaskCode(pg.RewritePageLinks(masked, slug, target, on, ""), stash)
 }
 
 // linkToSaid: the action pointLinksOp's commit says before the page on's

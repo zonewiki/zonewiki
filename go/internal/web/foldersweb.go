@@ -219,7 +219,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 	space, typed := r.PostFormValue("space"), strings.Trim(r.PostFormValue("path"), " /")
 	to := sv.wk.Store.Layout().Slug(space + "/" + typed)
 	if typed != "" && (to == "" || to == sv.wk.Store.Layout().Slug(space)) {
-		nameUnusablePage(w, typed)
+		sv.nameUnusablePage(w, typed)
 		return
 	}
 	_, _, _, err := sv.wk.Pages.MoveFolderOp(ph, userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))

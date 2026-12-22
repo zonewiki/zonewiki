@@ -55,7 +55,8 @@ const (
 
 // Pointing a page's links (pointLinksOp).
 const (
-	msgPageNoLinkTo message = "“%s” has no link to “%s”"
+	msgPageNoLinkTo     message = "“%s” has no link to “%s”"
+	msgPageTopLinkStays message = "“%s” links to “%s” by its full name, so to that page on purpose: the link stays as it is"
 )
 
 // Renaming a page (CheckRename).
@@ -88,7 +89,7 @@ const (
 	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
 	msgFolderPrivateTop     message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
 	msgNoFolder             message = "No folder %q"
-	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder of spaces/ that is no one's. Move the pages one by one."
+	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder that is in no space. Move the pages one by one."
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
 	MsgFolderMoveUnread     message = "Nothing was moved: %s/ holds a page that couldn't be read. Try again later, or move the pages one by one."
@@ -235,5 +236,9 @@ const (
 )
 
 // msgNameUnusable: a typed page's or folder's name that slugs to nothing
-// (NameUnusable).
-const msgNameUnusable message = "%q can't be a page's or folder's name: name one like my-notes or projects/my-notes"
+// (NameUnusable); msgNameUnusableUsers: one led by "~" that is in no
+// user's space.
+const (
+	msgNameUnusable      message = "%q can't be a page's or folder's name: name one like my-notes or projects/my-notes"
+	msgNameUnusableUsers message = "%q can't be a page's or folder's name: a user's own pages are kept under ~/, as in ~/alice/home/my-notes"
+)

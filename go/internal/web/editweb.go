@@ -380,9 +380,10 @@ func (sv *Server) newPageOfferOf(rq *shared.Req, slug string, q url.Values) newP
 	// it is made in that folder.
 	o.private, o.group = sv.wk.Access.SharedNewOffer(rq.User, slug, q.Get("from"))
 	// The page the link is on, when it is one of that folder they may
-	// change: one click makes the new page there and points the link at it
+	// change, with a link the click points (LinkNewPoints: none from the
+	// top): one click makes the new page there and points the link at it
 	// (the same page: the same folder, so the from the link made).
-	if target, _ := sv.spaceNewOf(rq, slug, on); o.private != "" && target == o.private {
+	if target, _ := sv.spaceNewOf(rq, slug, on); o.private != "" && target == o.private && sv.wk.Pages.LinkNewPoints(on, slug, target) {
 		o.on = on
 		// Come from Make it shared instead: the link named target, and is
 		// pointed here at the first save.

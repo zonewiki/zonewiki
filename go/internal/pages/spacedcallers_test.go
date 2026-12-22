@@ -342,6 +342,14 @@ func TestSpacedCallersNoSpacesFolderWords(t *testing.T) {
 			t.Errorf("NoOnesFolder(%q) = %q, %v; want no one's, spaces/ not named", slug, why.String(), ok)
 		}
 	}
+	if said := MsgFolderMoveNotYours.With("dev/f").String(); strings.Contains(said, "spaces/") {
+		t.Errorf("a folder's move names spaces/: %q", said)
+	}
+	for typed, users := range map[string]bool{"~alice/x": true, "~/Alice/x": true, "~/alice/home/!!!": false, "../x": false} {
+		if err := NameUnusable(place.SpaceStores, typed); strings.Contains(err.Error(), "~/alice/home/my-notes") != users {
+			t.Errorf("%q: %v; where a user's pages are said: want %v", typed, err, users)
+		}
+	}
 	if got := pg.NotYoursFolder("dev/x").String(); got != "that folder is in no space of yours" {
 		t.Errorf("NotYoursFolder(dev/x) = %q", got)
 	}
