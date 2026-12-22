@@ -1455,12 +1455,12 @@ A new page is made private from the start.
 
 ### Private home
 
-`/private` opens `spaces/~/<you>/index` (`go/internal/web/privateweb.go`),
+`/private` opens `~/<you>/home/index` (`go/internal/web/privateweb.go`),
 the hub of your own sub-wiki,
 and makes it on the first visit from a small template (`# Private`, a line that the pages in your private folder are hidden from the other users of this wiki, a `## Links` heading; committed in your name, `Create spaces/~/<you>/index`).
 It is an ordinary page: edit it, link your private pages from it (a missing `[[link]]` on it opens the editor), put what you like on it.
 Like the wiki's own `index`, it can't be renamed or deleted (`IsProtected`: 400 in the routes, "can't be …" from `rename_page` and `delete_page`); should it vanish anyway, `/private` makes it again.
-Signed out it goes to the login; a viewer has no private home (404); a wiki not named yet has none either (404), and what lies in `spaces/~/<x>/` is no one's until a user `<x>` is added.
+Signed out it goes to the login; a viewer has no private home (404); a wiki not named yet has none either (404), and what lies in `~/<x>/` is no one's until a user `<x>` is added.
 
 ### The Private module and the user menu
 
@@ -1479,7 +1479,7 @@ A private page says **🔒 Only you see this page.** in the row above its title 
 
 ### Make shared
 
-**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`) moves it out of your folder (`spaces/~/alice/notes/x` → `notes/x`).
+**Make shared…** (the ⋯ menu of your own private page, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`) moves it out of your folder (`~/alice/home/notes/x` → `main/notes/x`).
 In a group, the entry is **Move to space…** and offers your groups' folders too (Move to space… under Group pages, below).
 The dialog says where it goes and that everyone who uses the wiki then sees and changes it,
 and submits the ordinary rename (`POST /rename/<slug>` with `from=page`: links re-point on the pages and in the tasks whose readers all see where it went (Links in `docs/spec/editor.md`), the uploads it shows of the space it leaves are copied to `_assets/` (Private uploads, below), one commit `Rename <old> to <new>`; a refusal comes back in the Rename dialog; a place whose name is taken isn't offered).
@@ -1493,19 +1493,18 @@ Links never have to be unlinked: they follow on every page and in every task who
 
 #### A new shared page from a private page
 
-Where you may make the page in your folder, such a link leads to the page there instead (A new page from a link in `docs/spec/spaces.md`); what follows holds where you may not, and for the shared page's editor reached by **Make it shared instead**.
-On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/access/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
-the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
-The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
-**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/pages/pageopsedit.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
-Nothing of the shared name was written, so nothing moves.
-Without a page it can point (the link carries none, or one that isn't yours to change) the note says how instead: "For a private page, link to `spaces/~/<you>/<name>` instead."
-No note when the page is private already, a private page of that name exists, or the link was on a shared page.
+A bare link on a private page names a page of that private space (A new page from a link in `docs/spec/spaces.md`), so of its links only one that names the main space (`[[/main/idea]]`) leads to a new shared page.
+Such a link to a page that isn't there is marked (`missingLink` in `go/internal/web/render.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
+the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private`, `?from=private:<name>` on a page of another private space (`/page/main/<slug>?from=private`, kept by the redirect to `/edit/main/<slug>?from=private`).
+It doesn't say which page it is on, so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, says "For a private page, link to `~/<you>/home/<name>` instead." (in a private space, its folder) and offers **Keep shared** (just dismisses it, not remembered).
+Reached by **Make it shared instead**, the editor knows the linking page, and its note offers **Make it private** beside **Keep shared** where a link there still leads to the page in your folder (`LinkNewPoints`):
+`POST /link-new` with `slug` and `on` (`LinkNewOp` in `go/internal/pages/pageopsedit.go`) then changes nothing and opens that page's editor, and a link that names the main space stays as it is.
+No note when the page is private already or a private page of that name exists.
 
 ### Notes are private
 
 The New note dialog says "New private note" and "Only you see it, until you move it to the wiki";
-a new note goes to the top of your folder, `spaces/~/<you>/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
+a new note goes to the top of your folder, `~/<you>/home/<timestamp>_<name>` (`CreateQuicknote`, `PrivateFolder`);
 Notes lists only yours, under a 🔒 like a private page (an empty Notes says "Notes are private: only you see them, until you move one to the wiki"; `ListQuicknote`, `InQuicknote`; so do Notes filter and `list_pages`/`search_wiki` with `notes`).
 A dated page at the top level from an older Zonewiki (a note then) is an ordinary main-space page: who reads it doesn't change; it opens by its link, shows in search and the page list, can be watched and moved into a space (Rename, Make private), but is in no one's Notes, and Move to wiki and Append to page no longer apply to it.
 Move to wiki and Append to page take a note out of your folder (to the folder you name, the main space by default; to the page); out of your folder it is a move to another space, asked first (Who may move a page to another space, below).
@@ -1513,10 +1512,10 @@ Move to wiki and Append to page take a note out of your folder (to the folder yo
 
 ### Private uploads
 
-Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `spaces/~/<you>/_assets/` (`UploadDir`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
-a shared page's uploads go to `_assets/` as before.
+Uploads for a private page are private: the editor sends the page's slug with an upload (`page`, `markdownEditor`'s `page` option), and a file for a page in your own folder is kept in `~/<you>/home/_assets/` (`UploadDir`; URL `/spaces/~<you>/_assets/<file>`, the personal space's name and the uploads' folder in it);
+a shared page's uploads go to `main/_assets/`.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
-`GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` and a private space's `GET /spaces/~<user>/<name>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveUpload`, the one handler of every upload's address, takes the `~` as written or as `%7E`), and so do the same files' `/uploads/~<user>/<file>` and `/uploads/~<user>/<name>/<file>` (Uploads in `docs/spec/routes.md`).
+`GET /_assets/<file>` serves `main/_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` and a private space's `GET /spaces/~<user>/<name>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveUpload`, the one handler of every upload's address, takes the `~` as written or as `%7E`), and so do the same files' `/uploads/~<user>/<file>` and `/uploads/~<user>/<name>/<file>` (Uploads in `docs/spec/routes.md`).
 
 **A page that moves to another space takes the uploads it shows with it** (copies in the move's own landing and commit, `MoveWithLinks`): each upload of the space it leaves that it links (`/spaces/~<you>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`, the `/uploads/<space>/<file>` address, or relative from the page, `_assets/<file>`: What a move takes along in `docs/spec/spaces.md`), in every form the wiki serves as a link to an upload (`UploadRefs` in `go/internal/pages/moveuploads.go`: a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out; a `?query` or `#fragment` after the name, kept; the wiki's own address before it, `base-url`, kept),
 outside code,
@@ -1542,7 +1541,8 @@ In a wiki not named yet `spaces/` is `spaces/` all the same, and what lies there
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
 `CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below),
 `CanSeeInHistory(user, rel)` for what the doors that read the past alone read (History from before spaces/, below).
-Names compare in lower case (`spaces/`, `private/` and `groups/` in any case, as a case-insensitive volume folds them; a space's, user's and private space's folder name folded as `EqualFold` folds it, `place.FoldName`, the fold `SpaceNameTaken` and a sign-up's check count a folder by: `spaces/Kiln/` with the Kelvin sign is kiln's, `spaces/lİft/` with the dotted capital I no one's, never lift's), and a path is judged as it is opened, cleaned (`spaces/~/bob/../alice/x` is alice's):
+A space's, a user's and a private space's folder is read only as spelled (`place.StoreOf`), their names all lower case, so `DEV/x` and `~/Alice/home/x` are no one's; a name that differs in case alone from a taken one is taken all the same (`SpaceNameTaken`, a sign-up's check).
+A path is judged only where it is clean (`dev/../main/x` is no one's):
 a page is opened only by the path it was judged by, never through a symlink nor by a name the file system reads as another (A page is the file its name says in `docs/spec/security.md`).
 
 **The users' folders are in `spaces/~/`**: `spaces/~/alice/` is the user alice's, and `spaces/alice/` is the folder of a group alice (Group pages, below), never the user's: no group's name starts with `~`, so the two are never taken for each other.

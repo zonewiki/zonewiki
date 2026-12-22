@@ -99,7 +99,7 @@ On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups*
 **Make a space** asks first who it is for: **Only me** makes a private space (Making a private space, below) and hides the members field; **With others**, chosen to begin with, makes a space with a member list: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
 Without JavaScript both are on the form, and the server reads the members only with **With others**.
 They own it.
-**Make the space** goes to its home, `spaces/<name>/index`, which asks what the space is for.
+**Make the space** goes to its home, `<name>/index`, which asks what the space is for.
 The name is the space's address for good (A space's name, below); what people call it is its title, which its owners change.
 Not for a viewer or a visitor.
 
@@ -229,7 +229,7 @@ On **Users** an admin sees for each user the spaces they are in, through which e
 
 ### The personal space
 
-The personal space is your first private space, the one every user has, and the one that is fixed: `/private` opens `spaces/~/<you>/index`.
+The personal space is your first private space, the one every user has, and the one that is fixed: `/private` opens `~/<you>/home/index`.
 Notes, the task Inbox and your private lists are kept there, and so are a new private page, a private task and a note made anywhere, whatever other private spaces you have: that place is not chosen.
 Its member list can't be changed, by its user neither: what leaves it leaves by a move.
 A viewer changes nothing, so a viewer's personal space is offered nowhere; what is in it from before they were a viewer stays theirs to read.
@@ -276,21 +276,21 @@ A user has as many as they like: a journal, a job search, papers kept apart befo
 
 | | Personal space | Another private space | Made space |
 |-|----------------|-----------------------|------------|
-| Folder | `spaces/~/<you>/` | `spaces/~/<you>/<name>/` | `spaces/<name>/` |
+| Folder | `~/<you>/home/` | `~/<you>/<name>/` | `<name>/` |
 | Member list | you, who own; fixed | you, who own; fixed | as its owners say |
 | Mark | 🔒 Private | 🔒 its title | 👥 its title |
 | Named where a space is named | `private` | `private/<name>` | `<name>` |
 | Notes, the Inbox, private lists and tasks | kept here | in the personal space | its own lists |
 | Its file | none | `.zone/spaces/~<you>/<name>`: its title | `.zone/spaces/<name>` |
 
-**The guarantee is the personal space's, not a rule of its own**: a private space's folder is in yours, and every page, upload and folder under `spaces/~/<you>/` is yours alone whether or not it is a space (`Member` answers every place of your folder with you as its one owner, in `go/internal/access/membership.go`).
+**The guarantee is the personal space's, not a rule of its own**: a private space's folder lies beside your personal space's under `~/<you>/`, and every page, upload and folder under `~/<you>/` is yours alone whether or not it is a space (`Member` answers every place of your folder with you as its one owner, in `go/internal/access/membership.go`).
 So a private space's file says only that the folder is a space and what it is called: it can let no one in, and a file that is missing or can't be read leaves the folder a folder of Private, still yours alone.
 A connection given Private reaches every private space of its user, one not given it none (A connection given less, below); no limit names one alone.
 **Its name is in nobody else's set of names**: two users each have a `journal`, a made space `journal` can be there too, and nothing said to one user about a name tells of another's private spaces.
 
 ### Making a private space
 
-**Only me** on **Make a space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `spaces/~/<you>/<name>/index`, which says that only you see its pages.
+**Only me** on **Make a space** (Making a space, above) asks for a name and a title if it should read otherwise; **Make the space** goes to its home, `~/<you>/<name>/index`, which says that only you see its pages.
 The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone`, `admins` and `index` (its home's name); a made space's name, or another user's private space's, is no matter.
 In format 4 it is taken too where what lies at its place on the disk can't be told (a folder that can't be listed): the answer says only that, and the server's log which folder and why (`FolderLies`, `privateKeyClaimed`; `TestOnlyMeLogsAPlaceItCantList`). The SQLite store asks no disk (`TestOnlyMeAsksNoDiskOnSQLite`).
 **A folder of Private with that name becomes the space**: its pages stay where they are, now in the space, and nothing moves; a page of that name beside the folder (`spaces/~/<you>/journal`) stays a page of the personal space, and the space's home is `journal/index` in it.
@@ -308,7 +308,7 @@ Not for a viewer, who has no personal space offered, or a visitor.
 What holds in your personal space holds in each private one: it is in the **Private** module, a page there has no Discuss… and no Tell…, its pages are found by your searches alone, `in:private` finds them with the personal space's pages and `in:private/<name>` the one space's.
 New page, New page here and a link to a missing page on one of its pages make the page in it.
 Its uploads are kept in its folder (`spaces/~/<you>/<name>/_assets/`, served at `/spaces/~<you>/<name>/_assets/<file>` to you alone).
-**Its task lists are its own**, kept in its folder (`spaces/~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
+**Its task lists are its own**, kept in its folder (`~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
 Sharing it carries its lists along with its pages (Sharing a private space).
 Its guide is a folder's guide in your personal space (`spaces/~/<you>/<name>/AGENTS.md`), yours, for your assistant. Its pages are given the personal space's guide too, as a folder's pages are given the guides of the folders above (`folderGuides` in `go/internal/mcp/mcpguides.go`), and neither is given to anyone else or to a connection that doesn't see the guide's page.
 A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`SamePlace` in `go/internal/access/access.go`).
@@ -430,13 +430,13 @@ There is no further rule for a move "to fewer people": whoever writes a page can
 ### What the question says
 
 The question names the two spaces by their member lists and, of the people, who gains the page and who loses it:
-"“spaces/recipes/pasta” will be seen by everyone (the main space). Now @family and bob see it."
+"“recipes/pasta” will be seen by everyone (the main space). Now @family and bob see it."
 "bob will no longer see “plans”, moved out of Dev: in Ops, @ops sees it. Links to it on pages they see lead to no page. Its earlier versions stay with Dev."
 Where the same people are in both, it says so.
 Who only reads the space it enters counts among who will see it there.
 A folder's move asks once for all its pages ("2 pages (notes/a …)"), and counts pages only: one sentence for each space its pages leave and the one they enter, each with its own pages and people.
 It moves pages alone, so afterwards Changes counts pages ("Move 3 pages", "1 page" for one) and never "and 2 files" for it (What a commit says to whom in `docs/spec/rendering.md`).
-An assistant is told the same in the refusal of its first try and passes its `confirm` with the second: the new name, `#` and a digest of the question (`spaces/dev/plans#3fa1c2d4e5f6`), so a yes to one name is none to another, nor to a question that changed meanwhile (a member list, a page put into the folder).
+An assistant is told the same in the refusal of its first try and passes its `confirm` with the second: the new name, `#` and a digest of the question (`dev/plans#3fa1c2d4e5f6`), so a yes to one name is none to another, nor to a question that changed meanwhile (a member list, a page put into the folder).
 
 ### What the space it left keeps
 
@@ -553,11 +553,11 @@ A page moved between two of your private spaces asks nothing: nobody gains or lo
 
 | Part | Rule |
 |------|------|
-| Uploads | kept in the space (`spaces/<name>/_assets/`, the main space's in `_assets/`) and served to who reads it; a browser asks for one again before it shows it from its cache (`private, no-cache`), so whoever signs in next on it is asked of too (`docs/spec/security.md`) |
+| Uploads | kept in the space (`<name>/_assets/`, the main space's in `main/_assets/`) and served to who reads it; a browser asks for one again before it shows it from its cache (`private, no-cache`), so whoever signs in next on it is asked of too (`docs/spec/security.md`) |
 | Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` (every private space of yours), `in:private/<name>` and `in:main` filter; search by meaning and Related go by the same spaces |
 | History, Changes, Deleted Pages | only the files of your spaces; a commit is told as its author wrote it only to who sees every file of it (one made by hand, to who is in the space), and to anyone else in Zonewiki's words for the part they see (a commit whose files git doesn't give too), never with its author's message (What a commit says to whom in `docs/spec/rendering.md`) |
 | Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
-| Links | wikilinks are paths from the wiki's top, in every space; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links; a save of a page in a private or a group's space points its bare links to pages that aren't there into that space (A save keeps new links in the space) |
+| Links | a wikilink is a path from the top of its page's space, and one from the wiki's top (`[[/dev/idea]]`, `[[/main/idea]]`) names a page of any space; no save rewrites a link; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links |
 | Backlinks, "not linked from anywhere" | count only links on pages the asker sees |
 | New pages | **New page** makes it in the space you are in; a link to a page that isn't there offers the space the link's path names, if you write there, and one on a page of a private or a group's space makes it in that space (A new page from a link) |
 | Notes | private until moved; Move to wiki offers the spaces you write in, and a note's text added to a page is a write to that page's space |
@@ -565,33 +565,9 @@ A page moved between two of your private spaces asks nothing: nobody gains or lo
 | Mentions and Tell… | reach only people who see the page; mail is decided when it is sent, by who sees the page then |
 | The navigation trail | its user's: kept with who visited, so who signs in next in the same tab never sees the pages, nor their titles, of the one before (`docs/spec/navigation.md`) |
 
-### A save keeps new links in the space
-
-A link is still a path from the wiki's top and never resolves by a page's space (Did you mean in `docs/spec/rendering.md`).
-So that a page written in a space doesn't send its readers to a new shared page by mistake, a save of a page in a user's private space or a group's space points each bare link to a page that isn't there into that space:
-on `spaces/dev/notes`, with no page `idea` at the top, `[[idea]]` is saved as `[[spaces/dev/idea|idea]]`, `[[idea|An idea]]` as `[[spaces/dev/idea|An idea]]` and `[[idea#Top]]` as `[[spaces/dev/idea#Top|idea › Top]]`, so each reads as before.
-The space's folder is the one a new page from a link there is made in (the layout's `LinkedFolder` in `go/internal/place/folders.go`; under OneStore `spaces/~/<you>`, a private space's `spaces/~/<you>/<name>`, `spaces/<group>`), the name made a slug as for a new page; a link to a page of that name in the space points there alike.
-
-| Stays as written | Why |
-|---|---|
-| a link to a page that is there, or that the store can't say isn't, found as the page view finds it (the name as written, `[[Meeting Notes]]` for a file of that name, else its slug: `mdtext.LinkSlug`) | an existing page wins |
-| a path into a space (`[[spaces/…]]`) | it names its place already |
-| a link from the top, `[[/idea]]` | the shared wiki's page on purpose (`mdtext.TopLink`, as for A new page from a link) |
-| `[[task:…]]`, `[[tasks: …]]`, `[[#Section]]` | no page link |
-| a `[[…]]` that renders as no link: in code or math, an indented block, escaped (`\[[idea]]`), in the frontmatter (`render.WikilinkInners`) | not a link a reader follows |
-| every link on a page of the main space | nothing is narrowed there |
-| every link of a note | a note's links are pointed where it is filed: **Append to page**, `file_note` and **Move to wiki** into a space point them there |
-
-It only ever narrows who sees the linked page, from everyone to the page's own readers, never widens it.
-Every door that saves a page's text does it: the editor's Done (a section's too; an auto-save's draft keeps the text as typed, so the textarea never differs from what was sent, and Done points it), an assistant's `write_page`, `edit_page`, `append_to_page` and `replace_in_pages`, a note filed into a page or moved into a space's folder (the move's own commit, then one pointing its links), and a new page (`pointIntoSpace` in `go/internal/pages/pageopsedit.go`, called by `WriteDraft` when it commits, `WritePagesOp` and `ChangePagePointsOp`; `mdtext.PointLinksInto` the text's rewrite).
-A change that isn't the writer's own text, such as a task list's settings changed on the page (`ChangePageOp`), leaves the page's other links as they are.
-A draft committed on its author's behalf (before another user's write, before Zonewiki exits idle: `CommitOthersDraft` and `CommitDrafts` in `go/internal/pages/merge.go`) is committed as typed, so the file stays what the author's open editor holds and neither that write nor the author's next save is refused as changed meanwhile; the author's next Done points its links.
-An import keeps its pages' links as the import wrote them, a restored version is what it was, and pointing one link elsewhere (Did you mean's **Link to …**, the new page's offer to make it in the space: `pointLinksOp`) changes that link alone.
-An assistant's write says which links it pointed (Wikilink check in `docs/spec/mcp.md`).
-
 ## Task lists in a space
 
-A list belongs to a space and is kept in it (`spaces/<name>/_tasks/`, the main space's in `_tasks/`); its members see its tasks, and those who write may change them.
+A list belongs to a space and is kept in it (`<name>/_tasks/`, the main space's in `main/_tasks/`); its members see its tasks, and those who write may change them.
 **New list…** asks which space it is **For**, of the spaces you write in.
 
 ### A list's address
@@ -641,7 +617,7 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 | Guide | Written by | Read by |
 |-------|-----------|---------|
 | The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top, and what they pull in) | admins | every signed-in user and their assistant |
-| A space's (`spaces/<name>/AGENTS.md`, a folder's in it, and what they pull in) | its owners | its members |
+| A space's (`<name>/AGENTS.md`, a folder's in it, and what they pull in) | its owners | its members |
 | A folder's in the main space | the main space's owners | the main space's members |
 | Your personal space's | you | your assistant |
 
@@ -702,9 +678,9 @@ Names are flat: a space's name holds no slash, and a title says where a space be
 | one a space has or ever had, or a folder in `spaces/` has | taken, for good: its history is read under that path; but Share… takes back one Make private ended, for the same owner and repository (Making a space private) |
 | one whose history git can't read | taken: a log git can't give counts as one that holds the name, but in a repository with no commit yet; a sign-up's name the same (A space's name and History from before spaces/ in `docs/spec/users.md`) |
 | `private`, `main`, `everyone`, `admins` | no space's, no private space's and no group's name: they stand for your private spaces (your personal space where one space is meant: `private/todo`), the main space, every user and the admins wherever a space or an entry is named (`in:private`, `main/todo`, `everyone:reads`) |
-| a user's name | free: the personal spaces' folders are in `spaces/~/`, and no space's name starts with `~` |
+| a user's name | free: the personal spaces' folders are in `~/`, and no space's name starts with `~` |
 | a private space's | free for a made space and for every other user's private space: a private space's name is its user's alone, and is never taken for good (its history is its user's) |
-| a group's name | free: `@family` is the people, `spaces/family/` the place |
+| a group's name | free: `@family` is the people, `family/` the place |
 
 **Names of spaces you aren't in are not shown**, and nothing lists them but **Spaces** for an admin, unless a space is listed (A listed space, above).
 Asking for a name that is taken says "taken", which tells that a space of the name is or was: that much is known to whoever may make a space, and the tries are throttled.

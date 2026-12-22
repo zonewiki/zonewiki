@@ -148,7 +148,7 @@ Ordinary Markdown links like `[the shed](/page/garden-shed)` work too, and count
 A link to a page that doesn't exist yet is shown in red.
 Clicking it opens the editor so you can write the page right away.
 Red links are a to-do list for your wiki: pages someone thought should exist.
-A link names a page by its whole path from the top of the wiki, so `[[Garden shed]]` doesn't find `projects/garden-shed`.
+A link names a page by its whole path from the top of its space, so `[[Garden shed]]` doesn't find `projects/garden-shed`.
 When a page of that name is somewhere else, the editor asks **Did you mean `projects/garden-shed`?**:
 **Link to projects/garden-shed** points the link there, and **Write a new page** writes the new one.
 The full rules: [Missing pages](../spec/rendering.md#missing-pages).
@@ -158,11 +158,11 @@ The full rules: [Missing pages](../spec/rendering.md#missing-pages).
 With several users, a link only works for people who can see the page it leads to.
 A link from a shared page to your private page shows 🔒 for you; everyone else sees plain text.
 
-A red link on a private page or a space's page makes the new page in that same place.
-On a page of the space dev, `[[Idea]]` becomes `[[spaces/dev/idea|Idea]]` when you save; it still reads "Idea".
+A link names a page of the space its page is in, so a red link on a private page or a space's page makes the new page in that same place.
+On a page of the space dev, `[[Idea]]` leads to the space's own page `idea`; the link stays as you wrote it.
 Its editor says **This new page will be a page of @dev** (or **in your private space**); **Make it shared instead** makes a shared page.
-To link a new shared page from there, start the name with `/`: `[[/Idea]]`, marked 🌐.
-The full rules: [A save keeps new links in the space](../spec/spaces.md#a-save-keeps-new-links-in-the-space).
+To link a shared page from there, name the main space: `[[/main/Idea]]`, marked 🌐 while the page is new.
+The full rules: [A new page from a link](../spec/spaces.md#a-new-page-from-a-link).
 
 ## Renaming a page
 
