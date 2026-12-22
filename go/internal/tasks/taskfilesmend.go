@@ -10,6 +10,7 @@ package tasks
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"strconv"
 	"strings"
@@ -108,7 +109,11 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 // it just goes (taskFilesMend.add): no file leaves the disk without going
 // into that landing where it then lies. A file whose folder is in another
 // store than its task's and which isn't there already stays, logged: no
-// move crosses stores, and one in the landing would refuse every mend. Only toward the task's own
+// move crosses stores, and one in the landing would refuse every mend. A
+// file an open sequence names (openSequenceRels) stays too, logged, and
+// none goes to one or away for one: a copy landed whose task is still to
+// follow is no leftover, nor is an old copy still to go; the sequence's
+// finish needs both. Where what is open can't be read, all stay. Only toward the task's own
 // space, or the uploader's: a folder of no task, and one that already is
 // where it belongs, stays; so do all of them while the task files can't
 // be read (T9 of the B6.3 design: never "no task"), and a folder whose
@@ -116,7 +121,12 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 func (tk *Tasks) MendTaskFiles() {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, taken: map[string]bool{}}
+	open, err := tk.openSequenceRels()
+	if err != nil {
+		oplog.Logf("the tasks' files outside their spaces' folders stay there: which changes across spaces are still open can't be read: %v", err)
+		return
+	}
+	m := taskFilesMend{files: tk.FileStore(), layout: tk.Layout(), storeOf: tk.StoreOf, open: open, taken: map[string]bool{}}
 	for _, h := range tk.taskFilesHomes(tk.taskFilesFound()) {
 		m.add(h)
 	}
@@ -134,6 +144,29 @@ func (tk *Tasks) MendTaskFiles() {
 	if err != nil {
 		oplog.Logf("the tasks' files outside their spaces' folders stay there: %v", err)
 	}
+}
+
+// openSequenceRels: every file the open sequences name (OpenSequences),
+// in the parts landed and in those still to land, for MendTaskFiles to
+// leave alone; an error where they can't be listed or one can't be read:
+// never "none open".
+func (tk *Tasks) openSequenceRels() (map[string]bool, error) {
+	open, err := tk.OpenSequences()
+	if err != nil {
+		return nil, err
+	}
+	rels := map[string]bool{}
+	for _, o := range open {
+		if o.Unreadable {
+			return nil, fmt.Errorf("the open sequence %s can't be read", o.ID)
+		}
+		for _, p := range o.Parts {
+			for _, rel := range p.Rels {
+				rels[rel] = true
+			}
+		}
+	}
+	return rels, nil
 }
 
 // taskFilesAt: the files of the task id that lie in here (a folder of
@@ -225,14 +258,16 @@ type taskFilesMend struct {
 	storeOf func(rel string) (storage.StoreKey, string, bool)
 	writes  []storage.Write
 	expect  []storage.Expect
+	open    map[string]bool // the rels an open sequence names (openSequenceRels)
 	taken   map[string]bool
 }
 
 // add: the files of h go to h.to: each upload a move to its name there,
 // or, a file being there already, to the first free name beside it
 // (report-2.txt, report-3.txt …), or taken away where one there holds the
-// same bytes; what is no upload (a link, a file beside _assets) and what
-// can't be looked at or compared stays, logged.
+// same bytes; what is no upload (a link, a file beside _assets), what
+// can't be looked at or compared and what an open sequence names stays,
+// logged.
 func (m *taskFilesMend) add(h *taskFilesAt) {
 	var stays []string
 	for _, e := range h.entries {
@@ -250,7 +285,8 @@ func (m *taskFilesMend) add(h *taskFilesAt) {
 }
 
 // addOne: the file e goes to to, or beside it (add); false where it
-// stays: what is there can't be looked at or compared.
+// stays: what is there can't be looked at or compared, or an open
+// sequence names e or what is there.
 func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 	ext := pagefiles.Suffix(path.Base(to))
 	stem := strings.TrimSuffix(to, ext)
@@ -258,6 +294,9 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 		at := to
 		if n > 1 {
 			at = stem + "-" + strconv.Itoa(n) + ext
+		}
+		if m.open[e.Rel] || m.open[at] {
+			return false // the sequence's finish needs both as they are
 		}
 		if m.taken[at] {
 			continue
