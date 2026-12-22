@@ -375,10 +375,15 @@ const ImportDirName = ".zone-import"
 const ImportedName = "imported"
 
 // UnfinishedImport: why Zonewiki doesn't start in a folder an import didn't
-// finish in: it holds part of a wiki.
+// finish in: it holds part of a wiki. One where that can't be looked for
+// is refused too, never read as none.
 func (st *Store) UnfinishedImport() error {
-	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, ImportDirName)); err != nil {
+	switch _, err := os.Lstat(filepath.Join(st.Cfg.Data, ImportDirName)); {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil
+	case err != nil:
+		return fmt.Errorf("%s can't be looked for in %s (%v), to see whether an import didn't finish there: "+
+			"Zonewiki doesn't start on a folder it can't check", ImportDirName, st.Cfg.Data, err)
 	}
 	return fmt.Errorf("an import didn't finish in %s (it holds %s/): the wiki there isn't whole. "+
 		"Run zonewiki import again, which starts over", st.Cfg.Data, ImportDirName)

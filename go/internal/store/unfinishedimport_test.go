@@ -83,3 +83,29 @@ func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
 		})
 	}
 }
+
+// Only a folder without .zone-import/ holds no unfinished import: where
+// it can't be looked for (here the wiki's folder is a file), the folder
+// is refused with the reason, never taken as whole.
+func TestAnUnfinishedImportThatCantBeLookedForRefuses(t *testing.T) {
+	st := testStore(t, nil)
+	c := *st.Cfg
+	c.Data = filepath.Join(t.TempDir(), "wiki")
+	c.Init = true
+	st.Cfg = &c
+	if err := st.UnfinishedImport(); err != nil {
+		t.Errorf("no folder yet: %v", err)
+	}
+	if err := os.WriteFile(c.Data, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	ways := map[string]error{"UnfinishedImport": st.UnfinishedImport(), "TakeFolder": st.TakeFolder(&c)}
+	if openStore == nil {
+		ways["--init"] = st.InitFolder(func(string) (bool, bool) { t.Error("asked to move files"); return true, true })
+	}
+	for way, err := range ways {
+		if err == nil || !strings.Contains(err.Error(), ImportDirName+" can't be looked for in "+c.Data) || !strings.Contains(err.Error(), "not a directory") {
+			t.Errorf("%s: %v, want refused with the reason", way, err)
+		}
+	}
+}
