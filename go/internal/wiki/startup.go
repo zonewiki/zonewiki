@@ -253,8 +253,10 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 		}
 	}
 	// A space's deletion for good an earlier run left open, finished, before
-	// any task file is committed or read; on a store without upkeep too.
-	wk.Shared.WithPagesLocked(wk.Spaces.FinishSpaceMove)
+	// any task file is committed; on a store without upkeep too. The search
+	// has nothing loaded yet and no semantic index (StartSemantic): what it
+	// keeps of the space goes from its files, before any is read.
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.Spaces.FinishSpaceMove(ph, wk.Search.DropSpace) })
 	// A task file an earlier run left uncommitted, in Zonewiki's name,
 	// before the naming's and MendTaskFiles' landings could take it in; on
 	// a store without upkeep too.

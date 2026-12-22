@@ -47,7 +47,7 @@ func openIntentUsers(wk *spacesTestWiki, edit func(f *settingsfile.File)) error 
 func TestAnOpenIntentUnreadIsSaidAtTheStartAndKept(t *testing.T) {
 	wk, id := openIntentWiki(t)
 	openIntentUnread(t, wk, id)
-	said := spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
+	said := spacesStderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, deleteSearch) }) })
 	if strings.Count(said, id) != 1 || !strings.Contains(said, "can't be read: kept") {
 		t.Errorf("the log: %q", said)
 	}

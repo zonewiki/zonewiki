@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
 // moveIntentsFolder: the folder of the open intents, as a refusal to an
@@ -34,7 +35,9 @@ func (sps *Spaces) moveIntentsRead() (file string, err error) {
 // none is finished, and every write is refused. The pages' store is opened
 // first, as no step of the start before did on every store: SQLite deletes
 // a space's rows through it. One that can't be opened keeps them all.
-func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
+// search: the search's part of what other places keep of a space
+// (DropSpacePlaces).
+func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld, search func(key storage.StoreKey) error) {
 	if err := sps.CheckHeld(ph, "FinishSpaceMove"); err != nil {
 		panic(err)
 	}
@@ -52,6 +55,6 @@ func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {
 			sps.eraseWaits(si, fmt.Errorf("the pages' store can't be opened: %w", unopened))
 			continue
 		}
-		sps.finishErase(ph, si)
+		sps.finishErase(ph, si, search)
 	}
 }

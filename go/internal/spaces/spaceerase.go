@@ -37,6 +37,7 @@ const (
 	stepEraseFile   store.Step = "erase-file"   // the space's file a tombstone, or removed
 	stepEraseTaken  store.Step = "erase-taken"  // that in effect
 	stepEraseGone   store.Step = "erase-gone"   // the stage gone noted
+	stepErasePlaces store.Step = "erase-places" // what other places keep of it dropped
 	stepEraseClean  store.Step = "erase-clean"  // the stage clean noted
 )
 
@@ -142,8 +143,9 @@ func (sps *Spaces) deletesRemoved(u access.Asker, c closing) bool {
 // under all of them. answer: what to tell who asked once the space is
 // gone, that a rest waits for the next start too. An error: it isn't
 // deleted and nothing changed, or it is certain to go but waits
-// (msgSpaceDeleteWaits).
-func (sps *Spaces) DeleteSpaceOp(ph shared.PagesHeld, user access.Asker, file, typed, confirmed string) (answer string, err error) {
+// (msgSpaceDeleteWaits). search: the search's part of what other places
+// keep of the space (DropSpacePlaces).
+func (sps *Spaces) DeleteSpaceOp(ph shared.PagesHeld, user access.Asker, file, typed, confirmed string, search func(key storage.StoreKey) error) (answer string, err error) {
 	if err := sps.CheckHeld(ph, "DeleteSpaceOp"); err != nil {
 		return "", err
 	}
@@ -179,7 +181,7 @@ func (sps *Spaces) DeleteSpaceOp(ph shared.PagesHeld, user access.Asker, file, t
 		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, title)
 	}
 	oplog.Logf("%s deleted the space %s for good", user.Name, c.logged())
-	if err := sps.eraseRest(ph, si.ID); err != nil {
+	if err := sps.eraseRest(ph, si.ID, search); err != nil {
 		sps.eraseWaits(si, err)
 		return msgSpaceDeletedRest.With(title).String(), nil
 	}
@@ -387,8 +389,10 @@ func (sps *Spaces) eraseFile(h *store.SettingsLock, si store.SpaceIntent) error 
 
 // eraseRest: the open deletion id from the stage gone to its end, the page
 // lock alone held: what other places keep of the space, the stage clean,
-// its bytes, its intent.
-func (sps *Spaces) eraseRest(ph shared.PagesHeld, id string) error {
+// its bytes, its intent. The space's file is in effect as it is now
+// (eraseHeld) and the page lock held since, so no door leaves anything new
+// of the space in those places. search: DropSpacePlaces's.
+func (sps *Spaces) eraseRest(ph shared.PagesHeld, id string, search func(key storage.StoreKey) error) error {
 	if err := sps.CheckHeld(ph, "eraseRest"); err != nil {
 		return err
 	}
@@ -397,8 +401,12 @@ func (sps *Spaces) eraseRest(ph shared.PagesHeld, id string) error {
 		return err
 	}
 	if si.Stage == store.SpaceStageGone {
-		// What the other places keep of the space goes here (Close 10's
-		// DropSpacePlaces), an error of it keeping the stage.
+		if err := sps.DropSpacePlaces(ph, si.Key, search); err != nil {
+			return err
+		}
+		if err := sps.eraseStep(stepErasePlaces); err != nil {
+			return err
+		}
 		if err := sps.StageSpaceIntent(id, store.SpaceStageClean); err != nil {
 			return err
 		}
@@ -434,8 +442,8 @@ func eraseUnsyncedSaid(si store.SpaceIntent, why error) {
 // finishErase: the deletion si an earlier run left open finished, whoever
 // asked for it, a user no more or not, and whether its removed user is one
 // again: from its first step whatever its stage (eraseHeld), then the
-// rest. What can't be done keeps it, said in the log.
-func (sps *Spaces) finishErase(ph shared.PagesHeld, si store.SpaceIntent) {
+// rest (search: eraseRest's). What can't be done keeps it, said in the log.
+func (sps *Spaces) finishErase(ph shared.PagesHeld, si store.SpaceIntent, search func(key storage.StoreKey) error) {
 	_, err := sps.eraseLocked(string(si.Key), store.SpacePackWait, func() (store.SpaceIntent, error) { return si, nil })
 	switch {
 	case errors.Is(err, store.ErrEraseTakenBack):
@@ -445,7 +453,7 @@ func (sps *Spaces) finishErase(ph shared.PagesHeld, si store.SpaceIntent) {
 		eraseUnsyncedSaid(si, err)
 		return
 	case err == nil:
-		err = sps.eraseRest(ph, si.ID)
+		err = sps.eraseRest(ph, si.ID, search)
 	}
 	if err != nil {
 		sps.eraseWaits(si, err)

@@ -1,4 +1,4 @@
-package wiki
+package wiki_test
 
 import (
 	"errors"
@@ -12,10 +12,12 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasks"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // spaceDropPut: text written at rel in wk's .zone, with its folders.
-func spaceDropPut(t *testing.T, wk *Wiki, rel, text string) {
+func spaceDropPut(t *testing.T, wk *wiki.Wiki, rel, text string) {
 	t.Helper()
 	path := wk.Content.StatePath(filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -28,7 +30,7 @@ func spaceDropPut(t *testing.T, wk *Wiki, rel, text string) {
 
 // spaceDropMarked: mark put for the space key in every file of .zone that is
 // of one space or one user.
-func spaceDropMarked(t *testing.T, wk *Wiki, key, mark string) {
+func spaceDropMarked(t *testing.T, wk *wiki.Wiki, key, mark string) {
 	t.Helper()
 	page := key + "/" + mark
 	for _, user := range []string{"gone", "_"} {
@@ -45,7 +47,7 @@ func spaceDropMarked(t *testing.T, wk *Wiki, key, mark string) {
 
 // spaceDropHolds: the files below the data folder whose path or text has
 // mark.
-func spaceDropHolds(t *testing.T, wk *Wiki, mark string) (files []string) {
+func spaceDropHolds(t *testing.T, wk *wiki.Wiki, mark string) (files []string) {
 	t.Helper()
 	err := filepath.WalkDir(wk.Content.Cfg.Data, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -76,7 +78,7 @@ func spaceDropHolds(t *testing.T, wk *Wiki, mark string) (files []string) {
 func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 	marks := map[string]string{"dev": "markedpageA", "dev2": "markedpageB", "~/alice/dev": "markedpageC", "~/alicia/dev": "markedpageD", "Dev": "markedpageE"}
 	for _, key := range []string{"dev", "~/alice/dev"} {
-		wk := testWiki(t, nil)
+		wk := wikitest.New(t, nil)
 		var redirects, queries, pages strings.Builder
 		heads := map[storage.StoreKey]storage.Version{}
 		for k, mark := range marks {
@@ -127,7 +129,7 @@ func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 // and a sync that fails is an error: the run after it, which finds nothing
 // left to drop, syncs all the same.
 func TestDropSpacePlacesIsOnDisk(t *testing.T) {
-	wk := testWiki(t, nil)
+	wk := wikitest.New(t, nil)
 	spaceDropMarked(t, wk, "dev", "markedpageA")
 	spaceDropPut(t, wk, "watch/both.json", `{"watch":{"dev/p":1,"dev2/p":1}}`)
 	spaceDropPut(t, wk, "index/embeddings.json", `{"pages":{"dev/p":{"chunks":[]}}}`)

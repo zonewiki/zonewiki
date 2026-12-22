@@ -468,7 +468,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceerase.go deletesRemoved":            1, // .zone/repos, whether a removed user's home is a store
 	"internal/spaces/spaceerase.go eraseLocked":               1, // the settings lock
 	"internal/spaces/spaceerase.go eraseIntentWritten":        2, // the settings file read again, the intent
-	"internal/spaces/spaceerase.go eraseHeld":                 5,
+	"internal/spaces/spaceerase.go eraseHeld":                 4,
 	"internal/spaces/spaceerase.go eraseRest":                 4,
 	"internal/spaces/spaceerase.go eraseWaits":                1,
 	"internal/spaces/spaceend.go unfinishedRefused":           1, // .zone/sequences listed (store.OpenSequences) for a move or deletion of the space left open: Zonewiki's own state, no store's file

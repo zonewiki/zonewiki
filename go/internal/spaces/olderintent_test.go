@@ -30,7 +30,7 @@ func TestAnOlderVersionsOpenIntentIsKeptAndHolds(t *testing.T) {
 				t.Fatal(err)
 			}
 			for range 2 {
-				said := spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
+				said := spacesStderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, deleteSearch) }) })
 				if !strings.Contains(said, id) || !strings.Contains(said, c[1]+`an older version of Zonewiki began it and this version can't finish it, so an admin must look at it`) {
 					t.Errorf("the log: %q", said)
 				}

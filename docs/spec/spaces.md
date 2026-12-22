@@ -415,7 +415,7 @@ The question says so ("its earlier versions stay with Dev").
 ### A space's operation left open
 
 A deletion for good (below) is noted before it begins as an intent in `.zone/sequences/<id>/intent.json` (kind `space`), and removed at its end.
-The next start finishes one an earlier run left open, before any task file is read or committed (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAStartFinishesAnOpenDeletion`): whoever asked for it, also when they are no user any more, and also when the removed user whose space it is was added again meanwhile (`TestARemovedUsersSpacesAreDeletedOnEveryStore`).
+The next start finishes one an earlier run left open, before any task file is committed (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAStartFinishesAnOpenDeletion`): whoever asked for it, also when they are no user any more, and also when the removed user whose space it is was added again meanwhile (`TestARemovedUsersSpacesAreDeletedOnEveryStore`).
 It opens the pages' store first, as SQLite deletes a space's rows through it; while that can't be opened every deletion is kept (`TestAStartOpensThePagesStoreForADeletionOnEveryStore`).
 One it can't finish is kept, its places held, and the log says at every start which space waits, at which stage, why, and what that holds back; the start goes on (`TestAStartThatCantFinishADeletionKeepsItOnEveryStore`).
 While an intent is open, its places are taken for everyone (`keyHeld`, `TestAnOpenIntentHoldsItsSpace`): no space is made there by **Make a space**, **Only me**, `zonewiki space add` (with `--existing-folder` too) or `zonewiki space adopt`, and **Close…** and **Reopen…** of a space it names are refused (`unfinishedRefused`).
@@ -474,7 +474,7 @@ The first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go
 
 #### What other places keep of a deleted space
 
-At the stage `gone` what the rest of `.zone/` keeps of the space is taken out, in every user's files, not its owner's alone (`DropSpacePlaces` in `go/internal/spaces/spacedrop.go`, under the page lock; no page, command or tool does it yet).
+At the stage `gone` what the rest of `.zone/` keeps of the space is taken out, in every user's files, not its owner's alone (`DropSpacePlaces` in `go/internal/spaces/spacedrop.go`, under the page lock), by the deletion (below) and by the start that finishes one.
 It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`, `dev-x`, `Dev` or `~/alice/dev` (`TestDropSpacePlacesLeavesNothingOfTheSpace`).
 
 | In `.zone/` | What is done |
@@ -522,11 +522,13 @@ An admin is told another's private space, in the question, the answer, a refusal
 | the folder with its repository taken, or its rows deleted (`EraseSpaceStore`, `DropSpaceRepo`) | the same |
 | a made space's file made its tombstone, with its lists' names (`WriteTombstone`), and one line in `.zone/spaces.log` (`deleted`); a private one's removed, with its lock file | the same |
 | the spaces' files put in effect at once, not between requests, and the stores read again (`SwapSpacesNow`); the stage `gone` | the same |
+| what other places keep of the space dropped (`DropSpacePlaces`, above): it takes locks of its own, and as the space's file is in effect as it is left, no editor or search leaves anything new of it there | the page lock alone |
 | the stage `clean`, the bytes, the intent removed | the page lock |
 
 - **A stop anywhere** leaves the space whole and closed, or gone, never half, and **Reopen…** refused from the intent on; the next start runs every step again from the first, whatever the stage, as SQLite may lose its transaction in a power cut and keep the stage (`TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore`; Zonewiki killed at every step, on each store: `TestADeletionKilledIsFinishedAtTheStartGit`, `…SQLite`).
 - **At no step does a made space's list's name read as written**: until the stage `gone` every message that may name a list is hidden, from then on the tombstone hides them. A tombstone that can't be written, or an intent that doesn't say the lists, stops before that stage.
-- **A failure after the space is gone** is told as that: the space is deleted, and the next start goes on with the rest.
+- **A failure after the space is gone** is told as that: the space is deleted, and the next start goes on with the rest. A place that still keeps something of it leaves the deletion at the stage `gone`, and stops no other deletion (`TestADeletionWhoseOtherPlacesFailGoesOnOnEveryStore`).
+- **Afterwards nothing of its texts is left** below the wiki's folder but what is named as staying (`TestADeletedSpaceLeavesNothingGit`, `…SQLite`), and a new private space of its name shows its reader nothing of it in Deleted Pages, the pages' last changes, Changes and search, on the running server and after a start (`TestTheNextSpaceOfAKeyShowsNothingOfTheOldGit`, `…SQLite`).
 - **Close…, Reopen… and a deletion at once** run one after the other, each under the page lock, and one of them wins (`TestReopenAgainstDelete`): Close and Reopen take the task files' lock under the settings file's, a deletion the other way round.
 - **What stays**, besides what the question says: in the SQLite store, texts of other spaces' versions, and the message "Change files" on versions that changed both; a copy of the wiki from before its change of format (`.zone/archive/before-format-4`), which nothing here touches. With no history (git not installed or turned off) a folder that isn't on `.zone/repos` can't be deleted for good until it is.
 - **The name:** a made space's stays taken; a private one is free again for its user (`TestDeleteSpaceForGoodOnEveryStore`).

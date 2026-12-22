@@ -28,7 +28,7 @@ type deleteStep struct {
 
 // deleteSteps: every step of a deletion, in their order.
 var deleteSteps = []deleteStep{{stepEraseIntent, false}, {"erase-folder", false}, {"erase-list", true}, {stepEraseFile, false},
-	{stepEraseTaken, false}, {stepEraseGone, false}, {stepEraseClean, false}, {"erase-bytes", false}}
+	{stepEraseTaken, false}, {stepEraseGone, false}, {stepErasePlaces, false}, {stepEraseClean, false}, {"erase-bytes", false}}
 
 // errDeleteStop: a test's stop.
 var errDeleteStop = errors.New("stopped by the test")
@@ -67,15 +67,24 @@ func onDeleteStores(t *testing.T, run func(t *testing.T, sqlite bool)) {
 	t.Run("sqlite", func(t *testing.T) { run(t, true) })
 }
 
+// deleteSearch: the search's part of a deletion where a test has no search.
+func deleteSearch(storage.StoreKey) error { return nil }
+
 // deleteYes: file deleted for good by user, its question answered with yes.
 func deleteYes(t *testing.T, wk *spacesTestWiki, user, file, typed string) (answer string, err error) {
 	t.Helper()
+	return deleteYesWith(t, wk, user, file, typed, deleteSearch)
+}
+
+// deleteYesWith: deleteYes with this part of the search.
+func deleteYesWith(t *testing.T, wk *spacesTestWiki, user, file, typed string, search func(storage.StoreKey) error) (answer string, err error) {
+	t.Helper()
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		var ask *shared.AskError
-		if _, err = wk.DeleteSpaceOp(ph, access.AsUser(user), file, "", ""); !errors.As(err, &ask) {
+		if _, err = wk.DeleteSpaceOp(ph, access.AsUser(user), file, "", "", search); !errors.As(err, &ask) {
 			return
 		}
-		answer, err = wk.DeleteSpaceOp(ph, access.AsUser(user), file, typed, ask.Digest())
+		answer, err = wk.DeleteSpaceOp(ph, access.AsUser(user), file, typed, ask.Digest(), search)
 	})
 	return answer, err
 }
@@ -83,7 +92,13 @@ func deleteYes(t *testing.T, wk *spacesTestWiki, user, file, typed string) (answ
 // deleteStart: what the next start does of it; its log.
 func deleteStart(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
-	return spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
+	return deleteStartWith(t, wk, deleteSearch)
+}
+
+// deleteStartWith: deleteStart with this part of the search.
+func deleteStartWith(t *testing.T, wk *spacesTestWiki, search func(storage.StoreKey) error) string {
+	t.Helper()
+	return spacesStderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, search) }) })
 }
 
 // deleteHides: whether a message naming the list attic is hidden from every
@@ -169,8 +184,14 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore(t *testing.T) 
 						}
 						return nil
 					}
-					answer, err := deleteYes(t, wk, "alice", file, folder[strings.LastIndex(folder, "/")+1:])
-					late := slices.Contains([]store.Step{stepEraseClean, "erase-bytes"}, step.at)
+					calls := 0
+					search := func(key storage.StoreKey) error {
+						calls++
+						deleteAtCall(t, wk, key, file, folder)
+						return nil
+					}
+					answer, err := deleteYesWith(t, wk, "alice", file, folder[strings.LastIndex(folder, "/")+1:], search)
+					late := slices.Contains([]store.Step{stepErasePlaces, stepEraseClean, "erase-bytes"}, step.at)
 					if !stopped || late != (err == nil) || late && !strings.Contains(answer, "goes on with it at its next start") ||
 						!late && !strings.Contains(err.Error(), "can't be undone, but a step failed") {
 						t.Fatalf("stopped %v: %q, %v", stopped, answer, err)
@@ -188,8 +209,15 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore(t *testing.T) 
 						t.Errorf("reopened: %v", err)
 					}
 					stop = false
-					if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
+					if said := deleteStartWith(t, wk, search); !strings.Contains(said, "is finished") {
 						t.Errorf("the start: %q", said)
+					}
+					want := 1
+					if step.at == stepErasePlaces { // the stage is still gone: once more
+						want = 2
+					}
+					if calls != want {
+						t.Errorf("what other places keep dropped %d times, want %d", calls, want)
 					}
 					deleteGone(t, wk, sqlite, file, folder)
 					if said := deleteStart(t, wk); said != "" {
@@ -197,6 +225,89 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore(t *testing.T) 
 					}
 				})
 			}
+		}
+	})
+}
+
+// deleteAtCall: t fails unless, as a deletion of the space file asks for the
+// search's part of key, no lock but the page lock is held (eraseLocked has
+// every other), and the space's file is in effect as it is left: a door that
+// waits for the page lock finds no space there.
+func deleteAtCall(t *testing.T, wk *spacesTestWiki, key storage.StoreKey, file, folder string) {
+	t.Helper()
+	if string(key) != folder {
+		t.Errorf("asked to drop %s, want %s", key, folder)
+	}
+	had := make(chan error, 1)
+	go func() {
+		_, err := wk.eraseLocked(string(key), 0, func() (store.SpaceIntent, error) { return store.SpaceIntent{}, errDeleteStop })
+		had <- err
+	}()
+	select {
+	case err := <-had:
+		if !errors.Is(err, errDeleteStop) {
+			t.Errorf("the locks: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("a lock beside the page lock is held")
+	}
+	if file == "shed" {
+		if sp := wk.Settings().Spaces().Space("shed"); sp == nil || !sp.Erased {
+			t.Errorf("its tombstone isn't in effect: %+v", sp)
+		}
+	} else if wk.Settings().Spaces().PrivateKept("alice", "journal") != nil {
+		t.Error("its file is still in effect")
+	}
+}
+
+// What other places keep of a space that can't be dropped keeps its deletion
+// open at the stage gone, told as the space deleted and a rest left; at a
+// start too, which finishes another deletion all the same. Mended, the next
+// one finishes it.
+func TestADeletionWhoseOtherPlacesFailGoesOnOnEveryStore(t *testing.T) {
+	onDeleteStores(t, func(t *testing.T, sqlite bool) {
+		wk, folder := deleteWiki(t, sqlite, "shed")
+		spacesWriteSpace(t, wk, "yard", "title = Yard\nmembers = alice:owns, bob:writes\nended = yes\n")
+		fails := map[storage.StoreKey]bool{"shed": true, "yard": true}
+		search := func(key storage.StoreKey) error {
+			if fails[key] {
+				return errDeleteStop
+			}
+			return nil
+		}
+		open := func() (keys []string) {
+			intents, err := wk.OpenSpaceIntents()
+			mustDo(t, err)
+			for _, si := range intents {
+				if keys = append(keys, string(si.Key)); si.Stage != store.SpaceStageGone {
+					t.Errorf("%s waits at the stage %q", si.Key, si.Stage)
+				}
+			}
+			slices.Sort(keys)
+			return keys
+		}
+		for _, name := range []string{"shed", "yard"} {
+			answer, err := deleteYesWith(t, wk, "alice", name, name, search)
+			if err != nil || !strings.Contains(answer, "is deleted for good") || !strings.Contains(answer, "goes on with it at its next start") {
+				t.Errorf("%s: %q, %v", name, answer, err)
+			}
+			if deletePageThere(t, wk, sqlite, name) {
+				t.Errorf("%s: something of it is still there", name)
+			}
+		}
+		if got := open(); !slices.Equal(got, []string{"shed", "yard"}) {
+			t.Errorf("open: %q", got)
+		}
+		delete(fails, "yard")
+		said := deleteStartWith(t, wk, search)
+		if !strings.Contains(said, "the space shed (") || !strings.Contains(said, `waits, at the stage "gone": `+errDeleteStop.Error()) || !strings.Contains(said, "the space yard, left open by an earlier run, is finished") {
+			t.Errorf("the log: %q", said)
+		}
+		if got := open(); !slices.Equal(got, []string{"shed"}) {
+			t.Errorf("open after a start: %q", got)
+		}
+		if said := deleteStart(t, wk); !strings.Contains(said, "the space shed, left open by an earlier run, is finished") || len(open()) > 0 || deletePageThere(t, wk, sqlite, folder) {
+			t.Errorf("mended: %q", said)
 		}
 	})
 }
@@ -257,7 +368,7 @@ func TestWhoDeletesASpace(t *testing.T) {
 		}
 	}
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, err := wk.DeleteSpaceOp(ph, access.AsUser("dana"), "~alice/journal", "", "")
+		_, err := wk.DeleteSpaceOp(ph, access.AsUser("dana"), "~alice/journal", "", "", deleteSearch)
 		if err == nil || !strings.HasPrefix(err.Error(), "Delete the private space journal of alice for good? ") || strings.Contains(err.Error(), "Quillwort") {
 			t.Errorf("dana is asked: %v", err)
 		}
@@ -409,7 +520,7 @@ func TestARightLostWhileWaitingEndsNothing(t *testing.T) {
 					return restoreLocked(wk, dana, file, yes)
 				}
 				wk.WithPagesLocked(func(ph shared.PagesHeld) {
-					_, err = wk.DeleteSpaceOp(ph, dana, file, file[strings.LastIndex(file, "/")+1:], yes)
+					_, err = wk.DeleteSpaceOp(ph, dana, file, file[strings.LastIndex(file, "/")+1:], yes, deleteSearch)
 				})
 				return err
 			}

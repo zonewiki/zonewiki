@@ -95,11 +95,11 @@ func TestAYesIsNoneOnceItsUserIsRemoved(t *testing.T) {
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		dana := access.AsUser("dana")
 		var ask, again *shared.AskError
-		if _, err := wk.DeleteSpaceOp(ph, dana, "~alice/journal", "", ""); !errors.As(err, &ask) {
+		if _, err := wk.DeleteSpaceOp(ph, dana, "~alice/journal", "", "", deleteSearch); !errors.As(err, &ask) {
 			t.Fatal(err)
 		}
 		delete(wk.Settings().Users, "alice")
-		if _, err := wk.DeleteSpaceOp(ph, dana, "~alice/journal", "journal", ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "added again under the name alice") {
+		if _, err := wk.DeleteSpaceOp(ph, dana, "~alice/journal", "journal", ask.Digest(), deleteSearch); !errors.As(err, &again) || !strings.Contains(again.Text(), "added again under the name alice") {
 			t.Errorf("answers %v", err)
 		}
 	})

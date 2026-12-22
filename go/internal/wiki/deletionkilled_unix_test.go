@@ -66,8 +66,8 @@ func TestDeletionKilledChild(t *testing.T) {
 	case "delete":
 		wk.Store.Steps = kill
 		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-			_, err := wk.Spaces.DeleteSpaceOp(ph, dana, file, "", "")
-			answer, err := wk.Spaces.DeleteSpaceOp(ph, dana, file, file[strings.LastIndex(file, "/")+1:], wikitest.AskDigest(t, err))
+			_, err := wk.Spaces.DeleteSpaceOp(ph, dana, file, "", "", wk.Search.DropSpace)
+			answer, err := wk.Spaces.DeleteSpaceOp(ph, dana, file, file[strings.LastIndex(file, "/")+1:], wikitest.AskDigest(t, err), wk.Search.DropSpace)
 			t.Fatalf("not killed: %q, %v", answer, err)
 		})
 	case "look":
@@ -105,10 +105,11 @@ func deletionKilledChild(t *testing.T, dir, on, do, file, at string) (out string
 // deletionKilled: on the store on, a deletion for good killed at every step
 // of it, its finish at the next start at the step after and at the same one
 // again, and finished by the start after that: nothing of the space is
-// left, another is whole, its list's name shown to no one.
+// left, in a watch and the semantic search's file neither, another is whole,
+// its list's name shown to no one.
 func deletionKilled(t *testing.T, on string) {
 	spacesAwayOn(t, on)
-	steps := []string{"erase-intent", "erase-folder", "erase-list", "erase-file", "erase-taken", "erase-gone", "erase-clean", "erase-bytes"}
+	steps := []string{"erase-intent", "erase-folder", "erase-list", "erase-file", "erase-taken", "erase-gone", "erase-places", "erase-clean", "erase-bytes"}
 	if on == "SQLite" {
 		steps = slices.DeleteFunc(steps, func(s string) bool { return s == "erase-list" }) // git's alone
 	}
@@ -132,10 +133,13 @@ func deletionKilled(t *testing.T, on string) {
 				}
 				put("spaces/shed", "title = The shed\nmembers = alice:owns\nended = yes\n")
 				put("spaces/~alice/journal", "title = Quillwort\nended = yes\n")
+				key := strings.Replace(file, "~", "~/", 1)
+				put("watch/dana.json", `{"watch":{"`+key+`/plan":1,"yard/plan":1}}`)
+				put("index/embeddings.json", `{"pages":{"`+key+`/plan":{"stamp":"1","chunks":[]},"yard/plan":{"stamp":"1","chunks":[]}},"tasks":{},"vectors":{}}`)
 				if out, killed := deletionKilledChild(t, dir, on, "delete", file, at); !killed {
 					t.Fatalf("not killed: %s", out)
 				}
-				if out, killed := deletionKilledChild(t, dir, on, "start", file, steps[min(i+1, len(steps)-1)]); !killed && at != "erase-gone" && at != "erase-clean" {
+				if out, killed := deletionKilledChild(t, dir, on, "start", file, steps[min(i+1, len(steps)-1)]); !killed && at != "erase-clean" {
 					t.Errorf("the start wasn't killed after %s: %s", at, out)
 				}
 				deletionKilledChild(t, dir, on, "start", file, at)
@@ -165,6 +169,11 @@ func deletionKilledFiles(t *testing.T, dir, file string) {
 		t.Errorf("its file: %q, %v; the log: %s", text, err, log)
 	}
 	key := strings.Replace(file, "~", "~/", 1)
+	for _, name := range []string{"watch/dana.json", "index/embeddings.json"} { // one of the spaces' own, one of the search's
+		if b, err := os.ReadFile(filepath.Join(state, filepath.FromSlash(name))); err != nil || strings.Contains(string(b), key+"/plan") || !strings.Contains(string(b), "yard/plan") {
+			t.Errorf("%s: %s, %v", name, b, err)
+		}
+	}
 	if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(key))); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("its folder: %v", err)
 	}

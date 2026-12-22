@@ -7,7 +7,6 @@ import "testing"
 // contentNotUsedAbove's form, each with why it is exported all the same.
 var searchNotUsedAbove = map[string]string{
 	"Search.TaskSearchDocs": forWebsTests,
-	"Search.DropSpace":      "Close 9: the deletion of a space hands it to the spaces' DropSpacePlaces; till then the wiki's test alone does",
 	"DocFile":               forSearchsTests, "DocFile.Path": forSearchsTests, "DocIndex.Count": forSearchsTests,
 	"DocIndex.Doc": forSearchsTests, "DocIndex.Ix": forSearchsTests, "DocIndex.Search": forSearchsTests,
 	"DocKey": forSearchsTests, "DocPlace": forSearchsTests, "DocPlace.SeenBy": forSearchsTests,
