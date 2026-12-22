@@ -609,7 +609,7 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 **The interface** (`pageShell.Visitor`, `body[data-visitor]`):
 
 - **Sign in** at the top right (on a phone too, at the right end of the breadcrumb's row), which comes back to the page.
-- The module switcher shows the wiki alone; no New note or New task, no uncommitted badge, no Commit.
+- The sidebar shows the wiki alone; no New note or New task, no uncommitted badge, no Commit.
 - With `view` no Edit, as for a viewer.
 - With `edit`, Edit and the editor, without Rename, Delete, Attach, Task list, Make task and Link to a task.
 

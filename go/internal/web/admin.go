@@ -92,7 +92,7 @@ type usersView struct {
 	// Sequences: the notice of changes across spaces left half done
 	// (adminsequences.go), on every tab.
 	Sequences sequenceNotice
-	// The module switcher and Admin › Users, as on every view, so the top
+	// The sidebar and Admin › Users, as on every view, so the top
 	// row stays put; not in the navigation trail.
 	BreadcrumbHTML template.HTML
 	Links          []linkRow // the open invite and reset links

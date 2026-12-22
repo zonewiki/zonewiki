@@ -2217,8 +2217,8 @@ The page gets the lists left out (`data-init-out`) and that it is My tasks (`dat
 
 ### The list switcher
 
-`/tasks` opens with a row of pills above its heading (from 1024px wide the left column instead: The lists in the left column, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
-on the page's white sheet with it, looking as the module switcher at the top of the page does (`.tasks-places-group`: one white capsule with a border, the pills inside it without one, in its type and height, the current one shaded).
+`/tasks` opens with a row of pills above its heading (from 1260px wide the left column instead: The lists in the left column, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
+on the page's white sheet with it (`.tasks-places-group`: one white capsule with a border, the pills inside it without one, the current one shaded).
 **My tasks is the first pill, then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
 **Inbox** (`data-place="inbox"`; for who has one, `HasInboxFor`; tooltip "Inbox: new tasks land here", for your own "… (only you see it)");
@@ -2279,7 +2279,7 @@ With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** 
 
 #### The lists in the left column
 
-**From 1024px wide the lists are the left column of `/tasks`, and the row of pills isn't shown**: the same entries, a line each, where there is room for all of them (`lists_rail` in `templates/tasks_page.html`, `.lists-rail`; the row stays for every narrower screen).
+**From 1260px wide the lists are the left column of `/tasks`, and the row of pills isn't shown**: the same entries, a line each, where there is room for all of them (`lists_rail` in `templates/tasks_page.html`, `.lists-rail`; the row stays for every narrower screen).
 It is the Tasks page's only column at any width: a list's Backlinks, which a page has in its right column, are the breadcrumb's `← N` chip and stand under the list.
 So the page is two columns, the lists and the sheet (`.lists-grid` on the page's grid, for a page with lists; `style.css`), the sheet as wide as the room left (at least about 700px: task cards, not lines of text), and at most 48rem.
 In three groups, from the top:
@@ -2296,7 +2296,7 @@ My tasks, the Inbox and the pins carry the pills' counts, kept current with them
 The pins can be dragged up and down with the mouse, for who may pin, as the pills can (Dragging the pills).
 A list new to this browser has "new" beside its name there as under More, and counts as seen once the column has shown it (More then gets no dot).
 The column starts level with the sheet's title and scrolls on its own when it is taller than the window; the sheet keeps a page's width, centred, so the heading is where a page's is.
-Below 1024px the column isn't there and the row of pills is, as above.
+Below 1260px the column isn't there and the row of pills is, as above.
 
 ### Pins
 

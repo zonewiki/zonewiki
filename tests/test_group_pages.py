@@ -814,7 +814,7 @@ def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):
 
 def crumbs(html):
     crumb = re.search(r'<div class="breadcrumb".*?</div>', say.signs(html), re.S).group(0)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", crumb.split("</nav>", 1)[1])).strip()
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", crumb)).strip()
 
 
 def test_the_place_is_named_not_the_path(client, wiki):
@@ -840,24 +840,25 @@ def test_the_place_is_named_not_the_path(client, wiki):
     # The place with its sign, never the bare folder; "dev ·" of the page's footer is the version's.
     shown = results.split("<main", 1)[1].split("</main>", 1)[0]
     assert "[people Shared] dev" in shown and "[private] Private/notes" in shown and not re.search(r"(?<!\[people Shared\] )dev ·", shown)
-    # The switcher: Spaces, between Wiki and Private; on a space's page it is where you are.
-    nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0])  # noqa: E731
+    # The sidebar: Spaces, under the modules, before Private; on a space's page it is where you are.
+    nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="sidebar', 1)[1].split("</nav>", 1)[0])  # noqa: E731
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
-    assert [m for m, _ in nav(body)] == ["wiki", "spaces", "private", "tasks", "notes"]
+    assert [m for m, _ in nav(body)] == ["wiki", "tasks", "notes", "spaces", "private"]
     assert 'href="/groups/dev" class="module-link" data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current="page"' in body
     assert 'data-module="spaces"' in plans and 'data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current' not in plans
-    # One space: the pill is called by it, and there is no menu.
-    switch = plans.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">dev</span>' in switch and "spaces-menu" not in plans
+    # One space: the line is called by it, under the heading Spaces, and there is no menu.
+    switch = plans.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
+    assert '<span class="module-label">dev</span>' in switch and '<div class="sidebar-heading">Spaces</div>' in switch and "spaces-menu" not in plans
     assert '<span class="action-label">Spaces</span>' in plans              # the phone's tab keeps the word
     # In several spaces, Spaces goes to the list of them.
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
     assert _until(lambda: 'href="/spaces" class="module-link" data-module="spaces" title="Your spaces"' in client.get(
         "/page/main/plans", headers=HOST).get_data(as_text=True))
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
-    switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">Spaces</span>' in switch              # several: the pill says Spaces, and has them as a menu
-    assert "menuitem" not in switch                                          # beside the switcher's nav, not in it
+    switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
+    assert '<span class="module-label">Spaces</span>' in switch              # several: the line says Spaces, and has them as a menu
+    assert "sidebar-heading" not in switch                                  # no heading that says it again
+    assert "menuitem" not in switch                                          # beside the sidebar's nav, not in it
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
     assert re.findall(r'data-group="([\w-]+)"', body) == ["dev", "ops", "product"] and '"><span class="group-name">' not in body   # no link: a group is people
     who = lambda g: " ".join(re.sub(r"<[^>]+>", "", body.split('data-group="%s"' % g, 1)[1].split('<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
@@ -873,18 +874,18 @@ def test_the_place_is_named_not_the_path(client, wiki):
 
 
 def _menu_in(html):
-    """The switcher's first menu (Spaces, before Private) in a page's HTML,
-    right after the switcher's nav; empty without one."""
-    after = html.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[1].split('class="breadcrumb-sep"', 1)[0]
+    """The sidebar's first menu (Spaces, before Private) in a page's HTML,
+    right after the sidebar's nav; empty without one."""
+    after = html.split('class="sidebar', 1)[1].split("</nav>", 1)[1].split("<main", 1)[0]
     return after.split('class="spaces-menu ', 1)[1].split("</div>", 1)[0] if 'class="spaces-menu ' in after else ""
 
 
 def _switcher(client):
-    """The switcher's Spaces pill on a page, as (its label, its menu's
-    links as (href, text)), or None without the pill; and whether the
+    """The sidebar's Spaces line on a page, as (its label, its menu's
+    links as (href, text)), or None without the line; and whether the
     menu has its find field."""
     body = say.signs(html.unescape(client.get("/page/main/plans", headers=HOST).get_data(as_text=True)))
-    switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
+    switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
     pill = re.search(r'data-module="spaces"[^>]*>.*?<span class="module-label">([^<]*)</span>', switch, re.S)
     menu = _menu_in(body)
     links = re.findall(r'<a href="([^"]*)" role="menuitem"[^>]*>([^<]*)</a>', menu)

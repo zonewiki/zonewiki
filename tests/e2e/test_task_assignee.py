@@ -428,7 +428,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     new(alice, "Own one", list="private/own", due_date=today)
     new(alice, "Some day", list="private/someday", due_date=today)   # left out
     alice.goto("/page/main/index")
-    link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
+    link = alice.locator(".sidebar .module-link[data-module=tasks]")
     expect(link.locator(".module-due")).to_have_text("4")    # what My tasks shows
     link.click()
     alice.wait_for_url("**/tasks?list=mine")
@@ -838,7 +838,7 @@ def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, new_
     alice.goto("/tasks?list=team")
     alice.goto("/updates")
     alice.goto("/page/main/index")
-    expect(alice.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=team")
+    expect(alice.locator(".sidebar .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=team")
 
 
 def test_each_source_opens_on_its_opens_on(alice):
@@ -1357,7 +1357,7 @@ def test_the_tasks_link_has_one_number_and_a_dot(alice):
     new(alice, "From bob", assignee="alice")
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
     alice.goto("/page/main/index")
-    link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
+    link = alice.locator(".sidebar .module-link[data-module=tasks]")
     expect(link.locator(".module-due")).to_have_text("1")
     expect(link.locator(".module-focus")).to_be_hidden()
     # The news is not the Tasks link's: the bell beside the search has it, with its number.

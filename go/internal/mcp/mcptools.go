@@ -118,7 +118,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 }
 
 // isOrphan: no other page links to it. The home page and notes are reached
-// otherwise (the module switcher), and the guide is read by the assistant,
+// otherwise (the sidebar), and the guide is read by the assistant,
 // so they never are.
 func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
 	return counts[slug] == 0 && !tl.wk.Pages.IsProtected(slug) && !strings.EqualFold(slug, tl.wikiGuideSlug()) && !tl.wk.Access.IsQuicknote(slug)

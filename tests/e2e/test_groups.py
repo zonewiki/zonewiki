@@ -272,9 +272,9 @@ def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
     the group and leads back."""
     alice.goto("/page/main/index")
     switch = alice.locator(".module-switch .module-link")
-    expect(switch).to_have_text(["Wiki", "dev", "Private", "Tasks", "Notes"])
+    expect(switch).to_have_text(["Wiki", "Tasks", "Notes", "dev", "Private"])
     expect(alice.locator(".spaces-menu")).to_have_count(0)
-    switch.nth(1).click()
+    switch.nth(3).click()
     alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
     expect(alice.locator("h1")).to_contain_text("dev")
     expect(alice.locator('.module-switch .module-link[data-module="spaces"]')).to_have_attribute("aria-current", "page")
@@ -296,7 +296,7 @@ def test_no_spaces_pill_for_who_is_in_none(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"groups": "dev"}})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     page.goto("/page/main/index")
-    expect(page.locator(".module-switch .module-link")).to_have_text(["Wiki", "Private", "Tasks", "Notes"])
+    expect(page.locator(".module-switch .module-link")).to_have_text(["Wiki", "Tasks", "Notes", "Private"])
     page.keyboard.press("g"); page.keyboard.press("g")
     page.wait_for_timeout(300)
     assert page.url.endswith("/page/main/index")
@@ -326,7 +326,7 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     expect(menu).to_be_hidden()
     expect(pill).to_be_focused()
     assert page.url.endswith("/page/main/index")
-    # Tab closes it and goes on to the path, which the menu stands before; the path keeps its divider.
+    # Tab closes it and goes on to the page, which the menu stands before.
     wiki.write(layout.space("ops", "sub/deep"), "# Deep\n")
     page.goto(f"/page/{layout.space("ops", "sub/deep")}")
     pill.click()
@@ -334,8 +334,7 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     menu.get_by_role("menuitem").last.focus()
     page.keyboard.press("Tab")
     expect(menu).to_be_hidden()
-    expect(page.locator(".breadcrumb > a").first).to_be_focused()
-    assert box_of(page.locator(".breadcrumb-sep").first)["width"] <= 1.5 < box_of(page.locator(".breadcrumb-sep").nth(1))["width"]
+    expect(page.locator("main :focus")).to_have_count(1)
     page.goto("/page/main/index")
     pill.click()
     menu.get_by_role("menuitem", name="ops").click()

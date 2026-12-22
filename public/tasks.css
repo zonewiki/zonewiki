@@ -28,12 +28,11 @@
 
 /* The task list switcher (tasks_page.html .tasks-places): on /tasks, on the sheet above
    the heading, a row of pills, one per list (My tasks, the Inbox and the pinned lists
-   first, then More: the others A–Z and All tasks, in a panel), the current one shaded as in the module switcher;
+   first, then More: the others A–Z and All tasks, in a panel), the current one shaded;
    the views (My tasks, Updates, the Inbox) each with its icon, a rule after them,
-   then the pinned lists, private ones with a lock. Shown below 1024px
+   then the pinned lists, private ones with a lock. Shown below 1260px
    (style.css: from there the lists are the left column). */
-/* It looks as the module switcher at the top of the page does (style.css,
-   .module-group): one white capsule with a border holding the pills, which
+/* One white capsule with a border holding the pills, which
    have no border of their own, in its type (.8125rem) and height (1.5rem);
    the current one shaded. It is one line: with more lists than fit, it
    scrolls sideways (js/listsrow.js brings the current pill into view), and
@@ -140,7 +139,7 @@
 }
 
 /* The lists in the left column (tasks_page.html .lists-rail; it
-   shows from 1024px, where the row of pills hides): a line a list,
+   shows from 1260px, where the row of pills hides): a line a list,
    on the paper beside the sheet, in groups: the views (My tasks, the Inbox,
    All tasks), Pinned, Lists (Your lists, Other lists). One rhythm: every
    line as high, the same room before every group and heading, a heading
@@ -973,14 +972,14 @@ div.task-card-comment > .task-comment-when { display: block; }
    the bottom of the window; toasts move up above it. */
 .tasks-selbar {
   position: fixed; z-index: 900; left: calc(50% + var(--nav-w) / 2); bottom: 1.5rem; transform: translateX(-50%);
-  display: flex; align-items: center; gap: .4rem; max-width: calc(100vw - var(--nav-w) - 2rem);
+  display: flex; align-items: center; gap: .4rem; width: max-content; max-width: calc(100vw - var(--nav-w) - 2rem);
   padding: .4rem .45rem .4rem .9rem;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l);
   box-shadow: var(--float-shadow); font-size: var(--text-s);
 }
 .tasks-selbar[hidden] { display: none; }
 .tasks-selbar-count { font-weight: 600; white-space: nowrap; margin-right: .2rem; }
-.tasks-selbar-actions { display: flex; gap: .4rem; }
+.tasks-selbar-actions { display: flex; flex-wrap: wrap; gap: .4rem; min-width: 0; }   /* a narrow window's bar has two rows, ✕ beside them */
 .tasks-selbar .btn { white-space: nowrap; }
 .tasks-selbar .btn:disabled { opacity: .45; cursor: default; }
 .tasks-selbar-close { padding-inline: .6rem; }
@@ -1010,7 +1009,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
    All and ✕ on top, the actions in a row of equal buttons under them. */
 @media (max-width: 640px) {
   .tasks-selbar {
-    left: 0; right: 0; bottom: 0; transform: none; max-width: none;
+    left: 0; right: 0; bottom: 0; transform: none; width: auto; max-width: none;
     flex-wrap: wrap; gap: .4rem; border-radius: var(--radius-l) var(--radius-l) 0 0; border-bottom: none;
     padding: .5rem .75rem calc(.6rem + env(safe-area-inset-bottom));
   }

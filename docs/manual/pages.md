@@ -21,7 +21,7 @@ Zonewiki picks up the change (see [uncommitted changes](history.md#uncommitted-c
 
 ## The page view
 
-![A wiki page in Zonewiki: the page in the middle, "On this page" on the left, Backlinks, Linked tasks and Links to on the right](../screenshots/page.png)
+![A wiki page in Zonewiki: the page in the middle, "On this page", Backlinks, Linked tasks and Links to on the right](../screenshots/page.png)
 
 ### The header and the page menu
 

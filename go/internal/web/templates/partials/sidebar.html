@@ -1,0 +1,31 @@
+{{- /* The sidebar at the window's left (style.css, Sidebar), from 641px: the
+    logo, Search, a line per module (moduleLinks), then the places: Spaces,
+    for who is in a made space, and Private. As a strip it shows their icons,
+    each named by its hidden label and its tooltip. A page before a login has
+    no module links, so none of this. Phones have the action bar, and the
+    logo in the breadcrumb. Before it a link past it, for the keyboard; after
+    it the menus Spaces and Private open. */ -}}
+{{define "sidebar" -}}
+{{- $app := .AppName -}}
+<a class="skip-link" href="#the.page">Skip to the page</a>
+<nav class="sidebar module-switch" aria-label="{{$app}}">
+<a href="/" class="sidebar-home" title="Home" aria-label="{{$app}} home">{{template "icon_zone"}}<span class="sidebar-label">{{$app}}</span></a>
+<button type="button" class="top-search" aria-label="Search" title="Search (Ctrl+P)">{{template "icon_search"}}<span class="sidebar-label" aria-hidden="true">Search</span><kbd class="top-search-key" aria-hidden="true">Ctrl P</kbd></button>
+{{- range .ModuleLinks}}{{if not (or .Menu .LogoOnly .IsPlace)}}
+{{template "nav_item" (dict "link" . "app" $app)}}
+{{- end}}{{end}}
+{{- $open := false}}
+{{- range .ModuleLinks}}{{if .IsPlace}}
+{{- if not $open}}{{$open = true}}
+<div class="sidebar-places">
+{{- /* A heading over the space's own title; the line Spaces needs none. */}}
+{{- if .Name}}<div class="sidebar-heading">Spaces</div>{{end}}
+{{- end}}
+{{template "nav_item" (dict "link" . "app" $app)}}
+{{- end}}{{end}}
+{{- if $open}}
+</div>
+{{- end}}
+</nav>
+{{- template "module_menus" .ModuleLinks}}
+{{- end}}

@@ -122,20 +122,20 @@ def test_mobile_preview_button_only_on_phone(new_page, wiki):
 
 
 def test_version_bottom_left_only_beside_the_column(new_page, wiki):
-    wide = new_page(viewport={"width": 1400, "height": DESKTOP["height"]})
+    wide = new_page(viewport={"width": 1640, "height": DESKTOP["height"]})
     wide.goto("/page/main/index")
     build = wide.locator(".zone-build")
     expect(build).to_be_visible()
     expect(build).to_have_text(re.compile(r"^Zonewiki \d+\.\d+\.\d+"))
     box, col = box_of(build), box_of(wide.locator(".page-col"))
-    assert box["x"] < 20 and box["y"] + box["height"] > DESKTOP["height"] - 20, "bottom left"
+    assert 232 < box["x"] < 232 + 20 and box["y"] + box["height"] > DESKTOP["height"] - 20, "bottom left, beside the sidebar"
     assert box["x"] + box["width"] < col["x"], "left of the sheet"
     wide.goto("/edit/main/index")
     expect(wide.locator(".zone-build")).to_be_hidden()
-    # Under 1400px the margin beside the sheet is too narrow for it.
+    # Under 1640px the margin beside the sheet is too narrow for it.
     narrow = new_page(viewport={"width": 1000, "height": 700})
     narrow.goto("/page/main/index")
-    for width in (1000, 1140, 1399):
+    for width in (1000, 1140, 1639):
         narrow.set_viewport_size({"width": width, "height": 700})
         expect(narrow.locator(".zone-build")).to_be_hidden()
     phone = new_page(viewport=PHONE)
@@ -565,8 +565,7 @@ def test_the_right_column_on_big_screens(new_page, wiki):
 
 def test_the_right_column_comes_at_1260px(new_page, wiki):
     # The window's width alone decides, a page's and the manual's; the sheet
-    # is as wide as below it (unless a table needs more), and nothing
-    # scrolls sideways.
+    # gives way a little beside it, and nothing scrolls sideways.
     _side_wiki(wiki)
     wiki.write("main/plain", "# Plain\n\n## One\n\n### Two\n\n## Three\n\nSee [[Release]].\n")
     wiki.write("main/friend", "# Friend\n\nSee [[Plain]].\n")
@@ -579,7 +578,7 @@ def test_the_right_column_comes_at_1260px(new_page, wiki):
         sheet, column = box_of(page.locator(".page-col")), box_of(page.locator(".rail"))
         assert abs(column["x"] - (sheet["x"] + sheet["width"] + 40)) < 1
         if url.endswith("plain"):
-            assert abs(sheet["width"] - 768) < 1
+            assert abs(sheet["width"] - 740) < 1      # 768 again from 1303px (1288 without a scrollbar's room)
         assert page.evaluate("document.documentElement.scrollWidth") <= 1260
         page.set_viewport_size({"width": 1259, "height": 900})
         expect(toc).to_be_hidden()
@@ -592,14 +591,14 @@ def test_the_right_column_comes_at_1260px(new_page, wiki):
     assert text_x("Two") > text_x("One") + 8 and text_x("Three") == text_x("One")
     # The editor's text stands where the view's does.
     text = box_of(page.locator(".page-content"))
-    assert abs(text["width"] - 672) < 1
+    assert abs(text["width"] - 668) < 1
     page.goto("/edit/main/plain")
     page_editor(page)
     if page.locator(".preview-pane.visible").count():
         page.keyboard.press("F2")
     expect(page.locator(".rail")).to_be_visible()
     body = box_of(page.locator(".editor-body"))
-    assert abs(body["x"] - text["x"]) < 1 and abs(body["width"] - 672) < 1
+    assert abs(body["x"] - text["x"]) < 1 and abs(body["width"] - 668) < 1
 
 
 def _many(wiki, headings: int, links: int):
@@ -706,7 +705,7 @@ def test_the_right_column_stands_still_while_a_wide_page_loads(new_page, wiki):
     # Regression: the page was painted with the narrow sheet first, and the
     # column jumped 96px when the script had measured the wide code.
     _wide_page(wiki)
-    page = new_page(viewport={"width": 1260, "height": 900})
+    page = new_page(viewport={"width": 1600, "height": 900})
     page.add_init_script("""
         window.columnXs = [];
         const look = () => {
@@ -726,7 +725,7 @@ def test_the_right_column_stands_still_while_a_wide_page_loads(new_page, wiki):
 
 def test_folding_the_only_wide_block_keeps_the_column_in_place(new_page, wiki):
     _wide_page(wiki)
-    page = new_page(viewport={"width": 1260, "height": 900})
+    page = new_page(viewport={"width": 1600, "height": 900})
     page.goto("/page/main/wide")
     before = box_of(page.locator(".rail"))["x"]
     header = page.locator(".section-header", has_text="Plan")
@@ -839,24 +838,25 @@ def test_no_side_column_below_1260(new_page, wiki):
 
 def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
     # Regression: only page views were wide, so on Notes or the Tasks the
-    # switcher and the top actions jumped inward. Every view shares the top
+    # path and the top actions jumped inward. Every view shares the top
     # row; the text column has the same middle on each.
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     rows = []
     for url in ("/page/main/release", "/notes", "/tasks"):
         page.goto(url)
-        sw, ta = box_of(page.locator(".breadcrumb .module-switch")), box_of(page.locator(".top-actions"))
+        sw, ta = box_of(page.locator(".breadcrumb")), box_of(page.locator(".top-actions"))
         header = box_of(page.locator(".page-header").first)
         rows.append((round(sw["x"]), round(ta["x"] + ta["width"]), round(header["x"] + header["width"] / 2)))
     assert len(set(rows)) == 1, rows
 
 
-@pytest.mark.parametrize("width, nav", [(641, 0), (641, 56), (1024, 232), (1440, 232)])
+@pytest.mark.parametrize("width, nav", [(641, 56), (700, 56), (1024, 232), (1440, 232)])
 def test_the_bars_stand_in_the_middle_of_the_room_beside_the_navigation(page, wiki, width, nav):
     """The selection bar (on /tasks and in a page, whose column is a size
-    container), a toast and the search's bar: centred in what --nav-w leaves
-    of the window, and inside it however long the words searched for."""
+    container), a toast and the search's bar: centred in what the sidebar
+    leaves of the window, and inside it with every button, however long
+    the words searched for."""
     page.set_viewport_size({"width": width, "height": 800})
     list_page(page, wiki, "main/plans", "# Plans\n\n## One\n\n## Two\n\n## Three\n\n[[tasks: list=garden]]\n")
     for title in ("Order seeds", "Dig the bed"):
@@ -868,10 +868,13 @@ def test_the_bars_stand_in_the_middle_of_the_room_beside_the_navigation(page, wi
     def in_the_room(selector):
         bar = page.locator(selector)
         expect(bar).to_be_visible()
-        page.evaluate("w => document.documentElement.style.setProperty('--nav-w', w + 'px')", nav)
+        assert box_of(page.locator(".sidebar"))["width"] == nav
         b = box_of(bar)
         assert abs(b["x"] + b["width"] / 2 - (nav + width) / 2) < 1, (selector, b)
         assert b["x"] >= nav + 15 and b["x"] + b["width"] <= width - 15, (selector, b)
+        for button in bar.locator("button:visible").all():
+            box = box_of(button)
+            assert b["x"] <= box["x"] and box["x"] + box["width"] <= b["x"] + b["width"], (selector, button, box)
 
     for url in ("/tasks?list=garden&view=open", "/page/main/plans"):
         page.goto(url)
@@ -882,6 +885,9 @@ def test_the_bars_stand_in_the_middle_of_the_room_beside_the_navigation(page, wi
     in_the_room(".search-hl-bar")
     page.locator("article h2").hover()
     page.locator("article h2 .heading-link").click()
+    in_the_room(".task-undo-toast")
+    # One long word breaks instead of pushing Undo out of the window.
+    page.locator(".task-undo-toast span").first.evaluate("(el, w) => { el.textContent = w; }", word * 3)
     in_the_room(".task-undo-toast")
 
 
@@ -1107,25 +1113,25 @@ def test_section_task_chip_opens_its_tasks(page, wiki):
 def test_top_row_is_one_aligned_row(new_page, wiki, monkeypatch, width):
     # Regression: the status badges were fixed to the window's corner, above
     # and left of the row, and the icons' padding pushed them inside the
-    # content's edge. Now badges, switcher and icons share the row's centre
-    # line, and the last button (the search pill) ends on the content's right edge.
+    # content's edge. Now badges, path and icons share the row's centre
+    # line, and the last button ends on the content's right edge.
     monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
     _side_wiki(wiki)                                   # uncommitted pages: the badge shows
     page = new_page(viewport={"width": width, "height": 700})
     page.goto("/page/main/release")
     expect(page.locator("#uncommitted-badge")).to_be_visible()
     centre = lambda sel: (lambda b: b["y"] + b["height"] / 2)(box_of(page.locator(sel).first))
-    row = centre(".breadcrumb .module-switch")
+    row = centre(".breadcrumb > a:not(.breadcrumb-home)")
     for sel in (".remote-badge", "#uncommitted-badge", ".top-actions button"):
         assert abs(centre(sel) - row) < 1.5, sel
-    last = box_of(page.locator(".top-actions button").last)     # the search pill's border
+    last = box_of(page.locator(".top-actions button").last)
     edge = box_of(page.locator(".top-bar"))
     assert abs(last["x"] + last["width"] - (edge["x"] + edge["width"])) < 1
     badges = box_of(page.locator("#uncommitted-badge"))
     assert badges["x"] + badges["width"] < box_of(page.locator(".top-actions"))["x"]
-    # 🌐 left of the module switcher, outside the content's edge.
-    globe, switch = box_of(page.locator(".remote-badge")), box_of(page.locator(".breadcrumb .module-switch"))
-    assert globe["x"] + globe["width"] <= switch["x"] and globe["x"] >= 0
+    # 🌐 before the path, on the content's edge.
+    globe, path = box_of(page.locator(".remote-badge")), box_of(page.locator(".breadcrumb"))
+    assert globe["x"] + globe["width"] <= path["x"] and abs(globe["x"] - edge["x"]) < 1
 
 
 def test_history_flow(page, wiki):
@@ -1373,15 +1379,15 @@ def test_the_remote_badge_leaves_a_page_before_the_login_in_place(no_users, new_
 
 
 def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
-    # Regression: at about 641px the module switcher leaves the path less
+    # Regression: at about 641px the row leaves the path less
     # room than its "…" and separators need; they overflowed over the
-    # uncommitted badge and the Search pill, and the "…" took the badge's
+    # uncommitted badge and the top actions, and the "…" took the badge's
     # clicks. The badges and the top actions lie over the path's overflow.
     _side_wiki(wiki)
     wiki.write("main/garden/beds/a-long-page-name-here", "# A long page name here\n")
     page = new_page(viewport={"width": 641, "height": 700})
     page.goto("/page/main/garden/beds/a-long-page-name-here")
-    for sel in ("#uncommitted-badge", ".top-search"):
+    for sel in ("#uncommitted-badge", ".top-updates"):
         expect(page.locator(sel)).to_be_visible()
         # Every point of the box, across its centre line, is the item's own.
         missed = page.locator(sel).evaluate(

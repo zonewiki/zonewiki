@@ -17,7 +17,7 @@ The manual is for people who use Zonewiki (and, in `self-hosting.md` and `your-d
   | Topic | Home |
   |---|---|
   | keyboard shortcuts (full list) | `navigation.md` |
-  | module switcher, top bar, user menu, Updates | `navigation.md` |
+  | sidebar, top bar, user menu, Updates | `navigation.md` |
   | page view, links, frontmatter, uploads | `pages.md` |
   | editor, Markdown, mentions, Tell… | `writing.md` |
   | history, Changes, undo, watching pages | `history.md` |

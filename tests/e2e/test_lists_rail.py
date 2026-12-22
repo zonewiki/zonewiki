@@ -1,4 +1,4 @@
-"""The task lists in the left column from 1024px wide (docs/spec/tasks.md,
+"""The task lists in the left column from 1260px wide (docs/spec/tasks.md,
 The lists in the left column): every list a line, the row of pills hidden
 there; their counts, the pins dragged up and down, the find field and the
 lists new to this browser; and below it the row as one line that scrolls
@@ -87,12 +87,12 @@ def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
     expect(page.locator(".tasks-places")).to_be_visible()
 
 
-def test_the_column_comes_at_1024px_before_a_pages_right_column(new_page, wiki):
-    # The Tasks page needs only its left column, so it has it from 1024px:
-    # the lists and the sheet, no right column (a list's Backlinks at the
+def test_the_column_comes_at_1260px_in_place_of_a_right_one(new_page, wiki):
+    # The Tasks page has its left column where a page has a right one, from
+    # 1260px: the lists and the sheet, no right column (a list's Backlinks at the
     # end and in the breadcrumb's chip), the row of pills hidden; just
     # below, the row and no column.
-    page = new_page(viewport={"width": 1024, "height": 800})
+    page = new_page(viewport={"width": 1260, "height": 800})
     # A wiki with no list has no column: the sheet as wide as before.
     page.goto("/tasks")
     expect(page.locator(".page-grid")).not_to_have_class(re.compile(r"\blists-grid\b"))
@@ -109,25 +109,25 @@ def test_the_column_comes_at_1024px_before_a_pages_right_column(new_page, wiki):
     r, s = box_of(rail), box_of(sheet)
     assert r["x"] + r["width"] < s["x"], (r, s)
     assert s["width"] >= 700, s
-    assert s["x"] + s["width"] <= 1024 - 16, s                        # no sideways scrolling
-    assert page.evaluate("document.documentElement.scrollWidth") <= 1024
-    page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1024.png"))
+    assert s["x"] + s["width"] <= 1260 - 16, s                        # no sideways scrolling
+    assert page.evaluate("document.documentElement.scrollWidth") <= 1260
+    page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1260.png"))
     # Wider: the sheet grows to a page's
     # width, no more, and the two stay together in the middle.
-    page.set_viewport_size({"width": 1300, "height": 800})
+    page.set_viewport_size({"width": 1440, "height": 800})
     s = box_of(sheet)
     assert abs(s["width"] - 768) < 1, s
     r = box_of(rail)
-    left, right = r["x"], 1300 - (s["x"] + s["width"])
+    left, right = r["x"] - 232, 1440 - (s["x"] + s["width"])
     assert abs(left - right) < 2, (left, right)
-    page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1300.png"))
+    page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1440.png"))
     # On the widest too: no right column, the Backlinks under the list.
     page.set_viewport_size({"width": 1600, "height": 800})
     expect(page.locator(".page-foot #backlinks a")).to_be_visible()
     expect(page.locator(".breadcrumb-right")).to_be_visible()
     assert abs(box_of(sheet)["width"] - 768) < 1
-    # Just below 1024px: the row, no column.
-    page.set_viewport_size({"width": 1023, "height": 800})
+    # Just below 1260px: the row, no column.
+    page.set_viewport_size({"width": 1259, "height": 800})
     expect(rail).to_be_hidden()
     expect(page.locator(".tasks-places")).to_be_visible()
 

@@ -36,7 +36,7 @@ def test_the_list_fits_its_sheet(new_page, wiki, monkeypatch):
         "alice": {"role": "admin", "email": "alice@example.com"},
         "carol-anne-fitzgerald": {"role": "viewer"},
         "dave": {"disabled": "yes"}, "erin": {"disabled": "yes", "pending": "yes"}})
-    for width in (700, 1000, 1280, 1600):
+    for width in (700, 761, 1000, 1280, 1600):
         page = new_page(viewport={"width": width, "height": 800})
         page.request.post("/login", form={"username": "alice", "password": "pw"})
         for group in ("design", "dev", "hiring"):

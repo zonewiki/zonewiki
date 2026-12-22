@@ -5,7 +5,7 @@ It is also the quickest way to jump to a page you know.
 
 ## Open the search
 
-Press `Ctrl+P` (`⌘P` on a Mac), or click **Search** at the top right.
+Press `Ctrl+P` (`⌘P` on a Mac), or click **Search** in the sidebar.
 On a phone, tap **Search** in the tab bar.
 `Esc`, or a click outside the dialog, closes it.
 
@@ -17,7 +17,7 @@ With nothing typed, the dialog lists your pages, most recently edited first.
 
 Above your pages, **Recently visited** lists what you opened last in this browser tab, the latest first: pages, folders and views of tasks.
 The first is highlighted, so `Ctrl+P`, `Enter` takes you back to where you just were.
-Home, **Tasks**, **Notes** and your private home aren't listed: the [module switcher](navigation.md#the-module-switcher) has them.
+Home, **Tasks**, **Notes** and your private home aren't listed: the [sidebar](navigation.md#the-sidebar) has them.
 Only you see this list; it hides as soon as you type.
 
 ### Sort and filter the list

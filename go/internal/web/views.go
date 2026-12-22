@@ -1,5 +1,5 @@
 // Zonewiki's views: the page shell every view shares, the
-// breadcrumb and module switcher, menus and dialogs, side columns, around
+// breadcrumb and sidebar, menus and dialogs, side columns, around
 // each view's template (templates/, html/template, auto-escaped). A value
 // that is HTML Zonewiki built itself is a template.HTML; nothing else is.
 
@@ -176,8 +176,9 @@ func diffLines(diff string) []diffLine {
 // notes. Every view names the one it belongs to (<body data-module>:
 // "private" for a page in your private folder); the matching links are
 // aria-current, and js/actions.js makes "New" create that module's kind.
-// The switcher has two groups by kind, the pages (Wiki, Private)
-// and your tools (Tasks, Notes); Private and Notes carry a lock, as only you
+// The phone's bar has two groups by kind, the pages (Wiki, Private)
+// and your tools (Tasks, Notes); the sidebar the modules, then the places
+// beside the wiki (IsPlace). Private and Notes carry a lock, as only you
 // see them. Who has no private folder (a visitor) has one group.
 var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}, {"private", "Private", "/private"}, {"tasks", "Tasks", "/tasks"}, {"notes", "Notes", "/notes"}}
 
@@ -360,8 +361,8 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user acc
 // own. The list ends with the menu ("menu": the desktop's button at the top
 // right; who is signed in and Sign out too), for everyone but a public
 // wiki's visitor.
-// moduleLink: a module's link in the breadcrumb's switcher and the phone's
-// tab bar. Counts: the Tasks link's (nil for the others); Own: only the user sees what is
+// moduleLink: a module's line in the sidebar and tab in the phone's
+// bar. Counts: the Tasks link's (nil for the others); Own: only the user sees what is
 // behind it (Private, Notes); Menu: not a link but the entry
 // that stands for the menu (the user menu).
 type moduleLink struct {
@@ -373,15 +374,15 @@ type moduleLink struct {
 	Menu             bool
 	Tip              string // the Spaces link's tooltip: the one space and who sees it, or "Your spaces"
 	// Name: the title of the one space the user is in, which the Spaces
-	// pill is called by. Items: what the pill opens as a menu
+	// line is called by. Items: what the line opens as a menu
 	// (js/chrome.js), MenuLabel the menu's name: the several made spaces
 	// the user is in (spacesLink), their private spaces (privateLink);
 	// Find, more than menuFindFrom of them: the menu has a field that
 	// narrows them. The tab bar's Spaces goes to /spaces, its Private opens
-	// the menu as the pill does.
-	// The Wiki pill's Name is the main space's title; LogoOnly: the user
-	// isn't in the main space, and the Wiki link is the logo alone, in no
-	// pill and not on the tab bar (wikiLink).
+	// the menu as the line does.
+	// The Wiki line's Name is the main space's title; LogoOnly: the user
+	// isn't in the main space, and there is no Wiki line and no tab, the logo
+	// alone (wikiLink).
 	Name      string
 	LogoOnly  bool
 	Items     []access.Choice
@@ -389,7 +390,24 @@ type moduleLink struct {
 	Find      bool
 }
 
-// menuFindFrom: the most spaces the switcher's menu lists without a field
+// IsPlace: a place of pages beside the wiki's, under the modules in the sidebar.
+func (l moduleLink) IsPlace() bool { return l.Key == "spaces" || l.Key == "private" }
+
+// LineTitle: the tooltip of its line in the sidebar, which names it where
+// the strip shows the icon alone.
+func (l moduleLink) LineTitle() string {
+	switch {
+	case l.Tip != "":
+		return l.Tip
+	case l.Counts != nil:
+		return l.Counts.Title
+	case l.Own:
+		return l.Label + ": only you see it"
+	}
+	return l.Label
+}
+
+// menuFindFrom: the most spaces the sidebar's menu lists without a field
 // to find one by typing, as More on the Tasks page does with lists.
 const menuFindFrom = 10
 
@@ -404,7 +422,7 @@ func (sv *Server) spaceLabels(names []string) map[string]string {
 	return out
 }
 
-// spacesLink: the Spaces link of the switcher, for the made spaces the
+// spacesLink: the Spaces link of the sidebar, for the made spaces the
 // user is in. One space: its home, under its title. Several: a menu of
 // them. In sharing mode, which names no space around the page, neither:
 // the word Spaces, leading to their list, as several do without the menu.
@@ -433,14 +451,13 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string) 
 	}
 }
 
-// wikiLink: the Wiki link of the switcher, the main space's. Who sees the
+// wikiLink: the Wiki link of the sidebar, the main space's. Who sees the
 // main space finds it called by the space's title (Wiki where its file sets
-// none), as the Spaces pill is by its one space's; the tab bar keeps the
+// none), as the Spaces line is by its one space's; the tab bar keeps the
 // word Wiki. Who doesn't (its list narrowed, or off for all but its owners)
 // keeps the logo alone, still leading to /, which takes them to their
-// personal space's home (Server.home): the breadcrumb's root and the way
-// home on a phone and in the editor, with no pill, and no tab. In sharing
-// mode, which names no space around the page, the pill says Wiki.
+// personal space's home (Server.home), with no line and no tab. In sharing
+// mode, which names no space around the page, the line says Wiki.
 func (sv *Server) wikiLink(rq *shared.Req, link *moduleLink) {
 	if !sv.wk.Access.Sees(place.Everyone(), rq.Who()) {
 		link.LogoOnly = true
@@ -450,13 +467,13 @@ func (sv *Server) wikiLink(rq *shared.Req, link *moduleLink) {
 		return
 	}
 	link.Name = sv.wk.Access.SpaceTitle(place.Everyone())
-	link.Tip = link.Name // the whole title, where the pill cuts a long one
+	link.Tip = link.Name // the whole title, where the line cuts a long one
 }
 
-// privateLink: the Private link of the switcher, for the private spaces
+// privateLink: the Private link of the sidebar, for the private spaces
 // of the user, the personal one first (PrivatePlaces). With one besides
 // the personal space a menu of them, each leading to its home and called
-// by 🔒 (modules.html) and its label (MarkLabel), as the Spaces pill's; without, or in
+// by 🔒 (modules.html) and its label (MarkLabel), as the Spaces line's; without, or in
 // sharing mode, which names no space around the page, the link to
 // /private alone.
 func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Place) {
@@ -563,16 +580,15 @@ func (sv *Server) currentModule(rq *shared.Req) string {
 
 // breadcrumbView: what the breadcrumb template shows.
 type breadcrumbView struct {
-	Crumbs      []access.Crumb
-	Key, Title  string // the view's name for the navigation trail
-	Sign        string // the last crumb's, kept in the trail beside the title
-	HasKey      bool   // false: no trail stop
-	RightHTML   template.HTML
-	ModuleLinks []moduleLink
-	AppName     string
+	Crumbs     []access.Crumb
+	Key, Title string // the view's name for the navigation trail
+	Sign       string // the last crumb's, kept in the trail beside the title
+	HasKey     bool   // false: no trail stop
+	RightHTML  template.HTML
+	AppName    string
 }
 
-// breadcrumb: the module switcher, then crumbs. key and title name the
+// breadcrumb: a phone's logo, then crumbs. key and title name the
 // view for the navigation trail (js/chrome.js); hasKey false: no trail stop.
 func (sv *Server) breadcrumb(rq *shared.Req, crumbs []access.Crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
 	sign := "" // a place's own folder's alone: any other view ends in a crumb without one
@@ -580,7 +596,7 @@ func (sv *Server) breadcrumb(rq *shared.Req, crumbs []access.Crumb, key string, 
 		sign = crumbs[len(crumbs)-1].Sign
 	}
 	return macro("breadcrumb", breadcrumbView{Crumbs: crumbs, Key: key, HasKey: hasKey, Title: title, Sign: sign,
-		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: store.AppName})
+		RightHTML: right, AppName: store.AppName})
 }
 
 // buildBreadcrumb: a page's breadcrumb: its folders (folderCrumbs, each
@@ -648,7 +664,7 @@ type pageShell struct {
 	ShowActions        bool         // new note, new task, search (not on the login page)
 	BadgeInForm        bool         // the remote badge in the view's form (the login page), not the corner
 	Module             string       // the module the page is in (currentModule)
-	ModuleLinks        []moduleLink // the module switcher's and the action bar's links (moduleLinks)
+	ModuleLinks        []moduleLink // the sidebar's and the action bar's links (moduleLinks); none before a login
 	Sharing, Users     bool
 	SharingCookie      string // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
 	Semantic           string // SemanticStatus

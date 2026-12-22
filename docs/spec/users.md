@@ -838,7 +838,7 @@ It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), whi
 
 ### The Users tab
 
-The top row is every view's: the module switcher and `Admin › Users` (`breadcrumb`, not in the navigation trail), then the tabs and the tab's heading, as on the settings pages (The settings pages in `docs/spec/navigation.md`).
+The top row is every view's: `Admin › Users` (`breadcrumb`, not in the navigation trail), then the tabs and the tab's heading, as on the settings pages (The settings pages in `docs/spec/navigation.md`).
 Then **Invite someone**, in a box of its own above the list (`.users-invite-box`): it is what an admin comes for most, and under a long list it was out of sight.
 Then the list, a line a user: their name, "(you)", "MCP" if they have a token, and under the name their address;
 their role; their groups; and at the row's end what to do with them.
@@ -1474,17 +1474,17 @@ Signed out it goes to the login; a viewer has no private home (404); a wiki not 
 
 ### The Private module and the user menu
 
-**Private** is a module (Modules in `docs/spec/navigation.md`): in the switcher's first pill, Wiki · Private (the pages; Tasks · Notes, the tools, are the second), with a small lock as Notes has (`.module-lock`, tooltip "Private: only you see it"), and a tab on phones; **g p** goes to Private home.
+**Private** is a module (Modules in `docs/spec/navigation.md`): a line of the sidebar under the modules, its icon a lock, as Notes has one (`.module-lock`, tooltip "Private: only you see it"), and a tab on phones; **g p** goes to Private home.
 Private views (a page in your folder, the home included, and a page of any of your private spaces) make it current, notes make Notes current.
-With a private space besides the personal one the pill opens a menu of them, the personal space first (Where private spaces appear in `docs/spec/spaces.md`).
+With a private space besides the personal one the line opens a menu of them, the personal space first (Where private spaces appear in `docs/spec/spaces.md`).
 
 **The user menu** holds who is signed in and **Sign out**, on every screen.
-It opens from the **user button** (`.top-user`, a round initial with the name as its tooltip) at the top right, after Search; on a phone alone at the right end of the breadcrumb's row.
+It opens from the **user button** (`.top-user`, a round initial with the name as its tooltip) at the top right, after the bell; on a phone at the right end of the breadcrumb's row.
 
 ### The lock
 
 A private page says **Only you see this page.** beside a lock in the row above its title (`.page-seen`, the file row's first thing, in the view and the editor), and shows the lock (`.lock`) in the search modal's page list (`private` in `/api/pages-list`) and on its search results (before the result's meta, `ResultMeta`); shared pages show none.
-The lock marks a private space and nothing else: the row says **Only you see this page.** in the personal space and **title: only you see this page.** in another private space, and a made space that so far holds only you keeps the people (The mark and the Spaces pill in `docs/spec/spaces.md`).
+The lock marks a private space and nothing else: the row says **Only you see this page.** in the personal space and **title: only you see this page.** in another private space, and a made space that so far holds only you keeps the people (The mark and the Spaces line in `docs/spec/spaces.md`).
 **Who sees a page that isn't everyone's is said in words**, on every screen, with no hover needed: a lock and "Only you see this page.", people and "Dev team: anna and bo see this page.", a space's a link to its home; more than three people are said by their number ("Dev team: 8 people see this page."), and only their names wait for a hover.
 
 ### Make shared
@@ -1657,7 +1657,7 @@ There is nothing to set up for the folder itself: it is the space's whether or n
 
 ### A group's home
 
-The way in (`go/internal/web/privateweb.go`) is a pill in the switcher, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Spaces** with a menu of their titles for who is in several (The Spaces pill in `docs/spec/navigation.md`), and **All your spaces** leading to Spaces.
+The way in (`go/internal/web/privateweb.go`) is a line of the sidebar, for whoever is in a made space (Modules in `docs/spec/navigation.md`; **g g**): called by the space's title for who is in one, **Spaces** with a menu of their titles for who is in several (The Spaces line in `docs/spec/navigation.md`), and **All your spaces** leading to Spaces.
 `/groups/<name>` opens the home of the made space of that name, `<name>/index` (`GroupPlace`: a space's name only, so `/groups/~alice` is a 404 and writes nothing; a group with no space of its name gets a 404 as anything outside the asker's spaces does), and makes it on the first visit of someone in the space who may write, from a small template (`# ` and the space's title, a line in italics that asks what the space is for, a team or a project, a line that its pages are seen by its members, a `## Links` heading; committed in their name, `Create dev/index`; `SpaceHomeText`).
 It is an ordinary page of the group; like the wiki's home and a private one it can't be renamed or deleted (`IsGroupHome`, `IsProtected`).
 To anyone not in the group the address is a 404 that makes nothing, and so it is to a member who may not write (a viewer) while the home isn't made yet.

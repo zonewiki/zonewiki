@@ -26,7 +26,7 @@ Viewers, who may read but not change the wiki, have no notes.
 
 ## Find a note
 
-Click **Notes** in the module switcher, or press `g`, then `n`.
+Click **Notes** in the sidebar, or press `g`, then `n`.
 The Notes page lists your notes, newest first, each with the date and time it was made.
 
 Type in the **Filter notes…** box above the list to search your notes only.

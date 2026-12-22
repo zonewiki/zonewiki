@@ -226,7 +226,7 @@ export function followToc(entries) {
 }());
 
 // ── Modules ─────────────────────────────────────────────────────────────────
-// The module switcher (breadcrumb) and the phone's bottom bar link to the
+// The sidebar and the phone's bottom bar link to the
 // modules; the server marks the current one (aria-current). The Tasks
 // links carry the counts of tasks due and in Focus.
 
@@ -319,11 +319,11 @@ if (tasksLinks.length) {
 // A menu rendered hidden, opened as a popover under the button that was
 // pressed. ↑/↓ move, Esc closes and returns focus. The button at the top
 // right opens one for whoever is signed in (.module-menu: Settings, Help,
-// who is signed in, Sign out); for who is in several spaces the switcher's Spaces pill opens
+// who is signed in, Sign out); for who is in several spaces the sidebar's Spaces line opens
 // another (.spaces-menu: each space's home), where a click on the link
 // itself would go to the list of them (/spaces, which is what a phone's tab
 // and a browser without JavaScript get); for who has a private space
-// besides the personal one the Private pill and tab open the same menu of
+// besides the personal one the Private line and tab open the same menu of
 // them, the link going to /private without JavaScript. A menu with a find
 // field (many spaces) opens on it, empty: typing hides the items without
 // what is typed (All your spaces stays), ↓ goes to the first left, Enter
@@ -399,11 +399,11 @@ popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
 document.querySelectorAll('.spaces-menu').forEach(menu => {
   const key = menu.dataset.module;
-  const pills = [...document.querySelectorAll(key === 'private' ? '.module-link[data-module="private"]'
+  const lines = [...document.querySelectorAll(key === 'private' ? '.module-link[data-module="private"]'
     : `.module-switch .module-link[data-module="${key}"]`)];
-  pills.forEach(pill => {
-    pill.setAttribute('aria-haspopup', 'menu');
-    pill.setAttribute('aria-expanded', 'false');
+  lines.forEach(line => {
+    line.setAttribute('aria-haspopup', 'menu');
+    line.setAttribute('aria-expanded', 'false');
   });
-  popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), pills);
+  popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), lines);
 });

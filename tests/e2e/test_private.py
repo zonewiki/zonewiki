@@ -181,25 +181,22 @@ def test_the_menu_leads_to_change_password(alice, wiki):
     expect(alice.locator(".top-user")).to_have_count(1)   # still signed in
 
 
-def test_pages_and_tools_are_a_pill_each(alice):
-    # Wiki · Private (the pages), Tasks · Notes (the tools); a lock in
-    # Private and in Notes, as only you see them.
+def test_private_stands_apart_from_the_modules(alice):
+    # Wiki, Tasks and Notes, then Private; a lock in Private and in Notes,
+    # as only you see them.
     alice.goto("/page/main/index")
-    groups = alice.locator(".breadcrumb .module-group")
-    expect(groups).to_have_count(2)
-    expect(groups.nth(0).locator(".module-label")).to_have_text(["Wiki", "Private"])
-    expect(groups.nth(1).locator(".module-label")).to_have_text(["Tasks", "Notes"])
-    links = alice.locator(".breadcrumb .module-link")
+    links = alice.locator(".sidebar .module-link")
+    expect(links.locator(".module-label")).to_have_text(["Wiki", "Tasks", "Notes", "Private"])
     for key in ("private", "notes"):
         expect(links.and_(alice.locator(f"[data-module={key}]")).locator(".module-lock")).to_be_visible()
     for key in ("wiki", "tasks"):
         expect(links.and_(alice.locator(f"[data-module={key}]")).locator(".module-lock")).to_have_count(0)
-    g0, g1 = box_of(groups.nth(0)), box_of(groups.nth(1))
-    assert g0["x"] + g0["width"] < g1["x"] and abs(g0["y"] - g1["y"]) < 1   # two pills in a row
+    wiki, tasks, notes, private = (box_of(line)["y"] for line in links.all())
+    assert tasks - wiki == notes - tasks < private - notes
     expect(alice.locator(".top-user")).not_to_have_attribute("aria-current", "page")
-    alice.get_by_role("link", name="Private").click()
+    alice.get_by_role("link", name="Private", exact=True).click()
     alice.wait_for_url("**/page/~/alice/home/index")
-    expect(alice.locator(".breadcrumb .module-link[data-module=private]")).to_have_attribute("aria-current", "page")
+    expect(alice.locator(".sidebar .module-link[data-module=private]")).to_have_attribute("aria-current", "page")
     expect(alice.locator("h1")).to_contain_text("Private")
     expect(alice.locator(".page-seen")).to_have_text(say.PRIVATE_PAGE)
 
@@ -208,7 +205,7 @@ def test_quicknote_pill_and_g_p_goes_home(alice):
     alice.goto("/page/main/index")
     alice.get_by_role("link", name="Notes").click()
     alice.wait_for_url("**/notes")
-    expect(alice.locator(".breadcrumb .module-link[data-module=notes]")).to_have_attribute("aria-current", "page")
+    expect(alice.locator(".sidebar .module-link[data-module=notes]")).to_have_attribute("aria-current", "page")
     alice.keyboard.press("g")
     alice.keyboard.press("p")
     alice.wait_for_url("**/page/~/alice/home/index")
@@ -570,7 +567,7 @@ def test_a_typed_link_from_a_shared_page_to_a_private_one_is_marked(alice, wiki)
     expect(link).to_have_attribute("title", "Links to a private page: others see plain text")
 
 
-# ── The pills' labels ───────────────────────────────────────────────────────────
+# ── The lines' labels ───────────────────────────────────────────────────────────
 
 _PILL_LABEL_GAPS = """() => [...document.querySelectorAll('.module-switch .module-link')].map(a => {
   const r = a.getBoundingClientRect(), label = a.querySelector('.module-label');
@@ -586,11 +583,11 @@ _PILL_LABEL_GAPS = """() => [...document.querySelectorAll('.module-switch .modul
 })"""
 
 
-def test_the_pills_labels_are_vertically_centred(alice):
+def test_the_sidebars_labels_are_vertically_centred(alice):
     # Regression: padding tuned for Windows' Segoe UI (more below than above)
-    # put Wiki, Private, Tasks and Notes high in their pills with other fonts.
+    # put Wiki, Private, Tasks and Notes high in their lines with other fonts.
     alice.goto("/page/main/index")
     rows = alice.evaluate(_PILL_LABEL_GAPS)
-    assert [r[0] for r in rows] == ["Wiki", "Private", "Tasks", "Notes"]
+    assert [r[0] for r in rows] == ["Wiki", "Tasks", "Notes", "Private"]
     for label, above, below in rows:
         assert abs(above - below) <= 1.0, f"{label}: {above:.1f}px above vs {below:.1f}px below"

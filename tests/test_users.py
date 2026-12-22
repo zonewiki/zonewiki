@@ -409,14 +409,13 @@ class TestMakeShared:
 
 
 class TestModuleMenu:
-    """With users the switcher has two pills by kind, Wiki · Private (pages)
-    and Tasks · Notes (tools), Private and Notes with a lock, and a user menu
-    (who, Sign out) behind the user button; without them one pill with Notes
-    third."""
+    """With users the sidebar has Wiki, Tasks and Notes, and Private set
+    apart under them, Private and Notes with a lock; and a user menu
+    (who, Sign out) behind the user button."""
 
     @staticmethod
     def parts(body):
-        crumb = body.split('<div class="breadcrumb"', 1)[1].split("</nav>", 1)[0]
+        crumb = body.split('<nav class="sidebar', 1)[1].split("</nav>", 1)[0]
         top = body.split('<div class="top-actions">', 1)[1].split("</div>", 1)[0] if '<div class="top-actions">' in body else ""
         bar = body.split('<nav class="action-buttons"', 1)[1].split("</nav>", 1)[0]
         return crumb, bar, top
@@ -425,12 +424,13 @@ class TestModuleMenu:
         login(client, "alice", "alice-pw")
         body = client.get("/page/main/index", headers=HOST).data.decode()
         crumb, bar, top = self.parts(body)
-        groups = re.findall(r'<span class="module-group">(.*?)</span>(?=<span class="module-group">|</nav>|$)', crumb + "</nav>", re.S)
-        assert [re.findall(r'data-module="(\w+)"', g) for g in groups] == [["wiki", "private"], ["tasks", "notes"]]
-        assert 'href="/private"' in groups[0] and 'href="/notes"' in groups[1]
+        groups = crumb.split('<div class="sidebar-places">')
+        assert [re.findall(r'data-module="(\w+)"', g) for g in groups] == [["wiki", "tasks", "notes"], ["private"]]
+        assert "sidebar-heading" not in crumb                       # Private alone: no heading Spaces
+        assert 'href="/private"' in groups[1] and 'href="/notes"' in groups[0]
         # A lock in Private and in Notes: only you see them; not in Wiki or Tasks.
         links = dict(re.findall(r'data-module="(\w+)"(.*?)</a>', crumb, re.S))
-        assert [k for k, v in links.items() if "module-lock" in v] == ["private", "notes"]
+        assert [k for k, v in links.items() if "module-lock" in v] == ["notes", "private"]
         assert f'title="Private: {say.ONLY_YOU}"' in crumb and f'title="Notes: {say.ONLY_YOU}"' in crumb
         # The phone's bar: the four modules with a divider between the groups, then the actions.
         assert re.findall(r'class="action-label"[^>]*>(\w+)<', bar) == ["Wiki", "Private", "Tasks", "Notes", "Note", "Task", "Search"]
@@ -440,8 +440,8 @@ class TestModuleMenu:
         assert bar.index('data-module="notes"') < bar.index('class="action-lock"') < bar.index('class="action-label"', bar.index('data-module="notes"'))
         assert bar.index('data-module="private"') < bar.index('class="action-sep"') < bar.index('data-module="tasks"')
         assert "module-menu-btn" not in bar and "module-menu-btn" not in crumb
-        # Desktop: the user button after Search opens the menu: who, Settings (Connect an assistant, its first tab), Help and Sign out only.
-        assert top.index("top-search") < top.index('class="top-user module-menu-btn"')
+        # The user button at the top right opens the menu: who, Settings (Connect an assistant, its first tab), Help and Sign out only.
+        assert 'class="top-user module-menu-btn"' in top and 'class="top-search"' in crumb
         assert '>A</span></button>' in top and 'title="alice"' in top and 'aria-haspopup="menu" aria-expanded="false"' in top
         assert body.count('class="module-menu page-menu"') == 1 and 'module-menu' not in bar
         menu = body.split('class="module-menu page-menu"', 1)[1].split("</div></div>", 1)[0]

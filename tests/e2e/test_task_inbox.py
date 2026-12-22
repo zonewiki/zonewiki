@@ -230,7 +230,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     today = date.today().isoformat()
     new(alice, "Learn the oboe", list="private/someday", due_date=today)
     new(alice, "Call Sam", due_date=today)
-    link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
+    link = alice.locator(".sidebar .module-link[data-module=tasks]")
     alice.goto("/tasks?list=private/someday&view=open&group=none")
     expect(link.locator(".module-due")).to_have_text("2")
     expect(alice.locator(".tasks-list-facts")).to_have_count(0)

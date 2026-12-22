@@ -1368,7 +1368,7 @@ def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
     # No tasks.md: the Tasks module link goes to the built-in /tasks page,
     # which opens on Focus.
     page.goto("/page/main/index")
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("2")
     expect(tasks.locator(".module-focus")).to_have_text("4")
     expect(tasks).to_have_attribute("title", "Tasks: 4 for today · 1 overdue · 1 due today")
@@ -1382,22 +1382,19 @@ def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
     expect(card(page, "Due today")).to_have_class(re.compile(r"\btask-urg-today\b"))
 
 
-def test_list_switcher_looks_as_the_module_switcher_does(page, wiki):
+def test_list_switcher_is_a_capsule_of_pills(page, wiki):
     # One capsule with a border holding pills without one, the current pill
-    # shaded: what the module switcher at the top of the page is. More, the
-    # last pill, is one of them.
+    # shaded. More, the last pill, is one of them.
     page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
     make_list(page, "shop", pin=True)
     make_list(page, "work")
     page.goto("/tasks?list=shop")
     style = lambda sel, *props: page.locator(sel).first.evaluate(
         "(el, props) => props.map(p => getComputedStyle(el)[p])", list(props))
-    capsule = ("borderTopWidth", "borderTopStyle", "borderTopColor", "backgroundColor", "paddingTop", "paddingLeft")
-    assert style(".tasks-places-group", *capsule) == style(".module-group", *capsule)
-    pill = ("height", "fontSize", "fontWeight", "color", "backgroundColor", "borderTopWidth", "paddingLeft",
-            "borderTopLeftRadius")
-    assert style(".tasks-place[aria-current]", *pill) == style(".module-switch .module-link[aria-current]", *pill)
-    assert style(".tasks-place:not([aria-current])", *pill) == style(".module-switch .module-link:not([aria-current])", *pill)
+    assert style(".tasks-places-group", "borderTopWidth", "borderTopStyle") == ["1px", "solid"]
+    (height, border, ground), (h, b, g) = (style(f".tasks-place{sel}", "height", "borderTopWidth", "backgroundColor")
+                                           for sel in ("[aria-current]", ":not([aria-current])"))
+    assert height == h == "24px" and border == b == "0px" and ground != g == "rgba(0, 0, 0, 0)"
     # The pills are inside the capsule, on one line.
     group = box_of(page.locator(".tasks-places-group"))
     for b in (box_of(p) for p in page.locator(".tasks-place").all()):
@@ -1513,7 +1510,7 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     assert page.request.post("/api/tasks/settings", data={"list": "private/attic", "set": {"home": "off"}}).ok
     post(title="Boxes", list="private/attic")              # a list left out, though pinned: not among them
     page.goto("/page/main/garden")
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("4")
     tasks.click()
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
@@ -4516,7 +4513,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     assert "Call the bank" in (wiki.root / layout.tasks_file(layout.own("alice"))).read_text()
     assert not (wiki.root / layout.tasks_file()).exists()   # the main space's file: not hers to make
     # The Tasks link counts it; My tasks and her Inbox show it, with a lock.
-    link = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    link = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(link.locator(".module-focus")).to_have_text("1")
     link.click()
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
@@ -4537,7 +4534,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     page.goto("/tasks?list=inbox")
     expect(page.locator("h1")).to_have_text("Inbox")
     expect(page.locator(".task-item")).to_have_count(0)
-    expect(page.locator(".breadcrumb .module-link[data-module=tasks] .module-focus")).to_be_hidden()
+    expect(page.locator(".sidebar .module-link[data-module=tasks] .module-focus")).to_be_hidden()
 
 
 def test_a_name_on_a_new_inbox_task_asks_for_a_shared_list(page, wiki, monkeypatch):
@@ -7324,7 +7321,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     expect(page.locator('.tasks-place-pinned[data-place="list:shop"]')).to_have_count(1)
     expect(page.locator(".tasks-made-first")).to_have_count(0)
     # The Tasks link comes back to the view you are on: the new list.
-    expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=shop")
+    expect(page.locator(".sidebar .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=shop")
     page.goto("/tasks?list=shop&view=open&group=none")
     expect(page.locator(".task-item")).to_have_count(0)                # a tag of that name is a tag: the list starts empty
     assert '{"name": "shop", "owners": ["tester"], "tabs": [' in (wiki.root / layout.lists_file()).read_text()   # its set, Open alone
@@ -7409,7 +7406,7 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
         make_list(page, name)
     page.goto("/tasks?list=shop")
     menu = page.locator("#page-menu")
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks).to_have_attribute("href", "/tasks?list=shop")   # the view shown, pinned or not
     page.locator(".page-header .page-menu-btn").click()
     menu.get_by_role("menuitem", name="Pin").click()

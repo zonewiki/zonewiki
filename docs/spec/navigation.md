@@ -2,7 +2,7 @@
 
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
-How you get around Zonewiki: the search modal and its page list, the folder view, Deleted Pages, the modules and the top of every page (the module switcher, the top actions, the phones' tab bar, the Tasks counts, the status badges), watching pages, sharing mode, notes, keyboard shortcuts and presentation mode.
+How you get around Zonewiki: the search modal and its page list, the folder view, Deleted Pages, the modules, the sidebar and the top of every page (the top actions, the phones' tab bar, the Tasks counts, the status badges), watching pages, sharing mode, notes, keyboard shortcuts and presentation mode.
 
 ## Page List
 
@@ -20,7 +20,7 @@ The title keeps its width, up to 70% of the row (wrapping past that); the slug t
 
 ### Recently visited
 
-With nothing typed, the list starts with **Recently visited**: the views visited in the tab, the latest first (the navigation trail, Module switcher below), then the pages under **Pages** (`.section-label` rows in `#modal-page-list`, `visitedPages` in `js/search.js`).
+With nothing typed, the list starts with **Recently visited**: the views visited in the tab, the latest first (the navigation trail, The breadcrumb below), then the pages under **Pages** (`.section-label` rows in `#modal-page-list`, `visitedPages` in `js/search.js`).
 Each entry is the title and address it had at the visit, query included (a folder view, a tasks view: whatever the trail recorded), and nothing is fetched for it; the view on screen is left out, and so are the modules' own pages, which the module switcher has: home, Notes, `/tasks` and where the Tasks link goes, and your private home.
 It shows under every sort, not with **Unlinked only**, and not in sharing mode (Around the page); typing anything hides it, and the title filter takes over.
 A hidden page is never in it: its view has no trail stop.
@@ -102,7 +102,7 @@ The page renders the state (`SemanticStatus`: on, indexing, failed, off) as `dat
 | Changes | `href: /changes` | git only |
 | "Deleted Pages" | `_deleted` | git only |
 
-Tasks and Notes are modules, linked from the module switcher, Help is in the user menu and the shortcuts dialog, and Import pages is rare enough to type for, so the empty-query list leaves them out (each is found by typing: Notes matches searches for "notes").
+Tasks and Notes are modules, linked from the sidebar, Help is in the user menu and the shortcuts dialog, and Import pages is rare enough to type for, so the empty-query list leaves them out (each is found by typing: Notes matches searches for "notes").
 Changes and Deleted Pages, also marked `special`, are pinned above the pages whatever the sort, set apart by a stronger rule (`.page-list-special`).
 Typing matches all six like any other entry; "Unlinked only" leaves them out.
 
@@ -174,12 +174,12 @@ It keeps each name's latest delete and the renames since (git finds the renames 
 
 ## Modules
 
-Zonewiki's modules sit where the eye already goes; there is still no nav bar.
+Zonewiki's modules are lines of the sidebar, on a phone tabs of the bar at the bottom.
 They are, in this order (`modules` in `go/internal/web/views.go`):
 
 | Module | Home | Who has it |
 |--------|------|------------|
-| **Wiki** | pages, home `/`; called by the main space's title | everyone in the main space; who isn't keeps the logo alone, leading to `/` (The main space in `docs/spec/spaces.md`) |
+| **Wiki** | pages, home `/`; called by the main space's title | everyone in the main space; who isn't has the logo, leading to `/`, and no line (The main space in `docs/spec/spaces.md`) |
 | **Spaces** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
 | **Private** | your private home `/private` (`docs/spec/users.md`) | signed in, not a viewer |
 | **Tasks** | My tasks (`/tasks?list=mine`), else `/tasks` (a viewer's, a wiki without lists); once you switched lists, the one you were on | signed in, not a visitor |
@@ -187,36 +187,32 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 
 A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made space (`moduleLinks`).
 
-### Two pills by kind
+### The order
 
-**Signed in**, the switcher has two groups by kind,
-each a pill of its own: the pages,
-**Wiki · Private**,
-and your tools,
-**Tasks · Notes** (`group` in `moduleLinks`; on the phone's tab bar a divider between them).
-**Spaces** stands between Wiki and Private for whoever is in a made space: Wiki · Spaces · Private.
-Private and Notes each carry a lock (`.module-lock` in the link, tooltip "Private: only you see it", "Notes: only you see it"; `own` in `moduleLinks`).
+The sidebar has **Wiki, Tasks, Notes**, then the places beside the wiki, **Spaces and Private** (`IsPlace` in `go/internal/web/views.go`), a little apart.
+The phone's tab bar has two groups by kind, a divider between them: the pages, **Wiki · Spaces · Private**, and your tools, **Tasks · Notes** (`group` in `moduleLinks`).
+Private and Notes each carry a lock (`.module-lock` in the line, tooltip "Private: only you see it", "Notes: only you see it"; `own` in `moduleLinks`): Private's icon is it, Notes has a small one beside its own.
 Tasks is in neither a shared nor a private group: it shows the shared tasks and your own private ones, and its home may be in your folder.
 
-### The Spaces pill
+### The Spaces line
 
-**With one made space the pill is called by its title** ("Recipes", a small people icon before it; a long title is cut with an ellipsis at 9rem) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
-**With several it says Spaces and opens them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does; tooltip "Your spaces").
+**With one made space the line is called by its title** ("Recipes", under the heading Spaces, the people icon before it; a long title is cut with an ellipsis) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
+**With several it says Spaces and opens them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the line, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the line does without JavaScript and the phone's tab does; tooltip "Your spaces").
 The menu lists exactly the spaces you are in (`SpacesFor`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those).
 **The spaces this browser opened last come first**, the latest at the top; the others follow in the order of their names (`byRecent`, `moduleLinks`), so the space you mostly work in is at the top without scrolling or typing; the find field stays first and **All your spaces** last.
 How it works: viewing a page of a made space, its home or one of its folders (`/folder/<path>`) sets the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberSpace` in `go/internal/web/views.go`; a long-lived cookie, a year, as the space you work in is the same from one session to the next; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the last eight spaces' names, joined by dots, that space first.
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
 The cookie is the browser's word, not the server's: it only orders spaces `SpacesFor` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
-**In sharing mode the pill names no space**: it says Spaces, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `spacesLink`), so neither a title nor the order of the spaces opened last is on the screen or in the menu's markup.
+**In sharing mode the line names no space**: it says Spaces, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `spacesLink`), so neither a title nor the order of the spaces opened last is on the screen or in the menu's markup.
 **With more than ten it opens on a find field** (`menuFindFrom`, as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
-With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the pill does.
+With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the line does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
 
-### The Private pill
+### The Private line
 
-**Private goes to `/private`, and opens a menu once you have a private space besides the personal one** (`privateLink` beside `spacesLink` in `go/internal/web/views.go`; Private spaces in `docs/spec/spaces.md`): the Spaces pill's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
-The phone's Private tab opens the same menu, as the pill does; without JavaScript both go to `/private`.
+**Private goes to `/private`, and opens a menu once you have a private space besides the personal one** (`privateLink` beside `spacesLink` in `go/internal/web/views.go`; Private spaces in `docs/spec/spaces.md`): the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
+The phone's Private tab opens the same menu, as the line does; without JavaScript both go to `/private`.
 **In sharing mode it opens no menu**, so no private space's title is in the markup; a page of one still shows its own mark.
 
 ### The Tasks link
@@ -271,7 +267,7 @@ The menu is one template (`module_menu` in `templates/partials/modules.html`) an
 | **Usage** | how much the wiki is used, as counts a day (`/usage`, Usage in `docs/spec/users.md`) | admins |
 
 Settings opens the first, Connect an assistant: the one a new user looks for.
-The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Spaces pill's page: The Spaces pill).
+The breadcrumb of Connect an assistant, Change password and Usage says Settings; Groups and Spaces keep their own (Spaces is also the Spaces line's page: The Spaces line).
 Help and Sign out are not settings and stay in the menu, as Admin does: it is about the wiki's people, not about you.
 
 How it works: each tab is a page of its own at the address it always had, so a link to one, the back button and a browser without JavaScript need nothing new, and there is no `/settings` route.
@@ -302,16 +298,32 @@ The server decides who may do what anyway; the flag only hides doors.
 `layout.html` puts it on `<body data-module>` (not in the editor).
 The server marks the matching `.module-link`s `aria-current="page"` (`moduleLinks`), so the highlight is there at first paint.
 
-### Module switcher
+### The sidebar
 
-The **module switcher** (`module_switch` in `templates/partials/modules.html`, `nav.breadcrumb-home.module-switch`) is the root of every breadcrumb: the logo + Wiki, Tasks, and Notes, signed in Wiki · Private, then Tasks · Notes (`.module-group`, one pill each).
-Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has the logo alone, in no pill, before the others.
-On desktop it is set apart from the crumbs as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›`.
-The menus of Spaces and Private (`module_menus`, `.spaces-menu`) stand right after the switcher's `nav`, not in it: **Tab** from an open one closes it and goes on to the path.
-On phones and in the editor only the logo shows (the way home).
+The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.module-switch`, a landmark named Zonewiki) stands at the window's left on every view but those before a login (`shell{noActions: true}`: no module links, so no sidebar, and no room kept for it).
+From the top: the logo with the word Zonewiki, leading to `/`; **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); the modules, a line each (`nav_item`), the current one shaded, Tasks with its due count at the line's end.
+Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has no such line.
+It lists what `moduleLinks` gives and nothing else: once per view, in `page`.
+
+| Window | Navigation |
+|---|---|
+| to 640px | none: the tab bar at the bottom (Action bar, below), the logo at the breadcrumb's start |
+| 641 to 1023px | a **strip** of icons, 3.5rem, each line's name its tooltip and read by a screen reader (`.module-label`, hidden from sight), the counts and Notes' lock at the icons' corners |
+| from 1024px | 14.5rem, with the names |
+| the editor with its preview beside it, below 1600px | the strip, so the text and the preview (at least 20rem) have the room |
+
+**CSS alone decides**: `--nav-w` on `:root` is its width, `body` is padded by it and `main` centres in the rest, so every view stands beside it alike and nothing moves after the first paint.
+Its look goes by its own width, not the window's (`container: nav / inline-size`): the strip is the base, the names come in `@container nav (min-width: 12rem)`.
+It is `position: fixed` from under a notice to the window's foot and scrolls on its own; print has none, and no room for it.
+The menus of Spaces and Private (`module_menus`, `.spaces-menu`) stand right after its `nav`, not in it: a size container would place their fixed boxes, and **Tab** from an open one closes it and goes on to the page.
+
+**"Skip to the page"** (`.skip-link`) is the first thing Tab reaches from 641px, and shows only then: it leads past the sidebar to the top bar (`#the.page`, an id no heading's can be).
+
+### The breadcrumb
 
 The breadcrumb shows where the view is, as the server draws it, and no script adds to it: the place or the main space, the folders, the page.
-Where the row has no room for every name (a deep folder; the row, as wide as a sheet, leaves two or three names next to the switcher and the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder, the page and what follows it (History, a version) stay, and a wider window shows the folders again.
+On a phone the logo stands before it, the way home (`.breadcrumb-home`); from 641px the sidebar has it.
+Where the row has no room for every name (a deep folder; the row, as wide as a sheet, leaves a few names next to the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder, the page and what follows it (History, a version) stay, and a wider window shows the folders again.
 The folders are the crumbs the server marks `.crumb-folder` (`Crumb.Folder`, a link or a plain word alike).
 A folder left out is out for a screen reader and the keyboard too (`display: none`, so Tab never lands on a link that isn't seen), and the "…" is `aria-hidden`.
 Deleted Pages and Uncommitted Changes are in no space: their breadcrumb starts with their own name (`builtInBreadcrumb`).
@@ -331,16 +343,16 @@ That padding also takes the editor's bar (`--edit-bar-h`, on a phone too) and a 
 Where the path has less room than its separators and "…" need (about 641px), it runs on under the badges and the top actions, which lie over it on the page's colour and keep their clicks.
 A view without a path (search, a new page) has the bar over its top, out of the flow, at `main`'s padding (`--main-pad-top`, `--main-pad`, set on `:root`); a view without the top actions has no bar row (`display: contents`): on desktop its badges and 🌐 lie over the row's place, out of the flow, so its content starts where it would without them.
 
-The **top actions** (desktop, `templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end,
+The **top actions** (`templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end,
 in this order:
 
 - **Sharing** (`.top-sharing`, an amber chip with the eye, `aria-pressed="true"`), only while sharing mode is on: a click turns it off (see Sharing mode);
-- **Search** (`.top-search`, Ctrl+P), the one used most, as a labelled pill with its shortcut (`.top-search-key`, `⌘P` on a Mac), white on the paper like the module switcher's pills;
+- **Updates**, the bell (Updates, below);
 - the menu's button: the user button, a round initial (The user menu).
 
-Sharing mode takes no room here while it is off: it is switched now and then, so the top row's place goes to Search, and the switch on is **S**.
+Sharing mode takes no room here while it is off: it is switched now and then, and the switch on is **S**.
 There are no "new" buttons on desktop: a new note is `c n` (`openNewNote`), a new task `c t` (`openDefaultTask`); the row stays calm, and phones have both in the action bar.
-The pill and the chip have fixed widths, so the row's width doesn't depend on the font; its border ends on the content's right edge.
+The chip has a fixed width, so the row's width doesn't depend on the font; the last button ends on the content's right edge.
 **On a phone (≤640px) only the menu's button shows** (a visitor's **Sign in**), signed in with the bell (Updates) beside it, at the right end of the breadcrumb's row: Search is in the tab bar, and the Sharing chip is a desktop's. While the editor is open neither shows: the editor's Preview, Done and ⋯ have their place (The editor's bar in `docs/spec/editor.md`).
 So a phone's page starts with the top bar, with no row above it: the row is as high as the button (2.25rem, a finger's size).
 They replaced the round New and Search buttons in the bottom-right corner, so desktop toasts and Sign out have the bottom corners to themselves again.
@@ -372,7 +384,7 @@ The **action bar** (`action_bar` in `templates/partials/modules.html`, `nav.acti
 - and **Search** (`.action-search`, Ctrl+P, `openSearchModal`).
 
 Navigation and actions apart, so the "new" buttons say what they make instead of a bare +.
-Hidden on desktop (the top actions).
+Hidden on desktop (the sidebar).
 At ≤640px it is a bottom tab bar across the full width: Wiki · Tasks · Notes | Note · Task | Search (signed in Wiki · Private | Tasks · Notes | Note · Task | Search, Private with a lock icon, Notes with a small lock at its icon's top right: `.action-lock`),
 icon over label (the Wiki tab's is the logo's drawing as a line icon: the open frame with its small square; it says Wiki whatever the main space's title, which is its tooltip but in sharing mode, and who isn't in the main space has no Wiki tab),
 the current module in the accent green,
@@ -393,7 +405,7 @@ So the tab is found by position, in capture listeners on `document` before the p
 
 ### Counts
 
-The Tasks links (switcher and tab bar) carry counts of My tasks (`.module-counts`), each hidden at zero.
+The Tasks links (sidebar and tab bar) carry counts of My tasks (`.module-counts`), each hidden at zero.
 They replaced the separate due badge at the top left.
 
 #### What they count
@@ -410,7 +422,7 @@ They replaced the separate due badge at the top left.
 
 **They show one number** (CSS, `.module-link .module-focus`): what is due.
 How much is for today is in the link's tooltip, like "Tasks: 5 for today · 1 overdue · 1 due today" (`taskCountsTitle`), and a Today tab, where a view has one, says its own.
-What is new for you is not a count of Tasks: the bell beside the search has it (Updates, below).
+What is new for you is not a count of Tasks: the bell at the top right has it (Updates, below).
 The other counts are still in the page, for the tooltip and the list switcher's pills, which keep their numbers.
 
 #### How they stay current
@@ -424,9 +436,9 @@ The **status badges** (`.top-badges`) are the uncommitted count and, in a view w
 The uncommitted count is asked from `/api/uncommitted` when a page loads, when its tab comes back and every 30 seconds while someone uses the page (`whileUsed`, as the Tasks counts above).
 The tasks' due count is on the Tasks module links (Counts, above).
 
-They are in the top bar (Top actions, above), after the remote 🌐 `.remote-badge`, which on desktop sits left of the module switcher, in the margin outside the content's edge (an item whose margins take its room back).
+They are in the top bar (Top actions, above), after the remote 🌐 `.remote-badge`, which on desktop stands before the path.
 On desktop they sit in the top row, left of the top actions, centred on the row.
-The row aligns to `main`'s side padding (`--main-pad`): the switcher starts on the content's left edge, the search pill ends on its right edge.
+The row aligns to `main`'s side padding (`--main-pad`): the path starts on the content's left edge, the last button ends on its right edge.
 At ≤640px they are in the breadcrumb's row too, left of the menu's button, and 🌐 is hidden, since on a phone remote access is a given.
 The path gives the count its room once it shows, and the row keeps its height, so nothing moves down or up when the count comes after the page is drawn.
 
@@ -633,7 +645,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
-No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces pill says Spaces and opens no menu (The Spaces pill), the Wiki pill says Wiki, not the main space's title, the Private pill opens none either (The Private pill), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
+No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces line says Spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
 The page on screen still names its own space: the row above its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 

@@ -1,22 +1,27 @@
 # Getting around
 
-How to move around Zonewiki: the modules, folders, the buttons at the top, the phone's tab bar and every keyboard shortcut.
+How to move around Zonewiki: the sidebar, folders, the buttons at the top, the phone's tab bar and every keyboard shortcut.
 Also: showing your screen to others, presenting, printing, dark mode and the phone's home screen.
 
-## The module switcher
+## The sidebar
 
-At the top left of every page are the modules: the green Z and **Wiki** (or your wiki's title), **Tasks** and **Notes**.
-Click one to go there; the one you're in is shaded.
-**Wiki** takes you to the home page.
+On a computer, the sidebar at the left of every page has:
 
-Signed in, the modules sit in two groups: your pages (**Wiki**, **Private**) and your tools (**Tasks**, **Notes**).
+- the green Z and **Zonewiki**, which take you home;
+- **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
+- the modules: **Wiki** (or your wiki's title), **Tasks**, with how many are due, and **Notes**;
+- under them **Private**, your private pages, and above it the spaces you're in.
+
+Click a line to go there; the one you're in is shaded.
 **Private** and **Notes** carry a small lock: only you see what's in them.
 A viewer has neither.
 
-If you're in a space, a pill for it stands between **Wiki** and **Private**:
+If you're in one space, its line carries the space's title and goes to its home page.
+In several, the line says **Spaces** and opens a menu of them, the ones you opened last first, ending with **All your spaces**.
 
-- in one space, it carries the space's title and goes to its home page;
-- in several, it says **Spaces** and opens a menu of them, the ones you opened last first, ending with **All your spaces**.
+In a narrow window, and beside the editor's preview, the sidebar is a strip of icons: point at one to see its name.
+With the keyboard, `Tab` reaches **Skip to the page** first, which goes past it.
+On a phone the modules are in the [tab bar](#the-tab-bar-on-a-phone) at the bottom.
 
 Once you have a private space besides your private pages, **Private** opens a menu of them too, your private home first.
 A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
@@ -53,7 +58,6 @@ At the top right of each page, on a computer:
 | Button | Does |
 |--------|------|
 | **Sharing** | Only while [Sharing mode](#sharing-mode) is on: turns it off |
-| **Search** | Opens the search, as `Ctrl+P` does (see [Search](search.md)) |
 | The bell | **Updates**, with how many things are new (see [Updates](#updates)) |
 | Your initial | The user menu, with **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out** |
 
@@ -81,7 +85,7 @@ On a phone, the modules and actions are in a tab bar at the bottom of the screen
 
 | Tabs | Do |
 |------|----|
-| **Wiki**, a space, **Private**, **Tasks**, **Notes** | Go to that module, as the [module switcher](#the-module-switcher) does |
+| **Wiki**, a space, **Private**, **Tasks**, **Notes** | Go to that module, as the [sidebar](#the-sidebar) does |
 | **Note** | Write a new note |
 | **Task** | Add a new task; in Tasks, a new task in the list you're looking at |
 | **Search** | Open the search |
@@ -103,7 +107,7 @@ See [Tasks](tasks.md).
 
 ## Updates
 
-The **bell** at the top right, beside the search, says how many things are new for you, on every page.
+The **bell** at the top right says how many things are new for you, on every page.
 Click it, or press `g` then `u`, to open **Updates**, the page that lists them.
 It shows only the kinds of news there are, each heading with how many are unread:
 

@@ -169,7 +169,7 @@ It comes from:
 - ticking a checkbox on a page;
 - editing the files directly on disk, with another editor or a script.
 
-When there are some, a badge with their number appears at the top right, next to **Search**.
+When there are some, a badge with their number appears at the top right, before the bell.
 Click it for **Uncommitted Changes**, the list of those files, with **Diff** to see the change and **View** to open the page.
 **Commit All** commits each file on its own.
 A page with an uncommitted change also says "— uncommitted" after **Changed …**, with a **Commit** link.

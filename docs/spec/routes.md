@@ -332,7 +332,7 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
 - `?view=`, `?task=`, `?tag=`, `?search=`, `?new=1` work as for any embed.
 
 The list switcher sits above the heading: My tasks, Updates (which leads to `/updates`), the Inbox and the pinned lists as pills, the others and All tasks under More; this view's is the current one.
-From 1024px wide it is the page's left column instead, every list a line (The lists in the left column in `docs/spec/tasks.md`).
+From 1260px wide it is the page's left column instead, every list a line (The lists in the left column in `docs/spec/tasks.md`).
 The heading reads "All tasks", "My tasks" or "List: <name>".
 
 #### The list forms
@@ -471,11 +471,11 @@ Where a space the reader sees can't be read, their other pages still open, in th
 
 ### Breadcrumb
 
-`Wiki Tasks Notes › The main space › Recipes › Cakes › Sponge` above the page header: its root is the module switcher (see Modules in `docs/spec/navigation.md`), the green logo in front of Wiki, the home page.
-After it comes where the page is: its space (the main space for who is in it, your private space, a space you are in), the folders, each leading to its folder view, and the page; a history, a version or a diff adds its own crumbs after the page.
+`The main space › Recipes › Cakes › Sponge` above the page header (on a phone after the green logo, which leads home; the sidebar has it otherwise: The sidebar in `docs/spec/navigation.md`).
+It says where the page is: its space (the main space for who is in it, your private space, a space you are in), the folders, each leading to its folder view, and the page; a history, a version or a diff adds its own crumbs after the page.
 Deleted Pages and Uncommitted Changes are in no space and start with their own name.
 The pages visited are not in it: they are the search modal's Recently visited (`docs/spec/navigation.md`).
-It stays on one line: the names shrink with an ellipsis, while the module switcher, separators and the backlinks chip keep their size; where that leaves a name too narrow, the folders in the middle make way for a "…" (Module switcher in `docs/spec/navigation.md`).
+It stays on one line: the names shrink with an ellipsis, while the separators and the backlinks chip keep their size; where that leaves a name too narrow, the folders in the middle make way for a "…" (The breadcrumb in `docs/spec/navigation.md`).
 A row that could not shrink once made the page wider than a phone, which pushed the full-screen tasks edit modal's buttons off-screen.
 
 ### Edits not saved yet
@@ -581,13 +581,13 @@ From 1260px wide a page view has one column on its right, sticky: the page's con
 
 ### The page and its column
 
-A page view (`viewPage`, `shell{wide: true}` → `main.wide`) is a grid (`.page-grid`): the page's sheet, up to 48rem, a gap of 2.5rem, and a column of 12.5rem (`aside.rail`), the three together in the middle of the window.
+A page view (`viewPage`, `shell{wide: true}` → `main.wide`) is a grid (`.page-grid`): the page's sheet, up to 48rem, a gap of 2.5rem, and a column of 12.5rem (`aside.rail`), the three together in the middle of what the sidebar leaves of the window; where that is less than all of it (1260 to 1303px) the sheet gives way.
 The page's sheet is as wide as other views' unless the page has a table, code block or image wider than the text;
 then it is up to 60rem wide (`.sheet-wide`, `js/chrome.js`, measured before the first paint, as the script is `blocking="render"`, and whenever the content's size changes).
 Once wide it stays so while the page is open, so folding the section with the wide block doesn't move the column.
 Every other view (Notes, search, settings) keeps the column's place empty beside its sheet, so its heading, the breadcrumb and the top actions stay where a page's are when switching modules; the top row is as wide as a 48rem sheet, over the middle of a wider one.
 A page before a login has no column's place: it is in the middle of the window.
-The Tasks page (`/tasks`) has no right column: its task lists are a column on the left from 1024px (The lists in the left column in `docs/spec/tasks.md`), a list's Backlinks stand under the list.
+The Tasks page (`/tasks`) has no right column: its task lists are a column on the left from 1260px (The lists in the left column in `docs/spec/tasks.md`), a list's Backlinks stand under the list.
 The window's width alone decides.
 
 ### The column: On this page
@@ -639,7 +639,7 @@ Sharing mode hides it with the others.
 ### The text on the sheet
 
 The page's sheet (`.page-col`, a size container) keeps header, meta row and text at the reading width (`--text-w`, 42rem: 672px, about 80 characters at 18px); the file row above the title reaches the sheet's corners.
-The sheet is 48rem wide (`--sheet-w`) from 1024px, its sides 36px and from 1320px 3rem; a sheet without a page's text (Tasks, Notes, Updates, the settings) has narrower sides, 1.75rem, so its lists and forms get more of it.
+The sheet is up to 48rem wide (`--sheet-w`) beside the sidebar, from 1024px its sides 36px and from 1320px 3rem; a sheet without a page's text (Tasks, Notes, Updates, the settings) has narrower sides, 1.75rem, so its lists and forms get more of it.
 A code block, table or image alone in its paragraph (`<p class="img-block">`, marked on the parsed document by `zoneTransformer`) is as wide as the text unless its content needs more, then grows up to the sheet's width, centred on the text (`width: max-content; min-width: 100%; max-width: 100cqw`);
 a table that can't be as narrow as that, or as the list item or quote it is in, scrolls in itself (`.table-scrolls`, `js/chrome.js`; in the visual editor by `style.css` alone), as every table does on a phone;
 an image within a sentence stays inside the text.

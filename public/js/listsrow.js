@@ -23,7 +23,7 @@ document.addEventListener('click', e => {
   if (more?.open && !more.contains(e.target)) more.open = false;
 });
 
-// The column is showing (from 1024px wide; style.css): below, it is
+// The column is showing (from 1260px wide; style.css): below, it is
 // display: none and the row shows.
 const railShown = rail => !!rail && getComputedStyle(rail.closest('.rail') || rail).display !== 'none';
 

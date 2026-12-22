@@ -93,11 +93,11 @@ class TestViewPage:
         search = client.get("/search?q=page", headers=HOST).get_data(as_text=True)
         assert "data-module=" not in search.split("<body", 1)[1].split(">", 1)[0]
 
-    def test_breadcrumb_root_is_the_module_switcher(self, client, wiki_dir):
+    def test_the_sidebar_has_the_modules(self, client, wiki_dir):
         write_page(wiki_dir, "main/my-page", "# My Page\n")
         for url in ("/page/main/my-page", "/tasks", "/notes"):
             body = client.get(url, headers=HOST).get_data(as_text=True)
-            crumb = body.split('<div class="breadcrumb"', 1)[1].split("</nav>", 1)[0]
+            crumb = body.split('<nav class="sidebar', 1)[1].split("</nav>", 1)[0]
             assert crumb.index('href="/"') < crumb.index('href="/tasks"') < crumb.index('href="/notes"'), url
             assert '<span class="module-label">Wiki</span>' in crumb
 
@@ -199,9 +199,10 @@ class TestViewPage:
         assert "body.editing .action-buttons { display: none; }" in css
 
     def test_desktop_top_actions_on_views_and_in_editor(self, client, wiki_dir):
-        # Search, at the start of <main> so the CSS can put it at the top
-        # right, in line with the breadcrumb; while sharing mode is on, the
-        # Sharing chip before it, which turns it off (off, it takes no room).
+        # At the start of <main>, so the CSS can put them at the top right,
+        # in line with the breadcrumb: while sharing mode is on, the Sharing
+        # chip, which turns it off (off, it takes no room). Search is in the
+        # sidebar, before <main>.
         write_page(wiki_dir, "main/my-page", "# My Page\n")
 
         def top_buttons(url):
@@ -211,18 +212,18 @@ class TestViewPage:
             # the row, come first.
             assert len(top) == 2 and '<div class="breadcrumb"' not in top[0] and '<header' not in top[0], url
             assert top[0].count('class="top-badges"') == 1, url
+            assert '<button type="button" class="top-search" aria-label="Search" title="Search (Ctrl+P)">' in body.split("<main", 1)[0], url
             return re.findall(r'<button type="button" class="top-([\w-]+)"(?: aria-pressed="true")? aria-label="([^"]+)" title="([^"]+)"',
                               top[1].split("</div>", 1)[0])
 
         # The editor is in its page's frame: the same buttons.
         urls = ("/page/main/my-page", "/tasks", "/notes", "/edit/main/my-page")
         for url in urls:
-            assert top_buttons(url) == [("search", "Search", "Search (Ctrl+P)")], url
+            assert top_buttons(url) == [], url
         client.set_cookie("zone-sharing", "1")
         for url in urls:
             assert top_buttons(url) == [
-                ("sharing", "Sharing mode is on: turn it off", "Sharing mode is on: click to show everything again (S)"),
-                ("search", "Search", "Search (Ctrl+P)")], url
+                ("sharing", "Sharing mode is on: turn it off", "Sharing mode is on: click to show everything again (S)")], url
 
     def test_sharing_mode_is_rendered_from_the_cookie(self, client, wiki_dir):
         # The server renders html.sharing from the cookie: from the first

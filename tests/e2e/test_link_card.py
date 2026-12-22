@@ -541,7 +541,7 @@ def test_it_stands_inside_the_window(new_page, wiki):
     wiki.write("main/barrel", "# Barrel\n")
     wiki.write("main/shed", "# Shed\n\n" + "Boards.\n\n" * 60
                + "Water for the beds by the shed, all summer long, comes [from the barrel](/page/main/barrel)\n\n" + "Boards.\n\n" * 60)
-    page = new_page(viewport={"width": 700, "height": 500})
+    page = new_page(viewport={"width": 788, "height": 500})
     reading(page, "main/shed")
     target = link(page, "from the barrel")
     target.evaluate("a => window.scrollBy(0, a.getBoundingClientRect().bottom - innerHeight + 30)")

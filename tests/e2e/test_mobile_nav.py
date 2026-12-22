@@ -320,40 +320,39 @@ def test_tab_bar_takes_taps_below_its_box(new_page, wiki):
 
 
 # ── Action buttons on desktop ────────────────────────────────────────────────
-# At the top right, in line with the breadcrumb: Search (and, while sharing
-# mode is on, the Sharing chip before it), the Updates bell and the user's
-# button that opens the account menu.
+# At the top right, in line with the breadcrumb: the Updates bell and the
+# user's button that opens the account menu, before them the Sharing chip
+# while sharing mode is on. Search is in the sidebar.
 # New notes and tasks come from the keyboard; the bottom bar is the phone's.
 
 def test_top_actions_on_desktop(page, wiki):
     page.goto("/page/main/index")
     expect(page.locator(".action-buttons")).to_be_hidden()
-    # Search, the bell and the menu's button: sharing mode, used now and then, takes no room while off.
-    expect(page.locator(".top-actions > *")).to_have_count(3)
+    # The bell and the menu's button: sharing mode, used now and then, takes no room while off.
+    expect(page.locator(".top-actions > *")).to_have_count(2)
     assert page.locator(".top-actions > *").evaluate_all("els => els.map(e => e.ariaLabel)") == \
-        ["Search", "Updates", f"{settings.TEST_USER}: account menu"]
-    buttons = page.locator(".top-actions .top-search")
+        ["Updates", f"{settings.TEST_USER}: account menu"]
+    buttons = page.locator(".sidebar .top-search")
     crumb = box_of(page.locator(".top-bar > .breadcrumb"))
     vw = page.viewport_size["width"]
     sheet = box_of(page.locator(".page-col"))
     b = box_of(buttons)
-    assert abs((b["y"] + b["height"] / 2) - (crumb["y"] + crumb["height"] / 2)) < 2   # in line
-    # Search, the one used most, is a labelled pill with its shortcut.
+    # Search, the one used most, is labelled and has its shortcut.
     assert b["width"] > 100
     expect(buttons).to_contain_text("Search")
     expect(buttons.locator("kbd")).to_have_text("Ctrl P")
-    # The menu's button after it, in line, the last thing in the row.
+    # The menu's button in line with the path, the last thing in the row.
     m = box_of(page.locator(".top-actions .top-user"))
-    assert b["x"] + b["width"] <= m["x"] and abs((m["y"] + m["height"] / 2) - (b["y"] + b["height"] / 2)) < 2
+    assert abs((m["y"] + m["height"] / 2) - (crumb["y"] + crumb["height"] / 2)) < 2
     assert abs(m["x"] + m["width"] - (sheet["x"] + sheet["width"])) < 2 and m["x"] + m["width"] <= vw
-    _clear_of_the_breadcrumb(page, b)
+    _clear_of_the_breadcrumb(page, box_of(page.locator(".top-actions .top-updates")))
     # While sharing mode is on, the amber Sharing chip comes before it, and
     # the breadcrumb keeps clear of both.
     with page.expect_navigation():
         page.keyboard.press("Shift+S")
     chip = page.locator(".top-actions .top-sharing")
     expect(chip).to_have_text("Sharing")
-    c, b = box_of(chip), box_of(buttons)
+    c, b = box_of(chip), box_of(page.locator(".top-actions .top-user"))
     assert abs((c["y"] + c["height"] / 2) - (b["y"] + b["height"] / 2)) < 2
     assert c["x"] + c["width"] < b["x"]
     _clear_of_the_breadcrumb(page, c)
@@ -570,51 +569,32 @@ def test_c_n_opens_a_new_note_and_g_n_g_a_go_to_notes_and_all_tasks(page, wiki):
     page.wait_for_url(re.compile(r"/tasks$"))
 
 
-# ── Module switcher on desktop ───────────────────────────────────────────────
-# The breadcrumb starts with the modules: Wiki (with the logo), Tasks, Notes
-# (with users two pills: Wiki · Private and Tasks · Notes).
+# ── The modules on desktop ───────────────────────────────────────────────────
+# The sidebar has them: Wiki, Tasks, Notes, and Private under them.
 
-def test_desktop_breadcrumb_switches_modules(page, wiki):
+def test_the_sidebar_switches_modules(page, wiki):
     wiki.write("main/garden", "# Garden\n\nBeds.\n")
     page.goto("/page/main/garden")
-    switch = page.locator(".breadcrumb .module-switch .module-link")
-    expect(switch.locator(".module-label")).to_have_text(["Wiki", "Private", "Tasks", "Notes"])
+    switch = page.locator(".sidebar .module-link")
+    expect(switch.locator(".module-label")).to_have_text(["Wiki", "Tasks", "Notes", "Private"])
     expect(switch.nth(0)).to_have_attribute("aria-current", "page")
-    # One line with the page title after it.
+    assert switch.nth(0).evaluate("el => getComputedStyle(el).backgroundColor") != "rgba(0, 0, 0, 0)"
+    # A line each, one under the other; the path begins with the place.
     boxes = [box_of(m) for m in switch.all()]
-    title = box_of(page.locator(".breadcrumb > span", has_text="Garden"))
-    assert all(abs(b["y"] - boxes[0]["y"]) < 3 for b in boxes)
-    assert boxes[-1]["x"] + boxes[-1]["width"] < title["x"]
-    page.locator(".breadcrumb .module-link[data-module=tasks]").click()
+    assert all(a["y"] + a["height"] <= b["y"] and a["x"] == b["x"] for a, b in zip(boxes, boxes[1:])), boxes
+    expect(page.locator(".breadcrumb > :visible").first).to_have_text("The main space")
+    page.locator(".sidebar .module-link[data-module=tasks]").click()
     page.wait_for_url("**/tasks")
-    expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("aria-current", "page")
-    page.locator(".breadcrumb .module-link[data-module=notes]").click()
+    expect(page.locator(".sidebar .module-link[data-module=tasks]")).to_have_attribute("aria-current", "page")
+    page.locator(".sidebar .module-link[data-module=notes]").click()
     page.wait_for_url("**/notes")
 
 
-def test_desktop_switcher_is_set_apart_from_the_trail(page, wiki):
-    # The switcher is a control, not a crumb: bordered pill groups, then a
-    # thin vertical divider instead of "›" before the pages.
-    wiki.write("main/garden", "# Garden\n")
-    page.goto("/page/main/garden")
-    switch = page.locator(".breadcrumb .module-switch")
-    groups = switch.locator(".module-group")   # Wiki · Private, Tasks · Notes
-    expect(groups).to_have_count(2)
-    assert groups.evaluate_all("els => els.map(el => getComputedStyle(el).borderTopWidth)") == ["1px", "1px"]
-    current = switch.locator(".module-link[aria-current]")
-    assert current.evaluate("el => getComputedStyle(el).backgroundColor") != "rgba(0, 0, 0, 0)"
-    divider = page.locator(".breadcrumb .module-switch + .breadcrumb-sep")
-    d = box_of(divider)
-    assert d["width"] <= 1.5 and d["height"] >= 10, d
-    s, t = box_of(switch), box_of(page.locator(".breadcrumb > span", has_text="Garden"))
-    assert s["x"] + s["width"] < d["x"] < t["x"]
-
-
-def test_desktop_breadcrumb_tasks_link_shows_the_due_count(page, wiki):
+def test_the_sidebars_tasks_line_shows_the_due_count(page, wiki):
     page.request.post("/api/tasks", data={"title": "Overdue", "due_date": "2020-01-01"})
     page.request.post("/api/tasks", data={"title": "Due today", "due_date": date.today().isoformat()})
     page.goto("/page/main/index")
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("2")
     expect(tasks.locator(".module-focus")).to_have_text("2")
     expect(tasks).to_have_attribute("title", "Tasks: 2 for today · 1 overdue · 1 due today")
@@ -629,7 +609,7 @@ def test_task_counts_are_in_the_page_before_any_script(page, wiki):
     page.route("**/public/zonewiki.js", lambda route: route.abort())
     page.route("**/api/tasks/due-count", lambda route: route.abort())
     page.goto("/page/main/index", ready=False)       # its script never runs
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("1")
     expect(tasks.locator(".module-focus")).to_have_text("2")
     expect(tasks).to_have_attribute("title", "Tasks: 2 for today · 1 due today")
@@ -639,7 +619,7 @@ def test_task_counts_follow_tasks_changes(page, wiki):
     # A task started from the tasks shows up in the Focus count at once.
     page.request.post("/api/tasks", data={"title": "Water plants"})
     page.goto("/tasks?view=open&group=none")
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-focus")).to_be_hidden()
     page.locator(".task-item").first.click()
     page.keyboard.press("f")   # start today
@@ -662,7 +642,7 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
         assert page.request.post("/api/tasks", data={"title": title, "list": name, "due_date": date.today().isoformat(),
                                                      **({"assignee": who} if who else {})}).ok
     page.goto("/page/main/garden")
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("2")   # not the task of the list left out
     tasks.click()
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
@@ -685,12 +665,12 @@ def test_tasks_comes_back_to_the_list_chosen(page, wiki):
     make_list(page, "work")
     wiki.write("main/garden", "# Garden\n")
     page.goto("/page/main/garden")
-    tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
+    tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     tasks.click()
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     page.locator('.tasks-place[data-place="list:shop"]').click()
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
-    page.locator(".breadcrumb .module-link[data-module=wiki]").click()
+    page.locator(".sidebar .module-link[data-module=wiki]").click()
     page.wait_for_url(re.compile(r"/$|/page/main/index$"))
     tasks.click()
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
@@ -707,12 +687,13 @@ def test_tasks_comes_back_to_the_list_chosen(page, wiki):
 
 
 def test_editor_has_the_views_top_row(page, wiki):
-    # The editor is in the page's frame: the module switcher and the top
-    # actions as on the view.
+    # The editor is in the page's frame: the sidebar and the top actions as
+    # on the view.
     page.goto("/edit/main/index")
-    expect(page.locator(".breadcrumb .module-link[data-module=wiki] svg")).to_be_visible()
-    expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_be_visible()
-    expect(page.locator(".top-actions .top-search")).to_be_visible()
+    expect(page.locator(".sidebar .module-link[data-module=wiki] svg")).to_be_visible()
+    expect(page.locator(".sidebar .module-link[data-module=tasks]")).to_be_visible()
+    expect(page.locator(".sidebar .top-search")).to_be_visible()
+    expect(page.locator(".top-actions .top-user")).to_be_visible()
 
 
 def test_desktop_toast_clear_of_the_buttons(page, wiki):

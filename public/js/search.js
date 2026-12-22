@@ -74,7 +74,7 @@ ${p.group ? html`<span class="lock" title="${p.space}: its members see this page
 // visitedPages: the views visited in this tab (the trail js/chrome.js keeps,
 // its user's alone), the latest first, as entries of the list, each with
 // the title, address and place's sign it had at the visit. Not the view on
-// screen, nor the modules' own pages, which the module switcher has: home, Notes,
+// screen, nor the modules' own pages, which the sidebar has: home, Notes,
 // /tasks and where the Tasks link goes, and your private home.
 function visitedPages() {
   const here = document.querySelector('.breadcrumb[data-slug]')?.dataset.slug;
@@ -364,7 +364,7 @@ function applyModalControls() {
     // No query: static list, sort by dropdown, filter by unlinked checkbox.
     // Sort the data first and render once (no post-render DOM shuffling).
     // Deleted Pages (`special`) comes first, whatever the sort; the other
-    // built-in pages (Tasks, Notes) are modules, in the module switcher, so
+    // built-in pages (Tasks, Notes) are modules, in the sidebar, so
     // only typing lists them. "Unlinked only" looks for orphan pages, so it
     // leaves them all out.
     const special = unlinked ? [] : modalPages.filter(p => p.special);

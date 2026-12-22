@@ -3,12 +3,12 @@
 Your first ten minutes in Zonewiki: what's where, your first page, a note and a task, planning your day, and how to find things again.
 Everything else in this manual builds on these few steps.
 
-![A wiki page in Zonewiki: the page in the middle, its table of contents on the left, backlinks and linked tasks on the right](../screenshots/page.png)
+![A wiki page in Zonewiki: the sidebar on the left, the page in the middle, its table of contents, backlinks and linked tasks on the right](../screenshots/page.png)
 
 ## The modules
 
 Zonewiki has three parts, called modules.
-You switch between them with the pills at the top left of every page (on a phone, with the tab bar at the bottom):
+You switch between them in the sidebar at the left of every page (on a phone, with the tab bar at the bottom):
 
 | Module | What it is |
 |--------|------------|
@@ -16,7 +16,7 @@ You switch between them with the pills at the top left of every page (on a phone
 | **Tasks** | A task manager of its own: what's on today, a board to plan the days ahead, lists, repeating tasks. |
 | **Notes** | Quick notes, written down now and filed into the wiki later. Only you see them. |
 
-Signed in, everyone except viewers also has **Private**, for pages only you see, and a pill for the spaces you're in ([The module switcher](navigation.md#the-module-switcher)).
+Signed in, everyone except viewers also has **Private**, for pages only you see, and a line for the spaces you're in ([The sidebar](navigation.md#the-sidebar)).
 [Teams](teams.md) explains who sees what.
 
 ## A new wiki
@@ -99,7 +99,7 @@ Tick a task's box when it's done.
 
 ## Find things
 
-Press `Ctrl+P` (`⌘P` on a Mac), or click **Search** at the top right.
+Press `Ctrl+P` (`⌘P` on a Mac), or click **Search** in the sidebar.
 With nothing typed, the dialog lists the pages you visited last, then your recently edited pages, so it works as a quick switcher.
 Type a few letters to narrow the list by title; matches in pages' text and in tasks appear below.
 Use the arrow keys and `Enter` to open one.

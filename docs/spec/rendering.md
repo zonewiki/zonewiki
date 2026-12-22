@@ -11,7 +11,7 @@ How it is built comes after: how a page is rendered on the server (goldmark and 
 
 ### The page shell
 
-The HTML shell includes: the notice line across the top when the settings file has one (The notice in `docs/spec/users.md`), status badges, breadcrumb (with the module switcher), page header (title, Edit, the ⋯ page menu), content area, backlinks, the action bar, and the search/shortcut/new-note modals.
+The HTML shell includes: the notice line across the top when the settings file has one (The notice in `docs/spec/users.md`), status badges, the sidebar with the modules, breadcrumb, page header (title, Edit, the ⋯ page menu), content area, backlinks, the action bar, and the search/shortcut/new-note modals.
 There is no nav bar (see Modules in `docs/spec/navigation.md`).
 
 The shared shell renders the product brand as `Zonewiki` (page titles, the switcher's accessible name), with a small green inline SVG logo, the open frame (`site-logo` in `templates/partials/icons.html`) on the breadcrumb's Wiki link.
@@ -435,7 +435,7 @@ It uses a small negative top margin (`margin: -1.1rem 0 1.5rem`) to sit close un
 ### The file row
 
 What holds of the page's file, not what its author wrote, is above the title (`.page-file-row`, the `file_row` template, the frame's `FileRowHTML` from `fileRowOf`), small and out of the text's way:
-at its start who sees the page where it isn't everyone's (`.page-seen`: The mark and the Spaces pill in `docs/spec/spaces.md`),
+at its start who sees the page where it isn't everyone's (`.page-seen`: The mark and the Spaces line in `docs/spec/spaces.md`),
 at its end "Changed 3 days ago" (`.page-changed`),
 followed,
 when the file is uncommitted,
@@ -1069,7 +1069,7 @@ A part's functions go back into `app` for the others.
 Read this before changing `public/style.css`, `public/tasks.css` or a page's look (Styling in `AGENTS.md` is the short form).
 
 - Widths: a page's text at most 42rem (`--text-w`) on a sheet of 48rem (`--sheet-w`), centred; code, tables and images may go wider (Middle: the text in `docs/spec/routes.md`).
-- `--nav-w` on `:root` is the width of the navigation at the window's left, `0px` as there is none yet.
+- `--nav-w` on `:root` is the width of the sidebar at the window's left (The sidebar in `docs/spec/navigation.md`), `0px` where there is none; `body` is padded by it.
   What is fixed at the window's centre (the selection bar, the undo toast, the search's bar from 641px) goes by it: `left: calc(50% + var(--nav-w) / 2)`, in a page's column too, as a fixed element is placed by the window there (measured in Chromium 153 and Firefox 155).
 - A page's own text (`article.page-content[data-rendered]`, the visual editor, the preview) is `--text-page`: 16px / 1.6 on a phone and on paper, 18px from 641px, set in one rule; its lists, quotes and callouts set no size of their own.
   `.page-content` without `data-rendered` is around other views' content too, which stays at 16px, and a task list in a page has the tasks' 14px.
@@ -1104,9 +1104,9 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
   - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
     `tests/e2e/test_controls.py` checks the green buttons view by view, what is chosen, in high contrast too, and the controls' heights.
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
-- No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
+- The modules and Search are in the sidebar on desktop, a strip of icons below 1024px, Sharing mode, the bell and the user button at the top right (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1260px): page views get a right column, the TOC above the links (see Side columns in `docs/spec/routes.md`); the text keeps its width.
-  The Tasks page has its lists' column already from 1024px (The lists in the left column in `docs/spec/tasks.md`).
+  The Tasks page has its lists' column on the left from there (The lists in the left column in `docs/spec/tasks.md`).
 - No external CSS frameworks — keep `style.css` and `tasks.css` (the task app's) self-contained.
 - The settings and admin pages share one look (`.sheet.settings`; One look in `docs/spec/navigation.md`): a new one takes the class, three sizes of text, and help of a sentence or two with the rest in the manual.
 - Mobile breakpoint at `640px`: page content readable, tables/pre scroll horizontally, larger touch targets.

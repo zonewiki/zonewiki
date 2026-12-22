@@ -95,7 +95,7 @@ A main space without `everyone` shows a visitor nothing but the sign-in page.
 
 ### Making a space
 
-On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the **Spaces** pill's menu) whoever may write makes a space.
+On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** in the **Spaces** line's menu) whoever may write makes a space.
 **Make a space** asks first who it is for: **Only me** makes a private space (Making a private space, below) and hides the members field; **With others**, chosen to begin with, makes a space with a member list: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
 Each choice says what it is for good, the one chosen alone shown.
 Only me: "Private for good. Nobody can ever be added, and admins don't see it. To share something later, you move its pages."
@@ -206,7 +206,7 @@ The details are under A listed space in `docs/spec/users.md`.
 everyone its list takes in reads it alone, its owners too, so nobody changes its pages, uploads, lists, tasks or guide, and nothing moves in or out;
 its pages stay readable, searchable and linked to for its members, and a page of it says under its title that it is archived.
 Its owners still change its member list and title, close it (**Close…**, as any space), and bring it back with **Unarchive**, which gives every role back as it was.
-It leaves the **Spaces** pill for **Archived** on **Spaces**.
+It leaves the **Spaces** line for **Archived** on **Spaces**.
 When a page elsewhere moves, links to it on the archived space's pages still follow.
 Its tasks stay whose they were: whom they can be given to goes by the roles its list gives, archived or not.
 A listed space isn't shown under Listed spaces while it is archived; its owners still switch Listed, which holds once it is unarchived.
@@ -251,11 +251,11 @@ A removed user's personal space is no one's, with their private spaces in it, an
 It is a space like the others, with a member list and a title, but that its folder is `main/` and it can't be closed.
 Its list is `everyone:writes, admins:owns` when the wiki is made, and is its owners' to change from then on.
 Changing `everyone` to fewer people asks first and says how many pages and how many people it takes them from; lowering it to `everyone:reads` asks too, as any role lowered (Managing a space).
-**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it has no **Wiki** pill, only the logo, still the breadcrumb's root and the way home on a phone and in the editor (`wikiLink` in `go/internal/web/views.go`), but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds the wiki's home page missing.
+**With no entry but its owners' it is theirs alone; with none that reads or writes it is off for everyone else:** whoever isn't in it has no **Wiki** line, only the logo, still the way home (`wikiLink` in `go/internal/web/views.go`), but `/`, where it leads, sends them to their personal space's home, `/private`; a viewer, who has none, finds the wiki's home page missing.
 Nothing else changes for them: search and the folder view leave the main space out.
 The wiki's guide is not part of it (Guides in a space, below).
 
-### The mark and the Spaces pill
+### The mark and the Spaces line
 
 A page says in the row above its title who sees it (`.page-seen`, the file row's first thing, in the view and the editor alike): a lock and **Only you see this page.** in your personal space, a lock and **title: only you see this page.** in another private space, leading to its home, people and **title: …** in a made space, and in the main space people and **Wiki: …** (its title) while `everyone` isn't in it, nothing while it is.
 **The lock means a private space, and only that**, and is drawn from what the place is (`PlaceSign`), never read out of its title: a shared space titled "🔒 Team" keeps those characters as text beside its own sign, or beside none where shared spaces have none (Move to space…, a section of By list).
@@ -268,15 +268,15 @@ A member list that can't be read takes in no one, and the mark says so ("nobody 
 The breadcrumb starts with people and the **title** in a space you are in, a lock and **Private** in your personal space and a lock and the **title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the tooltip of the people sign there names.
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
-The main space and your private spaces are pills of their own in the module switcher, **Wiki** and **Private**; the Wiki pill is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in are the **Spaces** pill between them.
+The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in are the **Spaces** line above Private.
 **Private** goes to `/private`, and opens a menu once you have a private space besides the personal one (Where private spaces appear, below).
-With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
-In sharing mode no space is named around the page: the pill says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Move to space…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
+With one space the line is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces line in `docs/spec/navigation.md`).
+In sharing mode no space is named around the page: the line says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Move to space…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
 **The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
 Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS), the last eight spaces' names, kept a year; it only orders spaces you are in, and a name of any other changes nothing and is never said back.
 It and `zone-tasks-place` name spaces, which the next person on the browser may not be in, so both are cleared at sign-out, at sign-in, on a request whose session has ended elsewhere, and on a wiki without visitors on any request with no session.
 A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
-The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Move to space… and Make shared… offer only the spaces you write in, while the **Spaces** pill and search's Where list the spaces you only read too.
+The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Move to space… and Make shared… offer only the spaces you write in, while the **Spaces** line and search's Where list the spaces you only read too.
 
 ## Private spaces
 
@@ -357,12 +357,12 @@ Until the change is in effect a request already running refuses to write the spa
 
 ### Where private spaces appear
 
-**The Private pill opens a menu once you have a private space besides the personal one**, as the Spaces pill does: **Private** (the personal space's home) first, then the private spaces by title, with a find field once there are more than ten; without one it goes to `/private`.
+**The Private line opens a menu once you have a private space besides the personal one**, as the Spaces line does: **Private** (the personal space's home) first, then the private spaces by title, with a find field once there are more than ten; without one it goes to `/private`.
 **Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
 Move folder…, Move to space… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
-In sharing mode the Private pill opens no menu and no private space's title is named around the page; the page still shows its own space's mark.
+In sharing mode the Private line opens no menu and no private space's title is named around the page; the page still shows its own space's mark.
 An assistant's instructions name the personal space's folder and each other private space's beside it ("~/alice/home/, ~/alice/journal/ only this user"), as does its refusal of a page under `~/` that isn't yours: to you alone, and only over a connection given your Private (Who sees a page in `docs/spec/mcp.md`); its answers say of a page in any of them what they say of one in the personal space; no tool makes, closes or reopens a private space.
 
 ## Moving a page to another space
@@ -786,7 +786,7 @@ members = @family:writes, bob:reads, anna:owns
 |-----|------|--------|---------|
 | `members` | Who is in it and as what | users, `@groups`, `everyone` and `admins`, each with `:reads`, `:writes` or `:owns` (`:writes` when left out; `everyone` never `:owns`) | none: no one's |
 | `title` | What it is called on the screen | a line, with no control or direction character | its name; the main space's: Wiki |
-| `archived` | Its members read it alone, its owners still manage it; it is out of the **Spaces** pill (A space archived); never the main space's | `yes`/`no` | no |
+| `archived` | Its members read it alone, its owners still manage it; it is out of the **Spaces** line (A space archived); never the main space's | `yes`/`no` | no |
 | `listed` | Its name, title and owners are shown on Spaces to every user who isn't in it, while `listed-spaces` isn't `no` (A listed space); never the main space's | `yes`/`no` | no |
 | `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `private`: it is closed for good, never reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it but `lists` is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`private`/`erased` | no |
 | `lists` | Beside `ended = erased`, written by Zonewiki alone: the names of the task lists the space had, so that they stay hidden (`docs/spec/tasks.md`); shown to nobody, on no page, in no refusal, log or command | names, commas between | none |
@@ -873,7 +873,7 @@ A refusal reads the same for a space that isn't there, one the asker isn't in, a
 The lists are read into lookups when they change, not per request: each user's groups with the groups those are part of, each group's people, each space's people with their roles, and each user's spaces.
 A request asks them; nothing walks the users, the groups or the spaces to answer who sees a page.
 `everyone` and `admins` stay words in them: no list is spread out to its people.
-The spaces an asker is in are worked out once per request and shared by the **Spaces** pill, search's view and the task store.
+The spaces an asker is in are worked out once per request and shared by the **Spaces** line, search's view and the task store.
 
 | Part | What it costs follows |
 |------|------------------------|

@@ -404,7 +404,7 @@ Filtering the hits afterwards wasn't enough: a pattern that gives up only on a l
 
 - `under` lists one folder.
 - `notes` lists only notes ("Notes, …"; none: "No notes.").
-- `orphans` keeps only pages no other page links to (`isOrphan`), leaving out the home pages (the wiki's, the private one, a group's) and notes, which are reached otherwise (the module switcher, `/private`, `/groups`), and `wiki-guide`, which the assistant reads; the search modal's "Unlinked only" filter keeps those.
+- `orphans` keeps only pages no other page links to (`isOrphan`), leaving out the home pages (the wiki's, the private one, a group's) and notes, which are reached otherwise (the sidebar, `/private`, `/groups`), and `wiki-guide`, which the assistant reads; the search modal's "Unlinked only" filter keeps those.
 
 #### `list_tags`
 

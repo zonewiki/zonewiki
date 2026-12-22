@@ -369,7 +369,7 @@ body {
 
 /* ── Top bar ──────────────────────────────────────────────────────────────── */
 /* The site's top bar (layout.html): one row of flex items, the breadcrumb
-   (the module switcher and the path) first, then the status badges and the
+   (the path) first, then the status badges and the
    top actions, which end on the content's edge; the path takes what they
    leave. Its height, --top-bar-h, is set here and nowhere else: a band of
    .5rem above and below the 2.25rem row, which the margins take back, so
@@ -421,20 +421,10 @@ body.editing .top-bar::before {
    too: js/visual/surface.js reads this). */
 :root:has(> body.editing) { scroll-padding-top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h)); }
 
-/* Top actions (top_actions.html): on desktop Search as a labelled pill,
-   before it the Sharing chip while sharing mode is on. Phones have the
-   tab bar. */
+/* Top actions (top_actions.html): the bell and the user button, before them
+   the Sharing chip while sharing mode is on. */
 .top-actions {
   display: flex; align-items: center; gap: .25rem;
-}
-.top-actions .top-search {
-  width: 9rem; justify-content: flex-start; gap: .45rem; margin-left: .5rem; padding: 0 .45rem 0 .6rem;
-  border-color: var(--border); background: var(--field); font: inherit; font-size: var(--text-xs);
-}
-.top-actions .top-search svg { width: 16px; height: 16px; }
-.top-search-key {
-  margin-left: auto; padding: .05rem .3rem; border: 1px solid var(--border); border-radius: var(--radius-s);
-  background: var(--code-bg); font-family: inherit; font-size: var(--text-xs); color: var(--muted); white-space: nowrap;
 }
 .top-actions button, .top-actions a.top-updates {
   display: flex; align-items: center; justify-content: center;
@@ -445,11 +435,11 @@ body.editing .top-bar::before {
 }
 .top-actions button:hover, .top-actions a.top-updates:hover { color: var(--fg); background: var(--btn-bg); }
 .top-actions button:focus-visible, .top-actions a.top-updates:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
-/* Updates: a bell after the pill, with how many things are new on its corner. */
+/* Updates: a bell, with how many things are new on its corner. */
 .top-actions a.top-updates { position: relative; margin-left: .25rem; text-decoration: none; }
 .top-actions a.top-updates[aria-current] { color: var(--fg); background: var(--btn-bg); }
 .top-updates-count { position: absolute; top: -.1rem; right: -.2rem; box-shadow: 0 0 0 2px var(--bg); }
-/* The menu's button, after the pill (2.25rem and a gap): a round initial
+/* The menu's button, last (2.25rem and a gap): a round initial
    (the user button). */
 .top-actions .top-user {
   margin-left: .35rem; border-radius: 50%; border-color: var(--border);
@@ -517,7 +507,7 @@ html.sharing :is(
 /* ── Main ──────────────────────────────────────────────────────────────────── */
 
 :root {
-  --nav-w: 0px;   /* the navigation at the window's left; the bars centred in the window stand in the middle of what it leaves */
+  --nav-w: 0px;   /* the navigation at the window's left (Sidebar); the page, and the bars centred in the window, stand in the middle of what it leaves */
   --main-pad: 1.5rem;   /* main's side padding; the top row aligns to it */
   --main-pad-top: 1.5rem;   /* and its top padding: what lies over the row too */
 }
@@ -528,13 +518,100 @@ main {
   padding: var(--main-pad-top) var(--main-pad) 4rem;
 }
 
+/* ── Sidebar ───────────────────────────────────────────────────────────────── */
+/* The navigation at the window's left (sidebar.html), beside every view but
+   those before a login: from 641px a strip of icons, from 1024px --nav-w wide
+   with their names. Beside the editor's preview it stays a strip until there
+   is room for the text, the preview and all of it. The page centres in what
+   it leaves: the body's padding, nothing else, moves it. On screens only:
+   paper has none, phones the tab bar. */
+.sidebar, .skip-link { display: none; }
+@media screen and (min-width: 641px) {
+  :root:has(> body > .sidebar) { --nav-w: 3.5rem; }
+  body { padding-inline-start: var(--nav-w); }
+}
+@media screen and (min-width: 641px) and (max-width: 1023px) {
+  :root:has(> body > .sidebar) { --main-pad: 1rem; }
+}
+@media screen and (min-width: 1024px) {
+  :root:has(> body > .sidebar) { --nav-w: 14.5rem; }
+}
+@media screen and (min-width: 1000px) and (max-width: 1599px) {
+  :root:has(> body > .sidebar):has(> body.editing .preview-pane.visible) { --nav-w: 3.5rem; }
+}
+@media screen and (min-width: 641px) {
+  .skip-link {
+    display: block; position: fixed; z-index: 1000; top: calc(var(--notice-h) + .5rem); inset-inline-start: .5rem;
+    padding: .4rem .8rem; border: 1px solid var(--border); border-radius: var(--radius-m);
+    background: var(--surface); box-shadow: var(--float-shadow); font-size: var(--text-s);
+  }
+  .skip-link:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+  /* Its look goes by its own width, not the window's: the strip here, the
+     names where there is room for them, below. */
+  .sidebar {
+    display: flex; flex-direction: column; gap: 2px;
+    position: fixed; z-index: 1;   /* over the sheet's shadow */
+    inset-block: var(--notice-h) 0; inset-inline-start: 0;
+    box-sizing: border-box; width: var(--nav-w); padding: .75rem .5rem;
+    container: nav / inline-size; overflow: hidden auto; scrollbar-width: thin;
+    background: var(--nav-bg); border-inline-end: 1px solid var(--border); font-size: var(--text-s);
+  }
+  .sidebar-places { display: flex; flex-direction: column; gap: 2px; margin-top: .75rem; }
+  .sidebar-heading { display: none; }
+  .sidebar :is(.sidebar-home, .top-search, .module-link) {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    position: relative; box-sizing: border-box; min-height: 2.125rem;
+    border-radius: var(--radius-m); color: var(--muted); text-decoration: none; cursor: pointer;
+  }
+  .sidebar :is(.top-search, .module-link):hover { background: var(--btn-bg); color: var(--fg); }
+  .sidebar .module-link[aria-current] { background: var(--picked); color: var(--fg); font-weight: 600; }
+  /* Inside: the box they scroll in would cut it off. */
+  .sidebar :is(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .sidebar svg { flex: none; width: 1.125rem; height: 1.125rem; }
+  .sidebar .sidebar-home { min-height: 2.25rem; }
+  .sidebar .sidebar-home svg { width: 1.25rem; height: 1.25rem; }
+  .sidebar .top-search {
+    min-height: 2.25rem; margin-bottom: .5rem; padding: 0;
+    border: 1px solid var(--border); background: var(--field); font: inherit;
+  }
+  .sidebar :is(.sidebar-label, .module-label) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .top-search-key { display: none; }
+  .sidebar .module-lock { display: flex; }
+  /* On the strip Notes' lock and the counts are at the icon's corners. */
+  .sidebar .module-label ~ .module-lock {
+    position: absolute; bottom: .3rem; left: calc(50% + .15rem);
+    padding: 1px; border-radius: 50%; background: var(--nav-bg);
+  }
+  .sidebar .module-link[aria-current] .module-label ~ .module-lock { background: var(--picked); }
+  .sidebar .module-label ~ .module-lock svg { width: .7rem; height: .7rem; }
+  .sidebar .module-counts { position: absolute; top: 0; right: -.25rem; margin: 0; }
+  .sidebar .module-due { min-width: 0; padding: 0 .1rem; }
+}
+@media screen and (min-width: 641px) and (pointer: coarse) {
+  .sidebar :is(.sidebar-home, .top-search, .module-link) { min-height: 2.5rem; }
+}
+@container nav (min-width: 12rem) {
+  .sidebar > * { margin-inline: .25rem; }
+  .sidebar :is(.sidebar-home, .top-search, .module-link) { justify-content: flex-start; gap: .625rem; padding: 0 .625rem; }
+  .sidebar svg { width: 1rem; height: 1rem; }
+  .sidebar .sidebar-home { margin-bottom: .5rem; color: var(--fg); font-size: var(--text-m); font-weight: 600; }
+  .sidebar :is(.sidebar-label, .module-label) { position: static; width: auto; min-width: 0; height: auto; clip-path: none; text-overflow: ellipsis; }
+  .sidebar .top-search-key { display: block; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); }
+  .sidebar .sidebar-heading { display: block; padding: .5rem .625rem .375rem; font-size: var(--text-xs); font-weight: 600; color: var(--muted); }
+  .sidebar .module-label ~ .module-lock { position: static; padding: 0; background: none; }
+  .sidebar .module-counts { position: static; margin-left: auto; }
+  .sidebar .module-due { min-width: 1.15rem; padding: 0 .3rem; margin-right: -.3rem; }
+}
+
 /* ── Side columns ──────────────────────────────────────────────────────────── */
 /* From 1260px a page (view_page, main.wide) has one column on its right
    (page_frame's aside), sticky: the table of contents, ↑ Back to top, and what links
    to the page, a copy of the sections smaller screens show at the page's
    end, which hide there. Every other view keeps that place empty, so its
    heading and the top row stay where a page's are; but /tasks has its lists
-   on the left instead, from 1024px. */
+   on the left instead. */
 
 .rail { display: none; }
 .rail-label {
@@ -590,8 +667,7 @@ main {
 .rail-links .backlinks li a:hover { color: var(--link); text-decoration: none; }
 .rail-links .page-files li a { overflow-wrap: anywhere; }   /* a long file name breaks, not the column */
 
-/* A side column, wherever one shows (the Tasks page's lists from 1024px, a
-   page's from 1260px): sticky, at most as high as the window. The lists
+/* A side column, wherever one shows (from 1260px): sticky, at most as high as the window. The lists
    scroll in it; a page's column shares its height (--rail-h, less its
    top and ↑ Back to top) between two boxes that scroll each on its own: the
    links take what they need up to half, the table of contents the rest. */
@@ -640,12 +716,6 @@ main {
     width: max-content; min-width: 100%; max-width: 100cqw;
     position: relative; left: 50%; translate: -50% 0;
   }
-  /* The Tasks page with lists: they are its column, on the left, and the
-     row of pills hides. */
-  main:has(> .lists-grid) { --side: 15rem; }
-  .lists-grid { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
-  .lists-grid > .rail-lists { display: block; }
-  .lists-grid .tasks-places { display: none; }
 }
 
 @media screen and (min-width: 1260px) {
@@ -659,6 +729,11 @@ main {
     display: grid; grid-template-columns: minmax(0, var(--main-w)) 12.5rem; column-gap: 2.5rem;
   }
   .page-grid > .rail:not(.rail-lists) { display: flex; flex-direction: column; }
+  /* The Tasks page with lists: they are its column, on the left, and the
+     row of pills hides. */
+  .lists-grid { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
+  .lists-grid > .rail-lists { display: block; }
+  .lists-grid .tasks-places { display: none; }
   /* The top row is as wide as a sheet on every view, over the sheet's
      middle where that is wider: it stays put when switching modules. */
   main.wide > .top-bar {
@@ -721,11 +796,7 @@ main {
   }
 }
 @media (min-width: 641px) and (max-width: 1023px) {
-  /* On a small window the sheet reaches into main's padding. */
-  :is(.page-col:not(:has(> .sheet)), .sheet) {
-    margin-inline: calc(-1 * var(--main-pad));
-    --sheet-pad-x: calc(var(--main-pad) - 1px);   /* less its border */
-  }
+  :is(.page-col:not(:has(> .sheet)), .sheet) { --sheet-pad-x: calc(1.5rem - 1px); }   /* less its border */
 }
 @media (min-width: 1024px) {
   /* One with a page's text has 36px at its sides, and from 1320px what
@@ -1706,53 +1777,10 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 }
 .breadcrumb a { color: var(--muted); text-decoration: none; }
 .breadcrumb a:hover { color: var(--link); }
-/* The breadcrumb's root is the module switcher (modules.html): the logo
-   with the main space's title, then Tasks and Notes (signed in Wiki · Private | Tasks · Notes;
-   outside the main space the logo alone, before the pills). It is a control, not part
-   of the path: a pill group with the current module shaded, and a thin
-   vertical divider (the first separator) between it and the pages. Phones
-   show the logo only, followed by a plain "›". */
-.breadcrumb-home {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-}
-.breadcrumb .module-link { display: inline-flex; align-items: center; gap: .4rem; }
-@media (min-width: 641px) {
-  .module-group {
-    display: inline-flex; align-items: center; padding: 2px;
-    border: 1px solid var(--border); border-radius: var(--radius-round); background: var(--surface);
-  }
-  /* The lock before Private and Notes: only you see these. */
-  .module-lock { display: inline-flex; align-items: center; margin-right: -.15rem; color: var(--muted); }
-  /* A space's title, the main space's too, is as long as its owner made it: the pill keeps its place in the row. */
-  .module-switch .module-link[data-module="spaces"] .module-label,
-  .module-switch .module-link[data-module="wiki"] .module-label {
-    max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    /* The label's box is trimmed to its capitals (below): room for what is cut off above and below them. */
-    padding-block: .35em; margin-block: -.35em;
-  }
-  /* A fixed height with the content centred, the label's box trimmed to its
-     capitals: the letters sit in the middle whatever the font's metrics
-     (padding tuned for one font, Segoe UI, put them high with another).
-     A browser without text-box centres the line box instead. */
-  .module-switch .module-link {
-    height: 1.5rem; padding: 0 .65rem; border-radius: var(--radius-round);
-    transition: background .15s, color .15s;
-  }
-  .module-switch .module-label { text-box: trim-both cap alphabetic; }
-  .module-switch .module-link:hover,
-  .module-switch .module-menu-btn:hover { background: var(--btn-bg); color: var(--fg); }
-  .module-switch .module-link[aria-current],
-  .module-switch .module-menu-btn[aria-current] {
-    background: var(--picked); color: var(--fg); font-weight: 600;
-  }
-  /* The first one: the menus' boxes can stand between. */
-  .module-switch ~ .breadcrumb-sep:nth-child(1 of .breadcrumb-sep) {
-    align-self: stretch; width: 1px; margin: .2rem .5rem;
-    background: var(--border); font-size: 0;
-  }
-}
+/* The way home, a phone's: from 641px the sidebar has it, and the path
+   starts with the place. */
+.breadcrumb-home { display: inline-flex; align-items: center; }
+@media (min-width: 641px) { .breadcrumb-home, .breadcrumb-home + .breadcrumb-sep { display: none; } }
 /* The user button: opens the menu of who is signed in and Sign
    out (js/chrome.js). */
 .module-menu-btn {
@@ -1761,7 +1789,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   color: inherit; font: inherit; cursor: pointer;
   transition: background .15s, color .15s;
 }
-.module-switch .module-menu-btn svg { width: 1rem; height: 1rem; }
 .module-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .module-menu-backdrop { position: fixed; inset: 0; z-index: 999; }
 .module-menu-backdrop[hidden], .module-menu[hidden] { display: none !important; }
@@ -2088,13 +2115,15 @@ a.page-seen:hover { color: var(--accent); text-decoration: underline; }
 }
 /* Version and commit, bottom left on big screens (layout.html). */
 .zone-build {
-  position: fixed; left: .75rem; bottom: .6rem; z-index: 1;
+  position: fixed; left: calc(var(--nav-w) + .75rem); bottom: .6rem; z-index: 1;
   font: var(--text-xs)/1 "JetBrains Mono", "Fira Code", monospace;
   color: var(--muted); white-space: nowrap;
 }
-/* Only where the margin beside the sheet and its column has room for it. */
+/* Only where the margin beside the sheet and its column has room for it:
+   beside the sidebar further out. */
 @media (max-width: 1399px) { .zone-build { display: none; } }
-@media (max-width: 1599px) { body:has(.sheet-wide) .zone-build { display: none; } }
+@media (max-width: 1639px) { .sidebar ~ .zone-build { display: none; } }
+@media (max-width: 1839px) { body:has(.sheet-wide) .zone-build { display: none; } }
 @media print { .zone-build { display: none; } }
 
 .zone-version { margin: 0; font-size: var(--text-xs); text-align: center; font-family: "JetBrains Mono", "Fira Code", monospace; }
@@ -2194,7 +2223,7 @@ kbd {
 .users-table th { font-size: var(--text-xs); font-weight: 500; color: var(--muted); }
 .users-table form { display: inline-flex; gap: .3rem; align-items: center; margin: 0; }
 .user-name { font-weight: 500; }
-@media (min-width: 641px) {
+@media (min-width: 761px) {
   /* No width in percent: a table grows past its box to keep one. */
   .users-list .user-does { width: 1px; }
   .users-list td.user-name { width: 12rem; }
@@ -2539,7 +2568,8 @@ kbd {
 .wiki-time { margin: .6rem 0; }
 @media (max-width: 640px) { .setting-form :is(input:not([type=checkbox]), select) { font-size: var(--text-input); } .setting-form label:not(.setting-check) { flex-basis: 100%; } }
 .users-invite input { font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); min-width: 12rem; }
-@media (max-width: 640px) {
+/* As cards up to 760px: beside the strip the table has no room before. */
+@media (max-width: 760px) {
   .users-table thead { display: none; }
   .users-table, .users-table tbody, .users-table tr, .users-table td { display: block; width: 100%; }
   .users-table tr { padding: .5rem 0; border-bottom: 1px solid var(--border); }
@@ -2602,9 +2632,7 @@ body.has-notice { padding-top: var(--notice-h); }
   gap: .5rem;
 }
 @media (min-width: 641px) {
-  /* 🌐 left of the module switcher, in the margin outside the content's
-     edge: an item before the path, its room taken back by its margins. */
-  .top-bar > .remote-badge { order: -2; width: 1.6rem; margin: 0 -.5rem 0 -1.6rem; }
+  .top-bar > .remote-badge { order: -2; }   /* before the path */
   /* Without the top actions (the pages before a login): where the row's
      badges would be. */
   .top-bar:not(:has(> .top-actions)) > .top-badges {
@@ -3206,7 +3234,7 @@ body.editing .zone-build { display: none; }
   main.wide:has(> .page-grid.editing > .preview-pane.visible) > .top-bar { max-width: none; margin-inline-start: 0; }
   .page-grid.editing:has(> .preview-pane.visible) {
     display: grid; column-gap: 1.5rem;
-    grid-template-columns: minmax(0, var(--sheet-w)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--sheet-w)) minmax(20rem, 1fr);
   }
   .page-grid.editing:has(> .preview-pane.visible) > .rail { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .page-col { justify-self: stretch; margin-inline: 0; }
@@ -3615,8 +3643,8 @@ main > .sheet > h2.changes-day {
 
   /* The action bar becomes a bottom tab bar: Wiki, Notes, Tasks | New
      note, New task | Search, each an icon over its label,
-     the current module in the accent colour. The breadcrumb's switcher
-     shrinks to the logo. */
+     the current module in the accent colour. The breadcrumb starts
+     with the logo. */
   .action-buttons {
     left: 0; right: 0; bottom: 0; gap: 0;
     padding: .2rem .25rem calc(.2rem + env(safe-area-inset-bottom));
@@ -3660,9 +3688,6 @@ main > .sheet > h2.changes-day {
     display: flex; padding: 1px; border-radius: 50%; background: var(--nav-bg); pointer-events: none;
   }
   .action-lock svg { width: .7rem; height: .7rem; }
-  .breadcrumb .module-link:not([data-module="wiki"]), .breadcrumb .module-label,
-  .breadcrumb .module-group + .module-group, .breadcrumb .module-logo ~ .module-group,
-  .breadcrumb .module-menu-btn { display: none; }
   .module-menu-backdrop { background: rgba(0, 0, 0, .35); }
   /* Keep the end of the page and the toasts clear of the bar. */
   body:has(.action-buttons) main { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
@@ -3700,7 +3725,7 @@ main > .sheet > h2.changes-day {
      sharing mode a desktop's). */
   :root:has(> body > main > .top-bar > .top-actions) { --main-pad-top: .75rem; }
   .top-bar > .breadcrumb { margin-right: 0; }
-  .top-actions :is(.top-search, .top-sharing) { display: none; }
+  .top-actions .top-sharing { display: none; }
   .top-actions .top-user { margin-left: 0; }
   .top-actions .top-signin { padding-block: .3rem; }   /* inside the row's height */
   .top-bar:has(> .top-actions) > .top-badges { min-height: 0; }
@@ -3768,8 +3793,10 @@ main > .sheet > h2.changes-day {
 .task-undo-toast {
   display: flex; align-items: center; gap: .75rem;
   left: calc(50% + var(--nav-w) / 2); right: auto; transform: translateX(-50%);
+  overflow-wrap: anywhere;   /* a very long word stays in the window, and Undo beside it */
 }
 .task-undo-btn {
+  flex: none;
   font-size: var(--text-xs); padding: .2rem .6rem; font-weight: 600;
   color: var(--link); background: transparent; border: 1px solid var(--link);
   border-radius: var(--radius-s); cursor: pointer;
