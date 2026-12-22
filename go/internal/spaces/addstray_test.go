@@ -88,7 +88,8 @@ func TestAddStrayTopUnlistedTakesTheName(t *testing.T) {
 
 // The folder spaces/ at a format-4 wiki's top is a stray one, no place of
 // a space: spaces/dev/ takes no name of the space dev, whose place is
-// dev/, and stays as it is; a space called spaces isn't made on it.
+// dev/, and stays as it is. A space called spaces isn't made on it: the
+// name is reserved, with such a folder or without.
 func TestAddStrayOldSpacesFolderTakesNoName(t *testing.T) {
 	spacesOnDiskOnly(t, "a stray folder at the top, which only a disk keeps")
 	wk := addStrayWiki(t, spacesSpacedWikiOn(t, nil, "main"))
@@ -102,8 +103,8 @@ func TestAddStrayOldSpacesFolderTakesNoName(t *testing.T) {
 	if _, err := wk.MakeSpaceOnHost("dev", entries(t, wk, "alice:owns"), false); err != nil {
 		t.Errorf("dev beside a stray spaces/dev/: %v", err)
 	}
-	if _, err := wk.MakeSpaceOnHost("spaces", entries(t, wk, "alice:owns"), false); err == nil {
-		t.Error("a space called spaces made on the stray folder")
+	if _, err := wk.MakeSpaceOnHost("spaces", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("a space called spaces: %v, want refused as reserved", err)
 	}
 	if text, err := os.ReadFile(page); err != nil || string(text) != "# P\n" {
 		t.Errorf("the stray page: %q, %v", text, err)
@@ -118,9 +119,10 @@ func TestAddStrayFolderInAnotherCaseTakesTheName(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "Dev"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, existing := range []bool{false, true} {
-		if _, err := wk.MakeSpaceOnHost("dev", entries(t, wk, "alice:owns"), existing); err == nil {
-			t.Errorf("dev made beside Dev/ (--existing-folder %v)", existing)
+	// Taken; with --existing-folder, no folder to take.
+	for existing, kind := range map[bool]refusal.Refusal{false: refusal.RefusedExists, true: refusal.RefusedInvalid} {
+		if _, err := wk.MakeSpaceOnHost("dev", entries(t, wk, "alice:owns"), existing); !spacesRefusedWith(err, kind) {
+			t.Errorf("dev beside Dev/ (--existing-folder %v): %v, want refusal kind %v", existing, err, kind)
 		}
 	}
 }

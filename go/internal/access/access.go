@@ -952,7 +952,10 @@ func (ac *Access) listsNamedAt(ctx context.Context, h storage.History, c storage
 // message (a revert quoting a move into a space, an assistant's summary)
 // may say more than the list's name. A merge wrote none (as git's log
 // without -m listed none of its files): its message, a remote's, says
-// nothing came.
+// nothing came. That check is a backstop: in a store per space no store
+// holds a registry user sees beside one they don't, so the reading below
+// finds nothing for a merge either; under OneStore it could. It only
+// hides more, never less, and goes with OneStore.
 func (ac *Access) listCameToSeen(ctx context.Context, h storage.History, user Asker, c storage.Change, msg string, named []string) bool {
 	if len(c.Parents) > 1 {
 		return false
