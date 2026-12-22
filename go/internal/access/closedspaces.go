@@ -23,8 +23,9 @@ import (
 // them. No reader's: their ids alone are taken from their tasks. An error
 // where a user's folders can't all be listed, never fewer; and where a made
 // space's file is there but no file that can be looked at (a link, a
-// folder), or none of them can be told (MadeUnread), or the folder of a
-// space Zonewiki made a repository for is away (ReposAway): the space is no
+// folder), or none of them can be told (MadeUnread), or a space's folder is
+// there and its file isn't (UnlistedSpaces), or the folder of a space
+// Zonewiki made a repository for is away (ReposAway): the space is no
 // store then, and its tasks would read as none.
 func (ac *Access) closedTaskSpaces(every []Owner) ([]Owner, error) {
 	s, l := ac.Settings(), ac.Layout()
@@ -68,6 +69,15 @@ func (ac *Access) madeTaskSpacesLeft(s *people.Settings, every []Owner) ([]Owner
 	}
 	if len(away) > 0 {
 		return nil, fmt.Errorf("the folders of the spaces %s aren't there", strings.Join(away, ", "))
+	}
+	unlisted, err := ac.UnlistedSpaces()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range unlisted {
+		if s.Spaces().Space(name) == nil { // one the settings list is among every, or below
+			return nil, fmt.Errorf("the folder %s is there, but %s isn't", name, people.SpaceFileName(name))
+		}
 	}
 	var out []Owner
 	for _, sp := range s.Spaces().ByName() {

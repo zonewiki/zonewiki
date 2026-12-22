@@ -385,7 +385,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/opensequences.go openTaskMoves":          1, // .zone/sequences listed (store.OpenSequences) for the task files' open moves: Zonewiki's own state, no store's file
 	"internal/access/opensequences.go closeTaskMove":          1, // an intent in .zone/sequences removed (store.CloseGivenBack) once a move back took over its files: Zonewiki's own state, no store's file
 	"internal/access/opensequences.go giveTaskBack":           1, // an intent in .zone/sequences read and written (store.GiveBack) for a task moved back: Zonewiki's own state, no store's file
-	"internal/access/closedspaces.go madeTaskSpacesLeft":      1, // the spaces whose repository is on .zone/repos and their folder away (store.ReposAway), whose tasks would read as none: Zonewiki's own state, no store's file
+	"internal/access/closedspaces.go madeTaskSpacesLeft":      2, // the spaces whose repository is on .zone/repos and their folder away (store.ReposAway), and the spaces' folders at the top that no store lists (store.UnlistedSpaces), whose tasks would read as none: Zonewiki's own state, no store's file
 	"internal/access/opensequences.go OpenSequencesSeen":      1, // .zone/sequences listed (store.OpenSequences) for the admin page's notice: Zonewiki's own state, no store's file
 	"internal/access/pagepaths.go WikiRoot":                   1,
 	"internal/access/pagepaths.go walkPages":                  3,

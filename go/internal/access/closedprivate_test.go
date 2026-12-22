@@ -327,7 +327,8 @@ func TestAClosedPrivateSpacesTaskIDsAreTaken(t *testing.T) {
 }
 
 // Where a made space's file is there and can't be told apart (a link, a
-// folder), or the spaces' files can't be listed, which task ids are free
+// folder), or is gone though its folder is there, or the spaces' files can't
+// be listed, which task ids are free
 // can't be told, a group of the space's name in the settings or not; its
 // tasks' ids are taken again once it can be read. One whose file has a
 // line that can't be read is told: its tasks are read.
@@ -362,6 +363,7 @@ func TestAMadeSpacesTaskIDsCantBeToldWithoutItsFile(t *testing.T) {
 		mustDo(t, os.Mkdir(file, 0o700))
 		check("a folder", false)
 		mustDo(t, os.Remove(file))
+		check("gone", false)
 		writeSpace(t, ac, "garden", "ended = maybe\n")
 		check("a line that can't be read", true)
 		mustDo(t, os.Rename(dir, dir+"-away"))
