@@ -238,9 +238,9 @@ def restore_lists_back(lists, open_tasks):
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens
 PRIVATE_PAGE = "🔒 Only you see this page."        # the row above a private page's title (file_row)
-PRIVATE_TASK = "Private: only you see this task."  # taskmodal.js
+PRIVATE_TASK = "Private: only you see this task."  # tasklistfield.js
 ONLY_YOU = "only you see it"                     # the lists' and tasks' marks and lines
-MAIN_SEES = "the main space sees it"             # taskmodal.js
+MAIN_SEES = "the main space sees it"             # tasklistfield.js
 
 
 def page_mark(title, *people):
@@ -310,12 +310,12 @@ def members_see(label):
 
 
 def space_sees(title):
-    """Who sees a made space's list, as a task's dialog says it (taskmodal.js)."""
+    """Who sees a made space's list, as a task's dialog says it (tasklistfield.js)."""
     return f"only the space {title} sees it"
 
 
 def adds_to(seen, label=None):
-    """Where a new task goes and who sees it (taskmodal.js): "Adds to the
+    """Where a new task goes and who sees it (tasklistfield.js): "Adds to the
     list team: the main space sees it."; without label, the Inbox."""
     return (f"Adds to the list {label}" if label is not None else "Adds to your Inbox") + f": {seen}."
 

@@ -137,7 +137,7 @@ A link to a page in any task does the same, however the task was made: an assist
 How: `js/discuss.js`.
 The menu's entry carries the page's slug, title and group (`data-page`, `data-title`, `data-group`, the group's space's title `data-group-title`), and the page's space as a list's address names it (`data-list-home`: main, private, a space's name); the headings' buttons (`.heading-discuss`) are added there.
 A section is linked by its text where that names the heading (`[[page#Section]]`: `headingId` of the text, in `js/mdtext.js`, is the heading's id), else by a markdown link to `/page/<slug>#<id>` (a second heading of one name, a name with a bracket).
-The dialog is the task app's (`openNewTask` in `js/actions.js`: the page's task app, or the hidden one), opened with `about` (the page's title, group and space), which makes `js/taskmodal.js` ask for the list (`discussing`, in `syncTarget`, `askForList` and the save).
+The dialog is the task app's (`openNewTask` in `js/actions.js`: the page's task app, or the hidden one), opened with `about` (the page's title, group and space), which makes `js/tasklistfield.js` ask for the list (`discussing`, in `syncTarget`, `askForList` and the save).
 A quote is at most 600 characters.
 After the save the page asks for itself again and takes from the answer its Linked tasks (at its end and in the right column) and its sections' `☑ N` (`refreshLinked`);
 from then on it does so whenever a write changed the tasks (`zone:counts` with another `data-tasks-word`), so what the dialog of a linked task changed shows too.
@@ -330,7 +330,7 @@ A tab is undated without a `start:` or `by:` word (a `due:`-only one too), with 
 
 | Rule | On a filter tab | Code |
 |------|-----------------|------|
-| A new task's start | The first day the tab covers; none on an undated tab | `tabStartDay`, `js/taskmodal.js` |
+| A new task's start | The first day the tab covers; none on an undated tab | `tabStartDay`, `js/taskfields.js` |
 | A new task's tags | The tab's single tags, with the filter field's | `js/taskchips.js` |
 | Swipes | As on Today where the tab covers today alone (left unplans, right does nothing); else as on the Open tab drawn the same way | `oneDay`, `takesToday`, `js/tasktouch.js` |
 | Plan | Offered but where the tab covers one day (on Today every task is today's) | `oneDay`, `groupsOffered` |
@@ -1003,7 +1003,7 @@ The dialog's last parts are History (History) and Comments (Writing a comment), 
 
 #### The List field
 
-The List field (`#task-edit-list`, `fillLists` in `js/taskmodal.js`) is one choice.
+The List field (`#task-edit-list`, `fillLists` in `js/tasklistfield.js`) is one choice.
 It shows once the wiki has a list you see; a first list is made with New list… on the Tasks page or Move to list….
 Its choices are the lists you see, each with its space (A list's address: the main space's first, then the others by space and name), first **Inbox** (with 🔒, where it is off for a shared task), and last **New list…**.
 A task in a list the page doesn't know yet (Sections by list) has that list too, after the Inbox, named as the task names it (with its space); Save leaves its list alone unless the field changed.
@@ -1076,7 +1076,7 @@ A newly created task is flashed the same way when the view shows it.
 A task of a list the user sees and doesn't write (a space they read alone, `CanWriteList`; marked `reads` in the page's lists, `listChoice`, so the browser knows it task by task, in My tasks and All tasks too: `writesTask` in `tasks.js`) is offered to read, as the server would refuse every change anyway:
 its card has its box greyed and unticked by a click or Space, and its dates and Skip open nothing (`.task-reads`); it isn't dragged or swiped;
 its ⋯ menu has **Open…** and **Copy link** alone (no single-task Follow);
-its dialog shows it as it is, the description rendered, with nothing to change, save, follow or comment on, and **Close** (`setReads` in `js/taskmodal.js`);
+its dialog shows it as it is, the description rendered, with nothing to change, save, follow or comment on, and **Close** (`setReads` in `js/taskfields.js`);
 the keys that change a task (Space, Del, `f`, `F`, `0`–`7`, `i`, `t`, `m`, `a`, the reordering ones) do nothing while one such task is selected, and the selection bar's actions are off (`selectionWrites`).
 A view of one such list, on the Tasks page or embedded in a page, has no **New** (and `n` opens nothing: `data-reads`), and its "N unassigned" doesn't offer to take one.
 Following and pinning the list stay.
@@ -2312,7 +2312,7 @@ Pins in the shared registry from before the wiki was named (or from an older Zon
 
 ### Where a new task goes
 
-The edit dialog of a new task says it under the title (`.task-edit-target`, `syncTarget` in `js/taskmodal.js`), and who sees it: "Adds to your Inbox: only you see it.", "Adds to the list team: the main space sees it.", "Adds to the list hiring: only the space hiring sees it." (a made space's list), "Adds to the list diary: only you see it.".
+The edit dialog of a new task says it under the title (`.task-edit-target`, `syncTarget` in `js/tasklistfield.js`), and who sees it: "Adds to your Inbox: only you see it.", "Adds to the list team: the main space sees it.", "Adds to the list hiring: only the space hiring sees it." (a made space's list), "Adds to the list diary: only you see it.".
 It follows the List field (a `#word` in the title is a tag: Quick-add).
 In an embed of no list on a page of the main space or a made space the field starts with that space's `general` (Embedding a list): "Adds to the list general: the main space sees it.", "Adds to the list Recipes / general: only the space Recipes sees it.", in the warning's colour while that `general` isn't there yet, before anything is saved; **🔒 Inbox** or another list can still be chosen.
 The move dialog (List…, Move to list…) and an existing task's List field don't offer that `general` until it is there: the server makes it for a new task only (`pendingList` in `tasks.js`).

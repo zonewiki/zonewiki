@@ -261,10 +261,11 @@ SURFACE_FIELD_ID_OWNERS = {"js/surface-markdown.js", "js/mdedit.js", "js/complet
 # helpers they call with it (named by none of the field variables).
 SURFACE_FIELD_OWNERS = SURFACE_FIELD_ID_OWNERS | {"js/util.js", "js/tasklist.js"}
 # The files that look a field up to hand it to markdownSurface (tasks.js
-# hands the notes on as app.descTextarea), and taskmodal.js, which has
-# the notes as app.notesSurface: no execCommand there at all.
+# hands the notes on as app.descTextarea), and taskfields.js, which has
+# the notes as app.notesSurface, with taskmodal.js, which saves them: no
+# execCommand there at all.
 SURFACE_FIELD_CALLERS = {"tasks.js", "js/editor.js", "js/tasknotes.js", "js/taskcomments.js",
-                         "js/taskmodal.js"}
+                         "js/taskfields.js", "js/taskmodal.js"}
 # The lines that may name an id, each whole (stripped): the lookup alone.
 # An entry that matches no line fails, so the list keeps to today's.
 SURFACE_FIELD_IDS_ALLOWED = {
@@ -312,7 +313,7 @@ def _surface_field_reaches(name: str, text: str) -> list[str]:
 def test_the_markdown_fields_are_reached_through_the_surface():
     """Outside the surface and its helpers no file names the page editor's,
     the task notes' or the comment's id, but where it looks the field up to
-    hand it to markdownSurface; and the files that do (with taskmodal.js)
+    hand it to markdownSurface; and the files that do (with taskfields.js and taskmodal.js)
     use the surface's getText, setText, setReadOnly, disabled …, never the
     textarea's value, selection, execCommand, readOnly or disabled."""
     texts = {str(p.relative_to(PUBLIC)): p.read_text(encoding="utf-8") for p in SOURCES}
@@ -340,8 +341,8 @@ def test_the_surface_guard_tells_a_reach_from_its_neighbours():
     for line in ("editorTextarea.value = t;", "app.descTextarea.selectionStart", "descTextarea?.readOnly",
                  "surface.element.setSelectionRange(0, 0);", "s.element.disabled = true;",
                  "document.execCommand('insertText', false, t);"):
-        assert reach("js/taskmodal.js", line), line
-    assert not reach("js/taskmodal.js", "commentSurface.disabled = true; app.notesSurface.setReadOnly(r);")
+        assert reach("js/taskfields.js", line), line
+    assert not reach("js/taskfields.js", "commentSurface.disabled = true; app.notesSurface.setReadOnly(r);")
     assert not reach("js/page.js", "input.value = x; document.execCommand('copy');")
     # Any file but the surface's own, an alias, brackets, a line break.
     for line in ("app.descTextarea.value = '';", "const ta = notesSurface.element;", "let ta; ta = app.descTextarea;",

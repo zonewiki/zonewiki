@@ -71,7 +71,7 @@
       <label for="task-edit-title{{.Sfx}}">Title</label>
       <input type="text" id="task-edit-title{{.Sfx}}" name="title" required autocomplete="off">
       <div class="task-quick-preview" id="task-edit-quick{{.Sfx}}" hidden></div>
-      {{- /* A new task: where it goes (js/taskmodal.js syncTarget). */}}
+      {{- /* A new task: where it goes (js/tasklistfield.js syncTarget). */}}
       <p class="task-edit-target" id="task-edit-target{{.Sfx}}" aria-live="polite" hidden></p>
     </div>
     <div class="task-field task-edit-batch" id="task-edit-batch{{.Sfx}}" style="display:none">
@@ -117,7 +117,7 @@
         (js/taskdates.js showField). */}}
     <div class="task-props" id="task-edit-props{{.Sfx}}">
       {{- /* The list the task is in: one of those the user sees, or none
-          (js/taskmodal.js fills it). A private list's tasks are the user's
+          (js/tasklistfield.js fills it). A private list's tasks are the user's
           alone; the line under the fields says who sees the task. */}}
       <label class="task-prop task-prop-list" data-field="list" title="The list the task is in" hidden>
         <span class="task-prop-label">List</span>

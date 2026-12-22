@@ -2154,7 +2154,7 @@ Shared by you, a task gets your name unless the write names someone (Sharing a t
 
 ### In the dialog
 
-`js/taskmodal.js`: the **Assignee** field, after Tags, on every task.
+`js/taskfields.js`: the **Assignee** field, after Tags, on every task.
 On a shared task it holds who has it (empty: "No one", which goes once a name is there); on a private one your name, as a chip without × (`drawYours`, `.tag-chip-yours`; its tooltip: "A private task is yours. Name someone else to give it away: it then goes to a shared list").
 Type `@` (everyone, yourself first) or the start of a name; Tab or Enter completes it to a chip, and another name replaces it; the chip's × or Backspace takes it off.
 `me` is yourself.
