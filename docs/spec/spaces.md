@@ -283,8 +283,8 @@ A user has as many as they like: a journal, a job search, papers kept apart befo
 | Notes, the Inbox, private lists and tasks | kept here | in the personal space | its own lists |
 | Its file | none | `.zone/spaces/~<you>/<name>`: its title | `.zone/spaces/<name>` |
 
-**The guarantee is the personal space's, not a rule of its own**: a private space's folder lies beside your personal space's under `~/<you>/`, and every page, upload and folder under `~/<you>/` is yours alone whether or not it is a space (`Member` answers every place of your folder with you as its one owner, in `go/internal/access/membership.go`).
-So a private space's file says only that the folder is a space and what it is called: it can let no one in, and a file that is missing or can't be read leaves the folder a folder of Private, still yours alone.
+**The guarantee is the personal space's, not a rule of its own**: a private space's folder lies beside your personal space's under `~/<you>/`, and no one but you ever sees what is under `~/<you>/` (`Member` answers every place of your folder with you as its one owner, in `go/internal/access/membership.go`).
+So a private space's file says only that the folder is a space and what it is called: it can let no one in, and without a file that is read the folder is no one's, not yours either (A private space's file, below).
 A connection given Private reaches every private space of its user, one not given it none (A connection given less, below); no limit names one alone.
 **Its name is in nobody else's set of names**: two users each have a `journal`, a made space `journal` can be there too, and nothing said to one user about a name tells of another's private spaces.
 
@@ -557,7 +557,7 @@ A page moved between two of your private spaces asks nothing: nobody gains or lo
 | Search | each space has its own index, its pages apart from its tasks, read only by its members' searches; `in:<space>`, `in:private` (every private space of yours), `in:private/<name>` and `in:main` filter; search by meaning and Related go by the same spaces |
 | History, Changes, Deleted Pages | only the files of your spaces; a commit is told as its author wrote it only to who sees every file of it (one made by hand, to who is in the space), and to anyone else in Zonewiki's words for the part they see (a commit whose files git doesn't give too), never with its author's message (What a commit says to whom in `docs/spec/rendering.md`) |
 | Watching | a page or folder of a space you are in; a watch of one you are no longer in is kept and says nothing until you are back |
-| Links | a wikilink is a path from the top of its page's space, and one from the wiki's top (`[[/dev/idea]]`, `[[/main/idea]]`) names a page of any space; no save rewrites a link; a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links |
+| Links | a wikilink is a path from the top of its page's space, and one from the wiki's top (`[[/dev/idea]]`, `[[/main/idea]]`) names a page of any space; a save leaves the page's links as written (Make it shared instead points the one link: A new page from a link); a link to a page of another space is marked with that space for who sees it, and for the others is what a link to a page that isn't there is, in the page, in `check_links` and in every list of broken links |
 | Backlinks, "not linked from anywhere" | count only links on pages the asker sees |
 | New pages | **New page** makes it in the space you are in; a link to a page that isn't there offers the space the link's path names, if you write there, and one on a page of a private or a group's space makes it in that space (A new page from a link) |
 | Notes | private until moved; Move to wiki offers the spaces you write in, and a note's text added to a page is a write to that page's space |

@@ -160,7 +160,7 @@ A link from a shared page to your private page shows 🔒 for you; everyone else
 
 A link names a page of the space its page is in, so a red link on a private page or a space's page makes the new page in that same place.
 On a page of the space dev, `[[Idea]]` leads to the space's own page `idea`; the link stays as you wrote it.
-Its editor says **This new page will be a page of @dev** (or **in your private space**); **Make it shared instead** makes a shared page.
+Its editor says **This new page will be a page of @dev** (or **in your private space**); **Make it shared instead** makes a shared page and points the link there.
 To link a shared page from there, name the main space: `[[/main/Idea]]`, marked 🌐 while the page is new.
 The full rules: [A new page from a link](../spec/spaces.md#a-new-page-from-a-link).
 

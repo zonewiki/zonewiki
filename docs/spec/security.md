@@ -385,8 +385,8 @@ For a `:` and a device's name, which a person may type (a page called "Aux"), th
 
 A space's folder is read only as spelled: the names in it are lower-case letters, digits and `-`, so `DEV/x`, `~/Alice/home/x` and `ſhed/x` are no one's (`place.StoreOf`).
 A name that differs in case alone from a taken one is taken all the same, as a case-insensitive volume would keep the two in one folder (`SpaceNameTaken`, `FolderLies`).
-`spaces`, `private` and `groups` are no space's names, so what lies under them at the wiki's top is no one's; `main/private/` and `main/groups/` are main-space folders as any other.
-What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path (The history from before spaces/, below).
+`spaces` and `private` are no space's folder, so what lies under them at the wiki's top is no one's, and so is `groups/` while no space has that name; `main/private/` and `main/groups/` are main-space folders as any other.
+What the history holds in `private/` and `groups/`, from before `spaces/` (in format 4 `main/private/` and `main/groups/`), is read as any main-space path (The history from before spaces/, below).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks for the file's path in the wiki: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
 Its name is one plain part: no `/`, no `\` (which leads out of the folder on Windows), no dot file, no end in `.` or a space, no device's name (`nul.png`).
@@ -1025,8 +1025,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
   So a slip in reading git's output hides a file rather than showing it.
 - **A path's folders are read as spelled, as `PlaceOf` reads them** (`place.StoreOf`), the tasks' folder (`<key>/_tasks/`, `inTasksFolder`) among them.
-  A commit message's words are read by spelling alone too (`StoreWords`), and one that names no store is hidden,
-  so a name written in another case shows nothing.
+  A commit message's words are read in any case (`StoreWords`: `Dev/plan` is a word of dev), so one is hidden from who doesn't see that space however it is written, and one that names no store of the wiki is hidden from everyone (but inside a shown path or a URL: `hideStoreWords`).
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
   Not in a commit made by hand, in a wiki with a repository per space, to who reads that whole repository: they read it as written, as a clone gives it (What a commit says to whom, in `docs/spec/rendering.md`).
