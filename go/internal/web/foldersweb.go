@@ -225,6 +225,9 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 	// folder (x/g).
 	space, typed := r.PostFormValue("space"), strings.Trim(r.PostFormValue("path"), " /")
 	to := sv.wk.Store.Layout().Slug(space + "/" + typed)
+	if typed == "" && to == sv.wk.Store.Layout().MainFolder() {
+		to = "" // no folder given in the main space: the operation's refusal, never its top
+	}
 	if typed != "" && (to == "" || to == sv.wk.Store.Layout().Slug(space)) {
 		sv.nameUnusablePage(w, typed)
 		return
