@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/storage"
 )
 
@@ -136,6 +137,48 @@ func TestIntentWithoutAPartStaysUnread(t *testing.T) {
 	}
 	if err := st.SequencesNaming("dev"); !errors.Is(err, storage.ErrSequenceUnread) {
 		t.Errorf("SequencesNaming answers %v, want unread", err)
+	}
+}
+
+// An intent whose folder can't be searched can't be told from one that
+// ended (its intent.json can't be looked at), so it is damaged, never
+// gone: listed unreadable, a write and what names its stores refused,
+// kept by the start.
+func TestIntentFolderUnsearchableStaysUnread(t *testing.T) {
+	for kind, write := range map[string]func(t *testing.T, st *Store) string{
+		"space": func(t *testing.T, st *Store) string {
+			return st.StatePath(sequencesFolder, spaceIntentWrite(t, st, "dev", "~/alice/plans").ID)
+		},
+		"parts": func(t *testing.T, st *Store) string {
+			return openSequenceWrite(t, st, "00000000000000aa", [2]string{partLanded, partPending})
+		},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			st, _, _, _ := routedStore(t)
+			dir := write(t, st)
+			modetest.Unreadable(t, dir)
+			if open, err := st.OpenSequences(); err != nil || len(open) != 1 || !open[0].Unreadable {
+				t.Errorf("listed %+v, %v, want it unreadable", open, err)
+			}
+			if err := spaceIntentLand(t, st, "main/p.md"); !errors.Is(err, storage.ErrSequenceUnread) {
+				t.Errorf("a write in main answers %v, want unread", err)
+			}
+			if _, err := st.openLosses(); !errors.Is(err, storage.ErrSequenceUnread) {
+				t.Errorf("openLosses answers %v, want unread", err)
+			}
+			if err := st.SequencesNaming("plans"); !errors.Is(err, storage.ErrSequenceUnread) {
+				t.Errorf("SequencesNaming answers %v, want unread", err)
+			}
+			if err := st.FinishSequences(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(dir, 0o700); err != nil {
+				t.Fatalf("after the start: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "intent.json")); err != nil {
+				t.Errorf("after the start: %v, want it kept", err)
+			}
+		})
 	}
 }
 
