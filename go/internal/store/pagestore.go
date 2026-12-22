@@ -145,7 +145,7 @@ func (r *repo) goneErr() error {
 	case len(es) > 0:
 		return nil
 	}
-	return fmt.Errorf("the folder of the store %q, %s, is empty or gone, with its repository: mount it again, or restore it from a backup", r.key, r.dir())
+	return goneRepoErr(r.key, r.dir())
 }
 
 // openKept: the store of key opened on rules: the git store of its

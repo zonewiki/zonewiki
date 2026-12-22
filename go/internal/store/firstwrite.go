@@ -373,7 +373,9 @@ func storeFolderOf(key storage.StoreKey, dir bool) storeFolder {
 // makeStore: the store key, listed, made and into the table, under its
 // repository's making lock (one make of a key at a time; another's done
 // meanwhile is kept): a folder at its place judged as the scan judges it
-// (storeThere), never renamed over; else its repository made in a temp
+// (storeThere), never renamed over; one on the list of those Zonewiki made
+// whose folder isn't there never made anew, but a key that can't be opened
+// (goneRepoErr), as a scan finds it; else its repository made in a temp
 // folder (storeMadeIn), then under the settings lock shared asked again
 // and put in place and on the list of those Zonewiki made, how it came by
 // how (placeListed), and the key into the table (keyMade). In place
@@ -395,6 +397,11 @@ func (st *Store) makeStore(key storage.StoreKey, how string, l Landing) error {
 		return st.storeThere(key, dir, info.IsDir())
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
+	}
+	if _, listed, err := st.RepoFirstCommit(key); err != nil {
+		return err
+	} else if listed { // made before, its folder gone since the last scan
+		return st.keyMade(key, goneRepoErr(key, dir))
 	}
 	tmp, made, sha, err := st.storeMadeIn(key, how, l)
 	unlisted := false

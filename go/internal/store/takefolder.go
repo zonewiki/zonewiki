@@ -379,7 +379,8 @@ func opening(at scanStart, read scanRead) []storage.StoreKey {
 // only one on the list;
 // one listed without a repository, git installed, a key that can't be
 // opened (its why in unopenable); a repository no one's is logged, its
-// folder in noOnes; anything else is no key. Never fewer stores where
+// folder in noOnes; one on the list whose folder isn't there a key that
+// can't be opened too (goneOnDisk); anything else is no key. Never fewer stores where
 // something can't be told: a folder that can't be looked at keeps its
 // key as at had it (keptAsBefore), a listing that fails keeps every key
 // of at that s still lists (keptListed), and a registry that can't be
@@ -415,8 +416,44 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 			read.noOnes = append(read.noOnes, f.key)
 		}
 	}
-	read.failed = errors.Join(failed...)
+	read.failed = errors.Join(append(failed, goneOnDisk(at, s, made, found, &read)...)...)
 	return read
+}
+
+// goneOnDisk: each key of made, the list of the repositories Zonewiki
+// made, that s lists and that has no entry among found, the folders there
+// (its volume not mounted, moved away): in read a key that can't be opened
+// (goneRepoErr), so that its names and task ids aren't free and no write
+// makes a repository in its place. A space never written in isn't on made:
+// its first write makes it. A deletion for good or a move cut off between
+// its folder and its line reads so until it is finished, which takes the
+// line along. A key of which s can't say whether it lists it is kept as at
+// had it, its error among those returned.
+func goneOnDisk(at scanStart, s *Settings, made map[string]RepoMade, found []storeFolder, read *scanRead) (failed []error) {
+	there := map[string]bool{}
+	for _, f := range found {
+		there[f.key] = true
+	}
+	for name := range made {
+		key := storage.StoreKey(name)
+		if there[name] || slices.Contains(read.keys, key) { // in read.keys already: userNoFolder's
+			continue
+		}
+		switch listed, err := storeListed(s, keyFolder(key)); {
+		case err != nil:
+			failed = append(failed, err)
+			keptAsBefore(at, key, read)
+		case listed:
+			why := goneRepoErr(key, keyDir(at.data, key))
+			read.keys = append(read.keys, key)
+			read.unopenable[key] = why
+			if was := at.unopenable[key]; was == nil || was.Error() != why.Error() {
+				oplog.Logf("%v", why)
+			}
+		}
+	}
+	slices.Sort(read.keys)
+	return failed
 }
 
 // keptAsBefore: the key, whose folder failed, in read as at had it: a
@@ -723,8 +760,14 @@ func noRepositoryErr(key storage.StoreKey, dir string) error {
 		"Restore it from a backup, or move the folder away", key, dir)
 }
 
+// goneRepoErr: why the store key can't be opened whose folder dir is empty
+// or not there, though Zonewiki made its repository.
+func goneRepoErr(key storage.StoreKey, dir string) error {
+	return fmt.Errorf("the folder of the store %q, %s, is empty or gone, with its repository: mount it again, or restore it from a backup", key, dir)
+}
+
 // unopenableErr: why the store key can't be opened (scanStores: listed,
-// its folder without a repository); nil for any other.
+// its folder without a repository, or gone); nil for any other.
 func (st *Store) unopenableErr(key storage.StoreKey) error {
 	st.repos.Lock()
 	defer st.repos.Unlock()

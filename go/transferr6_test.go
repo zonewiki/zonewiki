@@ -159,3 +159,19 @@ func TestTransferR6AStoreWithoutItsRepositoryRefusesTheExport(t *testing.T) {
 		t.Errorf("an export with dev's repository missing: %v; want dev named as without its repository", err)
 	}
 }
+
+// A wiki with a space whose folder is gone, though Zonewiki made its
+// repository, isn't exported: the archive would leave the space out.
+func TestExportRefusesALostStore(t *testing.T) {
+	wk := transferR6Wiki(t)
+	data := wk.Store.Cfg.Data
+	transferReposListed(t, data, "main", "dev")
+	if err := os.Rename(filepath.Join(data, "dev"), filepath.Join(t.TempDir(), "dev")); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := exportOptions([]string{"--output", filepath.Join(t.TempDir(), "w.tar.gz")}, os.Stdout, os.Stderr)
+	err := exportWiki(wk, r, func(k string) string { return map[string]string{"ZONE_DATA": data}[k] })
+	if err == nil || !strings.Contains(err.Error(), "dev") {
+		t.Errorf("exported without dev: %v", err)
+	}
+}
