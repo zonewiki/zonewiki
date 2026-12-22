@@ -649,7 +649,13 @@ func TestSpaceEraseRefusesABorrowingHistory(t *testing.T) {
 		"commondir": func(git, away string) error {
 			return os.WriteFile(filepath.Join(git, "commondir"), []byte(away+"\n"), 0o600)
 		},
-		"linked objects": func(git, away string) error { return os.Symlink(away, filepath.Join(git, "objects", "ff")) },
+		"linked objects": func(git, away string) error {
+			at := filepath.Join(git, "objects", "ff")
+			if err := os.RemoveAll(at); err != nil { // git's own, where an object's name begins so
+				return err
+			}
+			return os.Symlink(away, at)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, _ := spaceEraseWiki(t)
