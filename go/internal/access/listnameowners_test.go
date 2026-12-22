@@ -428,6 +428,10 @@ func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
 		"see #NewPlan": true, "see %23newplan": true, "see &#35;newplan": true, "see &num;NEWPLAN.": true, "%2523newplan": true,
 		"see /tasks?list=newplan": true, "https://host/tasks?view=board&list=frsh/newplan": true, "(/tasks?list=frsh%2Fnewplan).": true,
 		"/tasks?view=board&amp;list=newplan": true,
+		"see [[tasks: list=newplan]]":        true, "see [[Tasks:view=board  LIST=frsh/NewPlan keep=1]]": true, "[[tasks: list=-newplan-]]": true,
+		"%5B%5Btasks:%20list=frsh/newplan%5D%5D": true, "[[tasks: list=main/x list=private/shed/newplan]]": true,
+		"[[tasks: list=newplans]]": false, "[[tasks: tag=newplan newplan]]": false, "[[task: list=newplan]]": false, "[[Tasks]] list=newplan": false,
+		"[[tasks: view=board]] list=newplan": false,
 		"see #newplans":                      false, "see %23newplan-2": false, "see newplan": false, "100% newplan & more": false, "see /tasks?list=newplans": false,
 		"see /tasks?task=newplan": false, "https://host/x?list=newplan": false, "see #newpl": false,
 	} {
@@ -453,7 +457,7 @@ func TestASourceCutOffInAListsNameIsHidden(t *testing.T) {
 	t.Parallel()
 	ac := spaceListsWiki(t)
 	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
-	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl"} {
+	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl", " [[tasks: list=newpl", " [[tasks: view=board list=newpl"} {
 		whole := strings.Repeat("ü", history.SourceMax-len(end)) + end
 		if got := ac.HideSourceNames(AsUser("outsider"), v, whole); got != "a private page" {
 			t.Errorf("cut off at %q: %q", end, got)
@@ -464,8 +468,10 @@ func TestASourceCutOffInAListsNameIsHidden(t *testing.T) {
 			}
 		}
 	}
-	other := strings.Repeat("x", history.SourceMax-len(" #news")) + " #news"
-	if got := ac.HideSourceNames(AsUser("outsider"), v, other); got != other {
-		t.Errorf("the start of no list's name: %q", got)
+	for _, end := range []string{" #news", " [[tasks: list=newpl]]"} { // no list's start; an embed not cut off
+		other := strings.Repeat("x", history.SourceMax-len(end)) + end
+		if got := ac.HideSourceNames(AsUser("outsider"), v, other); got != other {
+			t.Errorf("the start of no list's name: %q", got)
+		}
 	}
 }
