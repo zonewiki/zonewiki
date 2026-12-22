@@ -143,6 +143,8 @@ def test_a_callouts_word_shows_where_its_ground_doesnt(new_page, wiki):
         expect(box).to_have_css("border-top-width", "1px")
         if media["media"] == "print":
             expect(page.locator("article .section-fold").first).to_be_hidden()
+            # The icon's ground ends within its mask, else a PDF has a hairline there.
+            assert box.evaluate("b => { const s = getComputedStyle(b, '::before'); return [s.borderTopWidth, s.backgroundClip]; }") == ["1px", "padding-box"]
     page.emulate_media(media="screen", forced_colors="none")
     assert not shown()
 

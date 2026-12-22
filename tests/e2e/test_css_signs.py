@@ -48,8 +48,10 @@ def css_signs_drawn(link, pseudo):
       const plain = v => v.replace(/\\\\?["']/g, '').replace(/\\s+/g, ' ').trim();
       const name = ['lock', 'people', 'everyone', 'image', 'caret']
         .filter(n => plain(root.getPropertyValue('--sign-' + n)) === plain(s.maskImage));
-      return { name: name.join(), ground: s.backgroundColor, ink: getComputedStyle(e).color, content: s.content,
-               display: s.display, size: parseFloat(s.width) / parseFloat(getComputedStyle(e).fontSize), print: s.printColorAdjust };
+      return { name: name.join(), ground: s.backgroundImage.match(/^linear-gradient\\((rgb.*\\)), \\1\\)$/)?.[1] ?? s.backgroundColor, ink: getComputedStyle(e).color, content: s.content,
+               display: s.display,
+               size: parseFloat(s.display === 'inline' ? s.paddingLeft : s.width)
+                 / parseFloat(getComputedStyle(e).fontSize), print: s.printColorAdjust };
     }""", pseudo)
 
 
@@ -59,7 +61,7 @@ def css_signs_check(root):
         expect(link).to_have_count(1)
         sign = css_signs_drawn(link, pseudo)
         assert sign["name"] == name, (text, sign)
-        assert sign["ground"] == sign["ink"] and sign["display"] == "inline-block", (text, sign)
+        assert sign["ground"] == sign["ink"], (text, sign)
         assert sign["size"] == pytest.approx(.875, abs=.01) and sign["print"] == "exact", (text, sign)
     plain = root.locator("a", has_text=re.compile("^open$"))
     assert css_signs_drawn(plain, "::after")["content"] == css_signs_drawn(plain, "::before")["content"] == "none"
@@ -71,10 +73,11 @@ def test_a_links_mark_is_the_drawing_of_who_sees_its_page(css_signs_page, scheme
     css_signs_check(page.locator("article.page-content"))
     page.emulate_media(media="print")
     css_signs_check(page.locator("article.page-content"))
-    for text, (pseudo, *_) in LINKS.items():      # else a PDF has a hairline at the sign's edge
+    for text, (pseudo, *_) in LINKS.items():      # the ground within the mask, else a PDF has a hairline at the sign's edge
         link = page.locator("article.page-content a", has_text=re.compile(f"^{text}$"))
         assert link.evaluate("""(e, pseudo) => { const s = getComputedStyle(e, pseudo);
-          return [s.paddingLeft, s.backgroundClip, s.maskOrigin]; }""", pseudo) == ["1px", "content-box", "border-box"], text
+          return s.display === 'inline' ? parseFloat(s.maskSize) - parseFloat(s.backgroundSize)
+            : s.backgroundClip === 'padding-box' && s.maskOrigin === 'border-box' && 2 * parseFloat(s.borderTopWidth); }""", pseudo) == 2, text
 
 
 def test_the_editors_preview_has_a_links_mark_too(css_signs_page):
@@ -91,6 +94,13 @@ def test_a_sign_shows_in_forced_colours(css_signs_page):
         sign = css_signs_drawn(page.locator("article.page-content a", has_text=re.compile(f"^{text}$")), pseudo)
         assert (sign["name"], sign["ground"]) == (name, system[0]), text
     assert css_signs_drawn(page.locator(".tldr-label"), "::before")["ground"] == system[1]
+    # Painted too: a browser lays a plate behind inline text there, over the ground.
+    drawn = {text: page.locator("article.page-content a", has_text=re.compile(f"^{text}$")).screenshot() for text in LINKS}
+    page.evaluate("""() => { const none = new CSSStyleSheet();
+      none.replaceSync('.page-content a::before, .page-content a::after { background: none !important; }');
+      document.adoptedStyleSheets = [none]; }""")
+    for text, before in drawn.items():
+        assert page.locator("article.page-content a", has_text=re.compile(f"^{text}$")).screenshot() != before, text
 
 
 def test_a_sign_is_read_in_words(css_signs_page):
@@ -110,6 +120,24 @@ def test_a_sign_makes_its_line_no_higher(css_signs_page):
         before = box_of(text)["height"]
         text.evaluate("p => p.querySelectorAll('a').forEach(a => { a.className = ''; })")
         assert before == pytest.approx(box_of(text)["height"], abs=.1), width
+
+
+def test_a_comma_stays_on_its_marks_line(css_signs_page):
+    text = css_signs_page().locator("article.page-content p", has_text="A plain")
+    apart = text.evaluate("""(p, names) => names.flatMap(name => {
+      const link = [...p.querySelectorAll('a')].find(a => a.textContent === name).cloneNode(true);
+      const line = document.createElement('p'), rest = document.createTextNode(', then on.'), comma = document.createRange();
+      line.append('We asked ', link, rest);
+      p.after(line);
+      comma.setStart(rest, 0); comma.setEnd(rest, 1);
+      const found = [];
+      for (let width = 90; width < 330; width++) {
+        line.style.width = width + 'px';
+        if (comma.getBoundingClientRect().top >= [...link.getClientRects()].at(-1).bottom) found.push(`${name} ${width}`);
+      }
+      return found;
+    })""", ["diary", "rota", "idea"])
+    assert apart == []
 
 
 def test_tldrs_caret_turns_when_open(css_signs_page):

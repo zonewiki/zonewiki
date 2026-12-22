@@ -267,4 +267,4 @@ An image that is a link stays a link.
 Set an image's width with `|` and a number of pixels in its description: `![Shed plan|300](…)` (never wider than the screen).
 
 An image from another website isn't loaded, so a page can't leak what you read to other sites.
-It shows as a link marked 🖼 instead, unless the person running your Zonewiki allowed that site.
+It shows as a link with a small picture sign before it instead, unless the person running your Zonewiki allowed that site.

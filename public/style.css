@@ -264,17 +264,15 @@ body {
   width: .875em; height: .875em;
   vertical-align: -.0875em;
   background: currentColor;
+  -webkit-mask: var(--sign) center / contain no-repeat;
   mask: var(--sign) center / contain no-repeat;
   print-color-adjust: exact;
 }
-@media print {   /* the ground within the mask's edges: where both end, a PDF has a hairline */
-  :is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after, a.external-image::before {
-    box-sizing: border-box; padding: 1px; background-clip: content-box; mask-origin: border-box;
-  }
-}
 @media (forced-colors: active) {
-  :is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after, a.external-image::before { background: LinkText; }
+  a.external-image::before { background: LinkText; }
   .tldr-label::before { background: CanvasText; }
+  /* No plate behind the joiner: it would cover the sign. */
+  :is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after { forced-color-adjust: none; color: LinkText; }
 }
 
 /* ── Buttons ───────────────────────────────────────────────────────────────── */
@@ -1072,8 +1070,8 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
   position: absolute; left: 1rem; top: calc(.875rem + (1lh - 1.125em) / 2);
   width: 1.125em; height: 1.125em;
   background: var(--alert);
+  -webkit-mask: var(--alert-icon) center / contain no-repeat;
   mask: var(--alert-icon) center / contain no-repeat;
-  clip-path: inset(1px);   /* no hairline along its edge on paper */
   print-color-adjust: exact;
 }
 .page-content .markdown-alert > :last-child { margin-bottom: 0; }
@@ -1444,13 +1442,23 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   gap: .5rem;
 }
 /* Who sees the page a link goes to, where that isn't who sees this one. */
-:is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after { margin-left: .2em; }
+/* The sign lies in the padding of a word joiner, no box of its own: a line
+   breaks neither before it nor between it and a comma. Its ground is as large
+   as the sign: one of the text's height shows its edges in Safari. */
+:is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after {
+  content: "\2060";
+  display: inline;
+  vertical-align: baseline;
+  margin-left: .2em; padding-left: .875em;
+  background: linear-gradient(currentColor, currentColor) center / .875em .875em no-repeat;
+  -webkit-mask-size: .875em; mask-size: .875em;
+}
 /* To a private page. */
-.wikilink-private::after { --sign: var(--sign-lock); content: "" / "Private page"; }
+.wikilink-private::after { --sign: var(--sign-lock); content: "\2060" / "Private page"; }
 /* To a group's page that not every reader of this page sees. */
-.wikilink-group::after { --sign: var(--sign-people); content: "" / "A space's page"; }
+.wikilink-group::after { --sign: var(--sign-people); content: "\2060" / "A space's page"; }
 /* On a private page or a group's, to a page that doesn't exist yet and would be shared. */
-.wikilink-shared-new::after { --sign: var(--sign-everyone); content: "" / "Shared page"; }
+.wikilink-shared-new::after { --sign: var(--sign-everyone); content: "\2060" / "Shared page"; }
 
 /* ── Modals ──────────────────────────────────────────────────────────────────── */
 
@@ -3811,6 +3819,11 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
 @media print {
   html, body { background: #fff; }
   :root { --bg: #fff; --surface: #fff; --text-page: var(--text-m); --shadow: none; --float-shadow: none; --sheet-shadow: none; --btn-primary-shadow: none; }   /* the text 12pt */
+  /* A sign's ground ends within its mask: where both end, a PDF has a hairline. */
+  a.external-image::before, .page-content .markdown-alert::before {
+    box-sizing: border-box; border: 1px solid transparent; background-clip: padding-box;
+  }
+  :is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after { background-size: calc(.875em - 2px) calc(.875em - 2px); }
   /* A hair of room at the sides: a border on the sheet's very edge is cut off. */
   main, main.wide { max-width: none; margin: 0; padding: 0 1px; }
   #img-lightbox, #link-card, .top-bar, .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,

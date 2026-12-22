@@ -45,8 +45,8 @@ import (
 // that folder; where the reader may make the page in that folder, the
 // link leads to its editor there (pageNotThere) and isn't marked; a link to a page not every reader of this one sees (from a
 // shared page to the user's private page or a group's, from a group's page
-// to another group's) is marked (wikilink-private with 🔒 for a private
-// target, wikilink-group with 👥 for a group's), since the others see it as
+// to another group's) is marked (wikilink-private with a lock for a private
+// target, wikilink-group with the people sign for a group's), since the others see it as
 // plain text. A section's
 // anchor is made from its code as written ([[Page#Run `make` now]]).
 func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From, markFrom string) func(inner string) (open, label, close string) {
@@ -86,7 +86,7 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From
 			css, query, title = sv.missingLink(rq, isPage, f, page, slug, markFrom)
 		} else if markFrom != "" && !sv.wk.Access.Within(source, target) {
 			// Not every reader of this page sees the target: marked for who does.
-			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
+			// the lock is what is the reader's alone, the people sign a group's.
 			css, title = access.LinkMark(target)
 		}
 		return `<a href="` + mdtext.PathURL("page", slug) + query + anchor + `" class="` + css + `"` + title + `>`, label, `</a>`
