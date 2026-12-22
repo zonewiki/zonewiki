@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/gitstore"
@@ -14,7 +15,8 @@ import (
 
 // routerHoldsIgnoreRouter: a router over a git repository per key in a
 // fresh wiki folder holding files (by the wiki's rels), on the layout l
-// (place.StoreOf) and its place.StoreKeeps, as the wiki hands them in.
+// (place.StoreOf) and its place.StoreKeeps, as the wiki hands them in. A
+// file whose text is "-> " and a path is a link to that path.
 func routerHoldsIgnoreRouter(t *testing.T, l place.StoreLayout, keys []Key, files map[string]string) *Router {
 	t.Helper()
 	data := t.TempDir()
@@ -30,7 +32,11 @@ func routerHoldsIgnoreRouter(t *testing.T, l place.StoreLayout, keys []Key, file
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		if to, link := strings.CutPrefix(text, "-> "); link {
+			if err := os.Symlink(to, p); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -69,5 +75,20 @@ func TestHoldsLeavesTheStoresIgnoreFileOut(t *testing.T) {
 	one := routerHoldsIgnoreRouter(t, place.OneStore, []Key{""}, map[string]string{ig: "x\n"})
 	if holds, err := one.holds(context.Background(), Listed{}); err != nil || !holds {
 		t.Errorf("the one store with its .gitignore alone: holds %v, %v; want true", holds, err)
+	}
+}
+
+// A store whose one entry is a link put there by hand, which no store
+// reads, holds something: its folder is among Folders, so what looks for
+// a task's files there (access's TaskFolderAnywhere) meets the link.
+func TestHoldsCountsALinkAlone(t *testing.T) {
+	t.Parallel()
+	ig := place.StoreIgnoreFile
+	r := routerHoldsIgnoreRouter(t, place.SpaceStores, []Key{"main", "~/alice/home", "~/bob/home"}, map[string]string{
+		"main/a.md": "# A\n", "~/alice/home/" + ig: "x\n",
+		"~/bob/home/" + ig: "x\n", "~/bob/home/_tasks/files/an-id": "-> " + t.TempDir(),
+	})
+	if got, err := r.Folders(context.Background(), "~"); err != nil || !slices.Equal(got, []string{"~/bob"}) {
+		t.Errorf("Folders(~): %q, %v; want ~/bob alone", got, err)
 	}
 }

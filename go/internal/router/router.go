@@ -914,10 +914,10 @@ func nextToward(under, key string) (string, bool) {
 // holds: the store l holds a page or a file somewhere (a folder below
 // its top that holds one, a file at its top, or a task file, which lies
 // in a _tasks folder no page folder's rule takes: a removed private
-// space with its tasks alone still holds them); an error where it can't
-// say, never false then. A file at its top that the store keeps for
-// itself (WithKeeps: a space's store's .gitignore, made with its
-// history) is none.
+// space with its tasks alone still holds them), or a link, which it
+// doesn't read through; an error where it can't say, never false then. A
+// file at its top that the store keeps for itself (WithKeeps: a space's
+// store's .gitignore, made with its history) is none.
 func (r *Router) holds(ctx context.Context, l Listed) (bool, error) {
 	e, err := r.entry(l)
 	if err != nil {
@@ -934,12 +934,12 @@ func (r *Router) holds(ctx context.Context, l Listed) (bool, error) {
 	if slices.ContainsFunc(files, func(f storage.FileInfo) bool { return r.keeps == nil || !r.keeps(joinKey(l.Key, f.Rel)) }) {
 		return true, nil
 	}
-	tasks := false
+	held := false
 	err = e.Raw.Files().Entries(ctx, storage.Whole(), func(en storage.Entry) bool {
-		tasks = en.Kind == storage.KindTask
-		return !tasks
+		held = en.Kind == storage.KindTask || en.Kind == storage.KindLink
+		return !held
 	})
-	return tasks && err == nil, err
+	return held && err == nil, err
 }
 
 // Taken: something lies at rel or below it under a name equal to rel's
