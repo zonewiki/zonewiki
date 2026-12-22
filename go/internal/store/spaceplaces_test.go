@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/storage"
 )
 
@@ -162,5 +163,25 @@ func TestDropSpaceArchivesFollowsNoLink(t *testing.T) {
 		if _, err := st.DropSpaceArchives("dev"); err == nil || !placesThere(kept) {
 			t.Errorf("a link at %v: %v", link, err)
 		}
+	}
+}
+
+// An archive a part of which can't be read stays whole, its readable pages
+// too, and is an error: what is mounted in it can't be told. SQLite is
+// in the name for both builds to run it.
+func TestDropSpaceArchivesKeepsAnUnreadableOneWholeOnSQLiteToo(t *testing.T) {
+	st := testStore(t, nil)
+	page := placesPut(t, st, "archive/adopted/dev-17/a/markedpage.md", "text")
+	shut := filepath.Dir(placesPut(t, st, "archive/adopted/dev-17/z/p.md", "text"))
+	other := filepath.Dir(placesPut(t, st, "archive/adopted/dev-18/p.md", "text"))
+	modetest.Unreadable(t, shut)
+	if left, err := st.DropSpaceArchives("dev"); err == nil || left != nil || !strings.Contains(err.Error(), "dev-17 isn't deleted") {
+		t.Errorf("left %v: %v", left, err)
+	}
+	if !placesThere(page) || !placesThere(shut) {
+		t.Error("the archive isn't whole")
+	}
+	if placesThere(other) {
+		t.Error("the key's other archive is still there")
 	}
 }
