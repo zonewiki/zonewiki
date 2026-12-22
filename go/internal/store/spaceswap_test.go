@@ -5,6 +5,7 @@ package store
 // shown where its record is lost.
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -143,5 +144,23 @@ func TestLostErasures(t *testing.T) {
 	must(0, os.WriteFile(st.StatePath(sequencesFolder), nil, 0o600))
 	if lost, err := st.LostErasures(); err == nil {
 		t.Errorf("not to be listed: %+v", lost)
+	}
+}
+
+// The list of the repositories lost and the space's folder away once the
+// deletion is open: it isn't finished, as the folder may come back; with
+// both back it is.
+func TestALostListOfRepositoriesFinishesNoDeletion(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "dev")
+	list, dev, away := reposListPath(st.Cfg.Data), filepath.Join(st.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "dev")
+	whole := must(os.ReadFile(list))
+	must(0, errors.Join(os.Remove(list), os.Rename(dev, away)))
+	if err := st.EraseSpaceStore(si.ID); err == nil || !strings.Contains(err.Error(), "lacks even the main space's") {
+		t.Errorf("answers %v", err)
+	}
+	must(0, errors.Join(os.WriteFile(list, whole, 0o600), os.Rename(away, dev)))
+	if err := st.EraseSpaceStore(si.ID); err != nil || spaceEraseThere(dev) {
+		t.Errorf("with both back: %v", err)
 	}
 }

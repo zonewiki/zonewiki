@@ -231,3 +231,32 @@ func TestSpaceEraseNamesAMountAbove(t *testing.T) {
 		t.Errorf("one mount: %v", err)
 	}
 }
+
+// An intent taken back whose folder stays, emptied: that folder is synced,
+// as the intent's own entry went from it, not the one above alone.
+func TestSpaceIntentTakenBackSyncsTheFolderItWentFrom(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	sync, top := atomicfile.SyncFile, st.StatePath(sequencesFolder)
+	var failed string
+	var synced []string
+	set(t, &atomicfile.SyncFile, func(f *os.File) error {
+		if there, _ := filepath.Glob(filepath.Join(top, "*", "intent.json")); len(there) > 0 {
+			failed = filepath.Dir(there[0])
+			must(0, os.Chmod(top, 0o500))
+			return errors.New("not synced")
+		}
+		if failed != "" {
+			synced = append(synced, f.Name())
+		}
+		return sync(f)
+	})
+	var err error
+	spaceEraseUnprivileged(t, func() { _, err = st.WriteSpaceIntent(spaceEraseOf("dev")) })
+	must(0, os.Chmod(top, 0o700))
+	if err == nil || errors.Is(err, ErrEraseBackUnsynced) || !spaceEraseThere(failed) {
+		t.Fatalf("%q there %v: %v", failed, spaceEraseThere(failed), err)
+	}
+	if !slices.Contains(synced, failed) {
+		t.Errorf("synced once it was removed: %q, not %s", synced, failed)
+	}
+}

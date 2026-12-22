@@ -443,7 +443,7 @@ func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 	}
 	left := in.remove()
 	if _, there := os.Lstat(file); errors.Is(there, os.ErrNotExist) {
-		if left = atomicfile.SyncDirs(in.top, filepath.Dir(in.dir)); left == nil {
+		if left = atomicfile.SyncDirs(in.top, in.dir); left == nil { // the deepest folder still there: in.dir may be
 			return SpaceIntent{}, fmt.Errorf("a space's intent: %w", err)
 		}
 	}

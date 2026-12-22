@@ -362,7 +362,8 @@ func (st *Store) eraseSpaceRepo(in *sequenceIntent) error {
 // says: the stage noted after it is durable, and a rename lost behind it
 // would leave the space at its key, taken for another's. Done where it is
 // there already (synced again) or nowhere and not on the list; refused
-// where the list still names it (eraseFolderGone), or eraseKeyFree does.
+// where the list still names it (eraseFolderGone), or at the stage's start
+// is lost itself (eraseListWhole), or eraseKeyFree does.
 func (st *Store) eraseFolder(in *sequenceIntent) error {
 	if err := st.eraseKeyFree(in); err != nil {
 		return err
@@ -385,10 +386,16 @@ func (st *Store) eraseFolder(in *sequenceIntent) error {
 			return st.takeEraseBack(in, err)
 		}
 	case !toThere:
-		if _, listed, err := st.RepoFirstCommit(key); err != nil || !listed {
+		_, listed, err := st.RepoFirstCommit(key)
+		switch {
+		case err != nil:
 			return err
+		case listed:
+			return st.eraseFolderGone(key)
+		case in.space.Stage == SpaceStageStart:
+			return st.eraseListWhole(key) // the list lost, its folder may be away: not finished
 		}
-		return st.eraseFolderGone(key)
+		return nil
 	}
 	return atomicfile.SyncDirs(st.Cfg.Data, filepath.Dir(from), to)
 }
