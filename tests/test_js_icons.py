@@ -125,7 +125,7 @@ def test_a_places_label_is_text_beside_the_sign_it_is_given(icons, tmp_path, sig
 # hold, or no sign of the interface at all. Each has to occur.
 ALLOWED = [
     (r"\.html", r"<option[^>]*>(🔒|👥) ", "an <option> holds text alone"),
-    (r"web/listsweb\.go", r'"🔒 " \+ sp\.Label', "an <option> of New list…'s For"),
+    (r"web/listsweb\.go", r'"🔒 "\+sp\.Label', "an <option> of New list…'s For"),
     (r"js/tasklistfield\.js", r"new Option\(\(app\.inboxPrivate \? '🔒 '", "an <option>: the Inbox"),
     (r"js/completion\.js", r"`👥 \$\{rel\}`", "a completion's label: text, beside the emoji one picks there"),
     (r"js/taskmenu\.js", r"' ✓'", "a menu item's label is text"),

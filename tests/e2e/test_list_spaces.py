@@ -78,7 +78,7 @@ def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
         "title", say.group_list("Recipes", "alice", "bob"))
     modal = open_edit(bob, "Own thing")
     expect(modal.locator("#task-edit-list option")).to_have_text(
-        ["🔒 Inbox", "todo", "Private / todo", "Recipes / todo", "New list…"])
+        ["🔒 Inbox", "todo", "Private / todo: only you", say.members_see("Recipes / todo"), "New list…"])
     expect(modal.locator("#task-edit-list")).to_have_value("private/todo")
     bob.keyboard.press("Escape")
     # More lists them as the cards do (bob's own and his space's first:
@@ -148,7 +148,7 @@ def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
     bob.locator("#task-new-list-name").fill("stock")
     bob.locator("#task-new-list-create").click()
     expect(modal.locator("#task-edit-list")).to_have_value("recipes/stock")
-    expect(modal.locator("#task-edit-list option:checked")).to_have_text("Recipes / stock")
+    expect(modal.locator("#task-edit-list option:checked")).to_have_text(say.members_see("Recipes / stock"))
     expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees("Recipes"), "Recipes / stock"))
 
 
@@ -315,13 +315,13 @@ def test_discuss_offers_the_pages_spaces_lists_first(bob, wiki):
     bob.locator('#page-menu [data-action="discuss"]').click()
     modal = bob.locator(".task-edit-modal[open]")
     expect(modal.locator("select[id^=task-edit-list] option")).to_have_text(
-        ["🔒 Inbox", "Recipes / todo", "todo", "zoo", "Private / todo", "New list…"])
+        ["🔒 Inbox", say.members_see("Recipes / todo"), "todo", "zoo", "Private / todo: only you", "New list…"])
     bob.keyboard.press("Escape")
     # Elsewhere the main space's come first.
     bob.goto("/tasks?view=open&group=none")
     bob.locator("#task-add-btn").click()
     expect(bob.locator("#task-edit-list option")).to_have_text(
-        ["🔒 Inbox", "todo", "zoo", "Private / todo", "Recipes / todo", "New list…"])
+        ["🔒 Inbox", "todo", "zoo", "Private / todo: only you", say.members_see("Recipes / todo"), "New list…"])
 
 
 MARKUP = 'Soup <b id="x">&amp; "co"</b>'    # a space's title, as its owner writes it: text, never markup
@@ -357,7 +357,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     # The List field, its line, and its New list….
     modal = open_edit(bob, "Mine two")
     modal.locator("#task-edit-list").select_option("recipes/todo")
-    expect(modal.locator("#task-edit-list option:checked")).to_have_text(label)
+    expect(modal.locator("#task-edit-list option:checked")).to_have_text(say.members_see(label))
     expect(modal.locator("#task-edit-list-note")).to_have_text(
         f"The members of the space {MARKUP} will see and change this task. It can’t be made private again.")
     modal.locator("#task-edit-list").select_option(label="New list…")
@@ -478,7 +478,8 @@ def test_the_edit_dialogs_undo_of_a_move_asks_too(bob, wiki):
 
 def test_a_title_with_a_lock_is_never_drawn_as_one(bob, wiki):
     """bob's shared space titled "🔒 Team" and his private one titled "👥
-    Mine": By list's sections have no drawn sign but the Inbox's lock, and
+    Mine": By list's sections have no drawn sign but the Inbox's lock,
+    the List field, a menu of text alone, says who sees each list, and
     the search dialog's visited views each the sign of what the space is,
     the title's own staying text."""
     new_list(bob, "todo", "group:recipes")
@@ -490,6 +491,9 @@ def test_a_title_with_a_lock_is_never_drawn_as_one(bob, wiki):
     new_task(bob, "Stray", "")
     wiki.write(layout.own("bob", "plan"), "# Plan\n")
     bob.goto("/tasks?view=open&group=list")
+    lists = open_edit(bob, "Diary").locator("#task-edit-list option")
+    expect(lists).to_have_text(["🔒 Inbox", "👥 Mine / own: only you", say.members_see("🔒 Team / todo"), "New list…"])
+    bob.keyboard.press("Escape")
     sections = bob.locator(".board-day-label .board-day-fold")
     expect(sections.filter(has_text="Team")).to_have_text("🔒 Team / todo")
     expect(sections.filter(has_text="Mine")).to_have_text("👥 Mine / own")

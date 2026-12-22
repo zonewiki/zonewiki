@@ -3,6 +3,7 @@
 // new task's title, syncListNote under the fields of one being edited). It
 // asks for a shared list where the task needs one (askForList). Of the modal
 // (js/taskmodal.js) it asks only which opening it is for; it saves nothing.
+import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
 import { listForField, people, showNotice } from './taskutil.js';
 
@@ -26,6 +27,14 @@ const assigneeInput = document.getElementById('task-edit-assignee' + app.sfx);
 // says so when more people see that list than see the page.
 const discussing = () => !!app.lastOpening().about && document.body.dataset.team === '1';
 const assignedNow = () => !!app.namedNow();
+
+// whoSees: the list ref as an <option> says it, text alone: another space's
+// than the main one's with who sees it, as New list…'s For does (WhoSeesText
+// in go/internal/access/placewords.go), since a title may begin with a lock.
+const whoSees = (ref, isPrivate) => {
+  const { space } = TasksCore.listParts(ref);
+  return app.listLabel(ref) + (!space || space === 'main' ? '' : isPrivate ? ': only you' : ': its members see it');
+};
 
 // The List field: the lists the user sees, their own private ones marked,
 // and the Inbox (no list). A task is as private as its list: one in a private list is
@@ -52,7 +61,7 @@ function fillLists(task, ref) {
   const first = l => home && (l.space || 'main') === home ? 0 : 1;
   for (const l of [...app.listChoices].sort((a, b) => first(a) - first(b) || app.byListLabel(a.ref, b.ref))) {
     if (task && app.pendingList(l.ref)) continue;   // made for a new task only
-    const o = new Option(app.listLabel(l.ref), l.ref);
+    const o = new Option(whoSees(l.ref, l.private), l.ref);
     o.disabled = l.private && shared;
     if (o.disabled) o.title = 'A shared task stays shared';
     if (o.disabled) o.dataset.off = '1';     // whatever the assignee (askForList)
@@ -61,7 +70,7 @@ function fillLists(task, ref) {
   // A list the page doesn't know (made or renamed since it got its lists):
   // named as the task names it, so the field neither says Inbox nor moves it.
   const unknown = !!task && !!ref && !app.listSet.has(ref);
-  if (unknown) options.splice(1, 0, new Option(app.listLabel(ref), ref));
+  if (unknown) options.splice(1, 0, new Option(whoSees(ref, task.private), ref));
   options.push(new Option('New list…', NEW_LIST));
   sel.replaceChildren(...options);
   sel.value = unknown || app.listSet.has(ref) ? ref : '';

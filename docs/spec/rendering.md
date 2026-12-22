@@ -305,7 +305,7 @@ It is a `role="tooltip"` that the link names in `aria-describedby`, set once the
 `js/linkcard.js` asks the server at each opening (`/api/page-preview/<slug>?card=1`, `&section=` for a section; `/api/tasks/<id>/card`) and keeps nothing, so a page made private meanwhile shows none.
 Only a good answer makes a card: a 200 with JSON that wasn't redirected (`askJson` in `js/util.js`), still wanted when it comes.
 For anything else (a page that isn't there or isn't the reader's, an error, signed out) nothing is shown and nothing is said, nor that something was asked.
-The answer is put in as text, never as HTML.
+The answer is put in as text, never as HTML; only the sign of a page's space is drawn (`placeLabel`, from the answer's `sign`).
 
 ## Task references
 

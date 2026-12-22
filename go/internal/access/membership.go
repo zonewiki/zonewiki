@@ -474,7 +474,7 @@ func (ac *Access) SpacesWritten(user Asker) (main bool, made []string) {
 
 // FolderTarget: a space the folder view's Move folder… offers: its folder
 // ("" the main space's) and its title, as Move to space… says it, a
-// private one's lock as text (an <option>).
+// private one's lock as text and who sees it in words (an <option>).
 type FolderTarget struct{ Folder, Title string }
 
 // FolderTargets: the spaces Move folder… offers user (docs/spec/navigation.md,
@@ -496,7 +496,7 @@ func (ac *Access) FolderTargets(user Asker) []FolderTarget {
 			if sign != "" {
 				title = SignedText(p, title)
 			}
-			out = append(out, FolderTarget{folder, title})
+			out = append(out, FolderTarget{folder, WhoSeesText(title, p.Kind == place.OfUser)})
 		}
 	}
 	return out

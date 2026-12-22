@@ -114,7 +114,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | GET    | `/search?q=...`       | Full-text search results page (up to 50, with a count; `&unlinked=1` as for the API) |
 | GET    | `/api/search?q=...`   | JSON search results (used by the search UI); its parameters below |
 | GET    | `/api/page-preview/<slug>` | `{ title, html }`: a page rendered for the search modal's preview pane (heading ids as `data-pid`, no task list embeds) |
-| GET    | `/api/page-preview/<slug>?card=1` | `{ title, where, text, section, changed }`: the same page as a link's preview card, plain text; see below |
+| GET    | `/api/page-preview/<slug>?card=1` | `{ title, where, sign, text, section, changed }`: the same page as a link's preview card, plain text; see below |
 | GET    | `/api/pages`          | JSON list of all existing page slugs (for wikilink hints) |
 | GET    | `/api/mentionable`    | `{ names }`: the users a text can name with `@name` so that they are told, A–Z, without who asks: with `?page=<slug>` who reads that page, without it who a task can be given to. Empty in sharing mode, for a page the asker doesn't see and for a visitor (Mentions in the editor in `docs/spec/editor.md`) |
 | GET    | `/api/pages-list`     | The search modal's page list: each page the user sees, plus the built-in entries; not for a visitor (Page List in `docs/spec/navigation.md`) |
@@ -126,6 +126,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 `/api/page-preview/<slug>?card=1` renders nothing and answers plain text (`pageCard`, `go/internal/web/linkcards.go`), refused wherever the page's preview is, and in sharing mode for every page, with the 404 of a page that isn't there:
 
 - `where`: the names of the folders the page is in, its space's first, as its breadcrumb says them.
+- `sign`: that space's, by which the card draws it before `where`: `private` or `people` (`PlaceSign`), never read out of a title; left out for the main space's.
 - `text`: the page's tldr, else its first paragraph (`render.Opening`), cut at 300 characters: at the last space among them, or in the middle of a word where that would leave less than half.
   Headings, lists, tables, quotes, code and images are passed over; a link gives its words and never its target, a bare address its host, and an embed or a `[[task:…]]` nothing.
 - `&section=<a heading's id>`, the id the page gives it: `section` is that heading, its embeds left out, and `text` the section's first paragraph, never the tldr; without such a heading, the page's card.
@@ -395,7 +396,7 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 
 `GET /api/tasks/<id>/card` takes a whole id (a chip's link has it) and answers plain text (`apiTaskCard`, `go/internal/web/linkcards.go`):
 
-- `state`: `open`, `done` or `wontdo`; `list`: the list's address, as the task's chip names it.
+- `state`: `open`, `done` or `wontdo`; `list`: the list's address, as the task's chip names it: its space by name (`dev/todo`, `private/shop`), not by title.
 - `text`: the first paragraph of the task's notes, as a page's card has it (Search and the page list, above); `comments`: how many it has.
 - `due`, `start`, `closed` and `today` (the wiki's day) as `YYYY-MM-DD`; what the task has none of is empty.
 - One and the same 404 for a task that isn't there, one the asker doesn't see, one whose file can't be read, and in sharing mode for every task.

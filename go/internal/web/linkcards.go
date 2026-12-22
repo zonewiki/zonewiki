@@ -32,16 +32,20 @@ func noCard(w http.ResponseWriter, r *http.Request, rq *shared.Req) bool {
 }
 
 // pageCard: the card of the page slug, whose text content the asker of rq
-// was let read (apiPagePreview): {title, where, text, section, changed},
-// those left out that it has none of. text: the page's tldr, else its first
+// was let read (apiPagePreview): {title, where, sign, text, section,
+// changed}, those left out that it has none of. sign: its space's, the first
+// of where's (PlaceSign). text: the page's tldr, else its first
 // paragraph; where a heading has the id section, that section's first
 // paragraph alone, and its heading's words as section.
 func (sv *Server) pageCard(rq *shared.Req, slug, content, section string) M {
-	title, where := mdtext.PageTitle(content, slug), []string{}
-	for _, c := range sv.folderCrumbs(rq, path.Dir(slug)) {
+	title, where, crumbs := mdtext.PageTitle(content, slug), []string{}, sv.folderCrumbs(rq, path.Dir(slug))
+	for _, c := range crumbs {
 		where = append(where, c.Label)
 	}
 	card := M{"title": title, "where": where}
+	if len(crumbs) > 0 && crumbs[0].Sign != "" {
+		card["sign"] = crumbs[0].Sign
+	}
 	heading, text, found := sv.openingOf(rq, content, section)
 	if meta, _ := mdtext.ParseFrontmatter(content); section == "" || !found {
 		if strings.TrimSpace(meta.Tldr) != "" {

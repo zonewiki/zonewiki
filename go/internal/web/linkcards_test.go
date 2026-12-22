@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -48,15 +49,15 @@ func TestAPagesCard(t *testing.T) {
 		"twice": "# Beds\n\nFirst.\n\n## Beds\n\nSoil.\n",
 	})
 	for _, c := range []struct{ ask, keys, title, section, text string }{
-		{"f/plain?card=1", "changed text title where", "The plan", "", "First words."},
-		{"f/plain?card=1&section=beds", "changed section text title where", "The plan", "Beds", "Soil."},
-		{"f/plain?card=1&section=empty", "changed section title where", "The plan", "Empty", ""},
-		{"f/plain?card=1&section=nosuch", "changed text title where", "The plan", "", "First words."},
-		{"tldr?card=1", "changed text title where", "T", "", "In short"},
-		{"tldr?card=1&section=beds", "changed section text title where", "T", "Beds", "Soil."},
-		{"tldr?card=1&section=empty", "changed section title where", "T", "Empty", ""},
-		{"bare?card=1", "changed title where", "Bare", "", ""},
-		{"twice?card=1&section=beds", "changed section text title where", "Beds", "Beds", "Soil."},
+		{"f/plain?card=1", "changed sign text title where", "The plan", "", "First words."},
+		{"f/plain?card=1&section=beds", "changed section sign text title where", "The plan", "Beds", "Soil."},
+		{"f/plain?card=1&section=empty", "changed section sign title where", "The plan", "Empty", ""},
+		{"f/plain?card=1&section=nosuch", "changed sign text title where", "The plan", "", "First words."},
+		{"tldr?card=1", "changed sign text title where", "T", "", "In short"},
+		{"tldr?card=1&section=beds", "changed section sign text title where", "T", "Beds", "Soil."},
+		{"tldr?card=1&section=empty", "changed section sign title where", "T", "Empty", ""},
+		{"bare?card=1", "changed sign title where", "Bare", "", ""},
+		{"twice?card=1&section=beds", "changed section sign text title where", "Beds", "Beds", "Soil."},
 	} {
 		card, keys := cardGet(t, do, "bob", "/api/page-preview/dev/"+c.ask)
 		section, _ := card["section"].(string)
@@ -79,6 +80,44 @@ func TestAPagesCard(t *testing.T) {
 	}
 	if _, keys := cardGet(t, do, "bob", "/api/page-preview/dev/f/plain"); keys != "html title" {
 		t.Errorf("without card=1: %s", keys)
+	}
+}
+
+// A page's card has the sign of its space beside where it is, never read out
+// of the title: a lock a shared space's title begins with stays text. The
+// main space has none. A task's card names a list by its address, whose
+// space is a name of Zonewiki's, not a title.
+func TestACardsSignIsItsPlaces(t *testing.T) {
+	idea := "# Idea\n"
+	wk := wikitest.New(t, map[string]string{"main/f/x": idea, "dev/f/x": idea,
+		layouttest.Private("bob", "journal", "trips/idea"): idea, layouttest.Own("bob", "idea"): idea})
+	gitDoorSpaceFile(t, wk, "dev", "title = 🔒 Team\nmembers = bob:owns, alice:reads\n")
+	gitDoorSpaceFile(t, wk, "~bob/journal", "title = 👥 Mine\n")
+	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the files taken up
+	h := web(wk).NewHandler()
+	do := func(user, method, target string, form url.Values) *httptest.ResponseRecorder {
+		return gatesDo(t, h, method, "localhost:5000", target, http.Header{"Cookie": {gateSession(t, wk, user).String()}}, form)
+	}
+	for _, c := range []struct{ user, slug, sign, where string }{
+		{"bob", "dev/f/x", "people", "🔒 Team|F"},
+		{"alice", "dev/f/x", "people", "🔒 Team|F"},
+		{"bob", layouttest.Private("bob", "journal", "trips/idea"), "private", "👥 Mine|Trips"},
+		{"bob", layouttest.Own("bob", "idea"), "private", "Private"},
+		{"bob", "main/f/x", "", "The main space|F"},
+	} {
+		card, _ := cardGet(t, do, c.user, "/api/page-preview/"+c.slug+"?card=1")
+		var where []string
+		for _, w := range card["where"].([]any) {
+			where = append(where, w.(string))
+		}
+		sign, there := card["sign"].(string)
+		if sign != c.sign || there != (c.sign != "") || strings.Join(where, "|") != c.where {
+			t.Errorf("%s: sign %q in %v, want %q before %s", c.slug, sign, card, c.sign, c.where)
+		}
+	}
+	task := wikitest.NewTask(sharedtest.HoldPages(t, wk.Shared), t, wk, "bob", "Milk", true)
+	if card, _ := cardGet(t, do, "bob", "/api/tasks/"+task.ID+"/card"); card["list"] != "private/own" {
+		t.Errorf("the task's list: %v", card)
 	}
 }
 

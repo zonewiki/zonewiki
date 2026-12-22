@@ -579,6 +579,17 @@ func SignedText(p place.Place, label string) string {
 	return label
 }
 
+// WhoSeesText: label, a space's in an <option>, with who sees what is put
+// there in words, as a title may begin with a lock itself: "Team: its
+// members see it", private "Journal: only you" (the List field's twin:
+// js/tasklistfield.js).
+func WhoSeesText(label string, private bool) string {
+	if private {
+		return label + ": only you"
+	}
+	return label + ": its members see it"
+}
+
 // PlaceMark: the mark of a place that isn't everyone's, and what it says
 // of a page there: 🔒 for the user's own private page, 👥 and
 // the space's title (SpaceTitle) for a made space's and for the main

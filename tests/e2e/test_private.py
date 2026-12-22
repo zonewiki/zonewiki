@@ -382,7 +382,7 @@ def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
     page.goto("/tasks?list=private/journal/todo&view=open")
     page.locator("#task-add-btn").click()
     modal = page.locator("#task-edit-modal")
-    expect(modal.locator("#task-edit-list option:checked")).to_have_text("Journal / todo")
+    expect(modal.locator("#task-edit-list option:checked")).to_have_text("Journal / todo: only you")
     modal.locator("#task-edit-list").select_option(label="New list…")
     expect(page.locator("#task-new-list-for")).to_have_value("private:journal")
     # Move to list… of a task of the journal's list: New list… starts there too.

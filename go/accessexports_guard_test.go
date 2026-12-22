@@ -159,6 +159,8 @@ var accessForDoors = []string{
 	// A place's sign as a character: the folder view's window title, which
 	// is text alone (foldersweb.go folderPage).
 	"SignedText",
+	// The words of who sees a space, in web's New list… as in Move folder….
+	"WhoSeesText",
 	// Methods of the types wiki forwards, exported in wiki at 49b92dcc: a
 	// grant's or a narrowing's asker and comparison (Grant has Less's), and
 	// a guide reading's answers; UnmarshalJSON, which encoding/json calls.

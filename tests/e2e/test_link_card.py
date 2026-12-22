@@ -10,9 +10,9 @@ import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
-from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, make_list, settle, still, wait_until
+from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, has_icon, make_list, settle, still, wait_until
 from test_sharing import sharing_on
-from tests import settings
+from tests import layout, settings
 
 ASKED = re.compile(r"/api/page-preview/.*[?&]card=1|/api/tasks/[^/]+/card$")
 
@@ -83,6 +83,33 @@ def test_a_page_says_where_it_is_its_title_its_words_and_when_it_changed(shed):
     expect(card(shed).locator(".link-card-where")).to_have_text(re.compile(r"^.+ / Garden$"))
     expect(card(shed).locator(".link-card-text")).to_have_text("300 litres, next to the shed.")
     expect(card(shed).locator(".link-card-facts")).to_have_text(re.compile("^Changed .+"))
+
+
+def test_a_page_has_its_spaces_sign_and_a_titles_lock_stays_text(page, wiki, monkeypatch):
+    """The sign says who sees the page, whatever its space's title begins
+    with; the title goes in as text."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    assert page.request.post("/spaces", form={"name": "dev", "title": "🔒 <b>Team</b>", "members": "alice"}).ok
+    assert page.request.post("/spaces", form={"for": "me", "name": "journal", "title": "👥 Mine"}).ok
+    pages = {layout.space("dev", "trips/rome"): ("people", "Shared", " 🔒 <b>Team</b> / Trips"),
+             layout.private("bob", "journal", "trips/oslo"): ("private", "Private", " 👥 Mine / Trips"),
+             layout.own("bob", "trips/bern"): ("private", "", " Private / Trips"),
+             "main/trips/wien": (None, None, "The main space / Trips")}
+    for slug in pages:
+        wiki.write(slug, f"# {slug.split('/')[-1].title()}\n\nWords.\n")
+    wiki.write(layout.own("bob", "all"), "# All\n\n" + "".join(f"[{s.split('/')[-1]}](/page/{s})\n\n" for s in pages))
+    reading(page, layout.own("bob", "all"))
+    for slug, (sign, name, where) in pages.items():
+        rest(page, link(page, slug.split("/")[-1]))
+        line = card(page).locator(".link-card-where")
+        expect(line).to_have_text(where)
+        expect(line.locator("b")).to_have_count(0)
+        if sign:
+            has_icon(line, sign, name)
+        else:
+            expect(line.locator("svg")).to_have_count(0)
+        leave(page)
 
 
 def test_a_page_with_a_summary_shows_it(page, wiki):

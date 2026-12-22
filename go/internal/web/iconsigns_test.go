@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // signsDrawn renders the partial name with data.
@@ -76,5 +77,16 @@ func TestACountsSignSaysWhatItCounts(t *testing.T) {
 		if want := iconSign("comments", "Comments") + " 2"; !strings.Contains(got, want) {
 			t.Errorf("no %s in\n%s", want, got)
 		}
+	}
+}
+
+// The globe of a wiki open to other machines says so to a screen reader on
+// every page (the login page's: tests/test_routes.py).
+func TestTheRemoteBadgeIsNamed(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	wikitest.Set(t, &wk.Store.Cfg.AllowRemote, true)
+	want := `<div class="remote-badge" title="Remote access enabled">` + iconSign("everyone", "Remote access enabled") + `</div>`
+	if body := do("bob", "GET", "/page/main/p", nil).Body.String(); !strings.Contains(body, want) {
+		t.Errorf("no %s", want)
 	}
 }

@@ -37,7 +37,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	if got := wk.Access.FolderLabel(journal, layouttest.Private("alice", "journal", "notes")); got != "My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
-	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: layouttest.Private("alice", "journal"), Title: "🔒 My <b>journal</b>"}) {
+	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: layouttest.Private("alice", "journal"), Title: "🔒 My <b>journal</b>: only you"}) {
 		t.Errorf("Move folder… offers %+v", wk.Access.FolderTargets(alice))
 	}
 	spacesWritePages(t, wk, layouttest.Own("alice", "plan"))
@@ -52,7 +52,8 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 
 // A title is its owner's text: a lock or people it begins with is never
 // taken for the sign, which says what the space is, in its crumb and in
-// Move to space….
+// Move to space…; Move folder…, whose menu holds text alone, says who sees
+// each.
 func TestATitleNeverSaysWhoseASpaceIs(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
@@ -77,5 +78,18 @@ func TestATitleNeverSaysWhoseASpaceIs(t *testing.T) {
 	}
 	if signs["👥 Mine"] != "private" {
 		t.Errorf("the private space in %q", signs)
+	}
+	offered := map[string]string{}
+	for _, tg := range wk.Access.FolderTargets(alice) {
+		offered[tg.Folder] = tg.Title
+	}
+	for folder, want := range map[string]string{
+		layouttest.Space("cakes"):              "🔒 Team (cakes): its members see it",
+		layouttest.Private("alice", "journal"): "🔒 👥 Mine: only you",
+		layouttest.Own("alice"):                "the personal space of alice: only you",
+	} {
+		if offered[folder] != want {
+			t.Errorf("Move folder… offers %s as %q, want %q", folder, offered[folder], want)
+		}
 	}
 }

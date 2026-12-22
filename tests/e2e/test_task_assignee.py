@@ -1240,7 +1240,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     warn, marked = re.compile(r"\btask-edit-target-warn\b"), re.compile(r"\btask-prop-warn\b")
     box = modal.locator("[data-field=list]")
     to_choose = "el => [...el.options].filter(o => !o.disabled).map(o => o.textContent)"
-    everything = ["🔒 Inbox", "team", "hiring / hiring", "New list…"]
+    everything = ["🔒 Inbox", "team", say.members_see("hiring / hiring"), "New list…"]
     assert lists.evaluate(to_choose) == everything
     expect(chips).to_have_text(["@alice"])
     expect(modal.locator(".task-field-assignee .tag-chip-x")).to_have_count(0)
@@ -1275,7 +1275,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     field.fill("carol")
     page.keyboard.press("Enter")
     expect(note).to_have_text("A task for carol needs a shared list: choose one in List.")
-    assert lists.evaluate(to_choose) == ["team", "hiring / hiring", "New list…"]
+    assert lists.evaluate(to_choose) == ["team", say.members_see("hiring / hiring"), "New list…"]
     # The name taken off: hers again, and nothing to ask.
     modal.locator(".task-field-assignee .tag-chip-x").click()
     expect(chips).to_have_text(["@alice"])

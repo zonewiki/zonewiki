@@ -1,5 +1,7 @@
 import TasksCore from '../tasks-core.js';
 import { sharingOn } from './actions.js';
+import { html, htmlNodes } from './html.js';
+import { placeLabel } from './icons.js';
 import { askJson, pageOfHref, pagePreviewPath } from './util.js';
 
 // ── A link's preview card ─────────────────────────────────────────────────────
@@ -48,8 +50,9 @@ function askFor(link) {
 }
 
 function pageLines(data) {
+  const [space, ...folders] = data.where || [];
   return {
-    where: (data.where || []).join(' / '),
+    where: space && [htmlNodes(html`${placeLabel(data.sign, space)}${folders.map(name => ` / ${name}`)}`)],
     title: data.section ? `${data.title} › ${data.section}` : data.title,
     text: data.text,
     facts: data.changed && `Changed ${data.changed}`,
@@ -80,7 +83,7 @@ function marked(name, words) {
   return span;
 }
 
-// fill: the lines into the card, as text; an empty one is left out.
+// fill: the lines into the card, as text beside the signs and marks; an empty one is left out.
 function fill(lines) {
   card.classList.toggle('link-card-task', !!lines.task);
   card.replaceChildren(...['where', 'title', 'text', 'facts'].filter(name => lines[name]?.length).map(name => {

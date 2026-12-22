@@ -257,12 +257,12 @@ type listPlace struct {
 func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 	var out []listPlace
 	if sv.wk.Access.MayPutAt(user, taskmodel.SharedOwner()) == nil {
-		out = append(out, listPlace{"", sv.wk.Access.MainLabel(user) + ": its members see it"})
+		out = append(out, listPlace{"", access.WhoSeesText(sv.wk.Access.MainLabel(user), false)})
 	}
 	groups := sv.wk.Access.NewListSpaces(user)
 	labels := sv.spaceLabels(groups)
 	for _, g := range groups {
-		out = append(out, listPlace{"group:" + g, labels[g] + ": its members see it"})
+		out = append(out, listPlace{"group:" + g, access.WhoSeesText(labels[g], false)})
 	}
 	if sv.wk.Access.PrivateFolder(user) != "" && !sv.wk.Access.LacksPrivate(user) && sv.wk.Access.MayPutAt(user, sv.wk.Tasks.InboxOwner(user)) == nil {
 		out = append(out, listPlace{"private", "Only you"})
@@ -277,7 +277,7 @@ func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 func (sv *Server) privateListPlaces(user asker.Asker) []listPlace {
 	var out []listPlace
 	for _, sp := range sv.wk.Tasks.NewListPrivateSpaces(user) {
-		out = append(out, listPlace{privateFor + sp.Value, "🔒 " + sp.Label + ": only you"})
+		out = append(out, listPlace{privateFor + sp.Value, access.WhoSeesText("🔒 "+sp.Label, true)})
 	}
 	return out
 }
