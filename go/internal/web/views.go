@@ -57,8 +57,9 @@ type wikiFolders struct {
 // Space: the folder of the made space name.
 func (f wikiFolders) Space(name string) string { return f.layout.SpaceFolder(name) }
 
-// Own: the folder the reader's private pages lie in (privateStoresNamed).
-func (f wikiFolders) Own() string { return privateStoresNamed(f.layout, f.user) }
+// Own: the folder of the reader's personal space, where "Only you" puts
+// a page (Access.PrivateFolder), not the one their private spaces lie in too.
+func (f wikiFolders) Own() string { return f.layout.UserFolder(f.user) }
 
 // PrivateSpace: the folder of the reader's private space name, one the
 // wiki has (Access.PrivateSpaces), so never without a folder.
