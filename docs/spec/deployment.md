@@ -1393,10 +1393,10 @@ It doesn't copy such a file: it reads it as a start would and writes what it und
 |---|---|
 | A space's file, with settings that name users | writes it anew: its title, archived, listed and ended (`yes` or `private`), and its entries that name a user or a group of the imported settings, `everyone` or `admins` |
 | An entry that names no user and no group of the imported settings, or can't be read | leaves it out, and says so: a later user or group of that name is in no space by its name alone |
-| A file that can't be read, or of a name no space has | passes it over, and says so: that space is no one's until an admin says who is in it |
+| Any other file that can't be read, or one of a name no space has | passes it over, and says so: that space is no one's until an admin says who is in it |
 | The file of a space deleted for good (`ended = erased`) | writes that and its `lists` alone, with settings that name no user too: its name stays taken, and its lists' names hidden |
 | A repository of such a space, of a made space without its file, or of a private space without its file or with one that can't be read | refuses the archive: whose it is, or whether it is closed, can't be told |
-| A file that can't be read and has a line of `ended`, or whose `lists` can't be read | refuses the archive, whether or not a repository goes with it: passed over, a closed space would be open again, or a deleted one's name free, or its lists' names shown |
+| A file that can't be read and has a line of `ended` (one without a value too) or, a made space's, is empty, no text or cut off before any `key = value`, or whose `lists` can't be read | refuses the archive, whether or not a repository goes with it: passed over, a closed space would be open again, or a deleted one's name free, or its lists' names shown |
 | Settings that name no user | passes every other space's file over, and says so: no one is asked |
 | A line of `spaces.log` that isn't one Zonewiki writes (its time no RFC 3339 one, its `by` neither empty nor a user's name, an entry a member list doesn't read, a name in `came_in` or `left` no user can have, a title no space can have) | leaves it out, and counts it: no forged line says who changed what |
 | A private space's file (`~<user>/<name>`) of a user of the imported settings | writes it anew with its title (the name where it has none, or one no space may have) and, where it is closed, `ended = yes`; any other key a space's file has, a member list above all, is left out: a private space lets no one in |

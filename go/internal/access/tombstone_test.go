@@ -160,3 +160,23 @@ func TestWriteTombstoneRefusesALinkAndAFolder(t *testing.T) {
 		}
 	}
 }
+
+// Where the file can't be looked at, nothing is written and the error says
+// no name.
+func TestWriteTombstoneWhereTheFileCantBeLookedAt(t *testing.T) {
+	t.Parallel()
+	ac := everMadePrivate(t, "")
+	was, dir := tombstoneFile(t, ac), ac.StatePath(people.SpaceFilesDir)
+	mustDo(t, os.Chmod(dir, 0o600))
+	defer func() { _ = os.Chmod(dir, 0o700) }()
+	if _, err := os.Lstat(filepath.Join(dir, "shed")); err == nil {
+		t.Skip("this user looks at every file")
+	}
+	if err := tombstoneWritten(t, ac, "left"); err == nil || strings.Contains(err.Error(), "left") {
+		t.Errorf("written: %v", err)
+	}
+	mustDo(t, os.Chmod(dir, 0o700))
+	if got := tombstoneFile(t, ac); got != was {
+		t.Errorf("the file is now %q", got)
+	}
+}

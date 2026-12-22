@@ -124,6 +124,8 @@ func TestImportedFileSaysClosed(t *testing.T) {
 	t.Parallel()
 	s := &people.Settings{Users: map[string]*people.User{"alice": {Name: "alice"}}}
 	for text, want := range map[string]string{"ended = yes\n": "closed", "ended = private\n": "closed", "ended = erased\n": "erased",
+		"": "untold", "\ufeff\n": "untold", "end": "untold", strings.Repeat("\x00", 40): "untold", "\xff\xfee\x00n\x00d\x00": "untold",
+		"ended = ": "untold", "members = alice:owns\nended =\n": "untold",
 		"ended = maybe\n": "untold", "open = yes\nended = erased\n": "untold",
 		"ended = erased\nlists = ,\n": "untold", "open = yes\nlists = a\n": "untold", "lists = ,\n": "untold", "open = yes\n": "", "listed = yes\n": ""} {
 		in := ImportedSpaceFile("dev", text, s)
@@ -131,7 +133,12 @@ func TestImportedFileSaysClosed(t *testing.T) {
 			t.Errorf("a made space's %q: %q, want %q", text, got, want)
 		}
 	}
-	for text, want := range map[string][2]bool{"ended = yes\n": {true, false}, "ended = private\n": {false, true}, "ended = erased\n": {false, true}, "title = J\n": {}} {
+	for text, want := range map[string]bool{"": false, "mem": false, "open = yes\n": false, "open = yes\nended = yes\n": true} { // main's file is no tombstone
+		if in := ImportedSpaceFile("main", text, s); in.Untold != want || in.Why == "" {
+			t.Errorf("the main space's %q: %+v", text, in)
+		}
+	}
+	for text, want := range map[string][2]bool{"ended = yes\n": {true, false}, "ended = \n": {false, true}, "ended = private\n": {false, true}, "ended = erased\n": {false, true}, "title = J\n": {}} {
 		if in := ImportedPrivateSpaceFile("~alice", "journal", text, s); in.Closed != want[0] || in.Untold != want[1] || in.Erased {
 			t.Errorf("a private space's %q: %+v", text, in)
 		}

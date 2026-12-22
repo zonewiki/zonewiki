@@ -336,11 +336,15 @@ func TestExportRefusesASpaceMadeAsItBegins(t *testing.T) {
 func TestExportRefusesATombstoneTooBig(t *testing.T) {
 	data := transferClosedWiki(t)
 	big := strings.Repeat("# "+strings.Repeat("x", 1022)+"\n", 1025)
-	for text, refused := range map[string]bool{"ended = erased\nlists = attic\n": true, "ended = erased\nli\n": true, "title = Gone\n": false} {
-		transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("gone"): text + big})
+	for text, refused := range map[string]bool{"ended = erased\nlists = attic\n": true, "ended = erased\nli\n": true, "ended = erased\nlists = a,,b\n": true,
+		"lists = a,,b\n": true, strings.Repeat(" ", len(big)): true, "title = Gone\n": false} {
+		if strings.TrimSpace(text) != "" {
+			text += big
+		}
+		transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("gone"): text})
 		_, err := transferClosedExport(t, data)
 		if refused != (err != nil) || refused && !strings.Contains(err.Error(), ".zone/spaces/gone can't be read") {
-			t.Errorf("%q: %v", text, err)
+			t.Errorf("%q: %v", text[:20], err)
 		}
 	}
 }

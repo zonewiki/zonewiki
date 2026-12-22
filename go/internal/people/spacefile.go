@@ -158,8 +158,9 @@ type Space struct {
 	// they can, or there are none; never a word of what the file says.
 	ListsUntold string
 	// MayBeErased: Broken, and it can't be told that the file is no
-	// tombstone, whose names would be missed: no text could be read, it is
-	// empty or no text (notText), or it has a line of ended (EndedSaid).
+	// tombstone, whose names would be missed: no text could be read, or the
+	// text may be one's (mayBeErased). The one answer to it: what goes
+	// through the names, an export and an import ask this.
 	MayBeErased bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.
@@ -186,9 +187,6 @@ func ReadSpace(path, name string) Space {
 	if err != nil {
 		return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error(), MayBeErased: true}
 	}
-	if strings.TrimSpace(string(b)) == "" {
-		return Space{Name: name, Title: DefaultTitle(name), Broken: MsgSpaceFileEmpty, MayBeErased: true}
-	}
 	return ParseSpace(name, string(b))
 }
 
@@ -200,6 +198,10 @@ const MsgSpaceFileEmpty = "it is empty, as a write of it cut off leaves it"
 // msgSpaceNoFile: why what lies at a space's file's name isn't read.
 const msgSpaceNoFile = "it is a link, a folder or a device, not a file: put the file itself there"
 
+// blank: a space's file's text says nothing: only blanks, a byte order mark
+// before them or not.
+func blank(text string) bool { return strings.TrimSpace(strings.TrimPrefix(text, "\ufeff")) == "" }
+
 // SpaceFileEmpty: the file at path is there and empty (spaces aside).
 func SpaceFileEmpty(path string) bool {
 	b, err := os.ReadFile(path)
@@ -210,9 +212,16 @@ func SpaceFileEmpty(path string) bool {
 // is said in Broken and Unread.
 func ParseSpace(name, text string) Space {
 	sp := Space{Name: name, Title: DefaultTitle(name)}
+	if blank(text) {
+		sp.Broken, sp.MayBeErased = MsgSpaceFileEmpty, mayBeErased(name, text)
+		return sp
+	}
 	f, err := settingsfile.Parse(SpaceFileName(name), text, SpaceKeys)
 	if err != nil {
-		return sp.unparsed(text, err)
+		if listsLineRE.MatchString(text) {
+			sp.ListsUntold = msgListsUntold
+		}
+		return sp.unread(text, err)
 	}
 	sp.Lists, sp.ListsUntold = parseLists(f)
 	bare := sp // its name and the names it keeps, whatever else it says
@@ -233,8 +242,7 @@ func ParseSpace(name, text string) Space {
 			continue
 		}
 		if *k.at, err = yesOrNo(f, SpaceFileName(name), k.key); err != nil {
-			bare.Broken, bare.MayBeErased = err.Error(), EndedSaid(text)
-			return bare
+			return bare.unread(text, err)
 		}
 	}
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
@@ -244,13 +252,10 @@ func ParseSpace(name, text string) Space {
 	return sp
 }
 
-// unparsed: sp, nothing of it read yet, of the text of its file the parser
-// refused with err: Broken, and what it may keep all the same.
-func (sp Space) unparsed(text string, err error) Space {
-	sp.Broken, sp.MayBeErased = err.Error(), EndedSaid(text) || notText(text)
-	if listsLineRE.MatchString(text) {
-		sp.ListsUntold = msgListsUntold
-	}
+// unread: sp, of the text of its file that can't be read, for err: Broken,
+// and whether it may be a tombstone.
+func (sp Space) unread(text string, err error) Space {
+	sp.Broken, sp.MayBeErased = err.Error(), mayBeErased(sp.Name, text)
 	if sp.MayBeErased || sp.ListsUntold != "" {
 		// The file and the line alone (settingsfile.LineError): its words
 		// may be a list's name.
@@ -280,9 +285,18 @@ func EndedSaid(text string) bool { return endedLineRE.MatchString(text) }
 // endedLineRE: a line that sets ended, a misspelled one too.
 var endedLineRE = regexp.MustCompile(`(?im)^[^\n=:#]*\bended`)
 
+// mayBeErased: the text of the space name's file, which can't be read, may
+// be a tombstone's (Space.MayBeErased): it has a line of ended, or damage
+// left it empty or no text. The main space has no tombstone, so what
+// damage leaves of its file is none; a line of ended there counts, as in
+// any file an import refuses.
+func mayBeErased(name, text string) bool {
+	return EndedSaid(text) || name != place.MainSpaceFile && notText(text)
+}
+
 // notText: text, a space's file's that can't be read, is what damage
 // leaves, not a file with a line wrong in it: a NUL or no UTF-8 in it
-// (UTF-16), or no line that is key = value (cut off).
+// (UTF-16), or no line that is key = value (cut off, empty).
 func notText(text string) bool {
 	return strings.Contains(text, "\x00") || !utf8.ValidString(text) || !settingLineRE.MatchString(text)
 }
@@ -335,13 +349,17 @@ func KeepLists(f *settingsfile.File, was Space, names []string) error {
 }
 
 // yesOrNo: what the key of the space's file f, named file, says, false
-// where it isn't there; an error for any other word.
+// where it isn't there; an error for any other word, and for an ended
+// without a value: Zonewiki writes none (open again, the line is gone), so
+// a write was cut off there and the space may be closed or deleted for
+// good. The main space never ends, so its file is read as ever.
 func yesOrNo(f *settingsfile.File, file, key string) (bool, error) {
-	v := f.Top[key]
+	v, there := f.Top[key]
 	if Truthy(v.Value) {
 		return true, nil
 	}
-	if !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.Value)) {
+	cut := there && v.Value == "" && key == "ended" && file != SpaceFileName(place.MainSpaceFile)
+	if cut || !slices.Contains([]string{"", "0", "false", "no"}, strings.ToLower(v.Value)) {
 		return false, settingsfile.LineError(file, v.Line, "%s = %s isn't yes or no.", key, v.Value)
 	}
 	return false, nil
@@ -641,7 +659,7 @@ func ReadPrivateSpace(path, user, name string) Space {
 // it reads a file as the wiki it makes would.
 func ParsePrivateSpace(user, name, text string) Space {
 	file, sp := privateSpaceFileName(user, name), Space{Name: name, Title: name}
-	if strings.TrimSpace(text) == "" {
+	if blank(text) {
 		sp.Broken = MsgSpaceFileEmpty
 		return sp
 	}

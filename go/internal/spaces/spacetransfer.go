@@ -37,9 +37,10 @@ const (
 // Text, the file it writes; Left, the entries of a member list it left
 // out; Why the file can't be read or taken, and is written not at all
 // (Text ""). Untold: such a file may say that the space is closed or
-// deleted for good (people.EndedSaid), or keep the names of lists that no one may
-// read: an import refuses it, since passed over it would leave the space
-// open, or its name free, or show those names. Closed, Erased: the
+// deleted for good (people.Space.MayBeErased; a private space's:
+// people.EndedSaid), or keep the names of lists that no one may read: an
+// import refuses it, since passed over it would leave the space open, or
+// its name free, or show those names. Closed, Erased: the
 // file written says so.
 type ImportedFile struct {
 	Text                   string
@@ -53,8 +54,12 @@ type ImportedFile struct {
 // would leave the space's name free and its lists' names shown.
 func MayBeTombstone(name, text string) bool {
 	sp := people.ParseSpace(name, text)
-	return sp.Erased || sp.MayBeErased || sp.ListsUntold != ""
+	return sp.Erased || mayKeepNames(sp)
 }
+
+// mayKeepNames: sp's file can't be read, or not the names in it, and may be
+// a tombstone or keep names of lists all the same.
+func mayKeepNames(sp people.Space) bool { return sp.MayBeErased || sp.ListsUntold != "" }
 
 // ImportedSpaceFile: what an import writes for the space name's file found
 // in an archive (text), with the imported settings s: its title (one that
@@ -71,7 +76,7 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	}
 	sp := people.ParseSpace(name, text)
 	if sp.Broken != "" {
-		return ImportedFile{Why: sp.Broken, Untold: people.EndedSaid(text) || sp.ListsUntold != ""}
+		return ImportedFile{Why: sp.Broken, Untold: mayKeepNames(sp)}
 	}
 	f := settingsfile.Empty()
 	written := func(in ImportedFile) ImportedFile { // in with f's text, the names of lists sp keeps last

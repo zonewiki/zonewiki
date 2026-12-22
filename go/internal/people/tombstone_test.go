@@ -30,6 +30,10 @@ func TestTheListNamesAFileKeeps(t *testing.T) {
 		{"ended = erased\nlists secret\n", "", true, false, true},
 		{"ended = erased\nlists = secret\nlists = b\n", "", true, false, true},
 		{"ended = erased\nlists = a,\nsecret, b = 1\n", "", true, false, true},
+		{"ended = erased lists = secret\n", "", false, false, true},
+		{"ended = erased\rlists = secret\r", "", false, false, true},
+		{"secret = 1\nended = erased\n", "", false, false, true},
+		{"secret = 1\nlists = b\n", "", true, false, true},
 		{"listed = yes\nnokey = lists\n# lists\n", "", false, false, true},
 	} {
 		sp := ParseSpace("gone", c.text)
@@ -39,7 +43,7 @@ func TestTheListNamesAFileKeeps(t *testing.T) {
 		if strings.Contains(sp.ListsUntold+sp.Broken+sp.Title, "secret") {
 			t.Errorf("%q says a name: %+v", c.text, sp)
 		}
-		if c.untold && c.broken && !strings.Contains(sp.Broken, "line ") {
+		if (c.untold || sp.MayBeErased) && c.broken && !strings.Contains(sp.Broken, "line ") {
 			t.Errorf("%q: %q names no line", c.text, sp.Broken)
 		}
 	}
@@ -72,6 +76,17 @@ func TestKeptListsFailsClosed(t *testing.T) {
 		{"ended = erase\n", nil, "", false},
 		{"end", nil, "", false},
 		{"ended = erased\nli", nil, "", false},
+		{"nokey = \x00\n", nil, "", false},
+		{"nokey = \xe9\n", nil, "", false},
+		{"e\x00n\x00d\x00e\x00d\x00 \x00=\x00 \x00e\x00r\x00a\x00s\x00e\x00d\x00\n\x00", nil, "", false},
+		{"ended =", nil, "", false},
+		{"ended = \n", nil, "", false},
+		{"ended = \nlists = a\n", nil, "", false},
+		{"ended = \n", []string{"gone"}, "b2", true},
+		{" \n\t\r\n", nil, "", false},
+		{"\ufeff", nil, "", false},
+		{"\ufeff \r\n", nil, "", false},
+		{"\ufeffended = erased\r\nlists = a\r\n", nil, "a|b2", true},
 		{"", nil, "", false},
 		{"", []string{"gone"}, "b2", true},
 		{"/", nil, "", false},
@@ -101,6 +116,54 @@ func TestKeptListsFailsClosed(t *testing.T) {
 	}
 	if _, err := (*spaceBook)(nil).KeptLists(nil); err == nil {
 		t.Error("no book told its names")
+	}
+}
+
+// A file nobody may read is one whose names can't be told.
+func TestKeptListsOfAFileNobodyMayRead(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	at := filepath.Join(dir, "gone")
+	if err := os.WriteFile(at, []byte("ended = erased\nlists = a\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(at); err == nil {
+		t.Skip("this user reads every file")
+	}
+	if names, err := LoadSpaceBook(dir, nil).KeptLists(nil); err == nil || !strings.Contains(err.Error(), ".zone/spaces/gone") {
+		t.Errorf("%q, %v", names, err)
+	}
+	if names, err := LoadSpaceBook(dir, nil).KeptLists([]string{"gone"}); err != nil {
+		t.Errorf("with its folder: %q, %v", names, err)
+	}
+}
+
+// ended without a value, as a write cut off leaves it, says neither yes nor
+// no: the file can't be read, a private space's too, so a closed space isn't
+// open again. The main space never ends: its file is read as ever.
+func TestEndedWithoutAValueIsBroken(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"title = T\nmembers = alice:owns\nended =", "ended = \t\nmembers = alice:owns\n"} {
+		if sp := ParseSpace("shed", text); sp.Broken == "" || !sp.MayBeErased || len(sp.Entries) > 0 {
+			t.Errorf("%q: %+v", text, sp)
+		}
+		if sp := ParsePrivateSpace("alice", "shed", text); sp.Broken == "" {
+			t.Errorf("a private space's %q: %+v", text, sp)
+		}
+		if sp := ParseSpace("main", text); sp.Broken != "" || len(sp.Entries) != 1 {
+			t.Errorf("the main space's %q: %+v", text, sp)
+		}
+	}
+	if sp := ParseSpace("shed", "title =\nmembers = alice:owns\narchived =\nlisted =\n"); sp.Broken != "" || sp.Archived || sp.Listed || len(sp.Entries) != 1 {
+		t.Errorf("other keys without a value: %+v", sp)
+	}
+	if sp := ParsePrivateSpace("alice", "shed", "\ufeff\n"); sp.Broken != MsgSpaceFileEmpty {
+		t.Errorf("a private space's byte order mark alone: %+v", sp)
+	}
+	for _, text := range []string{"", "\ufeff", "\x00", "mem"} { // no tombstone, whatever is left of it
+		if sp := ParseSpace("main", text); sp.Broken == "" || sp.MayBeErased {
+			t.Errorf("the main space's %q: %+v", text, sp)
+		}
 	}
 }
 

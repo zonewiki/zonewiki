@@ -1,6 +1,7 @@
 package access
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -97,6 +98,33 @@ func TestAClosedSharedSpaceIsOpenToNoOne(t *testing.T) {
 	}
 	if stray, err := ac.StraySpaces(); err != nil || slices.Contains(stray, "garden") {
 		t.Errorf("a closed space is said to be no one's: %v, %v", stray, err)
+	}
+}
+
+// A closed space whose file was cut off in its ended line stays closed:
+// every door is shut, and its owner and an admin are told what they are
+// told of any file that can't be read.
+func TestAClosedSpacesFileCutAtEndedStaysClosed(t *testing.T) {
+	t.Parallel()
+	garden := SpacePlace("garden")
+	broken := closedSharedAccess(t, "nokey = 1\n")
+	for _, cut := range []string{"ended =", "ended = ", "ended = \n", "ended = y"} {
+		ac := closedSharedAccess(t, cut)
+		for _, who := range []string{"alice", "bob", "frank", "vera", "dana", "-"} {
+			user := AsUser(who)
+			if open := closedSharedOpen(ac, user); len(open) > 0 {
+				t.Errorf("%q: open to %s are %v", cut, who, open)
+			}
+			told := func(ac *Access) string {
+				return fmt.Sprint(ac.WriteRefused(user, garden), ac.ClosedTo(garden, user), ac.MayRestore(user, garden), slices.Contains(ac.EndedPlaces(user), garden))
+			}
+			if got, want := told(ac), told(broken); got != want {
+				t.Errorf("%q: %s is told %q, want %q", cut, who, got, want)
+			}
+		}
+		if sp, ok := ac.Space("garden"); !ok || !strings.HasSuffix(sp.Broken, ".zone/spaces/garden line 3 can't be read") {
+			t.Errorf("%q: the space reads %+v, %v", cut, sp, ok)
+		}
 	}
 }
 
