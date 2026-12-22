@@ -23,6 +23,7 @@
 package semantic
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
@@ -377,7 +378,9 @@ func decodeVec(s string) ([]float32, error) {
 type Embedder interface {
 	Name() string      // the cache file is per name
 	ModelName() string // the similarity floors are per model
-	EmbedDocs(texts []string) ([][]float32, error)
+	// EmbedDocs: a vector for each text; an error once ctx ends, where it
+	// waits for something (the model's download).
+	EmbedDocs(ctx context.Context, texts []string) ([][]float32, error)
 	EmbedQuery(text string) ([]float32, error)
 }
 
@@ -516,6 +519,10 @@ type Index struct {
 	taskRows     []taskRow
 	scores       map[string]queryScores
 
+	// What a sync runs under, and what ends it (endSyncs); both under mu.
+	syncCtx context.Context
+	endSync context.CancelFunc
+
 	wake    chan struct{}
 	started atomic.Bool
 	failed  atomic.Bool
@@ -542,6 +549,7 @@ func NewIndex(emb Embedder, cachePath string, src Source,
 		pages:          map[string]*semPage{}, vecs: map[string][]float32{}, pageVecs: map[string][]float32{},
 		tasks: map[string]string{}, queries: map[string][]float32{}, rowsGen: -1,
 		scores: map[string]queryScores{}, wake: make(chan struct{}, 1)}
+	x.newSyncs()
 	x.loadCache()
 	return x
 }
@@ -600,7 +608,8 @@ func (x *Index) loadCache() {
 	x.ready.Store(len(pages) > 0)
 }
 
-func (x *Index) saveCache() {
+// saveCache writes the index as its cache file; the caller says an error.
+func (x *Index) saveCache() error {
 	vectors := make(map[string]string, len(x.vecs))
 	for h, v := range x.vecs {
 		vectors[h] = encodeVec(v)
@@ -614,9 +623,7 @@ func (x *Index) saveCache() {
 	if err == nil {
 		err = writeCache(x.CachePath, b)
 	}
-	if err != nil {
-		Logf("could not write %s: %v", x.CachePath, err)
-	}
+	return err
 }
 
 // writeCache writes b as the cache file at path, whole into place.
@@ -653,17 +660,22 @@ func semanticChunks(title, body string) [][2]string {
 }
 
 // Sync brings the vectors in line with the pages on disk: it embeds new and
-// changed sections and drops deleted pages. Whether anything changed.
+// changed sections and drops deleted pages. Whether anything changed. One a
+// Drop ends keeps what it has embedded and leaves the rest as it was, for
+// the sync the Drop asks for.
 func (x *Index) Sync() bool {
 	x.syncMu.Lock()
 	defer x.syncMu.Unlock()
-	return x.doSync()
+	x.mu.Lock()
+	ctx := x.syncCtx
+	x.mu.Unlock()
+	return x.doSync(ctx)
 }
 
 // doSync: sync's work, called with syncMu held. It reads the index's state
 // without mu, as only a sync replaces it, and takes mu only to replace it
 // (replaceState).
-func (x *Index) doSync() bool {
+func (x *Index) doSync(ctx context.Context) bool {
 	current, order, unlisted, err := x.src.Files()
 	if err != nil {
 		Logf("the pages couldn't be listed, the index kept as it is: %v", err)
@@ -677,12 +689,12 @@ func (x *Index) doSync() bool {
 	}
 	changed := len(pages) != len(x.pages)
 	todo := &embedTodo{have: x.vecs, texts: map[string]string{}}
-	if x.readChangedPages(current, order, pages, todo) {
+	if x.readChangedPages(ctx, current, order, pages, todo) {
 		changed = true
 	}
 	tasks, taskOrder := x.wantTasks(todo)
 	changed = changed || !maps.Equal(tasks, x.tasks)
-	newVecs := x.embedWanted(todo, pages)
+	newVecs := x.embedWanted(ctx, todo, pages)
 	if !changed && len(newVecs) == 0 {
 		return false
 	}
@@ -721,11 +733,15 @@ func (t *embedTodo) want(h, text string) {
 
 // readChangedPages reads the pages whose file is new or has another stamp
 // than pages has for it, makes each its chunks in pages, and wants the
-// chunks that have no vector. Whether it read any. Called with syncMu
-// held; it reads no index state but through todo.
-func (x *Index) readChangedPages(current map[string]File, order []string, pages map[string]*semPage, todo *embedTodo) bool {
+// chunks that have no vector. Whether it read any. Once ctx ends the rest
+// stay as pages has them. Called with syncMu held; it reads no index state
+// but through todo.
+func (x *Index) readChangedPages(ctx context.Context, current map[string]File, order []string, pages map[string]*semPage, todo *embedTodo) bool {
 	changed := false
 	for _, slug := range order {
+		if ctx.Err() != nil {
+			break
+		}
 		f := current[slug]
 		if old := pages[slug]; old != nil && old.Stamp == f.Stamp {
 			continue
@@ -786,19 +802,20 @@ func (x *Index) wantTasks(todo *embedTodo) (map[string]string, []string) {
 }
 
 // embedWanted embeds what todo wants and says in the log when embedding
-// starts or stops failing (failed). The vectors it made; on a failure,
-// those of the batches done, and pages has the pages whose sections it
+// starts or stops failing (failed); ended by ctx is no failure. The vectors it made; on a failure,
+// or ended, those of the batches done, and pages has the pages whose sections it
 // couldn't embed as the index had them (retryUnembedded). Called with
 // syncMu held.
-func (x *Index) embedWanted(todo *embedTodo, pages map[string]*semPage) map[string][]float32 {
+func (x *Index) embedWanted(ctx context.Context, todo *embedTodo, pages map[string]*semPage) map[string][]float32 {
 	newVecs := map[string][]float32{}
 	if len(todo.order) > 0 {
-		if err := x.embedAll(todo.order, todo.texts, newVecs); err == nil {
+		err := x.embedAll(ctx, todo.order, todo.texts, newVecs)
+		if err == nil {
 			if x.failed.Swap(false) {
 				Logf("embedding works again")
 			}
 		} else {
-			if !x.failed.Swap(true) {
+			if ctx.Err() == nil && !x.failed.Swap(true) {
 				Logf("embedding failed, search falls back to keywords: %v", err)
 			}
 			retryUnembedded(pages, x.pages, x.vecs, newVecs)
@@ -832,7 +849,9 @@ func retryUnembedded(pages, old map[string]*semPage, had, got map[string][]float
 func (x *Index) replaceState(pages map[string]*semPage, tasks map[string]string, taskOrder []string, newVecs map[string][]float32) {
 	x.takeState(pages, tasks, taskOrder, newVecs)
 	x.ready.Store(true)
-	x.saveCache()
+	if err := x.saveCache(); err != nil {
+		Logf("could not write %s: %v", x.CachePath, err)
+	}
 }
 
 // takeState makes pages and tasks the index's, with the vectors they use
@@ -872,8 +891,8 @@ func (x *Index) takeState(pages map[string]*semPage, tasks map[string]string, ta
 }
 
 // embedDocs: the texts' unit vectors, one per text.
-func (x *Index) embedDocs(texts []string) ([][]float32, error) {
-	vecs, err := x.emb.EmbedDocs(texts)
+func (x *Index) embedDocs(ctx context.Context, texts []string) ([][]float32, error) {
+	vecs, err := x.emb.EmbedDocs(ctx, texts)
 	if err == nil && len(vecs) != len(texts) {
 		err = fmt.Errorf("%d vectors for %d texts", len(vecs), len(texts))
 	}
@@ -887,15 +906,18 @@ func (x *Index) embedDocs(texts []string) ([][]float32, error) {
 }
 
 // embedAll embeds the texts of hashes in batches of 64 into out; on an
-// error, out keeps the batches done.
-func (x *Index) embedAll(hashes []string, texts map[string]string, out map[string][]float32) error {
+// error, ctx's end between two among them, out keeps the batches done.
+func (x *Index) embedAll(ctx context.Context, hashes []string, texts map[string]string, out map[string][]float32) error {
 	for i := 0; i < len(hashes); i += 64 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		batch := hashes[i:min(i+64, len(hashes))]
 		in := make([]string, len(batch))
 		for j, h := range batch {
 			in[j] = texts[h]
 		}
-		vecs, err := x.embedDocs(in)
+		vecs, err := x.embedDocs(ctx, in)
 		if err != nil {
 			return err
 		}
@@ -1194,7 +1216,7 @@ func (x *Index) RelatedToText(slug, content string, known, exclude map[string]bo
 	}
 	fresh := map[string][]float32{}
 	if len(missing) > 0 {
-		got, err := x.embedDocs(texts)
+		got, err := x.embedDocs(context.Background(), texts)
 		if err != nil {
 			Logf("embedding failed, no related pages for %s: %v", slug, err)
 			return nil

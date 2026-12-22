@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,8 +36,8 @@ type recorder struct {
 	calls []string
 }
 
-func (r *recorder) EmbedDocs(texts []string) ([][]float32, error) {
-	vecs, err := r.conceptEmbedder.EmbedDocs(texts)
+func (r *recorder) EmbedDocs(ctx context.Context, texts []string) ([][]float32, error) {
+	vecs, err := r.conceptEmbedder.EmbedDocs(ctx, texts)
 	if err == nil {
 		r.calls = append(r.calls, texts...)
 	}

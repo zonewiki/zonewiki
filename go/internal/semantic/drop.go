@@ -4,6 +4,7 @@
 package semantic
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,46 +16,84 @@ import (
 
 // Drop takes the pages gone says to, and the tasks there says aren't there,
 // out of the index, with the vectors only they used, embedding nothing, and
-// then out of its cache file (DropSaved). It waits for a sync that runs,
-// which a first one, over the whole wiki, makes long.
+// then out of its cache file (DropSaved; a damaged one is written anew from
+// the index). A sync that runs is ended (endSyncs), as the caller holds
+// every write of the wiki up, and the worker told to sync again after it:
+// what the ended one had left is embedded then.
 func (x *Index) Drop(gone func(slug string) bool, there func(taskID string) bool) error {
+	x.endSyncs()
 	x.syncMu.Lock()
+	defer x.Poke()
 	defer x.syncMu.Unlock()
+	x.newSyncs()
 	pages, tasks := maps.Clone(x.pages), maps.Clone(x.tasks)
 	maps.DeleteFunc(pages, func(slug string, _ *semPage) bool { return gone(slug) })
 	maps.DeleteFunc(tasks, func(id, _ string) bool { return !there(id) })
 	order := slices.DeleteFunc(slices.Clone(x.taskOrder), func(id string) bool { return !there(id) })
 	x.takeState(pages, tasks, order, nil)
-	return DropSaved(x.CachePath, gone, there)
+	damaged, err := dropSaved(x.CachePath, gone, there)
+	if damaged {
+		if err = x.saveCache(); err != nil {
+			err = fmt.Errorf("the semantic search's cache can't be written: %w", err)
+		}
+	}
+	return err
+}
+
+// endSyncs ends the sync that runs, and one that waits for syncMu once it
+// has it: after the batch it is in, its download at once.
+func (x *Index) endSyncs() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.endSync()
+}
+
+// newSyncs: the syncs from now on run to their end again (endSyncs).
+func (x *Index) newSyncs() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.syncCtx, x.endSync = context.WithCancel(context.Background())
 }
 
 // DropSaved takes the pages gone says to, and the tasks there says aren't
 // there, out of the cache file at path, with the vectors only they used;
 // all else of it stays as it is, whatever model or version it is of. No
-// file is nothing to do. One that can't be read as a cache is an error, in
-// words that give nothing of it, and stays. Called while no Index writes it
-// (its syncMu held, or none made).
+// file is nothing to do. A damaged one, which isn't a cache, is deleted: no
+// Index takes it, and the next makes it anew. One that can't be read is an
+// error and stays. Called while no Index has the file.
 func DropSaved(path string, gone func(slug string) bool, there func(taskID string) bool) error {
+	damaged, err := dropSaved(path, gone, there)
+	if damaged {
+		if err = os.Remove(path); err != nil {
+			err = fmt.Errorf("the semantic search's cache, which is damaged, can't be deleted: %w", err)
+		}
+	}
+	return err
+}
+
+// dropSaved: DropSaved, but a damaged file left as it is, for the caller.
+// Called while no Index writes the file (its syncMu held, or none made).
+func dropSaved(path string, gone func(slug string) bool, there func(taskID string) bool) (damaged bool, err error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return false, nil
 	} else if err != nil {
-		return fmt.Errorf("the semantic search's cache can't be read: %w", err)
+		return false, fmt.Errorf("the semantic search's cache can't be read: %w", err)
 	}
 	c, err := readSaved(b)
 	if err != nil {
-		return fmt.Errorf("the semantic search's cache %s can't be read as one (the file may be deleted: it is made anew)", path)
+		return true, nil
 	}
 	if !c.drop(gone, there) {
-		return nil
+		return false, nil
 	}
 	if b, err = c.text(); err == nil {
 		err = writeCache(path, b)
 	}
 	if err != nil {
-		return fmt.Errorf("the semantic search's cache can't be written: %w", err)
+		return false, fmt.Errorf("the semantic search's cache can't be written: %w", err)
 	}
-	return nil
+	return false, nil
 }
 
 // savedCache: a cache file as DropSaved changes it: its members, the three

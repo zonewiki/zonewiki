@@ -14,6 +14,7 @@ package semantic
 // client for the model's files, the package's one use of net/http.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -22,7 +23,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 	"zonewiki/internal/encoder"
 	"zonewiki/internal/tokenizer"
@@ -38,16 +38,16 @@ const (
 type modelEmbedder struct {
 	folder string
 
-	mu    sync.Mutex // guards loading
-	tok   *tokenizer.Tokenizer
-	model *encoder.Model
+	loading chan struct{} // held (sent into) by who loads the model: a lock whose wait can end
+	tok     *tokenizer.Tokenizer
+	model   *encoder.Model
 }
 
 // NewModelEmbedder: the model in folder, loaded on first use (under a
 // second); downloaded first when its files are missing (a local run; the
 // image has them).
 func NewModelEmbedder(folder string) Embedder {
-	return &modelEmbedder{folder: folder}
+	return &modelEmbedder{folder: folder, loading: make(chan struct{}, 1)}
 }
 
 // Name is what the cache file is kept under: the name it had when
@@ -59,15 +59,22 @@ func (e *modelEmbedder) Name() string { return "fastembed:" + defaultModel }
 // by.
 func (e *modelEmbedder) ModelName() string { return defaultModel }
 
-func (e *modelEmbedder) load() (*tokenizer.Tokenizer, *encoder.Model, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+// load: the tokenizer and the model, read and where missing downloaded
+// once; an error once ctx ends in the download, or in the wait for
+// another's.
+func (e *modelEmbedder) load(ctx context.Context) (*tokenizer.Tokenizer, *encoder.Model, error) {
+	select {
+	case e.loading <- struct{}{}:
+		defer func() { <-e.loading }()
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	}
 	if e.model != nil {
 		return e.tok, e.model, nil
 	}
 	if !modelPresent(e.folder) {
 		Logf("downloading %s to %s", defaultModel, e.folder)
-		if err := downloadModel(e.folder); err != nil {
+		if err := downloadModel(ctx, e.folder); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -90,18 +97,18 @@ func (e *modelEmbedder) load() (*tokenizer.Tokenizer, *encoder.Model, error) {
 }
 
 // EmbedDocs: a vector for each text, the model loaded first where it isn't
-// yet (load); nil for no text, without loading it.
-func (e *modelEmbedder) EmbedDocs(texts []string) ([][]float32, error) {
+// yet (load, which ctx ends); nil for no text, without loading it.
+func (e *modelEmbedder) EmbedDocs(ctx context.Context, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
-	return e.embed(texts)
+	return e.embed(ctx, texts)
 }
 
 // EmbedQuery: a query's vector, made as a passage's is: the model takes no
 // prefixes.
 func (e *modelEmbedder) EmbedQuery(text string) ([]float32, error) {
-	vecs, err := e.embed([]string{text})
+	vecs, err := e.embed(context.Background(), []string{text})
 	if err != nil {
 		return nil, err
 	}
@@ -111,8 +118,8 @@ func (e *modelEmbedder) EmbedQuery(text string) ([]float32, error) {
 // embed: one unit vector per text. The texts go through the model
 // together (the encoder takes as many at a time as fit its memory), each
 // on its own tokens: none is padded to another's length.
-func (e *modelEmbedder) embed(texts []string) ([][]float32, error) {
-	tok, model, err := e.load()
+func (e *modelEmbedder) embed(ctx context.Context, texts []string) ([][]float32, error) {
+	tok, model, err := e.load(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -166,8 +173,8 @@ var modelURL = func(name string) string {
 
 // downloadModel fetches the model files the folder doesn't have yet, each
 // checked against its hash before it takes its name (a half download or a
-// changed file never counts as the model).
-func downloadModel(folder string) error {
+// changed file never counts as the model). ctx's end ends it.
+func downloadModel(ctx context.Context, folder string) error {
 	client := &http.Client{Transport: &http.Transport{
 		Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 60 * time.Second}}
 	for _, f := range modelFiles {
@@ -179,7 +186,11 @@ func downloadModel(folder string) error {
 			return err
 		}
 		url := modelURL(f.name)
-		resp, err := client.Get(url)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := client.Do(req)
 		if err != nil {
 			return err
 		}

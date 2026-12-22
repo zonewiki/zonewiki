@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -57,7 +59,7 @@ func TestModelVectorsAreOnnxruntimes(t *testing.T) {
 		{0.02263759, -0.02401325, -0.06701673, -0.012396742, -0.043436375, 0.0011556448},
 	}
 	emb := NewModelEmbedder(dir)
-	vecs, err := emb.EmbedDocs(texts)
+	vecs, err := emb.EmbedDocs(t.Context(), texts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +89,7 @@ func TestModelVectorsAreOnnxruntimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("as a query", q, golden[0])
-	alone, err := emb.EmbedDocs(texts[1:2])
+	alone, err := emb.EmbedDocs(t.Context(), texts[1:2])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +98,7 @@ func TestModelVectorsAreOnnxruntimes(t *testing.T) {
 			t.Fatalf("a text alone differs from itself in a batch at %d: %v, %v", j, alone[0][j], vecs[1][j])
 		}
 	}
-	if none, err := emb.EmbedDocs(nil); err != nil || none != nil {
+	if none, err := emb.EmbedDocs(t.Context(), nil); err != nil || none != nil {
 		t.Errorf("no texts: %v, %v", none, err)
 	}
 }
@@ -120,7 +122,7 @@ func TestDownloadModel(t *testing.T) {
 		{"sub/model.safetensors", sum("weights")}, {"tokenizer.json", sum("vocab")}}
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "tokenizer.json"), []byte("vocab"), 0o666)
-	if err := downloadModel(dir); err != nil || !reflect.DeepEqual(fetched, []string{"sub/model.safetensors"}) {
+	if err := downloadModel(t.Context(), dir); err != nil || !reflect.DeepEqual(fetched, []string{"sub/model.safetensors"}) {
 		t.Fatalf("fetched %v: %v", fetched, err)
 	}
 	if readFile(t, filepath.Join(dir, "sub", "model.safetensors")) != "weights" || !modelPresent(dir) {
@@ -129,7 +131,7 @@ func TestDownloadModel(t *testing.T) {
 
 	files["sub/model.safetensors"] = "tampered"
 	dir = t.TempDir()
-	if err := downloadModel(dir); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+	if err := downloadModel(t.Context(), dir); err == nil || !strings.Contains(err.Error(), "SHA-256") {
 		t.Errorf("a changed file: %v", err)
 	}
 	if exists(filepath.Join(dir, "sub", "model.safetensors")) || exists(filepath.Join(dir, "sub", "model.safetensors.part")) {
@@ -140,4 +142,64 @@ func TestDownloadModel(t *testing.T) {
 func exists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
+}
+
+// dropStalled: a server of model files whose first answer's body stalls
+// until the request ends, and which has no file from then on; asked says
+// how often it was.
+func dropStalled(t *testing.T) (asked *atomic.Int32) {
+	t.Helper()
+	asked = &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) > 1 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", "1000")
+		_, _ = w.Write([]byte("part"))
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	was := modelURL
+	modelURL = func(name string) string { return srv.URL + "/" + name }
+	t.Cleanup(func() { srv.CloseClientConnections(); srv.Close(); modelURL = was })
+	return asked
+}
+
+// A Drop ends a sync whose model's download stalls, and the sync that
+// follows asks for the file again.
+func TestDropEndsAStalledDownload(t *testing.T) {
+	asked := dropStalled(t)
+	wk := newTestWiki(t, map[string]string{"p1": "# P1\n", "p10": "# P10\n"})
+	x := testIndex(wk, NewModelEmbedder(t.TempDir()), nil)
+	x.Start()
+	dropWait(t, "no download", func() bool { return asked.Load() == 1 })
+	dropEnds(t, x)
+	dropWait(t, "the ended sync didn't run again", x.Failing) // the second answer, a 404, is a failure
+	x.syncMu.Lock()                                           // until it has written its file
+	defer x.syncMu.Unlock()
+	if n := asked.Load(); n != 2 {
+		t.Errorf("asked %d times", n)
+	}
+}
+
+// A Drop ends a sync that waits for the download a query began, too.
+func TestDropEndsASyncBehindAQuerysDownload(t *testing.T) {
+	asked := dropStalled(t)
+	wk := newTestWiki(t, map[string]string{"p10": "# P10\n"})
+	emb := NewModelEmbedder(t.TempDir()).(*modelEmbedder)
+	x := testIndex(wk, emb, nil)
+	var synced sync.WaitGroup
+	go func() { _, _ = emb.EmbedQuery("a query") }()
+	dropWait(t, "no download", func() bool { return asked.Load() == 1 })
+	synced.Go(func() { x.Sync() })
+	dropWait(t, "no sync", func() bool {
+		if x.syncMu.TryLock() {
+			x.syncMu.Unlock()
+			return false
+		}
+		return true
+	})
+	dropEnds(t, x)
+	synced.Wait()
 }

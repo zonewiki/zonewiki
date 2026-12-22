@@ -1,15 +1,19 @@
 package semantic
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // The cache file loses the pages and tasks named and the vectors only they
-// used, and keeps what another version wrote; one that isn't a cache is an
-// error and stays.
+// used, and keeps what another version wrote; one that isn't a cache goes,
+// and one that can't be read is an error and stays.
 func TestDropSavedTakesPagesTasksAndTheirVectors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "embeddings.json")
 	gone := func(slug string) bool { return strings.HasPrefix(slug, "dev/") }
@@ -36,11 +40,160 @@ func TestDropSavedTakesPagesTasksAndTheirVectors(t *testing.T) {
 		if err := os.WriteFile(path, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := DropSaved(path, gone, there); err == nil || strings.Contains(err.Error(), "markedpage") {
-			t.Errorf("%q: %v", bad, err)
+		if err := DropSaved(path, gone, there); err != nil || exists(path) {
+			t.Errorf("a damaged one, %q: there %v, %v", bad, exists(path), err)
 		}
-		if b, _ := os.ReadFile(path); string(b) != bad {
-			t.Errorf("%q written over: %q", bad, b)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := DropSaved(path, gone, there); err == nil || !exists(path) {
+		t.Errorf("one that can't be read: %v", err)
+	}
+}
+
+// dropDev: the arguments of a Drop of the pages p<n> with n below 10, and
+// of no task.
+func dropDev(slug string) bool { return len(slug) == len("p1") }
+
+func dropNoTask(string) bool { return true }
+
+// dropEnds: Drop, which must end by itself; a test's failure where it
+// doesn't.
+func dropEnds(t *testing.T, x *Index) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- x.Drop(dropDev, dropNoTask) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
 		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the drop waits for the sync")
+	}
+}
+
+// dropWait: until is true soon.
+func dropWait(t *testing.T, what string, until func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); !until(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal(what)
+		}
+	}
+}
+
+// heldEmbedder: the concept embedder, its second batch held until its sync
+// is ended, and done then.
+type heldEmbedder struct {
+	conceptEmbedder
+	held    chan struct{} // closed once the second batch is in hand
+	batches atomic.Int32
+}
+
+func (h *heldEmbedder) EmbedDocs(ctx context.Context, texts []string) ([][]float32, error) {
+	if h.batches.Add(1) == 2 {
+		close(h.held)
+		<-ctx.Done()
+	}
+	return h.conceptEmbedder.EmbedDocs(ctx, texts)
+}
+
+// A Drop ends a sync that embeds after the batch in hand: what is done
+// stays, the pages dropped are in neither index nor file, and the rest are
+// embedded by the sync that follows by itself.
+func TestDropEndsASyncBetweenBatches(t *testing.T) {
+	wk := newTestWiki(t, nil)
+	const pages = 200 // four batches of 64
+	for i := range pages {
+		putPage(t, wk, "p"+strconv.Itoa(i), "# P"+strconv.Itoa(i)+"\n\nbackup "+strconv.Itoa(i)+"\n")
+	}
+	emb := &heldEmbedder{conceptEmbedder: newRecorder().conceptEmbedder, held: make(chan struct{})}
+	x := testIndex(wk, emb, nil)
+	var listing atomic.Pointer[chan struct{}] // what the next sync waits for
+	files := x.src.Files
+	x.src.Files = func() (map[string]File, []string, func(string) bool, error) {
+		if c := listing.Load(); c != nil {
+			<-*c
+		}
+		return files()
+	}
+	x.Start()
+	<-emb.held
+	next := make(chan struct{})
+	listing.Store(&next)
+	for i := range 10 {
+		if err := os.Remove(filepath.Join(wk.dir, "p"+strconv.Itoa(i)+".md")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dropEnds(t, x)
+	if n := emb.batches.Load(); n != 2 {
+		t.Errorf("%d batches, want the two done before the end", n)
+	}
+	indexed := func() (n, dropped int) {
+		x.mu.Lock()
+		defer x.mu.Unlock()
+		for slug, p := range x.pages {
+			if n++; dropDev(slug) {
+				dropped++
+			}
+			if x.vecs[p.Chunks[0][0]] == nil {
+				t.Errorf("%s has no vector", slug)
+			}
+		}
+		return n, dropped
+	}
+	if n, dropped := indexed(); n == 0 || n > 128 || dropped > 0 {
+		t.Errorf("%d pages kept of the batches done, %d of them dropped ones", n, dropped)
+	}
+	if text := readFile(t, x.CachePath); strings.Contains(text, `"p1"`) || !strings.Contains(text, `"p1`) {
+		t.Error("the file isn't the index without the pages dropped")
+	}
+	if x.Failing() {
+		t.Error("an ended sync is told as a failing model")
+	}
+	close(next)
+	dropWait(t, "the ended sync didn't run again", func() bool { n, _ := indexed(); return n == pages-10 })
+	x.syncMu.Lock() // until it has written its file
+	defer x.syncMu.Unlock()
+}
+
+// A Drop that can't write the file is an error, a damaged file is written
+// anew from the index, and the tasks that are no more go from memory too.
+func TestDropWritesItsFile(t *testing.T) {
+	wk := newTestWiki(t, map[string]string{"p1": "# P1\n\nbackup\n", "p10": "# P10\n\ncar\n"})
+	x := testIndex(wk, newRecorder(), func() []Task {
+		return []Task{{ID: "t1", Hash: "h1", Text: func() string { return "sleep" }}, {ID: "t2", Hash: "h2", Text: func() string { return "money" }}}
+	})
+	x.Sync()
+	folder := filepath.Dir(x.CachePath)
+	tmp := filepath.Join(folder, strings.TrimSuffix(filepath.Base(x.CachePath), ".json")+"."+strconv.Itoa(os.Getpid())+".tmp")
+	if err := os.Mkdir(tmp, 0o700); err != nil { // in the way of its write
+		t.Fatal(err)
+	}
+	there := func(id string) bool { return id == "t1" }
+	if err := x.Drop(dropDev, there); err == nil {
+		t.Error("a file that can't be written is no error")
+	}
+	if _, ok := x.tasks["t2"]; ok || x.vecs["h2"] != nil || x.vecs["h1"] == nil || len(x.taskOrder) != 1 {
+		t.Errorf("the tasks: %v", x.taskOrder)
+	}
+	if err := os.WriteFile(x.CachePath, []byte(`{"pages":{"p1`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.Drop(dropDev, there); err == nil {
+		t.Error("a damaged file that can't be written anew is no error")
+	}
+	if err := os.Remove(tmp); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.Drop(dropDev, there); err != nil {
+		t.Fatal(err)
+	}
+	again := testIndex(wk, newRecorder(), nil)
+	if again.pages["p1"] != nil || again.pages["p10"] == nil || again.vecs["h1"] == nil || again.vecs["h2"] != nil {
+		t.Error("the damaged file isn't the index's")
 	}
 }

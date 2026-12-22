@@ -659,7 +659,7 @@ var semanticHTTP = map[string][]string{
 // semanticHTTPNames: the names of net/http the file that downloads the
 // model may use: a client, its transport and proxy, and the status of an
 // answer. No server, handler, request or response writer.
-var semanticHTTPNames = []string{"Client", "ProxyFromEnvironment", "StatusOK", "Transport"}
+var semanticHTTPNames = []string{"Client", "MethodGet", "NewRequestWithContext", "ProxyFromEnvironment", "StatusOK", "Transport"}
 
 // storeImports: the packages of Zonewiki the wiki's store
 // (go/internal/store: the commits, the settings in effect and their

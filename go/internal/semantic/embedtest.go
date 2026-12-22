@@ -8,6 +8,7 @@ package semantic
 // the server its embedder, floors and state as this flag.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"zonewiki/internal/textsearch"
@@ -38,7 +39,7 @@ func (e *conceptEmbedder) vec(text string) []float32 {
 
 // EmbedDocs: each text's count of each concept's words; an error for every
 // text while the tests have it fail, as a model that can't be had.
-func (e *conceptEmbedder) EmbedDocs(texts []string) ([][]float32, error) {
+func (e *conceptEmbedder) EmbedDocs(_ context.Context, texts []string) ([][]float32, error) {
 	if e.fail {
 		return nil, errors.New("model unavailable")
 	}
