@@ -399,6 +399,62 @@ func TestMakePrivateTakesTasksStoredOutOfOrder(t *testing.T) {
 	}
 }
 
+// Make private refused for what a private space shed alice removed left,
+// its list attic alone, says what to do, and doing it works: shed made again with Only
+// me brings attic back, the made space's pages move into it, and Make
+// private again takes its lists along beside attic and ends it. On SQLite alone:
+// on git the removed space's folder is in the way first, the host's to
+// move.
+func TestSQLiteMakePrivateOverKeptListsByItsAdvice(t *testing.T) {
+	if store.OpenerInUse() == nil {
+		t.Skip("on git a removed space's folder is the host's to move")
+	}
+	wk := shedWithLists(t)
+	alice := access.AsUser("alice")
+	spacesWriteSpace(t, wk, "~alice/shed", "title = Mine\n")
+	if _, err := pendingListsLanded(wk.TaskFiles, shedPrivate, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "attic", Owner: shedPrivate}}}); err != nil {
+		t.Fatal(err)
+	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.RemovePrivateSpaceOp(ph, alice, "shed", removeYes(ph, wk, alice, "shed")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	err := makePrivateNow(t, wk, alice, "shed")
+	if !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Fatalf("made private over the lists kept: %v", err)
+	}
+	if step := "make it your private space with Only me under Make a space first"; !strings.Contains(err.Error(), step) {
+		t.Errorf("the refusal doesn't say %q: %v", step, err)
+	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", ""); err != nil {
+			t.Fatal(err)
+		}
+		for _, page := range []string{"beds", "plan"} {
+			from, to := layouttest.Space("shed", page), layouttest.Private("alice", "shed", page)
+			_, _, err := wk.RenamePageOp(ph, alice, from, to, "", "")
+			if ask, ok := errors.AsType[*shared.AskError](err); ok {
+				_, _, err = wk.RenamePageOp(ph, alice, from, to, "", ask.Digest())
+			}
+			if err != nil {
+				t.Fatalf("%s moved: %v", page, err)
+			}
+		}
+	})
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
+		t.Fatalf("Make private again: %v", err)
+	}
+	for _, list := range []string{"attic", "general", "later", "todo"} {
+		if wk.TaskFiles.ReadLists(shedPrivate).Find(list) == nil {
+			t.Errorf("the private space has no list %s", list)
+		}
+	}
+	if sp, _ := wk.Space("shed"); !sp.EndedPrivate {
+		t.Errorf("the made space isn't ended: %+v", sp)
+	}
+}
+
 // A space made private with its general, then shared again by Share…
 // of the private space: the list general goes along, with its task, as
 // any list does. In the SQLite store no one takes the ended name again
