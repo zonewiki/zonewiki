@@ -15,7 +15,34 @@ const { st } = app;
 
 const importanceSelect = document.getElementById('task-edit-importance' + app.sfx);
 
-let privateWas = false;   // as the modal opened: was the task in a private list
+// This opening of the dialog, a new object every openEditModal (a new
+// task's too): an answer that comes after a wait belongs to the opening it
+// was asked in, told by identity, not by the task's id. What the dialog
+// knows of the task being edited is on it, not in variables beside it.
+// A refused save brings back the same opening.
+const newOpening = () => ({
+  key: null,          // whose draft it takes and leaves (drafts)
+  // What the form held when an existing task's dialog opened (null for a new
+  // one): Save sends only what differs from it (changedFields), so a field
+  // someone else changed meanwhile isn't written back as it was then.
+  data: null,
+  waits: false,       // a Save waits for its files or its comment
+  reads: false,       // the user only reads the task (setReads)
+  task: null,         // the task the List field was filled for (null: a new one)
+  privateWas: false,  // as it opened: was the task in a private list
+  listAtOpen: '',     // the List field's choice as filled: the task's list
+  listWas: '',        // the field's choice, to go back to from New list…
+  autoInbox: false,   // a new task's Inbox that nobody chose (titleAssigns)
+  about: null,        // the page a new task is a point on (discussing)
+  sharedByEdit: false,   // the List field gave it to its user once (assignShared)
+  onCreated: null,    // called with a new task once it is saved
+});
+let opened = newOpening();   // a blank one before the first
+// The opening while the dialog shows it (null: none open): after a wait,
+// another one means it was closed meanwhile.
+const opening = () => app.modal.open ? opened : null;
+// The last opening, the dialog closed or not.
+const lastOpening = () => opened;
 
 // Edit modal Tags field: each tag is a chip; the input holds the one being
 // typed. Completing it (Tab/Enter on a suggestion), typing a comma or a
@@ -140,17 +167,15 @@ function editAssignee() {
 // before that the List field moved to the last used one by itself, and a
 // task went where nobody had looked. Save without one asks for it.
 // The title's @name of a new task assigns only in the user's Inbox that
-// nobody chose a list for (autoInbox: for as long as the List
+// nobody chose a list for (the opening's autoInbox: for as long as the List
 // field holds what the dialog put there):
 // in a private list the user chose, @name stays text. Choosing a list
 // oneself ends it.
-let autoInbox = false;
 // A point on a page (the page's Discuss…: openEditModal's `about`, the page's
 // title and the group whose page it is) is for the page's readers, so with
 // users it asks for a list others see as a task for someone else does, and
 // says so when more people see that list than see the page.
-let aboutPage = null;
-const discussing = () => !!aboutPage && document.body.dataset.team === '1';
+const discussing = () => !!opened.about && document.body.dataset.team === '1';
 // Someone else is named on the task: the chip, a name being typed, the
 // title's @name. Yourself doesn't count: a task in your Inbox is yours
 // already, and stays there without a question (Save sends no assignee).
@@ -162,7 +187,7 @@ const namedNow = () => {
 };
 const assignedNow = () => !!namedNow();
 const assigning = () => !!assigneeInput;
-const titleAssigns = () => !!assigneeInput && (!app.editPrivate() || autoInbox);
+const titleAssigns = () => !!assigneeInput && (!app.editPrivate() || opened.autoInbox);
 function syncAssigneeField() {
   if (!assigneeField) return;
   // Every task shows who has it: a shared one its assignee (or that no one
@@ -230,13 +255,10 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 // Its last choice, New list…, asks for a name (openNewList) and makes the
 // list, which is then the field's choice; the task goes into it with Save.
 const NEW_LIST = '/new';   // no list's ref: a name has no slash
-let listWas = '';          // the field's choice, to go back to from New list…
-let listTask = null;       // the task the field was filled for (null: a new one)
-let listAtOpen = '';       // the field's choice as filled: the task's list
 function fillLists(task, ref) {
   const sel = app.listSelect;
   if (!sel) return;
-  listTask = task || null;
+  opened.task = task || null;
   const shared = !!task && !task.private;   // a shared task: no private list
   const inbox = new Option((app.inboxPrivate ? '🔒 ' : '') + 'Inbox', '');
   // The Inbox is its user's alone: no place for a shared task.
@@ -245,7 +267,7 @@ function fillLists(task, ref) {
   if (inbox.disabled) inbox.dataset.off = '1';
   const options = [inbox];
   // A point on a page (Discuss…): the page's space's lists first.
-  const home = aboutPage?.home;
+  const home = opened.about?.home;
   const first = l => home && (l.space || 'main') === home ? 0 : 1;
   for (const l of [...app.listChoices].sort((a, b) => first(a) - first(b) || app.byListLabel(a.ref, b.ref))) {
     if (task && app.pendingList(l.ref)) continue;   // made for a new task only
@@ -262,7 +284,7 @@ function fillLists(task, ref) {
   options.push(new Option('New list…', NEW_LIST));
   sel.replaceChildren(...options);
   sel.value = unknown || app.listSet.has(ref) ? ref : '';
-  listWas = listAtOpen = sel.value;
+  opened.listWas = opened.listAtOpen = sel.value;
   app.showField('list', app.listChoices.length > 0 || unknown);
 }
 // The list the edited task is going to where that is not where it is: a
@@ -272,15 +294,15 @@ function fillLists(task, ref) {
 app.listGoing = () => {
   const isNew = !document.getElementById('task-edit-id' + app.sfx).value;
   if (!app.listSelect) return isNew ? '' : null;
-  return isNew || app.listSelect.value !== listAtOpen ? app.listSelect.value : null;
+  return isNew || app.listSelect.value !== opened.listAtOpen ? app.listSelect.value : null;
 };
 // Before the field's other listener: New list… is no list to sync to, so
 // the field goes back to what it said and the name is asked for.
 app.listSelect?.addEventListener('change', e => {
   const sel = app.listSelect;
-  if (sel.value !== NEW_LIST) { listWas = sel.value; return; }
+  if (sel.value !== NEW_LIST) { opened.listWas = sel.value; return; }
   e.stopImmediatePropagation();
-  sel.value = listWas;
+  sel.value = opened.listWas;
   openNewList();
 }, true);
 // New list…: a small dialog over the edit modal with the list's name and
@@ -297,7 +319,7 @@ const homeFor = home => !home || home === 'main' ? '' : home === 'private' ? 'pr
   : home.startsWith('private/') ? `private:${home.slice('private/'.length)}` : `group:${home}`;
 function openNewList() {
   const sel = app.listSelect;
-  const shared = !!listTask && !listTask.private;
+  const shared = !!opened.task && !opened.task.private;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal list-new-modal';
   putHtml(dlg, html`
@@ -319,7 +341,7 @@ function openNewList() {
   // for someone else, which needs a shared list).
   const ownSpace = app.listChoices.find(l => l.ref === sel.value)?.space || '';
   const own = ownSpace.startsWith('private/') ? homeFor(ownSpace) : 'private';
-  const preset = aboutPage ? homeFor(aboutPage.home) : app.editPrivate() && !assignedNow() ? own : null;
+  const preset = opened.about ? homeFor(opened.about.home) : app.editPrivate() && !assignedNow() ? own : null;
   const forField = listForField(app.appEl, 'task-new-list-for', { shared, preset });
   if (forField) error.before(forField.el);
   const close = () => { if (dlg.open) dlg.close(); };
@@ -361,7 +383,7 @@ function openNewList() {
       showNotice(`The list “${made.name || nameInput.value.trim()}” was made; no task was put in it.`);
       return;
     }
-    fillLists(listTask, made.ref);
+    fillLists(opened.task, made.ref);
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     close();
   });
@@ -371,10 +393,9 @@ function openNewList() {
 // A private task that the List field takes to a shared list is assigned to
 // its user, once: what was theirs stays in their My tasks unless they take
 // the name off.
-let sharedByEdit = false;
 function assignShared() {
-  if (!privateWas || sharedByEdit || app.editPrivate() || !assigneeInput || !people.users?.has(people.me)) return;
-  sharedByEdit = true;
+  if (!opened.privateWas || opened.sharedByEdit || app.editPrivate() || !assigneeInput || !people.users?.has(people.me)) return;
+  opened.sharedByEdit = true;
   if (!assigneeChip.words().length) setAssignee(people.me);
   syncAssigneeField();
 }
@@ -400,12 +421,12 @@ function syncListNote() {
   }
   const group = app.listGroup(app.listSelect?.value || '');
   const text = isNew ? '' : isPrivate ? 'Private: only you see this task.'
-    : privateWas && group ? `The members of the space ${app.spaceTitleOf(app.listSelect.value)} will see and change this task. It can’t be made private again.`
-    : privateWas ? 'Who is in the main space will see and change this task. It can’t be made private again.'
-    : listTask && app.widens(listTask, app.listSelect.value)
-      ? `Who is in the main space will see and change this task. Now only the members of the space ${app.spaceTitleOf(app.taskList(listTask))} do.`
-    : listTask && app.narrows(listTask, app.listSelect.value)
-      ? lostNote(app.narrows(listTask, app.listSelect.value)) : '';
+    : opened.privateWas && group ? `The members of the space ${app.spaceTitleOf(app.listSelect.value)} will see and change this task. It can’t be made private again.`
+    : opened.privateWas ? 'Who is in the main space will see and change this task. It can’t be made private again.'
+    : opened.task && app.widens(opened.task, app.listSelect.value)
+      ? `Who is in the main space will see and change this task. Now only the members of the space ${app.spaceTitleOf(app.taskList(opened.task))} do.`
+    : opened.task && app.narrows(opened.task, app.listSelect.value)
+      ? lostNote(app.narrows(opened.task, app.listSelect.value)) : '';
   app.listNote.hidden = !text;
   app.listNote.textContent = text;
 }
@@ -440,9 +461,9 @@ function syncTarget() {
   targetEl.classList.toggle('task-edit-target-warn', needsList || app.pendingList(ref));
   if (needsList) targetEl.textContent = needsListText();
   // A point on a group's page in a list others see too: the quote goes with it.
-  else if (discussing() && aboutPage.group && app.listGroup(ref) !== aboutPage.group) {
-    targetEl.textContent += app.listGroup(ref) ? ` Not the same people as see the page (the space ${aboutPage.groupTitle}).`
-      : ` That is more people than see the page (the space ${aboutPage.groupTitle}).`;
+  else if (discussing() && opened.about.group && app.listGroup(ref) !== opened.about.group) {
+    targetEl.textContent += app.listGroup(ref) ? ` Not the same people as see the page (the space ${opened.about.groupTitle}).`
+      : ` That is more people than see the page (the space ${opened.about.groupTitle}).`;
   }
   askForList(needsList);
 }
@@ -482,7 +503,7 @@ function askForList(on) {
 // (whom its @name may name depends on the list), so the lines of who sees
 // the task come after both.
 app.listSelect?.addEventListener('change', () => {
-  autoInbox = false;
+  opened.autoInbox = false;
   syncAssigneeField();
   app.syncMore();
   app.titleChanged();
@@ -500,28 +521,28 @@ app.listSelect?.addEventListener('change', () => {
 // instead of Focus's today) and `onCreated(task)`, called once it is saved.
 // `titles` instead of `title` makes one task per title (batch mode), and
 // onCreated gets them all (a null where creating failed, then it stops).
-let onCreated = null;
 // The task shown is one the user only reads (app.writesTask): the dialog
 // shows it as it is, its description as the card does, with nothing to
 // change, save or comment (task-reads, tasks.css), and Close.
-let readsTask = false;
 function setReads(task) {
-  readsTask = !!task && !app.writesTask(task);
-  app.modal.classList.toggle('task-reads', readsTask);
-  for (const el of [app.titleInput, editTagsInput]) el.readOnly = readsTask;
-  app.notesSurface.setReadOnly(readsTask);
+  const reads = opened.reads = !!task && !app.writesTask(task);
+  app.modal.classList.toggle('task-reads', reads);
+  for (const el of [app.titleInput, editTagsInput]) el.readOnly = reads;
+  app.notesSurface.setReadOnly(reads);
   for (const id of ['task-edit-props', 'task-edit-more', 'task-edit-assignee-field', 'task-edit-format']) {
-    document.getElementById(id + app.sfx)?.toggleAttribute('inert', readsTask);
+    document.getElementById(id + app.sfx)?.toggleAttribute('inert', reads);
   }
-  editTagsInput.closest('.task-field').toggleAttribute('inert', readsTask);
-  app.cancelBtn.textContent = readsTask ? 'Close' : 'Cancel';
+  editTagsInput.closest('.task-field').toggleAttribute('inert', reads);
+  app.cancelBtn.textContent = reads ? 'Close' : 'Cancel';
 }
 function openEditModal(taskId, opts) {
   const task = taskId ? st.tasks.find(t => t.id === taskId) : null;
-  aboutPage = !task && opts?.about || null;
+  // First of all: what is filled in below is this opening's.
+  opened = newOpening();
+  opened.about = !task && opts?.about || null;
   const defaultTags = opts?.tags || '';
   const givenTags = !!opts && 'tags' in opts;
-  onCreated = !task && opts?.onCreated || null;
+  opened.onCreated = !task && opts?.onCreated || null;
   app.startTitle(!task && opts?.titles);
   document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
   app.forgetUploads();
@@ -543,11 +564,10 @@ function openEditModal(taskId, opts) {
   importanceSelect.value = task?.importance || '';
   app.keepCb.checked = task ? !!task.keep : opts && 'keep' in opts ? !!opts.keep : app.initKeep;
   fillLists(task, task ? task.list || '' : opts && 'list' in opts ? opts.list || '' : app.newTaskList());
-  privateWas = !!task && !!task.private;
+  opened.privateWas = !!task && !!task.private;
   syncListNote();
   // Nobody chose the Inbox of a new task that starts there.
-  autoInbox = !task && app.inboxPrivate && !!app.listSelect && app.listSelect.value === '';
-  sharedByEdit = false;
+  opened.autoInbox = !task && app.inboxPrivate && !!app.listSelect && app.listSelect.value === '';
   // A new task starts with the user the filter names, as with its tags.
   setAssignee(task ? task.assignee || '' : opts && 'assignee' in opts ? opts.assignee || '' : app.filterDefaultAssignee());
   syncAssigneeField();
@@ -566,14 +586,14 @@ function openEditModal(taskId, opts) {
   // A new task's draft comes back where it was typed: a plain Add task's in
   // the next one, the editor's Make task's on the same line, Discuss…'s for
   // the same page (never several titles').
-  const key = task ? task.id : opts?.titles ? null
+  opened.key = task ? task.id : opts?.titles ? null
     : 'new ' + JSON.stringify([opts?.about || null, opts?.title || '', opts?.description || '']);
-  const draft = drafts.get(key)?.[0];
+  const draft = drafts.get(opened.key)?.[0];
   if (draft) fillForm(task, draft);
   setReads(task);
-  opened = { key, data: draft ? draft.base : task ? formData(assigning() ? editAssignee() : null) : null };
+  opened.data = draft ? draft.base : task ? formData(assigning() ? editAssignee() : null) : null;
   app.modal.showModal();
-  if (readsTask && task.description) app.setNotesPreview(true, false);
+  if (opened.reads && task.description) app.setNotesPreview(true, false);
   // A task someone gave you, opened: no longer new, and its History here says so.
   if (task) app.markSeen(task.id)?.then(seen => {
     if (seen && app.modal.open && document.getElementById('task-edit-id' + app.sfx).value === seen.id) app.renderHistory(seen);
@@ -582,7 +602,7 @@ function openEditModal(taskId, opts) {
   if (task && opts?.tell) {
     // Tell…: a comment that starts with @, the names offered at once.
     app.startTell();
-  } else if (task && opts?.focusComment && !readsTask) app.openCommentBox();
+  } else if (task && opts?.focusComment && !opened.reads) app.openCommentBox();
   else (app.batch() ? editTagsInput : app.titleInput).focus();
 }
 
@@ -593,7 +613,7 @@ app.cancelBtn.addEventListener('click', () => { editTagAc?.hide(); assigneeAc?.h
 // at once (close only after the key), so the next key already works.
 const blurInside = () => { if (app.modal.contains(document.activeElement)) document.activeElement.blur(); };
 app.modal.addEventListener('cancel', blurInside);
-app.modal.addEventListener('close', () => { onCreated = null; blurInside(); });
+app.modal.addEventListener('close', () => { opened.onCreated = null; blurInside(); });
 
 // Ctrl+Enter / Ctrl+S save the task; Ctrl+Enter in the comment field saves
 // the comment.
@@ -606,7 +626,7 @@ app.modal.addEventListener('keydown', e => {
 // Alt+C: the comment field ("Write a comment…" is no stop for Tab).
 app.modal.addEventListener('keydown', e => {
   if (e.code !== 'KeyC' || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (!st.commentsTaskId || readsTask) return;   // a new task has no comments yet, nor one the user only reads
+  if (!st.commentsTaskId || opened.reads) return;   // a new task has no comments yet, nor one the user only reads
   e.preventDefault(); e.stopPropagation();
   app.toComment();
 }, true);
@@ -669,8 +689,8 @@ function fillForm(task, draft) {
   // The list first: whom the field can name depends on it. Set without
   // its change event, which would give the task to who shares it.
   if ('list' in typed) fillLists(task, typed.list);
-  autoInbox = draft.autoInbox;
-  sharedByEdit = draft.sharedByEdit;
+  opened.autoInbox = draft.autoInbox;
+  opened.sharedByEdit = draft.sharedByEdit;
   syncListNote();
   if ('assignee' in typed) setAssignee(typed.assignee || '');
   syncAssigneeField();
@@ -681,24 +701,12 @@ function fillForm(task, draft) {
   showNotice(`What you typed in “${typed.title}” is back: it wasn’t saved yet.`);
 }
 
-// This opening of the dialog, a new object every openEditModal (a new
-// task's too): an answer that comes after a wait belongs to the opening it
-// was asked in. Its data is what the form held when an existing task's
-// dialog opened (null for a new one): Save sends only what differs from it
-// (changedFields), so a field someone else changed meanwhile isn't written
-// back as it was when the dialog opened. A refused save brings back the same
-// opening.
-let opened = null;
-// Which opening this is (null: none open): after a wait, another one means
-// it was closed meanwhile.
-const opening = () => app.modal.open ? opened : null;
-// No other opening since mine (the dialog may be closed meanwhile): `opened === mine`.
 // The fields of data that differ from what the dialog opened with. The
 // repeat's three go together (the server reads them as one), and a
 // private task's assignee with the list that shares it. A changed title or description says what it started from
 // (was): the server refuses it when the task's is another text by now.
 function changedFields(data) {
-  const was0 = opened?.data;
+  const was0 = opened.data;
   if (!was0) return data;
   const same = k => JSON.stringify(data[k]) === JSON.stringify(was0[k]);
   const rec = ['rec_type', 'rec_interval', 'rec_from'];
@@ -708,7 +716,7 @@ function changedFields(data) {
     if (!same(k)) out[k] = data[k];
   }
   if (!rec.every(same)) for (const k of rec) out[k] = data[k];
-  if ('list' in out && privateWas && !app.editPrivate()) {
+  if ('list' in out && opened.privateWas && !app.editPrivate()) {
     // Who has it goes with a share, also when it is no one: without a word
     // the server gives a task to who shares it (sharedBy in go/internal/wiki/tasks.go).
     if ('assignee' in data) out.assignee = data.assignee;
@@ -728,7 +736,7 @@ function refuseList(why) {
 
 app.form.addEventListener('submit', async e => {
   e.preventDefault();
-  if (readsTask) return;   // nothing to save
+  if (opened.reads) return;   // nothing to save
   // A name typed into Assignee that names no one: say so, save nothing.
   if (assigning() && editAssignee() === undefined) return refuseAssignee();
   // A file still uploading: Save waits, the dialog open, so the text it
@@ -755,8 +763,8 @@ app.form.addEventListener('submit', async e => {
     // A line for someone else on a private list: as for one task (below),
     // nothing is sent until List names a shared list.
     if (app.batchNeeds(data.assignee).some(Boolean)) return refuseList('A task for someone else needs a shared list');
-    const titles = app.batch(), created = onCreated;
-    onCreated = null;
+    const titles = app.batch(), created = opened.onCreated;
+    opened.onCreated = null;
     app.modal.close();
     const made = await app.saveBatch(titles, data);
     created?.(made);
@@ -770,14 +778,14 @@ app.form.addEventListener('submit', async e => {
   if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('A task for someone else needs a shared list');
   // A point on a page, still in the user's Inbox: nobody else would see it.
   if (!id && discussing() && app.listSelect && app.isPrivateList(data.list || '')) return refuseList('Choose a list the page’s readers see');
-  const created = onCreated, mine = opened;
+  const created = opened.onCreated, mine = opened;
   // A refused save (a text someone else changed meanwhile, a list that
   // won't do): the dialog comes back with what was typed still in it. Once
   // another dialog opened meanwhile, that one is left alone: what was typed
   // is kept for the task's next opening (drafts), and a notice says so.
-  const draft = { key: mine.key, typed: formData(assignee), base: mine.data, autoInbox, sharedByEdit };
+  const draft = { key: mine.key, typed: formData(assignee), base: mine.data, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
   const refused = () => {
-    if (opened === mine) { onCreated = created; app.modal.showModal(); return; }
+    if (opened === mine) { mine.onCreated = created; app.modal.showModal(); return; }
     if (mine.key === null) return;   // nowhere to bring it back (not reached: several titles are made apart)
     drafts.set(draft.key, [...drafts.get(draft.key) || [], draft]);
     showNotice(`“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`);
@@ -785,7 +793,7 @@ app.form.addEventListener('submit', async e => {
   if (id) {
     // Only what was changed here; nothing changed, nothing written.
     const changed = changedFields(data);
-    onCreated = null;
+    mine.onCreated = null;
     app.modal.close();
     if (!Object.keys(changed).length) return;
     if (await app.updateTask(id, changed)) drafts.delete(id);
@@ -796,7 +804,7 @@ app.form.addEventListener('submit', async e => {
   // does, the editor's Make task still waiting for it (onCreated).
   const sent = app.withId(data);
   draft.newId = sent.id;
-  onCreated = null;
+  mine.onCreated = null;
   app.modal.close();
   const task = await app.createTask(sent);
   if (!task) return refused();
@@ -822,5 +830,5 @@ app.wontDoBtn.addEventListener('click', () => {
   app.markWontDo(id);
 });
 
-return { assigneeNow, namedNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField, syncTarget, openEditModal, opening };
+return { assigneeNow, namedNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField, syncTarget, openEditModal, opening, lastOpening };
 }

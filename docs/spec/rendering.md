@@ -1007,6 +1007,9 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | `taskfit` | the header as it fits its width: what gives way so the filter field keeps room, the tabs under More ▾ |
 
 `app` holds what a part uses of the app (its elements and functions, as getters what is set later or changes), `app.st` the state the parts share (`st.tasks`, `st.activeView`, `st.selectedIds` …); what one part alone uses stays its own variable.
+What the edit modal knows of the task being edited is on its opening, a new object each time it opens:
+`app.opening()` while the modal shows it, else null; `app.lastOpening()` the same object once closed too.
+Openings are told apart by identity, not by the task's id.
 A part's functions go back into `app` for the others.
 `tests/test_task_app_wiring.py` reads the sources: every `app.name` a part uses is put on `app` by `tasks.js` or returned by a part, and by one of them only.
 
