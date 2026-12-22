@@ -200,7 +200,7 @@ func TestOnSQLiteLinksArePointed(t *testing.T) {
 
 // On SQLite bob, who writes in garden but not its guides, may not commit
 // the text its guide holds uncommitted (CommitFile, which the web asks
-// its own mayCommit before: a second guard); alice may.
+// its own MayCommit before: a second guard); alice may.
 func TestOnSQLiteAGuidesPendingTextIsCommittedByItsWriterAlone(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)

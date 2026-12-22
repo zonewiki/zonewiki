@@ -58,7 +58,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 		run  func(ph shared.PagesHeld, cn *Pages) error
 	}{
 		{"import home", func(*Pages) string { return "main/d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
-			_, _, err := cn.importHome(ph, alice, ImportInto{folder: "main/d/vault", home: "main/d/memo"})
+			_, _, _, err := cn.importHome(ph, alice, ImportInto{folder: "main/d/vault", home: "main/d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(ph shared.PagesHeld, cn *Pages) error {

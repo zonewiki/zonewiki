@@ -31,7 +31,8 @@ import (
 // wikilinker: render.Env.Wikilink for a render, [[Page]], [[Page|Label]],
 // [[Page#Section]], [[#Section]] as links; to a missing page with class
 // wikilink-missing, to a page hidden in sharing mode as its label only.
-// slugs: the wiki's pages (nil: listed now). f: where the text's links
+// slugs: the wiki's pages (nil: the request's, MayBeThere: a page that
+// couldn't be listed is linked as one there, never as missing). f: where the text's links
 // resolve from (place.ResolveLink: the written name where it is a page,
 // else its slug); a link it names no page by (under SpaceStores a space
 // no one's, a bare link from no space; the zero From) is its label alone.
@@ -49,10 +50,14 @@ import (
 // plain text. A section's
 // anchor is made from its code as written ([[Page#Run `make` now]]).
 func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From, markFrom string) func(inner string) (open, label, close string) {
-	if slugs == nil {
-		slugs = rq.SlugSet(sv.wk.Shared)
-	}
 	isPage := func(rel string) bool { return slugs[rel] }
+	if slugs == nil {
+		of := rq
+		if of == nil {
+			of = &shared.Req{} // listed once for all the text's links
+		}
+		isPage = func(rel string) bool { return of.MayBeThere(sv.wk.Shared, rel) }
+	}
 	return func(inner string) (string, string, string) {
 		page, section, label := mdtext.SplitWikilink(inner)
 		anchor := ""
@@ -77,8 +82,8 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From
 		}
 		css, query, title := "wikilink", "", ""
 		target, source := sv.wk.Access.PlaceOf(slug), sv.wk.Access.PlaceOf(markFrom)
-		if !slugs[slug] {
-			css, query, title = sv.missingLink(rq, slugs, f, page, slug, markFrom)
+		if !isPage(slug) {
+			css, query, title = sv.missingLink(rq, isPage, f, page, slug, markFrom)
 		} else if markFrom != "" && !sv.wk.Access.Within(source, target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
@@ -97,7 +102,7 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From
 // carries none, the shared page on purpose (mdtext.TopLink). The page
 // offered in the page's own folder is slug's name inside its space
 // (place.StoreOf), so "/main/x" from dev offers x there, not main/x.
-func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, f place.From, page, slug, from string) (css, query, title string) {
+func (sv *Server) missingLink(rq *shared.Req, isPage func(rel string) bool, f place.From, page, slug, from string) (css, query, title string) {
 	css, on := "wikilink wikilink-missing", ""
 	if from != "" && !mdtext.TopLink(page) {
 		on = "on=" + url.QueryEscape(from)
@@ -118,7 +123,7 @@ func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, f place.Fro
 	// only OneStore's spaces/dev/ is ever asked here today.
 	_, inner, _ := place.StoreOf(f.Layout(), slug)
 	folder := sv.wk.Store.Layout().LinkedFolder(source)
-	if there := folder + "/" + inner; on == "" || folder == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
+	if there := folder + "/" + inner; on == "" || folder == "" || isPage(there) || !sv.wk.Access.CanWrite(rq.User, there) {
 		css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
 	}
 	return css, query, title

@@ -262,7 +262,7 @@ func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string,
 	if err != nil {
 		return 0, err
 	}
-	home, homeAt, err := pg.importHome(ph, user, to)
+	home, homeAt, made, err := pg.importHome(ph, user, to)
 	if err != nil {
 		return 0, err
 	}
@@ -275,6 +275,9 @@ func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string,
 		message += " and " + history.Counted(len(files), "file", "files")
 	}
 	kept, err = pg.WritePagesOp(ph, user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, files: files, quiet: true, door: doorImport})
+	if we := (*pagefiles.WriteError)(nil); made && pagefiles.NothingChanged(err) && errors.As(err, &we) {
+		err = pagefiles.WriteFailed("the home page is made, and nothing imported", we.Unwrap())
+	}
 	return kept, err
 }
 
@@ -297,20 +300,21 @@ func importBody(from fs.FS, src string) func(w io.Writer) error {
 // isn't there, as a visit makes it (EnsurePrivateHome, groupRoute,
 // ensureHomePage), in its own commit "Create <slug>"; and the stamp of
 // the read it came from, which the home's write rests on (PageWrite.At):
-// an edit made while the uploads are copied is not written over.
-func (pg *Pages) importHome(ph shared.PagesHeld, user access.Asker, to ImportInto) (string, storage.Stamp, error) {
+// an edit made while the uploads are copied is not written over. made: the
+// home is new, so whatever fails after it changed something.
+func (pg *Pages) importHome(ph shared.PagesHeld, user access.Asker, to ImportInto) (text string, at storage.Stamp, made bool, err error) {
 	file := pg.PagePathKey(to.home)
 	if file == "" || !pg.CanWrite(user, to.home) {
-		return "", storage.Stamp{}, pg.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
+		return "", storage.Stamp{}, false, pg.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	if _, err := pg.MakeHomeOp(ph, user, to.home, access.HomeText(to.Up)); err != nil {
-		return "", storage.Stamp{}, err
+	if made, err = pg.MakeHomeOp(ph, user, to.home, access.HomeText(to.Up)); err != nil {
+		return "", storage.Stamp{}, made, err
 	}
-	text, at, err := pg.PageStore().Read(context.Background(), path.Clean(to.home))
+	text, at, err = pg.PageStore().Read(context.Background(), path.Clean(to.home))
 	if errors.Is(err, storage.ErrNotExist) {
-		return "", storage.Stamp{}, errors.New(to.home + " is gone")
+		return "", storage.Stamp{}, made, errors.New(to.home + " is gone")
 	}
-	return text, at, err
+	return text, at, made, err
 }
 
 // ImportLine: the line on the home page that links an import's index

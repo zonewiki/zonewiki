@@ -86,7 +86,7 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, 
 func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
 	pe, ok := refusal.RefusalOf(err)
 	if !ok {
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 		return
 	}
 	if uploadAsks(r) {
@@ -403,7 +403,7 @@ func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 			return
 		}
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 		return
 	}
 	_ = os.RemoveAll(wi.Dir(sv.wk))

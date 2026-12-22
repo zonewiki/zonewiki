@@ -1122,7 +1122,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/content/changes.go ChangeItems":                 1, // no asker: a file of a commit Changes lists, shown only to who sees it
 		"internal/content/idledrafts.go commitIfIdle":             1, // no asker: an idle draft's own rel, committed for its writer
 		"internal/news/watch.go changesSince":                     1, // a watched page's row: the caller lists only what the user sees (WatchedItems, CanSee)
-		"internal/pages/merge.go mayCommit":                       1, // an uncommitted file's rel from the store's own list, not a typed name
+		"internal/pages/merge.go MayCommit":                       1, // an uncommitted file's rel from the store's own list, not a typed name
 		"internal/pages/merge.go EditorRead":                      1, // the editor's page, which its door judged (part B)
 		"internal/pages/merge.go savesItsPage":                    1, // compares the path EditorRead took: nothing newly asked
 		"internal/pages/pageops.go EnsurePrivateHome":             1, // the user's own home, its name made from theirs
@@ -1151,7 +1151,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/web/editweb.go Server.frameEditor":              1, // the editor readEditAsked opened, after its refuseNamed
 		"internal/web/history.go Server.diffUncommitted":          1, // after refuseFound (CanSee) of the same name
 		"internal/web/history.go Server.historyView":              1, // after refusePast (CanSee) of the same name
-		"internal/web/history.go Server.mayCommit":                1, // an uncommitted file's rel from the store's own list, as pages' mayCommit
 		"internal/web/history.go Server.versionArg":               3, // after refusePast (CanSee) of the same name
 		"internal/web/routes.go Server.viewPage":                  1, // after refuseNamed (NameFor) of the same name
 		"internal/web/views.go Server.outlinks":                   2, // the view's Links to: targets of a page the user reads, each shown only where they see it

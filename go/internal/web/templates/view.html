@@ -38,7 +38,7 @@
   <a class="btn" href="{{.}}">Import pages</a>
 </aside>
 {{- end}}
-<div class="page-foot">{{template "link_sections" (dict "sections" .LinkSections)}}{{template "files_section" (dict "files" .Files)}}</div>
+<div class="page-foot">{{if .LinksUnread}}{{template "links_unread"}}{{end}}{{template "link_sections" (dict "sections" .LinkSections)}}{{template "files_section" (dict "files" .Files)}}</div>
 {{- end}}
 
 {{define "frame_after"}}{{end}}

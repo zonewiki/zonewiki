@@ -285,7 +285,7 @@ func placesScope(l place.StoreLayout) storage.Scope {
 // alone, in the name of who wrote it if Zonewiki knows, else user's, with
 // the message History's Commit gives it (CommitMessage): the web's Commit
 // and Commit all. A file user doesn't see is refused as not there
-// (CanSeePath), one they may not commit (mayCommit) as theirs to read
+// (CanSeePath), one they may not commit (MayCommit) as theirs to read
 // only (ReadOnlyWhy), with nothing committed, whatever the caller asked.
 func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) error {
 	if err := pg.CheckHeld(ph, "CommitFile"); err != nil {
@@ -294,7 +294,7 @@ func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) 
 	if !pg.CanSeePath(user, rel) {
 		return refusal.ErrNotFound
 	}
-	if !pg.mayCommit(user, rel) {
+	if !pg.MayCommit(user, rel) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
 	}
 	path := filepath.Join(pg.Cfg.Data, rel)
@@ -305,12 +305,13 @@ func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) 
 	return pg.CommitThere(ph, author, history.CommitMessage(rel), path)
 }
 
-// mayCommit: user may commit the uncommitted file at rel: a page they may
+// MayCommit: user may commit the uncommitted file at rel: a page they may
 // write (a commit puts its text in the history under a name, so it is a
 // write: not a guide's by an editor, CanWrite), any other file (uploads,
-// task files) one of a place they write (Writes). The web's mayCommit
-// asks the same, for its buttons and its routes' answers.
-func (pg *Pages) mayCommit(user access.Asker, rel string) bool {
+// task files) one of a place they write (Writes): who sees
+// it there may read it alone. The web asks it for its buttons and its
+// routes' answers, CommitFile again before it commits.
+func (pg *Pages) MayCommit(user access.Asker, rel string) bool {
 	if slug, page := strings.CutSuffix(rel, ".md"); page && (pg.PageNamed(slug) || pg.NameFor(user, slug) == access.NameUnjudged) {
 		return pg.CanWrite(user, slug)
 	}

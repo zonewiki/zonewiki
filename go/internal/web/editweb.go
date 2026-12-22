@@ -117,7 +117,7 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 // contents in the left column while editing, its file row as the view
 // shows it, a section's with who sees it alone), a new page frameOf's alone. The breadcrumb
 // says Edit, or the section's number; the ⋯ menu is the editor's (page_menu, Editing). The
-// error of a listing that failed as a whole.
+// error of a request that ended (frameLinked).
 func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	slug := a.slug
 	f, chip := sv.frameOf(rq, slug, a.content), template.HTML("")
@@ -200,7 +200,7 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *shar
 			return nil, false
 		}
 	case err != nil:
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return nil, false
 	default:
 		a.content = pagefiles.Newlines(text)
@@ -472,11 +472,12 @@ func (sv *Server) linkNew(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 // stop between leaves a link to the page not made yet, never a page the
 // link misses. A save of a page there, or of another page than the
 // link's, points nothing; a refusal (the link gone, or pointed already by
-// an auto-save racing this one) is logged and the save goes on.
-func (sv *Server) pointMadeLink(ph shared.PagesHeld, r *http.Request, s *pages.EditorSave) {
+// an auto-save racing this one) is logged and the save goes on. True where
+// the link's page may be changed by it (saveFailed).
+func (sv *Server) pointMadeLink(ph shared.PagesHeld, r *http.Request, s *pages.EditorSave) bool {
 	on, link := r.PostFormValue("link_on"), r.PostFormValue("link_slug")
 	if s.Current != nil || on == "" || link == "" {
-		return
+		return false
 	}
 	rq := sv.newReq(r)
 	target := sv.sharedNewOf(rq, link, on)
@@ -484,11 +485,23 @@ func (sv *Server) pointMadeLink(ph shared.PagesHeld, r *http.Request, s *pages.E
 		target, _ = sv.spaceNewOf(rq, link, on)
 	}
 	if target == "" || target != s.Slug {
-		return
+		return false
 	}
 	if _, err := sv.wk.Pages.LinkNewOp(ph, userOf(r), on, link); err != nil && !pagefiles.WrittenAnyway(err) {
 		oplog.Logf("save %s: the link on %s not pointed here: %v", s.Slug, on, err)
+		return false
 	}
+	return true
+}
+
+// saveFailed: pageFailed for a save's write after pointMadeLink: where that
+// pointed a link, a write that itself changed nothing isn't said so.
+func saveFailed(w http.ResponseWriter, r *http.Request, pointed bool, err error) {
+	if pointed && pagefiles.NothingChanged(err) {
+		serverError(w, r, err)
+		return
+	}
+	pageFailed(w, r, err)
 }
 
 // relink: POST /relink: the editor of the missing page slug, opened from a
@@ -530,13 +543,13 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 		}
 		content = m.Content
 	}
-	sv.pointMadeLink(ph, r, s)
+	pointed := sv.pointMadeLink(ph, r, s)
 	if err := sv.wk.Pages.WriteDraft(ph, userOf(r), s, content, true); err != nil {
 		if sv.wk.Pages.ChangedMeanwhile(err) { // changed by hand since it was read: as one changed since the editor's load
 			sv.newPagesConflict(ph, w, r, s, conflict)
 			return
 		}
-		pageFailed(w, r, err)
+		saveFailed(w, r, pointed, err)
 		return
 	}
 	sv.wk.Pages.KeepBase(s.Written) // its links pointed into the space, as written
@@ -622,7 +635,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	sv.pointMadeLink(ph, r, s)
+	pointed := sv.pointMadeLink(ph, r, s)
 	var err error
 	if isForce || r.PostFormValue("overwrite") == "1" {
 		// Keep mine: whatever the page holds, but never what was never in git.
@@ -635,7 +648,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 		return
 	}
 	if err != nil {
-		pageFailed(w, r, err)
+		saveFailed(w, r, pointed, err)
 		return
 	}
 	sv.wk.Pages.DropDraft(ph, userOf(r).Name, s.Slug, t.content, s.LeftBase) // the text written (Keep mine's too)

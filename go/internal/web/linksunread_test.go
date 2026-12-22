@@ -1,0 +1,228 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// linksUnreadLine: what a page's view and editor say in place of Backlinks
+// and Related where the listing they go by failed.
+const linksUnreadLine = "The pages linked with this one couldn’t all be read just now."
+
+// linksUnreadWeb: brokenPastWeb with pages of zeta and main that link to
+// each other, to pages of dev and to one that is nowhere.
+func linksUnreadWeb(t *testing.T) (*wiki.Wiki, func(user, method, target string, form url.Values) *httptest.ResponseRecorder) {
+	t.Helper()
+	wk, do := brokenPastWeb(t)
+	text := "# P\n\n[[f/x|inside]] [[nosuch|nowhere]] [[/dev/p|broken]] [[/dev/f/x|beside]]\n"
+	back := "# X\n\n[[p]]\n"
+	for _, space := range []string{"zeta", "main"} {
+		wikitest.LandTexts(t, wk, "bob", "Link", map[string]*string{space + "/p.md": &text, space + "/f/x.md": &back})
+	}
+	return wk, do
+}
+
+// linksUnreadPages: views and editors of pages outside dev.
+var linksUnreadPages = []string{"/page/zeta/p", "/edit/zeta/p", "/page/main/p", "/edit/main/p", "/edit/zeta/p?section=0"}
+
+// With a space he sees unreadable (its folder, a page's row) bob still opens
+// his other pages, view and editor: without Backlinks and their chip, a line
+// in their place, no page of the broken space called missing and one that
+// is nowhere still so. Who doesn't see it gets the whole page as before,
+// byte for byte.
+func TestAPageOpensBesideASpaceThatCantBeReadOnSQLiteToo(t *testing.T) {
+	wk, do := linksUnreadWeb(t)
+	ask := func(user, target string) string {
+		w := do(user, "GET", target, nil)
+		return http.StatusText(w.Code) + w.Header().Get("Location") + brokenPastAgo.ReplaceAllString(w.Body.String(), "ago")
+	}
+	outside, before := []string{"alice", "dana", ""}, map[string]string{}
+	for _, target := range linksUnreadPages {
+		for _, user := range outside {
+			before[user+target] = ask(user, target)
+		}
+		if got := ask("bob", target); !strings.HasPrefix(got, "OK") || !strings.Contains(got, `class="bl-count"`) || strings.Contains(got, "links-unread") {
+			t.Fatalf("bob's %s, dev whole: no backlinks, or the line: %.300s", target, got)
+		}
+	}
+	wikitest.Unlisted(t, wk, "dev", "dev/p")
+	for _, target := range linksUnreadPages {
+		w, lines := do("bob", "GET", target, nil), 1
+		got := w.Body.String()
+		if strings.HasPrefix(target, "/page/") {
+			lines = 2 // at the page's end, and the right column's copy
+		}
+		if w.Code != 200 || strings.Count(got, linksUnreadLine) != lines {
+			t.Errorf("bob's %s: %d, %d lines, want %d: %.300s", target, w.Code, strings.Count(got, linksUnreadLine), lines, got)
+		}
+		for _, part := range []string{`class="bl-count"`, `>Backlinks<`, `>Related<`} {
+			if strings.Contains(got, part) {
+				t.Errorf("bob's %s: has %s", target, part)
+			}
+		}
+		for _, user := range outside {
+			if got := ask(user, target); got != before[user+target] {
+				t.Errorf("%q, %s: changed: %.300s", user, target, got)
+			}
+		}
+	}
+	for _, target := range []string{"/page/zeta/p", "/page/main/p"} {
+		page := ask("bob", target)
+		for label, missing := range map[string]bool{"inside": false, "nowhere": true, "broken": false, "beside": false} {
+			_, tag, _ := strings.Cut(page[:max(strings.Index(page, ">"+label+"</a>"), 0)], "<article")
+			tag = tag[strings.LastIndex(tag, "<a ")+1:]
+			if !strings.Contains(tag, "wikilink") || strings.Contains(tag, "wikilink-missing") != missing {
+				t.Errorf("bob's %s: the link %s is %q; missing: want %v", target, label, tag, missing)
+			}
+		}
+	}
+}
+
+// A request that ended is no broken space: its frame is an error, not a page
+// that says so.
+func TestAFrameOfAnEndedRequestIsAnError(t *testing.T) {
+	wk, _ := brokenPastWeb(t)
+	ctx, end := context.WithCancel(context.Background())
+	end()
+	rq := &shared.Req{User: access.AsUser("bob"), Ctx: ctx}
+	none := func([]wiki.TaskLink, []render.PageHeading) []string { return nil }
+	if f, _, err := web(wk).frameLinked(rq, "zeta/p", wk.Access.PagePathKey("zeta/p"), "# P\n", none); err == nil {
+		t.Errorf("no error, LinksUnread %v", f.LinksUnread)
+	}
+}
+
+// With dev's git objects gone alone its pages are still listed: bob's other
+// pages are whole, as before.
+func TestAPageBesideASpaceWithoutItsObjectsIsWhole(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's objects gone")
+	wk, do := linksUnreadWeb(t)
+	brokenPastBreak(t, wk)
+	for _, target := range linksUnreadPages {
+		if w := do("bob", "GET", target, nil); w.Code != 200 || !strings.Contains(w.Body.String(), `class="bl-count"`) || strings.Contains(w.Body.String(), linksUnreadLine) {
+			t.Errorf("bob's %s: %d %.300s", target, w.Code, w.Body)
+		}
+	}
+}
+
+// A page whose name is kept and whose text can't be read (a row damaged;
+// on git the folder shut, its name unjudged) is said so in words at every
+// door that reads its text.
+func TestAPagesTextUnreadIsSaidInWordsOnSQLiteToo(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	wikitest.Unlisted(t, wk, "dev", "dev/p")
+	for _, target := range []string{"/page/dev/p", "/api/page-preview/dev/p", "/history/dev/p", "/diff-uncommitted/dev/p"} {
+		t.Run(target, func(t *testing.T) { brokenPastRefused(t, do("bob", "GET", target, nil)) })
+	}
+	// The editor's by an admin in main: who writes no guide of the page's is
+	// told before that who may change it can't be told.
+	wk, do = brokenPastWeb(t)
+	wikitest.Unlisted(t, wk, "main", "main/p")
+	t.Run("the editor", func(t *testing.T) { brokenPastRefused(t, do("dana", "GET", "/edit/main/p", nil)) })
+}
+
+// In sharing mode a page not for sharing stays hidden with its space shut,
+// at every door as with it whole.
+func TestAPageNotForSharingStaysHiddenWhereItCantBeRead(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder no one can read")
+	wk, do := brokenPastWeb(t)
+	wk.Store.Settings().NoshareFolder = []string{"dev/"}
+	const user = "bob, sharing"
+	asks := []struct{ method, target string }{{"GET", "/page/dev/p"}, {"GET", "/edit/dev/p"}, {"GET", "/api/page-preview/dev/p"},
+		{"GET", "/history/dev/p"}, {"GET", "/diff-uncommitted/dev/p"}, {"POST", "/tell/dev/p"}}
+	before := map[string]string{}
+	for _, a := range asks {
+		before[a.target] = nameUnreadAnswer(do(user, a.method, a.target, url.Values{}))
+	}
+	if !strings.Contains(before["/page/dev/p"], "Hidden page") {
+		t.Fatalf("dev whole: %.300s", before["/page/dev/p"])
+	}
+	wikitest.Unlisted(t, wk, "dev", "dev/p")
+	for _, a := range asks {
+		if got := nameUnreadAnswer(do(user, a.method, a.target, url.Values{})); got != before[a.target] {
+			t.Errorf("%s: %.200s; want as before: %.200s", a.target, got, before[a.target])
+		}
+	}
+}
+
+// A visit of a home that can't be looked at says so in words, to who sees
+// the space alone, and makes nothing.
+func TestAVisitOfAHomeThatCantBeReadSaysSo(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder no one can read")
+	wk, do := brokenPastWeb(t)
+	if w := do("bob", "GET", "/private", nil); w.Code != http.StatusFound {
+		t.Fatalf("/private: %d %.200s", w.Code, w.Body)
+	}
+	before := nameUnreadAnswer(do("alice", "GET", "/groups/dev", nil))
+	wikitest.Unlisted(t, wk, "dev", "dev/index")
+	brokenPastRefused(t, do("bob", "GET", "/groups/dev", nil))
+	if got := nameUnreadAnswer(do("alice", "GET", "/groups/dev", nil)); got != before {
+		t.Errorf("alice's /groups/dev: %.200s; want as before", got)
+	}
+	home := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(filepath.Dir(wk.Access.PrivateSpaceHome(access.AsUser("bob"), ""))))
+	if err := os.Chmod(home, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(home, 0o755) })
+	brokenPastRefused(t, do("bob", "GET", "/private", nil))
+}
+
+// An import that stopped before its first change says so, any other failure
+// of it a bare 500; and a save whose new page was linked first
+// (pointMadeLink) never says that nothing was changed.
+func TestNothingChangedIsSaidOnlyWhereItIsTrue(t *testing.T) {
+	stopped, half := pagefiles.NothingWritten("a part couldn't be read", os.ErrPermission), pagefiles.WriteFailed("the home page is made", pagefiles.NothingWritten("x", os.ErrPermission))
+	nothing, bare := wiki.MsgNothingChanged.With().String(), "Internal Server Error"
+	said := func(answer func(w http.ResponseWriter, r *http.Request)) string {
+		w := httptest.NewRecorder()
+		answer(w, httptest.NewRequest("POST", "/x", nil))
+		return strings.TrimSpace(w.Body.String())
+	}
+	for name, c := range map[string]struct {
+		answer func(w http.ResponseWriter, r *http.Request)
+		want   string
+	}{
+		"import stopped":      {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, stopped) }, nothing},
+		"import, home made":   {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, half) }, bare},
+		"save":                {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, false, stopped) }, nothing},
+		"save, link pointed":  {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, true, stopped) }, bare},
+		"save, another cause": {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, false, os.ErrPermission) }, bare},
+	} {
+		if got := said(c.answer); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	wk := wikitest.New(t, map[string]string{"dev/notes": "# Notes\n\n[[idea]]\n", "main/x": "# X\n"})
+	wikitest.WithGroups(t, wk, nil, "alice:dev")
+	sv := web(wk)
+	form := url.Values{"link_on": {"dev/notes"}, "link_slug": {"dev/idea"}}
+	r := httptest.NewRequest("POST", "/edit/main/idea", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r = withAsker(r, access.AsUser("alice"), "")
+	s, err := wk.Pages.EditorRead("main/idea")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if !sv.pointMadeLink(ph, r, s) {
+			t.Error("the link pointed: false")
+		}
+		if text, _ := wk.Pages.PageText(nil, "dev/notes"); !strings.Contains(text, "/main/idea") {
+			t.Errorf("dev/notes: %q", text)
+		}
+		if sv.pointMadeLink(ph, r, s) {
+			t.Error("no link left to point: true")
+		}
+	})
+}

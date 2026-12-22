@@ -72,12 +72,17 @@ func (sv *Server) refuseUnread(w http.ResponseWriter, r *http.Request, slug stri
 
 // nameUnread answers who sees slug's place that the store couldn't be asked
 // of it (access.NameUnjudged), its error in the log alone: 500, a page
-// asked for as any part that can't be shown (partUnread), a change as one
+// asked for as any part that can't be shown (partUnread), but in sharing
+// mode "Hidden page" for one not known to be for sharing (refusePage), as
+// with its space whole; a change as one
 // that changed nothing (writeFailed), on which the editor keeps its text
 // and tries again.
 func (sv *Server) nameUnread(w http.ResponseWriter, r *http.Request, slug string) {
 	err := sv.wk.Pages.NameUnread(userOf(r), slug, slug)
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		if sv.refusePage(w, r, sv.newReq(r), slug) {
+			return
+		}
 		partUnread(w, r, err, "")
 		return
 	}

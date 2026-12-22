@@ -10,8 +10,8 @@ import (
 // A space alice isn't in that can't be listed, dev, takes nothing away
 // from what she opens: a page with its backlinks, a list with its own, the
 // editor's page names and another space's folder. Bob, who is in it, is
-// answered an error where the answer would miss dev's pages unsaid, and
-// main's folder all the same.
+// answered an error where the answer would miss dev's pages unsaid; a page
+// says so in place of its backlinks, and main's folder is his all the same.
 func TestPagesOpenPastAnUnlistedSpace(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/m": "# M\n\n[[n]]\n", "main/n": "# Linking\n\n[[m]] [[tasks: list=mine]]\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
@@ -27,7 +27,7 @@ func TestPagesOpenPastAnUnlistedSpace(t *testing.T) {
 		{"alice", "/tasks?list=shared", http.StatusOK, ""},
 		{"alice", "/api/pages", http.StatusOK, `"main/n"`},
 		{"alice", "/folder/main", http.StatusOK, "Linking"},
-		{"bob", "/page/main/m", http.StatusInternalServerError, ""},
+		{"bob", "/page/main/m", http.StatusOK, linksUnreadLine},
 		{"bob", "/tasks?list=shared", http.StatusInternalServerError, ""},
 		{"bob", "/api/pages", http.StatusInternalServerError, ""},
 		{"bob", "/folder/main", http.StatusOK, "Linking"},

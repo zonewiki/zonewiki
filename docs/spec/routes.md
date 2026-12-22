@@ -428,6 +428,7 @@ It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside
 ## The page view
 
 Every page view includes the breadcrumb at the top, and at the bottom Backlinks, Related and Linked tasks.
+Where a space the reader sees can't be read, their other pages still open, in the view and the editor: without Backlinks (and their chip) and Related, "The pages linked with this one couldn’t all be read just now." in their place, and a link to a page that couldn't be listed is drawn as a link, not as one to a missing page; who doesn't see that space gets the page whole and no such line.
 
 ### Breadcrumb
 

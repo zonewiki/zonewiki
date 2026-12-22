@@ -2,8 +2,10 @@ package pages
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
@@ -107,11 +109,11 @@ func TestAnOperationOnAPageThatCantBeReadSaysSoToWhoSeesIt(t *testing.T) {
 func TestAGuideThatCantBeReadIsNotItsMembersToCommit(t *testing.T) {
 	cn := brokenPartWiki(t, "folder", false)
 	bob := access.AsUser("bob")
-	if cn.mayCommit(bob, "dev/AGENTS.md") || !cn.mayCommit(bob, "dev/b.md") {
+	if cn.MayCommit(bob, "dev/AGENTS.md") || !cn.MayCommit(bob, "dev/b.md") {
 		t.Fatal("with dev whole: bob, no owner of dev, commits its guide, or not its page")
 	}
 	brokenPartDamage(t, cn, "folder")
-	if cn.mayCommit(bob, "dev/AGENTS.md") {
+	if cn.MayCommit(bob, "dev/AGENTS.md") {
 		t.Error("with dev shut bob may commit its guide")
 	}
 }
@@ -128,5 +130,67 @@ func TestALinkOnTheWayIsStillTheNamesRefusal(t *testing.T) {
 		if _, refused := refusal.RefusalOf(err); !refused {
 			t.Errorf("%s: %v; want a refusal", name, err)
 		}
+	}
+}
+
+// A name that could be judged after all is still answered as one that
+// wasn't, never as kept; one too long for a file, in a wiki that can be
+// read, is the name's own fault, not a part that couldn't be read.
+func TestANameUnreadIsAlwaysAnError(t *testing.T) {
+	cn := brokenPartWiki(t, "folder", false)
+	bob := access.AsUser("bob")
+	if err := cn.NameUnread(bob, "dev/b", "dev/b"); !pagefiles.NothingChanged(err) {
+		t.Errorf("the store answering again: %v; want an error that says nothing was changed", err)
+	}
+	long := "dev/" + strings.Repeat("x", 300)
+	if err := cn.pathUnjudged(bob, long, long); err == nil || pagefiles.NothingChanged(err) {
+		t.Errorf("a name too long: %v; want the store's no", err)
+	}
+}
+
+// An undo of a change to a page behind a link in a space its asker doesn't
+// see says there is no such change, as of any page there; who sees the space
+// is told it changed another file.
+func TestAnUndoBehindALinkTellsAnOutsiderNothing(t *testing.T) {
+	cn := brokenPartWiki(t, "folder", false)
+	if err := os.Symlink(t.TempDir(), filepath.Join(cn.Cfg.Data, "dev", "link")); err != nil {
+		t.Fatal(err)
+	}
+	said := func(user, path string) string {
+		_, err := cn.UndoFileRefusal(access.AsUser(user), "v", "v", history.FileChange{Path: path}, nil, errors.New("none"))
+		return fmt.Sprint(err)
+	}
+	if got, want := said("alice", "dev/link/x.md"), said("alice", "dev/b.md"); got != want || got != msgUndoNoChange.With("v").String() {
+		t.Errorf("alice: %q; want %q", got, want)
+	}
+	if got, want := said("bob", "dev/link/x.md"), msgUndoOtherFiles.With("v", msgUndoWhatFiles.With()).String(); got != want {
+		t.Errorf("bob: %q; want %q", got, want)
+	}
+}
+
+// An import that made the home and then stopped doesn't say that nothing was
+// changed; one that stopped before the home does.
+func TestAnImportThatMadeTheHomeChangedSomethingOnSQLite(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "an import stopped after its home")
+	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
+	p := moveVaultPlan("main/v")
+	p.Files = nil
+	*fault = func(op, _ string) error {
+		if op != "Unversioned" {
+			return nil
+		}
+		if there, err := cn.PageThere(nil, "main/index"); err != nil || !there {
+			return nil
+		}
+		return errX4Unreadable
+	}
+	_, err := cn.ImportOp(ph, access.AsUser("alice"), "main/v", p, moveVaultFiles, "", "")
+	*fault = nil
+	if there, _ := cn.PageThere(nil, "main/index"); err == nil || !there {
+		t.Fatalf("the import: %v, the home there: %v; want it stopped after the home", err, there)
+	}
+	if pagefiles.NothingChanged(err) || strings.Contains(err.Error(), "nothing was changed") {
+		t.Errorf("%v: says that nothing was changed", err)
 	}
 }

@@ -1675,7 +1675,8 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   gap: 0;
 }
 
-.backlinks li { font-size: .8rem; color: var(--muted); }
+.backlinks li, .links-unread p { font-size: .8rem; color: var(--muted); }
+.links-unread p { margin: 0; }
 .backlinks li + li::before { content: ", "; }
 
 .backlinks li a {

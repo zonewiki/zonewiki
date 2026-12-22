@@ -64,11 +64,17 @@ func TestAMoveIntoASpaceThatCantBeReadIsRefused(t *testing.T) {
 	if err := ac.MovePullsRefused(apart, moved); err != nil {
 		t.Fatalf("the space whole: %v", err)
 	}
+	if err := ac.MovePullsRefused(apart, map[string]string{probetest.Spaces.Made + "/" + probetest.Page: "main/f/y"}); err != nil {
+		t.Fatalf("out of the space whole: %v", err)
+	}
 	dir := filepath.Join(ac.Cfg.Data, filepath.FromSlash(probetest.Spaces.Made))
 	mustDo(t, os.Chmod(dir, 0))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	if err := ac.MovePullsRefused(apart, moved); err == nil {
 		t.Error("MovePullsRefused: let through")
+	}
+	if err := ac.MovePullsRefused(apart, map[string]string{probetest.Spaces.Made + "/" + probetest.Page: "main/f/y"}); err == nil {
+		t.Error("MovePullsRefused of a page in the shut space: let through")
 	}
 }
 

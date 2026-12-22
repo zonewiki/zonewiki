@@ -37,6 +37,7 @@
 </header>{{template "frame_main" .}}
 </div>{{template "frame_after" .}}
 <aside class="rail rail-context" aria-label="Links">
+{{- if .LinksUnread}}{{template "links_unread"}}{{end}}
 {{- template "link_sections" (dict "sections" .LinkSections "copy" true)}}
 {{- if .Outlinks}}{{template "link_section" (dict "id" "outlinks" "heading" "Links to" "links" .Outlinks "copy" true)}}{{end -}}
 {{- template "files_section" (dict "files" .Files "copy" true)}}
@@ -204,6 +205,12 @@
 {{if .files}}<section class="backlinks page-files" {{if .copy}}data-id{{else}}id{{end}}="files"><h3>Files</h3><ul>
 {{- range .files}}<li><a href="{{.Href}}">{{template "icon_file" .Kind}}{{.Name}}</a> <span class="file-size">{{.Size}}</span></li>{{end -}}
 </ul></section>{{end}}
+{{- end}}
+
+{{- /* In place of Backlinks and Related where the pages they go by
+    couldn't be listed (pageFrame.LinksUnread); it names no space. */}}
+{{define "links_unread" -}}
+<section class="backlinks links-unread"><p>The pages linked with this one couldn’t all be read just now.</p></section>
 {{- end}}
 
 {{define "link_sections" -}}

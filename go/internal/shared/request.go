@@ -7,6 +7,7 @@ package shared
 import (
 	"context"
 	"errors"
+	"path"
 	"path/filepath"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
@@ -322,9 +323,9 @@ func (rq *Req) ListSeen(sh *Shared, see func(storage.PageInfo) bool) error {
 	return sh.Listed(sh.PageStore().List(rq.Context(), in, see))
 }
 
-// SlugSet: every page's slug (PageFiles) as a set, whoever may see the
+// slugSet: every page's slug (PageFiles) as a set, whoever may see the
 // page, once per request: for whether a page is there, not for what to show.
-func (rq *Req) SlugSet(sh *Shared) map[string]bool {
+func (rq *Req) slugSet(sh *Shared) map[string]bool {
 	if rq == nil {
 		rq = &Req{}
 	}
@@ -335,6 +336,23 @@ func (rq *Req) SlugSet(sh *Shared) map[string]bool {
 		}
 	}
 	return rq.slugs
+}
+
+// MayBeThere: whether a link to slug may lead to a page: one of slugSet's,
+// or, where the listing of the whole failed (PageFiles then has the pages
+// that could be listed), one of a place the asker sees that the store has,
+// or couldn't say it hasn't. Only for how a link is drawn: a page is not
+// called missing for a listing that failed. A place they don't see is
+// asked nothing, and a wiki listed whole neither.
+func (rq *Req) MayBeThere(sh *Shared, slug string) bool {
+	if rq.slugSet(sh)[slug] {
+		return true
+	}
+	if rq.around == nil || !sh.CanSee(rq.User, slug) {
+		return false
+	}
+	_, err := sh.PageStore().Stat(rq.Context(), path.Clean(slug))
+	return !errors.Is(err, storage.ErrNotExist)
 }
 
 // Who: the user asking, "" for none (rq nil: Zonewiki itself, which has no

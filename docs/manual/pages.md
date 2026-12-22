@@ -64,6 +64,7 @@ and a `← 3` chip in the top row says how many pages link here; hover or tap it
 ### Backlinks and linked tasks
 
 - **Backlinks** lists every page with a link to this one, wikilink or ordinary Markdown link.
+  Where a part of the wiki you see can't be read, the page still opens and says in their place that the pages linked with it couldn't all be read just now.
 - **Linked tasks** lists the open tasks whose title or description links to this page.
   A task that links to one section also puts a `☑ 1` chip on that section's heading, listing its tasks.
   A task with comments shows 💬 and how many; click a task to open it right on the page.

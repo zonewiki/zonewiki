@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
@@ -122,7 +121,7 @@ type diffPageView struct {
 type uncommittedListView struct {
 	view
 	Files          []wiki.UncommittedFile
-	CommitAll      bool // one of Files is the user's to commit (mayCommit): Commit All
+	CommitAll      bool // one of Files is the user's to commit (Pages.MayCommit): Commit All
 	BreadcrumbHTML template.HTML
 }
 
@@ -130,7 +129,7 @@ type uncommittedListView struct {
 type uncommittedDiffView struct {
 	view
 	PageTitle, Filepath string
-	Commits             bool // the file is the user's to commit (mayCommit): Commit
+	Commits             bool // the file is the user's to commit (Pages.MayCommit): Commit
 	DiffLines           []diffLine
 	BreadcrumbHTML      template.HTML
 }
@@ -196,7 +195,7 @@ func (sv *Server) historyTitle(w http.ResponseWriter, r *http.Request, rq *share
 	case pages.IsNoPage(err):
 		return mdtext.SlugDisplayName(slug), false, true
 	case err != nil:
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return "", false, false
 	}
 	return mdtext.PageTitle(text, slug), true, true
@@ -428,7 +427,7 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	files := sv.visibleUncommitted(rq, entries)
-	commitAll := slices.ContainsFunc(files, func(f wiki.UncommittedFile) bool { return sv.mayCommit(rq.User, f) })
+	commitAll := slices.ContainsFunc(files, func(f wiki.UncommittedFile) bool { return sv.wk.Pages.MayCommit(rq.User, f.Filepath) })
 	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, CommitAll: commitAll,
 		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", "")})
 }
@@ -458,7 +457,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	case err != nil:
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return
 	}
 	rel, _ := sv.wk.Store.WikiRel(path)
@@ -472,7 +471,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	}
 	title := mdtext.PageTitle(content, slug)
 	sv.page(w, rq, http.StatusOK, "history/diff_uncommitted.html", "Diff — "+title, shell{}, &uncommittedDiffView{PageTitle: title,
-		Filepath: rel, Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: rel}), DiffLines: diffLines(text),
+		Filepath: rel, Commits: sv.wk.Pages.MayCommit(rq.User, rel), DiffLines: diffLines(text),
 		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", "",
 			access.Crumb{Label: title, Href: "/uncommitted"}, access.Crumb{Label: "Diff", Href: ""})})
 }
@@ -515,21 +514,8 @@ func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFil
 	return out
 }
 
-// mayCommit: user may commit the uncommitted file f: a page they may write
-// (a commit puts its text in the history under a name, so it is a write:
-// not a guide's by an editor, CanWrite), any other file (uploads, task
-// files) one of a place they write (Writes): who sees it there
-// (visibleUncommitted) may read it alone. Content's CommitFile asks the
-// same itself (its mayCommit).
-func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
-	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && (sv.wk.Access.PageNamed(slug) || sv.wk.Access.NameFor(user, slug) == access.NameUnjudged) {
-		return sv.wk.Access.CanWrite(user, slug)
-	}
-	return sv.wk.Access.Writes(sv.wk.Access.PlaceOf(f.Filepath), user)
-}
-
 // apiCommitAll commits every uncommitted file the user may see and, a page,
-// may write (mayCommit), one commit each. Where git can't say which are
+// may write (Pages.MayCommit), one commit each. Where git can't say which are
 // uncommitted: 500 and its error, nothing committed (never "committed 0").
 func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
@@ -543,7 +529,7 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 	}
 	committed := []string{}
 	for _, f := range sv.visibleUncommitted(&shared.Req{User: userOf(r)}, entries) {
-		if !sv.mayCommit(userOf(r), f) {
+		if !sv.wk.Pages.MayCommit(userOf(r), f.Filepath) {
 			continue
 		}
 		if err := sv.wk.Pages.CommitFile(ph, userOf(r), f.Filepath); err != nil {
@@ -576,7 +562,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 	found := false
 	for _, f := range sv.visibleUncommitted(&shared.Req{User: userOf(r)}, entries) {
 		if f.Filepath == fp {
-			if !sv.mayCommit(userOf(r), f) {
+			if !sv.wk.Pages.MayCommit(userOf(r), f.Filepath) {
 				writeJSON(w, http.StatusForbidden, M{"error": sv.wk.Access.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")).String()})
 				return
 			}

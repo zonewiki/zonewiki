@@ -38,7 +38,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 	// A home that can't be looked at is neither there nor made anew; one a
 	// file is in the way of can't be there, which EnsurePrivateHome refuses.
 	if there, err := sv.wk.Pages.PageThere(sv.newReq(r), home); err != nil && !errors.Is(err, syscall.ENOTDIR) {
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return
 	} else if there {
 		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
@@ -58,7 +58,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
@@ -86,7 +86,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	there, err := sv.wk.Pages.PageThere(sv.newReq(r), slug)
 	if err != nil {
-		serverError(w, r, err) // neither there nor made anew
+		partUnread(w, r, err, "") // neither there nor made anew
 		return
 	}
 	if !there {
@@ -106,7 +106,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			serverError(w, r, err)
+			writeFailed(w, r, err)
 			return
 		}
 	}

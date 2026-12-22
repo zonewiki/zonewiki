@@ -7,6 +7,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -248,10 +249,13 @@ type notesView struct {
 // embeds are left out.
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if sv.wk.Access.NameFor(rq.User, slug) != access.NameKept || sv.wk.Pages.HiddenPage(rq, slug) {
-		if sv.wk.Pages.HiddenPage(rq, slug) || !sv.refuseUnread(w, r, slug) {
-			http.NotFound(w, r)
-		}
+	named, hidden := sv.wk.Access.NameFor(rq.User, slug), sv.wk.Pages.HiddenPage(rq, slug)
+	if named == access.NameUnjudged && !hidden {
+		sv.nameUnread(w, r, slug)
+		return
+	}
+	if named != access.NameKept || hidden {
+		http.NotFound(w, r)
 		return
 	}
 	content, err := sv.wk.Pages.PageText(rq, slug)
@@ -260,7 +264,7 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	case err != nil:
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return
 	}
 	masked, stash := mdtext.MaskCode(content)
@@ -285,7 +289,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 		sv.pageNotThere(w, r, rq, slug)
 		return
 	case err != nil:
-		serverError(w, r, err)
+		partUnread(w, r, err, "")
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceOf(slug))
@@ -334,8 +338,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 // pageViewOf: the data of the view of the page slug (its file at path, its
 // text content) as u asks for it. Building it marks the page's news read
 // (LookedAt), unless it is opened from the uncommitted-changes list. The
-// error of a listing that failed as a whole (visibleBacklinks), never a
-// page nothing links to.
+// error of a request that ended (frameLinked).
 func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content string) (*pageView, error) {
 	// Viewing a page from the uncommitted-changes list: Commit instead of Edit.
 	fromUncommitted := u.Query().Get("from") == "uncommitted" && sv.wk.Store.Cfg.Caps.History && rq.User.Name != store.Visitor
@@ -384,7 +387,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	}
 	f.RailTocHTML = railToc(toc)
 	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone, OldCopy: sv.oldCopyNote(rq, u.Query()),
-		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
+		Commits: sv.wk.Pages.MayCommit(rq.User, slug+".md"), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
 		MetaRowHTML: metaRow, ArticleHTML: article, Start: start, SpaceImport: spaceImport}, nil
 }
 
@@ -395,27 +398,30 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 // tasks that link to it and its headings (its sections' tasks), and gives
 // the links the render found (Files). chip: the breadcrumb's of the
 // backlinks. The view and the editor both frame a page with it; the
-// breadcrumb, the contents and the menu are theirs. The error of a listing
-// that failed for what they see (ShownStats, visibleBacklinks), never a page
-// nothing links to.
+// breadcrumb, the contents and the menu are theirs. Where the listing of
+// what they see failed (visibleBacklinks), the frame without Backlinks, their
+// chip and Related, and LinksUnread, never a page nothing links to; the
+// error only of a request that ended.
 func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw func([]wiki.TaskLink, []render.PageHeading) []string) (pageFrame, template.HTML, error) {
 	f := sv.frameOf(rq, slug, content)
-	// The backlinks, the note's pages to link from and the related pages
-	// go by the request's listing: one that failed is an error, not a page
-	// nothing links to. With each page's stamp, by which the backlinks
-	// take the pages' entries (Content.Backlinks).
-	if _, _, err := rq.ShownStats(sv.wk.Shared); err != nil {
-		return f, "", err
-	}
+	// The backlinks and the related pages go by the request's listing: one
+	// that failed is said in their place (LinksUnread), not a page nothing
+	// links to, and stops nobody from reading the page itself.
 	backlinks, err := sv.visibleBacklinks(rq, slug)
-	if err != nil {
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return f, "", err
+	case err != nil:
+		oplog.Logf("page %s: shown without the pages linked with it: %v", slug, err)
+		f.LinksUnread = true
 	}
 	headings := render.PageHeadings(content)
 	tasks := sv.pageLinkedTasks(rq, slug, content, headings)
 	f.LinkSections = sv.linkSections(rq, backlinks, tasks)
-	if rel := sv.relatedSection(rq, slug, path, backlinks); rel != nil {
-		f.LinkSections = append(f.LinkSections, *rel)
+	if !f.LinksUnread {
+		if rel := sv.relatedSection(rq, slug, path, backlinks); rel != nil {
+			f.LinkSections = append(f.LinkSections, *rel)
+		}
 	}
 	links := draw(tasks, headings)
 	f.Outlinks, f.Files = sv.outlinks(rq, slug, path), sv.pageFiles(rq, links)
@@ -438,7 +444,7 @@ func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, com
 	if commits && commit != nil && !commit.OnlyTicks {
 		draft = sv.draftOf(rq, slug)
 	}
-	if !commits || !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
+	if !commits || !sv.wk.Pages.MayCommit(rq.User, slug+".md") {
 		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
 	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
@@ -593,6 +599,7 @@ type pageFrame struct {
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML template.HTML
 	FileRowHTML                                   template.HTML // the row above the title: who sees the page, when it changed (fileRowOf, seenRow)
 	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
+	LinksUnread                                   bool          // the listing Backlinks and Related go by failed for what the reader sees: said in their place (links_unread)
 	Outlinks                                      []pageLink    // the right column's Links to
 	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
 	Menu                                          *pageMenuView // the ⋯ menu (pageMenu; the editor's frameEditor); nil from the uncommitted list
@@ -615,7 +622,7 @@ type pageView struct {
 	FromUncommitted          bool   // opened from the uncommitted list: Commit instead of Edit
 	OldCopy                  string // after a move across stores that kept the old copy (oldCopyNote); "" else
 	ReadsAlone               string // why it is ReadOnly (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
-	Commits                  bool   // the page is the user's to commit (mayCommit): Commit from the uncommitted list
+	Commits                  bool   // the page is the user's to commit (Pages.MayCommit): Commit from the uncommitted list
 	TaskKeys                 string // a key per checkbox (render.TaskLineKeys), comma-separated
 	MetaRowHTML, ArticleHTML template.HTML
 	Start                    *gettingStartedView // the Getting started panel of an empty home page (gettingStarted); nil elsewhere
