@@ -178,3 +178,42 @@ func statsApartLogs(t *testing.T, sh *Shared) {
 		t.Errorf("%d lines, then %d; want 1, then none", first, then)
 	}
 }
+
+// A request that listed the pages before a space went can't look at that
+// space's then: its stats are those of the other parts, dev's unknown, not
+// a whole listing without them; asked again it walks no more, and its pages
+// stay as it listed them.
+func TestStatsApartAfterTheRequestListedOnEveryStore(t *testing.T) {
+	statsApartOnStores(t, statsApartListed)
+}
+
+// statsApartListed: TestStatsApartAfterTheRequestListedOnEveryStore on one
+// store.
+func statsApartListed(t *testing.T, sh *Shared) {
+	t.Helper()
+	rq := &Req{User: access.AsUser("bob")}
+	if files, err := rq.PageListing(sh); err != nil || len(files) != 6 {
+		t.Fatalf("listed %d pages, %v", len(files), err)
+	}
+	statsApartShut(t, sh, "a")
+	parts, err := sh.EveryPart()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := sh.PageWalks.Load()
+	for range 3 {
+		if stats, err := rq.ListedStats(sh); err == nil {
+			t.Errorf("ListedStats without dev's pages: %d, no error", len(stats))
+		}
+		stats, unlisted, err := rq.StatsApart(sh)
+		if err != nil || len(stats) != 4 || !unlisted.Has("dev/a") || !unlisted.SeenBy(rq.User) {
+			t.Errorf("%d pages, dev unknown %v, bob told %v, %v", len(stats), unlisted.Has("dev/a"), unlisted.SeenBy(rq.User), err)
+		}
+	}
+	if n := int(sh.PageWalks.Load() - before); n != 1+len(parts) {
+		t.Errorf("%d walks; want the whole's and one of each of %d parts", n, len(parts))
+	}
+	if files, err := rq.PageListing(sh); err != nil || len(files) != 6 {
+		t.Errorf("the request's own pages then: %d, %v", len(files), err)
+	}
+}

@@ -324,7 +324,7 @@ func (r *Router) gone(asked ...Listed) (Key, error) {
 }
 
 // whole: nil where every store asked is listed as it was when the call
-// began: the check at the end of each call that could answer empty, none,
+// began, the way to its folder right still (wayTo): the check at the end of each call that could answer empty, none,
 // false or a sum, as a store whose folder goes under a walk reads as
 // empty, not as an error; else the call's error (failed). Not asked where
 // the caller ended the walk itself: it has its answer.
@@ -332,6 +332,22 @@ func (r *Router) whole(asked ...Listed) error {
 	key, err := r.gone(asked...)
 	if err != nil {
 		return r.failed(key, askedList, err)
+	}
+	for _, l := range asked {
+		if err := r.wayTo(l.Key); err != nil {
+			return r.failed(l.Key, askedList, err)
+		}
+	}
+	return nil
+}
+
+// wayTo: why the store key can't be reached now (Way), never "not there".
+func (r *Router) wayTo(key Key) error {
+	if r.way == nil {
+		return nil
+	}
+	if err := r.way(key); err != nil {
+		return fmt.Errorf("the store of %q couldn't be opened: %w", key, reachable(err))
 	}
 	return nil
 }
@@ -370,10 +386,8 @@ func (r *Router) entry(l Listed) (Entry, error) {
 		return Entry{}, err
 	}
 	key := l.Key
-	if r.way != nil {
-		if err := r.way(key); err != nil {
-			return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %w", key, reachable(err))
-		}
+	if err := r.wayTo(key); err != nil {
+		return Entry{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

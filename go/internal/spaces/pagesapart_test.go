@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -75,6 +76,22 @@ func TestNarrowingAMainSpaceThatCantBeListedSaysNoCount(t *testing.T) {
 		err := wk.SpaceMembersOp(access.AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), "")
 		if !errors.As(err, &ask) || !strings.Contains(ask.Text(), want) {
 			t.Errorf("%s shut: %v; want %q", shut, err, want)
+		}
+	}
+}
+
+// Where nothing could be listed no space has a count, none 0 pages.
+func TestSpacesHaveNoCountWhereNothingWasListed(t *testing.T) {
+	wk := pagesApartWiki(t)
+	ctx, end := context.WithCancel(t.Context())
+	end()
+	shown := wk.EverySpace(&shared.Req{User: access.AsUser("dana"), Ctx: ctx})
+	if len(shown) < 3 {
+		t.Fatalf("shown %v", shown)
+	}
+	for _, sp := range shown {
+		if !sp.Uncounted {
+			t.Errorf("%s: %d pages", sp.Name, sp.Pages)
 		}
 	}
 }

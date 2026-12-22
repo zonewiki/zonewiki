@@ -84,3 +84,36 @@ func TestRouterWayRefusedFailsAListingWhole(t *testing.T) {
 		t.Errorf("Names of a scope not reaching it: %q, %v", got, err)
 	}
 }
+
+// A store whose way is refused before its listing is over (its folder went
+// under the walk, which ends as if there were no more) fails the listing,
+// its own and the whole's; not one its caller ended.
+func TestRouterWayRefusedDuringAListing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	refused := map[Key]error{}
+	var asked []Key
+	r, _ := routerRoots(t, nil)
+	r.WithWay(routerWayRefuses(refused, &asked))
+	goes := func(more bool) bool { refused["dev"] = storage.ErrNotExist; return more }
+	for name, list := range map[string]func(more bool) error{
+		"Names": func(more bool) error {
+			return r.Names(ctx, storage.Under("dev"), func(string) bool { return goes(more) })
+		},
+		"List": func(more bool) error {
+			return r.List(ctx, storage.Under("dev"), func(storage.PageInfo) bool { return goes(more) })
+		},
+		"Entries": func(more bool) error {
+			return r.Files().Entries(ctx, storage.Under("dev"), func(storage.Entry) bool { return goes(more) })
+		},
+	} {
+		delete(refused, "dev")
+		if err := list(true); !errors.Is(err, ErrStore) || errors.Is(err, storage.ErrNotExist) || storage.OnlySkipped(err) {
+			t.Errorf("%s: %v; want the whole refused", name, err)
+		}
+		delete(refused, "dev")
+		if err := list(false); err != nil {
+			t.Errorf("%s, ended by its caller: %v", name, err)
+		}
+	}
+}

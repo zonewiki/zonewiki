@@ -40,9 +40,19 @@ func (s *Said) Failed(of, what, line string) {
 }
 
 // Answered: of answered what: its next failure is logged, the same cause's
-// too.
+// too, whichever kind meets it: a cause it failed by is over for the other
+// kinds that met it.
 func (s *Said) Answered(of, what string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.last[of], what)
+	was := s.last[of]
+	line, failed := was[what]
+	if !failed {
+		return
+	}
+	for kind, l := range was {
+		if l == line {
+			delete(was, kind)
+		}
+	}
 }

@@ -30,3 +30,19 @@ func TestSaidLogsAFailureOncePerCause(t *testing.T) {
 		}
 	}
 }
+
+// Whatever kind of question answers, the cause it failed by is over for
+// every kind that met it: the next failure by it is logged, asked by any.
+func TestSaidLogsACauseAgainOnceAnyKindAnswered(t *testing.T) {
+	var s Said
+	oplogStderrOf(t, func() {
+		s.Failed("dev", "pages", "dev: shut")
+		s.Failed("dev", "grep", "dev: shut")
+		s.Answered("dev", "pages")
+	})
+	for _, want := range []int{1, 0} {
+		if got := strings.Count(oplogStderrOf(t, func() { s.Failed("dev", "pages", "dev: shut") }), "dev: shut"); got != want {
+			t.Errorf("logged %d times, want %d", got, want)
+		}
+	}
+}

@@ -115,13 +115,29 @@ func (st *Store) newRouter(rules storage.NameRules) *router.Router {
 // (storeWay); asked before every call, so a store found without its
 // repository answers no more, though it was opened before.
 func (st *Store) servedWay(key router.Key) error {
-	if err := st.unopenableErr(key); err != nil {
-		return err
+	if why := st.unopenableErr(key); why != nil && !st.repoBack(key) {
+		return why
 	}
 	if err := st.storeWay(key); err != nil {
 		return err
 	}
 	return st.repoOf(key).goneErr()
+}
+
+// repoBack: the store key, which can't be opened, has its repository in
+// its folder again, on the way storeWay allows and on the list of those
+// Zonewiki made, and the stores read again for it (scanStores) open it.
+// Only such a store is looked at so; a scan that fails leaves it as it
+// was, the call answered with its why.
+func (st *Store) repoBack(key storage.StoreKey) bool {
+	if there, err := history.HasGitDir(st.repoOf(key).dir()); err != nil || !there || st.storeWay(key) != nil {
+		return false
+	}
+	if _, listed, err := st.RepoFirstCommit(key); err != nil || !listed {
+		return false
+	}
+	_, err := st.scanStores()
+	return err == nil && st.unopenableErr(key) == nil
 }
 
 // goneErr: why the store can't answer though its repository was set up in

@@ -234,3 +234,46 @@ func TestAStoreLostToAMoveIsFinished(t *testing.T) {
 		}
 	})
 }
+
+// Where it can't be told whether the settings list a store whose folder is
+// gone (alice's spaces' files can't be listed), it stays in the table, and
+// a start is stopped as it is by any store it can't judge.
+func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "~/alice/journal/p.md", "# kept\n"); err != nil {
+		t.Fatal(err)
+	}
+	files := filepath.Join(st.Cfg.Data, people.StateDirName, people.SpaceFilesDir, "~alice")
+	if err := errors.Join(os.Rename(filepath.Join(st.Cfg.Data, "~", "alice", "journal"), filepath.Join(t.TempDir(), "journal")),
+		os.RemoveAll(files), os.WriteFile(files, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	log := rescanSpacesChanged(t, st)
+	if keys := takeFolderKeys(st); !slices.Contains(keys, spaceRenameJournal) || !strings.Contains(log, "can't be told") {
+		t.Errorf("keys %v, log %q; want the journal kept, and why", keys, log)
+	}
+	_, err := firstWriteLand(t, st, "~/alice/journal/new.md", "# New\n")
+	storeWayRefused(t, "a write", err)
+	next := testStore(t, nil)
+	next.Cfg.Data, next.Cfg.Caps = st.Cfg.Data, st.Cfg.Caps
+	if err := takeFolderScan(t, next); err == nil {
+		t.Error("a start goes on")
+	}
+}
+
+// A space ended, its folder gone and its line still on the list, is no
+// store: only what the settings list can be one.
+func TestAStoreLostOfNoSpaceIsNone(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.Rename(filepath.Join(st.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "dev")),
+		os.Remove(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("dev"))))); err != nil {
+		t.Fatal(err)
+	}
+	rescanSpacesChanged(t, st)
+	if keys := takeFolderKeys(st); slices.Contains(keys, "dev") {
+		t.Errorf("keys %v", keys)
+	}
+}

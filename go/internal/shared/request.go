@@ -7,7 +7,6 @@ package shared
 import (
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
@@ -37,6 +36,7 @@ type Req struct {
 	WatchNews  *int                  // WatchCount, once
 	Files      []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
 	stats      []pagefiles.PageStat  // the same with their mtimes, once
+	statsErr   error                 // why there are none though Files are, once (ListedStats)
 	around     []pagefiles.PageFile  // PageFiles where that listing failed, once
 	shown      []pagefiles.PageStat  // ShownStats where it failed, once
 	apart      *apartList            // StatsApart where it failed, once
@@ -132,35 +132,33 @@ func (rq *Req) Context() context.Context {
 // that a search's indexes look at each file once between them: the
 // store's listing with each page's facts (Pages.List), or, where the
 // request listed its pages already, each of them looked at (Pages.Stat),
-// one gone meanwhile left out, one that couldn't be looked at skipped and
-// logged (as the listing skips it). The error of a listing that failed as
+// one gone meanwhile left out; where one couldn't be looked at, the
+// store's listing instead, asked once, which tells an entry it skips from a
+// space that can't be read. The error of a listing that failed as
 // a whole (PageListing), which a cache shared across requests takes
 // nothing of.
 func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 	if rq != nil && rq.stats != nil {
 		return rq.stats, nil
 	}
-	ctx, out := rq.Context(), []pagefiles.PageStat{}
-	if rq != nil && rq.Files != nil {
-		for _, p := range rq.Files {
-			pi, err := sh.PageStore().Stat(ctx, p.Slug)
-			switch {
-			case errors.Is(err, storage.ErrNotExist):
-				continue
-			case err != nil && ctx.Err() != nil:
-				return nil, ctx.Err()
-			case err != nil:
-				sh.logSkipped(fmt.Sprintf("%s: %v", p.Slug, err))
-				continue
-			}
-			out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified, At: pi.At})
-		}
-	} else {
+	if rq != nil && rq.statsErr != nil {
+		return nil, rq.statsErr
+	}
+	ctx, looked := rq.Context(), rq != nil && rq.Files != nil
+	var out []pagefiles.PageStat
+	if looked {
+		out = rq.filesStats(sh)
+	}
+	if out == nil {
 		sh.PageWalks.Add(1)
+		out = []pagefiles.PageStat{}
 		if err := sh.Listed(sh.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
 			out = append(out, pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
 			return true
 		})); err != nil {
+			if looked {
+				rq.statsErr = err // not every page looked at again before the next listing
+			}
 			return nil, err
 		}
 	}
@@ -174,6 +172,24 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 		}
 	}
 	return out, nil
+}
+
+// filesStats: each page the request listed already (Files) with its facts
+// now (Pages.Stat), those gone meanwhile left out; nil where one couldn't
+// be looked at.
+func (rq *Req) filesStats(sh *Shared) []pagefiles.PageStat {
+	out := make([]pagefiles.PageStat, 0, len(rq.Files))
+	for _, p := range rq.Files {
+		pi, err := sh.PageStore().Stat(rq.Context(), p.Slug)
+		if errors.Is(err, storage.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil
+		}
+		out = append(out, pagefiles.PageStat{PageFile: p, Mtime: pi.Modified, At: pi.At})
+	}
+	return out
 }
 
 // ShownStats: ListedStats for what is shown to rq's user alone, never for
@@ -216,7 +232,10 @@ type apartList struct {
 // nothing, the pages it gave before it failed neither. The error where the
 // parts can't be told or the request ended: nothing is known then. Never
 // for what writes or judges names, which goes on refusing by the whole's
-// error (PageListing, Access.IterPagesStrict). Once per request.
+// error (PageListing, Access.IterPagesStrict). Once per request, unlisted
+// too: it speaks of the moment of the listing, not of a part that failed or
+// answers since. A space whose store the table lacks (never written in, or
+// just ended) is in no part: Has can't tell its pages, Failed says no.
 func (rq *Req) StatsApart(sh *Shared) (stats []pagefiles.PageStat, unlisted access.Unlisted, err error) {
 	if rq != nil && rq.apart != nil {
 		return rq.apart.stats, rq.apart.unlisted, nil
