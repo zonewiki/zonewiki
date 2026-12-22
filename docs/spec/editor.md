@@ -281,7 +281,7 @@ Slugs are fetched once from `/api/pages`, shared by every field.
 Which pages a completion offers goes by the space of the page you write on (`offered` in `public/js/completion.js`): the first folder of its path, or the first three in `~/`.
 A page of the same space is inserted by its name there (`[[idea]]`), one of another space with its space before it (`[[/main/idea]]`; `linkValues`).
 
-- **On a page in your private folder** (`~/<you>/home/…`, also in the notes of a private task) the list ends with **New private page: <what you typed>**, which inserts `[[<slug>|<what you typed>]]`,
+- **On a page in your private folder** (`~/<you>/home/…`, also in the title and notes of a private task) the list ends with **New private page: <what you typed>**, which inserts `[[<slug>|<what you typed>]]`,
   and the link shows your words.
   The offer is the **first** suggestion, so Enter makes the private page, unless what you typed is exactly an existing page's name: that page stays first and the offer follows.
   The offer is left out for a name that exists in your folder, one with `|` or `#`, or one starting `/`.

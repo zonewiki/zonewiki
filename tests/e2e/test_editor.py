@@ -484,6 +484,22 @@ def test_task_notes_complete_page_links(page, wiki):
     expect(page.locator("#task-edit-modal")).to_be_visible()
 
 
+def test_a_private_tasks_title_completes_page_links(page, wiki):
+    # As its notes: a new task goes to the Inbox, whose links resolve in the
+    # user's own space.
+    wiki.write("main/target-page", "# Target\n")
+    wiki.write(layout.own(settings.TEST_USER, "target-mine"), "# Mine\n")
+    page.goto("/tasks?view=open&group=none")
+    page.locator("#task-add-btn").click()
+    title = page.locator("#task-edit-title")
+    title.press_sequentially("see [[target")
+    items = page.locator("#task-edit-modal .wikilink-ac-item")
+    expect(items).to_have_text([re.compile("^New private page: target"), re.compile("^New shared page: target"),
+                                layout.own(settings.TEST_USER, "target-mine"), "main/target-page"])
+    items.last.click()
+    expect(title).to_have_value("see [[/main/target-page]]")
+
+
 def test_emoji_completion_in_the_editor(page, wiki):
     # `:name` offers emoji (the exact name first), picking one puts the
     # character itself in the file; a typed-out `:name:` turns into its
