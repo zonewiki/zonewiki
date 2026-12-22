@@ -2,7 +2,7 @@ package access
 
 // A space's and a user's folder name (B6.8f): PlaceOf reads a folder as a
 // name's only where it is spelled so, and then the scan of the stores'
-// folders, by which a new space's name is taken (spacePlaceOnDisk), lists
+// folders, by which a new space's name is taken (PlaceOnDisk), lists
 // it: a space made on a name that isn't taken never reads pages already
 // lying there, in another case or a look-alike's folder neither.
 

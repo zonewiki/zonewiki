@@ -121,6 +121,10 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
 			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "garden2", "_assets"), 0o777)
 		},
+		"a top folder in another case": func(t *testing.T, wk *spacesTestWiki) {
+			spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
+			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Garden2", "_assets"), 0o777)
+		},
 		"only a history at the top": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "garden2/old.md") },
 		"only a history at the top, where git can't read it": func(t *testing.T, wk *spacesTestWiki) {
 			committedAndGone(t, wk, "garden2/old.md")
@@ -169,14 +173,10 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 			}
 		})
 	}
-	// What lies in groups/ or its history takes no other space's name, nor
-	// does a folder in another case, which is no store's (spacePlaceOnDisk).
+	// What lies in groups/ or its history takes no other space's name.
 	free := map[string]func(t *testing.T, wk *spacesTestWiki){
 		"a folder in groups/": func(t *testing.T, wk *spacesTestWiki) {
 			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "garden2", layouttest.Tasks(layouttest.Main)), 0o777)
-		},
-		"a top folder in another case": func(t *testing.T, wk *spacesTestWiki) {
-			_ = os.MkdirAll(filepath.Join(wk.Cfg.Data, "Garden2", "_assets"), 0o777)
 		},
 		"the history under groups/": func(t *testing.T, wk *spacesTestWiki) { committedAndGone(t, wk, "groups/garden2/old.md") },
 	}

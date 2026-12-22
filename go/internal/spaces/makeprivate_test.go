@@ -308,7 +308,7 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 	spacesOnDiskOnly(t, "a file where her folder in Private would be")
 	wk := makePrivateWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
-	dir := filepath.Join(wk.Cfg.Data, layouttest.Own("alice"))
+	dir := filepath.Dir(filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "shed")))
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
