@@ -53,8 +53,9 @@ func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
 	}
 }
 
-// A task file that is listed as it was and can't be opened: its owner is
-// unread, and the key another once it can be, though its stamp isn't.
+// A task file that is listed as it was and can't be opened names nobody
+// unread, but the tasks aren't whole; the key is another once it can be,
+// though its stamp isn't.
 func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "")
 	cn := testTasks(t, nil)
@@ -68,8 +69,8 @@ func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
 		return nil
 	}
 	shut, unread := cn.TasksMtimes()
-	if len(unread) == 0 || taskStampsTitles(cn) != "" {
-		t.Fatalf("unread %v, the records %q", unread, taskStampsTitles(cn))
+	if _, _, whole := cn.TaskRecords(); whole || len(unread) != 0 || taskStampsTitles(cn) != "" {
+		t.Fatalf("whole %v, unread %v, the records %q", whole, unread, taskStampsTitles(cn))
 	}
 	*fault = nil
 	key, unread := cn.TasksMtimes()

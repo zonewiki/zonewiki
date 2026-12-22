@@ -872,6 +872,19 @@ func searchRefused(err error) error {
 	return fmt.Errorf("the pages couldn't be listed, so nothing was searched: %w", err)
 }
 
+// retrieved: Search.Retrieve, or why it can't be answered (PagesListed),
+// never "no matching sections": asked before it, and after it for a part
+// that failed since. Who changed the pages last is read meanwhile
+// (WhoChanged).
+func (tl *Tools) retrieved(rq *shared.Req, query string, limit int, under string, quicknote bool) ([]*search.SearchDoc, error) {
+	if err := tl.wk.Search.PagesListed(rq); err != nil {
+		return nil, err
+	}
+	tl.wk.Pages.LastCommitsSoon(rq)
+	hits := tl.wk.Search.Retrieve(rq, query, limit, under, quicknote)
+	return hits, tl.wk.Search.PagesListed(rq)
+}
+
 func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	query, err := queryArg(args, true)
 	if err != nil {
@@ -893,11 +906,10 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 		return "", err
 	}
 	rq := &shared.Req{User: user}
-	if err := tl.wk.Search.PagesListed(rq); err != nil {
-		return "", searchRefused(err) // not "no matching sections"
+	hits, err := tl.retrieved(rq, query, limit, under, quicknote)
+	if err != nil {
+		return "", searchRefused(err)
 	}
-	tl.wk.Pages.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
-	hits := tl.wk.Search.Retrieve(rq, query, limit, under, quicknote)
 	tl.wk.Search.LogQuery(query, under, hits)
 	if len(hits) == 0 {
 		return "No matching sections or tasks. Try other words, or list_pages to browse.", nil

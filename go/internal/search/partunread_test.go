@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/textsearch"
 )
 
 // partUnreadWiki: alice in zeta, bob in dev and zeta, carol an admin in
@@ -240,28 +241,150 @@ func TestTheVectorsOfAPartThatCantBeReadStay(t *testing.T) {
 	}
 }
 
-// A task file that is there but can't be read as tasks is not one without
-// tasks: who sees its space is refused, until it is mended.
+// One task file that can't be read as tasks (of dev, or of main, whose tasks
+// everyone sees) refuses nobody: its tasks alone aren't found, by nobody,
+// until it is mended, and nobody's vector goes.
 func TestASearchPastATaskFileThatIsBroken(t *testing.T) {
-	wk := partUnreadWiki(t)
-	rel, _ := wk.WikiRel(wk.TaskFiles.PathIn(taskmodel.SpaceOwner("dev"), "general", "tasks.json"))
-	was := searchFileTextOf(t, wk, rel)
-	broken := "{not tasks"
-	searchByHand(t, wk, rel, &broken)
-	for range 2 {
-		if _, err := partUnreadFound(t, wk, access.AsUser("bob")); !errors.Is(err, search.ErrPartUnread) {
-			t.Errorf("bob: %v; want refused", err)
-		}
-		if _, err := wk.TaskDocsFor(access.AsUser("bob")); !errors.Is(err, search.ErrPartUnread) {
-			t.Errorf("bob's tasks: %v; want refused", err)
-		}
-		if docs, err := wk.TaskDocsFor(access.AsUser("alice")); err != nil || len(docs) == 0 {
-			t.Errorf("alice's tasks: %d, %v", len(docs), err)
-		}
+	for space, title := range map[string]string{"dev": "Sink the ferry", "main": "Moor the ferry"} {
+		t.Run(space, func(t *testing.T) {
+			wk := partUnreadWiki(t)
+			searchNewTask(t, wk, "alice", "Moor the ferry", false, "list", "general")
+			x, err := wk.SemanticForTest(`{"name":"fake:concepts","model_name":"fake","concepts":{"ferry":0,"paint":1,"sink":2},"dim":4}`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			x.Sync()
+			owner := taskmodel.SharedOwner()
+			if space == "dev" {
+				owner = taskmodel.SpaceOwner("dev")
+			}
+			rel, _ := wk.WikiRel(wk.TaskFiles.PathIn(owner, "general", "tasks.json"))
+			was := searchFileTextOf(t, wk, rel)
+			healthy := map[string]string{}
+			for _, who := range []string{"alice", "bob"} {
+				if healthy[who], err = partUnreadFound(t, wk, access.AsUser(who)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !strings.Contains(healthy["bob"], title) {
+				t.Fatalf("no %q:\n%s", title, healthy["bob"])
+			}
+			broken := "{not tasks"
+			searchByHand(t, wk, rel, &broken)
+			for _, who := range []string{"alice", "bob"} {
+				got, err := partUnreadFound(t, wk, access.AsUser(who))
+				if err != nil || !strings.Contains(got, "main/a") || strings.Contains(got, title) {
+					t.Errorf("%s: %v; want all but %q:\n%s", who, err, title, got)
+				}
+				if who == "alice" && space == "dev" && got != healthy[who] {
+					t.Errorf("alice:\n%s\nwant as before:\n%s", got, healthy[who])
+				}
+				if docs, err := wk.TaskDocsFor(access.AsUser(who)); err != nil || len(docs) == 0 {
+					t.Errorf("%s's tasks: %d, %v", who, len(docs), err)
+				}
+			}
+			if x.Sync() {
+				t.Error("the vectors changed")
+			}
+			searchByHand(t, wk, rel, &was)
+			for who, want := range healthy {
+				if got, err := partUnreadFound(t, wk, access.AsUser(who)); err != nil || got != want {
+					t.Errorf("%s, mended: %v\n%s\nwant as before:\n%s", who, err, got, want)
+				}
+			}
+		})
 	}
-	searchByHand(t, wk, rel, &was)
-	if got, err := partUnreadFound(t, wk, access.AsUser("bob")); err != nil || !strings.Contains(got, "Sink the ferry") {
-		t.Errorf("bob, mended: %v\n%s", err, got)
+}
+
+// A search of filters alone sorts by the day, so pages edited on one day
+// tie: they stand in one order whether dev can be read or not, in spaces
+// whose names begin alike too.
+func TestTiesStandAlikeBesideAnUnreadPart(t *testing.T) {
+	wk := testSearch(t, nil)
+	searchWithGroups(t, wk, nil, "alice:main-x", "bob:dev")
+	storetest.GitOn(t, wk.Store, "dev", "main-x")
+	text := "# A\n\nThe ferry.\n"
+	for _, rel := range []string{"main-x/a.md", "main-x/b.md", "main/a.md", "main/b.md", "dev/a.md"} {
+		searchByHand(t, wk, rel, &text)
+	}
+	found := func() string {
+		rq := &shared.Req{User: access.AsUser("alice")}
+		var out []string
+		for _, d := range wk.RankedDocs(textsearch.ParseQuery("is:page"), wk.SearchIndex(rq), nil, 20) {
+			out = append(out, d.Slug)
+		}
+		return strings.Join(out, " ")
+	}
+	healthy := found()
+	if want := "main/a main/b main-x/a main-x/b"; healthy != want {
+		t.Errorf("%s; want %s", healthy, want)
+	}
+	partUnreadShut(t, wk, "dev", "a.md")
+	if got := found(); got != healthy {
+		t.Errorf("dev unread: %s; want as before: %s", got, healthy)
+	}
+}
+
+// dev's tasks fail after a search asked whether all could be read
+// (PagesListed) and before it read them: asked again after it, who sees dev
+// is refused, and who doesn't isn't.
+func TestTasksThatFailWhileASearchRunsRefuseIt(t *testing.T) {
+	for name, index := range map[string]func(wk *searchWiki, rq *shared.Req) *search.DocIndex{
+		"the pages'":    func(wk *searchWiki, rq *shared.Req) *search.DocIndex { return wk.SearchIndex(rq) },
+		"the sections'": func(wk *searchWiki, rq *shared.Req) *search.DocIndex { return wk.ChunkIndex(rq) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := partUnreadWiki(t)
+			asked := map[string]*shared.Req{}
+			for _, who := range []string{"alice", "bob"} {
+				asked[who] = &shared.Req{User: access.AsUser(who)}
+				if err := wk.PagesListed(asked[who]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			shut := partUnreadCases["dev's tasks"]
+			partUnreadShut(t, wk, shut[0], shut[1])
+			for who, rq := range asked {
+				index(wk, rq)
+				if err := wk.PagesListed(rq); errors.Is(err, search.ErrPartUnread) != (who == "bob") {
+					t.Errorf("%s: %v", who, err)
+				}
+			}
+		})
+	}
+}
+
+// Only dev's objects of git are gone: a search reads the files, so everyone
+// finds what they found.
+func TestASearchWithoutASpacesObjects(t *testing.T) {
+	if store.OpenerInUse() != nil {
+		t.Skip("only git has objects")
+	}
+	wk := partUnreadWiki(t)
+	healthy := map[string]string{}
+	for _, who := range []string{"alice", "bob"} {
+		got, err := partUnreadFound(t, wk, access.AsUser(who))
+		if err != nil {
+			t.Fatal(err)
+		}
+		healthy[who] = got
+	}
+	objects := filepath.Join(wk.Cfg.Data, "dev", ".git", "objects")
+	if err := os.Rename(objects, filepath.Join(t.TempDir(), "objects")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(objects, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	for _, start := range []bool{false, true} {
+		if start {
+			restartSearch(wk)
+		}
+		for who, want := range healthy {
+			if got, err := partUnreadFound(t, wk, access.AsUser(who)); err != nil || got != want {
+				t.Errorf("%s, a start %v: %v\n%s\nwant as before:\n%s", who, start, err, got, want)
+			}
+		}
 	}
 }
 

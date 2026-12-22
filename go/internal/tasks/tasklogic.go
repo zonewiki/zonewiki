@@ -628,7 +628,7 @@ func (tk *Tasks) taskRecords(user access.Asker) (open, done []*TaskRecord) {
 
 // taskRecordsWhere: taskRecords of the tasks sees takes.
 func (tk *Tasks) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*TaskRecord) {
-	all, _ := tk.TaskRecords() // a space whose tasks can't be read shows none, as in the views
+	all, _, _ := tk.TaskRecords() // a space whose tasks can't be read shows none, as in the views
 	for _, d := range all {
 		switch {
 		case !sees(d.Task):
@@ -741,20 +741,30 @@ func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []strin
 	return out
 }
 
+// SeesTasksOfOne: user sees the tasks of one of owners (whose couldn't all
+// be read); Zonewiki itself those of any.
+func (tk *Tasks) SeesTasksOfOne(user access.Asker, owners []access.Owner) bool {
+	return slices.ContainsFunc(owners, func(o access.Owner) bool {
+		return user.Name == "" || tk.SeesTasksAt(user, tk.OwnerPlace(o))
+	})
+}
+
 // TasksOfIDs: of the tasks ids, those user sees, by id, as their records
 // keep them (TaskRecords: to read only, without a task file read
 // for them), and the ids no task has any more (deleted for good). A task
-// someone else sees is in neither: it is not to be named, nor counted. Nor
-// is an id none has while anyone's tasks couldn't all be read (TaskRecords'
-// unread): the task may be there, which is told to no one.
+// someone else sees is in neither: it is not to be named, nor counted. While
+// some tasks can't be read (tasksRead), an id none has isn't gone for who
+// sees whose they are; for anyone else it is, as ever, but where that task
+// is known to be there: then it is in neither. Where what was there isn't
+// known, after a start, no id is gone.
 func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {
 	seen, gone = map[string]*access.Task{}, map[string]bool{}
 	if len(ids) == 0 {
 		return seen, gone
 	}
 	found := map[string]bool{}
-	all, unread := tk.TaskRecords()
-	for _, d := range all {
+	read := tk.readTasks()
+	for _, d := range read.all {
 		id := d.Task.ID
 		if !ids[id] {
 			continue
@@ -764,8 +774,14 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 			seen[id] = d.Task
 		}
 	}
+	if !read.known || tk.SeesTasksOfOne(user, read.unlisted) || tk.SeesTasksOfOne(user, read.broken) {
+		return seen, gone
+	}
+	for _, d := range read.kept {
+		found[d.Task.ID] = true
+	}
 	for id := range ids {
-		if !found[id] && len(unread) == 0 {
+		if !found[id] {
 			gone[id] = true
 		}
 	}

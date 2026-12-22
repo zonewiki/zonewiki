@@ -5,8 +5,11 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/textsearch"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -66,6 +69,91 @@ func TestSearchToolsPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 				case !errors.As(err, &told) || !strings.Contains(err.Error(), "couldn't") || strings.Contains(err.Error(), "dev"):
 					t.Errorf("%s, bob: %q, %v; want told that a part couldn't be read", name, got, err)
 				}
+			}
+		})
+	}
+}
+
+// searchUnreadWiki: alice, and bob in dev, which has a page with the tag
+// deep and a task on dev/general; mine is bob's new task in the main space,
+// with the tags deep and odd.
+func searchUnreadWiki(t *testing.T) (wk *wiki.Wiki, mine *access.Task) {
+	t.Helper()
+	wk = wikitest.New(t, map[string]string{"main/a": "---\ntags: [plain]\n---\n# A\n\nThe ferry leaves.\n"})
+	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
+	storetest.GitOn(t, wk.Store, "dev")
+	text := "---\ntags: [deep]\n---\n# D\n\nThe ferry of dev.\n"
+	wikitest.LandTexts(t, wk, "bob", "Add dev's page", map[string]*string{"dev/a.md": &text})
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.NewTask(ph, t, wk, "bob", "Sink the ferry", false, "list", "dev/general")
+		mine = wikitest.NewTask(ph, t, wk, "bob", "Paint the ferry", false, "tags", "deep, odd")
+	})
+	return wk, mine
+}
+
+// A list of dev asked for while dev's tasks can't be read: who sees dev is
+// told a part couldn't be read, not that there is no such list; who doesn't
+// is told there is none, as ever.
+func TestSearchTasksInAListThatCantBeReadOnSQLiteToo(t *testing.T) {
+	wk, _ := searchUnreadWiki(t)
+	tl := toolsFor(wk)
+	asked := func(who string) string {
+		got, err := tl.searchTasks(storeReadsArgs("list", "dev/general"), "", access.AsUser(who))
+		if err != nil {
+			return err.Error()
+		}
+		return got
+	}
+	alices := asked("alice")
+	if got := asked("bob"); !strings.Contains(alices, "No list") || !strings.Contains(got, "Sink the ferry") {
+		t.Fatalf("alice %q, bob %q", alices, got)
+	}
+	wikitest.TasksUnread(t, wk, "dev", "lists/general/tasks.json")
+	if got := asked("alice"); got != alices {
+		t.Errorf("alice: %q; want as before: %q", got, alices)
+	}
+	if got := asked("bob"); !strings.Contains(got, "couldn't be read") {
+		t.Errorf("bob: %q; want told that a part couldn't be read", got)
+	}
+}
+
+// No tag is called new while a page its user sees, which may have it, can't
+// be read.
+func TestNoTagIsNewBesideAnUnreadPageOnSQLiteToo(t *testing.T) {
+	wk, mine := searchUnreadWiki(t)
+	tl := toolsFor(wk)
+	alices := tl.tagHints(mine, access.AsUser("alice"))
+	if got := tl.tagHints(mine, access.AsUser("bob")); !strings.Contains(got, "nowhere else yet: #odd.") || !strings.Contains(alices, "#deep, #odd.") {
+		t.Fatalf("bob %q, alice %q", got, alices)
+	}
+	wikitest.Unlisted(t, wk, "dev", "dev/a")
+	if got := tl.tagHints(mine, access.AsUser("bob")); strings.Contains(got, "nowhere else") {
+		t.Errorf("bob: %q", got)
+	}
+	if got := tl.tagHints(mine, access.AsUser("alice")); got != alices {
+		t.Errorf("alice: %q; want as before: %q", got, alices)
+	}
+}
+
+// dev's tasks fail once a search has asked whether all could be read: it is
+// refused after it for bob, who sees dev, not for alice.
+func TestAToolsSearchIsRefusedForWhatFailsMeanwhileOnSQLiteToo(t *testing.T) {
+	for _, who := range []string{"alice", "bob"} {
+		t.Run(who, func(t *testing.T) {
+			wk, _ := searchUnreadWiki(t)
+			tl, rqs := toolsFor(wk), [2]*shared.Req{}
+			for i := range rqs {
+				rqs[i] = &shared.Req{User: access.AsUser(who)}
+				if err := wk.Search.PagesListed(rqs[i]); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wikitest.TasksUnread(t, wk, "dev", "lists/general/tasks.json")
+			if _, err := tl.retrieved(rqs[0], "ferry", 8, "", false); errors.Is(err, search.ErrPartUnread) != (who == "bob") {
+				t.Errorf("search_wiki: %v", err)
+			}
+			if _, err := tl.rankTasks(rqs[1], textsearch.ParseQuery("ferry"), nil); (err != nil) != (who == "bob") {
+				t.Errorf("search_tasks: %v", err)
 			}
 		})
 	}

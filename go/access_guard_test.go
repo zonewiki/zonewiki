@@ -399,7 +399,6 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/shared/placelanding.go LandPlace":             1, // PlanFilesLocked of EveryTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (LandApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
 		"internal/tasks/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
 		"internal/tasks/taskrecords.go walkTasks":               2, // a cache key of every file's path and mtime
-		"internal/tasks/taskrecords.go unreadOwners":            1, // whose tasks couldn't be read, for the log and who is refused (SeesTasksAt); the records (readTasks) reach a reader only where CanSeeTask
 		"internal/tasks/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
 		"internal/tasks/taskrecords.go TaskRecord.FullTask":     1, // a record's own task from its own file; a record reaches a reader only where its user sees it (CanSeeTask)
 		"internal/tasks/tasks.go dialogIDLocked":                1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
@@ -430,6 +429,8 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	// answer is kept to what its user sees before it reaches them.
 	everyRecord := map[string]int{
 		"internal/search/searchdocs.go taskDocs":     1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
+		"internal/search/searchdocs.go tasksKeyFor":  4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
+		"internal/search/searchdocs.go taskDocsFor":  2, // the same names, of the walk the index's tasks are of
 		"internal/mcp/mcptasks.go Tools.searchTasks": 1, // each doc kept only where CanSeeTask(user, d.Task), before anything of it is read
 		"internal/mcp/mcptasks.go Tools.newTagsHint": 1, // only the tags of docs that pass other (CanSeeTask(user, d.Task)), as words used
 	}
@@ -641,9 +642,12 @@ func paramType(sig *types.Signature, call *ast.CallExpr, i int) types.Type {
 // docs, by the package and type that declare it: content's TaskRecords
 // and their cache (TaskRecs), search's TaskSearchDocs, the wrappers that
 // add them to the pages' (SearchDocs, ChunkDocs) and their cache
-// (TaskDocs).
+// (TaskDocs); and what names the owners whose tasks can't be read, which
+// tells no one but who sees them (SeesTasksOfOne): TasksMtimes, and what a
+// request keeps of it (TasksUnread).
 var everyRecordReads = []struct{ pkg, typ, name string }{
 	{"tasks", "Tasks", "TaskRecords"}, {"tasks", "Tasks", "TaskRecs"},
+	{"tasks", "Tasks", "TasksMtimes"}, {"shared", "Req", "TasksUnread"},
 	{"search", "Search", "TaskSearchDocs"}, {"search", "Search", "TaskDocsFor"}, {"search", "Search", "SearchDocs"},
 	{"search", "Search", "ChunkDocs"}, {"search", "Search", "TaskDocs"},
 }
@@ -665,7 +669,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 	objs := map[types.Object]string{}
 	var names []string
 	for _, r := range everyRecordReads {
-		pkg := map[string]*types.Package{"tasks": s.tasks, "search": s.search}[r.pkg]
+		pkg := map[string]*types.Package{"tasks": s.tasks, "shared": s.shared, "search": s.search}[r.pkg]
 		obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(pkg.Scope().Lookup(r.typ).Type()), true, pkg, r.name)
 		if obj == nil {
 			s.t.Fatalf("everyRecordReads names %s.%s.%s, which isn't there: the guard would find none of its uses. Name what it is now.", r.pkg, r.typ, r.name)

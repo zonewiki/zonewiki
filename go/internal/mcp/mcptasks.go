@@ -242,17 +242,18 @@ type taskSearch struct {
 }
 
 func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	s, err := tl.taskSearchAsked(args, user)
-	if err != nil {
-		return "", err
-	}
+	// Before the list asked for is looked up: one that can't be read isn't none.
 	all, err := tl.wk.Search.TaskDocsFor(user)
 	if err != nil {
 		return "", searchRefused(err)
 	}
+	s, err := tl.taskSearchAsked(args, user)
+	if err != nil {
+		return "", err
+	}
 	docs := tl.matchingTasks(s, user, all)
 	if strings.TrimSpace(s.q.Text) != "" {
-		if docs, err = tl.rankTasks(s.q, docs, user); err != nil {
+		if docs, err = tl.rankTasks(&shared.Req{User: user}, s.q, docs); err != nil {
 			return "", err
 		}
 	} else {
@@ -367,12 +368,11 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker, all []*search.Se
 	return docs
 }
 
-// rankTasks: docs ranked by the wiki's search index for q's words, among
+// rankTasks: docs ranked by the index rq searches for q's words, among
 // these tasks: it has every task's words in its file, so none is read to
 // rank them. The error where the search is refused (PagesListed), whose
 // index would hold no task either: never "no matching tasks".
-func (tl *Tools) rankTasks(q *textsearch.Query, docs []*search.SearchDoc, user asker.Asker) ([]*search.SearchDoc, error) {
-	rq := &shared.Req{User: user}
+func (tl *Tools) rankTasks(rq *shared.Req, q *textsearch.Query, docs []*search.SearchDoc) ([]*search.SearchDoc, error) {
 	if err := tl.wk.Search.PagesListed(rq); err != nil {
 		return nil, searchRefused(err)
 	}
@@ -389,6 +389,9 @@ func (tl *Tools) rankTasks(q *textsearch.Query, docs []*search.SearchDoc, user a
 			byID[d.TaskID()] = d
 		}
 		ranked = tl.wk.Search.Hybrid(ranked, search.BySimilarity(tl.wk.Search.TaskHits(q.Text, byID, max(len(byID), 1))), q, x)
+	}
+	if err := tl.wk.Search.PagesListed(rq); err != nil { // a part that failed since
+		return nil, searchRefused(err)
 	}
 	return ranked, nil
 }
@@ -682,12 +685,13 @@ func (tl *Tools) tagHints(task *access.Task, user asker.Asker) string {
 	other := func(d *search.SearchDoc) bool {
 		return d.IsTask() && d.TaskID() != task.ID && tl.wk.Access.CanSeeTask(user, d.Task)
 	}
+	rq := &shared.Req{User: user}
 	have := tasksyntax.TaskTagsLower(task)
 	text := textsearch.ParseQuery(task.Title + " " + task.Description).Text
 	counts := map[string]int{}
 	var order []string
 	if strings.TrimSpace(text) != "" {
-		for _, d := range tl.wk.Search.SearchIndex(&shared.Req{User: user}).SearchWhere(text, similarTasks, other) {
+		for _, d := range tl.wk.Search.SearchIndex(rq).SearchWhere(text, similarTasks, other) {
 			for _, tag := range d.Task.Tags {
 				tag = strings.ToLower(tag)
 				if have[tag] {
@@ -713,14 +717,15 @@ func (tl *Tools) tagHints(task *access.Task, user asker.Asker) string {
 		out += "\n\nTags on similar tasks (offer the fitting ones; update_task's add_tags adds them): " +
 			strings.Join(hints, ", ")
 	}
-	return out + tl.newTagsHint(have, other, user)
+	return out + tl.newTagsHint(rq, have, other)
 }
 
 // newTagsHint: tagHints' second half: which of the tags have nothing else
-// user sees uses, a task other takes or a page; "" where that can't be told.
-func (tl *Tools) newTagsHint(have map[string]bool, other func(*search.SearchDoc) bool, user asker.Asker) string {
-	all, err := tl.wk.Search.TaskDocsFor(user)
-	if err != nil {
+// rq's user sees uses, a task other takes or a page; "" where that can't be
+// told, as a page or task they see can't be read.
+func (tl *Tools) newTagsHint(rq *shared.Req, have map[string]bool, other func(*search.SearchDoc) bool) string {
+	all, err := tl.wk.Search.TaskDocsFor(rq.User)
+	if err != nil || tl.wk.Search.PagesListed(rq) != nil {
 		return ""
 	}
 	used := map[string]bool{}
@@ -732,7 +737,7 @@ func (tl *Tools) newTagsHint(have map[string]bool, other func(*search.SearchDoc)
 			used[t] = true
 		}
 	}
-	for _, p := range tl.wk.Access.VisiblePages(user) {
+	for _, p := range tl.wk.Access.VisiblePages(rq.User) {
 		if content, err := tl.pageText(p.Slug); err == nil {
 			for _, t := range mdtext.PageTags(content) {
 				used[t] = true

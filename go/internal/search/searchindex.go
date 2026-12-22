@@ -796,7 +796,8 @@ type searchedPages struct {
 // listing that says nothing of any page (the request ended:
 // shared.Req.StatsApart). Nil otherwise: who doesn't see that space is
 // answered in full and not told. What was listed is kept for rq, so the
-// indexes then take that listing.
+// indexes then take that listing. A door asks it again once it has searched:
+// the tasks are read after the listing, and may have failed since.
 func (sr *Search) PagesListed(rq *shared.Req) error {
 	_, err := sr.listedFor(rq)
 	return err
@@ -811,29 +812,48 @@ func (sr *Search) listedFor(rq *shared.Req) (searchedPages, error) {
 	user := rq.Who()
 	key, unread := tasksKeyFor(rq, sr)
 	// Of the wiki's root something is unlisted where anything is.
-	if user.Name == "" && unlisted.Has("") || unlisted.SeenBy(user) || sr.seesUnread(user, unread) {
+	if user.Name == "" && unlisted.Has("") || unlisted.SeenBy(user) || sr.SeesTasksOfOne(user, unread) {
 		return searchedPages{}, ErrPartUnread
 	}
-	return searchedPages{stats, unlisted, key}, nil
+	return searchedPages{sr.inPartOrder(stats), unlisted, key}, nil
+}
+
+// inPartOrder: stats, a listing of the pages, part by part (the space each
+// lies in, A–Z), each part's as listed: the order of a listing made by the
+// parts (StatsApart), so equal scores and days stand alike while a space
+// can't be read as when all can. (Of the whole, SQLite lists by the pages'
+// rels: main-x/a before main/a.) stats itself where it is in that order.
+func (sr *Search) inPartOrder(stats []pagefiles.PageStat) []pagefiles.PageStat {
+	last := ""
+	part := func(p pagefiles.PageStat) string {
+		if last == "" || !strings.HasPrefix(p.Slug, last+"/") {
+			last, _, _ = place.StoreOf(sr.Layout(), p.Slug)
+		}
+		return last
+	}
+	if slices.IsSortedFunc(stats, func(a, b pagefiles.PageStat) int { return strings.Compare(part(a), part(b)) }) {
+		return stats
+	}
+	of := map[string][]pagefiles.PageStat{}
+	for _, p := range stats {
+		of[part(p)] = append(of[part(p)], p)
+	}
+	out := make([]pagefiles.PageStat, 0, len(stats))
+	for _, at := range slices.Sorted(maps.Keys(of)) {
+		out = append(out, of[at]...)
+	}
+	return out
 }
 
 // TaskDocsFor: TaskSearchDocs, every owner's, for an answer to user, who
-// is given only those they see (CanSeeTask); ErrPartUnread where the tasks
-// of a place they see couldn't all be read.
+// is given only those they see (CanSeeTask); ErrPartUnread where a
+// folder of tasks of a place they see couldn't be listed.
 func (sr *Search) TaskDocsFor(user access.Asker) ([]*SearchDoc, error) {
-	docs, unread := sr.taskDocs()
-	if sr.seesUnread(user, unread) {
+	docs, unread, _ := sr.taskDocs()
+	if sr.SeesTasksOfOne(user, unread) {
 		return nil, ErrPartUnread
 	}
 	return docs, nil
-}
-
-// seesUnread: user sees the tasks of one of the owners unread, whose tasks
-// couldn't all be read; Zonewiki itself those of any.
-func (sr *Search) seesUnread(user access.Asker, unread []access.Owner) bool {
-	return slices.ContainsFunc(unread, func(o access.Owner) bool {
-		return user.Name == "" || sr.SeesTasksAt(user, sr.OwnerPlace(o))
-	})
 }
 
 // SearchIndex: the index rq searches (nil: Zonewiki itself, over
@@ -844,7 +864,7 @@ func (sr *Search) SearchIndex(rq *shared.Req) *DocIndex {
 	if err != nil {
 		return sr.NewDocIndex(nil)
 	}
-	return sr.SearchIndexCache.Get(sr, rq, append(docs, sr.TaskSearchDocs()...))
+	return sr.SearchIndexCache.Get(sr, rq, append(docs, sr.taskDocsFor(rq)...))
 }
 
 // ChunkIndex: BM25 over page sections and tasks (a task is one
@@ -855,7 +875,7 @@ func (sr *Search) ChunkIndex(rq *shared.Req) *DocIndex {
 	if err != nil {
 		return sr.NewDocIndex(nil)
 	}
-	return sr.ChunkIndexCache.Get(sr, rq, append(docs, sr.TaskSearchDocs()...))
+	return sr.ChunkIndexCache.Get(sr, rq, append(docs, sr.taskDocsFor(rq)...))
 }
 
 // startFiles: the places' index files as a start finds them (each place's

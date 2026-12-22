@@ -1,42 +1,215 @@
 package tasks
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
-// An id no task has is one deleted for good only where every task could be
-// read: while bob's file can't be, it is in neither answer, for anyone; and
-// bob is said unread. One found is seen all the same.
-func TestAnIdIsntGoneWhileSomeonesTasksCantBeReadOnSQLiteToo(t *testing.T) {
+// idsUnreadCases: what of dev's tasks can't be read: a folder of them, or
+// one file alone (text by hand; a link or a folder in its place, on a disk
+// only). Each answers how it is mended.
+var idsUnreadCases = map[string]struct {
+	folder, disk bool
+	shut         func(t *testing.T, cn *Tasks, file string, fault *x4Fault) (mend func())
+}{
+	"the folder": {folder: true, shut: func(t *testing.T, cn *Tasks, file string, fault *x4Fault) func() {
+		dir := filepath.Dir(filepath.Dir(filepath.Dir(file)))
+		if fault != nil {
+			*fault = x4Unreadable(storeRel(cn, dir))
+			return func() { *fault = nil }
+		}
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		mend := func() { _ = os.Chmod(dir, 0o755) }
+		t.Cleanup(mend)
+		return mend
+	}},
+	"no tasks in the file": {shut: func(t *testing.T, cn *Tasks, file string, _ *x4Fault) func() {
+		return idsUnreadPut(t, cn, file, func() { putFile(t, cn, storeRel(cn, file), []byte("{not tasks")) })
+	}},
+	"a link": {disk: true, shut: func(t *testing.T, cn *Tasks, file string, _ *x4Fault) func() {
+		return idsUnreadPut(t, cn, file, func() {
+			if err := os.Symlink("elsewhere.json", file); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}},
+	"a folder": {disk: true, shut: func(t *testing.T, cn *Tasks, file string, _ *x4Fault) func() {
+		return idsUnreadPut(t, cn, file, func() {
+			if err := os.Mkdir(file, 0o777); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}},
+}
+
+// idsUnreadPut: the task file taken away and put's work in its place; the
+// answer puts back what it had. putFile's own on SQLite.
+func idsUnreadPut(t *testing.T, cn *Tasks, file string, put func()) (mend func()) {
+	t.Helper()
+	was := idsUnreadText(t, cn, file)
+	if store.OpenerInUse() == nil {
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put()
+	return func() {
+		if store.OpenerInUse() == nil {
+			if err := os.Remove(file); err != nil {
+				t.Fatal(err)
+			}
+		}
+		putFile(t, cn, storeRel(cn, file), was)
+	}
+}
+
+// While dev's tasks, or one file of them, can't be read, who doesn't see
+// dev gets the healthy wiki's answers: an id no task has is gone, dev's
+// task in neither answer, after an open move elsewhere too. For who sees
+// dev no id is gone. A folder names dev unread, a file nobody; the key
+// changes once each way. After a start nothing is known, so nothing is gone
+// to anyone.
+func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
+	for name, c := range idsUnreadCases {
+		for _, archived := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, an archive %v", name, archived), func(t *testing.T) {
+				var fault *x4Fault
+				if writersSQLiteOpen != nil { // the build with that store
+					if c.disk {
+						t.Skip("only a disk holds it")
+					}
+					fault, _ = x4OnSQLite(t, "")
+				}
+				cn := testTasks(t, nil)
+				withGroups(t, cn, nil, "alice", "bob:dev")
+				ph := sharedtest.HoldPages(t, cn)
+				mine := newTestTask(t, ph, cn, "alice", "Own", true).ID
+				devs := newTestTask(t, ph, cn, "bob", "Dev's", false, "list", "dev/general").ID
+				file := cn.TaskFiles.PathIn(taskmodel.SpaceOwner("dev"), "general", "tasks.json")
+				if archived {
+					devs = "a1"
+					file = cn.TaskFiles.PathIn(taskmodel.SpaceOwner("dev"), "general", "closed-2025-01.json")
+					storeTasksByHand(t, cn, file, &access.Task{ID: devs, Title: "Archived", List: "dev/general", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"})
+				}
+				const none = "0a1b2c3d-0000-4000-8000-0000000000e1"
+				ids := map[string]bool{mine: true, devs: true, none: true}
+				asked := func(who string) string {
+					seen, gone := cn.TasksOfIDs(access.AsUser(who), ids)
+					return fmt.Sprint("mine ", seen[mine] != nil, ", dev's ", seen[devs] != nil, " ", gone[devs], ", none gone ", gone[none], ", ", len(gone))
+				}
+				alices, bobs := asked("alice"), asked("bob")
+				if alices != "mine true, dev's false false, none gone true, 1" || bobs != "mine false, dev's true false, none gone true, 1" {
+					t.Fatalf("all read: alice %s; bob %s", alices, bobs)
+				}
+				key, _ := cn.TasksMtimes()
+				mend := c.shut(t, cn, file, fault)
+				check := func(when string) {
+					t.Helper()
+					if got := asked("alice"); got != alices {
+						t.Errorf("alice, %s: %s; want as before: %s", when, got, alices)
+					}
+					if got := asked("bob"); got != "mine false, dev's false false, none gone false, 0" {
+						t.Errorf("bob, %s: %s; want nothing gone", when, got)
+					}
+				}
+				check("dev unread")
+				a, unread := cn.TasksMtimes()
+				b, _ := cn.TasksMtimes()
+				if a != b || a == key || (len(unread) == 1 && unread[0] == taskmodel.SpaceOwner("dev")) != c.folder || len(unread) > 1 {
+					t.Errorf("one key %v, another than before %v, unread %v", a == b, a != key, unread)
+				}
+				if _, _, whole := cn.TaskRecords(); whole {
+					t.Error("said to be all the tasks")
+				}
+				cn.TaskRecs.Mu.Lock()
+				cn.TaskRecs.moves += "another"
+				cn.TaskRecs.Mu.Unlock()
+				check("every file's records made anew")
+				mend()
+				if got := asked("alice") + asked("bob"); got != alices+bobs {
+					t.Errorf("mended: %s; want %s", got, alices+bobs)
+				}
+				c.shut(t, cn, file, fault)
+				cn.TaskRecs.Mu.Lock()
+				cn.TaskRecs.Done, cn.TaskRecs.All, cn.TaskRecs.Files = false, nil, nil
+				cn.TaskRecs.Mu.Unlock()
+				if name == "a folder" {
+					return // in no listing, and nothing kept says it was a file
+				}
+				for range 2 {
+					if got := asked("alice"); got != "mine true, dev's false false, none gone false, 0" {
+						t.Errorf("alice, after a start: %s; want nothing gone", got)
+					}
+				}
+			})
+		}
+	}
+}
+
+// Two broken files of one owner are both logged, each by its path and once,
+// and again once one was mended in between.
+func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
+	if writersSQLiteOpen != nil {
+		x4OnSQLite(t, "")
+	}
 	cn := testTasks(t, nil)
-	withUsers(t, cn, "alice", "bob")
+	withUsers(t, cn, "alice")
 	ph := sharedtest.HoldPages(t, cn)
-	mine := newTestTask(t, ph, cn, "alice", "Own", true).ID
-	bobs := newTestTask(t, ph, cn, "bob", "Bob's", true).ID
-	const none = "0a1b2c3d-0000-4000-8000-0000000000e1"
-	ids := map[string]bool{mine: true, bobs: true, none: true}
-	alice := access.AsUser("alice")
-	if seen, gone := cn.TasksOfIDs(alice, ids); seen[mine] == nil || len(seen) != 1 || !gone[none] || len(gone) != 1 {
-		t.Fatalf("all read: seen %v, gone %v", seen, gone)
+	open := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "general", "tasks.json")
+	newTestTask(t, ph, cn, "alice", "Paint", false, "list", "general")
+	was := idsUnreadText(t, cn, open)
+	archive := filepath.Join(filepath.Dir(open), "closed-2025-01.json")
+	broken := []byte("{not tasks")
+	putFile(t, cn, storeRel(cn, archive), broken)
+	putFile(t, cn, storeRel(cn, open), broken)
+	look := func() string {
+		return stderrOf(t, func() {
+			for range 3 {
+				cn.TaskRecords()
+			}
+		})
 	}
-	key, _ := cn.TasksMtimes()
-	file := cn.TaskFiles.PathIn(taskmodel.UserOwner("bob"), "own", "tasks.json")
-	putFile(t, cn, storeRel(cn, file), []byte("{not tasks"))
-	if seen, gone := cn.TasksOfIDs(alice, ids); seen[mine] == nil || len(seen) != 1 || len(gone) != 0 {
-		t.Errorf("bob's unread: seen %v, gone %v; want none gone", seen, gone)
+	said := look()
+	for _, file := range []string{open, archive} {
+		if n := strings.Count(said, file+" can't be read"); n != 1 {
+			t.Errorf("%s logged %d times:\n%s", file, n, said)
+		}
 	}
-	a, unread := cn.TasksMtimes()
-	b, _ := cn.TasksMtimes()
-	if len(unread) != 1 || unread[0] != taskmodel.UserOwner("bob") || a != b || a == key {
-		t.Errorf("unread %v, one key %v, another than before %v", unread, a == b, a != key)
+	putFile(t, cn, storeRel(cn, open), was)
+	if said := look(); strings.Contains(said, "can't be read") {
+		t.Errorf("logged again:\n%s", said)
 	}
+	putFile(t, cn, storeRel(cn, open), broken)
+	if said := look(); strings.Count(said, "can't be read") != 1 {
+		t.Errorf("broken again, want it logged once:\n%s", said)
+	}
+}
+
+// idsUnreadText: the task file as the wiki's store has it.
+func idsUnreadText(t *testing.T, cn *Tasks, file string) []byte {
+	t.Helper()
+	f, err := cn.FileStore().Open(t.Context(), storeRel(cn, file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
 
 // A new task sent with an id that has files, while whose they are can't be

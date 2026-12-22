@@ -121,9 +121,11 @@ func UnlistedTaskFiles(err error) error {
 	return taskfiles.ErrCorrupt
 }
 
-// taskWalk: every owner's task files as one walk found them, the owners a
-// folder of whose couldn't be listed, and the key of that state.
+// taskWalk: every owner's task files as one walk found them, the owners
+// asked, those a folder of whose couldn't be listed, and the key of that
+// state.
 type taskWalk struct {
+	owners   []access.Owner
 	files    []taskfiles.File
 	unlisted map[access.Owner]error
 	key      string
@@ -137,11 +139,15 @@ type taskWalk struct {
 // changes as the folder is listed again.
 func (tk *Tasks) walkTasks() taskWalk {
 	owners := tk.TaskFiles.EveryOwner()
-	var w taskWalk
+	w := taskWalk{owners: owners}
 	w.files, w.unlisted = tk.TaskFiles.FilesApart(owners)
 	var b strings.Builder
 	for _, f := range w.files {
-		fmt.Fprintf(&b, "%s\x00%s\x00", f.Path, f.At)
+		at := f.At
+		if f.Link { // a word that never repeats, which would have the pages that name tasks made anew at each search
+			at = "link"
+		}
+		fmt.Fprintf(&b, "%s\x00%s\x00", f.Path, at)
 	}
 	// Zonewiki's own writes by their count too: two within one tick of the file
 	// system's clock are two.
@@ -161,11 +167,11 @@ func (tk *Tasks) walkTasks() taskWalk {
 }
 
 // TasksMtimes: the state of every task file as a cache key (walkTasks),
-// with the files that couldn't be opened, and the owners whose tasks
-// couldn't all be read (TaskRecords), both of one walk.
+// with the files that couldn't be read, and the owners a folder of whose
+// couldn't be listed (TaskRecords), both of one walk.
 func (tk *Tasks) TasksMtimes() (key string, unread []access.Owner) {
-	key, _, unread = tk.readTasks()
-	return key, unread
+	read := tk.readTasks()
+	return read.key, read.unlisted
 }
 
 // taskDocFile: the records of one task file, as it was when they were made
@@ -188,83 +194,149 @@ type taskDocFile struct {
 // month's closed ones, then the archives'; one task in two files (a write
 // that stopped between them) is one record, and an old copy an open move
 // took to another file none (Look; made anew where the open moves
-// change: MovesWord). A folder that can't be listed or a file that can't
-// be opened is left out, logged once per cause, and its owner is among
-// unread: of their tasks one that is missing isn't gone, and who sees
-// their place (SeesTasksAt) is not to be told there is none. What was made
-// of their files is kept for when they can be read again. Only to read. Under its own
+// change: MovesWord). A folder that can't be listed is left out, logged once
+// per cause, and its owner is among unread: who sees their place
+// (SeesTasksAt) is not to be told there is none. One file of a listed
+// folder that can't be read (no tasks in it, a link or a folder in its
+// place) is left out and logged by its path, and stops nobody. whole:
+// neither was the case; else a task that is missing isn't gone. What was
+// made of their files is kept for when they can be read again. Only to read. Under its own
 // lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
 // seenWrite; it reads the files without the store's lock.
-func (tk *Tasks) TaskRecords() (all []*TaskRecord, unread []access.Owner) {
-	_, all, unread = tk.readTasks()
-	return all, unread
+func (tk *Tasks) TaskRecords() (all []*TaskRecord, unread []access.Owner, whole bool) {
+	read := tk.readTasks()
+	return read.all, read.unlisted, len(read.unlisted)+len(read.broken) == 0
 }
 
-// readTasks: TaskRecords, and the key of the state they are of
-// (TasksMtimes). While a file can't be opened it is tried again each time,
-// as its stamp doesn't say when it can be.
-func (tk *Tasks) readTasks() (key string, all []*TaskRecord, unread []access.Owner) {
+// tasksRead: what one look at every task file gave (readTasks): the key of
+// that state and every record; the owners a folder of whose couldn't be
+// listed, and those of a file that couldn't be read. kept: the records made
+// of what can't be read now, as it was when it last could be, which only
+// tell that such a task is there; known: they are of all of it (not after
+// a start that found it so).
+type tasksRead struct {
+	key              string
+	all, kept        []*TaskRecord
+	unlisted, broken []access.Owner
+	known            bool
+}
+
+// readTasks: every task file looked at, and what it gave (tasksRead). While
+// a file can't be read it is tried again each time, as its stamp doesn't
+// say when it can be.
+func (tk *Tasks) readTasks() tasksRead {
 	walk, moves := tk.walkTasks(), tk.TaskFiles.MovesWord()
 	recs := &tk.TaskRecs
 	recs.Mu.Lock()
 	defer recs.Mu.Unlock()
-	if recs.Done && recs.key == walk.key && recs.moves == moves {
-		return walk.key, recs.All, recs.unread
+	if recs.Done && recs.read.key == walk.key && recs.moves == moves {
+		return recs.read
 	}
 	if recs.moves != moves { // which old copies are no one's changed: each file's records anew
-		recs.Files, recs.moves = nil, moves
+		for path, kept := range recs.Files {
+			recs.Files[path] = &taskDocFile{owner: kept.owner, docs: kept.docs} // of no stamp: only kept
+		}
+		recs.moves = moves
 	}
 	previous := map[string]*TaskRecord{}
 	for _, r := range recs.All {
 		previous[r.Task.ID] = r
 	}
-	files := map[string]*taskDocFile{}
-	failed := maps.Clone(walk.unlisted)
-	unopened := ""
+	files, broken := map[string]*taskDocFile{}, map[string]access.Owner{}
 	var open, closed, archived []*TaskRecord
 	for _, f := range walk.files {
-		kept, ok := tk.taskFileRecords(f, previous)
+		made, ok := tk.taskFileRecords(f, previous)
 		if !ok {
-			failed[f.Owner] = cmp.Or(failed[f.Owner], fmt.Errorf("%s couldn't be read", f.Path))
-			unopened += "\x00unopened\x00" + f.Path
+			broken[f.Path] = f.Owner
 		}
-		if kept == nil {
+		if made == nil {
 			continue
 		}
-		files[f.Path] = kept
+		files[f.Path] = made
 		switch name := filepath.Base(f.Path); {
 		case name == "tasks.json":
-			open = append(open, kept.docs...)
+			open = append(open, made.docs...)
 		case name == "closed.json":
-			closed = append(closed, kept.docs...)
+			closed = append(closed, made.docs...)
 		default:
-			archived = append(archived, kept.docs...)
+			archived = append(archived, made.docs...)
 		}
 	}
-	for path, kept := range recs.Files {
-		if files[path] == nil && failed[kept.owner] != nil {
-			files[path] = kept
-		}
+	read := tasksRead{key: walk.key, all: oneRecordEach(open, closed, archived)}
+	read.kept = tk.keepUnread(walk, files, broken)
+	read.known = tk.knownUnread(walk, files, broken)
+	for _, path := range slices.Sorted(maps.Keys(broken)) {
+		read.key += "\x00unread\x00" + path
 	}
-	unread = tk.unreadOwners(failed)
-	recs.key, recs.All, recs.unread, recs.Files = walk.key, oneRecordEach(open, closed, archived), unread, files
-	recs.Done = unopened == ""
-	return walk.key + unopened, recs.All, unread
+	read.unlisted, read.broken = tk.unreadOwners(walk, broken)
+	recs.read, recs.All, recs.Files, recs.Done = read, read.all, files, len(broken) == 0
+	return read
 }
 
-// unreadOwners: the owners failed has, in the task store's order; why is
-// logged, once per cause (TaskRecs.said, under its Mu).
-func (tk *Tasks) unreadOwners(failed map[access.Owner]error) (unread []access.Owner) {
-	said := &tk.TaskRecs.said
-	for _, o := range tk.TaskFiles.EveryOwner() {
-		if err := failed[o]; err != nil {
-			unread = append(unread, o)
-			said.Failed(o.String(), "", "task files, left out of search and task chips: "+err.Error())
+// keepUnread: puts what was made of the files that can't be read now with
+// files, and answers those records: of a broken file, one of an owner a
+// folder of whose isn't listed, and one the walk didn't meet though
+// something is at its path (a folder), which is then broken too. Under
+// TaskRecs.Mu.
+func (tk *Tasks) keepUnread(walk taskWalk, files map[string]*taskDocFile, broken map[string]access.Owner) (kept []*TaskRecord) {
+	for path, was := range tk.TaskRecs.Files {
+		if files[path] != nil || !slices.Contains(walk.owners, was.owner) {
+			continue
+		}
+		if _, is := broken[path]; !is && walk.unlisted[was.owner] == nil {
+			if tk.TaskFiles.Gone(path) {
+				continue
+			}
+			broken[path] = was.owner
+		}
+		files[path] = was
+		kept = append(kept, was.docs...)
+	}
+	return kept
+}
+
+// knownUnread: what can't be read now was all read before, and is kept
+// (keepUnread): each owner's files as last listed, and each broken one.
+// Under TaskRecs.Mu.
+func (tk *Tasks) knownUnread(walk taskWalk, files map[string]*taskDocFile, broken map[string]access.Owner) bool {
+	recs := &tk.TaskRecs
+	whole := map[access.Owner]bool{}
+	for _, o := range walk.owners {
+		whole[o] = walk.unlisted[o] == nil || recs.Files != nil && recs.whole[o]
+	}
+	for path, o := range broken {
+		whole[o] = whole[o] && files[path] != nil
+	}
+	recs.whole = whole
+	return !slices.ContainsFunc(walk.owners, func(o access.Owner) bool { return !whole[o] })
+}
+
+// unreadOwners: the owners a folder of whose isn't listed, and those of a
+// broken file, in the task store's order; why is logged, once per cause
+// (TaskRecs.said, under its Mu), a broken file's by its path.
+func (tk *Tasks) unreadOwners(walk taskWalk, broken map[string]access.Owner) (unlisted, partly []access.Owner) {
+	recs := &tk.TaskRecs
+	for _, o := range walk.owners {
+		if err := walk.unlisted[o]; err != nil {
+			unlisted = append(unlisted, o)
+			recs.said.Failed(o.String(), "", "task files, left out of search and task chips: "+err.Error())
 		} else {
-			said.Answered(o.String(), "")
+			recs.said.Answered(o.String(), "")
 		}
 	}
-	return unread
+	for path := range recs.broken {
+		if _, still := broken[path]; !still {
+			recs.said.Answered(path, "")
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(broken)) {
+		recs.said.Failed(path, "", "task file, left out of search and task chips: "+path+" can't be read as tasks")
+		if o := broken[path]; !slices.Contains(partly, o) {
+			partly = append(partly, o)
+		}
+	}
+	recs.broken = broken
+	return unlisted, partly
 }
 
 // taskFileRecords: the records of the task file f: those kept while the

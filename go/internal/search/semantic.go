@@ -33,7 +33,7 @@ func (sr *Search) semanticMinScore() *float64 {
 }
 
 // semanticFiles: the wiki's pages, by slug, each with its stamp, and their
-// slugs in the order the store lists them (shared.Req.StatsApart), and which
+// slugs in one order (shared.Req.StatsApart, inPartOrder), and which
 // others can't be told gone, as their space couldn't be listed; the error
 // of a listing that says nothing of any page. It touches no index state.
 func (sr *Search) semanticFiles() (map[string]semantic.File, []string, func(slug string) bool, error) {
@@ -42,6 +42,7 @@ func (sr *Search) semanticFiles() (map[string]semantic.File, []string, func(slug
 		return nil, nil, nil, err
 	}
 	current := map[string]semantic.File{}
+	stats = sr.inPartOrder(stats)
 	order := make([]string, 0, len(stats))
 	for _, p := range stats {
 		current[p.Slug] = semantic.File{Path: p.Path, Stamp: p.At.String()}
@@ -68,12 +69,12 @@ func (sr *Search) semanticRead(path string) (string, error) {
 // search text (title, notes and #tags), and whether they are all there are
 // (not where someone's couldn't be read).
 func (sr *Search) semanticTasks() ([]semantic.Task, bool) {
-	docs, unread := sr.taskDocs()
+	docs, _, whole := sr.taskDocs()
 	out := make([]semantic.Task, len(docs))
 	for i, d := range docs {
 		out[i] = semantic.Task{ID: d.TaskID(), Hash: d.Tk.Sum, Text: func() string { text, _ := d.TaskText(); return text }}
 	}
-	return out, len(unread) == 0
+	return out, whole
 }
 
 // SemanticFromEnv: the index ZONE_SEMANTIC_SEARCH asks for, its worker not

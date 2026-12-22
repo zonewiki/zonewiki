@@ -706,7 +706,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 
 ### What each view offers
 
-While a space's tasks can't be read, the views and task chips leave them out for who sees that space, without a word (`Store.Open`, `ClosedPage`: lenient); a search is refused instead (A space that can't be read in `docs/spec/search.md`).
+While a space's tasks can't be read, the views and task chips leave them out for who sees that space, without a word (`Store.Open`, `ClosedPage`: lenient); a search is refused instead, but for one task file that can't be read in a folder that can (A space that can't be read in `docs/spec/search.md`).
 
 | View | Fields | For whom |
 |------|--------|----------|

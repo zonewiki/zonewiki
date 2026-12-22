@@ -589,31 +589,43 @@ func tasksKeyFor(rq *shared.Req, sr *Search) (key string, unread []access.Owner)
 // index can tell what did (the pointers are what it compares). Under
 // TaskDocs.Mu, which is taken before the records' own lock.
 func (sr *Search) TaskSearchDocs() []*SearchDoc {
-	docs, _ := sr.taskDocs()
+	docs, _, _ := sr.taskDocs()
 	return docs
 }
 
-// taskDocs: TaskSearchDocs, and the owners whose tasks couldn't all be read
-// (TaskRecords): theirs aren't all among the docs.
-func (sr *Search) taskDocs() ([]*SearchDoc, []access.Owner) {
+// taskDocs: TaskSearchDocs, the owners whose tasks aren't all among them, as
+// a folder couldn't be listed, and whether they are all there are, no one
+// file missing either (TaskRecords).
+func (sr *Search) taskDocs() (docs []*SearchDoc, unread []access.Owner, whole bool) {
 	sr.TaskDocs.Mu.Lock()
 	defer sr.TaskDocs.Mu.Unlock()
-	recs, unread := sr.TaskRecords()
+	recs, unread, whole := sr.TaskRecords()
 	if sr.TaskDocs.Done && len(recs) == len(sr.TaskDocs.of) && (len(recs) == 0 || &recs[0] == &sr.TaskDocs.of[0]) {
-		return sr.TaskDocs.Docs, unread
+		return sr.TaskDocs.Docs, unread, whole
 	}
 	previous := map[*taskspkg.TaskRecord]*SearchDoc{}
 	for _, d := range sr.TaskDocs.Docs {
 		previous[d.Tk] = d
 	}
-	docs := make([]*SearchDoc, len(recs))
+	docs = make([]*SearchDoc, len(recs))
 	for i, r := range recs {
 		if docs[i] = previous[r]; docs[i] == nil {
 			docs[i] = taskDoc(r)
 		}
 	}
 	sr.TaskDocs.of, sr.TaskDocs.Docs, sr.TaskDocs.Done = recs, docs, true
-	return docs, unread
+	return docs, unread, whole
+}
+
+// taskDocsFor: TaskSearchDocs for the index rq searches. Whose tasks couldn't
+// be read by now is kept with the request, so PagesListed says so after the
+// search too.
+func (sr *Search) taskDocsFor(rq *shared.Req) []*SearchDoc {
+	docs, unread, _ := sr.taskDocs()
+	if rq != nil && len(unread) > 0 {
+		rq.TasksUnread = slices.Concat(rq.TasksUnread, unread)
+	}
+	return docs
 }
 
 // taskDoc: the search doc of the task record r, its key made of the task's

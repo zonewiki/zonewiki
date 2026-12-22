@@ -27,15 +27,17 @@ type Tasks struct {
 	Hooks Hooks
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
 	// file, as of the task files' stamp key and the open moves (moves:
-	// Store.MovesWord, every file's made anew where they changed), and the
-	// owners whose files couldn't all be read (unread; said: what the log
-	// has of them); under Mu.
+	// Store.MovesWord, every file's made anew where they changed), with what
+	// that look couldn't read (read); under Mu. whole: of whom everything is
+	// in Files, though it can't all be read now; broken: the files that
+	// couldn't be read; said: what the log has of either.
 	TaskRecs struct {
 		Mu     sync.Mutex
-		key    string
 		moves  string
 		All    []*TaskRecord
-		unread []access.Owner
+		read   tasksRead
+		whole  map[access.Owner]bool
+		broken map[string]access.Owner
 		said   oplog.Said
 		Files  map[string]*taskDocFile // by the task file's path
 		Done   bool

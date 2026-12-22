@@ -129,14 +129,16 @@ func (s *Store) listedDirs(owner Owner) ([]string, error) {
 
 // taskFolders: an owner's task folders as one walk of the store found
 // them: Dir, then each list's folder, A–Z; what lies in them by rel, each
-// with its stamp (a link as one); and each folder's archives, with the
-// error of a link in an archive's name: what a view's Stamp looks at and a
-// write's Files lists, without a look or a listing more.
+// with its stamp (a link as one); and each folder's archives, the links in
+// an archive's name apart (linked): what a view's Stamp looks at and a
+// write's Files lists, without a look or a listing more. unlisted: why a
+// folder of them couldn't be listed, a link in its place too; a link in
+// place of a file in one is no folder (FilesApart).
 type taskFolders struct {
-	dirs     []string
-	files    map[string]storage.Entry
-	archived map[string][]string
-	linked   map[string]error
+	dirs             []string
+	files            map[string]storage.Entry
+	archived, linked map[string][]string
+	unlisted         error
 }
 
 // taskFoldersOf: owner's task folders (taskFolders), by one walk of the
@@ -146,22 +148,26 @@ type taskFolders struct {
 // git keeps folders). None for the zero Owner, refused (ErrNoOwner).
 func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
 	if err := owner.Check(); err != nil {
-		return taskFolders{}, err
+		return taskFolders{unlisted: err}, err
 	}
-	out := taskFolders{dirs: []string{s.Dir(owner)}, files: map[string]storage.Entry{}, archived: map[string][]string{}, linked: map[string]error{}}
+	out := taskFolders{dirs: []string{s.Dir(owner)}, files: map[string]storage.Entry{}, archived: map[string][]string{}, linked: map[string][]string{}}
 	lists := filepath.Join(s.Dir(owner), ListsDirName)
 	rel, err := s.relOf(lists)
 	if err != nil {
+		out.unlisted = err
 		return out, err
 	}
-	var link error
+	var link, folder error // the first link met, and the first in a folder's place
 	// The lists folder's own entry too (In its owner's folder): a link there
 	// is under no folder Under walks.
 	in := storage.In(path.Dir(rel)).And(storage.Under(rel))
 	err = s.Storage().Entries(context.Background(), in, func(e storage.Entry) bool {
 		inside, ok := strings.CutPrefix(e.Rel, rel+"/")
 		if e.Kind == storage.KindLink && (ok || e.Rel == rel) {
-			link = cmp.Or(link, fmt.Errorf("%s: a link, which the store reads through none", e.Rel))
+			link = cmp.Or(link, linkedErr(e.Rel))
+			if !ok || !strings.Contains(inside, "/") {
+				folder = cmp.Or(folder, linkedErr(e.Rel))
+			}
 		}
 		out.files[e.Rel] = e
 		if name, below, _ := strings.Cut(inside, "/"); ok && below != "" {
@@ -172,7 +178,7 @@ func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
 		if base := path.Base(e.Rel); strings.HasPrefix(base, "closed-") && archiveNameRE.MatchString(base) {
 			p := filepath.Join(s.Root(), filepath.FromSlash(e.Rel))
 			if dir := filepath.Dir(p); e.Kind == storage.KindLink {
-				out.linked[dir] = cmp.Or(out.linked[dir], fmt.Errorf("%s: a link, which the store reads through none", e.Rel))
+				out.linked[dir] = append(out.linked[dir], p)
 			} else {
 				out.archived[dir] = append(out.archived[dir], p)
 			}
@@ -180,6 +186,7 @@ func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
 		return true
 	})
 	slices.Sort(out.dirs[1:])
+	out.unlisted = cmp.Or(err, folder)
 	return out, cmp.Or(err, link)
 }
 
@@ -189,7 +196,10 @@ func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
 func (f taskFolders) archives(dir string) ([]string, error) {
 	out := slices.Clone(f.archived[dir])
 	sort.Strings(out)
-	return out, f.linked[dir]
+	if links := f.linked[dir]; len(links) > 0 {
+		return out, linkedErr(links[0])
+	}
+	return out, nil
 }
 
 // The files of one folder: its open tasks, this month's closed ones (and
@@ -285,6 +295,7 @@ type File struct {
 	Path  string
 	Owner Owner
 	At    string
+	Link  bool // a link is in its place
 }
 
 // Unsaid: a word that is never handed out twice, for a file or a state
@@ -292,6 +303,11 @@ type File struct {
 // cache never takes a state it can't read for unchanged.
 func (s *Store) Unsaid() string {
 	return "!" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(s.unsaid.Add(1), 36)
+}
+
+// linkedErr: why a link at path or rel isn't read.
+func linkedErr(at string) error {
+	return fmt.Errorf("%s: a link, which the store reads through none", at)
 }
 
 // Files: every task file of owners, of every folder: open, closed,
@@ -302,9 +318,9 @@ func (s *Store) Unsaid() string {
 // rename, the filing in #general) stops, and doesn't go on over the tasks
 // it can find.
 func (s *Store) Files(owners []Owner) ([]File, error) {
-	out, unlisted := s.FilesApart(owners)
+	out, _, stops := s.walkFiles(owners)
 	for _, o := range owners {
-		if err := unlisted[o]; err != nil {
+		if err := stops[o]; err != nil {
 			return out, err
 		}
 	}
@@ -313,35 +329,56 @@ func (s *Store) Files(owners []Owner) ([]File, error) {
 
 // FilesApart: Files, with the error of each owner a folder of whose
 // couldn't be listed: their tasks aren't all among the files, everyone
-// else's are.
+// else's are. A link in the place of one file (File.Link) isn't one: it is
+// that file which can't be read.
 func (s *Store) FilesApart(owners []Owner) (out []File, unlisted map[Owner]error) {
-	unlisted = map[Owner]error{}
-	for _, o := range owners {
-		folders, failed := s.taskFoldersOf(o)
-		for _, d := range folders.dirs {
-			archives, err := folders.archives(d)
-			failed = cmp.Or(failed, err)
-			for _, p := range append([]string{openIn(d), closedIn(d)}, archives...) {
-				out = append(out, File{Path: p, Owner: o, At: s.walkStamp(folders, p)})
-			}
-		}
-		if failed != nil {
-			unlisted[o] = failed
-		}
-	}
+	out, unlisted, _ = s.walkFiles(owners)
 	return out, unlisted
 }
 
-// walkStamp: the stamp of the file p as the walk folders found it (File.At).
-func (s *Store) walkStamp(folders taskFolders, p string) string {
+// walkFiles: FilesApart, and stops: why Files stops, by the owner: a folder
+// that couldn't be listed, or a link anywhere among the lists' folders or
+// in an archive's name.
+func (s *Store) walkFiles(owners []Owner) (out []File, unlisted, stops map[Owner]error) {
+	unlisted, stops = map[Owner]error{}, map[Owner]error{}
+	for _, o := range owners {
+		folders, stop := s.taskFoldersOf(o)
+		for _, d := range folders.dirs {
+			archives, err := folders.archives(d)
+			stop = cmp.Or(stop, err)
+			for _, p := range slices.Concat([]string{openIn(d), closedIn(d)}, archives, folders.linked[d]) {
+				at, link := s.walkStamp(folders, p)
+				out = append(out, File{Path: p, Owner: o, At: at, Link: link})
+			}
+		}
+		if folders.unlisted != nil {
+			unlisted[o] = folders.unlisted
+		}
+		if stop != nil {
+			stops[o] = stop
+		}
+	}
+	return out, unlisted, stops
+}
+
+// Gone: nothing is at path, not where the store can't tell or a folder is
+// in the file's place.
+func (s *Store) Gone(path string) bool {
+	there, err := s.exists(path)
+	return !there && err == nil
+}
+
+// walkStamp: the stamp of the file p as the walk folders found it (File.At),
+// and whether a link is there.
+func (s *Store) walkStamp(folders taskFolders, p string) (at string, link bool) {
 	rel, _ := s.relOf(p)
 	switch e, ok := folders.files[rel]; {
 	case !ok:
-		return ""
+		return "", false
 	case e.Kind == storage.KindLink:
-		return s.Unsaid()
+		return s.Unsaid(), true
 	default:
-		return e.At.String()
+		return e.At.String(), false
 	}
 }
 

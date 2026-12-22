@@ -344,8 +344,13 @@ A task that didn't change keeps its record and so its doc, which is how the inde
 so a start knows the closed tasks of earlier months without reading them: its first search reads no archive but for a hit in one.
 An archive is read again when its stamp moves without a change of its text too (a `chmod`, a `chown`, a backup that hard-links it: `cp -al`, `rsync --link-dest` change its change time): that costs a read, nothing else.
 The records of a list's folder that can't be listed, or of a task file that can't be read, are left out of search and kept saved, read back once they can be; those of an archive gone are removed.
-Whose tasks weren't all read is said with the records (`TaskRecords`' unread): who sees that place is refused a search (A space that can't be read), and an id found nowhere meanwhile is not called deleted, to anyone (`TasksOfIDs`).
-`TasksMtimes`, the key of the whole set, is the files' paths and stamps; where a folder can't be listed it says whose, so the key changes as the folder goes and as it is back, and stays the same between: pages with `[[task:…]]` aren't made anew at each search.
+Whose folder wasn't listed is said with the records (`TaskRecords`' unread): who sees that place is refused a search (A space that can't be read).
+One task file that can't be read in a folder that was listed (no JSON, no permission, a link or a folder at its name) refuses nobody: its tasks are found by no one, the log names the file once per cause, and its records and vectors are kept as an unlisted folder's are.
+In the SQLite store a damaged row of a task file fails its folder's listing, so there it counts as the folder.
+An id found nowhere meanwhile isn't called deleted to who sees the place whose folder or file can't be read (`TasksOfIDs`);
+for anyone else it is, as in a healthy wiki, unless the records kept of what can't be read have it.
+After a start with the place already unreadable nothing is kept of it, so no id is called deleted to anyone until it can be read; a folder at a task file's name is then not noticed at all.
+`TasksMtimes`, the key of the whole set, is the files' paths and stamps; where a folder can't be listed or a file read it says which, so the key changes as the folder goes and as it is back, and stays the same between: pages with `[[task:…]]` aren't made anew at each search.
 A file that is there but can't be read is tried again at each look.
 Whose a task is never comes from there: it is the folder its archive is in.
 
@@ -396,6 +401,9 @@ Likewise it looks at the task files' times once for what its page docs and their
 While a space's pages or tasks can't be read (its folder, a damaged row), who doesn't see it searches as ever and is told nothing.
 Who sees it is refused, on `/search`, in the dialog and by `search_wiki` and `search_tasks`, with a sentence that a part of the wiki they see couldn't be read, no place named (`PagesListed`, `TaskDocsFor`: `ErrPartUnread`); `search_tasks` without words only where tasks can't be read.
 The docs and vectors of its pages are kept as they were, neither read nor shown (`PerPage`, `semantic.Source.Files`), and its tasks keep their vectors: when it is back, only what changed is read and embedded, and what was deleted goes.
+The index file of its tasks may be removed meanwhile (`sweep`: no doc is left in that index) and is built again when they are back; nothing else is lost.
+A search asks before and after it whether all could be read, so tasks that fail while it runs refuse it too; a page whose read fails just then, after the listing, and that wasn't kept from before, is only missing from that one answer.
+Pages of equal score or day stand in the order of their spaces (`inPartOrder`), which is the same whether a space can be read or not.
 
 ## Ranking
 

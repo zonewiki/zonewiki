@@ -176,6 +176,17 @@ func searchRefused(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, msgPartUnread, http.StatusInternalServerError) // the log has why, once per cause
 }
 
+// searched: doSearch, or why it can't be answered (Search.PagesListed),
+// never "no results": asked before it, and after it for a part that failed
+// since.
+func (sv *Server) searched(rq *shared.Req, q string, unlinked bool, limit int, quicknote bool) ([]M, error) {
+	if err := sv.wk.Search.PagesListed(rq); err != nil {
+		return nil, err
+	}
+	results := sv.doSearch(rq, q, unlinked, limit, quicknote)
+	return results, sv.wk.Search.PagesListed(rq)
+}
+
 // withoutDataPath: err as a page says it to whoever sent the request (an
 // admin, a group's owner, a user changing their own settings, someone
 // with a link, not signed in): each path into the wiki's folder as the
@@ -888,11 +899,11 @@ func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		most = search.NotesFilterLimit
 	}
 	rq := sv.newReq(r)
-	if err := sv.wk.Search.PagesListed(rq); err != nil {
-		searchRefused(w, r, err) // not "no results"
+	results, err := sv.searched(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
+	if err != nil {
+		searchRefused(w, r, err)
 		return
 	}
-	results := sv.doSearch(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
 	// The search dialog's indicator (js/search.js) follows it: indexing → on.
 	w.Header().Set("X-Zone-Semantic", sv.wk.Search.SemanticStatus())
 	writeJSON(w, http.StatusOK, results)
@@ -906,11 +917,11 @@ func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	unlinked := r.URL.Query().Get("unlinked") == "1"
 	var results []M
 	if q != "" {
-		if err := sv.wk.Search.PagesListed(rq); err != nil {
-			searchRefused(w, r, err) // not "no results"
+		var err error
+		if results, err = sv.searched(rq, q, unlinked, search.SearchPageLimit, false); err != nil {
+			searchRefused(w, r, err)
 			return
 		}
-		results = sv.doSearch(rq, q, unlinked, search.SearchPageLimit, false)
 	}
 	sv.page(w, rq, http.StatusOK, "search.html", "Search: "+q, shell{}, &searchView{Q: q, Results: results,
 		Unlinked: unlinked, Limit: search.SearchPageLimit})
