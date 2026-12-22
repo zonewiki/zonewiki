@@ -274,6 +274,45 @@ func (nw *News) WatchCount(rq *shared.Req) int {
 	return *rq.WatchNews
 }
 
+// watchUnreadSaid: the line for WatchUnread, on Updates and in the
+// morning's mail: it names no space.
+const watchUnreadSaid = "Some pages you watch couldn't be read just now. What changed on them shows once they can be."
+
+// WatchUnread: the line for user where what changed on something they watch
+// and see couldn't be read (LastCommitsUnread), so its news may be missing;
+// "" where all could. It counts as nothing new, nothing of it is marked
+// seen, and the news come once it can be read. Asked after the news
+// themselves, which look again (WatchNewsFor).
+func (nw *News) WatchUnread(user access.Asker) string {
+	if !nw.MayWatch(user) || !nw.Cfg.Caps.History {
+		return ""
+	}
+	unread := nw.LastCommitsUnread()
+	if len(unread) == 0 {
+		return ""
+	}
+	for key := range nw.WatchesOf(user.Name).Watch {
+		if slices.ContainsFunc(unread, func(place string) bool { return watchLacks(nw, user, key, place) }) {
+			return watchUnreadSaid
+		}
+	}
+	return ""
+}
+
+// watchLacks: the watch key covers pages in the folder unread that user
+// sees: it lies in it, or is a folder above it, which tells only who sees
+// unread itself (its PlaceIn, never a page made up in it).
+func watchLacks(nw *News, user access.Asker, key, unread string) bool {
+	folder, isFolder := strings.CutSuffix(key, "/")
+	switch {
+	case !isFolder:
+		return shared.InFolder(key, unread) && nw.CanSee(user, key)
+	case shared.InFolder(folder, unread):
+		return nw.SeesIn(user, folder)
+	}
+	return unread != "" && shared.InFolder(unread, folder) && nw.Sees(nw.PlaceIn(unread), user)
+}
+
 // SetWatch: user watches the page or folder key from now on, or no longer
 // (on false). A page is seen as it is when its watch begins.
 func (nw *News) SetWatch(user access.Asker, key string, on bool) {

@@ -3628,7 +3628,7 @@ a.external-image::before { content: "🖼 "; }
    happened, when, and at the right what is done with it (What changed,
    Mark read); under them what was written. With nothing new, one line. */
 .updates-section { margin-top: 1.5rem; }
-.updates-section[hidden], .updates-clear[hidden], .updates-more[hidden], .updates-count[hidden] { display: none; }
+.updates-section[hidden], .updates-clear[hidden], .updates-more[hidden], .updates-unread[hidden], .updates-count[hidden] { display: none; }
 .updates-section > h2 { margin: 0 0 .15rem; font-size: 1.1rem; }
 .updates-count {
   display: inline-block; min-width: 1.35em; margin-left: .3rem; padding: 0 .35em; border-radius: 999px;

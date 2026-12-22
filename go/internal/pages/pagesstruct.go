@@ -81,7 +81,11 @@ type Pages struct {
 		first    map[string]firstChange
 		done     chan struct{} // closed when the scan of gen ended; nil before one started
 		deadline time.Time     // how long a search waits for that scan
-		broken   bool          // a scan failed: none again in this run (it would fail again)
+		// unread: the stores something couldn't be read of, each with
+		// when it is tried again; again: closed when the look at them
+		// that runs now ended, nil while none runs (lastchangeagain.go).
+		unread map[storage.StoreKey]unreadStore
+		again  chan struct{}
 
 		moves sync.Mutex // one look at the repository's moves at a time
 	}

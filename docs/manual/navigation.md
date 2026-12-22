@@ -110,6 +110,7 @@ It shows only the kinds of news there are, each heading with how many are unread
 - **Mentions on pages**: pages where someone [mentioned you](writing.md#mentioning-someone) or [wants you to see](writing.md#telling-someone-about-a-page), each with the line about you.
 - **Pages you watch**: [watched pages](history.md#watching-pages) others changed, with who and how often.
   **What changed** shows everything since you last looked, in one view.
+  If a line says that some pages you watch couldn't be read, their news show once Zonewiki can read them again.
 - **Tasks**: tasks with news, such as one given to you, a comment or a mention ([News about your tasks](tasks.md#news-about-your-tasks)).
 
 Opening something marks it read.

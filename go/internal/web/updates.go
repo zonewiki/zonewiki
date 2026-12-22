@@ -44,6 +44,9 @@ type updatesView struct {
 	Watches     bool
 	Watched     []news.ShownWatched
 	WatchedMore int
+	// WatchUnread: the line that some of what they watch couldn't be read
+	// (news's WatchUnread), "" where all could.
+	WatchUnread string
 	// TaskNews: how many tasks have news for them (the Tasks section is
 	// there from the first paint; the task app says how many it shows).
 	TaskNews int
@@ -54,8 +57,9 @@ type updatesView struct {
 	TasksHTML template.HTML
 }
 
-// Any: there is something to show: not the line that says there is nothing.
-func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
+// Any: there is something to show: not the line that says there is nothing,
+// which isn't known either while some of what they watch can't be read.
+func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 || v.WatchUnread != "" }
 
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
@@ -128,6 +132,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 		Watches:  sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Store.Cfg.Caps.History,
 	}
 	v.Watched, v.WatchedMore = sv.wk.News.WatchedShown(rq)
+	v.WatchUnread = sv.wk.News.WatchUnread(rq.Who())
 	v.Unread = len(v.Mentions)+len(v.Asks)+len(v.Watched) > 0
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer

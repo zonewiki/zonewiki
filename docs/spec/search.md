@@ -165,9 +165,12 @@ Sharing mode names them, as Changes and a page's history do; it leaves out the p
   The search starts it before it ranks (`LastCommitsSoon`), and it runs on beside it; a search waits for it until a second after it started (`LastCommitWait`), and until it is done results go without names.
 - **After that, a search looks at the history's stamp** (`History.Stamp`, `go/internal/gitstore/history.go`: the change time, size and inode of `.git/logs/HEAD` and `.git/index`, two `stat`s), which every commit, reset, checkout and pull moves, Zonewiki's and a terminal's alike; where it can't be told (no reflog, a stat that failed) git is asked each time.
   When it moved, the history is asked for the versions since (`lastCommitsSince`: one `Log` after the commit it knew up to the head): a page they changed takes the newest, a page they deleted has none.
-  When the commit it knew is no longer in the history (a reset, a rewrite: the history's `ErrNoVersion`), the history is scanned again; where the history couldn't say, who changed the pages isn't known for that search, and asked again at the next.
+  When the commit it knew is no longer in the history (a reset, a rewrite: the history's `ErrNoVersion`), the history is scanned again.
+  A space made meanwhile is scanned alone.
 - **Nothing of it is on disk**: each start scans at its first search.
-  A scan that fails (past `scanTimeout`, ten minutes) is logged, and results go without names until Zonewiki starts again.
+- **A space that can't be read stops no other** (`go/internal/pages/lastchangeagain.go`): a history that couldn't be read, a scan past `ScanTimeout` (ten minutes) among them, is logged and passed over, and only its own pages go without names.
+  The first request a minute later has it read again in the background, then after twice the wait each time, up to an hour (`RetryWait`, as the idle saves), so its pages have their names again without a restart, and no search waits for it.
+  The pages are listed part by part where the whole wiki can't be (`PagesApart`); a store scanned while a part of it wasn't listed is scanned once more when that part lists again.
 
 What it costs (the scan, a search after a commit, a search when nothing moved, the memory) is measured by `BenchmarkWhoChanged` in `go/internal/wiki/bench_test.go`; the numbers are in How big a wiki can be in `docs/spec/deployment.md`.
 

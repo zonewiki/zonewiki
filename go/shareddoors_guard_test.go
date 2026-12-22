@@ -52,6 +52,8 @@ var sharedNotForDoors = []string{
 	// The watch file read, an ask to join a space kept in it, Updates'
 	// mark read and its undo, a commit of one's own.
 	"ReadWatched", "SpaceAsk", "MarkReadUndo", "OwnChange",
+	// How long what failed waits for its next try.
+	"RetryWait",
 	// Words for a row of people, and the refusals' and questions' words
 	// that pages, tasks, content and spaces say and their tests compare.
 	"PeopleNamed", "MsgListsMadeInPart", "MsgListsNotSaved", "MsgMoveAskGain", "MsgMoveAskKept", "MsgMoveAskKeptMany",
@@ -73,12 +75,12 @@ var sharedForLayers = map[string][]string{
 	"internal/content":  {"New", "Shared", "FileLand", "FileWrites", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted", "ReadWatched"},
 	"internal/news":     {"MarkReadUndo", "OwnChange"},
 	"internal/reformat": {"MarkReadUndo", "SpaceAsk"},
-	"internal/pages":    {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "SameUploadBytes", "TheirPlace"},
+	"internal/pages":    {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "RetryWait", "SameUploadBytes", "TheirPlace"},
 	"internal/spaces": {"MsgMoveAskGain", "MsgMoveAskKept", "MsgMoveAskKeptMany", "MsgMoveAskSame", "MsgMovePages",
 		"MsgPeopleCount", "PeopleNamed", "SpaceAsk"},
 	"internal/tasks": {"Shared", "ErrTasksMadeInPart", "FileLand", "FileWrites", "MsgListsNotSaved", "MsgNoList", "MsgRenamePageUnreadable",
 		"MsgRenamePagesUnlisted", "PendingUnknown", "PinsApart", "PlaceFiles", "PlaceLanding", "SameUploadBytes"},
-	"internal/wiki": {"Shared", "MsgNoList"},
+	"internal/wiki": {"Shared", "MsgNoList", "RetryWait"},
 }
 
 // sharedForLayerTests: what a layer's tests may name of shared beside

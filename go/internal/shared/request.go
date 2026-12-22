@@ -55,15 +55,15 @@ type Req struct {
 }
 
 // PageFiles: every page, as the store lists the whole wiki (Pages.Names),
-// once per request (rq nil: listed now): PageListing, where of a listing
+// once per request (rq nil: listed now): pageListing, where of a listing
 // that failed as a whole every page is taken that could be listed
 // (Access.PagesAround), for this alone: what reads it decides nothing
-// shared, and Files stays empty for what does (PageListing, ListedStats).
+// shared, and Files stays empty for what does (pageListing, ListedStats).
 func (rq *Req) PageFiles(sh *Shared) []pagefiles.PageFile {
 	if rq != nil && rq.around != nil {
 		return rq.around
 	}
-	files, err := rq.PageListing(sh)
+	files, err := rq.pageListing(sh)
 	if err == nil {
 		return files
 	}
@@ -74,12 +74,12 @@ func (rq *Req) PageFiles(sh *Shared) []pagefiles.PageFile {
 	return files
 }
 
-// PageListing: PageFiles, or the error of a listing that failed as a whole
+// pageListing: PageFiles, or the error of a listing that failed as a whole
 // (the request's context ended, the wiki's folder can't be read), which a
 // caller filling something shared across requests keeps nothing of. An
 // entry the store couldn't read is skipped (storage.Skipped) and logged.
 // Only a whole listing is kept for the request.
-func (rq *Req) PageListing(sh *Shared) ([]pagefiles.PageFile, error) {
+func (rq *Req) pageListing(sh *Shared) ([]pagefiles.PageFile, error) {
 	if rq != nil && rq.Files != nil {
 		return rq.Files, nil
 	}
@@ -136,7 +136,7 @@ func (rq *Req) Context() context.Context {
 // one gone meanwhile left out; where one couldn't be looked at, the
 // store's listing instead, asked once, which tells an entry it skips from a
 // space that can't be read. The error of a listing that failed as
-// a whole (PageListing), which a cache shared across requests takes
+// a whole (pageListing), which a cache shared across requests takes
 // nothing of.
 func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 	if rq != nil && rq.stats != nil {
@@ -233,7 +233,7 @@ type apartList struct {
 // nothing, the pages it gave before it failed neither. The error where the
 // parts can't be told or the request ended: nothing is known then. Never
 // for what writes or judges names, which goes on refusing by the whole's
-// error (PageListing, Access.IterPagesStrict). Once per request, unlisted
+// error (pageListing, Access.IterPagesStrict). Once per request, unlisted
 // too: it speaks of the moment of the listing, not of a part that failed or
 // answers since. A space whose store the table lacks (never written in, or
 // just ended) is in no part: Has can't tell its pages, Failed says no.
@@ -248,10 +248,10 @@ func (rq *Req) StatsApart(sh *Shared) (stats []pagefiles.PageStat, unlisted acce
 }
 
 // PagesApart: StatsApart's pages without their stamps, which a healthy
-// wiki's listing doesn't look up for them (PageListing).
+// wiki's listing doesn't look up for them (pageListing).
 func (rq *Req) PagesApart(sh *Shared) ([]pagefiles.PageFile, access.Unlisted, error) {
 	if rq == nil || rq.apart == nil {
-		if files, err := rq.PageListing(sh); err == nil {
+		if files, err := rq.pageListing(sh); err == nil {
 			return files, access.Unlisted{}, nil
 		}
 	}

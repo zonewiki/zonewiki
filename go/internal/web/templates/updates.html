@@ -33,10 +33,12 @@
 
 {{- /* The page's own rows: the asks to join a space the user owns, the
     mentions and the watched pages, a section each, hidden while it has no
-    row. A row: the page (the whole row leads
+    row; above them the line that some of what they watch couldn't be
+    read. A row: the page (the whole row leads
     there), its folder, what happened, when, Mark read, and under it what
     was written. */ -}}
 {{define "updates_rows"}}
+<p class="updates-section-line updates-unread"{{if not .WatchUnread}} hidden{{end}}>{{.WatchUnread}}</p>
 <section class="updates-section updates-asks" data-kind="ask" aria-labelledby="updates-asks-h"{{if not .Asks}} hidden{{end}}>
 <h2 id="updates-asks-h">Asks to join <span class="updates-count"{{if not .Asks}} hidden{{end}}>{{len .Asks}}</span></h2>
 <ul class="updates-list">

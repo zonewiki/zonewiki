@@ -192,7 +192,7 @@ func TestStatsApartAfterTheRequestListedOnEveryStore(t *testing.T) {
 func statsApartListed(t *testing.T, sh *Shared) {
 	t.Helper()
 	rq := &Req{User: access.AsUser("bob")}
-	if files, err := rq.PageListing(sh); err != nil || len(files) != 6 {
+	if files, err := rq.pageListing(sh); err != nil || len(files) != 6 {
 		t.Fatalf("listed %d pages, %v", len(files), err)
 	}
 	statsApartShut(t, sh, "a")
@@ -213,7 +213,7 @@ func statsApartListed(t *testing.T, sh *Shared) {
 	if n := int(sh.PageWalks.Load() - before); n != 1+len(parts) {
 		t.Errorf("%d walks; want the whole's and one of each of %d parts", n, len(parts))
 	}
-	if files, err := rq.PageListing(sh); err != nil || len(files) != 6 {
+	if files, err := rq.pageListing(sh); err != nil || len(files) != 6 {
 		t.Errorf("the request's own pages then: %d, %v", len(files), err)
 	}
 }

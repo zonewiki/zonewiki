@@ -20,6 +20,8 @@ const rowsEl = document.getElementById('updates-rows');
 
 if (page && button && rowsEl) {
   const clear = document.getElementById('updates-clear');
+  // The line that some watched pages couldn't be read: then nothing says that all is read.
+  const unreadLine = from => from.querySelector('.updates-unread');
   const tasksSection = page.querySelector('.updates-tasks');
   const taskNews = Number(page.dataset.taskNews) || 0;
   // What the task app shows: its cards, how many are unread, and whether
@@ -60,7 +62,7 @@ if (page && button && rowsEl) {
       tasksSection.toggleAttribute('data-few', tasks.shown < FILTER_FROM);
       showCount(tasksSection, tasks.unread);
     }
-    if (clear) clear.hidden = rows().length + tasks.shown > 0;
+    if (clear) clear.hidden = rows().length + tasks.shown > 0 || unreadLine(rowsEl)?.hidden === false;
     if (busy) return;
     const unread = rows(true).length + (tasks.writes ? tasks.unread : 0);
     if (unread) undo = null;   // something else to read: the button reads again
@@ -159,6 +161,8 @@ if (page && button && rowsEl) {
         const more = section.querySelector('.updates-more'), moreNow = from.querySelector('.updates-more');
         if (more && moreNow) more.replaceWith(document.adoptNode(moreNow));
       }
+      const line = unreadLine(rowsEl), lineNow = unreadLine(fresh);
+      if (line && lineNow) line.replaceWith(document.adoptNode(lineNow));
       sync();
     } catch (e) {
     } finally {

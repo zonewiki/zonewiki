@@ -243,6 +243,9 @@ type digest struct {
 	// OlderPages: how many more have news from before it.
 	Pages      []digestPage
 	OlderPages int
+	// pagesUnread: the line that some of what they watch couldn't be read
+	// (WatchUnread), "" where all could.
+	pagesUnread string
 	// DueToday and Overdue: of My tasks.
 	DueToday, Overdue []digestTask
 }
@@ -256,7 +259,8 @@ type digestPage struct{ Slug, By string }
 
 // worthSending: something is new since the last mail, or due today. What
 // is only overdue, or was told before and not read, sends no mail of its
-// own: it would be the same mail every morning.
+// own: it would be the same mail every morning; nor do watched pages that
+// couldn't be read.
 func (d digest) worthSending() bool {
 	return len(d.Updates)+len(d.Mentions)+len(d.Pages)+len(d.DueToday) > 0
 }
@@ -313,6 +317,7 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 		}
 		d.Pages = append(d.Pages, digestPage{slug, nw.commitChangedBy(c, name)})
 	}
+	d.pagesUnread = nw.WatchUnread(user)
 	sort.Slice(d.Pages, func(i, j int) bool { return d.Pages[i].Slug < d.Pages[j].Slug })
 	// What is due, of My tasks: the earliest first.
 	mine := nw.MineFilter(user, nw.TaskLists(user))
@@ -411,27 +416,7 @@ func (d digest) mail(s *people.Settings) (subject, body string) {
 			b.WriteString("\n  All of them: " + s.BaseURL + tasklogic.UpdatesHref + "\n")
 		}
 	}
-	if len(d.Pages) > 0 {
-		b.WriteString("\nPAGES YOU WATCH\n")
-		for i, p := range d.Pages {
-			if i == digestMost {
-				fmt.Fprintf(&b, "\n  and %d more\n", len(d.Pages)-i)
-				break
-			}
-			b.WriteString("\n  " + p.Slug)
-			if p.By != "" {
-				b.WriteString(", changed by " + p.By)
-			}
-			b.WriteString("\n")
-			link(mdtext.PathURL("page", p.Slug))
-		}
-		if d.OlderPages > 0 {
-			fmt.Fprintf(&b, "\n  and %d %s changed before, not looked at yet\n", d.OlderPages, history.Plural(d.OlderPages, "page"))
-		}
-		if s.BaseURL != "" {
-			b.WriteString("\n  What changed: " + s.BaseURL + WatchedHref + "\n")
-		}
-	}
+	d.pagesPart(&b, s.BaseURL, link)
 	tasks("DUE TODAY", d.DueToday)
 	tasks("OVERDUE", d.Overdue)
 	if s.BaseURL != "" && len(d.DueToday)+len(d.Overdue) > 0 {
@@ -443,4 +428,38 @@ func (d digest) mail(s *people.Settings) (subject, body string) {
 		b.WriteString(MailFooter(s, "on a morning that has something new for you or due today"))
 	}
 	return subject, b.String()
+}
+
+// pagesPart writes the mail's part of the watched pages: the line that some
+// couldn't be read, and those that changed. base: Zonewiki's own address
+// ("" not known); link writes a link to a path of it.
+func (d digest) pagesPart(b *strings.Builder, base string, link func(path string)) {
+	if len(d.Pages) == 0 && d.pagesUnread == "" {
+		return
+	}
+	b.WriteString("\nPAGES YOU WATCH\n")
+	if d.pagesUnread != "" {
+		b.WriteString("\n  " + d.pagesUnread + "\n")
+	}
+	if len(d.Pages) == 0 {
+		return
+	}
+	for i, p := range d.Pages {
+		if i == digestMost {
+			fmt.Fprintf(b, "\n  and %d more\n", len(d.Pages)-i)
+			break
+		}
+		b.WriteString("\n  " + p.Slug)
+		if p.By != "" {
+			b.WriteString(", changed by " + p.By)
+		}
+		b.WriteString("\n")
+		link(mdtext.PathURL("page", p.Slug))
+	}
+	if d.OlderPages > 0 {
+		fmt.Fprintf(b, "\n  and %d %s changed before, not looked at yet\n", d.OlderPages, history.Plural(d.OlderPages, "page"))
+	}
+	if base != "" {
+		b.WriteString("\n  What changed: " + base + WatchedHref + "\n")
+	}
 }

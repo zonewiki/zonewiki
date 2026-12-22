@@ -14,8 +14,8 @@ import (
 
 // A head git couldn't read when the scan of who changed the pages starts
 // leaves them not known yet: no "by" lines, not a wiki of no commit whose
-// pages nobody changed (LC1); and the scan starts again when it is next
-// asked for, not only after a restart.
+// pages nobody changed (LC1); and it is read again after a minute, not
+// only after a restart.
 func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 	storeOnDiskOnly(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
@@ -29,11 +29,12 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 			}
 		}
 	})
+	lastAgainMinute(cn)
 	wantWho(t, "git again", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by alice"})
 }
 
 // A head git couldn't read when the repository moved leaves who changed
-// the pages not known that time, and asked again the next.
+// the pages not known, and is asked again after a minute.
 func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 	storeOnDiskOnly(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
@@ -43,10 +44,11 @@ func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 	commitPage(t, cn, "main/p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "rev-parse")
-		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil {
+		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil && whoOfP(t, cn, by) != "" {
 			t.Errorf("the head failed: known, p %q", whoOfP(t, cn, by))
 		}
 	})
+	lastAgainMinute(cn)
 	wantWho(t, "git again", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by bob"})
 }
 
@@ -86,12 +88,12 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	commitPage(t, cn, "main/p.md", "alice", "Update p")
 	other := lastCommitsWiki(t)
 	commitPage(t, other, "main/p.md", "bob", "Update p")
-	data, pages := cn.Cfg.Data, (&shared.Req{User: access.AsUser("alice")}).PageFiles(cn.Shared)
+	data, pages, keys := cn.Cfg.Data, (&shared.Req{User: access.AsUser("alice")}).PageFiles(cn.Shared), cn.HistoryKeys()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	lc := &cn.LastCommits
 	lc.Lock()
-	lc.Wiki, lc.done, lc.broken = data, nil, false
-	cn.startScan(pages, nil)
+	lc.Wiki, lc.done = data, nil
+	cn.startScan(pages, access.Unlisted{}, keys)
 	cn.Cfg.Data = other.Cfg.Data
 	done := lc.done
 	lc.Unlock()

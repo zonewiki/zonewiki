@@ -68,7 +68,8 @@ func TestLastCommitsScanThatFailsIsNotKnown(t *testing.T) {
 
 // The versions since the scan, read where the history moved, that fail
 // to be read leave who changed the pages not known, and are read again
-// next time: never the moved history taken as seen with the old answers.
+// after a minute: never the moved history taken as seen with the old
+// answers.
 func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing")
 	cn := lastCommitsWiki(t)
@@ -78,10 +79,11 @@ func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
 	commitPage(t, cn, "main/p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "log")
-		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil {
+		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil && whoOfP(t, cn, by) != "" {
 			t.Errorf("the versions since failed: known, p %q", whoOfP(t, cn, by))
 		}
 	})
+	lastAgainMinute(cn)
 	wantWho(t, "git again", whoFor(t, cn, alice, "main/p"), map[string]string{"main/p": "by bob"})
 }
 

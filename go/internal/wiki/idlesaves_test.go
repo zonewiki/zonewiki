@@ -124,7 +124,7 @@ func TestAnIdleSaveBackoffStartsAnewAndStopsAtAnHour(t *testing.T) {
 		t.Error("written again: not tried at once, or the old draft tried before its minute")
 	}
 	if said := stderrOf(t, func() { wk.idleSaveTried(again, at.Add(20*time.Second), failed) }); !strings.Contains(said, "couldn't be saved") ||
-		wk.idleSaves.failed["p.md"].wait != idleSaveBackoff {
+		wk.idleSaves.failed["p.md"].wait != time.Minute {
 		t.Errorf("written again and failed: said %q, wait %v; want logged anew, a minute", said, wk.idleSaves.failed["p.md"].wait)
 	}
 	now := at
@@ -132,7 +132,7 @@ func TestAnIdleSaveBackoffStartsAnewAndStopsAtAnHour(t *testing.T) {
 		now = wk.idleSaves.failed["p.md"].next
 		wk.idleSaveTried(again, now, failed)
 	}
-	if f := wk.idleSaves.failed["p.md"]; f.wait != idleSaveBackoffMax || !f.next.Equal(now.Add(time.Hour)) ||
+	if f := wk.idleSaves.failed["p.md"]; f.wait != time.Hour || !f.next.Equal(now.Add(time.Hour)) ||
 		wk.idleSaveDue(again, now.Add(59*time.Minute)) || !wk.idleSaveDue(again, now.Add(time.Hour)) {
 		t.Errorf("after ten failures: wait %v, next %v from %v; want an hour", f.wait, f.next, now)
 	}

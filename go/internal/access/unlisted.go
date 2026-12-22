@@ -33,6 +33,10 @@ func (u Unlisted) Has(rel string) bool {
 // being empty as unread.
 func (u Unlisted) Failed(rel string) bool { return lieIn(rel, u.failed) }
 
+// FailedParts: the parts that couldn't be listed, for what is kept of their
+// pages across requests: it names spaces its asker may not see.
+func (u Unlisted) FailedParts() []string { return slices.Clone(u.failed) }
+
 // SeenBy: a part that couldn't be listed is a place user sees, judged now
 // and by the part (PlaceIn): they are told that a part couldn't be read;
 // who sees none of them is told nothing, and what they see was all listed.

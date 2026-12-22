@@ -16,14 +16,9 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// idleSaveEvery: how often the loop looks for drafts left idle;
-// idleSaveBackoff: how long a draft whose save failed waits first, twice
-// as long after each failure after, up to idleSaveBackoffMax.
-const (
-	idleSaveEvery      = 30 * time.Second
-	idleSaveBackoff    = time.Minute
-	idleSaveBackoffMax = time.Hour
-)
+// idleSaveEvery: how often the loop looks for drafts left idle. One whose
+// save failed waits longer after each failure (shared.RetryWait).
+const idleSaveEvery = 30 * time.Second
 
 // idleSaveFailure: a draft whose save failed: its Since then, the wait
 // before the next try and when that is. An alias, so the field of Wiki
@@ -120,14 +115,15 @@ func (wk *Wiki) idleSaveTried(d storage.Unversioned, now time.Time, err error) {
 		oplog.Logf("the draft of %s, idle, is past its failure: saved or left as it needs", d.Rel)
 	case err == nil:
 	case failed && f.since.Equal(d.Since):
-		f.wait = min(2*f.wait, idleSaveBackoffMax)
+		f.wait = shared.RetryWait(f.wait)
 		f.next = now.Add(f.wait)
 		wk.idleSaves.failed[d.Rel] = f
 	default:
 		if wk.idleSaves.failed == nil {
 			wk.idleSaves.failed = map[string]idleSaveFailure{}
 		}
-		wk.idleSaves.failed[d.Rel] = idleSaveFailure{since: d.Since, wait: idleSaveBackoff, next: now.Add(idleSaveBackoff)}
+		wait := shared.RetryWait(0)
+		wk.idleSaves.failed[d.Rel] = idleSaveFailure{since: d.Since, wait: wait, next: now.Add(wait)}
 		oplog.Logf("the draft of %s, idle, couldn't be saved as a version (tried again after a minute, then less often): %v", d.Rel, err)
 	}
 }
