@@ -112,6 +112,12 @@ type Access struct {
 	// commit message names only to who sees a space's tasks (HideNames),
 	// asked for every commit shown. Replaced whole.
 	SpaceLists atomic.Pointer[tasksyntax.SpaceListBook]
+	// listNamesLog: why the names of the spaces' lists can't be told, as
+	// last said in the log, "" once they can (listNamesSaid); its own lock.
+	listNamesLog struct {
+		sync.Mutex
+		last string
+	}
 }
 
 // NewAccess: the access layer on st, its task store handed the task

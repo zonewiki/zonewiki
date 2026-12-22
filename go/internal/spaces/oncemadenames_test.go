@@ -2,9 +2,11 @@ package spaces
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -25,7 +27,6 @@ func onceMadeReads(t *testing.T, wk *spacesTestWiki, when, list string, want map
 // onceMadeWiki: makePrivateWiki, its space shed with the list attic.
 func onceMadeWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
-	spacesOnDiskOnly(t, "not yet on this store: "+"Make private leaves the space's files at the old name there (rps-6e-sqlmove-flip)")
 	wk := makePrivateWiki(t)
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.CreateListOp(ph, access.AsUser("alice"), "attic", false, false, "shed", ""); err != nil {
@@ -59,9 +60,15 @@ func TestMakePrivateKeepsTheListNamesHidden(t *testing.T) {
 
 // alice removed after Make private: her name leaves the ended file, and
 // the names stay hidden all the same, no other message with them; so too
-// once an alice is added again.
+// once an alice is added again, by the space's repository. SQLite has no
+// repositories, so there whose the space was can't be told any more, and
+// the names show (endedPrivateOwners' "Left over").
 func TestARemovedUsersOnceMadeListNamesStayHidden(t *testing.T) {
-	wk := spaceMoveWiki(t)
+	wiki := spaceMoveWiki
+	if store.OpenerInUse() != nil {
+		wiki = spaceMoveSQLiteWiki
+	}
+	wk := wiki(t)
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.CreateListOp(ph, access.AsUser("alice"), "attic", false, false, "dev", ""); err != nil {
 			t.Fatal(err)
@@ -87,8 +94,27 @@ func TestARemovedUsersOnceMadeListNamesStayHidden(t *testing.T) {
 		if sp := wk.ReadSpace("dev"); !sp.EndedPrivate || len(sp.Entries) != 0 {
 			t.Fatalf("%s: dev's file: %+v", c.when, sp)
 		}
-		onceMadeReads(t, wk, c.when, "attic", map[string]bool{"bob": false})
+		untold := c.when == "alice added again" && store.OpenerInUse() != nil
+		onceMadeReads(t, wk, c.when, "attic", map[string]bool{"bob": untold})
 		onceMadeReads(t, wk, c.when, "nolist", map[string]bool{"bob": true})
+	}
+}
+
+// onceMadeStopped: move, a space's, stopped once its folder is moved,
+// before any space's file.
+func onceMadeStopped(t *testing.T, move func() error) {
+	t.Helper()
+	stop := errors.New("stopped by the test")
+	spaceMoving = func(stage string) error {
+		if stage == store.SpaceStageFiles {
+			return stop
+		}
+		return nil
+	}
+	err := move()
+	spaceMoving = nil
+	if err == nil || !strings.Contains(err.Error(), stop.Error()) {
+		t.Fatalf("the move: %v, want the stop", err)
 	}
 }
 
@@ -96,34 +122,29 @@ func TestARemovedUsersOnceMadeListNamesStayHidden(t *testing.T) {
 // with "#" is read, and once a start finished it the names are alice's.
 func TestAStoppedMakePrivateHidesTheListNames(t *testing.T) {
 	wk := onceMadeWiki(t)
-	err, start := makePrivateFileStopped(t, wk)
-	if err == nil {
-		t.Fatal("not stopped")
-	}
+	onceMadeStopped(t, func() error { return makePrivateNow(t, wk, access.AsUser("alice"), "shed") })
 	onceMadeReads(t, wk, "stopped", "attic", map[string]bool{"alice": false, "bob": false})
-	start()
+	wk.WithPagesLocked(wk.FinishSpaceMove)
 	onceMadeReads(t, wk, "finished", "attic", map[string]bool{"alice": true, "bob": false})
 }
 
 // Share…'s take-back stopped at its files hides the names from all; done,
-// they are the new members'.
+// they are the new members'. SQLite refuses to take back, having no
+// repository to know the space by, and the names stay as they were.
 func TestAStoppedTakeBackHidesTheListNames(t *testing.T) {
 	wk := onceMadeWiki(t)
 	if err := makePrivateNow(t, wk, access.AsUser("alice"), "shed"); err != nil {
 		t.Fatal(err)
 	}
-	stop := errors.New("stopped")
-	spaceMoving = func(stage string) error {
-		if stage == store.SpaceStageFiles {
-			return stop
+	if store.OpenerInUse() != nil {
+		err := spaceMoveShare(t, wk, "shed")
+		if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedExists {
+			t.Fatalf("taken back: %v", err)
 		}
-		return nil
+		onceMadeReads(t, wk, "refused", "attic", map[string]bool{"alice": true, "bob": false})
+		return
 	}
-	err := spaceMoveShare(t, wk, "shed")
-	spaceMoving = nil
-	if err == nil {
-		t.Fatal("not stopped")
-	}
+	onceMadeStopped(t, func() error { return spaceMoveShare(t, wk, "shed") })
 	onceMadeReads(t, wk, "stopped", "attic", map[string]bool{"alice": false, "bob": false})
 	wk.WithPagesLocked(wk.FinishSpaceMove)
 	onceMadeReads(t, wk, "finished", "attic", map[string]bool{"alice": true, "bob": false})

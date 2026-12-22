@@ -173,6 +173,12 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		}
 	}
 	shed := func(t *testing.T) *Access { return everMadePrivate(t, "members = owner:owns\n") }
+	members := func(text string) func(*testing.T, *Access) func() {
+		return func(t *testing.T, ac *Access) func() {
+			writeSpaceFile(t, ac, "shed", "ended = private\nmembers = "+text+"\n")
+			return func() { writeSpaceFile(t, ac, "shed", "ended = private\nmembers = owner:owns\n") }
+		}
+	}
 	for _, c := range []struct {
 		name string
 		disk string // why only a disk has it, "" where every store does
@@ -192,6 +198,17 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 			everMadeRegistry(t, ac, "~/owner/barn", "hay")
 			writeSpaceFile(t, ac, "barn", "nokey = 1\n")
 			return func() { writeSpaceFile(t, ac, "barn", "members = owner:owns\n") }
+		}},
+		{"an ended file's member that can't be read", "", shed, members("owner:owns, b ad")},
+		{"an ended file's one member misspelled", "", shed, members("owner:owned")},
+		{"an ended file's one member no owner", "", shed, members("owner:reads")},
+		{"an ended file owned by a group", "", shed, members("@team:owns")},
+		{"an ended file owned by the admins", "", shed, members("admins:owns")},
+		{"a broken file beside a private space and a stray folder", "", shed, func(t *testing.T, ac *Access) func() {
+			putTestFile(t, ac, "shed/x.md", "# Stray\n")
+			writeSpaceFile(t, ac, "shed", "nokey = 1\n")
+			everMadeTake(t, ac)
+			return func() { writeSpaceFile(t, ac, "shed", "ended = private\nmembers = owner:owns\n") }
 		}},
 		{"the spaces' files not listed", "", shed, unread(0)},
 		{"the spaces' files not to be looked at", "", shed, unread(0o400)},
@@ -347,6 +364,55 @@ func TestASourceNamingAListOfASpaceUnseenIsHidden(t *testing.T) {
 	ac.TakeSpacesNow()
 	if got := ac.HideSourceNames(AsUser("owner"), v, "the tasks of #newplan"); got != "a private page" {
 		t.Errorf("the space's file gone: %q", got)
+	}
+}
+
+// The stores read again alone, under the same settings, while the names
+// are read: they are read once more, as a space may have come into the
+// table between the listings of those with a store and those without.
+func TestTheListNamesAreReadAgainWhenTheStoresChangeMeanwhile(t *testing.T) {
+	accessOnDiskOnly(t, "a table of the stores, read from the folders")
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	writeSpace(t, ac, "late", "members = owner:owns\n")
+	book, reads := ac.Settings().Spaces(), 0
+	ac.Steps = func(at store.Step, _ store.Landing) error {
+		if at == stepListNamesRead {
+			if reads++; reads == 1 {
+				everMadeRegistry(t, ac, "late", "soon")
+				if _, err := ac.StartStores(ac.Settings()); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		return nil
+	}
+	if names, ok := ac.spaceListNames(); !ok || names["soon"] == nil || reads != 2 || ac.Settings().Spaces() != book {
+		t.Errorf("the stores changed: %v, %v after %d reads", names, ok, reads)
+	}
+}
+
+// Why the names can't be told is said in the log once, with the folder to
+// mend, however many messages are read, and again when it comes back.
+func TestWhyTheListNamesArentKnownIsLoggedOnce(t *testing.T) {
+	ac := spaceListsWiki(t) // no t.Parallel: stderrOf swaps the process's
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
+	ac.TakeSpacesNow()
+	const said = "which lists the spaces have can't be told"
+	for _, when := range []string{"first", "again after it was mended"} {
+		putTestFile(t, ac, "frsh/_tasks/lists.json", "[]")
+		log := stderrOf(t, func() {
+			for range 3 {
+				everMadeShown(t, ac, when, "nolist", false, AsUser("owner"), AsUser("outsider"))
+			}
+		})
+		if strings.Count(log, said) != 1 || !strings.Contains(log, "the space in frsh (_tasks/lists.json)") {
+			t.Errorf("%s: the log says %q", when, log)
+		}
+		everMadeRegistry(t, ac, "frsh", "newplan")
+		if log := stderrOf(t, func() { everMadeShown(t, ac, when, "nolist", true, AsUser("outsider")) }); strings.Contains(log, said) {
+			t.Errorf("%s, mended: the log says %q", when, log)
+		}
 	}
 }
 
