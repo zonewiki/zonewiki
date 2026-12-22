@@ -60,13 +60,19 @@ func digestOf(err error) string {
 	return ""
 }
 
-// Move to space…'s yes, put with its dialog, is the one the move takes.
+// Move to space…'s yes, put with its dialog, is the one the move takes; a
+// space alice only reads (seen) is no target.
 func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
+	writeSpace(t, wk, "seen", "members = alice:reads, carol:owns\n")
+	writeTestPage(t, wk, "seen/x.md")
 	writeTestPage(t, wk, layouttest.Space("dev", "y.md"))
-	storetest.GitOn(t, wk.Store, "dev", "ops", "far", "owned", "written", "twin", "~/alice/home") // a move across stores needs their history
+	storetest.GitOn(t, wk.Store, "dev", "ops", "far", "owned", "written", "twin", "seen", "~/alice/home") // a move across stores needs their history
 	alice := access.AsUser("alice")
+	if !wk.Access.CanSee(alice, "seen/x") {
+		t.Fatal("alice doesn't read the space seen")
+	}
 	targets := wk.Spaces.ShareTargets(alice, layouttest.Space("dev", "y"))
 	var slugs []string
 	for _, st := range targets {
