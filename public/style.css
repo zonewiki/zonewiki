@@ -94,7 +94,7 @@
   --text-xl:            1.5rem;     /* 24px */
   --text-xxl:           2.125rem;   /* 34px */
   --text-body:          16px;       /* the page's own size */
-  --text-page:          var(--text-m);   /* a page's text */
+  --text-page:          var(--text-m);   /* a page's text; larger from 641px, below */
   /* What is typed into on a phone. Never under 16px, whatever the scale says:
      iOS zooms the page on focusing a smaller field. */
   --text-input:         16px;
@@ -105,7 +105,7 @@
 
   /* Widths: a page's text, and the sheet with its padding and border */
   --text-w:             42rem;
-  --sheet-w:            calc(46rem + 4.5rem + 2px);
+  --sheet-w:            48rem;
 
   /* Corners: marks and chips, controls, sheets and dialogs. 50% stays in its
      rules. */
@@ -114,6 +114,8 @@
   --radius-l:           12px;
   --radius-round:       999px;   /* over half its pill's height */
 }
+
+@media (min-width: 641px) { :root { --text-page: var(--text-l); } }
 
 @media screen and (prefers-color-scheme: dark) {
   :root {
@@ -485,11 +487,11 @@ main {
    the sheet, which may be narrower than a page's (task cards, not lines of
    text), the row of pills hidden. */
 @media (min-width: 1024px) and (max-width: 1319px) {
-  main:has(> .lists-grid) { max-width: calc(3rem + 13rem + 2rem + 46rem + 2 * 2.25rem + 2px); }
+  main:has(> .lists-grid) { max-width: calc(3rem + 13rem + 2rem + var(--sheet-w)); }
   .lists-grid { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
   .lists-grid > .rail-lists { display: block; padding-top: 2rem; }
   .lists-grid > .page-col { min-width: 0; }
-  .lists-grid > .page-col > .sheet { margin-inline: 0; padding-inline: 2.25rem; }
+  .lists-grid > .page-col > .sheet { margin-inline: 0; --sheet-pad-x: 1.75rem; }
   .lists-grid .tasks-places { display: none; }
 }
 
@@ -506,21 +508,21 @@ main {
      put when switching modules; the views without side columns (tasks,
      notes, search, …) keep their content at its usual width, centred. */
   main:not(.wide) > :not(.top-bar) {
-    max-width: 46rem; margin-inline: auto;
+    max-width: var(--text-w); margin-inline: auto;
   }
   .page-grid {
     display: grid;
     /* The middle column is never narrower than its sheet needs for the
-       text's full width (46rem and the sheet's padding and border), as on
+       text's full width (--sheet-w), as on
        views without side columns; between 1320 and about 1600px wide the
        side columns give way instead (down to 9rem). */
-    grid-template-columns: minmax(9rem, 14rem) minmax(calc(46rem + 2 * 2.25rem + 2px), 60rem) minmax(9rem, 14rem);
+    grid-template-columns: minmax(9rem, 14rem) minmax(var(--sheet-w), 60rem) minmax(9rem, 14rem);
     column-gap: 3rem;
   }
   .rail { display: block; }
   .page-col { min-width: 0; container-type: inline-size; }
-  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started) {
-    max-width: 46rem; margin-inline: auto;
+  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started, .help-pager) {
+    max-width: var(--text-w); margin-inline: auto;
   }
   .page-foot { display: none; }
   /* The right column lists the backlinks, so the breadcrumb's chip goes. */
@@ -577,24 +579,26 @@ main {
 @media (min-width: 1320px) {
   /* The side columns start level with the sheet's title. */
   .page-grid > .rail { padding-top: 2rem; }
-  /* A view without side columns: the sheet is the text's width and its own
-     padding (after the 46rem of main:not(.wide) > … above, same weight). */
-  main:not(.wide) > .sheet { max-width: calc(46rem + 2 * 2.25rem + 2px); }
+  /* Every sheet is --sheet-w wide. One with a page's text has sides that
+     leave it --text-w (less the border); lists and forms get more of it. */
+  :is(.page-col:not(:has(> .sheet)), .sheet) { --sheet-pad-x: 1.75rem; }
+  :is(.page-col:not(:has(> .sheet)), .sheet:has(> article[data-rendered])) { --sheet-pad-x: calc(3rem - 1px); }
+  /* After main:not(.wide) > … above, same weight. */
+  main:not(.wide) > .sheet { max-width: var(--sheet-w); }
   /* A page's sheet: as wide as other views' (the text and the sheet's
      padding), centred in the middle column; the whole column only when the
      page has something wider than the text (.sheet-wide, js/chrome.js), so
      a wide table or code block stays on the white. */
   .page-grid > .page-col:not(:has(> .sheet)) {
-    justify-self: center; width: 100%; max-width: calc(46rem + 2 * 2.25rem + 2px);
+    justify-self: center; width: 100%; max-width: var(--sheet-w);
   }
   .page-grid > .page-col.sheet-wide { max-width: none; }
   /* /tasks (its lists in the left column): the sheet as wide as a page's,
      centred in the middle column, so the heading sits where a page's does;
      the row of pills hides, the column has the lists. */
   .page-grid > .page-col:has(> .sheet) {
-    justify-self: center; width: 100%; max-width: calc(46rem + 2 * 2.25rem + 2px);
+    justify-self: center; width: 100%; max-width: var(--sheet-w);
   }
-  .page-col > .sheet > :is(.page-header, .page-content) { max-width: 46rem; margin-inline: auto; }
   .page-grid .tasks-places { display: none; }
 }
 
@@ -605,9 +609,7 @@ main {
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.5rem;
-  padding-bottom: .35rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--muted) 60%, var(--border));
+  margin-bottom: 1.625rem;
 }
 
 /* The page frame's header (page_frame): the title the card's width, its
@@ -620,11 +622,11 @@ main {
   --head-main-w: 3.25rem; --head-menu-w: 2.1rem;
   --head-actions-w: calc(var(--head-main-w) + .5rem + var(--head-menu-w) + 1rem);
 }
-/* The buttons' place and height, and the header's row with them (border-box:
-   with the padding and rule under it). */
+/* The buttons' place and height, and the header's row with them (as tall
+   as they reach). */
 :root {
-  --head-actions-top: .6375rem; --head-actions-h: calc(1.6 * .875rem + .6rem + 2px);
-  --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);
+  --head-actions-top: .5875rem; --head-actions-h: calc(1.6 * .875rem + .6rem + 2px);
+  --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h));
 }
 .page-col.read-only { --head-actions-w: calc(var(--head-menu-w) + 1rem); }
 .frame-header {
@@ -646,18 +648,17 @@ main {
 .page-header h1, .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
   font-family: var(--serif);
   font-size: var(--text-xxl);
-  font-weight: 500;
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: 1.15;
   letter-spacing: -.01em;
 }
 
 .page-meta-wrapper {
   /* A normal block right after .page-header (not inside it, not absolutely
-     positioned): the border-bottom above stays anchored under the H1/actions
-     row, and this can still grow (e.g. an expanded tldr) without overlapping
-     the article below it. The negative top margin pulls it back up under
-     the header's own 1.5rem margin-bottom instead of adding a second gap. */
-  margin: -1.1rem 0 1.5rem;
+     positioned), so it can grow without overlapping the article below it.
+     The negative top margin takes back the header's own 1.625rem: 10px under
+     a title of one line, whose buttons reach 4px lower than it. */
+  margin: -1.25rem 0 1.625rem;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -745,11 +746,13 @@ main {
   margin-top: 2rem; padding-top: .75rem; border-top: 1px solid var(--border);
   font-size: var(--text-s); color: var(--muted); overflow-wrap: anywhere;
 }
-.page-content .page-sources h2 {
-  font-size: var(--text-s); font-weight: 600; margin: 0 0 .35rem; padding: 0; border: none;
-}
+.page-content .page-sources h2 { font-size: var(--text-s); font-weight: 600; margin: 0 0 .35rem; }
 .page-sources ul { margin: 0; }
 .page-tag { text-decoration: none; }
+/* In the meta row: the row's size, the first tag's word (not the ground it
+   gets under the pointer) under the title's first letter. */
+.page-meta-wrapper .page-tag { font-size: inherit; }
+.page-meta-wrapper > .page-tags { margin-inline-start: -.2rem; }
 .page-tag:hover { background: var(--btn-primary); color: var(--btn-primary-fg); }
 
 /* tldr toggle in the page-meta row: a visually-hidden checkbox before the row,
@@ -773,33 +776,42 @@ main {
 }
 .tldr-toggle ~ .page-tldr { display: none; }
 /* When open, hand the row's bottom margin over to the revealed text so the
-   text sits snug under the label instead of a full 1.5rem gap below it. */
+   text sits snug under the label instead of the row's full gap below it. */
 .tldr-toggle:checked ~ .page-meta-wrapper { margin-bottom: .35rem; }
 /* Top and bottom only: from 1320px the side columns centre the text with
    margin-inline: auto (Side columns), and this rule is the more specific. */
 .tldr-toggle:checked ~ .page-tldr {
   display: block;
   margin-top: 0;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.625rem;
   font-size: var(--text-m);
 }
 
 /* ── Typography ────────────────────────────────────────────────────────────── */
 
+/* A page's own text: the page, an old version, the help, the visual editor
+   and the preview, which none sets a size of its own again. .page-content
+   alone is around other views' lists too. */
+article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(--text-page); line-height: 1.6; }
+/* A task list in it keeps the size of the app's. */
+:is(article[data-rendered], #editor-preview) .tasks-app { font-size: var(--text-s); }
 /* Break long unbroken tokens (identifiers, hashes, paths) rather than letting
    them push the page wider than a phone viewport. Only kicks in when a word
    would otherwise overflow; <pre>/tables keep their own horizontal scroll. */
 .page-content { overflow-wrap: break-word; }
 /* Help (help.html): the document's own # heading is its title; at its end
    the manual's pages before and after it. */
-.help-content > h1:first-child { margin-top: 0; font-size: var(--text-xxl); }
+.help-content > h1:first-child { margin-top: 0; }
 .help-content img { max-width: 100%; height: auto; }
 .help-pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
 .help-pager .help-next { margin-left: auto; text-align: right; }
-.page-content h1 { font-family: var(--serif); font-size: var(--text-xxl); font-weight: 500; margin: 2rem 0 .875rem; padding-bottom: .35rem; border-bottom: 1px solid color-mix(in srgb, var(--muted) 60%, var(--border)); line-height: 1.25; letter-spacing: -.02em; }
-.page-content h2 { font-family: var(--serif); font-size: var(--text-xl); font-weight: 500; margin: 0; padding-bottom: .1rem; border-bottom: 1px solid color-mix(in srgb, var(--muted) 30%, var(--border)); }
-.page-content h3 { font-family: var(--serif); font-size: var(--text-l); font-weight: 600; margin: 1.5rem 0 .5rem; width: fit-content; }
-.page-content h4 { font-size: var(--text-m); font-weight: 600; margin: 1.25rem 0 .4rem; }
+/* Sections stand apart by size and space, without rules. */
+.page-content :is(h1, h2, h3) { font-family: var(--serif); font-weight: 600; }
+.page-content h1 { font-size: var(--text-xxl); line-height: 1.15; letter-spacing: -.01em; margin: 3rem 0 1rem; }
+.page-content h2 { font-size: var(--text-xl); line-height: 1.25; margin: 2.5rem 0 .75rem; }
+.page-content h3 { font-size: var(--text-l); line-height: 1.3; margin: 1.75rem 0 .5rem; width: fit-content; }
+.page-content :is(h4, h5, h6) { font-size: var(--text-m); font-weight: 600; margin: 1.25rem 0 .4rem; }
+.page-content :is(h5, h6) { font-size: var(--text-s); color: var(--muted); }
 
 /* Section edit wrapper injected around each <h2> in page view */
 .section-header {
@@ -808,23 +820,10 @@ main {
   justify-content: space-between;
   gap: .5rem;
 }
-.section-header-h2, .zv-host .ProseMirror > h2 {
-  margin: 2rem 0 .875rem;
-  padding-bottom: .2rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--muted) 30%, var(--border));
-}
-/* Between sections only space: the h2's own rule marks the start, a second
-   line above it made two lines per section. Page view: sections wrapped in
-   .section-header-h2; the preview pane and the visual editor: plain h2 tags. */
-.section-header-h2 ~ .section-header-h2,
-.page-content h2 ~ h2, .zv-host .ProseMirror > h2 ~ h2 {
-  margin-top: 2.75rem;
-}
-.section-header-h2 h2 { margin: 0; padding: 0; border: none; }
-.section-header-h3 {
-  margin: 1.5rem 0 .5rem;
-}
-.section-header-h3 h3 { margin: 0; }
+/* The wrapper has the heading's margins. */
+.section-header-h2 { margin: 2.5rem 0 .75rem; }
+.section-header-h3 { margin: 1.75rem 0 .5rem; }
+.section-header > :is(h2, h3) { margin: 0; }
 /* A section's ✎ is always shown, muted, so a phone has it without a tap
    on the heading first. */
 .page-content .section-edit-btn {
@@ -884,15 +883,15 @@ main {
 }
 .section-fold svg { width: max(.875rem, .6em); height: max(.875rem, .6em); }
 .section-folded .section-fold { rotate: -90deg; }
-/* A folded section's heading: a wavy line in place of its rule (on the
-   header of a ##, on the heading of a ###), so it shows that more is there. */
-.section-header-h2.section-folded, .section-folded > h3 { border-bottom-color: transparent; position: relative; }
+/* A folded section's heading: a wavy line under it (under the header of a
+   ##, the heading of a ###), so it shows that more is there. */
+.section-header-h2.section-folded, .section-folded > h3 { position: relative; }
 .section-folded.section-header-h2::after, .section-folded > h3::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -4px;
+  bottom: -8px;
   height: 6px;
   background: color-mix(in srgb, var(--muted) 70%, var(--border));
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3q3-3 6 0t6 0' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E") repeat-x left center / 12px 6px;
@@ -905,8 +904,8 @@ main {
   :is(h2, h3):hover > .section-fold, .section-folded .section-fold { opacity: .7; }
 }
 /* Folded content: hidden="until-found" keeps an element's box (only its
-   content is hidden), so its margins, padding and borders go too. */
-.page-content [data-fold-hidden] { margin: 0 !important; padding: 0 !important; border: 0 !important; }
+   content is hidden), so its margins, padding, borders and least height go too. */
+.page-content [data-fold-hidden] { margin: 0 !important; padding: 0 !important; border: 0 !important; min-height: 0 !important; }
 /* "folded" in the middle of the wavy line; a click unfolds the section. */
 .section-folded-label { display: none; }
 /* A short ###'s line is long enough for the wave to show on both sides. */
@@ -915,7 +914,7 @@ main {
   display: block;
   position: absolute;
   left: 50%;
-  bottom: -1px;
+  bottom: -5px;                      /* the wave's middle */
   translate: -50% 50%;
   z-index: 1;                        /* over the wave (::after) */
   padding: 0 .5rem;
@@ -932,7 +931,7 @@ main {
 .section-folded-label:is(:hover, :focus-visible) { color: var(--fg); background: var(--btn-bg); }
 @media (pointer: coarse) { .section-folded > .section-folded-label, .section-folded > h3 > .section-folded-label { padding: .3rem .75rem; } }
 .slide-body :is(.section-fold, .section-folded-label) { display: none; }
-@media print { :is(.section-fold, .section-folded-label) { display: none; } }
+@media print { .page-content :is(.section-fold, .section-folded-label) { display: none; } }
 
 .page-content p { margin-bottom: .875rem; }
 .page-content ul, .page-content ol { margin: .375rem 0 .875rem 1.5rem; }
@@ -949,40 +948,71 @@ main {
 
 /* Callouts: "> [!NOTE]" etc. GitHub's five kinds and meanings, in Zonewiki's
    palette: slate, the accent green, plum, ochre and brick (the warning and
-   danger colours of Zonewiki CP's pages). Each type sets --alert, which tints
-   the bar, background and title. */
+   danger colours of Zonewiki CP's pages). Each kind sets --alert, which tints
+   the ground, and its icon, which stands before the text's first line. */
 .page-content .markdown-alert {
-  --alert: #3d6a8e;
-  border-left: 3px solid var(--alert);
-  background: color-mix(in srgb, var(--alert) 7%, transparent);
-  border-radius: 0 var(--radius-m) var(--radius-m) 0;
-  padding: .55rem 1rem;
+  position: relative;
+  min-height: calc(1lh + 1.75rem);     /* one with no text yet */
+  background: color-mix(in srgb, var(--alert) 8%, transparent);
+  border-radius: var(--radius-m);
+  padding: .875rem 1rem .875rem calc(1rem + 1.125em + .75rem);
   margin: 1rem 0;
 }
-.page-content .markdown-alert > :last-child { margin-bottom: 0; }
-.page-content .markdown-alert-title {
-  margin: 0 0 .3rem; font-weight: 600; color: var(--alert);
+.page-content .markdown-alert::before {
+  content: "";
+  position: absolute; left: 1rem; top: calc(.875rem + (1lh - 1.125em) / 2);
+  width: 1.125em; height: 1.125em;
+  background: var(--alert);
+  mask: var(--alert-icon) center / contain no-repeat;
+  print-color-adjust: exact;
 }
-.page-content .markdown-alert-title::before { margin-right: .4rem; }
-.page-content .markdown-alert-note      { --alert: var(--callout-note); }
-.page-content .markdown-alert-tip       { --alert: var(--callout-tip); }
-.page-content .markdown-alert-important { --alert: var(--callout-important); }
-.page-content .markdown-alert-warning   { --alert: var(--callout-warning); }
-.page-content .markdown-alert-caution   { --alert: var(--callout-caution); }
-.page-content .markdown-alert-note      .markdown-alert-title::before { content: "ℹ"; }
-.page-content .markdown-alert-tip       .markdown-alert-title::before { content: "💡"; }
-.page-content .markdown-alert-important .markdown-alert-title::before { content: "❗"; }
-.page-content .markdown-alert-warning   .markdown-alert-title::before { content: "⚠"; }
-.page-content .markdown-alert-caution   .markdown-alert-title::before { content: "⛔"; }
+.page-content .markdown-alert > :last-child { margin-bottom: 0; }
+.page-content .markdown-alert > .markdown-alert-title + * { margin-top: 0; }
+/* The kind in a word ("Warning"): read out, the colour and the icon say it
+   to the eye. Where grounds don't show, on paper and in forced colours, the
+   word does and the box has a frame. */
+.page-content .markdown-alert-title { margin: 0 0 .3rem; font-weight: 600; color: var(--alert); }
+@media screen and (forced-colors: none) {
+  .page-content .markdown-alert-title {
+    position: absolute; width: 1px; height: 1px; margin: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+@media print, (forced-colors: active) { .page-content .markdown-alert { border: 1px solid var(--alert); } }
+@media (forced-colors: active) { .page-content .markdown-alert::before { background: CanvasText; } }
+.page-content .markdown-alert-note {
+  --alert: var(--callout-note);
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='M8 7.25V11M8 5h.01'/%3E%3C/svg%3E");
+}
+.page-content .markdown-alert-tip {
+  --alert: var(--callout-tip);
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.25 11.5V10.6c0-.5-.2-.8-.6-1.2a4 4 0 1 1 4.7 0c-.4.4-.6.7-.6 1.2v.9zM6.75 14h2.5'/%3E%3C/svg%3E");
+}
+.page-content .markdown-alert-important {
+  --alert: var(--callout-important);
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 2.75h11v8.5H8l-3 2.5v-2.5H2.5zM8 5v2.25M8 9.25h.01'/%3E%3C/svg%3E");
+}
+.page-content .markdown-alert-warning {
+  --alert: var(--callout-warning);
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2.25l6 11H2zM8 6.5v3M8 11.25h.01'/%3E%3C/svg%3E");
+}
+.page-content .markdown-alert-caution {
+  --alert: var(--callout-caution);
+  --alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5zM8 5v3.25M8 11h.01'/%3E%3C/svg%3E");
+}
 
 .page-content hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
 
-.page-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: var(--text-s); }
-/* Rows apart by lines, the header row on a firmer line; columns apart by a
-   fainter line between them, none on the table's outer edges. */
-.page-content th, .page-content td { padding: .45rem .75rem; border: 0; border-bottom: 1px solid var(--border); text-align: left; }
-.page-content :is(th, td) + :is(th, td) { border-inline-start: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-.page-content th { font-weight: 600; border-bottom: 1.5px solid color-mix(in srgb, var(--muted) 45%, var(--border)); }
+.page-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: var(--text-m); line-height: 1.4; }
+/* Lines only under rows, a firmer one under the header row; the first
+   column starts where the text does. */
+.page-content :is(th, td) { padding: .5625rem .75rem .5625rem 0; border-bottom: 1px solid var(--border); text-align: left; }
+/* .875em: 14px, smaller where the table is (a task's text). */
+.page-content th { font-size: .875em; font-weight: 600; color: var(--muted); border-bottom-color: color-mix(in srgb, var(--muted) 45%, var(--border)); }
+@media (max-width: 640px) {
+  .page-content table { font-size: var(--text-s); }
+  .page-content th { font-size: var(--text-xs); }
+}
 /* Sortable tables (zonewiki.js): the arrow shows the sort; a faint ↕ on hover
    says the header can be clicked. */
 .sortable-table thead th { cursor: pointer; user-select: none; }
@@ -1011,7 +1041,7 @@ main {
 
 .page-content code {
   font-family: var(--mono);
-  font-size: .8125em;
+  font-size: .875em;
   background: var(--code-bg);
   padding: .15em .4em;
   border-radius: var(--radius-s);
@@ -1024,12 +1054,13 @@ main {
   padding: 1rem 1.125rem;
   overflow-x: auto;
   margin: 1rem 0;
+  font-size: var(--text-s);
 }
 .page-content pre code {
   background: none;
   border: none;
   padding: 0;
-  font-size: var(--text-xs);
+  font-size: inherit;
 }
 /* The highlight.js theme pads `pre code.hljs` by 1em, on top of the pre's
    own padding. */
@@ -1289,10 +1320,10 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   gap: .5rem;
 }
 /* A link on a private page to a page that doesn't exist yet and would be shared. */
-.wikilink-private::after { content: "\1F512"; font-size: .7em; opacity: .6; margin-left: .2em; }
+.wikilink-private::after { content: "\1F512"; font-size: .7em; margin-left: .2em; }
 /* A link to a group's page that not every reader of this page sees. */
-.wikilink-group::after { content: "\1F465"; font-size: .7em; opacity: .6; margin-left: .2em; }
-.wikilink-shared-new::after { content: "\1F310"; font-size: .7em; opacity: .6; margin-left: .2em; }
+.wikilink-group::after { content: "\1F465"; font-size: .7em; margin-left: .2em; }
+.wikilink-shared-new::after { content: "\1F310"; font-size: .7em; margin-left: .2em; }
 
 /* ── Modals ──────────────────────────────────────────────────────────────────── */
 
@@ -2687,7 +2718,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
   padding-inline-end: var(--head-actions-w);
   min-height: var(--head-row-h);
-  margin-bottom: 1.5rem;
 }
 /* At the view's title's end is the link that copies its address
    (.heading-link, 1.3em, js/page.js): the H1's end keeps its room, so a
@@ -2906,7 +2936,7 @@ body.editing .zone-build { display: none; }
    border and no padding at its sides, so each block is where the view
    has it, on a phone too.
    What the editor holds differently is fitted here: the title (its first
-   H1) as the page's header shows it, with the rule under it; a code
+   H1) as the page's header shows it; a code
    block's code a block, as highlight.js's .hljs makes it on the page (else
    the pre's taller line sets its lines); a task item's and a cell's
    paragraphs as the item's and the cell's text; a task list
@@ -2914,7 +2944,7 @@ body.editing .zone-build { display: none; }
    markdown has. tests/e2e/test_visual_page_styles.py holds it. */
 .zv-host > .ProseMirror { flex: 1 0 auto; padding: .5rem 0 1rem; outline: none; }
 .zv-host > .ProseMirror > :first-child { margin-top: 0; }
-.zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) { margin: 0 0 1.5rem; padding-bottom: .35rem; }
+.zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) { margin: 0 0 1.625rem; }
 .zv-host pre > code { display: block; }
 .zv-host li[data-checked] > div > p, .zv-host :is(td, th) > p { margin-bottom: 0; }
 .zv-host li[data-checked] > div > :is(ul, ol) { margin-top: .2rem; margin-bottom: 0; }
@@ -2943,6 +2973,10 @@ body.editing .zone-build { display: none; }
 .zv-host .zv-box-callout > .markdown-alert, .zv-host .zv-box-callout > .zv-quote { margin: 0; }
 .zv-host .zv-box-callout > .zv-quote { border-left: 3px solid var(--border); padding: .2rem 1rem; color: var(--muted); }
 .zv-host .zv-box-edit { position: absolute; top: .35rem; right: .4rem; }
+/* A callout's text starts at its top: the button stands on the box's edge,
+   reaching down no further than the box's padding, up no further than
+   the gap above it. */
+.zv-host .zv-box-callout > .zv-box-edit { top: .875rem; translate: 0 -100%; padding-block: .3rem; line-height: 1.2; z-index: 1; background: var(--surface); }
 .zv-host .zv-box.ProseMirror-selectednode { outline: 2px solid var(--link); outline-offset: 2px; }
 /* While a node is selected (the box itself, by the arrow up into it or a
    click on its edge), ProseMirror hides the text's selection and caret in all
@@ -2991,7 +3025,7 @@ body.editing .zone-build { display: none; }
   main.wide:has(> .page-grid.editing > .preview-pane.visible) { max-width: none; }
   .page-grid.editing:has(> .preview-pane.visible) {
     display: grid; column-gap: 1.5rem;
-    grid-template-columns: minmax(0, calc(46rem + 2 * 2.25rem + 2px)) minmax(0, 1fr);
+    grid-template-columns: minmax(0, var(--sheet-w)) minmax(0, 1fr);
   }
   .page-grid.editing:has(> .preview-pane.visible) > .rail { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .page-col { justify-self: stretch; margin-inline: 0; }
@@ -3000,9 +3034,9 @@ body.editing .zone-build { display: none; }
     max-height: calc(100vh - var(--notice-h) - var(--top-bar-top) - var(--top-bar-h) - .5rem); box-sizing: border-box; overflow-y: auto;
   }
   #editor-preview { container-type: inline-size; }
-  #editor-preview > * { max-width: 46rem; }
+  #editor-preview > * { max-width: var(--text-w); }
   #editor-preview > :is(pre, table, p.img-block) {
-    width: max-content; min-width: min(100cqw, 46rem); max-width: 100cqw;
+    width: max-content; min-width: min(100cqw, var(--text-w)); max-width: 100cqw;
   }
   #editor-preview > .tasks-app { max-width: none; }
 }
@@ -3313,14 +3347,11 @@ main > .sheet > h2.changes-day {
 }
 
 .slide-body h1, .slide-body h2, .slide-body h3 {
-  font-family: var(--serif);
-  font-size: var(--text-xxl);
-  font-weight: 500;
+  /* Each starts a slide, so each is its title. */
+  font-size: 1.8em;
   margin: 2rem 0 1.75rem;
-  padding-bottom: 0;
   letter-spacing: -.015em;
   line-height: 1.15;
-  border-bottom: none;
 }
 .slide-body :is(h1, h2, h3)::after {
   content: ""; display: block; width: 3rem; height: 3px; margin-top: .9rem;
@@ -3332,9 +3363,10 @@ main > .sheet > h2.changes-day {
 /* Section-header wrappers are invisible in slides — h2/h3 inside render normally */
 .slide-body .section-header { display: contents; }
 .slide-body .section-edit-btn { display: none; }
-.slide-body h4 { font-size: 1.05em; }
+.slide-body :is(h4, h5, h6) { font-size: 1.05em; }
 /* Tables and code grow with the slide's type (the page's are sized in rem). */
 .slide-body table { font-size: .85em; }
+.slide-body th { font-size: .875em; }
 .slide-body pre { font-size: .75em; }
 .slide-body p  { margin-bottom: 1rem; }
 .slide-body ul, .slide-body ol { margin: .5rem 0 1rem 1.75rem; }
@@ -3380,14 +3412,13 @@ main > .sheet > h2.changes-day {
   right: .9rem;
   font-size: var(--text-m);
   line-height: 1;
-  color: var(--fg);
+  color: var(--muted);
   text-decoration: none;
-  opacity: .2;
   padding: .2rem .3rem;
   border-radius: var(--radius-s);
-  transition: opacity .15s, background .15s;
+  transition: background .15s, color .15s;
 }
-.pres-edit-btn:hover { opacity: .85; background: var(--border); }
+.pres-edit-btn:hover { color: var(--fg); background: var(--border); }
 
 /* ── Mobile ────────────────────────────────────────────────────────────────── */
 
@@ -3497,8 +3528,8 @@ main > .sheet > h2.changes-day {
   .btn { padding: .45rem 1rem; }
   .page-col { --head-main-w: 3.75rem; --head-menu-w: 2.75rem; }
   :root {
-    --head-actions-top: .4875rem; --head-actions-h: calc(1.6 * .875rem + .9rem + 2px);
-    --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);
+    --head-actions-top: .4375rem; --head-actions-h: calc(1.6 * .875rem + .9rem + 2px);
+    --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h));
   }
 
   /* Tables scroll horizontally instead of overflowing */
@@ -3646,7 +3677,7 @@ a.external-image::before { content: "🖼 "; }
 @page { margin: 18mm 16mm; }
 @media print {
   html, body { background: #fff; }
-  :root { --bg: #fff; --surface: #fff; }
+  :root { --bg: #fff; --surface: #fff; --text-page: var(--text-m); }   /* 12pt */
   /* A hair of room at the sides: a border on the sheet's very edge is cut off. */
   main, main.wide { max-width: none; margin: 0; padding: 0 1px; }
   #img-lightbox, .top-bar, .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,
@@ -3665,7 +3696,7 @@ a.external-image::before { content: "🖼 "; }
   .page-col .page-content > :is(pre, table, p.img-block) { width: auto; max-width: 100%; position: static; translate: none; }
   /* The tldr is on the paper, not behind its switch. */
   .tldr-label { display: none; }
-  .tldr-toggle ~ .page-tldr { display: block; margin: 0 0 1.5rem; }
+  .tldr-toggle ~ .page-tldr { display: block; margin: 0 0 1.625rem; }
   /* "Changed 3 days ago" says its day and time on paper, where nothing hovers. */
   .page-file-row { margin: 0 0 .5rem; }
   .page-changed time::after { content: " (" attr(title) ")"; }

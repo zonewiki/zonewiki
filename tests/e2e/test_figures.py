@@ -148,7 +148,7 @@ def test_a_section_link_stays_in_view_as_figures_render(page, wiki):
     expect(page.locator("article .mermaid-diagram svg")).to_have_count(1)
     expect(page.locator("article .katex-display")).to_have_count(1)
     top = page.locator("#target").evaluate("h => h.getBoundingClientRect().top")
-    assert 0 <= top < 200, top
+    assert -1 < top < 200, top                 # the window scrolls by whole pixels, the text has fractions
 
 
 def test_task_comments_render_math(page, wiki):

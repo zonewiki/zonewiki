@@ -116,7 +116,7 @@ def test_the_column_comes_at_1024px_before_the_pages_side_columns(new_page, wiki
     # width, no more, and the two stay together in the middle.
     page.set_viewport_size({"width": 1300, "height": 800})
     s = box_of(sheet)
-    assert 800 <= s["width"] <= 820, s
+    assert abs(s["width"] - 768) < 1, s
     r = box_of(rail)
     left, right = r["x"], 1300 - (s["x"] + s["width"])
     assert abs(left - right) < 2, (left, right)

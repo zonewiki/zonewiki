@@ -566,7 +566,7 @@ then it takes the whole middle column (`.sheet-wide`, `js/chrome.js`, measured a
 So the text sits in the middle of the window, where the other views have theirs.
 The Tasks page (`/tasks`) has the three columns too, its task lists on the left (The lists in the left column in `docs/spec/tasks.md`), a list's Backlinks on the right, its sheet as wide as a page's;
 it has its left column already from 1024px, the sheet beside it, since it needs no other.
-Every other view (notes, search) gets the same top row width at that size, its content centred at the text width (46rem), so the breadcrumb and top actions stay put when switching modules.
+Every other view (notes, search) gets the same top row width at that size, its content centred (a sheet as wide as a page's, 48rem; without one, as on the search page, the text's 42rem), so the breadcrumb and top actions stay put when switching modules.
 
 ### Left: On this page
 
@@ -614,10 +614,11 @@ Sharing mode hides it with the others.
 
 ### Middle: the text
 
-The middle column (`.page-col`, a size container) keeps header, meta row and text at the reading width (46rem, about 85 characters); the file row above the title reaches the sheet's corners.
+The middle column (`.page-col`, a size container) keeps header, meta row and text at the reading width (`--text-w`, 42rem: 672px, about 80 characters at 18px); the file row above the title reaches the sheet's corners.
+The sheet is 48rem wide (`--sheet-w`), its sides 3rem; a sheet without a page's text (Tasks, Notes, Updates, the settings) has narrower sides, 1.75rem, so its lists and forms get more of it.
 A code block, table or image alone in its paragraph (`<p class="img-block">`, marked on the parsed document by `zoneTransformer`) is as wide as the text unless its content needs more, then grows up to the middle column, centred on the text (`width: max-content; min-width: 100%; max-width: 100cqw`);
 an image within a sentence stays inside the text.
-A task list embed keeps the text width, like the tasks and notes pages.
+A task list embed keeps the text width.
 Text itself is never widened: longer lines read worse.
 
 ### What changes around them

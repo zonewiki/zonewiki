@@ -24,6 +24,8 @@ Every rendered page displays a `<header class="page-header">` above the article 
 - An Edit button linking to `/edit/<slug>`
 - A **⋯ page menu** with the rarer actions (The page menu, below)
 
+No rule under it: space sets the title apart, 10px to the row of tags and tldr (both 14px), 26px from there to the text.
+
 ### The page menu
 
 The ⋯ button (`.page-menu-btn`) opens the menu `#page-menu` (`page_menu` in `templates/partials/page.html`, its data from `pageMenu`; opening, keys and actions in `js/pagemenu.js`):
@@ -70,7 +72,7 @@ On a page view every `##` and `###` of the article with something under it (not 
 - Alt+click folds or unfolds every section (to the clicked one's new state); **z** folds every section, or unfolds them all when all are folded.
 - A `###` folded inside a `##` stays folded when the `##` opens again.
 
-A folded section's heading turns its chevron to › and has a wavy line in place of its straight rule (under the `##`'s header, under the `###` itself, which is then at least 8rem wide),
+A folded section's heading turns its chevron to › and has a wavy line under it, where an open one has none (under the `##`'s header, under the `###` itself, which is then at least 8rem wide),
 with **folded** in its middle (`.section-folded-label`, a button; on touch screens a larger one): a click on it unfolds the section.
 Search highlights skip that word.
 View only: the file is never changed and nothing is remembered, so every page opens unfolded.
@@ -95,6 +97,7 @@ Zonewiki makes no PDF itself: no renderer on the server, and the file looks as t
 - **What is on the paper** (`@media print` at the end of `style.css`): the page alone, its title, tags, "Changed …" (with its day and time, which a screen shows on hover), the tldr (shown, not behind its switch) and the text, at the paper's width (`@page` margins 18mm and 16mm).
   Not Zonewiki around it: the breadcrumb, the top row and the phone's bar, the side columns, Edit and ⋯, the section ✎ and task chips, what links to the page, the build string; a task list embed shows its tasks without its tabs, toolbar and menus.
   The sheet's border and padding go (the paper is the sheet).
+  The text is 16px (12pt), as on a phone; headings keep their sizes, and a callout says its kind in a word (Callouts, below).
 - **Always light**: the dark variables and dark rules are for screens (`@media screen and (prefers-color-scheme: dark)`), and code is highlighted with the light theme (`media="print, …"` on its stylesheet in `layout.html`), so a dark screen prints dark ink on white.
 - **Page breaks**: none right after a heading; code blocks, quotes, callouts, images, diagrams and table rows are kept whole where they fit; code wraps instead of being cut off where the screen would scroll.
 - **Folded sections** print unfolded (`beforeprint`, see Folding sections).
@@ -136,7 +139,9 @@ a page's own `<style>` selects such an element as `#user-content-…`.
 ### Callouts
 
 **Callouts** (GitHub/Obsidian syntax, `alertTransformer`): a blockquote starting with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as `<div class="markdown-alert markdown-alert-<kind>">` with a title line.
-Styled in `style.css`: GitHub's kinds in Zonewiki's palette (slate, the accent green, plum, ochre, brick), a `--alert` variable per kind, set from the `--callout-…` colours at the top, which have the dark variants.
+It shows as a box tinted in its kind's colour with the kind's icon before its text.
+The title ("Warning") is hidden from the eye and read out by a screen reader; on paper and in forced colours, where grounds don't show, it is in sight and the box has a frame.
+Styled in `style.css`: GitHub's kinds in Zonewiki's palette (slate, the accent green, plum, ochre, brick), a `--alert` variable per kind, set from the `--callout-…` colours at the top, which have the dark variants, and an `--alert-icon`, a drawn icon used as a mask.
 Custom titles (`> [!TIP] My title`) are not supported; that stays a plain quote.
 
 ### Image sizing
@@ -417,7 +422,7 @@ a page the store can't look at (a link in its file's place) shows no line and no
 The view-page tldr toggle is **not** a `<details>` — it's a visually-hidden checkbox (`.tldr-toggle`) emitted *before* `.page-meta-wrapper`, a `<label for="tldr-toggle">` *inside* the row, and the `<p class="page-tldr">` *after* the row.
 Keeping those three as siblings is what makes `.tldr-toggle:checked ~ .page-tldr { display: block }` work, so expanding reveals the text on its own full-width line below while the label stays put on the tags line.
 A `<details>` can't do this: its content is nested inside it, so making the text full-width drags the summary down with it.
-Collapsed by default, CSS-only (no JS), and the revealed text uses `.95rem` rather than inheriting the row's `.75rem` meta size.
+Collapsed by default, CSS-only (no JS), and the revealed text is 16px rather than the row's 14px.
 The open text sets only its top and bottom margins: from 1320px the side columns centre it like the row (`margin-inline: auto`), and a `margin` shorthand, being the more specific rule, would put it at the column's left edge instead.
 
 ### How frontmatter is parsed and rendered
@@ -1021,8 +1026,12 @@ A part's functions go back into `app` for the others.
 
 Read this before changing `public/style.css`, `public/tasks.css` or a page's look (Styling in `AGENTS.md` is the short form).
 
-- Max content width: `720px`, centered.
-- Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6. Headings in pages: `##` 24px, `###` 18px, so sections stand out by size, not only by weight and rule.
+- Widths: a page's text at most 42rem (`--text-w`) on a sheet of 48rem (`--sheet-w`), centred; code, tables and images may go wider (Middle: the text in `docs/spec/routes.md`).
+- A page's own text (`article.page-content[data-rendered]`, the visual editor, the preview) is `--text-page`: 16px / 1.6 on a phone and on paper, 18px from 641px, set in one rule; its lists, quotes and callouts set no size of their own.
+  `.page-content` without `data-rendered` is around other views' content too, which stays at 16px, and a task list in a page has the tasks' 14px.
+- Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6.
+- Headings in pages: `#` 34px, `##` 24px and `###` 18px in the serif, `####` 16px and `#####` 14px in the sans, all 600; size and space set sections apart, there are no rules under headings.
+- Tables: 16px (14px on a phone), the header row a step smaller and muted; lines only under rows.
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
 - Light/dark mode via `prefers-color-scheme` media query.
 - Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
@@ -1031,7 +1040,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
   - `--btn-primary` is a filled button's ground and nothing else; green text, frames, rings, dots and ticked boxes are `--accent`.
     What is chosen stands on `--picked`, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
   - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.
-    An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows, the read rows of Updates and a few signs still have thinner ones, named in the test's list.
+    An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows and the read rows of Updates still have thinner ones, named in the test's list.
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; three corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for sheets and dialogs, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.

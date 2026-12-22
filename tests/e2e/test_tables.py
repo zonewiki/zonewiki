@@ -67,17 +67,14 @@ def test_editor_preview_tables_not_sortable(page, wiki):
     expect(page.locator(".sortable-table")).to_have_count(0)
 
 
-def test_columns_apart_by_a_faint_line_none_on_the_edges(page, wiki):
-    """A table's columns stand apart by a line between them, fainter than
-    the rows' lines; the table's outer edges have none (style.css)."""
+def test_a_table_has_lines_only_under_its_rows(page, wiki):
+    """No line between the columns or at the edges, a firmer one under the
+    header row; the first column starts where the text does (style.css)."""
     wiki.write("main/prices", TABLE)
     page.goto("/page/main/prices")
-    borders = page.evaluate("""() => [...document.querySelectorAll('.page-content tr')].map(tr =>
+    rows = page.evaluate("""() => [...document.querySelectorAll('.page-content tr')].map(tr =>
         [...tr.children].map(c => { const s = getComputedStyle(c);
-            return [s.borderLeftStyle, s.borderLeftColor, s.borderRightStyle, s.borderBottomColor]; }))""")
-    for row in borders:
-        assert row[0][0] == "none", row
-        assert all(cell[2] == "none" for cell in row), row
-        assert all(cell[0] == "solid" for cell in row[1:]), row
-    left, bottom = borders[1][1][1], borders[1][1][3]
-    assert left != bottom, (left, bottom)
+            return [s.borderLeftWidth, s.borderRightWidth, s.borderTopWidth, s.borderBottomWidth, s.borderBottomColor, s.paddingLeft]; }))""")
+    assert all(cell[:3] == ["0px"] * 3 and cell[3] == "1px" for row in rows for cell in row), rows
+    assert all(row[0][5] == "0px" for row in rows), rows
+    assert rows[0][0][4] != rows[1][0][4], rows

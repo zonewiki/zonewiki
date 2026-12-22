@@ -422,12 +422,12 @@ def test_the_preview_takes_the_side_columns_place(new_page, wiki):
     preview = page.locator("#editor-preview")
     expect(preview.locator("table")).to_be_visible()
     card, pane = box_of(page.locator(".page-col")), box_of(page.locator(".preview-pane"))
-    assert card["width"] == (46 + 2 * 2.25) * 16 + 2 and pane["x"] > card["x"] + card["width"], (card, pane)
+    assert abs(card["width"] - 48 * 16) < 1 and pane["x"] > card["x"] + card["width"], (card, pane)
     expect(page.locator(".rail-context")).to_be_hidden()
     expect(page.locator(".rail-left")).to_be_hidden()
     text = box_of(preview.locator("p").first)
     table = box_of(preview.locator("table"))
-    assert abs(text["width"] - 46 * 16) < 1 and table["width"] > text["width"] + 100
+    assert abs(text["width"] - 42 * 16) < 1 and table["width"] > text["width"] + 100
     # The text is as tall as it is, the window scrolls it; the preview
     # stays where it is, under the top bar and the gap after it, and follows.
     assert markdown_field(page).locator.evaluate("t => t.scrollHeight <= t.clientHeight + 1")

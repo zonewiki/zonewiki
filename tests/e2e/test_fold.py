@@ -51,9 +51,9 @@ def test_fold_hides_the_section_up_to_the_next_heading(page, wiki):
     expect(page.locator("article #empty .section-fold")).to_have_count(0)
     _fold(page, "one")
     expect(one).to_have_attribute("aria-expanded", "false")
-    # A wavy line under a folded heading in place of its straight rule.
+    # A wavy line under a folded heading, and no straight one.
     header = page.locator("article .section-header", has=page.locator("#one"))
-    expect(header).to_have_css("border-bottom-color", "rgba(0, 0, 0, 0)")
+    expect(header).to_have_css("border-bottom-width", "0px")
     assert "svg" in header.evaluate("h => getComputedStyle(h, '::after').maskImage")
     expect(page.get_by_text("First text.")).to_be_hidden()
     expect(page.locator("article #detail")).to_be_hidden()        # its ### too
@@ -83,7 +83,7 @@ def test_a_folded_subsection_stays_folded_inside_its_section(page, wiki):
     _fold(page, "detail")
     expect(page.get_by_text("Detail text")).to_be_hidden()
     detail = page.locator("article #detail")
-    expect(detail).to_have_css("border-bottom-color", "rgba(0, 0, 0, 0)")
+    expect(detail).to_have_css("border-bottom-width", "0px")
     assert "svg" in detail.evaluate("h => getComputedStyle(h, '::after').maskImage")
     expect(page.get_by_text("First text.")).to_be_visible()
     _fold(page, "one")

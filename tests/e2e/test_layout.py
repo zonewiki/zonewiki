@@ -548,7 +548,7 @@ def test_side_columns_on_big_screens(new_page, wiki):
     expect(page.locator(".bl-count")).to_be_hidden()
     t, c, r = (box_of(page.locator(s)) for s in (".rail-left", ".page-content", ".rail-context"))
     assert t["x"] + t["width"] < c["x"] and c["x"] + c["width"] < r["x"]
-    assert abs(c["width"] - 46 * 16) < 2                    # the reading width
+    assert abs(c["width"] - 42 * 16) < 2                    # the reading width
     # Both columns stay in view while the page scrolls.
     page.mouse.wheel(0, 2500)
     page.wait_for_timeout(200)
@@ -659,15 +659,15 @@ def test_no_side_columns_below_1320(new_page, wiki):
 def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
     # Regression: only page views were wide, so on Notes or the Tasks the
     # switcher and the top actions jumped inward. Every view shares the top
-    # row; the text column sits in the same place on each.
+    # row; the text column has the same middle on each.
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     rows = []
     for url in ("/page/main/release", "/notes", "/tasks"):
         page.goto(url)
         sw, ta = box_of(page.locator(".breadcrumb .module-switch")), box_of(page.locator(".top-actions"))
-        h1 = box_of(page.locator("h1").first)
-        rows.append((round(sw["x"]), round(ta["x"] + ta["width"]), round(h1["x"])))
+        header = box_of(page.locator(".page-header").first)
+        rows.append((round(sw["x"]), round(ta["x"] + ta["width"]), round(header["x"] + header["width"] / 2)))
     assert len(set(rows)) == 1, rows
 
 
@@ -840,9 +840,11 @@ def test_wide_images_use_the_middle_column(new_page, wiki):
     assert abs(tasks["width"] - text["width"]) < 1 and abs(tasks["x"] - text["x"]) < 1
 
 
-def test_tasks_quicknote_and_wiki_content_share_one_width(new_page, wiki):
-    # Every view's content has the text's width, on big screens and small:
-    # a page's text, a task list embed on it, /tasks, Notes and search results.
+def test_tasks_quicknote_and_wiki_content_share_one_place(new_page, wiki):
+    # Every view's content is in one place, on big screens and small: a
+    # page's text, a task list embed on it and search results are the text's
+    # width; /tasks and Notes, on a sheet as wide as a page's, have narrower
+    # sides from 1320px.
     _side_wiki(wiki)
     wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     wiki.write(layout.own(settings.TEST_USER, "2026-10-01_09-00-00_note"), "# Note\n")   # the signed-in user's Notes
@@ -861,8 +863,11 @@ def test_tasks_quicknote_and_wiki_content_share_one_width(new_page, wiki):
         boxes["quicknote"] = box_of(page.locator(".notes-list"))
         page.goto("/search?q=note")
         boxes["search"] = box_of(page.locator(".search-results"))
-        edges = {k: (round(b["x"]), round(b["width"])) for k, b in boxes.items()}
-        assert len(set(edges.values())) == 1, (viewport, edges)
+        middles = {k: round(b["x"] + b["width"] / 2) for k, b in boxes.items()}
+        assert len(set(middles.values())) == 1, (viewport, middles)
+        widths = {k: round(b["width"]) for k, b in boxes.items()}
+        text, lists = (672, 710) if viewport["width"] >= 1320 else (widths["text"], widths["text"])
+        assert widths == {"text": text, "embed": text, "search": text, "tasks": lists, "quicknote": lists}, (viewport, widths)
 
 
 def test_section_task_chip_opens_its_tasks(page, wiki):

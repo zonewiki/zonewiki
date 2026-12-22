@@ -19,7 +19,7 @@ from test_spaces import make_garden
 from test_visual_editor import visual_editor_default, visual_editor_open
 from tests import layout, settings
 
-# Two widths: with the side columns (the view's column 46rem) and without
+# Two widths: with the side columns (the view's column 42rem) and without
 # them (main's 800px less its padding). Tall, so the screenshot holds the
 # whole page.
 WIDTHS = [1400, 1000]

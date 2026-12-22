@@ -79,7 +79,6 @@ DRAGGED = "being dragged"
 FADES = "on its way out"
 HOVER = "a sign shown only under the pointer or with the focus"
 SIGN = "a sign that keeps 3:1"
-L3_SIGNS = "L3: signs on a page and a slide"
 L5_DIMMED = "L5: rows, marks and dates are muted instead"
 OPACITIES = {
     (".tldr-toggle", "0"): "a checkbox its label stands for",
@@ -88,16 +87,11 @@ OPACITIES = {
     (".page-content .section-fold", "0"): HOVER,
     (":is(h2, h3):hover > .section-fold, .section-folded .section-fold", ".7"): SIGN,
     (".import-page .btn:disabled", ".6"): DISABLED,
-    (".wikilink-private::after", ".6"): L3_SIGNS,
-    (".wikilink-group::after", ".6"): L3_SIGNS,
-    (".wikilink-shared-new::after", ".6"): L3_SIGNS,
     (".search-mode::before", ".6"): "a dot, the word beside it says the same",
     ('.search-mode[data-state="indexing"]::before', ".45"): "a dot, the word beside it says the same",
     (".changed-fading", "0"): FADES,
     (".zv-toolbar .fmt-btn:disabled", ".4"): DISABLED,
     ('.version-nav [aria-disabled="true"]', ".4"): DISABLED,
-    (".pres-edit-btn", ".2"): L3_SIGNS,
-    (".pres-edit-btn:hover", ".85"): L3_SIGNS,
     (".updates-row.updates-read > :not(.updates-row-actions)", ".55"): L5_DIMMED,
     (".tasks-place-view::before", ".8"): SIGN,
     (".tasks-places .tasks-place.is-dragging", ".45"): DRAGGED,
