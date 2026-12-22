@@ -125,14 +125,14 @@ which lists up to 50 (`SearchPageLimit`) under a count ("17 results", "The first
 ### The line under a result
 
 `meta` (`ResultMeta`) is the small line under a result's title in the modal and on `/search`, telling alike titles apart:
-a page's folder and last edit (`conversations/2026-07-08_alex-sam-debrief · edited 2026-10-02`), and who made that edit where git says (`· edited 2026-10-02 by anna`: Who changed a page last, below),
+a page's folder and last edit (`main/conversations/2026-07-08_alex-sam-debrief · edited 2026-10-02`), and who made that edit where git says (`· edited 2026-10-02 by anna`: Who changed a page last, below),
 a task's list and status (`Tasks › zoo · done 2026-05-01`).
 
-**It says whose a result is, by sign and name, not by path**: a page of a group of yours reads `👥 dev · edited …` (`👥 dev/specs` in a folder there),
+**It says whose a result is, a space's and your own by sign and name, not by path**: a page of a group of yours reads `👥 dev · edited …` (`👥 dev/specs` in a folder there),
 one of your private pages `🔒 Private/notes · …`,
 a task of a group's list `👥 Tasks › hiring · open`,
 a private task `🔒 Tasks › …`;
-what is everyone's has no sign.
+what is the main space's has no sign, and its pages' folder is named with the space's: `main/conversations/…`, `main · …` for a page at its top.
 
 ### Who changed a page last
 

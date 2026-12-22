@@ -147,7 +147,7 @@ Under each result's title is a short line telling similar results apart:
 
 | Result | The line says | Example |
 |--------|---------------|---------|
-| A page | Its folder, when it was last edited and by whom | `projects/garden · edited 2026-10-02 by anna` |
+| A page | Its folder, when it was last edited and by whom | `main/projects/garden · edited 2026-10-02 by anna` |
 | A task | Its list and its status | `Tasks › shopping · done 2026-05-01` |
 
 When an AI assistant made the last change, the line says so, as in `by anna through Claude`.
@@ -156,7 +156,7 @@ On a public wiki, visitors see no one's name.
 A sign says whose a result is:
 🔒 for your private pages and tasks (`🔒 Private/ideas · …`),
 👥 and the space's name for a space's pages and tasks (`👥 dev · …`).
-The main space's results have no sign.
+The main space's results have no sign; its pages' folders start with `main/`.
 
 ### Open a page result
 
