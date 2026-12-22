@@ -508,3 +508,24 @@ func spaceIntentStagedTo(t *testing.T, st *Store, id, stage string) {
 		}
 	}
 }
+
+// A space's intent takes another space file at its start alone, the rest
+// kept; past it, or where the file is no JSON, it stays as it was.
+func TestSpaceIntentRefiledAtItsStartAlone(t *testing.T) {
+	st, _, _, _ := routedStore(t)
+	si := spaceIntentWrite(t, st, "dev", "~/alice/plans")
+	if err := st.RefileSpaceIntent(si.ID, json.RawMessage(`{`)); err == nil {
+		t.Error("no JSON taken")
+	}
+	if err := st.RefileSpaceIntent(si.ID, json.RawMessage(`{"title":"Diary"}`)); err != nil {
+		t.Fatal(err)
+	}
+	spaceIntentStagedTo(t, st, si.ID, SpaceStageFiles)
+	if err := st.RefileSpaceIntent(si.ID, json.RawMessage(`{"title":"Late"}`)); err == nil {
+		t.Error("taken past its start")
+	}
+	got, err := st.SpaceIntentNow(si.ID)
+	if err != nil || spaceIntentCompact(t, got.File) != `{"title":"Diary"}` || got.Old != si.Old || got.New != si.New || got.At != si.At {
+		t.Errorf("read %+v, %v", got, err)
+	}
+}
