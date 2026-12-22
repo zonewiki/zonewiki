@@ -1498,13 +1498,13 @@ Links never have to be unlinked: they follow on every page and in every task who
 
 ### Links to and from private pages
 
-**A link from a shared page to your private page** (typed or pasted) is allowed, but marked for you (`.wikilink-private`: a 🔒 after it, tooltip "Links to a private page: others see plain text"; the live preview too): other users see plain text there.
+**A link from a shared page to your private page** (typed or pasted) is allowed, but marked for you (`.wikilink-private`: a lock after it, tooltip "Links to a private page: others see plain text"; the live preview too): other users see plain text there.
 `[[` completion on a shared page, and in a shared task's title or notes, doesn't offer your private pages (a private task's does).
 
 #### A new shared page from a private page
 
 A bare link on a private page names a page of that private space (A new page from a link in `docs/spec/spaces.md`), so of its links only one that names the main space (`[[/main/idea]]`) leads to a new shared page.
-Such a link to a page that isn't there is marked (`missingLink` in `go/internal/web/render.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
+Such a link to a page that isn't there is marked (`missingLink` in `go/internal/web/render.go`; `.wikilink-shared-new`: a globe after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private`, `?from=private:<name>` on a page of another private space (`/page/main/<slug>?from=private`, kept by the redirect to `/edit/main/<slug>?from=private`).
 It doesn't say which page it is on, so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, says "For a private page, link to `[[/~/<you>/home/<name>]]` instead." (in a private space, its folder; the link leads there from any page) and offers **Keep shared** (just dismisses it, not remembered).
 Reached by **Make it shared instead**, the editor knows the linking page, and its note offers **Make it private** beside **Keep shared** where a link there still leads to the page in your folder (`LinkNewPoints`):
@@ -1939,7 +1939,7 @@ A move between two places is by whoever writes in both, asked first (`checkReade
 
 ### Links and new pages on a group's page
 
-**A link whose target not every reader of the page sees** is marked for who does see it (a link to a group's page `.wikilink-group`: a 👥 after it, "Links to a page of @dev: others see plain text"; one to your private page `.wikilink-private` with its 🔒, as from a shared page; `Within` in `wikilinker`; the live preview too): from a shared page to a group's, from a group's page to one of your private pages or to another group's.
+**A link whose target not every reader of the page sees** is marked for who does see it (a link to a group's page `.wikilink-group`: the people sign after it, "Links to a page of @dev: others see plain text"; one to your private page `.wikilink-private` with its lock, as from a shared page; `Within` in `wikilinker`; the live preview too): from a shared page to a group's, from a group's page to one of your private pages or to another group's.
 Not within the group, and not into a group that includes it.
 To the others the link is its words.
 

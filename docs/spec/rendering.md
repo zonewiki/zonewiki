@@ -151,7 +151,7 @@ Custom titles (`> [!TIP] My title`) are not supported; that stays a plain quote.
   Works for any integer pixel width.
   In a table cell the `|` is written `\|` (a cell's pipe: `| ![alt\|300](url) |`), and is read the same.
   `max-width:100%` ensures the image never overflows on narrow screens.
-- An image on another host isn't loaded: `![alt](https://elsewhere.example/x.png)` is a link to it (`a.external-image`, a 🖼 before its alt text, or the address without one), unless the `external-content` setting names the host (A page loads nothing from other hosts in `docs/spec/security.md`).
+- An image on another host isn't loaded: `![alt](https://elsewhere.example/x.png)` is a link to it (`a.external-image`, the image sign before its alt text, or the address without one), unless the `external-content` setting names the host (A page loads nothing from other hosts in `docs/spec/security.md`).
 
 ### Mentions
 
@@ -461,6 +461,7 @@ a page the store can't look at (a link in its file's place) shows no line and no
 The view-page tldr toggle is **not** a `<details>` — it's a visually-hidden checkbox (`.tldr-toggle`) emitted *before* `.page-meta-wrapper`, a `<label for="tldr-toggle">` *inside* the row, and the `<p class="page-tldr">` *after* the row.
 Keeping those three as siblings is what makes `.tldr-toggle:checked ~ .page-tldr { display: block }` work, so expanding reveals the text on its own full-width line below while the label stays put on the tags line.
 A `<details>` can't do this: its content is nested inside it, so making the text full-width drags the summary down with it.
+Its caret is the icons' line caret, to the right when closed and down when open.
 Collapsed by default, CSS-only (no JS), and the revealed text is 16px rather than the row's 14px.
 The open text sets only its top and bottom margins: from 1024px it is centred like the row (`margin-inline: auto`), and a `margin` shorthand, being the more specific rule, would put it at the column's left edge instead.
 

@@ -256,6 +256,26 @@ body {
   --sign-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='12' height='10' rx='1.5'/%3E%3Ccircle cx='5.75' cy='6.5' r='1.25'/%3E%3Cpath d='M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3'/%3E%3C/svg%3E");
   --sign-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 0 9 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
 }
+/* A sign beside a text, drawn before or after it: its rule sets --sign. The
+   empty content of old browsers first; the words are a screen reader's. */
+:is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after, a.external-image::before, .tldr-label::before {
+  content: "";
+  display: inline-block;
+  width: .875em; height: .875em;
+  vertical-align: -.0875em;
+  background: currentColor;
+  mask: var(--sign) center / contain no-repeat;
+  print-color-adjust: exact;
+}
+@media print {   /* the ground within the mask's edges: where both end, a PDF has a hairline */
+  :is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after, a.external-image::before {
+    box-sizing: border-box; padding: 1px; background-clip: content-box; mask-origin: border-box;
+  }
+}
+@media (forced-colors: active) {
+  :is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after, a.external-image::before { background: LinkText; }
+  .tldr-label::before { background: CanvasText; }
+}
 
 /* ── Buttons ───────────────────────────────────────────────────────────────── */
 
@@ -854,8 +874,8 @@ main {
   user-select: none;
   white-space: nowrap;
 }
-.tldr-label::before { content: '▸ '; }
-.tldr-toggle:checked ~ .page-meta-wrapper .tldr-label::before { content: '▾ '; }
+.tldr-label::before { --sign: var(--sign-caret); width: .5625em; height: 1em; vertical-align: -.125em; margin-right: .3em; transform: rotate(-90deg); }
+.tldr-toggle:checked ~ .page-meta-wrapper .tldr-label::before { transform: none; }
 .tldr-label:hover { color: var(--fg); }
 .tldr-toggle:focus-visible ~ .page-meta-wrapper .tldr-label {
   outline: 2px solid var(--accent);
@@ -1423,11 +1443,14 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   flex-wrap: wrap;
   gap: .5rem;
 }
-/* A link on a private page to a page that doesn't exist yet and would be shared. */
-.wikilink-private::after { content: "\1F512"; font-size: .7em; margin-left: .2em; }
-/* A link to a group's page that not every reader of this page sees. */
-.wikilink-group::after { content: "\1F465"; font-size: .7em; margin-left: .2em; }
-.wikilink-shared-new::after { content: "\1F310"; font-size: .7em; margin-left: .2em; }
+/* Who sees the page a link goes to, where that isn't who sees this one. */
+:is(.wikilink-private, .wikilink-group, .wikilink-shared-new)::after { margin-left: .2em; }
+/* To a private page. */
+.wikilink-private::after { --sign: var(--sign-lock); content: "" / "Private page"; }
+/* To a group's page that not every reader of this page sees. */
+.wikilink-group::after { --sign: var(--sign-people); content: "" / "A space's page"; }
+/* On a private page or a group's, to a page that doesn't exist yet and would be shared. */
+.wikilink-shared-new::after { --sign: var(--sign-everyone); content: "" / "Shared page"; }
 
 /* ── Modals ──────────────────────────────────────────────────────────────────── */
 
@@ -3777,7 +3800,7 @@ body[data-viewer] .action-sep:has(+ .action-new-note) { display: none; }
 .read-only .page-content input[type="checkbox"] { pointer-events: none; }
 
 /* An image on another site, not loaded (the page policy): a link to it. */
-a.external-image::before { content: "🖼 "; }
+a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; margin-right: .25em; }
 
 /* ── Print ─────────────────────────────────────────────────────────────────── */
 /* A page on paper, and in the PDF the browser's print dialog saves (Export
