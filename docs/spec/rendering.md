@@ -1021,15 +1021,19 @@ A part's functions go back into `app` for the others.
 Read this before changing `public/style.css`, `public/tasks.css` or a page's look (Styling in `AGENTS.md` is the short form).
 
 - Max content width: `720px`, centered.
-- Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6. Headings in pages: `##` 1.4rem, `###` 1.15rem, so sections stand out by size, not only by weight and rule.
+- Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6. Headings in pages: `##` 24px, `###` 18px, so sections stand out by size, not only by weight and rule.
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
 - Light/dark mode via `prefers-color-scheme` media query.
 - Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
-  - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs a dark twin only where more than the colour differs (`.module-due`, its tint).
+  - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs a dark twin only where more than the colour differs.
     `.tasks-app` and the sheet set a few anew for what is inside them (`--border`, `--card-bg`, `--bg`); a variable in `:root` made of another (`--error-text`) keeps the page's value there.
+  - `--btn-primary` is a filled button's ground and nothing else; green text, frames, rings, dots and ticked boxes are `--accent`.
+    What is chosen stands on `--picked`, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
+  - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted` and never an opacity (a disabled control may have one).
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; three corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for sheets and dialogs, and `-round`.
-    Sizes in `em`, `50%` and a corner joined to a neighbour's edge stay in their rules.
+    Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
+  - `tests/test_look.py` holds the steps, `--btn-primary` and the contrasts, each exception listed there with its reason: a new colour or ground is added to its pairs.
 - No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1320px): page views get side columns, TOC left and links right (see Side columns in `docs/spec/routes.md`); the text keeps its width.
   The Tasks page has its lists' column already from 1024px (The lists in the left column in `docs/spec/tasks.md`).

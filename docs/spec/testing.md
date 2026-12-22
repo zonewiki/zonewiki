@@ -496,6 +496,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |
 | `tests/test_js_guards.py` | testing.md | Guards (above): ESLint and the type check over the browser's code, and HTML set from text counted per file |
 | `tests/test_js_icons.py` (Node) | testing.md | `public/js/icons.js`: each icon goes into a template as markup, an svg is hidden from a screen reader, and no other module draws one |
+| `tests/test_look.py` | rendering.md | The stylesheets' text sizes, corners, the filled button's green, and the contrast of every pair of colours, light and dark (Styling guidelines), read without a browser |
 | `tests/test_js_html.py` (Node) | security.md | `public/js/html.js`: what `html` and `attrs` escape and refuse, `trusted` (a placeholder, refused where no element goes), `putHtml`, unsafe URLs made `#` |
 | `tests/test_group_lists.py` | tasks.md | A group's lists: the leak probes, members, moving a list to or from a group, the task's files |
 | `tests/test_import.py` | editor.md, security.md | Import pages: a private, a group's and a shared import, the report, who sees a waiting import, a viewer refused, zips refused (names, not a zip, too big, a full wiki) leaving nothing, the waiting folder gone after Import, Cancel, a second upload, an hour, a restart; a note named as a guide; the import undone |

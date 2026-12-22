@@ -4529,10 +4529,10 @@ def test_a_name_on_a_new_inbox_task_asks_for_a_shared_list(page, wiki, monkeypat
     expect(target).to_have_text(asks)
     expect(target).to_have_class(warn)
     expect(target.locator("button")).to_have_count(0)     # the field is where a list is chosen
-    assert target.evaluate("el => getComputedStyle(el).color") == "rgb(180, 83, 9)"     # a warning, not the muted line
+    assert target.evaluate("el => getComputedStyle(el).color") == "rgb(146, 64, 14)"     # a warning, not the muted line
     expect(lists).to_be_visible()
     expect(field).to_have_class(marked)
-    assert field.evaluate("el => getComputedStyle(el).borderTopColor") == "rgb(180, 83, 9)"
+    assert field.evaluate("el => getComputedStyle(el).borderTopColor") == "rgb(146, 64, 14)"
     assert lists.evaluate(to_choose) == ["New list…"]     # her Inbox and her own list are no place for it
     modal.locator("button[type=submit]").click()
     expect(modal).to_be_visible()
