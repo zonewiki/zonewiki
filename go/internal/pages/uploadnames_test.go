@@ -143,7 +143,7 @@ func TestAnUploadAddressEndsWhereItsLinkDoes(t *testing.T) {
 func TestAMovedPageCopiesTheFilesItShowsAndNoOther(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat(" and more words", 60) // longer than a name can be
-	name := strings.Repeat("a", maxFileName+1)    // no file's either
+	name := strings.Repeat("a", 256)              // no file's either
 	for text, want := range map[string]struct {
 		text   string
 		copied []string
@@ -228,6 +228,27 @@ func TestOnSQLiteAMoveRefusesALongerNameTheStoreCantLookAt(t *testing.T) {
 	}
 	if storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My"))) {
 		t.Error("ops has the file the first word names")
+	}
+}
+
+// A name longer than a file system takes is a file's in SQLite's store: a
+// page that links it takes it along.
+func TestOnSQLiteAMoveTakesAlongAFileOfALongName(t *testing.T) {
+	x4OnSQLite(t, "a move taking along a file of a long name")
+	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	name := strings.Repeat("長", 95) + ".pdf"
+	in := func(space string) string { return layouttest.Uploads(layouttest.Space(space), name) }
+	movesPutFile(t, cn, in("dev"), []byte("dev's"))
+	from, to := layouttest.Space("dev", "y"), layouttest.Space("ops", "x2")
+	movesPutFile(t, cn, from+".md", []byte("[a](/uploads/dev/"+name+")\n"))
+	movesHistoryOn(t, cn)
+	alice := access.AsUser("alice")
+	if _, _, err := cn.RenamePageOp(ph, alice, from, to, "", yesTo(cn, alice, from, to)); err != nil {
+		t.Fatal(err)
+	}
+	if !storeHas(cn, filepath.Join(cn.Cfg.Data, in("ops"))) {
+		t.Error("the file was left behind")
 	}
 }
 

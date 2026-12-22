@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -264,10 +265,6 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 	return plan, nil
 }
 
-// maxFileName: the most bytes of a file's name on the file systems a wiki
-// is kept on.
-const maxFileName = 255
-
 // uploadLooks: a plan's looks at the store for uploads by name
 // (PlanUploads), each name of a place looked up once and its answer, a
 // failure too, kept for the whole plan: every walk of a page's text asks
@@ -289,19 +286,16 @@ type uploadLook struct {
 }
 
 // at: the look at the file name of p's uploads; nil where no file of p's
-// has that name: UploadPath refuses it, it is longer than a file's name
-// can be (maxFileName), or it isn't there.
+// has that name: UploadPath refuses it, it isn't there, or it is longer
+// than the file system lets a file's name be (SQLite's store has no limit).
 func (l uploadLooks) at(p place.Place, name string) *uploadLook {
-	if len(name) > maxFileName {
-		return nil
-	}
 	look, seen := l.seen[p][name]
 	if seen {
 		return look
 	}
 	if rel, ok := l.pg.UploadPath(p, name); ok {
 		file, err := l.pg.FileStore().Stat(context.Background(), rel)
-		if !errors.Is(err, storage.ErrNotExist) {
+		if !errors.Is(err, storage.ErrNotExist) && !errors.Is(err, syscall.ENAMETOOLONG) {
 			look = &uploadLook{rel, file, err}
 		}
 	}
