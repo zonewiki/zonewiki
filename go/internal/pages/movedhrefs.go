@@ -11,6 +11,7 @@ package pages
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"zonewiki/internal/pagefiles"
@@ -47,7 +48,8 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []relUpl
 
 // linkRefs: relativeUploadRefs' links, or, for the format (design-6c,
 // section 3), its own: a "](" or "]:" only where it opens a link's
-// destination (formatOpeners.opens), never more than the render takes,
+// destination (formatOpeners.opens) and the link is closed (linkCloses:
+// "[docs](tan" is words), never more than the render takes,
 // every raw-HTML link a browser opens (render.EveryAttrLink), each
 // autolink's URL and each bare URL the render links, not in a link's
 // text (render.LinkifiedURLs).
@@ -64,10 +66,11 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []rel
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
 			continue
 		}
-		if format && !opens.opens(masked, i) {
+		t, whole := spaced[i]
+		if format && !opens.link(masked, i, whole) {
 			continue
 		}
-		if t, ok := spaced[i]; ok {
+		if whole {
 			refs = append(refs, relUploadRef{start: t[0], end: t[1], link: masked[t[0]:t[1]]})
 		} else if r, ok := destinationRef(masked, i, format); ok {
 			refs = append(refs, r)
@@ -155,6 +158,13 @@ func asciiAlnum(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
+// link: whether the "](" or "]:" at i in s is of a link: its end there
+// (linkCloses; spaced: its target was read whole, to its ")") and its
+// start (opens, asked only of a closed one: words end no link before them).
+func (o *formatOpeners) link(s string, i int, spaced bool) bool {
+	return (spaced || linkCloses(s, i)) && o.opens(s, i)
+}
+
 // opens: whether the "](" or "]:" at i in s (code masked; asked in order)
 // opens a destination the render takes: a "](" whose "]" closes a link's
 // or image's text, from the nearest "[" before it on its paragraph not
@@ -221,6 +231,52 @@ func destinationRef(masked string, i int, format bool) (relUploadRef, bool) {
 		return relUploadRef{}, false
 	}
 	return relUploadRef{start: start, end: end, link: masked[start:end]}, true
+}
+
+// blankLineRE: a line with nothing in it (a quote's ">" aside), which ends
+// a paragraph and so any link begun in it.
+var blankLineRE = regexp.MustCompile(`\n[ \t\r>]*\n`)
+
+// linkCloses: whether the link whose "](" is at i in s ends as goldmark's
+// parseLink reads one: a ")" after its destination and a title, either
+// of them there or not, in the same paragraph. True for a "]:", whose
+// end defEnds judges.
+func linkCloses(s string, i int) bool {
+	if s[i+1] == ':' {
+		return true
+	}
+	p := i + 2
+	if _, end, ok := mdDestination(s, p); ok {
+		p = end
+		if p < len(s) && s[p] == '>' {
+			p++ // an angle destination's; a plain one takes a ">" along
+		}
+	}
+	p = skipMdSpace(s, p)
+	if p < len(s) && strings.IndexByte("\"'(", s[p]) >= 0 {
+		p = skipMdSpace(s, linkTitleEnd(s, p))
+	}
+	return p < len(s) && s[p] == ')' && !blankLineRE.MatchString(s[i:p])
+}
+
+// linkTitleEnd: past the title that opens at p in s with a quote or a
+// "(", which a "(" in it ends unread; len(s) where nothing closes it.
+func linkTitleEnd(s string, p int) int {
+	closer := s[p]
+	if closer == '(' {
+		closer = ')'
+	}
+	for i := p + 1; i < len(s); i++ {
+		switch {
+		case s[i] == '\\' && i+1 < len(s) && mdPunct(s[i+1]):
+			i++
+		case s[i] == closer:
+			return i + 1
+		case s[i] == s[p]:
+			return len(s)
+		}
+	}
+	return len(s)
 }
 
 // defEnds: what follows a reference definition's destination ending at
@@ -290,6 +346,17 @@ func escapedAt(s string, i int) bool {
 // a ")" that closes none opened in it, a backslash before ASCII
 // punctuation taking that character along. ok false: none there.
 func mdDestination(s string, p int) (start, end int, ok bool) {
+	p = skipMdSpace(s, p)
+	if p < len(s) && s[p] == '<' {
+		return angleDestination(s, p)
+	}
+	end = bareDestinationEnd(s, p)
+	return p, end, end > p
+}
+
+// skipMdSpace: past the spaces and line ends from p in s, and a quote's
+// ">" at the start of each next line.
+func skipMdSpace(s string, p int) int {
 	for p < len(s) && mdSpace(s[p]) {
 		p++
 		if s[p-1] == '\n' {
@@ -298,11 +365,7 @@ func mdDestination(s string, p int) (start, end int, ok bool) {
 			}
 		}
 	}
-	if p < len(s) && s[p] == '<' {
-		return angleDestination(s, p)
-	}
-	end = bareDestinationEnd(s, p)
-	return p, end, end > p
+	return p
 }
 
 // angleDestination: the destination in "<…>" at p, on its line; ok

@@ -382,6 +382,24 @@ func TestWalkFormatLinksOnlyRealLinks(t *testing.T) {
 	}
 }
 
+// WalkFormatLinks hands a markdown link's destination only where the link
+// is closed as the render reads it, in its paragraph, a title in any of
+// the three forms before the ")" or none: words that only begin as a link
+// ("[docs](tan") are left, and a link around them is still one.
+func TestWalkFormatLinksOnlyClosedLinks(t *testing.T) {
+	t.Parallel()
+	text := " or [docs](tan\n\n[a](one two) [b](two \"T) [c](three (a(b)) [d](<four>x) [e](five\n\n) [f [g](six](/page/f)\n\n" +
+		"[h](/page/h \"T\") [i](/page/i 'T\\' )') [j](/page/j (T)) [k](</page/k> \"T\" )\n> [l](/page/l\n> \"T\n> U\")\n\n![m]( /page/m\n) [n](/page/n(o))"
+	var hrefs []string
+	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
+		t.Errorf("WalkFormatLinks changed it: %q", got)
+	}
+	if w := []string{"/page/f", "/page/h", "/page/i", "/page/j", "/page/k", "/page/l", "/page/m", "/page/n(o)"}; !slices.Equal(hrefs, w) {
+		t.Errorf("handed %q, want %q", hrefs, w)
+	}
+}
+
 // A raw-HTML link the move's walk leaves out (a space in the value) is
 // handed to the format's walk all the same, decoded (review 2, N1).
 func TestWalkFormatLinksHandRefusedAttrLinks(t *testing.T) {
