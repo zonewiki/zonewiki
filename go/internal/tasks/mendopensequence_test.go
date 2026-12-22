@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -182,6 +183,24 @@ func TestMendTakesTheCopiesOfARefusedMoveOnceItIsClosed(t *testing.T) {
 			if len(d.tasks[id]) != 1 || !d.in(id, main) || len(d.files[id]) != c.want || !slices.Contains(d.files[id], main) {
 				t.Errorf("the change %s: %s held by %+v, its files in %v", c.when, title, d.tasks[id], d.files[id])
 			}
+		}
+	}
+}
+
+// A file an open sequence names stays, whichever end of the mend's move it
+// is: the one that would go, and the one at the name it would take. One it
+// doesn't name goes.
+func TestMendMovesNeitherEndAnOpenSequenceNames(t *testing.T) {
+	t.Parallel()
+	cn := testTasks(t, nil)
+	from, to := "main/_tasks/files/t1/_assets/a.txt", "main/_tasks/files/t2/_assets/a.txt"
+	for name, c := range map[string]struct {
+		open map[string]bool
+		goes bool
+	}{"neither": {nil, true}, "the file": {map[string]bool{from: true}, false}, "the name it takes": {map[string]bool{to: true}, false}} {
+		m := taskFilesMend{files: cn.FileStore(), layout: cn.Layout(), storeOf: cn.StoreOf, open: c.open, taken: map[string]bool{}}
+		if went := m.addOne(storage.Entry{Rel: from}, to); went != c.goes || (len(m.writes) == 1) != c.goes {
+			t.Errorf("%s open: goes %v, writes %+v; want %v", name, went, m.writes, c.goes)
 		}
 	}
 }

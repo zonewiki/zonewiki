@@ -631,3 +631,21 @@ func TestMakePrivateFinishedByAStartKeepsTheFirstCommit(t *testing.T) {
 		t.Errorf("dev's ended file: %+v, want repo %s", sp, sha)
 	}
 }
+
+// Share… that takes a name back asks under its locks whether its yes still
+// holds, as any Share… does: where it doesn't, nothing moves.
+func TestTakeBackAsksItsQuestionAgainUnderTheLocks(t *testing.T) {
+	wk := takeBackWiki(t)
+	asked, changed := 0, errors.New("asked anew")
+	sp := people.Space{Name: "dev", Title: "Dev", Entries: []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}}
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.shareSpaceStore(ph, access.AsUser("alice"), "dev", "~/alice/dev", "dev", sp, carriedTasks{}, func() error { asked++; return changed })
+	})
+	if !errors.Is(err, changed) || asked != 1 {
+		t.Fatalf("asked again %d times: %v; want once, and its answer", asked, err)
+	}
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "~", "alice", "dev", ".git")); err != nil || !takeBackFile(t, wk).EndedPrivate {
+		t.Errorf("moved all the same: %v", err)
+	}
+}
