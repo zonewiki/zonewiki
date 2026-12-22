@@ -47,13 +47,58 @@ func TestLinkNewOpPointsABareLinkAtTheSharedPage(t *testing.T) {
 	if strings.Count(added, "\x00") != 1 || strings.Contains(added, "main") {
 		t.Errorf("dev's new commits: %q; want one, naming no page of main", added)
 	}
-	for range 2 { // the second finds the link leading there already
-		if target, err := pg.LinkNewOp(ph, alice, "dev/notes", "main/idea"); err != nil || target != "dev/idea" {
-			t.Fatalf("back: %q, %v; want dev/idea", target, err)
+	was := notes()
+	if target, err := pg.LinkNewOp(ph, alice, "dev/notes", "main/idea"); err == nil || notes() != was {
+		t.Errorf("back by a link from the top: %q, %q; want refused, unchanged", target, notes())
+	}
+	if target, err := pg.LinkNewOp(ph, alice, "dev/notes", "main/gone"); err != nil || target != "dev/gone" || notes() != was {
+		t.Errorf("back by a bare link: %q, %v, %q; want dev/gone, unchanged", target, err, notes())
+	}
+}
+
+// Make it shared instead points a link that names the page of its space
+// from the top too: only the shared page is named so on purpose.
+func TestLinkNewOpPointsATopLinkIntoTheSpaceAtTheSharedPage(t *testing.T) {
+	t.Parallel()
+	pg := movedAcrossWiki(t, map[string]string{"dev/notes": "# N\n\n[[/dev/idea|x]] [[Idea]] [[/main/plan]] `[[/dev/idea]]`\n", "dev/top": "# T\n\n[[/dev/idea|x]]\n"})
+	withGroups(t, pg, nil, "alice")
+	writeSpace(t, pg, "dev", "members = alice:owns\n")
+	ph := sharedtest.HoldPages(t, pg)
+	for on, want := range map[string]string{
+		"dev/notes": "# N\n\n[[/main/idea|x]] [[/main/idea|Idea]] [[/main/plan]] `[[/dev/idea]]`\n",
+		"dev/top":   "# T\n\n[[/main/idea|x]]\n",
+	} {
+		target, err := pg.LinkNewOp(ph, access.AsUser("alice"), on, "dev/idea")
+		if got := storePage(pg, on+".md"); err != nil || target != "main/idea" || got != want {
+			t.Errorf("%s: %q, %v, %q; want %q", on, target, err, got, want)
 		}
-		if got := notes(); strings.Contains(got, "main/idea") || !strings.Contains(got, "|that]]") {
-			t.Errorf("back: %q", got)
+	}
+}
+
+// A page the store can't look at, the linking one or either new one, is no
+// page to make shared; the log says which and why, the refusal doesn't.
+func TestLinkSharedTargetLogsAPageItCouldntLookAt(t *testing.T) {
+	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
+	for _, blocked := range []string{"dev/linking", "dev/idea", "main/idea"} {
+		pg, _ := linkSharedWiki(t)
+		on := "dev/notes"
+		if blocked == "dev/linking" {
+			on = blocked
 		}
+		pageThereBlocked(t, pg, "a socket by its name", blocked)
+		var target string
+		var err error
+		said := stderrOf(t, func() { target, err = pg.LinkSharedTarget(access.AsUser("alice"), on, "dev/idea") })
+		if err == nil || target != "" || strings.Contains(err.Error(), "no file") {
+			t.Errorf("%s: %q, %v; want refused, in its own words", blocked, target, err)
+		}
+		if !strings.Contains(said, "link new page: "+blocked+" couldn't be looked up") {
+			t.Errorf("%s: the log: %q", blocked, said)
+		}
+	}
+	pg, _ := linkSharedWiki(t)
+	if said := stderrOf(t, func() { _, _ = pg.LinkSharedTarget(access.AsUser("alice"), "dev/notes", "dev/taken") }); said != "" {
+		t.Errorf("a shared page there already is logged: %q", said)
 	}
 }
 
@@ -122,20 +167,26 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		}
 	}
 
+	// A bare link names the page of its own space already: that page is the
+	// one to make, the link as it is; one from the top stays, refused.
+	bareOwn, bareDev := moveLinkPage(t, cn, layouttest.Own("alice", "bare"), "plan"), moveLinkPage(t, cn, layouttest.Space("dev", "bare"), "plan")
 	for _, c := range []struct {
-		who      access.Asker
-		on, want string
-		file     string
+		who            access.Asker
+		on, bare, want string
+		file, bareFile string
 	}{
-		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "plan"), own},
-		{alice, layouttest.Space("dev", "notes"), layouttest.Space("dev", "plan"), dev},
+		{alice, layouttest.Own("alice", "notes"), layouttest.Own("alice", "bare"), layouttest.Own("alice", "plan"), own, bareOwn},
+		{alice, layouttest.Space("dev", "notes"), layouttest.Space("dev", "bare"), layouttest.Space("dev", "plan"), dev, bareDev},
 	} {
-		target, err := cn.LinkNewOp(ph, c.who, c.on, "main/plan")
-		if err != nil || target != c.want {
-			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.on, target, err, c.want)
+		if target, err := cn.LinkNewOp(ph, c.who, c.on, "main/plan"); err == nil || storeFile(t, cn, c.file) != before[c.file] {
+			t.Errorf("%s on %s, linked from the top: %q, %q; want refused, unchanged", c.who.Name, c.on, target, storeFile(t, cn, c.file))
 		}
-		if got := storeFile(t, cn, c.file); !strings.Contains(got, "[[/"+c.want+"|/main/plan]]") {
-			t.Errorf("%s: the link isn't repointed: %q", c.on, got)
+		target, err := cn.LinkNewOp(ph, c.who, c.bare, "main/plan")
+		if err != nil || target != c.want {
+			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.bare, target, err, c.want)
+		}
+		if got := storeFile(t, cn, c.bareFile); got != "# Notes\n\nSee [[plan]].\n" {
+			t.Errorf("%s: the link changed: %q", c.bare, got)
 		}
 		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))); err == nil || storeHas(cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))) {
 			t.Errorf("%s: the new page is made before its editor saves", c.want)
