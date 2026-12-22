@@ -1380,13 +1380,18 @@ func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, 
 // it, at every door that shows it (CommitSaid): under SpaceStores each
 // store's word in it hidden as in a message (hideStoreWords: a URL's own
 // words of no store hide nothing, "https://host/dev/plan" still names
-// dev); under OneStore as written, as before the stores (design-4
-// section 8); under a layout that is neither, all of it.
+// dev), and all of it where it names a list of a space user doesn't see,
+// as a message is hidden (NamesListUnseen); under OneStore as written, as
+// before the stores (design-4 section 8); under a layout that is neither,
+// all of it.
 func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string) string {
 	switch l := ac.Layout(); l {
 	case place.OneStore:
 		return source
 	case place.SpaceStores:
+		if strings.Contains(source, commitwords.ListMark) && ac.NamesListUnseen(user, source) {
+			return l.HiddenAs(source)
+		}
 		return ac.hideStoreWords(user, l, v, source)
 	default:
 		return l.HiddenAs(source)

@@ -375,7 +375,11 @@ func TestHideSourceNamesURLEncodedTooOften(t *testing.T) {
 // shown to alice; "&amp;" between a query's parts names nothing (review 3
 // of 4b2).
 func TestHideSourceNamesURLCharacterReferences(t *testing.T) {
-	ac := placeSpacedAccess(t)
+	// Its stores on disk, as "&#126;" holds a "#": with a store that can't
+	// be read no list's name is told, and every source with one is hidden.
+	ac := spacesWiki(t)
+	putTestFile(t, ac, "~/alice/journal/x.md", "# X\n")
+	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	for _, c := range []struct{ src, want string }{
 		{"[x](https://h/&#126;alice/journal)", "[x](https://a private page"},
 		{"https://h/&#x7E;alice/journal/x", "https://a private page"},

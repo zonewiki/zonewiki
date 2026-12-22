@@ -2006,6 +2006,7 @@ Hiding a name tells who writes it that some space they don't see has such a list
 A name kept is read again when the spaces or a registry change (each registry by the store's stamp of it, `RegistryStamp`, which tells a file put in its place apart even at the same time and size), so a message shown with `#` costs a listing of the spaces' folders and of `.zone/sequences`, and a look at each registry (for a space no store lists, at its folder and the way to it too), not a read of them; `.zone/repos` is read where an ended file names its repository.
 A message with `#` is hidden from everyone, and nothing kept, while the names can't be told: a space's folder, its registry, `.zone/repos` or the spaces' files can't be read; a space's own file can't be, and it has no folder at the top but some user has a private space's of its name; the settings change meanwhile; or **Share…** or **Make private** is moving a space (its intent open before the settings are swapped).
 So it stays until the host mends it where no start can finish such a move, or where a space's folder lost its `.git`; the log names both.
+A commit's source that names such a list is hidden the same way, whole (`HideSourceNames`).
 The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write to it doesn't make their browser load its lists again.
 
 ### Who manages a list

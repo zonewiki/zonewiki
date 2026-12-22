@@ -310,3 +310,29 @@ func TestTheListNamesOwnersAreTheSpacesOnceMade(t *testing.T) {
 		t.Errorf("the owners: %v", got)
 	}
 }
+
+// A commit's source that names a list of a space the reader doesn't see
+// is hidden whole, as its message is, in the words of a hidden path; one
+// that names none reads as written, a URL's "#" part too.
+func TestASourceNamingAListOfASpaceUnseenIsHidden(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
+	for _, c := range []struct {
+		who          Asker
+		source, want string
+	}{
+		{AsUser("outsider"), "the tasks of #newplan", "a private page"},
+		{AsUser("owner"), "the tasks of #newplan", "the tasks of #newplan"},
+		{AsUser("outsider"), "https://host/x#section", "https://host/x#section"},
+	} {
+		if got := ac.HideSourceNames(c.who, v, c.source); got != c.want {
+			t.Errorf("%s, %q: %q, want %q", c.who.Name, c.source, got, c.want)
+		}
+	}
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
+	ac.TakeSpacesNow()
+	if got := ac.HideSourceNames(AsUser("owner"), v, "the tasks of #newplan"); got != "a private page" {
+		t.Errorf("the space's file gone: %q", got)
+	}
+}
