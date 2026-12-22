@@ -2,6 +2,8 @@ import { copyText, hashTarget, localizeDates, putTask, showToast } from './util.
 import { editorSurface, tickPreviewBox } from './editor.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { elementBlock, goToPlace, keepPlace, takePlace } from './place.js';
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
 
 // ── Syntax highlighting, math and diagrams ────────────────────────────────────
 
@@ -114,8 +116,6 @@ localizeDates();
 // On a page view, a link icon after the title and after each heading with an
 // anchor (#, ##, ###; not a task list embed's), shown on hover: a click copies the
 // link to the page, or to the section, and puts the section's anchor in the URL.
-const CHECK_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
-const LINK_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8"/><path d="M9.5 6.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/></svg>';
 
 (function () {
   const article = document.querySelector('.page-grid article.page-content');
@@ -128,17 +128,17 @@ const LINK_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" st
     a.href = h === title ? location.pathname : '#' + h.id;
     a.title = h === title ? 'Copy link to page' : 'Copy link to section';
     a.setAttribute('aria-label', a.title);
-    a.innerHTML = LINK_ICON;
+    putHtml(a, ICONS.link);
     a.addEventListener('click', async e => {
       e.preventDefault();
       if (h !== title) history.replaceState(null, '', a.hash);
       if (!await copyText(a.href)) { showToast('Could not copy the link'); return; }
       showToast('Link copied');
       // A ✓ in the icon's place for a moment.
-      a.innerHTML = CHECK_ICON;
+      putHtml(a, ICONS.check);
       a.classList.add('copied');
       clearTimeout(a.copiedTimer);
-      a.copiedTimer = setTimeout(() => { a.innerHTML = LINK_ICON; a.classList.remove('copied'); }, 1500);
+      a.copiedTimer = setTimeout(() => { putHtml(a, ICONS.link); a.classList.remove('copied'); }, 1500);
     });
     h.append(a);
   }

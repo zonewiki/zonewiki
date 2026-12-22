@@ -3,6 +3,7 @@
 import TasksCore from '../tasks-core.js';
 import { DATES, LOCALE, dateOffset, todayStr } from './taskutil.js';
 import { attrs, html, putHtml } from './html.js';
+import { ICONS } from './icons.js';
 
 // Custom in-page calendar popup, anchored at `anchor`. Calls cb with the
 // chosen YYYY-MM-DD, or null if the user clicks Clear. Dismissing without a
@@ -103,9 +104,9 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
     }
 
     const head = html`<div class="dp-head">${[
-      html`<button type="button" class="dp-nav" data-nav="-1">‹</button>`,
+      html`<button type="button" class="dp-nav" data-nav="-1">${ICONS.before}</button>`,
       html`<span class="dp-title">${TasksCore.monthTitle(viewY, viewM, LOCALE)}</span>`,
-      html`<button type="button" class="dp-nav" data-nav="1">›</button>`]}</div>`;
+      html`<button type="button" class="dp-nav" data-nav="1">${ICONS.after}</button>`]}</div>`;
     putHtml(pop, html`${[
       html`<div class="dp-quick">${quickHtml}</div>`,
       head,

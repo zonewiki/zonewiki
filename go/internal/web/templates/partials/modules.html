@@ -40,7 +40,7 @@
 {{- range .links}}{{if .Items}}
 <div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.Key}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.Key}}" role="menu" aria-label="{{.MenuLabel}}" hidden>
 {{- if .Find}}<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">{{end -}}
-{{- range .Items}}<a href="{{.Value}}" role="menuitem">{{.Label}}</a>{{end -}}
+{{- $private := eq .Key "private"}}{{range .Items}}<a href="{{.Value}}" role="menuitem">{{if $private}}{{template "sign_private"}}{{else}}{{template "sign_people"}}{{end}} {{.Label}}</a>{{end -}}
 {{- if eq .Key "spaces"}}<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>{{end}}
 </div>
 {{- end}}{{end -}}

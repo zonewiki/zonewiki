@@ -4,6 +4,9 @@
 // dragged. renderFigures (js/figures.js) says which: those of a page's text
 // and of a task's notes and comments.
 
+import { html, putHtml } from './html.js';
+import { ICONS } from './icons.js';
+
 const WHERE = 'article.page-content, .task-desc, .task-comment-body';
 // What a page's writer gave a click of its own, and the task dialog's editor.
 const NOT = 'a, button, summary, label, .task-notes-preview';
@@ -94,10 +97,10 @@ function buildDialog() {
   stage.dataset.rendered = '';   // a diagram's content submits no form (js/forms.js)
   const tools = document.createElement('div');
   tools.className = 'lightbox-tools';
-  const button = (text, label, run) => {
+  const button = (sign, label, run) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = text;
+    putHtml(b, html`${sign}`);
     b.title = label;
     b.setAttribute('aria-label', label);
     b.addEventListener('click', run);
@@ -106,7 +109,7 @@ function buildDialog() {
   button('−', 'Zoom out', () => zoom(1 / 1.4));
   button('+', 'Zoom in', () => zoom(1.4));
   button('Fit', 'Fit to the window', fit);
-  button('×', 'Close', () => dialog.close());
+  button(ICONS.close, 'Close', () => dialog.close());
   dialog.append(stage, tools);
   document.body.append(dialog);
   dialog.addEventListener('close', () => {

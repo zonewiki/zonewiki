@@ -15,6 +15,8 @@ import { isWikiPage, linkFromPage } from '../completion.js';
 import { embedPatterns } from './blocks.js';
 import { ENTITY_RE, MATH_RE, OBJ, escapeText, escapesOf } from '../textescape.js';
 import { frontForm, frontSummary } from './frontform.js';
+import { html, putHtml } from '../html.js';
+import { ICONS } from '../icons.js';
 
 // A wikilink's | inside a table's cell must be written \| (GFM splits the
 // row at it first): the serializer writes this mark, the surface turns it
@@ -329,7 +331,7 @@ function frontBody(box, { node, editor, editable, write, redraw }) {
   line.setAttribute('aria-expanded', String(open));
   const mark = document.createElement('span');
   mark.setAttribute('aria-hidden', 'true');
-  mark.textContent = open ? '▾ ' : '▸ ';
+  putHtml(mark, html`${open ? ICONS.caret : ICONS.caretFolded} `);
   line.append(mark, open ? 'Properties' : frontSummary(node.attrs.src));
   // A field typed in keeps the focus until the click, then gives its
   // value (which makes the box again) before the box opens or closes: the

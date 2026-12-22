@@ -10,7 +10,7 @@
     is text, and the server takes nothing else either. */ -}}
 {{define "group"}}
   <li data-group="{{.G.Name}}">
-    <span class="group-name">👥 {{.G.Name}}</span>
+    <span class="group-name">{{template "sign_people"}} {{.G.Name}}</span>
     <span class="group-who">
       {{- $named := .G.Named}}{{if .G.Counted}}{{.G.Count}} people{{with .G.Includes}} <span class="user-you">(everyone in {{range $i, $g := .}}{{if $i}} and {{end}}{{$g}}{{end}}{{if $named}}, and {{$named}} named on it{{end}})</span>{{end}}
       {{- else}}

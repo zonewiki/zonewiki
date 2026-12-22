@@ -3,6 +3,8 @@
 // followed by the fields, with its completions; and several new tasks at once
 // (the editor's Make task), each title with its own.
 import TasksCore from '../tasks-core.js';
+import { html, putHtml } from './html.js';
+import { ICONS } from './icons.js';
 import { IMPORTANCE, attachTagAc, formatDate, hashWordAtCaret, insertHashTag, people, todayStr } from './taskutil.js';
 
 const { tagCounts, rankTags, parseQuickAdd } = TasksCore;
@@ -57,13 +59,14 @@ const quickPeople = () => {
   return people.users ? { me: people.me, users: new Set([...people.users].filter(n => writers.has(n))) } : people;
 };
 function quickText(q) {
-  return [
-    q.start_date && `📅 start ${formatDate(q.start_date)}`,
-    q.due_date && `⏰ due ${formatDate(q.due_date)}`,
+  const said = [
+    q.start_date && html`${ICONS.start} start ${formatDate(q.start_date)}`,
+    q.due_date && html`${ICONS.due} due ${formatDate(q.due_date)}`,
     q.importance && IMPORTANCE[q.importance][1].toLowerCase(),
     ...q.tags.map(t => '#' + t),
     q.assignee && '@' + q.assignee,
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean);
+  return html`${said.map((s, i) => [i ? ' · ' : '', s])}`;
 }
 
 // Batch mode (the editor's Make task with several lines): the modal makes
@@ -105,7 +108,7 @@ function drawBatch() {
     if (q.found) {
       const extra = document.createElement('span');
       extra.className = 'task-quick-preview';
-      extra.textContent = ' ' + quickText(q);
+      putHtml(extra, html` ${quickText(q)}`);
       li.append(extra);
     }
     if (needs[i]) {
@@ -123,7 +126,7 @@ function syncQuickPreview() {
   const q = !batchTitles && quickParse();
   quickPreview.hidden = !q;
   if (!q) return;
-  quickPreview.textContent = quickText(q);
+  putHtml(quickPreview, quickText(q));
 }
 
 // A new task's fields follow its title: Start, Due, Importance and

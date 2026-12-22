@@ -1,5 +1,6 @@
 import { closeOnBackdropClick, hashTarget, localizeDates } from './util.js';
 import { html, putHtml, trusted } from './html.js';
+import { ICONS } from './icons.js';
 import { sharingOn } from './actions.js';
 import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
@@ -65,8 +66,8 @@ function renderModalList(pages) {
 <li class="page-list-item${p.special ? ' page-list-special' : ''}${p.visited ? ' page-list-visited' : ''}" data-title="${p.title.toLowerCase()}" data-slug="${p.slug}" data-links="${p.links}" data-mtime="${p.mtime}">\
 <a href="${p.href || `/page/${p.slug}`}">${p.title}</a>\
 <span class="page-item-right">\
-${p.private ? html`<span class="lock" title="Private: only you see this page">🔒</span>` : ''}\
-${p.group ? html`<span class="lock" title="${p.space}: its members see this page">👥</span>` : ''}\
+${p.private ? html`<span class="lock" title="Private: only you see this page">${ICONS.private}</span>` : ''}\
+${p.group ? html`<span class="lock" title="${p.space}: its members see this page">${ICONS.people}</span>` : ''}\
 <span class="page-slug"><bdi>${p.slug}</bdi></span></span></li>`)}`);
 }
 
@@ -575,9 +576,9 @@ function searchHighlightBar(article, params, marks, terms) {
   bar.className = 'search-hl-bar';
   bar.setAttribute('role', 'status');
   putHtml(bar, html`<span class="search-hl-terms"></span><span class="search-hl-count"></span>\
-<button type="button" data-step="-1" title="Previous (N)" aria-label="Previous match">↑</button>\
-<button type="button" data-step="1" title="Next (n)" aria-label="Next match">↓</button>\
-<button type="button" data-clear title="Clear highlights (Esc)" aria-label="Clear highlights">×</button>`);
+<button type="button" data-step="-1" title="Previous (N)" aria-label="Previous match">${ICONS.up}</button>\
+<button type="button" data-step="1" title="Next (n)" aria-label="Next match">${ICONS.down}</button>\
+<button type="button" data-clear title="Clear highlights (Esc)" aria-label="Clear highlights">${ICONS.close}</button>`);
   bar.querySelector('.search-hl-terms').textContent = terms.map(t => `“${t}”`).join(' ');
   document.body.append(bar);
 

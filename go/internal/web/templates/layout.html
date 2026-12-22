@@ -137,7 +137,7 @@
   {{- /* The login page shows it in its form instead (badge_in_form): it has
       no breadcrumb row for it to sit beside. */}}
   {{- if and .Shell.AllowRemote (not .Shell.BadgeInForm)}}
-  <div class="remote-badge" title="Remote access enabled">🌐</div>
+  <div class="remote-badge" title="Remote access enabled">{{template "sign_everyone"}}</div>
   {{- end}}
   <div class="top-badges">
     {{- /* Not for a public wiki's visitor, who commits nothing. */}}

@@ -125,6 +125,10 @@ func macro(name string, data any) template.HTML {
 	return template.HTML(b.String())
 }
 
+// iconSign is the interface's sign name (sign_… in partials/icons.html) as
+// HTML, for markup put together in Go.
+func iconSign(name string) string { return string(macro("sign_"+name, nil)) }
+
 // diffLine is a line of a unified diff with its class.
 type diffLine struct{ Class, Text string }
 
@@ -409,7 +413,7 @@ func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string) 
 		}
 		labels := sv.spaceLabels(spaces)
 		for _, name := range spaces {
-			link.Items = append(link.Items, access.Choice{Value: access.GroupHomeURL(name), Label: "👥 " + labels[name]})
+			link.Items = append(link.Items, access.Choice{Value: access.GroupHomeURL(name), Label: labels[name]})
 		}
 		link.Tip, link.MenuLabel, link.Find = "Your spaces", "Your spaces", len(spaces) > menuFindFrom
 	}
@@ -438,7 +442,7 @@ func (sv *Server) wikiLink(rq *shared.Req, link *moduleLink) {
 // privateLink: the Private link of the switcher, for the private spaces
 // of the user, the personal one first (PrivatePlaces). With one besides
 // the personal space a menu of them, each leading to its home and called
-// by 🔒 and its label (MarkLabel), as the Spaces pill's; without, or in
+// by 🔒 (modules.html) and its label (MarkLabel), as the Spaces pill's; without, or in
 // sharing mode, which names no space around the page, the link to
 // /private alone.
 func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Place) {
@@ -446,7 +450,7 @@ func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Pl
 		return
 	}
 	for _, p := range places {
-		link.Items = append(link.Items, access.Choice{Value: sv.wk.Access.HomeURL(p), Label: "🔒 " + sv.wk.Access.MarkLabel(p, rq.Who())})
+		link.Items = append(link.Items, access.Choice{Value: sv.wk.Access.HomeURL(p), Label: sv.wk.Access.MarkLabel(p, rq.Who())})
 	}
 	link.MenuLabel, link.Find = "Your private spaces", len(places) > menuFindFrom
 }
@@ -1000,7 +1004,7 @@ func commentsNote(n int) string {
 	if n == 1 {
 		s = ""
 	}
-	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">💬 %d</span>`, n, s, n)
+	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">%s %d</span>`, n, s, iconSign("comments"), n)
 }
 
 // Big screens show a page in three columns: the table of contents on the

@@ -8,6 +8,9 @@
 // tabs make it. Not on a phone (≤640px), whose header is laid out by
 // tasks.css alone.
 
+import { html, putHtml } from './html.js';
+import { ICONS } from './icons.js';
+
 const ROOM_REM = 12;
 // Tabs that stay on the line before the toolbar leaves it.
 const KEEP = 3;
@@ -33,7 +36,7 @@ const room = () => field.getBoundingClientRect().width
 const more = document.createElement('button');
 more.type = 'button';
 more.className = 'btn tasks-tabs-more';
-more.textContent = 'More ▾';
+putHtml(more, html`More ${ICONS.caret}`);
 more.title = 'The tabs that don’t fit here';
 more.setAttribute('aria-haspopup', 'menu');
 more.hidden = true;

@@ -1,4 +1,6 @@
-{{- /* Line icons (16×16 viewBox, drawn with the text colour). */ -}}
+{{- /* Line icons (16×16 viewBox, drawn with the text colour), and after
+    them the signs, still characters. The browser code's are public/js/icons.js;
+    change a sign in both. */ -}}
 
 {{define "icon_lock" -}}
 <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2"/></svg>
@@ -75,3 +77,23 @@
 {{- else}}<path d="M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5z"/><polyline points="9.5 1.5 9.5 5 13 5"/>
 {{- end}}</svg>
 {{- end}}
+
+{{- /* Signs: the character alone; the space, title and aria-label are the
+    place's that shows it. Go code puts them in with iconSign (views.go). */ -}}
+{{define "sign_due"}}⏰{{end}}
+{{define "sign_start"}}📅{{end}}
+{{define "sign_repeats"}}↻{{end}}
+{{define "sign_keep"}}⟲{{end}}
+{{define "sign_tasks"}}☑{{end}}
+{{define "sign_comments"}}💬{{end}}
+{{define "sign_done"}}✓{{end}}
+{{define "sign_wont_do"}}✗{{end}}
+{{define "sign_private"}}🔒{{end}}
+{{define "sign_people"}}👥{{end}}
+{{define "sign_everyone"}}🌐{{end}}
+{{define "sign_watching"}}👁{{end}}
+{{define "sign_folder"}}📁{{end}}
+{{define "sign_close"}}×{{end}}
+{{define "sign_clear"}}✕{{end}}
+{{define "sign_caret"}}▾{{end}}
+{{define "sign_more"}}⋯{{end}}

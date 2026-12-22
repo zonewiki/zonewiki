@@ -10,8 +10,9 @@
 import { headingId, layoutOf, linkFromAnywhere } from './mdtext.js';
 import { openNewTask, openTaskHere } from './actions.js';
 import { showToast } from './util.js';
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
 
-const BUBBLE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7.5h-6l-3 2.5v-2.5h-2z"/></svg>';
 const QUOTE_MAX = 600;
 
 const article = document.querySelector('.page-grid article.page-content');
@@ -89,7 +90,7 @@ if (item && article) {
     b.className = 'heading-discuss';
     b.title = 'Discuss this section';
     b.setAttribute('aria-label', b.title);
-    b.innerHTML = BUBBLE_ICON;
+    putHtml(b, ICONS.bubble);
     b.addEventListener('pointerdown', () => { held = selected(); }, true);
     b.addEventListener('click', e => {
       e.preventDefault();

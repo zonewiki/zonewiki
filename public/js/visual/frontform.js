@@ -11,6 +11,8 @@
 // paragraphs) is left to "Edit as markdown".
 
 import { goTrim } from './blocks.js';
+import { putHtml } from '../html.js';
+import { ICONS } from '../icons.js';
 
 const ITEM_RE = /^\s*-\s+(.*?)\s*$/;
 const VALUE_RE = /(?:\[[^\]]*\]|\([^)]*\)|[^,])+/g;
@@ -238,7 +240,8 @@ export function frontForm(src, { write, editable }) {
   const chips = el('ul', { class: 'zv-front-tags', 'aria-label': 'Tags' });
   tags.forEach((tag, i) => {
     const rm = el('button', { type: 'button', class: 'zv-front-tag-rm', 'aria-label': `Remove tag ${tag}`, title: 'Remove',
-      disabled: off || tagsFixed, text: '×' });
+      disabled: off || tagsFixed });
+    putHtml(rm, ICONS.close);
     rm.addEventListener('click', () => put(writeTags(src, tags.filter((_, k) => k !== i))));
     chips.append(el('li', { class: 'zv-front-tag' }, el('span', { text: tag }), rm));
   });

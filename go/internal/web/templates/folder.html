@@ -29,7 +29,7 @@
 <p class="folder-sort">Sort by {{if .ByEdit}}<a href="{{url "folder" .Folder}}">name</a> · <strong>last edit</strong>{{else}}<strong>name</strong> · <a href="{{url "folder" .Folder}}?sort=edited">last edit</a>{{end}}</p>
 {{- with .Folders}}
 <ul class="notes-list folder-folders">
-{{- range .}}<li><a href="{{.Href}}" class="folder-name">📁 {{.Name}}</a><span class="note-date">{{.Count}}</span></li>{{end}}
+{{- range .}}<li><a href="{{.Href}}" class="folder-name">{{template "sign_folder"}} {{.Name}}</a><span class="note-date">{{.Count}}</span></li>{{end}}
 </ul>
 {{- end}}
 {{- with .Pages}}

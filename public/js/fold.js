@@ -14,8 +14,9 @@
 // everything.
 
 import { hashTarget } from './util.js';
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
 
-const CHEVRON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>';
 
 // The sections, in page order: { header, level, body, folded, button }.
 let sections = [];
@@ -98,7 +99,7 @@ function revealHash(hash) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'section-fold';
-    button.innerHTML = CHEVRON;
+    putHtml(button, ICONS.chevron);
     button.addEventListener('click', e => {
       e.preventDefault();
       if (e.altKey) foldAll(!s.folded);

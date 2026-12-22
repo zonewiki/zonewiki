@@ -17,25 +17,8 @@
 //
 // On a phone the bar scrolls sideways instead of folding.
 
-import { html, putHtml } from '../html.js';
-
-// Line icons, as the markdown editor's formatting bar has them.
-const svg = body => html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-const ICONS = {
-  bold: svg(html`<path d="M4.5 2.5h4.25a2.75 2.75 0 0 1 0 5.5H4.5z" stroke-width="2"/><path d="M4.5 8h5a2.75 2.75 0 0 1 0 5.5h-5z" stroke-width="2"/>`),
-  italic: svg(html`<line x1="6.5" y1="2.5" x2="12.5" y2="2.5"/><line x1="3.5" y1="13.5" x2="9.5" y2="13.5"/><line x1="9.75" y1="2.5" x2="6.25" y2="13.5"/>`),
-  strike: svg(html`<path d="M10.7 2.7H6.3a2.2 2.2 0 0 0-1.6 3.7"/><path d="M9.3 8a2.7 2.7 0 0 1 0 5.3H4"/><line x1="2.5" y1="8" x2="13.5" y2="8"/>`),
-  link: svg(html`<path d="M6.5 9.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.9.9"/><path d="M9.5 6.5a3 3 0 0 0-4.2 0L3 8.8A3 3 0 0 0 7.2 13l.9-.9"/>`),
-  bulletList: svg(html`<line x1="6" y1="4" x2="14" y2="4"/><line x1="6" y1="8" x2="14" y2="8"/><line x1="6" y1="12" x2="14" y2="12"/><circle cx="2.5" cy="4" r=".6" fill="currentColor"/><circle cx="2.5" cy="8" r=".6" fill="currentColor"/><circle cx="2.5" cy="12" r=".6" fill="currentColor"/>`),
-  orderedList: svg(html`<line x1="6" y1="4" x2="14" y2="4"/><line x1="6" y1="8" x2="14" y2="8"/><line x1="6" y1="12" x2="14" y2="12"/><path d="M1.8 2.8 2.8 2.2v3.3"/><path d="M1.8 10.4c.3-.5 1.7-.6 1.7.4 0 .7-1.7 1.4-1.7 2.2h1.8"/>`),
-  taskList: svg(html`<rect x="1.5" y="2.5" width="4" height="4" rx=".8"/><path d="m2.4 4.5 1 1 1.4-2"/><rect x="1.5" y="9.5" width="4" height="4" rx=".8"/><line x1="8" y1="4.5" x2="14.5" y2="4.5"/><line x1="8" y1="11.5" x2="14.5" y2="11.5"/>`),
-  table: svg(html`<rect x="1.5" y="2.5" width="13" height="11" rx="1.2"/><line x1="1.5" y1="6.2" x2="14.5" y2="6.2"/><line x1="1.5" y1="9.9" x2="14.5" y2="9.9"/><line x1="8" y1="2.5" x2="8" y2="13.5"/>`),
-  undo: svg(html`<path d="M5.5 3 2.5 6l3 3"/><path d="M2.5 6h7a4 4 0 0 1 0 8H7"/>`),
-  redo: svg(html`<path d="m10.5 3 3 3-3 3"/><path d="M13.5 6h-7a4 4 0 0 0 0 8H9"/>`),
-  attach: svg(html`<path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.6-5.6a2.3 2.3 0 0 1 3.3 3.3L6.3 11.3a1.2 1.2 0 0 1-1.7-1.7L9.8 4.4"/>`),
-  maketask: svg(html`<rect x="1.5" y="2.5" width="13" height="11" rx="2"/><line x1="8" y1="5.25" x2="8" y2="10.75"/><line x1="5.25" y1="8" x2="10.75" y2="8"/>`),
-  tasklist: svg(html`<rect x="1.5" y="1.5" width="13" height="13" rx="2"/><path d="m4 5 1 1 1.5-2"/><line x1="8.5" y1="5" x2="12" y2="5"/><path d="m4 10.5 1 1 1.5-2"/><line x1="8.5" y1="10.5" x2="12" y2="10.5"/>`),
-};
+import { putHtml } from '../html.js';
+import { FORMAT_ICONS, ICONS } from '../icons.js';
 
 // Where a block style can't keep what the blocks hold, it is refused (its
 // item disabled): a table cell is one line of markdown, so it takes no
@@ -182,7 +165,7 @@ export function visualToolbar(editor, { actions = {} } = {}) {
 
   // A toggle whose aria-pressed follows isActive(name).
   const toggle = (label, icon, name, cmd, can = () => true) => {
-    const b = button(label, ICONS[icon], () => { if (can(editor)) run(cmd)(); }, { pressed: true });
+    const b = button(label, FORMAT_ICONS[icon], () => { if (can(editor)) run(cmd)(); }, { pressed: true });
     updates.push(() => {
       b.setAttribute('aria-pressed', String(editor.isActive(name)));
       b.disabled = !can(editor);
@@ -190,7 +173,7 @@ export function visualToolbar(editor, { actions = {} } = {}) {
     return b;
   };
   // An editor's own action, or nothing.
-  const action = (key, label) => (typeof actions[key] === 'function' ? button(label, ICONS[key], () => actions[key]()) : null);
+  const action = (key, label) => (typeof actions[key] === 'function' ? button(label, FORMAT_ICONS[key], () => actions[key]()) : null);
 
   const marks = [
     toggle('Bold (Ctrl+B)', 'bold', 'bold', c => c.toggleBold()),
@@ -205,7 +188,7 @@ export function visualToolbar(editor, { actions = {} } = {}) {
   ];
 
   // The table, and its controls while the caret is in one.
-  const tableBtn = button('Table', ICONS.table, run(c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })));
+  const tableBtn = button('Table', FORMAT_ICONS.table, run(c => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })));
   const tableCtl = document.createElement('span');
   tableCtl.className = 'zv-table-controls';
   tableCtl.setAttribute('role', 'group');
@@ -224,8 +207,8 @@ export function visualToolbar(editor, { actions = {} } = {}) {
     tableBtn.hidden = inTable;
   });
 
-  const undo = button('Undo (Ctrl+Z)', ICONS.undo, run(c => c.undo()));
-  const redo = button('Redo (Ctrl+Shift+Z)', ICONS.redo, run(c => c.redo()));
+  const undo = button('Undo (Ctrl+Z)', FORMAT_ICONS.undo, run(c => c.undo()));
+  const redo = button('Redo (Ctrl+Shift+Z)', FORMAT_ICONS.redo, run(c => c.redo()));
   updates.push(() => {
     undo.disabled = !editor.can().undo();
     redo.disabled = !editor.can().redo();
@@ -244,7 +227,7 @@ export function visualToolbar(editor, { actions = {} } = {}) {
   fold.className = 'zv-fold';
   fold.setAttribute('role', 'group');
   fold.setAttribute('aria-label', 'More formatting');
-  const more = button('More formatting', '⋯', () => (fold.classList.contains('zv-fold-open') ? closeFold() : openFold()), { cls: 'fmt-btn zv-more-btn' });
+  const more = button('More formatting', ICONS.dots, () => (fold.classList.contains('zv-fold-open') ? closeFold() : openFold()), { cls: 'fmt-btn zv-more-btn' });
   more.setAttribute('aria-haspopup', 'true');
   more.setAttribute('aria-expanded', 'false');
   more.hidden = true;

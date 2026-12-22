@@ -17,12 +17,15 @@
 // scrollHint(bar) once the bar is in its place; the answer's remove() takes
 // the arrows away with a bar that is taken out.
 
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
+
 export function scrollHint(bar) {
-  const arrow = (side, text, dir) => {
+  const arrow = (side, sign, dir) => {
     const el = document.createElement('span');
     el.className = `scroll-hint scroll-hint-${side}`;
     el.setAttribute('aria-hidden', 'true');
-    el.textContent = text;
+    putHtml(el, sign);
     el.hidden = true;
     el.addEventListener('pointerdown', e => e.preventDefault());
     el.addEventListener('mousedown', e => e.preventDefault());
@@ -43,7 +46,7 @@ export function scrollHint(bar) {
     el.addEventListener('touchend', () => { from = null; }, { passive: true });
     return el;
   };
-  const start = arrow('start', '‹', -1), end = arrow('end', '›', 1);
+  const start = arrow('start', ICONS.before, -1), end = arrow('end', ICONS.after, 1);
   bar.before(start);
   bar.after(end);
 

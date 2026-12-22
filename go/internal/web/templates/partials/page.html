@@ -63,7 +63,7 @@
 {{- end}}
 
 {{define "menu_button" -}}
-<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More actions" aria-label="More actions">⋯</button>
+<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More actions" aria-label="More actions">{{template "sign_more"}}</button>
 {{- end}}
 
 {{define "error" -}}
@@ -195,7 +195,7 @@
     how many (💬 N), and data-task opens it in its dialog here (js/discuss.js). */}}
 {{define "link_section" -}}
 <section class="backlinks" {{if .copy}}data-id{{else}}id{{end}}="{{.id}}"><h3>{{.heading}}</h3><ul>
-{{- range .links}}<li><a href="{{.Href}}"{{with .Task}} data-task="{{.}}"{{end}}>{{.Title}}</a>{{if .Section}} <a class="task-bl-section" href="#{{.Anchor}}">§ {{.Section}}</a>{{end}}{{with .Comments}} <span class="task-bl-comments" title="{{.}} comment{{if ne . 1}}s{{end}}">💬 {{.}}</span>{{end}}</li>{{end -}}
+{{- range .links}}<li><a href="{{.Href}}"{{with .Task}} data-task="{{.}}"{{end}}>{{.Title}}</a>{{if .Section}} <a class="task-bl-section" href="#{{.Anchor}}">§ {{.Section}}</a>{{end}}{{with .Comments}} <span class="task-bl-comments" title="{{.}} comment{{if ne . 1}}s{{end}}">{{template "sign_comments"}} {{.}}</span>{{end}}</li>{{end -}}
 </ul></section>
 {{- end}}
 
@@ -236,7 +236,7 @@
 {{define "paste_hint" -}}
 <div class="paste-hint" role="status" data-link="{{.Link}}"><svg class="paste-hint-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="9" height="12" rx="1.5"/><path d="M6 2.5h4v2H6z"/><path d="M6 8.5l1.5 1.5L10.5 7"/></svg><div class="paste-hint-text"><p>
 {{- if .Copied}}<strong>Link copied.</strong> Paste it where it belongs on this page.{{else}}<strong>Moved to the wiki.</strong> Copy its link and paste it where it belongs.{{end -}}
-</p><code title="{{.Link}}">{{.Link}}</code></div><button type="button" class="btn paste-hint-copy">{{if .Copied}}Copy{{else}}Copy link{{end}}</button><button type="button" class="paste-hint-close" aria-label="Close" title="Close">×</button></div>
+</p><code title="{{.Link}}">{{.Link}}</code></div><button type="button" class="btn paste-hint-copy">{{if .Copied}}Copy{{else}}Copy link{{end}}</button><button type="button" class="paste-hint-close" aria-label="Close" title="Close">{{template "sign_close"}}</button></div>
 {{- end}}
 
 {{- /* Above the title, at the sheet's top edge, what holds of the page's
@@ -250,7 +250,7 @@
 {{define "file_row" -}}
 {{if or .Private .Mark.Title .Changed .Editing .Watch -}}
 <div class="page-file-row">
-{{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}"{{if .Mark.Tip}} title="{{.Mark.Tip}}"{{end}}>{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
+{{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}"{{if .Mark.Tip}} title="{{.Mark.Tip}}"{{end}}>{{if .Private}}{{template "sign_private"}}{{else}}{{template "sign_people"}}{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">{{template "sign_private"}} Only you see this page.</span>{{end -}}
 {{- if .Editing}}<span id="editing-note" class="editing-note" role="status" hidden></span>{{end -}}
 {{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>
 {{- with $.Draft}}{{template "draft_note" (dict "draft" . "commit" $.Commit)}}
@@ -265,8 +265,8 @@
 {{- /* The file row's 👁 (watchMark): in "Changed …"'s group, so it wraps
     with it, or alone at the row's end where there is none. */}}
 {{define "watch_mark" -}}
-{{if .Folder}}<a class="page-watched" href="/changes?watched=1" title="You watch the folder {{.Folder}}/, and this page with it">👁 Watched with {{.Folder}}/</a>
-{{- else}}<form method="post" action="/watch" class="page-watched-form"><input type="hidden" name="page" value="{{.Slug}}"><input type="hidden" name="on" value="0"><button type="submit" class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">👁 Watching</button></form>{{end}}
+{{if .Folder}}<a class="page-watched" href="/changes?watched=1" title="You watch the folder {{.Folder}}/, and this page with it">{{template "sign_watching"}} Watched with {{.Folder}}/</a>
+{{- else}}<form method="post" action="/watch" class="page-watched-form"><input type="hidden" name="page" value="{{.Slug}}"><input type="hidden" name="on" value="0"><button type="submit" class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">{{template "sign_watching"}} Watching</button></form>{{end}}
 {{- end}}
 
 {{- /* In the file row, in place of "— uncommitted", whose edits the page's

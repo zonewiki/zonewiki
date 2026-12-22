@@ -144,9 +144,12 @@ def test_discuss_links_the_page_from_a_task_in_any_space():
     work = _module().parent
     src = (REPO / "public" / "js" / "discuss.js").read_text(encoding="utf-8")
     src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./util.js", "./util.mjs")
+    src = src.replace("./html.js", "./html.mjs").replace("./icons.js", "./icons.mjs")
     (work / "discuss.mjs").write_text(src, encoding="utf-8")
     (work / "actions.mjs").write_text("export const sharingOn = () => false, openNewTask = null, openTaskHere = null;\n", encoding="utf-8")
     (work / "util.mjs").write_text("export const showToast = null;\n", encoding="utf-8")
+    (work / "html.mjs").write_text("export const putHtml = null;\n", encoding="utf-8")
+    (work / "icons.mjs").write_text("export const ICONS = {};\n", encoding="utf-8")
 
     def links(layout):
         return run_js(

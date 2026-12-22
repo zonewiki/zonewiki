@@ -1,0 +1,71 @@
+// @ts-check
+// The icons of Zonewiki's own interface in the browser: ICONS.due is the
+// sign itself, safe markup for html`` and putHtml, whatever draws it (a
+// character or an svg). Its words stay with who shows it: the space beside
+// it, a title, an aria-label. The server's are the named templates of
+// partials/icons.html (sign_…, icon_…); change a sign in both.
+// Where only text can stand (an <option>, a title, a CSS attr(), a
+// completion's label) the character is written there.
+
+import { html } from './html.js';
+
+export const ICONS = {
+  // Characters.
+  due: html`⏰`,               // a due date
+  start: html`📅`,             // a start date
+  repeats: html`↻`,           // a repeating task
+  keep: html`⟲`,              // a keep task, back when ticked off
+  skip: html`⏭`,              // skip this occurrence
+  subtasks: html`☑`,          // subtasks done
+  description: html`📝`,       // has a description
+  comments: html`💬`,          // comments, with their number
+  done: html`✓`,              // done, chosen, last done
+  wontDo: html`✗`,            // won't do
+  important: html`!`,         // high importance
+  unimportant: html`↓`,       // low importance
+  private: html`🔒`,           // only its user sees it
+  people: html`👥`,            // a space's or a group's
+  watching: html`👁`,          // who follows it
+  warning: html`⚠`,           // over a limit, not saved, a clash
+  edit: html`✎`,              // edit
+  close: html`×`,             // close, clear, take out
+  up: html`↑`,                // the match before
+  down: html`↓`,              // the match after
+  before: html`‹`,            // further left, the month before
+  after: html`›`,             // further right, the month after
+  caret: html`▾`,             // opens a menu; open
+  caretFolded: html`▸`,       // folded
+  dots: html`⋯`,              // more, in a bar of buttons
+  // Line icons.
+  // folds a section of a page
+  chevron: html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>`,
+  // copied
+  check: html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>`,
+  // a heading's link
+  link: html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8"/><path d="M9.5 6.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/></svg>`,
+  // discuss this section
+  bubble: html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7.5h-6l-3 2.5v-2.5h-2z"/></svg>`,
+  // a task line's details
+  expand: html`<svg viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>`,
+  // a card's ⋯: drawn, so the dots sit on the line's centre whatever the font
+  more: html`<svg viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true" fill="currentColor"><circle cx="2.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="13.5" cy="8" r="1.1"/></svg>`,
+};
+
+// The formatting bar's, as the markdown editor's bar has them
+// (partials/format_bar.html).
+const formatIcon = (/** @type {import('./html.js').Html} */ body) => html`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+export const FORMAT_ICONS = {
+  bold: formatIcon(html`<path d="M4.5 2.5h4.25a2.75 2.75 0 0 1 0 5.5H4.5z" stroke-width="2"/><path d="M4.5 8h5a2.75 2.75 0 0 1 0 5.5h-5z" stroke-width="2"/>`),
+  italic: formatIcon(html`<line x1="6.5" y1="2.5" x2="12.5" y2="2.5"/><line x1="3.5" y1="13.5" x2="9.5" y2="13.5"/><line x1="9.75" y1="2.5" x2="6.25" y2="13.5"/>`),
+  strike: formatIcon(html`<path d="M10.7 2.7H6.3a2.2 2.2 0 0 0-1.6 3.7"/><path d="M9.3 8a2.7 2.7 0 0 1 0 5.3H4"/><line x1="2.5" y1="8" x2="13.5" y2="8"/>`),
+  link: formatIcon(html`<path d="M6.5 9.5a3 3 0 0 0 4.2 0l2.3-2.3a3 3 0 0 0-4.2-4.2l-.9.9"/><path d="M9.5 6.5a3 3 0 0 0-4.2 0L3 8.8A3 3 0 0 0 7.2 13l.9-.9"/>`),
+  bulletList: formatIcon(html`<line x1="6" y1="4" x2="14" y2="4"/><line x1="6" y1="8" x2="14" y2="8"/><line x1="6" y1="12" x2="14" y2="12"/><circle cx="2.5" cy="4" r=".6" fill="currentColor"/><circle cx="2.5" cy="8" r=".6" fill="currentColor"/><circle cx="2.5" cy="12" r=".6" fill="currentColor"/>`),
+  orderedList: formatIcon(html`<line x1="6" y1="4" x2="14" y2="4"/><line x1="6" y1="8" x2="14" y2="8"/><line x1="6" y1="12" x2="14" y2="12"/><path d="M1.8 2.8 2.8 2.2v3.3"/><path d="M1.8 10.4c.3-.5 1.7-.6 1.7.4 0 .7-1.7 1.4-1.7 2.2h1.8"/>`),
+  taskList: formatIcon(html`<rect x="1.5" y="2.5" width="4" height="4" rx=".8"/><path d="m2.4 4.5 1 1 1.4-2"/><rect x="1.5" y="9.5" width="4" height="4" rx=".8"/><line x1="8" y1="4.5" x2="14.5" y2="4.5"/><line x1="8" y1="11.5" x2="14.5" y2="11.5"/>`),
+  table: formatIcon(html`<rect x="1.5" y="2.5" width="13" height="11" rx="1.2"/><line x1="1.5" y1="6.2" x2="14.5" y2="6.2"/><line x1="1.5" y1="9.9" x2="14.5" y2="9.9"/><line x1="8" y1="2.5" x2="8" y2="13.5"/>`),
+  undo: formatIcon(html`<path d="M5.5 3 2.5 6l3 3"/><path d="M2.5 6h7a4 4 0 0 1 0 8H7"/>`),
+  redo: formatIcon(html`<path d="m10.5 3 3 3-3 3"/><path d="M13.5 6h-7a4 4 0 0 0 0 8H9"/>`),
+  attach: formatIcon(html`<path d="M13.5 7.5 8 13a3.5 3.5 0 0 1-5-5l5.6-5.6a2.3 2.3 0 0 1 3.3 3.3L6.3 11.3a1.2 1.2 0 0 1-1.7-1.7L9.8 4.4"/>`),
+  maketask: formatIcon(html`<rect x="1.5" y="2.5" width="13" height="11" rx="2"/><line x1="8" y1="5.25" x2="8" y2="10.75"/><line x1="5.25" y1="8" x2="10.75" y2="8"/>`),
+  tasklist: formatIcon(html`<rect x="1.5" y="1.5" width="13" height="13" rx="2"/><path d="m4 5 1 1 1.5-2"/><line x1="8.5" y1="5" x2="12" y2="5"/><path d="m4 10.5 1 1 1.5-2"/><line x1="8.5" y1="10.5" x2="12" y2="10.5"/>`),
+};

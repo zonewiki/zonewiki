@@ -14,6 +14,8 @@
 // one an admin's page knows names no one is marked in the server's words.
 
 import TasksCore from '../tasks-core.js';
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
 import { attachTagAc } from './taskutil.js';
 
 const ROLES = ['reads', 'writes', 'owns'];
@@ -145,7 +147,7 @@ function setup(field) {
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'pick-remove roles-remove';
-      x.textContent = '×';
+      putHtml(x, ICONS.close);
       x.setAttribute('aria-label', 'Take out ' + entry.who);
       x.addEventListener('click', () => {
         list = list.filter(e => e !== entry);

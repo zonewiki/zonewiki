@@ -481,10 +481,10 @@ func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[
 	cls := "task-ref"
 	var badges []string
 	if done {
-		mark := "✓"
+		mark := iconSign("done")
 		if wont {
 			cls += " task-ref-wontdo"
-			mark = "✗ won't do"
+			mark = iconSign("wont_do") + " won't do"
 		} else {
 			cls += " task-ref-done"
 		}
@@ -498,24 +498,24 @@ func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[
 			} else if due == day {
 				state = " due-today"
 			}
-			badges = append(badges, `<span class="task-ref-badge task-ref-due`+state+`" title="Due `+html.EscapeString(due)+`">⏰ `+sv.shortDate(due, day)+`</span>`)
+			badges = append(badges, `<span class="task-ref-badge task-ref-due`+state+`" title="Due `+html.EscapeString(due)+`">`+iconSign("due")+" "+sv.shortDate(due, day)+`</span>`)
 		}
 		if start != "" && start >= day {
 			state, label := " start-later", sv.shortDate(start, day)
 			if start == day {
 				state, label = " start-today", "today"
 			}
-			badges = append(badges, `<span class="task-ref-badge task-ref-start`+state+`" title="Start `+html.EscapeString(start)+`">📅 `+label+`</span>`)
+			badges = append(badges, `<span class="task-ref-badge task-ref-start`+state+`" title="Start `+html.EscapeString(start)+`">`+iconSign("start")+" "+label+`</span>`)
 		}
 		if t.Recurrence != nil {
-			badges = append(badges, `<span class="task-ref-badge" title="Repeats">↻</span>`)
+			badges = append(badges, `<span class="task-ref-badge" title="Repeats">`+iconSign("repeats")+`</span>`)
 		}
 		if t.Keep {
 			last := ""
 			if t.LastDone != "" {
-				last = " ✓ " + sv.shortDate(t.LastDone, day)
+				last = " " + iconSign("done") + " " + sv.shortDate(t.LastDone, day)
 			}
-			badges = append(badges, `<span class="task-ref-badge" title="Keep task: stays after done">⟲`+last+`</span>`)
+			badges = append(badges, `<span class="task-ref-badge" title="Keep task: stays after done">`+iconSign("keep")+last+`</span>`)
 		}
 	}
 	if list != "" {
@@ -567,8 +567,8 @@ func (sv *Server) sectionTaskChips(rq *shared.Req, tasks []wiki.TaskLink) map[st
 		if len(ts) > 1 {
 			s = "s"
 		}
-		chips[anchor] = fmt.Sprintf(`<details class="section-tasks"><summary title="%d linked task%s">☑ %d</summary><ul>%s</ul></details>`,
-			len(ts), s, len(ts), items.String())
+		chips[anchor] = fmt.Sprintf(`<details class="section-tasks"><summary title="%d linked task%s">%s %d</summary><ul>%s</ul></details>`,
+			len(ts), s, iconSign("tasks"), len(ts), items.String())
 	}
 	return chips
 }

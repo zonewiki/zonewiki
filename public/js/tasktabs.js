@@ -4,6 +4,8 @@
 // app (its state in app.st).
 
 import TasksCore from '../tasks-core.js';
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
 import { people, todayStr } from './taskutil.js';
 
 const { parseFilter, tagParamToQuery } = TasksCore;
@@ -188,7 +190,7 @@ if (app.filterSearch) {
   clear.type = 'button';
   clear.className = 'chip-input-clear';
   clear.tabIndex = -1;
-  clear.textContent = '×';
+  putHtml(clear, ICONS.close);
   clear.title = 'Clear the filter';
   clear.setAttribute('aria-label', 'Clear the filter');
   clear.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the field

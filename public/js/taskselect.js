@@ -6,6 +6,7 @@
 import TasksCore from '../tasks-core.js';
 import { putTask } from './util.js';
 import { attrs, html, putHtml } from './html.js';
+import { ICONS } from './icons.js';
 import { askedWrite, attachTagAc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
@@ -173,7 +174,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
       : chosen.some(t => app.narrows(t, ref)) ? 'fewer people will see it' : '';
     const part = note ? html`<span class="bulk-tag-count">${note}</span>`
       : n && !all ? html`<span class="bulk-tag-count">${n} of ${count}</span>` : '';
-    const mark = html`<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>`;
+    const mark = html`<span class="bulk-list-mark" aria-hidden="true">${all ? ICONS.done : ''}</span>`;
     const name = html`<span class="${ref ? 'task-tag task-tag-list' : 'bulk-list-none'}"${attrs({ title: ref ? app.listTooltip(ref) : null })}>${label}</span>`;
     return html`<li><button type="button" class="bulk-tag-row bulk-list-row" data-list="${ref}" aria-current="${String(all)}"${attrs({ disabled: off })}>${mark}${name}${part}</button></li>`;
   };
@@ -196,7 +197,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   putHtml(dlg, html`
     <p class="modal-label">${heading}</p>
     ${giveText}
-    <ul class="bulk-tag-list">${giveTo ? '' : row('', (app.inboxPrivate ? '🔒 ' : '') + 'Inbox', inList(''))}${lists.map(ref => row(ref, label(ref), inList(ref)))}${newRow}</ul>
+    <ul class="bulk-tag-list">${giveTo ? '' : row('', html`${app.inboxPrivate ? html`${ICONS.private} ` : ''}Inbox`, inList(''))}${lists.map(ref => row(ref, label(ref), inList(ref)))}${newRow}</ul>
     <form class="bulk-list-form" hidden>
       <div class="task-field">
         <input type="text" id="bulk-list-name" autocomplete="off" spellcheck="false" required
@@ -376,7 +377,7 @@ function openBulkAssignModal(ids) {
   const row = (name, label, n) => {
     const all = n === count;
     const part = n && !all ? html`<span class="bulk-tag-count">${n} of ${count}</span>` : '';
-    const mark = html`<span class="bulk-list-mark" aria-hidden="true">${all ? '✓' : ''}</span>`;
+    const mark = html`<span class="bulk-list-mark" aria-hidden="true">${all ? ICONS.done : ''}</span>`;
     const who = html`<span class="${name ? 'task-assignee' + (name === people.me ? ' task-assignee-me' : '') : 'bulk-list-none'}">${label}</span>`;
     return html`<li><button type="button" class="bulk-tag-row bulk-list-row" data-assignee="${name}" aria-current="${String(all)}">${mark}${who}${part}</button></li>`;
   };

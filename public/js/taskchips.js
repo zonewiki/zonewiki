@@ -4,6 +4,8 @@
 // app.st).
 
 import TasksCore from '../tasks-core.js';
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
 import { attachTagAc, hashWordAtCaret, people } from './taskutil.js';
 
 const { parseFilter, rankTags, tagCounts } = TasksCore;
@@ -53,7 +55,7 @@ function chipField(input, { label = w => w, onChange, locked = [], listWord = ()
       x.type = 'button';
       x.className = 'tag-chip-x';
       x.tabIndex = -1;
-      x.textContent = '×';
+      putHtml(x, ICONS.close);
       x.setAttribute('aria-label', `Remove ${label(w)}`);
       x.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the field
       x.addEventListener('click', e => { e.stopPropagation(); remove(i); input.focus(); });

@@ -10,6 +10,9 @@
 // it sent before; without JavaScript it is text, and the server refuses a
 // name that is none.
 
+import { html, putHtml } from './html.js';
+import { ICONS } from './icons.js';
+
 let seq = 0;
 
 for (const field of document.querySelectorAll('input[data-pick]')) setup(field);
@@ -20,6 +23,7 @@ function setup(field) {
   const all = list ? [...list.options].map(o => o.value).filter(v => v && !not.includes(v)) : [];
   const groups = field.dataset.pick === 'groups';
   const required = field.required;
+  const shownName = name => html`${groups ? html`${ICONS.people} ` : ''}${name}`;
   let chosen = names(field.value);
 
   const box = document.createElement('span');
@@ -80,11 +84,11 @@ function setup(field) {
       pill.className = 'pick-pill';
       pill.dataset.name = name;
       const label = document.createElement('span');
-      label.textContent = (groups ? '👥 ' : '') + name;
+      putHtml(label, shownName(name));
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'pick-remove';
-      x.textContent = '×';
+      putHtml(x, ICONS.close);
       x.setAttribute('aria-label', 'Take out ' + name);
       x.addEventListener('click', () => { remove(name); input.focus(); });
       pill.append(label, x);
@@ -125,7 +129,7 @@ function setup(field) {
       li.id = menu.id + '-' + i;
       li.setAttribute('role', 'option');
       li.className = 'pick-option';
-      li.textContent = (groups ? '👥 ' : '') + name;
+      putHtml(li, shownName(name));
       li.addEventListener('mousedown', e => { e.preventDefault(); pick(name); });
       return li;
     }));

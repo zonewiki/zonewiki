@@ -7,6 +7,7 @@ import TasksCore from '../tasks-core.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml, trusted } from './html.js';
+import { ICONS } from './icons.js';
 import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 
@@ -102,19 +103,19 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const listRef = app.taskList(task);
   // nor By list, where its section does.
   const listChip = listRef && listRef !== app.initList && !(st.activeView === 'plan' && st.cut === 'list')
-    ? html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(listRef)}">${app.listMembers(listRef) ? '👥 ' : ''}${app.listLabel(listRef)}</a>` : '';
+    ? html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(listRef)}">${app.listMembers(listRef) ? html`${ICONS.people} ` : ''}${app.listLabel(listRef)}</a>` : '';
   const tagList = (task.tags || []).map(t => html`<span class="task-tag">#${t}</span>`);
   const tags = listChip || tagList.length ? html`${listChip}${tagList}` : '';
-  const recIcon = task.recurrence ? html`<span class="task-recurring" title="Recurring">↻</span>`
-    : task.keep ? html`<span class="task-recurring task-keep" title="Keep: back to ${app.tabLabel('open')} when ticked off">⟲</span>` : '';
+  const recIcon = task.recurrence ? html`<span class="task-recurring" title="Recurring">${ICONS.repeats}</span>`
+    : task.keep ? html`<span class="task-recurring task-keep" title="Keep: back to ${app.tabLabel('open')} when ticked off">${ICONS.keep}</span>` : '';
   // A keep task's last completion, e.g. when the milk was last bought.
   const lastDoneDisplay = task.keep && task.last_done && !task.closed_at
-    ? html`<span class="task-last-done" title="Last done">✓ ${shortDate(task.last_done)}</span>` : '';
+    ? html`<span class="task-last-done" title="Last done">${ICONS.done} ${shortDate(task.last_done)}</span>` : '';
   // Comments: a count; hovering shows the latest, a click opens them.
   const comments = task.comments || [];
   const lastComment = comments[comments.length - 1];
   const commentsDisplay = lastComment
-    ? html`<button type="button" class="task-comments-btn" data-id="${task.id}" title="${commentStamp(lastComment) + ': ' + lastComment.text}" aria-label="${comments.length} comment${comments.length === 1 ? '' : 's'}">💬 ${comments.length}</button>` : '';
+    ? html`<button type="button" class="task-comments-btn" data-id="${task.id}" title="${commentStamp(lastComment) + ': ' + lastComment.text}" aria-label="${comments.length} comment${comments.length === 1 ? '' : 's'}">${ICONS.comments} ${comments.length}</button>` : '';
   // A planned task is either in Focus already (start today or earlier) or
   // planned for later; the card's left edge and its 📅 date say which, the
   // same on every tab.
@@ -126,19 +127,19 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const startClass = planned === 'later' ? 'start-later'
     : planned && task.start_date === todayStr() ? 'start-now' : '';
   const dueDisplay = !task.closed_at
-    ? html`<span class="task-due task-clickable-date ${dueClass}${task.due_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="due_date" title="${task.due_date ? 'Click to change due date' : 'Set due date'}">⏰${task.due_date ? ' ' + formatDate(task.due_date) : ''}</span>`
-    : (task.due_date ? html`<span class="task-due ${dueClass}">⏰ ${formatDate(task.due_date)}</span>` : '');
+    ? html`<span class="task-due task-clickable-date ${dueClass}${task.due_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="due_date" title="${task.due_date ? 'Click to change due date' : 'Set due date'}">${ICONS.due}${task.due_date ? ' ' + formatDate(task.due_date) : ''}</span>`
+    : (task.due_date ? html`<span class="task-due ${dueClass}">${ICONS.due} ${formatDate(task.due_date)}</span>` : '');
   // A past start date means "available since", not late — so it reads
   // "since Sep 21" with no warning styling.
   const startLabel = !task.start_date ? ''
     : (!task.closed_at && task.start_date < todayStr())
       ? `since ${shortDate(task.start_date)}` : formatDate(task.start_date);
   const startDisplay = !task.closed_at
-    ? html`<span class="task-date-info task-start-info task-clickable-date ${startClass}${task.start_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">📅${startLabel ? ' ' + startLabel : ''}</span>`
-    : (task.start_date ? html`<span class="task-date-info task-start-info ${startClass}">📅 ${formatDate(task.start_date)}</span>` : '');
+    ? html`<span class="task-date-info task-start-info task-clickable-date ${startClass}${task.start_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">${ICONS.start}${startLabel ? ' ' + startLabel : ''}</span>`
+    : (task.start_date ? html`<span class="task-date-info task-start-info ${startClass}">${ICONS.start} ${formatDate(task.start_date)}</span>` : '');
   const closedDisplay = task.closed_at
     ? (task.wont_do
-        ? html`<span class="task-date-info task-wontdo-badge">✗ won't do</span>`
+        ? html`<span class="task-date-info task-wontdo-badge">${ICONS.wontDo} won't do</span>`
         : html`<span class="task-date-info" title="${task.closed_at.slice(0, 10)}">done: ${shortDate(task.closed_at.slice(0, 10))}</span>`)
     : '';
 
@@ -149,11 +150,11 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const subtasks = subtaskCounts(task.description);
   const subtasksLabel = `${subtasks.done} of ${subtasks.total} subtask${subtasks.total === 1 ? '' : 's'} done`;
   const notesDisplay = subtasks.total
-    ? html`<button type="button" class="task-has-notes task-subtasks${subtasks.done === subtasks.total ? ' task-subtasks-done' : ''}" data-id="${task.id}" title="${subtasksLabel}" aria-label="${subtasksLabel}">☑ ${subtasks.done}/${subtasks.total}</button>`
+    ? html`<button type="button" class="task-has-notes task-subtasks${subtasks.done === subtasks.total ? ' task-subtasks-done' : ''}" data-id="${task.id}" title="${subtasksLabel}" aria-label="${subtasksLabel}">${ICONS.subtasks} ${subtasks.done}/${subtasks.total}</button>`
     : task.description?.trim()
-    ? html`<button type="button" class="task-has-notes" data-id="${task.id}" title="Has a description" aria-label="Has a description">📝</button>` : '';
+    ? html`<button type="button" class="task-has-notes" data-id="${task.id}" title="Has a description" aria-label="Has a description">${ICONS.description}</button>` : '';
   const skipBtnHtml = (!task.closed_at && task.recurrence)
-    ? html`<button class="task-skip-btn" data-id="${task.id}" title="Skip this occurrence (series continues)">⏭</button>`
+    ? html`<button class="task-skip-btn" data-id="${task.id}" title="Skip this occurrence (series continues)">${ICONS.skip}</button>`
     : '';
   // Who has it, after the tags: your own name set apart, the name of
   // someone who can no longer be given tasks struck through.
@@ -203,7 +204,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
           : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`}">@${assignee}</span>`;
   const tagsRight = tags || assigneeDisplay ? html`<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';
   const privateDisplay = task.private
-    ? html`<span class="task-private" title="Private: only you see it" aria-label="Private">🔒</span>` : '';
+    ? html`<span class="task-private" title="Private: only you see it" aria-label="Private">${ICONS.private}</span>` : '';
   const hasRealMeta = !!(tags || assigneeDisplay || task.due_date || task.start_date || task.recurrence ||
     task.keep || task.private || task.closed_at || commentsDisplay || notesDisplay);
   const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight || notesDisplay;
@@ -235,7 +236,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
     : '';
   // Lines with details get the expand button.
   const expandBtn = descHtml || commentsHtml
-    ? html`<button type="button" class="task-expand-btn" data-id="${task.id}" aria-expanded="${String(detailsShown)}" aria-label="Description and comments" title="Description and comments (l / h)">${app.EXPAND_ICON}</button>` : '';
+    ? html`<button type="button" class="task-expand-btn" data-id="${task.id}" aria-expanded="${String(detailsShown)}" aria-label="Description and comments" title="Description and comments (l / h)">${ICONS.expand}</button>` : '';
   return html`
     <li class="task-item ${closedClass} ${urgClass}${plannedClass}${reads ? ' task-reads' : ''} ${extraClass}${task.id === st.expandedId ? ' task-expanded' + (st.detailsOpen ? ' task-details' : '') : ''}" data-id="${task.id}"${attrs({ draggable: draggable ? 'true' : null, 'data-drag': draggable })}>
       <label class="task-checkbox">
@@ -245,7 +246,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
         ${importanceMark(task)}<span class="task-title" data-id="${task.id}">${linkifyTitle(task.title, task.space)}</span>
       </div>
       <div class="task-actions">
-        ${expandBtn}<button type="button" class="task-menu-btn" data-id="${task.id}" aria-label="More actions" aria-haspopup="menu" title="More actions">${app.MORE_ICON}</button>
+        ${expandBtn}<button type="button" class="task-menu-btn" data-id="${task.id}" aria-label="More actions" aria-haspopup="menu" title="More actions">${ICONS.more}</button>
       </div>
       ${metaHtml}${newsHtml}${descHtml}${commentsHtml}
     </li>`;
@@ -277,7 +278,7 @@ function planHTML(filtered) {
     const over = app.LIMIT && s.date && count >= app.LIMIT;
     const overCls = over ? ' board-day--over' : '';
     const overIcon = over
-      ? html`<span class="board-day-over-icon" title="Over the limit (${count}/${app.LIMIT})">⚠</span>`
+      ? html`<span class="board-day-over-icon" title="Over the limit (${count}/${app.LIMIT})">${ICONS.warning}</span>`
       : '';
     const dropAttr = attrs(s.droppable
       ? { 'data-drop-bucket': s.key, 'data-drop-day': s.date || '', 'data-drop-person': s.person, 'data-drop-list': s.list, 'data-ordered': s.ordered ? '1' : null }
@@ -323,7 +324,7 @@ function listHTML(orderedTasks) {
   if (st.tab?.limit && st.activeView === 'open') {
     const inFocus = live(orderedTasks).length;
     if (inFocus >= st.tab.limit) {
-      out.push(html`<li class="today-limit-bar today-over-limit"><span>⚠ ${inFocus} tasks in ${st.tab.name} (limit: ${st.tab.limit})</span></li>`);
+      out.push(html`<li class="today-limit-bar today-over-limit"><span>${ICONS.warning} ${inFocus} tasks in ${st.tab.name} (limit: ${st.tab.limit})</span></li>`);
     }
   }
   // No tab is highlighted in Closed, so the list says where you are.

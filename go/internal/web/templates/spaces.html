@@ -21,7 +21,7 @@
 {{define "space"}}
   {{- $s := .S}}
   <li data-space="{{$s.Name}}">
-    <span class="group-name">👥 {{if $s.In}}<a href="{{if $s.Main}}/{{else}}/groups/{{$s.Name}}{{end}}">{{$s.Title}}</a>{{else}}{{$s.Title}}{{end}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_people"}} {{if $s.In}}<a href="{{if $s.Main}}/{{else}}/groups/{{$s.Name}}{{end}}">{{$s.Title}}</a>{{else}}{{$s.Title}}{{end}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
     <span class="group-who">
       {{- if $s.Broken}}<span class="users-error">its file can't be read: {{$s.Broken}}</span>
       {{- else}}
@@ -109,7 +109,7 @@
 {{define "ended"}}
   {{- $s := .S}}
   <li data-space="{{$s.Name}}">
-    <span class="group-name">👥 {{$s.Title}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_people"}} {{$s.Title}}{{if ne $s.Title $s.Name}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
     {{- if $s.EndedPrivate}}
     <span class="group-who"><span class="user-you space-for-good">closed for good</span></span>
     {{- end}}
@@ -156,7 +156,7 @@
 <ul class="groups-list spaces-list spaces-private">
   {{- range .}}
   <li data-private-space="{{.Name}}">
-    <span class="group-name">🔒 <a href="/private/{{.Name}}">{{.Title}}</a>{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_private"}} <a href="/private/{{.Name}}">{{.Title}}</a>{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
     <details class="group-manage space-manage">
       <summary class="btn">Manage…</summary>
       <form method="post" action="/spaces/private/{{.Name}}/title" class="group-form">
@@ -182,7 +182,7 @@
 <ul class="groups-list spaces-list spaces-listed">
   {{- range .}}
   <li data-space="{{.Name}}">
-    <span class="group-name">👥 {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_people"}} {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
     <span class="group-who">owned by {{range $i, $o := .Owners}}{{if $i}}, {{end}}{{$o}}{{else}}no one{{end}}</span>
     {{- if .Asked}} <span class="user-you space-asked">· Asked</span>
     {{- else}}

@@ -4,6 +4,7 @@
 import { markdownSurface } from './surface-markdown.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
+import { ICONS } from './icons.js';
 import { commentStamp, noticeFromResponse, people, shortDate, showNotice, signedOut } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
@@ -57,8 +58,8 @@ function renderFollow(task) {
   const mine = names.includes(people.me) || byList;
   const others = names.filter(n => n !== people.me);
   const who = [...(mine ? [byList && !names.includes(people.me) ? `you (with the list ${app.listLabel(app.taskList(task))})` : 'you'] : []), ...others];
-  document.getElementById('task-edit-followers' + app.sfx).textContent =
-    who.length ? `👁 Followed by ${who.join(', ')}` : '';
+  putHtml(document.getElementById('task-edit-followers' + app.sfx),
+    who.length ? html`${ICONS.watching} Followed by ${who.join(', ')}` : html``);
   followBtn.textContent = mine ? 'Unfollow' : 'Follow';
   followBtn.dataset.follow = mine ? '0' : '1';
 }
@@ -99,8 +100,8 @@ function renderComments(task) {
   // space's owners delete any: MayChangeComment in
   // go/internal/wiki/taskby.go); one by no one, from before the wiki was named, is anyone's.
   const own = c => !c.by || c.by === people.me;
-  const editBtn = html`<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">✎</button>`;
-  const deleteBtn = html`<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">×</button>`;
+  const editBtn = html`<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">${ICONS.edit}</button>`;
+  const deleteBtn = html`<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">${ICONS.close}</button>`;
   putHtml(commentList, html`${comments.slice().reverse().map(c => {
     // The server's rendered comment (renderMd, then defuseHTML), or its
     // text escaped (plainHtml) while that is fetched.

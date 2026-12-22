@@ -12,9 +12,13 @@ import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { editSync, POLL_EVERY } from './editsync.js';
 import { pageCopies } from './editcopy.js';
 import { html, putHtml, trusted } from './html.js';
+import { ICONS } from './icons.js';
 import { scrollHint } from './scrollhint.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
+
+// A banner's words, behind the warning sign.
+const warning = words => html`${ICONS.warning} ${words}`;
 
 // The page's live editor surface: the markdown one (js/surface-markdown.js)
 // or the visual one (js/visual/surface.js), null away from the editor. Read
@@ -328,11 +332,11 @@ if (editorTextarea && previewPane) {
     const banner = document.createElement('div');
     banner.className = 'conflict-banner';
     const msg = document.createElement('span');
-    msg.textContent = '\u26a0 ' + (info.left
+    putHtml(msg, warning(info.left
       ? `You left changes here (${info.left.at}) that clash with a change made since.`
       : info.unread
         ? 'This page was changed, and Zonewiki couldn’t read it just now to show what clashed. Try Done again.'
-        : (info.by ? `${info.by} changed the same lines` : 'This page was changed') + ' while you were editing.');
+        : (info.by ? `${info.by} changed the same lines` : 'This page was changed') + ' while you were editing.'));
     const readOnly = document.createElement('span');
     readOnly.textContent = 'The text can’t be changed until you choose.';
     banner.append(msg, ' ', readOnly);
@@ -368,12 +372,12 @@ if (editorTextarea && previewPane) {
           // changed between the set aside and the reload.
           const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
           const said = plain && [400, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
-          msg.textContent = '⚠ ' + (said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.');
+          putHtml(msg, warning(said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.'));
         } else if (what === 'unmerged') {
-          msg.textContent = '⚠ Zonewiki couldn’t merge your text with theirs just now. Your text is still here.';
+          putHtml(msg, warning('Zonewiki couldn’t merge your text with theirs just now. Your text is still here.'));
         } else {
-          msg.textContent = '\u26a0 This section isn\u2019t in the page as it was any more, so nothing was overwritten. '
-            + 'Reload theirs keeps your text in the page\u2019s history.';
+          putHtml(msg, warning('This section isn\u2019t in the page as it was any more, so nothing was overwritten. '
+            + 'Reload theirs keeps your text in the page\u2019s history.'));
         }
       },
       remove: () => banner.remove(),
@@ -399,7 +403,7 @@ if (editorTextarea && previewPane) {
       signedOut: 'you’re no longer signed in. Log in again in another tab, then come back here.',
       unreachable: 'Zonewiki couldn’t be reached.',
     }[why] || said || 'Zonewiki couldn’t write the page (its log says why).';
-    banner.textContent = '⚠ Not saved: ' + reason + ' Your text is still here.';
+    putHtml(banner, warning('Not saved: ' + reason + ' Your text is still here.'));
     editorForm.closest('.editor-body').before(banner);   // above the formatting bar
   }
 

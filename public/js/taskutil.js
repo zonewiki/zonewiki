@@ -8,6 +8,7 @@
 import TasksCore from '../tasks-core.js';
 import { layoutOf, splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
+import { ICONS } from './icons.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -323,7 +324,7 @@ export function commentStamp(c) {
 }
 // A task's importance, before its title: "!" for high, "↓" for low; normal
 // (most tasks) shows nothing.
-export const IMPORTANCE = { high: ['!', 'High importance'], low: ['↓', 'Low importance'] };
+export const IMPORTANCE = { high: [ICONS.important, 'High importance'], low: [ICONS.unimportant, 'Low importance'] };
 /** @param {Task} task @returns {import('./html.js').Html|''} */
 export function importanceMark(task) {
   const mark = IMPORTANCE[/** @type {'high'|'low'} */ (task.importance)];   // none: undefined

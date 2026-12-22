@@ -2,7 +2,7 @@
 {{define "body"}}
 <div class="login-wrap">
   <form class="login-form" method="post" action="/login{{with .NextURL}}?next={{.}}{{end}}">
-    <h2>Sign in to {{.Shell.AppName}}{{if .Shell.AllowRemote}}<span class="remote-badge" title="Remote access enabled">🌐</span>{{end}}</h2>
+    <h2>Sign in to {{.Shell.AppName}}{{if .Shell.AllowRemote}}<span class="remote-badge" title="Remote access enabled">{{template "sign_everyone"}}</span>{{end}}</h2>
     {{- if .Shell.Users}}
     <input type="text" name="username" placeholder="Name or mail address" aria-label="Name or mail address" value="{{.Username}}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"{{if not .Username}} autofocus{{end}}>
     {{- end}}
