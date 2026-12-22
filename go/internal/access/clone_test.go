@@ -114,7 +114,7 @@ func TestClonesStoreTable(t *testing.T) {
 	// TODO(6e E1c): the private space's own row, alice cloning
 	// ~/alice/journal, on E1c's layouttest.Private; the join fills it in.
 	// Its file gone (or broken), the private space is no one's (PlaceOf),
-	// so not there, even to its user, whose history still has it (F12).
+	// so not there, even to its user.
 	writeSpace(t, ac, "~alice/journal", "title = \"broken\n[\n")
 	cloneJudgeCheck(t, ac, []cloneJudgeCase{{"the user, a broken private space file", alice, "~/alice/journal", cloneNo}})
 	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice/journal")))

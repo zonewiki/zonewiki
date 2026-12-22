@@ -25,25 +25,25 @@ func closedBook(t *testing.T, text string) (*spaceBook, string) {
 func TestAPrivateSpacesEndedIsReadOrShutsIt(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		ended              string
-		open, shut, broken bool
+		ended        string
+		open, broken bool
 	}{
-		{"", true, false, false},
-		{"ended = no\n", true, false, false},
-		{"ended = yes\n", false, true, false},
-		{"ended = Yes\n", false, true, false},
-		{"ended = private\n", false, true, true},
-		{"ended = erased\n", false, true, true},
-		{"ended = yess\n", false, true, true},
-		{"ended = yes, no\n", false, true, true},
+		{"", true, false},
+		{"ended = no\n", true, false},
+		{"ended = yes\n", false, false},
+		{"ended = Yes\n", false, false},
+		{"ended = private\n", false, true},
+		{"ended = erased\n", false, true},
+		{"ended = yess\n", false, true},
+		{"ended = yes, no\n", false, true},
 	} {
 		b, _ := closedBook(t, "title = Journal\n"+c.ended)
 		k := b.PrivateKept("alice", "journal")
 		if k == nil {
 			t.Fatalf("%q: not kept", c.ended)
 		}
-		if open, shut := b.PrivateSpace("alice", "journal"), b.PrivateShut("alice", "journal"); open != c.open || shut != c.shut || (k.Broken != "") != c.broken {
-			t.Errorf("%q: open %v shut %v broken %q", c.ended, open, shut, k.Broken)
+		if open := b.PrivateSpace("alice", "journal"); open != c.open || (k.Broken != "") != c.broken {
+			t.Errorf("%q: open %v broken %q", c.ended, open, k.Broken)
 		}
 		if !c.broken && k.Title != "Journal" {
 			t.Errorf("%q: title %q", c.ended, k.Title)
@@ -60,22 +60,21 @@ func TestAPrivateSpacesEndedIsReadOrShutsIt(t *testing.T) {
 	}
 }
 
-// A private space without a file is not shut (its past is its user's);
-// where its folder can't be told, or no book was read, it is.
-func TestAPrivateSpaceIsShutWhereItCantBeTold(t *testing.T) {
+// A private space without a file isn't open, nor any where no book was
+// read or the user's folder of files can't be listed; another user's is.
+func TestAPrivateSpaceIsNotOpenWhereItCantBeTold(t *testing.T) {
 	t.Parallel()
-	b, _ := closedBook(t, "title = Journal\n")
-	if b.PrivateShut("alice", "nosuch") || b.PrivateShut("bob", "journal") {
-		t.Error("shut without a file")
+	b, dir := closedBook(t, "title = Journal\n")
+	peopleRolesWrite(t, dir, map[string]string{"~bob/journal": "title = Bob's\n"})
+	if b.PrivateSpace("alice", "nosuch") || b.PrivateSpace("bob", "journal") || (*spaceBook)(nil).PrivateSpace("alice", "journal") {
+		t.Error("open without a file")
 	}
-	unread := *b
-	unread.unread.users = map[string]bool{"alice": true}
-	if !unread.PrivateShut("alice", "nosuch") || unread.PrivateShut("bob", "journal") {
-		t.Error("alice's files can't be listed: hers alone are shut")
+	folder := filepath.Join(dir, "~alice")
+	if err := errors.Join(os.Rename(folder, folder+"-away"), os.WriteFile(folder, nil, 0o600)); err != nil {
+		t.Fatal(err)
 	}
-	unread.unread.all = true
-	if !unread.PrivateShut("bob", "journal") || !(*spaceBook)(nil).PrivateShut("alice", "journal") {
-		t.Error("no file can be told: not shut")
+	if unread := LoadSpaceBook(dir, b); unread.PrivateSpace("alice", "journal") || !unread.PrivateSpace("bob", "journal") {
+		t.Error("alice's files can't be listed: hers alone aren't open")
 	}
 }
 
@@ -130,8 +129,8 @@ func TestAPrivateSpacesFileThatIsALinkIsBroken(t *testing.T) {
 		t.Fatal(err)
 	}
 	linked := LoadSpaceBook(dir, b)
-	if k := linked.PrivateKept("alice", "journal"); k == nil || k.Broken != msgSpaceNoFile || !linked.PrivateShut("alice", "journal") {
-		t.Errorf("a link: %+v, want Broken and shut", k)
+	if k := linked.PrivateKept("alice", "journal"); k == nil || k.Broken != msgSpaceNoFile || linked.PrivateSpace("alice", "journal") {
+		t.Errorf("a link: %+v, want Broken and not open", k)
 	}
 	if got := linked.Unreadable(); !slices.Equal(got, []string{".zone/spaces/~alice/journal"}) {
 		t.Errorf("said to be unreadable: %q", got)

@@ -186,16 +186,13 @@ func cloneReadersAskers() map[string]Asker {
 // Whoever the judge lets clone a store (clonesStore) may see in the
 // history (CanSeeInHistoryAt) every path of every commit a real clone
 // gives them, and whoever can't see one of them doesn't clone; the other
-// way round too, but for what is listed: paths in a hidden folder or
-// file (no one sees them in Zonewiki, every clone has the store's ignore
-// file), and a private space whose file is gone (F12: the history still
-// gives it to its user, and to their connections that have their private
-// place, the judge, following PlaceOf, to no one). A shared space whose
-// file is gone, and a group's space with none (ops), are read by the
-// same rule both ways; a key that is no store, as spelled, no one clones.
+// way round too, but for paths in a hidden folder or file (no one sees
+// them in Zonewiki, every clone has the store's ignore file). A shared or
+// a private space whose file is gone, and a group's space with none
+// (ops), are read by the same rule both ways; a key that is no store, as spelled, no one clones.
 func TestClonesStoreMatchesHistoryReaders(t *testing.T) {
 	ac := cloneReadersAccess(t)
-	cloneReadersCheck(t, ac, cloneReadersKeys, nil)
+	cloneReadersCheck(t, ac, cloneReadersKeys)
 	for _, key := range []storage.StoreKey{"Dev", "~/Alice/home", "spaces/dev", "dev.git", "dev/", "ops/x"} {
 		for who, user := range cloneReadersAskers() {
 			if got := ac.clonesStore(user, key); got.Verdict == Clones {
@@ -206,16 +203,12 @@ func TestClonesStoreMatchesHistoryReaders(t *testing.T) {
 	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice/journal")))
 	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "dev")))
 	ac.TakeSpacesNow()
-	cloneReadersCheck(t, ac, []storage.StoreKey{"dev", "~/alice/journal"}, map[string]bool{
-		"alice ~/alice/journal": true, "a read token ~/alice/journal": true,
-		"a connection with dev ~/alice/journal": true, "a connection with main ~/alice/journal": true,
-	})
+	cloneReadersCheck(t, ac, []storage.StoreKey{"dev", "~/alice/journal"})
 }
 
 // cloneReadersCheck: for each asker at each of keys, the judge's answer
-// against the history's readers; known ("asker key") a pair the history
-// gives and the judge, by design, doesn't.
-func cloneReadersCheck(t *testing.T, ac *Access, keys []storage.StoreKey, known map[string]bool) {
+// against the history's readers.
+func cloneReadersCheck(t *testing.T, ac *Access, keys []storage.StoreKey) {
 	t.Helper()
 	for _, key := range keys {
 		kept := cloneReadersCommits(t, filepath.Join(ac.Cfg.Data, filepath.FromSlash(place.StoreFolder(string(key)))), "HEAD")
@@ -233,10 +226,8 @@ func cloneReadersCheck(t *testing.T, ac *Access, keys []storage.StoreKey, known 
 			switch {
 			case clones && refused != "":
 				t.Errorf("%s clones %q but can't see %s in its history", who, key, refused)
-			case !clones && refused == "" && !known[who+" "+string(key)]:
+			case !clones && refused == "":
 				t.Errorf("%s sees all of %q's history but doesn't clone it", who, key)
-			case known[who+" "+string(key)] && (clones || refused != ""):
-				t.Errorf("%s at %q, listed as known: clones %v, can't see %q", who, key, clones, refused)
 			}
 		}
 	}

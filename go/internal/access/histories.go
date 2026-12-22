@@ -6,56 +6,27 @@ package access
 
 import (
 	"context"
-	"path"
-	"slices"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 )
 
 // PastFolders: the folders of the parts of the wiki whose past user may
 // see, for what lists the past (Changes, Deleted Pages): the history is
 // asked of these alone, so that a space whose history can't be read is
-// never asked for who doesn't see it. Each is judged as the files in it
-// are (HistoryPlaceOf, Finds), so a private space without a file any more,
-// no one's place now, is among its user's; each file is still judged by
-// itself (CanSeeInHistoryAt). On git the folders of the stores; in a store
-// that keeps the wiki whole (SQLite) the places the settings name, and all
-// of ~/<user>, which holds the past of the private spaces shared since.
-// "" alone, the whole wiki, in a layout without parts. The error where the
-// parts, or which are user's, can't be told: never fewer folders.
+// never asked for who doesn't see it. They are the parts user sees now
+// (seenStores), as nobody reads the past of a place they don't see: a
+// private space without its file is no one's, its user's neither. Each
+// file is still judged by itself (CanSeeInHistoryAt). "" alone, the whole
+// wiki, in a layout without parts. The error where the parts, or which
+// are user's, can't be told: never fewer folders.
 func (ac *Access) PastFolders(user Asker) ([]string, error) {
-	l := ac.Layout()
-	if l != place.SpaceStores {
+	if ac.Layout() != place.SpaceStores {
 		return []string{""}, nil
 	}
 	if err := ac.placesUnread(user); err != nil {
 		return nil, err
 	}
-	var folders []string
-	if store.OpenerInUse() == nil {
-		parts, err := ac.EveryPart()
-		if err != nil {
-			return nil, err
-		}
-		folders = parts
-	} else {
-		for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user)) {
-			if folder, ok := l.Folder(p); ok {
-				folders = append(folders, folder)
-			}
-		}
-		if home, ok := l.PrivateSpaceFolder(user.Name, ""); ok {
-			folders = append(folders, path.Dir(home)) // ~/<user>, their home's folder's
-		}
-	}
-	var out []string
-	for _, folder := range folders {
-		if ac.Finds(ac.HistoryPlaceOf(folder+"/home/page"), user) { // a file in it, in ~/<user> too
-			out = append(out, folder)
-		}
-	}
-	return out, nil
+	return ac.seenStores(user)
 }
 
 // SeenPartsScope: the parts of the wiki user sees (seenStores), each with

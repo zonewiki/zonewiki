@@ -794,9 +794,9 @@ func (ac *Access) OnePast(a, b string) bool {
 // reads the rel (placeOfSpaced, as spelled, a failed step no one's), but
 // in a user's store (~/<user>/home, ~/<user>/<name>) the user's place
 // without its Space, as for OneStore above: the past of a private space
-// is its user's while it is open and where it has no file now; while it is
-// closed, or whether it is can't be told, no one's as its pages are
-// (PrivateShut). A user the settings don't have, no one's.
+// is its user's only while its file is there and it is open
+// (PrivateSpace); without its file, closed, or where that can't be told,
+// it is no one's, as its pages are. A user the settings don't have, no one's.
 func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	s := ac.Settings()
 	key, _, ok := place.SpacedStore(rel)
@@ -806,39 +806,12 @@ func (ac *Access) historyPlaceOfSpaced(rel string) place.Place {
 	owner, ok := place.SpaceStores.FolderOwner(key)
 	if u, user := owner.User(); ok && user {
 		space, private := owner.Space()
-		if s.Users[u] == nil || private && s.Spaces().PrivateShut(u, space) {
+		if s.Users[u] == nil || private && !s.Spaces().PrivateSpace(u, space) {
 			return place.Place{Kind: place.OfNoOne}
 		}
 		return place.Place{Kind: place.OfUser, Name: u}
 	}
 	return ac.PlaceOf(rel)
-}
-
-// leftPast: the past of rel, a file of the user's place past
-// (HistoryPlaceOf), stayed there though rel is no one's now: a private
-// space's that Share… moved away or its user removed, in a store that
-// keeps the wiki whole, where a space's past stays at its old name (where
-// each space is a store of its own it goes with the space, or its folder
-// is no store's any more: false). False too where rel is someone's or a
-// space's now, and where the private space's file is there but gives no
-// place (it can't be read) or can't be looked for: closed as its pages
-// are. The store is asked last, of a rel in past alone.
-func (ac *Access) leftPast(past place.Place, rel string) bool {
-	l := ac.Layout()
-	if l != place.SpaceStores || past.Kind != place.OfUser || ac.PlaceOf(rel).Kind != place.OfNoOne {
-		return false
-	}
-	key, _, _ := place.SpacedStore(rel)
-	owner, _ := l.FolderOwner(key)
-	space, private := owner.Space()
-	if !private {
-		return false
-	}
-	if there, _ := ac.SpaceFileThere(place.UserMark + past.Name + "/" + space); there {
-		return false
-	}
-	store, _, ok := ac.StoreOf(rel)
-	return ok && store == ""
 }
 
 // PlaceAt: the place whose folder (StoreLayout.LinkedFolder) is folder, exactly as it

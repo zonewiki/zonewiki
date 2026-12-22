@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -72,6 +75,48 @@ func TestHistoryNamesNothingUncommittedInAHiddenFolder(t *testing.T) {
 			if strings.Contains(strings.ToLower(got), hidden) {
 				t.Errorf("%s is told %q: %s", who, hidden, got)
 			}
+		}
+	}
+}
+
+// A private space without its file: history gives nobody its changes or
+// its pages' versions, its user's assistant neither, on SQLite too.
+func TestHistoryOfAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
+	wk, tl := guidesApartWiki(t)
+	taken := func() { // writing the groups takes up the spaces' files
+		t.Helper()
+		wikitest.WithGroups(t, wk, nil, "alice:zeta", "bob:dev,zeta", "carol")
+		wk.Store.Settings().Users["carol"].Role = people.RoleAdmin
+		storetest.GitOn(t, wk.Store)
+	}
+	guidesWalkJournal(t, wk)
+	storetest.GitOn(t, wk.Store, "~/alice/journal")
+	taken()
+	text := "# Quillwort\n"
+	wikitest.LandTexts(t, wk, "alice", "Add quillwort", map[string]*string{"~/alice/journal/day.md": &text})
+	askers := guidesApartAskers()
+	askers["bob"] = access.AsUser("bob")
+	reads := func(user access.Asker) (string, bool) {
+		all, err := tl.history(storeReadsArgs(), "", user)
+		if err != nil {
+			t.Fatalf("%s: %v", user.Name, err)
+		}
+		page, _ := tl.history(storeReadsArgs("slug", "~/alice/journal/day"), "", user)
+		said := strings.ToLower(all + page)
+		return said, strings.Contains(said, "quillwort") || strings.Contains(said, "journal/day")
+	}
+	for who, user := range askers {
+		if said, got := reads(user); got != (who == "alice") {
+			t.Errorf("with its file, %s reads it: %v: %s", who, got, said)
+		}
+	}
+	if err := os.Remove(filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, "~alice", "journal")); err != nil {
+		t.Fatal(err)
+	}
+	taken()
+	for who, user := range askers {
+		if said, got := reads(user); got {
+			t.Errorf("%s reads its past: %s", who, said)
 		}
 	}
 }

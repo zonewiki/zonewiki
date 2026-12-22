@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -327,4 +328,69 @@ func TestARefusedUndoOfWhatIsNotTheReadersSaysNothing(t *testing.T) {
 	if says("bob", zeta) {
 		t.Error("a viewer is told why a change was not undone")
 	}
+}
+
+// pastVersionLink: a link to a version of a page on its history.
+var pastVersionLink = regexp.MustCompile(`/(?:revision|diff)/[^"?#]+`)
+
+// Alice's private space shed without its file any more: its past is
+// nobody's, hers neither, in Changes, Deleted Pages, a page's history, a
+// version, a diff and a clone, on SQLite too, whose one store keeps it at
+// its name; with its file back she reads it again.
+func TestThePastOfAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
+	wk, do := brokenPastWeb(t)
+	wikitest.Set(t, &people.ReloadEvery, 0) // the spaces' files taken up at the next request
+	taken := func() {
+		t.Helper()
+		do("alice", "GET", "/changes", nil)
+		storetest.GitOn(t, wk.Store) // the stores there are now
+	}
+	gitDoorSpaceFile(t, wk, "~alice/shed", "title = Shed\n")
+	storetest.GitOn(t, wk.Store, "~/alice/shed")
+	taken()
+	one, two := "# Quillwort\n", "# Quillwort\n\nburrow\n"
+	wikitest.LandTexts(t, wk, "alice", "Create quillwort", map[string]*string{"~/alice/shed/gone.md": &one, "~/alice/shed/p.md": &one})
+	wikitest.LandTexts(t, wk, "alice", "Delete quillwort", map[string]*string{"~/alice/shed/gone.md": nil})
+	wikitest.LandTexts(t, wk, "alice", "Edit quillwort", map[string]*string{"~/alice/shed/p.md": &two})
+	lists := []string{"/changes", "/changes?under=~/alice/shed", "/changes?user=alice", "/page/_deleted"}
+	pages := []string{"/page/~/alice/shed/p", "/history/~/alice/shed/p"}
+	for _, from := range []string{"/history/~/alice/shed/p", "/page/_deleted"} {
+		links := pastVersionLink.FindAllString(do("alice", "GET", from, nil).Body.String(), -1)
+		if links = slices.DeleteFunc(links, func(l string) bool { return !strings.Contains(l, "/shed/") }); len(links) == 0 {
+			t.Fatalf("%s links no version", from)
+		}
+		pages = append(pages, links...)
+	}
+	reads := func(user, path string) bool {
+		w := do(user, "GET", path, nil)
+		body := strings.ToLower(w.Body.String())
+		return w.Code == http.StatusOK && (strings.Contains(body, "quillwort") || strings.Contains(body, "/shed/") && !strings.Contains(path, "/shed")) // a path asked for is said back
+	}
+	check := func(when string, hers bool) {
+		t.Helper()
+		for _, user := range []string{"alice", "bob", "dana", "", "bob, sharing"} {
+			for _, path := range append(lists, pages...) {
+				if got, want := reads(user, path), hers && user == "alice"; got != want {
+					t.Errorf("%s: %q reads %s: %v, want %v", when, user, path, got, want)
+				}
+			}
+		}
+	}
+	check("before", true)
+	file := wk.Store.StatePath(people.SpaceFilesDir, "~alice", "shed")
+	take := func(from, to string) {
+		t.Helper()
+		if err := os.Rename(from, to); err != nil {
+			t.Fatal(err)
+		}
+		taken()
+		if wk.Store.Settings().Users["dana"].Role != people.RoleAdmin {
+			t.Fatal("dana is no admin any more")
+		}
+	}
+	away := filepath.Join(t.TempDir(), "shed")
+	take(file, away)
+	check("its file gone", false)
+	take(away, file)
+	check("its file back", true)
 }

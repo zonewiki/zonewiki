@@ -42,7 +42,6 @@ func closedPrivateDoors(ac *Access, user Asker) (open []string) {
 	say("page", ac.CanSee(user, page) || ac.CanFind(user, page) || ac.CanSeePath(user, page+".md"))
 	say("write", ac.CanWrite(user, page))
 	say("history", ac.CanSeeInHistory(user, page+".md") || ac.CanSeeInHistoryAt(user, page+".md", "x") || ac.PastSeer(user).At(page+".md", "x"))
-	say("own past", ac.SeesOwnPast(user, page+".md"))
 	say("store", ac.PastSeer(user).ReadsStore("~/alice/journal"))
 	say("clone", ac.clonesStore(user, "~/alice/journal").Verdict != CloneAnswer{}.Verdict)
 	_, _, upload := ac.UploadAt("/uploads/~alice/journal/a.png")
@@ -182,14 +181,29 @@ func TestOnSQLiteNobodyReadsAClosedPrivateSpace(t *testing.T) {
 	closedPrivateCheck(t)
 }
 
-// A private space whose file is gone keeps its past its user's, as before:
-// only a file that is there closes it.
-func TestAPrivateSpacesPastWithoutItsFileStaysItsUsers(t *testing.T) {
-	ac := closedPrivateAccess(t, "ended = yes\n")
-	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice/journal")))
-	ac.TakeSpacesNow()
-	if !ac.CanSeeInHistory(AsUser("alice"), "~/alice/journal/day.md") || ac.CanSeeInHistory(AsUser("bob"), "~/alice/journal/day.md") {
-		t.Error("the past of a space without its file isn't its user's alone")
+// A private space whose file is gone is nobody's, its past neither, as a
+// closed one: no question a door asks says yes of it, on SQLite too, whose
+// one store keeps that past at its name. Its file there again, it is as
+// before.
+func TestAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
+	ac := closedPrivateAccess(t, "")
+	was := closedPrivateDoors(ac, AsUser("alice"))
+	mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~alice", "journal")))
+	everMadeTake(t, ac)
+	for _, user := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), {}, Less{NoPrivate: true}.Asker("alice")} {
+		if got := closedPrivateDoors(ac, user); got != nil {
+			t.Errorf("open to %q: %q", user.Name, got)
+		}
+	}
+	if p := ac.HistoryPlaceOf("~/alice/journal/day.md"); p.Kind != place.OfNoOne {
+		t.Errorf("its past is of %+v", p)
+	}
+	if !ac.CanSeeInHistory(AsUser("alice"), "~/alice/home/a.md") {
+		t.Error("alice's home's past went with it")
+	}
+	writeSpace(t, ac, "~alice/journal", "title = Quillwort\n")
+	if got := closedPrivateDoors(ac, AsUser("alice")); !slices.Equal(got, was) {
+		t.Errorf("its file there again, alice gets %q, before %q", got, was)
 	}
 }
 

@@ -157,14 +157,14 @@ func TestPlaceSpacedNoSettingsMakeEveryPathNoOnes(t *testing.T) {
 }
 
 // The history under SpaceStores: a user's store is the user's, a private
-// space's whether or not its file is there now; a rename between two
+// space's while its file is there, no one's without it; a rename between two
 // stores starts a new history, alice's home and journal too, and a rel no
 // store holds is in one past with nothing.
 func TestPlaceSpacedHistoryAndOnePast(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	alice := place.Place{Kind: place.OfUser, Name: "alice"}
 	for rel, want := range map[string]place.Place{
-		"~/alice/journal/x.md": alice, "~/alice/home/x.md": alice, "~/alice/trips/x.md": alice,
+		"~/alice/journal/x.md": alice, "~/alice/home/x.md": alice, "~/alice/trips/x.md": {Kind: place.OfNoOne},
 		"main/x.md": place.Everyone(), "dev/x.md": {Kind: place.OfSpace, Name: "dev"},
 		"~/ghost/home/x.md": {Kind: place.OfNoOne}, "Dev/x.md": {Kind: place.OfNoOne}, "main//x.md": {Kind: place.OfNoOne},
 		"spaces/~/alice/x.md": {Kind: place.OfNoOne}, "x.md": {Kind: place.OfNoOne},

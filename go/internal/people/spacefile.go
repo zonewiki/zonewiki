@@ -594,14 +594,6 @@ func (b *spaceBook) PrivateSpace(user, name string) bool {
 	return k != nil && k.Broken == "" && !k.Ended
 }
 
-// PrivateShut: nobody reads user's private space name, its past neither,
-// though its file is there: it is closed, or whether it is can't be told
-// (its file or its folder can't be read, or no spaces' files were). False
-// for an open one and for one without a file.
-func (b *spaceBook) PrivateShut(user, name string) bool {
-	return b == nil || b.unread.all || b.unread.users[user] || b.PrivateKept(user, name) != nil && !b.PrivateSpace(user, name)
-}
-
 // PrivateNames: the names of user's open private spaces (PrivateSpace),
 // sorted; none for no book.
 func (b *spaceBook) PrivateNames(user string) []string {
@@ -610,8 +602,7 @@ func (b *spaceBook) PrivateNames(user string) []string {
 
 // PrivateKeptNames: the names of user's private spaces whose file b keeps
 // and can read, the closed ones too, sorted; none for no book. What must
-// know of each space there is (whose lists' names are hidden, the
-// format), never who reads one.
+// know of each space there is (the format), never who reads one.
 func (b *spaceBook) PrivateKeptNames(user string) []string {
 	var out []string
 	if b != nil {

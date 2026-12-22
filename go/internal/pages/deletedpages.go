@@ -502,7 +502,7 @@ type DeletedPageShown struct {
 // a page there would read as deleted, and where the history of one of
 // those parts can't say; any other part stops nothing.
 func (pg *Pages) DeletedPagesFor(rq *shared.Req) ([]DeletedPageShown, error) {
-	there, whole, err := rq.ShownStats(pg.Shared)
+	there, _, err := rq.ShownStats(pg.Shared)
 	if err != nil {
 		return nil, err
 	}
@@ -521,31 +521,9 @@ func (pg *Pages) DeletedPagesFor(rq *shared.Req) ([]DeletedPageShown, error) {
 		if !pg.SeesPast(rq, p.Slug) || !pg.readsDeleted(rq.User, p) {
 			continue
 		}
-		if !whole {
-			if live, err := pg.liveUnlisted(rq, p.Slug); err != nil {
-				return nil, err
-			} else if live {
-				continue
-			}
-		}
 		pages = append(pages, DeletedPageShown{DeletedPage: p, NoRestore: pg.NoRestoreWhy(rq.User, p.Slug)})
 	}
 	return pages, nil
-}
-
-// liveUnlisted: the page slug, whose past rq's user reads, is there now
-// though the pages of the places they see lack it (ShownStats, not whole):
-// one in a folder that is no place of theirs now (a private space without
-// a file), which was not listed and is looked at by itself.
-func (pg *Pages) liveUnlisted(rq *shared.Req, slug string) (bool, error) {
-	if pg.Sees(pg.PlaceOf(slug), rq.User) {
-		return false, nil // listed, and not among them
-	}
-	_, err := pg.PageStore().Stat(rq.Context(), slug)
-	if errors.Is(err, storage.ErrNotExist) {
-		return false, nil
-	}
-	return err == nil, err
 }
 
 // NoRestoreWhy: why a page at slug, deleted or of an older version, can't

@@ -16,7 +16,7 @@ func pastFoldersIn(rel string, folders []string) bool {
 
 // PastFolders holds every folder of whose files an asker sees the past,
 // and none of whose they see nothing: a private space without a file any
-// more is still its user's, a closed one nobody's.
+// more is nobody's, as a closed one.
 func TestPastFoldersAreThoseSeenInHistoryOnSQLiteToo(t *testing.T) {
 	folders := []string{"main", "dev", "zeta", "gone", "kept", "old", "~/alice/home", "~/alice/plans", "~/alice/shut", "~/alice/trips", "~/bob/home"}
 	pages := map[string]string{}
@@ -56,13 +56,13 @@ func TestPastFoldersAreThoseSeenInHistoryOnSQLiteToo(t *testing.T) {
 				continue // git keeps no store of a folder that is no space's (any more): there is no past to ask
 			}
 			sees := ac.CanSeeInHistory(user, f+"/a.md")
-			if in := pastFoldersIn(f+"/a.md", past); in != sees && (sees || f != "~/alice/shut" || store.OpenerInUse() == nil) { // SQLite's ~/alice holds shut too, judged file by file
+			if in := pastFoldersIn(f+"/a.md", past); in != sees {
 				t.Errorf("%s: the past of %s is seen: %v, among %q: %v", who, f, sees, past, in)
 			}
 		}
 	}
-	if !ac.CanSeeInHistory(AsUser("alice"), "~/alice/trips/a.md") || ac.CanSeeInHistory(AsUser("alice"), "~/alice/shut/a.md") {
-		t.Error("the wiki isn't as made: alice reads the past of trips, not of shut")
+	if alice := AsUser("alice"); !ac.CanSeeInHistory(alice, "~/alice/plans/a.md") || ac.CanSeeInHistory(alice, "~/alice/trips/a.md") || ac.CanSeeInHistory(alice, "~/alice/shut/a.md") {
+		t.Error("alice reads the past of plans, and of neither trips, without its file, nor shut")
 	}
 }
 

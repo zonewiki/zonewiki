@@ -418,7 +418,7 @@ Old commit messages that name the old place are shown as Zonewiki's words to who
 With that version the store recorded that it moved the space, and between which two names (a boundary, the table `space_moves`): `SpacePast` in `go/internal/store/spacepast.go` reads from the boundaries which versions at a name are the space's now there, and which an earlier one's.
 
 - **The past stays at the old place**: a version says where a page was, and isn't rewritten.
-  The members of a space that was shared read each page from the move on; its user alone still reads the earlier versions and Deleted Pages of the private space, at their old addresses and without Restore (`SeesOwnPast` in `go/internal/access/access.go`).
+  The members of a space that was shared read each page from the move on; the earlier versions, at the private space's old addresses, are read by nobody.
 - **A boundary alone takes the made space's name for good**, should the space's file be deleted by hand (`SpaceMovedAt`, asked where a name is given out; boundaries that can't be read take every name).
 
 ### A space's folder deleted for good
@@ -710,7 +710,7 @@ The ids of its tasks stay taken, so no import, restore, undo or new task gives o
 One that can't be read as a space's file (a key no space's file has, a section, an empty file, an `ended` that is neither yes nor no, `private` and `erased` among them) is no open space and its past is no one's either, as whether it is closed isn't known; it is said in the log and makes no space.
 The same holds for one that is there but can't be looked at, and for a link (never followed), a folder or a device at its name.
 Where the user's folder of these files, `~<you>`, can't be listed, or is a link or a file, that holds for all your private spaces, and your personal space stays as it is; a start that needs to know which of them are stores refuses, naming the folder (`storeListed`), and `zonewiki export` refuses over any of these (`TestNobodyReadsAClosedPrivateSpace`, `TestExportRefusesSpacesFilesItCantList`).
-Only a file that isn't there is none, its past then its user's; a name no private space may have (a temporary file of a write, `index`, a capital) is no space's file, without a word.
+Only a file that isn't there is none, and its past is no one's too; a name no private space may have (a temporary file of a write, `index`, a capital) is no space's file, without a word.
 Without a file that is read, its folder is no one's: the file names the space's repository, so its user sees none of its pages in a list, a search, Changes or by their address, nothing on disk is touched, and the file written again gives them back; the same goes for all of a user's when `.zone/spaces/` or their `~<user>/` can't be read (said in the log).
 A private space is made by writing it and removed by taking it away.
 It is never a line of `.zone/spaces.log`, which is an admin's file on the host, and `zonewiki space list` doesn't show it.

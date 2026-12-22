@@ -58,7 +58,7 @@ type CloneAnswer struct {
 //
 // It fails closed: whatever can't be read is not there. A private space
 // whose file is gone is no one's to PlaceOf, so not there even to its
-// user, though their history still shows it (HistoryPlaceOf).
+// user.
 func (ac *Access) clonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 	s, now := ac.SettingsUnder(user), ac.Settings()
 	user.Under = s

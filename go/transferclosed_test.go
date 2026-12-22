@@ -80,7 +80,7 @@ func TestClosedSpacesMoveClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b := s.Spaces(); b.PrivateSpace("alice", "shed") || !b.PrivateShut("alice", "shed") || !b.Space("dev").Ended || !b.Space("gone").Erased {
+	if b := s.Spaces(); b.PrivateSpace("alice", "shed") || b.PrivateKept("alice", "shed") == nil || !b.Space("dev").Ended || !b.Space("gone").Erased {
 		t.Errorf("not closed there: shed open %v, dev %+v, gone %+v", b.PrivateSpace("alice", "shed"), b.Space("dev"), b.Space("gone"))
 	}
 	if _, err := transferClosedExport(t, to); err != nil { // its stores are the wiki's
