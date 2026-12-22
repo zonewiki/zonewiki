@@ -529,7 +529,7 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 		ask = shared.MsgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, shared.PeopleNamed(slices.Clone(gain)))
 	}
 	whole := sps.Layout() == place.SpaceStores
-	historyGoes, err := sps.shareHistoryGoes(from)
+	historyGoes, err := sps.storeOfItsOwn(from)
 	if err != nil {
 		return nil, err
 	}
@@ -561,11 +561,11 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids, conns) + sps.PlainLinksFacts(plain)}, nil
 }
 
-// shareHistoryGoes: the history of the private space from goes along as
-// Share… moves its folder: the folder is a store of its own (the store's
-// StoreOf), renamed with its repository. An error where the space has no
-// folder, or its store can't be told.
-func (sps *Spaces) shareHistoryGoes(from place.Place) (bool, error) {
+// storeOfItsOwn: the folder of the space at from is a store of its own (the
+// store's StoreOf), which a space's move renames with its repository, so
+// its history goes along. An error where the space has no folder, or its
+// store can't be told.
+func (sps *Spaces) storeOfItsOwn(from place.Place) (bool, error) {
 	folder, ok := sps.Layout().Folder(from)
 	if !ok {
 		return false, refusal.ErrNotFound

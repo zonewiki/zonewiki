@@ -201,7 +201,7 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	if err := sps.makePrivateMoveChecked(user, &mk); err != nil {
 		return makePrivate{}, err
 	}
-	mk.ask = msgMakePrivateAsk.With(sp.Title, pagesSaid(len(mk.paths)), mk.to)
+	mk.ask = msgMakePrivateAsk.With(sp.Title, pagesSaid(len(mk.paths)), mk.to, sps.makePrivateNameSaid(p))
 	if mk.again {
 		mk.ask = sps.makePrivateAgainAsk(user, mk)
 	} else if len(mk.tasks.lists) > 0 {
@@ -484,7 +484,18 @@ func (sps *Spaces) makePrivateAgainAsk(user access.Asker, mk makePrivate) said {
 	if len(mk.tasks.lists) > 0 {
 		ask = msgMakePrivateAgainLists.With(ask, hashNames(mk.tasks.lists), history.Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
-	return msgMakePrivateAgainEnd.With(ask)
+	return msgMakePrivateAgainEnd.With(ask, msgMakePrivateNameGone.With()) // no repo in its ended file
+}
+
+// makePrivateNameSaid: who can take the name of the made space at p once
+// it is private: its user, where its repository goes along whole
+// (storeOfItsOwn), which Share… of it is told by (shareTakesBack); else,
+// or where that can't be told, no one.
+func (sps *Spaces) makePrivateNameSaid(p place.Place) said {
+	if own, err := sps.storeOfItsOwn(p); err != nil || !own {
+		return msgMakePrivateNameGone.With()
+	}
+	return msgMakePrivateNameHers.With()
 }
 
 // soleOwner: the space sp's list, as read, is one entry, the user name by

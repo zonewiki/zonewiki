@@ -441,9 +441,24 @@ func TestSpaceMoveSQLiteThePastStaysTheSharersAlone(t *testing.T) {
 	}
 }
 
+// spaceMoveSQLiteMakeAsk: alice's question for Make private of dev.
+func spaceMoveSQLiteMakeAsk(t *testing.T, wk *spacesTestWiki) *shared.AskError {
+	t.Helper()
+	alice := access.AsUser("alice")
+	alice.Under = wk.LatestSettings()
+	var ask *shared.AskError
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.MakePrivateOp(ph, alice, "dev", ""); !errors.As(err, &ask) {
+			t.Fatalf("Make private asked nothing: %v", err)
+		}
+	})
+	return ask
+}
+
 // What lies on the disk at the private space's place is no store's there
 // (a folder with a page, or with a repository): Make private isn't
-// refused by it, nor stopped after its landing, and leaves it.
+// refused by it, nor stopped after its landing, and leaves it. Its
+// question says that not even alice can take the name again.
 func TestSpaceMoveSQLiteStrayFolderIsNotAsked(t *testing.T) {
 	wk := spaceMoveSQLiteWiki(t)
 	stray := filepath.Join(wk.Cfg.Data, "~", "alice", "dev")
@@ -453,6 +468,9 @@ func TestSpaceMoveSQLiteStrayFolderIsNotAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	inner := spaceMoveSQLiteInner(t, wk, "dev")
+	if said := spaceMoveSQLiteMakeAsk(t, wk).Error(); !strings.Contains(said, "not even you") {
+		t.Errorf("the question: %q", said)
+	}
 	if err := spaceMoveMakePrivate(t, wk); err != nil {
 		t.Fatal(err)
 	}

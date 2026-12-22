@@ -287,7 +287,7 @@ func TestPlainLinksMakePrivateAsksThem(t *testing.T) {
 		t.Errorf("a yes to another list of links: %v", err)
 	}
 	sp, _ := w.Space("dev")
-	mk := makePrivate{space: sp, paths: []string{"dev/x.md"}, moves: moves, plain: listed, ask: msgMakePrivateAsk.With(sp.Title, pagesSaid(1), "~/alice/dev")}
+	mk := makePrivate{space: sp, paths: []string{"dev/x.md"}, moves: moves, plain: listed, ask: msgMakePrivateAsk.With(sp.Title, pagesSaid(1), "~/alice/dev", msgMakePrivateNameHers.With())}
 	said, asked := w.makePrivateAsked(mk)
 	if !strings.Contains(said.String(), "Links on it to pages not everyone in dev sees become plain text or lead to no page: [[/ops/y|Y]].") {
 		t.Errorf("Make private asks %q", said)
