@@ -55,7 +55,8 @@ type AdoptRefusal struct{ Word, Text string }
 // one has no file, and neither takes entries; no key is on the list of
 // the repositories Zonewiki made. The key's own spelling is adopt's
 // (adopt.KeyKind); one that is no space's here is refused too, and any
-// on a wiki not named yet (adoptNotNamed). What
+// on a wiki not named yet (adoptNotNamed) or whose spaces' files can't be
+// listed (spaceFilesAwayOnHost). What
 // can't be read refuses. at: how far key's own adopt got before (a
 // rerun's journal, AdoptResume), whose writes these rows don't count as
 // a taker's; at AdoptListing with the space's file there, the file names
@@ -72,6 +73,9 @@ func (sps *Spaces) AdoptSpaceChecks(key, title string, entries []people.SpaceEnt
 	}
 	if at == AdoptFirst {
 		sps.adoptNotNamed(refuse)
+		if err := sps.spaceFilesAwayOnHost(); err != nil { // its file couldn't be written once its repository is in place
+			refuse("taken", err)
+		}
 	}
 	listed, err := sps.RepoListed(key)
 	sps.adoptKindRows(key, owner, entries, at, listed && err == nil, refuse)

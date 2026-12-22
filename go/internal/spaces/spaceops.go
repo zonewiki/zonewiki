@@ -290,10 +290,24 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 // holds, a space of the name too, can't be told. Nil where it can be, or
 // isn't there yet. Its log line is LoadSpaceBook's.
 func (sps *Spaces) spaceFilesAway() error {
-	if !slices.Contains(sps.LatestSettings().Spaces().Unreadable(), spaceFilesPath) {
+	if !sps.spaceFilesUnread() {
 		return nil
 	}
 	return refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)
+}
+
+// spaceFilesAwayOnHost: spaceFilesAway in the words for the host, who can
+// mend the folder: which it is, and not to remove it.
+func (sps *Spaces) spaceFilesAwayOnHost() error {
+	if !sps.spaceFilesUnread() {
+		return nil
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceFilesUnread, spaceFilesPath)
+}
+
+// spaceFilesUnread: the spaces' files' folder is there and can't be listed.
+func (sps *Spaces) spaceFilesUnread() bool {
+	return slices.Contains(sps.LatestSettings().Spaces().Unreadable(), spaceFilesPath)
 }
 
 // writeNewSpace writes the file of the new space name, by by: its title
@@ -724,7 +738,8 @@ func (sps *Spaces) LeaveSpaceOp(user access.Asker, name string) error {
 // MakeSpaceOnHost makes the space nameText for zonewiki space add, by the
 // host: with the entries, one of which owns (a space keeps an owner), each
 // naming a user or group there is; refused for a name no space can have,
-// or one that is taken (SpaceNameTaken). With folderExists the space is
+// or one that is taken (SpaceNameTaken), and while the spaces' files can't
+// be listed (spaceFilesAwayOnHost). With folderExists the space is
 // made on its folder in spaces/, which lies there without a space's file
 // (FoldersNoSpace): what is in it, and its history, become the members';
 // refused where there is no such folder or the name is taken otherwise
@@ -740,6 +755,9 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	}
 	if !keepsOwner(entries) {
 		return "", refusal.Refuse(msgSpaceKeepsOwner)
+	}
+	if err := sps.spaceFilesAwayOnHost(); err != nil {
+		return "", err
 	}
 	switch {
 	case folderExists && sps.folderHoldsOthersGit(name):

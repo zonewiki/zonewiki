@@ -108,6 +108,9 @@ const (
 	msgSpaceAskLetIn   message = "%s Save again to let them in."
 	msgSpaceAskChange  message = "%s Save again to make the change."
 
+	// zonewiki space add and adopt while the spaces' files can't be listed.
+	msgSpaceFilesUnread message = "%s, where every space's member list is, can't be listed, so which spaces there are can't be told. Don't remove it. Make it readable (a link: put back what it leads to), then try again."
+
 	// zonewiki space add --existing-folder (MakeSpaceOnHost).
 	msgSpaceNoFolderToTake message = "There is no folder %s to make the space on."
 	msgSpaceFolderHoldsGit message = "%s holds a git repository Zonewiki didn't make: zonewiki space adopt %s makes it the space, its history kept."
