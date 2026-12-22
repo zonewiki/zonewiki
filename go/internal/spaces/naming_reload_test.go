@@ -161,6 +161,9 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 	if wk.Settings().Users != nil {
 		t.Error("the users are in effect before the reload puts them there")
 	}
+	if text := spacesFileText(t, wk, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
+		t.Errorf("the main space's file, which no door wrote before: %q", text)
+	}
 	if text := spacesFileText(t, wk, wk.FormatPath()); text != strconv.Itoa(store.WikiFormat)+"\n" {
 		t.Errorf(".zone/format: %q", text)
 	}
