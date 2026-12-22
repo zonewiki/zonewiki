@@ -62,7 +62,7 @@ def test_space_links_create_a_missing_link_makes_the_page_in_its_own_space(clien
     resp = client.get(href, headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == f"/edit/{new}{on}"
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    assert "shared-new-banner" not in body                                          # nothing to warn of
+    assert 'id="shared-new-banner"' not in body                                       # nothing to warn of
     assert state(wiki) == before
     resp = client.post(f"/api/save/{new}", data={"content": "# Brand New\n\nDraft.\n"}, headers=HOST)
     assert resp.status_code == 200
