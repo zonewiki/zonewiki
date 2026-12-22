@@ -297,7 +297,7 @@ Undo toast: `completed: !done` plus the task's old `history` (no trace), or for 
 **Make task** (formatting bar, `makeTasks` in `js/editor.js`): turns text in the editor into tasks and replaces it with their references, e.g. action items in meeting notes.
 A selection within one line becomes one task and an inline reference.
 Otherwise each non-empty line the selection touches (or the cursor's line) becomes a task, keeping its list marker and dropping a checklist's `[ ]` (`- [ ] Call Bob` → `- [[task:…]]`); blank lines, headings and lines that are already a reference stay.
-Each task's description says `From [[<page>]]`.
+Each task's description says `From [[/<space>/<page>]]`, a link that names the page's space, as the task may be in another (`linkFromAnywhere` in `js/mdtext.js`).
 The undo toast (both ways) deletes the tasks (`batch-delete`) and puts the text back.
 
 #### One item

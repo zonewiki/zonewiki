@@ -151,7 +151,7 @@ def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
     expect(modal).to_be_visible()
     expect(page.locator("#task-edit-title")).to_have_value("Call Bob tomorrow #work")
     expect(page.locator("#task-edit-title")).to_be_focused()
-    task_notes(page).expect_text("From [[notes]]")
+    task_notes(page).expect_text("From [[/main/notes]]")
     # The modal's quick-add preview reads the shorthand, as in the tasks.
     expect(page.locator("#task-edit-quick")).to_be_visible()
     page.keyboard.press("Enter")                     # Enter saves, as in the tasks
@@ -160,7 +160,7 @@ def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
     [t] = _open_tasks(wiki)
     assert t["title"] == "Call Bob" and t["tags"] == ["work"]
     assert t["start_date"] == (date.today() + timedelta(days=1)).isoformat()
-    assert t["description"] == "From [[notes]]"
+    assert t["description"] == "From [[/main/notes]]"
     page_editor(page).expect_text(
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
@@ -238,7 +238,7 @@ def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     assert sorted(by_title["Second thing"]["tags"]) == ["home", "work"]
     assert by_title["Second thing"]["start_date"] == (date.today() + timedelta(days=1)).isoformat()
     assert by_title["First thing"]["start_date"] is None
-    assert all(by_title[t]["description"] == "From [[notes]]" for t in ("First thing", "Plain line"))
+    assert all(by_title[t]["description"] == "From [[/main/notes]]" for t in ("First thing", "Plain line"))
     ref = lambda title: f"[[task:{by_title[title]['id'][:8]}]]"
     page_editor(page).expect_text(
         f"# Notes\n\n## Action items\n- {ref('First thing')}\n\n1. {ref('Second thing')}\n"

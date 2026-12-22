@@ -543,7 +543,7 @@ class TestSharedNewPage:
 
     def test_the_editor_warns_and_names_the_private_page(self, alice, git_wiki_dir):
         body = alice.get("/edit/main/garden?from=private", headers=HOST).data.decode()
-        assert 'id="shared-new-banner"' in body and "<code>~/alice/home/garden</code>" in body
+        assert 'id="shared-new-banner"' in body and "<code>[[/~/alice/home/garden]]</code>" in body
         assert "This new page is shared" in body
         for url in ("/edit/main/garden", "/edit/main/garden?from=other", "/edit/main/plans?from=private",   # no hint; a page that exists
                     "/edit/~/alice/home/garden?from=private"):                               # private already

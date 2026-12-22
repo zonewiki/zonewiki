@@ -11,8 +11,8 @@ const nameInSpacesRE = new RegExp(`^[/]|^${SPACES}/`, 'i');
 // implementation for the editor and the task app's task fields (tasks.js). `page`
 // (its slug, or a function giving it; '' for text that is on no page, such as
 // a shared task's; null: unknown) says where the text is. On a page in a private folder
-// (spaces/~/<user>/), or in a group's (spaces/<group>/), `[[` also offers a new page in that folder: wikilinks
-// are absolute, so the page is named in full, `[[spaces/~/alice/idea|Idea]]`.
+// (~/<user>/home/), or in a group's (<group>/), `[[` also offers a new page in that space: a
+// link names a page of its own space by its name there, `[[idea|Idea]]` (newSpacePageRels).
 // What is offered is what every reader of the text sees: on a shared page no
 // private page and no group's, on a group's page that group's and the shared
 // ones: the others couldn't follow a link to anything else.

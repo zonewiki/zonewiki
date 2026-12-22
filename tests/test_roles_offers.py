@@ -77,4 +77,4 @@ def test_a_new_page_from_a_space_she_reads_isnt_offered_there(client, wiki):
     body = client.get("/edit/main/brand-new", headers=HOST, query_string={"from": "group:dev"}).get_data(as_text=True)
     assert "dev/brand-new" not in body
     body = client.get("/edit/main/brand-new", headers=HOST, query_string={"from": "group:ops"}).get_data(as_text=True)
-    assert "link to <code>ops/brand-new</code> instead" in body
+    assert "link to <code>[[/ops/brand-new]]</code> instead" in body

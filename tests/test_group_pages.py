@@ -711,7 +711,7 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert 'href="/page/dev/brand-new?on=dev%2Fstandup"' in html
     assert client.get("/page/main/brand-new?from=group:dev", headers=HOST).headers["Location"] == "/edit/main/brand-new?from=group:dev"
     body = client.get("/edit/main/brand-new?from=group:dev", headers=HOST).get_data(as_text=True)
-    assert "For a page of @dev, link to <code>dev/brand-new</code> instead" in body
+    assert "For a page of @dev, link to <code>[[/dev/brand-new]]</code> instead" in body
     # The group's page links the main space's page from the wiki's top ([[/main/brand-new]]: from dev
     # a bare link names dev's own page), and a link from the top is to that page on purpose: POST
     # /link-new doesn't point it into the group's folder (mdtext.MaskTopLinks), the page stays as written.

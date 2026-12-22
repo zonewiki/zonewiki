@@ -171,7 +171,7 @@ def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
     assert re.search(rf'<a href="/page/{garden}\?on=[^"]*" class="wikilink wikilink-missing">garden</a>', page)
     assert '<a href="/page/main/garden?from=private:journal" class="wikilink wikilink-missing wikilink-shared-new"' in page
     edit = body(client.get("/edit/main/garden?from=private:journal", headers=HOST))
-    assert 'id="shared-new-banner"' in edit and f"<code>{garden}</code>" in edit
+    assert 'id="shared-new-banner"' in edit and f"<code>[[/{garden}]]</code>" in edit
     assert client.post(f"/edit/{garden}", data={"content": "# Garden\n"}, headers=HOST).status_code == 302
     assert (wiki / f"{garden}.md").exists() and not (wiki / "main/garden.md").exists()
 

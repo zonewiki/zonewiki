@@ -38,7 +38,7 @@ type editView struct {
 	FileHash                    string   // the file's hash for conflict detection, whole page or section
 	IsNew                       bool     // opened on a page not there: its saves until the first sends new=1 (madeMeanwhile)
 	CanAssign                   bool     // the Task list dialog's Filter by person (canAssign)
-	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
+	PrivateOffer                string   // a new shared page from a private one, or a group's: the link to the page in that folder, as any page may write it (place.FromNowhere)
 	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
 	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)
 	SameName                    []string // a new page opened from a link on LinkOn: the pages of its name elsewhere it may have meant (Did you mean)
@@ -247,7 +247,7 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 	v := &editView{pageFrame: pageFrame{Slug: slug},
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Store.Layout().LinkedFolder(sv.wk.Access.PlaceOf(slug)),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
-		LeftDraft: left, PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, LinkSlug: offer.linkSlug, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
+		LeftDraft: left, PrivateOffer: place.LinkFor(place.FromNowhere(sv.wk.Store.Layout()), "", offer.private), OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, LinkSlug: offer.linkSlug, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		OldCopy:   sv.oldCopyNote(rq, q),
 		TaskLists: sv.wk.Tasks.ListRefsOn(slug, sv.wk.Tasks.TaskListsFor(rq)),
 		CanAssign: sv.canAssign(rq.Who().Name),

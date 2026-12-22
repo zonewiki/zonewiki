@@ -119,6 +119,16 @@ def test_a_task_titles_link_is_by_slug_and_its_space():
     assert [g["href"] for g in got] == ["/page/meeting-notes", "/page/dev/meeting-notes", "/page/main/x", None]
 
 
+def test_a_link_for_a_text_in_any_space_names_its_space():
+    """Make task's "From [[page]]": the task may be in another space than the page."""
+    got = run_js("""out([['one', 'notes/x'], ['spaces', 'main/notes'], ['spaces', '~/alice/home/idea'], ['spaces', ''], ['one', '']]
+        .map(([l, rel]) => T.linkFromAnywhere(l, rel)));""")
+    assert got == ["[[notes/x]]", "[[/main/notes]]", "[[/~/alice/home/idea]]", "", ""]
+    # From a page of another space, each leads to the page it names.
+    assert run_js("""out(['/main/notes', '/~/alice/home/idea'].map(p => T.resolveLink(T.fromPage('spaces', '~/bob/home/x'), p)));""") \
+        == ["main/notes", "~/alice/home/idea"]
+
+
 @functools.cache
 def _completion() -> Path:
     # completion.js as .mjs beside the mdtext copy, actions.js stubbed (it
