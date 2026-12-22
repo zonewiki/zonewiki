@@ -400,6 +400,36 @@ func TestWalkFormatLinksOnlyClosedLinks(t *testing.T) {
 	}
 }
 
+// A link to an upload written with spaces in its name, which the render
+// encodes and so takes for one, is handed whole to both of the format's
+// walks, from the top and relative alike, a title after it or none; as an
+// upload only where its file is there.
+func TestFormatWalksTakeASpacedUploadWhole(t *testing.T) {
+	t.Parallel()
+	text := "[d](/spaces/dev/_assets/My Deck.pdf) [r](../_assets/My Deck.pdf) [v](/_assets/My Deck.pdf (v1)) [w](/_assets/my words)\n"
+	var hrefs, files []string
+	href := func(h string) (string, bool) { hrefs = append(hrefs, h); return h, true }
+	if got := WalkFormatLinks(text, func(m string) string { return m }, href, func(string) {}); got != text {
+		t.Errorf("WalkFormatLinks changed it: %q", got)
+	}
+	if w := []string{"/spaces/dev/_assets/My Deck.pdf", "../_assets/My Deck.pdf"}; !slices.Equal(hrefs, w) {
+		t.Errorf("handed the links %q, want %q", hrefs, w)
+	}
+	there := func(target string) bool { return strings.HasSuffix(target, "/My Deck.pdf") }
+	out, ok := WalkFormatUploads(text, "", there, func(u UploadRef) (string, bool) {
+		if !u.Unlinked {
+			files = append(files, u.Folder+"|"+u.File)
+		}
+		return "/uploads/x.pdf", !u.Unlinked
+	})
+	if w := []string{"spaces/dev|My Deck.pdf", "|My Deck.pdf"}; !slices.Equal(files, w) {
+		t.Errorf("handed the uploads %q, want %q", files, w)
+	}
+	if w := "[d](/uploads/x.pdf) [r](../_assets/My Deck.pdf) [v](/uploads/x.pdf (v1)) [w](/_assets/my words)\n"; !ok || out != w {
+		t.Errorf("WalkFormatUploads: %v %q, want %q", ok, out, w)
+	}
+}
+
 // A raw-HTML link the move's walk leaves out (a space in the value) is
 // handed to the format's walk all the same, decoded (review 2, N1).
 func TestWalkFormatLinksHandRefusedAttrLinks(t *testing.T) {

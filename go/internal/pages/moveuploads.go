@@ -686,22 +686,15 @@ func quoteEntitiesRead(masked string) string {
 // text, code masked) that stand where the format reads a link (linkRefs:
 // a markdown destination, a reference definition's, a raw-HTML link
 // attribute's, each srcset's address, an autolink's URL, a bare URL the
-// render links), in order; a destination cut at a space in a file's name
-// taken whole where SpacedUploadLinks finds it (there), as UploadRefs
-// does. A raw-HTML link is read decoded and marked HTML, so what replaces
-// it is escaped. Of two found at one start (an autolink's URL, which the
+// render links), in order; one with a space in the file's name whole
+// where SpacedUploadLinks finds it (there), as UploadRefs does. A
+// raw-HTML link is read decoded and marked HTML, so what replaces it is
+// escaped. Of two found at one start (an autolink's URL, which the
 // render's linkify reads on past its ">") the first is the link, as the
 // format's link walk (WalkFormatLinks) takes it.
 func formatUploadRefs(masked, host string, there func(target string) bool) []UploadRef {
-	spaced := map[int]int{} // a spaced target's start: its end
-	for _, l := range place.SpacedUploadLinks(masked, there) {
-		spaced[l.Start] = l.End
-	}
 	var refs []UploadRef
 	for _, l := range linkRefs(masked, there, true) {
-		if end, ok := spaced[l.start]; ok && !l.html && end > l.end {
-			l.end, l.link = end, masked[l.start:end]
-		}
 		r, ok := ParseUploadRef(l.link, host)
 		if !ok || len(refs) > 0 && refs[len(refs)-1].start == l.start {
 			continue

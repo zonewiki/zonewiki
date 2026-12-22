@@ -52,13 +52,14 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []relUpl
 // "[docs](tan" is words), never more than the render takes,
 // every raw-HTML link a browser opens (render.EveryAttrLink), each
 // autolink's URL and each bare URL the render links, not in a link's
-// text (render.LinkifiedURLs).
+// text (render.LinkifiedURLs); and a link from the top to an upload
+// written with spaces in its name whole, as a relative one.
 func linkRefs(masked string, exists func(target string) bool, format bool) []relUploadRef {
 	var refs []relUploadRef
 	var opens formatOpeners
 	spaced := map[int][2]int{} // a "](" at the key: the spaced target's span
 	for _, l := range place.SpacedUploadLinks(masked, exists) {
-		if t := masked[l.Start:l.End]; !strings.HasPrefix(t, "/") && strings.Contains(t, " ") {
+		if t := masked[l.Start:l.End]; (format || !strings.HasPrefix(t, "/")) && strings.Contains(t, " ") {
 			spaced[l.Open] = [2]int{l.Start, l.End}
 		}
 	}
