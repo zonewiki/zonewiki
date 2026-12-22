@@ -47,9 +47,9 @@ type UploadPlan struct {
 	host   string
 	layout place.StoreLayout // the wiki's, the pages' rels read under it
 	// there: SpacedUploadLinks's exists for a page moving where it takes
-	// no copies (spacedUploadThere), whose relative links TakenText still
+	// no copies (uploadLooks.there), whose relative links TakenText still
 	// writes as the file's address
-	there func(slug string, from place.Place) func(target string) bool
+	there func(slug string, from place.Place) uploadsThere
 }
 
 // uploadCopy: one upload a move takes along: the page that takes it first
@@ -222,8 +222,9 @@ func (pg *Pages) ownHost() string {
 // whoever moves the page writes in.
 func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), layout: pg.Layout()}
-	plan.there = func(slug string, from place.Place) func(string) bool {
-		return pg.spacedUploadThere(slug, from, plan.host)
+	looks := uploadLooks{pg, map[place.Place]map[string]*uploadLook{}, map[place.Place]uploadNames{}}
+	plan.there = func(slug string, from place.Place) uploadsThere {
+		return looks.there(slug, from, plan.host)
 	}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range slices.Sorted(maps.Keys(moved)) {
@@ -237,8 +238,8 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 		} else if err != nil {
 			return UploadPlan{}, err // its links unknown: copies it may need not made
 		}
-		for _, u := range pg.uploadLinks(text, slug, from, plan.host) {
-			src, err := pg.uploadSource(slug, u)
+		for _, u := range pg.uploadLinks(text, slug, from, plan.host, plan.there(slug, from)) {
+			src, err := looks.source(slug, u)
 			if err != nil {
 				return UploadPlan{}, err
 			} else if src == nil {
@@ -263,27 +264,114 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 	return plan, nil
 }
 
-// uploadSource: the file of the space's uploads the link u of the page
-// slug names, as the store has it (Files.Stat); nil where no file of the
-// space's has that name (UploadPath refuses it, or it isn't there). Any
-// other error, what the store couldn't look at (an unreadable folder, a
-// link on the way, a folder at its name), refuses the move
+// maxFileName: the most bytes of a file's name on the file systems a wiki
+// is kept on.
+const maxFileName = 255
+
+// uploadLooks: a plan's looks at the store for uploads by name
+// (PlanUploads), each name of a place looked up once and its answer, a
+// failure too, kept for the whole plan: every walk of a page's text asks
+// for the same names, a long text for each many times, while no page can
+// be written; and the names of a place's files, listed once, so that only
+// a longer name one of them begins as is asked for (names).
+type uploadLooks struct {
+	pg     *Pages
+	seen   map[place.Place]map[string]*uploadLook
+	listed map[place.Place]uploadNames
+}
+
+// uploadLook: what the store has at an upload's rel (Files.Stat): the
+// file, or why it couldn't be looked at.
+type uploadLook struct {
+	rel  string
+	file storage.FileInfo
+	err  error
+}
+
+// at: the look at the file name of p's uploads; nil where no file of p's
+// has that name: UploadPath refuses it, it is longer than a file's name
+// can be (maxFileName), or it isn't there.
+func (l uploadLooks) at(p place.Place, name string) *uploadLook {
+	if len(name) > maxFileName {
+		return nil
+	}
+	look, seen := l.seen[p][name]
+	if seen {
+		return look
+	}
+	if rel, ok := l.pg.UploadPath(p, name); ok {
+		file, err := l.pg.FileStore().Stat(context.Background(), rel)
+		if !errors.Is(err, storage.ErrNotExist) {
+			look = &uploadLook{rel, file, err}
+		}
+	}
+	if l.seen[p] == nil {
+		l.seen[p] = map[string]*uploadLook{}
+	}
+	l.seen[p][name] = look
+	return look
+}
+
+// source: the file of the space's uploads the link u of the page slug
+// names, as the store has it; nil where no file of the space's has that
+// name (at). What the store couldn't look at (an unreadable folder, a
+// link on the way, a folder at its name) refuses the move
 // (msgMoveUploadUnreadable): never "not an upload", which would move the
 // page with a link to a file its new readers can't open.
-func (pg *Pages) uploadSource(slug string, u shownUpload) (*storage.FileInfo, error) {
-	rel, ok := pg.UploadPath(u.place, u.file)
-	if !ok {
+func (l uploadLooks) source(slug string, u shownUpload) (*storage.FileInfo, error) {
+	look := l.at(u.place, u.file)
+	if look == nil {
 		return nil, nil
 	}
-	st, err := pg.FileStore().Stat(context.Background(), rel)
-	switch {
-	case errors.Is(err, storage.ErrNotExist):
-		return nil, nil
-	case err != nil:
-		oplog.Logf("a move of %s can't look at %s: %v", slug, rel, err)
-		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, rel)
+	if look.err != nil {
+		oplog.Logf("a move of %s can't look at %s: %v", slug, look.rel, look.err)
+		return nil, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, look.rel)
 	}
-	return &st, nil
+	return &look.file, nil
+}
+
+// names: the names in p's uploads, whatever has them (a link and a folder
+// with a file in it too, which refuse a move: source); nil where the
+// store couldn't list them all, so every name is asked for.
+func (l uploadLooks) names(p place.Place) uploadNames {
+	names, listed := l.listed[p]
+	if listed {
+		return names
+	}
+	names = uploadNames{}
+	if folder, ok := l.pg.KeptFolder(p); ok {
+		err := l.pg.FileStore().Entries(context.Background(), storage.Under(folder), func(e storage.Entry) bool {
+			name, _, _ := strings.Cut(strings.TrimPrefix(e.Rel, folder+"/"), "/")
+			names = append(names, name)
+			return true
+		})
+		if err != nil {
+			oplog.Logf("a move can't list %s, so it looks each name up: %v", folder, err)
+			names = nil
+		}
+		slices.Sort(names)
+	}
+	l.listed[p] = names
+	return names
+}
+
+// there: what the text of the page slug in the place from (host: the
+// wiki's own) asks of the files there: exists, whether target, an
+// upload's address or a link relative to the page (ResolveUpload), names
+// one (at); a file the store couldn't look at counts as there, so the
+// move asks for it and refuses (source) rather than read its link short.
+func (l uploadLooks) there(slug string, from place.Place, host string) uploadsThere {
+	return uploadsThere{exists: func(target string) bool {
+		if r, ok := ParseUploadRef(target, host); ok {
+			p, _ := l.pg.AddressedPlace(r.Folder)
+			return l.at(p, r.File) != nil
+		}
+		name, ok := pagefiles.ResolveUploadIn(l.pg.Layout(), from, slug, target)
+		return ok && l.at(uploadsPlace(from), name) != nil
+	}, longer: longerNames(host, func(folder string) uploadNames {
+		p, _ := l.pg.AddressedPlace(folder)
+		return l.names(p)
+	})}
 }
 
 // shownUpload: a file of a place's uploads a page links to (uploadLinks):
@@ -301,7 +389,8 @@ type shownUpload struct {
 // its user's personal uploads, as an adopted folder's pages do, and those
 // of their other private spaces); and those of from's own its relative
 // links reach (relativeUploadRefs, resolved with slug: ResolveUpload).
-func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) []shownUpload {
+// there: of the files there, for the page.
+func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string, there uploadsThere) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
 	added := map[shownUpload]bool{}
@@ -310,14 +399,13 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) [
 			files, added[u] = append(files, u), true
 		}
 	}
-	there := pg.spacedUploadThere(slug, from, host)
-	refs := UploadRefs(masked, host, there)
+	refs := uploadRefs(masked, host, there)
 	for _, r := range refs {
 		if p, _ := pg.AddressedPlace(r.Folder); p.SamePeople(from) {
 			add(shownUpload{r.Folder, p, r.File})
 		}
 	}
-	for _, r := range relativeBeside(masked, refs, there) {
+	for _, r := range relativeBeside(masked, refs, there.exists) {
 		name, ok := pagefiles.ResolveUploadIn(pg.Layout(), from, slug, r.link)
 		if folder, addressed := uploadsPlace(from).AddressFolder(); ok && addressed {
 			add(shownUpload{folder, uploadsPlace(from), name})
@@ -332,38 +420,6 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) [
 func relativeBeside(masked string, refs []UploadRef, there func(target string) bool) []relUploadRef {
 	outer := refSpans(refs)
 	return slices.DeleteFunc(relativeUploadRefs(masked, there), func(r relUploadRef) bool { return outer.hold(r.start, r.end) })
-}
-
-// maxFileName: the most bytes of a file's name on the file systems a wiki
-// is kept on.
-const maxFileName = 255
-
-// spacedUploadThere: SpacedUploadLinks's exists for the text of the page
-// slug in the place from (host: the wiki's own): whether target, an
-// upload's address or a link relative to the page (ResolveUpload), names
-// a file that is there; a file the store couldn't look at counts as
-// there, so the move asks for it and refuses (uploadSource) rather than
-// read its link short; one longer than a file's name can be
-// (maxFileName) never is.
-func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) func(target string) bool {
-	return func(target string) bool {
-		var p place.Place
-		var name string
-		if r, ok := ParseUploadRef(target, host); ok {
-			p, _ = pg.AddressedPlace(r.Folder)
-			name = r.File
-		} else if name, ok = pagefiles.ResolveUploadIn(pg.Layout(), from, slug, target); ok {
-			p = uploadsPlace(from)
-		} else {
-			return false
-		}
-		rel, ok := pg.UploadPath(p, name)
-		if !ok || len(name) > maxFileName {
-			return false
-		}
-		_, err := pg.FileStore().Stat(context.Background(), rel)
-		return !errors.Is(err, storage.ErrNotExist)
-	}
 }
 
 // UploadRef: a link to an upload in a page's text (UploadRefs): where its
@@ -410,7 +466,12 @@ var uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~
 // spaces the text around it can't tell is taken whole where exists says
 // its file is there (place.SpacedUploadLinks).
 func UploadRefs(masked, host string, exists func(target string) bool) []UploadRef {
-	links, read := mdRefs(masked, exists, nil)
+	return uploadRefs(masked, host, uploadsThere{exists: exists})
+}
+
+// uploadRefs: UploadRefs, with what is known of the files there.
+func uploadRefs(masked, host string, there uploadsThere) []UploadRef {
+	links, read := mdRefs(masked, there.exists, nil)
 	links = append(links, attrRefs(masked, true)...)
 	var refs []UploadRef
 	for _, l := range links {
@@ -419,7 +480,7 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 			refs = append(refs, r)
 		}
 	}
-	words := &wordsWalk{s: masked, values: render.AttrValues([]byte(masked)), exists: exists, next: map[string]*nextByte{}}
+	words := &wordsWalk{s: masked, values: render.AttrValues([]byte(masked)), there: there, next: map[string]*nextByte{}}
 	for _, l := range viewedURLs(words, read) {
 		read = append(read, [2]int{l.start, l.end})
 		if r, ok := parseLinkedUpload(masked, l, host); ok {
@@ -524,18 +585,19 @@ func wordsUploadRefs(words *wordsWalk, host string, read [][2]int) []UploadRef {
 // at end, written out where no link stands: after a "<" or a quote only
 // up to what closes it on its line, spaces and all; else, at a line's
 // start, after a space or a "(", its first word; on from there to the
-// longest file there is (longerAddress). ok false: it names nothing (what
+// longest file there is (longerAddress), or that word
+// without a sentence's marks after it (unmarkedAddress). ok false: it names nothing (what
 // opens it isn't closed before another link, a space follows the "<", it
 // goes on into a folder or into a parenthesis of no file's name, or it is
 // part of another address: "?to=", "[::1]", "#").
 func (f *wordsWalk) wordsAddress(start, end int) (int, bool) {
-	masked, word, ok := f.s, end, true
+	masked, word, ok, bare := f.s, end, true, false
 	before := strings.TrimRight(masked[:start], " \t\r\n")
 	switch {
 	case strings.HasSuffix(before, "<"):
 		return f.closedAddress(start, end, ">", len(before) == start)
 	case start == 0 || len(before) < start || masked[start-1] == '(':
-		ok = end == len(masked) || masked[end] != '/'
+		ok, bare = end == len(masked) || masked[end] != '/', true
 	default:
 		q := masked[start-1 : start]
 		word, ok = f.closedAddress(start, end, q, q == `"` || q == "'")
@@ -544,7 +606,13 @@ func (f *wordsWalk) wordsAddress(start, end int) (int, bool) {
 		return 0, false
 	}
 	longer := f.longerAddress(start, word)
-	return longer, longer > word || word == len(masked) || masked[word] != '('
+	if longer > word || word < len(masked) && masked[word] == '(' {
+		return longer, longer > word
+	}
+	if bare {
+		word = f.unmarkedAddress(start, end)
+	}
+	return word, true
 }
 
 // closedAddress: the end of the address at start in the text, its first
@@ -731,13 +799,13 @@ var errUploadLinksOverlap = errors.New("two links to uploads overlap")
 // walkUploads: text with its links to uploads outside code re-pointed in
 // one pass, TakenText's walk with how a link is read and written left to
 // its funcs: each absolute one (UploadRefs; host the wiki's own address,
-// there SpacedUploadLinks's exists) is replaced by what abs returns where
+// there: of the files there) is replaced by what abs returns where
 // ok, then each relative one (relativeUploadRefs) by what rel returns
 // where ok; rel's error stops the walk, as does errUploadLinksOverlap.
 // The rest stays as written.
-func walkUploads(text, host string, there func(target string) bool, abs func(UploadRef) (string, bool), rel func(relUploadRef) (string, bool, error)) (string, error) {
-	refs := func(masked string) []UploadRef { return UploadRefs(masked, host, there) }
-	return walkUploadRefs(text, refs, there, abs, rel)
+func walkUploads(text, host string, there uploadsThere, abs func(UploadRef) (string, bool), rel func(relUploadRef) (string, bool, error)) (string, error) {
+	refs := func(masked string) []UploadRef { return uploadRefs(masked, host, there) }
+	return walkUploadRefs(text, refs, there.exists, abs, rel)
 }
 
 // WalkFormatUploads: walkUploads for the format step (design-6c): only
@@ -857,13 +925,17 @@ func walkUploadRefs(text string, refs func(masked string) []UploadRef, there fun
 	return mdtext.UnmaskCode(b.String(), stash), nil
 }
 
-// takes: SpacedUploadLinks's exists for TakenText of the page oldSlug in
-// the place from: whether target, an upload's address or a link relative
-// to the page, names a file the plan takes along for it, so a spaced name
+// takes: of the files there, for TakenText of the page oldSlug in the
+// place from: whether target, an upload's address or a link relative to
+// the page, names a file the plan takes along for it, so a spaced name
 // the text around it can't tell is read whole where uploadLinks read it so.
-func (plan UploadPlan) takes(oldSlug string, from place.Place) func(target string) bool {
-	taken := plan.names[oldSlug]
-	return func(target string) bool {
+func (plan UploadPlan) takes(oldSlug string, from place.Place) uploadsThere {
+	taken, names := plan.names[oldSlug], map[string]uploadNames{}
+	for _, key := range slices.Sorted(maps.Keys(taken)) {
+		i := strings.LastIndexByte(key, '/')
+		names[key[:i]] = append(names[key[:i]], key[i+1:])
+	}
+	return uploadsThere{exists: func(target string) bool {
 		if r, ok := ParseUploadRef(target, plan.host); ok {
 			_, ok = taken[r.Folder+"/"+r.File]
 			return ok
@@ -872,7 +944,12 @@ func (plan UploadPlan) takes(oldSlug string, from place.Place) func(target strin
 		key, keyed := uploadKey(from, name)
 		_, in := taken[key]
 		return ok && keyed && in
-	}
+	}, longer: longerNames(plan.host, func(folder string) uploadNames {
+		if names[folder] == nil {
+			return uploadNames{} // none taken
+		}
+		return names[folder]
+	})}
 }
 
 // stagingPrefix: what begins the name of a copy a move has written and not

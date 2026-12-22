@@ -68,7 +68,7 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 	if !takesUploads(plan.layout, from, to) && plan.there != nil {
 		there = plan.there(oldSlug, from)
 	}
-	for _, r := range UploadRefs(masked, plan.host, there) {
+	for _, r := range uploadRefs(masked, plan.host, there) {
 		if name, ok := plan.names[oldSlug][r.Folder+"/"+r.File]; ok {
 			u := pagefiles.UploadURL(to, name)
 			if r.Addr {
@@ -77,7 +77,7 @@ func textWalksTakenBefore(plan UploadPlan, oldSlug, newSlug string, from, to pla
 			edits = append(edits, edit{r.start, r.end, r.Site + u + r.Keep})
 		}
 	}
-	for _, r := range relativeUploadRefs(masked, there) {
+	for _, r := range relativeUploadRefs(masked, there.exists) {
 		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.link)
 		if !ok {
 			continue

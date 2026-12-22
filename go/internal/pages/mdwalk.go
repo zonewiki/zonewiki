@@ -255,14 +255,47 @@ func (w *mdWalk) opener(i int) int {
 	return w.open[len(w.open)-1]
 }
 
+// uploadsThere: what a text's addresses ask of the files there: exists
+// (SpacedUploadLinks's), whether target names one (nil: not known), and
+// longer, whether one's name may begin with target's and go on, so that
+// only then a longer one is asked for (nil: always).
+type uploadsThere struct{ exists, longer func(target string) bool }
+
+// goesOn: whether a longer name than target's may be there (longer).
+func (t uploadsThere) goesOn(target string) bool { return t.longer == nil || t.longer(target) }
+
+// uploadNames: names of files, sorted; nil: not known.
+type uploadNames []string
+
+// goOn: whether one of them begins with name and goes on.
+func (n uploadNames) goOn(name string) bool {
+	i := sort.Search(len(n), func(i int) bool { return n[i] > name })
+	return n == nil || i < len(n) && strings.HasPrefix(n[i], name)
+}
+
+// longerNames: uploadsThere's longer by the names in each folder an
+// address names (host: the wiki's own). A name is asked for decoded and
+// as written, which it is read as where what follows can't be decoded
+// ("a%20b 5% x"); what is no address yet may go on to one.
+func longerNames(host string, in func(folder string) uploadNames) func(target string) bool {
+	return func(target string) bool {
+		r, ok := ParseUploadRef(target, host)
+		if !ok {
+			return true
+		}
+		names := in(r.Folder)
+		return names.goOn(r.File) || names.goOn(target[strings.LastIndexByte(target, '/')+1:])
+	}
+}
+
 // wordsWalk: the text s as addresses written out in it are read
 // (wordsAddress, viewedURLs): the values of its tags' attributes, sorted;
-// exists, whether an address names a file there is (nil: not known); and
-// where each of some texts comes next (nextByte).
+// what it asks of the files there; and where each of some texts comes
+// next (nextByte).
 type wordsWalk struct {
 	s      string
 	values []render.AttrValue
-	exists func(target string) bool
+	there  uploadsThere
 	next   map[string]*nextByte
 }
 
@@ -302,14 +335,19 @@ const maxWordsName = 1024
 // "/", an angle bracket or into another link.
 func (f *wordsWalk) longerAddress(start, end int) int {
 	s := f.s[:f.valueEnd(start)]
-	if f.exists == nil || strings.ContainsAny(s[start:end], "?#") {
+	if f.there.exists == nil || strings.ContainsAny(s[start:end], "?#") || !f.there.goesOn(s[start:end]) {
 		return end
 	}
 	from := end
 	for i := from; i <= from+maxWordsName; {
 		r, size := utf8.DecodeRuneInString(s[i:])
-		if i > from && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !mdSpace(s[i-1]) && f.exists(s[start:i]) {
-			end = i
+		if i > from && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !mdSpace(s[i-1]) {
+			if f.there.exists(s[start:i]) {
+				end = i
+			}
+			if !f.there.goesOn(s[start:i]) {
+				break
+			}
 		}
 		if size == 0 || strings.ContainsRune("\n/<>?#", r) || strings.HasPrefix(s[i:], "](") {
 			break
@@ -317,6 +355,30 @@ func (f *wordsWalk) longerAddress(start, end int) int {
 		i += size
 	}
 	return end
+}
+
+// unmarkedAddress: where the address at start in the text, its first word
+// up to end, ends as the longest name that is a file's with some or none
+// of the punctuation at the word's end, a sentence's ("a.png" for
+// "a.png."; not of an escape's "\\"); end where none is.
+func (f *wordsWalk) unmarkedAddress(start, end int) int {
+	name := start + strings.LastIndexByte(f.s[start:end], '/') + 1
+	marks := name + len(strings.TrimRightFunc(f.s[name:end], func(r rune) bool { return unicode.IsPunct(r) && r != '\\' }))
+	if f.there.exists == nil || marks == end || strings.ContainsAny(f.s[name:end], "?#") {
+		return end
+	}
+	longest := end
+	for i := marks; i <= min(end, name+maxWordsName); {
+		if f.there.exists(f.s[start:i]) {
+			longest = i
+		}
+		if i == end || !f.there.goesOn(f.s[start:i]) {
+			break
+		}
+		_, size := utf8.DecodeRuneInString(f.s[i:])
+		i += size
+	}
+	return longest
 }
 
 // textSpans: parts of a text (start, end), sorted by their start, and how

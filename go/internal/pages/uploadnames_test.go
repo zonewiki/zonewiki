@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,7 +23,7 @@ func TestAnUploadAddressNamesTheLongestFileThereIs(t *testing.T) {
 	const wiki = "https://wiki.example.org"
 	there := func(target string) bool {
 		r, ok := ParseUploadRef(target, "wiki.example.org")
-		return ok && r.Folder == "spaces/dev" && slices.Contains(append([]string{`My" class="Deck.pdf`}, uploadNamesFiles...), r.File)
+		return ok && r.Folder == "spaces/dev" && slices.Contains(append([]string{`My" class="Deck.pdf`, "v1", "v1.", "My. Deck"}, uploadNamesFiles...), r.File)
 	}
 	for text, want := range map[string]string{
 		// in words
@@ -47,6 +48,21 @@ func TestAnUploadAddressNamesTheLongestFileThereIs(t *testing.T) {
 		"- [x]: /uploads/dev/Report (1).pdf":                       "Report (1).pdf",
 		"see /uploads/dev/a.png and /uploads/dev/b.png":            "a.png|b.png",
 		"see /uploads/dev/My" + strings.Repeat(" ", 2000) + "Deck": "My",
+		// a sentence's own marks after a first word
+		"see /uploads/dev/a.png.":                                        "a.png",
+		"see /uploads/dev/a.png, and":                                    "a.png",
+		"/spaces/dev/_assets/a.png!!":                                    "a.png",
+		"see /uploads/dev/a.png…":                                        "a.png",
+		"see /uploads/dev/v1.":                                           "v1.", // a file of that name
+		"see /uploads/dev/v1..":                                          "v1.",
+		"see /uploads/dev/My. Deck":                                      "My. Deck",
+		"see /uploads/dev/c.png.":                                        "c.png.", // no such file, as written
+		"see /uploads/dev/a.png.bak":                                     "a.png.bak",
+		"see /uploads/dev/...":                                           "...",
+		"see /uploads/dev/a.png?p=1.":                                    "a.png?p=1.",
+		"see /uploads/dev/a.png./b":                                      "",
+		`"/uploads/dev/a.png."`:                                          "a.png.", // quoted, as written
+		"see /uploads/dev/a.png" + strings.Repeat(".", 2000) + " and on": "a.png",
 		// a bare URL
 		"see " + wiki + "/uploads/dev/Bob's.pdf here":            "Bob's.pdf",
 		"see " + wiki + "/spaces/dev/_assets/Bob's.pdf here":     "Bob's.pdf",
@@ -127,6 +143,7 @@ func TestAnUploadAddressEndsWhereItsLinkDoes(t *testing.T) {
 func TestAMovedPageCopiesTheFilesItShowsAndNoOther(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat(" and more words", 60) // longer than a name can be
+	name := strings.Repeat("a", maxFileName+1)    // no file's either
 	for text, want := range map[string]struct {
 		text   string
 		copied []string
@@ -139,6 +156,13 @@ func TestAMovedPageCopiesTheFilesItShowsAndNoOther(t *testing.T) {
 		"see /uploads/dev/My Deck.pdf now":                       {"see /uploads/ops/My%20Deck.pdf now", []string{"My Deck.pdf"}},
 		"see /uploads/dev/Bob's.pdf now":                         {"see /uploads/ops/Bob%27s.pdf now", []string{"Bob's.pdf"}},
 		"see /uploads/dev/a.png" + long:                          {"see /uploads/ops/a.png" + long, []string{"a.png"}},
+		"see /uploads/dev/a.png.":                                {"see /uploads/ops/a.png.", []string{"a.png"}},
+		"see /uploads/dev/a.png, and":                            {"see /uploads/ops/a.png, and", []string{"a.png"}},
+		"see /uploads/far/a.png.":                                {"see /uploads/far/a.png.", nil},
+		"see /uploads/dev/" + name + " now":                      {"see /uploads/dev/" + name + " now", nil},
+		"[a](/uploads/dev/" + name + ")":                         {"[a](/uploads/dev/" + name + ")", nil},
+		"see https://wiki.example.org/uploads/dev/" + name:       {"see https://wiki.example.org/uploads/dev/" + name, nil},
+		"[a](_assets/" + name + ") /uploads/dev/a.png":           {"[a](_assets/" + name + ") /uploads/ops/a.png", []string{"a.png"}},
 		"see /uploads/far/My Deck.pdf now":                       {"see /uploads/far/My Deck.pdf now", nil},
 		`<a href="/uploads/dev/a.png?[y](_assets/b.png)">x</a>`:  {`<a href="/uploads/ops/a.png?[y](_assets/b.png)">x</a>`, []string{"a.png"}},
 	} {
@@ -204,5 +228,115 @@ func TestOnSQLiteAMoveRefusesALongerNameTheStoreCantLookAt(t *testing.T) {
 	}
 	if storeHas(cn, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("ops"), "My"))) {
 		t.Error("ops has the file the first word names")
+	}
+}
+
+// A move's plan looks each name up once, however often its pages' texts
+// ask for it, and a longer one only where a file's name begins so: a long
+// text holds the pages no longer than the names there need. The next plan
+// looks again.
+func TestOnSQLiteAMovesPlanLooksANameUpOnce(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "a move's plan looking a name up once")
+	cn := movesWiki(t)
+	dev := func(n string) string { return layouttest.Uploads(layouttest.Space("dev"), n) }
+	for _, n := range []string{"a.png", "a.png and more of it.pdf"} {
+		movesPutFile(t, cn, dev(n), []byte("dev's"))
+	}
+	const line = "see /uploads/dev/a.png and more, [b](_assets/no b.png), /uploads/dev/no.png.\n"
+	moved := map[string]string{}
+	for _, n := range []string{"y", "z"} {
+		movesPutFile(t, cn, layouttest.Space("dev", n)+".md", []byte(strings.Repeat(line, 50)))
+		moved[layouttest.Space("dev", n)] = layouttest.Space("ops", n)
+	}
+	movesHistoryOn(t, cn)
+	looks := map[string]int{}
+	*fault = func(op, arg string) error {
+		if op == "Files.Stat" && strings.HasPrefix(arg, dev("")) {
+			looks[arg]++
+		}
+		return nil
+	}
+	for plans := 1; plans <= 2; plans++ {
+		if plan, err := cn.PlanUploads(moved); err != nil || len(plan.Copies) != 1 {
+			t.Fatalf("%d copies, %v", len(plan.Copies), err)
+		}
+		for _, n := range []string{"a.png", "a.png and more", "no b.png", "no.png"} {
+			if looks[dev(n)] == 0 {
+				t.Errorf("%s never looked up", n)
+			}
+		}
+		if len(looks) != 6 { // up to "a.png and more," none begins with
+			t.Errorf("looked up %d names: %v", len(looks), slices.Sorted(maps.Keys(looks)))
+		}
+		for rel, n := range looks {
+			if n != plans {
+				t.Errorf("%s looked up %d times in %d plans", rel, n, plans)
+			}
+		}
+	}
+}
+
+// A name the store couldn't look at once refuses the move, whatever a
+// later look would say: read as not there, the page would leave its file
+// behind, untold.
+func TestOnSQLiteANameUnreadOnceRefusesTheMove(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "a name the store couldn't look at once")
+	cn := movesWiki(t)
+	from := layouttest.Space("dev", "y")
+	movesPutFile(t, cn, layouttest.Uploads(layouttest.Space("dev"), "My Deck.pdf"), []byte("dev's"))
+	movesPutFile(t, cn, from+".md", []byte("see /uploads/dev/My Deck.pdf now\n"))
+	movesHistoryOn(t, cn)
+	rel, failed := layouttest.Uploads(layouttest.Space("dev"), "My Deck.pdf"), false
+	*fault = func(op, arg string) error {
+		if op != "Files.Stat" || arg != rel || failed {
+			return nil
+		}
+		failed = true
+		return errX4Unreadable
+	}
+	_, err := cn.PlanUploads(map[string]string{from: layouttest.Space("ops", "x2")})
+	if err == nil || !strings.Contains(err.Error(), "My Deck.pdf can't be read") {
+		t.Errorf("the plan with a file unread once: %v", err)
+	}
+}
+
+// Where a place's names can't all be listed each longer name is asked for,
+// so a file there is found all the same, none read as not there.
+func TestOnSQLiteAMoveFindsALongerNameWhereNoneCanBeListed(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "a longer name in a folder that can't be listed")
+	cn := movesWiki(t)
+	from, dev := layouttest.Space("dev", "y"), layouttest.Uploads(layouttest.Space("dev"), "My Deck.pdf")
+	movesPutFile(t, cn, dev, []byte("dev's"))
+	movesPutFile(t, cn, from+".md", []byte("see /uploads/dev/My Deck.pdf. Now\n"))
+	movesHistoryOn(t, cn)
+	*fault = x4Failing("Files.Entries")
+	plan, err := cn.PlanUploads(map[string]string{from: layouttest.Space("ops", "x2")})
+	if err != nil || len(plan.Copies) != 1 || plan.Copies[0].Src != dev {
+		t.Errorf("the plan with a folder not listed: %+v, %v", plan.Copies, err)
+	}
+}
+
+// The names a longer one is asked for by: decoded or as written, whatever
+// follows; a name that is whole goes on to none.
+func TestALongerUploadNameIsAskedForWhereOneBeginsSo(t *testing.T) {
+	t.Parallel()
+	names := uploadNames{"My", "My Deck.pdf", "a%20b 5% x", "x"}
+	longer := longerNames("wiki.example.org", func(folder string) uploadNames {
+		if folder != "spaces/dev" {
+			return uploadNames{}
+		}
+		return names
+	})
+	for target, want := range map[string]bool{
+		"/uploads/dev/My": true, "/uploads/dev/My%20Deck": true, "/uploads/dev/My Deck.pdf": false, "/uploads/dev/My Talk": false,
+		"/uploads/dev/a%20b": true, "/uploads/dev/x": false, "/uploads/ops/My": false,
+		"https://wiki.example.org/uploads/dev/": true, // no name yet
+	} {
+		if got := longer(target); got != want {
+			t.Errorf("%s goes on: %v, want %v", target, got, want)
+		}
+	}
+	if !uploadNames(nil).goOn("x") {
+		t.Error("of names not known none goes on")
 	}
 }
