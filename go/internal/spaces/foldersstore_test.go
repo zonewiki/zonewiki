@@ -11,8 +11,10 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
 // foldersOnStores: run on a wiki kept in git's store and, under the tag
@@ -57,6 +59,38 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 		}
 		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); again || err != nil {
 			t.Errorf("the space still holds its page: again %v, %v", again, err)
+		}
+	})
+}
+
+// A folder of uploads alone is in the way under SpaceStores, whose spaces
+// move whole; under OneStore it isn't (the uploads Share… left there), but
+// one page more is.
+func TestAFolderOfUploadsAloneIsInTheWayByLayout(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
+		alice := access.AsUser("alice")
+		sp, p := privateChecksSpace(t, wk, "shed")
+		text := "x"
+		spacesWriteSpace(t, wk, "~alice/shed", "title = Mine\n") // its store made, where the upload lands
+		wk.PageStore()
+		spacesSQLiteLand(t, wk, "alice", layouttest.Private("alice", "shed", "_assets/x.png"), &text)
+		privateFileGone(t, wk, "shed")
+		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("under SpaceStores: %v, want refused as there", err)
+		}
+		wk.SplitStores(place.OneStore, []storage.StoreKey{""})
+		wk.PageStore()
+		folder, _ := place.OneStore.PrivateSpaceFolder("alice", "shed")
+		spacesByHand(t, wk, folder+"/_assets/x.png", text)
+		if err := wk.folderInTheWay(alice, sp, p); err != nil {
+			t.Errorf("under OneStore: %v, want let by", err)
+		}
+		if held, _, err := wk.FolderUse(folder); !held || err != nil {
+			t.Errorf("the uploads aren't seen there: %v, %v", held, err)
+		}
+		spacesByHand(t, wk, folder+"/x.md", text)
+		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("under OneStore, with a page: %v, want refused as there", err)
 		}
 	})
 }

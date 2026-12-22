@@ -252,11 +252,7 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 			// What a removed private space left is no space's: its folder is
 			// named, whatever is in it; a file of a space's own is named itself.
 			if strings.HasPrefix(name, "her removed") || name == "a kept list of the name" {
-				want := makePrivateNoSpacesSaid("~/alice/shed")
-				if store.OpenerInUse() != nil {
-					want = "Only me" // its lists may be named first (msgMakePrivateListsKept)
-				}
-				if !strings.Contains(err.Error(), want) {
+				if want := makePrivateNoSpacesSaid("~/alice/shed"); !strings.Contains(err.Error(), want) {
 					t.Errorf("the refusal doesn't say %q: %v", want, err)
 				}
 			} else if strings.Contains(name, "unreadable") && !strings.Contains(err.Error(), "/_tasks") {

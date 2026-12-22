@@ -310,11 +310,14 @@ func (sps *Spaces) makePrivateRefused(user access.Asker, sp people.Space, p plac
 }
 
 // folderInTheWay: the refusal of making the space sp (at p) private where
-// a folder of its name holding pages is in user's Private, or a link, a
+// a folder of its name holding anything is in user's Private, or a link, a
 // file or a folder that can't be looked at to the end; nil where none is,
-// or the folder holds no page: the uploads Share… left there, which
-// become the private space's own again (a page or upload of the same name
-// as one moved is refused or numbered by the move, never written over).
+// or, under OneStore, the folder holds no page: the uploads Share… left
+// there, which become the private space's own again (a page or upload of
+// the same name as one moved is refused or numbered by the move, never
+// written over). Under SpaceStores the space's folder moves whole, only to
+// where nothing is (spaceMoveFolderFree), so uploads alone refuse it here,
+// before the question.
 // A folder holding pages where the space holds none is Make private
 // again's (makePrivateAgain), asked before this.
 func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Place) error {
@@ -328,7 +331,7 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 		oplog.Logf("%s couldn't all be looked at, so no space is made private into it: %v", to, err)
 	case !held:
 		return nil
-	case !notFolder:
+	case !notFolder && sps.Layout() == place.OneStore:
 		if pages, err := sps.folderMoves(to, to); err != nil || len(pages) == 0 {
 			return err
 		}

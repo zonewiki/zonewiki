@@ -190,8 +190,8 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 }
 
 // What is in the way refuses it before anything moves: a private space of the name,
-// a folder of Private holding a page where its folder would land, or a
-// link or a file there. A folder holding only uploads doesn't.
+// a folder of Private where its folder would land, one holding only
+// uploads too, or a link or a file there.
 func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 	alice := access.AsUser("alice")
 	for _, c := range []struct {
