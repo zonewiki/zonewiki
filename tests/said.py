@@ -214,7 +214,7 @@ END_ALONE_FILES = ("You alone are in it, but an admin can restore it later and a
                    "who then read its pages' past and open its files.")  # msgSpaceEndAloneFiles
 END_ALONE_FILES_MAKE_PRIVATE = ("You alone are in it, but an admin can restore it later and add members, "
                                 "who then read its pages' past and open its files: to close it for good instead, "
-                                "choose Make private, which takes its pages along and deletes the files they don't show."
+                                "choose Make private, which takes its pages and files along."
                                 )  # msgSpaceEndAloneFilesMakePrivate
 END_FILES_STAY = ("Its files stay closed with it: no one opens them while it is removed, "
                   "and Restore brings them back.")  # msgSpaceEndFilesStay, after a delete's or move's question

@@ -154,9 +154,9 @@ const (
 	msgSpaceEndAlone            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
 	msgSpaceEndAloneMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
 	// The same where its uploads stay closed with it too (UploadsKept):
-	// Make private takes along only the files its pages show.
+	// Make private takes them along with its pages.
 	msgSpaceEndAloneFiles            message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files."
-	msgSpaceEndAloneFilesMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages along and deletes the files they don't show."
+	msgSpaceEndAloneFilesMakePrivate message = "%s You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages and files along."
 	// The question (%s) with the task lists that close with the space
 	// (listsSaid).
 	msgSpaceEndListsClose message = "%s Its %s close with it: no one sees them while it is removed, and Restore brings them back as they were."
@@ -239,7 +239,7 @@ const (
 	// private space made but the made space not removed.
 	msgMakePrivateListsGo         message = "%s Its task lists %s go along: %s, each with its comments and history. No one is assigned to them or follows them there."
 	msgMakePrivateListFolder      message = "Nothing was made private: %s has a list folder %s that no list of it names. Move or delete the folder first."
-	msgMakePrivateListsKept       message = "Nothing was made private: your Private still has the task lists of a private space %s you removed, kept in its folder. Make the space %s again under Make a space with Only me to bring them back, delete its lists with their tasks moved to another list, move its Inbox's tasks to one too, and remove it again."
+	msgMakePrivateListsKept       message = "Nothing was made private: your Private still has the task lists of a private space %s you removed, kept in its folder. Make the space %s again under Make a space with Only me to bring them back, move the pages of the space you are making private into it, then choose Make private again, which takes its task lists along."
 	msgMakePrivateListsLeft       message = "Its pages are in %s, but %s still holds %s, yours alone as before, so it isn't removed: Make private again finishes it."
 	msgMakePrivateTasksUnreadable message = "Its pages are in %s, but %s can't be read, so what %s still holds isn't known, and it isn't removed. Fix it or bring it back from its history, and Make private again finishes it."
 	msgMakePrivateEmptyNotEnded   message = "Its pages and task lists are in your private space %s, but the space %s isn't removed: Make private again finishes it."

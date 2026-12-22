@@ -246,7 +246,7 @@ func endFilesWordsAsked(t *testing.T, wk *spacesTestWiki, pages string, sharing 
 // End's question says that a space's files stay closed with it and come
 // back with Restore, whether its pages are deleted or moved or it holds
 // none; to one alone in it, that members an admin adds open its files
-// too, and Make private, where offered, not as taking the files along.
+// too, and Make private, where offered, as taking the files along.
 // Without files it is as it was.
 func TestEndSaysItsFilesStayAndComeBack(t *testing.T) {
 	t.Parallel()
@@ -258,7 +258,7 @@ func TestEndSaysItsFilesStayAndComeBack(t *testing.T) {
 		alone     = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past."
 		aloneMP   = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past: to take its pages along for good, choose Make private instead."
 		aloneF    = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files."
-		aloneFMP  = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages along and deletes the files they don't show."
+		aloneFMP  = " You alone are in it, but an admin can restore it later and add members, who then read its pages' past and open its files: to close it for good instead, choose Make private, which takes its pages and files along."
 	)
 	for _, c := range []struct {
 		name, pages    string
