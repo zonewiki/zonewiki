@@ -90,7 +90,8 @@ func TestUnlistedFiles(t *testing.T) {
 
 // PrivateHolders names every user with a private space's folder, listed
 // or not, by the space's name; none for a link, a file or the personal
-// space; an error where a user's folder can't be listed.
+// space; an error where a user's folder, or that of them all, can't be
+// listed.
 func TestPrivateHolders(t *testing.T) {
 	st := unlistedStore(t)
 	ghost := filepath.Join(st.Cfg.Data, "~", "ghost")
@@ -101,12 +102,14 @@ func TestPrivateHolders(t *testing.T) {
 	if got, err := st.PrivateHolders(); err != nil || len(got) != 1 || !slices.Equal(got["shed"], []string{"ghost"}) {
 		t.Errorf("the holders: %q, %v", got, err)
 	}
-	modetest.Unreadable(t, ghost)
-	if got, err := st.PrivateHolders(); err == nil {
-		t.Errorf("a user's folder that can't be listed: %q", got)
-	}
-	if err := os.Chmod(ghost, 0o755); err != nil {
-		t.Fatal(err)
+	for _, dir := range []string{ghost, filepath.Dir(ghost)} {
+		modetest.Unreadable(t, dir)
+		if got, err := st.PrivateHolders(); err == nil {
+			t.Errorf("%s can't be listed: %q", dir, got)
+		}
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	storeWayLinked(t, st, "~/ghost")
 	if got, err := st.PrivateHolders(); err != nil || len(got) != 0 {

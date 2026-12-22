@@ -1,7 +1,9 @@
 package access
 
 import (
+	"database/sql"
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,6 +158,14 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 			return func() { mustDo(t, os.Chmod(dir, 0o700)); ac.TakeSpacesNow() }
 		}
 	}
+	unlisted := func(folder string) func(*testing.T, *Access) func() { // searched still, so what is in it opens
+		return func(t *testing.T, ac *Access) func() {
+			dir := filepath.Join(ac.Cfg.Data, folder)
+			modetest.Unreadable(t, dir)
+			mustDo(t, os.Chmod(dir, 0o300))
+			return func() { mustDo(t, os.Chmod(dir, 0o755)) }
+		}
+	}
 	shed := func(t *testing.T) *Access { return everMadePrivate(t, "members = owner:owns\n") }
 	for _, c := range []struct {
 		name string
@@ -185,6 +195,9 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		}},
 		{"the spaces' files not listed", "", shed, unread(0)},
 		{"the spaces' files not to be looked at", "", shed, unread(0o400)},
+		{"the wiki's top not listed", "a folder's mode", spaceListsWiki, unlisted("")},
+		{"the users' folder not listed", "a folder's mode", shed, unlisted("~")},
+		{"a user's folder not listed", "a folder's mode", shed, unlisted("~/owner")},
 		{"Make private under way", "", spaceListsWiki, intent(store.SpacePrivate, "frsh", "~/owner/frsh")},
 		{"Share… under way", "", spaceListsWiki, intent(store.SpaceShare, "~/owner/frsh", "frsh")},
 		{"the open moves unread", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
@@ -211,6 +224,25 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 			everMadeShown(t, ac, "mended", "nolist", true, outsider)
 		})
 	}
+}
+
+// On SQLite too a user's private spaces that can't be listed (a damaged
+// row of the database, not the first of the user's, which the users'
+// listing reads) are never read as none.
+func TestTheListNamesArentKnownPastADamagedRow(t *testing.T) {
+	if store.OpenerInUse() == nil {
+		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
+	}
+	t.Parallel()
+	ac, outsider := everMadePrivate(t, "members = owner:owns\n"), AsUser("outsider")
+	putTestFile(t, ac, "~/owner/trips/x.md", "# X\n") // no space's file: only the listing reads its row
+	everMadeShown(t, ac, "before", "nolist", true, outsider)
+	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.Join(ac.Cfg.Data, store.DBName)}).EscapedPath()+"?_pragma=busy_timeout(10000)")
+	mustDo(t, err)
+	defer db.Close()
+	_, err = db.Exec("UPDATE entries SET stamp = 'broken' WHERE rel = '~/owner/trips/x.md'")
+	mustDo(t, err)
+	everMadeShown(t, ac, "damaged", "nolist", false, outsider)
 }
 
 // A file that can't be read hides only what it may stand for: with no
