@@ -95,6 +95,10 @@ const (
 	MsgFolderMoveUnread     message = "Nothing was moved: %s/ holds a page that couldn't be read. Try again later, or move the pages one by one."
 	MsgFolderDeleteUnread   message = "Nothing was deleted: %s/ holds a page that couldn't be read. Try again later, or delete the pages one by one."
 	msgFolderNothingMoved   message = "Nothing was moved: %s"
+	// msgSpaceEmptied: all of a private space's pages moved
+	// (EmptiedSpaceSaid); msgSpaceEmptiedHome: but its untouched home.
+	msgSpaceEmptied     message = "The private space the pages came from is still there: Remove… under Settings › Spaces closes it when you no longer need it."
+	msgSpaceEmptiedHome message = "The private space the pages came from is still there, and its home page, still as Zonewiki wrote it, stayed in it: Remove… under Settings › Spaces closes it when you no longer need it."
 )
 
 // A moving page's uploads taken along (planUploads, MoveWithLinks).

@@ -18,8 +18,8 @@ var pagesForDoors = []string{
 	// moved meanwhile, a note pending, the changes an undo refused named
 	// again in Changes' address, the old copy a move across stores kept
 	// (said in fixed words after the web's move), a tag's rename made in
-	// some spaces only.
-	"ConflictBlocks", "IsNoPage", "MdLinkMisses", "OldCopy", "Partly",
+	// some spaces only, the private space a move emptied, still there.
+	"ConflictBlocks", "EmptiedSpaceSaid", "IsNoPage", "MdLinkMisses", "OldCopy", "Partly",
 	"PendingNote", "PendingPagesNote", "TagRenamedInPartSaid", "UndoRefusedNames", "UploadedMeanwhile",
 	// A pure function of a typed name: the refusal of one the layout's
 	// Slug slugs to nothing (a climb, "!!!"), which the web's new page,

@@ -531,6 +531,9 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 	if len(moves) > movesShown {
 		out = append(out, fmt.Sprintf("… and %d more", len(moves)-movesShown))
 	}
+	if said := pages.EmptiedSpaceSaid(tl.wk.Pages.EmptiedSpace(user, folder, moves)); said != "" {
+		out = append(out, said)
+	}
 	return strings.Join(out, "\n") + pages.PendingPagesNote(kept, folder+"/") + left, nil
 }
 

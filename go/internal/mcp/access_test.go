@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -446,6 +447,55 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 	for _, slug := range []string{"dev/a", "~/alice/journal/day"} {
 		if _, err := wk.Access.PageStore().Stat(context.Background(), slug); err != nil {
 			t.Errorf("%s moved", slug)
+		}
+	}
+}
+
+// rename_page of alice's own private space's folder asks first, naming
+// its confirm, then moves its pages and says that the space is still
+// there and that its untouched home stayed.
+func TestRenamePageMovesAPrivateSpaceWhole(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	tl, alice := toolsFor(wk), access.AsUser("alice")
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err := wk.Spaces.MakePrivateSpaceOp(ph, alice, "journal", "Journal")
+		if err == nil {
+			_, err = wk.Pages.EnsurePrivateHome(ph, alice, "journal")
+		}
+		if err == nil {
+			err = wk.Pages.CreatePageOp(ph, alice, "~/alice/journal/day", "# Day\n", "")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	storetest.GitOn(t, wk.Store)
+	move := func(more jsonobj.Obj) (string, error) {
+		args := jsonobj.Obj{"slug": json.RawMessage(`"~/alice/journal/"`), "new_slug": json.RawMessage(`"dev"`)}
+		maps.Copy(args, more)
+		return writeHeld(tl, (*Tools).renamePageTool, args, "", alice)
+	}
+	_, err := move(nil)
+	if err == nil {
+		t.Fatal("the move asks nothing")
+	}
+	confirm := regexp.MustCompile(`confirm="([^"]+)"`).FindStringSubmatch(err.Error())
+	if confirm == nil || !strings.HasPrefix(confirm[1], "dev#") {
+		t.Fatalf("the question gives no confirm of dev: %v", err)
+	}
+	out, err := move(jsonobj.Obj{"confirm": json.RawMessage(strconv.Quote(confirm[1]))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Moved folder ~/alice/journal/ to dev/: 1 page.", "is still there", "its home page, still as Zonewiki wrote it, stayed in it"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the answer lacks %q:\n%s", want, out)
+		}
+	}
+	for slug, there := range map[string]bool{"dev/day": true, "~/alice/journal/day": false, "~/alice/journal/index": true} {
+		if _, err := wk.Access.PageStore().Stat(context.Background(), slug); (err == nil) != there {
+			t.Errorf("%s there: %v, want %v", slug, err == nil, there)
 		}
 	}
 }

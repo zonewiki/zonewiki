@@ -36,6 +36,7 @@ type folderView struct {
 	NewHref        string      // New page here, where the asker writes; "" elsewhere
 	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
 	OldCopy        string      // after a move across stores that kept the old copy (oldCopyNote); "" else
+	Emptied        string      // after a move of all of a private space: that it is still there (pages.EmptiedSpaceSaid); "" else
 }
 
 // folderMove: the Move folder… dialog (folderMoveAsk): the spaces it
@@ -76,7 +77,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceIn(folder)) // the place of what is in it, as PlaceAt asks
-	v := &folderView{Folder: folder, ByEdit: byEdit, OldCopy: sv.oldCopyNote(rq, r.URL.Query())}
+	v := &folderView{Folder: folder, ByEdit: byEdit, OldCopy: sv.oldCopyNote(rq, r.URL.Query()), Emptied: pages.EmptiedSpaceSaid(r.URL.Query().Get("emptied"))}
 	for _, p := range list.Pages {
 		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.Pages.FmtDate(p.Edited)})
 	}
@@ -240,7 +241,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 	if to == sv.wk.Store.Layout().MainFolder() {
 		to = "" // the main space's top, however named: the operation's refusal of no folder
 	}
-	_, _, _, err := sv.wk.Pages.MoveFolderOp(ph, userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	moves, _, _, err := sv.wk.Pages.MoveFolderOp(ph, userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	back := folderURL(folder) + "?move_to=" + quote(to)
 	if errors.As(err, new(*shared.AskError)) {
 		http.Redirect(w, r, back, http.StatusFound)
@@ -258,5 +259,18 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		}
 		return
 	}
-	http.Redirect(w, r, folderURL(to)+oldCopy, http.StatusFound)
+	http.Redirect(w, r, folderURL(to)+withEmptied(oldCopy, sv.wk.Pages.EmptiedSpace(userOf(r), folder, moves)), http.StatusFound)
+}
+
+// withEmptied: the query a folder's move goes on with (oldCopyQuery's or
+// ""), kind added: what pages.EmptiedSpace says of the space it left, a
+// code the folder view says in fixed words (pages.EmptiedSpaceSaid).
+func withEmptied(query, kind string) string {
+	switch {
+	case kind == "":
+		return query
+	case query == "":
+		return "?emptied=" + kind
+	}
+	return query + "&emptied=" + kind
 }

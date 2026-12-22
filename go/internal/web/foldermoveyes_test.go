@@ -7,7 +7,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -107,5 +109,58 @@ func TestFolderMoveOffersOnesOwnPrivateSpaceWhole(t *testing.T) {
 	body := d.do("alice", "GET", at, nil).Body.String()
 	if !strings.Contains(body, `<option value="dev">`) || strings.Contains(body, `<option value="~/alice/journal"`) {
 		t.Errorf("the dialog's spaces: want dev, not the space itself: %.300s", body)
+	}
+}
+
+// Once all of alice's private space moved, the door goes on to the new
+// folder with a code from a fixed list, which its view says in fixed
+// words: the space is still there, and its untouched home with it. Any
+// other code says nothing.
+func TestFolderMoveSaysTheEmptiedSpaceStays(t *testing.T) {
+	const still, homeToo = "The private space the pages came from is still there", "its home page, still as Zonewiki wrote it, stayed in it"
+	for code, home := range map[string]bool{"home": true, "space": false} {
+		t.Run(code, func(t *testing.T) {
+			d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+			if home {
+				d.do("alice", "GET", "/folder/dev", nil) // takes up the space's file
+				d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+					if slug, err := d.wk.Pages.EnsurePrivateHome(ph, access.AsUser("alice"), "journal"); err != nil || slug == "" {
+						t.Fatalf("the space's home: %q, %v", slug, err)
+					}
+				})
+			}
+			post := "/move-folder/~/alice/journal"
+			form := folderMoveForm(d, d.do("alice", "POST", post, url.Values{"space": {"dev"}, "path": {""}}).Header().Get("Location"))
+			where := d.do("alice", "POST", post, form).Header().Get("Location")
+			if want := "/folder/dev?emptied=" + code; where != want {
+				t.Fatalf("the move goes on to %q, want %q", where, want)
+			}
+			said := func(where string) string { return html.UnescapeString(d.do("alice", "GET", where, nil).Body.String()) }
+			if body := said(where); !strings.Contains(body, still) || strings.Contains(body, homeToo) != home || !strings.Contains(body, "Remove…") {
+				t.Errorf("the view at %s: want the space said still there, its home: %v", where, home)
+			}
+			if body := said("/folder/dev?emptied=Journal+is+gone"); strings.Contains(body, still) || strings.Contains(body, "is gone") {
+				t.Error("a code not on the list is said")
+			}
+		})
+	}
+}
+
+// A folder that is no space's own goes on with no code.
+func TestFolderMoveOfAFolderSaysNoEmptiedSpace(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"trips/a": "# A\n"})
+	w := d.do("alice", "POST", "/move-folder/~/alice/journal/trips", url.Values{"space": {"~/alice/journal"}, "path": {"tours"}})
+	if got := w.Header().Get("Location"); got != "/folder/~/alice/journal/tours" {
+		t.Errorf("a folder of the space moved goes on to %q", got)
+	}
+}
+
+// The code follows the old copy's where the move has both to say.
+func TestEmptiedQueryFollowsTheOldCopys(t *testing.T) {
+	for want, c := range map[string][2]string{"": {"", ""}, "?emptied=home": {"", "home"}, "?old_copy=left&old_at=a": {"?old_copy=left&old_at=a", ""},
+		"?old_copy=left&old_at=a&emptied=space": {"?old_copy=left&old_at=a", "space"}} {
+		if got := withEmptied(c[0], c[1]); got != want {
+			t.Errorf("withEmptied(%q, %q) = %q, want %q", c[0], c[1], got, want)
+		}
 	}
 }

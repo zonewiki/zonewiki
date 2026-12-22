@@ -1137,6 +1137,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsedit.go pointIntoSpaceIn":          2, // a link on a moved page, after PlaceOf(link).Shared(): the main space, which every reader sees
 		"internal/pages/pageopsimport.go importHome":              1, // the home of a folder checkImportFolder judged (nameRefusal)
 		"internal/pages/pageopsrename.go CheckRename":             1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
+		"internal/pages/emptiedspace.go EmptiedSpace":             1, // the home of the asker's own private space (OwnPrivateTop), its name the layout's
 		"internal/pages/pageopsrename.go folderMoveTarget":        3, // after ReadOnly or CanWrite of the same name, the target folder gated by CheckFolderPages
 		"internal/pages/pageopsundo.go UndoFileRefusal":           1, // a file of the commit undone, from the history, not a typed name
 		"internal/pages/pages.go noshareIn":                       1, // no asker: whether a name carries a noshare tag, shown by nothing alone

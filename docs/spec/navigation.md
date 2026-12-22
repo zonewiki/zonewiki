@@ -138,6 +138,7 @@ It is how a space's pages are found without a search or a link: its table of con
   A question or a refusal goes back to the view with the folder asked of alone (`?move_to=`), where the dialog opens and says it again from it (as a page's Rename… does); its **Yes, move it** carries the yes to that question (the folder and the question's digest), so a question changed since (a page put in the folder, a member list changed) asks again.
   The dialog opened again holds the target asked about, the space chosen and the path in it (none for a space's top), so the yes goes where the question said; sent with another space or path it is no yes, and the move asks about that one.
   The same path in the folder's own space renames the folder.
+  A move of all of a private space's pages goes on to the new folder with `?emptied=space|home`, which the view says in fixed words: the space is still there, its untouched home too.
   A page of the folder the asker sees but doesn't find in it (in sharing mode one not for sharing, a page the wiki's guide pulls in) moves with it, as it does for the assistant, and the question may name it as it names it to the assistant.
 
 Who sees what is the page list's rule, read from the same list the search modal reads (`ListFolder` over `PageFiles`, no store of its own):

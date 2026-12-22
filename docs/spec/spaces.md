@@ -145,6 +145,7 @@ It is the same move, asked once for all the pages with who will see them; it is 
 | Files no page shows, its task lists, its history and Deleted Pages | stay, yours alone as before; the history is there as long as the space is |
 
 One function lists the pages that go, for the check and for the move (`movingPages`), so the question is about what moves.
+Once moved, both doors say that the space is still there, that its untouched home stayed where it did, and that **Remove…** under **Settings › Spaces** closes the space (`EmptiedSpaceSaid`): `rename_page` in its answer, the browser a line above the folder the pages went to, from a code of a fixed list in the address (`?emptied=space|home`), never words of it.
 
 ### Managing a space
 
