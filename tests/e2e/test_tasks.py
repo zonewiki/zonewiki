@@ -4972,7 +4972,7 @@ def test_title_links(page, wiki):
     # Pasting a URL into the title asks for its name, as in the notes; the
     # card shows [name](url), [[wikilinks]] and bare URLs as links, menus
     # and toasts the plain words. A javascript: link stays text.
-    page.request.post("/api/tasks", data={"title": "See [[Garden]] and https://e.x/a or [bad](javascript:alert(1))"})
+    page.request.post("/api/tasks", data={"title": "See [[/main/garden|Garden]] and https://e.x/a or [bad](javascript:alert(1))"})
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
     title = page.locator("#task-edit-title")
@@ -6266,16 +6266,16 @@ def test_new_param_opens_one_modal_on_a_page_with_several_taskss(page, wiki):
 
 def test_section_wikilinks_in_task_notes(page, wiki):
     # tasks.js renders [[Page#Section]] like the server: the heading's anchor,
-    # "Page › Section" as label; [[Page#Section|label]] keeps the label.
+    # "Page › Section" as label, the page as written; [[Page#Section|label]] keeps the label.
     wiki.write("main/garden", "# Garden\n\n## Raised beds\n")
-    page.request.post("/api/tasks", data={"title": "Weed", "description": "See [[Garden#Raised beds]] and [[Garden#Raised beds|there]]."})
+    page.request.post("/api/tasks", data={"title": "Weed", "description": "See [[/main/garden#Raised beds]] and [[/main/garden#Raised beds|there]]."})
     page.goto("/tasks?view=open&group=none")
-    expect(page.locator(".task-item a[href='/page/main/garden#raised-beds']")).to_have_text(["Garden › Raised beds", "there"])
+    expect(page.locator(".task-item a[href='/page/main/garden#raised-beds']")).to_have_text(["/main/garden › Raised beds", "there"])
 
 
 def test_external_links_in_tasks_open_a_new_tab(page, wiki):
     page.request.post("/api/tasks", data={"title": "Read https://example.com/a",
-                                          "description": "[docs](https://example.org) and https://example.net/x and [[Home]]"})
+                                          "description": "[docs](https://example.org) and https://example.net/x and [[/main/home]]"})
     page.goto("/tasks?view=open&group=none")
     item = page.locator(".task-item").first
     for href in ("https://example.com/a", "https://example.org", "https://example.net/x"):

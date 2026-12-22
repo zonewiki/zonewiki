@@ -1134,7 +1134,7 @@ def test_visual_completion_of_a_page_is_a_listbox_and_writes_a_wikilink(page, wi
     box = page.get_by_role("textbox", name="Page text")
     page.keyboard.type(" see [[gard")
     options = page.get_by_role("listbox", name="Suggestions").get_by_role("option")
-    expect(options.first).to_have_text("garden-plan")
+    expect(options.first).to_have_text("main/garden-plan")
     expect(box).to_have_attribute("aria-activedescendant", options.first.get_attribute("id"))
     page.keyboard.press("Enter")
     expect(page.get_by_role("listbox", name="Suggestions")).to_be_hidden()
@@ -1256,7 +1256,7 @@ def test_visual_link_dialog_makes_changes_and_removes_links(page, wiki):
     expect(field).to_be_focused()
     field.press_sequentially("gard")
     option = dialog.get_by_role("listbox", name="Pages").get_by_role("option").first
-    expect(option).to_have_text("garden-plan")
+    expect(option).to_have_text("main/garden-plan")
     expect(field).to_have_attribute("aria-activedescendant", option.get_attribute("id"))
     page.keyboard.press("Enter")
     expect(field).to_have_value("garden-plan")
@@ -1306,7 +1306,7 @@ def test_visual_link_dialog_lists_no_pages_before_two_letters_while_sharing(page
     page.wait_for_timeout(300)
     expect(listbox.get_by_role("option")).to_have_count(0)
     field.press_sequentially("a")
-    expect(listbox.get_by_role("option").first).to_have_text("garden-plan")
+    expect(listbox.get_by_role("option").first).to_have_text("main/garden-plan")
 
 
 def test_visual_link_dialog_keeps_a_link_that_is_no_page(page, wiki):
@@ -1396,7 +1396,7 @@ def test_visual_link_dialog_searches_again_when_the_pages_come(page, wiki):
     expect(options).to_have_count(0)
     assert held
     held[0].continue_()
-    expect(options.first).to_have_text("garden-plan")
+    expect(options.first).to_have_text("main/garden-plan")
 
 
 # ── Uploads, the tick's stamp, Make task, the task list, Enter on a link ─────

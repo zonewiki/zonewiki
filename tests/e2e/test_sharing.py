@@ -25,7 +25,7 @@ def _wiki(wiki):
 def test_sharing_mode_hides_the_surroundings(new_page, wiki):
     _wiki(wiki)
     page = new_page(viewport={"width": 1600, "height": 900})
-    page.request.post("/api/tasks", data={"title": "Ship [[Release#Plan]]"})
+    page.request.post("/api/tasks", data={"title": "Ship [[/main/release#Plan]]"})
     for url in ("/page/main/q4", "/page/main/rollout", "/page/main/release"):
         page.goto(url)
     hidden = (".rail-context .backlinks", ".section-tasks")

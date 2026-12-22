@@ -36,7 +36,7 @@ def test_upload_report_import_and_undo(page, wiki):
     page.wait_for_url(re.compile(r"/import\?id=[0-9a-f]{32}$"))
     page.unroute("**/import")
     expect(page.get_by_role("heading", name="Import “My Vault”")).to_be_visible()
-    expect(page.locator(".import-summary")).to_contain_text("2 pages and 1 file will go into the new folder my-vault/")
+    expect(page.locator(".import-summary")).to_contain_text("2 pages and 1 file will go into the new folder main/my-vault/")
     expect(page.get_by_role("heading", name="Links to nothing")).to_be_visible()
     expect(page.locator(".import-lines")).to_contain_text("[[Nowhere]]")
     page.screenshot(path=str(SCREENSHOT_DIR / "import-report.png"))

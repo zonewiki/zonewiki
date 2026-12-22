@@ -166,7 +166,7 @@ def test_wikilink_button(page, wiki):
     page.keyboard.press("Enter")
     _click(page, "wikilink")
     page.keyboard.type("targ")   # narrows the autocomplete to the one page
-    expect(page.locator(".wikilink-ac-item")).to_have_text(["target-page"])
+    expect(page.locator(".wikilink-ac-item")).to_have_text(["main/target-page"])
     page.keyboard.press("Enter")
     assert _body(editor) == "[[Target Page]]\n[[target-page]]"
 

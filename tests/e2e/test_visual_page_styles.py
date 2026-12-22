@@ -162,7 +162,7 @@ def test_the_visual_editor_sets_a_pages_blocks_as_the_view_does(new_page, wiki, 
     page.screenshot(path=str(SCREENSHOT_DIR / f"visual-styles-view-{shot}.png"), full_page=True)
 
     visual_editor_default(page)
-    visual_editor_open(page, "styles")
+    visual_editor_open(page, "main/styles")
     expect(page.locator(".zv-host .ProseMirror h1")).to_have_text("Styles page")
     edit = visual_styles_measure(page, ".zv-host .ProseMirror")
     page.screenshot(path=str(SCREENSHOT_DIR / f"visual-styles-edit-{shot}.png"), full_page=True)
@@ -180,7 +180,7 @@ def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page,
     still(page)
     view = page.evaluate("() => document.querySelector('article.page-content > p').getBoundingClientRect().toJSON()")
     visual_editor_default(page)
-    visual_editor_open(page, "styles")
+    visual_editor_open(page, "main/styles")
     expect(page.locator(".zv-host .ProseMirror h1")).to_have_text("Styles page")
     still(page)
     host, text, size = page.evaluate("""() => {
@@ -438,7 +438,7 @@ def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
     markdown's formatting bar, is a band tinted with it, and the saved page's column stands back
     until the pointer or the focus is in it. The view has none of it."""
     wiki.write(FRAME_SLUG, FRAME_PAGE)
-    wiki.write(layout.own("tester", "tools"), f"# Tools\n\nKept in [[{FRAME_SLUG}]].\n")
+    wiki.write(layout.own("tester", "tools"), f"# Tools\n\nKept in [[shed]].\n")
     page = new_page(viewport={"width": 1440, "height": 900})
     page.goto("/page/" + FRAME_SLUG)
     expect(page.locator(".rail-context")).to_contain_text("Tools")

@@ -190,7 +190,7 @@ def test_remove_a_space_and_its_pages(bob, wiki):
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
     expect(row(bob, "garden")).to_have_count(1)
     expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
-    assert not (wiki.root / layout.space("garden")).exists()
+    assert not any((wiki.root / layout.space("garden")).rglob("*.md"))   # its repository stays, closed
 
 
 def test_archive_a_space_and_unarchive_it(bob, wiki):
@@ -234,14 +234,14 @@ def test_remove_a_space_and_move_its_pages_to_a_folder(bob, wiki):
     r.get_by_label("The folder they go into").fill("old-garden")
     r.get_by_role("button", name="Remove…").click()
     ask = bob.locator(".space-ask")
-    expect(ask).to_contain_text("Remove The garden and move its 2 pages to old-garden/ in")
+    expect(ask).to_contain_text("Remove The garden and move its 2 pages to main/old-garden/ in")
     assert (wiki.root / layout.space("garden", "beds.md")).exists()
     ask.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_have_text("Removed the space. Its name stays taken.")
     expect(row(bob, "garden")).to_have_count(1)
     expect(bob.locator('.spaces-ended li[data-space="garden"]')).to_have_count(1)
-    assert (wiki.root / "old-garden/beds.md").exists() and (wiki.root / "old-garden/index.md").exists()
-    assert not (wiki.root / layout.space("garden")).exists()
+    assert all((wiki.root / layout.page(layout.MAIN, f"old-garden/{name}.md")).exists() for name in ("beds", "index"))
+    assert not any((wiki.root / layout.space("garden")).rglob("*.md"))
 
 
 def test_an_admin_outside_a_space_sees_its_row_but_no_way_in(page, wiki, monkeypatch):
@@ -551,7 +551,7 @@ def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypa
 
 def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
     """Share… under a private space's Manage… asks for the new space's
-    name (its own to begin with), title and members, the member box
+    title and members (it keeps its name), the member box
     completing names as on Make a space; then says who will see the pages,
     and Yes moves them into the made space."""
     bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
@@ -560,7 +560,7 @@ def test_share_makes_a_space_of_a_private_one_asked_first(bob, wiki):
     mine = bob.locator('.spaces-private li[data-private-space="journal"]')
     mine.get_by_text("Manage…").click()
     form = mine.locator(".space-share")
-    expect(form.get_by_label("Its name as a space")).to_have_value("journal")
+    expect(form.get_by_label("Its name as a space")).to_have_count(0)   # it keeps its name
     expect(form.get_by_label("Its title as a space")).to_have_value("Journal")
     box = form.get_by_label("Who else will be in it")
     box.press_sequentially("al")

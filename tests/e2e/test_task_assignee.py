@@ -1729,7 +1729,7 @@ def test_updates_rows_are_read_unread_and_undone(alice, new_page, wiki):
     bell = alice.locator(".top-updates-count")
     mention, watched = alice.locator(".updates-mention"), alice.locator(".updates-watch")
     expect(mention.locator(".updates-row-page")).to_have_text("Monday")
-    expect(mention.locator(".updates-row-folder")).to_have_text("minutes/")
+    expect(mention.locator(".updates-row-folder")).to_have_text("main/minutes/")
     expect(mention.locator(".updates-row-said")).to_have_text("Ask @alice about the budget.")
     expect(watched.locator(".updates-row-what")).to_have_text("bob changed it · 2 changes")
     expect(alice.locator(".updates-section:visible h2")).to_have_text(["Mentions on pages 1", "Pages you watch 1"])

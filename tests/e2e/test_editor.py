@@ -64,7 +64,7 @@ def test_done_commits_and_shows_page(page, wiki):
     page.get_by_role("button", name="Done").click()
     page.wait_for_url("**/page/main/fresh")
     expect(page.locator("article.page-content")).to_contain_text("hello from done")
-    assert wiki.git("log", "-1", "--format=%s").strip() == "Update fresh"
+    assert wiki.git("log", "-1", "--format=%s").strip() == "Update main/fresh"
 
 
 @pytest.mark.both_surfaces
@@ -206,7 +206,7 @@ def test_done_waits_for_autosave_in_flight(slow_saves, wiki, editor_surface):
     page.keyboard.press("Control+s")
     page.wait_for_url("**/page/main/notes", timeout=10000)
     assert wiki.read("main/notes").endswith(typed_end("one two", editor_surface))
-    assert wiki.git("log", "-1", "--format=%s").strip() == "Update notes"
+    assert wiki.git("log", "-1", "--format=%s").strip() == "Update main/notes"
 
 
 def test_list_continuation(page, wiki):
@@ -471,14 +471,14 @@ def test_task_notes_complete_page_links(page, wiki):
     notes.click()
     page.keyboard.type("see [[ta")
     items = page.locator("#task-edit-modal .wikilink-ac-item")
-    expect(items).to_have_text(["tangent", "target-page"])
+    expect(items).to_have_text(["main/tangent", "main/target-page"])
     page.keyboard.press("ArrowDown")
     page.keyboard.type("r")          # the list shrinks under the highlight
-    expect(items).to_have_text(["target-page"])
+    expect(items).to_have_text(["main/target-page"])
     page.keyboard.press("Enter")     # still picks it, no new line
-    notes.expect_text("see [[target-page]]")
+    notes.expect_text("see [[target-page]]")   # the list is the page's space's
     page.keyboard.type(" or [docs](tan")
-    expect(items).to_have_text(["tangent"])
+    expect(items).to_have_text(["main/tangent"])
     page.keyboard.press("Tab")
     notes.expect_text("see [[target-page]] or [docs](/page/main/tangent")
     expect(page.locator("#task-edit-modal")).to_be_visible()

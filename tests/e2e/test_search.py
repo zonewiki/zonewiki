@@ -101,7 +101,7 @@ def test_content_matches_show_folder_and_date(page, wiki):
     page.locator("#modal-filter").fill("quokka")
     meta = page.locator("#modal-content-matches .search-result-card .result-meta")
     expect(meta).to_have_count(1)
-    expect(meta.first).to_have_text(re.compile(r"^conversations/alex · edited \d{4}-\d\d-\d\d$"))
+    expect(meta.first).to_have_text(re.compile(r"^main/conversations/alex · edited \d{4}-\d\d-\d\d$"))
 
 
 def test_all_results_link_when_there_are_more(page, wiki):

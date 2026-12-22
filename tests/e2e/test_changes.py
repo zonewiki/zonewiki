@@ -1,12 +1,13 @@
 """Changes (/changes) in a browser: found from the search list, its filter
 form, a page's link to what the commit changed, and its fit on a phone."""
 
+import time
 
 from playwright.sync_api import expect
 
 from tests import layout, settings
 from tests.conftest import own_tasks_file
-from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, box_of
+from tests.e2e.conftest import PHONE, SCREENSHOT_DIR, box_of, wait_until
 from tests.e2e.test_layout import horizontal_overflow
 
 
@@ -97,6 +98,9 @@ def test_undo_one_change_and_an_assistants_run(page, wiki):
 
 def test_a_task_named_and_its_change_undone(page, wiki):
     page.goto("/page/main/index")
+    # What was undone is said while the undo is the newest change, and of two
+    # spaces' commits in one second main's is listed first: the start's is past.
+    wait_until(page, lambda: time.time() >= int(wiki.git("log", "-1", "--format=%ct")) + 1)
     made = page.request.post("/api/tasks", data={"title": "Water the beds"})
     assert made.ok
     page.goto("/changes")

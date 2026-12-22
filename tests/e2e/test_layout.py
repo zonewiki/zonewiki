@@ -864,20 +864,20 @@ def test_tasks_quicknote_and_wiki_content_share_one_width(new_page, wiki):
 
 def test_section_task_chip_opens_its_tasks(page, wiki):
     wiki.write("main/garden", "# Garden\n\n## Beds\n\nSoil.\n")
-    page.request.post("/api/tasks", data={"title": "Weed [[Garden#Beds]]"})
+    page.request.post("/api/tasks", data={"title": "Weed [[/main/garden#Beds]]"})
     page.goto("/page/main/garden")
     chip = page.locator(".section-header .section-tasks")
     expect(chip.locator("summary")).to_have_text("☑ 1")
     expect(chip.locator("ul")).to_be_hidden()
     chip.locator("summary").click()
     link = chip.locator("ul a")
-    expect(link).to_have_text("Weed Garden › Beds")
+    expect(link).to_have_text("Weed /main/garden › Beds")
     # The link leads to the task in the tasks; a click opens its dialog on the page (js/discuss.js).
     expect(link).to_have_attribute("href", re.compile(r"^/tasks\?task="))
     link.click()
     modal = page.locator("#task-edit-modal")
     expect(modal).to_be_visible()
-    expect(modal.locator("#task-edit-title")).to_have_value("Weed [[Garden#Beds]]")
+    expect(modal.locator("#task-edit-title")).to_have_value("Weed [[/main/garden#Beds]]")
     assert page.url.endswith("/page/main/garden")
 
 

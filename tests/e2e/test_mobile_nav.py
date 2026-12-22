@@ -125,7 +125,7 @@ def test_no_note_in_a_full_wiki(page, wiki, monkeypatch):
 
 def test_a_note_git_fails_says_so(page, wiki):
     """A commit git refuses (its branch locked): an alert says the note wasn't saved."""
-    lock = wiki.branch_lock()
+    lock = wiki.branch_lock(layout.own(settings.TEST_USER))   # a new note goes into her own space
     page.goto("/page/main/index")
     page.keyboard.press("c")
     page.keyboard.press("n")
