@@ -138,6 +138,9 @@ def test_a_comma_stays_on_its_marks_line(css_signs_page):
       return found;
     })""", ["diary", "rota", "idea"])
     assert apart == []
+    for name in ("diary", "rota", "idea"):      # Safari's engine needs the word joiner, Chromium doesn't
+        link = text.locator("a", has_text=re.compile(f"^{name}$"))
+        assert "\u2060" in css_signs_drawn(link, "::after")["content"], name
 
 
 def test_tldrs_caret_turns_when_open(css_signs_page):
