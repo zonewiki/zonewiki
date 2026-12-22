@@ -171,6 +171,9 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	})
 	where := underWhere(under)
 	if len(rows) == 0 {
+		if _, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, under)); err != nil {
+			return "", err // none is said only of a listing with nothing unread in it
+		}
 		switch {
 		case onlyQuicknote:
 			return "No notes" + where + ".", nil

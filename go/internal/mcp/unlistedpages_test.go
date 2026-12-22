@@ -191,3 +191,19 @@ func TestUnlistedFolderRefusesItsOwnSpaceAlone(t *testing.T) {
 		}
 	}
 }
+
+// list_pages never says of a folder that it holds no page where one of its
+// space couldn't be read.
+func TestListPagesSaysNoneOfNoUnlistedFolder(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	wk := wikitest.New(t, map[string]string{"main/shut/b": "# B\n", "~/alice/home/c": "# C\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	unlistedShut(t, wk, "main/shut")
+	tl, alice := toolsFor(wk), access.AsUser("alice")
+	if got, err := tl.listPages(storeReadsArgs("under", "main/shut"), "", alice); err == nil || !strings.Contains(err.Error(), "couldn't all be listed") {
+		t.Errorf("list_pages of the unread folder: %q, %v; want refused", got, err)
+	}
+	if got, err := tl.listPages(storeReadsArgs("under", "~/alice/home/none"), "", alice); err != nil || !strings.HasPrefix(got, "No pages under") {
+		t.Errorf("list_pages of a folder that isn't, in another space: %q, %v", got, err)
+	}
+}
