@@ -16,7 +16,7 @@ func TestTheMainTaskFoldersWholePastIsTheMainSpaces(t *testing.T) {
 	rel, devRel := "main/_tasks/files/t-gone/_assets/g.txt", "dev/_tasks/files/t-dev/_assets/spec.txt"
 	text := "g"
 	accessLandTexts(t, ac, "alice", "Add", map[string]*string{rel: &text})
-	added := movedHeadSHA(t, ac)
+	added := movedHeadSHA(t, ac, "main")
 	accessLandTexts(t, ac, "alice", "Delete", map[string]*string{rel: nil})
 	accessLandTexts(t, ac, "alice", "Add dev's", map[string]*string{devRel: &text})
 	if !ac.CanSeeInHistoryAt(AsUser("bob"), rel, added) || !ac.CanSeeInHistory(AsUser("bob"), rel) {
