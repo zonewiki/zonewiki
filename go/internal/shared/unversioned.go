@@ -1,6 +1,6 @@
 // What isn't committed (storage.History's Unversioned, B6.4b2c): the
 // files a write commits first (keepPending, CommitOthersDrafts), the
-// Uncommitted list (UncommittedFiles), a file's uncommitted diff
+// Uncommitted list (UncommittedSeen), a file's uncommitted diff
 // (UncommittedDiff) and the page view's "changed" line (PageChange), read
 // from the pages' store's history, not from git status run above the
 // store.
@@ -77,16 +77,20 @@ func (sh *Shared) IsUncommitted(path string) (bool, error) {
 	return len(us) > 0, err
 }
 
-// UncommittedFiles: the files in in, the parts of the wiki the list is
-// for (SeenPartsScope of its reader; no other part is asked, so one that
-// can't be read stops nobody who doesn't see it), not as committed, each with when it
-// last changed on disk (UncommittedFileOf; no slug or title:
-// UncommittedEntries reads those), in the order the history gives them;
-// none without git. A file a hand
-// "git mv" moved is two: its old name (removed) and its new one. An
-// error where the history couldn't say which they are, never an empty
-// list in its place.
-func (sh *Shared) UncommittedFiles(in storage.Scope) ([]history.UncommittedFile, error) {
+// UncommittedSeen: the files not as committed of the parts of the wiki
+// user sees (SeenPartsScope: no other part is asked, so one that can't be
+// read stops nobody who doesn't see it), each with when it last changed on
+// disk (UncommittedFileOf; no slug or title: UncommittedEntries reads
+// those), in the order the history gives them; none without git. Which of
+// the files user sees is judged by the caller, each by itself. A file a
+// hand "git mv" moved is two: its old name (removed) and its new one. An
+// error where the history of one of those parts couldn't say which they
+// are, never an empty list in its place.
+func (sh *Shared) UncommittedSeen(user access.Asker) ([]history.UncommittedFile, error) {
+	in, err := sh.SeenPartsScope(user)
+	if err != nil {
+		return nil, err
+	}
 	us, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: in})
 	if err != nil {
 		return nil, err
@@ -96,17 +100,6 @@ func (sh *Shared) UncommittedFiles(in storage.Scope) ([]history.UncommittedFile,
 		files = append(files, sh.UncommittedFileOf(u.Rel))
 	}
 	return files, nil
-}
-
-// UncommittedSeen: UncommittedFiles of the parts of the wiki user sees
-// (SeenPartsScope): which of the files they see is judged by the caller,
-// each by itself. The error where one of those parts couldn't say.
-func (sh *Shared) UncommittedSeen(user access.Asker) ([]history.UncommittedFile, error) {
-	in, err := sh.SeenPartsScope(user)
-	if err != nil {
-		return nil, err
-	}
-	return sh.UncommittedFiles(in)
 }
 
 // UncommittedDiff: what is changed in the file at path since its last
@@ -178,5 +171,5 @@ func PendingUnknown(err error) error {
 		return nil
 	}
 	oplog.Logf("which pages have text not in git yet: %v", err)
-	return pagefiles.WriteFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
+	return pagefiles.NothingWritten("which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
 }

@@ -10,8 +10,8 @@ import (
 // (git's, a file's) may name a path on the server; Error says both.
 func TestAWriteErrorSaysWhatItLeftAlone(t *testing.T) {
 	var we *WriteError
-	err := WriteFailed("nothing was changed", errors.New("open /srv/wiki/p.md: denied"))
-	if !errors.As(err, &we) || we.Said() != "nothing was changed" || err.Error() != "nothing was changed: open /srv/wiki/p.md: denied" {
+	err := NothingWritten("p couldn't be read", errors.New("open /srv/wiki/p.md: denied"))
+	if !errors.As(err, &we) || we.Said() != "nothing was changed: p couldn't be read" || err.Error() != "nothing was changed: p couldn't be read: open /srv/wiki/p.md: denied" {
 		t.Errorf("said %q, error %q", we.Said(), err)
 	}
 }
@@ -32,6 +32,15 @@ func TestAWriteErrorSaysWhetherItsChangeIsMade(t *testing.T) {
 	inPart := MadeInPart("made, another place not saved", cause)
 	if !WrittenAnyway(inPart) || !errors.Is(inPart, cause) || inPart.(*WriteError).Said() != "made, another place not saved" || MadeInPart("x", nil) != nil {
 		t.Errorf("made in part: %v", inPart)
+	}
+	stopped := NothingWritten("p couldn't be read", cause)
+	if !NothingChanged(stopped) || !NothingChanged(fmt.Errorf("move: %w", stopped)) || WrittenAnyway(stopped) {
+		t.Errorf("stopped before its first change: %v", stopped)
+	}
+	for _, err := range []error{nil, cause, made, inPart, WriteFailed("nothing was changed", cause), MadeInPart("made, the links not", stopped), WriteFailed("half was moved", stopped)} {
+		if NothingChanged(err) {
+			t.Errorf("%v: said to have changed nothing", err)
+		}
 	}
 	if NotCommitted(nil) != nil || WrittenAnyway(nil) || WrittenAnyway(cause) {
 		t.Error("no WriteError is written anyway")

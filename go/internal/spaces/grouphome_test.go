@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,9 +35,9 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	if got := spacesFileText(t, wk, home); got != wk.Spaces.SpaceHomeText("shed") {
 		t.Errorf("the home holds %q", got)
 	}
-	for _, f := range spacesMust(wk.Shared.UncommittedFiles(storage.Whole())) {
-		if strings.HasPrefix(f.Filepath, "shed/") {
-			t.Errorf("%s was left uncommitted", f.Filepath)
+	for _, f := range spacesMust(wk.Shared.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
+		if strings.HasPrefix(f.Rel, "shed/") {
+			t.Errorf("%s was left uncommitted", f.Rel)
 		}
 	}
 

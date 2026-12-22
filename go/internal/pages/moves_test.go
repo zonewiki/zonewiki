@@ -663,8 +663,8 @@ func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	left := map[string]bool{}
-	for _, f := range must(cn.UncommittedFiles(storage.Whole())) {
-		left[f.Filepath] = true
+	for _, f := range must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
+		left[f.Rel] = true
 	}
 	if !left[layouttest.Space("cellar", "draft.md")] {
 		t.Error("cellar's uncommitted file was committed by a move that doesn't write there")

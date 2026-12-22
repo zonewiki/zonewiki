@@ -2027,8 +2027,8 @@ func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.S
 func x4Uncommitted(t *testing.T, cn *Pages) []string {
 	t.Helper()
 	var out []string
-	for _, f := range must(cn.UncommittedFiles(storage.Whole())) {
-		out = append(out, f.Filepath)
+	for _, f := range must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
+		out = append(out, f.Rel)
 	}
 	slices.Sort(out)
 	return out

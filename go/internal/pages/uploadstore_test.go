@@ -2,6 +2,7 @@ package pages
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path"
@@ -107,7 +108,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 	if _, ok := cn.UploadPath(main, filepath.Base(temp)); ok {
 		t.Error("the temp file is an upload's name")
 	}
-	if files := must(cn.UncommittedFiles(storage.Whole())); len(files) != 0 {
+	if files := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(files) != 0 {
 		t.Errorf("offered for commit: %+v", files)
 	}
 	cn.SweepAtStart(time.Now().Add(time.Minute))

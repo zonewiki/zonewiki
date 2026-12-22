@@ -82,7 +82,7 @@ func (pg *Pages) commitOthersDraft(ph shared.PagesHeld, user access.Asker, autho
 		if !pg.CanSeePath(user, rel) {
 			return pg.unseenNotCommitted(err)
 		}
-		return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
+		return pagefiles.NothingWritten(fmt.Sprintf("%s's draft of %s couldn't be committed first", author, slug), err)
 	}
 	return nil
 }
@@ -94,7 +94,7 @@ func (pg *Pages) commitOthersDraft(ph shared.PagesHeld, user access.Asker, autho
 // is for the log alone).
 func (pg *Pages) unseenNotCommitted(err error) error {
 	oplog.Logf("committing another's uncommitted text first: %v", err)
-	return pagefiles.WriteFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
+	return pagefiles.NothingWritten("what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
 
 // pendingOthers: what others left uncommitted in the files a write writes
@@ -264,7 +264,7 @@ func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []st
 			if !pg.CanSeePath(user, files[0]) {
 				return pg.unseenNotCommitted(err)
 			}
-			return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's changes in their private folder couldn't be committed first", owner), err)
+			return pagefiles.NothingWritten(fmt.Sprintf("%s's changes in their private folder couldn't be committed first", owner), err)
 		}
 	}
 	return nil

@@ -7,7 +7,6 @@ package pagefiles
 import (
 	"errors"
 	"path/filepath"
-	"strings"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
@@ -25,12 +24,14 @@ type FileWrite struct {
 // that had to come first (keepPending), or a rename's links couldn't all be
 // re-pointed; msg says what that left. A 500 from a route, a tool error the
 // assistant reads from an MCP tool (HandleMCP). written: the change itself
-// is made, on disk, and what failed is only its commit (NotCommitted). As
-// an error it says msg, then what failed.
+// is made, on disk, and what failed is only its commit (NotCommitted).
+// nothing: it stopped before its first change (NothingWritten). As an
+// error it says msg, then what failed.
 type WriteError struct {
 	msg     string
 	err     error
 	written bool
+	nothing bool
 }
 
 func (e *WriteError) Error() string { return e.msg + ": " + e.err.Error() }
@@ -46,11 +47,18 @@ func (e *WriteError) Unwrap() error { return e.err }
 // WriteFailed: a *WriteError that says msg, then err, what failed.
 func WriteFailed(msg string, err error) error { return &WriteError{msg: msg, err: err} }
 
-// NothingChanged: err is a WriteFailed whose words say that nothing was
-// changed: one that stopped before its first write.
+// NothingWritten: a *WriteError of a write that stopped before its first
+// change (NothingChanged): it says that nothing was changed and why, then
+// err, what failed.
+func NothingWritten(why string, err error) error {
+	return &WriteError{msg: "nothing was changed: " + why, err: err, nothing: true}
+}
+
+// NothingChanged: err is a write's that stopped before its first change
+// (NothingWritten), not one that goes on from there (MadeInPart).
 func NothingChanged(err error) bool {
 	var we *WriteError
-	return errors.As(err, &we) && !we.written && strings.HasPrefix(we.msg, "nothing was changed")
+	return errors.As(err, &we) && we.nothing
 }
 
 // NotCommitted: a write's own commit failed (GitCommit): the change is on

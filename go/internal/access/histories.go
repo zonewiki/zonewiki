@@ -61,7 +61,7 @@ func (ac *Access) PastFolders(user Asker) ([]string, error) {
 
 // SeenPartsScope: the parts of the wiki user sees (seenStores), each with
 // all its files, for what asks the history what isn't in it yet
-// (UncommittedFiles): a part they don't see is never asked. No folder is
+// (UncommittedSeen): a part they don't see is never asked. No folder is
 // listed for it, unlike SeenScope. The whole wiki in a layout without
 // parts; the zero Scope for who sees none.
 func (ac *Access) SeenPartsScope(user Asker) (storage.Scope, error) {

@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,7 +27,7 @@ func TestACarriedTasksFilesGoToItsNewSpaceOnly(t *testing.T) {
 	if left := x1Under(t, cn, folder(taskmodel.SharedOwner())); left != nil {
 		t.Errorf("the old space's folder of the task's files: %v, want gone", left)
 	}
-	if left := must(cn.UncommittedFiles(storage.Whole())); len(left) != 0 {
+	if left := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {
 		t.Errorf("left uncommitted: %v", left)
 	}
 }

@@ -199,7 +199,7 @@ func brokenListLocked(t *testing.T, ref, locked string, op func(cn *Tasks, ph sh
 	}
 	var err error
 	cn.WithPagesLocked(func(ph shared.PagesHeld) { err = op(cn, ph) })
-	if err == nil || pagefiles.WrittenAnyway(err) || !strings.HasPrefix(err.Error(), "nothing was changed") || strings.Contains(err.Error(), cn.Cfg.Data) {
+	if !pagefiles.NothingChanged(err) || strings.Contains(err.Error(), cn.Cfg.Data) {
 		t.Errorf("%v; want it refused with nothing changed, no path said", err)
 	}
 	if err := os.Remove(lock); err != nil {

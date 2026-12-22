@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,9 +97,9 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			sha := c.do(t, ph, cn)
 			// Nothing of them left uncommitted on git; on the SQLite store
 			// they were versions already, so only the change below says it.
-			for _, f := range must(cn.UncommittedFiles(storage.Whole())) {
-				if _, ok := left[f.Filepath]; ok && store.OpenerInUse() == nil {
-					t.Errorf("left uncommitted: %s", f.Filepath)
+			for _, f := range must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})) {
+				if _, ok := left[f.Rel]; ok && store.OpenerInUse() == nil {
+					t.Errorf("left uncommitted: %s", f.Rel)
 				}
 			}
 			// Each page there is in bob's change, and in the Changes of

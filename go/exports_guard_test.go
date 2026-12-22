@@ -39,7 +39,6 @@ var sharedNotUsedAbove = map[string]string{
 	"Req.ListedStats":         "the whole's listing with its stamps, which StatsApart asks first; pieces built beside it (0.10) may name it: unexport it once they have joined",
 	"PlaceLanding.TheirPlace": "the embedded TheirPlace, whose Pages, Tasks and Regs a list's rename (go/internal/tasks) fills",
 	"PublicNear":              forWikiExternalTests,
-	"Shared.UncommittedFiles": "UncommittedSeen's, of any parts: the tests of the packages above ask the whole wiki's",
 	"TicketsPerUser":          forOtherTests,
 	"Shared.SignedIn":         forWikiTests,
 	"Shared.SignedInCopies":   forWikiTests,

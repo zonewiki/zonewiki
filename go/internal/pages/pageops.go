@@ -98,7 +98,7 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 	}
 	rel, ok := pg.WikiRel(path)
 	if !ok || !filepath.IsLocal(rel) {
-		return false, pagefiles.WriteFailed("nothing was changed: "+slug+" couldn't be looked up", errors.New("not a page's path"))
+		return false, pagefiles.NothingWritten(slug+" couldn't be looked up", errors.New("not a page's path"))
 	}
 	if there, err := pg.PageInStore(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
 		return false, err
@@ -111,7 +111,7 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 		return false, shared.PendingUnknown(err)
 	}
 	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), path); err != nil {
-		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
+		return false, pagefiles.NothingWritten(fmt.Sprintf("%s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
 }

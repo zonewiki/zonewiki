@@ -123,12 +123,12 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 			t.Errorf("%s held: %v %v, git status said %v", rel, is, err, was)
 		}
 	}
-	files, err := cn.UncommittedFiles(storage.Whole())
-	if err != nil || !slices.Equal(uncommittedFilesRels(files), whole) {
-		t.Fatalf("the Uncommitted list: %v %v, git status said %q", files, err, whole)
+	// The list asks alice's parts of the wiki alone, not bob's.
+	seen := slices.DeleteFunc(slices.Clone(whole), func(rel string) bool { return strings.HasPrefix(rel, "~/bob/") })
+	files, err := cn.UncommittedSeen(access.AsUser("alice"))
+	if err != nil || !slices.Equal(uncommittedFilesRels(files), seen) {
+		t.Fatalf("the Uncommitted list: %v %v, git status said %q", files, err, seen)
 	}
-	// The page's list asks alice's parts of the wiki alone, not bob's.
-	files = slices.DeleteFunc(files, func(f history.UncommittedFile) bool { return strings.HasPrefix(f.Filepath, "~/bob/") })
 	listed, err := cn.UncommittedEntries(access.AsUser("alice"))
 	if err != nil || len(listed) != len(files) {
 		t.Fatalf("the History page lists %d (%v), git status %d", len(listed), err, len(files))

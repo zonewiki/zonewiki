@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"testing"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -17,7 +18,7 @@ func TestAContentsTaskStoreCatchUpIsItsOwn(t *testing.T) {
 	if err := cn.TaskFiles.CatchUp([]string{file}); err != nil {
 		t.Fatal(err)
 	}
-	if left := must(cn.UncommittedFiles(storage.Whole())); len(left) != 0 {
+	if left := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})); len(left) != 0 {
 		t.Errorf("the task store's catch-up left %v uncommitted: the hook isn't this content's", left)
 	}
 }

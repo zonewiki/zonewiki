@@ -77,7 +77,7 @@ func TestARefusalOverABrokenSpaceCommitsNothing(t *testing.T) {
 			x1Draft(t, cn, c.draft, "alice")
 			was := movesLast(t, cn, c.draft)
 			brokenPartDamage(t, cn, "objects")
-			if err := c.do(cn, ph, note); err == nil || !strings.HasPrefix(err.Error(), "nothing was changed") {
+			if err := c.do(cn, ph, note); !pagefiles.NothingChanged(err) {
 				t.Errorf("%v; want it refused with nothing changed", err)
 			}
 			if now := movesLast(t, cn, c.draft); now.Sha != was.Sha {
@@ -125,7 +125,7 @@ func TestAMoveOrAnAppendIsRefusedWhereADraftCantBeCommittedFirst(t *testing.T) {
 					t.Fatal(err)
 				}
 				err := do(cn, ph, note)
-				if err == nil || pagefiles.WrittenAnyway(err) || !strings.HasPrefix(err.Error(), "nothing was changed") || locked == "dev" && strings.Contains(err.Error(), "dev") {
+				if !pagefiles.NothingChanged(err) || locked == "dev" && strings.Contains(err.Error(), "dev") {
 					t.Errorf("%v; want it refused with nothing changed, dev not named", err)
 				}
 				if err := os.Remove(lock); err != nil {

@@ -54,9 +54,10 @@ func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// writeFailed answers a rename, a move or a list's operation that failed, no refusal: 500, in
-// words where nothing was changed (pagefiles.NothingChanged), which name
-// neither a page nor a space; anything else as serverError.
+// writeFailed answers a rename, a move or a list's operation that failed,
+// no refusal: 500, in words where nothing was changed
+// (pagefiles.NothingChanged), which name neither a page nor a space;
+// anything else as serverError.
 func writeFailed(w http.ResponseWriter, r *http.Request, err error) {
 	if !pagefiles.NothingChanged(err) {
 		serverError(w, r, err)

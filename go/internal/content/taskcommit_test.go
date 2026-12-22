@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -72,11 +73,11 @@ func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Content) (*access.Ta
 		t.Fatalf("the refused write: %v", err)
 	}
 	allowCommits(t, cn)
-	files := must(cn.UncommittedFiles(storage.Whole()))
-	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Filepath)) != "alice" {
+	files := must(cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()}))
+	if len(files) != 1 || draftWriterOf(cn, filepath.Join(cn.Cfg.Data, files[0].Rel)) != "alice" {
 		t.Fatalf("not one file left uncommitted, alice's draft: %v", files)
 	}
-	return second, filepath.Join(cn.Cfg.Data, files[0].Filepath)
+	return second, filepath.Join(cn.Cfg.Data, files[0].Rel)
 }
 
 // catchUpCommit: the commit rev's author, subject and Task trailers, one a line.

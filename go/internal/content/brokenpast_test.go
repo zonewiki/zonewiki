@@ -22,10 +22,10 @@ import (
 )
 
 // brokenPastWiki: alice in zeta, bob in dev and zeta, dana an admin in
-// neither. In each space a page changed, one deleted, one
-// deleted and made again and one left uncommitted, a page moved from dev to zeta and one back; alice's
-// private space old, its file gone since, with a page deleted and one
-// there.
+// neither. In each space a page changed, one deleted, one deleted and made
+// again and one left uncommitted, a page moved from dev to zeta and one
+// back; alice's private space old, its file gone since, with a page
+// deleted and one there.
 func brokenPastWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := testContent(t, map[string]string{"main/index": "# M\n", "dev/index": "# D\n", "zeta/index": "# Z\n", "dev/n": "# N\n", "zeta/n": "# N\n",
@@ -69,8 +69,8 @@ func brokenPastWiki(t *testing.T) *Content {
 
 // brokenPastDamages: the ways dev breaks: on git its folder shut or its
 // objects gone, on SQLite a page's row, a draft's time, the row of a
-// change. The history says nothing then where past, the
-// list of uncommitted files where drafts.
+// change. The history says nothing then where past, the list of
+// uncommitted files where drafts.
 var brokenPastDamages = map[string]struct {
 	do           func(t *testing.T, cn *Content)
 	past, drafts bool

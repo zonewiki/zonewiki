@@ -614,9 +614,10 @@ func (cn *Content) AcrossItem(a history.MovedAcross) history.ChangeItem {
 }
 
 // UncommittedEntries: the uncommitted files of the parts of the wiki user
-// sees (SeenPartsScope; which of them they see is judged file by file by
-// the caller), a page's with its slug and title; an error where the history couldn't say which they are (never
-// an empty list, "all committed").
+// sees (UncommittedSeen; which of them they see is judged file by file by
+// the caller), a page's with its slug and title; an error where the
+// history couldn't say which they are (never an empty list, "all
+// committed").
 func (cn *Content) UncommittedEntries(user access.Asker) ([]history.UncommittedFile, error) {
 	files, err := cn.UncommittedSeen(user)
 	if err != nil {
