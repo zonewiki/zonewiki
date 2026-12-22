@@ -168,7 +168,7 @@ function diagramColours(dark) {
     primaryColor: node, primaryTextColor: text, primaryBorderColor: v('--accent'), mainBkg: node, nodeBorder: v('--accent'),
     secondaryColor: group, secondaryTextColor: text, secondaryBorderColor: muted,
     tertiaryColor: group, tertiaryTextColor: text, tertiaryBorderColor: muted,
-    clusterBkg: group, clusterBorder: muted, edgeLabelBackground: sheet,
+    clusterBkg: sheet, clusterBorder: muted, edgeLabelBackground: sheet,   // a group's frame says it, its nodes stand out
     noteBkgColor: group, noteTextColor: text, noteBorderColor: v('--callout-warning'),
     errorBkgColor: group, errorTextColor: v('--error-text'),
     sectionBkgColor: group, altSectionBkgColor: sheet, sectionBkgColor2: group, gridColor: muted, todayLineColor: v('--overdue'),
