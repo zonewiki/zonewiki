@@ -357,16 +357,16 @@ func (ac *Access) SpaceGuidesReading() GuideReading {
 }
 
 // keepImports: imports read anew where they are older than a second or
-// forgotten (ForgetGuideReadings); under imports' lock. Why they were
-// listed part by part is said in the log when it changes or ends, not at
-// each reading.
+// forgotten (ForgetGuideReadings); under imports' lock. What the listing
+// of the guides left out, and why, is said in the log when it changes or
+// ends, not at each reading.
 func (ac *Access) keepImports() {
 	if ac.imports.files != nil && time.Since(ac.imports.at) < time.Second {
 		return
 	}
 	r := ac.spaceGuidesReading()
-	if was := ac.imports.reading.byParts; r.byParts != was {
-		oplog.Logf("%s", cmp.Or(r.byParts, "the guides can be listed all at once again"))
+	if was := ac.imports.reading.missed; r.missed != was {
+		oplog.Logf("%s", cmp.Or(r.missed, "the guides can all be listed again"))
 	}
 	ac.imports.files, ac.imports.reading, ac.imports.at = r.pulled(), r, time.Now()
 }

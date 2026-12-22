@@ -45,6 +45,9 @@ func (r *Router) LogAll(ctx context.Context, ask storage.LogAll, see func(storag
 	if err != nil || !more {
 		return err
 	}
+	for _, l := range ls {
+		r.said.Answered(string(l.Key), askedHistory)
+	}
 	return r.whole(ls...)
 }
 
@@ -68,7 +71,7 @@ func (r *Router) logMerged(ctx context.Context, ls []Listed, ask storage.LogAll,
 	for n := 0; ask.Max == 0 || n < ask.Max; n++ {
 		next, err := m.next(ctx)
 		if err != nil {
-			return r.failed(next.key, err)
+			return r.failed(next.key, askedHistory, err)
 		}
 		if next == nil {
 			return nil
@@ -91,7 +94,7 @@ func (r *Router) logOne(ctx context.Context, l Listed, ask storage.LogAll, see f
 	a := logAllAsk(ask, l.Key)
 	a.Max = ask.Max
 	if err := h.Log(ctx, a, func(c storage.Change) bool { return see(storage.VersionAt{Store: l.Key, ID: c.ID}, c) }); err != nil {
-		return r.failed(l.Key, err)
+		return r.failed(l.Key, askedHistory, err)
 	}
 	return nil
 }

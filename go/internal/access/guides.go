@@ -148,9 +148,10 @@ type GuideReading struct {
 	// layout: the one the reading was read under, whose folders
 	// unlistedIn names.
 	layout place.StoreLayout
-	// byParts: why the guides were listed part by part (keepListing), for
-	// the log; "" where the whole wiki was.
-	byParts string
+	// missed: what the guides' listing left out and why, and why it was
+	// made part by part (keepListing, keep), for the log; "" where the
+	// whole wiki was listed.
+	missed string
 }
 
 // unread: the reading may have missed what a guide of p pulls in.
@@ -323,7 +324,7 @@ type guideReader struct {
 	unlisted   error
 	failedIn   map[place.Place]bool
 	unlistedIn []string
-	byParts    string
+	missed     string
 }
 
 // reading: the reading of starts, the steps they pull in at and pulls,
@@ -331,7 +332,7 @@ type guideReader struct {
 // both readings and their tests build it here, so none reads unlistedIn
 // as another layout's folders (a skipped folder counted as read).
 func (r *guideReader) reading(starts map[string]bool, steps map[string]int, pulls func(from, target string) bool) GuideReading {
-	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.ac.Layout(), r.byParts}
+	return GuideReading{starts, steps, pulls, r.unlisted, r.failedIn, r.unlistedIn, r.ac.Layout(), r.missed}
 }
 
 // text: the text of the page whose file is file (absolute, resolved, in
@@ -362,14 +363,14 @@ func (r *guideReader) text(root, file string) (string, bool) {
 // that failed leaves its place unread (unlistedIn), no other's; every
 // place is where the parts can't be told, or others are there once they
 // were listed (one that came meanwhile was listed by nobody). Why is kept
-// in byParts, for the log.
+// in missed, for the log.
 func (r *guideReader) keepListing(list func(storage.Scope) error, guide func(slug string) bool) {
 	whole := list(storage.Whole())
 	if whole == nil || namesAllSkipped(whole) {
 		r.keep(whole, guide)
 		return
 	}
-	r.byParts = fmt.Sprintf("the guides are listed space by space, the whole wiki couldn't be: %v", whole)
+	r.missed = fmt.Sprintf("the guides are listed space by space, the whole wiki couldn't be: %v", whole)
 	parts, err := r.ac.EveryPart()
 	for _, folder := range parts {
 		err := list(storage.Under(folder))
@@ -377,7 +378,7 @@ func (r *guideReader) keepListing(list func(storage.Scope) error, guide func(slu
 			r.keep(err, guide)
 			continue
 		}
-		r.byParts += fmt.Sprintf("; those in %s couldn't be: %v", folder, err)
+		r.missed += fmt.Sprintf("; those in %s couldn't be: %v", folder, err)
 		r.unlistedIn = append(r.unlistedIn, strings.ToLower(folder))
 	}
 	if err == nil {
@@ -387,7 +388,7 @@ func (r *guideReader) keepListing(list func(storage.Scope) error, guide func(slu
 		}
 	}
 	if err != nil {
-		r.byParts += fmt.Sprintf("; every space's count as unread: %v", err)
+		r.missed += fmt.Sprintf("; every space's count as unread: %v", err)
 		r.unlisted = cmp.Or(r.unlisted, err)
 	}
 }
@@ -407,11 +408,16 @@ func namesAllSkipped(err error) bool {
 // it (GuideReading), a page it skipped by a guide's name is its place's
 // guide unread, another page none; a listing that failed as a whole, or
 // skipped an entry it doesn't name (storage.Skipped's Pages), any place's.
+// It is kept in missed, for the log: who keeps the reading says it once,
+// not at each reading.
 func (r *guideReader) keep(err error, guide func(slug string) bool) {
 	if err == nil {
 		return
 	}
-	oplog.Logf("the guides couldn't all be listed: %v", err)
+	if r.missed != "" {
+		r.missed += "; "
+	}
+	r.missed += fmt.Sprintf("the guides couldn't all be listed: %v", err)
 	if !namesAllSkipped(err) {
 		r.unlisted = cmp.Or(r.unlisted, err)
 		return

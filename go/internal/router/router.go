@@ -99,6 +99,8 @@ type Router struct {
 	// its space (WithKeeps); nil: every file holds something.
 	keeps Keeps
 
+	said oplog.Said // the stores that couldn't answer, as the log has them (failed)
+
 	mu     sync.Mutex
 	opened map[Key]Entry
 	closed bool // Close: no store opened again (ErrClosed)
@@ -329,7 +331,7 @@ func (r *Router) gone(asked ...Listed) (Key, error) {
 func (r *Router) whole(asked ...Listed) error {
 	key, err := r.gone(asked...)
 	if err != nil {
-		return r.failed(key, err)
+		return r.failed(key, askedList, err)
 	}
 	return nil
 }
@@ -473,7 +475,7 @@ func (r *Router) HistoryOf(key Key) (storage.History, error) {
 func (r *Router) historyOf(l Listed) (storage.History, error) {
 	e, err := r.entry(l)
 	if err != nil {
-		return nil, r.failed(l.Key, err)
+		return nil, r.failed(l.Key, askedHistory, err)
 	}
 	return e.Store, nil
 }
@@ -509,8 +511,9 @@ func (r *Router) EachHistory(ask storage.LogAsk, each func(key Key, h storage.Hi
 			err = each(l.Key, e.Store)
 		}
 		if err != nil {
-			return r.failed(l.Key, err)
+			return r.failed(l.Key, askedHistory, err)
 		}
+		r.said.Answered(string(l.Key), askedHistory)
 	}
 	return r.whole(ls...)
 }
@@ -689,21 +692,21 @@ func (r *Router) isClosed() bool {
 
 // Names: the page names within in of every store it reaches.
 func (r *Router) Names(ctx context.Context, in storage.Scope, see func(string) bool) error {
-	return r.fanOut(in, func(e Entry, more *bool) error {
+	return r.fanOut(askedPages, in, func(e Entry, more *bool) error {
 		return e.Store.Names(ctx, in, func(slug string) bool { *more = see(slug); return *more })
 	})
 }
 
 // List: the pages within in of every store it reaches.
 func (r *Router) List(ctx context.Context, in storage.Scope, see func(storage.PageInfo) bool) error {
-	return r.fanOut(in, func(e Entry, more *bool) error {
+	return r.fanOut(askedPages, in, func(e Entry, more *bool) error {
 		return e.Store.List(ctx, in, func(p storage.PageInfo) bool { *more = see(p); return *more })
 	})
 }
 
 // Texts: the pages and their texts within in of every store it reaches.
 func (r *Router) Texts(ctx context.Context, in storage.Scope, see func(storage.PageInfo, string) bool) error {
-	return r.fanOut(in, func(e Entry, more *bool) error {
+	return r.fanOut(askedTexts, in, func(e Entry, more *bool) error {
 		return e.Store.Texts(ctx, in, func(p storage.PageInfo, text string) bool { *more = see(p, text); return *more })
 	})
 }
@@ -723,7 +726,7 @@ func (r *Router) Grep(ctx context.Context, ask storage.GrepAsk) ([]storage.GrepH
 	ctx, cancel := context.WithTimeout(ctx, storage.GrepTimeout)
 	defer cancel()
 	var hits []storage.GrepHit
-	err := r.fanOut(ask.In, func(e Entry, more *bool) error {
+	err := r.fanOut(askedGrep, ask.In, func(e Entry, more *bool) error {
 		found, err := grepOne(ctx, e, ask)
 		hits = append(hits, found...)
 		*more = err == nil || storage.OnlySkipped(err) // a pattern refused is by every store
@@ -754,7 +757,7 @@ func grepOne(ctx context.Context, e Entry, ask storage.GrepAsk) ([]storage.GrepH
 // errNoGrep: a store asked to grep that has no grep of its own (Grep).
 var errNoGrep = errors.New("the store has no grep of its own")
 
-// fanOut: ask of each store in reaches, in keys' order, until one's
+// fanOut: ask, a question of the kind what (askedPages …), of each store in reaches, in keys' order, until one's
 // see answered false (more): their skips joined (storage.Skipped, each
 // without the store's name, its entries the wiki's rels; the store ""'s
 // error as it is); any other error, a store that can't be opened, or one
@@ -764,7 +767,7 @@ var errNoGrep = errors.New("the store has no grep of its own")
 // failed are asked all the same, so that who shows a listing cut short
 // (access.IterPages) misses that store's pages alone; not once the
 // call's context ended or the router closed (endsAll).
-func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) error {
+func (r *Router) fanOut(what string, in storage.Scope, ask func(e Entry, more *bool) error) error {
 	ls, err := r.list()
 	if err != nil {
 		return err
@@ -782,22 +785,15 @@ func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) e
 		if err == nil {
 			err = ask(e, &more)
 		}
-		if err == nil {
-			continue
+		skipped, ferr := r.answer(key, what, err, more)
+		if skipped != nil {
+			skips = append(skips, skipped)
 		}
-		sk, ok := storage.SkippedOf(err)
-		switch {
-		case !ok:
-			if err := r.failed(key, err); failed == nil {
-				failed = err
-			}
-			if endsAll(err) {
-				return failed
-			}
-		case key == "":
-			skips = append(skips, err)
-		default:
-			skips = append(skips, sk)
+		if ferr != nil && failed == nil {
+			failed = ferr
+		}
+		if ferr != nil && endsAll(err) {
+			return failed
 		}
 	}
 	if failed != nil {
@@ -814,21 +810,65 @@ func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) e
 	return errors.Join(skips...)
 }
 
+// answer: what err, the store key's to a question of the kind what, is to
+// the whole call: what it skipped (storage.Skipped, without the store's
+// name; the store ""'s error as it is), or why it failed (failed). One that
+// answered to its end (more), with a skip too, is told the log (said).
+func (r *Router) answer(key Key, what string, err error, more bool) (skipped, failure error) {
+	sk, ok := storage.SkippedOf(err)
+	if err != nil && !ok {
+		return nil, r.failed(key, what, err)
+	}
+	if more {
+		r.said.Answered(string(key), what)
+	}
+	switch {
+	case err == nil:
+		return nil, nil
+	case key == "":
+		return err, nil
+	}
+	return sk, nil
+}
+
 // endsAll: err, one store's, is every store's: the call's context ended,
 // or the router was closed.
 func endsAll(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrClosed)
 }
 
-// failed: err, the store key's in a question over several stores,
-// logged with key and handed back as ErrStore (storeError); the store
-// ""'s as it is: the one store of a wiki kept whole names no space, and
-// its errors stay what they were before the router.
-func (r *Router) failed(key Key, err error) error {
+// The kinds of question over several stores, as the log tells them apart
+// (Router.said): one a store answers says nothing of another it can't, as
+// its pages may be listed while its history can't be read.
+const (
+	askedList    = "whether it is listed"
+	askedPages   = "pages"
+	askedTexts   = "texts"
+	askedFiles   = "files"
+	askedGrep    = "grep"
+	askedFolders = "folders"
+	askedTaken   = "taken"
+	askedSize    = "size"
+	askedHistory = "history"
+)
+
+// failed: err, the store key's in a question of the kind what over several
+// stores, handed back as ErrStore (storeError) and logged with key: once
+// per cause, not at every question, again when the cause changes or the
+// store answered what in between (oplog.Said); a call that ended, or lost
+// the store (ErrGone), each time, as it is no state of the store's. The
+// store ""'s as it is: the one store of a wiki kept whole names no space,
+// and its errors stay what they were before the router.
+func (r *Router) failed(key Key, what string, err error) error {
 	if key == "" {
 		return err
 	}
-	oplog.Logf("the store of %q couldn't answer: %v", key, err)
+	line := fmt.Sprintf("the store of %q couldn't answer: %v", key, err)
+	if what == askedList || endsAll(err) {
+		oplog.Logf("%s", line)
+	} else {
+		r.said.Failed(string(key), what, line)
+	}
 	return &storeError{err}
 }
 
@@ -891,8 +931,9 @@ func (r *Router) Folders(ctx context.Context, under string) ([]string, error) {
 		asked = append(asked, l)
 		holds, err := r.holds(ctx, l)
 		if err != nil {
-			return nil, r.failed(l.Key, err)
+			return nil, r.failed(l.Key, askedFolders, err)
 		}
+		r.said.Answered(string(l.Key), askedFolders)
 		if holds {
 			out = append(out, next)
 		}
@@ -1004,9 +1045,11 @@ func (r *Router) Taken(ctx context.Context, rel string) (bool, error) {
 		}
 		switch {
 		case err != nil && first == nil:
-			first = r.failed(l.Key, err)
+			first = r.failed(l.Key, askedTaken, err)
 		case taken:
 			return true, nil
+		case err == nil:
+			r.said.Answered(string(l.Key), askedTaken)
 		}
 	}
 	if first == nil {
@@ -1053,8 +1096,9 @@ func (r *Router) Size(ctx context.Context) (int64, error) {
 			n, err = e.Store.Size(ctx)
 		}
 		if err != nil {
-			return 0, r.failed(l.Key, err)
+			return 0, r.failed(l.Key, askedSize, err)
 		}
+		r.said.Answered(string(l.Key), askedSize)
 		sum += n
 	}
 	if err := r.whole(ls...); err != nil {
@@ -1118,7 +1162,7 @@ func (f routerFiles) List(ctx context.Context, folder string) ([]storage.FileInf
 
 // Entries: the entries within in of every store it reaches.
 func (f routerFiles) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
-	return f.r.fanOut(in, func(at Entry, more *bool) error {
+	return f.r.fanOut(askedFiles, in, func(at Entry, more *bool) error {
 		return at.Store.Files().Entries(ctx, in, func(e storage.Entry) bool { *more = see(e); return *more })
 	})
 }

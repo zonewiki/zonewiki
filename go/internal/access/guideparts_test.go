@@ -449,3 +449,17 @@ func TestPartPagesTellsOfPartsChangedMeanwhileOnSQLiteToo(t *testing.T) {
 		t.Errorf("unlisted %v; want the parts changed", unlisted)
 	}
 }
+
+// A folder the guides' listing skips is in the log once, not at each
+// reading, and so is its end.
+func TestASkippedGuidesFolderIsLoggedOnce(t *testing.T) {
+	accessOnDiskOnly(t, "a folder a listing skips")
+	ac := guidePartsWiki(t)
+	said := func() int {
+		return strings.Count(stderrOf(t, func() { guidePartsWrites(ac) }), "the guides ")
+	}
+	guidePartsUnlisted(t, ac, "main/notes")
+	if first, then := said(), said(); first != 1 || then != 0 {
+		t.Errorf("main/notes skipped: %d lines, then %d; want 1, then none", first, then)
+	}
+}
