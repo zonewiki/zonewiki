@@ -383,9 +383,9 @@ A listing that fails as a whole (the request ended, the wiki's folder can't be r
 Zonewiki refuses these on every system, not only on Windows (where it doesn't run but in WSL2): a wiki is plain files that are copied, synced and cloned, and a page that one system can't store is no page.
 For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant; for a `~` outside the users' folder, where a personal space's pages are, of the name alone.
 
-`spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~/alice/x` and `spaceſ/dev/x` are alice's and dev's.
-The space's or user's name below it is folded the same way (`place.FoldName`), so a folder is a name's exactly where it takes that name: `spaces/lİft/x` (dotted capital I, which lower case makes an i but `EqualFold` doesn't) is no one's, and a space made on lift never reads it. The other way, `spaces/ſhed/x` (long s, which `EqualFold` takes for an s, as a case-insensitive volume does) is shed's, and `spaces/~/ſam/x` sam's: pages already lying in such a folder, no one's before, gain the space's members or the user as readers, and a noshare folder (`spaces/~/sam/`) and a watch's folder take them in the same fold. Their history stays no one's (`HistoryPlaceOf` reads A–Z alone): the name checks find a folder's past by git's icase pathspec, which folds ASCII alone, so a history read as shed's at `spaces/ſhed/` would be one `SpaceNameTaken("shed")` can't see, and a new space shed would be shown it.
-A page named `spaces` at the wiki's top, in any case, is no one's; `private/` and `groups/` there, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders as any other, and so are pages of those names.
+A space's folder is read only as spelled: the names in it are lower-case letters, digits and `-`, so `DEV/x`, `~/Alice/home/x` and `ſhed/x` are no one's (`place.StoreOf`).
+A name that differs in case alone from a taken one is taken all the same, as a case-insensitive volume would keep the two in one folder (`SpaceNameTaken`, `FolderLies`).
+`spaces`, `private` and `groups` are no space's names, so what lies under them at the wiki's top is no one's; `main/private/` and `main/groups/` are main-space folders as any other.
 What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path (The history from before spaces/, below).
 
 **An upload likewise** (`UploadPath`, which every door to an upload asks for the file's path in the wiki: the routes that serve and write one, `read_file` and `upload_file`, a page's files taken along when it moves).
@@ -1024,9 +1024,9 @@ That text, read as a path, starts with no private folder, so Changes would show 
 
 - **What isn't a clean path is no one's to see** (`cleanPath` in `CanSeePath`: relative, no part empty, `.` or `..`, no control character or backslash, not starting with a double quote).
   So a slip in reading git's output hides a file rather than showing it.
-- **A path's first folders are read in any case, as `PlaceOf` reads them** (`EqualFold`, which a regex's `(?i)` shares: ſ is an s, the Kelvin sign a k):
-  a commit message's paths (`namesKeptDir`, `privateNameRE`, `place.HiddenAs`) and the tasks' folder (`place.TaskFileOf`, `inTasksDir`),
-  so where file names don't tell case apart `ſpaces/dev/x` is hidden as `spaces/dev/x` is, `_TASKS/files/<id>/…` is that task's, and nothing in `_Tasks/` is a visitor's to see.
+- **A path's folders are read as spelled, as `PlaceOf` reads them** (`place.StoreOf`), the tasks' folder (`<key>/_tasks/`, `inTasksFolder`) among them.
+  A commit message's words are read by spelling alone too (`StoreWords`), and one that names no store is hidden,
+  so a name written in another case shows nothing.
 - **A commit starts in that output only after a NUL**, which no message holds, so a subject can't start another commit in the list.
 - **A commit message names a file its reader may not see as "a private page" or "a group's page"**, whole (`HideNames`).
   Not in a commit made by hand, in a wiki with a repository per space, to who reads that whole repository: they read it as written, as a clone gives it (What a commit says to whom, in `docs/spec/rendering.md`).
@@ -1034,7 +1034,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
   That is the commit's own such files by their names, whatever those hold (a space, a comma, a parenthesis, a quote),
   the folders such a file is in, below its user's or group's own, as a message writes a folder, with its `/`, or without it,
   and any other path in such a folder, in any script's letters.
-  A name is found in whatever case the message writes it (but for the few letters whose small form takes another number of bytes, as İ: those as they are written), as a page in `Spaces/~/Alice/` is alice's too: a commit made in git by hand may say "moved SPACES/~/alice/how to quit into notes" (`test_a_commit_of_ones_own_names_the_folder_as_it_likes` in `tests/test_group_pages.py`).
+  A name is found in whatever case the message writes it (but for the few letters whose small form takes another number of bytes, as İ: those as they are written): a commit made in git by hand may say "moved ~/ALICE/home/how to quit into main/notes" (`TestHideNames` in `go/internal/access/access_test.go`).
   What such a commit names that is no file of its own and no folder of one (a path inside a hidden folder, a page elsewhere) is left to the pattern, which may stop early at such a word.
   Such a name goes on past a space until a word that goes on with the message (` to `, ` (MCP)` …).
   Who sees every file of the commit reads the folders those files are in whole, a space in the name too (`ownFolderWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, through `CommitSaid`.
