@@ -453,7 +453,7 @@ func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 		return SpaceIntent{}, err
 	}
 	if f.Direction == SpaceErase {
-		if err := st.spaceErasable(si.Old); err != nil {
+		if err := st.spaceErasable(si.Old, si.Erase.Half); err != nil {
 			return SpaceIntent{}, err
 		}
 	}

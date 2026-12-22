@@ -328,7 +328,8 @@ type logRun struct {
 // logQuery: the run of ask: its range (After, Upto, Before; ErrNoVersion
 // where one of them is unknown, or After not before Upto), its author,
 // time, file, and for a part of the wiki the versions that changed a rel
-// in a range of it (logPrefilter), which Covers then decides.
+// in a range of it (logPrefilter), which Covers then decides; of the
+// whole wiki all but the blank ones (blankVersion).
 func logQuery(ctx context.Context, q querier, ask storage.LogAsk) (*logRun, error) {
 	l := &logRun{ask: ask, in: ask.In}
 	var ids [3]int64 // After, Upto, Before; 0: not asked
@@ -363,6 +364,8 @@ func logQuery(ctx context.Context, q querier, ask storage.LogAsk) (*logRun, erro
 			l.in = ask.In.Folded()
 		}
 		l.logPrefilter()
+	default: // the whole wiki, but for the versions a space deleted for good left blank
+		l.where = append(l.where, "NOT ("+blankVersion+")")
 	}
 	l.files = ask.Files || ask.Lines || l.pick
 	return l, nil

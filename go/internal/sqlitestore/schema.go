@@ -37,6 +37,11 @@ const SchemaVersion = 1
 //   - space_moves: the boundaries, each a version that moved a whole space
 //     from the key old to the key new (storage.Landing.SpaceMove), written
 //     in the version's own transaction (spacemoves.go).
+//
+// A space deleted for good (EraseSpace) leaves its versions' rows, blank.
+// entries_blob, entries_landed, changes_blob and changes_before are for
+// it: whether a blob is named by anything, asked of each blob, and by
+// SQLite itself (the foreign keys) of each one deleted.
 const schemaSQL = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
 
@@ -68,6 +73,8 @@ CREATE TABLE entries (
 ) WITHOUT ROWID;
 CREATE INDEX entries_unversioned ON entries(rel) WHERE writer IS NOT NULL OR landed IS NOT blob;
 CREATE INDEX entries_fold ON entries(fold);
+CREATE INDEX entries_blob ON entries(blob);
+CREATE INDEX entries_landed ON entries(landed);
 
 CREATE TABLE versions (
   id      INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,6 +95,8 @@ CREATE TABLE changes (
 ) WITHOUT ROWID;
 CREATE INDEX changes_rel ON changes(rel, version);
 CREATE INDEX changes_from ON changes(from_rel, version) WHERE from_rel IS NOT NULL;
+CREATE INDEX changes_blob ON changes(blob);
+CREATE INDEX changes_before ON changes(before);
 
 CREATE TABLE space_moves (
   version INTEGER PRIMARY KEY REFERENCES versions(id),

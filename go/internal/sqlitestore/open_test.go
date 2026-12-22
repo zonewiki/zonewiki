@@ -67,7 +67,7 @@ func TestOpenMakesANewStoreAtTheSchemasVersion(t *testing.T) {
 		rows.Scan(&n)
 		names = append(names, n)
 	}
-	want := []string{"blobs", "changes", "changes_from", "changes_rel", "chunks", "entries", "entries_fold", "entries_unversioned", "meta", "space_moves", "versions"}
+	want := []string{"blobs", "changes", "changes_before", "changes_blob", "changes_from", "changes_rel", "chunks", "entries", "entries_blob", "entries_fold", "entries_landed", "entries_unversioned", "meta", "space_moves", "versions"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tables and indexes %v, want %v", names, want)
 	}

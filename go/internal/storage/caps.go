@@ -2,7 +2,8 @@
 // capabilities it says it has (Caps), and the optional pieces a store, or
 // its git side, may have: a remote its history is pointed at (Remote),
 // work at a start and in the background (Upkeep), its own grep (Grepper),
-// the moves of whole spaces it recorded (SpaceMover).
+// the moves of whole spaces it recorded, and a space deleted for good by
+// them (SpaceMover).
 // Each is reached by its XOf here, never by a type assertion above the
 // store (TestOptionalStorePiecesAreAskedInStorage).
 
@@ -56,9 +57,37 @@ type SpaceBoundary struct {
 // SpaceMover: a store that keeps the wiki whole, so a space moved to
 // another key leaves its past at the old one (the SQLite store).
 // SpaceMoves: every such move it landed, the newest first; an error where
-// they can't all be read, never fewer.
+// they can't all be read, never fewer. EraseSpace: a space deleted for
+// good, by where its past lies.
 type SpaceMover interface {
 	SpaceMoves(ctx context.Context) ([]SpaceBoundary, error)
+	EraseSpace(ctx context.Context, e SpaceErasure) error
+}
+
+// SpaceStretch: the versions in which a space lay at Key: those made
+// after After ("": from the first) and before Before ("": up to now),
+// neither of the two among them.
+type SpaceStretch struct {
+	Key           StoreKey
+	After, Before Version
+}
+
+// SpaceErasure: a space to be deleted for good (SpaceMover.EraseSpace):
+// what lies at Key now, and its past, in Stretches and in the versions of
+// the boundaries Passed. Head: the newest version when that was read ("":
+// none): refused, ErrChanged, where another is by now.
+//
+// All of it goes or nothing. Another space's rows stay as they were, but
+// for what they say of the erased one: a page moved into it reads as
+// removed, one moved out of it as added. A version left without a change
+// is kept without author, email and message, and Log leaves it out; so is
+// each of Passed, which is a boundary no more. Erased again, it finds
+// nothing to do.
+type SpaceErasure struct {
+	Key       StoreKey
+	Head      Version
+	Stretches []SpaceStretch
+	Passed    []SpaceBoundary
 }
 
 // SpaceMoverOf: st's recorded moves of spaces, if it keeps the wiki whole.

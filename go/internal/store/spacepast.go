@@ -21,18 +21,10 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// SpaceStretch: the versions in which a space lay at Key: those made
-// after After ("": from the first) and before Before ("": up to now),
-// neither of the two among them.
-type SpaceStretch struct {
-	Key           storage.StoreKey
-	After, Before storage.Version
-}
-
 // SpacePast: where the past of a space lies (Store.SpacePast).
 type SpacePast struct {
 	// Stretches: the newest first, the first at the key asked.
-	Stretches []SpaceStretch
+	Stretches []storage.SpaceStretch
 	// Passed: the boundaries that end them, the newest first: versions
 	// of this space's too, in no stretch.
 	Passed []storage.SpaceBoundary
@@ -63,7 +55,7 @@ func (st *Store) SpacePast(key storage.StoreKey) (SpacePast, error) {
 // landed twice, and the walk goes on at the same key.
 func spacePastOf(bs []storage.SpaceBoundary, key storage.StoreKey) SpacePast {
 	if b, ok := newestBoundary(bs, key); ok && b.Old == key {
-		return SpacePast{Stretches: []SpaceStretch{{Key: key, After: b.Version}}, Left: b.New}
+		return SpacePast{Stretches: []storage.SpaceStretch{{Key: key, After: b.Version}}, Left: b.New}
 	}
 	var p SpacePast
 	var before storage.Version
@@ -71,14 +63,14 @@ func spacePastOf(bs []storage.SpaceBoundary, key storage.StoreKey) SpacePast {
 		if b.Old != key && b.New != key {
 			continue
 		}
-		p.Stretches = append(p.Stretches, SpaceStretch{Key: key, After: b.Version, Before: before})
+		p.Stretches = append(p.Stretches, storage.SpaceStretch{Key: key, After: b.Version, Before: before})
 		p.Passed = append(p.Passed, b)
 		before = b.Version
 		if b.New == key {
 			key = b.Old
 		}
 	}
-	p.Stretches = append(p.Stretches, SpaceStretch{Key: key, Before: before})
+	p.Stretches = append(p.Stretches, storage.SpaceStretch{Key: key, Before: before})
 	return p
 }
 

@@ -110,7 +110,7 @@ func TestSpacePastSQLiteReadsTheBoundaries(t *testing.T) {
 	p, _ := st.pagesOpened()
 	v := must(p.Head(t.Context()))
 	past, err := st.SpacePast(spaceRenameJournal)
-	if err != nil || !slices.Equal(past.Stretches, []SpaceStretch{{Key: spaceRenameJournal, After: v}, {Key: "dev", Before: v}}) || past.Left != "" ||
+	if err != nil || !slices.Equal(past.Stretches, []storage.SpaceStretch{{Key: spaceRenameJournal, After: v}, {Key: "dev", Before: v}}) || past.Left != "" ||
 		!slices.Equal(past.Passed, []storage.SpaceBoundary{{Version: v, SpaceMove: storage.SpaceMove{Old: "dev", New: spaceRenameJournal}}}) {
 		t.Errorf("the past %+v, %v", past, err)
 	}

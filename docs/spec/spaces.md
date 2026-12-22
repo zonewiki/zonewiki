@@ -497,7 +497,7 @@ The log then names the way out, for an admin who knows that the pages are this s
 
 ### A space's folder deleted for good
 
-The store's part of deleting a space for good (`go/internal/store/spaceerase.go`); no page, command or tool does it yet, and the SQLite store refuses it before anything is written.
+The store's part of deleting a space for good (`go/internal/store/spaceerase.go`); no page, command or tool does it yet; in the SQLite store there is no folder, and its rows go instead (below).
 Its intent is a space's (`.zone/sequences/<id>/intent.json`, kind `space`) of the direction `erase`: the space's key, its owner, the made space Make private ended it from (its half), its lists' names and the folders an adopt of its key replaced.
 It is written only where the space's folder is there, on the list `.zone/repos`, or, for a space never written in, where there is neither folder nor line.
 Refused, nothing written, is also a link at the space's place or above it, a `.git` that is a link or a file (the history it leads to would stay; the refusal names where it is), a `.git` that borrows from another repository, as a clone of it is refused, a space in whose folder another one on the list has its history or borrows objects (its `.git` a link or a file leading there, or its alternates or theirs; that one would lose its history), another disk or folder mounted at the space's folder or anywhere below it (its files would be deleted too: unmount it first; asked again before the rename and before the bytes go), and anything that can't be told, such as a folder that can't be read.
@@ -517,6 +517,17 @@ Once it is written the space is certain to go; every step may run again, from wh
 - **A folder put by hand at the place of a space never written in**, isn't taken either: `.zone/repos` doesn't name it.
   That holds without a history too (git not installed or turned off), where it has a cost: a folder that Zonewiki shows as the space but never listed, as it was put there by hand, can't be deleted for good until the list names it.
 - **Something that can't be deleted** keeps the intent, for the next run. A folder `space` whose `intent.json` is lost is kept too, said in the log at each start.
+
+**In a wiki kept whole in the SQLite store** the first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go/internal/store/spaceeraserows.go`, `EraseSpace` in `go/internal/sqlitestore/erase.go`):
+
+- **Whose a version is** is read from the recorded moves (`SpacePast`), never from a name alone: a space shared and made private again has its past at both names, and an earlier space's past may lie at a private name used again.
+  A half whose private space is nowhere any more is deleted with the past of the space it went to.
+- **Pages, uploads and tasks** of the space go, with every version's changes in them and the texts nothing else holds.
+- **Another space's history stays as it was**, but for its pages that crossed: one moved into the deleted space reads as deleted where it was, with its last text, and one moved out of it as new where it went.
+  A version that changed both spaces keeps its author and its message, which may name a page of the deleted one.
+- **A version that held nothing else** is kept without author, email and message, as the database counts its versions, and no list of versions shows it; so are the space's own moves, whose record goes.
+- **Refused, nothing written**, is what can't be told exactly: recorded moves that can't be read, two moves away from a name with none back between them (one was lost in a power cut, or the name was given again), a half whose private space is a space still or went on to another name, a half something was written in since, and a version landed meanwhile.
+- **What the rows held** may still be read in the database's file and its log; clearing that isn't built yet, so the last stage refuses and the deletion stays open (`EraseSpaceBytes`).
 
 ### What a move does to links
 

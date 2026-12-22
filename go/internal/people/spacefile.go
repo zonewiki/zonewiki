@@ -348,6 +348,24 @@ func (k *keptSpace) statKey() string {
 	return fmt.Sprintf("%d %d %d", k.stat.ModTime().UnixNano(), k.stat.Size(), k.stat.Mode())
 }
 
+// PrivateSpaceFileThere: whether the file of the private space of the
+// store key key (~/<user>/<name>) is among the spaces' files of the wiki
+// in the folder data, a link or anything else at its name too; an error
+// where that can't be told, or key is no private space's.
+func PrivateSpaceFileThere(data, key string) (bool, error) {
+	dir := filepath.Join(data, StateDirName, SpaceFilesDir)
+	rest, private := strings.CutPrefix(key, place.UserMark+"/")
+	user, name, named := strings.Cut(rest, "/")
+	if !private || !named {
+		return false, fmt.Errorf("%q is no private space's key", key)
+	}
+	if _, err := ListSpaceFiles(dir); err != nil { // away, not gone
+		return false, err
+	}
+	entries, err := ListSpaceFiles(filepath.Join(dir, place.UserMark+user))
+	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == name }), err
+}
+
 // ListSpaceFiles: the entries of the spaces' files' folder dir, A–Z; none
 // and no error where there is no such folder. One that can't be listed is
 // an error, and so is a link that leads nowhere (a disk not mounted), in an

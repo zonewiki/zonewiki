@@ -13,6 +13,10 @@
 // rename that fails with nothing else done takes the intent back
 // (ErrEraseTakenBack).
 //
+// In a store that keeps the wiki whole (SQLite) EraseSpaceStore deletes
+// the space's entries and its past instead, in one transaction
+// (spaceeraserows.go).
+//
 // Locks: EraseSpaceStore and DropSpaceRepo run with a move's locks held
 // and the repository's pack claimed (spacerename.go); EraseSpaceBytes and
 // RemoveSpaceIntent under the page lock alone.
@@ -56,9 +60,10 @@ const ErrEraseTakenBack storeError = "the space's folder can't be moved out of i
 // power cut may bring it back, and the next start then deletes the space.
 const ErrEraseBackUnsynced storeError = "the space's folder can't be moved out of its place: nothing changed, but its deletion may not be taken back for good"
 
-// errEraseWhole: the refusal of a deletion in a store that keeps the wiki
-// whole, before anything is written.
-var errEraseWhole = errors.New("a space can't be deleted for good in this store yet: nothing written")
+// errEraseWhole: EraseSpaceBytes' refusal in a store that keeps the wiki
+// whole: the space's rows are gone, but what they held may still be read
+// in the database's file, and freeing that isn't built yet.
+var errEraseWhole = errors.New("the deleted space's rows can't be cleared out of the database's file in this store yet: its deletion is kept open")
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
 // owner (a private space's user, "" for a made one), its half (the made
@@ -114,11 +119,12 @@ func archiveOf(key storage.StoreKey, name string) bool {
 // asked before its intent is written: its folder there, on the list of
 // the repositories Zonewiki made and holding all that goes with it
 // (eraseFolderWhole), or, for a space never written in, neither a folder
-// nor a line. Refused where that can't be told, and in a store that keeps
-// the wiki whole.
-func (st *Store) spaceErasable(key storage.StoreKey) error {
+// nor a line. Refused where that can't be told. In a store that keeps the
+// wiki whole: its past, and its half's, told exactly (spaceErasure).
+func (st *Store) spaceErasable(key, half storage.StoreKey) error {
 	if openStore != nil {
-		return errEraseWhole
+		_, err := st.spaceErasure(key, half)
+		return err
 	}
 	there, err := st.spaceFolderThere(key)
 	if err != nil {
@@ -265,7 +271,9 @@ func (st *Store) readErase(id string) (*sequenceIntent, error) {
 // place, whole or not at all: its folder with its .git into the intent's
 // (eraseFolder), then its line off the list of the repositories and its
 // last-change table removed. It finds nothing left to do the second time;
-// a space never written in has only the last two. ErrEraseTakenBack or
+// a space never written in has only the last two. In a store that keeps
+// the wiki whole its rows (eraseSpaceEntries), at any stage, as a power
+// cut may have lost them the first time. ErrEraseTakenBack or
 // ErrEraseBackUnsynced where the folder can't be renamed, the intent
 // gone; any other error keeps the intent. The
 // caller holds a move's locks and the repository's pack (ClaimSpacePack).
@@ -279,10 +287,6 @@ func (st *Store) EraseSpaceStore(id string) error {
 	}
 	return st.eraseSpaceRepo(in)
 }
-
-// eraseSpaceEntries: EraseSpaceStore in a store that keeps the wiki
-// whole: not built yet, refused (spaceErasable lets no intent be written).
-func (st *Store) eraseSpaceEntries(*sequenceIntent) error { return errEraseWhole }
 
 // eraseSpaceRepo: EraseSpaceStore on git.
 func (st *Store) eraseSpaceRepo(in *sequenceIntent) error {
@@ -333,7 +337,7 @@ func (st *Store) eraseFolder(in *sequenceIntent) error {
 	case err != nil:
 		return err
 	case fromThere:
-		if err := st.spaceErasable(key); err != nil { // a folder put there by hand since the intent is no space's
+		if err := st.spaceErasable(key, in.space.Erase.Half); err != nil { // a folder put there by hand since the intent is no space's
 			return err
 		}
 		if err := renameNew(from, to); err != nil {

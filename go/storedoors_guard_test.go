@@ -115,7 +115,7 @@ var storeNotForDoors = []string{
 	"SequenceSpace", "SpaceIntent", "SpacePrivate", "SpaceShare", "SpaceStageFiles", "SpaceStageOwn", "SpaceStageRenamed", "SpaceStageStart",
 	// Which versions are a space's own (Store.SpacePast): it names the
 	// private space a shared one came from, which a door must not show.
-	"SpacePast", "SpaceStretch",
+	"SpacePast",
 	// A space deleted for good (spaceerase.go): a door that wrote or staged
 	// its intent itself would delete a space past the operation's checks.
 	"SpaceErase", "SpaceErased", "SpaceStageGone", "SpaceStageClean", "ErrEraseTakenBack", "ErrEraseBackUnsynced",
