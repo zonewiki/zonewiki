@@ -117,3 +117,34 @@ func TestRouterWayRefusedDuringAListing(t *testing.T) {
 		}
 	}
 }
+
+// A page or a file "not there" is said only while the way to its store is
+// right still: one refused since the call began (the store's folder went)
+// is the call's error.
+func TestRouterWayRefusedDuringARead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r, _ := routerRoots(t, nil)
+	asked, goesAfter := 0, 1
+	r.WithWay(func(Key) error {
+		if asked++; asked > goesAfter {
+			return errors.New("its folder went")
+		}
+		return nil
+	})
+	for name, ask := range map[string]func() error{
+		"Read":       func() error { _, _, err := r.Read(ctx, "dev/none"); return err },
+		"Stat":       func() error { _, err := r.Stat(ctx, "dev/none"); return err },
+		"Files.Open": func() error { _, err := r.Files().Open(ctx, "dev/_assets/none.png"); return err },
+		"Files.Stat": func() error { _, err := r.Files().Stat(ctx, "dev/_assets/none.png"); return err },
+	} {
+		asked, goesAfter = 0, 1
+		if err := ask(); err == nil || errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("%s as its store went: %v; want refused, not not there", name, err)
+		}
+		asked, goesAfter = 0, 10
+		if err := ask(); !errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("%s of what isn't there: %v", name, err)
+		}
+	}
+}

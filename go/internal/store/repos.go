@@ -28,9 +28,12 @@
 package store
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
+	"time"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -69,6 +72,9 @@ type repo struct {
 		sync.Mutex
 		dir string
 	}
+	// refused: when backErr last refused the .git there (repoBack); nil:
+	// not since it last had none.
+	refused atomic.Pointer[time.Time]
 	// making: held while the store is made on its first write
 	// (makeStore), so one write makes it and the others find it made.
 	making sync.Mutex
@@ -165,6 +171,21 @@ func (st *Store) putKeysLocked(keys []storage.StoreKey) {
 		}
 	}
 	st.repos.keys, st.repos.marks = keys, marks
+}
+
+// setUnopenableLocked: why the store key can't be opened from now on (nil:
+// it can), in a map of its own, as a scan may hold the one before; repos'
+// lock held.
+func (st *Store) setUnopenableLocked(key storage.StoreKey, why error) {
+	st.repos.unopenable = maps.Clone(st.repos.unopenable)
+	if why == nil {
+		delete(st.repos.unopenable, key)
+		return
+	}
+	if st.repos.unopenable == nil {
+		st.repos.unopenable = map[storage.StoreKey]error{}
+	}
+	st.repos.unopenable[key] = why
 }
 
 // dropPagesLocked: the router closed and the pages opened again at the

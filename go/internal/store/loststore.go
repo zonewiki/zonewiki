@@ -1,0 +1,207 @@
+// A store whose folder or repository went while Zonewiki runs, or was gone
+// at the start: found so before a call reads it as empty (goneErr), kept as
+// one that can't be opened (lost), and opened again once its own repository
+// is back in place (repoBack, backErr).
+
+package store
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"slices"
+	"time"
+	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/router"
+	"zonewiki/internal/storage"
+)
+
+// servedWay: nil where the store key may answer a call now: it can be
+// opened (unopenableErr: listed, its folder without a repository), or its
+// repository is back (repoBack), the way to it may be taken (storeWay) and
+// its repository didn't go since (goneErr); asked before every call, so a
+// store found without its repository answers no more, though it was opened
+// before.
+func (st *Store) servedWay(key router.Key) error {
+	if why := st.unopenableErr(key); why != nil {
+		if why = st.repoBack(key, why); why != nil {
+			return why
+		}
+	}
+	if err := st.storeWay(key); err != nil {
+		return err
+	}
+	return st.repoOf(key).goneErr()
+}
+
+// goneErr: why the store can't answer though its repository was set up in
+// this process (setUp): it has no .git now, as where the volume mounted
+// there went. It would read as a space without a page or a task, whose
+// names and task ids are free, or a write would go into the mount point.
+// The key can't be opened from then on (lost), so that nothing but its own
+// repository opens it again (repoBack). nil with a .git there, which is
+// all a healthy store is asked, for the store "" and where no git keeps a
+// history, whose folder nothing tells from one never written in.
+func (r *repo) goneErr() error {
+	if r.key == "" || !r.isSetUp(r.dir()) {
+		return nil
+	}
+	if there, err := history.HasGitDir(r.dir()); there || err != nil {
+		return nil // one that can't be looked at: the call's own reads say it
+	}
+	return r.st.lost(r.key, noRepositoryHere(r.key, r.dir()))
+}
+
+// noRepositoryHere: why the store key can't be opened, whose folder dir has
+// no .git: it is empty or not there (goneRepoErr), it holds other files
+// (noRepositoryErr), or it can't be looked at.
+func noRepositoryHere(key storage.StoreKey, dir string) error {
+	switch es, err := os.ReadDir(dir); {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("the store %q can't be looked at: %v", key, err)
+	case len(es) > 0:
+		return noRepositoryErr(key, dir)
+	}
+	return goneRepoErr(key, dir)
+}
+
+// lost: the store key, one of the table's, can't be opened from now on, for
+// why, which is returned; said in the log where it wasn't the why before. A
+// table not read from the wiki's folders (a test's) stays as it is: no
+// repository there is on the list repoBack asks.
+func (st *Store) lost(key storage.StoreKey, why error) error {
+	if st.putLost(key, why) {
+		oplog.Logf("%v", why)
+	}
+	return why
+}
+
+// putLost: lost's change of the table; false where it changed nothing.
+func (st *Store) putLost(key storage.StoreKey, why error) bool {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	was := st.repos.unopenable[key]
+	if st.repos.layout != place.SpaceStores || !st.repos.found || !slices.Contains(st.repos.keys, key) ||
+		was != nil && was.Error() == why.Error() {
+		return false
+	}
+	st.setUnopenableLocked(key, why)
+	st.repos.gen++ // a scan begun before puts no table read with the key openable back (scanPut)
+	return true
+}
+
+// backAgain: how long a store whose .git backErr refused answers with that
+// why before a call looks again: each look runs git, and every listing of
+// the wiki asks each store.
+const backAgain = time.Second
+
+// repoBack: nil where the store key, which can't be opened for why, is
+// opened again: its own repository is in its folder (backErr), on the way
+// storeWay allows; else why it still can't be. Only a store with a .git is
+// looked at by git, one call at a time (scanMu; the calls that waited find
+// it opened, or refused just now) and once in backAgain. The key alone is
+// opened, no scan made: another folder that can't be listed is no matter.
+// Without git nothing tells its own repository: the next scan opens it.
+func (st *Store) repoBack(key storage.StoreKey, why error) error {
+	if !st.Cfg.Caps.History || st.storeWay(key) != nil {
+		return why
+	}
+	r := st.repoOf(key)
+	if there, err := history.HasGitDir(r.dir()); err == nil && !there {
+		r.refused.Store(nil)
+		return st.lost(key, noRepositoryHere(key, r.dir()))
+	}
+	if r.refusedJustNow() {
+		return why
+	}
+	st.scanMu.Lock()
+	defer st.scanMu.Unlock()
+	if now := st.unopenableErr(key); now == nil || r.refusedJustNow() {
+		return now
+	}
+	if err := r.backErr(); err != nil {
+		now := time.Now()
+		r.refused.Store(&now)
+		return st.lost(key, err)
+	}
+	r.foundSetUp()
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	st.setUnopenableLocked(key, nil)
+	st.repos.gen++
+	return nil
+}
+
+// refusedJustNow: backErr refused what lies there less than backAgain ago.
+func (r *repo) refusedJustNow() bool {
+	at := r.refused.Load()
+	return at != nil && time.Since(*at) < backAgain
+}
+
+// backErr: why the .git in the folder of the store, which couldn't be
+// opened until now, doesn't open it while Zonewiki runs: it isn't the
+// store's own repository. That is a folder there (no link and no file
+// naming another), which git takes for a repository (folderError), with a
+// commit at HEAD, on the list of the repositories Zonewiki made, and
+// holding the first commit the list names (none for an import's). Read as
+// the store's, an empty .git or another's would say that the space has no
+// pages. A copy of the repository that is there while its pages are still
+// being copied can't be told. A start asks less (WikiFolderError).
+func (r *repo) backErr() error {
+	refuse := func(why string, args ...any) error {
+		return fmt.Errorf("the store %q stays closed: the repository in its folder %s %s. Restore the space beside the wiki "+
+			"and rename its folder into place", r.key, r.dir(), fmt.Sprintf(why, args...))
+	}
+	sha, listed, err := r.st.RepoFirstCommit(r.key)
+	switch {
+	case err != nil:
+		return err
+	case !listed:
+		return foreignRepoErr(string(r.key), r.dir())
+	}
+	if at, err := history.GitElsewhere(r.dir()); err != nil {
+		return refuse("can't be told (%v)", err)
+	} else if at != "" {
+		return refuse("lies elsewhere (a link or a file names %s)", at)
+	}
+	if err := r.folderError(); err != nil {
+		return refuse("is none Zonewiki can use (%v)", err)
+	}
+	holds := func(commit string) bool {
+		return r.RunGit("rev-parse", "--verify", "--quiet", "--end-of-options", commit+"^{commit}").Code == 0
+	}
+	if !holds("HEAD") {
+		return refuse("has no commit at HEAD that can be read")
+	}
+	if sha != "" && !holds(sha) {
+		return refuse("lacks the space's first commit %s (%s/%s), so it is another repository; if its history was rewritten "+
+			"on purpose, start Zonewiki again to take it", sha, people.StateDirName, ReposListName)
+	}
+	return nil
+}
+
+// stillLost: in read, a scan's from at, each key that couldn't be opened
+// before and has a .git now that isn't its own repository (backErr) is
+// still one that can't be opened, said in the log where that why is new. A
+// start's scan, with no table before, asks nothing.
+func (st *Store) stillLost(at scanStart, read *scanRead) {
+	if !at.history {
+		return
+	}
+	for _, key := range read.keys {
+		was := at.unopenable[key]
+		if was == nil || read.unopenable[key] != nil {
+			continue
+		}
+		if why := st.repoOf(key).backErr(); why != nil {
+			read.unopenable[key] = why
+			if was.Error() != why.Error() {
+				oplog.Logf("%v", why)
+			}
+		}
+	}
+}

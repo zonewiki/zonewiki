@@ -231,7 +231,7 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // (scanMu), each reading the settings in effect once it runs, so the
 // table is that of the last settings change, never an older scan's put
 // over a newer one's. A store a later scan finds openable that wasn't
-// (its .git come back, or a space newly listed) is set up as GitSetup
+// (its own repository back: stillLost, or a space newly listed) is set up as GitSetup
 // sets up one it finds (foundSetUp), before the put serves it: a
 // committer the host's config names is kept, Zonewiki's given where
 // there is none.
@@ -246,6 +246,7 @@ func (st *Store) scanStores() (noOnes []string, err error) {
 		}
 		stamp := reposStampOf(at.data) // before the list is read: a write meanwhile is seen by the next look
 		read := storesOnDisk(at, st.Settings())
+		st.stillLost(at, &read)
 		if st.Steps != nil {
 			_ = st.Steps(stepScanRead, Landing{}) // a test's write meanwhile; a scan has no stop
 		}
@@ -523,7 +524,7 @@ func folderOnDisk(listed bool, made map[string]RepoMade, f storeFolder, dir stri
 	case err != nil:
 		return false, false, err
 	case listed && !git && keeps:
-		unopenable[storage.StoreKey(f.key)] = noRepositoryErr(storage.StoreKey(f.key), dir)
+		unopenable[storage.StoreKey(f.key)] = noRepositoryHere(storage.StoreKey(f.key), dir)
 		oplog.Logf("%v", unopenable[storage.StoreKey(f.key)])
 	case !listed && git:
 		oplog.Logf("%s is a repository of no space or user listed in the settings: no one's, left as it is", dir)

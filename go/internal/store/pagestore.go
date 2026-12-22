@@ -11,11 +11,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"zonewiki/internal/gitstore"
-	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/router"
@@ -107,61 +104,6 @@ func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 func (st *Store) newRouter(rules storage.NameRules) *router.Router {
 	return router.New(st.StoreOf, st.listedStores, st.openKept, rules).WithUnmade(st.unmadePath).WithWay(st.servedWay).
 		WithKeeps(func(rel string) bool { return place.StoreKeeps(st.Layout(), rel) })
-}
-
-// servedWay: nil where the store key may answer a call now: it can be
-// opened (unopenableErr: listed, its folder without a repository), its
-// folder didn't go since (goneErr) and the way to it may be taken
-// (storeWay); asked before every call, so a store found without its
-// repository answers no more, though it was opened before.
-func (st *Store) servedWay(key router.Key) error {
-	if why := st.unopenableErr(key); why != nil && !st.repoBack(key) {
-		return why
-	}
-	if err := st.storeWay(key); err != nil {
-		return err
-	}
-	return st.repoOf(key).goneErr()
-}
-
-// repoBack: the store key, which can't be opened, has its repository in
-// its folder again, on the way storeWay allows and on the list of those
-// Zonewiki made, and the stores read again for it (scanStores) open it.
-// Only such a store is looked at so; a scan that fails leaves it as it
-// was, the call answered with its why.
-func (st *Store) repoBack(key storage.StoreKey) bool {
-	if there, err := history.HasGitDir(st.repoOf(key).dir()); err != nil || !there || st.storeWay(key) != nil {
-		return false
-	}
-	if _, listed, err := st.RepoFirstCommit(key); err != nil || !listed {
-		return false
-	}
-	_, err := st.scanStores()
-	return err == nil && st.unopenableErr(key) == nil
-}
-
-// goneErr: why the store can't answer though its repository was set up in
-// this process (setUp): its folder is empty now, or not there, as where the
-// volume mounted there went. It would read as a space without a page or a
-// task, whose names and task ids are free. It answers again once the
-// folder is back. nil with a .git there, which is all a healthy store is
-// asked, and with other files beside none (its history's reads fail then:
-// noRepositoryIn), for the store "" and where no git keeps a history,
-// whose folder nothing tells from one never written in.
-func (r *repo) goneErr() error {
-	if r.key == "" || !r.isSetUp(r.dir()) {
-		return nil
-	}
-	if there, err := history.HasGitDir(r.dir()); there || err != nil {
-		return nil // one that can't be looked at: the call's own reads say it
-	}
-	switch es, err := os.ReadDir(r.dir()); {
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("the store %q can't be looked at: %v", r.key, err)
-	case len(es) > 0:
-		return nil
-	}
-	return goneRepoErr(r.key, r.dir())
 }
 
 // openKept: the store of key opened on rules: the git store of its

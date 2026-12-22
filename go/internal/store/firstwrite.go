@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -721,11 +720,7 @@ func (st *Store) keyMade(key storage.StoreKey, why error) error {
 	}
 	st.putKeysLocked(keys)
 	if why != nil {
-		st.repos.unopenable = maps.Clone(st.repos.unopenable)
-		if st.repos.unopenable == nil {
-			st.repos.unopenable = map[storage.StoreKey]error{}
-		}
-		st.repos.unopenable[key] = why
+		st.setUnopenableLocked(key, why)
 	}
 	return nil
 }

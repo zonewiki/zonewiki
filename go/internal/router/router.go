@@ -352,6 +352,21 @@ func (r *Router) wayTo(key Key) error {
 	return nil
 }
 
+// notThere: err, a store's answer for rel; where it says "not there", the
+// way to that store asked once more (wayTo), as its folder may have gone
+// since the call began: then why, never "not there".
+func (r *Router) notThere(rel string, err error) error {
+	if !errors.Is(err, storage.ErrNotExist) {
+		return err
+	}
+	if key, _, ok := r.layout(rel); ok {
+		if why := r.wayTo(key); why != nil {
+			return why
+		}
+	}
+	return err
+}
+
 // Store: the store of key, opened now if it wasn't; an error naming key
 // where it can't be, or isn't one of the wiki's, or where the way to its
 // folder is refused (Way, asked each call without r.mu, before an opened
@@ -600,7 +615,8 @@ func (r *Router) Read(ctx context.Context, slug string) (string, storage.Stamp, 
 	case !ok:
 		return "", storage.Stamp{}, storage.ErrNotExist
 	}
-	return st.Read(ctx, slug)
+	text, stamp, err := st.Read(ctx, slug)
+	return text, stamp, r.notThere(slug, err)
 }
 
 // Stat: the page slug from its store; storage.ErrNotExist where it is no one's.
@@ -612,7 +628,8 @@ func (r *Router) Stat(ctx context.Context, slug string) (storage.PageInfo, error
 	case !ok:
 		return storage.PageInfo{}, storage.ErrNotExist
 	}
-	return st.Stat(ctx, slug)
+	pi, err := st.Stat(ctx, slug)
+	return pi, r.notThere(slug, err)
 }
 
 // PagePath: the file of the page slug in its store (the store's own
@@ -1136,7 +1153,8 @@ func (f routerFiles) Open(ctx context.Context, rel string) (storage.File, error)
 	case !ok:
 		return nil, storage.ErrNotExist
 	}
-	return st.Files().Open(ctx, rel)
+	file, err := st.Files().Open(ctx, rel)
+	return file, f.r.notThere(rel, err)
 }
 
 // Stat: the file rel in its store; storage.ErrNotExist where rel is no one's.
@@ -1148,7 +1166,8 @@ func (f routerFiles) Stat(ctx context.Context, rel string) (storage.FileInfo, er
 	case !ok:
 		return storage.FileInfo{}, storage.ErrNotExist
 	}
-	return st.Files().Stat(ctx, rel)
+	fi, err := st.Files().Stat(ctx, rel)
+	return fi, f.r.notThere(rel, err)
 }
 
 // List: the files directly in folder, its store's; none where folder lies

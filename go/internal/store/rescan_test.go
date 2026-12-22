@@ -150,6 +150,7 @@ func TestRescanFindsGitAgainReopens(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", plans).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
+	makeRepoGit(t, plans, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "first")
 	reposListedIn(t, st.Cfg.Data, "plans")
 	rescanNoGitIdentity(t)
 	lock := filepath.Join(plans, ".git", "index.lock") // a stopped git's, stale

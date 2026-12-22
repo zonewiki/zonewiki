@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -193,7 +192,6 @@ func (r *repo) gitSetup() (bool, error) {
 		return true, nil
 	}
 	if why := r.st.unopenableInPlace(r.key, dir); why != nil {
-		oplog.Logf("%v", why)
 		return false, nil
 	}
 	if err := r.folderError(); err != nil {
@@ -276,25 +274,20 @@ func (r *repo) spacesReposError() error {
 // split wiki (SplitStores, or its table set by hand), whose stores'
 // folders the test made. Never in a store of a folder taken in a store
 // per space (TakeFolder's SpaceStores, repos.found; F3): there the key
-// can't be opened from now on, as a scan finds it (noRepositoryErr),
+// can't be opened from now on (lost), for the why the scan gave where it
+// found it so, else as a scan would find it (noRepositoryHere),
 // even where its .git went after the scan saw it, so its history isn't
 // read as empty nor a write left uncommitted, by pages opened before
 // either (servedWay). Files a stop left there are never committed, and so
 // never served.
 func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 	st.repos.Lock()
-	defer st.repos.Unlock()
-	if st.repos.layout != place.SpaceStores || !st.repos.found {
-		return nil
+	made, why := st.repos.layout != place.SpaceStores || !st.repos.found, st.repos.unopenable[key]
+	st.repos.Unlock()
+	if made || why != nil {
+		return why
 	}
-	why := noRepositoryErr(key, dir)
-	st.repos.unopenable = maps.Clone(st.repos.unopenable)
-	if st.repos.unopenable == nil {
-		st.repos.unopenable = map[storage.StoreKey]error{}
-	}
-	st.repos.unopenable[key] = why
-	st.repos.gen++ // a scan begun before puts no table read with the key openable back (scanPut)
-	return why
+	return st.lost(key, noRepositoryHere(key, dir))
 }
 
 // noteSetUp: the repository's folder has its repository now (GitSetup
@@ -729,13 +722,16 @@ func (st *Store) PackNow(atLeast int) { st.repoOf("").packNow(atLeast) }
 // one: a commit in any repository waits): removing them takes their
 // folders along, and a git add that is writing into one just then fails.
 // When the packs have become many or heavy (Repo.TimeToJoin) they are
-// made one, JoinPacks.
+// made one, JoinPacks. A store that can't be opened is passed over.
 func (r *repo) packNow(atLeast int) {
 	defer func() {
 		r.packing.Lock()
 		r.packing.Running = false
 		r.packing.Unlock()
 	}()
+	if r.st.unopenableErr(r.key) != nil {
+		return // nothing to pack: its why is in the log already
+	}
 	repo := r.gitRepo()
 	if atLeast > 0 && r.looseObjects() < atLeast {
 		if !repo.HasGraph() { // a wiki from before Zonewiki wrote it
