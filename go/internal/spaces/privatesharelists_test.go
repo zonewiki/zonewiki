@@ -399,6 +399,23 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 	}
 }
 
+// The yes is to the tasks asked, not to their number: a list whose task
+// was taken away and another put there since, the question's words the
+// same, is asked again, nothing shared.
+func TestSharePrivateAsksAgainForAnotherTaskInItsPlace(t *testing.T) {
+	wk := journalToShare(t)
+	var ask, again *shared.AskError
+	wk.WithPagesLocked(func(ph shared.PagesHeld) { ask = askShare(t, ph, wk) })
+	j5 := &access.Task{ID: "j5", Title: "unasked", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
+	spacesTasksByHand(t, wk, filepath.Join(wk.TaskFiles.Dir(journalOwner), "lists/reading/tasks.json"), j5)
+	if err := shareYes(wk, ask.Digest()); !errors.As(err, &again) || again.Text() != ask.Text() {
+		t.Errorf("the yes to j3 shared j5: %v", err)
+	}
+	if wk.PrivateSpaceTitle(access.AsUser("alice"), "journal") == "" || wk.CanSeeTask(access.AsUser("bob"), spaceTask(t, wk, journalOwner, "j5")) {
+		t.Error("shared, or bob sees j5")
+	}
+}
+
 // While Share… runs, as the route runs it, bob reads again and again: he
 // sees the journal's lists in the made space with all their tasks once he
 // sees the space, and none of them before.

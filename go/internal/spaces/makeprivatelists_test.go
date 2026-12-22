@@ -352,6 +352,32 @@ func TestMakePrivateWithoutItsFileMovesNoList(t *testing.T) {
 	}
 }
 
+// The yes is to the tasks asked, not to their number: one taken away and
+// another put there since, the question's words the same, is asked again,
+// nothing moved.
+func TestMakePrivateAsksAgainForAnotherTaskInItsPlace(t *testing.T) {
+	wk := shedWithLists(t)
+	alice := access.AsUser("alice")
+	var ask, again *shared.AskError
+	makePrivate := func(yes string) (err error) {
+		wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.MakePrivateOp(ph, alice, "shed", yes) })
+		return err
+	}
+	if err := makePrivate(""); !errors.As(err, &ask) {
+		t.Fatalf("not asked: %v", err)
+	}
+	spacesWriteTasks(t, wk, shedOwner,
+		&access.Task{ID: "s1", Title: "dig", List: "todo", Owner: shedOwner},
+		&access.Task{ID: "s9", Title: "unasked", List: "later", Owner: shedOwner},
+		&access.Task{ID: "s3", Title: "sweep", List: "general", Owner: shedOwner})
+	if err := makePrivate(ask.Digest()); !errors.As(err, &again) || again.Text() != ask.Text() {
+		t.Errorf("the yes to s2 took s9: %v", err)
+	}
+	if sp, _ := wk.Space("shed"); sp.Ended || shedTasks(t, wk, shedOwner)["s9"] == nil {
+		t.Error("ended, or s9 moved")
+	}
+}
+
 // The yes stands for the tasks whatever order their files keep them in:
 // open s9 before s3, and the closed s1 before both by id.
 func TestMakePrivateTakesTasksStoredOutOfOrder(t *testing.T) {
