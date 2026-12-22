@@ -986,19 +986,30 @@ func readSequenceFiles(top, dir string) (*sequenceIntent, []partFile, error) {
 	}
 	files := make([]partFile, len(in.f.Parts))
 	for i := range files {
-		if err := readJSON(filepath.Join(dir, fmt.Sprintf("part-%d.json", i+1)), &files[i]); err != nil {
-			return in, nil, fmt.Errorf("its part %d: %v", i+1, err)
-		}
-		if len(files[i].Writes) == 0 {
-			return in, nil, fmt.Errorf("its part %d has no writes", i+1)
-		}
-		for _, w := range files[i].Writes {
-			if w.Upload != "" && (w.Text != nil || w.From != "" || !sha256Hex.MatchString(w.Upload)) {
-				return in, nil, fmt.Errorf("its part %d's upload %q isn't marked by its sha256 alone", i+1, w.Rel)
-			}
+		if files[i], err = readPartFile(dir, i+1); err != nil {
+			return in, nil, err
 		}
 	}
 	return in, files, nil
+}
+
+// readPartFile: part-<n>.json of the intent in dir, an error where it
+// can't be read, has no writes or an upload not marked by its sha256
+// alone.
+func readPartFile(dir string, n int) (partFile, error) {
+	var f partFile
+	if err := readJSON(filepath.Join(dir, fmt.Sprintf("part-%d.json", n)), &f); err != nil {
+		return f, fmt.Errorf("its part %d: %v", n, err)
+	}
+	if len(f.Writes) == 0 {
+		return f, fmt.Errorf("its part %d has no writes", n)
+	}
+	for _, w := range f.Writes {
+		if w.Upload != "" && (w.Text != nil || w.From != "" || !sha256Hex.MatchString(w.Upload)) {
+			return f, fmt.Errorf("its part %d's upload %q isn't marked by its sha256 alone", n, w.Rel)
+		}
+	}
+	return f, nil
 }
 
 // readJSON: the file path read into v (decodeJSON); its read's error as
