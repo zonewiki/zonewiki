@@ -36,6 +36,20 @@ func TestFolderMoveRefusesATypedClimb(t *testing.T) {
 	linksDoorsTexts(d, map[string]string{"dev/f/c": "# C\n", "dev/x/g/c": "", "dev/g/c": "", "g/c": ""})
 }
 
+// The main space's top is no folder to move to, however the form names it
+// (its space with no path, or no space and its folder as the path): the
+// view opens again with the refusal and nothing is moved.
+func TestFolderMoveRefusesTheMainSpacesTop(t *testing.T) {
+	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"main/notes/c": "# C\n"})
+	for _, c := range [][2]string{{"main", ""}, {"main", " / "}, {"", ""}, {"", "main"}, {"", "main/"}, {"", "main/!!!"}} {
+		w := d.do("alice", "POST", "/move-folder/main/notes", url.Values{"space": {c[0]}, "path": {c[1]}})
+		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != "/folder/main/notes?move_to=" {
+			t.Errorf("space %q, path %q: %d %q, want back to the folder's view", c[0], c[1], w.Code, got)
+		}
+	}
+	linksDoorsTexts(d, map[string]string{"main/notes/c": "# C\n", "main/c": ""})
+}
+
 // The other doors that slug a typed name write nothing of a climb either
 // and say why: a new page is a 400 saying so, a rename goes back to its
 // dialog, which says it, nothing renamed.
