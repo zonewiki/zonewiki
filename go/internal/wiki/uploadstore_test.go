@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // The rest of these tests moved to go/internal/content
@@ -23,6 +24,7 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Skip("root reads a folder without read permission")
 	}
 	wk := importOpWiki(t)
+	storetest.GitOn(t, wk.Store, "dev") // a made store: what lies in no store is left
 	putFile(t, wk, layouttest.Uploads(layouttest.Main, ".a.png.tmp-5"), []byte("half"))
 	putFile(t, wk, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"), []byte("half"))
 	putFile(t, wk, "main/notes/.p.md.tmp-7", []byte("half"))

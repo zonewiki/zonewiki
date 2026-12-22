@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -28,16 +29,7 @@ func TestSpaceMoveStartFinishesAStoppedMove(t *testing.T) {
 	pw := people.HashPassword("pw")
 	wk, _ := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+pw+"\nrole = editor\n",
 		map[string]string{"dev": "title = Dev\nmembers = alice:owns\n"})
-	wk.Store.Cfg.Caps.History = true
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, store.FormatFileName), []byte("4\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.Store.TakeFolder(wk.Store.Cfg); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.Store.StartStores(wk.Store.Settings()); err != nil {
-		t.Fatal(err)
-	}
+	storetest.GitOn(t, wk.Store, "dev")
 	wk.Access.PageStore()
 	text := "# Plan\n"
 	if _, err := wk.Store.Land(store.Landing{User: "alice", Message: "Write plan", Writes: []storage.Write{{Rel: "dev/plan.md", Text: &text}}}); err != nil {

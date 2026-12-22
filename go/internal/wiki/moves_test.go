@@ -8,11 +8,13 @@ package wiki
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store/storetest"
 )
 
 // moveWiki: alice in dev and ops, carol in dev, bob in ops and far, erin
@@ -63,10 +65,16 @@ func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
 	writeTestPage(t, wk, layouttest.Space("dev", "y.md"))
+	storetest.GitOn(t, wk.Store, "dev", "ops", "far", "owned", "written", "twin", "~/alice/home") // a move across stores needs their history
 	alice := access.AsUser("alice")
 	targets := wk.Spaces.ShareTargets(alice, layouttest.Space("dev", "y"))
-	if len(targets) == 0 {
-		t.Fatal("dev/y: no Move to space… targets")
+	var slugs []string
+	for _, st := range targets {
+		slugs = append(slugs, st.Slug)
+	}
+	slices.Sort(slugs)
+	if want := []string{"main/y", "ops/y", "owned/y", "twin/y", "written/y", "~/alice/home/y"}; !slices.Equal(slugs, want) {
+		t.Fatalf("dev/y's Move to space… targets %q, want %q", slugs, want)
 	}
 	for _, st := range targets {
 		if st.Confirm != st.Slug+"#"+yesTo(wk, alice, layouttest.Space("dev", "y"), st.Slug) {

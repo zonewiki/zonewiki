@@ -79,7 +79,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 				t.Errorf("%s: not seen by %+v", how, user)
 			}
 		}
-		if folder, kept := wk.Store.Layout().Folder(p); !p.Shared() || p != place.Everyone() || p == (wiki.Place{}) || !kept || folder != place.OneStore.MainFolder() || access.PlaceName(p) != textsearch.PlaceMain ||
+		if folder, kept := wk.Store.Layout().Folder(p); !p.Shared() || p != place.Everyone() || p == (wiki.Place{}) || !kept || folder != place.SpaceStores.MainFolder() || access.PlaceName(p) != textsearch.PlaceMain ||
 			!wk.Access.Within(p, place.Everyone()) || !wk.Access.Within(wk.Access.PlaceOf("~/alice/home/x"), p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}

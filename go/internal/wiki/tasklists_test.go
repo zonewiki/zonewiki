@@ -73,7 +73,9 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.Access.TakeSpacesNow()
-	if got := wk.Access.HideNames(owner, lone, nil); got == lone {
-		t.Errorf("a space with no file: its list's name shown: %q", got)
+	for _, user := range []access.Asker{owner, outsider} {
+		if got := wk.Access.HideNames(user, lone, nil); got == lone {
+			t.Errorf("a space with no file: its list's name shown to %s: %q", user.Name, got)
+		}
 	}
 }

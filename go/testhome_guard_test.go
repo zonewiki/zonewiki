@@ -159,7 +159,6 @@ var testHomeToday = map[string]string{
 	"internal/wiki TestReloadDoesNotCommit":                                          "moves to internal/spaces (T1)",
 	"internal/wiki TestReloadSettings":                                               "moves to internal/spaces (T1)",
 	"internal/wiki TestRequireEmailIdleLoggedAsItsReasonChanges":                     "moves to internal/spaces (T1)",
-	"internal/wiki TestShareTargetsYesIsTheMovesYes":                                 "moves to internal/spaces (T1)",
 	"internal/wiki TestSpacesStartLinesBeforeNaming":                                 "moves to internal/spaces (T1)",
 	"internal/wiki TestTheMainSpaceEndsNotByHand":                                    "moves to internal/spaces (T1)",
 }
