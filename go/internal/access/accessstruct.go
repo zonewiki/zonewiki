@@ -118,8 +118,8 @@ type Access struct {
 		said oplog.Said // what the log has of a file that can't be read
 	}
 
-	// SpaceLists: the lists by name of every space that is or was a made
-	// one, whose they are, and the look at the files they were read with
+	// SpaceLists: the lists by name of the main space and of every made
+	// space with a folder, whose they are, and the look at the files they were read with
 	// (spaceListNames, spacelists.go): what a
 	// commit message names only to who sees a space's tasks (HideNames),
 	// asked for every commit shown. Replaced whole.

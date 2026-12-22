@@ -22,7 +22,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 		{"Move list #board to the space dev", dev, true},
 		{"Move list #board to the main space", shared, true},
 		{"Move list #board to the main space", alice, true},
-		{"Move list #board to the private space shed", shed, true}, // Make private
+		{"Move list #board to the private space shed", shed, true}, // an older version's Make private
 		{"Move list #board to the main space", shed, false},
 		{"Move list #board to the private space shed", alice, false},
 		{"Move list #board to the private space garden", shed, false},
@@ -42,7 +42,7 @@ func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
 			t.Errorf("saysListCameTo(%q, board, %q) = %v, want %v", c.msg, c.owner, got, c.want)
 		}
 	}
-	// Make private's list moves (carryList) say the private space by its name.
+	// A list's move into a private space says the space by its name.
 	if got := commitwords.ListMovedTo.Say("board", tasksyntax.PlaceWords(shed).String()); got != "Move list #board to the private space shed" {
 		t.Errorf("a move into a private space says %q", got)
 	}

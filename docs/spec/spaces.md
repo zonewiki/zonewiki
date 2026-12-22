@@ -703,8 +703,8 @@ title = Journal
 ```
 
 It holds `title`, a line with no control or direction character, the name where it has none, and `ended`, `yes` where the space is closed; any other key a space's file has is read as nothing: no member list, no `archived` or `listed`.
-**A closed private space is read by nobody**, its user neither: its pages, their history, its uploads, tasks and lists are no one's through every door (`PrivateSpace` says no, so `PlaceOf` does, and `HistoryPlaceOf` by `PrivateShut`), as if it weren't there, while its repository and everything in it stay as they are.
-Its name stays used (`PrivateKept`): Only me of the name is refused, a move left open that would go into it stops, a message naming its pages stays hidden, and so do its lists' names where a made space has its name; `ended` taken out of the file gives all of it back.
+**A closed private space is read by nobody**, its user neither: its pages, their history, its uploads, tasks and lists are no one's through every door (`PrivateSpace` says no, so `PlaceOf` does, and so does `HistoryPlaceOf`), as if it weren't there, while its repository and everything in it stay as they are.
+Its name stays used (`PrivateKept`): Only me of the name is refused, a move left open that would go into it stops, a message naming its pages stays hidden; `ended` taken out of the file gives all of it back.
 Nothing in Zonewiki writes `ended` into a private space's file yet; an export and an import keep it (Who is in each space in `docs/spec/deployment.md`).
 The ids of its tasks stay taken, so no import, restore, undo or new task gives one of them to another task, which it would share it with once opened again, and no file for a new task claims one (`IDsLocked` and `TakenLocked`, by `closedTaskSpaces`; A task keeps its id in `docs/spec/tasks.md`).
 One that can't be read as a space's file (a key no space's file has, a section, an empty file, an `ended` that is neither yes nor no, `private` and `erased` among them) is no open space and its past is no one's either, as whether it is closed isn't known; it is said in the log and makes no space.
