@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -200,8 +202,13 @@ func (pg *Pages) ownAddressWrites(ph shared.PagesHeld, user access.Asker, r Stor
 	if err := pg.CheckHeld(ph, "LandSpaceOwn"); err != nil {
 		return nil, nil, err
 	}
-	files, at, errs := pg.rekeyedWrites(user, r, func(slug string) bool { return strings.HasPrefix(slug, r.New+"/") })
-	return files, at, errors.Join(errs...)
+	pages, err := pg.folderPages(context.Background(), r.New) // no other space is listed
+	if err != nil {
+		oplog.Logf("re-pointing %s's own links: %v", r.New, err)
+		err = errPagesUnlisted
+	}
+	files, at, errs := pg.rekeyedWrites(user, r, pages)
+	return files, at, errors.Join(append(errs, err)...)
 }
 
 // LandSpaceOwn: step 4 of a space's store renamed from old to new by
@@ -268,17 +275,11 @@ func (pg *Pages) spaceOwnHome(slug string, lands []shared.FileLand, home func(st
 	return append(lands, shared.FileLand{Path: p, Text: &n, At: at, MayFail: true}), nil
 }
 
-// rekeyedWrites: the pages whose slugs take says yes to, each read and
-// its links to old pointed at new where that changes it
+// rekeyedWrites: pages, each read and its links to old pointed at new where that changes it
 // (rekeyedPageText), with the stamps read and what couldn't be read.
-func (pg *Pages) rekeyedWrites(user access.Asker, r StoreRename, take func(slug string) bool) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
-	var files []pagefiles.FileWrite
+func (pg *Pages) rekeyedWrites(user access.Asker, r StoreRename, pages []pagefiles.PageFile) (files []pagefiles.FileWrite, _ map[string]storage.Stamp, errs []error) {
 	at := map[string]storage.Stamp{}
-	pages, errs := pg.relinkPages()
 	for _, p := range pages {
-		if !take(p.Slug) {
-			continue
-		}
 		content, stamp, err := pg.PageStore().Read(context.Background(), p.Slug)
 		if err != nil {
 			errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
@@ -292,6 +293,10 @@ func (pg *Pages) rekeyedWrites(user access.Asker, r StoreRename, take func(slug 
 	return files, at, errs
 }
 
+// errGuideUnread: why a page keeps its links to a store renamed for now
+// (RepointRekeyed).
+var errGuideUnread = errors.New("its links wait for a guide that can't be read")
+
 // RepointRekeyed: step 5 of a store renamed from old to new by user: the
 // links to old in the pages and task files of every other place whose
 // readers all see new (FollowsInto, as a move's links follow: the user's
@@ -304,7 +309,7 @@ func (pg *Pages) rekeyedWrites(user access.Asker, r StoreRename, take func(slug 
 // links keep the old address (docs/spec/spaces.md, What a move does to
 // links). written: the files placed; left: whether anything wasn't
 // re-pointed, in a place user sees or not (a file unread or unlisted, a
-// landing refused or not committed), so the operation's intent may be
+// guide unread that may pull a page in, a landing refused or not committed), so the operation's intent may be
 // removed only where left is false, and stays for a rerun where it is
 // true or err is not nil (the task files of places whose links stay
 // aren't read, so one unreadable there leaves nothing); err: landTheirs' and linkErrors' LinksLeft of
@@ -316,9 +321,19 @@ func (pg *Pages) RepointRekeyed(ph shared.PagesHeld, user access.Asker, r StoreR
 	}
 	own := pg.rekeyedPlace(r.New)
 	into := pg.FollowsInto(user, []place.Place{own})
-	files, at, errs := pg.rekeyedWrites(user, r, func(slug string) bool {
-		return !strings.HasPrefix(slug, r.New+"/") && into(pg.PlaceOf(slug)) && !pg.GuideRefused(user, slug)
+	pages, errs := pg.relinkPages(into, nil)
+	pages = slices.DeleteFunc(pages, func(p pagefiles.PageFile) bool {
+		if strings.HasPrefix(p.Slug, r.New+"/") || !into(pg.PlaceOf(p.Slug)) {
+			return true
+		}
+		refused := pg.GuideRefused(user, p.Slug)
+		if refused && !pg.GuidePage(p.Slug) { // no guide's, but one that may pull it in can't be read now: not done
+			errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: errGuideUnread})
+		}
+		return refused
 	})
+	files, at, unread := pg.rekeyedWrites(user, r, pages)
+	errs = append(errs, unread...)
 	// The task files of new's own place (step 4's) and of places whose
 	// links stay are left out, never read: one that can't be read there
 	// would set left for a file step 5 never writes, and keep the

@@ -84,13 +84,15 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 		return nil, nil, err
 	}
 	rewrite := pg.taskRewrite(user, moves, into)
-	written := append(m.written(), pg.TaskFilesRewritten(rewrite)...)
+	own, links := m.written()
+	links = append(links, pg.TaskFilesRewritten(into, rewrite)...)
 	over := m.over()
 	if err := pg.GuidePullsRefused(user, over); err != nil {
 		return nil, nil, err
 	}
 	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
-	others, firstErr := pg.othersFirst(ph, user, first, pg.writtenBy(written)), error(nil)
+	var unasked []string
+	others, firstErr := pg.othersFirst(ph, user, first, own, links, &unasked), error(nil)
 	mine, failed, old, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across), across.oldName())
 	errs = append(errs, failed)
 	if err != nil {
@@ -111,8 +113,8 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 		oplog.Logf("a move by %s, nothing moved: %v", user.Name, err)
 		return nil, nil, moveNotWritten(moves)
 	}
-	repointed, _, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
-		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, repointTo)
+	repointed, _, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite, unasked: unasked,
+		mine: pg.notTheirs(user, into, to)}, repointTo)
 	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr, old), nil
 }
 
@@ -333,16 +335,13 @@ func (m moveFiles) over() map[string]*string {
 	return over
 }
 
-// written: the files a move writes of the pages, for othersFirst.
-func (m moveFiles) written() []string {
-	var out []string
+// written: the files a move writes of the pages, for othersFirst: those of
+// the mover's landing (own) and of the other places (links).
+func (m moveFiles) written() (own, links []string) {
 	for _, k := range m.kept {
-		out = append(out, k[0])
+		own = append(own, k[0])
 	}
-	for _, f := range slices.Concat(m.texts, m.theirs) {
-		out = append(out, f.Path)
-	}
-	return out
+	return append(own, pathsOf(m.texts)...), pathsOf(m.theirs)
 }
 
 // movedFiles: what a move writes of every page (moveFiles), each read
@@ -354,7 +353,7 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 	m := moveFiles{at: map[string]storage.Stamp{}, dests: map[string]bool{}, keptText: map[string]*string{}, plain: map[string][]string{}}
 	texts := map[string]pagefiles.FileWrite{} // a moved page's new text by its new file
 	var repointed []pagefiles.FileWrite
-	pages, errs := pg.relinkPages()
+	pages, errs := pg.relinkPages(into, slices.Sorted(maps.Keys(moves)))
 	for _, p := range pages {
 		f, at, ok, plain, err := pg.movedText(user, p, moves, paths, into, plan)
 		_, moving := moves[p.Slug]
@@ -518,6 +517,13 @@ func (pg *Pages) moverWritesTasks(user access.Asker, owner access.Owner, to []pl
 	return slices.Contains(to, p) && slices.Contains(pg.TaskFiles.Owners(user), owner) && pg.MayWriteTasksAt(user, p) == nil
 }
 
+// notTheirs: theirLinks' mine of a move or an append: the owners whose task
+// files the mover's landing writes (moverWritesTasks), and those whose
+// links stay, as into refuses their readers.
+func (pg *Pages) notTheirs(user access.Asker, into func(place.Place) bool, to []place.Place) func(access.Owner) bool {
+	return func(o access.Owner) bool { return !into(pg.TaskReaders(o)) || pg.moverWritesTasks(user, o, to) }
+}
+
 // moverTasks: the write of the tasks whose links rewrite changes, of
 // the owners whose files the mover re-points in their landing
 // (moverWritesTasks), read for it and planned for the landing
@@ -571,13 +577,57 @@ func (pg *Pages) taskRewrite(user access.Asker, moves map[string]string, into fu
 // theirLinks: what a move or an append re-points outside the mover's
 // landing (landTheirs): the pages (each read at at) and the task files
 // of every owner but those mine names (whose files that landing writes,
-// or, for a space's store renamed, that step 5 leaves as they are: never
-// read), the tasks' texts by rewrite.
+// or that stay as they are, as not every reader of them sees where the
+// links go: never listed, read or told of), the tasks' texts by rewrite.
+// unasked: the parts of the wiki whose others' drafts couldn't be told
+// (CommitOthersDrafts): no file in them is written.
 type theirLinks struct {
+	unasked []string
 	pages   []pagefiles.FileWrite
 	at      map[string]storage.Stamp
 	mine    func(access.Owner) bool
 	rewrite func(access.Owner, string) string
+}
+
+// theirPlace: what landTheirs lands in one place, and the rel of its first
+// file ("": its store not told, nothing named).
+type theirPlace struct {
+	shared.TheirPlace
+	rel string
+}
+
+// theirPlaces: the files of t by place (landTheirs), in the order they
+// come, those of the parts unasked left out; unlisted: the owners a task
+// folder of whom couldn't be listed, and why. Under the task files' lock.
+func (pg *Pages) theirPlaces(t theirLinks) (order []place.Place, places map[place.Place]*theirPlace, unlisted map[access.Owner]error) {
+	places = map[place.Place]*theirPlace{}
+	in := func(p place.Place, path string) *theirPlace {
+		if places[p] == nil {
+			rel, _ := pg.WikiRel(path)
+			order, places[p] = append(order, p), &theirPlace{rel: filepath.ToSlash(rel)}
+		}
+		return places[p]
+	}
+	unasked := func(path string) bool {
+		part, _ := pg.PartOf(path)
+		return slices.Contains(t.unasked, part)
+	}
+	for _, f := range t.pages {
+		if !unasked(f.Path) {
+			rel, _ := pg.WikiRel(f.Path)
+			p, _ := pg.PlaceOfFile(filepath.ToSlash(rel))
+			tp := in(p, f.Path)
+			tp.Pages = append(tp.Pages, f)
+		}
+	}
+	files, unlisted := pg.EveryTaskFile(func(o access.Owner) bool { return !t.mine(o) })
+	for _, f := range files {
+		if !unasked(f.Path) {
+			tp := in(pg.OwnerPlace(f.Owner), f.Path)
+			tp.Tasks = append(tp.Tasks, f)
+		}
+	}
+	return order, places, unlisted
 }
 
 // landTheirs re-points the links of t, one landing a place (the place
@@ -593,7 +643,7 @@ type theirLinks struct {
 // and doesn't stop the others (PlanFilesLocked): never read as nothing
 // to re-point, it is told. written: the files placed. err: a LinksLeft
 // of the places whose landing failed, or one of whose task files
-// couldn't be read, that user sees (each logged; of one they don't,
+// couldn't be read or listed, that user sees (each logged; of one they don't,
 // being told would say that a page or a task there linked), nil for
 // none. left: whether any of that happened, in a place user sees or not
 // (what a caller that must finish the job asks, never what it tells).
@@ -604,39 +654,24 @@ func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks
 	}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
-	var order []place.Place
-	places, rels := map[place.Place]*shared.TheirPlace{}, map[place.Place]string{}
-	in := func(p place.Place, path string) *shared.TheirPlace {
-		if places[p] == nil {
-			rel, _ := pg.WikiRel(path) // none: its store not told, nothing named
-			order, places[p], rels[p] = append(order, p), &shared.TheirPlace{}, filepath.ToSlash(rel)
-		}
-		return places[p]
-	}
-	for _, f := range t.pages {
-		rel, _ := pg.WikiRel(f.Path)
-		p, _ := pg.PlaceOfFile(filepath.ToSlash(rel))
-		tp := in(p, f.Path)
-		tp.Pages = append(tp.Pages, f)
-	}
-	files, listErr := pg.EveryTaskFile()
-	for _, f := range files {
-		if !t.mine(f.Owner) {
-			p := in(pg.OwnerPlace(f.Owner), f.Path)
-			p.Tasks = append(p.Tasks, f)
+	order, places, unlisted := pg.theirPlaces(t)
+	left = len(t.unasked) > 0 || len(unlisted) > 0
+	said := &LinksLeft{}
+	var told []error // never of unasked: places user doesn't see
+	for o, err := range unlisted {
+		oplog.Logf("re-pointing links: %v", err)
+		if pg.Sees(pg.OwnerPlace(o), user) {
+			told, said.left = append(told, err), true
 		}
 	}
-	said := &LinksLeft{left: listErr != nil}
-	left = listErr != nil
-	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
 		// The place's words by the store of its first file, right for
 		// every file it lands: LandPlace lands no sequence, so a place
 		// whose files lie in two stores is refused whole
 		// (ErrAcrossStores, nothing written), never landed in the
 		// other store with words of the first's.
-		message := repointedSaid(pg.Layout(), rels[p], to)
-		w, unread, err := pg.LandPlace(ph, places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
+		message := repointedSaid(pg.Layout(), places[p].rel, to)
+		w, unread, err := pg.LandPlace(ph, &places[p].TheirPlace, t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)
 		for _, e := range []error{unread, err} {
 			if e == nil {

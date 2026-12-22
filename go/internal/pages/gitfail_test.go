@@ -42,7 +42,7 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 		t.Error("a draft git couldn't say is pending: written on")
 	}
 	cn.NoteDraft(path, "alice")
-	if err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil); err == nil {
+	if _, err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), []string{path}, nil); err == nil {
 		t.Error("drafts git couldn't say are pending: written on")
 	}
 }

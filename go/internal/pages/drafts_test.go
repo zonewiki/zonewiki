@@ -1,12 +1,14 @@
 package pages
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // The drafts another user left are the ones committed in their name
@@ -15,14 +17,15 @@ import (
 func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
-	cn.Cfg.Caps.History = true
+	storetest.GitOn(t, cn.Store)
 	cn.PageStore() // opened before the drafts are noted, as the wiki does
 	for rel, user := range map[string]string{"main/b.md": "bob", "main/a.md": "bob", "main/own.md": "alice", "main/out.md": "carol"} {
 		x1Draft(t, cn, rel, user)
 	}
-	got, err := cn.othersDrafts(access.Asker{Name: "alice"}, func(rel string) bool { return rel != "main/out.md" })
-	if want := []string{"main/a.md", "main/b.md"}; err != nil || !slices.Equal(got, want) {
-		t.Errorf("others' drafts: %q, %v; want %q", got, err, want)
+	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
+	got, unasked, err := cn.pendingFirst(sharedtest.HoldPages(t, cn), access.Asker{Name: "alice"}, []string{at("main/b.md"), at("main/own.md")}, []string{at("main/a.md"), at("main/b.md")})
+	if want := map[string]string{"main/a.md": "bob", "main/b.md": "bob"}; err != nil || len(unasked) > 0 || !maps.Equal(got.drafts, want) || len(got.unknown) > 0 {
+		t.Errorf("others' drafts: %+v, unasked %q, %v; want %q", got, unasked, err, want)
 	}
 	drafts, err := cn.Writers()
 	if err != nil {

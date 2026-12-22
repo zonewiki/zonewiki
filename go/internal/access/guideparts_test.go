@@ -362,3 +362,67 @@ func TestGuidePartsLogsAChangeAlone(t *testing.T) {
 		t.Errorf("all listed again: %q; want one line", got)
 	}
 }
+
+// The pages of the parts asked for alone: a part take refuses isn't listed,
+// so one that can't be is told of only where take accepts it, the other
+// parts' pages handed out all the same.
+func TestPartPagesListsThePartsTakenAloneOnSQLiteToo(t *testing.T) {
+	ac := guidePartsWiki(t)
+	listed := func(take func(place.Place) bool) (slugs, unlisted []string) {
+		pages, parts := ac.PartPages(take)
+		for _, p := range pages {
+			slugs = append(slugs, p.Slug)
+		}
+		for _, u := range parts {
+			unlisted = append(unlisted, u.Folder)
+		}
+		slices.Sort(slugs)
+		return slugs, unlisted
+	}
+	all := slices.Sorted(maps.Keys(guidePartsPages))
+	in := func(folders ...string) []string {
+		return slices.DeleteFunc(slices.Clone(all), func(slug string) bool {
+			return !slices.ContainsFunc(folders, func(f string) bool { return strings.HasPrefix(slug, f+"/") })
+		})
+	}
+	everything := func(place.Place) bool { return true }
+	notDev := func(p place.Place) bool { return p != ac.PlaceIn("dev") }
+	if got, unlisted := listed(everything); !slices.Equal(got, all) || unlisted != nil {
+		t.Errorf("all taken: %q, unlisted %q; want %q", got, unlisted, all)
+	}
+	guidePartsUnlisted(t, ac, "dev")
+	others := in("main", "zeta", "~")
+	if got, unlisted := listed(notDev); !slices.Equal(got, others) || unlisted != nil {
+		t.Errorf("all but dev taken: %q, unlisted %q; want %q", got, unlisted, others)
+	}
+	got, unlisted := listed(everything)
+	if got = slices.DeleteFunc(got, func(slug string) bool { return strings.HasPrefix(slug, "dev/") }); !slices.Equal(got, others) || !slices.Equal(unlisted, []string{"dev"}) {
+		t.Errorf("all taken, dev broken: %q, unlisted %q; want %q, dev", got, unlisted, others)
+	}
+	if got, unlisted := listed(func(p place.Place) bool { return p.WikiGuide() }); !slices.Equal(got, in("main")) || unlisted != nil {
+		t.Errorf("the wiki's guide's place taken: %q, unlisted %q; want the main space's, a page of which it may pull in", got, unlisted)
+	}
+}
+
+// Where the parts can't be told the wiki is listed as one, and a listing of
+// it that fails is of no part.
+func TestSQLitePartPagesListsTheWholeWhereThePartsArentTold(t *testing.T) {
+	if store.OpenerInUse() == nil {
+		t.Skip("on git the table that can't tell the stores can't list them either")
+	}
+	ac := guidePartsWiki(t)
+	alices := ac.StatePath("spaces", "~alice")
+	if err := os.Chmod(alices, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(alices, 0o700) })
+	ac.TakeSpacesNow()
+	none := func(place.Place) bool { return false }
+	if pages, unlisted := ac.PartPages(none); len(pages) != len(guidePartsPages) || unlisted != nil {
+		t.Errorf("%v, unlisted %v; want every page", pages, unlisted)
+	}
+	guidePartsUnlisted(t, ac, "dev")
+	if _, unlisted := ac.PartPages(none); len(unlisted) != 1 || unlisted[0].Folder != "" || unlisted[0].Err == nil {
+		t.Errorf("unlisted %v; want one of no folder", unlisted)
+	}
+}

@@ -6,7 +6,6 @@ package pages
 import (
 	"context"
 	"path/filepath"
-	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
@@ -47,29 +46,23 @@ func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPa
 // be made (FileWrites.First): first (nil: nothing), what the pages it
 // replaces held uncommitted kept (keepPending), then the other users'
 // drafts of the rest committed (CommitOthersDrafts), those in what it
-// writes alone (in: writtenBy). first comes first so
-// that it commits another user's draft of such a page too and says so
-// (kept): committed by CommitOthersDrafts, it would find nothing left.
-func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func() error, in func(rel string) bool) func() error {
-	return func() error {
+// writes alone (absolute paths): own, the files of its own landing, and
+// links, the other pages and task files whose links it re-points
+// (LinksInto), of which those in the parts unasked then names aren't to be
+// written (theirLinks). What others left uncommitted anywhere else, in a
+// place it writes in too, isn't the operation's to commit. first comes
+// first so that it commits another user's draft of such a page too and
+// says so (kept): committed by CommitOthersDrafts, it would find nothing
+// left.
+func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func() error, own, links []string, unasked *[]string) func() error {
+	return func() (err error) {
 		if first != nil {
 			if err := first(); err != nil {
 				return err
 			}
 		}
-		return pg.CommitOthersDrafts(ph, user, in)
-	}
-}
-
-// writtenBy: whether a file (its path from the wiki's folder, as git names
-// it) is one of files (absolute paths), those an operation writes: the
-// pages it moves or appends to, and the pages and task files whose links
-// it re-points (LinksInto). What others left uncommitted anywhere else,
-// in a place it writes in too, isn't the operation's to commit
-// (othersFirst).
-func (pg *Pages) writtenBy(files []string) func(rel string) bool {
-	return func(rel string) bool {
-		return slices.Contains(files, filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)))
+		*unasked, err = pg.CommitOthersDrafts(ph, user, own, links)
+		return err
 	}
 }
 

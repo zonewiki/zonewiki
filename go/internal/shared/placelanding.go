@@ -465,14 +465,15 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // OneStore), as "Save <what>". Returns how many were; a
 // commit that fails stops the write, and so does a git that can't say
 // which are pending or who wrote them: the write's own commit would take
-// their text as its author's. A commit lands in its store alone, so one
+// their text as its author's. Only the spaces paths lie in are asked
+// (partsOf): another that can't be read stops nothing. A commit lands in its store alone, so one
 // that fails leaves another store's drafts as they were, or committed
 // whole.
 func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (int, error) {
 	if err := sh.CheckHeld(ph, "KeepPendingPages"); err != nil {
 		return 0, err
 	}
-	files, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	files, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: sh.partsOf(paths)})
 	if err != nil {
 		return 0, PendingUnknown(err)
 	}
@@ -513,6 +514,35 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 		}
 	}
 	return n, nil
+}
+
+// partsOf: the parts of the wiki the files at paths are kept in, whole:
+// each one's space's folder (PartOf), for what is asked of the files a
+// write writes and of no other space. Under OneStore the whole wiki; no
+// file, or none in a space, the zero Scope.
+func (sh *Shared) partsOf(paths []string) storage.Scope {
+	parts := map[string]bool{}
+	for _, p := range paths {
+		if part, ok := sh.PartOf(p); ok {
+			parts[part] = true
+		}
+	}
+	if parts[""] {
+		return storage.Whole()
+	}
+	return storage.Under(slices.Sorted(maps.Keys(parts))...)
+}
+
+// PartOf: the folder of the part of the wiki (access's EveryPart) the file
+// at path is kept in, its space's on every store; "" under OneStore, whose
+// wiki is one part; false outside the wiki, or for a file in no space.
+func (sh *Shared) PartOf(path string) (string, bool) {
+	rel, ok := sh.WikiRel(path)
+	if !ok {
+		return "", false
+	}
+	key, _, ok := place.StoreOf(sh.Layout(), filepath.ToSlash(rel))
+	return place.StoreFolder(key), ok
 }
 
 // CommitThere: what the files at paths hold uncommitted (a draft, an
@@ -581,17 +611,17 @@ func (sh *Shared) DraftHeld(ph PagesHeld, rel string) (storage.Unversioned, erro
 }
 
 // TaskFilesRewritten: the task files rewrite changes the text of (given
-// the files' owner): every owner's, a removed private space's too
-// (ClosedPrivateOwners), none written: what a move or an append writes of
+// the files' owner), of the owners whose readers into takes, a removed
+// private space's too (EveryTaskFile), no other's read, none written: what a move or an append writes of
 // the tasks, known before it writes (writtenBy, for othersFirst). One
 // that can't be read, or a folder that can't be listed, is left out
 // here: the landings that write them tell it (landTheirs, moverTasks),
 // never read as no tasks there.
-func (sh *Shared) TaskFilesRewritten(rewrite func(owner access.Owner, text string) string) []string {
+func (sh *Shared) TaskFilesRewritten(into func(place.Place) bool, rewrite func(owner access.Owner, text string) string) []string {
 	sh.TaskFiles.Lock()
 	defer sh.TaskFiles.Unlock()
 	var changed []string
-	all, _ := sh.EveryTaskFile()
+	all, _ := sh.EveryTaskFile(func(o access.Owner) bool { return into(sh.OwnerPlace(o)) })
 	for _, f := range all {
 		tasks, err := sh.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
@@ -607,13 +637,23 @@ func (sh *Shared) TaskFilesRewritten(rewrite func(owner access.Owner, text strin
 	return changed
 }
 
-// EveryTaskFile: the task files of every owner, a removed private
-// space's too (ClosedPrivateOwners), for the links a page's move or a
-// note's append re-points in every task (TaskFilesRewritten, landTheirs), and an
-// error where a folder couldn't be listed (its files left out).
-func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
-	every := sh.TaskFiles.EveryOwner()
-	return sh.TaskFiles.Files(append(every, sh.closedPrivateOwners(every)...))
+// EveryTaskFile: the task files of every owner take says yes to, a removed
+// private space's too (closedPrivateOwners), for the links a page's move
+// or a note's append re-points in every task (TaskFilesRewritten,
+// landTheirs), and why, by owner, a folder of one couldn't be listed (its
+// files left out). An owner take refuses is never listed.
+func (sh *Shared) EveryTaskFile(take func(access.Owner) bool) (files []taskfiles.File, unlisted map[access.Owner]error) {
+	every, unlisted := sh.TaskFiles.EveryOwner(), map[access.Owner]error{}
+	for _, o := range append(every, sh.closedPrivateOwners(every)...) {
+		if !take(o) {
+			continue
+		}
+		own, err := sh.TaskFiles.Files([]access.Owner{o})
+		if files = append(files, own...); err != nil {
+			unlisted[o] = err
+		}
+	}
+	return files, unlisted
 }
 
 // closedPrivateOwners: the private spaces of the users whose task folder

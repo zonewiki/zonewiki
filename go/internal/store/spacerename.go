@@ -344,7 +344,7 @@ func (st *Store) moveSpaceEntries(id, user string, old, new storage.StoreKey) er
 func (st *Store) spaceEntriesLanding(user string, old, new storage.StoreKey, from []storage.Entry) (storage.Landing, error) {
 	author, email := versionAuthor(user)
 	message := commitwords.FolderMoved.Say(string(old), string(new))
-	drafts, err := st.Drafts()
+	drafts, err := st.storeDrafts(storage.UnversionedAsk{In: storage.Under(string(old))}) // old's alone: another space's that can't be read is no matter
 	if err != nil {
 		return storage.Landing{}, fmt.Errorf("who wrote the drafts in %s can't be read, so they can't be named: nothing moved: %w", old, err)
 	}

@@ -42,7 +42,7 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	if err := cn.CommitOthersDraft(ph, alice, "main/p", at("main/p.md")); err != nil || last("main/p.md") != "bob: Save main/p" {
 		t.Errorf("bob's draft of p before alice's write: %v, %q", err, last("main/p.md"))
 	}
-	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return rel == "main/q.md" }); err != nil || last("main/q.md") != "bob: Save main/q" {
+	if _, err := cn.CommitOthersDrafts(ph, alice, []string{at("main/q.md")}, nil); err != nil || last("main/q.md") != "bob: Save main/q" {
 		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("main/q.md"))
 	}
 	cn.CommitDrafts(ph)

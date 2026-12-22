@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -270,7 +271,9 @@ func blobBytes(ctx context.Context, q querier, id int64, rel string) (string, er
 // not the one their newest version landed (entries_unversioned), each
 // Untracked where none landed, else Changed, with the draft's writers
 // (writersOf; none: a hand edit, Zonewiki's own) and its write's time
-// (Since: the entry's modified).
+// (Since: the entry's modified). Only the rows of what ask picks are read
+// (ask.Rel, or the ranges of ask.In's Prefixes), so a damaged row of one
+// space keeps no other's from who asks of them.
 // A removal or a move is never left unversioned
 // here (a draft only puts texts), so none is Removed or Added.
 func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
@@ -287,8 +290,14 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	var args []any
 	if ask.Rel != "" {
 		query, args = query+" AND rel = ?", []any{ask.Rel}
+	} else if ranges := ask.In.Prefixes(); ranges[0] != "" { // "" is alone: the whole wiki
+		var ors []string
+		for _, pre := range ranges {
+			ors, args = append(ors, "rel >= ? AND rel < ?"), append(args, pre, past(pre))
+		}
+		query += " AND (" + strings.Join(ors, " OR ") + ")"
 	}
-	rows, err := s.read.QueryContext(ctx, query, args...)
+	rows, err := s.read.QueryContext(ctx, query+" ORDER BY rel", args...)
 	if err != nil {
 		return nil, err
 	}

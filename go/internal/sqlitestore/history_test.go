@@ -121,3 +121,41 @@ func TestSqlitestoreLogWalksPastItsFirstBatch(t *testing.T) {
 		t.Errorf("Log past a lost version: %v after %d versions, want a failure after the first batch", err, n)
 	}
 }
+
+// What isn't versioned is read of the part or the file asked alone: a
+// damaged time in a draft of dev is an error to who asks of dev or of the
+// whole, and nothing to who asks of another folder or file.
+func TestSqlitestoreUnversionedReadsThePartAsked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/index.md": "# Home\n"})
+	for _, rel := range []string{"dev/a.md", "dev-x/a.md", "main/b.md", "zeta/a.md"} {
+		text := "# Draft\n"
+		if _, err := s.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.write.Exec("UPDATE entries SET modified = 'x' WHERE rel = 'dev/a.md'"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		ask  storage.UnversionedAsk
+		want string // the rels; "" for an error
+	}{
+		{storage.UnversionedAsk{In: storage.Whole()}, ""},
+		{storage.UnversionedAsk{In: storage.Under("main", "dev")}, ""},
+		{storage.UnversionedAsk{Rel: "dev/a.md"}, ""},
+		{storage.UnversionedAsk{In: storage.Under("zeta", "main")}, "main/b.md zeta/a.md"},
+		{storage.UnversionedAsk{In: storage.Under("dev-x")}, "dev-x/a.md"},
+		{storage.UnversionedAsk{Rel: "zeta/a.md"}, "zeta/a.md"},
+	} {
+		us, err := s.Unversioned(ctx, c.ask)
+		var rels []string
+		for _, u := range us {
+			rels = append(rels, u.Rel)
+		}
+		if got := strings.Join(rels, " "); (err != nil) != (c.want == "") || got != c.want {
+			t.Errorf("Unversioned(%+v): %q, %v; want %q", c.ask, got, err, c.want)
+		}
+	}
+}

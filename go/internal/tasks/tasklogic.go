@@ -31,8 +31,9 @@ import (
 )
 
 // CatchUpTasks: the task store's CatchUp. Of the task files paths, each
-// that a task write left uncommitted, its commit failed (its writer,
-// Writers), is committed on its own in its writer's name, Zonewiki's
+// that a task write left uncommitted, its commit failed (its draft,
+// Draft, asked of these files alone: another space's that can't be read
+// is no matter here), is committed on its own in its writer's name, Zonewiki's
 // for its own (LandTaskDrafts). Best effort: where the commit fails
 // (logged), the write goes on as it did before there was a catch-up,
 // its own commit taking the leftover in; not a way around anything,
@@ -42,15 +43,21 @@ import (
 // (PendingUnknown): it would land another's leftover in its own
 // writer's name.
 func (tk *Tasks) CatchUpTasks(paths []string) error {
-	byAuthor := map[string][]string{}
-	drafts, err := tk.Writers()
-	if err != nil {
-		return shared.PendingUnknown(err)
+	if !tk.Cfg.Caps.History {
+		return nil // no version to commit a leftover to, no draft noted
 	}
+	byAuthor := map[string][]string{}
 	for _, path := range paths {
 		rel, ok := tk.WikiRel(path)
-		if author, noted := drafts[rel]; ok && noted {
-			byAuthor[author] = append(byAuthor[author], path)
+		if !ok {
+			continue
+		}
+		d, err := tk.Draft(rel)
+		if err != nil {
+			return shared.PendingUnknown(err)
+		}
+		if len(d.Writers) > 0 || !d.Since.IsZero() { // noted; no writer: Zonewiki's own
+			byAuthor[d.Writer()] = append(byAuthor[d.Writer()], path)
 		}
 	}
 	tk.LandTaskDrafts(byAuthor) // its errors logged: the write goes on (above)

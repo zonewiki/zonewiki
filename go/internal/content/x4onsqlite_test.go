@@ -99,7 +99,8 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		},
 		"CommitOthersDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			cn.ForgetDrafts("main/q.md")
-			return "", cn.CommitOthersDrafts(ph, alice, nil)
+			_, err := cn.CommitOthersDrafts(ph, alice, []string{at(cn, layouttest.Own("bob", "new.md"))}, nil)
+			return "", err
 		},
 		"KeepPending": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			_, err := cn.KeepPending(ph, at(cn, "main/p.md"), "main/p")

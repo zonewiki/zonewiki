@@ -8,6 +8,7 @@ package access
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"path"
@@ -396,9 +397,8 @@ func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
 // IterPagesStrict: IterPages, or the error of a listing that failed as
 // a whole or skipped a folder it couldn't go into (storage.Skipped's
 // Folders: its pages never handed out), never read as no more pages: for
-// what rewrites every page that names something (a tag's rename, a
-// list's rename or move), which would otherwise go on past those it never
-// saw. A Skipped naming only pages (a page's name on something that is no
+// what rewrites every page there is (the step to format 3), which would
+// otherwise go on past those it never saw. A Skipped naming only pages (a page's name on something that is no
 // file: no text, nothing in it to rewrite) is left out and logged, as
 // IterPages leaves it out; one with an entry it doesn't name is the error.
 func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
@@ -423,6 +423,61 @@ func (ac *Access) SeenPagesStrict(user Asker, under string) ([]pagefiles.PageFil
 	}
 	return ac.pagesStrictIn(in, under)
 }
+
+// PartPages: the pages of the parts of the wiki (EveryPart) whose place
+// take says yes to, each part listed by itself, for what re-points links
+// wherever a place's readers may be told (FollowsInto): a part take
+// refuses is never listed, so one that can't be read is no matter there.
+// unlisted: each part take accepts whose listing failed or skipped an
+// entry, with the pages it did hand out among pages; what that means, and
+// who is told (its folder's place: PlaceIn), is the caller's to say. The
+// main space's part is listed too where take accepts the wiki's guide's
+// place alone, which pages of it may be in (PlaceOf). Where there are no
+// parts (OneStore), or they can't be told, the whole wiki is listed as one
+// part of no folder, so the caller asks take of each page as well; parts
+// that changed meanwhile are one unlisted too. Counted as one walk.
+func (ac *Access) PartPages(take func(place.Place) bool) (pages []pagefiles.PageFile, unlisted []PartUnlisted) {
+	ac.PageWalks.Add(1)
+	list := func(folder string, in storage.Scope) {
+		err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool {
+			pages = append(pages, ac.pageFile(slug))
+			return true
+		})
+		if err != nil {
+			unlisted = append(unlisted, PartUnlisted{Folder: folder, Err: err})
+		}
+	}
+	parts, err := ac.EveryPart()
+	if err != nil {
+		list("", storage.Whole())
+		return pages, unlisted
+	}
+	main := ac.Layout().MainFolder()
+	for _, folder := range parts {
+		if take(ac.PlaceIn(folder)) || folder == main && take(ac.PlaceOf(path.Join(main, GuideSlug))) {
+			list(folder, storage.Under(folder))
+		}
+	}
+	if now, err := ac.EveryPart(); err != nil || !slices.Equal(now, parts) {
+		unlisted = append(unlisted, PartUnlisted{Err: errPartsChanged})
+	}
+	return pages, unlisted
+}
+
+// PartUnlisted: a part of the wiki whose pages couldn't all be listed
+// (PartPages): its folder ("": the whole wiki, or which part can't be
+// told) and why. Its words name the folder: for the log, or who sees it.
+type PartUnlisted struct {
+	Folder string
+	Err    error
+}
+
+func (u PartUnlisted) Error() string {
+	return fmt.Sprintf("not every page could be listed in %q: %v", u.Folder, u.Err)
+}
+
+// Unwrap: why.
+func (u PartUnlisted) Unwrap() error { return u.Err }
 
 // WritablePagesStrict: SeenPagesStrict's pages, among which are all that
 // user may write under the folder under ("" anywhere): for who writes the

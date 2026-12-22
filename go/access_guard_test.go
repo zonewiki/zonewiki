@@ -873,7 +873,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			"never a switch on its kind elsewhere. A place comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone().")
 
 	whose := map[string]int{
-		"internal/pages/merge.go CommitOthersDrafts":          1, // Author: whose a draft found uncommitted is, for its commit
+		"internal/pages/merge.go commitUnknown":               1, // Author: whose a draft found uncommitted is, for its commit
 		"internal/pages/pageopsedit.go LinkNewTarget":         1, // NewFrom: the place a link's new page is offered from
 		"internal/web/render.go Server.missingLink":           1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/search/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names

@@ -326,15 +326,19 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 
 // scanPages: the pages in the plan: those of the places whose text names
 // the list anew (into), but a guide user doesn't write (GuideRefused, as a
-// moved page's links), each with its new text and its read's stamp; those
-// user sees are what the rename will say it changed. A listing of the pages that fails refuses
-// it (IterPagesStrict), as a page that can't be read does: never a rename
-// that leaves pages it didn't see naming the old address.
+// moved page's links), each with its new text and its read's stamp;
+// those user sees are what the rename will say it changed. Only the spaces into takes are listed
+// (PartPages): one of them whose listing fails, or skips a folder,
+// refuses it, as a page that can't be read does: never a rename that
+// leaves pages it didn't see naming the old address. A space whose
+// readers don't all see the list is never looked at.
 func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
-	pages, err := tk.IterPagesStrict()
-	if err != nil {
-		oplog.Logf("rename of list #%s: %v", p.l.Name, err)
-		return refusal.Refuse(shared.MsgRenamePagesUnlisted)
+	pages, unlisted := tk.PartPages(p.into)
+	for _, part := range unlisted {
+		oplog.Logf("rename of list #%s: %v", p.l.Name, part)
+		if !storage.OnlyPagesSkipped(part.Err) { // a page's name on no file: no text to rewrite
+			return refusal.Refuse(shared.MsgRenamePagesUnlisted)
+		}
 	}
 	for _, page := range pages {
 		o := tk.ListsHome(page.Slug)

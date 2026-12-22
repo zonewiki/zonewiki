@@ -554,6 +554,7 @@ An assistant's connection given less to see re-points only where it sees, a guid
 The links anywhere else, the mover's own personal space included, are committed right after as Zonewiki's (`Re-point links to <new>`; `Re-point the links to a moved page` in a space kept in another repository than `<new>`'s, which names nothing there), one commit per space, shown only to who sees that space.
 So no commit holds files of a space only some of its readers see because of a link: what an undo or Changes tells anyone never depends on whether a page they don't see linked to the page (Who commits the links in `editor.md`).
 What others left unsaved on a page whose links follow is committed first, in their own names; an unsaved text the move doesn't write stays as it lay.
+Only the spaces the links follow into are read (`PartPages`): one of them that can't be read, its pages, its tasks or what is uncommitted there, keeps its links to the old name, and who sees it is told that links were left, or refused where its unsaved text can't be told; everyone else's move is done with nothing said (the log has it), and the rename of a space keeps its last step open until those links are mended.
 
 **A watch follows the page only for who sees where it went**: a watcher who doesn't see its new place loses the watch, what they had seen of the page and their unread mentions on it, as under the old name it would lead nowhere and under the new it would name a space they aren't in (A watch follows its page in `navigation.md`).
 

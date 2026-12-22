@@ -33,7 +33,7 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 	if err := cn.CommitOthersDraft(ph, alice, "main/q", at("main/q.md")); err != nil || last("main/q.md") != "bob: Save main/q" {
 		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("main/q.md"))
 	}
-	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return strings.HasPrefix(rel, "~/") }); err != nil ||
+	if _, err := cn.CommitOthersDrafts(ph, alice, nil, []string{at(layouttest.Own("bob", "new.md"))}); err != nil ||
 		!strings.HasPrefix(last(layouttest.Own("bob", "new.md")), "bob: ") {
 		t.Errorf("bob's unsaved private file before alice's write: %v, %q", err, last(layouttest.Own("bob", "new.md")))
 	}
@@ -88,10 +88,12 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 		ph := sharedtest.HoldPages(t, cn)
 		storetest.GitOn(t, cn.Store, "dev", "~/alice/home") // repositories before the files lie uncommitted in them
+		var links []string
 		for _, rel := range strings.Fields(c.files) {
 			writeTestPage(t, cn, rel)
+			links = append(links, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 		}
-		if err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil); err != nil {
+		if unasked, err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil, links); len(unasked) > 0 || err != nil {
 			t.Fatal(err)
 		}
 		if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, c.key, "log", "-1", "--format=%s").Stdout); got != c.want {

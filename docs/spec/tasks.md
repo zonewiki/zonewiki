@@ -2076,7 +2076,8 @@ A name the list's space has already is refused: two lists become one by deleting
 A page or a task of a space some of whose readers don't see the list keeps the old address, which reads as a name no list has, for everyone alike: so no page, diff or commit tells anyone of a list they don't see (a main-space page's `dev/board` stays when dev's `board` becomes `plank`).
 A guide keeps its text unless the renamer writes it, and an assistant's connection given less to see renames only where it sees.
 A private list's is renamed only in its owner's personal space.
-Refused with nothing changed: a tasks file, a registry or a page that can't be read, a listing of the pages that fails or skips a folder it can't go into (`IterPagesStrict`, `TestARenameRefusesAFolderItCantList`: the pages there would keep the old address; a page's name on something that is no file, which has no text to rewrite, is left out, as a list shown leaves it out), and a registry changed by hand since it was read (`pendRegistries`).
+Refused with nothing changed: a tasks file, a registry or a page that can't be read, a listing of the pages that fails or skips a folder it can't go into (`PartPages`, `TestARenameRefusesAFolderItCantList`: the pages there would keep the old address; a page's name on something that is no file, which has no text to rewrite, is left out, as a list shown leaves it out), and a registry changed by hand since it was read (`pendRegistries`).
+Only the spaces whose readers all see the list are read for it, so a space that can't be read refuses the rename of those lists alone (of a list of the main space, whose name every space's pages may hold, for everyone).
 Text not yet in git is committed first (`KeepPendingPages`).
 
 #### Deleting a list

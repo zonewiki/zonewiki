@@ -225,7 +225,7 @@ func (pg *Pages) taskLinksFrom(owner access.Owner) place.From {
 func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
 	var files []pagefiles.FileWrite
 	at := map[string]storage.Stamp{}
-	pages, errs := pg.relinkPages()
+	pages, errs := pg.relinkPages(into, nil)
 	for _, p := range pages {
 		given, ok := over[p.Path]
 		if !into(pg.PlaceOf(p.Slug)) || !ok && pg.GuideRefused(user, p.Slug) {
@@ -249,27 +249,43 @@ func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool,
 	return files, at, errs
 }
 
-// relinkPages: every page, for a re-pointing of the links in them (the
-// store's listing of the whole wiki), and an error where the listing
-// skipped an entry or failed (errPagesUnlisted): links there may be left,
-// which the caller tells (linkErrors) without naming the entry, which may
-// be in a place user doesn't see; the log names it.
-func (pg *Pages) relinkPages() ([]pagefiles.PageFile, []error) {
-	pg.PageWalks.Add(1)
-	var out []pagefiles.PageFile
-	err := pg.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
-		out = append(out, pg.PageFile(slug))
-		return true
-	})
-	if err != nil {
-		oplog.Logf("re-pointing links: %v", err)
-		return out, []error{errPagesUnlisted}
+// relinkPages: the pages of the places into takes, for a re-pointing of
+// the links in them, and the pages moved (their old slugs), read wherever
+// they lie. A page beside them whose own place into refuses may be handed
+// out too (access.PartPages). errs: each part of the wiki into takes whose
+// listing skipped an entry or failed (access.PartUnlisted): links there
+// may be left, whoever sees it, and who does is told (linkErrors). A part
+// into refuses is never listed: nothing there is left, and nobody hears
+// that it can't be read.
+func (pg *Pages) relinkPages(into func(place.Place) bool, moved []string) (pages []pagefiles.PageFile, errs []error) {
+	pages, unlisted := pg.PartPages(into)
+	for _, part := range unlisted {
+		errs = append(errs, part)
 	}
-	return out, nil
+	listed := make(map[string]bool, len(pages))
+	for _, p := range pages {
+		listed[p.Slug] = true
+	}
+	for _, slug := range moved {
+		if !listed[slug] {
+			pages = append(pages, pg.PageFile(slug))
+		}
+	}
+	return pages, errs
 }
 
-// errPagesUnlisted: a re-pointing whose listing of the pages skipped an
-// entry or failed: links there may be left (relinkPages).
+// tellsPart: whether user is told that u couldn't all be listed: where
+// they see its place (PlaceIn). Where which part it is can't be told (no
+// folder) nobody is, but under OneStore, whose wiki is one part.
+func (pg *Pages) tellsPart(user access.Asker, u access.PartUnlisted) bool {
+	if u.Folder == "" {
+		return pg.Layout() == place.OneStore
+	}
+	return pg.Sees(pg.PlaceIn(u.Folder), user)
+}
+
+// errPagesUnlisted: a moved page that was never read (movedFiles), or a
+// renamed space's own pages not all listed (ownAddressWrites).
 var errPagesUnlisted = errors.New("not every page could be listed")
 
 // taskReferences: how the links to oldSlug are rewritten in the tasks of
@@ -369,13 +385,18 @@ func moreLinksLeft(left ...error) error {
 // LinksLeft: the move itself is done and committed, the links that were
 // re-pointed with it or in Zonewiki's commits, the others still point at
 // the old name. Each failure is logged; user is told only of those on a
-// file of a place they see (pagefiles.FileErr), as of Zonewiki's commits that
+// file of a place they see (pagefiles.FileErr), or on a part of the wiki
+// they see (tellsPart), as of Zonewiki's commits that
 // fail (landTheirs): of one where they don't, their being told would
 // say that a page or a task there linked.
 func (pg *Pages) linkErrors(user access.Asker, errs []error) error {
 	var told []error
 	for _, err := range leafErrors(errs) {
 		oplog.Logf("re-pointing links: %v", err)
+		var u access.PartUnlisted
+		if errors.As(err, &u) && !pg.tellsPart(user, u) {
+			continue
+		}
 		var f *pagefiles.FileErr
 		if errors.As(err, &f) {
 			if rel, ok := pg.WikiRel(f.Path); ok {

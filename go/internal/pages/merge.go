@@ -55,17 +55,29 @@ func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug,
 	if !ok {
 		return nil
 	}
+	author, held, err := pg.othersDraft(ph, user, rel)
+	if err != nil || !held {
+		return shared.PendingUnknown(err)
+	}
+	return pg.commitOthersDraft(ph, user, author, slug, path)
+}
+
+// othersDraft: whether rel's uncommitted text is a draft another user than
+// user wrote in (held), and its last writer (author), nothing written; an
+// error where either can't be told, never "no draft".
+func (pg *Pages) othersDraft(ph shared.PagesHeld, user access.Asker, rel string) (author string, held bool, err error) {
 	d, err := pg.DraftHeld(ph, rel)
-	if err != nil {
-		return shared.PendingUnknown(err)
+	if err != nil || lastOtherWriter(d.Writers, user.Name) == "" {
+		return "", false, err
 	}
-	author := d.Writer()
-	if lastOtherWriter(d.Writers, user.Name) == "" {
-		return nil
-	}
-	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
-		return shared.PendingUnknown(err)
-	}
+	files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel})
+	return d.Writer(), len(files) > 0, err
+}
+
+// commitOthersDraft: CommitOthersDraft's commit of the draft of the page at
+// path, author its last writer (othersDraft).
+func (pg *Pages) commitOthersDraft(ph shared.PagesHeld, user access.Asker, author, slug, path string) error {
+	rel, _ := pg.WikiRel(path)
 	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !pg.CanSeePath(user, rel) {
 			return pg.unseenNotCommitted(err)
@@ -85,22 +97,79 @@ func (pg *Pages) unseenNotCommitted(err error) error {
 	return pagefiles.WriteFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
 
-// othersDrafts: the files (from the wiki's folder, sorted) of the drafts
-// Zonewiki knows another user than user wrote in, those the function in
-// takes; an error where the store can't say who wrote them.
-func (pg *Pages) othersDrafts(user access.Asker, in func(rel string) bool) ([]string, error) {
-	drafts, err := pg.Drafts()
-	if err != nil {
-		return nil, err
-	}
-	var rels []string
-	for rel, d := range drafts {
-		if lastOtherWriter(d.Writers, user.Name) != "" && in(rel) {
-			rels = append(rels, rel)
+// pendingOthers: what others left uncommitted in the files a write writes
+// (pendingFirst), rels from the wiki's folder: the drafts Zonewiki knows
+// another user wrote in, with their last writer (drafts), and the rest,
+// whoever wrote it (unknown).
+type pendingOthers struct {
+	drafts  map[string]string
+	unknown []string
+}
+
+// pendingIn: into o, what others than user left uncommitted in the files
+// rels, all of one part of the wiki (shared.PartOf), nothing written; an
+// error where that part can't say, o as it was. That part alone is asked:
+// of each file's draft, and of what has no known writer where that
+// matters (all but the main space: placesScope).
+func (pg *Pages) pendingIn(ph shared.PagesHeld, user access.Asker, part string, rels []string, o *pendingOthers) error {
+	drafts := map[string]string{}
+	for _, rel := range rels {
+		author, held, err := pg.othersDraft(ph, user, rel)
+		if err != nil {
+			return err
+		}
+		if held {
+			drafts[rel] = author
 		}
 	}
-	slices.Sort(rels)
-	return rels, nil
+	var unknown []string
+	if main := pg.Layout().MainFolder(); main == "" || part != main {
+		in := placesScope(pg.Layout())
+		if part != "" {
+			in = storage.Under(part)
+		}
+		files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: in})
+		if err != nil {
+			return err
+		}
+		for _, f := range files {
+			if _, held := drafts[f.Rel]; !held && slices.Contains(rels, f.Rel) {
+				unknown = append(unknown, f.Rel)
+			}
+		}
+	}
+	maps.Copy(o.drafts, drafts)
+	o.unknown = append(o.unknown, unknown...)
+	return nil
+}
+
+// pendingFirst: what others than user left uncommitted in own and links
+// (CommitOthersDrafts), asked part by part, nothing written; unasked: the
+// parts that couldn't say, holding files of links alone, in a place user
+// doesn't see (each logged). Any other that couldn't say is the error.
+func (pg *Pages) pendingFirst(ph shared.PagesHeld, user access.Asker, own, links []string) (o pendingOthers, unasked []string, err error) {
+	o.drafts = map[string]string{}
+	rels, needed := map[string][]string{}, map[string]bool{}
+	for i, p := range slices.Concat(own, links) {
+		rel, _ := pg.WikiRel(p)
+		if part, ok := pg.PartOf(p); ok {
+			rels[part] = append(rels[part], filepath.ToSlash(rel))
+			needed[part] = needed[part] || i < len(own)
+		}
+	}
+	for _, part := range slices.Sorted(maps.Keys(rels)) {
+		slices.Sort(rels[part])
+		err := pg.pendingIn(ph, user, part, slices.Compact(rels[part]), &o)
+		switch {
+		case err == nil:
+		case needed[part] || part == "" || pg.Sees(pg.PlaceIn(part), user):
+			return o, nil, shared.PendingUnknown(err)
+		default:
+			oplog.Logf("links in %s are left as they are: which files there have text not in git yet: %v", part, err)
+			unasked = append(unasked, part)
+		}
+	}
+	return o, unasked, nil
 }
 
 // lastOtherWriter: the last of a draft's writers who isn't user ("":
@@ -114,29 +183,41 @@ func lastOtherWriter(writers []string, user string) string {
 	return ""
 }
 
-// CommitOthersDrafts: CommitOthersDraft for every page in (a file's path
-// from the wiki's folder; nil: every page), before a write that may change
-// many (a rename re-pointing links, a folder move, an append): each
-// draft another user wrote in committed first, in its writers' names. A file the write doesn't
-// write is left as it is (writtenBy), in a place it writes in too:
-// committing it would be a write where its writer may not write, or of
-// what isn't the write's.
-func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in func(rel string) bool) error {
+// CommitOthersDrafts: CommitOthersDraft for every file (absolute paths) a
+// write that may change many is about to write (a rename re-pointing
+// links, a folder move, an append), those of its own landing (own) and
+// those whose links are re-pointed after it (links): each draft another
+// user wrote in committed first, in its writers' names. A file the write
+// doesn't write is left as it is, in a place it writes in too: committing
+// it would be a write where its writer may not write, or of what isn't
+// the write's. Only the parts of the wiki the files lie in are asked, all
+// of them before anything is committed. One that can't say refuses the
+// write (PendingUnknown), but where only links lie in it and user doesn't
+// see its place: it is in unasked (its folder), logged, and the caller
+// writes nothing there and tells nobody, as a refusal would say that a
+// page there links here and that the space can't be read.
+func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, own, links []string) (unasked []string, err error) {
 	if err := pg.CheckHeld(ph, "CommitOthersDrafts"); err != nil {
-		return err
+		return nil, err
 	}
-	if in == nil {
-		in = func(string) bool { return true }
+	if !pg.Cfg.Caps.History {
+		return nil, nil // nothing to commit to
 	}
-	others, err := pg.othersDrafts(user, in)
+	o, unasked, err := pg.pendingFirst(ph, user, own, links)
 	if err != nil {
-		return shared.PendingUnknown(err)
+		return nil, err
 	}
-	for _, rel := range others {
-		if err := pg.CommitOthersDraft(ph, user, strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil {
-			return err
+	for _, rel := range slices.Sorted(maps.Keys(o.drafts)) {
+		if err := pg.commitOthersDraft(ph, user, o.drafts[rel], strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+			return nil, err
 		}
 	}
+	return unasked, pg.commitUnknown(ph, user, o.unknown)
+}
+
+// commitUnknown: CommitOthersDrafts' step for the files rels, whose
+// uncommitted text has no known writer.
+func (pg *Pages) commitUnknown(ph shared.PagesHeld, user access.Asker, rels []string) error {
 	// What Zonewiki didn't see saved (written on disk, or before a restart) has no
 	// known author, but in a private folder the folder says whose it is: one
 	// commit per owner.
@@ -145,20 +226,13 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
 	l := pg.Layout()
-	files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: placesScope(l)})
-	if err != nil {
-		return shared.PendingUnknown(err)
-	}
-	for _, f := range files {
-		if !in(f.Rel) {
-			continue
-		}
-		p := pg.PlaceOf(f.Rel)
+	for _, rel := range rels {
+		p := pg.PlaceOf(rel)
 		if owner := p.Author(); owner != "" && owner != user.Name {
-			byOwner[owner] = append(byOwner[owner], f.Rel)
+			byOwner[owner] = append(byOwner[owner], rel)
 		}
 		if p.ForMembers() && !pg.Sees(p, user) {
-			byGroup[l.LinkedFolder(p)] = append(byGroup[l.LinkedFolder(p)], f.Rel)
+			byGroup[l.LinkedFolder(p)] = append(byGroup[l.LinkedFolder(p)], rel)
 		}
 	}
 	for _, folder := range slices.Sorted(maps.Keys(byGroup)) {

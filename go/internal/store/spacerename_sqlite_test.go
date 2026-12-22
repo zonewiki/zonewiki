@@ -7,9 +7,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -289,5 +291,34 @@ func TestSpaceEraseSQLiteRefused(t *testing.T) {
 	}
 	if err := st.SpaceLandedAgain(id); err == nil || len(spaceRenameSQLiteRels(t, st, "dev")) != 2 {
 		t.Errorf("taken for a move: %v", err)
+	}
+}
+
+// A draft of another space whose row is damaged keeps no space from its
+// rename; one of the space's own refuses it, nothing moved.
+func TestSpaceRenameSQLitePastAnotherSpacesDamagedDraft(t *testing.T) {
+	for rel, refused := range map[string]bool{"main/d.md": false, "dev/d.md": true} {
+		t.Run(rel, func(t *testing.T) {
+			st, _, si := spaceRenameSQLite(t, func(st *Store) {
+				text := "# D\n"
+				if _, err := st.LandWrites(t.Context(), Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+					t.Fatal(err)
+				}
+			})
+			db, err := sql.Open("sqlite", "file:"+filepath.Join(st.Cfg.Data, DBName)+"?_pragma=busy_timeout(10000)")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err := db.Exec("UPDATE entries SET modified = 'broken' WHERE rel = ?", rel); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.RenameSpaceStore(si.ID); (err != nil) != refused {
+				t.Errorf("answers %v; refused wanted: %v", err, refused)
+			}
+			if got := spaceRenameSQLiteRels(t, st, spaceRenameJournal); (len(got) == 0) != refused {
+				t.Errorf("the new key holds %q; refused wanted: %v", got, refused)
+			}
+		})
 	}
 }

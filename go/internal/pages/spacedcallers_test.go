@@ -267,10 +267,12 @@ func TestSpacedCallersOthersFilesSavedUnderTheirFolder(t *testing.T) {
 		writeTestPage(t, cn, path.Join(c.key, "index.md"))
 		cn.SplitStores(place.SpaceStores, []storage.StoreKey{"main", storage.StoreKey(c.key)})
 		storetest.GitOn(t, cn.Store) // each store's repository, holding its first commit
+		var links []string
 		for _, rel := range strings.Fields(c.files) {
 			writeTestPage(t, cn, rel)
+			links = append(links, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 		}
-		if err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil); err != nil {
+		if unasked, err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil, links); len(unasked) > 0 || err != nil {
 			t.Fatal(err)
 		}
 		repo := filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.key))
