@@ -472,15 +472,22 @@ func (w notYoursWords) inMain(l place.StoreLayout, rel string) bool {
 
 // yourSpaces: the spaces user reaches outside the main space, as a
 // refusal or the instructions name them, by their folders: with own their
-// own where it is there for them, then the made spaces they are in, A–Z,
-// each with what they may do there (reachedAs).
+// Private where it is there for them (PrivatePlaces: their own folder,
+// then their other private spaces, but those kept inside it, which its
+// name says), then the made spaces they are in, A–Z, each with what they
+// may do there (reachedAs).
 func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 	var out []reached
-	if folder := tl.wk.Access.PrivateFolder(user); own && folder != "" && !tl.wk.Access.LacksPrivate(user) {
-		// Theirs alone, whose owner goes without saying.
-		out = append(out, reached{name: folder + "/", writes: tl.wk.Access.Writes(tl.wk.Access.PlaceOf(place.IndexOf(folder)), user)})
-	}
 	l := tl.wk.Store.Layout()
+	if own {
+		home := tl.wk.Access.PrivateFolder(user) + "/"
+		for _, p := range tl.wk.Access.PrivatePlaces(user) {
+			if name := l.LinkedFolder(p) + "/"; name == home || !strings.HasPrefix(name, home) {
+				// Theirs alone, whose owner goes without saying.
+				out = append(out, reached{name: name, writes: tl.wk.Access.Writes(p, user), private: true})
+			}
+		}
+	}
 	for _, p := range tl.wk.Access.SpacePlaces(user) {
 		out = append(out, tl.reachedAs(user, p, l.LinkedFolder(p)+"/"))
 	}
@@ -488,10 +495,11 @@ func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 }
 
 // reached: a space an asker reaches, by the name an assistant is told
-// (its folder, "the main space"), and whether they write there and own it.
+// (its folder, "the main space"), whether they write there and own it,
+// and whether it is of their Private, which they alone see.
 type reached struct {
-	name         string
-	writes, owns bool
+	name                  string
+	writes, owns, private bool
 }
 
 // reachedAs: the place p, which user reaches, named name, with what they
@@ -500,7 +508,7 @@ type reached struct {
 // writes).
 func (tl *Tools) reachedAs(user asker.Asker, p wiki.Place, name string) reached {
 	writes := tl.wk.Access.Writes(p, user)
-	return reached{name, writes, writes && tl.wk.Access.OwnedBy(p, user)}
+	return reached{name: name, writes: writes, owns: writes && tl.wk.Access.OwnedBy(p, user)}
 }
 
 // rolesSaid: what the asker does in each of rs, in words: "writes in

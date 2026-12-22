@@ -502,14 +502,18 @@ func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 // the spaces the asker reaches (a connection given less, only those, and
 // what it may do there) and no other, and says so where the main space
 // isn't among them. Nothing for one who reaches the main space and no
-// made space and writes wherever they reach.
+// made space, has no private space beside their own folder, and writes
+// wherever they reach.
 func (tl *Tools) GroupsNote(user asker.Asker) string {
 	roles := tl.yourSpaces(user, true)
-	in := roles // the made spaces'
+	mine := 0 // how many are their Private's, which come first
+	for mine < len(roles) && roles[mine].private {
+		mine++
+	}
+	in := roles[mine:] // the made spaces'
 	var where []string
-	if own := tl.wk.Access.PrivateFolder(user); own != "" && !tl.wk.Access.LacksPrivate(user) {
-		where = append(where, own+"/ only this user")
-		in = roles[1:]
+	if mine > 0 {
+		where = append(where, strings.Join(reachedNames(roles[:mine]), ", ")+" only this user")
 	}
 	if len(in) > 0 {
 		where = append(where, strings.Join(reachedNames(in), ", ")+" the people in that space")
@@ -519,7 +523,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	switch main := place.Everyone(); {
 	case tl.wk.Access.Sees(main, user):
 		roles = append(roles, tl.reachedAs(user, main, "the main space"))
-		if len(in) == 0 && allWrite(roles) {
+		if len(in) == 0 && mine < 2 && allWrite(roles) {
 			return ""
 		}
 		if len(where) == 0 { // the main space alone, so a page's folder decides nothing
