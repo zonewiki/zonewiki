@@ -56,10 +56,12 @@ Only in a checkout:
                            (-k, a file); a change lands after test
   quick [go/PKG…|go/FILE.go…] [tests/FILE…] [-run RE] [-k EXPR]
         [-shuffle on|off|N]
-        [-count N]         while building: gofmt, go vet, go test (no -race)
+        [-count N]
+        [-noguards]        while building: gofmt, go vet, go test (no -race)
                            of the packages and the root's guards, pytest
                            of the files; without any, what differs from
-                           main; not queued
+                           main; not queued. -noguards, with -run only,
+                           leaves the guards out
   e2e                      the browser and tasks-core tests
   flaky [N]                run chosen browser tests N times each (20) on a
                            busy machine, to find one that fails now and then
@@ -569,16 +571,17 @@ case "${1:-up}" in
     # changed, and pytest of the test files named or changed. A change lands
     # only after ./run.sh test. ./run.sh quick [go/PKG…|go/FILE.go…] [tests/FILE…]
     # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (also -flag=value; the last two
-    # go test's, for a flaky or order-bound test): without packages or
+    # go test's, for a flaky or order-bound test) [-noguards]: without packages or
     # files, what differs from main (committed or not) picks them, and the
     # root package, where the guards live, comes with any change to go/,
     # docs/ or public/. Whenever Go packages are tested, the root package's
     # tests run too, whole (not narrowed by -run): a guard a change breaks
-    # shows while building, not first at the join. No test lock: it is
+    # shows while building, not first at the join. -noguards, only with -run
+    # and not with the root package named, leaves them out. No test lock: it is
     # small, and waiting minutes behind a full run is what it is for
     # avoiding. Go's build and test cache is the zt-gocache volume (ask's),
     # so an unchanged package isn't tested again; scripts/gocache.sh caps it.
-    pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named=
+    pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named= noguards=
     shift
     while [[ $# -gt 0 ]]; do
       # Go's own spelling, -shuffle=on, means the same as -shuffle on.
@@ -592,15 +595,20 @@ case "${1:-up}" in
         -count)
           [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { echo "./run.sh quick: -count takes a number above 0." >&2; exit 1; }
           gocount=$2; shift 2 ;;
+        -noguards) noguards=1; shift ;;
         go|go/) pkgs+=(.) named=1; shift ;;
         # A Go file stands for its folder's package: go test of the file
         # alone would compile it without the rest of its package.
         go/*.go) p=$(dirname "${1#go/}"); pkgs+=("./$p") named=1; shift ;;
         go/*) p=${1#go/}; pkgs+=("./${p%/}") named=1; shift ;;
         tests/*) pyargs+=("$1") named=1; shift ;;
-        *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE, -k EXPR, -shuffle nor -count." >&2; exit 1 ;;
+        *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE, -k EXPR, -shuffle, -count nor -noguards." >&2; exit 1 ;;
       esac
     done
+    if [[ -n $noguards ]]; then
+      [[ -n $gorun ]] || { echo "./run.sh quick: -noguards needs -run: a whole package's run is a check, and has the guards." >&2; exit 1; }
+      ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with the root package: it holds the guards." >&2; exit 1; }
+    fi
     if [[ -z $named ]]; then
       # A failed git is an error, never "nothing changed".
       base=$(git merge-base HEAD main) || { echo "./run.sh quick: no merge base with main; name what to check." >&2; exit 1; }
@@ -672,7 +680,8 @@ case "${1:-up}" in
     if [[ ${#pkgs[@]} -gt 0 ]] && { [[ -n $gorun ]] || ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; }; then guards=1; fi
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     if [[ -n $tagged && -z $guards ]] && ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.'; then guards=1; fi
-    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+, -tags sqlitestore $tagged}${tagsqlite:+, -tags sqlitestore -run SQLite $tagsqlite}${guards:+, the guards}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
+    [[ -z $noguards ]] || guards=
+    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+, -tags sqlitestore $tagged}${tagsqlite:+, -tags sqlitestore -run SQLite $tagsqlite}${guards:+, the guards}${noguards:+, without the guards}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
     # The fuzz's knobs (tests/e2e/test_together_fuzz.py) and the editors'
     # simulation's (tests/test_editsim.py), where set.
     fuzz=()
@@ -680,7 +689,7 @@ case "${1:-up}" in
     in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_TAGGED=$tagged" -e "QUICK_RUN=$gorun" \
       -e "QUICK_TAGSQLITE=$tagsqlite" -e "QUICK_TAGEVERY=$tagevery" \
       -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
-      -e "QUICK_GUARDS=$guards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh scripts/gocache.sh sh -c \
+      -e "QUICK_GUARDS=$guards" -e "QUICK_NOGUARDS=$noguards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh scripts/gocache.sh sh -c \
       'failed=
        # Every planned run runs, a failed one noted: the SQLite runs are
        # never left out behind a known red; the exit 1 at the end.
@@ -718,6 +727,9 @@ case "${1:-up}" in
        if [ -n "$failed" ]; then
          echo "==> failed:$failed" >&2
          exit 1
+       fi
+       if [ -n "$QUICK_NOGUARDS" ]; then
+         echo "==> without the guards: they still have to run before a commit (./run.sh quick with the packages, or go)" >&2
        fi' -- "${pyargs[@]}"
     ;;
   owncoverage)

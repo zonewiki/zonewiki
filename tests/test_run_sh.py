@@ -617,10 +617,8 @@ exit 0
 """
 
 
-def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
-    # A failing run stops none after it: the SQLite runs and the guards
-    # still run, and quick ends failed, naming each failed run.
-    repo, env, log = sandbox
+def _noguards_stubs(repo, env, tmp_path):
+    """quick's commands run for real on stub tools, which log each call."""
     stubs = tmp_path / "stubs"
     stubs.mkdir()
     for name, text in {"go": STUB_GO, "gofmt": "#!/bin/sh\nexit 0\n",
@@ -631,7 +629,15 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
     (tmp_path / "bin" / "podman").write_text(RUNNING_ENGINE)
     (repo / "go").mkdir()
     stub_log = tmp_path / "stub.log"
-    env = {**env, "STUBS": str(stubs), "STUB_LOG": str(stub_log), "GO_FAILS": " test ./internal/pages ./internal/wiki "}
+    return {**env, "STUBS": str(stubs), "STUB_LOG": str(stub_log), "GO_FAILS": "nothing fails"}, stub_log
+
+
+def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
+    # A failing run stops none after it: the SQLite runs and the guards
+    # still run, and quick ends failed, naming each failed run.
+    repo, env, log = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    env["GO_FAILS"] = " test ./internal/pages ./internal/wiki "
     r = subprocess.run(["./run.sh", "quick", "go/internal/pages", "go/internal/wiki", "tests/test_x.py"], cwd=repo,
                        env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 1, r.stderr
@@ -647,6 +653,45 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
     env["GO_FAILS"] = "nothing fails"
     r = subprocess.run(["./run.sh", "quick", "go/internal/pages"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0 and "==> failed" not in r.stderr, r.stderr
+
+
+def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path):
+    repo, env, log = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    args = ["./run.sh", "quick", "go/internal/wiki", "-run", "Move"]
+    for extra, guards in ((["-noguards"], False), ([], True)):
+        stub_log.unlink(missing_ok=True)
+        r = subprocess.run(args + extra, cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, r.stderr
+        calls = stub_log.read_text().splitlines()
+        assert "go vet ./internal/wiki" in calls and "go test -run Move ./internal/wiki" in calls
+        assert "go test -tags sqlitestore -run Move ./internal/wiki" in calls
+        assert ("go test ." in calls) == guards, calls
+        first = next(l for l in r.stderr.splitlines() if l.startswith("==> A quick check"))
+        assert ("without the guards" in first) == (not guards), first
+        last = r.stderr.splitlines()[-1]
+        assert ("still have to run before a commit" in last) == (not guards), last
+    # A red run ends on what failed, with no word of a commit.
+    r = subprocess.run(args + ["-noguards"], cwd=repo, env={**env, "GO_FAILS": " test -run "}, capture_output=True,
+                       text=True, timeout=30)
+    assert r.returncode == 1 and "before a commit" not in r.stderr, r.stderr
+
+
+def test_quick_noguards_is_refused_without_run(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", "go/internal/wiki", "-noguards"], cwd=repo, env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "-noguards needs -run" in r.stderr
+    assert not log.exists()
+
+
+@pytest.mark.parametrize("root", ["go", "go/", "go/.", "go/main.go", "go/..."])
+def test_quick_noguards_is_refused_with_the_root_package(sandbox, root):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", "go/internal/wiki", root, "-run", "Move", "-noguards"], cwd=repo,
+                       env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "it holds the guards" in r.stderr, r.stderr
+    assert not log.exists()
 
 
 def test_quick_with_nothing_changed_runs_nothing(sandbox):
