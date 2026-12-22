@@ -1,10 +1,13 @@
 package search_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/search"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -53,14 +56,47 @@ func TestDropSpaceTakesTheQueriesThatNameIt(t *testing.T) {
 			}
 		}
 	}
-	bad := dev[0] + `{"q":"markedpage` + "\n"
-	dropPut(t, older, bad)
+	// Half a line, the next written onto it, goes with the space's.
+	dropPut(t, older, dev[0]+`{"q":"a","results":["dev/pl`+stay[0]+stay[1]+`{"q":"cut`)
+	if err := wk.DropSpace("dev"); err != nil || dropText(older) != stay[1] {
+		t.Errorf("a line that doesn't parse: %v, %q", err, dropText(older))
+	}
+	if err := errors.Join(os.Remove(older), os.Mkdir(older, 0o700)); err != nil {
+		t.Fatal(err)
+	}
 	dropPut(t, wk.QueryLogPath(), all)
-	if err := wk.DropSpace("dev"); err == nil || strings.Contains(err.Error(), "markedpage") || dropText(older) != bad {
-		t.Errorf("a line that can't be read: %v, %q", err, dropText(older))
+	if err := wk.DropSpace("dev"); err == nil {
+		t.Error("a file that can't be read was taken for none")
 	}
 	if strings.Contains(dropText(wk.QueryLogPath()), dev[0]) {
 		t.Error("the other file wasn't done")
+	}
+}
+
+// A query that has the space's address in a path names it, however it
+// begins; a private space's address doesn't name the made one of its name.
+func TestDropSpaceTakesQueriesByPath(t *testing.T) {
+	wk := testSearch(t, nil)
+	line := func(q string) string { return `{"q":"` + q + `","results":[]}` + "\n" }
+	made := []string{"/dev/plan", "https://wiki.example/dev/plan", "spaces/dev", "~/alice/notes/dev/x", "see ~/the alice/dev"}
+	private := []string{"/~/alice/dev/x", "https://wiki.example/~/alice/dev", "spaces/~/alice/dev/x"}
+	stay := []string{"~/alicia/dev", "/~/alicia/dev/x", "/dev2/plan", "/my-dev/plan", "/dev-x"}
+	var all string
+	for _, q := range slices.Concat(made, private, stay) {
+		all += line(q)
+	}
+	for key, goes := range map[storage.StoreKey][]string{"dev": made, "~/alice/dev": private} {
+		dropPut(t, wk.QueryLogPath(), all)
+		if err := wk.DropSpace(key); err != nil {
+			t.Fatal(err)
+		}
+		want := all
+		for _, q := range goes {
+			want = strings.Replace(want, line(q), "", 1)
+		}
+		if got := dropText(wk.QueryLogPath()); got != want {
+			t.Errorf("%s: left\n%s\nwant\n%s", key, got, want)
+		}
 	}
 }
 
@@ -94,6 +130,37 @@ func TestDropSpaceTakesItsIndexFiles(t *testing.T) {
 	}
 	if hits := wk.Retrieve(nil, "golf", 5, "", false); len(hits) != 1 {
 		t.Errorf("a search afterwards: %d hits", len(hits))
+	}
+}
+
+// The indexes kept in memory of the space's places are forgotten, and a
+// search after it finds what is there then, one in a space of the name too.
+func TestDropSpaceForgetsItsIndexes(t *testing.T) {
+	wk := testSearch(t, map[string]string{"main/golf": "# Golf\n"})
+	searchWithGroups(t, wk, nil, "alice:dev")
+	storetest.GitOn(t, wk.Store, "dev")
+	searchWritePageNow(t, wk, "dev/plan", "# Golf plan\n")
+	folder := wk.StatePath("index", "spaces", "dev")
+	kept := func() (n int) {
+		for _, c := range []*search.IndexCache{&wk.SearchIndexCache, &wk.ChunkIndexCache} {
+			for _, docs := range c.Places {
+				if filepath.Dir(docs.Path) == folder {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	for range 2 {
+		if hits := wk.Retrieve(nil, "golf", 5, "", false); len(hits) != 2 || kept() == 0 {
+			t.Fatalf("%d hits, %d indexes of the space kept", len(hits), kept())
+		}
+		if err := wk.DropSpace("dev"); err != nil {
+			t.Fatal(err)
+		}
+		if n := kept(); n > 0 {
+			t.Errorf("%d indexes of the space are kept still", n)
+		}
 	}
 }
 

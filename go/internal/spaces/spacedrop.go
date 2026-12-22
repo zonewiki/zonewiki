@@ -30,8 +30,8 @@ import (
 // of pages and the redirect table are written, and none of those after it
 // (page, ReloadMu, task files, settings, CommitMu): the tasks there are
 // asked for, and a look at the wiki may read the settings again. Taken
-// here, one after the other and none within another: the watches', the
-// pages' caches', the moves', the task mark's, the search's (its indexes',
+// here, one after the other and none within another but the last changes'
+// two (ForgetSpaceKept): the watches', the pages' caches', the moves', the task mark's, the search's (its indexes',
 // the semantic sync's, the query log's) and the grants' with its file lock.
 func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, search func(key storage.StoreKey) error) error {
 	if err := sps.CheckHeld(ph, "DropSpacePlaces"); err != nil {

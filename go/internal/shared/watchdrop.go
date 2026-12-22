@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -23,7 +24,8 @@ import (
 // it is. A folder that can't be listed is an error, and so is each file
 // that can't be read or written, which stays; the others are changed all
 // the same. Each file under the watches' lock, as its other writers take
-// it (ChangeWatches).
+// it (ChangeWatches). They are written without a sync, so all are synced at
+// the end, the unchanged too: a run before may have failed at that.
 func (sh *Shared) DropSpaceWatches(key storage.StoreKey) error {
 	entries, err := os.ReadDir(sh.WatchDir())
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -38,16 +40,22 @@ func (sh *Shared) DropSpaceWatches(key storage.StoreKey) error {
 	}
 	slices.Sort(users)
 	var failed []string
+	done := []string{sh.WatchDir()} // a file left empty is deleted
 	for _, user := range slices.Compact(users) {
 		if !sh.ChangeWatches(user, dropSpaceKeys(key)) {
 			sh.forgetWatched(user)
 			failed = append(failed, user)
+			continue
 		}
+		done = append(done, sh.WatchPath(user))
+	}
+	if err = atomicfile.SyncFiles(sh.Cfg.Data, done...); err != nil {
+		err = fmt.Errorf("the users' watch files can't be synced: %w", err)
 	}
 	if len(failed) > 0 {
-		return fmt.Errorf("the watch files of %s can't be read or written, and may name the space still", strings.Join(failed, ", "))
+		err = errors.Join(err, fmt.Errorf("the watch files of %s can't be read or written, and may name the space still", strings.Join(failed, ", ")))
 	}
-	return nil
+	return err
 }
 
 // dropSpaceKeys: the change of a user's watches that takes out what is of

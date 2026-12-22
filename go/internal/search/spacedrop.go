@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/place"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/storage"
 )
@@ -44,18 +45,22 @@ func (sr *Search) dropSpaceIndex(key storage.StoreKey) error {
 	dir := sr.StatePath("index", groupIndexes, string(key))
 	for _, c := range []*IndexCache{&sr.SearchIndexCache, &sr.ChunkIndexCache} {
 		c.Mu.Lock()
-		defer c.Mu.Unlock()
 		c.arranged, c.found = false, nil
 		for p, docs := range c.Places {
 			if docs.Path != "" && filepath.Dir(docs.Path) == dir {
 				delete(c.Places, p)
 			}
 		}
+		c.Mu.Unlock()
 	}
 	if strings.Contains(string(key), "/") {
 		return nil
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	err := os.RemoveAll(dir)
+	if err == nil {
+		err = atomicfile.SyncDirs(sr.Cfg.Data, dir)
+	}
+	if err != nil {
 		return fmt.Errorf("the space's search index can't be deleted: %w", err)
 	}
 	return nil
@@ -73,10 +78,23 @@ func (sr *Search) dropSpaceVectors(key storage.StoreKey) error {
 	}
 	gone := func(slug string) bool { return belowKey(slug, key) }
 	there := func(id string) bool { return ids[id] }
+	path := sr.StatePath("index", "embeddings.json")
+	var err error
 	if sr.Semantic != nil {
-		return sr.Semantic.Drop(gone, there)
+		path = sr.Semantic.CachePath
+		err = sr.Semantic.Drop(gone, there)
+	} else {
+		err = semantic.DropSaved(path, gone, there)
 	}
-	return semantic.DropSaved(sr.StatePath("index", "embeddings.json"), gone, there)
+	if err != nil {
+		return err
+	}
+	// Written without a sync; synced where unchanged too, as a run before
+	// may have failed at it.
+	if err := atomicfile.SyncFiles(sr.Cfg.Data, path); err != nil {
+		return fmt.Errorf("the semantic search's cache can't be synced: %w", err)
+	}
+	return nil
 }
 
 // olderQueries: the query log's file before the one written now
@@ -85,8 +103,9 @@ const olderQueries = "queries.1.jsonl"
 
 // dropSpaceQueries: the lines of the query log and of its older file whose
 // query, folder or results name the space taken out, every other line as it
-// is, under the log's lock. A file with a line that can't be read is an
-// error and stays as it is.
+// is, under the log's lock. A line that doesn't parse (one a kill cut off,
+// with the next written onto it) goes too: it may name the space, and no
+// reader takes it. A file that can't be read is an error and stays.
 func (sr *Search) dropSpaceQueries(key storage.StoreKey) error {
 	sr.queryLogMu.Lock()
 	defer sr.queryLogMu.Unlock()
@@ -108,14 +127,9 @@ func dropQueriesOf(path string, key storage.StoreKey) error {
 		return err
 	}
 	var kept strings.Builder
-	n := 0
 	for line := range bytes.Lines(b) {
-		n++
 		var e queryLogEntry
-		if len(bytes.TrimSpace(line)) > 0 && json.Unmarshal(line, &e) != nil {
-			return fmt.Errorf("line %d can't be read, so whether it names the space can't be told: nothing is taken out", n)
-		}
-		if !e.names(key) {
+		if len(bytes.TrimSpace(line)) == 0 || json.Unmarshal(line, &e) == nil && !e.names(key) {
 			kept.Write(line)
 		}
 	}
@@ -139,9 +153,9 @@ func (e queryLogEntry) names(key storage.StoreKey) bool {
 	return false
 }
 
-// namesKey: text has key standing alone, or with a path after it: no part
-// of a longer name, and no space of that name in another's path
-// (~/alice/dev for dev).
+// namesKey: text has key standing alone, or in a path (/dev/plan,
+// https://wiki/dev/plan): no part of a longer name, and no private space of
+// that name (~/alice/dev for dev).
 func namesKey(text, key string) bool {
 	for from := 0; ; {
 		i := strings.Index(text[from:], key)
@@ -151,7 +165,8 @@ func namesKey(text, key string) bool {
 		at := from + i
 		before, _ := utf8.DecodeLastRuneInString(text[:at])
 		after, _ := utf8.DecodeRuneInString(text[at+len(key):])
-		if (at == 0 || !inName(before) && before != '/' && before != '~') && (at+len(key) == len(text) || !inName(after)) {
+		if (at == 0 || !inName(before) && before != '~') && (at+len(key) == len(text) || !inName(after)) &&
+			(strings.Contains(key, "/") || !place.EndsInUserFolder(text[:at])) {
 			return true
 		}
 		from = at + 1

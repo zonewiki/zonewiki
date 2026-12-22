@@ -1,5 +1,5 @@
 // SyncDirs: the folders a write changed, synced once each (a write's Land
-// in internal/store calls it); the writes themselves are atomicfile.go.
+// in internal/store calls it), and SyncFiles, files with theirs; the writes themselves are atomicfile.go.
 
 package atomicfile
 
@@ -43,7 +43,7 @@ func SyncDirs(top string, paths ...string) error {
 		}
 		for ; !done[dir]; dir = filepath.Dir(dir) {
 			done[dir] = true
-			if err := syncFolder(dir); err != nil {
+			if err := syncPath(dir); err != nil {
 				return err
 			}
 			if dir == top {
@@ -52,6 +52,18 @@ func SyncDirs(top string, paths ...string) error {
 		}
 	}
 	return nil
+}
+
+// SyncFiles: the files at paths under top, written without a sync (Write),
+// on disk now, and the folders of each (SyncDirs). One that isn't there is
+// none; one that can't be opened or synced is an error, as in SyncDirs.
+func SyncFiles(top string, paths ...string) error {
+	for _, p := range paths {
+		if err := syncPath(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return SyncDirs(top, paths...)
 }
 
 // deepestFolder: the deepest folder on the way from top down to rel that
@@ -77,10 +89,10 @@ func deepestFolder(top, rel string) (string, error) {
 	return dir, nil
 }
 
-// syncFolder: SyncDirs' sync of one folder; nil where the filesystem
-// can't sync a folder.
-func syncFolder(dir string) error {
-	d, err := os.Open(dir)
+// syncPath: SyncDirs' and SyncFiles' sync of one folder or file; nil where
+// the filesystem can't sync it.
+func syncPath(path string) error {
+	d, err := os.Open(path)
 	if err != nil {
 		return err
 	}

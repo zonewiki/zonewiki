@@ -472,3 +472,16 @@ func TestFromSaysItsLayout(t *testing.T) {
 		}
 	}
 }
+
+// Only ~/<user>/ at the end is a user's folder: no folder in it, no text
+// that is no name, and nothing after its slash.
+func TestEndsInUserFolder(t *testing.T) {
+	for text, want := range map[string]bool{
+		"~/alice/": true, "https://wiki/~/a-b1/": true, "see ~/alice/": true,
+		"": false, "/": false, "~/": false, "~//": false, "~/alice": false, "~/alice/notes/": false, "~/the alice/": false, "alice/": false,
+	} {
+		if got := place.EndsInUserFolder(text); got != want {
+			t.Errorf("%q: %v", text, got)
+		}
+	}
+}

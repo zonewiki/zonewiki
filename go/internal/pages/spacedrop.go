@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -34,7 +35,9 @@ func (pg *Pages) DropSpaceDrafts(ph shared.PagesHeld, key storage.StoreKey) erro
 		return fmt.Errorf("the drafts users left can't be listed: %w", err)
 	}
 	var errs []error
+	var changed []string // the unchanged too: a run before may have failed at the sync
 	for _, u := range users {
+		changed = append(changed, filepath.Join(pg.LeftDraftsDir(), u.Name(), filepath.FromSlash(string(key))))
 		if err := dropDraftsIn(filepath.Join(pg.LeftDraftsDir(), u.Name()), strings.Split(string(key), "/")); err != nil {
 			var pe *fs.PathError
 			if errors.As(err, &pe) {
@@ -42,6 +45,13 @@ func (pg *Pages) DropSpaceDrafts(ph shared.PagesHeld, key storage.StoreKey) erro
 			}
 			errs = append(errs, fmt.Errorf("the drafts %s left in the space can't be deleted: %w", u.Name(), err))
 		}
+	}
+	if err := atomicfile.SyncDirs(pg.Cfg.Data, changed...); err != nil {
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err
+		}
+		errs = append(errs, fmt.Errorf("the users' folders of drafts can't be synced: %w", err))
 	}
 	return errors.Join(errs...)
 }

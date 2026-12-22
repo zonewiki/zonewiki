@@ -477,7 +477,7 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 | `drafts/<user>/` | texts left in a conflict on its pages are deleted, those of `_` (an asker of no name) too |
 | `index/spaces/<name>/`, `index/tasks/` | its search index and its task archives' search docs are deleted |
 | `index/embeddings.json` | its pages, and the tasks that are no more, go with the vectors only they used; nothing is embedded for it, with semantic search off too |
-| `queries.jsonl`, `queries.1.jsonl` | the lines whose folder or results are in it, or whose query has its address as a word of its own; a line that found only its tasks stays, as it names them by id |
+| `queries.jsonl`, `queries.1.jsonl` | the lines whose folder or results are in it, or whose query has its address as a word of its own or in a path (`/dev/plan`), and those that don't parse, as half a line a kill left; a line that found only its tasks stays, as it names them by id |
 | `moves/<id>.json` | the pairings of moves out of it or into it are deleted: such a move is shown without its other name |
 | `redirects` | a rule that leads to it blocks from then on. It isn't deleted: the shorter rule above it would answer, and lead an old link into another space |
 | `tasks-checked` | its line goes |
@@ -485,9 +485,10 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 | `grants` | a limit that names a made space loses the name, as at its Close |
 
 - **It may run again**, and finds nothing the second time. A place that fails stops no other, and the deletion is kept open for the next run (`TestDropSpacePlacesGoesOnPastAFailureOnEveryStore`).
-- **A file that can't be read** is such a failure: it is never taken for one that holds nothing, and never written over. The error says which file, and names no page of the space.
+- **A file that can't be read** is such a failure, and so is a damaged one: it is never taken for one that holds nothing, and never written over. Only what is made anew is deleted where it is damaged: `index/embeddings.json`, a file of `index/tasks/`, a line of `tasks-checked`. The error says which file, and names no page of the space.
+- **A semantic sync that runs is ended**, its model's download too, as the drop holds the page lock; what it has embedded stays, and it runs again by itself afterwards (`TestDropEndsASyncBetweenBatches`).
 - **What is kept in memory** of its pages, of Deleted Pages and of the pages' last changes is forgotten, the last two for the whole wiki.
-- **What stays**: the ids of its tasks in `seen/<user>.json` and among the tasks a user unfollowed, which say nothing by themselves; mail already written to `outbox/`; a file set aside in `aside/kept-<n>/`, which may be the only copy of another space's; `spaces.log`, the admins' record of who had access; and `archive/before-format-4/`.
+- **What stays**: the ids of its tasks in `seen/<user>.json` and among the tasks a user unfollowed, which say nothing by themselves; mail already written to `outbox/`; what someone uploaded to import into it (`imports/<id>/`), gone after an hour or at the next start; a file set aside in `aside/kept-<n>/`, which may be the only copy of another space's; `spaces.log`, the admins' record of who had access; and `archive/before-format-4/`.
 
 ### What a move does to links
 

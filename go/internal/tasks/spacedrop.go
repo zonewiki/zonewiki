@@ -5,6 +5,7 @@
 package tasks
 
 import (
+	"bytes"
 	"encoding/gob"
 	"errors"
 	"fmt"
@@ -18,9 +19,11 @@ import (
 
 // DropTasksMark: the line of the store key taken out of the mark of the
 // task files (tasksUnchecked), and the commit the mark is to follow next
-// (NoteTaskCommit) forgotten; every other line as it is. A mark that can't
-// be read, or has a line that isn't the mark's, is an error and stays.
-// Takes the mark's own lock.
+// (NoteTaskCommit) forgotten; every other store's stays. A line that names
+// no commit goes too: a start writes one for a store it filed no task files
+// of (markTasksChecked), and the next start reads those of a store without
+// a line. A mark that can't be read is an error and stays. Takes the mark's
+// own lock.
 func (tk *Tasks) DropTasksMark(key storage.StoreKey) error {
 	tk.tasksSetUp.Lock()
 	defer tk.tasksSetUp.Unlock()
@@ -31,24 +34,13 @@ func (tk *Tasks) DropTasksMark(key storage.StoreKey) error {
 	} else if err != nil {
 		return fmt.Errorf("the mark of the task files can't be read: %w", err)
 	}
-	var kept strings.Builder
-	dropped := false
-	for line := range strings.Lines(string(b)) {
-		token, ok := strings.CutPrefix(strings.TrimSpace(line), strings.TrimSpace(tasksCheckedLine))
-		v, parsed := storage.ParseVersionAt(token)
-		if !ok || !parsed {
-			return errors.New("the mark of the task files (tasks-checked) has a line that isn't the mark's")
-		}
-		if v.Store == key {
-			dropped = true
-			continue
-		}
-		kept.WriteString(line)
-	}
-	if !dropped {
+	heads := TasksMarkHeads(string(b))
+	delete(heads, key)
+	mark := TasksCheckedMark(heads)
+	if mark == string(b) {
 		return nil
 	}
-	if err := atomicfile.WriteDurable(tk.TasksCheckedPath(), kept.String(), 0); err != nil {
+	if err := atomicfile.WriteDurable(tk.TasksCheckedPath(), mark, 0); err != nil {
 		return fmt.Errorf("the mark of the task files can't be written: %w", err)
 	}
 	return nil
@@ -56,9 +48,12 @@ func (tk *Tasks) DropTasksMark(key storage.StoreKey) error {
 
 // DropArchiveDocs: the docs saved of the task archives below the space
 // key's folder (SaveArchiveDocs) deleted. A file's name says nothing of
-// whose it is, so each is read for its path; one that can't be read or
-// names none is an error and stays, the others looked at all the same.
-// Without a lock: each file is written whole into place.
+// whose it is, so each is read for its path. One that says none is damaged
+// and deleted too, whosever it was: it is made anew from the archive at the
+// next look at the tasks. One that can't be read or deleted is an error and
+// stays, the others looked at all the same. Without a lock: each file is
+// written whole into place. The folder is synced even where nothing went:
+// a run before may have failed at that.
 func (tk *Tasks) DropArchiveDocs(key storage.StoreKey) error {
 	dir := tk.StatePath("index", "tasks")
 	entries, err := os.ReadDir(dir)
@@ -73,27 +68,27 @@ func (tk *Tasks) DropArchiveDocs(key storage.StoreKey) error {
 			continue
 		}
 		file := filepath.Join(dir, e.Name())
-		rel, err := savedDocsOf(file)
-		if err == nil && strings.HasPrefix(rel, string(key)+"/") {
-			err = os.Remove(file)
+		b, err := os.ReadFile(file)
+		if err == nil || errors.Is(err, fs.ErrNotExist) { // not there: a link that leads nowhere, or gone since
+			err = nil
+			if rel, ok := savedDocsOf(b); !ok || strings.HasPrefix(rel, string(key)+"/") {
+				err = os.Remove(file)
+			}
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("a task archive's search file can't be read or deleted (a cache: the file may be deleted): %w", err))
 		}
+	}
+	if err := atomicfile.SyncDirs(tk.Cfg.Data, dir); err != nil {
+		errs = append(errs, fmt.Errorf("the task archives' search files can't be synced: %w", err))
 	}
 	return errors.Join(errs...)
 }
 
-// savedDocsOf: the rel of the archive whose docs the file holds.
-func savedDocsOf(file string) (rel string, err error) {
-	f, err := os.Open(file)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
+// savedDocsOf: the rel of the archive whose docs a file with the bytes b
+// holds; ok false where they don't say.
+func savedDocsOf(b []byte) (rel string, ok bool) {
 	var saved savedTaskDocs
-	if err := gob.NewDecoder(f).Decode(&saved); err != nil || saved.Path == "" {
-		return "", fmt.Errorf("%s doesn't say whose it is", file)
-	}
-	return saved.Path, nil
+	err := gob.NewDecoder(bytes.NewReader(b)).Decode(&saved)
+	return saved.Path, err == nil && saved.Path != ""
 }

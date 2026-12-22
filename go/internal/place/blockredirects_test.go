@@ -31,6 +31,9 @@ func TestBlockRedirectsBlocksTheKeysRulesAlone(t *testing.T) {
 			t.Errorf("an old link leads to %q", to)
 		}
 	}
+	if out, changed, err := BlockRedirects([]byte("old\tdev/sub\nx\tdev2/sub\n"), "dev"); err != nil || !changed || string(out) != "old\t\nx\tdev2/sub\n" {
+		t.Errorf("a rule into the space: %v %q", err, out)
+	}
 	if _, _, err := BlockRedirects([]byte("dev\tdev\nmarkedline\n"), "dev"); err == nil || strings.Contains(err.Error(), "markedline") {
 		t.Errorf("a table that isn't one: %v", err)
 	}

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -144,21 +145,22 @@ func TestDropSpaceArchivesTakesOnlyWhatIsSurelyTheKeys(t *testing.T) {
 	}
 }
 
-// Archives' folder that is a link is an error, and nothing in it is deleted.
+// Archives' folder that is a link, or whose own is one, is an error, and
+// nothing in it is deleted.
 func TestDropSpaceArchivesFollowsNoLink(t *testing.T) {
-	st := testStore(t, nil)
-	outside := t.TempDir()
-	kept := filepath.Join(outside, "dev-17")
-	if err := os.Mkdir(kept, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(st.StatePath("archive"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(outside, st.StatePath("archive", "adopted")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.DropSpaceArchives("dev"); err == nil || !placesThere(kept) {
-		t.Errorf("%v", err)
+	for _, link := range [][]string{{"archive", "adopted"}, {"archive"}} {
+		st := testStore(t, nil)
+		outside := t.TempDir()
+		kept := filepath.Join(outside, "dev-17")
+		if len(link) == 1 {
+			kept = filepath.Join(outside, "adopted", "dev-17")
+		}
+		path := st.StatePath(link...)
+		if err := errors.Join(os.MkdirAll(kept, 0o700), os.MkdirAll(filepath.Dir(path), 0o700), os.Symlink(outside, path)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DropSpaceArchives("dev"); err == nil || !placesThere(kept) {
+			t.Errorf("a link at %v: %v", link, err)
+		}
 	}
 }

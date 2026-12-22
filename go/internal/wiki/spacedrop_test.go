@@ -1,11 +1,14 @@
 package wiki
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasks"
@@ -116,6 +119,46 @@ func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 			if b, _ := os.ReadFile(wk.Content.StatePath("tasks-checked")); string(b) != tasks.TasksCheckedMark(heads) {
 				t.Errorf("%s: the task files' mark\n%s", key, b)
 			}
+		}
+	}
+}
+
+// What the drop deleted or wrote is synced before it says that it is done,
+// and by a run that finds nothing left too, as the one before may have
+// failed at the sync; one that fails is an error.
+func TestDropSpacePlacesIsOnDisk(t *testing.T) {
+	wk := testWiki(t, nil)
+	spaceDropMarked(t, wk, "dev", "markedpageA")
+	spaceDropPut(t, wk, "watch/both.json", `{"watch":{"dev/p":1,"dev2/p":1}}`)
+	spaceDropPut(t, wk, "index/embeddings.json", `{"pages":{"dev/p":{"chunks":[]}}}`)
+	var synced []string
+	var fails error
+	was := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	atomicfile.SyncFile = func(f *os.File) error {
+		rel, _ := filepath.Rel(wk.Content.StatePath(), f.Name())
+		synced = append(synced, filepath.ToSlash(rel))
+		return fails
+	}
+	drop := func() (err error) {
+		wk.Content.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.Spaces.DropSpacePlaces(ph, "dev", wk.Search.DropSpace) })
+		return err
+	}
+	for run := range 2 {
+		if synced = nil; drop() != nil {
+			t.Fatal("not dropped")
+		}
+		for _, rel := range []string{"watch/both.json", "watch", "drafts/_", "drafts/gone", "index/spaces", "index/tasks", "index/embeddings.json", "index"} {
+			if !slices.Contains(synced, rel) {
+				t.Errorf("run %d: %s isn't synced, but %q", run, rel, synced)
+			}
+		}
+	}
+	fails = errors.New("the disk refuses")
+	err := drop()
+	for _, part := range []string{"watch files", "drafts", "task archives", "search index", "cache"} {
+		if err == nil || !strings.Contains(err.Error(), part) {
+			t.Errorf("a sync of the %s that fails: %v", part, err)
 		}
 	}
 }

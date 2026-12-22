@@ -506,6 +506,15 @@ func IsStoreKey(key string) bool {
 	return ok && k == key
 }
 
+// EndsInUserFolder: text ends in a user's folder and its slash, ~/<user>/,
+// so that a name written after it is a private space's or a folder's of
+// theirs, and no made space's.
+func EndsInUserFolder(text string) bool {
+	path, ok := strings.CutSuffix(text, "/")
+	user := path[strings.LastIndex(path, "/")+1:]
+	return ok && UserNameRE.MatchString(user) && strings.HasSuffix(path, UserMark+"/"+user)
+}
+
 // DashedKeyAnothers: whether key with dashes for its slashes, as an adopt
 // names a folder it replaced, is another store's key so written as well:
 // ~/a-b/c and ~/a/b-c are both ~-a-b-c. Never a made space's, whose key has
