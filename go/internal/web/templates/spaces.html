@@ -154,7 +154,7 @@
         <button type="submit" class="btn">Save</button>
         <p class="users-help">What the space is called on the screen. Its name, {{.Name}}, is its folder in your Private.</p>
       </form>
-      <p class="users-help space-to-share"><strong>To share something from it,</strong> move its pages into a space with others: open <a href="{{.FolderURL}}">{{.Title}}'s pages</a> and choose Move folder…. A task list goes with Make shared… in its ⋯ menu.</p>
+      <p class="users-help space-to-share"><strong>To share something from it,</strong> move its pages into a space with others: open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}} and choose Move folder…. A task list goes with Make shared… in its ⋯ menu.</p>
       <div class="group-remove">
       <form method="post" action="/spaces/private/{{.Name}}/remove" class="group-form space-end">
         <p class="users-help"><strong>Remove the space.</strong> Its pages stay where they are, a folder of Private.</p>

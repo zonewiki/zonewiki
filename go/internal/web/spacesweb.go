@@ -80,7 +80,8 @@ type spaceRow struct {
 }
 
 // privateRow: a private space of the user's as /spaces lists it, with the
-// address of its folder's view, where its pages are moved.
+// address of its folder's view, where its pages are moved; "" where the
+// folder has no page, and so no view.
 type privateRow struct {
 	wiki.Space
 	FolderURL string
@@ -209,7 +210,11 @@ func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (m
 	sent := r.URL.Path == "/spaces" && r.Method == http.MethodPost && r.PostFormValue("for") == "me"
 	for _, sp := range sv.wk.Access.PrivateSpaces(rq.User) {
 		if folder, ok := sv.wk.Store.Layout().PrivateSpaceFolder(rq.User.Name, sp.Name); ok {
-			private = append(private, privateRow{Space: sp, FolderURL: folderURL(folder)})
+			row := privateRow{Space: sp}
+			if found, ok := sv.wk.Pages.FoundFolder(rq, folder); ok && found == folder {
+				row.FolderURL = folderURL(folder)
+			}
+			private = append(private, row)
 		}
 	}
 	return may, private, may && (sent || !mayMake)

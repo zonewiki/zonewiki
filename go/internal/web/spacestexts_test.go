@@ -49,7 +49,11 @@ func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
 // it; that of a made space none that makes it private.
 func TestManageOffersNoSpaceTheOtherKind(t *testing.T) {
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	gitDoorSpaceFile(t, d.wk, "dev", "members = alice:owns\n")
 	page := spaceTextsPage(t, d, "alice")
+	if !strings.Contains(page, `/spaces/dev/end"`) {
+		t.Error("Spaces has no Manage… of dev, a made space alice owns")
+	}
 	for _, want := range []string{`<a href="/folder/~/alice/journal">Journal's pages</a> and choose Move folder….`, "A task list goes with Make shared… in its ⋯ menu."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Manage… of the journal doesn't say %q", want)
@@ -62,6 +66,31 @@ func TestManageOffersNoSpaceTheOtherKind(t *testing.T) {
 	}
 	if view := d.do("alice", "GET", "/folder/~/alice/journal", nil); !strings.Contains(view.Body.String(), "Move folder…") {
 		t.Errorf("the journal's folder (%d) offers no Move folder…", view.Code)
+	}
+}
+
+// With no page in the private space its folder's view is a 404, so the
+// sentence leads nowhere.
+func TestManageLeadsToNoFolderWithoutAPage(t *testing.T) {
+	d := folderMoveJournal(t, nil)
+	if w := d.do("alice", "GET", "/folder/~/alice/journal", nil); w.Code != 404 {
+		t.Fatalf("the empty journal's folder: %d, want 404", w.Code)
+	}
+	page := spaceTextsPage(t, d, "alice")
+	if !strings.Contains(page, "open Journal's pages and choose Move folder….") || strings.Contains(page, "/folder/~/alice/journal") {
+		t.Error("Manage… of the journal without a page should say the sentence without its link")
+	}
+}
+
+// Just made with its file not taken up yet, a private space is said on
+// Spaces (privateRoute), to its owner alone.
+func TestSpacesSaysAPrivateSpaceWasMade(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	for user, want := range map[string]bool{"alice": true, "bob": false} {
+		body := d.do(user, "GET", "/spaces?done=private-made&private=journal", nil).Body.String()
+		if strings.Contains(body, "Made the private space Journal.") != want {
+			t.Errorf("%s is told that the journal was made: %v, want %v", user, !want, want)
+		}
 	}
 }
 
@@ -88,7 +117,7 @@ func TestASpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
 }
 
 // A space whose file says ended = private is closed for good: its row says
-// so, with no Reopen… and no way into its past.
+// so, with no Reopen… and no way into its past; its name stays taken.
 func TestASpaceClosedForGoodSaysSoAndLeadsNowhere(t *testing.T) {
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	gitDoorSpaceFile(t, d.wk, "dev", "title = Dev\nmembers = alice:owns\nended = private\n")
@@ -100,5 +129,8 @@ func TestASpaceClosedForGoodSaysSoAndLeadsNowhere(t *testing.T) {
 	}
 	if w := d.do("alice", "POST", "/spaces/dev/restore", url.Values{}); w.Code != 409 && w.Code != 403 {
 		t.Errorf("reopening it: %d, want refused", w.Code)
+	}
+	if w := d.do("alice", "POST", "/spaces", url.Values{"for": {"others"}, "name": {"dev"}}); w.Code != 409 {
+		t.Errorf("a new space of its name: %d, want 409", w.Code)
 	}
 }
