@@ -304,7 +304,9 @@ func (l Landing) storage() storage.Landing {
 // (Paths, or an Also rel that is a file in the wiki's folder: refused,
 // nothing written), and takes in its own drafts' rels (Also: what it
 // holds uncommitted). An error where OpenPages hasn't opened it (no name
-// rules to hold the writes to).
+// rules to hold the writes to), and router.ErrGone where key left the
+// table since the landing was told its store (storeFor): never "not
+// there".
 func (st *Store) lander(l *Landing, key router.Key) (storage.Lander, error) {
 	st.pageStore.Lock()
 	r, open := st.pageStore.router, st.pageStore.data == st.Cfg.Data
@@ -313,7 +315,11 @@ func (st *Store) lander(l *Landing, key router.Key) (storage.Lander, error) {
 		return nil, fmt.Errorf("the pages' store isn't open for %s: nothing written", st.Cfg.Data)
 	}
 	e, err := r.Store(key)
-	if err != nil {
+	switch {
+	case errors.Is(err, storage.ErrNotExist): // Store's word for a key not listed, for no other
+		oplog.Logf("the store %q left the wiki before a landing in it", key)
+		return nil, fmt.Errorf("%w: nothing written", router.ErrGone)
+	case err != nil:
 		return nil, err
 	}
 	switch s := e.Raw.(type) {

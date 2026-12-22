@@ -633,6 +633,8 @@ var errLogged = errors.New("logged")
 // else stops the walk with nothing after it landed: a part that can't be
 // read or judged, fails to land or names a rel outside its store, a gain
 // left. So a loss lands only after every gain before it is there.
+// It runs only at the start, so no store goes between its list of the
+// stores (keys) and what it reads of them.
 func (st *Store) finishSequence(ctx context.Context, dir string) error {
 	in, files, err := readSequence(st.Cfg.Data, dir)
 	switch {

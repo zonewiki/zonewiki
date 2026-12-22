@@ -15,7 +15,15 @@
 // held across a loop over them: a landing in one repository waits for
 // another's prune, as it waits for a commit. A store made on its first
 // write (makeStore) holds its repository's making lock, below CommitMu
-// and above OpenPages' table, over its git and the rename.
+// and above the tables, over its git and the rename.
+//
+// The pages' router reads the table in every call (listedStores), under
+// its lock for a copy: so the router is never called while that is held,
+// and a key made, moved or ended changes the table alone, the pages held
+// by a reader going on (router.ErrGone where a call loses a store). The
+// router is closed only where its folder or layout goes: TakeFolder,
+// setLayout, another folder (OpenPages) and, on a store that holds
+// something open, ClosePages.
 
 package store
 
@@ -129,22 +137,39 @@ func (st *Store) SplitStores(layout place.StoreLayout, keys []storage.StoreKey) 
 // or not (namesRefused), its keys read from the wiki's folders or not
 // (found), every read and write refused with why where
 // refused isn't nil (tableErr); the pages opened again at the next call
-// (OpenPages), the router before closed, in one step under both tables'
-// locks (pageStore's first), so no OpenPages between keeps the old
-// router. SplitStores and TakeFolder alone call it.
+// (OpenPages), in one step under pageStore's lock, so no OpenPages
+// between opens them on the table before; the router before is closed
+// first, so that pages held from before keep its keys and say they are
+// closed, never read the new table's. SplitStores and TakeFolder alone call it.
 func (st *Store) setLayout(layout place.StoreLayout, keys []storage.StoreKey, namesRefused, found bool, refused error) {
 	st.pageStore.Lock()
 	defer st.pageStore.Unlock()
-	st.repos.Lock()
-	st.repos.layout, st.repos.keys, st.repos.namesRefused = layout, slices.Clone(keys), namesRefused
-	st.repos.unopenable, st.repos.refused, st.repos.found = nil, refused, found
-	st.repos.gen++
-	st.repos.Unlock()
 	st.dropPagesLocked()
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	st.repos.layout, st.repos.namesRefused = layout, namesRefused
+	st.repos.unopenable, st.repos.refused, st.repos.found = nil, refused, found
+	st.putKeysLocked(slices.Clone(keys))
+}
+
+// putKeysLocked: keys the table's from now on, gen bumped: a key that
+// stays keeps its mark, one that enters gets the new gen as its; the one
+// writer of the keys. repos' lock held.
+func (st *Store) putKeysLocked(keys []storage.StoreKey) {
+	st.repos.gen++
+	marks := make(map[storage.StoreKey]uint64, len(keys))
+	for _, k := range keys {
+		marks[k] = st.repos.gen
+		if slices.Contains(st.repos.keys, k) {
+			marks[k] = st.repos.marks[k]
+		}
+	}
+	st.repos.keys, st.repos.marks = keys, marks
 }
 
 // dropPagesLocked: the router closed and the pages opened again at the
-// next call (OpenPages); pageStore's lock held.
+// next call (OpenPages); pageStore's lock held, repos' not (Close reads
+// the table), and the table not yet changed.
 func (st *Store) dropPagesLocked() {
 	if st.pageStore.router != nil {
 		closeRouter(st.pageStore.router)
@@ -254,10 +279,15 @@ func (st *Store) Layout() place.StoreLayout {
 // store's repository is) but on a store that keeps a wiki whole
 // (TakeFolder's on SQLite); the table's error where it refuses
 // (tableErr), so no caller reads that as no stores. With StoreOf, the
-// one source of the repositories' table and the router's (routerKeys).
+// one source of the repositories' table and the router's (listedStores).
 func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 	st.repos.Lock()
 	defer st.repos.Unlock()
+	return st.storeKeysLocked()
+}
+
+// storeKeysLocked: storeKeys, repos' lock held.
+func (st *Store) storeKeysLocked() ([]storage.StoreKey, error) {
 	if st.repos.refused != nil {
 		return nil, st.repos.refused
 	}
@@ -267,12 +297,28 @@ func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 	return slices.Clone(st.repos.keys), nil
 }
 
-// routerKeys: the wiki's stores now (storeKeys) as router.New takes
-// them, fixed for the router's life: every change of the table drops
-// the router opened on it (setLayout, scanStores), so one a caller still
-// holds keeps its keys and answers that it is closed (router.ErrClosed),
-// never none read as "no page there"; the table's error where it
-// refuses, so no router is built then (OpenPages, contentSize, storeFor).
+// listedStores: the wiki's stores as they are now, as the pages' router
+// asks them in each of its calls (router.Stores): storeKeys, each with
+// its mark, read together; the table's error where it refuses, which
+// then fails the call, never none read as "no page there".
+func (st *Store) listedStores() ([]router.Listed, error) {
+	st.repos.Lock()
+	defer st.repos.Unlock()
+	keys, err := st.storeKeysLocked()
+	if err != nil {
+		return nil, err
+	}
+	ls := make([]router.Listed, len(keys))
+	for i, k := range keys {
+		ls[i] = router.Listed{Key: k, Mark: st.repos.marks[k]}
+	}
+	return ls, nil
+}
+
+// routerKeys: the wiki's stores now (storeKeys), fixed, for a router
+// that lives for one question over the stores of this moment (storeFor,
+// contentSize's own); the table's error where it refuses, so no router
+// is built then.
 func (st *Store) routerKeys() (router.Stores, error) {
 	keys, err := st.storeKeys()
 	if err != nil {

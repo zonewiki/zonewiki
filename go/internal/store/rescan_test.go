@@ -290,15 +290,17 @@ func TestRescanUnlistableFolderStillDropsRemoved(t *testing.T) {
 	}
 }
 
-// Pages opened before a rescan that ends a space (their router) answer
-// that they are closed: never the ended space's page from the table
-// before.
-func TestRescanRouterHeldFromBeforeRescanClosed(t *testing.T) {
+// Pages held from before a rescan that ends a space answer from the
+// table as it is now, as ones opened anew: the ended space's page isn't
+// there, its folder and all still on disk; a walk the space ends in is
+// an error (router.ErrGone), never a list without it.
+func TestRescanHeldPagesOfAnEndedSpace(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	st := takeFolderStore(t, "4\n", true, "main/.git", "dev/.git")
 	writePage(t, st, "dev/p.md")
+	writePage(t, st, "main/p.md")
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
 	}
@@ -306,9 +308,19 @@ func TestRescanRouterHeldFromBeforeRescanClosed(t *testing.T) {
 	if err := os.Remove(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("dev")))); err != nil {
 		t.Fatal(err)
 	}
-	rescanSpacesChanged(t, st)
-	if _, _, err := held.Read(context.Background(), "dev/p"); !errors.Is(err, router.ErrClosed) {
-		t.Errorf("Read on pages held from before the rescan: %v, want router.ErrClosed", err)
+	ended := false
+	err := held.Names(t.Context(), storage.Whole(), func(string) bool {
+		if !ended {
+			ended = true
+			rescanSpacesChanged(t, st)
+		}
+		return true
+	})
+	if !ended || !errors.Is(err, router.ErrGone) || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Names while dev ends: %v, want router.ErrGone", err)
+	}
+	if text, _, err := held.Read(t.Context(), "dev/p"); !errors.Is(err, storage.ErrNotExist) || text != "" {
+		t.Errorf("Read on pages held from before the rescan: %q, %v, want storage.ErrNotExist", text, err)
 	}
 }
 

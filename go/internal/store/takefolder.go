@@ -31,19 +31,20 @@ import (
 // OneStore, as before. Where the folder is refused, its error, and the
 // table refuses with it: nothing of a folder taken before stays with
 // the new Cfg. With SplitStores (a test's) the one setter of the layout.
-// Cfg is set under both tables' locks (pageStore's first), the table
-// refusing (errTaking) with gen bumped and the pages opened before
-// dropped, in one step: a scan reads the folder and gen together (one of
+// The pages opened before are closed first, so that ones still held keep
+// their keys and say so, never read the table that refuses or the new
+// one; then Cfg is set under both tables' locks (pageStore's first), the
+// table refusing (errTaking) with gen bumped, in one step: a scan reads the folder and gen together (one of
 // the folder before writes nothing), and no reader sees the new folder
 // with the old table while its files are read.
 func (st *Store) TakeFolder(cfg *Config) error {
 	st.pageStore.Lock()
+	st.dropPagesLocked()
 	st.repos.Lock()
 	st.Cfg = cfg
 	st.repos.refused = errTaking
 	st.repos.gen++
 	st.repos.Unlock()
-	st.dropPagesLocked()
 	st.pageStore.Unlock()
 	layout, err := st.folderLayout()
 	if err == nil && openStore != nil {
@@ -233,8 +234,8 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // a key the settings no longer list leaves the table all the same, a
 // listed one whose folder fails keeps what it had (none, if it was no
 // key), and where the registry itself can't be read the table is kept
-// as it was. A table changed drops the pages opened on the one before (a
-// store become unopenable reads and lands no more); a scan the folder
+// as it was. The pages opened before go on, on the table as it is now (a
+// store become unopenable reads and lands no more: servedWay); a scan the folder
 // was taken again or a store made during (gen) puts nothing and reads
 // again (scanTries), setting up each store it found once. One scan at a time
 // (scanMu), each reading the settings in effect once it runs, so the
@@ -351,10 +352,8 @@ func (st *Store) scanBegins() (scanStart, bool) {
 // gen bumped. The scan's error, or why it put nothing.
 func (st *Store) scanPut(at scanStart, read scanRead) error {
 	err := read.failed
-	st.pageStore.Lock()
-	defer st.pageStore.Unlock()
 	st.repos.Lock()
-	changed := false
+	defer st.repos.Unlock()
 	switch {
 	case st.repos.gen != at.gen:
 		err = errTableChanged
@@ -363,13 +362,8 @@ func (st *Store) scanPut(at scanStart, read scanRead) error {
 			st.repos.refused = err
 		}
 	default:
-		changed = st.repos.refused != nil || !slices.Equal(read.keys, st.repos.keys) || !sameKeys(read.unopenable, st.repos.unopenable)
-		st.repos.keys, st.repos.unopenable, st.repos.refused = read.keys, read.unopenable, nil
-		st.repos.gen++
-	}
-	st.repos.Unlock()
-	if changed {
-		st.dropPagesLocked()
+		st.repos.unopenable, st.repos.refused = read.unopenable, nil
+		st.putKeysLocked(read.keys)
 	}
 	return err
 }
@@ -385,11 +379,6 @@ func opening(at scanStart, read scanRead) []storage.StoreKey {
 		}
 	}
 	return keys
-}
-
-// sameKeys: a and b name the same keys.
-func sameKeys(a, b map[storage.StoreKey]error) bool {
-	return maps.EqualFunc(a, b, func(x, y error) bool { return (x == nil) == (y == nil) })
 }
 
 // storesOnDisk: the stores whose folders lie at the wiki's top (at's

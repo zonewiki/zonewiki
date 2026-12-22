@@ -334,10 +334,6 @@ func (r *Router) whole(asked ...Listed) error {
 	return nil
 }
 
-// Rules: the name rules the router opens its stores on, for a router
-// opened again on the same (a store made on its first write).
-func (r *Router) Rules() storage.NameRules { return r.rules }
-
 // Store: the store of key, opened now if it wasn't; an error naming key
 // where it can't be, or isn't one of the wiki's, or where the way to its
 // folder is refused (Way, asked each call without r.mu, before an opened

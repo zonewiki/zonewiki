@@ -1,8 +1,9 @@
 // The wiki's pages as its storage backend keeps them (storage.Pages): the
 // router over the git store of each of the wiki's repositories (or the
 // store openStore names), opened on the name rules the access layer
-// hands it, and opened again where a test points the wiki at another
-// folder (OpenPages).
+// hands it, and opened again where the wiki's folder or its layout is
+// another (OpenPages); its list of stores is the table's as it is in
+// each call (listedStores).
 
 package store
 
@@ -73,13 +74,10 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 }
 
 // openPagesLocked: the pages of the wiki's stores on rules opened (a
-// router of newRouter) and kept, the router before closed; pageStore's
-// lock held. OpenPages, and a store made on its first write (keyMade).
+// router of newRouter) and kept, the router before, another folder's,
+// closed; pageStore's lock held.
 func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
-	r, err := st.newRouter(rules)
-	if err != nil {
-		return nil, err
-	}
+	r := st.newRouter(rules)
 	pages, err := routedPages(r)
 	if err != nil {
 		closeRouter(r)
@@ -94,21 +92,30 @@ func (st *Store) openPagesLocked(rules storage.NameRules) (Pages, error) {
 }
 
 // newRouter: the router of the wiki's stores on rules: where a rel is
-// kept (StoreOf) and which stores there are (routerKeys), as the
+// kept (StoreOf) and which stores there are (listedStores, asked in
+// every call: the router outlives each change of the table), as the
 // repositories are told it (repoAt: one source), each opened by
 // openKept, a page's name in a listed store not made yet given by
-// unmadePath, the way to a store's folder judged on every call
-// (storeWay), a store's own .gitignore holding nothing of its space
-// (place.StoreKeeps); the table's error where it refuses. A store's Land refuses
+// unmadePath, a store that can't be opened and the way to its folder
+// judged on every call (servedWay), a store's own .gitignore holding nothing of its space
+// (place.StoreKeeps). A store's Land refuses
 // (no git handed in): a write lands through the store's Land, which
 // hands it the options of now (lander).
-func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
-	keys, err := st.routerKeys()
-	if err != nil {
-		return nil, err
+func (st *Store) newRouter(rules storage.NameRules) *router.Router {
+	return router.New(st.StoreOf, st.listedStores, st.openKept, rules).WithUnmade(st.unmadePath).WithWay(st.servedWay).
+		WithKeeps(func(rel string) bool { return place.StoreKeeps(st.Layout(), rel) })
+}
+
+// servedWay: nil where the store key may answer a call now: it can be
+// opened (unopenableErr: listed, its folder without a repository) and
+// the way to its folder may be taken (storeWay); asked before every call,
+// so a store found without its repository answers no more, though it was
+// opened before.
+func (st *Store) servedWay(key router.Key) error {
+	if err := st.unopenableErr(key); err != nil {
+		return err
 	}
-	return router.New(st.StoreOf, keys, st.openKept, rules).WithUnmade(st.unmadePath).WithWay(st.storeWay).
-		WithKeeps(func(rel string) bool { return place.StoreKeeps(st.Layout(), rel) }), nil
+	return st.storeWay(key)
 }
 
 // openKept: the store of key opened on rules: the git store of its
@@ -117,15 +124,11 @@ func (st *Store) newRouter(rules storage.NameRules) (*router.Router, error) {
 // or the store openStore names, whose pages have no files and whose
 // landings do what the git store's hooks do (diskless): the one store
 // "" alone (D5: SQLite keeps a wiki whole, on a space's paths: StoreOf
-// puts every rel there). A store that can't be opened
-// (unopenableErr: listed, its folder without a repository) answers why,
-// before anything opens its folder.
+// puts every rel there). One that can't be opened never gets here
+// (servedWay).
 func (st *Store) openKept(key router.Key, prefix string, rules storage.NameRules) (storage.Store, error) {
 	if openStore != nil {
 		return st.openBare(key, prefix, rules)
-	}
-	if err := st.unopenableErr(key); err != nil {
-		return nil, err
 	}
 	r := st.repoOf(key)
 	return gitstore.Open(r.dir(), rules, gitstore.Options{Drafts: &r.drafts, NoRepository: r.noRepositoryOf(r.dir())})

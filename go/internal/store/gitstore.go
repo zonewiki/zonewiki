@@ -279,15 +279,13 @@ func (r *repo) spacesReposError() error {
 // per space (TakeFolder's SpaceStores, repos.found; F3): there the key
 // can't be opened from now on, as a scan finds it (noRepositoryErr),
 // even where its .git went after the scan saw it, so its history isn't
-// read as empty nor a write left uncommitted; the pages opened before
-// are dropped. Files a stop left there are never committed, and so
+// read as empty nor a write left uncommitted, by pages opened before
+// either (servedWay). Files a stop left there are never committed, and so
 // never served.
 func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
-	st.pageStore.Lock()
-	defer st.pageStore.Unlock()
 	st.repos.Lock()
+	defer st.repos.Unlock()
 	if st.repos.layout != place.SpaceStores || !st.repos.found {
-		st.repos.Unlock()
 		return nil
 	}
 	why := noRepositoryErr(key, dir)
@@ -297,8 +295,6 @@ func (st *Store) unopenableInPlace(key storage.StoreKey, dir string) error {
 	}
 	st.repos.unopenable[key] = why
 	st.repos.gen++ // a scan begun before puts no table read with the key openable back (scanPut)
-	st.repos.Unlock()
-	st.dropPagesLocked()
 	return why
 }
 

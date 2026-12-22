@@ -29,6 +29,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -394,6 +395,10 @@ func (st *Store) renameLastChange(old, new storage.StoreKey) error {
 // none is dropped, also where a file was saved after the move committed
 // what was pending (KeepPendingPages, before its intent). Called after
 // RenameSpaceStore, with the move's locks held, before SwapSpacesNow.
+// Each of the two that is in the table (old until the next scan, new
+// where one came before) gets a new mark: the pages' router opens it
+// anew, on its entry of now, and a walk over old is told that it went; a
+// scan running meanwhile reads again (gen).
 // Refused, the table as it was, where the entry left at new still packs
 // (a store at new whose folder went while its pack ran): its prune or
 // join would run in the moved repository beside the fresh entry's.
@@ -411,6 +416,11 @@ func (st *Store) HandOverRepo(old, new storage.StoreKey) error {
 		st.repos.by = map[storage.StoreKey]*repo{}
 	}
 	st.repos.by[new] = r
+	keys := st.repos.keys
+	if others := slices.DeleteFunc(slices.Clone(keys), func(k storage.StoreKey) bool { return k == old || k == new }); len(others) < len(keys) {
+		st.putKeysLocked(others)
+		st.putKeysLocked(keys) // old and new, where listed, enter anew
+	}
 	st.repos.Unlock()
 	if was != nil {
 		was.drafts.HandOver(&r.drafts)

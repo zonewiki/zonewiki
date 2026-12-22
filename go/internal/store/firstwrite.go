@@ -661,38 +661,29 @@ func (st *Store) storeThere(key storage.StoreKey, dir string, isDir bool) error 
 }
 
 // keyMade: the store key into the table (its keys A–Z), with why it
-// can't be opened (nil: it can), under both tables' locks (pageStore's
-// first) and the table's generation bumped, as setLayout, where the
-// settings in effect list it still (storeUnlisted, asked under them: a
-// space removed before is refused, its key left out); the pages opened
-// before dropped and opened again on their rules, so the landing that
-// made the store lands in it (lander); where they can't be, the next
-// OpenPages tries again.
+// can't be opened (nil: it can), under the table's lock and its
+// generation bumped (putKeysLocked), where the settings in effect list it
+// still (storeUnlisted, asked under it: a space removed before is
+// refused, its key left out). The pages opened before have it from their
+// next call on, so the landing that made the store lands in it (lander).
 func (st *Store) keyMade(key storage.StoreKey, why error) error {
-	st.pageStore.Lock()
-	defer st.pageStore.Unlock()
-	data, old := st.pageStore.data, st.pageStore.router
 	st.repos.Lock()
+	defer st.repos.Unlock()
 	if err := st.storeUnlisted(key); err != nil {
-		st.repos.Unlock()
 		return err
 	}
-	st.repos.gen++
-	if !slices.Contains(st.repos.keys, key) {
-		st.repos.keys = append(slices.Clone(st.repos.keys), key)
-		slices.Sort(st.repos.keys)
+	keys := slices.Clone(st.repos.keys)
+	if !slices.Contains(keys, key) {
+		keys = append(keys, key)
+		slices.Sort(keys)
 	}
+	st.putKeysLocked(keys)
 	if why != nil {
 		st.repos.unopenable = maps.Clone(st.repos.unopenable)
 		if st.repos.unopenable == nil {
 			st.repos.unopenable = map[storage.StoreKey]error{}
 		}
 		st.repos.unopenable[key] = why
-	}
-	st.repos.Unlock()
-	st.dropPagesLocked()
-	if old != nil && data == st.Cfg.Data {
-		st.openPagesLocked(old.Rules()) //nolint:errcheck // not opened: the next OpenPages tries again, the landing is refused
 	}
 	return nil
 }
