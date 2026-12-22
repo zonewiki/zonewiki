@@ -244,8 +244,19 @@ func (c *subjectCheck) saysFunc(e ast.Expr) bool {
 	return said && returns > 0
 }
 
-// isPartWords: name is a parameter of the function of type PartWords.
+// isPartWords: name is a parameter of the function of type PartWords,
+// given no other value in it (in = raw), which would go unread.
 func (c *subjectCheck) isPartWords(name string) bool {
+	set := false
+	ast.Inspect(c.fn.Body, func(n ast.Node) bool {
+		if a, ok := n.(*ast.AssignStmt); ok {
+			set = set || slices.ContainsFunc(a.Lhs, func(l ast.Expr) bool { id, ok := l.(*ast.Ident); return ok && id.Name == name })
+		}
+		return !set
+	})
+	if set {
+		return false
+	}
 	for _, field := range c.fn.Type.Params.List {
 		if typeName(field.Type) == "PartWords" && slices.ContainsFunc(field.Names, func(id *ast.Ident) bool { return id.Name == name }) {
 			return true
@@ -811,8 +822,8 @@ func (cn *Content) move(slug string, l store.Landing) {
 
 // The words each store's part of a task write says (taskfiles.PartWords)
 // are read where they are made and given: a func of raw words, a variable,
-// and a maker (subjectSayMakers) that returns raw words are refused; one
-// that says, a maker's call, nil and a parameter passed on are taken.
+// a parameter given another value, and a maker (subjectSayMakers) that
+// returns raw words are refused; one that says, a maker's call, nil and a parameter passed on are taken.
 func TestCommitWordsGuardReadsPartWords(t *testing.T) {
 	src := `package tasks
 func (s *Store) write(user asker.Asker, message string, in PartWords, tl *taskLanding, raw func(storage.StoreKey) string) {
@@ -826,6 +837,10 @@ func (s *Store) write(user asker.Asker, message string, in PartWords, tl *taskLa
 	s.keep(&taskLanding{in: in})
 	tl.in = in
 }
+func (s *Store) refill(user asker.Asker, in PartWords, raw func(storage.StoreKey) string) {
+	in = raw
+	s.landAlso(user, commitwords.TasksChanged.Say(), in, nil)
+}
 func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) PartWords {
 	if owner.Shared() {
 		return func(storage.StoreKey) string { return msg }
@@ -838,8 +853,8 @@ func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) PartWords {
 	}
 	files := guardedSources(t)
 	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
-	if len(bad) != 5 {
-		t.Errorf("the four raw words given and the maker's raw return are to be refused, the said ones taken; the guard says %q", bad)
+	if len(bad) != 6 {
+		t.Errorf("the four raw words given, the parameter given another value and the maker's raw return are to be refused, the said ones taken; the guard says %q", bad)
 	}
 }
 
