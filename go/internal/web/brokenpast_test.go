@@ -211,16 +211,20 @@ func TestAnUndoPastABrokenSpaceIsSaid(t *testing.T) {
 	}
 }
 
-// A rename and a folder's move that a broken space of bob's refuses say
-// that nothing was changed, in words that name no place.
+// A rename, a folder's move and a list's rename that a broken space of
+// bob's refuses say that nothing was changed, in words that name no place.
 func TestAMoveABrokenSpaceRefusesSaysSo(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's objects gone")
 	wk, do := brokenPastWeb(t)
-	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "dev", "index.md"), []byte("# D\n\nby hand [[/main/p]] [[/main/f/x]]\n"), 0o666); err != nil {
+	if w := do("bob", "POST", "/tasks/new-list", url.Values{"name": {"hall"}}); w.Code != http.StatusFound || w.Header().Get("Location") != "/tasks?list=hall" {
+		t.Fatalf("bob's new list: %d %s %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "dev", "index.md"), []byte("# D\n\nby hand [[/main/p]] [[/main/f/x]]\n\n[[tasks: list=main/hall]]\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	brokenPastBreak(t, wk)
-	for target, form := range map[string]url.Values{"/rename/main/p": {"new_name": {"main/q"}}, "/move-folder/main/f": {"space": {"main"}, "path": {"g"}}} {
+	for target, form := range map[string]url.Values{"/rename/main/p": {"new_name": {"main/q"}}, "/move-folder/main/f": {"space": {"main"}, "path": {"g"}},
+		"/tasks/rename-list": {"list": {"hall"}, "new_name": {"plank"}}} {
 		if w := do("bob", "POST", target, form); w.Code != 500 || strings.TrimSpace(w.Body.String()) != wiki.MsgNothingChanged.With().String() {
 			t.Errorf("%s: %d %s %.300s", target, w.Code, w.Header().Get("Location"), w.Body)
 		}
@@ -260,5 +264,67 @@ func TestChangesWithASpacesFolderShut(t *testing.T) {
 				t.Errorf("bob's: %d %.600s; want %d", code, now, bobs)
 			}
 		})
+	}
+}
+
+// Files put by hand into hidden folders, of the main space and of a shared
+// one, are named to nobody as uncommitted, by path or by title; one beside
+// them is.
+func TestUncommittedNamesNothingInAHiddenFolder(t *testing.T) {
+	wikitest.OnDiskOnly(t, "files put by hand on the disk")
+	wk, do := brokenPastWeb(t)
+	for rel, text := range map[string]string{"main/seen.md": "# Seen\n", "main/.x/secret.md": "# Hush\n", "main/.x/secret.txt": "hush\n", "zeta/.y/hidden.md": "# Hush\n"} {
+		path := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, user := range []string{"alice", "bob", "dana"} {
+		w := do(user, "GET", "/api/uncommitted", nil)
+		if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, "main/seen.md") {
+			t.Errorf("%s: %d %s; want main/seen.md", user, w.Code, body)
+		}
+		for _, hidden := range []string{".x", "secret", ".y", "hidden", "hush"} {
+			if strings.Contains(strings.ToLower(w.Body.String()), hidden) {
+				t.Errorf("%s is told %q: %s", user, hidden, w.Body)
+			}
+		}
+	}
+}
+
+// Back from a refused undo Changes says why only of a change the reader
+// may be told of: nothing of one that isn't there, is no version, or lies
+// in a space they don't see, nor to a viewer, who undoes nothing.
+func TestARefusedUndoOfWhatIsNotTheReadersSaysNothing(t *testing.T) {
+	wikitest.OnDiskOnly(t, "each space's newest change by its own git HEAD")
+	wk, do := brokenPastWeb(t)
+	says := func(user, version string) bool {
+		t.Helper()
+		w := do(user, "GET", "/changes?undo_refused="+version, nil)
+		if w.Code != 200 {
+			t.Fatalf("%s, %s: %d %.300s", user, version, w.Code, w.Body)
+		}
+		return strings.Contains(w.Body.String(), "Not undone.")
+	}
+	zeta, dev := brokenPastVersion(t, wk, "zeta"), brokenPastVersion(t, wk, "dev")
+	for _, version := range []string{zeta, dev} {
+		if w := do("bob", "POST", "/changes/undo", url.Values{"sha": {version}}); w.Code != http.StatusSeeOther {
+			t.Fatalf("bob's undo of %s: %d %s", version, w.Code, w.Body)
+		}
+		if !says("bob", version) {
+			t.Errorf("bob isn't told why %s, undone already, was not undone", version)
+		}
+	}
+	for _, version := range []string{dev, "nosuch", strings.Repeat("0", 40) + "@zeta"} {
+		if says("alice", version) {
+			t.Errorf("alice is told why %s was not undone", version)
+		}
+	}
+	wk.Store.Settings().Users["bob"].Role = people.RoleViewer
+	if says("bob", zeta) {
+		t.Error("a viewer is told why a change was not undone")
 	}
 }

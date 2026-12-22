@@ -45,3 +45,33 @@ func TestHistoryPastABrokenSpace(t *testing.T) {
 		t.Errorf("bob, of zeta: %s, %v", got, err)
 	}
 }
+
+// Files put by hand into hidden folders, of the main space and of a shared
+// one, are named to nobody in history's line of the files not committed;
+// one beside them is.
+func TestHistoryNamesNothingUncommittedInAHiddenFolder(t *testing.T) {
+	wikitest.OnDiskOnly(t, "files put by hand on the disk")
+	wk, tl := guidesApartWiki(t)
+	for _, rel := range []string{"main/seen.md", "main/.x/secret.md", "main/.x/secret.txt", "zeta/.y/hidden.md"} {
+		path := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("# Hush\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	askers := guidesApartAskers()
+	askers["bob"] = access.AsUser("bob")
+	for who, user := range askers {
+		got, err := tl.recentChanges(wiki.ChangesOf{}, 20, user)
+		if err != nil || !strings.Contains(got, "main/seen") {
+			t.Errorf("%s: %s, %v; want main/seen", who, got, err)
+		}
+		for _, hidden := range []string{".x", "secret", ".y", "hidden", "hush"} {
+			if strings.Contains(strings.ToLower(got), hidden) {
+				t.Errorf("%s is told %q: %s", who, hidden, got)
+			}
+		}
+	}
+}

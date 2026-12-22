@@ -265,6 +265,24 @@ func TestAListsNameIsHiddenFromAllPastABrokenSpace(t *testing.T) {
 	}
 }
 
+// A commit made by hand in bob's name, under another address, is no undo
+// of his, though it has an undo's words; the same by Zonewiki for him is.
+func TestAnUndoMadeByHandInAnothersNameIsNotTheirs(t *testing.T) {
+	storeOnDiskOnly(t, "a commit made by hand with git, under another address")
+	cn := testContent(t, map[string]string{"main/index": "# M\n"})
+	withGroups(t, cn, nil, "bob")
+	storetest.GitOn(t, cn.Store)
+	undo := commitwords.ChangeUndone.Say("abc1234", "Update main/p")
+	for address, bobs := range map[string]bool{"other@x": false, history.AuthorEmail("bob"): true} {
+		if r := storetest.GitIn(t, cn.Store, "main", "commit", "-q", "--allow-empty", "--author", "bob <"+address+">", "-m", undo); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		if got := cn.OwnUndo(access.AsUser("bob"), versionAtHead(t, cn, "main/index.md")+"@main"); got != bobs {
+			t.Errorf("made by bob <%s>: bob's own undo: %v, want %v", address, got, bobs)
+		}
+	}
+}
+
 // An undo is told of to the one who made it alone, themselves or through
 // an assistant: not another's, not one a second user co-wrote, not a
 // commit that is no undo, and not what names no commit.

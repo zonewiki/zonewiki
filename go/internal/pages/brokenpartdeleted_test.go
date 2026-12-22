@@ -207,6 +207,44 @@ func deletedPagesReadAgainPastACommitMeanwhile(t *testing.T, cn *Pages, land fun
 	}
 }
 
+// brokenPartHeadGone: a store whose Head fails with gone, once, after a
+// walk of the removals, while armed.
+type brokenPartHeadGone struct {
+	brokenPartWalked
+	fails *bool
+	gone  error
+}
+
+func (f brokenPartHeadGone) Head(ctx context.Context) (storage.Version, error) {
+	if *f.fails {
+		*f.fails = false
+		return "", f.gone
+	}
+	return f.brokenPartWalked.Head(ctx)
+}
+
+// A history that can't say its head once its removals are read is that
+// error, never "nothing deleted": nothing of the read is kept, and the
+// next look is whole.
+func TestOnSQLiteDeletedPagesWhoseHeadIsGoneAfterTheReadAreAnError(t *testing.T) {
+	armed, fails, gone := false, false, errors.New("the head can't be read")
+	cn := grepSeenOnSQLite(t, func(s storage.Store) storage.Store {
+		return brokenPartHeadGone{brokenPartWalked{Store: s, walked: func() { armed, fails = false, armed }}, &fails, gone}
+	})
+	deletedB6Gone(t, cn, "main/gone.md", "# Gone\n")
+	bob := &shared.Req{User: access.AsUser("bob")}
+	armed = true
+	if got, err := cn.DeletedPagesFor(bob); !errors.Is(err, gone) || got != nil {
+		t.Errorf("the head gone after the read: %+v, %v; want the error", got, err)
+	}
+	if len(cn.deletions.stores) != 0 || len(cn.deletions.titles) != 0 {
+		t.Errorf("kept of it: %v, %v", cn.deletions.stores, cn.deletions.titles)
+	}
+	if got := brokenPartGone(t, cn, bob); !slices.Equal(got, []string{"main/gone"}) {
+		t.Errorf("the next look: %q", got)
+	}
+}
+
 // What Deleted Pages keeps of a part that is none of the wiki's any more
 // is dropped, and what the wiki still has stays, whoever looks.
 func TestDeletedPagesDropAPartThatIsNoMoreOnSQLiteToo(t *testing.T) {
