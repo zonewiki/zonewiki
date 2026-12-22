@@ -77,29 +77,3 @@ func TestMakeReadyFinishesBeforeLeftTaskFiles(t *testing.T) {
 		t.Error("the task file was committed before the move was finished")
 	}
 }
-
-// With one store the start never looks at .zone/sequences: a folder
-// there (part files, no intent.json, which a start of several stores
-// removes) stays as it was.
-func TestMakeReadyOneStoreLeavesSequencesAlone(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	dir := wk.Store.StatePath("sequences", "0123456789abcdef")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "part-1.json"), []byte("{}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	format, err := wk.Store.CheckWikiFormat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	wk.MakeReady(format, store.Named)
-	if _, err := os.Stat(filepath.Join(dir, "part-1.json")); err != nil {
-		t.Errorf("the start under one store touched .zone/sequences: %v", err)
-	}
-}

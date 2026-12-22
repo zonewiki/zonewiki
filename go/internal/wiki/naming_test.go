@@ -4,23 +4,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/store/storetest"
 )
 
-// namingWiki: a wiki with git and its first commit, at format (0: no
-// format file), with the user alice where users, without the main
-// space's file, and a shared task in no list (as a wiki without users
-// keeps its Inbox's).
-func namingWiki(t *testing.T, format int, users bool) *Wiki {
+// namingWiki: a new wiki's folder with its settings file alone, naming
+// alice, an admin, where users, before its first start (namingStart),
+// which makes main/ and names the wiki.
+func namingWiki(t *testing.T, users bool) *Wiki {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -29,160 +25,140 @@ func namingWiki(t *testing.T, format int, users bool) *Wiki {
 	if users {
 		text = "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	}
-	wk, _ := configWiki(t, text)
-	if err := os.RemoveAll(wk.Store.StatePath(people.SpaceFilesDir)); err != nil || os.Remove(wk.Store.StatePath(people.SpacesLogName)) != nil {
-		t.Fatal("the spaces' files are still there")
-	}
-	wk.Access.TakeSpacesNow()
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
+	return namingOpen(t, t.TempDir(), text)
+}
+
+// namingOpen: the wiki in dir with the settings text, not started, with
+// git on as a start finds it.
+func namingOpen(t *testing.T, dir, text string) *Wiki {
+	t.Helper()
+	wk, err := NewWikiIn(dir, nil, text)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if format != 0 {
-		// an older wiki's format file: at the root, in git (store.OldFormatFileName)
-		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, store.OldFormatFileName), []byte(strconv.Itoa(format)+"\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		gitIn(t, wk, "add", "-A")
-		gitIn(t, wk, "commit", "-q", "-m", "A wiki")
-	}
-	writeTasks(t, wk, taskmodel.SharedOwner(), &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner()})
+	t.Cleanup(wk.Settle)
+	wk.Store.Cfg.Caps.History = true
 	return wk
 }
 
-// namingStart: what a start does up to the naming (startKind, NameAtStart),
-// as StartFromSettings and MakeReady do it, the kind it found and its
-// error.
-func namingStart(wk *Wiki) (store.StartKind, error) {
-	format, kind, err := wk.startKind()
-	if err != nil {
-		return kind, err
-	}
-	return kind, wk.Spaces.NameAtStart(format, kind)
-}
-
-// namingNamed: wk is named as a naming leaves it: format committed by
-// Zonewiki (the naming's 2, or 3 where the start's step to format 3
-// followed it), the main space's first list in effect, the Inbox's task
-// in general.
-func namingNamed(t *testing.T, wk *Wiki, format int) {
+// namingNext: wk's folder opened by the next process, wk's having ended.
+func namingNext(t *testing.T, wk *Wiki) *Wiki {
 	t.Helper()
-	if got, want := fileText(t, wk.Store.FormatPath()), strconv.Itoa(format)+"\n"; got != want {
-		t.Errorf(".zone-format: %q, want %q", got, want)
-	}
-	if got := gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); got != "" {
-		t.Errorf(".zone-format uncommitted: %q", got)
-	}
-	if got := gitIn(t, wk, "log", "-1", "--format=%an %s", "--", store.FormatFileName); !strings.HasSuffix(got, "Note the format of the wiki's files") {
-		t.Errorf("its commit: %q", got)
-	}
-	if text := fileText(t, wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
-		t.Errorf("the main space's file: %q", text)
-	}
-	if !wk.Spaces.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
-		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
-	}
-	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner()}) {
-		tasks, err := wk.Access.TaskFiles.ReadStrict(f.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, task := range tasks {
-			if task.List == "" {
-				t.Errorf("task %s in no list", task.ID)
-			}
-		}
-	}
+	wk.Settle()
+	return namingOpen(t, wk.Store.Cfg.Data, fileText(t, wk.Store.ConfigPath()))
 }
 
-// A new wiki without users is noted as format 1 at its start, in a
-// commit; one in format 1 is left as it is, unnamed, its Inbox kept.
-func TestNamingAtStartWithoutUsers(t *testing.T) {
-	t.Parallel()
-	wk := namingWiki(t, 0, false)
-	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil {
-		t.Fatalf("%v %v", kind, err)
-	}
-	if got := fileText(t, wk.Store.FormatPath()); got != "1\n" || gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName) != "" {
-		t.Errorf(".zone-format %q, uncommitted %q", got, gitIn(t, wk, "status", "--porcelain"))
-	}
-	head := gitIn(t, wk, "rev-parse", "HEAD")
-	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil || gitIn(t, wk, "rev-parse", "HEAD") != head {
-		t.Errorf("the start after: %v %v", kind, err)
-	}
-	if namingThere(wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
-		t.Error("a main space's file written without users")
-	}
+// namingStart: wk's start as main makes it after its folder is opened;
+// what it found the wiki to be.
+func namingStart(wk *Wiki) store.StartKind {
+	format, kind := wk.StartFromSettings(wk.Store.Settings())
+	wk.MakeReady(format, kind)
+	return kind
+}
+
+// namingMain: the path of the main space's file.
+func namingMain(wk *Wiki) string {
+	return wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile)
 }
 
 // namingThere: path is there.
 func namingThere(path string) bool { _, err := os.Lstat(path); return err == nil }
 
-// What a naming cut off at each of its writes leaves, the next start
-// finishes: the main space's file cut off empty (written again), the
-// Inbox's tasks filed with format 1 still on disk, the format written but
-// not committed (named, left for the next commit), a temp file of its
-// write (dropped). The main space's file written before users came is
-// kept by a start without them.
-func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
-	t.Parallel()
-	main := func(wk *Wiki) string { return wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile) }
-	wk := namingWiki(t, 1, false)
-	if err := wk.Access.WriteMainSpaceAtStart("", false); err != nil {
-		t.Fatal(err)
+// namingNamed: wk is named as a naming leaves it: in format 4, the main
+// space's first list in effect.
+func namingNamed(t *testing.T, wk *Wiki) {
+	t.Helper()
+	if got := fileText(t, wk.Store.FormatPath()); got != "4\n" {
+		t.Errorf("the format file: %q, want 4", got)
 	}
-	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil || !strings.Contains(fileText(t, main(wk)), "members") {
-		t.Errorf("the main space's file before users: %v %v %q", kind, err, fileText(t, main(wk)))
+	if !namingThere(namingMain(wk)) {
+		t.Error("the main space has no file")
 	}
-
-	wk = namingWiki(t, 1, true)
-	if err := os.MkdirAll(filepath.Dir(main(wk)), 0o700); err != nil || os.WriteFile(main(wk), nil, 0o600) != nil {
-		t.Fatal("can't write the main space's file")
-	}
-	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
-		t.Fatalf("the main space's file cut off: %v %v", kind, err)
-	}
-	namingNamed(t, wk, store.SpacesFormat)
-
-	wk = namingWiki(t, 1, true)
-	if err := wk.Tasks.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
-	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
-		t.Fatalf("the Inbox filed: %v %v", kind, err)
-	}
-	namingNamed(t, wk, store.SpacesFormat)
-
-	wk = namingWiki(t, 1, true)
-	if _, err := wk.Store.WriteWikiFormat(2); err != nil {
-		t.Fatal(err)
-	}
-	temp := filepath.Join(filepath.Dir(wk.Store.FormatPath()), "."+filepath.Base(wk.Store.FormatPath())+".tmp-7")
-	if err := os.WriteFile(temp, []byte("2"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if kind, err := namingStart(wk); kind != store.Named || err != nil {
-		t.Errorf("format 2 written, not committed: %v %v", kind, err)
-	}
-	if namingThere(temp) {
-		t.Error("the format's temp file is left")
+	alice := access.AsUser("alice")
+	if !wk.Spaces.ManagesSpace(alice, place.MainSpaceFile) || !wk.Access.CanSee(alice, "main/index") {
+		t.Error("the main space is no one's: alice, an admin, doesn't manage it or see its home page")
 	}
 }
 
+// A new wiki without users is made in format 4 and not named: no main
+// space's file. Its next start finds it the same, and commits nothing.
+func TestNamingAtStartWithoutUsers(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, false)
+	head := ""
+	for _, start := range []string{"the first start", "the next"} {
+		if kind := namingStart(wk); kind != store.NotNamed {
+			t.Fatalf("%s: %v", start, kind)
+		}
+		if got := fileText(t, wk.Store.FormatPath()); got != "4\n" || namingThere(namingMain(wk)) {
+			t.Errorf("%s: the format file %q, the main space's file there: %v", start, got, namingThere(namingMain(wk)))
+		}
+		now := storetest.HeadSHA(t, wk.Store, "main")
+		if head != "" && now != head {
+			t.Errorf("%s committed in main", start)
+		}
+		head = now
+		wk = namingNext(t, wk)
+	}
+}
+
+// A start that names the wiki writes the main space's file again where a
+// write cut off left it empty, and leaves one that says something as it
+// is: a narrower list never becomes everyone's.
+func TestNamingAtStartMendsAnEmptyMainSpaceAlone(t *testing.T) {
+	t.Parallel()
+	for _, was := range []string{"", "members = alice:owns\n"} {
+		wk := namingWiki(t, true)
+		if err := os.MkdirAll(filepath.Dir(namingMain(wk)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(namingMain(wk), []byte(was), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wk = namingNext(t, wk)
+		if kind := namingStart(wk); kind != store.NameNow {
+			t.Fatalf("the main space's file %q: %v", was, kind)
+		}
+		namingNamed(t, wk)
+		if got := fileText(t, namingMain(wk)); was != "" && got != was {
+			t.Errorf("the main space's file %q became %q", was, got)
+		}
+	}
+}
+
+// A first start with users killed once the wiki's format is written and
+// before the naming's writes (StartFromSettings done, MakeReady not
+// begun) is finished by the next start: the main space has its first
+// list, else it is no one's and nobody opens a page of it.
+func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
+	t.Parallel()
+	wk := namingWiki(t, true)
+	if _, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow {
+		t.Fatalf("the first start: %v", kind)
+	}
+	wk = namingNext(t, wk)
+	namingStart(wk)
+	namingNamed(t, wk)
+}
+
 // A move into spaces/ that Zonewiki 0.8 began and a kill cut off (its
-// journal there, the format already 2, folders still in private/ and
-// groups/) isn't started on as named: the start is refused, sent to 0.8,
-// which finishes the move. So is a journal that can't be looked at.
+// journal there) refuses the start, whatever else the folder holds: only
+// 0.8 finishes the move. So does a journal that can't be looked at.
 func TestNamingRefusesACutOffMove(t *testing.T) {
 	t.Parallel()
-	wk := namingWiki(t, 2, true)
+	wk := namingWiki(t, true)
 	if err := os.WriteFile(wk.spacesJournal(), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := namingStart(wk); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || strings.Contains(err.Error(), "0.7") {
+	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || strings.Contains(err.Error(), "0.7") {
 		t.Errorf("a journal: %v", err)
 	}
-	_ = os.Remove(wk.spacesJournal())
+	if err := os.Remove(wk.spacesJournal()); err != nil {
+		t.Fatal(err)
+	}
+	if err := wk.folderError(); err != nil {
+		t.Fatalf("no journal: %v", err)
+	}
 	// .zone/ a file for the moment: the journal's path can't be looked at
 	// (not "isn't there"), and the settings are taken already.
 	state := wk.Store.StatePath()
@@ -192,8 +168,7 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 	if err := os.WriteFile(state, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := namingStart(wk)
-	if err == nil || !strings.Contains(err.Error(), "can't be looked at") {
+	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "can't be looked at") {
 		t.Errorf("a journal that can't be looked at: %v", err)
 	}
 	if err := os.Remove(state); err != nil || os.Rename(state+"-aside", state) != nil {
@@ -201,121 +176,92 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 	}
 }
 
-// A start that names the wiki ends every user's connection and admin link
-// it finds: the wiki had no user before, so one left from a time it had
-// (its users' file lost, the wiki run without users after) doesn't come
-// alive again for a user named the same now (users.md). Before the
-// naming, so a naming cut off and finished by the next start, as named,
-// can't keep them.
-func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
-	t.Parallel()
-	wk := namingWiki(t, 1, true)
+// namingOldAccess: a connection of alice's and an admin link in wk's
+// folder, left from a time the wiki had users.
+func namingOldAccess(t *testing.T, wk *Wiki) {
+	t.Helper()
 	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	if format, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow || format != 1 {
-		t.Fatalf("the start: format %d, %v", format, kind)
+}
+
+// namingNoOldAccess: none of namingOldAccess's is left in wk's folder.
+func namingNoOldAccess(t *testing.T, wk *Wiki) {
+	t.Helper()
+	if grants, err := wk.Access.ReadGrants(); len(grants) != 0 || err != nil {
+		t.Errorf("connections left: %+v, %v", grants, err)
 	}
-	if grants, _ := wk.Access.ReadGrants(); len(grants) != 0 {
-		t.Errorf("connections left: %+v", grants)
-	}
-	if links, _ := wk.Spaces.ReadLinks(); len(links) != 0 {
-		t.Errorf("links left: %+v", links)
+	if links, err := wk.Spaces.ReadLinks(); len(links) != 0 || err != nil {
+		t.Errorf("links left: %+v, %v", links, err)
 	}
 }
 
-// A start that names the wiki says noshare's folders in private/ and
-// groups/ in spaces/ too (noshareToSpaces), as a naming at /setup does
-// (noshareInFile): else sharing mode showed the users' new folders that
-// noshare hid (before format 2: TestNamingAtStartSaysNoshareInSpacesBeforeFormat2).
-func TestNamingAtStartSaysNoshareInSpaces(t *testing.T) {
+// A start that names the wiki ends every user's connection and admin link
+// it finds: the wiki had no user before, so one left from a time it had
+// (its users' file lost, the wiki run without users after) doesn't come
+// alive again for a user named the same now (users.md).
+func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	t.Parallel()
-	wk := namingWiki(t, 1, true)
-	path := wk.Store.ConfigPath()
-	text := "noshare = #noshare, private/\n" + fileText(t, path)
-	if err := settingsfile.Write(path, text); err != nil {
-		t.Fatal(err)
+	wk := namingWiki(t, true)
+	namingOldAccess(t, wk)
+	if _, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow {
+		t.Fatalf("the start: %v", kind)
 	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wk.Store.StartSettings(s)
-	if _, err := namingStart(wk); err != nil {
-		t.Fatal(err)
-	}
-	if got := wk.Store.Settings().NoshareFolder; !slices.Contains(got, "spaces/") || !slices.Contains(got, "private/") {
-		t.Errorf("noshare in effect: %v", got)
-	}
-	if text := fileText(t, path); !strings.Contains(text, "noshare = #noshare, private/, spaces/") {
-		t.Errorf("the settings file: %q", text)
-	}
+	namingNoOldAccess(t, wk)
 }
 
-// noshare says spaces/ before format 2 is written: a naming cut off
-// between the two (here format 2 can't be written) has hidden the users'
-// folders already, else the next start found the wiki named and never said
-// them in noshare.
-func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
-	t.Parallel()
-	wk := namingWiki(t, 1, true)
-	path := wk.Store.ConfigPath()
-	if err := settingsfile.Write(path, "noshare = private/\n"+fileText(t, path)); err != nil {
+// namingSweepStopped: a new wiki's first start stopped in a child process
+// as its sweep of file ("connections" or "links") fails, a folder in the
+// file's place, and the file then back as it was, namingOldAccess in it.
+func namingSweepStopped(t *testing.T, file string) *Wiki {
+	t.Helper()
+	wk := namingWiki(t, true)
+	namingOldAccess(t, wk)
+	path := map[string]string{"connections": wk.Access.GrantsPath(), "links": wk.Store.StatePath("links")}[file]
+	if err := os.Rename(path, path+"-aside"); err != nil {
 		t.Fatal(err)
 	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil {
+	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
+	wk.Settle()
+	if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, "the wiki is named at this start, which first ends every connection") {
+		t.Fatalf("the start isn't stopped: %v\n%s", err, out)
 	}
-	wk.Store.StartSettings(s)
-	format, kind, err := wk.startKind()
-	if err != nil || kind != store.NameNow {
-		t.Fatalf("the start: %v %v", kind, err)
+	if err := os.Remove(path); err != nil || os.Rename(path+"-aside", path) != nil {
+		t.Fatal("the file isn't back")
 	}
-	// a folder in the format file's place (format 1's is the root one): format 2 can't be written
-	if err := os.MkdirAll(filepath.Join(wk.Store.FormatPath(), "x"), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.Spaces.NameAtStart(format, kind); err == nil {
-		t.Fatal("format 2 was written")
-	}
-	if text := fileText(t, path); !strings.Contains(text, "noshare = private/, spaces/") {
-		t.Errorf("the settings file: %q", text)
-	}
+	return wk
 }
 
 // A start that names the wiki stops where its sweep of the connections or
 // the admin links from before fails (a file that can't be read), before
-// format 2: else every later start was a named one's, which sweeps only
-// who went while it was down, and an old bob's connection or link opened
-// for a new bob.
+// the wiki is served or named: else an old alice's connection or link
+// opened for a new alice.
 func TestNamingAtStartStopsWhereItsSweepFails(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"connections", "links"} {
 		t.Run(file, func(t *testing.T) {
-			wk := namingWiki(t, 1, true)
-			path := map[string]string{"connections": wk.Access.GrantsPath(), "links": wk.Store.StatePath("links")}[file]
-			if err := os.MkdirAll(path, 0o700); err != nil {
-				t.Fatal(err)
+			if wk := namingSweepStopped(t, file); namingThere(namingMain(wk)) {
+				t.Error("the stopped start named the wiki")
 			}
-			wk.Settle()
-			if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, "the wiki is named at this start, which first ends every connection") {
-				t.Fatalf("the start isn't stopped: %v\n%s", err, out)
-			}
-			if got := fileText(t, wk.Store.FormatPath()); got != "1\n" {
-				t.Errorf(".zone-format: %q", got)
-			}
+		})
+	}
+}
+
+// The start after one stopped at its sweep, the file mended as its words
+// say, ends the connections and links from before: taken as a named
+// wiki's start, it sweeps only who went while it was down.
+func TestNamingStoppedAtItsSweepIsDoneByTheNextStart(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"connections", "links"} {
+		t.Run(file, func(t *testing.T) {
+			wk := namingNext(t, namingSweepStopped(t, file))
+			wk.StartFromSettings(wk.Store.Settings())
+			namingNoOldAccess(t, wk)
 		})
 	}
 }

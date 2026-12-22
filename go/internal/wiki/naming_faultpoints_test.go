@@ -14,9 +14,8 @@ import (
 // A start that names the wiki, killed at each of its writes in turn (the
 // fault matrix's build: ZONE_FAULT=write:<n>:kill, in a process of its
 // own, the test run again, as Zonewiki's start reads it), is finished by
-// the next start: the wiki named, and taken on to format 3 (the step to
-// format 3 that follows the naming), its format committed. Until a start
-// runs through without reaching the nth write.
+// the next start: the wiki named, in format 4. Until a start runs through
+// without reaching the nth write.
 func TestNamingKilledAtEachWriteIsFinishedByTheNextStart(t *testing.T) {
 	if dir := os.Getenv("NAMING_FAULT_DIR"); dir != "" {
 		namingFaultStart(t, os.Getenv("ZONE_FAULT") == "")
@@ -26,7 +25,7 @@ func TestNamingKilledAtEachWriteIsFinishedByTheNextStart(t *testing.T) {
 		if n > 60 {
 			t.Fatal("a start with more than 60 writes: the loop doesn't end")
 		}
-		wk := namingWiki(t, 1, true)
+		wk := namingWiki(t, true)
 		wk.Settle()
 		out, err := namingFaultRun(wk.Store.Cfg.Data, "write:"+strconv.Itoa(n)+":kill")
 		if !strings.Contains(out, "fault point write") {
@@ -67,7 +66,7 @@ func namingFaultStart(t *testing.T, finishes bool) {
 		return
 	}
 	if kind == store.NotNamed {
-		t.Errorf("the start found the wiki not named")
+		t.Error("the start found the wiki not named")
 	}
-	namingNamed(t, wk, store.TabsFormat) // the naming notes 2, the step after it 3
+	namingNamed(t, wk)
 }
