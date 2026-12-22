@@ -1,4 +1,4 @@
-// The dates of a task app's edit modal (js/taskmodal.js), with their pickers
+// The dates of a task app's edit modal (js/taskedit.js), with their pickers
 // and the warning when Start is after Due, its repeat, and its rare fields,
 // shown when set or asked for. A date changed by hand takes its word out of the
 // title (app.byHand).
@@ -79,13 +79,13 @@ document.getElementById('task-edit-rec-interval' + app.sfx).addEventListener('in
 // Each date field is a hidden <input> holding the value plus a visible button
 // showing it; clicking the button opens the same in-page calendar the cards use.
 function refreshDateTriggers() {
-  app.modal.querySelectorAll('.date-trigger').forEach(btn => {
+  app.form.querySelectorAll('.date-trigger').forEach(btn => {
     const input = document.getElementById(btn.dataset.dateTrigger);
     btn.textContent = input && input.value ? formatDate(input.value) : (btn.dataset.placeholder || 'Set date');
     btn.classList.toggle('date-trigger--set', !!(input && input.value));
   });
 }
-app.modal.querySelectorAll('.date-trigger').forEach(btn => {
+app.form.querySelectorAll('.date-trigger').forEach(btn => {
   btn.addEventListener('click', () => {
     const input = document.getElementById(btn.dataset.dateTrigger);
     openDatePicker(input.value || '', d => {
@@ -93,7 +93,7 @@ app.modal.querySelectorAll('.date-trigger').forEach(btn => {
       const which = btn.dataset.dateTrigger === 'task-edit-due' + app.sfx ? 'due' : 'start';
       app.byHand(which + '_date');
       syncDates(which);
-    }, btn, todayStr(), app.modal);
+    }, btn, todayStr(), app.lastOpening().host.popups);
   });
 });
 

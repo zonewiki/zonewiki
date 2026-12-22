@@ -5239,6 +5239,33 @@ def test_page_and_tasks_checkboxes_stay_apart(page, wiki):
     assert task_by_title(page, "Pack")["description"].startswith("- [x] tent")
 
 
+def test_the_task_form_is_itself_outside_its_dialog(page, wiki):
+    # The form keeps its looks and its boxes where no dialog is around it:
+    # a box ticked in its preview isn't one of the wiki page's, and a task
+    # only read offers no Save.
+    page.request.post("/api/tasks", data={"title": "Pack", "description": "- [ ] tent"})
+    wiki.write("main/trip", "# Trip\n\n- [ ] book train\n\n[[tasks: view=open group=none]]\n")
+    page.goto("/page/main/trip")
+    card(page, "Pack").dblclick()
+    page.locator(".task-edit-form [data-notes-mode=preview]").first.click()
+    box = page.locator(".task-notes-preview .task-list-item-checkbox")
+    expect(box).to_have_count(1)
+    page.evaluate("""() => {
+        const dialog = document.querySelector('dialog.task-edit-modal[open]');
+        document.querySelector('article').append(dialog.querySelector('form'));
+        dialog.close();
+    }""")
+    toggles = []
+    page.on("request", lambda r: toggles.append(r.url) if "toggle-checkbox" in r.url else None)
+    box.check()
+    expect(page.locator(".task-notes-preview .task-date-done")).to_have_count(1)
+    assert not toggles and "- [ ] book train" in wiki.read("main/trip")
+    save = page.locator("article > form .task-edit-actions [type=submit]")
+    expect(save).to_be_visible()
+    page.evaluate("document.querySelector('article > form').classList.add('task-reads')")
+    expect(save).to_be_hidden()
+
+
 def test_notes_continue_checkbox_list_on_enter(page, wiki):
     # As in the page editor: Enter after a checkbox item starts the next one,
     # Enter on an empty item ends the list.

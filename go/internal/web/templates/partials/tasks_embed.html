@@ -63,7 +63,7 @@
 </div>
 {{- /* Tab goes from field to field: what isn't a field of the task
     (Edit | Preview, the formatting bar, Add comment, a comment's ✎ and ×,
-    History) has tabindex -1 and its own key or the mouse (js/taskmodal.js). */}}
+    History) has tabindex -1 and its own key or the mouse (js/taskedit.js). */}}
 <dialog id="task-edit-modal{{.Sfx}}" class="task-edit-modal">
   <form id="task-edit-form{{.Sfx}}" class="task-edit-form">
     <input type="hidden" id="task-edit-id{{.Sfx}}" name="id">
@@ -210,7 +210,7 @@
     <div class="task-edit-actions">
       <button type="submit" class="btn btn-primary">Save</button>
       <button type="button" class="btn" id="task-edit-cancel{{.Sfx}}">Cancel</button>
-      {{- /* Close the task undone (js/taskmodal.js): an open task's only. */}}
+      {{- /* Close the task undone (js/taskedit.js): an open task's only. */}}
       <button type="button" class="btn task-edit-wontdo" id="task-edit-wontdo{{.Sfx}}" title="Close the task undone" style="display:none">Won't do</button>
     </div>
   </form>

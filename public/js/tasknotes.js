@@ -1,4 +1,4 @@
-// The notes of a task app's edit modal (js/taskmodal.js): the Description
+// The notes of a task app's edit modal (js/taskedit.js): the Description
 // field, edited as a page is (with Edit | Preview), and the task its files
 // are uploaded for.
 import { markdownSurface } from './surface-markdown.js';
@@ -20,7 +20,7 @@ export function initTaskNotes(app) {
 let notesSurface = null;
 const notesPreview = document.getElementById('task-edit-preview' + app.sfx);
 const notesBar = document.getElementById('task-edit-format' + app.sfx);
-const notesModeBtns = [...app.modal.querySelectorAll('[data-notes-mode]')];
+const notesModeBtns = [...app.form.querySelectorAll('[data-notes-mode]')];
 async function fetchNotesPreview() {
   const text = notesSurface.getText().trim();
   if (!text) { putHtml(notesPreview, html`<p class="task-notes-empty">Nothing to preview</p>`); return; }
@@ -70,7 +70,7 @@ function setNotesPreview(show, focus = true) {
 // The field is as tall as its text: two lines when empty, growing as the
 // text does up to its max-height (tasks.css), where it scrolls. Measured
 // with the height let go, which must not move what the dialog shows.
-function fitNotes() { notesSurface?.fit(app.modal); }
+function fitNotes() { notesSurface?.fit(app.lastOpening().host.scroller); }
 notesModeBtns.forEach(b => b.addEventListener('click', () => setNotesPreview(b.dataset.notesMode === 'preview')));
 // Ticking a box in the preview ticks the item in the text, recording when
 // as on the card (the field is hidden, so not through its undo; unticking
@@ -91,16 +91,17 @@ notesPreview?.addEventListener('change', async e => {
 notesBar?.querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
 // The task a pasted or attached file is for: the one being edited, or the
 // new one, by an id made up here that the task then gets (so its files are
-// kept by the task: seen by who sees it, wherever it goes). Without
+// kept by the task: seen by who sees it, wherever it goes), its opening's
+// newTaskId; an opening that brings a kept draft back has that draft's id, to
+// whose folder its files' links point. Without
 // crypto.randomUUID (a page over plain http) the id is put together.
-let newTaskId = '';
 const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
   (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 // A new task takes the id its files were uploaded for, or one made up now:
 // always one, so a create sent again after it got no answer can't make the
 // task twice (the server refuses an id it has; while it can't read a space
 // it makes the task under an id of its own: the answer's is the task's).
-const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (newTaskId ||= uuid4());
+const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (app.lastOpening().newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
 if (app.descTextarea) {
   // page: what the link completion offers and how it writes it (a private
@@ -118,9 +119,6 @@ const toggleNotesPreview = () => setNotesPreview(!previewing());
 const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 // A second Save while they upload: saved without them (js/mdedit.js).
 const skipNotesUploads = () => notesSurface?.skipUploads();
-// The dialog opens on another task: the next new one gets an id of its own
-// (or the one a kept draft had, its files' links point to its folder).
-const forgetUploads = (id = '') => { newTaskId = id; };
 
-return { notesSurface, setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads, uploadsDone, skipNotesUploads };
+return { notesSurface, setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, uploadsDone, skipNotesUploads };
 }

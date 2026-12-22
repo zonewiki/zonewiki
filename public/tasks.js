@@ -32,7 +32,8 @@ import { initTaskDates } from './js/taskdates.js';
 import { initTaskQuick } from './js/taskquick.js';
 import { initTaskFields } from './js/taskfields.js';
 import { initTaskListField } from './js/tasklistfield.js';
-import { initTaskModal } from './js/taskmodal.js';
+import { initTaskEdit } from './js/taskedit.js';
+import { initTaskDialog } from './js/taskdialog.js';
 import { initTaskSelect } from './js/taskselect.js';
 import { initTaskMenu } from './js/taskmenu.js';
 import { initTaskDnd } from './js/taskdnd.js';
@@ -805,7 +806,8 @@ Object.assign(app, initTaskDates(app));
 Object.assign(app, initTaskQuick(app));
 Object.assign(app, initTaskFields(app));
 Object.assign(app, initTaskListField(app));
-Object.assign(app, initTaskModal(app));
+Object.assign(app, initTaskEdit(app));
+Object.assign(app, initTaskDialog(app));
 Object.assign(app, initTabEdit(app));
 initTaskFit(app);
 initTaskSettings(app);
@@ -822,7 +824,7 @@ initTaskKeys(app);
 // Background refresh re-renders the list, so it waits while the user is in
 // the middle of something the re-render would destroy: a mouse press, a
 // drag or swipe, the ⋯ menu or the editor.
-const busy = () => !!(st.pressed || st.draggedId || st.touchDrag || st.taskMenu || modal.open || deadlineModal.open);
+const busy = () => !!(st.pressed || st.draggedId || st.touchDrag || st.taskMenu || app.dialogOpen() || deadlineModal.open);
 app.busy = busy;
 function refreshIfIdle() {
   if (!busy()) refresh();

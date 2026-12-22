@@ -1,5 +1,5 @@
 // A task's history, who follows it, and its comments, as a task app's edit
-// modal (js/taskmodal.js) shows them. A comment and a follow are saved at
+// modal (js/taskedit.js) shows them. A comment and a follow are saved at
 // once, by their own routes, not with the modal's Save.
 import { markdownSurface } from './surface-markdown.js';
 import { renderFigures } from './figures.js';
@@ -67,14 +67,15 @@ followBtn?.addEventListener('click', async () => {
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   if (!id) return;
   const updated = await app.setFollow(id, followBtn.dataset.follow === '1');
-  if (updated && app.modal.open && document.getElementById('task-edit-id' + app.sfx).value === id) renderFollow(updated);
+  if (updated && app.opening() && document.getElementById('task-edit-id' + app.sfx).value === id) renderFollow(updated);
 });
 
 // The modal's Comments: markdown, a line or several, newest first. They are
 // saved at once through their own routes (not with Save), so a comment is
 // never lost to Cancel. Hidden for a new task. "Write a comment…" shows the field
 // (Ctrl+Enter or Add saves it, Esc or Cancel puts it away); ✎ puts the
-// field in a comment's place, with its text; × deletes one with undo.
+// field in a comment's place, with its text (the opening's editingCid is the
+// comment it edits, null a new one); × deletes one with undo.
 const commentsBox = document.getElementById('task-edit-comments' + app.sfx);
 const commentBox = document.getElementById('task-edit-comment-box' + app.sfx);
 const commentOpenBtn = document.getElementById('task-edit-comment-open' + app.sfx);
@@ -85,7 +86,6 @@ const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
 // URL asks for its name, a pasted or dropped file is uploaded.
 const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), task: app.uploadTask, opening: () => app.opening() });
 st.commentsTaskId = null;
-let editingCid = null;   // the comment the field edits; null: a new one
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
 function renderComments(task) {
   st.commentsTaskId = task?.id || null;
@@ -120,19 +120,19 @@ function renderComments(task) {
 // The field goes where it is used: in the edited comment's place, or (a new
 // comment, or the edited one is gone) above the list.
 function placeCommentBox() {
-  const li = commentItem(editingCid);
+  const li = commentItem(app.lastOpening().editingCid);
   if (li) {
     li.classList.add('task-comment-editing');
     li.append(commentBox);
   } else {
-    editingCid = null;
+    app.lastOpening().editingCid = null;
     commentList.before(commentBox);
   }
-  commentAddBtn.textContent = editingCid ? 'Save' : 'Add';
+  commentAddBtn.textContent = app.lastOpening().editingCid ? 'Save' : 'Add';
 }
 function openCommentBox(cid = null, text = '') {
-  commentItem(editingCid)?.classList.remove('task-comment-editing');
-  editingCid = cid;
+  commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
+  app.lastOpening().editingCid = cid;
   commentSurface.setText(text);
   commentBox.hidden = false;
   commentOpenBtn.hidden = true;
@@ -142,8 +142,8 @@ function openCommentBox(cid = null, text = '') {
   commentSurface.focus({ atEnd: true });
 }
 function closeCommentBox() {
-  commentItem(editingCid)?.classList.remove('task-comment-editing');
-  editingCid = null;
+  commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
+  app.lastOpening().editingCid = null;
   commentSurface.setText('');
   commentBox.hidden = true;
   commentList.before(commentBox);
@@ -175,7 +175,7 @@ async function commentWrite(url, method, body) {
   await renderTexts(textsOf([updated]));
   const idx = st.tasks.findIndex(t => t.id === updated.id);
   if (idx !== -1) st.tasks[idx] = app.own(updated);
-  if (st.commentsTaskId === updated.id && app.modal.open) renderComments(updated);
+  if (st.commentsTaskId === updated.id && app.opening()) renderComments(updated);
   app.render();
   app.refreshOtherInstances(app.instanceId);
   return updated;
@@ -197,7 +197,7 @@ async function saveComment() {
   if (commentSurface.disabled) return false;   // being saved
   const opening = app.opening();
   if (commentWait?.opening === opening) { commentSurface.skipUploads(); return commentWait.done; }
-  const typed = commentSurface.getText(), cid = editingCid;
+  const typed = commentSurface.getText(), cid = app.lastOpening().editingCid;
   const wait = { opening, done: null };
   commentWait = wait;
   wait.done = commentSurface.linksFor(typed).then(linked => {
@@ -224,7 +224,7 @@ async function writeClosed(taskId, cid, linked) {
 }
 async function writeComment(taskId, opening) {
   const text = commentSurface.getText().trim();
-  const comment = editedComment(taskId, editingCid);
+  const comment = editedComment(taskId, app.lastOpening().editingCid);
   if (!text || comment?.text === text) { closeCommentBox(); return true; }
   const hadFocus = commentBox.contains(document.activeElement);
   commentSurface.disabled = true;
@@ -233,9 +233,9 @@ async function writeComment(taskId, opening) {
     : await commentWrite(commentsUrl(taskId), 'POST', { text });
   if (app.opening() !== opening) return false;
   commentSurface.disabled = false;
-  if (!ok) { commentSurface.focus(); return false; }
+  if (!ok) { if (app.lastOpening().host.mayFocus()) commentSurface.focus(); return false; }
   closeCommentBox();
-  if (hadFocus && app.modal.open) commentOpenBtn.focus();
+  if (hadFocus && app.opening()) commentOpenBtn.focus();
   return true;
 }
 // After the surface's own keys (registered when it was made): the
@@ -263,7 +263,7 @@ commentList.addEventListener('click', async e => {
     app.dismissUndo();
     commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(cid)}`, 'DELETE').then(ok => {
       if (ok) app.showUndo('Comment deleted', () => app.updateTask(taskId, { comments: before }).then(t => {
-        if (t && st.commentsTaskId === taskId && app.modal.open) renderComments(t);
+        if (t && st.commentsTaskId === taskId && app.opening()) renderComments(t);
       }));
     });
     return;

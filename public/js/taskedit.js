@@ -1,22 +1,41 @@
-// A task app's edit modal (tasks.js initTasksInstance): it opens on a task,
-// saves it, and brings back what a refused save had typed. What it uses of
-// the app comes in app (its state in app.st). Its fields are other parts':
-// js/taskfields.js fills and reads them, js/tasklistfield.js has the List
-// field and who sees the task, js/tasknotes.js the notes, js/taskdates.js the
-// dates, the repeat and the rare fields, js/taskquick.js the quick-add
-// shorthand and several new tasks at once; history, followers and comments
-// are js/taskcomments.js's.
+// The editing of a task in a task app (tasks.js initTasksInstance): it opens
+// the form (#task-edit-form) on a task, saves it, and brings back what a
+// refused save had typed. What it uses of the app comes in app (its state in
+// app.st). The form's fields are other parts': js/taskfields.js fills and
+// reads them, js/tasklistfield.js has the List field and who sees the task,
+// js/tasknotes.js the notes, js/taskdates.js the dates, the repeat and the
+// rare fields, js/taskquick.js the quick-add shorthand and several new tasks
+// at once; history, followers and comments are js/taskcomments.js's.
+//
+// The form stands in a host (the dialog, js/taskdialog.js), which this part
+// knows only by its contract:
+//   el           the element the form is in; the form's keys are bound to it
+//                (bindKeys)
+//   show()       shows the form, hide() puts it away
+//   shown()      whether it shows the form: a state it keeps, not a look at
+//                the layout
+//   setReads(on) the words on its second button, for a task only read
+//   scroller     the element that scrolls the form
+//   popups       the element a popup of the form (the date picker) goes into
+//   mayFocus()   whether a field may take the focus after a wait
+//   sent()       a save goes out; then, while no other opening took this
+//                one's place, one of
+//   saved(task)  it was taken: the task as saved, null where nothing had
+//                changed or several were made
+//   refused()    it wasn't: the form is to be seen again, as it was
+// A host tells app.hostClosed() each time it has closed.
 import { people, showNotice } from './taskutil.js';
 
-export function initTaskModal(app) {
+export function initTaskEdit(app) {
 const { st } = app;
 
-// This opening of the dialog, a new object every openEditModal (a new
+// This opening of the form, a new object every openEditModal (a new
 // task's too): an answer that comes after a wait belongs to the opening it
-// was asked in, told by identity, not by the task's id. What the dialog
-// knows of the task being edited is on it, not in variables beside it.
+// was asked in, told by identity, not by the task's id. What the app's parts
+// know of the task being edited is on it, not in variables beside it.
 // A refused save brings back the same opening.
-const newOpening = () => ({
+const newOpening = host => ({
+  host,               // what shows the form (null: none opened yet)
   key: null,          // whose draft it takes and leaves (drafts)
   // What the form held when an existing task's dialog opened (null for a new
   // one): Save sends only what differs from it (changedFields), so a field
@@ -32,12 +51,15 @@ const newOpening = () => ({
   about: null,        // the page a new task is a point on (discussing)
   sharedByEdit: false,   // the List field gave it to its user once (assignShared)
   onCreated: null,    // called with a new task once it is saved
+  newTaskId: '',      // a new task's id, once a file was uploaded for it (uploadTask)
+  followed: {},       // the fields the title sets, each with what it held before (followTitle)
+  editingCid: null,   // the comment the comment field edits; null: a new one
 });
-let opened = newOpening();   // a blank one before the first
-// The opening while the dialog shows it (null: none open): after a wait,
+let opened = newOpening(null);   // a blank one before the first
+// The opening while its host shows it (null: none open): after a wait,
 // another one means it was closed meanwhile.
-const opening = () => app.modal.open ? opened : null;
-// The last opening, the dialog closed or not.
+const opening = () => opened.host?.shown() ? opened : null;
+// The last opening, its host closed or not.
 const lastOpening = () => opened;
 
 // ── Add task ───────────────────────────────────────────────────────────────
@@ -56,12 +78,11 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 function openEditModal(taskId, opts) {
   const task = taskId ? st.tasks.find(t => t.id === taskId) : null;
   // First of all: what is filled in below is this opening's.
-  opened = newOpening();
+  opened = newOpening(app.dialogHost);
   opened.about = !task && opts?.about || null;
   opened.onCreated = !task && opts?.onCreated || null;
   app.startTitle(!task && opts?.titles);
   document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
-  app.forgetUploads();
   app.renderHistory(task);
   app.renderFollow(task);
   app.startComments(task);
@@ -78,15 +99,15 @@ function openEditModal(taskId, opts) {
   // shows it as it is, its description as the card does, with nothing to
   // change, save or comment (task-reads, tasks.css), and Close.
   opened.reads = !!task && !app.writesTask(task);
-  app.modal.classList.toggle('task-reads', opened.reads);
+  app.form.classList.toggle('task-reads', opened.reads);
   app.setReads(opened.reads);
-  app.cancelBtn.textContent = opened.reads ? 'Close' : 'Cancel';
+  opened.host.setReads(opened.reads);
   opened.data = draft ? draft.base : task ? app.readFields() : null;
-  app.modal.showModal();
+  opened.host.show();
   if (opened.reads && task.description) app.setNotesPreview(true, false);
   // A task someone gave you, opened: no longer new, and its History here says so.
   if (task) app.markSeen(task.id)?.then(seen => {
-    if (seen && app.modal.open && document.getElementById('task-edit-id' + app.sfx).value === seen.id) app.renderHistory(seen);
+    if (seen && opening() && document.getElementById('task-edit-id' + app.sfx).value === seen.id) app.renderHistory(seen);
   });
   app.fitNotes();
   if (task && opts?.tell) {
@@ -96,37 +117,35 @@ function openEditModal(taskId, opts) {
   else app.focusFields();
 }
 
-app.cancelBtn.addEventListener('click', () => { app.hideSuggestions(); app.modal.close(); });
-// Closed without saving (Cancel, Esc): no callback later by mistake.
-// Focus would stay on a field of the closed dialog, and the task app's keys
-// (j/k, Enter, Esc …) ignore keys typed into a field. Esc's cancel comes
-// at once (close only after the key), so the next key already works.
-const blurInside = () => { if (app.modal.contains(document.activeElement)) document.activeElement.blur(); };
-app.modal.addEventListener('cancel', blurInside);
-app.modal.addEventListener('close', () => { opened.onCreated = null; blurInside(); });
+// Closed without saving (Cancel, Esc): no callback later by mistake. (A
+// save took the callback with it before its host closed.)
+function hostClosed() { opened.onCreated = null; }
 
-// Ctrl+Enter / Ctrl+S save the task; Ctrl+Enter in the comment field saves
-// the comment.
-app.modal.addEventListener('keydown', e => {
-  if (!((e.key === 'Enter' || e.key === 's') && (e.ctrlKey || e.metaKey))) return;
-  e.preventDefault(); e.stopPropagation();
-  if (e.key === 'Enter' && app.isCommentField(e.target)) app.saveComment();
-  else app.form.requestSubmit();
-}, true);
-// Alt+C: the comment field ("Write a comment…" is no stop for Tab).
-app.modal.addEventListener('keydown', e => {
-  if (e.code !== 'KeyC' || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (!st.commentsTaskId || opened.reads) return;   // a new task has no comments yet, nor one the user only reads
-  e.preventDefault(); e.stopPropagation();
-  app.toComment();
-}, true);
-// F2: Edit | Preview of the notes, as in the editor (not the editor's,
-// on its page).
-app.modal.addEventListener('keydown', e => {
-  if (e.key !== 'F2' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-  e.preventDefault(); e.stopPropagation();
-  app.toggleNotesPreview();
-}, true);
+// The form's keys, in a host's el.
+function bindKeys(el) {
+  // Ctrl+Enter / Ctrl+S save the task; Ctrl+Enter in the comment field saves
+  // the comment.
+  el.addEventListener('keydown', e => {
+    if (!((e.key === 'Enter' || e.key === 's') && (e.ctrlKey || e.metaKey))) return;
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === 'Enter' && app.isCommentField(e.target)) app.saveComment();
+    else app.form.requestSubmit();
+  }, true);
+  // Alt+C: the comment field ("Write a comment…" is no stop for Tab).
+  el.addEventListener('keydown', e => {
+    if (e.code !== 'KeyC' || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!st.commentsTaskId || opened.reads) return;   // a new task has no comments yet, nor one the user only reads
+    e.preventDefault(); e.stopPropagation();
+    app.toComment();
+  }, true);
+  // F2: Edit | Preview of the notes, as in the editor (not the editor's,
+  // on its page).
+  el.addEventListener('keydown', e => {
+    if (e.key !== 'F2' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    e.preventDefault(); e.stopPropagation();
+    app.toggleNotesPreview();
+  }, true);
+}
 
 // What a refused save had typed when another dialog had opened before its
 // answer came (Save closes the dialog at once): kept in the page's memory,
@@ -140,7 +159,7 @@ function fillForm(task, draft) {
   const queue = drafts.get(draft.key);
   queue.shift();
   if (!queue.length) drafts.delete(draft.key);
-  if (!task) app.forgetUploads(draft.newId);   // its files' links point to that id
+  if (!task) opened.newTaskId = draft.newId;   // its files' links point to that id
   opened.autoInbox = draft.autoInbox;
   opened.sharedByEdit = draft.sharedByEdit;
   app.fillTyped(draft.typed);
@@ -149,8 +168,9 @@ function fillForm(task, draft) {
 
 // The fields of data that differ from what the dialog opened with. The
 // repeat's three go together (the server reads them as one), and a
-// private task's assignee with the list that shares it. A changed title or description says what it started from
-// (was): the server refuses it when the task's is another text by now.
+// private task's assignee with the list that shares it. A changed title or
+// description says what it started from (was): the server refuses it when
+// the task's is another text by now.
 function changedFields(data) {
   const was0 = opened.data;
   if (!was0) return data;
@@ -183,28 +203,30 @@ app.form.addEventListener('submit', async e => {
   // saves at once without the files still uploading (a notice names them);
   // Cancel meanwhile, or another opening, ends this one (a comment whose
   // save began is saved all the same).
-  const waiting = opened;
-  if (waiting.waits) { app.skipCommentUploads(); app.skipNotesUploads(); return; }
-  waiting.waits = true;
+  const mine = opened;
+  if (mine.waits) { app.skipCommentUploads(); app.skipNotesUploads(); return; }
+  mine.waits = true;
   let commented = false;
   try {
     // A comment still in its field is saved with the task (after its files).
     commented = await app.saveComment();
     if (commented) await app.uploadsDone();
-  } finally { waiting.waits = false; }
-  if (!commented || opening() !== waiting) return;
+  } finally { mine.waits = false; }
+  if (!commented || opening() !== mine) return;
   // Read again after the wait: a name typed meanwhile is the one saved.
   if (!app.checkAssignee()) return;
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   const data = app.readFields();
+  const saved = task => { if (opened === mine) mine.host.saved(task); };
   if (app.batch() && !id) {
     // A line for someone else on a private list: as for one task (below),
     // nothing is sent until List names a shared list.
     if (app.batchNeeds(data.assignee).some(Boolean)) return app.refuseList('A task for someone else needs a shared list');
-    const titles = app.batch(), created = opened.onCreated;
-    opened.onCreated = null;
-    app.modal.close();
+    const titles = app.batch(), created = mine.onCreated;
+    mine.onCreated = null;
+    mine.host.sent();
     const made = await app.saveBatch(titles, data);
+    saved(null);
     created?.(made);
     return;
   }
@@ -216,14 +238,14 @@ app.form.addEventListener('submit', async e => {
   if (data.assignee && app.listSelect && app.isPrivateList(data.list || '')) return app.refuseList('A task for someone else needs a shared list');
   // A point on a page, still in the user's Inbox: nobody else would see it.
   if (!id && app.discussing() && app.listSelect && app.isPrivateList(data.list || '')) return app.refuseList('Choose a list the page’s readers see');
-  const created = opened.onCreated, mine = opened;
+  const created = mine.onCreated;
   // A refused save (a text someone else changed meanwhile, a list that
   // won't do): the dialog comes back with what was typed still in it. Once
   // another dialog opened meanwhile, that one is left alone: what was typed
   // is kept for the task's next opening (drafts), and a notice says so.
   const draft = { key: mine.key, typed: app.readFields(), base: mine.data, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
   const refused = () => {
-    if (opened === mine) { mine.onCreated = created; app.modal.showModal(); return; }
+    if (opened === mine) { mine.onCreated = created; mine.host.refused(); return; }
     if (mine.key === null) return;   // nowhere to bring it back (not reached: several titles are made apart)
     drafts.set(draft.key, [...drafts.get(draft.key) || [], draft]);
     showNotice(`“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`);
@@ -232,20 +254,22 @@ app.form.addEventListener('submit', async e => {
     // Only what was changed here; nothing changed, nothing written.
     const changed = changedFields(data);
     mine.onCreated = null;
-    app.modal.close();
-    if (!Object.keys(changed).length) return;
-    if (await app.updateTask(id, changed)) drafts.delete(id);
-    else refused();
-    return;
+    mine.host.sent();
+    if (!Object.keys(changed).length) return saved(null);
+    const task = await app.updateTask(id, changed);
+    if (!task) return refused();
+    drafts.delete(id);
+    return saved(task);
   }
   // A new task: refused or unanswered, it comes back as an existing one's
   // does, the editor's Make task still waiting for it (onCreated).
   const sent = app.withId(data);
   draft.newId = sent.id;
   mine.onCreated = null;
-  app.modal.close();
+  mine.host.sent();
   const task = await app.createTask(sent);
   if (!task) return refused();
+  saved(task);
   if (created) created(task);
   else {
     // Select the new task so it is easy to find wherever the view sorts it
@@ -260,13 +284,13 @@ app.form.addEventListener('submit', async e => {
   }
 });
 
-// Won't do: the task is closed undone, what was typed in the modal dropped.
+// Won't do: the task is closed undone, what was typed dropped.
 app.wontDoBtn.addEventListener('click', () => {
   const id = document.getElementById('task-edit-id' + app.sfx).value;
   if (!id) return;
-  app.modal.close();
+  opened.host.hide();
   app.markWontDo(id);
 });
 
-return { openEditModal, opening, lastOpening };
+return { openEditModal, opening, lastOpening, hostClosed, bindKeys };
 }

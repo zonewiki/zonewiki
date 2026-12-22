@@ -2,7 +2,7 @@
 // list…, and the lines that say who sees the task there (syncTarget under a
 // new task's title, syncListNote under the fields of one being edited). It
 // asks for a shared list where the task needs one (askForList). Of the modal
-// (js/taskmodal.js) it asks only which opening it is for; it saves nothing.
+// (js/taskedit.js) it asks only which opening it is for; it saves nothing.
 import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
 import { listForField, people, showNotice } from './taskutil.js';
@@ -145,7 +145,7 @@ function openNewList() {
   const forField = listForField(app.appEl, 'task-new-list-for', { shared, preset });
   if (forField) error.before(forField.el);
   const close = () => { if (dlg.open) dlg.close(); };
-  dlg.addEventListener('close', () => { dlg.remove(); sel.focus(); });
+  dlg.addEventListener('close', () => { dlg.remove(); if (app.lastOpening().host.mayFocus()) sel.focus(); });
   dlg.querySelector('#task-new-list-cancel').addEventListener('click', close);
   dlg.addEventListener('click', ev => { if (ev.target === dlg) close(); });
   // Keys stay in this dialog: the edit modal under it has its own.

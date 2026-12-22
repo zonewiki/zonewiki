@@ -32,7 +32,7 @@ function htmlOf(kind, task, text) {
       missingTexts = null;
       if (!await renderTexts(want)) return;
       render();
-      if (app.modal.open && st.commentsTaskId) app.renderComments(st.tasks.find(t => t.id === st.commentsTaskId));
+      if (app.opening() && st.commentsTaskId) app.renderComments(st.tasks.find(t => t.id === st.commentsTaskId));
     });
   }
   missingTexts[kind].push(e);

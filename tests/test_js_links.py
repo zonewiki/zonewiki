@@ -362,7 +362,7 @@ def tasknotes_6b5(layout: str, task_id: str, going, private: bool):
         "let sent = null; globalThis.fetch = async (url, o) => { sent = JSON.parse(o.body); return { ok: false }; };"
         f"const N = await import({json.dumps(_tasknotes().as_uri())});"
         "const home = " + json.dumps("~/alice/home" if layout == "spaces" else "spaces/~/alice") + ";"
-        "const app = { sfx: '', modal: { querySelectorAll: () => [] }, descTextarea: {}, listSelect: { addEventListener() {} },"
+        "const app = { sfx: '', form: { querySelectorAll: () => [] }, descTextarea: {}, listSelect: { addEventListener() {} },"
         f" listGoing: () => {json.dumps(going)}, editPrivate: () => {json.dumps(private)}, opening: () => {{}},"
         " st: { tasks: [{ id: 't1', space: 'dev' }] }, appEl: { dataset: { privateFolder: home } },"
         " listChoices: [{ ref: 'dev/todo', store: 'dev' }, { ref: 'private/journal/x', store: '~/alice/journal' }, { ref: 'todo', store: 'main' }] };"

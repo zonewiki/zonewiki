@@ -50,7 +50,7 @@ document.addEventListener('keydown', async e => {
   // Ctrl+Z undo — works everywhere except inside the edit modal and where
   // text is typed (the filter field undoes its own text)
   if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && st.pendingUndo) {
-    if (app.modal.open || app.deadlineModal.open) return;
+    if (app.dialogOpen() || app.deadlineModal.open) return;
     const focus = document.activeElement;
     if (focus && (focus.closest('textarea, [contenteditable]') || typesText(focus))) return;
     e.preventDefault();
@@ -58,7 +58,7 @@ document.addEventListener('keydown', async e => {
     return;
   }
 
-  if (app.modal.open || document.querySelector('dialog[open].modal, dialog[open].task-settings-app.modal')) return;
+  if (app.dialogOpen() || document.querySelector('dialog[open].modal, dialog[open].task-settings-app.modal')) return;
   const focus = document.activeElement;
 
   // '/' focuses the filter field; '#' focuses it and starts a tag word

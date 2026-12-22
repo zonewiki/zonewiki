@@ -1,4 +1,4 @@
-// The quick-add shorthand of a task app's edit modal (js/taskmodal.js): what
+// The quick-add shorthand of a task app's edit modal (js/taskedit.js): what
 // a new task's title says ("tomorrow #work due:fri"), shown under it and
 // followed by the fields, with its completions; and several new tasks at once
 // (the editor's Make task), each title with its own.
@@ -71,10 +71,11 @@ function quickText(q) {
 // Batch mode (the editor's Make task with several lines): the modal makes
 // one task per title. The titles are listed instead of the title field,
 // and the fields apply to all of them; shorthand on a line adds to them.
+// startTitle: the form opens, with titles for several new tasks at once.
 let batchTitles = null;
 const titleField = app.titleInput.closest('.task-field');
 const batchField = document.getElementById('task-edit-batch' + app.sfx);
-function setBatch(titles) {
+function startTitle(titles) {
   batchTitles = titles?.length ? titles : null;
   titleField.style.display = batchTitles ? 'none' : '';
   app.titleInput.required = !batchTitles;
@@ -84,7 +85,7 @@ function setBatch(titles) {
   document.getElementById('task-edit-batch-label' + app.sfx).textContent = `${batchTitles.length} tasks`;
 }
 // Which titles need a shared list, as one task does (submit in
-// js/taskmodal.js): the list is private and the line is for someone else,
+// js/taskedit.js): the list is private and the line is for someone else,
 // by its @name, else by the dialog's assignee (yourself counts as no one).
 function batchNeeds(assignee) {
   const who = quickPeople(), list = app.listSelect?.value || '';
@@ -130,9 +131,9 @@ function syncQuickPreview() {
 
 // A new task's fields follow its title: Start, Due, Importance and
 // Assignee show what the title's words say while they say it, and what they
-// showed before once the word is gone (followed: the fields the title sets
-// now, each with what it held before). So the dialog never says two things:
-// until 2026-11 the line under the title said "tomorrow" and the Start
+// showed before once the word is gone (the opening's followed: the fields
+// the title sets now, each with what it held before). So the dialog never
+// says two things: until 2026-11 the line under the title said "tomorrow" and the Start
 // field below it "Today". A field changed by hand takes its word out of the
 // title (byHand) and keeps what the hand gave it.
 const startEl = document.getElementById('task-edit-start' + app.sfx);
@@ -143,7 +144,6 @@ const FOLLOW = {
   importance: { get: () => importanceSelect.value, set: v => { importanceSelect.value = v; } },
   assignee: { get: () => app.assigneeNow(), set: v => app.setAssignee(v) },
 };
-let followed = {};
 let following = false;   // the fields are being set from the title: no hand's change
 function titleSays() {
   const q = !batchTitles && quickParse();
@@ -157,6 +157,7 @@ function titleSays() {
 }
 function followTitle() {
   following = true;
+  const { followed } = app.lastOpening();
   const says = titleSays();
   for (const f of Object.keys(FOLLOW)) {
     if (f in says) {
@@ -180,6 +181,7 @@ function titleChanged() {
 }
 // A field the title set was changed by hand: its word leaves the title.
 function byHand(field) {
+  const { followed } = app.lastOpening();
   if (following || !(field in followed)) return;
   delete followed[field];
   app.titleInput.value = TasksCore.dropQuickWord(app.titleInput.value, todayStr(), quickPeople(), field);
@@ -188,11 +190,6 @@ function byHand(field) {
 importanceSelect.addEventListener('change', () => byHand('importance'));
 app.titleInput.addEventListener('input', titleChanged);
 
-// The dialog opens: titles, for several new tasks at once.
-function startTitle(titles) {
-  followed = {};
-  setBatch(titles);
-}
 // The titles of several new tasks, null for one.
 const batch = () => batchTitles;
 

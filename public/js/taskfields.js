@@ -1,8 +1,8 @@
 // The fields of a task app's edit modal, filled for a task and read for a
 // save: Title, Tags as chips, Assignee and Importance are this part's own,
 // the others it asks of theirs (the List field js/tasklistfield.js, the notes
-// js/tasknotes.js, the dates js/taskdates.js). Of the modal (js/taskmodal.js)
-// it asks only whether it is open, and for which task; it saves nothing.
+// js/tasknotes.js, the dates js/taskdates.js). Of the editing
+// (js/taskedit.js) it asks only for the opening; it saves nothing.
 import TasksCore from '../tasks-core.js';
 import { attachTagAc, loadPeople, people, tagWordOf } from './taskutil.js';
 
@@ -170,7 +170,7 @@ if (assigneeInput) {
   // its answer (c t on a page that loads the task app for it) is read
   // again then, for its @name.
   loadPeople().then(() => {
-    if (app.modal.open) app.titleChanged();
+    if (app.opening()) app.titleChanged();
     drawYours();
   });
   assigneeInput.addEventListener('input', () => { assigneeInput.setCustomValidity(''); app.syncTarget(); });
@@ -201,7 +201,7 @@ function refuseAssignee() {
 }
 
 // The opening's fields as they start: the task's, or a new one's from opts
-// (openEditModal in js/taskmodal.js says which there are).
+// (openEditModal in js/taskedit.js says which there are).
 function fillFields(task, opts) {
   document.getElementById('task-edit-title' + app.sfx).value = task ? task.title : opts?.title || '';
   app.notesSurface.setText(task ? task.description || '' : opts?.description || '');

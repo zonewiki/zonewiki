@@ -262,10 +262,10 @@ SURFACE_FIELD_ID_OWNERS = {"js/surface-markdown.js", "js/mdedit.js", "js/complet
 SURFACE_FIELD_OWNERS = SURFACE_FIELD_ID_OWNERS | {"js/util.js", "js/tasklist.js"}
 # The files that look a field up to hand it to markdownSurface (tasks.js
 # hands the notes on as app.descTextarea), and taskfields.js, which has
-# the notes as app.notesSurface, with taskmodal.js, which saves them: no
+# the notes as app.notesSurface, with taskedit.js, which saves them: no
 # execCommand there at all.
 SURFACE_FIELD_CALLERS = {"tasks.js", "js/editor.js", "js/tasknotes.js", "js/taskcomments.js",
-                         "js/taskfields.js", "js/taskmodal.js"}
+                         "js/taskfields.js", "js/taskedit.js"}
 # The lines that may name an id, each whole (stripped): the lookup alone.
 # An entry that matches no line fails, so the list keeps to today's.
 SURFACE_FIELD_IDS_ALLOWED = {
@@ -313,7 +313,7 @@ def _surface_field_reaches(name: str, text: str) -> list[str]:
 def test_the_markdown_fields_are_reached_through_the_surface():
     """Outside the surface and its helpers no file names the page editor's,
     the task notes' or the comment's id, but where it looks the field up to
-    hand it to markdownSurface; and the files that do (with taskfields.js and taskmodal.js)
+    hand it to markdownSurface; and the files that do (with taskfields.js and taskedit.js)
     use the surface's getText, setText, setReadOnly, disabled …, never the
     textarea's value, selection, execCommand, readOnly or disabled."""
     texts = {str(p.relative_to(PUBLIC)): p.read_text(encoding="utf-8") for p in SOURCES}

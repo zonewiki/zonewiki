@@ -1157,7 +1157,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
   .task-menu .task-menu-row button { padding: .5rem .45rem; font-size: var(--text-s); }
   /* iOS Safari zooms the page on focusing a field under 16px */
   /* (element-qualified so it outranks the later .task-field input rules) */
-  dialog.task-edit-modal :is(input, textarea, select, .date-trigger),
+  :is(dialog.task-edit-modal, .task-edit-form) :is(input, textarea, select, .date-trigger),
   .tasks-toolbar input, .tasks-toolbar select { font-size: var(--text-input); }
 }
 
@@ -1345,7 +1345,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-notes-mode .btn:first-child { border-radius: var(--radius-m) 0 0 var(--radius-m); }
 .task-notes-mode .btn:last-child { border-radius: 0 var(--radius-m) var(--radius-m) 0; margin-left: -1px; }
 .task-notes-mode .btn[aria-pressed="true"] { color: var(--fg); background: var(--picked); }
-.task-edit-modal .format-bar[hidden], .task-edit-modal textarea[hidden] { display: none; }
+.task-edit-form .format-bar[hidden], .task-edit-form textarea[hidden] { display: none; }
 .task-notes-empty { color: var(--muted); font-style: italic; }
 .task-notes-preview:focus { outline: none; }
 /* The preview's checkboxes are the card's, not the modal's field boxes. */
@@ -1604,5 +1604,5 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 .tasks-app .task-item.task-reads .task-skip-btn,
 .tasks-app .task-item.task-reads .task-date-empty,
 .tasks-app .task-item.task-reads:hover .task-date-empty { display: none; }
-.task-edit-modal.task-reads :is(.task-edit-actions [type="submit"], .task-edit-wontdo, .task-follow-btn, .task-add-fields,
+.task-edit-form.task-reads :is(.task-edit-actions [type="submit"], .task-edit-wontdo, .task-follow-btn, .task-add-fields,
   .task-comment-open, .task-comment-add, .task-comment-btn, .task-notes-mode, .task-date-warning) { display: none; }

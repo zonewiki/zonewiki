@@ -147,8 +147,9 @@ localizeDates();
 
 // ── Task list checkboxes ───────────────────────────────────────────────────────
 
-// The page's own checkboxes: a task list's task notes have theirs (tasks.js).
-const IN_TASKS = '.tasks-app, .task-edit-modal';
+// The page's own checkboxes: a task list's task notes have theirs (tasks.js),
+// and so has the form a task is edited in, wherever it stands.
+const IN_TASKS = '.tasks-app, .task-edit-modal, .task-edit-form';
 document.addEventListener('change', e => {
   if (!e.target.matches('.task-list-item-checkbox') || e.target.closest(IN_TASKS)) return;
   const checkboxes = Array.from(document.querySelectorAll('.task-list-item-checkbox'))
