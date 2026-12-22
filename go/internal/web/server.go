@@ -485,13 +485,14 @@ func ListenName(ln net.Listener) string {
 // policy; then visitors', viewers', usage, stalls): what HTTPServer serves,
 // and what a test serves as it is.
 func (sv *Server) NewHandler() http.Handler {
-	return sv.requestChecks(sv.signedInGates(sv.routes()))
+	mux := sv.routes()
+	return sv.requestChecks(mux, sv.signedInGates(mux))
 }
 
 // requestChecks: what every request passes up to and including the login gate
-// (stalls, the OAuth log, checks), then next.
-func (sv *Server) requestChecks(next http.Handler) http.Handler {
-	return noStalls(sv.oauthLog(sv.checks(next)))
+// (stalls, the OAuth log, checks, which asks mux for a route), then next.
+func (sv *Server) requestChecks(mux *http.ServeMux, next http.Handler) http.Handler {
+	return noStalls(sv.oauthLog(sv.checks(mux, next)))
 }
 
 // signedInGates: the gates past the login gate, around the routes mux
@@ -600,7 +601,7 @@ var visitorRoutes = map[string]bool{
 	"GET /search": true, "GET /api/search": true,
 	"GET /history/{slug...}": true, "GET /revision/{rest...}": true, "GET /diff/{rest...}": true,
 	"GET /_assets/{path...}": true, "GET /uploads/main/{file}": true, "GET /api/version": true,
-	"GET /help": true, "GET /help/{name...}": true,
+	"GET /help": true, "GET /help/{name...}": true, "GET /help/screenshots/{file}": true,
 }
 
 // visitorEdits: what a visitor reaches besides, where the wiki is public to
@@ -719,9 +720,29 @@ func settingsErrorSaid() string {
 		"(./run.sh logs), or run zonewiki config check"
 }
 
+// refusedAsSent: why the request is refused (403) for how the browser says
+// it was sent, whatever it asks for: a write from another site, a link's
+// ping, a part of a page asked of a route that gives none. "" when it
+// isn't.
+func refusedAsSent(mux *http.ServeMux, r *http.Request) string {
+	if crossSite(r) && !oauthOpen(r.URL.Path) {
+		return "Cross-site request refused"
+	}
+	if isPing(r) {
+		return "A link's ping changes nothing"
+	}
+	if partOfPage(r) {
+		if _, pattern := mux.Handler(r); !partRoutes[pattern] {
+			return partRefused
+		}
+	}
+	return ""
+}
+
 // checks runs the request checks before every route (Host, Origin, the
-// login gate) and gives every response the page policy.
-func (sv *Server) checks(next http.Handler) http.Handler {
+// login gate) and gives every response the page policy; mux has the routes,
+// for the check that asks which it is (refusedAsSent).
+func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w = &policyWriter{ResponseWriter: w, sv: sv}
 		sv.wk.Spaces.ReloadSettings()
@@ -743,12 +764,8 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 			http.Error(w, "Bad Request", http.StatusBadRequest)
 			return
 		}
-		if crossSite(r) && !oauthOpen(r.URL.Path) {
-			http.Error(w, "Cross-site request refused", http.StatusForbidden)
-			return
-		}
-		if isPing(r) {
-			http.Error(w, "A link's ping changes nothing", http.StatusForbidden)
+		if why := refusedAsSent(mux, r); why != "" {
+			http.Error(w, why, http.StatusForbidden)
 			return
 		}
 		limit := int64(bodyMax)

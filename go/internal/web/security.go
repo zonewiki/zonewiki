@@ -111,6 +111,43 @@ func isPing(r *http.Request) bool {
 	return strings.EqualFold(strings.TrimSpace(mt), "text/ping")
 }
 
+// partRoutes: the routes that give a part of a page (an image, a sound, a
+// film, a frame's document, a font, a style, a script, the home-screen
+// app's manifest and icons): the browser code, the uploads at each of
+// their addresses, and the manual's screenshots. A request for a part gets
+// nothing from any other route, before its code runs (partOfPage), so a
+// new route is closed to them until it is listed here. A route here must
+// change nothing and keep nothing of who asked: any page can have its
+// reader's browser ask it.
+var partRoutes = map[string]bool{
+	"GET /public/{path...}":  true,
+	"GET /_assets/{path...}": true, "GET /spaces/{space}/_assets/{file}": true, "GET /spaces/{space}/{sub}/_assets/{file}": true,
+	"GET /_tasks/files/{task}/_assets/{file}": true,
+	"GET /uploads/main/{file}":                true, "GET /uploads/{path...}": true,
+	"GET /help/screenshots/{file}": true,
+}
+
+const partRefused = "Not something a page can load as a part of it"
+
+// partOfPage: the browser asks for something to put into a page (an <img>,
+// a url() in a style, a frame …; Sec-Fetch-Dest), not for a page to open
+// (document) or for a script's fetch (empty). A page's writer chooses such
+// an address, the reader's browser sends it with their session, and no
+// click is needed; a page's CSS can even send it only if the reader's view
+// holds a certain name. So it may do nothing a writer could see or a
+// reader would miss: a GET of a space's address makes the space's home, a
+// page's marks its news read. Any other word is taken for a part, those
+// the standard gets later too. A client that isn't a browser, an older
+// browser, and any browser over plain http:// but on localhost send no
+// such header: nothing is known of theirs, and they are let through.
+func partOfPage(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "", "document", "empty":
+		return false
+	}
+	return true
+}
+
 // What a page may run and load. Pages render their raw HTML as written, and
 // pages are also written by AI clients (MCP), which may have read a prompt
 // injection: a <script>, an onerror= or a javascript: link in a page would

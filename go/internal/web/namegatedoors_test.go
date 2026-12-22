@@ -180,7 +180,8 @@ func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
 	}
 	side.bearer = tokens.Access
 	sv := web(wk)
-	narrowed := sv.requestChecks(probeDoorsNarrowed(sv.signedInGates(sv.routes())))
+	mux := sv.routes()
+	narrowed := sv.requestChecks(mux, probeDoorsNarrowed(sv.signedInGates(mux)))
 	data := wk.Store.Cfg.Data
 	rows := maps.Clone(spacedDoorsRows)
 	maps.Copy(rows, probeDoorsInto)

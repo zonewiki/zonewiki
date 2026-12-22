@@ -29,6 +29,7 @@ import (
 func (sv *Server) helpRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /help", sv.helpPage)
 	mux.HandleFunc("GET /help/{name...}", sv.helpPage)
+	mux.HandleFunc("GET /help/screenshots/{file}", helpScreenshot) // on a route of its own, which partRoutes lets an <img> reach
 }
 
 // specDocs: the spec's files, by name.
@@ -160,18 +161,20 @@ type helpView struct {
 	Prev, Next     *access.Crumb // the manual's pages before and after, in reading order
 }
 
-// helpPage: GET /help and /help/<name>: the manual, the spec, a screenshot.
-func (sv *Server) helpPage(w http.ResponseWriter, r *http.Request) {
-	rq := sv.newReq(r)
-	name := strings.Trim(r.PathValue("name"), "/")
-	if shot, ok := strings.CutPrefix(name, "screenshots/"); ok {
-		if root := shared.DocsRoot(); root != nil && strings.HasSuffix(shot, ".png") && !strings.Contains(shot, "/") {
-			serveFS(w, r, root, "docs/screenshots/"+shot, "")
-			return
-		}
+// helpScreenshot: GET /help/screenshots/<file>.png, which the manual shows.
+func helpScreenshot(w http.ResponseWriter, r *http.Request) {
+	shot, root := r.PathValue("file"), shared.DocsRoot()
+	if root == nil || !strings.HasSuffix(shot, ".png") || strings.Contains(shot, "/") {
 		http.NotFound(w, r)
 		return
 	}
+	serveFS(w, r, root, "docs/screenshots/"+shot, "")
+}
+
+// helpPage: GET /help and /help/<name>: the manual, the spec.
+func (sv *Server) helpPage(w http.ResponseWriter, r *http.Request) {
+	rq := sv.newReq(r)
+	name := strings.Trim(r.PathValue("name"), "/")
 	if len(shared.ManualPages()) == 0 && name == "" {
 		v := &helpView{Missing: true}
 		v.BreadcrumbHTML = sv.breadcrumb(rq, []access.Crumb{{Label: "Help", Href: ""}}, "", false, "", "")

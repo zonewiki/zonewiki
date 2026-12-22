@@ -164,15 +164,16 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /api/preview": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/api/preview?page=" + url.QueryEscape(a.Rel), raw: "[[" + a.Rel + "]]"}
 	},
-	"POST /api/render-notes":  spacedDoorsJSON("/api/render-notes", func(a spacedDoorsAim) string { return `{"notes":["[[` + a.Rel + `]]"],"comments":[]}` }),
-	"GET /{$}":                spacedDoorsGet(func(spacedDoorsAim) string { return "/" }),
-	"GET /spaces":             spacedDoorsGet(func(spacedDoorsAim) string { return "/spaces" }),
-	"GET /groups":             spacedDoorsGet(func(spacedDoorsAim) string { return "/groups" }),
-	"GET /updates":            spacedDoorsGet(func(spacedDoorsAim) string { return "/updates" }),
-	"GET /assistant":          spacedDoorsGet(func(spacedDoorsAim) string { return "/assistant" }),
-	"GET /help/{name...}":     spacedDoorsGet(func(a spacedDoorsAim) string { return "/help/" + a.Rel }),
-	"GET /help":               spacedDoorsGet(func(a spacedDoorsAim) string { return "/help?q=" + url.QueryEscape(a.Word) }),
-	"POST /api/editor-choice": spacedDoorsForm("/api/editor-choice", func(a spacedDoorsAim) url.Values { return url.Values{"page": {a.Rel}} }),
+	"POST /api/render-notes":       spacedDoorsJSON("/api/render-notes", func(a spacedDoorsAim) string { return `{"notes":["[[` + a.Rel + `]]"],"comments":[]}` }),
+	"GET /{$}":                     spacedDoorsGet(func(spacedDoorsAim) string { return "/" }),
+	"GET /spaces":                  spacedDoorsGet(func(spacedDoorsAim) string { return "/spaces" }),
+	"GET /groups":                  spacedDoorsGet(func(spacedDoorsAim) string { return "/groups" }),
+	"GET /updates":                 spacedDoorsGet(func(spacedDoorsAim) string { return "/updates" }),
+	"GET /assistant":               spacedDoorsGet(func(spacedDoorsAim) string { return "/assistant" }),
+	"GET /help/{name...}":          spacedDoorsGet(func(a spacedDoorsAim) string { return "/help/" + a.Rel }),
+	"GET /help/screenshots/{file}": spacedDoorsGet(func(a spacedDoorsAim) string { return "/help/screenshots/" + url.PathEscape(a.Rel) + ".png" }),
+	"GET /help":                    spacedDoorsGet(func(a spacedDoorsAim) string { return "/help?q=" + url.QueryEscape(a.Word) }),
+	"POST /api/editor-choice":      spacedDoorsForm("/api/editor-choice", func(a spacedDoorsAim) url.Values { return url.Values{"page": {a.Rel}} }),
 
 	// The task doors, at the place's task (its id, or one no task has)
 	// and list (its space's address).

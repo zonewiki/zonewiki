@@ -97,8 +97,10 @@ def test_the_spec_beside_it(client):
 
 
 def test_screenshots(client):
-    resp = client.get("/help/screenshots/page.png")
-    assert resp.status_code == 200 and resp.headers["Content-Type"] == "image/png"
+    for headers in ({}, {"Sec-Fetch-Dest": "image"}):   # as the manual's <img> asks, too
+        resp = client.get("/help/screenshots/page.png", headers=headers)
+        assert resp.status_code == 200 and resp.headers["Content-Type"] == "image/png", headers
+    assert client.get("/help/tasks", headers={"Sec-Fetch-Dest": "image"}).status_code == 403   # a page is no image
     for path in ("/help/screenshots/make_screenshots.py", "/help/screenshots/nope.png"):
         assert client.get(path).status_code == 404, path
     resp = client.get("/help/screenshots/..%2f..%2fREADME.md")

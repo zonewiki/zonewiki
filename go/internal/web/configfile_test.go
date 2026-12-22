@@ -69,7 +69,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	wk.Store.EndRequest()
 
 	running := -1
-	h := web(wk).checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web(wk).checks(http.NewServeMux(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wk.Store.FlightMu.Lock()
 		running = wk.Store.InFlight
 		wk.Store.FlightMu.Unlock()
@@ -94,7 +94,7 @@ func TestNoLoginIsNotCounted(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "locale = de\n[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	cookie := gateSession(t, wk, "alice") // past the first-run gate and the session check
 	running := -1
-	h := web(wk).checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web(wk).checks(http.NewServeMux(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		wk.Store.FlightMu.Lock()
 		running = wk.Store.InFlight
 		wk.Store.FlightMu.Unlock()

@@ -10,6 +10,8 @@ Every route wants a session, but those that need none (`authExempt`): `/login`, 
 In a public wiki (`ZONE_PUBLIC`; Public wikis in `docs/spec/security.md`) a visitor reaches the ones listed there without one: pages, the page list, search, history, uploads, and with `edit` the editor and a new page.
 With `require-email = yes` a user signed in without a confirmed mail address reaches only `/notifications`, `/email` and what is under it, signing out and OAuth's pages, until they confirm one (Requiring a mail address in `docs/spec/users.md`).
 
+A request for a part of a page (`Sec-Fetch-Dest`: an image, a style, a frame …) is answered 403 by every route but `/public/…`, the uploads' and `/help/screenshots/…` (A part of a page comes from few routes in `docs/spec/security.md`).
+
 ### Addresses in format 4
 
 A page's slug is its path from the wiki's folder: the key of its space, then its place in it (`place.StoreOf` reads the key from the slug).

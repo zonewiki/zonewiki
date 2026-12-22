@@ -228,7 +228,7 @@ A wrong setting is an error that names its line: a running Zonewiki keeps its ol
 | `timezone` | `.zone/config` | The wiki's timezone: `Europe/Vienna`; an admin sets it in the browser too ([The wiki's timezone](teams.md#the-wikis-timezone)) |
 | `upload-max` | `.zone/config` | The biggest upload (default `100MB`) |
 | `storage-max` | `.zone/config` | How much the wiki may hold (default: no limit; [Size limits](your-data.md#size-limits)) |
-| `external-content` | `.zone/config` | Sites pages may show images and frames from: `upload.wikimedia.org` |
+| `external-content` | `.zone/config` | Sites pages may show images and frames from: `upload.wikimedia.org`. Name only sites you trust: a page's styles can tell them which pages link to it, the reader's private ones too |
 | `trusted-proxies` | `.zone/config` | A reverse proxy's address, when it isn't on the same machine |
 | `imprint`, `privacy` | `.zone/config` | Links to your imprint and privacy policy, under every page for visitors not signed in ([A public wiki](#a-public-wiki)) |
 | `notice` | `.zone/config` | A line across the top of every page, for everyone: `Down for maintenance tonight at 22:00` |

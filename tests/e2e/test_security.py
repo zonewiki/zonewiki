@@ -138,6 +138,33 @@ def test_a_page_frames_no_page_of_zones(page, wiki):
     page.js_errors.clear()
 
 
+def test_a_pages_parts_open_nothing(page, wiki):
+    # A page's image, style and frame can name any address of Zonewiki's: the
+    # browser says it wants a part of a page (Sec-Fetch-Dest), and only a
+    # route that gives one answers. An upload and a picture of the manual do.
+    (wiki.root / layout.uploads(layout.MAIN, "dot.svg")).write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>')
+    wiki.write("main/parts", "# Parts\n\n"
+               '<style>h1 { background: url(/page/main/index?style) }</style>\n\n'
+               '<img id="view" src="/page/main/index?img">\n\n'
+               '<iframe id="frame" src="/page/main/index?frame"></iframe>\n\n'
+               '<img id="upload" src="/_assets/dot.svg">\n\n'
+               '<img id="shot" src="/help/screenshots/page.png">\n')
+    answers = {}
+    page.on("response", lambda r: answers.update({r.url.split("/", 3)[3]: r.status}))
+    page.goto("/page/main/parts")
+    for name in ("upload", "shot"):
+        page.wait_for_function("id => document.getElementById(id).naturalWidth > 0", arg=f"user-content-{name}")
+    for _ in range(50):
+        if len([a for a in answers if a.startswith("page/main/index?")]) == 3:
+            break
+        page.wait_for_timeout(100)
+    assert {a: s for a, s in answers.items() if a.startswith("page/main/index?")} == {
+        "page/main/index?style": 403, "page/main/index?img": 403, "page/main/index?frame": 403}
+    page.csp_violations.clear()
+    page.js_errors.clear()
+
+
 def test_a_tasks_id_is_text_on_its_card(page, wiki):
     # A tasks file written by hand (or by an older Zonewiki) may hold any id:
     # the card shows the task, and the id makes no element of its own.

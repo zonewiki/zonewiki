@@ -38,7 +38,7 @@ VISITOR = {
     "GET /search", "GET /api/search",
     "GET /history/{slug...}", "GET /revision/{rest...}", "GET /diff/{rest...}",
     "GET /_assets/{path...}", "GET /uploads/main/{file}", "GET /api/version",
-    "GET /help", "GET /help/{name...}",
+    "GET /help", "GET /help/{name...}", "GET /help/screenshots/{file}",
 }
 # And besides, where visitors edit.
 EDITS = {
