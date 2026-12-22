@@ -162,8 +162,12 @@ func TestToolsFindPagesPastAnUnlistedStoreNotSeen(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a folder that can't be read")
 	wk := wikitest.New(t, map[string]string{"main/notes/a": "# A\n\nBUG-1\n", "~/alice/home/a": "# A\n\nBUG-2\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
-	wikitest.WritePage(t, wk, "dev/a.md")
+	text := "# A\n"
+	wikitest.LandTexts(t, wk, "bob", "Add dev/a", map[string]*string{"dev/a": &text}) // which makes dev's store
 	unlistedShut(t, wk, "dev")
+	if n := len(wk.Access.IterPages()); n != 0 {
+		t.Fatalf("the wiki's listing went past dev: %d pages", n)
+	}
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	if err := tl.underSeen("main/notes", alice); err != nil {
 		t.Errorf("search_wiki's under: %v; want its page found", err)
