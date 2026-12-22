@@ -211,19 +211,40 @@ func TestAnImportWritesTheSpacesFilesDurably(t *testing.T) {
 	}
 }
 
-// An import without users says what its start will ask: for a named wiki
-// (format 2) a user (zonewiki user add NAME), as the start's refusal does;
-// for an older one, the users again with Zonewiki 0.8.
-func TestAnImportWithoutUsersSaysHowToAddThem(t *testing.T) {
+// An import says what comes next for the wiki's format, and only what
+// works there: in format 4 a start, and without users a user first
+// (zonewiki user add NAME); in format 3 zonewiki format, and without users
+// the settings file back, as user add refuses such a wiki; an older one,
+// with users or not, isn't opened by this release at all.
+func TestAnImportSaysWhatComesNextForItsFormat(t *testing.T) {
 	wk := importFolder(t)
+	old := []string{"there is no upgrade", "runs on with Zonewiki 0.8"}
+	notOld := []string{"Start Zonewiki on it now", "zonewiki user add", "zonewiki format", "signs in again"}
 	for _, c := range []struct {
-		format int
-		want   string
-	}{{store.WikiFormat, "zonewiki user add NAME"}, {1, "Zonewiki 0.8"}} {
+		format     int
+		users      []string
+		want, lack []string
+	}{
+		{store.WikiFormat, nil, []string{"zonewiki user add NAME", "Start Zonewiki on it now."}, []string{"0.8", "zonewiki format"}},
+		{store.WikiFormat, []string{"alice"}, []string{"Start Zonewiki on it now."}, []string{"0.8", "user add", "zonewiki format"}},
+		{store.TabsFormat, nil, []string{"restore its settings file", "run zonewiki format on it"}, []string{"0.8", "user add", "Start Zonewiki on it now"}},
+		{store.TabsFormat, []string{"alice"}, []string{"signs in again", "run zonewiki format on it"}, []string{"0.8", "restore", "Start Zonewiki on it now"}},
+		{2, []string{"alice"}, old, notOld},
+		{2, nil, old, notOld},
+		{1, nil, old, notOld},
+		{0, nil, old, notOld},
+	} {
 		var out bytes.Buffer
-		(&importRun{stdout: &out, format: c.format}).report(wk)
-		if !strings.Contains(out.String(), c.want) || c.format == store.WikiFormat && strings.Contains(out.String(), "0.8") {
-			t.Errorf("format %d: %s", c.format, out.String())
+		(&importRun{stdout: &out, format: c.format, users: c.users}).report(wk)
+		for _, want := range c.want {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("format %d, users %v: no %q: %s", c.format, c.users, want, out.String())
+			}
+		}
+		for _, lack := range c.lack {
+			if strings.Contains(out.String(), lack) {
+				t.Errorf("format %d, users %v: says %q: %s", c.format, c.users, lack, out.String())
+			}
 		}
 	}
 }

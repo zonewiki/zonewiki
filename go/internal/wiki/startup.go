@@ -381,7 +381,7 @@ func (wk *Wiki) startKind() (int, store.StartKind, error) {
 
 // cutOffMove: why a start won't go on where Zonewiki 0.8's move into
 // spaces/ was cut off (its journal is there, whatever the format says):
-// only 0.8 finishes it. An error too where the journal can't be looked at.
+// only 0.8 finishes it, and runs the wiki on. An error too where the journal can't be looked at.
 func (wk *Wiki) cutOffMove() error {
 	_, err := os.Lstat(wk.spacesJournal())
 	switch {
@@ -390,8 +390,8 @@ func (wk *Wiki) cutOffMove() error {
 	case err != nil:
 		return fmt.Errorf("%s can't be looked at, to see whether a move into spaces/ was cut off: %v", wk.spacesJournal(), err)
 	}
-	return fmt.Errorf("a move of private/ and groups/ into spaces/ was cut off (%s is there): start the wiki once with Zonewiki 0.8, "+
-		"which finishes it, then this release", wk.spacesJournal())
+	return fmt.Errorf("a move of private/ and groups/ into spaces/ was cut off (%s is there): only Zonewiki 0.8 finishes it; "+
+		"%s", wk.spacesJournal(), store.NoUpgradeFrom08())
 }
 
 // adoptCutOffLine: the start's one line about zonewiki space adopt

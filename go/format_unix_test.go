@@ -66,7 +66,7 @@ func formatFrameWrite(t *testing.T, dir, rel, text string) {
 }
 
 // formatFrameSpace: the made space name, alice's, with its file as
-// Zonewiki 0.9's space add writes it (this release's refuses an older
+// a build of format 3's space add writes it (this release's refuses an older
 // wiki).
 func formatFrameSpace(t *testing.T, dir, name string) {
 	t.Helper()
@@ -75,7 +75,7 @@ func formatFrameSpace(t *testing.T, dir, name string) {
 
 // formatFrameFormat: the frame's wiki says format text where a wiki in
 // it does: a number below 4, or none, in the old root file
-// (store.OldFormatFileName), as Zonewiki 0.9 writes it; 4 or more in
+// (store.OldFormatFileName), as the builds of that format write it; 4 or more in
 // .zone/format, the root file gone, as the switch leaves it.
 func formatFrameFormat(t *testing.T, dir, text string) {
 	t.Helper()
@@ -726,7 +726,8 @@ func TestFormatKeyBesideAMainFolder(t *testing.T) {
 // A wiki whose git still tracks files of .zone/ (of a Zonewiki before
 // they were kept out, or added by hand), there on disk or not, refuses
 // with what to do, nothing changed: not one of them may get into a
-// space's first commit, and Zonewiki 0.9's start takes them out of git.
+// space's first commit. The commands it names take them out of git and
+// leave them on the disk, after which the wiki is formatted.
 func TestFormatTrackedStateRefused(t *testing.T) {
 	for name, gone := range map[string]bool{"there": false, "gone from the disk": true} {
 		t.Run(name, func(t *testing.T) {
@@ -743,11 +744,69 @@ func TestFormatTrackedStateRefused(t *testing.T) {
 			for _, args := range [][]string{{"--dry-run"}, nil} {
 				code, _, errs := formatFrameRun(t, getenv, nil, args...)
 				if code != formatExitRefused || !strings.Contains(errs, "refused: git: the wiki's git keeps .zone/config, .zone/oldconfig") ||
-					!strings.Contains(errs, "start the wiki once with Zonewiki 0.9") {
+					!strings.Contains(errs, "git rm -r -q --cached .zone, then git commit") || strings.Contains(errs, "Zonewiki 0.9") {
 					t.Errorf("%v: exit %d: %s", args, code, errs)
 				}
 			}
 			formatFrameSame(t, before, formatFrameSnapshot(t, dir))
+			formatFrameGit(t, dir, "rm", "-r", "-q", "--cached", ".zone") // as the refusal says
+			formatFrameGit(t, dir, "commit", "-q", "-m", "Take .zone out of git")
+			if _, err := os.Stat(filepath.Join(dir, ".zone", "config")); err != nil {
+				t.Fatalf("the settings file went from the disk: %v", err)
+			}
+			if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+				t.Errorf("after the commands: exit %d: %s", code, errs)
+			}
 		})
+	}
+}
+
+// A wiki in a format before 3, or without one, is refused in the start's
+// words (no upgrade, it runs on with Zonewiki 0.8), never told to be
+// started or formatted, by adopt too; a folder that holds no wiki is said
+// to hold none. A move into spaces/ that 0.8 began is 0.8's to finish, and
+// beside format 3, where 0.8 opens nothing, a backup's.
+func TestFormatOfAnOlderWikiNamesNoWayThatIsNotThere(t *testing.T) {
+	for _, c := range []struct {
+		name, format, journal string
+		want                  string
+	}{
+		{"format 2", "2\n", "", "there is no upgrade"},
+		{"format 1", "1\n", "", "there is no upgrade"},
+		{"none", "", "", "there is no upgrade"},
+		{"a move cut off", "2\n", "{}", "only Zonewiki 0.8 finishes it"},
+		{"a move's journal beside format 3", "3\n", "{}", "from one backup"},
+	} {
+		dir, getenv := formatFrameWiki(t)
+		formatFrameFormat(t, dir, c.format)
+		if c.format == "" {
+			if err := os.Remove(filepath.Join(dir, store.OldFormatFileName)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.journal != "" {
+			formatFrameWrite(t, dir, ".zone/spaces-move.json", c.journal)
+		}
+		formatFrameGit(t, dir, "add", "-A")
+		formatFrameGit(t, dir, "commit", "-q", "--allow-empty", "-m", "x")
+		before := formatFrameSnapshot(t, dir)
+		for _, args := range [][]string{{"--dry-run"}, nil} {
+			code, _, errs := formatFrameRun(t, getenv, nil, args...)
+			if code != formatExitRefused || !strings.Contains(errs, c.want) || strings.Contains(errs, "start Zonewiki once") || strings.Contains(errs, "Zonewiki 0.9") {
+				t.Errorf("%s, format %v: exit %d: %s", c.name, args, code, errs)
+			}
+		}
+		if c.journal == "" {
+			code, _, errs := adoptFrameRun(getenv, "dev", "+alice:owns", "--dry-run")
+			if code != 3 || !strings.Contains(errs, c.want) || strings.Contains(errs, "zonewiki format") {
+				t.Errorf("%s, adopt: exit %d: %s", c.name, code, errs)
+			}
+		}
+		formatFrameSame(t, before, formatFrameSnapshot(t, dir))
+	}
+	empty := t.TempDir()
+	code, _, errs := formatFrameRun(t, func(name string) string { return map[string]string{"ZONE_DATA": empty}[name] }, nil)
+	if code != formatExitRefused || !strings.Contains(errs, "holds no wiki yet") {
+		t.Errorf("an empty folder: exit %d: %s", code, errs)
 	}
 }

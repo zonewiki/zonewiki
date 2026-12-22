@@ -158,8 +158,10 @@ func (st *Store) initTop() ([]string, error) {
 		}
 		if slices.Contains(old, name) {
 			return nil, fmt.Errorf("%s holds %s at its top, as an older wiki keeps its users', groups' or spaces' pages, "+
-				"which --init would move into main/, where main's members read them: nothing moved. If it is an older "+
-				"wiki, run zonewiki format; if not, rename %s, then start again with --init", st.Cfg.Data, name, name)
+				"which --init would move into main/, where main's members read them: nothing moved. If it is a "+
+				"wiki of an older Zonewiki, from before %s: %s; if it is one of this release that lost its %s/, restore that from a "+
+				"backup; if it is none, rename %s, then start again with --init",
+				st.Cfg.Data, name, OldFormatFileName, runsOn08, people.StateDirName, name)
 		}
 		git := ""
 		switch {

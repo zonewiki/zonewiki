@@ -66,7 +66,7 @@ Zonewiki runs as long as the terminal is open; `Ctrl+C` stops it, and your wiki 
 Zonewiki won't start, and says why, when:
 
 - the folder holds files but isn't a wiki yet, and you didn't add `--init` (so a typo can't make your home folder a wiki);
-- the folder is a wiki of Zonewiki 0.9 (format 3): back it up, run `zonewiki format` (`--dry-run` shows what it will do) and start again;
+- the folder is a wiki of Zonewiki 0.8 or older: this release doesn't open it, and there is no upgrade; it runs on with 0.8 ([Wikis of an earlier Zonewiki](#wikis-of-an-earlier-zonewiki));
 - the folder has a `.git` at its top: in this release each space has a repository of its own and the wiki's folder has none, so move that repository away first;
 - the folder belongs to another user than the one Zonewiki runs as (with `sudo` that is root, even on your own folder): run it as the folder's owner, without `sudo`, or give it the folder with `chown -R`;
 - port 5080 is taken, often by a Zonewiki you started in another terminal: stop that one, or use another port, `./zonewiki --addr :5081`, and open <http://localhost:5081>;
@@ -120,7 +120,7 @@ The wiki folder must exist before Zonewiki starts, so a typo can't create a new 
 To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and start it the first time with `./run.sh up --init` (or `ZONE_INIT=1` in `.env`).
 The container has no terminal to ask on, so `--init` refuses and names the files at the top: move them into a folder `main/` yourself, then start with `ZONE_INIT=1`.
 Zonewiki makes `main/` a git repository, the main space's.
-A wiki of Zonewiki 0.9 is taken over once with `zonewiki format`, after a backup of the folder (Upgrading from Zonewiki 0.9 in [the deployment spec](../spec/deployment.md)).
+A folder that is a wiki of Zonewiki 0.8 or older isn't taken over: [Wikis of an earlier Zonewiki](#wikis-of-an-earlier-zonewiki).
 What ends up in the folder: [Your data](your-data.md).
 
 ### On a NAS or server
@@ -251,7 +251,7 @@ The login works at once, Zonewiki running or not: no restart is needed.
 If you find a user you didn't set, remove it in `.zone/config` on the host.
 
 Adding users, roles, groups, spaces and invites is in [Teams](teams.md).
-A wiki from an earlier Zonewiki: see [Upgrading from Zonewiki 0.8](#upgrading-from-zonewiki-08), or [from 0.7 or earlier](#upgrading-from-zonewiki-07-or-earlier).
+A wiki from an earlier Zonewiki: see [Wikis of an earlier Zonewiki](#wikis-of-an-earlier-zonewiki).
 
 ## Reaching it from other devices
 
@@ -404,44 +404,24 @@ Your wiki is never touched by an update: it lives in its own folder.
 Stop the old Zonewiki before you start the new one; `./run.sh update` does that for you.
 The version is shown in the shortcuts list (press `?`).
 
-### Upgrading from Zonewiki 0.9
+### Wikis of an earlier Zonewiki
 
-This release keeps each space in a git repository of its own (the wiki's folder is no repository), and it doesn't change a wiki's files when it starts: it refuses a wiki of 0.9 and says what to run.
+Zonewiki 0.9.0 keeps each space in a git repository of its own (the wiki's folder is no repository), and it doesn't open a wiki of 0.8 or older.
+There is no upgrade: the start refuses the folder, says so and changes nothing in it, and the wiki runs on with Zonewiki 0.8.
+So before you update a Zonewiki that serves such a wiki, keep the 0.8 binary or image; if you updated already, go back to it.
+An archive of the wiki (`zonewiki export`) is no way in either: `zonewiki import` puts it in a folder, but as a wiki of 0.8 still, which this release doesn't start.
 
-1. Stop Zonewiki and back up the whole wiki folder.
+The one older format this release moves is format 3, which only builds between 0.8 and 0.9.0 wrote, on hosted wikis.
+Its start refuses such a wiki too, and says what to run:
+
+1. Stop Zonewiki and take a snapshot of the whole wiki folder.
 2. Run `zonewiki format --dry-run` to see what it will do, then `zonewiki format`.
 3. Start Zonewiki.
 
 The old repository stays in the folder, under `.zone/archive/before-format-4/`, and `zonewiki format` is cut off safely: run it again and it finishes.
-0.9 refuses the folder afterwards; to go back to it, restore the backup.
+To go back, restore the snapshot.
 What the folder holds and where: [Your data](your-data.md).
-The steps in full: Upgrading from Zonewiki 0.9 in [the deployment spec](../spec/deployment.md).
-
-### Upgrading from Zonewiki 0.8
-
-A wiki of 0.8 (or 0.7) is taken to format 3 by Zonewiki 0.9, not by this release: start it once with 0.9, then follow the steps above.
-Only if 0.8's own first start on the wiki was cut off, start 0.8 once more first: Zonewiki 0.9 refuses a wiki whose move into spaces/ is unfinished.
-If that start stops halfway, the next start finishes it.
-
-What changes from 0.8:
-
-- A wiki with one shared password asks you to sign in with it; the first user's login replaces it.
-- An old MCP token of the wiki's opens nothing, and the first login removes it: [connect each assistant](assistants.md) as its user.
-- Every wiki has a login: a `no-login = yes` line is ignored, and the next settings change removes it.
-- Git hooks in the wiki's repository (`.git/hooks/`, a `core.hooksPath`, a config-based `hook.<name>.command`), a `core.fsmonitor` command and commit signing (`commit.gpgSign`) no longer run when Zonewiki commits. If a hook pushed every commit to another server, nothing is pushed any more, and `git-remote` doesn't push either: it only names the remote. Push from a scheduled job instead, for example a cron line `*/15 * * * * git -C /srv/wiki push --quiet origin HEAD` as the folder's owner ([Pushing to a git remote](your-data.md#pushing-to-a-git-remote)).
-
-### Upgrading from Zonewiki 0.7 or earlier
-
-Wikis from before spaces kept private pages in `private/<user>/` and group pages in `groups/<group>/`.
-This release doesn't move them, and refuses to start such a wiki or to set its first user.
-
-1. Start it once with Zonewiki 0.8: it moves `private/<user>/` to `spaces/~/<user>/` and `groups/<group>/` to `spaces/<group>/`, and re-points the links, so each page keeps its history.
-   `zonewiki upgrade --dry-run` with 0.8's binary shows beforehand what it will do.
-2. Then start this release, as [from 0.8](#upgrading-from-zonewiki-08).
-
-A wiki that never had users only needs those folders renamed.
-
-The full rules: [The move into spaces/](../spec/deployment.md#the-move-into-spaces).
+The steps in full: Moving a wiki from format 3 in [the deployment spec](../spec/deployment.md#moving-a-wiki-from-format-3).
 
 ## The commands an admin uses
 

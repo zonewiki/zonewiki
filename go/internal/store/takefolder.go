@@ -117,9 +117,7 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 	case n > ReposFormat:
 		return place.OneStore, newerFormat(n)
 	case openStore != nil && n != 0 && n != ReposFormat:
-		return place.OneStore, fmt.Errorf("the wiki in %s is in format %d, on the paths before format %d, which this "+
-			"build's store doesn't read (it keeps a wiki on a space's paths, in one store): start the build with the git "+
-			"store on it", st.Cfg.Data, n, ReposFormat)
+		return place.OneStore, formatNotServed(n)
 	case n == ReposFormat || openStore != nil:
 		return place.SpaceStores, nil
 	case n == 0:
@@ -135,8 +133,8 @@ func (st *Store) folderLayout() (place.StoreLayout, error) {
 // wiki in ReposFormat whose format file went away does (main/ alone too:
 // what makes a wiki writes the file first, startNotNamed). Taken as one
 // store, its spaces would read as not there and a start would make one
-// repository of them all, and Zonewiki 0.9 would make one at the root
-// over the spaces' own. An error too where a folder can't be looked at.
+// repository of them all, and an older Zonewiki would make one at the
+// root over the spaces' own. An error too where a folder can't be looked at.
 func splitWikiErrorIn(data string) error {
 	if at, err := storeRepoIn(data, ""); at != "" || err != nil {
 		return formatMissing(data, at, err)

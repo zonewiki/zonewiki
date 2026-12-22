@@ -18,7 +18,7 @@ In it:
 | Uploads | `_assets/` in the space's folder (the main space's in `main/_assets/`, a space's in `<name>/_assets/`, yours in `~/<you>/home/_assets/`) | The files as uploaded |
 | Tasks | `_tasks/` in the space's folder (your private ones in `~/<you>/home/_tasks/`, a space's lists in `<name>/_tasks/`) | JSON |
 | History | `.git/` in each space's folder | One git repository per space |
-| The data format | `.zone/format` (a wiki from before Zonewiki 0.10: `.zone-format` at the top) | A number (and `unnamed` until the wiki has a user), kept out of git |
+| The data format | `.zone/format` (a wiki from before Zonewiki 0.9.0: `.zone-format` at the top) | A number (and `unnamed` until the wiki has a user), kept out of git |
 | Zonewiki's own state | `.zone/` | Settings and indexes, kept out of git |
 
 ### Pages and uploads
@@ -63,13 +63,14 @@ The full list is in [What is in .zone/](../spec/deployment.md#what-is-in-zone).
 `.zone/format` holds a number: the format the wiki's files are in.
 In a wiki without users yet the word `unnamed` follows it (`4 unnamed`); it goes when the first user is added.
 Zonewiki reads it when it starts, to know that it can read them, and writes it into a new wiki.
-It is in `.zone/`, in no repository: an older Zonewiki finds no format file at the top and refuses the folder rather than misreading it.
-A wiki from before keeps its format in `.zone-format` at the top, committed with its files, until `zonewiki format` moves it.
-Leave it as it is, and restore `.zone/` as a whole, never this file alone.
+It is in `.zone/`, in no repository.
+Beside it `.zone-format` at the top says `4`: an older Zonewiki reads that file alone and refuses the folder rather than misreading it, so never remove it.
+Leave both as they are, and restore `.zone/` as a whole, never the format file alone.
 
 A newer Zonewiki that changes how the files are kept doesn't change them when it starts: it refuses a wiki in an older format and says what to run.
-From a wiki of Zonewiki 0.9 (format 3, one repository for the whole folder) that is `zonewiki format`, which gives each space a repository of its own; back the folder up first, and `zonewiki format --dry-run` shows what it will do.
-To take such a change back, restore the backup.
+A wiki of Zonewiki 0.8 or older (format 1 or 2, or none) has no such way: this release doesn't open it, and it runs on with 0.8.
+Only a wiki in format 3 (hosted wikis, from builds between 0.8 and 0.9.0: one repository for the whole folder) is moved, with `zonewiki format`, which gives each space a repository of its own; take a snapshot of the folder first, and `zonewiki format --dry-run` shows what it will do.
+To take such a change back, restore the snapshot.
 
 If Zonewiki won't start because a newer Zonewiki wrote the files, start the newer one again.
 Going back to an older one: [The data format](../spec/deployment.md#the-data-format).

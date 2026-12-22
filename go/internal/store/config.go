@@ -411,8 +411,7 @@ func (st *Store) StartFolderError() error {
 // project's checkout) must never get. A .git doesn't make a folder a
 // wiki: a checkout and a home folder kept in git have one, and a wiki
 // keeps each space in a repository of its own, committing into no other:
-// such a folder is refused naming zonewiki space adopt and Zonewiki 0.9,
-// not --init (rootRepoNoWiki, RootRepoError's words too). An empty folder needs nothing, nor
+// such a folder is refused naming zonewiki space adopt, not --init (rootRepoNoWiki, RootRepoError's words too). An empty folder needs nothing, nor
 // one with only what Zonewiki's own commands write before a first start
 // (.zone/, the settings file) or an older start made (_assets/). A wiki
 // from before the format file is one too: only a start writes the session key
@@ -428,7 +427,7 @@ func (st *Store) NewWikiError() error {
 		return nil
 	}
 	if fi, err := os.Stat(st.FormatPath()); err == nil && fi.Mode().IsRegular() {
-		return nil // a format file, read by the layout's check; 0.9's stage folder there is none
+		return nil // a format file, read by the layout's check; an earlier build's stage folder there is none
 	}
 	old, names, err := filesWithoutFormat(st.Cfg.Data)
 	if err != nil {
@@ -480,8 +479,8 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 // holding names (filesWithoutFormat), isn't taken as a wiki: nil where
 // it holds none. Zonewiki's own checkout is told apart; else it may be a
 // folder of notes (--init moves it into main/) or a wiki of an older Zonewiki
-// from before the file, cloned without its .zone (Zonewiki 0.9 takes it
-// on first). A .git beside the files gets rootRepoNoWiki's words, and a
+// from before the file, cloned without its .zone, which runs on with
+// Zonewiki 0.8 (runsOn08). A .git beside the files gets rootRepoNoWiki's words, and a
 // lost wiki's space among them --init's refusal (initSpaceIn), as --init
 // refuses such a folder. An older wiki's folders among them are told no
 // move into main/, whose members would read them; one that may be a
@@ -512,9 +511,9 @@ func filesWithoutFormatError(dir string, names []string) error {
 		if slices.Contains(names, old) || slices.Contains(names, old+"/") {
 			return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s), and %s/ is where an older wiki keeps its users', "+
 				"groups' or spaces' pages, which main/'s members would read there: don't move it into main/. If it is a wiki of an "+
-				"older Zonewiki, from before %s, start it once with Zonewiki 0.9, then run zonewiki format; if not, rename %s and "+
+				"older Zonewiki, from before %s: %s; if it is none, rename %s and "+
 				"start again; else set ZONE_DATA to an empty folder or to your wiki",
-				dir, namesShown(names), FormatFileName, old, OldFormatFileName, old)
+				dir, namesShown(names), FormatFileName, old, OldFormatFileName, runsOn08, old)
 		}
 	}
 	may, err := initMayBeSpaces(dir, slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == string(mainStore)+"/" }))
@@ -527,9 +526,9 @@ func filesWithoutFormatError(dir string, names []string) error {
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files move into main/, "+
 		"the main space's folder, and become its pages and the first commit of its history. If that is what you want, "+
 		"start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself "+
-		"and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s, "+
-		"start it once with Zonewiki 0.9, then run zonewiki format; else set ZONE_DATA to an empty folder or to your wiki.%s",
-		dir, namesShown(names), FormatFileName, OldFormatFileName, may)
+		"and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s: "+
+		"%s; else set ZONE_DATA to an empty folder or to your wiki.%s",
+		dir, namesShown(names), FormatFileName, OldFormatFileName, runsOn08, may)
 }
 
 // notNewWikisEntries: the names of the entries of the wiki's folder that

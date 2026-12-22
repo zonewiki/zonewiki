@@ -1,8 +1,8 @@
 """A wiki an earlier Zonewiki left (The start's refusals and The move into
 spaces/ in docs/spec/deployment.md), older than zonewiki format takes on:
-this one's start refuses it, whatever it holds, changes nothing and sends
-it to Zonewiki 0.9, and one whose move into spaces/ was cut off to 0.8,
-which finishes it. Format 3 is tests/test_format.py's."""
+this one's start refuses it, whatever it holds, changes nothing and says
+that there is no upgrade: it runs on with Zonewiki 0.8, which also
+finishes a move into spaces/ that was cut off. Format 3 is tests/test_format.py's."""
 
 import datetime
 import hashlib
@@ -24,7 +24,7 @@ GROUPS = "[group ops]\nowners = bob\n\n[group qa]\nowners = alice\n"
 
 # A wiki with users from before spaces/ (format 1, or before the format
 # file), and one in format 2, whose lists still say labels= and limit= and
-# whose pages say mine=1 (Zonewiki 0.9's step to format 3 takes them over).
+# whose pages say mine=1.
 BEFORE_SPACES = {
     "private/alice/plan.md": "# Plan\n\n![photo](/private/alice/_assets/photo.png)\n",
     "private/alice/_assets/photo.png": "alice's photo",
@@ -89,30 +89,31 @@ def upgrade_start():
 @pytest.mark.parametrize("files, fmt", [(BEFORE_SPACES, None), (BEFORE_SPACES, "1"), (BEFORE_TABS, "2")],
                          ids=["before the format file", "format 1", "format 2"])
 @pytest.mark.parametrize("users", [True, False], ids=["users", "no users"])
-def test_the_start_sends_an_older_wiki_to_zonewiki_0_9(monkeypatch, tmp_path_factory, files, fmt, users):
+def test_the_start_refuses_an_older_wiki(monkeypatch, tmp_path_factory, files, fmt, users):
     """This Zonewiki takes nothing over from formats before 3: the start is
-    refused, sent to Zonewiki 0.9 and then zonewiki format, with its users
-    in the settings and without (their file lost), ZONE_INIT set or not
-    (the tests' starts set it); no file is written and nothing committed,
-    so 0.9 finds the wiki as it was."""
+    refused, saying that there is no upgrade and that the wiki runs on with
+    Zonewiki 0.8, with its users in the settings and without (their file
+    lost), ZONE_INIT set or not (the tests' starts set it); no file is
+    written and nothing committed, so 0.8 finds the wiki as it was."""
     w = upgrade_wiki(monkeypatch, tmp_path_factory, files, fmt)
     if not users:
         (w / ".zone/config").unlink()
     before, head = old_wiki_files(w), old_wiki_git(w, "rev-parse", "HEAD")
     code, out, err = upgrade_start()
     assert code != 0 and " listening on " not in out, (out, err)
-    assert f"in format {fmt or 0} " in err and "start it once with Zonewiki 0.9" in err and "then run zonewiki format" in err, err
+    assert (f"in format {fmt} " if fmt else "has no format file") in err and "there is no upgrade" in err, err
+    assert "runs on with Zonewiki 0.8" in err and "Zonewiki 0.9" not in err and "zonewiki format" not in err, err
     assert old_wiki_files(w) == before
     assert old_wiki_git(w, "rev-parse", "HEAD") == head and old_wiki_git(w, "status", "--porcelain") == ""
 
 
-def test_a_move_cut_off_sends_it_to_zonewiki_0_8(monkeypatch, tmp_path_factory):
+def test_a_move_cut_off_is_zonewiki_0_8s_to_finish(monkeypatch, tmp_path_factory):
     """A move that Zonewiki 0.8 began and a kill cut off (its journal there,
-    the format already 2) is refused too, and not sent to 0.9: 0.8 finishes
-    it."""
+    the format already 2) is refused too: 0.8 alone finishes it, and runs
+    the wiki on."""
     w = upgrade_wiki(monkeypatch, tmp_path_factory, BEFORE_SPACES, "2")
     (w / ".zone" / "spaces-move.json").write_text("{}")
     before = old_wiki_files(w)
     code, out, err = upgrade_start()
-    assert code != 0 and "was cut off" in err and "start the wiki once with Zonewiki 0.8" in err and "0.9" not in err, err
+    assert code != 0 and "was cut off" in err and "only Zonewiki 0.8 finishes it" in err and "there is no upgrade" in err and "Zonewiki 0.9" not in err, err
     assert old_wiki_files(w) == before

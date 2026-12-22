@@ -144,8 +144,8 @@ func TestAPlainStartSendsNoOnesPagesIntoMain(t *testing.T) {
 		st := initFolderStore(t, "home.md", old)
 		st.Cfg.Init = false
 		err := st.NewWikiError()
-		if err == nil || strings.Contains(err.Error(), "into main/ yourself") || !strings.Contains(err.Error(), "Zonewiki 0.9") {
-			t.Errorf("%s: %v, want Zonewiki 0.9 named and no move into main/", old, err)
+		if err == nil || strings.Contains(err.Error(), "into main/ yourself") || !strings.Contains(err.Error(), runsOn08) || strings.Contains(err.Error(), "Zonewiki 0.9") {
+			t.Errorf("%s: %v, want Zonewiki 0.8 said to run it on and no move into main/", old, err)
 		}
 	}
 }
@@ -260,7 +260,7 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 		case err == nil:
 			t.Errorf("%s: not refused", name)
 		case strings.HasPrefix(name, "deep") && !strings.Contains(err.Error(), "notes/code/.git"),
-			(name == "private" || name == "groups" || name == "spaces" || name == "users folder") && !strings.Contains(err.Error(), "zonewiki format"):
+			(name == "private" || name == "groups" || name == "spaces" || name == "users folder") && !strings.Contains(err.Error(), runsOn08):
 			t.Errorf("%s: %v", name, err)
 		}
 		if got := startFolderRoot(t, st); !slices.Equal(got, before) {
@@ -524,13 +524,14 @@ func TestInitPartMovedWithoutInitRefused(t *testing.T) {
 
 // A folder with a git repository at its top and no format file, files
 // in it or none, isn't made a wiki, nor is the repository committed
-// into: the start says so once, adopt and format named.
+// into: the start says so once, adopt named, and that an older wiki
+// has no upgrade.
 func TestNewWikiErrorNamesAdoptForARepository(t *testing.T) {
 	for _, files := range [][]string{{"x.md", ".git/HEAD"}, {".git/HEAD"}} {
 		st := initFolderStore(t, files...)
 		st.Cfg.Init = false
 		err := st.StartFolderError()
-		if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt") || !strings.Contains(err.Error(), "zonewiki format") {
+		if err == nil || !strings.Contains(err.Error(), "zonewiki space adopt") || !strings.Contains(err.Error(), runsOn08) {
 			t.Errorf("%v: %v", files, err)
 		}
 	}

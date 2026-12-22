@@ -366,6 +366,7 @@ class TestImport:
         assert json.loads((dest / ".zone/watch/alice.json").read_text())["watch"] == {"garden/roses": 1700000000}
         said = refused_start(dest, monkeypatch, tmp_path_factory)
         assert "are in format 3" in said and "then run zonewiki format" in said, said
+        assert "run zonewiki format on it" in r.stdout.decode() and "Start Zonewiki on it now" not in r.stdout.decode(), r.stdout
         r = zonewiki("format", data=dest)
         assert r.returncode == 0, (r.stdout, r.stderr)
         assert json.loads((dest / ".zone/watch/alice.json").read_text())["watch"] == {"main/garden/roses": 1700000000}
@@ -440,22 +441,24 @@ class TestImport:
         assert r.returncode == 1 and "list of repositories" in r.stderr and said in r.stderr, r.stderr
         assert list(dest.iterdir()) == []
 
-    def test_an_archive_from_before_the_format_file_is_sent_to_an_older_zonewiki(self, old_source, out, monkeypatch, tmp_path_factory):
+    def test_an_archive_from_before_the_format_file_is_not_opened(self, old_source, out, monkeypatch, tmp_path_factory):
         """A wiki from before .zone-format imports, and the import says no
-        format. The folder holds files and no format file: the start takes it
-        for an older wiki all the same, since an import made it, not for a
-        folder of files to give --init, and sends it to Zonewiki 0.9, writing
-        nothing."""
+        format, and that this release doesn't open it, never to start it. The
+        folder holds files and no format file: the start takes it for an
+        older wiki all the same, since an import made it, not for a folder of
+        files to give --init, and refuses it, writing nothing."""
         old_wiki_git(old_source, "rm", "-q", ".zone-format")
         old_wiki_git(old_source, "commit", "-qm", "As an older Zonewiki left it")
         dest = out / "wiki"
         r = zonewiki("import", old_archive(old_source, out), data=dest)
         assert r.returncode == 0, r.stderr
         assert "in format" not in r.stdout.decode() and not (dest / ".zone-format").exists()
+        assert "there is no upgrade" in r.stdout.decode() and "Start Zonewiki" not in r.stdout.decode(), r.stdout
         before = old_wiki_files(dest)
         said = refused_start(dest, monkeypatch, tmp_path_factory)
-        assert "start it once with Zonewiki 0.9" in said and "--init" not in said, said
+        assert "there is no upgrade" in said and "Zonewiki 0.9" not in said and "--init" not in said, said
         assert old_wiki_files(dest) == before
+
     def test_a_settings_file_zonewiki_would_not_start_with_is_refused(self, source, out):
         def broken(wiki):
             (wiki / ".zone" / "config").write_text("locale = de-AT\nnonsense = 1\n")

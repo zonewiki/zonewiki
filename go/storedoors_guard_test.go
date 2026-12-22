@@ -18,6 +18,9 @@ var storeForDoors = []string{
 	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",
 	// The format from which a wiki had users (an import's archive says so).
 	"SpacesFormat",
+	// The words that a wiki from 0.8 or older has no upgrade, for the
+	// commands' own refusals and an import's report.
+	"NoUpgradeFrom08",
 	// Pure functions, and the errors a held folder or file lock is (constants, told by errors.Is).
 	"Environ", "ErrFolderTaken", "ErrLockTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatIn",
 	"ServerZone", "StateDirIn", "TrimNewlines", "FormatPathIn",

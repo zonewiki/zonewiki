@@ -258,7 +258,7 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 	if err := os.WriteFile(wk.spacesJournal(), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || strings.Contains(err.Error(), "0.7") {
+	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "only Zonewiki 0.8 finishes it") || !strings.Contains(err.Error(), "there is no upgrade") {
 		t.Errorf("a journal: %v", err)
 	}
 	if err := os.Remove(wk.spacesJournal()); err != nil {

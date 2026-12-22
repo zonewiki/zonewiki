@@ -29,7 +29,8 @@ const SpacesFormat = 2
 // TabsFormat: the format in which every task view's tabs are its
 // source's, as data: a view's tab names, WIP limits and the tab it opens
 // on are in its tabs and its view, not in labels and limit. The format
-// Zonewiki 0.9 leaves a wiki in, the one zonewiki format takes on.
+// builds between Zonewiki 0.8 and this release leave a wiki in, the one
+// zonewiki format takes on.
 const TabsFormat = 3
 
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
@@ -100,7 +101,8 @@ func (st *Store) ReadWikiFormat() (int, error) { return ReadFormatIn(st.Cfg.Data
 // file's (FormatPathIn), else an older wiki's root OldFormatFileName,
 // else 0. An error for a file that says anything but a number or can't
 // be read (the word formatUnnamed after it is UnnamedIn's), and where the two can't be told apart: both there saying
-// different formats, or the root file saying format 4 or more alone: the
+// different formats (but a format file above WikiFormat, a newer
+// Zonewiki's whatever the root file says), or the root file saying format 4 or more alone: the
 // guard (WriteFormatGuard) of a wiki that lost its format file, and what
 // that said of its naming with it, or a format's switch cut off right
 // after the guard, which ReadFormatProgress reads by its journal.
@@ -152,28 +154,67 @@ func (st *Store) NotNamedYet() (bool, error) {
 // then the format file: the format file decides where it is there, else
 // the guard alone says that the switch began.
 func readFormatIn(dir string, switching bool) (formatSaid, error) {
-	if err := formatLeftBy09(dir); err != nil {
+	if err := formatLeftByEarlier(dir); err != nil {
 		return formatSaid{}, err
 	}
 	now, there, err := readFormatFile(FormatPathIn(dir))
 	if err != nil {
 		return formatSaid{}, fmt.Errorf("%s can't be read: %w", FormatFileName, err)
 	}
+	if now.n > WikiFormat {
+		return now, nil // a newer Zonewiki's, whatever the root file is there: every caller refuses the number (newerFormat)
+	}
 	old, oldThere, err := readRootFormat(dir)
 	switch {
 	case err != nil:
 		return formatSaid{}, rootFormatError(dir, now, switching, err)
 	case there && oldThere && old.n != now.n && !switching:
-		return formatSaid{}, fmt.Errorf("%s and %s are both there and both say a format (%d and %d), so which one the wiki is in "+
-			"can't be told: remove the one that is wrong", FormatFileName, OldFormatFileName, now.n, old.n)
+		return formatSaid{}, formatsDiffer(dir, now.n, old.n)
 	case there:
 		return now, nil
 	case oldThere && old.n >= ReposFormat && !switching:
-		return formatSaid{}, fmt.Errorf("%s says format %d, but %s, which such a wiki has too, isn't there: it was lost. "+
-			"Restore %s from a backup, or write %d into %s, then start again",
-			OldFormatFileName, old.n, FormatFileName, people.StateDirName, old.n, FormatFileName)
+		return formatSaid{}, rootFormatAlone(old.n)
 	}
 	return old, nil
+}
+
+// newerRootFormat: newerFormatError's words for a root file (the guard of
+// a newer Zonewiki's wiki) saying n, above WikiFormat.
+func newerRootFormat(n int) error {
+	return newerFormatError(fmt.Sprintf("format %d (%s)", n, OldFormatFileName), WikiFormat)
+}
+
+// rootFormatAlone: why a wiki isn't read whose root file says n,
+// ReposFormat or more, alone, with no format's journal there: it is the
+// guard, whose format file was lost, or a newer Zonewiki's.
+func rootFormatAlone(n int) error {
+	if n > WikiFormat {
+		return newerRootFormat(n)
+	}
+	return fmt.Errorf("%s says format %d, but %s, which such a wiki has too, isn't there: it was lost. "+
+		"Restore %s from a backup, or write %d into %s, then start again",
+		OldFormatFileName, n, FormatFileName, people.StateDirName, n, FormatFileName)
+}
+
+// formatsDiffer: why the wiki in the folder dir isn't read where its
+// format file says now and its root file old, another number, with no
+// format's journal there: which file to put right. A newer Zonewiki's
+// guard is said as that. Never told to remove one: without the guard an
+// older Zonewiki would serve the wiki.
+func formatsDiffer(dir string, now, old int) error {
+	right := fmt.Sprintf("no Zonewiki writes %d into %s, a wiki in that format says it in %s: check that the wiki is in format %d, then move %s out of the wiki's folder",
+		now, FormatFileName, OldFormatFileName, old, FormatFileName)
+	switch {
+	case old > WikiFormat:
+		return newerRootFormat(old)
+	case now == ReposFormat:
+		right = fmt.Sprintf("%s says it for a wiki in format %d, and %s keeps an older Zonewiki off it: put a plain file saying %d in the place of %s, then start again",
+			FormatFileName, now, OldFormatFileName, now, oldFormatPathIn(dir))
+	case old == ReposFormat:
+		right = fmt.Sprintf("%s says %d beside a wiki in that format alone: restore %s from a backup, or write %d into %s, then start again",
+			OldFormatFileName, old, people.StateDirName, old, FormatFileName)
+	}
+	return fmt.Errorf("%s and %s are both there and both say a format (%d and %d). %s", FormatFileName, OldFormatFileName, now, old, right)
 }
 
 // rootFormatError: err, why the root file of the wiki in the folder dir
@@ -232,32 +273,33 @@ func rootFormatThere(dir string) (bool, error) {
 	return true, nil
 }
 
-// formatJournal09: the journal of Zonewiki 0.9's format in .zone, whose
-// guard lets a folder holding it through to resume that format; this
-// release's is FormatJournalName, which 0.9 never takes for its own.
-const formatJournal09 = "format.json"
+// earlierFormatJournal: the journal of the format of a build from before
+// this release in .zone, whose guard lets a folder holding it through to
+// resume that format; this release's is FormatJournalName, which that
+// build never takes for its own.
+const earlierFormatJournal = "format.json"
 
-// formatLeftBy09: why the wiki in dir isn't read: a format Zonewiki 0.9
-// began and didn't finish left its stage (a folder where the format file
-// is now) or its journal (formatJournal09) in .zone. Only 0.9 can finish
-// or abort it; read on, this release would take a half-made layout for
+// formatLeftByEarlier: why the wiki in dir isn't read: a format that a
+// build from before this release began and didn't finish left its stage (a
+// folder where the format file is now) or its journal
+// (earlierFormatJournal) in .zone. Only that build can finish or abort it; read on, this release would take a half-made layout for
 // the wiki. An error too where either can't be looked for.
-func formatLeftBy09(dir string) error {
+func formatLeftByEarlier(dir string) error {
 	for _, c := range []struct {
 		path string
 		dir  bool
-	}{{FormatPathIn(dir), true}, {filepath.Join(StateDirIn(dir), formatJournal09), false}} {
+	}{{FormatPathIn(dir), true}, {filepath.Join(StateDirIn(dir), earlierFormatJournal), false}} {
 		fi, err := os.Lstat(c.path)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			continue
 		case err != nil:
-			return fmt.Errorf("%s can't be looked for, to see whether Zonewiki 0.9 left a format unfinished (%v)", c.path, err)
+			return fmt.Errorf("%s can't be looked for, to see whether an earlier build left a format unfinished (%v)", c.path, err)
 		case c.dir && !fi.IsDir():
 			continue
 		}
-		return fmt.Errorf("%s is there: a format Zonewiki 0.9 began and didn't finish left it; finish or abort that format "+
-			"with Zonewiki 0.9 (zonewiki format, or zonewiki format --abort) first", c.path)
+		return fmt.Errorf("%s is there: a format that a build from before this release began and didn't finish left it; finish or abort it with that build "+
+			"(zonewiki format, or zonewiki format --abort), or restore the snapshot taken before it", c.path)
 	}
 	return nil
 }

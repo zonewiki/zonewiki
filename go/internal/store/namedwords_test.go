@@ -195,7 +195,7 @@ func TestNamedWordsNotNamedYet(t *testing.T) {
 
 // A folder with a .git at its root and files, no wiki: the start's check,
 // the commands' and TakeFolder's say one thing, which names what works
-// (adopt in a wiki elsewhere; Zonewiki 0.9 for an old wiki's clone) and
+// (adopt in a wiki elsewhere; an old wiki's clone runs on with Zonewiki 0.8) and
 // never --init, which refuses such a folder. A .git alone gets it from
 // the root's own check; one that can't be looked at is an error.
 func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
@@ -211,7 +211,7 @@ func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: not refused", what)
 		}
-		for _, want := range []string{"has a git repository at its root and isn't a wiki yet", "zonewiki space adopt dev", "Zonewiki 0.9, then run zonewiki format"} {
+		for _, want := range []string{"has a git repository at its root and isn't a wiki yet", "zonewiki space adopt dev", runsOn08} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: %v, want %q", what, err, want)
 			}

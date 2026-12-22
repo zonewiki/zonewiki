@@ -21,8 +21,8 @@ You can connect your own AI assistant to it too: its home page says how.
 
 > [!NOTE]
 > **Zonewiki is a beta (0.x).**
-> When a release changes how a wiki is stored, it upgrades your wiki by itself at its first start; your pages stay plain Markdown that any editor reads.
-> Upgrade one release at a time: a wiki too old for a release is refused, never misread, and the message names the release to start it with once.
+> A release may change how a wiki is stored; your pages stay plain Markdown that any editor reads.
+> A wiki in a format a release doesn't take is refused, never misread, and left as it was: 0.9.0 opens no wiki of 0.8 or older, and there is no upgrade for one, so such a wiki runs on with 0.8.
 >
 > Zonewiki's code is written by AI coding agents, directed by one developer and held to a spec and to tests: [How Zonewiki is made](#how-zonewiki-is-made) says what that means for you.
 

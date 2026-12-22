@@ -3151,6 +3151,7 @@ class TestUsage:
         r = subprocess.run([str(binary()), *args], env=env, capture_output=True, text=True, timeout=10)
         word = [a for a in args if not a.startswith("-") and ":" not in a][0]
         assert r.returncode != 0 and word in r.stderr and "zonewiki --help" in r.stderr, r.stderr
+        assert ("there is no upgrade" in r.stderr) == (word == "upgrade"), r.stderr
         assert not list(tmp_path.iterdir())
 
     def test_a_command_after_a_flag_is_told_to_go_first(self, tmp_path):

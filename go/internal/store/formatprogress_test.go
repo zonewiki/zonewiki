@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -159,8 +160,9 @@ func TestFormatCutOffIn(t *testing.T) {
 // FormatRefusalIn: a format cut off in its switch first (FormatCutOffIn's
 // words, which no longer name --unserved), then the number: only format
 // 4 and a folder with neither format file nor session key pass; format
-// 3 names zonewiki format, 1, 2 and a wiki served before the file name
-// Zonewiki 0.9; a newer format and a file that can't be read refuse.
+// 3 names zonewiki format; 1, 2 and a wiki served before the file are said
+// to run on with Zonewiki 0.8, with no way into this release; a newer
+// format and a file that can't be read refuse.
 func TestFormatRefusalIn(t *testing.T) {
 	for _, c := range []struct {
 		name, format, journal string
@@ -169,12 +171,12 @@ func TestFormatRefusalIn(t *testing.T) {
 	}{
 		{"format 4", "4\n", "", false, ""},
 		{"new wiki", "", "", false, ""},
-		{"format 3", "3\n", "", false, "files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Back the folder up, then run zonewiki format"},
+		{"format 3", "3\n", "", false, "files are in format 3; this Zonewiki keeps each space in a repository of its own (format 4). Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run zonewiki format"},
 		{"format 3 staging", "3\n", "stage", false, "in format 3; this Zonewiki keeps"},
-		{"format 2", "2\n", "", true, "format 2 (" + OldFormatFileName + "; 0: none, from before the file), older than zonewiki format takes on: start it once with Zonewiki 0.9"},
-		{"format 1", "1\n", "", false, "format 1 (" + OldFormatFileName},
-		{"served before the file", "", "", true, "format 0 (" + OldFormatFileName + "; 0: none, from before the file)"},
-		{"imported before the file", "", "imported", false, "format 0 (" + OldFormatFileName + "; 0: none, from before the file)"},
+		{"format 2", "2\n", "", true, "files are in format 2 (" + OldFormatFileName + "), from Zonewiki 0.8 or older: " + runsOn08},
+		{"format 1", "1\n", "", false, "files are in format 1 (" + OldFormatFileName + "), from Zonewiki 0.8 or older: " + runsOn08},
+		{"served before the file", "", "", true, "has no format file, as one of Zonewiki 0.8 or older from before " + OldFormatFileName + ": " + runsOn08},
+		{"imported before the file", "", "imported", false, "has no format file, as one of Zonewiki 0.8 or older from before " + OldFormatFileName + ": " + runsOn08},
 		{"newer", "5\n", "", false, "format 5 (" + FormatFileName + "), which a newer Zonewiki wrote"},
 		{"newer cut off", "5\n", "switch", false, "format 5 (" + FormatFileName + "), which a newer Zonewiki wrote"},
 		{"format file unreadable", "four\n", "", false, "how far a format of the wiki got can't be read"},
@@ -188,6 +190,9 @@ func TestFormatRefusalIn(t *testing.T) {
 			}
 			if err != nil && strings.Contains(err.Error(), "--unserved") {
 				t.Errorf("FormatRefusalIn names --unserved: %v", err)
+			}
+			if err != nil && strings.Contains(err.Error(), "Zonewiki 0.9") {
+				t.Errorf("FormatRefusalIn sends the wiki to a Zonewiki 0.9, which this release is: %v", err)
 			}
 		})
 	}
@@ -297,7 +302,7 @@ func formatRefusalSame(a, b error) bool {
 // A wiki from before .zone-format that has neither a session key nor an
 // import's file (a 0.8 wiki cloned from its repository: .zone is out of
 // git) is no new wiki: FormatRefusalIn refuses it, as NewWikiError's
-// listing does at a start, and names Zonewiki 0.9; so do the commands'
+// listing does at a start, and says it runs on with Zonewiki 0.8; so do the commands'
 // TakeFolder and settings lock. Only .zone and an empty .git pass.
 func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 	dir := formatRefusalWiki(t, "", "", false)
@@ -310,7 +315,7 @@ func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := "if it is a wiki of an older Zonewiki, from before .zone-format, start it once with Zonewiki 0.9, then run zonewiki format"
+	want := "if it is a wiki of an older Zonewiki, from before .zone-format: " + runsOn08
 	err := FormatRefusalIn(dir)
 	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "home.md, spaces/") {
 		t.Fatalf("FormatRefusalIn = %v, want %q", err, want)
@@ -347,24 +352,27 @@ func TestReadFormatInPlaces(t *testing.T) {
 		name, now, old, journal string
 		want                    int
 		refused                 string
-		journal09               string // 0.9's own journal, .zone/format.json
+		journal09               string // an earlier build's own journal, .zone/format.json
 	}{
 		{"none", "", "", "", 0, "", ""},
 		{"format 4", "4\n", "", "", 4, "", ""},
 		{"an old wiki's root file", "", "3\n", "", 3, "", ""},
 		{"a root file of format 4", "", "4\n", "", 0, "Restore .zone from a backup, or write 4 into .zone/format", ""},
-		{"a root file newer still", "", "5\n", "", 0, "write 5 into .zone/format", ""},
+		{"a root file newer still", "", "5\n", "", 0, "format 5 (.zone-format), which a newer Zonewiki wrote", ""},
 		{"the guard alone, the switch begun", "", "4\n", `{"step":"stage"}`, 4, "", ""},
 		{"the guard alone, the format file lost in the switch", "", "4\n", `{"step":"switch"}`, 4, "", ""},
 		{"both, the guard's 4 beside a journal", "4 unnamed\n", "4\n", `{"step":"stage"}`, 4, "", ""},
-		{"both, disagreeing", "4\n", "3\n", "", 0, "both say", ""},
+		{"both, disagreeing", "4\n", "3\n", "", 0, "put a plain file saying 4 in the place of", ""},
+		{"both, the guard right", "3\n", "4\n", "", 0, "restore .zone from a backup, or write 4 into .zone/format", ""},
+		{"both, an old wiki's right", "2\n", "3\n", "", 0, "move .zone/format out of the wiki's folder", ""},
+		{"both, the root's newer", "4\n", "5\n", "", 0, "format 5 (.zone-format), which a newer Zonewiki wrote", ""},
 		{"both, the same", "4\n", "4\n", "", 4, "", ""},
 		{"both, mid-switch", "4\n", "3\n", `{"step":"switch"}`, 4, "", ""},
 		{"the root file unreadable", "", "three\n", "", 0, "not a number", ""},
-		{"0.9's stage left there", "stage", "3\n", "", 0, "finish or abort that format with Zonewiki 0.9", ""},
-		{"0.9's journal left there", "", "3\n", "", 0, "finish or abort that format with Zonewiki 0.9", `{"step":"stage"}`},
-		{"0.9's journal beside format 4", "4\n", "", "", 0, "finish or abort that format with Zonewiki 0.9", `{"step":"switch"}`},
-		{"0.9's journal mid-switch", "4\n", "3\n", `{"step":"switch"}`, 0, "finish or abort that format with Zonewiki 0.9", `{"step":"switch"}`},
+		{"an earlier build's stage left there", "stage", "3\n", "", 0, "finish or abort it with that build", ""},
+		{"an earlier build's journal left there", "", "3\n", "", 0, "finish or abort it with that build", `{"step":"stage"}`},
+		{"an earlier build's journal beside format 4", "4\n", "", "", 0, "finish or abort it with that build", `{"step":"switch"}`},
+		{"an earlier build's journal mid-switch", "4\n", "3\n", `{"step":"switch"}`, 0, "finish or abort it with that build", `{"step":"switch"}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -376,7 +384,7 @@ func TestReadFormatInPlaces(t *testing.T) {
 				if body == "" {
 					continue
 				}
-				if body == "stage" { // 0.9's stage folder, where the format file is now
+				if body == "stage" { // an earlier build's stage folder, where the format file is now
 					if err := os.MkdirAll(filepath.Join(path, "new"), 0o700); err != nil {
 						t.Fatal(err)
 					}
@@ -404,6 +412,46 @@ func TestReadFormatInPlaces(t *testing.T) {
 				t.Errorf("read = %d, %v; want %d", got, err, c.want)
 			}
 		})
+	}
+}
+
+// A format file above the one this release serves is a newer Zonewiki's
+// whatever the root file says or is, and is refused in those words by the
+// start's and the commands' check, the folder's taking and --status; the
+// words of two files that differ never tell to remove one.
+func TestANewerFormatIsSaidWhateverTheRootFileSays(t *testing.T) {
+	for _, root := range []string{"", "3\n", "4\n", "98\n", "99\n", "three\n", "link"} {
+		dir := formatRefusalWiki(t, "99\n", "", false)
+		old := filepath.Join(dir, OldFormatFileName)
+		var err error
+		switch root {
+		case "":
+		case "link":
+			err = os.Symlink("nowhere", old)
+		default:
+			err = os.WriteFile(old, []byte(root), 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := testStore(t, nil)
+		cfg := *st.Cfg
+		cfg.Data = dir
+		for who, err := range map[string]error{"FormatRefusalIn": FormatRefusalIn(dir), "TakeFolder": st.TakeFolder(&cfg), "FormatCutOffIn": FormatCutOffIn(dir)} {
+			if err == nil || !strings.HasPrefix(err.Error(), "the wiki's files are in format 99 ("+FormatFileName+"), which a newer Zonewiki wrote") {
+				t.Errorf("the root file %q, %s: %v", root, who, err)
+			}
+		}
+	}
+	for _, c := range [][2]string{{"4\n", "3\n"}, {"3\n", "4\n"}, {"2\n", "3\n"}, {"1\n", "0\n"}, {"0\n", "4\n"}, {"4 unnamed\n", "2\n"}} {
+		dir := t.TempDir()
+		if err := errors.Join(os.Mkdir(StateDirIn(dir), 0o700), os.WriteFile(FormatPathIn(dir), []byte(c[0]), 0o600),
+			os.WriteFile(filepath.Join(dir, OldFormatFileName), []byte(c[1]), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		if err := FormatRefusalIn(dir); err == nil || !strings.Contains(err.Error(), "both say a format") || strings.Contains(err.Error(), "remove") {
+			t.Errorf("%q and %q: %v", c[0], c[1], err)
+		}
 	}
 }
 
@@ -445,8 +493,8 @@ func TestNewWikiErrorStateUnsearchable(t *testing.T) {
 // A wiki in ReposFormat whose .zone/format was lost (main/.git and a
 // session key there, no archive) gets formatMissing's words from
 // FormatRefusalIn, the commands' check, as from the start's TakeFolder:
-// put the format file back, never "start it once with Zonewiki 0.9",
-// which would make one repository at the root over the spaces' own.
+// put the format file back, never that it is an older Zonewiki's wiki, which
+// would make one repository at the root over the spaces' own.
 func TestFormatRefusalInLostFormatFile(t *testing.T) {
 	dir := formatRefusalWiki(t, "", "", true)
 	if err := os.MkdirAll(filepath.Join(dir, "main", ".git"), 0o700); err != nil {
@@ -482,7 +530,7 @@ func TestStoreRepoInSkipsFileMain(t *testing.T) {
 	}
 }
 
-// NewWikiError counts a format file only: 0.9's stage folder where the
+// NewWikiError counts a format file only: an earlier build's stage folder where the
 // file is now (.zone/format/) makes no folder of notes a wiki.
 func TestNewWikiErrorFormatStageFolder(t *testing.T) {
 	dir := formatRefusalWiki(t, "", "", false)

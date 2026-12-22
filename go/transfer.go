@@ -1331,32 +1331,48 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	for _, l := range r.spaces.left {
 		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)
 	}
-	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= store.SpacesFormat && !r.found.Unnamed { // the naming writes the main space's
+	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= store.TabsFormat && !r.found.Unnamed { // the naming writes the main space's
 		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
 			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
 	}
-	if len(r.users) > 0 {
-		fmt.Fprintln(r.stdout, "Everyone signs in again, with the password they had. An assistant that was connected by "+
-			"signing in connects again; an MCP token works as before, at this Zonewiki's address.")
-	}
-	fmt.Fprintln(r.stdout, "Start Zonewiki on it now.")
+	fmt.Fprint(r.stdout, nextSaid(r.format, len(r.users) > 0))
 }
 
-// usersWantedSaid: what an import without users says its start refuses
-// (StartKind), before it is tried: a wiki in format (its archive's) 2 had
-// users, and wants one; an older one wants its users again where its
-// history has their changes; nothing of one not named yet (unnamed),
-// whose first user comes after its start.
+// usersWantedSaid: what an import without users says its start or zonewiki
+// format refuses, before it is tried: a wiki in format 4 or 3 had users,
+// and wants one; format 3 only by its settings file, as this release's
+// user add refuses such a wiki. Nothing of one not named yet (unnamed),
+// whose first user comes after its start, nor of an older wiki, which
+// nothing here opens (nextSaid).
 func usersWantedSaid(format int, unnamed bool) string {
-	if unnamed {
-		return ""
-	}
-	if format >= store.SpacesFormat {
+	switch {
+	case format == store.ReposFormat && !unnamed:
 		return " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
 			"restore its settings file, or add a user (zonewiki user add NAME)."
+	case format == store.TabsFormat:
+		return " A wiki in this format had users, and zonewiki format doesn't take it on without one: " +
+			"restore its settings file (.zone/config)."
 	}
-	return " Where its history has users' changes, Zonewiki doesn't start on it without them: " +
-		"restore its settings file, or add them again with Zonewiki 0.8."
+	return ""
+}
+
+// nextSaid: what comes after the import of a wiki in format, with users or
+// not, each line ended: a start in the format served; zonewiki format
+// before it in format 3; none in an older one, imported as it is, which no
+// start of this release opens.
+func nextSaid(format int, users bool) string {
+	if format < store.TabsFormat {
+		return "Zonewiki won't start on it. It is from Zonewiki 0.8 or older: " + store.NoUpgradeFrom08() + ", whose own zonewiki import takes the archive.\n"
+	}
+	said := ""
+	if users {
+		said = "Everyone signs in again, with the password they had. An assistant that was connected by " +
+			"signing in connects again; an MCP token works as before, at this Zonewiki's address.\n"
+	}
+	if format == store.TabsFormat {
+		return said + fmt.Sprintf("Before you start Zonewiki, run zonewiki format on it: this release serves format %d.\n", store.ReposFormat)
+	}
+	return said + "Start Zonewiki on it now.\n"
 }
 
 // headRE: what .git/HEAD says when a branch is checked out.

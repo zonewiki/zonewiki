@@ -161,14 +161,15 @@ func useStore(getenv func(string) string) error {
 }
 
 // noCommand: the refusal of word, an argument the flags left that names no
-// command (a typo, or upgrade, which was Zonewiki 0.8's): nothing starts.
+// command (a typo, or upgrade, which was Zonewiki 0.8's and has no
+// successor): nothing starts.
 func noCommand(word string) string {
 	said := fmt.Sprintf("zonewiki: %q is no command (zonewiki --help lists them)", word)
 	if commands[word] != nil {
 		said = fmt.Sprintf("zonewiki: the command %q goes first, before any flag (zonewiki %s --help)", word, word)
 	}
 	if word == "upgrade" {
-		said += "; upgrade was Zonewiki 0.8's: a wiki from before spaces starts once with 0.8, then with this release"
+		said += "; upgrade was Zonewiki 0.8's, for a wiki from 0.7 or older: " + store.NoUpgradeFrom08()
 	}
 	return said
 }

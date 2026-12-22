@@ -58,8 +58,8 @@ func (st *Store) RootRepoError() error {
 // format file, holding names, isn't taken as a wiki, in the one wording
 // of every check (RootRepoError, filesWithoutFormatError): what works for
 // it, zonewiki space adopt in a wiki elsewhere (the repository made a
-// space, its history kept) or, for an old wiki cloned without its .zone,
-// Zonewiki 0.9 and zonewiki format; never --init, which refuses it.
+// space, its history kept); an old wiki cloned without its .zone runs on
+// with Zonewiki 0.8 (runsOn08); never --init, which refuses it.
 func rootRepoNoWiki(dir string, names []string) error {
 	holds := ""
 	if len(names) > 0 {
@@ -69,9 +69,8 @@ func rootRepoNoWiki(dir string, names []string) error {
 		"pages in a repository of its own (main/ the main space's) and commits into no other. To make this repository "+
 		"a space of a wiki, its history kept: start Zonewiki on another folder, an empty one, and make its first user; stop it, "+
 		"move this folder into that one, as dev/ say, and run zonewiki space adopt dev +NAME:owns there; if it is a wiki of an "+
-		"older Zonewiki, from before %s, start it once with Zonewiki 0.9, then run zonewiki format (a clone has no %s/, where "+
-		"its users are: put that back from a backup first, and Zonewiki 0.9 says what else it needs); else set ZONE_DATA to an "+
-		"empty folder or to your wiki", dir, FormatFileName, holds, OldFormatFileName, people.StateDirName)
+		"older Zonewiki, from before %s: %s (a clone has no %s/, where its users are: put that back from a backup first); "+
+		"else set ZONE_DATA to an empty folder or to your wiki", dir, FormatFileName, holds, OldFormatFileName, runsOn08, people.StateDirName)
 }
 
 // StartFolder: the start's stores, after the folder's lock and its

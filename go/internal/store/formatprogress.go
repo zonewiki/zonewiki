@@ -123,12 +123,13 @@ func formatCutOff(dir string, p FormatProgress, err error) error {
 // once (ReadFormatProgress), so a format writing between two reads can't
 // pass a folder half-switched: a format cut off in its switch, or
 // progress that can't be read (formatCutOff); then the format: a newer
-// Zonewiki's refused; format 3 named to zonewiki format; a folder without
+// Zonewiki's refused, format 3 named to zonewiki format, formats 1 and 2
+// said to have no upgrade (formatNotServed); a folder without
 // the file that keeps a store per space (splitWikiErrorIn: a wiki in
 // ReposFormat that lost it; one in SQLite: formatNone) told to put it
-// back; formats 1 and 2, and a folder without the file that is a wiki from before it or holds
-// files (filesWithoutFormat, as NewWikiError judges it), sent to Zonewiki
-// 0.9 first (filesWithoutFormatError's words where it holds files); a
+// back; one that is a wiki from before the file, or holds files
+// (filesWithoutFormat, as NewWikiError judges it), in formatNotServed's
+// and filesWithoutFormatError's words; a
 // folder that can't be looked at refused. Nil in ReposFormat, and for a
 // folder that holds nothing of a wiki's (a new wiki).
 func FormatRefusalIn(dir string) error {
@@ -137,18 +138,13 @@ func FormatRefusalIn(dir string) error {
 		return err
 	}
 	switch n := p.Format; {
-	case n > ReposFormat:
-		return newerFormat(n)
 	case n == ReposFormat:
 		return nil
-	case n == TabsFormat:
-		return fmt.Errorf("this wiki's files are in format %d; this Zonewiki keeps each space in a repository of its own (format %d). Back the folder up, then run zonewiki format (--dry-run shows what it will do) and start again",
-			n, ReposFormat)
-	case n > 0:
-		return formatTooOld(n)
+	case n != 0:
+		return formatNotServed(n)
 	}
 	if err := splitWikiErrorIn(dir); err != nil {
-		return err // a wiki in ReposFormat that lost its format file: put it back, never 0.9
+		return err // a wiki in ReposFormat that lost its format file: put it back
 	}
 	switch old, names, err := filesWithoutFormat(dir); {
 	case err != nil:
@@ -167,26 +163,51 @@ func newerFormat(n int) error {
 	return newerFormatError(fmt.Sprintf("format %d (%s)", n, FormatFileName), ReposFormat)
 }
 
-// formatTooOld: FormatRefusalIn's words for a wiki in format n, below
-// TabsFormat (0: served before the format file), which zonewiki format
-// doesn't take on: Zonewiki 0.9 takes it to TabsFormat first.
-func formatTooOld(n int) error {
-	return fmt.Errorf("this wiki's files are in format %d (%s; 0: none, from before the file), older than zonewiki format takes on: start it once with Zonewiki 0.9, which takes it to format %d, then run zonewiki format and start again",
-		n, OldFormatFileName, TabsFormat)
+// runsOn08: what every refusal of a wiki from Zonewiki 0.8 or older says
+// of it: no way into this release is built, and the way on it has.
+const runsOn08 = "this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8"
+
+// NoUpgradeFrom08: runsOn08 for the commands' own texts (an import's
+// report, the command upgrade).
+func NoUpgradeFrom08() string { return runsOn08 }
+
+// formatNotServed: why a wiki in format n, not ReposFormat, isn't
+// opened: a newer Zonewiki's (newerFormat); TabsFormat, which zonewiki
+// format moves (the git store's command: a build on another store,
+// openStore, names the git store's build); or an older one, for which
+// nothing is built (runsOn08), an archive of it neither, as an import
+// leaves the wiki in its format.
+func formatNotServed(n int) error {
+	switch {
+	case n > ReposFormat:
+		return newerFormat(n)
+	case n == TabsFormat && openStore != nil:
+		return fmt.Errorf("this wiki's files are in format %d, one git repository, which this build's store doesn't read: "+
+			"take a snapshot of its folder and run zonewiki format of the build with the git store, which serves it then", n)
+	case n == TabsFormat:
+		return fmt.Errorf("this wiki's files are in format %d; this Zonewiki keeps each space in a repository of its own (format %d). "+
+			"Stop the Zonewiki that serves it, if one does, take a snapshot of its folder, then run zonewiki format (--dry-run shows what it will do) and start again",
+			n, ReposFormat)
+	case n > 0:
+		return fmt.Errorf("this wiki's files are in format %d (%s), from Zonewiki 0.8 or older: %s. "+
+			"An archive of it (zonewiki export) is no way in either: imported, it is in the same format", n, OldFormatFileName, runsOn08)
+	}
+	return fmt.Errorf("this wiki has no format file, as one of Zonewiki 0.8 or older from before %s: %s. "+
+		"An archive of it (zonewiki export) is no way in either. If it had the file and lost it, restore it from a backup", OldFormatFileName, runsOn08)
 }
 
 // formatNone: FormatRefusalIn's words for the folder dir, served before
 // and without a format file: where a store that keeps a wiki whole has
 // its database there (openStore: SQLite), a wiki that lost the file,
-// told to put it back; else one from before it (formatTooOld). An error
+// told to put it back; else one from before it (formatNotServed). An error
 // too where the database can't be looked for.
 func formatNone(dir string) error {
 	if openStore == nil {
-		return formatTooOld(0)
+		return formatNotServed(0)
 	}
 	switch _, err := os.Lstat(filepath.Join(dir, DBName)); {
 	case errors.Is(err, fs.ErrNotExist):
-		return formatTooOld(0)
+		return formatNotServed(0)
 	case err != nil:
 		return fmt.Errorf("%s can't be looked for in %s, to see whether the wiki there lost its %s (%v)", DBName, dir, FormatFileName, err)
 	}

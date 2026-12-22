@@ -1,7 +1,7 @@
 // zonewiki format's check that the wiki is still as it was staged,
-// asked once more right before the switch: a Zonewiki of 0.8 or older
-// takes no lock, so one that still serves the wiki shows only by what it
-// writes. What it wrote since would go to the archive unsaid.
+// asked once more right before the switch: the folder's lock keeps a
+// Zonewiki away, but no editor, script or git, which show only by what
+// they write. What was written since would go to the archive unsaid.
 
 package main
 

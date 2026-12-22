@@ -257,16 +257,15 @@ func TestFormatJournalNamesTheOldFormat(t *testing.T) {
 	}
 }
 
-// Before it changes anything a run says that the Zonewiki serving the
-// wiki must be stopped, as one of 0.8 or older can't be seen: on the
-// first line of stderr, in a dry run and with --json too. Not where there
-// is nothing to do.
-func TestFormatSaysStopTheServerFirst(t *testing.T) {
+// A run that finds the folder's lock free says nothing of a Zonewiki to
+// stop: every one that served a wiki in format 3 takes the lock, so one
+// that still does is refused as running.
+func TestFormatWithTheLockSaysNothingOfAServer(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	formatFrameWrite(t, dir, "left.md", "# Left\n")
 	for _, args := range [][]string{{"--dry-run"}, {"--dry-run", "--json"}, {"--json"}} {
 		code, out, errs := formatStageRun(t, getenv, nil, args...)
-		if code != 0 || !strings.HasPrefix(errs, "zonewiki format: stop the Zonewiki that serves "+dir+" first") || !json.Valid([]byte(out)) && len(args)+len(out) > 1 && args[len(args)-1] == "--json" {
+		if code != 0 || errs != "" || !json.Valid([]byte(out)) && len(args)+len(out) > 1 && args[len(args)-1] == "--json" {
 			t.Errorf("%v: exit %d: %s %s", args, code, out, errs)
 		}
 	}

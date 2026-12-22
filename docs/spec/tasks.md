@@ -2701,7 +2701,7 @@ The delete of a list in a private space drops its pins and tabs in its user's ow
 A tab that is wrong (written by hand) is left out and logged, and a set is mended as a save would be refused, never dropped whole: of several Open entries the first is kept, of two tabs with one name the first (one left out claims no name), of more than 12 filter tabs the first 12, filter tabs without Open get the default's Open first, your own tabs of All tasks keep no Open; what is left out is logged.
 A set with Open alone is a set, kept as it is (`tabsFrom`).
 
-**Older wikis**: a wiki of format 2 kept a view's tabs in `labels`, `limit` and `view`; Zonewiki 0.9 makes them its tabs and Opens on, and this release refuses the wiki until it has (The data format in `docs/spec/deployment.md`).
+**Older wikis**: a wiki of format 2 kept a view's tabs in `labels`, `limit` and `view`; this release doesn't open such a wiki (The data format in `docs/spec/deployment.md`).
 
 A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its mail with a wrong tab); the next save of those settings writes them without it.
 It is read leniently (a value of another kind as text, a list without a name left out, a name twice once, unknown keys kept and written back A–Z: `"mine": true` is no settings, a `default` of before 2026-11 is a key Zonewiki doesn't know) and written in one format; a file that is there but unreadable refuses every write (`ReadListsStrict`: never an empty registry, which would drop every list).

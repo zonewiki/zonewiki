@@ -273,9 +273,6 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	if r.checkFormat() {
 		return len(r.refused) == 0
 	}
-	if len(r.refused) == 0 { // before anything is changed; a Zonewiki that takes the lock was refused as running
-		fmt.Fprintf(r.stderr, "zonewiki format: stop the Zonewiki that serves %s first, if one still does: Zonewiki 0.8 and older take no lock, so the format can't see one\n", r.data)
-	}
 	if err := store.FolderOwnerError(r.data); err != nil { // a switch taken on too: it asks git, and what it writes has to be the wiki's user's
 		r.refuse("owner", "%v", err)
 		return false
@@ -308,7 +305,7 @@ func (r *formatRun) refuse(word, text string, args ...any) {
 // 4 beside the archive a switch leaves (with what to write, as
 // store.FormatCutOffIn says: never "start it", nor "move it away" alone,
 // after which a start would make the root a repository over the
-// spaces'), below 3 otherwise ("start it"), with 0.8's journal there (an
+// spaces'), below 3 otherwise in the start's words, with 0.8's journal there (an
 // older step unfinished), above 4, with a journal past the stage or any
 // journal below 3 (the tombstone lost or taken back), in 4 without a
 // journal but with what a switch leaves only cut off (checkCutOff), in 3
@@ -341,13 +338,23 @@ func (r *formatRun) checkFormat() bool {
 		if r.checkCutOff() {
 			break
 		}
-		r.refuse("format", "the wiki is in format %d: start Zonewiki once on it, which takes it to format %d, then format it", p.Format, store.TabsFormat)
+		r.refuse("format", "%s", formatNotServedWords(r.data))
 	default:
 		if !r.checkCutOff() {
 			r.checkOldFormatAtRoot()
 		}
 	}
 	return false
+}
+
+// formatNotServedWords: why the wiki in dir, in a format before 4, isn't
+// taken, in the words of a start (store.FormatRefusalIn), which refuses
+// every wiki in one; a folder that is none yet passes it, and is said so.
+func formatNotServedWords(dir string) string {
+	if err := store.FormatRefusalIn(dir); err != nil {
+		return err.Error()
+	}
+	return fmt.Sprintf("%s holds no wiki yet: a start on it makes one, in format %d", dir, store.ReposFormat)
 }
 
 // checkOldFormatAtRoot: a wiki in format 3 says so in its root file alone,
@@ -367,12 +374,15 @@ func (r *formatRun) checkOldFormatAtRoot() {
 }
 
 // checkOlderStep: 0.8's journal of its move into spaces/ not there (an
-// older step unfinished, which that release's start takes on).
+// older step unfinished, which only 0.8 finishes; beside a wiki in format
+// 3, which 0.8 doesn't open, the folder is of no one release).
 func (r *formatRun) checkOlderStep() {
 	moving := filepath.Join(store.StateDirIn(r.data), "spaces-move.json")
 	switch _, err := os.Lstat(moving); {
+	case err == nil && r.format >= store.TabsFormat:
+		r.refuse("format", "%s is there, a move into spaces/ that Zonewiki 0.8 began, beside a wiki in format %d, which 0.8 never wrote: restore the wiki's whole folder from one backup", moving, r.format)
 	case err == nil:
-		r.refuse("format", "%s is there: an older step is unfinished; start Zonewiki once with the release that takes it", moving)
+		r.refuse("format", "%s is there, a move into spaces/ that Zonewiki 0.8 began and didn't finish: only Zonewiki 0.8 finishes it; %s", moving, store.NoUpgradeFrom08())
 	case !errors.Is(err, fs.ErrNotExist):
 		r.refuse("format", "%s can't be looked for (%v)", moving, err)
 	}
@@ -463,16 +473,16 @@ func (r *formatRun) listIgnored() {
 // checkStateTracked: refused where the wiki's git keeps a file of .zone/
 // (the settings and their hashes among them), on the disk or not: a
 // space's first commit never holds one, so the stage would stop on it.
-// Zonewiki 0.9's start is what takes them out (its UntrackState). Nothing
-// more where git can't say: checkGit refused it.
+// The commands said take them out of git and leave them on the disk.
+// Nothing more where git can't say: checkGit refused it.
 func (r *formatRun) checkStateTracked() {
 	res := r.sys.git(r.data, "ls-files", "-z", "--cached", "--", people.StateDirName)
 	names := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
 	if res.Code != 0 || names[0] == "" {
 		return
 	}
-	r.refuse("git", "the wiki's git keeps %s (%d in %s/), Zonewiki's own files, which go into no space's history: start the wiki once with "+
-		"Zonewiki 0.9, which takes them out of git and leaves them on the disk, then stop it and run zonewiki format again",
+	r.refuse("git", "the wiki's git keeps %s (%d in %s/), Zonewiki's own files, which go into no space's history. In the wiki's folder, "+
+		"run git rm -r -q --cached .zone, then git commit -m \"Take .zone out of git\" (the files stay on the disk), and run zonewiki format again",
 		strings.Join(firstOfNames(names), ", "), len(names), people.StateDirName)
 }
 
