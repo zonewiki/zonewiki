@@ -272,3 +272,54 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 		t.Errorf("search by keywords got better than its floor: raise it in tests/retrieval/floors.json\n%s", out.String())
 	}
 }
+
+// --sample's copy goes on every way out: a sample refused (files at its
+// top, which no one is asked to move into main/), and one measured no
+// further (no questions' file). The sample is only read, reached through
+// a link too.
+func TestEvalSampleCopyGoesWhereEvalFails(t *testing.T) {
+	refused, stopped, link := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "sample")
+	for _, page := range []string{filepath.Join(refused, "x.md"), filepath.Join(stopped, "main", "x.md")} {
+		if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(page, []byte("# X\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(stopped, link); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
+	for name, c := range map[string]struct{ sample, holds, says string }{
+		"refused":        {refused, "x.md", "nothing moved"},
+		"no questions":   {stopped, "main/x.md", "Can't read"},
+		"through a link": {link, "main/x.md", "Can't read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := wikitest.New(t, nil)
+			old, oldSettings := wk.Store.Cfg, wk.Store.Settings()
+			t.Cleanup(func() { wk.Store.Cfg = old; wk.Store.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
+			wikitest.RestartSearch(wk)
+			tmp := t.TempDir()
+			t.Setenv("TMPDIR", tmp)
+			var out, errOut bytes.Buffer
+			if code := evalMain(wk, []string{"--sample", c.sample, filepath.Join(refused, "none.json")}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), c.says) {
+				t.Errorf("exit %d, %q, want 1 saying %q", code, errOut.String(), c.says)
+			}
+			if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+				t.Errorf("the copy is left: %v, %v", left, err)
+			}
+			var files []string
+			if err := filepath.WalkDir(c.sample+"/", func(p string, d os.DirEntry, err error) error {
+				if err == nil && !d.IsDir() {
+					rel, _ := filepath.Rel(c.sample, p)
+					files = append(files, filepath.ToSlash(rel))
+				}
+				return err
+			}); err != nil || strings.Join(files, " ") != c.holds {
+				t.Errorf("the sample holds %q, %v, want %q alone", files, err, c.holds)
+			}
+		})
+	}
+}
