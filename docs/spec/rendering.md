@@ -103,7 +103,8 @@ Zonewiki makes no PDF itself: no renderer on the server, and the file looks as t
 - **Folded sections** print unfolded (`beforeprint`, see Folding sections).
 - **Print…** (`printPage` in `js/pagemenu.js`) does two things Ctrl+P can't:
   the tab's title is the page's title while the dialog is open, so the file is named "Garden plan.pdf", not "Garden plan — Zonewiki.pdf";
-  and on a dark screen the Mermaid diagrams are drawn again in the light theme first (`diagramsForPaper` in `js/figures.js`), and in the dark one after (`afterprint`).
+  and on a dark screen the Mermaid diagrams are drawn again in the light colours first (`diagramsForPaper` in `js/figures.js`), and in the dark ones after (`afterprint`).
+  The browser's own Ctrl+P on a dark screen prints them as they are, since drawing takes longer than `beforeprint` waits.
 
 ### Table of Contents
 
@@ -478,10 +479,11 @@ The source-side text functions agree with the parser:
 
 ### Diagrams
 
-**Diagrams** (Mermaid): a ` ```mermaid ` fence becomes `<div class="mermaid-diagram">` with the SVG (`securityLevel: 'strict'`: no scripts or click handlers from a diagram's text), when the browser prefers dark in the dark sheet's own colours (`darkColours` in `js/figures.js` reads them from the stylesheet's variables, so those it reads stay plain `#hex`).
+**Diagrams** (Mermaid): a ` ```mermaid ` fence becomes `<div class="mermaid-diagram">` with the SVG (`securityLevel: 'strict'`: no scripts or click handlers from a diagram's text), in the sheet's own colours, light or dark (`diagramColours` in `js/figures.js` reads them from the stylesheet's variables, so those it reads stay plain `#hex`; for paper from an element with `.on-paper`, which has the light ones on a dark screen too).
+When the system turns light or dark while the page is open, what is drawn is drawn again (`redrawDiagrams`, as for paper).
 A label's HTML (`<b>`, `<br>`) stays, but not what makes or submits a form, a refresh or a frame, nor ids and names: Mermaid cleans labels with DOMPurify's defaults, which keep form controls, so `js/figures.js` gives it its own list (`dompurifyConfig`, which a diagram's `%%{init}%%` can't change: `secure`) and takes those out of the drawn SVG before it goes into the page (`defuseDiagram`; No form in a page posts to Zonewiki in `docs/spec/security.md`).
 A diagram that doesn't parse keeps its source, with a `.mermaid-error` line under it (`Diagram: <Mermaid's message>`).
-The SVGs are kept per source and theme (the last 50), so the editor's preview, redrawn as you type, doesn't flash the source.
+The SVGs are kept per source and scheme (the last 50), so the editor's preview, redrawn as you type, doesn't flash the source.
 
 ### Figures and the rest of the page
 
@@ -1041,17 +1043,19 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
     So what stands on the accent (`--btn-primary` is the same colour, a filled button's ground) takes `--btn-primary-fg` or `--bg`, white or paper in light and dark ink in dark, never `white`.
   - `--bg` is the page's ground, `--nav-bg` a sidebar's and the phone's bar, `--surface` the sheet, dialogs and menus, `--field` a field's and a quiet button's, `--code-bg` code's.
     In dark `--field`, `--picked`, `--row-picked`, `--border` and the notices' grounds are see-through: what floats over text needs `--surface` under it.
+  - What one types into or picks from has a frame of its own, `--field-border`, 2:1 against the sheet and the field; buttons, cards and lines have `--border`, and a field inside a framed box (`.chip-input`, `.pick`, `.task-prop`) has neither frame nor ground.
   - Three shadows: `--sheet-shadow`, `--btn-primary-shadow` under a filled button, and `--float-shadow` for what floats (menus, dialogs, toasts), with a light edge in dark, where a shadow alone doesn't show; `--shadow` lifts a card under the pointer.
     Print has none.
   - Highlighted code has Zonewiki's colours (`--code-keyword` and its neighbours), laid over the vendored themes', whose light one is too faint on `--code-bg`.
   - A callout's ground is `--callout-tint` of its colour.
   - What is chosen stands on `--picked`, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
+    On what the accent fills, where that can't be seen, it is inside, in `--btn-primary-fg`: one rule for all of them, under Reset in `style.css`.
   - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.
     An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows and the read rows of Updates still have thinner ones, named in the test's list.
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
   - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
-  - `tests/test_look.py` checks the steps, the ink on what the accent fills, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
+  - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
 - No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
 - Big screens (≥1320px): page views get side columns, TOC left and links right (see Side columns in `docs/spec/routes.md`); the text keeps its width.

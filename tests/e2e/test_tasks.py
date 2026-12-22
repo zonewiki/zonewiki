@@ -2766,6 +2766,8 @@ def test_bulk_tag_dialog_three_states(page, wiki):
     expect(y).to_have_attribute("aria-checked", "mixed")
     expect(y.locator(".bulk-tag-count")).to_have_text("1 of 2")
     expect(page.locator("#bulk-tag-input")).to_be_focused()
+    # The box is the field: the input in it has neither a frame nor a ground.
+    expect(page.locator("#bulk-tag-input")).to_have_css("background-color", "rgba(0, 0, 0, 0)")
     y.click()
     expect(y).to_have_attribute("aria-checked", "true")
     x.click()

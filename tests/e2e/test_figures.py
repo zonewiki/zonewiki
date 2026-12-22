@@ -4,6 +4,7 @@ another host or a Content-Security-Policy violation."""
 
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 from editor_driver import page_editor
@@ -183,17 +184,53 @@ def test_a_diagram_makes_no_form(page, wiki):
     assert (wiki.root / "main/victim.md").exists()
 
 
-def test_a_diagram_on_a_dark_screen_has_the_sheets_colours(new_page, wiki):
-    wiki.write("main/chart", "# Chart\n\n```mermaid\ngraph LR\n  A[Seeds] --> B[Bed]\n```\n")
+CHART = "# Chart\n\n```mermaid\ngraph LR\n  A[Seeds] --> B[Bed]\n```\n"
+
+
+def expect_node_colours(page, on_paper=False):
+    """The chart's first node has the look's colours, as the screen is or as on paper."""
+    ground, frame = page.evaluate("""paper => {
+        const probe = document.body.appendChild(document.createElement('i'));
+        if (paper) probe.className = 'on-paper';
+        const colours = ['--btn-bg', '--accent'].map(name => {
+            probe.style.color = `var(${name})`;
+            return getComputedStyle(probe).color; });
+        probe.remove();
+        return colours; }""", on_paper)
+    node = page.locator(".mermaid-diagram .node rect").first
+    expect(node).to_have_css("fill", ground)
+    expect(node).to_have_css("stroke", frame)
+    return ground
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_diagram_has_the_sheets_colours(new_page, wiki, scheme):
+    wiki.write("main/chart", CHART)
+    page = new_page(color_scheme=scheme)
+    page.goto("/page/main/chart")
+    expect_node_colours(page)
+
+
+def test_diagrams_follow_the_systems_scheme(page, wiki):
+    # The system turns dark in the evening while the page is open, and light again.
+    wiki.write("main/chart", CHART)
+    page.goto("/page/main/chart")
+    light = expect_node_colours(page)
+    page.emulate_media(color_scheme="dark")
+    dark = expect_node_colours(page)
+    page.emulate_media(color_scheme="light")
+    assert expect_node_colours(page) == light != dark
+
+
+def test_print_draws_light_diagrams_on_a_dark_screen(new_page, wiki):
+    wiki.write("main/chart", CHART)
     page = new_page(color_scheme="dark")
     page.goto("/page/main/chart")
-    node = page.locator(".mermaid-diagram .node rect").first
-    expect(node).to_be_visible()
-    drawn = node.evaluate("e => [getComputedStyle(e).fill, getComputedStyle(e).stroke]")
-    named = page.evaluate("""['--btn-bg', '--accent'].map(name => {
-        const probe = document.body.appendChild(document.createElement('i'));
-        probe.style.color = `var(${name})`;
-        const colour = getComputedStyle(probe).color;
-        probe.remove();
-        return colour; })""")
-    assert drawn == named
+    dark = expect_node_colours(page)
+    page.evaluate("window.print = () => { window.printed = true; }")
+    page.locator(".page-menu-btn").click()
+    page.get_by_role("menuitem", name="Print…").click()
+    page.wait_for_function("window.printed")
+    assert expect_node_colours(page, on_paper=True) != dark
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    assert expect_node_colours(page) == dark

@@ -89,28 +89,44 @@ async function renderMath(root, anchor) {
   });
 }
 
-// The SVG of each diagram drawn, by theme and source, so the editor's
+// The SVG of each diagram drawn, by scheme and source, so the editor's
 // preview, which is redrawn as you type, doesn't flash the source.
 const svgs = new Map();
 let diagrams = 0;
 
+const darkScreen = matchMedia('(prefers-color-scheme: dark)');
+
 // Paper is light: on a dark screen the page's diagrams are drawn again in
-// the light theme before it is printed (on), and in the screen's after (off).
+// the light colours before it is printed (on), and in the screen's after (off).
 let forPaper = false;
 export async function diagramsForPaper(on) {
   if (forPaper === on) return;
   forPaper = on;
-  if (!matchMedia('(prefers-color-scheme: dark)').matches) return;
-  const drawn = [...document.querySelectorAll('.mermaid-diagram[data-source]')];
-  if (!drawn.length) return;
-  for (const div of drawn) {
-    const pre = document.createElement('pre'), code = document.createElement('code');
-    code.className = 'language-mermaid';
-    code.textContent = div.dataset.source;
-    pre.append(code);
-    div.replaceWith(pre);
-  }
-  await renderDiagrams(document, null);
+  if (darkScreen.matches) await redrawDiagrams();
+}
+
+// The system turned light or dark while the page is open.
+darkScreen.addEventListener('change', redrawDiagrams);
+
+function redrawDiagrams() {
+  return inTurn(async () => {
+    for (const div of document.querySelectorAll('.mermaid-diagram[data-source]')) {
+      const pre = document.createElement('pre'), code = document.createElement('code');
+      code.className = 'language-mermaid';
+      code.textContent = div.dataset.source;
+      pre.append(code);
+      div.replaceWith(pre);
+    }
+    await drawDiagrams(document, null);
+  });
+}
+
+// One drawing at a time: Mermaid has one theme for the whole page, so a
+// second one starting in between would change the first one's colours.
+let turn = Promise.resolve();
+function inTurn(draw) {
+  turn = turn.then(draw, draw);
+  return turn;
 }
 
 // What a diagram's text may not make: Mermaid's labels are HTML, which strict
@@ -133,18 +149,22 @@ function defuseDiagram(el) {
     .forEach(n => DIAGRAM_ATTRS.forEach(a => n.removeAttribute(a)));
 }
 
-// Mermaid's colours on a dark screen: the sheet's own (style.css, Variables),
-// read there. Mermaid computes with them, so each is one opaque #hex. What a
-// diagram numbers (pie slices, branches, a mind map's arms) takes the signs'
-// light colours in turn, with the dark ink on them.
-function darkColours() {
-  const css = getComputedStyle(document.documentElement);
+// Mermaid's colours: the sheet's own (style.css, Variables), read there, light
+// or dark; for paper on an element that is light on a dark screen too. Mermaid
+// computes with them, so each is one opaque #hex. What a diagram numbers (pie
+// slices, branches, a mind map's arms) takes the signs' colours in turn, with
+// the ink of what the accent fills on them.
+function diagramColours(dark) {
+  const paper = document.createElement('i');
+  paper.className = 'on-paper';
+  if (forPaper) document.body.append(paper);
+  const css = getComputedStyle(forPaper ? paper : document.documentElement);
   const v = name => css.getPropertyValue(name).trim();
   const [sheet, node, group, text, muted, ink] =
     ['--surface', '--btn-bg', '--code-bg', '--fg', '--muted', '--btn-primary-fg'].map(v);
-  const turns = ['--accent', '--callout-note', '--callout-warning', '--callout-important', '--due', '--diff-add-text'].map(v);
+  const turns = ['--accent', '--callout-note', '--callout-warning', '--callout-important', '--diff-add-text', '--due'].map(v);
   const colours = {
-    darkMode: true, background: sheet, textColor: text, lineColor: muted, titleColor: text,
+    darkMode: dark, background: sheet, textColor: text, lineColor: muted, titleColor: text,
     primaryColor: node, primaryTextColor: text, primaryBorderColor: v('--accent'), mainBkg: node, nodeBorder: v('--accent'),
     secondaryColor: group, secondaryTextColor: text, secondaryBorderColor: muted,
     tertiaryColor: group, tertiaryTextColor: text, tertiaryBorderColor: muted,
@@ -164,25 +184,32 @@ function darkColours() {
     Object.assign(colours, { [`pie${i + 1}`]: turn, [`cScale${i}`]: turn, [`cScaleLabel${i}`]: ink });
     if (i < 8) Object.assign(colours, { [`git${i}`]: turn, [`gitBranchLabel${i}`]: ink });
   }
+  paper.remove();
   return colours;
 }
 
+const MERMAID_CODE = 'pre > code.language-mermaid';
+
 async function renderDiagrams(root, anchor) {
-  const codes = [...root.querySelectorAll('pre > code.language-mermaid')];
+  if (root.querySelector(MERMAID_CODE)) await inTurn(() => drawDiagrams(root, anchor));
+}
+
+async function drawDiagrams(root, anchor) {
+  const codes = [...root.querySelectorAll(MERMAID_CODE)];
   if (!codes.length) return;
   try { await loadScript(MERMAID); } catch (_) { return; }
-  const dark = !forPaper && matchMedia('(prefers-color-scheme: dark)').matches;
-  const theme = dark ? 'base' : 'default';   // base: the one that takes colours
+  const dark = !forPaper && darkScreen.matches;
   // strict: no scripts or click handlers from a diagram's text.
   window.mermaid.initialize({
-    startOnLoad: false, securityLevel: 'strict', theme, themeVariables: dark ? darkColours() : {}, suppressErrorRendering: true, dompurifyConfig: DIAGRAM_PURIFY,
+    startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, dompurifyConfig: DIAGRAM_PURIFY,
+    theme: 'base', themeVariables: diagramColours(dark),   // base: the one that takes colours
     secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'dompurifyConfig'],
   });
   for (const code of codes) {
     const pre = code.parentElement;
     if (!pre.parentNode) continue;
     const src = code.textContent;
-    const key = theme + '\n' + src;
+    const key = `${dark ? 'dark' : 'light'}\n${src}`;
     let svg = svgs.get(key);
     if (svg === undefined) {
       try {

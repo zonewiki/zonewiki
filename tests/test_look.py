@@ -1,11 +1,11 @@
 """The look's scale (Styling guidelines in docs/spec/rendering.md), read from
 the stylesheets, no browser: every text size and corner is one of the few
 steps or an exception named here with its reason, what is filled with the
-accent has the ink made for it, every var() names a variable that is defined,
+accent has the ink made for it and a focus ring to be seen there, every var() names a variable that is defined,
 every opacity is on a list with its reason, and the pairs of colours listed
 here (:root's text colours on its grounds, the callouts, a search's hit, the
-Sharing chip, notices, a diff, the task cards) have the contrast they need,
-light and dark, a see-through colour laid on what is under it. A colour
+Sharing chip, notices, a diff, the task cards, the fields' frames, what the
+diagrams number) have the contrast they need, light and dark, a see-through colour laid on what is under it. A colour
 written out in a rule and what an opacity leaves of a contrast are not
 measured.
 
@@ -52,6 +52,10 @@ FILLED_WITHOUT_TEXT = {
     ".bulk-tag-row[aria-checked=\"true\"] .bulk-tag-box": "its tick has the box's own ink, --bg",
     ".tasks-datepicker .dp-selected:hover": "the ink is .dp-selected's",
 }
+
+# Filled with the accent, and the keyboard never stops on it: a count, a badge.
+NEVER_FOCUSED = {".menu-count", ".module-new", ".place-pill", ".hist-badge", ".changes-new", ".updates-count",
+                 ".mention-me", ".task-new"}
 
 # Variables no stylesheet defines: what sets them.
 SET_FROM_JS = {"--edit-bar-shift": "js/editor.js"}
@@ -154,7 +158,7 @@ def look_colours(rules, dark):
     """The variables of :root, in dark with the dark block's over them."""
     found = {}
     for around, selector, decls in rules:
-        if selector == ":root" and (not around or dark and around == ("@media screen and (prefers-color-scheme: dark)",)):
+        if ":root" in selector.split(", ") and (not around or dark and around == ("@media screen and (prefers-color-scheme: dark)",)):
             found.update(d for d in decls if d[0].startswith("--"))
     return found
 
@@ -230,17 +234,50 @@ def test_text_on_the_accent_has_the_ink_made_for_it(look_rules):
     assert set(FILLED_WITHOUT_TEXT) - bare == set(), "changed since: take it off the list"
 
 
-def test_what_the_diagrams_read_is_plain_hex(look_rules):
-    """Mermaid computes with its colours, so js/figures.js may read only #hex."""
+def test_the_focus_ring_shows_on_what_the_accent_fills(look_rules):
+    """The browser's ring takes the accent, which is the ground there: these
+    have one inside, in the ink they are filled for."""
+    filled = {selector.removesuffix(":hover") for _, selector, decls in look_rules
+              if dict(decls).get("color") in INKS and "::" not in selector
+              and any(dict(decls).get("background", "").startswith(f"var({fill})") for fill in FILLS)}
+    # The ring's rule is one :is(…):focus-visible.
+    [(ringed, ring)] = [(selector, dict(decls)) for _, selector, decls in look_rules
+                        if "var(--btn-primary-fg)" in dict(decls).get("outline", "")]
+    named = {s.removesuffix(":hover") for s in re.fullmatch(r":is\((.+)\):focus-visible", ringed)[1].split(", ")}
+    assert ring["outline"].startswith("2px solid") and int(ring["outline-offset"].removesuffix("px")) <= -2
+    assert filled - NEVER_FOCUSED - named == set(), "add it to the ring's rule, or to the list if nothing focuses it"
+    assert (named | NEVER_FOCUSED) - filled == set(), "no longer filled: take it off the rule or the list"
+
+
+def test_a_fields_frame_is_the_fields_own(look_rules):
+    """--field-border around what one types into or picks from, --border around
+    everything else (a file field's own button is a button)."""
+    field = re.compile(r"(^|[\s:(,>])(input|select|textarea)\b|-textarea\b|#modal-(filter|sort|where)\b"
+                       r"|\.(chip-input|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$")
+    wrong = [(selector, value) for _, selector, decls in look_rules for prop, value in decls
+             if prop in ("border", "border-color") and "::" not in selector and ":hover" not in selector
+             and ("var(--border)" if field.search(selector) else "var(--field-border)") in value]
+    assert wrong == []
+
+
+def diagram_colours():
+    """(the function of js/figures.js that gives Mermaid its colours, the
+    variables what is numbered takes in turn)."""
     script = (PUBLIC / "js/figures.js").read_text(encoding="utf-8")
-    body = script[script.index("function darkColours()"):script.index("async function renderDiagrams(")]
-    read = set(re.findall(r"'(--[\w-]+)'", body))
-    dark = look_colours(look_rules, dark=True)
+    body = script[script.index("function diagramColours("):script.index("const MERMAID_CODE")]
+    return body, re.findall(r"'(--[\w-]+)'", re.search(r"const turns = \[(.+?)\]", body)[1])
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_what_the_diagrams_read_is_plain_hex(look_rules, dark):
+    """Mermaid computes with its colours, so js/figures.js may read only #hex."""
+    read = set(re.findall(r"'(--[\w-]+)'", diagram_colours()[0]))
+    names = look_colours(look_rules, dark)
 
     def plain(value):
         inner = re.fullmatch(r"var\((--[\w-]+)\)", value)
-        return plain(dark[inner[1]]) if inner else bool(re.fullmatch(r"#[0-9a-f]{6}", value))
-    assert read and {name for name in read if not plain(dark[name])} == set()
+        return plain(names[inner[1]]) if inner else bool(re.fullmatch(r"#[0-9a-f]{6}", value))
+    assert read and {name for name in read if not plain(names[name])} == set()
 
 
 # ── Opacities ────────────────────────────────────────────────────────────────
@@ -298,10 +335,6 @@ CARD_TINTS = (("--overdue", 8), ("--due-today", 7), ("--due-soon", 5), ("--due-u
 NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
            ("--diff-add-text", "--diff-add-bg"), ("--diff-del-text", "--diff-del-bg"))
 
-# Not measured: --border as a field's frame, which should have 3:1. It is
-# Gernot's own value (.16, decided 2026-12-22) and gives 1.3 in light and 1.5
-# in dark; the nearest that passes is .54 in light and .41 in dark.
-
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
 def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
@@ -318,6 +351,14 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
 
     for ground in ("--btn-primary", "--btn-primary-hover"):
         pair(f"a filled button's word on {ground}", colour("--btn-primary-fg"), colour(ground))
+    # A field's frame lies on its own ground, on the sheet. 2:1 is under the 3:1
+    # WCAG asks for a control's edge: Gernot's choice (2026-12-22).
+    field = laid_on(colour("--field"), colour("--surface"))
+    frame = laid_on(colour("--field-border"), field)
+    pair("a field's frame on the field", frame, field, 2)
+    pair("a field's frame on the sheet", frame, colour("--surface"), 2)
+    for turn in (*diagram_colours()[1], "--muted", "--overdue"):   # the last two: a gantt's done and critical
+        pair(f"a diagram's word on {turn}", colour("--btn-primary-fg"), colour(turn))
     pair("#111 on the hit jumped to", colour("#111"), colour("--hit-current"))
     for under in UNDER:
         base = colour(under)

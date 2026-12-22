@@ -1177,3 +1177,35 @@ def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
             " return out; }")
         assert missed == [], (sel, missed)
     page.screenshot(path=str(SCREENSHOT_DIR / "top-bar-641-overflow.png"), clip={"x": 0, "y": 0, "width": 641, "height": 90})
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_focus_shows_on_what_the_accent_fills(new_page, wiki, scheme):
+    # A filled button and the active tab: the ring isn't in the colour under it.
+    page = new_page(color_scheme=scheme)
+
+    def ring(target):
+        page.keyboard.press("Tab")   # the keyboard is in use: focus() shows the ring
+        target.focus()
+        return target.evaluate("""e => { const s = getComputedStyle(e);
+            return [s.outlineStyle, s.outlineWidth, parseFloat(s.outlineOffset) < 0, s.outlineColor === s.color,
+                    s.outlineColor !== s.backgroundColor]; }""")
+
+    page.goto("/new")
+    shown = ["solid", "2px", True, True, True]
+    assert ring(page.get_by_role("button", name="Create", exact=True)) == shown
+    page.goto("/tasks")
+    assert ring(page.locator(".view-tabs button.active").first) == shown
+
+
+def test_links_outside_a_pages_text_have_the_links_colour(page, wiki):
+    # Not the browser's own blue.
+    wiki.write("main/garden", "# Garden\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-m", "A garden")
+    page.goto("/help")
+    link = page.evaluate("""() => { const i = document.body.appendChild(document.createElement('i'));
+        i.style.color = 'var(--link)'; return getComputedStyle(i).color; }""")
+    expect(page.locator(".help-next")).to_have_css("color", link)
+    page.goto("/history/main/garden")
+    expect(page.locator(".hist-intro a").first).to_have_css("color", link)

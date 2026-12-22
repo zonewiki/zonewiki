@@ -23,13 +23,15 @@
 /* ── Variables ─────────────────────────────────────────────────────────────── */
 
 /* Zonewiki's look, shared with zonewiki.com and Zonewiki CP's pages: warm paper and
-   ink, a deep green accent, serif headings over a system sans. */
-:root {
+   ink, a deep green accent, serif headings over a system sans. .on-paper has the
+   light colours on a dark screen too: js/figures.js reads a printed diagram's there. */
+:root, .on-paper {
   --bg:           #f6f4ee;
   --fg:           #1d1f1c;
   --muted:        #5a5d55;
   --border:       rgba(60, 54, 34, .16);
   --border-strong: rgba(60, 54, 34, .34);   /* under a table's head */
+  --field-border: rgba(60, 54, 34, .36);   /* the frame of what one types into or picks from */
   --nav-bg:       #f6f4ee;   /* a sidebar's ground, the phone's bar */
   --code-bg:      #edebe4;
   --link:         #2f6b58;
@@ -90,8 +92,6 @@
   --code-value:         #245a8c;
   --code-string:        #2a6140;
   --code-builtin:       #7f4a08;
-  --code-tag:           var(--accent);
-  --code-comment:       var(--muted);
   --diff-add-text:      #2e7048;
   --diff-add-bg:        #edf5ef;
   --diff-del-text:      var(--link-missing);
@@ -142,6 +142,7 @@
     --muted:        #a3bdb8;
     --border:       rgba(190, 230, 220, .16);
     --border-strong: rgba(190, 230, 220, .34);
+    --field-border: rgba(190, 230, 220, .26);
     --nav-bg:       #06151a;
     --code-bg:      #122a30;
     --link:         #8ce0c3;
@@ -210,6 +211,12 @@ button, input, select, textarea { font-family: inherit; }
 option { background: var(--surface); color: var(--fg); }
 ::placeholder { color: var(--muted); opacity: 1; }
 :focus-visible { outline-color: var(--accent); }   /* the browser's own ring, where no rule draws one */
+/* On what is filled with the accent that ring can't be seen: a ring inside it,
+   in its ink, which no box around it cuts off. */
+:is(.btn-primary, .page-tag:hover, .search-chip[aria-pressed="true"], .task-undo-btn:hover, .view-tabs button.active,
+  .tasks-datepicker .dp-selected, .task-menu .task-menu-row button[aria-pressed="true"]):focus-visible {
+  outline: 2px solid var(--btn-primary-fg); outline-offset: -3px;
+}
 
 /* ── Base ──────────────────────────────────────────────────────────────────── */
 
@@ -851,7 +858,7 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 .help-content > h1:first-child { margin-top: 0; }
 .help-content img { max-width: 100%; height: auto; }
 .help-pager { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
-.help-pager .help-next { margin-left: auto; text-align: right; }
+.help-pager .help-next { margin-left: auto; text-align: right; color: var(--link); }
 /* Sections stand apart by size and space, without rules. */
 .page-content :is(h1, h2, h3) { font-family: var(--serif); font-weight: 600; }
 .page-content h1 { font-size: var(--text-xxl); line-height: 1.15; letter-spacing: -.01em; margin: 3rem 0 1rem; }
@@ -1124,8 +1131,8 @@ article.page-content[data-rendered], .zv-host, #editor-preview { font-size: var(
 .hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable, .hljs-section { color: var(--code-value); }
 .hljs-meta .hljs-string, .hljs-regexp, .hljs-string { color: var(--code-string); }
 .hljs-built_in, .hljs-symbol, .hljs-bullet { color: var(--code-builtin); }
-.hljs-name, .hljs-quote, .hljs-selector-pseudo, .hljs-selector-tag { color: var(--code-tag); }
-.hljs-code, .hljs-comment, .hljs-formula { color: var(--code-comment); }
+.hljs-name, .hljs-quote, .hljs-selector-pseudo, .hljs-selector-tag { color: var(--accent); }
+.hljs-code, .hljs-comment, .hljs-formula { color: var(--muted); }
 .hljs-subst, .hljs-emphasis, .hljs-strong { color: var(--fg); }
 .hljs-addition { color: var(--diff-add-text); background-color: var(--diff-add-bg); }
 .hljs-deletion { color: var(--diff-del-text); background-color: var(--diff-del-bg); }
@@ -1234,7 +1241,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .modal textarea,
 .login-form input {
   padding: .5rem .75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-m);
   background: var(--field);
   color: var(--fg);
@@ -1258,7 +1265,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 /* For: whom the page is for (/new?for=…). */
 .new-page-form select {
   display: block; width: 100%; margin-bottom: 1rem; padding: .45rem .6rem; font: inherit;
-  color: var(--fg); background: var(--field); border: 1px solid var(--border); border-radius: var(--radius-m);
+  color: var(--fg); background: var(--field); border: 1px solid var(--field-border); border-radius: var(--radius-m);
 }
 .new-page-form .promote-check { display: block; margin-bottom: 1rem; }
 .new-page-actions, .import-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -1458,7 +1465,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 
 #modal-sort {
   padding: .45rem .55rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-m);
   background: var(--field);
   color: var(--fg);
@@ -1496,7 +1503,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 }
 #modal-where {
   padding: .2rem .45rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-m);
   background: var(--field);
   color: var(--fg);
@@ -2021,7 +2028,7 @@ kbd {
 .notes-filter { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
 .notes-filter input {
   flex: 1; min-width: 0; padding: .4rem .65rem;
-  border: 1px solid var(--border); border-radius: var(--radius-m);
+  border: 1px solid var(--field-border); border-radius: var(--radius-m);
   background: var(--field); color: var(--fg); font: inherit; font-size: var(--text-s);
 }
 .notes-filter input:focus { outline: 2px solid var(--link); outline-offset: -1px; }
@@ -2092,7 +2099,7 @@ kbd {
 /* Not active: said beside the name ("Active" isn't, as most are). */
 .user-status { display: inline-block; padding: 0 .45rem; border: 1px solid var(--border); border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: .08em; }
 .user-status-waiting { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.users-table select, .users-invite select, .space-end select { font-size: var(--text-s); padding: .25rem .3rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.users-table select, .users-invite select, .space-end select { font-size: var(--text-s); padding: .25rem .3rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 .user-you, .users-help { color: var(--muted); font-weight: normal; }
 .groups-list { list-style: none; padding: 0; margin: 1rem 0 0; }
 /* A group, a line: its name, who is in it, its pages, then what to do with
@@ -2115,7 +2122,7 @@ kbd {
 .group-manage > summary::-webkit-details-marker { display: none; }
 .group-form { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .6rem 0 0; }
 .group-form label { display: flex; align-items: center; gap: .4rem; font-size: var(--text-s); color: var(--muted); flex: 1 1 14rem; }
-.group-form input:where(:not([type=checkbox], [type=radio])) { flex: 1; min-width: 8rem; font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.group-form input:where(:not([type=checkbox], [type=radio])) { flex: 1; min-width: 8rem; font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 .group-form .users-help { flex-basis: 100%; margin: 0; }
 .space-ask .group-form { margin: .6rem 0; }   /* the word Delete for good asks for */
 .groups-list .group-pages { text-align: right; white-space: nowrap; }
@@ -2159,7 +2166,7 @@ kbd {
 .pick {
   position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem;
   flex: 1; min-width: 10rem; padding: .2rem .3rem; cursor: text;
-  border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg);
+  border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg);
 }
 .pick:focus-within { outline: 2px solid var(--link); outline-offset: -1px; }
 .pick-pills { display: contents; }
@@ -2226,7 +2233,7 @@ kbd {
 .users-table .user-email-form { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; margin-top: .05rem; width: 100%; }
 .user-email-form input {
   font: inherit; font-size: var(--text-xs); color: var(--muted); width: 100%; padding: .15rem .35rem;
-  border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); text-overflow: ellipsis;
+  border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); text-overflow: ellipsis;
 }
 .user-email-form input:focus { color: var(--fg); }
 .user-email-form.saves-when-edited:not(.edited) [type=submit] { display: none; }
@@ -2291,7 +2298,7 @@ kbd {
 /* Change password (password.html): the three fields, one under the other. */
 .password-form { display: flex; flex-direction: column; gap: .7rem; align-items: flex-start; margin: 1rem 0; }
 .password-form label { display: flex; flex-direction: column; gap: .2rem; font-size: var(--text-s); color: var(--muted); width: 100%; max-width: 22rem; }
-.password-form input { font: inherit; font-size: var(--text-s); padding: .35rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.password-form input { font: inherit; font-size: var(--text-s); padding: .35rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 
 /* An assistant asks to connect (oauth.html): the login's form, with two answers. */
 .oauth-form p { margin: 0; }
@@ -2353,7 +2360,7 @@ kbd {
 .assistant-change-form .oauth-may input { flex: none; width: auto; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
 .assistant-change-password { display: flex; flex-direction: column; gap: .4rem; }
 .assistant-change-password[hidden] { display: none; }
-.assistant-change-password input { font: inherit; font-size: var(--text-s); padding: .4rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.assistant-change-password input { font: inherit; font-size: var(--text-s); padding: .4rem .6rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 .assistant-change-password input:focus { border-color: var(--link); outline: none; }
 /* The token: what there is and what to do about it, a row each: what it
    says, then its form under it. */
@@ -2366,7 +2373,7 @@ kbd {
 .assistant-state { display: inline-block; margin-right: .25rem; padding: 0 .45rem; border: 1px solid var(--border); border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 500; color: var(--muted); vertical-align: .08em; }
 .assistant-state-on { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .assistant-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0; }
-.assistant-form input { font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); min-width: 11rem; }
+.assistant-form input { font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); min-width: 11rem; }
 @media (max-width: 640px) {
   /* A connection's dates say what they are, the table's head being gone. */
   .assistant-connections td:nth-child(2)::before { content: "Answers to "; color: var(--muted); }
@@ -2413,20 +2420,20 @@ kbd {
   /* The address under the name, in line with it: the field's frame stands out to the left. */
   .user-email-form input { width: calc(100% + .35rem); margin-left: calc(-.35rem - 1px); }
   .users-list .pick:not(:focus-within), .user-email-form input:not(:focus) { border-color: transparent; background: transparent; }
-  .users-list tr:hover .pick, .users-list tr:hover .user-email-form input { border-color: var(--border); background: var(--field); }
+  .users-list tr:hover .pick, .users-list tr:hover .user-email-form input { border-color: var(--field-border); background: var(--field); }
 }
 /* A setting on the admin page's Wiki tab (admin_wiki.html): its field with
    Save beside it, both of one height; a checkbox before its words. */
 .setting-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin: .75rem 0 .5rem; }
 .setting-form label { display: flex; flex-direction: column; gap: .2rem; flex: 0 1 22rem; min-width: 0; font-size: var(--text-s); color: var(--muted); }
-.setting-form :is(input:not([type=checkbox]), select) { font: inherit; font-size: var(--text-s); line-height: 1.4; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.setting-form :is(input:not([type=checkbox]), select) { font: inherit; font-size: var(--text-s); line-height: 1.4; padding: .35rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 .setting-form .btn { font-size: var(--text-s); line-height: 1.5; padding-block: .35rem; }
 .setting-form :is(input:not([type=checkbox]), select, .btn) { box-sizing: border-box; min-height: 2.15rem; }
 .setting-form label.setting-check { flex-direction: row; align-items: center; gap: .5rem; flex: none; align-self: center; margin-right: .5rem; font-size: var(--text-m); color: var(--fg); cursor: pointer; }
 .setting-check input { flex: none; margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
 .wiki-time { margin: .6rem 0; }
 @media (max-width: 640px) { .setting-form :is(input:not([type=checkbox]), select) { font-size: var(--text-input); } .setting-form label:not(.setting-check) { flex-basis: 100%; } }
-.users-invite input { font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); min-width: 12rem; }
+.users-invite input { font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); min-width: 12rem; }
 @media (max-width: 640px) {
   .users-table thead { display: none; }
   .users-table, .users-table tbody, .users-table tr, .users-table td { display: block; width: 100%; }
@@ -2851,7 +2858,7 @@ body.editing .zone-build { display: none; }
   field-sizing: content;
   overflow: hidden;
   resize: none;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-m);
   padding: 1rem;
   font-family: var(--mono);
@@ -3053,7 +3060,7 @@ body.editing .zone-build { display: none; }
 .zv-host .zv-uploading { display: inline-block; padding: 0 .4rem; border: 1px dashed var(--border); border-radius: var(--radius-s); color: var(--muted); font-size: .85em; white-space: nowrap; }
 .zv-box-raw {
   width: 100%; box-sizing: border-box; font: var(--text-s)/1.5 var(--mono, monospace);
-  border: 1px solid var(--border); border-radius: var(--radius-m); padding: .5rem; background: var(--field); color: var(--fg);
+  border: 1px solid var(--field-border); border-radius: var(--radius-m); padding: .5rem; background: var(--field); color: var(--fg);
 }
 .zv-box-bar { display: flex; gap: .4rem; margin-top: .3rem; }
 .zv-front-form { display: flex; flex-direction: column; gap: .35rem; font-size: var(--text-s); }
@@ -3175,7 +3182,7 @@ body.editing .zone-build { display: none; }
 .tell-form textarea { font: inherit; font-size: var(--text-m); resize: vertical; }
 /* A name field in a dialog: the box is the field, its input has no frame of its own. */
 .modal .pick { padding: .35rem .5rem; }
-.modal .pick .pick-input { border: 0; padding: .1rem .2rem; font-size: var(--text-m); }
+.modal .pick .pick-input { border: 0; background: none; padding: .1rem .2rem; font-size: var(--text-m); }
 /* New list…, Make shared…: who sees a list (a select beside its word, For). */
 .list-for-field { display: flex; align-items: center; gap: .5rem; font-size: var(--text-s); margin-top: .5rem; }
 .list-for-field > select { flex: 1; min-width: 0; }
@@ -3233,6 +3240,7 @@ body.editing .zone-build { display: none; }
 /* Page history (/history): one row per saved version, the row opening it,
    "Changes" what that save changed; the page as it is now marked Current. */
 .hist-intro { color: var(--muted); font-size: var(--text-s); margin: .25rem 0 1rem; }
+.hist-intro a { color: var(--link); }
 .hist-list { list-style: none; margin: 0; padding: 0; }
 .hist-row { display: flex; align-items: center; gap: .75rem; border-bottom: 1px solid var(--border); }
 .hist-row:last-child { border-bottom: none; }
@@ -3287,7 +3295,7 @@ body.editing .zone-build { display: none; }
 }
 .changes-filter label { display: inline-flex; align-items: center; gap: .4rem; }
 .changes-filter select, .changes-filter input[type="text"], .changes-filter input[type="date"] {
-  font: inherit; color: var(--fg); background: var(--field); border: 1px solid var(--border);
+  font: inherit; color: var(--fg); background: var(--field); border: 1px solid var(--field-border);
   border-radius: var(--radius-m); padding: .2rem .4rem; max-width: 100%; min-width: 0;
 }
 .changes-all { color: var(--link); font-size: var(--text-xs); white-space: nowrap; }
