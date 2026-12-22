@@ -19,6 +19,10 @@
 // stubs to paste into FILE: "results" is what the search found then, a hint
 // for "expect", not the answer.
 //
+// --sample DIR measures on a copy of DIR, a new wiki's files (main/…), made
+// a wiki as --init makes one, in a temporary folder: Zonewiki's own floor
+// (./run.sh retrieval, TestRetrievalHoldsItsFloor).
+//
 // Read-only: the semantic cache is read from the wiki; sections changed since
 // are embedded into a temporary copy, never written back.
 package main
@@ -51,8 +55,9 @@ type question struct {
 // taken as the start takes it (TakeFolder: the other store's wiki there
 // and a format not served refused, refuseFormatNotServed, before
 // anything reads it), its stores read by the settings (StartStores).
-func evalConfig(wk *wiki.Wiki) error {
-	c, s, err := wk.Store.LoadConfig(store.Environ)
+// getenv: the environment, or evalSample's, which names its copy.
+func evalConfig(wk *wiki.Wiki, getenv func(string) string) error {
+	c, s, err := wk.Store.LoadConfig(getenv)
 	if err != nil {
 		return err
 	}
@@ -64,6 +69,45 @@ func evalConfig(wk *wiki.Wiki) error {
 	return err
 }
 
+// evalOpen: the wiki to measure set on wk (evalConfig): ZONE_DATA's, or
+// where sample names a folder its copy (evalSample). done, never nil,
+// clears what it made.
+func evalOpen(wk *wiki.Wiki, sample string) (done func(), err error) {
+	if sample == "" {
+		return func() {}, evalConfig(wk, store.Environ)
+	}
+	dir, err := os.MkdirTemp("", "zonewiki-eval-")
+	if err != nil {
+		return func() {}, err
+	}
+	return func() { _ = os.RemoveAll(dir) }, evalSample(wk, sample, dir)
+}
+
+// evalSample: the files of the folder sample, no wiki yet, copied into
+// the empty folder dir and made a wiki there as a start with --init makes
+// one (InitFolder), set on wk. sample itself is only read.
+func evalSample(wk *wiki.Wiki, sample, dir string) error {
+	if err := os.CopyFS(dir, os.DirFS(sample)); err != nil {
+		return err
+	}
+	getenv := func(name string) string {
+		if name == "ZONE_DATA" {
+			return dir
+		}
+		return store.Environ(name)
+	}
+	c, _, err := wk.Store.LoadConfig(getenv)
+	if err != nil {
+		return err
+	}
+	c.Init = true
+	_ = wk.Store.TakeFolder(c) // refused, as no wiki yet: it names the folder InitFolder makes one, and evalConfig takes it again
+	if err := wk.Store.InitFolder(func(string) (yes, asked bool) { return false, false }); err != nil {
+		return err
+	}
+	return evalConfig(wk, getenv)
+}
+
 // evalMain runs `zonewiki eval`; its exit code.
 func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("zonewiki eval", flag.ContinueOnError)
@@ -71,11 +115,12 @@ func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 	k := fs.Int("k", 8, "`N` results per question, as search_wiki gives")
 	newOnly := fs.Bool("new", false, "list logged search_wiki queries not in the file yet, as stubs to paste")
 	floorFile := fs.String("floor", "", "`FILE` of the least each mode must reach (JSON); exit 1 when one falls under it")
+	sample := fs.String("sample", "", "measure on a copy of `DIR`, a new wiki's files (main/...), made a wiki for the run")
 	// The wiki stays as it is (Read-only, docs/spec/search.md).
 	defer func(was bool) { wk.Tasks.WriteIndexFiles = was }(wk.Tasks.WriteIndexFiles)
 	wk.Tasks.WriteIndexFiles = false
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: zonewiki eval [--k N] [--new] [--floor FLOORS.json] QUESTIONS.json")
+		fmt.Fprintln(stderr, "Usage: zonewiki eval [--k N] [--new] [--floor FLOORS.json] [--sample DIR] QUESTIONS.json")
 		printFlags(fs)
 	}
 	// Flags before or after the file.
@@ -96,7 +141,9 @@ func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(stderr, err); return 1 }
-	if err := evalConfig(wk); err != nil {
+	done, err := evalOpen(wk, *sample)
+	defer done()
+	if err != nil {
 		return fail(err)
 	}
 	path := files[0]

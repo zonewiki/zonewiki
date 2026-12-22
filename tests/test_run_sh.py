@@ -809,8 +809,8 @@ def test_retrieval_measures_the_sample_wiki_in_the_apps_image_with_the_model(san
     (build,) = [l for l in logged.split("\n") if l.startswith("build ") and "zonewiki-retrieval" in l]
     assert "-f Containerfile " in build and "--build-arg ZONE_SEMANTIC_SEARCH=on" in build
     (run,) = [l for l in logged.split("\nrun ") if "zonewiki eval" in l]
-    assert "-e ZONE_DATA=/repo/tests/retrieval/wiki" in run and "-e ZONE_SEMANTIC_SEARCH=on" in run
-    assert run.rstrip().endswith("/app/zonewiki eval --floor /repo/tests/retrieval/floors.json /repo/tests/retrieval/questions.json --k 5")
+    assert "-e ZONE_SEMANTIC_SEARCH=on" in run
+    assert run.rstrip().endswith("/app/zonewiki eval --sample /repo/tests/retrieval/wiki --floor /repo/tests/retrieval/floors.json /repo/tests/retrieval/questions.json --k 5")
 
 
 def test_a_failed_build_shows_its_output_and_runs_nothing(sandbox):

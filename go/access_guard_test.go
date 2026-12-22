@@ -2614,6 +2614,7 @@ var layerMembersToday = map[string]bool{
 	". Store.Cfg":                                  true,
 	". Store.ConfigPath":                           true,
 	". Store.Current":                              true,
+	". Store.InitFolder":                           true, // eval --sample makes its own copy of a folder a wiki, as --init does: no wiki of anyone's, no access
 	". Store.LoadConfig":                           true,
 	". Store.LoadWiki":                             true,
 	". Store.OwnerError":                           true, // export and import check the folder's owner as the start does (WikiFolderError)

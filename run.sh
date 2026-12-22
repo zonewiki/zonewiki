@@ -822,13 +822,14 @@ case "${1:-up}" in
     # retrieval in docs/spec/search.md), in the app's image with the model
     # baked in, whatever .env says: the hybrid ranking can't be measured
     # without it. A tag of its own, so the image up runs stays as .env built
-    # it. Fails when a ranking finds less than its floor; the keyword
+    # it. Measured on a copy the command makes a wiki of (--sample), never in
+    # the checkout. Fails when a ranking finds less than its floor; the keyword
     # ranking's floor is held by ./run.sh test too (TestRetrievalHoldsItsFloor).
     image=$(build_image zonewiki-retrieval -f Containerfile --build-arg "ZONE_BUILD=$ZONE_BUILD" \
       --build-arg ZONE_SEMANTIC_SEARCH=on)
     say "Measuring search on tests/retrieval/ against floors.json, in the app's image…"
-    in_image "$image" -e ZONE_DATA=/repo/tests/retrieval/wiki -e ZONE_SEMANTIC_SEARCH=on -- \
-      /app/zonewiki eval --floor /repo/tests/retrieval/floors.json /repo/tests/retrieval/questions.json "${@:2}"
+    in_image "$image" -e ZONE_SEMANTIC_SEARCH=on -- \
+      /app/zonewiki eval --sample /repo/tests/retrieval/wiki --floor /repo/tests/retrieval/floors.json /repo/tests/retrieval/questions.json "${@:2}"
     ;;
   binaries)
     needs_checkout binaries

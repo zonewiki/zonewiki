@@ -22,6 +22,8 @@ embedding model from losing answers unseen (Measuring retrieval in
   (`TestRetrievalHoldsItsFloor`, a Go test: no model needed).
 - `./run.sh retrieval` measures both rankings in the app's image, with the
   model: CI's `retrieval` job.
+- Both measure on a copy of `wiki/` that `zonewiki eval --sample` makes a
+  wiki of and removes.
 
 ## When it fails
 

@@ -710,6 +710,7 @@ and `floors.json`, set to what was measured.
 So a change to chunking, the tokens, the ranking or the model that loses an answer fails:
 the keyword ranking in `./run.sh test` (`TestRetrievalHoldsItsFloor`, no model needed; it fails as well when the ranking got better than its floor, until the floor is raised),
 both rankings in `./run.sh retrieval` (the app's image with the model; CI's `retrieval` job).
+Both measure with `zonewiki eval --sample tests/retrieval/wiki`: the sample is a new wiki's files, no wiki (no `.zone/format`, no repository in `main/`), so the command copies it into a temporary folder, makes the copy a wiki as `--init` makes one (`evalSample` in `go/eval.go`) and removes it after; the checkout is only read.
 The floor says what search does, not what it should.
 
 ### Read-only

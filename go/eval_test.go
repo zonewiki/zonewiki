@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/people"
 	"zonewiki/internal/search"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -235,10 +237,6 @@ func TestEvalCommandHoldsAFloor(t *testing.T) {
 func TestRetrievalHoldsItsFloor(t *testing.T) {
 	src := filepath.Join("..", "tests", "retrieval")
 	wk := wikitest.New(t, nil)
-	if err := os.CopyFS(wk.Store.Cfg.Data, os.DirFS(filepath.Join(src, "wiki"))); err != nil {
-		t.Fatal(err)
-	}
-	storetest.GitOn(t, wk.Store) // evalMain configures it as a start on its folder does, with git where it is
 	b, err := os.ReadFile(filepath.Join(src, "floors.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -253,12 +251,21 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	old, oldSettings := wk.Store.Cfg, wk.Store.Settings()
 	t.Cleanup(func() { wk.Store.Cfg = old; wk.Store.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
 	wikitest.RestartSearch(wk)
-	t.Setenv("ZONE_DATA", wk.Store.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	var out, errOut bytes.Buffer
-	code := evalMain(wk, []string{"--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)
+	sample := filepath.Join(src, "wiki")
+	code := evalMain(wk, []string{"--sample", sample, "--floor", floor, filepath.Join(src, "questions.json")}, &out, &errOut)
 	if code != 0 {
 		t.Errorf("exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	// A copy was made the wiki, and is gone; the checkout's sample is none.
+	if _, err := os.Lstat(wk.Store.Cfg.Data); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the copy %s is left: %v", wk.Store.Cfg.Data, err)
+	}
+	for _, rel := range []string{people.StateDirName, "main/.git", "main/.gitignore"} {
+		if _, err := os.Lstat(filepath.Join(sample, rel)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the sample wiki got %s: %v", rel, err)
+		}
 	}
 	// The floor is what was measured: a ranking that got better raises it, so the gain is kept.
 	if strings.Contains(out.String(), "Above the floor") {
