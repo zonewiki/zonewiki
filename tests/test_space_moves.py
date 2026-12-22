@@ -1091,13 +1091,14 @@ def test_hand_made_commits_are_read_by_who_sees_their_space_alone(client, wiki):
     assert "Tidy the ocelot tasks" in bob["tool"], bob["tool"]
 
 
-def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki):
+def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki, monkeypatch):
     """Hand-made commits move run from ops to dev (one in each space's
     repository) and change plans in the main space's, whose message names
     the move. erin, in neither space, reads the main space's whole
     repository, so she reads its commit as it was written; in sharing mode,
     and of a commit Zonewiki wrote for alice, she reads neither page's
-    name; of ops' and dev's commits she reads nothing."""
+    name, in Changes and in the page's history, nor does a public wiki's
+    visitor; of ops' and dev's commits she reads nothing."""
     ops, dev = layout.space("ops"), layout.space("dev")
     (wiki / dev / "run.md").write_bytes((wiki / ops / "run.md").read_bytes())
     git(wiki, "rm", "-q", "run.md", space=ops)
@@ -1116,11 +1117,21 @@ def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki
     hidden = "move a group's page to a group's page"
     assert f" | Tidy more: {hidden} (by alice) | main/notes/a" in tool and f"Tidy more: {hidden}" in changes_what(web), tool
     assert f"@{ops}" not in tool and f"@{dev}" not in tool, tool
-    what = re.findall(r'<span class="hist-what">([^<]*)<', review_history(client, "erin", "main/plans"))
-    assert what[0] == f"Tidy up: move {ops}/run to {dev}/run, and main/plans", what
+
+    def newest(slug):
+        body = client.get(f"/history/{slug}", headers=HOST).get_data(as_text=True)
+        return html.unescape(re.search(r'<span class="hist-what">([^<]*)<', body)[1])
+
+    assert newest("main/plans") == f"Tidy up: move {ops}/run to {dev}/run, and main/plans"
+    assert newest("main/notes/a") == f"Tidy more: {hidden}"
     client.set_cookie("zone-sharing", "1")
     shared = changes_what(client.get("/changes", headers=HOST).get_data(as_text=True))
     assert f"Tidy up: {hidden}, and main/plans" in shared and not [w for w in shared if f"{ops}/run" in w], shared
+    assert newest("main/plans") == f"Tidy up: {hidden}, and main/plans"
+    client.delete_cookie("zone-sharing")
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "view"})
+    client.post("/logout", headers=HOST)
+    assert newest("main/plans") == f"Tidy up: {hidden}, and main/plans"
 
 
 def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
