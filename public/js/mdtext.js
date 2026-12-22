@@ -271,11 +271,12 @@ export function linkFor(f, written, rel) {
   return f.spaced && s.key === f.key && !topLink(written) ? s.inner : `/${s.key}/${s.inner}`;
 }
 
-// The wikilink to the page rel for a text that may be in any space (a
-// task's description, whose list decides its space): '' where rel is no one's.
-export function linkFromAnywhere(layout, rel) {
+// The wikilink to the page rel, or its section, for a text that may be in
+// any space (a task's description, whose list decides its space): '' where
+// rel is no one's.
+export function linkFromAnywhere(layout, rel, section = '') {
   const link = linkFor(fromNowhere(layout), '', rel);
-  return link && `[[${link}]]`;
+  return link && `[[${link}${section && `#${section}`}]]`;
 }
 
 // ── Search ───────────────────────────────────────────────────────────────────

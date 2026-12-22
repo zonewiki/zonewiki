@@ -7,7 +7,7 @@
 // and at their section's ☑ N; here they open in their dialog where the
 // reader is, and the page's lists of them follow what the dialog changed.
 
-import { headingId } from './mdtext.js';
+import { headingId, layoutOf, linkFromAnywhere } from './mdtext.js';
 import { openNewTask, openTaskHere } from './actions.js';
 import { showToast } from './util.js';
 
@@ -27,14 +27,16 @@ function headingText(h) {
   return copy.textContent.replace(/\s+/g, ' ').trim();
 }
 
-// The link a task's description gets: [[page]], [[page#Section]] where
-// that names the heading (its id is the text's, mdtext.headingId), else a
-// markdown link to the heading's id (a second heading of one name, a name
-// with a bracket in it).
-function linkTo(slug, h) {
-  if (!h) return `[[${slug}]]`;
+// The link a task's description gets, naming the page's space, as the task
+// may be in another: [[/main/page]], [[/main/page#Section]] where that names
+// the heading (its id is the text's, mdtext.headingId), else a markdown link
+// to the heading's id (a second heading of one name, a name with a bracket
+// in it).
+export function linkTo(slug, h) {
+  const layout = layoutOf(document.body.dataset);
+  if (!h) return linkFromAnywhere(layout, slug);
   const text = headingText(h);
-  if (text && !/[[\]|#]/.test(text) && headingId(text) === h.id) return `[[${slug}#${text}]]`;
+  if (text && !/[[\]|#]/.test(text) && headingId(text) === h.id) return linkFromAnywhere(layout, slug, text);
   return `[${text.replace(/[[\]]/g, '') || 'this section'}](/page/${slug}#${h.id})`;
 }
 

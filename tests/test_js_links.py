@@ -129,6 +129,27 @@ def test_a_link_for_a_text_in_any_space_names_its_space():
         == ["main/notes", "~/alice/home/idea"]
 
 
+def test_discuss_links_the_page_from_a_task_in_any_space():
+    """Discuss…'s link stands in a task's description, whose list's space it
+    is read from: a bare main/garden there would be main/main/garden."""
+    work = _module().parent
+    src = (REPO / "public" / "js" / "discuss.js").read_text(encoding="utf-8")
+    src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./util.js", "./util.mjs")
+    (work / "discuss.mjs").write_text(src, encoding="utf-8")
+    (work / "actions.mjs").write_text("export const sharingOn = () => false, openNewTask = null, openTaskHere = null;\n", encoding="utf-8")
+    (work / "util.mjs").write_text("export const showToast = null;\n", encoding="utf-8")
+
+    def links(layout):
+        return run_js(
+            f"globalThis.document = {{ body: {{ dataset: {{ layout: '{layout}' }} }}, querySelector: () => null,"
+            " querySelectorAll: () => [], addEventListener() {} };"
+            f"const D = await import({json.dumps((work / 'discuss.mjs').as_uri())});"
+            "const h = (id, textContent) => ({ id, cloneNode: () => ({ querySelectorAll: () => [], textContent }) });"
+            "out([D.linkTo('main/garden'), D.linkTo('dev/plan', h('beds', 'Beds')), D.linkTo('dev/plan', h('beds-1', 'Beds'))]);")
+    assert links("spaces") == ["[[/main/garden]]", "[[/dev/plan#Beds]]", "[Beds](/page/dev/plan#beds-1)"]
+    assert links("one") == ["[[main/garden]]", "[[dev/plan#Beds]]", "[Beds](/page/dev/plan#beds-1)"]
+
+
 @functools.cache
 def _completion() -> Path:
     # completion.js as .mjs beside the mdtext copy, actions.js stubbed (it

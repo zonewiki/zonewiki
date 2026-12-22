@@ -119,7 +119,7 @@ So a discussion has what a task has: comments, `@name`, an assignee, followers, 
 | answer | click the task there: its dialog opens on the page, with its comments |
 | settle it | complete the task: it leaves the page |
 
-Discuss… opens the dialog of a new task, with the link to the page (`[[garden]]`, `[[garden#Beds]]`) and the quote in its description, and the title for the point.
+Discuss… opens the dialog of a new task, with the link to the page (`[[/main/garden]]`, `[[/main/garden#Beds]]`: with its space, as the task's list may be in another; `linkFromAnywhere` in `js/mdtext.js`) and the quote in its description, and the title for the point.
 The task has no start date: it is planned by whoever takes it.
 **A point is for the page's readers**, so the List field asks for a list others see, as a task for someone else does (Where a new task goes):
 "A point on a page is for its readers: choose a list in List.", the Inbox and your private lists off ("Only you see it: a point on a page is for its readers"), and Save without one says so.
