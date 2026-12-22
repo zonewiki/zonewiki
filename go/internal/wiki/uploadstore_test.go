@@ -40,11 +40,10 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
-	format, err := wk.Store.CheckWikiFormat()
-	if err != nil {
+	if _, err := wk.Store.CheckWikiFormat(); err != nil {
 		t.Fatal(err)
 	}
-	wk.MakeReady(format, store.Named)
+	wk.MakeReady(store.Named)
 	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Space("dev"), ".b.png.tmp-6"))) {
 		t.Error("the readable uploads folder kept its temp file")
 	}

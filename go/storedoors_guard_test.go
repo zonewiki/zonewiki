@@ -16,8 +16,6 @@ var storeForDoors = []string{
 	// Constants: roles, names of files and folders, a try's outcomes, the usage's form, the version.
 	"AppName", "FormatFileName", "OldFormatFileName", "ImportDirName", "ImportedName", "PublicEdit", "PublicView", "SourceURL",
 	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",
-	// The format from which a wiki had users (an import's archive says so).
-	"SpacesFormat",
 	// The words that a wiki from 0.8 or older has no upgrade, for the
 	// commands' own refusals and an import's report.
 	"NoUpgradeFrom08",
@@ -104,7 +102,7 @@ var storeNotForDoors = []string{
 	"SecretKey", "LoadMail", "PairKey",
 	// The database's files and name, the format's steps, a start's kinds,
 	// a landing and its steps, the spool's bound, a line of a mail.
-	"DBFiles", "DBName", "FirstFormat", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
+	"DBFiles", "DBName", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
 	"Landing", "Step", "StepCommit", "StepIntent", "StepLand", "StepPart", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
 	// A landing across stores and its kinds (LandSequence): a door that
 	// cut one itself would land a change in part.

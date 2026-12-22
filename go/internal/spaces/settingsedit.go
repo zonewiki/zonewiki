@@ -12,7 +12,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
@@ -25,7 +24,7 @@ import (
 // it does to the users' and groups' names into the spaces' lists
 // (saveConfig).
 func (sps *Spaces) SaveConfig(f *settingsfile.File) error {
-	_, moved, err := sps.saveConfig(f, "", nil)
+	moved, err := sps.saveConfig(f, "", nil)
 	if moved {
 		return settingsMovedError()
 	}
@@ -42,9 +41,7 @@ func settingsMovedError() error {
 // write onto it is not made (saveConfig's moved).
 var errSettingsMoved = errors.New("the settings file changed since it was read")
 
-// saveConfig: SaveConfig, and the written file's stat, taken while the
-// file is still locked (store's LockSettings: what a reload has seen,
-// LastStat; nil where it can't be looked at, so a look takes it); moved: the file
+// saveConfig: SaveConfig, and moved: the file
 // on disk isn't the one f was read from, and nothing is written.
 //
 // Under the same lock, what the change does to the names a space's list
@@ -59,7 +56,7 @@ var errSettingsMoved = errors.New("the settings file changed since it was read")
 // in and left (logPeopleMoved). by is who a line of .zone/spaces.log
 // names ("" for Zonewiki or the host). An old no-login line, which
 // nothing reads, is left out of what is written.
-func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (st os.FileInfo, moved bool, err error) {
+func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[string]string) (moved bool, err error) {
 	if len(f.Lines) == 0 || !strings.HasPrefix(strings.TrimSpace(f.Lines[0]), "#") {
 		header := []string{"# Zonewiki's settings and users (docs/spec/users.md). " +
 			"Zonewiki reloads this file when it changes."}
@@ -78,21 +75,21 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		err = people.KeepsAdmin(SettingsOf(f.Read), s)
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("not changed: %w", err)
+		return false, fmt.Errorf("not changed: %w", err)
 	}
 	// One command at a time, and only onto the file it read: another's
 	// change in between (a command, an editor) isn't overwritten.
 	h, err := sps.LockSettings()
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	defer h.Unlock()
 	now, _, err := h.Text()
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	if now != f.Read {
-		return nil, true, errSettingsMoved
+		return true, errSettingsMoved
 	}
 	before, known := sps.settingsBefore(f.Read)
 	if !known {
@@ -100,23 +97,23 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 		// names the change makes, whose entries would have to be taken out
 		// first: a user it makes would be in every space an entry of an
 		// earlier one of their name left. Mended first, the file says.
-		return nil, false, fmt.Errorf("not changed: %w", refusal.Refuse(msgSettingsUnknown, settingsError(f.Read)))
+		return false, fmt.Errorf("not changed: %w", refusal.Refuse(msgSettingsUnknown, settingsError(f.Read)))
 	}
 	if err := keptNameCome(before, s); err != nil {
-		return nil, false, fmt.Errorf("not changed: %w", err)
+		return false, fmt.Errorf("not changed: %w", err)
 	}
 	come, gone := namesChange(before, s)
 	if file, err := sps.takeOutEntries(h, by, come); err != nil {
-		return nil, false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
+		return false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
 	}
-	if st, err = h.Write(f.Text()); err != nil {
-		return nil, false, err
+	if _, err = h.Write(f.Text()); err != nil {
+		return false, err
 	}
 	sps.entriesAfter(h, by, gone, renamed, s)
 	if known {
 		sps.logPeopleMoved(by, before, s, renamed)
 	}
-	return st, false, nil
+	return false, nil
 }
 
 // settingsError: what is wrong with the settings text makes, nil if
@@ -293,7 +290,7 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 	if err := edit(f); err != nil {
 		return err
 	}
-	if _, moved, err := sps.saveConfig(f, user, renamed); moved {
+	if moved, err := sps.saveConfig(f, user, renamed); moved {
 		return fmt.Errorf("not changed: %w (%s, while this was saved). Try again.", errSettingsMoved, people.ConfigName())
 	} else if err != nil {
 		return err
@@ -357,34 +354,24 @@ func (sps *Spaces) ReloadSettings() { _ = sps.reloadSettings() }
 // spaces' files are looked at with it, and where only they changed they
 // are taken up with the settings as they are (TakeSpaces). Returns
 // why the file's settings were refused, nil when they were taken or
-// nothing changed. Only settings TakeSettings checked are put in effect:
-// the first users (nameAtReload: the wiki named first, noshare in spaces/
-// too) add to the file TakeSettings read, and where the file changed since, nothing
-// is taken from this look and the next takes the newest through the checks.
+// nothing changed. Only settings TakeSettings checked are put in effect,
+// the first users after the wiki is named (nameAtReload).
 func (sps *Spaces) reloadSettings() error {
 	sps.ReloadMu.Lock()
 	defer sps.ReloadMu.Unlock()
 	due := time.Since(sps.LastLook) >= people.ReloadEvery
-	s, f, err := sps.TakeSettings()
+	s, err := sps.TakeSettings()
 	if s == nil {
 		if due {
 			sps.TakeSpaces() // the settings as they are, a file with an error too: the spaces' files alone
 		}
 		return err
 	}
-	s, err = sps.nameAtReload(sps.LatestSettings(), s, f)
-	if s != nil {
-		s = sps.WithSpaceFiles(s)
-	}
-	switch {
-	case errors.Is(err, errSettingsMoved):
-		sps.LastStat = nil // the next look takes the newest file
-		return nil
-	case err != nil:
+	if err := sps.nameAtReload(sps.LatestSettings(), s); err != nil {
 		sps.SettingsFailed(err)
 		return err
 	}
-	sps.BetweenRequests(s)
+	sps.BetweenRequests(sps.WithSpaceFiles(s))
 	return nil
 }
 

@@ -321,25 +321,19 @@ func (r *formatRun) switchOver(j formatJournal, staged *formatStaged) int {
 }
 
 // switchTombstone: the guard at the root (store.WriteFormatGuard), then
-// the format file, as the journal says it (Unnamed), before anything
+// the format file, before anything
 // moves: a kill after the guard leaves both for the next run, which
 // finds them written or writes them. In this order, as an older Zonewiki
 // reads the root's alone: with it still saying the old number beside
 // .zone/format, that one would serve a folder half switched.
-func (r *formatRun) switchTombstone(j *formatJournal) error {
+func (r *formatRun) switchTombstone() error {
 	if err := store.WriteFormatGuard(r.data, store.ReposFormat); err != nil {
 		return fmt.Errorf("a file can't be written: %w", err)
 	}
 	if err := r.switchPoint("tombstone", store.FormatFileName); err != nil {
 		return err
 	}
-	var err error
-	if j.Unnamed {
-		err = store.WriteUnnamedIn(r.data)
-	} else {
-		err = store.WriteFormatIn(r.data, store.ReposFormat)
-	}
-	if err != nil {
+	if err := store.WriteFormatIn(r.data, store.ReposFormat); err != nil {
 		return fmt.Errorf("the format file can't be written: %w", err)
 	}
 	return nil
@@ -347,7 +341,7 @@ func (r *formatRun) switchTombstone(j *formatJournal) error {
 
 // switchSteps: switchOver's steps, the first error stopping them.
 func (r *formatRun) switchSteps(j *formatJournal) error {
-	if err := r.switchTombstone(j); err != nil {
+	if err := r.switchTombstone(); err != nil {
 		return err
 	}
 	if j.Step == store.FormatJournalStage {

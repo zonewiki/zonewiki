@@ -176,25 +176,9 @@ func TestListsAndSamePeople(t *testing.T) {
 	}
 }
 
-// A path in private/<user>/ or groups/<group>/ before spaces/ is where it
-// went in spaces/; any other path, or a name no one can have, is none.
-func TestFormerPathNow(t *testing.T) {
+// ASCIILower folds A-Z alone.
+func TestASCIILower(t *testing.T) {
 	t.Parallel()
-	for rel, want := range map[string]string{
-		"private/alice/x.md":    "spaces/~/alice/x.md",
-		"Private/Alice/a/b.md":  "spaces/~/alice/a/b.md",
-		"groups/dev/notes.md":   "spaces/dev/notes.md",
-		"GROUPS/Dev/Plans/x.md": "spaces/dev/Plans/x.md",
-	} {
-		if got, ok := place.FormerPathNow(rel); !ok || got != want {
-			t.Errorf("FormerPathNow(%q): %q %v, want %q", rel, got, ok, want)
-		}
-	}
-	for _, rel := range []string{"private/alice", "private/Bad_Name/x", "groups/-x/y", "notes/x", "private/../x", "spaces/~/alice/x", "x"} {
-		if got, ok := place.FormerPathNow(rel); ok {
-			t.Errorf("FormerPathNow(%q): %q", rel, got)
-		}
-	}
 	if got := place.ASCIILower("ÄBc-Ω"); got != "Äbc-Ω" {
 		t.Errorf("ASCIILower: %q", got)
 	}

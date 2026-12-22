@@ -111,8 +111,7 @@ func landOnlyCommitWord(e ast.Expr, marked map[*ast.BasicLit]bool) {
 // landOnlyToday: Land's own commit step (the git store's commitChanged:
 // git's "commit" and the word a failure names, commitFailed's; and
 // commitRels, its one caller), the repository's first commit and the untrack's
-// (neither a write of content), the format's note (NoteFormat), which
-// keeps GitCommit, and adopt's commit in its stage.
+// (neither a write of content), and adopt's commit in its stage.
 var landOnlyToday = map[string]int{
 	"internal/gitstore/commit.go commitChanged":             2,
 	"internal/gitstore/commit.go commitRels":                1,
@@ -121,7 +120,6 @@ var landOnlyToday = map[string]int{
 	"formatstage.go formatRun.commitLeft":                   1, // the format's P1 on a stopped wiki (no Store): what was left uncommitted, as a start commits it
 	"internal/store/makerepo.go MakeSpaceRepo":              1, // the first commit of a space's new repository (the format's stage), as gitSetup's
 	"internal/store/gitstore.go Store.commitUntrack":        1,
-	"internal/store/wikiformat.go Store.NoteFormat":         1,
 	"internal/store/stagedrepo.go StagedRepo.CommitAdopted": 1, // adopt's A6: Zonewiki's commit in the staged repository (no Store), as MakeSpaceRepo's
 }
 

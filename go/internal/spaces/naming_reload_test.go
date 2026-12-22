@@ -153,10 +153,10 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadMu.Lock()
-	got, err := wk.nameAtReload(wk.LatestSettings(), s, f)
+	err = wk.nameAtReload(wk.LatestSettings(), s)
 	wk.ReloadMu.Unlock()
-	if err != nil || got == nil || got.Users["alice"] == nil {
-		t.Fatalf("the naming: %v %v", got, err)
+	if err != nil {
+		t.Fatalf("the naming: %v", err)
 	}
 	if wk.Settings().Users != nil {
 		t.Error("the users are in effect before the reload puts them there")
@@ -295,7 +295,7 @@ func TestNamingAtReloadEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadMu.Lock()
-	_, err = wk.nameAtReload(wk.LatestSettings(), s, f)
+	err = wk.nameAtReload(wk.LatestSettings(), s)
 	wk.ReloadMu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -349,40 +349,8 @@ func TestNamingAtReloadHandEditTakenBackOnce(t *testing.T) {
 	}
 }
 
-// noshareTakenBack takes back only what the naming wrote: a file changed
-// since by someone else stays as they wrote it; the file as the naming
-// left it is the reload's read again.
-func TestNamingAtReloadTakesBackOnlyItsOwn(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct{ others, want string }{
-		"changed by someone else": {"# theirs\n", "# theirs\n"},
-		"as the naming wrote it":  {"", "noshare = #noshare\n"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			wk := namingReloadWiki(t)
-			read := "noshare = #noshare\n"
-			f := spacesMustParse(t, read)
-			f.Read = read
-			f.Set("", "noshare", "#noshare, private/")
-			now := c.others
-			if now == "" {
-				now = f.Text()
-			}
-			if err := os.WriteFile(wk.ConfigPath(), []byte(now), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			wk.noshareTakenBack(f)
-			if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != c.want {
-				t.Errorf("the file: %q, want %q", b, c.want)
-			}
-		})
-	}
-}
-
 // changeSettings' take-back of a refused change: the file as before it,
-// and nil; where the file isn't its change (as a naming whose own
-// take-back failed leaves it, or a host wrote it since), an error, as the
+// and nil; where the file isn't its change (as a host wrote it since), an error, as the
 // change may be in the file: never "not changed" (SettingsRefused).
 func TestNamingAtReloadSetupSaysWhenNotTakenBack(t *testing.T) {
 	t.Parallel()
@@ -392,7 +360,7 @@ func TestNamingAtReloadSetupSaysWhenNotTakenBack(t *testing.T) {
 		fails bool
 	}{
 		"its own change": {func(f *settingsfile.File) string { return f.Text() }, false},
-		"noshare left in by a naming": {func(f *settingsfile.File) string {
+		"changed since by a host": {func(f *settingsfile.File) string {
 			return strings.Replace(f.Text(), "private/", "private/, spaces/~/", 1)
 		}, true},
 	} {

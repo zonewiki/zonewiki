@@ -78,41 +78,31 @@ func folderLockErr(err error) error {
 type StartKind int
 
 const (
-	// NotNamed: no user yet, by the format file's word (UnnamedIn; format
-	// 0 or 1), none in the settings.
+	// NotNamed: no user yet, by the format file's word (UnnamedIn), none
+	// in the settings.
 	NotNamed StartKind = iota
 	// NameNow: users in the settings of a wiki not named yet (a new one's
 	// first start, zonewiki user add, or a naming cut off): the start names
-	// it (NameAtStart; a wiki in format 0 or 1 takes format 2).
+	// it (NameAtStart).
 	NameNow
-	// Named: users, format 2 or above without the word of UnnamedIn.
+	// Named: users, and a format file without the word of UnnamedIn.
 	Named
 )
 
-// StartKind: what the wiki is to this start, by its format on disk (none:
-// 0), the users in the settings taken, its history and the folders of an
-// older layout (oldFolder); every answer it can't give is an error,
-// never "no users". ReposFormat with the word of UnnamedIn is a wiki not
-// named yet, whichever start made it: with users they are named now
-// (NameNow, asked HadUsersBefore), without any it waits for them, but
-// where it shows it had some (reposLostUsers). Any format from 2 on
-// without the word means named: without a user it is refused, whatever
-// it holds (usersLost). Format 0 or 1 with users is refused where it had users
-// before (a user's commit, or folders in private/ or groups/), which only
-// Zonewiki 0.8 takes on; with none, where the settings file lost them
-// (a user's commit, or without .git a folder in spaces/~/, private/ or
-// groups/), an old wiki password beside or not: its naming would be refused
-// too (HadUsersBefore). First, whatever the format, a pack of the
-// repository that lost its index is indexed again (mendPackIndex).
+// StartKind: what the wiki is to this start, by its format file, the
+// users in the settings taken, its history and the folders of an older
+// layout (oldFolder); every answer it can't give is an error, never "no
+// users". The word of UnnamedIn is a wiki not named yet, whichever start
+// made it: with users they are named now (NameNow, asked HadUsersBefore),
+// without any it waits for them, but where it shows it had some
+// (reposLostUsers). Without the word it is named: without a user it is
+// refused, whatever it holds (usersLost). First a pack of the repository
+// that lost its index is indexed again (mendPackIndex).
 //
 // A start asks it after the folder's checks (FormatRefusalIn,
-// StartFolderError) and StartFolder, so it finds ReposFormat or the start
-// stopped before: formats 1 to 3 and a copy without its format file are
-// refused there (a SQLite wiki.db alone by storeNewWikiError), and a new
-// wiki is given ReposFormat. Its answers for formats 0 to 3 (lostUsers,
-// NameNow, the refusal of 2 and 3) are a second guard a real start
-// doesn't reach; they stay, as the naming doors and the wiki's naming
-// tests still take formats 0 and 1 (HadUsersBefore, NameNow).
+// StartFolderError) and StartFolder, which gives a new wiki ReposFormat;
+// any other format, or none, is refused here too (formatNotServed), never
+// answered as named or as new.
 func (st *Store) StartKind() (StartKind, error) {
 	if err := st.mendPackIndex(); err != nil {
 		return NotNamed, err
@@ -121,23 +111,18 @@ func (st *Store) StartKind() (StartKind, error) {
 	if err != nil {
 		return NotNamed, fmt.Errorf("%s can't be read: %v", FormatFileName, err)
 	}
-	format, s := said.n, st.Settings()
+	users := st.Settings().Users != nil
 	switch {
-	case said.unnamed && s.Users == nil:
+	case said.n != ReposFormat:
+		return NotNamed, formatNotServed(said.n)
+	case said.unnamed && !users:
 		return NotNamed, st.reposLostUsers()
 	case said.unnamed:
 		return NameNow, st.HadUsersBefore()
-	case format == ReposFormat && s.Users == nil:
+	case !users:
 		return NotNamed, st.usersLost()
-	case format >= SpacesFormat && s.Users != nil:
-		return Named, nil
-	case format >= SpacesFormat:
-		return NotNamed, fmt.Errorf("the wiki's files are in format %d (%s), which only a wiki with users is in, and its settings name no user: "+
-			"restore %s from a backup, or add a user (zonewiki user add NAME)", format, FormatFileName, people.ConfigName())
-	case s.Users != nil:
-		return NameNow, st.HadUsersBefore()
 	}
-	return NotNamed, st.lostUsers()
+	return Named, nil
 }
 
 // usersLost: why a named wiki in ReposFormat whose settings name no user
@@ -273,9 +258,9 @@ func (st *Store) storeHeldBeyondMain() (string, error) {
 
 // HadUsersBefore: why a wiki not named yet (NotNamedYet) whose settings
 // name users had users before they were named (a user's commit, folders
-// in private/ or groups/), which in format 0 or 1 only Zonewiki 0.8 takes
-// on, and in ReposFormat (its format file's word lost or put back from
-// before) only a backup; nil where it had none.
+// in private/ or groups/): its format file's word was put back from
+// before, or what .zone held is lost, and only a backup is the way on;
+// nil where it had none.
 // Asked wherever a wiki is named: at a start (StartKind), at /setup and
 // at a reload that brings the first users (nameWiki), so every door
 // answers a wiki alike. A history that can't be read is an error.
@@ -284,112 +269,25 @@ func (st *Store) HadUsersBefore() error {
 	if err != nil {
 		return err
 	}
-	folder := ""
 	if user == "" {
-		if folder, err = st.oldFolder(); err != nil || folder == "" {
+		folder, err := st.oldFolder()
+		if err != nil || folder == "" {
 			return err
 		}
+		return oldFoldersError(folder)
 	}
-	format, err := st.ReadWikiFormat()
-	switch {
-	case err != nil:
-		return fmt.Errorf("%s can't be read: %v", FormatFileName, err)
-	case user == "":
-		return oldFoldersError(folder, format)
-	case format == ReposFormat:
-		return fmt.Errorf("this wiki had users before (%s made changes in its history), and %s says it was never named: "+
-			"what %s/ held is lost, or an older copy was put back. Restore %s/ whole from one backup",
-			user, FormatFileName, people.StateDirName, people.StateDirName)
-	}
-	return fmt.Errorf("this wiki had users before (%s made changes in its history), and its files are in an older format (%s): "+
-		"start it once with Zonewiki 0.8, which takes them on, then this release", user, FormatFileName)
+	return fmt.Errorf("this wiki had users before (%s made changes in its history), but %s doesn't say that it is named: "+
+		"what %s/ held is lost, or an older copy was put back. Restore %s/ whole from one backup",
+		user, FormatFileName, people.StateDirName, people.StateDirName)
 }
 
-// lostUsers: why a wiki in format 0 or 1 whose settings name no user lost
-// its users' file: a user's commit in its history, or without a history
-// (a copy without its dot-files) a folder of its spaces, users or groups
-// (spaces/, private/, groups/; on format 4's paths, a copy that lost its
-// format file too, ~/ or a space's folder at the top: topFolder), refused
-// also where a wiki never named is run without git; nil where nothing
-// says it had users. On the store openStore names (SQLite) the history
-// is its versions' authors, and a folder of those that holds a page or
-// file in it refuses whatever the history holds: a database loaded from
-// a wiki's files has no user's version to say it had users.
-func (st *Store) lostUsers() error {
-	user, err := st.usersInHistory()
-	if err != nil {
-		return err
-	}
-	if user != "" {
-		return fmt.Errorf("this wiki had users (%s made changes in its history), but its settings file %s, "+
-			"which holds them, names no user: it isn't there or holds none (Zonewiki doesn't keep it in git, "+
-			"so a clone of the git remote has none). "+
-			"Restore %s from a backup, or add the users again with Zonewiki 0.8 (zonewiki user add NAME) and start it once with 0.8, "+
-			"which takes them on, then this release.",
-			user, people.ConfigName(), people.ConfigName())
-	}
-	// Any folder in spaces/, not only a user's (spaces/~/): a made space's
-	// pages were its members' alone too.
-	spaces := path.Dir(path.Dir(place.OneStore.UserFolder(""))) // spaces
-	folder, err := st.oldFolder()
-	if err == nil && folder == "" {
-		folder, err = st.firstFolderOf(spaces)
-	}
-	if err == nil && folder == "" {
-		folder, err = st.topFolder()
-	}
-	if err != nil || openStore != nil && folder == "" {
-		return err
-	}
-	if openStore != nil {
-		return fmt.Errorf("this wiki's database (%s) holds no user's version, no format file (%s), and its settings file %s names no user, "+
-			"but %s holds a page, as a named wiki keeps its users' pages (~/) and its spaces' at its top, or kept them in %s/ "+
-			"or before that in %s/ and %s/: if it is a copy of a named wiki, copy its %s/ and %s with it, or restore %s from a backup",
-			DBName, FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
-			people.StateDirName, OldFormatFileName, people.ConfigName())
-	}
-	if there, err := st.anyRepository(); err != nil || there || folder == "" {
-		return err
-	}
-	return fmt.Errorf("this wiki has no history (.git), no format file (%s), and its settings file %s names no user, "+
-		"but %s holds a folder, as a named wiki keeps its users' pages (~/) and its spaces' at its top, or kept them in %s/ "+
-		"or before that in %s/ and %s/: if it is a copy of a named wiki, copy it again with its hidden files (.git, %s/, %s), "+
-		"or restore %s from a backup; if it really is a new wiki, not named yet, move its pages into main/ and rename or remove "+
-		"the other folders at its top and in %s/, %s/ and %s/",
-		FormatFileName, people.ConfigName(), folder, spaces, place.FormerUsersFolder(), place.FormerGroupsFolder(),
-		people.StateDirName, OldFormatFileName, people.ConfigName(), spaces, place.FormerUsersFolder(), place.FormerGroupsFolder())
-}
-
-// topFolder: the first folder at the wiki's top, but those a wiki never
-// named holds (main/, the start's or --init's, and notNewWikisFile's),
-// that holds something (firstFolder): a user's folder (~/) or a made
-// space's on format 4's paths; on the store openStore names, the first
-// folder at its top but main (storeHeldBeyondMain, whose history its
-// caller asked already). An error where it can't be looked at.
-func (st *Store) topFolder() (string, error) {
-	if openStore != nil {
-		at, err := st.storeHeldBeyondMain()
-		if err != nil {
-			return "", fmt.Errorf("%s in %s can't be read, to see whether it holds a user's or a space's pages: %v", at, DBName, err)
-		}
-		return at, nil
-	}
-	return firstFolder(os.DirFS(st.Cfg.Data), ".")
-}
-
-// oldFoldersError: why a wiki in format can't be named while private/ or
-// groups/ hold a folder (folder: oldFolder), as a user's or a group's
-// pages were kept before spaces/ (place.FormerUsersFolder), which only
-// Zonewiki 0.8 moves, and not in a wiki in ReposFormat (HadUsersBefore).
-func oldFoldersError(folder string, format int) error {
-	if format == ReposFormat {
-		return fmt.Errorf("%s holds a folder, as a wiki with users kept its users' and groups' pages before spaces/, and %s says "+
-			"this wiki was never named: if it had users, restore its whole folder from one backup; if not, rename %s/ and %s/, "+
-			"or move them out of the wiki's folder", folder, FormatFileName, place.FormerUsersFolder(), place.FormerGroupsFolder())
-	}
-	return fmt.Errorf("%s holds a folder, as a wiki with users kept its users' and groups' pages before spaces/: "+
-		"if it had users, start it once with Zonewiki 0.8, which moves them into spaces/, then this release; "+
-		"if not, rename %s/ and %s/", folder, place.FormerUsersFolder(), place.FormerGroupsFolder())
+// oldFoldersError: why a wiki can't be named while private/ or groups/
+// hold a folder (folder: oldFolder), as a user's or a group's pages were
+// kept before spaces/ (place.FormerUsersFolder).
+func oldFoldersError(folder string) error {
+	return fmt.Errorf("%s holds a folder, as a wiki with users kept its users' and groups' pages before spaces/, but %s doesn't "+
+		"say that this wiki is named: if it had users, restore its whole folder from one backup; if not, rename %s/ and %s/, "+
+		"or move them out of the wiki's folder", folder, FormatFileName, place.FormerUsersFolder(), place.FormerGroupsFolder())
 }
 
 // oldFolder: the first folder in private/ or groups/ ("private/alice"),
@@ -415,8 +313,7 @@ func (st *Store) firstFolderOf(dir string) (string, error) {
 }
 
 // firstFolder: the first folder in dir, a folder of the wiki whose folder
-// wiki is ("private/alice"; "." its top, but a new wiki's folders:
-// topFolder), that holds a file (heldFile), "" where it holds none
+// wiki is ("private/alice"), that holds a file (heldFile), "" where it holds none
 // or isn't there; an error where it, or anything in its folders, can't be
 // listed. A link counts, as it may name a folder.
 func firstFolder(wiki fs.FS, dir string) (string, error) {
@@ -427,8 +324,6 @@ func firstFolder(wiki fs.FS, dir string) (string, error) {
 	for _, e := range entries {
 		folder := path.Join(dir, e.Name())
 		switch {
-		case dir == "." && (e.Name() == string(mainStore) || notNewWikisFile(e.Name())):
-			continue
 		case e.Type()&fs.ModeSymlink != 0:
 			return folder, nil
 		case !e.IsDir() || hiddenName(e.Name()):

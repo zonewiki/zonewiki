@@ -5,7 +5,6 @@
 package place
 
 import (
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -34,9 +33,8 @@ const UsersDir = SpacesDir + "/" + UserMark
 
 // FormerUsersFolder, FormerGroupsFolder: the folders at the wiki's top
 // where Zonewiki 0.7 kept a user's pages (private/<user>/) and a group's
-// (groups/<group>/), by their names: for the start that refuses a wiki of
-// format 0 or 1 that holds them (StartKind) and noshare's folders named
-// there (FormerPathNow). No place's folder now: what lies there, and what
+// (groups/<group>/), by their names: for the start and the naming that
+// refuse a folder that holds them (NewWikiError, HadUsersBefore). No place's folder now: what lies there, and what
 // the history holds there, is the main space's as any path at the top
 // (PlaceOf).
 func FormerUsersFolder() string { return "private" }
@@ -144,27 +142,6 @@ func (p Place) SpaceOfPast() Place {
 		return Everyone()
 	}
 	return p
-}
-
-// FormerPathNow: the path rel (slash-separated) had in private/<user>/ or
-// groups/<group>/ before spaces/ became in spaces/: spaces/~/<user>/… or
-// spaces/<group>/…, its folders' names read as the history reads them
-// (A–Z in any case, nothing else folded: HistoryPlaceOf), the rest as it
-// is; false for a path anywhere else, or of a name no user or group can
-// have. For what follows a path there to where it went (noshare's folders,
-// sharing mode's judgement of the past) and the move into spaces/.
-func FormerPathNow(rel string) (string, bool) {
-	dir, rest, _ := strings.Cut(path.Clean(rel), "/")
-	name, after, inside := strings.Cut(rest, "/")
-	name = ASCIILower(name)
-	switch {
-	case !inside:
-	case ASCIILower(dir) == FormerUsersFolder() && UserNameRE.MatchString(name):
-		return OneStore.UserFolder(name) + "/" + after, true
-	case ASCIILower(dir) == FormerGroupsFolder() && GroupNameRE.MatchString(name):
-		return OneStore.SpaceFolder(name) + "/" + after, true
-	}
-	return "", false
 }
 
 // ASCIILower: s with A–Z in small letters, every other letter as it is.

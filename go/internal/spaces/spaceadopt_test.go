@@ -32,7 +32,7 @@ func adoptSpacedWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesSpacedWikiOn(t, nil, "main")
 	spacesWithUsers(t, wk, "alice", "bob", "frank")
-	if err := wk.NoteFormat(store.ReposFormat); err != nil {
+	if err := wk.NoteFormat(); err != nil {
 		t.Fatal(err)
 	}
 	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")

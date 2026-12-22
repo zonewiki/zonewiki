@@ -87,7 +87,7 @@ func TestASQLiteStoreLandsNoFilesOnDisk(t *testing.T) {
 	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "main/q"); err == nil {
 		t.Error("a SQLite page handed a file on disk")
 	}
-	if err := st.NoteFormat(3); err != nil {
+	if err := st.NoteFormat(); err != nil {
 		t.Errorf("NoteFormat: %v", err)
 	}
 	if _, ok := st.Side().(*sqlitestore.Store); !ok {

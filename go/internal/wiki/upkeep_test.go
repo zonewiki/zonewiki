@@ -69,7 +69,7 @@ func TestAStartWithoutUpkeepSweepsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.Store.Cfg.Caps.History, wk.Store.Cfg.Caps.Upkeep = true, false // git there: only Upkeep keeps GitSetup from making .git
-	wk.MakeReady(store.ReposFormat, store.NotNamed)
+	wk.MakeReady(store.NotNamed)
 	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "main/notes/.p.md.tmp-7")) {
 		t.Error("a start without upkeep swept a temp file")
 	}

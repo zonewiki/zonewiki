@@ -1306,8 +1306,7 @@ func (ac *Access) StrayMarks() []string {
 
 // StrayMarksLine: what a start says of StrayMarks (paths,
 // each as given, the first strayMarksShown of them), and what to do; ""
-// for none. An earlier Zonewiki, whose rename re-points the links, is
-// named only while it opens the wiki: its format on disk before 2.
+// for none.
 func (ac *Access) StrayMarksLine(paths []string) string {
 	if len(paths) == 0 {
 		return ""
@@ -1316,17 +1315,14 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 	if n := len(paths); n > strayMarksShown {
 		shown = append(slices.Clone(paths[:strayMarksShown]), fmt.Sprintf("and %d more", n-strayMarksShown))
 	}
-	todo := `Rename each without the "~"; the links to it then need re-pointing by hand`
-	if format, err := ac.ReadWikiFormat(); err == nil && format < store.SpacesFormat {
-		todo += ", unless it is renamed in an earlier Zonewiki first, which re-points them"
-	}
 	l, in := ac.Layout(), ""
 	if spaces, ok := l.SpacesFolderKept(); ok {
 		in = " in " + spaces + "/"
 	}
 	return fmt.Sprintf(`%s: a "~" in the name, where only a user's folder%s may start with one (%s/), so Zonewiki doesn't `+
-		"list, open or search these pages, nor re-point the links on them when a page moves. %s.",
-		strings.Join(shown, ", "), in, l.UserFolder("<name>"), todo)
+		"list, open or search these pages, nor re-point the links on them when a page moves. "+
+		`Rename each without the "~"; the links to it then need re-pointing by hand.`,
+		strings.Join(shown, ", "), in, l.UserFolder("<name>"))
 }
 
 // userFolderWord: a user's folder a message names alone (Rel "~/bob"),

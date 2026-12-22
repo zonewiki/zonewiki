@@ -44,11 +44,10 @@ func mineSeedStartTabs(wk *Wiki, name string) (tabs, view string) {
 // mineSeedStart: a start of wk as main makes it, from its format on.
 func mineSeedStart(t *testing.T, wk *Wiki) {
 	t.Helper()
-	format, err := wk.Store.CheckWikiFormat()
-	if err != nil {
+	if _, err := wk.Store.CheckWikiFormat(); err != nil {
 		t.Fatal(err)
 	}
-	wk.MakeReady(format, store.Named)
+	wk.MakeReady(store.Named)
 }
 
 // My tasks' tabs are given at a start and at a reload of the settings (a

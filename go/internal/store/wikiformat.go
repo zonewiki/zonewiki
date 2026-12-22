@@ -15,16 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 )
-
-// SpacesFormat: the format in which, with users, a user's and a group's
-// pages are in spaces/: the naming at a start writes it (nameWiki), as
-// Zonewiki 0.8's move into spaces/ did. The checks of a named wiki ask for
-// it (>=).
-const SpacesFormat = 2
 
 // TabsFormat: the format in which every task view's tabs are its
 // source's, as data: a view's tab names, WIP limits and the tab it opens
@@ -37,7 +30,7 @@ const TabsFormat = 3
 // change to what Zonewiki keeps in git that an older Zonewiki would misread raises
 // it: a Zonewiki that knows only an older format refuses the wiki instead
 // of misreading it (CheckWikiFormat).
-// Format 1 is the first; 2 (SpacesFormat): with users, a user's and a
+// Format 1 is the first; 2: with users, a user's and a
 // group's pages are in spaces/, not in private/ and groups/ (Zonewiki 0.8
 // moved them); 3 (TabsFormat): the views' tabs are data; 4 (ReposFormat):
 // each space is a repository of its own. A start serves format 4 alone
@@ -50,12 +43,6 @@ const WikiFormat = ReposFormat
 // (go/format.go, design-6c) leaves a wiki and a new wiki's start writes
 // it (StartFolder), with the word formatUnnamed until its naming.
 const ReposFormat = 4
-
-// FirstFormat: the format a wiki not named yet is noted as when it is new
-// (NoteFormat): an older Zonewiki reads it as this one does; the naming of
-// its first users takes it on from there (SpacesFormat, or WikiFormat at a
-// reload).
-const FirstFormat = 1
 
 // FormatFileName: the file that says which format the wiki's files are
 // in, as its path in the wiki's folder (words, never joined: FormatPathIn
@@ -129,24 +116,29 @@ func UnnamedIn(dir string) (bool, error) {
 }
 
 // NotNamedYet: whether the wiki has yet to be named: its format file says
-// so (UnnamedIn, or a format before SpacesFormat), or there is none in a
+// so (UnnamedIn), or there is none in a
 // folder that holds no wiki, as before a new wiki's first start. One that
 // holds a wiki lost the file, which says nothing of its naming: refused
 // as a start refuses it, by the commands' FormatRefusalIn before anyone
 // asks, and here where the store openStore names holds it, which that
 // doesn't read (storeNewWikiError). An error too where the format can't
-// be read, never an answer.
+// be read or isn't served (formatNotServed), never an answer.
 func (st *Store) NotNamedYet() (bool, error) {
 	said, err := readFormatIn(st.Cfg.Data, false)
 	if err != nil {
 		return false, fmt.Errorf("%s can't be read (%v), to see whether the wiki can be named", FormatFileName, err)
 	}
-	if said.n == 0 && openStore != nil {
+	switch {
+	case said.n == ReposFormat:
+		return said.unnamed, nil
+	case said.n != 0:
+		return false, formatNotServed(said.n)
+	case openStore != nil:
 		if err := st.storeNewWikiError(); err != nil {
 			return false, err
 		}
 	}
-	return said.unnamed || said.n < SpacesFormat, nil
+	return true, nil
 }
 
 // readFormatIn: ReadFormatIn and UnnamedIn in one read; switching where a
@@ -449,21 +441,13 @@ func writeFormatText(dir, text string) error {
 	return atomicfile.WriteDurable(FormatPathIn(dir), text+"\n", 0)
 }
 
-// NoteFormat: the wiki's files say format n from now on (the format file),
-// in a commit of its own by Zonewiki (the git store's alone): a file that can't be written is an
-// error, a commit that fails isn't (the file decides; the next commit of
-// it takes it). For the start of a new wiki not named yet (FirstFormat),
-// the naming of a wiki (SpacesFormat at a start, WikiFormat at a reload
-// or of a wiki in ReposFormat, whose word formatUnnamed goes with it).
-// ReposFormat and above: only written, as the file is no repository's (the
-// top holds none: RootRepoError).
-func (st *Store) NoteFormat(n int) error {
-	path, err := st.WriteWikiFormat(n)
-	if err != nil {
+// NoteFormat: the wiki's format file says WikiFormat alone from now on,
+// the last step of a wiki's naming, with which the word formatUnnamed
+// goes. Only written, never committed, as the file is in no repository
+// (the top holds none: RootRepoError).
+func (st *Store) NoteFormat() error {
+	if _, err := st.WriteWikiFormat(WikiFormat); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err)
-	}
-	if openStore == nil && n < ReposFormat { // another store keeps no file on disk: nothing to commit
-		_ = st.GitCommit("", commitwords.FormatNoted.Say(), path)
 	}
 	return nil
 }

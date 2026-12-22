@@ -53,8 +53,8 @@ func namingNext(t *testing.T, wk *Wiki) *Wiki {
 // namingStart: wk's start as main makes it after its folder is opened;
 // what it found the wiki to be.
 func namingStart(wk *Wiki) store.StartKind {
-	format, kind := wk.StartFromSettings(wk.Store.Settings())
-	wk.MakeReady(format, kind)
+	kind := wk.StartFromSettings(wk.Store.Settings())
+	wk.MakeReady(kind)
 	return kind
 }
 
@@ -241,7 +241,7 @@ func TestNamingAtStartMendsAnEmptyMainSpaceAlone(t *testing.T) {
 func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, true)
-	if _, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow {
+	if kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow {
 		t.Fatalf("the first start: %v", kind)
 	}
 	wk = namingNext(t, wk)
@@ -315,7 +315,7 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, true)
 	namingOldAccess(t, wk)
-	if _, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow {
+	if kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow {
 		t.Fatalf("the start: %v", kind)
 	}
 	namingNoOldAccess(t, wk)

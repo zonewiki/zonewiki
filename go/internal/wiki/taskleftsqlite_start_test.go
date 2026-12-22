@@ -31,12 +31,11 @@ func TestSQLiteAStartCommitsALeftTaskFileFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	format, err := wk.Store.CheckWikiFormat()
-	if err != nil {
+	if _, err := wk.Store.CheckWikiFormat(); err != nil {
 		t.Fatal(err)
 	}
 	wk.Store.ClosePages() // a new process: MakeReady opens them
-	wk.MakeReady(format, store.Named)
+	wk.MakeReady(store.Named)
 	left, err := wk.Tasks.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil || len(left) != 1 || left[0].Rel != page {
 		t.Errorf("without a version after the start: %+v, %v; want alice's draft of the page alone", left, err)

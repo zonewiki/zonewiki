@@ -139,7 +139,7 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 			t.Errorf("%s: %v, want no file (ErrNoFile)", slug, err)
 		}
 	}
-	if err := st.NoteFormat(WikiFormat); err != nil || len(fake.landings) != 2 {
+	if err := st.NoteFormat(); err != nil || len(fake.landings) != 2 {
 		t.Errorf("NoteFormat: %v, %d landings", err, len(fake.landings))
 	}
 	if st.Side() != storage.Store(fake) {
@@ -302,10 +302,9 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	cancel()
 }
 
-// A wiki in format 0 on another store (SQLite) whose top can't be listed,
-// spaces/, private/ and groups/ empty, is refused by StartKind with the
-// database named and why it was read (topFolder), never left never
-// named.
+// A wiki said to be not named yet on another store (SQLite) whose top
+// can't be listed is refused by StartKind, saying why it was looked at
+// (reposLostUsers), never left never named.
 func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
 	fake := &openStoreReads{topErr: io.ErrUnexpectedEOF}
 	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
@@ -313,11 +312,12 @@ func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
 	st := testStore(t, nil)
 	st.Cfg.Caps = openStore.Caps
 	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666))
+	openStoreMust(t, WriteUnnamedIn(st.Cfg.Data))
 	kind, err := st.StartKind()
 	if err == nil || kind != NotNamed {
 		t.Fatalf("the top that can't be listed: %v, %v; want refused", kind, err)
 	}
-	for _, says := range []string{". in " + DBName + " can't be read", "a user's or a space's pages", io.ErrUnexpectedEOF.Error()} {
+	for _, says := range []string{". in " + st.Cfg.Data + " can't be looked at", "whether the wiki had users", io.ErrUnexpectedEOF.Error()} {
 		if !strings.Contains(err.Error(), says) {
 			t.Errorf("the refusal %q doesn't say %q", err, says)
 		}

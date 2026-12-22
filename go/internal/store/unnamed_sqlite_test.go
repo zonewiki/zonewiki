@@ -27,7 +27,7 @@ func TestSQLiteUnnamedIsNamedNowUntilItsNaming(t *testing.T) {
 			t.Errorf("%s: %v, %v; want NameNow", start, kind, err)
 		}
 	}
-	dbMissingDo(t, st.NoteFormat(WikiFormat))
+	dbMissingDo(t, st.NoteFormat())
 	if kind, err := st.StartKind(); kind != Named || err != nil {
 		t.Errorf("once named: %v, %v; want Named", kind, err)
 	}

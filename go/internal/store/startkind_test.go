@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -14,10 +15,10 @@ import (
 	"zonewiki/internal/people"
 )
 
-// startKindStore: a store with git and a first commit by Zonewiki, at
-// format (0: no .zone-format), whose settings are text (a missing file
+// startKindStore: a store with git and a first commit by Zonewiki, whose
+// format file says format ("": none) and whose settings are text (a missing file
 // for ""), as a start takes them.
-func startKindStore(t *testing.T, format int, text string) *Store {
+func startKindStore(t *testing.T, format, text string) *Store {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -27,8 +28,8 @@ func startKindStore(t *testing.T, format int, text string) *Store {
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if format != 0 {
-		if _, err := st.WriteWikiFormat(format); err != nil {
+	if format != "" {
+		if err := errors.Join(os.MkdirAll(StateDirIn(st.Cfg.Data), 0o777), os.WriteFile(st.FormatPath(), []byte(format), 0o666)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -66,12 +67,22 @@ func startKindCommit(t *testing.T, st *Store, user, rel string) {
 	}
 }
 
-// startKindError: StartKind's error alone, for the tests of the history
-// scan (no users, no login: never an answer but NotNamed or an error).
-func startKindError(st *Store) error {
+// namingStartError: why a start on st, its format file saying it isn't
+// named yet and its settings naming a user, doesn't name it; nil where it
+// does. For the tests of what the history says (HadUsersBefore).
+func namingStartError(t *testing.T, st *Store) error {
+	t.Helper()
+	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
+		t.Fatal(err)
+	}
+	s, err := people.LoadSettings(mustParse(t, startKindUsers(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.StartSettings(s)
 	kind, err := st.StartKind()
-	if err == nil && kind != NotNamed {
-		return fmt.Errorf("no users, answered %v", kind)
+	if err == nil && kind != NameNow {
+		return fmt.Errorf("users, not named yet: answered %v", kind)
 	}
 	return err
 }
@@ -82,52 +93,70 @@ func startKindUsers(t *testing.T) string {
 	return "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n"
 }
 
-// Format 2 means named: with users it starts without git asked; without
-// any (a file lost, emptied, the last user removed, a wiki password or
-// an old no-login line left in their place) it is refused, with both ways out.
-func TestStartKindOfFormat2(t *testing.T) {
+// The number alone means named: with users it starts without git asked;
+// without any (a file lost, emptied, the last user removed, a wiki
+// password or an old no-login line left in their place) it is refused,
+// with both ways out.
+func TestStartKindOfANamedWiki(t *testing.T) {
 	users := startKindUsers(t)
-	st := startKindStore(t, 2, users)
+	st := startKindStore(t, "4\n", users)
 	t.Setenv("PATH", t.TempDir()) // git asked would fail
 	st.Cfg.Caps.History = false
 	if kind, err := st.StartKind(); err != nil || kind != Named {
-		t.Errorf("format 2 with users: %v %v", kind, err)
+		t.Errorf("with users: %v %v", kind, err)
 	}
-	for name, text := range map[string]string{"missing": "", "other keys": "locale = de\n", "no-login": "no-login = yes\n",
+	for name, text := range map[string]string{"missing": "", "comments only": "# notes\n", "other keys": "locale = de\n", "no-login": "no-login = yes\n",
 		"a password": "password = " + people.HashPassword("pw") + "\n"} {
 		startKindSettings(t, st, text)
 		_, err := st.StartKind()
-		if err == nil || !strings.Contains(err.Error(), "name no user") || !strings.Contains(err.Error(), "zonewiki user add") {
-			t.Errorf("format 2, %s: %v", name, err)
+		if err == nil || !strings.Contains(err.Error(), "names no user") || !strings.Contains(err.Error(), "zonewiki user add") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
 
-// Format 0 or 1 with users is named now where nothing says it had users
-// before (the CLI named it, or a naming was cut off): not when the
-// history has a user's commit, reachable or not, nor when private/ or
-// groups/ hold a folder. Those are refused, sent to Zonewiki 0.8.
-func TestStartKindOfFormat1WithUsers(t *testing.T) {
+// A wiki in any other format, or in none, is neither named nor new to a
+// start that got past the folder's checks: an error, in the words of
+// those, with users in its settings or without.
+func TestStartKindRefusesEveryOtherFormat(t *testing.T) {
 	users := startKindUsers(t)
-	for _, format := range []int{0, 1} {
-		st := startKindStore(t, format, users)
-		if kind, err := st.StartKind(); err != nil || kind != NameNow {
-			t.Errorf("format %d, no commit: %v %v", format, kind, err)
+	for format, says := range map[string]string{"": "there is no upgrade", "1\n": "there is no upgrade", "2\n": "there is no upgrade",
+		"3\n": "run zonewiki format", "5\n": "a newer Zonewiki wrote"} {
+		for _, text := range []string{"", users} {
+			st := startKindStore(t, format, text)
+			if kind, err := st.StartKind(); err == nil || kind != NotNamed || !strings.Contains(err.Error(), says) {
+				t.Errorf("format %q, users %v: %v %v, want %q", format, text != "", kind, err, says)
+			}
+			if notNamed, err := st.NotNamedYet(); format != "" && (err == nil || notNamed || !strings.Contains(err.Error(), says)) {
+				t.Errorf("format %q: not named yet: %v %v, want %q", format, notNamed, err, says)
+			}
 		}
-		startKindCommit(t, st, "", "p.md")
-		startKindCommit(t, st, "", "groups/x.md") // a page, not a folder
-		if kind, err := st.StartKind(); err != nil || kind != NameNow {
-			t.Errorf("format %d, Zonewiki's commits: %v %v", format, kind, err)
-		}
-		startKindCommit(t, st, "maria", "q.md")
-		startKindRefusedToOld(t, st, "a user's commit")
-		if r := st.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
-			t.Fatal(r.Stderr)
-		}
-		startKindRefusedToOld(t, st, "a user's commit no branch reaches")
 	}
+}
+
+// A wiki not named yet with users is named now where nothing says it had
+// users before (the CLI named it, or a naming was cut off): not when the
+// history has a user's commit, reachable or not, nor when private/ or
+// groups/ hold a folder.
+func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
+	users := startKindUsers(t)
+	st := startKindStore(t, "4 unnamed\n", users)
+	if kind, err := st.StartKind(); err != nil || kind != NameNow {
+		t.Errorf("no commit: %v %v", kind, err)
+	}
+	startKindCommit(t, st, "", "p.md")
+	startKindCommit(t, st, "", "groups/x.md") // a page, not a folder
+	if kind, err := st.StartKind(); err != nil || kind != NameNow {
+		t.Errorf("Zonewiki's commits: %v %v", kind, err)
+	}
+	startKindCommit(t, st, "maria", "q.md")
+	startKindRefusedHadUsers(t, st, "a user's commit")
+	if r := st.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	startKindRefusedHadUsers(t, st, "a user's commit no branch reaches")
 	for _, dir := range []string{"private/bob", "groups/dev"} {
-		st := startKindStore(t, 1, users)
+		st := startKindStore(t, "4 unnamed\n", users)
 		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, dir), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -135,55 +164,20 @@ func TestStartKindOfFormat1WithUsers(t *testing.T) {
 			t.Errorf("%s empty: %v %v", dir, kind, err)
 		}
 		writePage(t, st, dir+"/p.md")
-		startKindRefusedToOld(t, st, dir)
+		startKindRefusedHadUsers(t, st, dir)
 		st.Cfg.Caps.History = false
 		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, ".git"))
-		startKindRefusedToOld(t, st, dir+", no .git")
+		startKindRefusedHadUsers(t, st, dir+", no .git")
 	}
 }
 
-// startKindRefusedToOld: StartKind refuses st and sends it to 0.8.
-func startKindRefusedToOld(t *testing.T, st *Store, what string) {
+// startKindRefusedHadUsers: StartKind refuses to name st, as it had users
+// before, and names a backup.
+func startKindRefusedHadUsers(t *testing.T, st *Store, what string) {
 	t.Helper()
 	kind, err := st.StartKind()
-	if err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || strings.Contains(err.Error(), "0.7") {
+	if err == nil || !strings.Contains(err.Error(), "doesn't say that") || !strings.Contains(err.Error(), "from one backup") {
 		t.Errorf("%s: %v %v", what, kind, err)
-	}
-}
-
-// Format 0 or 1 without users isn't named yet, unless its users' file was
-// lost: a user's commit, or with no .git old folders. A wiki password or
-// an old no-login line doesn't say the file wasn't lost: such a wiki is
-// refused too, as its naming would be (HadUsersBefore).
-func TestStartKindOfFormat1WithoutUsers(t *testing.T) {
-	st := startKindStore(t, 1, "")
-	startKindCommit(t, st, "", "private/x/p.md") // a 0.8 wiki's own pages there
-	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
-		t.Errorf("Zonewiki's commits, old folders: %v %v", kind, err)
-	}
-	startKindCommit(t, st, "maria", "q.md")
-	if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
-		t.Errorf("a user's commit: %v", err)
-	}
-	for _, text := range []string{"no-login = yes\n", "password = " + people.HashPassword("pw") + "\n"} {
-		startKindSettings(t, st, text)
-		if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") ||
-			strings.Contains(err.Error(), "no-login") {
-			t.Errorf("%q, a user's commit: %v", text, err)
-		}
-	}
-	bare := testStore(t, nil)
-	startKindSettings(t, bare, "")
-	if kind, err := bare.StartKind(); err != nil || kind != NotNamed {
-		t.Errorf("no .git, no old folders: %v %v", kind, err)
-	}
-	writePage(t, bare, "groups/dev/p.md")
-	if _, err := bare.StartKind(); err == nil || !strings.Contains(err.Error(), "settings file") {
-		t.Errorf("no .git, old folders: %v", err)
-	}
-	startKindSettings(t, bare, "no-login = yes\n")
-	if _, err := bare.StartKind(); err == nil || !strings.Contains(err.Error(), "settings file") {
-		t.Errorf("no .git, old folders, no-login: %v", err)
 	}
 }
 
@@ -192,17 +186,13 @@ func TestStartKindOfFormat1WithoutUsers(t *testing.T) {
 // beside users in the file.
 func TestStartKindWhenItCantSay(t *testing.T) {
 	users := startKindUsers(t)
-	st := startKindStore(t, 1, users)
+	st := startKindStore(t, "4 unnamed\n", users)
 	loop := filepath.Join(st.Cfg.Data, "private")
 	if err := os.Symlink(loop, loop); err != nil {
 		t.Fatal(err)
 	}
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("private/ can't be listed: %v", kind)
-	}
-	startKindSettings(t, st, "")
-	if kind, err := st.StartKind(); err == nil {
-		t.Errorf("private/ can't be listed, no users: %v", kind)
 	}
 	_ = os.Remove(loop)
 	if err := os.WriteFile(st.FormatPath(), []byte("two\n"), 0o666); err != nil {
@@ -211,7 +201,7 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("a format file without a number: %v", kind)
 	}
-	st = startKindStore(t, 1, users)
+	st = startKindStore(t, "4 unnamed\n", users)
 	startKindCommit(t, st, "", "p.md")
 	st.Cfg.Caps.History = false // a .git, no git on the PATH
 	if kind, err := st.StartKind(); err == nil {
@@ -224,85 +214,6 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 	}
 }
 
-// A wiki copied without its dot-files (no .git, no .zone-format, no
-// settings) that holds a folder in spaces/ had users: a made space's
-// (spaces/team/) or a user's (spaces/~/alice/). It is refused, saying what
-// to do, else their pages were everyone's; so is a wiki never named run
-// without git that holds one, with an old no-login line too. A spaces/
-// that can't be listed is refused too. So is a copy of a wiki on a space's
-// paths (format 4): a user's folder (~/alice/) or a space's at its top
-// (garden/).
-func TestStartKindOfACopyWithUsersFolders(t *testing.T) {
-	st := testStore(t, nil)
-	startKindSettings(t, st, "")
-	writePage(t, st, "spaces/team/plan.md") // the old layout, as a copy without its dot-files keeps it
-	kind, err := st.StartKind()
-	if err == nil || !strings.Contains(err.Error(), "spaces/team holds a folder") {
-		t.Errorf("no .git, a made space's folder: %v %v", kind, err)
-	}
-	for _, says := range []string{"copy it again with its hidden files (.git, .zone/, .zone-format)", "rename or remove the other folders at its top and in spaces/",
-		"if it really is a new wiki, not named yet", "a copy of a named wiki"} {
-		if err != nil && !strings.Contains(err.Error(), says) {
-			t.Errorf("the refusal doesn't say %q: %v", says, err)
-		}
-	}
-	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "spaces", "team")); err != nil {
-		t.Fatal(err)
-	}
-	writePage(t, st, "spaces/~/alice/diary.md")
-	if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "spaces/~") {
-		t.Errorf("no .git, a user's folder: %v %v", kind, err)
-	}
-	startKindSettings(t, st, "no-login = yes\n")
-	if _, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "spaces/~") {
-		t.Errorf("no .git, a user's folder, no-login: %v", err)
-	}
-	for _, c := range []struct{ rel, says string }{
-		{"~/alice/home/diary.md", "~ holds a folder"},
-		{"garden/plan.md", "garden holds a folder"},
-		{"garden/deep/plan.md", "garden holds a folder"},
-	} {
-		st := testStore(t, nil)
-		startKindSettings(t, st, "")
-		writePage(t, st, c.rel)
-		if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), c.says) {
-			t.Errorf("no .git, %s: %v %v, want refused, naming %s", c.rel, kind, err, c.says)
-		}
-	}
-	st = testStore(t, nil)
-	startKindSettings(t, st, "")
-	loop := filepath.Join(st.Cfg.Data, "spaces")
-	if err := os.Symlink(loop, loop); err != nil {
-		t.Fatal(err)
-	}
-	if kind, err := st.StartKind(); err == nil {
-		t.Errorf("spaces/ can't be listed: %v", kind)
-	}
-}
-
-// A wiki never named whose start hasn't made it format 4 yet holds only
-// what Zonewiki or --init puts there (main/ with its pages, .zone/,
-// _assets/): never named, though no folder of it has a history. A top
-// folder that can't be listed, or the top, refuses.
-func TestStartKindOfANewWikiBeforeItsFormat(t *testing.T) {
-	st := testStore(t, nil)
-	startKindSettings(t, st, "")
-	for _, rel := range []string{"main/index.md", "main/notes/a.md", "_assets/logo.png", ".zone/secret"} {
-		writePage(t, st, rel)
-	}
-	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
-		t.Errorf("a new wiki's folders: %v %v, want never named", kind, err)
-	}
-	wiki := startKindFailingFS{os.DirFS(st.Cfg.Data), "garden/deep"}
-	writePage(t, st, "garden/deep/plan.md")
-	if folder, err := firstFolder(wiki, "."); err == nil || !strings.Contains(err.Error(), "garden/ can't be listed") {
-		t.Errorf("a top folder that can't be listed: %q %v, want refused", folder, err)
-	}
-	if folder, err := firstFolder(startKindFailingFS{os.DirFS(st.Cfg.Data), "."}, "."); err == nil {
-		t.Errorf("the top that can't be listed: %q, want refused", folder)
-	}
-}
-
 // An old folder counts only where it holds a file outside a dot-named file
 // or folder: an empty private/x/, a dot-folder (private/.cache/), a folder
 // holding only folders or a .DS_Store held no one's pages, and a wiki with
@@ -310,7 +221,7 @@ func TestStartKindOfANewWikiBeforeItsFormat(t *testing.T) {
 // refuses, as do a link and a file at any depth.
 func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
 	users := startKindUsers(t)
-	st := startKindStore(t, 1, users)
+	st := startKindStore(t, "4 unnamed\n", users)
 	for _, dir := range []string{"private/x/y", "private/.cache/z", "groups/dev"} {
 		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, filepath.FromSlash(dir)), 0o777); err != nil {
 			t.Fatal(err)
@@ -338,10 +249,10 @@ func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), filepath.Join(locked, "link")); err != nil {
 		t.Fatal(err)
 	}
-	startKindRefusedToOld(t, st, "a link deep in private/x/")
+	startKindRefusedHadUsers(t, st, "a link deep in private/x/")
 	_ = os.Remove(filepath.Join(locked, "link"))
 	writePage(t, st, "private/x/y/deep.md")
-	startKindRefusedToOld(t, st, "a page deep in private/x/")
+	startKindRefusedHadUsers(t, st, "a page deep in private/x/")
 }
 
 // startKindFailingFS: the wiki's folder, where listing the folder failing
@@ -420,7 +331,7 @@ func startKindLonePack(t *testing.T, st *Store) string {
 // stopped between the two renames), a named wiki's too: git indexes it
 // again, and the start goes on.
 func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
-	st := startKindStore(t, SpacesFormat, startKindUsers(t))
+	st := startKindStore(t, "4\n", startKindUsers(t))
 	startKindCommit(t, st, "alice", "a.md")
 	idx := startKindLonePack(t, st)
 	if kind, err := st.StartKind(); err != nil || kind != Named {
@@ -435,7 +346,7 @@ func TestStartKindIndexesALonePackOfANamedWiki(t *testing.T) {
 // Zonewiki's bulk add, writes nothing: a lone pack refuses it, its index
 // not written.
 func TestHadUsersBeforeWritesNoPackIndex(t *testing.T) {
-	st := startKindStore(t, 1, "")
+	st := startKindStore(t, "4 unnamed\n", "")
 	startKindCommit(t, st, "", "a.md")
 	idx := startKindLonePack(t, st)
 	if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "without its index") {

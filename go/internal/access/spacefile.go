@@ -404,8 +404,7 @@ func (ac *Access) WriteMainSpaceAtStart(by string, mendEmpty bool) error {
 // settings after it (a start, or the reload that brings the first users:
 // nameAtReload, ReloadMu held).
 //
-// mendEmpty: this is the naming of a wiki in a format before
-// store.SpacesFormat, whose own earlier write of the file an empty one
+// mendEmpty: this is the naming of a wiki, whose own earlier write of the file an empty one
 // without a line in the log is, cut off (SpaceFileCutOff): it is written
 // again, and said. Anywhere else, and
 // where the log has the file, an empty file is someone's doing, left as it

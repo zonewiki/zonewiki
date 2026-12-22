@@ -127,15 +127,15 @@ func (wk *Wiki) storesCheck() error {
 // lost stops it), before git is set up; and the links of admins demoted
 // and the connections of users removed while Zonewiki was down ended
 // where it has users (where it is named now, every user's, and a sweep
-// that fails stops the start). It returns the format the wiki is in and
-// what MakeReady does with its users. OpenFolder took the folder's lock
+// that fails stops the start). It returns what MakeReady does with its
+// users. OpenFolder took the folder's lock
 // and checked it before.
-func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
+func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 	if err := wk.Store.StartFolder(s); err != nil { // the folders no one's: logged, left as they are
 		Fatal(err)
 	}
 	wk.Store.WarnNoLoginIgnored(nil, s)
-	format, kind, err := wk.startKind()
+	kind, err := wk.startKind()
 	if err != nil {
 		Fatal(err)
 	}
@@ -159,7 +159,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 		}
 	}
 	if kind == store.NotNamed {
-		return format, kind
+		return kind
 	}
 	// Demoted or removed while Zonewiki was down. At a naming a failed
 	// sweep stops the start, before the wiki is named: every start of a
@@ -170,7 +170,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 		Fatal(fmt.Errorf("the wiki is named at this start, which first ends every connection and admin link from a time it had users, "+
 			"and that failed (%v): mend that (the file, its folder, its owner, the disk) and start again", err))
 	}
-	return format, kind
+	return kind
 }
 
 // settingsSwapped: what goes with the old settings, forgotten in the step
@@ -224,12 +224,12 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // left open: finishSequences), then, on any store, the space's move it
 // left open (FinishSpaceMove) and the task files it left uncommitted
 // (CommitLeftTaskFiles), its users as StartFromSettings found them
-// (NameAtStart: the wiki named, or a new one noted as format 1), the home
+// (NameAtStart: the wiki named), the home
 // page, what an earlier run left (drafts, imports, and where the store has
 // upkeep staged copies and cut-off writes' temp files; the start's warning
 // of "~" in names), then My tasks' tabs (SeedMineTabs), the task files and
 // the store's work for later (Upkeep's Soon: the git store's packing).
-func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
+func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.SessionKey = store.SecretKey(wk.Store.Cfg.Data)
 	if line := wk.adoptCutOffLine(); line != "" {
 		oplog.Logf("%s", line)
@@ -260,7 +260,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	// before the naming's and MendTaskFiles' landings could take it in; on
 	// a store without upkeep too.
 	wk.Tasks.CommitLeftTaskFiles()
-	if err := wk.Spaces.NameAtStart(format, kind); err != nil {
+	if err := wk.Spaces.NameAtStart(kind); err != nil {
 		Fatal(err)
 	}
 	wk.Tasks.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
@@ -370,13 +370,11 @@ func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
 // startKind: what StartFromSettings asks of the wiki before git is set
 // up: its format (CheckWikiFormat) and what the start is to do with its
 // users (StartKind); an error stops the start.
-func (wk *Wiki) startKind() (int, store.StartKind, error) {
-	format, err := wk.Store.CheckWikiFormat()
-	if err != nil {
-		return format, store.NotNamed, err
+func (wk *Wiki) startKind() (store.StartKind, error) {
+	if _, err := wk.Store.CheckWikiFormat(); err != nil {
+		return store.NotNamed, err
 	}
-	kind, err := wk.Store.StartKind()
-	return format, kind, err
+	return wk.Store.StartKind()
 }
 
 // cutOffMove: why a start won't go on where Zonewiki 0.8's move into

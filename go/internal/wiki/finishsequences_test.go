@@ -56,11 +56,10 @@ func TestMakeReadyFinishesBeforeLeftTaskFiles(t *testing.T) {
 	if err := os.WriteFile(file, []byte("[]\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	format, err := wk.Store.CheckWikiFormat()
-	if err != nil {
+	if _, err := wk.Store.CheckWikiFormat(); err != nil {
 		t.Fatal(err)
 	}
-	wk.MakeReady(format, store.Named)
+	wk.MakeReady(store.Named)
 	mainDir := filepath.Join(wk.Store.Cfg.Data, "main")
 	if _, err := os.Stat(filepath.Join(mainDir, "p.md")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("main/p.md: %v, want gone", err)

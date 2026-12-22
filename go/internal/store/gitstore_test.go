@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 )
 
@@ -493,42 +492,42 @@ func benchPaths() (paths, files []string) {
 	return paths, files
 }
 
-// A wiki whose history has users' commits but no settings file lost its
-// users (a clone of its remote): Zonewiki won't start on it, open.
-func TestStartKindLostUsers(t *testing.T) {
+// A wiki said to be not named yet whose history has users' commits had
+// users: the start that would name it, for the users in its settings, is
+// refused.
+func TestNamingRefusesAWikiThatHadUsers(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.Caps.History = true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no commit yet: %v", err)
 	}
 	st.GitSetup()
 	writePage(t, st, "p.md")
 	st.GitCommit("", "By Zonewiki", filepath.Join(st.Cfg.Data, "p.md"))
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no users ever: %v", err)
 	}
 	writePage(t, st, "q.md")
 	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-	err := startKindError(st)
-	if err == nil || !strings.Contains(err.Error(), "maria made changes") || strings.Contains(err.Error(), "no-login") {
+	err := namingStartError(t, st)
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Fatalf("users in history: %v", err)
 	}
 }
 
 // A user who committed only as Zonewiki wrote it from 2026-10-27 to 10-31
-// (name@leaf) had users too: a start without users is refused as one that
-// lost them, and the naming (HadUsersBefore) refuses, on a branch and
+// (name@leaf) had users too: the start that would name it is refused, and
+// so is the naming (HadUsersBefore), on a branch and
 // among commits no ref reaches alike; a hand commit with another address
 // refuses neither.
-func TestStartKindLostUsersCommittedAsLeaf(t *testing.T) {
+func TestNamingRefusesCommittedAsLeaf(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -538,7 +537,6 @@ func TestStartKindLostUsersCommittedAsLeaf(t *testing.T) {
 		lost   bool
 	}{{"carol <carol@leaf>", false}, {"carol <carol@leaf>", true}, {"dave <dave@example.org>", false}} {
 		st := testStore(t, nil)
-		_ = os.Remove(st.ConfigPath()) // testStore's
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
@@ -557,8 +555,8 @@ func TestStartKindLostUsersCommittedAsLeaf(t *testing.T) {
 			loseRefs(t, st)
 		}
 		want := strings.HasSuffix(c.author, "@leaf>")
-		if err := startKindError(st); (err != nil && strings.Contains(err.Error(), "carol made changes")) != want {
-			t.Errorf("%s (refs lost %v), no users: %v", c.author, c.lost, err)
+		if err := namingStartError(t, st); (err != nil && strings.Contains(err.Error(), "carol made changes")) != want {
+			t.Errorf("%s (refs lost %v), the start: %v", c.author, c.lost, err)
 		}
 		if err := st.HadUsersBefore(); (err != nil && strings.Contains(err.Error(), "carol made changes")) != want {
 			t.Errorf("%s (refs lost %v), the naming: %v", c.author, c.lost, err)
@@ -566,80 +564,15 @@ func TestStartKindLostUsersCommittedAsLeaf(t *testing.T) {
 	}
 }
 
-// The settings a start reads, not whether their file is there, say whether
-// the history is asked: a file emptied (a failed write, a truncation), of
-// comments only, of other keys only, or whose users were all removed is
-// no login on purpose as little as a missing one, and is refused where the
-// history has users; an old no-login = yes or a wiki password beside them
-// too (no-login is ignored). A history without users starts in every
-// state.
-func TestStartKindLostUsersAsksTheSettingsNotTheFile(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	removed := mustParse(t, "locale = de\n[user maria]\npassword = "+people.HashPassword("pw")+"\n")
-	removed.RemoveUser("maria")
-	noLogin := map[string]string{
-		"missing": "", "empty": "", "comments only": "# a vacation's notes\n\n# nothing set\n",
-		"other keys only": "locale = de\nhosts = wiki.example\n", "its users all removed": removed.Text(),
-	}
-	starts := func(st *Store, name, text string) error {
-		t.Helper()
-		_ = os.Remove(st.ConfigPath())
-		if name != "missing" {
-			if err := os.WriteFile(st.ConfigPath(), []byte(text), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		f, err := people.ReadConfigFile(st.ConfigPath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		s, err := people.LoadSettings(f)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		st.StartSettings(s)
-		return startKindError(st)
-	}
-	st := testStore(t, nil)
-	st.Cfg.Caps.History = true
-	st.GitSetup()
-	writePage(t, st, "p.md")
-	st.GitCommit("", "By Zonewiki", filepath.Join(st.Cfg.Data, "p.md"))
-	for name, text := range noLogin {
-		if err := starts(st, name, text); err != nil {
-			t.Errorf("no users in the history, %s: %v", name, err)
-		}
-	}
-	writePage(t, st, "q.md")
-	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-	for name, text := range noLogin {
-		err := starts(st, name, text)
-		if err == nil || !strings.Contains(err.Error(), "maria made changes") || strings.Contains(err.Error(), "no-login") ||
-			strings.Contains(err.Error(), "create an empty") {
-			t.Errorf("users in the history, %s: %v", name, err)
-		}
-		if err := starts(st, name, text+"no-login = yes\n"); name != "missing" && (err == nil || !strings.Contains(err.Error(), "maria made changes")) {
-			t.Errorf("users in the history, %s, no-login = yes: %v", name, err)
-		}
-	}
-	err := starts(st, "a password", "password = "+people.HashPassword("pw")+"\n")
-	if err == nil || !strings.Contains(err.Error(), "maria made changes") {
-		t.Errorf("users in the history, a wiki password: %v", err)
-	}
-}
-
-// A wiki without its settings file whose history git can't read isn't
+// A wiki to be named whose history git can't read isn't
 // taken for one without users: not when git can't start (gone from PATH
 // since Zonewiki looked: its exit is 1, as a branch's without a commit
 // was), nor when HEAD is a branch with no commit beside one with users'.
-func TestStartKindLostUsersWhenGitCantSay(t *testing.T) {
+func TestNamingRefusesWhenGitCantSay(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.Caps.History = true
 	st.GitSetup()
 	writePage(t, st, "q.md")
@@ -647,33 +580,32 @@ func TestStartKindLostUsersWhenGitCantSay(t *testing.T) {
 	if r := st.RunGit("checkout", "-q", "--orphan", "fresh"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Errorf("users on another branch: %v", err)
 	}
 	t.Setenv("PATH", t.TempDir())
-	if err := startKindError(st); err == nil {
+	if err := namingStartError(t, st); err == nil {
 		t.Error("a git that can't start says no users")
 	}
 }
 
-// A wiki without its settings file whose .git isn't a folder git can be
+// A wiki to be named whose .git isn't a folder git can be
 // asked about isn't taken for one without users: a .git file pointing at
 // the repository (a worktree, --separate-git-dir) is read as git reads it,
 // a .git that can't be looked at refuses the start, and so does a history
 // with no git on the PATH to read it. No .git at all is no history: the
 // start goes ahead.
-func TestStartKindLostUsersWithoutAGitFolder(t *testing.T) {
+func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.Caps.History = false
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no .git, no git: %v", err)
 	}
 	st.Cfg.Caps.History = true
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no .git: %v", err)
 	}
 	repo := filepath.Join(t.TempDir(), "repo.git")
@@ -688,42 +620,41 @@ func TestStartKindLostUsersWithoutAGitFolder(t *testing.T) {
 	if pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
 		t.Fatal(".git is a folder, not a file pointing at the repository")
 	}
-	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Errorf("a .git file: %v", err)
 	}
 	st.Cfg.Caps.History = false // git not on the PATH
-	err := startKindError(st)
-	if err == nil || !strings.Contains(err.Error(), "install git") || strings.Contains(err.Error(), "no-login") {
+	err := namingStartError(t, st)
+	if err == nil || !strings.Contains(err.Error(), "install git") {
 		t.Errorf("a history and no git: %v", err)
 	}
 	st.Cfg.Caps.History = true
-	loop := filepath.Join(t.TempDir(), "loop")
-	if err := os.Symlink(loop, loop); err != nil {
+	st.Cfg.Data = t.TempDir()
+	loop := filepath.Join(st.Cfg.Data, ".git")
+	if err := os.Symlink(loop, loop); err != nil { // it can't be looked at (not root-only, as a folder without permission is)
 		t.Fatal(err)
 	}
-	st.Cfg.Data = loop // .git can't be looked at (a symlink loop: not root-only, as a folder without permission is)
-	if err := startKindError(st); err == nil {
+	if err := namingStartError(t, st); err == nil {
 		t.Error("a .git that can't be looked at says no users")
 	}
 }
 
 // A .git symlink to a repository that is gone (an unmounted volume, a
-// deleted folder), no settings file: the start (StartKind and GitSetup,
+// deleted folder): the start that names it (StartKind and GitSetup,
 // as a start asks them) is refused, and no new repository
 // is made at the symlink's target, whose fresh history would have no users.
 // Nor is an empty .git folder taken for no users.
-func TestStartKindLostUsersWithABrokenGit(t *testing.T) {
+func TestNamingRefusesWithABrokenGit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.Caps.History = true
 	gone := filepath.Join(t.TempDir(), "wiki.git")
 	if err := os.Symlink(gone, filepath.Join(st.Cfg.Data, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if err := startKindError(st); err == nil {
+	if err := namingStartError(t, st); err == nil {
 		t.Error("before GitSetup: a dangling .git says no users")
 	}
 	if err := st.GitSetup(); err == nil {
@@ -732,8 +663,8 @@ func TestStartKindLostUsersWithABrokenGit(t *testing.T) {
 	if pagefiles.Exists(gone) {
 		t.Error("GitSetup made a repository at the symlink's target")
 	}
-	if err := startKindError(st); err == nil {
-		t.Error("after GitSetup: no users, the wiki starts without a login")
+	if err := namingStartError(t, st); err == nil {
+		t.Error("after GitSetup: a dangling .git says no users")
 	}
 	// A .git folder git doesn't take for a repository (an empty mount
 	// point) in another repository's folder: the history read isn't that
@@ -751,48 +682,47 @@ func TestStartKindLostUsersWithABrokenGit(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(st.Cfg.Data, ".git"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := startKindError(st); err == nil {
+	if err := namingStartError(t, st); err == nil {
 		t.Error("an empty .git in another repository's folder: that one's history says no users")
 	}
 }
 
 // A .git whose branches are lost (refs and packed-refs gone: a botched
-// copy) while its objects, packed here, still hold a user's commit, no
-// settings file: the history can't say there were no users, so the start
+// copy) while its objects, packed here, still hold a user's commit: the
+// history can't say there were no users, so the start
 // is refused. A repository with no commit yet still starts, and so does one
 // with only an added file (a blob, no commit): a first start whose
 // "Initial import" failed.
-func TestStartKindLostUsersWithItsBranchesLost(t *testing.T) {
+func TestNamingRefusesWithItsBranchesLost(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.Caps.History = true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no commit yet: %v", err)
 	}
 	writePage(t, st, "q.md")
 	if r := st.RunGit("add", "q.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("an added file, no commit: %v", err)
 	}
 	st.SetCommitter()
 	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Fatalf("maria's commit: %v", err)
 	}
 	if r := st.RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	loseRefs(t, st)
-	err := startKindError(st)
-	if err == nil || !strings.Contains(err.Error(), "maria made changes") || strings.Contains(err.Error(), "no-login") {
+	err := namingStartError(t, st)
+	if err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Errorf("branches lost, a user's commit kept: %v", err)
 	}
 }
@@ -819,19 +749,18 @@ func loseRefs(t *testing.T, st *Store) {
 	}
 }
 
-// A user's commit no branch reaches, no settings file, is found among the
+// A user's commit no branch reaches is found among the
 // repository's objects and refuses the start: the branches lost but a tag,
 // another ref or a stash left on a commit without users; and a commit
 // reachable from a detached HEAD alone. A repository without users whose
 // commits no branch reaches (undo's leftovers, a detached HEAD whose
 // branch was deleted) starts.
-func TestStartKindLostUsersWithCommitsNoBranchReaches(t *testing.T) {
+func TestNamingRefusesWithCommitsNoBranchReaches(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	setup := func(t *testing.T, user bool) (*Store, string) {
 		st := testStore(t, nil)
-		_ = os.Remove(st.ConfigPath()) // testStore's
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
@@ -855,7 +784,7 @@ func TestStartKindLostUsersWithCommitsNoBranchReaches(t *testing.T) {
 		if r := st.RunGit("update-ref", ref, other); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
-		if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 			t.Errorf("only %s left: %v", ref, err)
 		}
 	}
@@ -864,39 +793,38 @@ func TestStartKindLostUsersWithCommitsNoBranchReaches(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	loseRefs(t, st)
-	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Errorf("a detached HEAD alone reaches maria's commit: %v", err)
 	}
 	st, _ = setup(t, false)
 	if r := st.RunGit("reset", "-q", "--hard", "HEAD~1"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no users, a commit no branch reaches: %v", err)
 	}
 	if r := st.RunGit("checkout", "-q", "--detach"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	loseRefs(t, st)
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no users, a detached HEAD and no branch: %v", err)
 	}
 }
 
 // A pack whose index is lost (a bulk add or a repack cut off between the
 // pack's rename and its index's) is indexed again by git, so the search
-// among all objects reads it: a user's commit there is found, and with no
-// settings file the start is refused for it, not for the pack. One git
+// among all objects reads it: a user's commit there is found, and
+// the start is refused for it, not for the pack. One git
 // can't index (cut short) is objects lost: the start is refused, saying
 // to restore the repository. What an interrupted gc leaves in
 // objects/pack (tmp_pack_*) and a stray file there don't refuse the start
 // of a wiki without users.
-func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
+func TestNamingRefusesWithAPackIndexLost(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -910,7 +838,7 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("litter in objects/pack: %v", err)
 	}
 	lone, _ := filepath.Glob(filepath.Join(pack, "*.idx"))
@@ -919,7 +847,7 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := startKindError(st); err != nil || len(lone) == 0 {
+	if err := namingStartError(t, st); err != nil || len(lone) == 0 {
 		t.Errorf("%d packs without their index, no user's commit: %v", len(lone), err)
 	}
 	writePage(t, st, "q.md")
@@ -935,14 +863,13 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 	if err := os.Remove(idx[0]); err != nil {
 		t.Fatal(err)
 	}
-	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Errorf("a pack without its index holding maria's commit, the refs lost: %v", err)
 	}
 	if !pagefiles.Exists(idx[0]) {
 		t.Errorf("the pack's index wasn't written again")
 	}
-	// Cut short: the history can't be read, said so, without the
-	// no-login advice of a lost settings file.
+	// Cut short: the history can't be read, said so.
 	if err := os.Remove(idx[0]); err != nil {
 		t.Fatal(err)
 	}
@@ -953,22 +880,21 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 	if err := os.Truncate(packFile, 40); err != nil {
 		t.Fatal(err)
 	}
-	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "restore the repository") || strings.Contains(err.Error(), "no-login") {
+	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "restore the repository") {
 		t.Errorf("a pack cut short without its index, the refs lost: %v", err)
 	}
 }
 
-// A pack whose index is there but empty or corrupt, the refs lost, no
-// settings file: git lists none of its objects, says why on stderr and
+// A pack whose index is there but empty or corrupt, the refs lost: git
+// lists none of its objects, says why on stderr and
 // exits 0, so the start is refused. A partial clone without users, whose
 // listing warns of its promisor remote on stderr, starts.
-func TestStartKindLostUsersWithABadPackIndex(t *testing.T) {
+func TestNamingRefusesWithABadPackIndex(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	for name, idx := range map[string][]byte{"empty": nil, "corrupt": bytes.Repeat([]byte{0xff, 0, 0x7f, 1}, 300)} {
 		st := testStore(t, nil)
-		_ = os.Remove(st.ConfigPath()) // testStore's
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
@@ -991,7 +917,7 @@ func TestStartKindLostUsersWithABadPackIndex(t *testing.T) {
 		if err := os.WriteFile(found[0], idx, 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := startKindError(st); err == nil {
+		if err := namingStartError(t, st); err == nil {
 			t.Errorf("a pack index %s, the refs lost: no users", name)
 		}
 	}
@@ -1001,25 +927,24 @@ func TestStartKindLostUsersWithABadPackIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := testStore(t, nil)
-	_ = os.Remove(st.ConfigPath()) // testStore's
 	st.Cfg.Caps.History = true
 	_ = os.RemoveAll(st.Cfg.Data)
 	if r := pinnedFindGit(src.Cfg.Data, "-c", "uploadpack.allowFilter=true", "clone", "-q", "--filter=blob:none", "file://"+src.Cfg.Data, st.Cfg.Data); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	if err := startKindError(st); err != nil {
+	if err := namingStartError(t, st); err != nil {
 		t.Errorf("a partial clone without users: %v", err)
 	}
 }
 
 // What the repository's own files and config say can't hide a user's
-// commit from the history reads, every branch intact, no settings file: a
+// commit from the history reads, every branch intact: a
 // .mailmap in the data folder (a clone brings a tracked one along) or one
 // named in the config (mailmap.file, mailmap.blob), which git applies
 // before --author matches; a replace ref swapping the commit for a copy
 // without users; an output encoding (i18n.logOutputEncoding, or
 // i18n.commitEncoding, its default) that --author's ASCII doesn't match.
-func TestStartKindLostUsersWhatTheRepositorySaysCantHide(t *testing.T) {
+func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -1048,7 +973,6 @@ func TestStartKindLostUsersWhatTheRepositorySaysCantHide(t *testing.T) {
 	}
 	for name, hide := range cases {
 		st := testStore(t, nil)
-		_ = os.Remove(st.ConfigPath()) // testStore's
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
@@ -1060,7 +984,7 @@ func TestStartKindLostUsersWhatTheRepositorySaysCantHide(t *testing.T) {
 				t.Fatal(name, r.Stderr)
 			}
 		}
-		if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -1080,14 +1004,13 @@ func writeMailmap(t *testing.T, path string, then []string) []string {
 // isn't part of (UTF-16, EBCDIC): git commit writes the bytes as given and
 // the encoding in the commit's header, which log converted from before
 // --author matched, so neither the branches' search nor the objects' found
-// the user. No settings file: the start is refused, branches intact or lost.
-func TestStartKindLostUsersWhatACommitsEncodingCantHide(t *testing.T) {
+// the user. The start is refused, branches intact or lost.
+func TestNamingRefusesWhatACommitsEncodingCantHide(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	for _, enc := range []string{"UTF-16", "IBM037"} {
 		st := testStore(t, nil)
-		_ = os.Remove(st.ConfigPath()) // testStore's
 		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
@@ -1095,24 +1018,24 @@ func TestStartKindLostUsersWhatACommitsEncodingCantHide(t *testing.T) {
 		st.RunGit("config", "i18n.commitEncoding", enc)
 		writePage(t, st, "q.md")
 		st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
-		if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "had users") {
+		if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "had users") {
 			t.Errorf("%s, branches intact: %v", enc, err)
 		}
 		loseRefs(t, st)
-		if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "had users") {
+		if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "had users") {
 			t.Errorf("%s, refs lost: %v", enc, err)
 		}
 	}
 }
 
 // A data folder git calls of "dubious ownership" (a container running as
-// root on a bind mount the host user owns), with no settings file: its
-// first start goes ahead, without a history, as it did; with users in its
-// history it is refused as one whose settings file was lost, not with
+// root on a bind mount the host user owns): the
+// start that names it goes ahead, without a history; with users in its
+// history it is refused for them, not with
 // git's ownership message. The history read names its repository
 // (--git-dir, which alone makes git read it; safe.directory beside it:
 // usersInHistory), so this holds the answer, not which of the two gave it.
-func TestStartKindLostUsersInAFolderOfAnotherOwner(t *testing.T) {
+func TestNamingRefusesInAFolderOfAnotherOwner(t *testing.T) {
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("no git")
@@ -1125,7 +1048,6 @@ func TestStartKindLostUsersInAFolderOfAnotherOwner(t *testing.T) {
 	path := os.Getenv("PATH")
 	for _, users := range []bool{false, true} {
 		st := testStore(t, nil)
-		_ = os.Remove(st.ConfigPath()) // testStore's
 		st.Cfg.Caps.History = true
 		if users {
 			st.GitSetup()
@@ -1139,7 +1061,7 @@ func TestStartKindLostUsersInAFolderOfAnotherOwner(t *testing.T) {
 		if r := pinnedFindGit(st.Cfg.Data, "status"); !strings.Contains(r.Stderr, "dubious ownership") {
 			t.Fatalf("git doesn't take the folder for another user's: %d %s", r.Code, r.Stderr)
 		}
-		err := startKindError(st)
+		err := namingStartError(t, st)
 		if !users && err != nil {
 			t.Errorf("a fresh folder's start is refused: %v", err)
 		}

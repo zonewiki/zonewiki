@@ -355,7 +355,7 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
 	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed
 	"formatswitch.go formatRun.stageOldFormat":                3, // the old root format file looked at and copied into the stage, its time kept
-	"formatswitch.go formatRun.switchTombstone":               3, // the guard and the format file written (P6)
+	"formatswitch.go formatRun.switchTombstone":               2, // the guard and the format file written (P6)
 	"renamepairs.go dropEmptyAssets":                          3, // the empty _assets/ a refused older start made, looked at and removed
 	"renamepairs.go takeRenamePair":                           1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
 	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
@@ -390,7 +390,6 @@ var storageReadsToday = map[string]int{
 	"internal/access/pagepaths.go WikiRoot":                   1,
 	"internal/access/pagepaths.go walkPages":                  3,
 	"internal/access/pagepaths.go wikiPages":                  1, // the git store's NoRepository (.git looked for), handed in by OpenPages for its Log: HistoryHas's before
-	"internal/access/place.go StrayMarksLine":                 1,
 	"internal/access/place.go madeSpacesOnDisk":               1,
 	"internal/access/place.go readDirThere":                   1,
 	"internal/access/place.go spacedStrayEntries":             1, // the stores' folders on disk (store.StoreFoldersOnDisk, the scan's own listing): a stray is what no space lists, which the router's table leaves out
@@ -523,9 +522,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/naming.go NamingRefused":                 2,
 	"internal/spaces/naming.go ReadyForFirstUser":             3, // user add: the main space's file looked for, the settings file read again, and the settings lock around the sweep of .zone's connections and links
 	"internal/spaces/spaceadopt.go adoptNotNamed":             1, // the format file's word that the wiki is not named yet
-	"internal/spaces/naming.go NameAtStart":                   1,
 	"internal/spaces/naming.go nameWiki":                      2,
-	"internal/spaces/naming.go noshareTakenBack":              3,
 	"internal/spaces/settingsedit.go changeSettings":          1,
 	"internal/spaces/settingsedit.go reloadSettings":          2, // BetweenRequests: the stores read again (store.tookSettings rescans)
 	"internal/spaces/settingsedit.go saveConfig":              3,
@@ -630,7 +627,6 @@ var storageReadsStay = map[string]string{
 	"internal/spaces/spaceadopt.go privateKeyClaimed":         "a private space's key not yet made has no store to ask (design-8 check F4): its folder is looked at on the disk, and .zone's list of repositories",
 	"internal/spaces/settingsedit.go saveConfig":              "the settings file: store's, through its lock handle",
 	"internal/spaces/settingsedit.go settingsChangeTakenBack": "the settings file: store's, through its lock handle",
-	"internal/spaces/naming.go noshareTakenBack":              "the settings file: store's, through its lock handle",
 	"internal/access/grants.go ChangeGrants":                  zoneOwnFile,
 	"internal/access/grants.go ReadGrants":                    zoneOwnFile,
 	"internal/access/grants.go RegroupGrants":                 zoneOwnFile,

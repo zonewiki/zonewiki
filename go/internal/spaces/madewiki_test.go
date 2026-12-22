@@ -18,7 +18,7 @@ func TestMadeWikiNamedAtStartKeepsFormat4(t *testing.T) {
 	if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil { // kept out of git
 		t.Fatal(err)
 	}
-	if err := wk.NameAtStart(store.ReposFormat, store.NameNow); err != nil {
+	if err := wk.NameAtStart(store.NameNow); err != nil {
 		t.Fatal(err)
 	}
 	if got := spacesFileText(t, wk, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); got != "members = everyone:writes, admins:owns\n" {
@@ -52,7 +52,7 @@ func TestMadeWikiNamingStoppedLeavesItUnnamed(t *testing.T) {
 			t.Parallel()
 			wk := namingReloadWiki(t)
 			c.set(t, wk)
-			if err := wk.NameAtStart(store.ReposFormat, store.NameNow); err == nil || !strings.Contains(err.Error(), c.says) {
+			if err := wk.NameAtStart(store.NameNow); err == nil || !strings.Contains(err.Error(), c.says) {
 				t.Errorf("the naming: %v, want an error saying %q", err, c.says)
 			}
 			if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err == nil {

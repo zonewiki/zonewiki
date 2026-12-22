@@ -30,7 +30,7 @@ func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	wikitest.Rewrite(t, wk.Store.ConfigPath(), "locale = fr\n")
 	wk.Spaces.ReloadSettings()
 	if got := wk.Store.SettingsError(); got != ".zone/config names no user now: a wiki that has users keeps at least one "+
-		"(its files are theirs in format 2), so Zonewiki keeps the settings it had. "+
+		"(its files are theirs), so Zonewiki keeps the settings it had. "+
 		"Restore .zone/config from a backup, or add a user (zonewiki user add NAME) (Zonewiki keeps its settings from before)" {
 		t.Errorf("the reload: %q", got)
 	}

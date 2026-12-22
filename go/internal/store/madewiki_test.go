@@ -41,7 +41,7 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 		if kind, err := again.StartKind(); kind != NameNow || err != nil {
 			t.Errorf("%v: the next start's StartKind %v, %v; want NameNow", files, kind, err)
 		}
-		if err := again.NoteFormat(WikiFormat); err != nil {
+		if err := again.NoteFormat(); err != nil {
 			t.Fatal(err)
 		}
 		if kind, err := again.StartKind(); kind != Named || err != nil {

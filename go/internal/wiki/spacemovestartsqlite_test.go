@@ -59,12 +59,11 @@ func TestSpaceMoveSQLiteStartFinishesAStoppedMove(t *testing.T) {
 	if open, err := wk.Store.OpenSpaceIntents(); err != nil || len(open) != 1 {
 		t.Fatalf("after the stop: %+v, %v", open, err)
 	}
-	format, err := wk.Store.CheckWikiFormat()
-	if err != nil {
+	if _, err := wk.Store.CheckWikiFormat(); err != nil {
 		t.Fatal(err)
 	}
 	wk.Store.ClosePages() // a new process: MakeReady opens them
-	wk.MakeReady(format, store.Named)
+	wk.MakeReady(store.Named)
 	if open, err := wk.Store.OpenSpaceIntents(); err != nil || len(open) != 0 {
 		t.Errorf("the start left the move open: %+v, %v", open, err)
 	}

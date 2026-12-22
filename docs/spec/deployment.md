@@ -986,7 +986,7 @@ It is no file of the wiki's: `--init` doesn't move it, and the start doesn't nam
 Where the two can't be told apart, Zonewiki refuses (`store.ReadFormatIn`): a root `.zone-format` saying 4 or more without `.zone/format`, which was lost, and with it whether the wiki has users (restore `.zone` from a backup, or write `4` into `.zone/format`); both files there saying different formats (`formatsDiffer` says which one to put right: beside a `.zone/format` saying 4 the guard, beside a guard saying 4 the format file; never to remove the guard, without which an older Zonewiki would serve the wiki); and what a format that a build from before this release began and didn't finish left, its stage (a folder at `.zone/format`) or its journal (`.zone/format.json`): finish or abort it with that build, or restore the snapshot taken before it (`formatLeftByEarlier`). This release's journal is `.zone/format-journal.json`, so that build's guard, which lets a folder with its own journal through to resume it, never takes this release's for its own.
 A format file saying more than this release serves is a newer Zonewiki's whatever the root file says or is, and is refused as that; so is a root file saying more, alone or beside another number.
 This Zonewiki's format is 4 (`WikiFormat`, `ReposFormat`): each space its own repository.
-A start that makes a new wiki writes the file first, then makes `main/` (A new wiki, above); in format 4 the file is in no repository, so `NoteFormat` writes it and commits nothing.
+A start that makes a new wiki writes the file first, then makes `main/` (A new wiki, above); the file is in no repository, so nothing commits it.
 It serves format 4 and nothing else: a wiki in another format is refused with the way to go on (The start's refusals, below), and Zonewiki takes nothing over from an older Zonewiki's files itself (`zonewiki format` does, for format 3 alone; Moving a wiki from format 3, below).
 The commands give the same answers as the start (`store.FormatRefusalIn`).
 
@@ -1004,7 +1004,7 @@ The commands give the same answers as the start (`store.FormatRefusalIn`).
 | Format | Says |
 |--------|------|
 | 1 | The first: a wiki from before Zonewiki 0.8, with users or not, or one of 0.8 not named yet (this release makes a new wiki in format 4) |
-| 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
+| 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them (The move into spaces/, below) |
 | 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1` (Moving a wiki from format 3, below) |
 | 4 | Each space its own repository, in a folder at the root named by its key (`main/`, `dev/`, `~/alice/home/`), and none at the root; its format file is `.zone/format`, in no repository; made by `zonewiki format` from format 3 (The switch to format 4, below) or by a start of a new wiki; the one format this release serves (`ReposFormat`, `WikiFormat`) |
 
@@ -1019,8 +1019,8 @@ A backup or a copy of the folder has the file either way.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
 **How it works** (`go/internal/store/wikiformat.go`, `formatprogress.go`): `FormatRefusalIn` reads the format file, and the format's journal beside it, once, before anything at start writes: the start's and the commands' one check of the format (The start's refusals, below).
-A new wiki gets the file from its start, saying `4 unnamed`, written durably before `main/` is made (`WriteUnnamedIn`; on the SQLite store after the database, since a `wiki.db` without the file is known to hold nothing); `NoteFormat` writes the number alone for a wiki in format 4 and commits nothing, since no repository holds the file.
-Formats 2 and 3 mean named (`SpacesFormat`, 2, is what the checks of a named wiki ask for, `>=`); in format 4 the file says it, by the word `unnamed` being there or not (`UnnamedIn`); nothing missing ever says it: a folder with a wiki in it and no format file is refused by the start and the commands, on the SQLite store too (`storeNewWikiError`), and only one without a wiki is a new wiki's, not named yet (`NotNamedYet`). A reload that takes the last user away is refused (`loginTakenAway`).
+A new wiki gets the file from its start, saying `4 unnamed`, written durably before `main/` is made (`WriteUnnamedIn`; on the SQLite store after the database, since a `wiki.db` without the file is known to hold nothing); `NoteFormat` writes the number alone at the wiki's naming.
+Whether the wiki is named the file says by the word `unnamed` being there or not (`UnnamedIn`); nothing missing ever says it: a folder with a wiki in it and no format file is refused by the start and the commands, on the SQLite store too (`storeNewWikiError`), and only one without a wiki is a new wiki's, not named yet (`NotNamedYet`). A reload that takes the last user away is refused (`loginTakenAway`).
 A change to what Zonewiki keeps that an older Zonewiki would misread raises `WikiFormat`, and a command (`zonewiki format` for 3 to 4) takes a wiki of the format before over; a start does not (it refuses, saying so).
 Readers stay lenient all the same: the number says which steps Zonewiki ran, not that every file is as Zonewiki wrote it (a file edited by hand or pulled from elsewhere is read as before).
 The settings file and the rest of `.zone/` aren't covered: they are no wiki data (What is in .zone/, above), though a step follows in them what names a path it moves.
@@ -1222,7 +1222,6 @@ Before format 2 a user's private pages were kept in `private/<user>/` and a grou
 Zonewiki 0.8 moved a wiki with users from that layout at its first start: a commit "Move the users' and the groups' folders into spaces/" that wrote format 2 (after "Save N files before moving the folders into spaces/" where a file it took was uncommitted), and right after it "Re-point links, list names and pins to the folders in spaces/" (`repointedAtUpgrade` knows it by that subject).
 This release neither moves nor opens a wiki of 0.8 or older: a start refuses format 1 and 2 and a wiki from before the format file whatever its users (`FormatRefusalIn`; The start's refusals), and one where 0.8's journal of a move it began is there (`.zone/spaces-move.json`, `cutOffMove`, asked before the format), which only 0.8 finishes; nothing is written first, and the wiki runs on with 0.8.
 A user's commit is one whose author's address is `<name@zone>`, or `<name@leaf>` as Zonewiki wrote it from 2026-10-27 to 10-31 (`usersInHistory`).
-One that never had users is named as a new wiki is, moving nothing (Naming a wiki, below).
 
 What this release still reads of that move, in the history of a wiki a build between 0.8 and this release took on, and other leavings of older builds:
 
@@ -1236,7 +1235,7 @@ What this release still reads of that move, in the history of a wiki a build bet
 
 #### Naming a wiki
 
-**In format 4** a new wiki not named yet is already in format 4, its format file saying `4 unnamed`, and its first user names it without a step of format 1 to 3 (those are Zonewiki 0.9's): no restart is needed, nothing moves, and the reload leaves the settings file as it was written (no `noshare` step runs, no commit is made at the root). It still asks `HadUsersBefore` of every space's repository, writes the main space's first list and ends the grants and links of a time the wiki had users, as below; its last step takes the word away (the file says `4`).
+A new wiki not named yet has a format file saying `4 unnamed`, and its first user names it: no restart is needed, nothing moves, the reload leaves the settings file as it was written, and no commit is made at the root. The naming asks `HadUsersBefore` of every space's repository, writes the main space's first list and ends the grants and links of a time the wiki had users, as below; its last step takes the word away (the file says `4`).
 So a naming a stop, a failed step or a kill cut off anywhere is begun again by the next start, which finds the word and users in the settings (`StartKind`'s `NameNow`): it ends every connection and admin link from before, writes the main space's list only where it is missing or empty, and then takes the word away; nothing is served before that.
 So is the naming of a wiki that ran without users, was stopped, and had its first user added meanwhile.
 
@@ -1249,38 +1248,24 @@ So is the naming of a wiki that ran without users, was stopped, and had its firs
 
 Restore `.zone/` whole, from one backup: an old `.zone/format` saying `4 unnamed` over a named wiki names it again, which ends its connections.
 
-What follows is the naming as Zonewiki 0.9 does it, in format 1 to 3.
-
-A new wiki not named yet is noted as format 1.
-It is named (its format noted, 3) at the first user, whichever way they come; no restart is needed, and nothing moves.
-
 When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), the reload names the wiki before the change is in effect (`nameAtReload`, ReloadMu held, never the page lock), as a start names one (`nameWiki`):
 
-- It asks what a start asks (`HadUsersBefore`): a user's commit in the history, or a folder in `private/` or `groups/` that holds a file outside a dot-named part (as a wiki with users kept its pages before spaces), is refused, nothing written, saying the ways out: in format 4, if the wiki had users, restore `.zone/` whole (for the folders the whole wiki) from one backup, and in format 0 or 1 start it once with Zonewiki 0.8, which moves them; if it had none, rename `private/` and `groups/`. A history that can't be read is refused too. So /setup and `zonewiki user add` followed by a start answer a wiki alike.
-- Then the main space's first list (`.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user), the Inbox's shared tasks in `general` (`FileInGeneral`), every connection and admin link from a time the wiki had users ended (`EndGoneUsersGrants`, `EndFormerAdminsLinks`: a sweep that fails stops the naming, as at a start, else a later user of the same name inherited them), `noshare`'s folders in `spaces/` (Sharing mode, below), and last the format (3) in a commit of its own (`NoteFormat`; a commit that fails leaves the file written, in the Uncommitted list).
-- Only then are the users in effect (`BetweenRequests`): no request runs as a user, and no user's commit is made, while the disk says the format of a wiki not named.
+- It asks what a start asks (`HadUsersBefore`): a user's commit in the history, or a folder in `private/` or `groups/` that holds a file outside a dot-named part (as a wiki with users kept its pages before spaces), is refused, nothing written, saying the ways out: if the wiki had users, restore `.zone/` whole (for the folders the whole wiki) from one backup; if it had none, rename `private/` and `groups/`. A history that can't be read is refused too. So /setup and `zonewiki user add` followed by a start answer a wiki alike.
+- Then the main space's first list (`.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user), the Inbox's shared tasks in `general` (`FileInGeneral`), every connection and admin link from a time the wiki had users ended (`EndGoneUsersGrants`, `EndFormerAdminsLinks`: a sweep that fails stops the naming, as at a start, else a later user of the same name inherited them), and last the format file without the word (`NoteFormat`).
+- Only then are the users in effect (`BetweenRequests`): no request runs as a user, and no user's commit is made, while the disk says that the wiki is not named.
 
-A step that fails, or a refusal, keeps the settings from before, and the log and `/api/health` say why, as for a settings file with an error (`SettingsFailed`). The naming leaves the settings file as it found it: where its `noshare` was written and a later step failed, that is taken back out (`noshareTakenBack`). A change made in the browser (the first-run page) is then taken back whole, the first user's section with it, under the settings file's lock (`settingsChangeTakenBack`: a host's change made meanwhile is left as written, and the form says the file may hold the change), and its form says so, the log why (`SettingsRefused`); a hand edit leaves the file as written, and the next start, which asks the same, names the wiki or refuses it with the same words. `zonewiki user add` asks the same question before it writes anything (`NamingRefused`), and refuses with the same words.
-A settings file changed by someone else while the naming runs (between the reload's read and its write of `noshare`) stops the naming before its format is noted, nothing taken from that look; the next look names the wiki from the newest file, through the same checks; until then no user is in effect.
-`noshare`'s folders are added to the very file the reload read and checked, and the settings read back from it are what takes effect; where the file changed since the reload read it, nothing is taken from that look, and the next takes the newest file through the same checks.
+A step that fails, or a refusal, keeps the settings from before, and the log and `/api/health` say why, as for a settings file with an error (`SettingsFailed`). The naming never writes the settings file. A change made in the browser (the first-run page) is then taken back whole, the first user's section with it, under the settings file's lock (`settingsChangeTakenBack`: a host's change made meanwhile is left as written, and the form says the file may hold the change), and its form says so, the log why (`SettingsRefused`); a hand edit leaves the file as written, and the next start, which asks the same, names the wiki or refuses it with the same words. `zonewiki user add` asks the same question before it writes anything (`NamingRefused`), and refuses with the same words.
 
 One look at the settings file runs at a time, from its read to the settings put in effect.
 
-A new wiki made with users from the start is in format 4 (0.9 noted 3); its start writes the main space's first list (`.zone/spaces/main`, `everyone:writes, admins:owns`) unless there is one.
+The start of a new wiki made with users writes the main space's first list (`.zone/spaces/main`, `everyone:writes, admins:owns`) unless there is one.
 First users that come while Zonewiki runs get the main space's file the same way.
-A wiki that came to format 2 or later without the spaces' files (one a development build moved, or one put together by hand) is not mended: a folder in `spaces/` without a file is no one's, and nothing guesses a list from a group's name; the start's warnings name each such folder, and a missing main space's file, with what an admin does: on git the folder moved away, or `zonewiki space adopt` where it holds a git repository of one's own, or the file written by hand where Zonewiki made its repository; on SQLite `zonewiki space add NAME --existing-folder` (The commands in `docs/spec/users.md`), or the file written by hand where the name has a past of its own, such as a group's folder before the upgrade.
-A named wiki (format 2 or later) whose settings name no user doesn't start (`StartKind`), and a reload refuses to take its users away: restore the settings file, or add a user on the host.
+A named wiki without the spaces' files (one a development build moved, or one put together by hand) is not mended: a folder in `spaces/` without a file is no one's, and nothing guesses a list from a group's name; the start's warnings name each such folder, and a missing main space's file, with what an admin does: on git the folder moved away, or `zonewiki space adopt` where it holds a git repository of one's own, or the file written by hand where Zonewiki made its repository; on SQLite `zonewiki space add NAME --existing-folder` (The commands in `docs/spec/users.md`), or the file written by hand where the name has a past of its own, such as a group's folder before the upgrade.
+A named wiki whose settings name no user doesn't start (`StartKind`), and a reload refuses to take its users away: restore the settings file, or add a user on the host.
 
 #### An import
 
-`zonewiki import` takes an archive of an older format as it is; the first start of the imported wiki refuses one that had users in the earlier layout, as above (Moving a wiki, below).
-
-#### Sharing mode
-
-Whenever the wiki is named (a start that names it, `nameWiki`, before its format is written; the first users that come while Zonewiki runs), each folder `noshare` names in `private/` or `groups/` is named in `spaces/` too, by name (`private/alice/x/` is `spaces/~/alice/x/` too), and `private/` or `groups/` whole is `spaces/` whole too, which hides the users' and the groups' folders made later as well (never less than before, a little more: `noshare` can't name all users' folders alone).
-The old names stay: they hide the history from before `spaces/` too.
-Where they can't be added to the settings file, a start stops, saying what to mend (or to set `noshare` by hand), and a reload keeps the settings from before.
-A change of the settings that brings the first users asks `nameAtReload` (from `ReloadSettings`).
+`zonewiki import` takes an archive of a wiki kept whole (format 3 or older, or none) as it is (Moving a wiki, below), and its last line says what comes next (`nextSaid`): `zonewiki format` for format 3; for an older one, which no start of this release opens, that there is no upgrade and that 0.8's own `zonewiki import` takes the archive.
 
 ### A git remote
 

@@ -374,26 +374,6 @@ func TestFormatSwitchBeginsWithTheGuard(t *testing.T) {
 	}
 }
 
-// A run that takes the switch on writes the format file as the journal
-// says it: "4 unnamed" for a wiki that had no user.
-func TestFormatResumeWritesUnnamedByTheJournal(t *testing.T) {
-	dir, getenv := formatSwitchWiki(t, false)
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone")); code != formatExitSwitch {
-		t.Fatalf("at the tombstone: exit %d: %s", code, errs)
-	}
-	b, err := os.ReadFile(filepath.Join(dir, ".zone/format-journal.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	formatFrameWrite(t, dir, ".zone/format-journal.json", strings.Replace(string(b), "{", `{"unnamed":true,`, 1))
-	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
-		t.Fatalf("resume: exit %d: %s %s", code, out, errs)
-	}
-	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err != nil || string(b) != "4 unnamed\n" {
-		t.Errorf("format file %q (%v), want 4 unnamed", b, err)
-	}
-}
-
 // A guard's write a kill cut off leaves a temp file at the root of a
 // wiki still in format 3: the next run takes it away, never into the old
 // history, the archive's tree or main/.

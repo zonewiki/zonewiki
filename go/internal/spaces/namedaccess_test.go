@@ -125,7 +125,7 @@ func TestNamedAccessStartInFormat4LeavesNoshare(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.StartSettings(s)
-	if err := wk.NameAtStart(store.ReposFormat, store.NameNow); err != nil {
+	if err := wk.NameAtStart(store.NameNow); err != nil {
 		t.Fatal(err)
 	}
 	if got := spacesFileText(t, wk, wk.ConfigPath()); got != text {

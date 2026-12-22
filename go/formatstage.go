@@ -78,9 +78,6 @@ type formatJournal struct {
 	// it holds (stateSums), listed with the renames: what checkSwitched
 	// tells it by from anything else at its place.
 	Sums map[string]string `json:"sums,omitempty"`
-	// Unnamed: the wiki has no user, so its format file will say
-	// "4 unnamed" (switchTombstone).
-	Unnamed bool `json:"unnamed,omitempty"`
 }
 
 // formatStaged: what the stage made and verified: each space's

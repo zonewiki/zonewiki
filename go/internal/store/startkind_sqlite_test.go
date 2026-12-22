@@ -22,8 +22,8 @@ func startKindSQLiteLand(t *testing.T, st *Store, user, rel string) {
 	}
 }
 
-// A wiki.db whose .zone and .zone-format were lost (the database copied
-// alone) doesn't start as a wiki never named, nor can it be named
+// A wiki.db whose .zone was lost, its format file written again as that of
+// a wiki never named, doesn't start as one, nor can it be named
 // (HadUsersBefore: /setup, a reload), where its history holds a user's
 // version, a visitor's (only a named wiki has visitors) too; nor where
 // a user's folder (~/bob/), a space's at its top (garden/), or a folder in
@@ -34,28 +34,30 @@ func startKindSQLiteLand(t *testing.T, st *Store, user, rel string) {
 func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 	st := openStoreSQLite(t)
 	startKindSQLiteLand(t, st, "", "main/home.md")
+	dbMissingDo(t, WriteUnnamedIn(st.Cfg.Data))
 	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
 		t.Fatalf("Zonewiki's version alone: %v %v, want never named", kind, err)
 	}
 	if err := st.HadUsersBefore(); err != nil {
 		t.Fatalf("Zonewiki's version alone: can't be named: %v", err)
 	}
-	for _, c := range []struct{ user, rel, says string }{
-		{"alice", "main/ideas.md", "alice made changes"},
-		{Visitor, "main/visit.md", "anonymous made changes"},
-		{"", "~/bob/home/plan.md", "~ holds a page"},
-		{"", "garden/plan.md", "garden holds a page"},
-		{"", "groups/team/plan.md", "groups/team holds"},
+	for _, c := range []struct{ user, rel, says, naming string }{
+		{"alice", "main/ideas.md", "a version by alice", "alice made changes"},
+		{Visitor, "main/visit.md", "a version by anonymous", "anonymous made changes"},
+		{"", "~/bob/home/plan.md", "~ is there", ""},
+		{"", "garden/plan.md", "garden is there", ""},
+		{"", "groups/team/plan.md", "groups is there", "groups/team holds"},
 	} {
 		t.Run(c.rel, func(t *testing.T) {
 			st := openStoreSQLite(t)
 			startKindSQLiteLand(t, st, c.user, c.rel)
+			dbMissingDo(t, WriteUnnamedIn(st.Cfg.Data))
 			if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), c.says) {
 				t.Errorf("start: %v %v, want refused, naming %s", kind, err, c.says)
 			}
-			if err := st.HadUsersBefore(); c.user != "" || strings.HasPrefix(c.rel, "groups/") {
-				if err == nil || !strings.Contains(err.Error(), c.says) {
-					t.Errorf("naming: %v, want refused, naming %s", err, c.says)
+			if err := st.HadUsersBefore(); c.naming != "" {
+				if err == nil || !strings.Contains(err.Error(), c.naming) {
+					t.Errorf("naming: %v, want refused, naming %s", err, c.naming)
 				}
 			}
 		})
@@ -101,6 +103,7 @@ func TestASQLiteStartsReadsMakeNoDatabase(t *testing.T) {
 		}})
 	st := testStore(t, nil)
 	st.Cfg.Caps = openStore.Caps
+	dbMissingDo(t, WriteUnnamedIn(st.Cfg.Data))
 	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
 		t.Errorf("a first start: %v %v, want never named", kind, err)
 	}

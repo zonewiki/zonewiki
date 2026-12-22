@@ -127,9 +127,10 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 }
 
 // A naming refused for users the wiki had before says what works in the
-// wiki's format: in format 4 its .zone whole from a backup, never an
-// older Zonewiki; in format 1 Zonewiki 0.8. A user's commit and a folder
-// of the older layout alike, and one start's words with the other doors'.
+// wiki's format, its .zone whole from a backup, never an older Zonewiki.
+// A user's commit and a folder of the older layout alike, and one start's
+// words with the other doors'; with no format file (user add before the
+// first start) nothing is said of what it says.
 func TestNamedWordsHadUsersBefore(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -139,10 +140,9 @@ func TestNamedWordsHadUsersBefore(t *testing.T) {
 		folder bool
 		says   string
 	}{
-		"4, a commit": {"4 unnamed\n", false, "this wiki had users before (alice made changes in its history), and .zone/format says it was never named"},
-		"4, a folder": {"4 unnamed\n", true, "groups/dev holds a folder"},
-		"1, a commit": {"1\n", false, "this wiki had users before (alice made changes in its history), and its files are in an older format"},
-		"1, a folder": {"1\n", true, "groups/dev holds a folder"},
+		"4, a commit":    {"4 unnamed\n", false, "this wiki had users before (alice made changes in its history), but .zone/format doesn't say that it is named"},
+		"none, a commit": {"", false, "this wiki had users before (alice made changes in its history), but .zone/format doesn't say that it is named"},
+		"4, a folder":    {"4 unnamed\n", true, "groups/dev holds a folder"},
 	} {
 		st, err := startFolderStore(t, "4 unnamed\n", "main/.git")
 		if err != nil {
@@ -157,32 +157,34 @@ func TestNamedWordsHadUsersBefore(t *testing.T) {
 			namedWordsCommit(t, st, "alice@zone")
 		}
 		namedWordsWrite(t, st, FormatFileName, c.format)
-		if c.format == "1\n" { // a wiki in format 1 says so at its root too
-			namedWordsWrite(t, st, OldFormatFileName, c.format)
+		if c.format == "" {
+			if err := os.Remove(st.FormatPath()); err != nil {
+				t.Fatal(err)
+			}
 		}
 		err = st.HadUsersBefore()
 		if err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v, want %q", name, err, c.says)
 			continue
 		}
-		if old := strings.Contains(err.Error(), "Zonewiki 0.8"); old != (c.format == "1\n") {
-			t.Errorf("%s: Zonewiki 0.8 named: %v: %v", name, old, err)
+		if strings.Contains(err.Error(), "Zonewiki 0.8") {
+			t.Errorf("%s: Zonewiki 0.8 named: %v", name, err)
 		}
-		if four := c.format != "1\n"; four && !strings.Contains(err.Error(), "from one backup") {
+		if !strings.Contains(err.Error(), "from one backup") {
 			t.Errorf("%s: no backup named: %v", name, err)
 		}
 	}
 }
 
-// Whether a wiki has yet to be named: by the format file's word, by a
-// format before named wikis', or by no file (before the first start); a
-// file that can't be read is an error, never an answer.
+// Whether a wiki has yet to be named: by the format file's word, or
+// by no file (before the first start); a file that can't be read, or says
+// a format not served, is an error, never an answer.
 func TestNamedWordsNotNamedYet(t *testing.T) {
 	for _, c := range []struct {
 		text  string
 		want  bool
 		fails bool
-	}{{"", true, false}, {"1\n", true, false}, {"2\n", false, false}, {"4\n", false, false}, {"4 unnamed\n", true, false}, {"4 un\n", false, true}} {
+	}{{"", true, false}, {"1\n", false, true}, {"2\n", false, true}, {"3\n", false, true}, {"4\n", false, false}, {"4 unnamed\n", true, false}, {"4 un\n", false, true}} {
 		st := testStore(t, nil)
 		if c.text != "" {
 			namedWordsWrite(t, st, FormatFileName, c.text)

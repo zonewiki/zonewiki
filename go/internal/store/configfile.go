@@ -417,14 +417,13 @@ func (st *Store) LatestSettings() *Settings {
 	return st.Current.Load()
 }
 
-// TakeSettings: a changed file's settings, to put in effect, and the file
-// they were read from; nil if the file is as it was or has an error (and
+// TakeSettings: a changed file's settings, to put in effect; nil if the file is as it was or has an error (and
 // the error). The stores read again first where the list of the
 // repositories Zonewiki made changed (rescanIfReposChanged). Called with
 // ReloadMu held.
-func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
+func (st *Store) TakeSettings() (s *Settings, err error) {
 	if time.Since(st.LastLook) < people.ReloadEvery {
-		return nil, nil, nil
+		return nil, nil
 	}
 	st.LastLook = time.Now()
 	st.rescanIfReposChanged() // the list of the repositories made is looked at with the file (F7)
@@ -435,7 +434,7 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 	}
 	if fi == nil && st.LastStat == nil || fi != nil && st.LastStat != nil && os.SameFile(fi, st.LastStat) &&
 		fi.ModTime().Equal(st.LastStat.ModTime()) && fi.Size() == st.LastStat.Size() {
-		return nil, nil, nil
+		return nil, nil
 	}
 	if fi == nil {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
@@ -443,10 +442,10 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 		st.LastStat = nil
 		err := fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", people.ConfigName())
 		st.SettingsFailed(err)
-		return nil, nil, err
+		return nil, err
 	}
 	st.LastStat = fi
-	f, err = people.ReadConfigFile(path)
+	f, err := people.ReadConfigFile(path)
 	if err == nil {
 		s, err = people.LoadSettings(f)
 	}
@@ -455,16 +454,16 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 	}
 	if err != nil {
 		st.SettingsFailed(err)
-		return nil, nil, err
+		return nil, err
 	}
 	st.settingsErr.Store(nil)
 	people.WarnReadable(path)
 	logNonASCIIEmails(s)
-	return s, f, nil
+	return s, nil
 }
 
 // loginTakenAway: why the settings s, read from a changed file, aren't
-// taken over old, those in effect. A wiki with users is named (format 2)
+// taken over old, those in effect. A wiki with users is named
 // and stays so: its users' spaces/~/ and the made spaces stay theirs,
 // whatever the file says besides (a wiki password). One not named yet
 // keeps its password until it is named: without it, whoever reaches
@@ -475,9 +474,9 @@ func (st *Store) TakeSettings() (s *Settings, f *settingsfile.File, err error) {
 func loginTakenAway(old, s *Settings) error {
 	switch {
 	case old.Users != nil && s.Users == nil:
-		return fmt.Errorf("%s names no user now: a wiki that has users keeps at least one (its files are theirs in format %d), "+
+		return fmt.Errorf("%s names no user now: a wiki that has users keeps at least one (its files are theirs), "+
 			"so Zonewiki keeps the settings it had. Restore %s from a backup, or add a user (zonewiki user add NAME)",
-			people.ConfigName(), SpacesFormat, people.ConfigName())
+			people.ConfigName(), people.ConfigName())
 	case old.AuthOn() && !s.AuthOn():
 		return fmt.Errorf("%s takes the wiki's password away before the wiki is named: Zonewiki takes that only at its "+
 			"next start, which then shows the setup page, where whoever comes first names the wiki (refused where its "+

@@ -122,12 +122,12 @@ func main() {
 	}
 	s := wk.OpenFolder(*initWiki)
 	*addr = web.ListenAddr(*addr, wk.Store.Cfg.AllowRemote)
-	format, kind := wk.StartFromSettings(s)
+	kind := wk.StartFromSettings(s)
 	if shared.PublicDir = *public; shared.PublicDir == "" {
 		shared.PublicDir = shared.FindPublic()
 	}
 	sv := web.New(wk) // the routes it serves the wiki on
-	wk.MakeReady(format, kind)
+	wk.MakeReady(kind)
 	sv.LogStartWarnings(s) // of the wiki made ready: pages no one sees, a wiki without users (a "~" where none may be: MakeReady)
 	// The semantic index's worker reads tasks: after the task files are set up.
 	wk.StartSemantic(*semanticTest)

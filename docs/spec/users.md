@@ -287,8 +287,8 @@ Settings with users ask no git here.
 A copy made without its dot-files is refused before that, in the words of the check that stops it:
 with git, a space's repository or `~/` there says to write `4` into `.zone/format` rather than start the wiki as one store, and a folder holding files says the folder "holds files (…) but isn't a wiki yet", naming `--init`, or with a `.git` at its top `zonewiki space adopt`, and in both that an older wiki has no upgrade (`FormatRefusalIn`);
 on the SQLite store `wiki.db` alone passes the checks as a new wiki's file, and the start refuses it where the database holds any folder (main's too) or a user's version: it "holds `~` (in `wiki.db`) but has no `.zone/format`, so it isn't a new wiki", put the format file back and the settings with it (`storeNewWikiError`).
-`StartKind` still answers formats 0 to 3 (a user's commit in the history, or without one a folder in `spaces/`, `private/`, `groups/` or at the top other than `main/`, `.zone/` and `_assets/`), a second guard a start doesn't reach.
-Every naming (the first-run page, a reload that brings the first users, `zonewiki user add`; in format 0 or 1 the start refuses the wiki before, and the refusal here is a second guard) is refused where the history has a user's commit, or `private/` or `groups/` hold a folder (`HadUsersBefore`), in format 4 naming a backup to restore, before that Zonewiki 0.8.
+`StartKind` refuses any format but 4 as those checks do, a second guard a start doesn't reach.
+Every naming (the first-run page, a reload that brings the first users, `zonewiki user add`, a start) is refused where the history has a user's commit, or `private/` or `groups/` hold a folder (`HadUsersBefore`), naming a backup to restore.
 So nothing is adopted into a wiki not named yet: a repository with users' commits would refuse its naming for good, and `zonewiki space adopt` says to add the first user and start Zonewiki once before.
 A history git can't read (an object lost, a git that can't start) refuses that naming too, with git's error: it can't say that no user made a commit.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
@@ -305,7 +305,7 @@ A pack in the repository's own packs folder that lost its index (a `.pack` witho
 A naming (`zonewiki user add`, **/setup**) writes nothing, as it may run beside a running Zonewiki: a pack without its index refuses it, saying to try again, start Zonewiki (which indexes it) or restore the repository; what else lies in the packs' folder (an interrupted `gc`'s `tmp_pack_*`, a stray file) refuses neither.
 So does anything git says on stderr as it lists the objects (an `.idx` empty or corrupt, a damaged object), which it passes over with success; only a partial clone's warning of its promisor remote doesn't.
 A repository with no user's commit among those no ref reaches (undo's leftovers, a detached `HEAD` whose branch was deleted) starts, and so does one with no commit yet, or only files added.
-This search runs at every start of a wiki in format 0 or 1 whose settings name no user, and whose branches show no user; on a repository of 100,000 commits it takes about half a second.
+This search runs at every naming of a wiki whose branches show no user; on a repository of 100,000 commits it takes about half a second.
 These reads name their repository (`--git-dir`), which git reads whoever owns it (`safe.directory` is passed too); a folder another user owns (root in a container on the host user's folder) is refused before them, by the folder's check (`OwnerError` in `deployment.md`).
 
 ### Commands
@@ -375,7 +375,7 @@ On a named wiki that lost its users' file, the first `user add` first ends every
 Where the main space then lets no user in, its list lost too or naming only who is gone (`MainSpaceNoOnes`, asked after the save, which takes the old entry of the new user's name out), it says so and the line to write.
 A folder that lost `.zone/format` with a wiki in it is refused as a start refuses it, on the SQLite store too (`NotNamedYet`), and nothing is written.
 Where that fails (a file that can't be read) it adds no one and says what to mend.
-The last user never goes: a named wiki keeps one, as it is named (format 2 or later) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file that names no user on a named wiki too (`loginTakenAway`, `StartKind`).
+The last user never goes: a named wiki keeps one, as it is named and its users' spaces are theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file that names no user on a named wiki too (`loginTakenAway`, `StartKind`).
 
 #### Never back to no admin
 
@@ -424,7 +424,7 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that names no user where there were (by hand, an emptied or truncated file, an old `password` left or not): a named wiki (format 2 or later) keeps one (`loginTakenAway`), and a start refuses such settings too (Settings that name no user, above).
+So does a file that names no user where there were (by hand, an emptied or truncated file, an old `password` left or not): a named wiki keeps one (`loginTakenAway`), and a start refuses such settings too (Settings that name no user, above).
 Before the naming, a file that takes an old `password` away is kept out the same way: only a restart takes that, on purpose (whoever reaches the first-run page first then names the wiki), and not where the history has users' commits.
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, and the log says so.
 A wiki not named yet takes a change that leaves it so: it waits for its first user already, and its next start answers for it.
@@ -1605,7 +1605,6 @@ So nothing in `spaces/` is anyone's there, and what was in `private/` or `groups
 A no one's page (`~/<removed user>/`) is rewritten only by what rewrites every space (a tag's rename), never by a move, whose links follow only where someone reads (`ReadByNoOne`).
 A page's history, versions and diffs are read by who sees the page (`SeesPast`: `CanSee`, and not hidden in this response, `HiddenPage`): for a page's name `HistoryPlaceOf` is `PlaceOf`'s or narrower (a spelling only Unicode folds is no one's), and `CanSeeInHistory` asks no more than `CanSee` (a task's file, whose past is read apart, is never a page), so no page is seen in its past alone, but one:
 in a wiki kept whole (the SQLite store), the past of your private space that you shared or removed stays at its old address, no one's place now, and you alone read it there (`SeesOwnPast`): never in sharing mode, nor over a connection without your private pages, nor while a file of that private space is there that can't be read; Restore isn't offered, as no one writes there.
-The naming of a wiki (its first users) keeps `noshare`'s old folder names and adds the new ones (Sharing mode in `docs/spec/deployment.md`).
 **Restoring a page in `private/` or `groups/`, or undoing a change there, goes through as for any main-space page**: Restore is offered to who writes there (`NoRestoreWhy` asks `PlaceOf`), and an undo is judged on what lies there now (`undoable`, `UndoChangesOp` ask `CanSeePath`).
 A moved page, one 0.8 moved into `spaces/` too, is restored where it is now to a version from before its move, as any other.
 **No name inherits the past in `spaces/`**: a sign-up's name is taken while the history holds the user's folder in `spaces/`, or one lies there (`userNameHasHistory`): in the history in any ASCII case, as git's icase finds a path, and on disk in any case (`FolderLies`; a folder on the way that can't be listed holds it), or a commit names the user as its author or co-writer (`authoredBy`).

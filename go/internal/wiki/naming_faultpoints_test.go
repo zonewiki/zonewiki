@@ -77,8 +77,8 @@ func namingFaultRun(dir, fault string) (string, error) {
 func namingFaultStart(t *testing.T, finishes bool) {
 	wk := NewWiki()
 	s := wk.OpenFolder(false)
-	format, kind := wk.StartFromSettings(s)
-	wk.MakeReady(format, kind)
+	kind := wk.StartFromSettings(s)
+	wk.MakeReady(kind)
 	wk.Settle()
 	if !finishes {
 		return

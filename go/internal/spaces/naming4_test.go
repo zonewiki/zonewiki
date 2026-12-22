@@ -30,12 +30,12 @@ func naming4Reload(t *testing.T, wk *spacesTestWiki, text string) *people.Settin
 		t.Fatal(err)
 	}
 	wk.ReloadMu.Lock()
-	got, err := wk.nameAtReload(wk.LatestSettings(), s, f)
+	err = wk.nameAtReload(wk.LatestSettings(), s)
 	wk.ReloadMu.Unlock()
-	if err != nil || got == nil || got.Users["alice"] == nil {
-		t.Fatalf("the naming: %v %v", got, err)
+	if err != nil {
+		t.Fatalf("the naming: %v", err)
 	}
-	return got
+	return s
 }
 
 // naming4Alice: a settings file naming alice, an admin, and extra.

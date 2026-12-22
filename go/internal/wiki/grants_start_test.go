@@ -15,7 +15,7 @@ import (
 // runs no naming.
 func grantsNamed(t *testing.T, wk *Wiki) {
 	t.Helper()
-	if err := wk.Store.NoteFormat(store.WikiFormat); err != nil {
+	if err := wk.Store.NoteFormat(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -32,7 +32,7 @@ func grantsLaterStart(t *testing.T, wk *Wiki, text string) *Wiki {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
-	if _, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.Named {
+	if kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.Named {
 		t.Fatalf("the start took the wiki as %v, not as one with users", kind)
 	}
 	return wk

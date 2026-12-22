@@ -85,7 +85,7 @@ func TestFormatGuardThatIsNoneStopsTheStart(t *testing.T) {
 			if err := st.StartFolder(st.Settings()); err != nil {
 				t.Fatal(err)
 			}
-			if err := st.NoteFormat(ReposFormat); err != nil {
+			if err := st.NoteFormat(); err != nil {
 				t.Fatal(err)
 			}
 			other := filepath.Join(st.Cfg.Data, "main", "other")
@@ -151,7 +151,7 @@ func TestFormatGuardLostPutBackByAStart(t *testing.T) {
 				}
 				formatGuardIs(t, st.Cfg.Data, "4\n")
 				if named {
-					if err := st.NoteFormat(ReposFormat); err != nil {
+					if err := st.NoteFormat(); err != nil {
 						t.Fatal(err)
 					}
 				}
