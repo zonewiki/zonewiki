@@ -36,7 +36,7 @@ var sharedNotUsedAbove = map[string]string{
 	"AskError.Error":          throughAnInterface,
 	"BuiltInPublic":           forWikiExternalTests,
 	"MsgListsMadeInPart":      forTheOtherLayersTests,
-	"Req.ListedStats":         "the whole's listing with its stamps, which StatsApart asks first; pieces built beside it (0.10) may name it: unexport it once they have joined",
+	"Req.ListedStats":         "the whole's listing with its stamps, which StatsApart and ShownStats ask first; outside shared only tests of pages, content and search name it, as what ListDeletedPages takes or to hold the listing itself",
 	"PlaceLanding.TheirPlace": "the embedded TheirPlace, whose Pages, Tasks and Regs a list's rename (go/internal/tasks) fills",
 	"PublicNear":              forWikiExternalTests,
 	"TicketsPerUser":          forOtherTests,

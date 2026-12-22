@@ -199,8 +199,8 @@ def test_the_file_is_kept_out_of_git_and_never_shown(client, git_wiki_dir, monke
 def test_a_clone_without_its_users_doesnt_start_open(client, git_wiki_dir, monkeypatch):
     """A wiki whose history has users' commits but no settings file (a clone
     of its git remote) won't start without a login, nor with a file of
-    comments only, nor with an old no-login = yes (ignored): its files are
-    in format 2, which only a named wiki is in."""
+    comments only, nor with an old no-login = yes (ignored): its
+    .zone/format says 4, not 4 unnamed, as only a named wiki's does."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     login(client, "alice", "alice-pw")
     client.post("/api/notes", data={"title": "Alices"}, headers=HOST)   # a commit by alice
