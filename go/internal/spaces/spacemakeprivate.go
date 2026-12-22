@@ -7,6 +7,7 @@
 package spaces
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -173,8 +174,6 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	from, to, foldersErr := sps.makePrivateFolders(user, name, p)
 	mk := makePrivate{space: sp, from: from, to: to, logs: logs}
 	switch {
-	case err == nil && foldersErr != nil:
-		err = foldersErr
 	case err == nil && !sps.Sees(p, user):
 		err = refusal.ErrNotFound // an admin who isn't in it: no space of theirs
 	case err == nil:
@@ -182,6 +181,7 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 		if err == nil {
 			err = sps.makePrivateRefused(user, sp, p, mk.again)
 		}
+		err = cmp.Or(err, foldersErr) // the main space's own refusal says more than its folders'
 	}
 	if err != nil {
 		return makePrivate{}, err
