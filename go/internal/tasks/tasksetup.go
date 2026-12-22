@@ -55,7 +55,7 @@ func (tk *Tasks) SetUpTasks() {
 			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
 	}
-	tk.markTasksChecked(ok)
+	tk.markTasksChecked(ok, owners)
 }
 
 // CommitLeftTaskFiles: the task files an earlier run left uncommitted (a
@@ -390,16 +390,24 @@ func (tk *Tasks) EndTasksMark() {
 
 // markTasksChecked notes that this start left the task files as it leaves
 // them (TasksChecked), at the commit the repository is at; not when it
-// couldn't (ok false): the next start reads them again.
-func (tk *Tasks) markTasksChecked(ok bool) {
+// couldn't (ok false): the next start reads them again. So it does those
+// of a store where none of owners, whose files this start filed, keeps
+// them: a space's whose file couldn't be read, or an ended one's.
+func (tk *Tasks) markTasksChecked(ok bool, owners []access.Owner) {
 	if !ok {
 		_ = os.Remove(tk.TasksCheckedPath())
 		return
 	}
+	filed := map[storage.StoreKey]bool{}
+	for _, o := range owners {
+		if key, err := tk.TaskFiles.OwnerStore(o); err == nil {
+			filed[key] = true
+		}
+	}
 	heads := map[storage.StoreKey]storage.Version{}
 	for _, key := range tk.HistoryKeys() {
-		heads[key] = "" // none, or not known: a line no start takes
-		if h, err := tk.HistoryIn(key); err == nil && tk.Cfg.Caps.History {
+		heads[key] = "" // not filed, none, or not known: a line no start takes
+		if h, err := tk.HistoryIn(key); err == nil && filed[key] && tk.Cfg.Caps.History {
 			heads[key], _ = h.Head(context.Background())
 		}
 	}

@@ -93,7 +93,7 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
 	tk.Cfg.Caps.History = true
 	storeByHand(t, tk, "main/b.md", storeText("# B\n")) // a version, for the head
-	tk.markTasksChecked(true)
+	tk.markTasksChecked(true, tk.filedOwners())
 	head := r5MarkHead(t, tk, "")
 	if got, err := os.ReadFile(tk.TasksCheckedPath()); err != nil || string(got) != "2 users=true head="+string(head)+"\n" {
 		t.Errorf("the mark: %q, %v", got, err)
@@ -151,7 +151,7 @@ func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
 // one store's task files is seen against that store's line.
 func TestR5MarkHasALinePerStore(t *testing.T) {
 	tk := r5MarkSplit(t)
-	tk.markTasksChecked(true)
+	tk.markTasksChecked(true, tk.filedOwners())
 	dev, main := r5MarkHead(t, tk, "dev"), r5MarkHead(t, tk, "main")
 	want := "2 users=true head=" + string(dev) + "@dev\n2 users=true head=" + string(main) + "@main\n"
 	got, err := os.ReadFile(tk.TasksCheckedPath())

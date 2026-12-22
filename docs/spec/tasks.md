@@ -2813,6 +2813,7 @@ A look at each file (`Stamp`), not a read.
 
 A start reads every task file when it has to (`SetUpTasks`, `TasksChecked` in `go/internal/tasks/tasksetup.go`): filing closed tasks by month and tasks by list, writing a hand-edited file in Zonewiki's format and giving a shared task its list all read and encode every task of the wiki's years, and a hosted wiki starts whenever someone comes back to it.
 So a start leaves a mark in Zonewiki's folder (`.zone/tasks-checked`: the layout, `users=true` (that a shared task is always in a list; a mark from before the wiki was named says false, and doesn't match), and the commit the task files were last Zonewiki's at, which follows Zonewiki's own commits of them: `NoteTaskCommit`), and the next start does none of that while git says that nothing else wrote a task file since: none differs from what is committed, and no commit after the mark's touches one.
+The mark names no commit for a store whose tasks the start didn't file (a space whose file can't be read, an ended one), so the next start that can looks at them.
 A file edited by hand, a commit by hand or pulled from elsewhere, a mark from before the wiki was named, no git or no mark: it reads them all.
 What a month's end leaves to file is seen without that (`Unfiled`: the files' names and a look at this month's closed files) and done.
 

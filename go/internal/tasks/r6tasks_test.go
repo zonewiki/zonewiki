@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -23,7 +25,7 @@ import (
 // without its repository (ops) is unchecked alone.
 func TestR6TasksUncheckedPerStore(t *testing.T) {
 	tk := r5MarkSplit(t)
-	tk.markTasksChecked(true)
+	tk.markTasksChecked(true, tk.filedOwners())
 	if got := tk.tasksUnchecked(); len(got) != 0 || !tk.TasksChecked() {
 		t.Fatalf("the mark just written: unchecked %v", got)
 	}
@@ -181,5 +183,25 @@ func r6TasksGit(t *testing.T, tk *Tasks, key storage.StoreKey, args ...string) {
 	t.Helper()
 	if out, err := exec.Command("git", append([]string{"-C", filepath.Join(tk.Cfg.Data, string(key))}, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v in %s: %v %s", args, key, err, out)
+	}
+}
+
+// A start while the spaces' files are away files no made space's tasks,
+// so its mark leaves dev's line empty: once they are back, dev's task
+// files alone are read again.
+func TestAStartsMarkLeavesOutAStoreItDidntFile(t *testing.T) {
+	tk := r5MarkSplit(t)
+	dir := tk.StatePath(people.SpaceFilesDir)
+	if err := errors.Join(os.Rename(dir, dir+"-away"), os.Symlink(dir+"-none", dir)); err != nil {
+		t.Fatal(err)
+	}
+	tk.TakeSpacesNow()
+	tk.SetUpTasks()
+	if err := errors.Join(os.Remove(dir), os.Rename(dir+"-away", dir)); err != nil {
+		t.Fatal(err)
+	}
+	tk.TakeSpacesNow()
+	if got := slices.Collect(maps.Keys(tk.tasksUnchecked())); !slices.Equal(got, []storage.StoreKey{"dev"}) {
+		t.Errorf("unchecked with the files back: %q, want dev alone", got)
 	}
 }
