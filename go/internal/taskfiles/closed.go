@@ -66,7 +66,7 @@ func (s *Store) archiveStore(owners []Owner, rewritten, archived string) error {
 	tl, unread := s.fileOwners(owners, true, nil, func(o Owner, closed []*Task) {
 		for _, t := range closed {
 			if m := pastMonthOf(t, s.currentMonth()); m != "" {
-				there, _ := s.exists(archiveIn(s.dirOf(o, t.List), m)) // the message's word alone
+				there, _ := s.Exists(archiveIn(s.dirOf(o, t.List), m)) // the message's word alone
 				moved = moved || !there
 			}
 		}
@@ -173,7 +173,7 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 		for _, d := range s.dirs(user, o) {
 			files := []string{closedIn(d)}
 			p := filepath.Join(d, last)
-			if there, _ := s.exists(p); there { // a reader's: none where it can't look
+			if there, _ := s.Exists(p); there { // a reader's: none where it can't look
 				files = append(files, p)
 			}
 			for _, p := range files {

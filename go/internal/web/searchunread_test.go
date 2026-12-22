@@ -2,7 +2,9 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -35,6 +37,42 @@ func TestSearchPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 		}
 		if w := team15aGet(t, wk, "bob", target); w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != msgPartUnread {
 			t.Errorf("%s, bob: %d %s", target, w.Code, w.Body)
+		}
+	}
+}
+
+// /changes beside a space whose tasks can't be read: who doesn't see it gets
+// the healthy wiki's page, byte for byte but the nonce and the changes' ages, though a commit
+// names a task deleted for good ("other tasks").
+func TestChangesPastUnreadTasksOnSQLiteToo(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nThe ferry leaves.\n"})
+	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev", "carol")
+	wk.Store.Settings().Users["carol"].Role = "admin"
+	storetest.GitOn(t, wk.Store, "dev")
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		kept := wikitest.NewTask(ph, t, wk, "alice", "Kept", false, "list", "general").ID
+		gone := wikitest.NewTask(ph, t, wk, "alice", "Goner", false, "list", "general").ID
+		wikitest.NewTask(ph, t, wk, "bob", "Sink the ferry", false, "list", "dev/general")
+		if _, err := wk.Tasks.TagTasks(access.AsUser("alice"), []string{kept, gone}, []string{"wet"}, nil, "Tag both"); err != nil {
+			t.Fatal(err)
+		}
+		if err := wk.Tasks.DeleteTask(access.AsUser("alice"), gone, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	varies := regexp.MustCompile(`nonce="[^"]*"|title="\d+ (second|minute)s? ago"`)
+	changes := func(who string) string {
+		w := team15aGet(t, wk, who, "/changes")
+		return fmt.Sprint(w.Code, " ", varies.ReplaceAllString(w.Body.String(), ""))
+	}
+	before := map[string]string{"alice": changes("alice"), "carol": changes("carol")}
+	wikitest.TasksUnread(t, wk, "dev", "lists/general/tasks.json")
+	for who, was := range before {
+		if !strings.HasPrefix(was, "200 ") || !strings.Contains(was, "other tasks") {
+			t.Errorf("%s, all read: %s", who, was)
+		}
+		if got := changes(who); got != was {
+			t.Errorf("%s: %s\nwant as before: %s", who, got, was)
 		}
 	}
 }

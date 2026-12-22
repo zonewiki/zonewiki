@@ -361,13 +361,6 @@ func (s *Store) walkFiles(owners []Owner) (out []File, unlisted, stops map[Owner
 	return out, unlisted, stops
 }
 
-// Gone: nothing is at path, not where the store can't tell or a folder is
-// in the file's place.
-func (s *Store) Gone(path string) bool {
-	there, err := s.exists(path)
-	return !there && err == nil
-}
-
 // walkStamp: the stamp of the file p as the walk folders found it (File.At),
 // and whether a link is there.
 func (s *Store) walkStamp(folders taskFolders, p string) (at string, link bool) {

@@ -143,18 +143,43 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 				}
 				c.shut(t, cn, file, fault)
 				cn.TaskRecs.Mu.Lock()
-				cn.TaskRecs.Done, cn.TaskRecs.All, cn.TaskRecs.Files = false, nil, nil
+				cn.TaskRecs.Done, cn.TaskRecs.Files = false, nil
 				cn.TaskRecs.Mu.Unlock()
 				if name == "a folder" {
 					return // in no listing, and nothing kept says it was a file
 				}
-				for range 2 {
+				for range 2 { // the second time after a write elsewhere, which has every file looked at again
 					if got := asked("alice"); got != "mine true, dev's false false, none gone false, 0" {
 						t.Errorf("alice, after a start: %s; want nothing gone", got)
 					}
+					newTestTask(t, ph, cn, "alice", "Elsewhere", false, "list", "general")
 				}
 			})
 		}
+	}
+}
+
+// A walk made before a list's first task was, taken up after another look met
+// its file: the file isn't broken. Its records are kept, so its task isn't
+// taken for gone.
+func TestAFileMadeSinceTheWalkIsNotBrokenOnSQLiteToo(t *testing.T) {
+	if writersSQLiteOpen != nil {
+		x4OnSQLite(t, "")
+	}
+	cn := testTasks(t, nil)
+	withGroups(t, cn, nil, "alice", "bob:dev")
+	ph := sharedtest.HoldPages(t, cn)
+	older := cn.walkTasks()
+	made := newTestTask(t, ph, cn, "bob", "New", false, "list", "dev/general").ID
+	cn.TaskRecords()
+	files, broken := map[string]*taskDocFile{}, map[string]access.Owner{}
+	kept := cn.keepUnread(older, files, broken)
+	if len(kept) != 1 || kept[0].Task.ID != made || len(files) != 1 || len(broken) != 0 {
+		t.Errorf("kept %d of %d files, broken %v; want the new task's, none broken", len(kept), len(files), broken)
+	}
+	cn.TaskRecs.read.kept = kept
+	if _, _, whole := cn.TaskRecords(); whole {
+		t.Error("said to be all the tasks")
 	}
 }
 

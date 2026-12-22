@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -298,7 +299,7 @@ func TestASearchPastATaskFileThatIsBroken(t *testing.T) {
 
 // A search of filters alone sorts by the day, so pages edited on one day
 // tie: they stand in one order whether dev can be read or not, in spaces
-// whose names begin alike too.
+// whose names begin alike too. So do the pages as their vectors are made.
 func TestTiesStandAlikeBesideAnUnreadPart(t *testing.T) {
 	wk := testSearch(t, nil)
 	searchWithGroups(t, wk, nil, "alice:main-x", "bob:dev")
@@ -315,14 +316,24 @@ func TestTiesStandAlikeBesideAnUnreadPart(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
+	embedded := func(when string) {
+		t.Helper()
+		_, order, _, err := wk.SemanticSource().Files()
+		order = slices.DeleteFunc(order, func(slug string) bool { return slug == "dev/a" })
+		if got := strings.Join(order, " "); err != nil || got != "main/a main/b main-x/a main-x/b" {
+			t.Errorf("vectors, %s: %s, %v", when, got, err)
+		}
+	}
 	healthy := found()
 	if want := "main/a main/b main-x/a main-x/b"; healthy != want {
 		t.Errorf("%s; want %s", healthy, want)
 	}
+	embedded("all read")
 	partUnreadShut(t, wk, "dev", "a.md")
 	if got := found(); got != healthy {
 		t.Errorf("dev unread: %s; want as before: %s", got, healthy)
 	}
+	embedded("dev unread")
 }
 
 // dev's tasks fail after a search asked whether all could be read

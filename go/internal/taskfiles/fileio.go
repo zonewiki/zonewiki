@@ -290,9 +290,9 @@ func writeTasksFile(path, text string, durable, synced bool) error {
 // outside tests.
 func (s *Store) StopEach(stop func(path string) error) { s.stops = stop }
 
-// exists: the store holds a file at path; the error where it couldn't
+// Exists: the store holds a file at path; the error where it couldn't
 // look (a link on the way, a name it won't name), never "not there".
-func (s *Store) exists(path string) (bool, error) {
+func (s *Store) Exists(path string) (bool, error) {
 	_, err := s.stat(path)
 	if errors.Is(err, storage.ErrNotExist) {
 		return false, nil

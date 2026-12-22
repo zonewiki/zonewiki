@@ -350,6 +350,7 @@ In the SQLite store a damaged row of a task file fails its folder's listing, so 
 An id found nowhere meanwhile isn't called deleted to who sees the place whose folder or file can't be read (`TasksOfIDs`);
 for anyone else it is, as in a healthy wiki, unless the records kept of what can't be read have it.
 After a start with the place already unreadable nothing is kept of it, so no id is called deleted to anyone until it can be read; a folder at a task file's name is then not noticed at all.
+A task moved into that place, or made there, after the last look at the task files and before the place broke is in no kept record either: its id is called deleted to who doesn't see the place, until it can be read.
 `TasksMtimes`, the key of the whole set, is the files' paths and stamps; where a folder can't be listed or a file read it says which, so the key changes as the folder goes and as it is back, and stays the same between: pages with `[[task:…]]` aren't made anew at each search.
 A file that is there but can't be read is tried again at each look.
 Whose a task is never comes from there: it is the folder its archive is in.

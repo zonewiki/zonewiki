@@ -34,7 +34,6 @@ type Tasks struct {
 	TaskRecs struct {
 		Mu     sync.Mutex
 		moves  string
-		All    []*TaskRecord
 		read   tasksRead
 		whole  map[access.Owner]bool
 		broken map[string]access.Owner

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
 )
@@ -52,5 +53,35 @@ func TestFilesStampEachFileFromTheWalk(t *testing.T) {
 	}
 	if got := at()["tasks.json"]; got != "" {
 		t.Errorf("a tasks.json that isn't there: %q", got)
+	}
+}
+
+// A link in place of a list's task file: FilesApart gives it as that one
+// file and its owner's others as listed; Files, for what goes over every
+// file, stops and names it.
+func TestFilesStopsAtALinkFilesApartGives(t *testing.T) {
+	if !TasksFilesOnDisk {
+		t.Skip("only a disk holds a link")
+	}
+	t.Parallel()
+	f := newStore(t)
+	f.put(t, "main/_tasks/lists/paint/closed.json", `[]`)
+	const rel = "main/_tasks/lists/paint/tasks.json"
+	if err := os.Symlink("closed.json", filepath.Join(f.root, rel)); err != nil {
+		t.Fatal(err)
+	}
+	owners := []Owner{taskmodel.SharedOwner()}
+	files, unlisted := f.FilesApart(owners)
+	var links []string
+	for _, file := range files {
+		if file.Link {
+			links = append(links, file.Path)
+		}
+	}
+	if len(links) != 1 || links[0] != filepath.Join(f.root, rel) || len(unlisted) != 0 {
+		t.Errorf("apart: links %q, unlisted %v; want %s alone", links, unlisted, rel)
+	}
+	if _, err := f.Files(owners); err == nil || !strings.Contains(err.Error(), rel) {
+		t.Errorf("Files: %v; want it to name %s", err, rel)
 	}
 }

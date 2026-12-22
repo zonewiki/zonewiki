@@ -337,7 +337,7 @@ func forgetTaskRecords(wk *searchWiki) {
 	wk.TaskDocs.Done, wk.TaskDocs.Docs = false, nil
 	wk.TaskRecs.Mu.Lock()
 	defer wk.TaskRecs.Mu.Unlock()
-	wk.TaskRecs.Done, wk.TaskRecs.All, wk.TaskRecs.Files = false, nil, nil
+	wk.TaskRecs.Done, wk.TaskRecs.Files = false, nil
 }
 
 // What Zonewiki does over all task lists reaches every user's files: a rename's

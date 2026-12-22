@@ -173,7 +173,7 @@ func (s *Store) planClosed(who asker.Asker, owner Owner, closed []*Task) ([]plan
 			there := false
 			if s.scope != nil {
 				var err error
-				if there, err = s.exists(p); err != nil {
+				if there, err = s.Exists(p); err != nil {
 					oplog.Logf("task files: %v", err)
 					return nil, ErrCorrupt
 				}

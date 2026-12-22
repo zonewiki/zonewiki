@@ -199,20 +199,22 @@ type taskDocFile struct {
 // (SeesTasksAt) is not to be told there is none. One file of a listed
 // folder that can't be read (no tasks in it, a link or a folder in its
 // place) is left out and logged by its path, and stops nobody. whole:
-// neither was the case; else a task that is missing isn't gone. What was
+// neither was the case, nor was a file made since the walk; else a task
+// that is missing isn't gone. What was
 // made of their files is kept for when they can be read again. Only to read. Under its own
 // lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
 // seenWrite; it reads the files without the store's lock.
 func (tk *Tasks) TaskRecords() (all []*TaskRecord, unread []access.Owner, whole bool) {
 	read := tk.readTasks()
-	return read.all, read.unlisted, len(read.unlisted)+len(read.broken) == 0
+	return read.all, read.unlisted, len(read.unlisted)+len(read.broken)+len(read.kept) == 0
 }
 
 // tasksRead: what one look at every task file gave (readTasks): the key of
 // that state and every record; the owners a folder of whose couldn't be
 // listed, and those of a file that couldn't be read. kept: the records made
-// of what can't be read now, as it was when it last could be, which only
-// tell that such a task is there; known: they are of all of it (not after
+// of what can't be read now, as it was when it last could be, or of a file
+// made since the walk, which only tell that such a task is there; known:
+// they are of all of it (not after
 // a start that found it so).
 type tasksRead struct {
 	key              string
@@ -238,14 +240,10 @@ func (tk *Tasks) readTasks() tasksRead {
 		}
 		recs.moves = moves
 	}
-	previous := map[string]*TaskRecord{}
-	for _, r := range recs.All {
-		previous[r.Task.ID] = r
-	}
 	files, broken := map[string]*taskDocFile{}, map[string]access.Owner{}
 	var open, closed, archived []*TaskRecord
 	for _, f := range walk.files {
-		made, ok := tk.taskFileRecords(f, previous)
+		made, ok := tk.taskFileRecords(f)
 		if !ok {
 			broken[f.Path] = f.Owner
 		}
@@ -269,25 +267,27 @@ func (tk *Tasks) readTasks() tasksRead {
 		read.key += "\x00unread\x00" + path
 	}
 	read.unlisted, read.broken = tk.unreadOwners(walk, broken)
-	recs.read, recs.All, recs.Files, recs.Done = read, read.all, files, len(broken) == 0
+	recs.read, recs.Files, recs.Done = read, files, len(broken) == 0
 	return read
 }
 
 // keepUnread: puts what was made of the files that can't be read now with
 // files, and answers those records: of a broken file, one of an owner a
-// folder of whose isn't listed, and one the walk didn't meet though
-// something is at its path (a folder), which is then broken too. Under
-// TaskRecs.Mu.
+// folder of whose isn't listed, and one the walk didn't meet though it is
+// there, made since (another look met it); where that can't be told (a
+// folder at its path), it is broken too. Under TaskRecs.Mu.
 func (tk *Tasks) keepUnread(walk taskWalk, files map[string]*taskDocFile, broken map[string]access.Owner) (kept []*TaskRecord) {
 	for path, was := range tk.TaskRecs.Files {
 		if files[path] != nil || !slices.Contains(walk.owners, was.owner) {
 			continue
 		}
 		if _, is := broken[path]; !is && walk.unlisted[was.owner] == nil {
-			if tk.TaskFiles.Gone(path) {
+			there, err := tk.TaskFiles.Exists(path)
+			if err != nil {
+				broken[path] = was.owner
+			} else if !there {
 				continue
 			}
-			broken[path] = was.owner
 		}
 		files[path] = was
 		kept = append(kept, was.docs...)
@@ -341,17 +341,22 @@ func (tk *Tasks) unreadOwners(walk taskWalk, broken map[string]access.Owner) (un
 
 // taskFileRecords: the records of the task file f: those kept while the
 // file is as it was (its stamp), else made anew, from what was saved for
-// an archive or from the file, each the previous record of its task where
+// an archive or from the file, each the record kept of its task where
 // that is the same. Nil when the file is gone (the walk met none); not ok
 // where it is there and can't be opened or read as tasks.
-func (tk *Tasks) taskFileRecords(f taskfiles.File, previous map[string]*TaskRecord) (docs *taskDocFile, ok bool) {
+func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) {
 	stamp := f.At
 	if stamp == "" {
 		tk.forgetArchiveDocs(f.Path)
 		return nil, true
 	}
-	if kept := tk.TaskRecs.Files[f.Path]; kept != nil && kept.stamp == stamp {
-		return kept, true
+	previous := map[string]*TaskRecord{}
+	if was := tk.TaskRecs.Files[f.Path]; was != nil && was.stamp == stamp {
+		return was, true
+	} else if was != nil {
+		for _, r := range was.docs {
+			previous[r.Task.ID] = r
+		}
 	}
 	kept := &taskDocFile{stamp: stamp, owner: f.Owner}
 	archive := taskfiles.IsArchive(f.Path)
@@ -366,7 +371,7 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File, previous map[string]*TaskReco
 		}
 	}
 	for i, r := range kept.docs {
-		if old := previous[r.Task.ID]; old != nil && old.Path == r.Path && old.Edited == r.Edited && old.Sum == r.Sum && reflect.DeepEqual(old.Task, r.Task) {
+		if old := previous[r.Task.ID]; old != nil && old.Edited == r.Edited && old.Sum == r.Sum && reflect.DeepEqual(old.Task, r.Task) {
 			kept.docs[i] = old
 		}
 	}
