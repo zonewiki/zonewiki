@@ -299,7 +299,7 @@ func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title str
 }
 
 // keyHeld: why the store key is taken though nothing may show at it yet:
-// a space's move left open (Share…, Make private) goes to it or leaves it
+// a space's move left open goes to it or leaves it
 // (SequencesNaming; its next start would put the space there, whoever's
 // the key is then), or an adopt cut off names it (adoptCutOffAt). What
 // can't be read takes every key. Nil where neither. Takes no lock.
@@ -340,8 +340,7 @@ func (c adoptCutOff) Error() string {
 // made space; a wiki kept whole, SQLite's too, asks no disk) and the key
 // isn't on the list of the
 // repositories Zonewiki made, or the list can't be read (RepoListed). A
-// listed folder is the space's own, kept by a removed private space or a
-// Make private cut off after its move, and becomes the space as it is.
+// listed folder is the space's own, kept by a removed private space, and becomes the space as it is.
 // Nil where neither.
 func (sps *Spaces) privateKeyClaimed(key string) error {
 	if err := sps.keyHeld(key); err != nil {

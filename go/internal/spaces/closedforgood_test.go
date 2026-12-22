@@ -44,7 +44,7 @@ func TestASpaceClosedForGoodIsNeverReopenedNorChanged(t *testing.T) {
 			t.Errorf("%s restores it", who)
 		}
 		for _, yes := range []string{"", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")} {
-			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "was made private: it can't be reopened here") {
+			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
 				t.Errorf("%s restores it: %v", who, err)
 			}
 		}
@@ -55,7 +55,7 @@ func TestASpaceClosedForGoodIsNeverReopenedNorChanged(t *testing.T) {
 			"archive": wk.SpaceArchiveOp(u, "shed", true),
 		}
 		for what, err := range changes {
-			if err == nil || !strings.Contains(err.Error(), "was made private: it can't be reopened here") {
+			if err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
 				t.Errorf("%s changes its %s: %v", who, what, err)
 			}
 		}
@@ -89,7 +89,7 @@ func TestReopenRefusesASpaceClosedForGoodMeanwhile(t *testing.T) {
 	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.RestoreSpaceOp(access.AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "was made private: it can't be reopened here") {
+	if err := wk.RestoreSpaceOp(access.AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
 		t.Errorf("restored: %v", err)
 	}
 }

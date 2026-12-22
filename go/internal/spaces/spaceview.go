@@ -73,8 +73,7 @@ func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown {
 func (sps *Spaces) EverySpace(rq *shared.Req) []SpaceShown { return sps.adminsSpaces(rq, false) }
 
 // EndedSpaces: the closed spaces, as Closed on the Spaces page shows them
-// to rq's user: those they may reopen as an owner, and the one Make private
-// ended to its owner (EndedPlaces), to an admin every one their
+// to rq's user: those they own, one closed for good too (EndedPlaces), to an admin every one their
 // connection reaches (adminsSpaces), A–Z by name.
 func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown {
 	user := rq.User
@@ -392,8 +391,8 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 }
 
 // restoredAlone: l says its space restored and no change of its list or
-// title: a restore's line, not Share…'s take-back of a name that lets
-// someone in or gives another title.
+// title: a restore's line, not one of an older version's Share…, which took a
+// name back and let someone in or gave another title.
 func restoredAlone(l people.SpaceLogLine) bool {
 	return l.Restored && l.Title == nil && len(l.Added)+len(l.Removed)+len(l.Changed) == 0
 }

@@ -329,9 +329,9 @@ func (sps *Spaces) PrivateSpaceTitleOp(user access.Asker, name, title string) er
 // task files' lock and the file removed under it: the door holds the page
 // lock, as every one that makes a list does, so none is made in between, and
 // none after (MayWriteTasksAt asks the book waiting too). Another user's
-// is a space that isn't there (ErrNotFound). Refused while a Share… of it
-// is open, stopped or not told (spaceMoveNaming): the next start would
-// share the space all the same, with its file gone.
+// is a space that isn't there (ErrNotFound). Refused while an earlier
+// change's intent names it or can't be read (spaceMoveNaming): what it
+// left to do needs the space's file.
 func (sps *Spaces) RemovePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, name, confirmed string) error {
 	if err := sps.CheckHeld(ph, "RemovePrivateSpaceOp"); err != nil {
 		return err

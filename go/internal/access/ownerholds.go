@@ -36,7 +36,7 @@ func (ac *Access) OwnerHolds(owner Owner) (OwnerHeld, error) {
 // isn't (MayWriteTasksAt refuses both).
 func (ac *Access) MayPutAt(user Asker, owner Owner) error {
 	p := ac.OwnerPlace(owner)
-	if ac.SeesTasksAt(user, p) || ac.closedTo(p, user) || ac.Own(p, user) && ac.SettingsUnder(user).SpaceGoneIn(p) {
+	if ac.SeesTasksAt(user, p) || ac.ClosedTo(p, user) || ac.Own(p, user) && ac.SettingsUnder(user).SpaceGoneIn(p) {
 		return ac.MayWriteTasksAt(user, p)
 	}
 	if g, ok := owner.Group(); ok {

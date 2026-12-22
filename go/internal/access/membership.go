@@ -127,8 +127,7 @@ func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
 // where there is no file or it can't be read; a user in their own, as its owner; no one in no one's,
 // whose list is empty. A task's files
 // have no list: who sees the task is in them as in the task's place
-// (listedAs), so nobody sees a closed space's, but the half
-// Make private ended to its owner. Everything
+// (listedAs), so nobody sees a closed space's. Everything
 // that asks who sees a place, whose it is, which places are an asker's and
 // who a place's people are is built on this (sees, own, theirs, inSpace,
 // SpacePlaces, SpacesFor, HasPrivate, LacksPrivate, TaskSpaces,
@@ -247,17 +246,19 @@ func (ac *Access) archivedTo(p place.Place, user Asker) bool {
 	return ok && list.Archived() && ac.Member(p, user).In()
 }
 
-// closedTo: p is an ended space user is told of as closed: one they may
-// reopen (mayReopen), or the one Make private ended, to its owner, who
-// still reads it. What a write there is refused with says so
-// (WriteRefused); to anyone else, a member of it too, it isn't there.
-func (ac *Access) closedTo(p place.Place, user Asker) bool {
+// ClosedTo: p is an ended space user is told of as closed: its owner and an
+// admin (mayReopen), of one closed for good too, which nobody reopens
+// (MayRestore); never one deleted for good (Space, which knows none). What
+// a write there is refused with says so (WriteRefused); to anyone else, a
+// member of it too, it isn't there.
+func (ac *Access) ClosedTo(p place.Place, user Asker) bool {
 	list, ok := ac.SettingsUnder(user).MembersIn(p)
-	return ok && list.Closed() && (ac.Member(p, user).In() || ac.reopenable(p) && ac.mayReopen(p, user))
+	_, there := ac.Space(p.Name)
+	return ok && list.Closed() && there && ac.mayReopen(p, user)
 }
 
 // reopenable: p is a made space that can be reopened once closed: not one
-// Make private ended, nor one deleted for good (Space, which knows none).
+// closed for good (EndedPrivate), nor one deleted for good (Space, which knows none).
 func (ac *Access) reopenable(p place.Place) bool {
 	sp, there := ac.Space(p.Name)
 	return p.Kind == place.OfSpace && there && !sp.EndedPrivate
@@ -271,10 +272,10 @@ func (ac *Access) mayReopen(p place.Place, user Asker) bool {
 	return !ac.ChangesNothing(user) && (ac.AdminAt(user, p) || ac.RestoredBy(p, user))
 }
 
-// madePrivate: p is a made space Make private ended (Space.EndedPrivate),
+// closedForGood: p is a made space closed for good (Space.EndedPrivate),
 // which is never reopened: a refused write there offers no reopening
 // (WriteRefused).
-func (ac *Access) madePrivate(p place.Place) bool {
+func (ac *Access) closedForGood(p place.Place) bool {
 	sp, there := ac.Space(p.Name)
 	return p.Kind == place.OfSpace && there && sp.EndedPrivate
 }
@@ -367,10 +368,9 @@ func (ac *Access) inSpace(user Asker, group string) bool {
 // listed under Closed on Spaces alone (EndedPlaces).
 func (ac *Access) SpacePlaces(user Asker) []place.Place { return ac.spacePlaces(user, false) }
 
-// EndedPlaces: the ended spaces' places user is told of (closedTo: who may
-// reopen it, and the owner of one Make private ended) of those whose list
-// could name them, A–Z by the name: Closed on Spaces. Not places they see
-// (Sees) but for the last.
+// EndedPlaces: the ended spaces' places user is told of (ClosedTo) of those
+// whose list could name them, A–Z by the name: Closed on Spaces. None is a
+// place they see (Sees).
 func (ac *Access) EndedPlaces(user Asker) []place.Place { return ac.spacePlaces(user, true) }
 
 // spacePlaces: the made spaces' places user is in, or the ended ones they
@@ -385,7 +385,7 @@ func (ac *Access) spacePlacesIn(s *people.Settings, user Asker, closed bool) []p
 	var out []place.Place
 	for _, name := range s.Spaces().SpacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
 		p := SpacePlace(name)
-		if in := s.ClosedIn(p); in == closed && (in && ac.closedTo(p, user) || !in && ac.Member(p, user).In()) {
+		if in := s.ClosedIn(p); in == closed && (in && ac.ClosedTo(p, user) || !in && ac.Member(p, user).In()) {
 			out = append(out, p)
 		}
 	}

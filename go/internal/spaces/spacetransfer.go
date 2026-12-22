@@ -51,7 +51,7 @@ type ImportedFile struct {
 // ImportedSpaceFile: what an import writes for the space name's file found
 // in an archive (text), with the imported settings s: its title (one that
 // is no space's title left out), whether it is archived, listed or ended
-// (yes, or private as Make private ended it; of one deleted for good that
+// (yes, or private, closed for good; of one deleted for good that
 // alone, so its name stays taken), and its entries that name a user or a
 // group of s, or everyone or admins; an entry that can't be read, or that
 // names no one, is left out (Left). A file that can't be read at all, or

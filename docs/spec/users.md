@@ -1849,16 +1849,16 @@ Its pages, their history, Changes and Deleted Pages, its uploads, search and its
 Nobody sees its lists or their tasks, an assignee or a follower neither (`SeesTasksAt` asks `TasksClosed`: an ended space, or one whose file can't be read): not in My tasks, the task app, its pins (which stay, naming nothing until it comes back), embeds, search, mail, an assistant's tools, a tag's rename (its tags are in use to no one), the history of its `_tasks/` or a commit message naming its lists; nobody writes there, and a start's filing and the archive of old closed tasks leave its task files alone (`filedOwners`).
 Only the links in its closed tasks follow a page renamed or moved meanwhile (`landTheirs`, over `EveryTaskFile`), so a task Reopen brings back still leads to the page; the rename names none of those files to whoever renames, nor puts them in their commit.
 A list deleted without naming another leaves its tasks in the space, in its own `general` (The list general in `docs/spec/tasks.md`), which goes only with a list named for them: no task of a space ends up outside it unasked.
-**Who may reopen it is told that it is closed**, and no one else: an owner as its list stands (a group's people as they are now) or an admin, never who changes nothing, a viewer who owns it neither (`MayRestore`, `closedTo`).
+**Who may reopen it is told that it is closed**, and no one else: an owner as its list stands (a group's people as they are now) or an admin, never who changes nothing, a viewer who owns it neither (`MayRestore`, `ClosedTo`).
 They find it under **Closed** on Spaces by its title and its name, nothing else of it, with **Reopen…** (`EndedSpaces`); an admin finds every closed space there.
 A change they ask of it is refused with "The garden is closed: nobody opens it, and nothing in it changes. Reopen it first, under Closed on Spaces." (`WriteRefused`): its title, its members, listing it, a list put there. A page of it is to them as to everyone else one that isn't there.
 To everyone else, its members too, it is a name no space has, but that the name is taken.
 Nothing else lists it: not the Spaces menu, search's Where, a new page's, an import's or a list's For, Move to space…, a connection's spaces or an assistant's instructions (`SpacePlaces` leaves it out).
 
 **A space whose file says `ended = private` is closed for good**: nobody reopens it, an admin neither.
-Its owner still reads it, its history and its Deleted Pages, since on SQLite the private space's past lies there (`MemberList.half`); its other former members, and an admin, don't.
-Under Closed it is marked "closed for good", to its owner and an admin, with no **Reopen…** and no link; a change is refused with "The shed was made private: it can't be reopened here, and nothing in it changes."
-Nobody else is told of it, nor that a private space of its name exists.
+Nobody reads it, its history or its Deleted Pages, its owner neither.
+Under Closed it is marked "closed for good", to its owner and an admin, with no **Reopen…** and no link; a change is refused with "The shed is closed for good: it can't be reopened, and nothing in it changes."
+To anyone else, its other members too, it is a space that isn't there.
 
 **Reopen…** asks first, as it shows the space to people again: "Reopen The garden? alice, bob will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections." (`RestoreSpaceOp`, `restoreAsk`), and where it has task lists "Its task lists #chores (1 open task) come back as they were.", counted to an admin who isn't one of its owners.
 An archived space that was closed comes back archived, and the question says so.

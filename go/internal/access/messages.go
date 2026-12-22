@@ -160,13 +160,12 @@ const (
 )
 
 // What a change in a closed space is refused with (WriteRefused), and
-// reopening one (RestoreSpaceOp), of one Make private ended in words
-// that say nothing of the private space of its name, an admin being told
-// them too; what one who reads a space alone is told when they try to
+// reopening one (RestoreSpaceOp), of one closed for good in words
+// that offer no reopening; what one who reads a space alone is told when they try to
 // change it (WriteRefused).
 const (
 	MsgSpaceReadsOnly    said.Message = "You can read %s but not change it: you read it alone. Ask one of its owners."
 	msgSpaceArchived     said.Message = "%s is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
 	MsgSpaceEndedClosed  said.Message = "%s is closed: nobody opens it, and nothing in it changes. Reopen it first, under Closed on Spaces."
-	MsgSpaceEndedPrivate said.Message = "%s was made private: it can't be reopened here, and nothing in it changes."
+	MsgSpaceEndedPrivate said.Message = "%s is closed for good: it can't be reopened, and nothing in it changes."
 )

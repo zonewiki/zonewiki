@@ -252,7 +252,7 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 			Fatal(finished)
 		}
 	}
-	// A space's move an earlier run left open (Share…, Make private),
+	// A space's move an earlier run left open (an older version's Share… or Make private),
 	// finished from the stage it reached before any user's landing; on a
 	// store without upkeep too.
 	wk.Shared.WithPagesLocked(wk.Spaces.FinishSpaceMove)

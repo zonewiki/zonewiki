@@ -143,18 +143,11 @@ type Space struct {
 	// and its file alone is left, a tombstone that keeps its name taken.
 	// Nothing else in it is read, and no door is told of it (access's Space).
 	Erased bool
-	// EndedPrivate: the file's ended says private: Make private ended it
-	// (MakePrivateOp), and it is never restored nor changed, its list
-	// staying its owner alone, its name taken for everyone, but for one
-	// exception: Share… of its owner's private space that is its
-	// repository takes the name back (Repo; spaces' shareTakesBack),
-	// writing the file anew.
+	// EndedPrivate: the file's ended says private: the space is closed for
+	// good, never reopened nor changed, read by no one, its name taken for
+	// everyone. No version writes it any more but an import, which keeps
+	// what the file said.
 	EndedPrivate bool
-	// Repo: the first commit of the space's repository as Make private
-	// wrote it beside ended = private (its key repo), read only with it
-	// ("" otherwise, or where the file has none): what Share…'s take-back
-	// compares the private space's line in .zone/repos with.
-	Repo string
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.
 	Broken string
@@ -232,9 +225,6 @@ func ParseSpace(name, text string) Space {
 	// The main space never ends and is never listed, whatever its file says.
 	sp.Ended, sp.Listed = sp.Ended && name != place.MainSpaceFile, sp.Listed && name != place.MainSpaceFile
 	sp.EndedPrivate = sp.EndedPrivate && sp.Ended
-	if sp.EndedPrivate {
-		sp.Repo = strings.TrimSpace(f.Top[SpaceRepoKey].Value)
-	}
 	return sp
 }
 
@@ -251,8 +241,8 @@ func yesOrNo(f *settingsfile.File, file, key string) (bool, error) {
 	return false, nil
 }
 
-// EndedPrivate: what a made space's file's ended says of a space Make
-// private ended (Space.EndedPrivate). Any other word but yes, no and
+// EndedPrivate: what a made space's file's ended says of a space closed
+// for good (Space.EndedPrivate). Any other word but yes, no and
 // EndedErased makes the file one that can't be read, which is restored by
 // no one either; so does this one in a private space's file.
 const EndedPrivate = "private"
@@ -261,8 +251,9 @@ const EndedPrivate = "private"
 // for good (Space.Erased); a private space's file saying it can't be read.
 const EndedErased = "erased"
 
-// SpaceRepoKey: the key of a space's file Make private writes its
-// repository's first commit under, beside ended = private (Space.Repo).
+// SpaceRepoKey: a key an older version wrote into a space's file beside
+// ended = private. Nothing reads it; it is known so that such a file can
+// still be read.
 const SpaceRepoKey = "repo"
 
 // DefaultTitle: what the space name is called where its file sets no

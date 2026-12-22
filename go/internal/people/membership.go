@@ -29,7 +29,7 @@ type Membership int
 
 const (
 	NotIn        Membership = iota // the zero value: not in the place, which is then no place of theirs
-	AsReader                       // in it to read alone: as one its list takes in to read (reads), and in the space Make private ended its owner
+	AsReader                       // in it to read alone: as one its list takes in to read (reads)
 	AsEndedOwner                   // not in it: a closed space, which nobody opens, by one its list takes in as an owner: who may reopen it (RestoredBy) and sees nothing of it until then
 	AsMember                       // in it: what is kept there is theirs to see (and to write, where they write at all)
 	AsOwner                        // in it as an owner: who says who is in it
@@ -97,7 +97,6 @@ type MemberList struct {
 	made    bool                 // a made space's list: no one is in it whose account is disabled or waits for approval, nor anyone without one
 	main    bool                 // the main space's list: no one is in it whose account is disabled or waits for approval; its everyone takes in who has none too
 	closed  bool                 // an ended space's: no one is in it (MembershipIn)
-	half    bool                 // one Make private ended: closed for good, its owner still reads it
 	users   map[string]SpaceRole // a made space's user entries, by the name; nil for any other list
 	groups  map[string]SpaceRole // a made space's group entries, by the group
 	words   []MemberEntry        // the entries the lookups don't hold (everyone, admins; all of a list without them)
@@ -153,9 +152,8 @@ func fixedList(entries ...MemberEntry) MemberList {
 // entries that were read, each as the kind it names, with the lookups;
 // none for a file that can't be read, so the space is no one's. A made
 // space that is ended keeps its list as it stood, closed: no one is in it, and its
-// owners alone may reopen it; of one Make private ended its owner still
-// reads (MembershipIn) what it keeps (its history, its Deleted Pages) and changes
-// nothing there. A made space that is archived keeps its list too, every
+// owners alone may reopen it (one closed for good is reopened by nobody:
+// access's MayRestore). A made space that is archived keeps its list too, every
 // entry read alone, its owners still managing it (MembershipIn); a file
 // that can't be read is no one's, archived or not.
 // The main space's everyone takes in every asker (anyone: a public wiki's
@@ -163,7 +161,7 @@ func fixedList(entries ...MemberEntry) MemberList {
 // space's every user of the wiki.
 func ListOf(sp Space) MemberList {
 	main := sp.Name == place.MainSpaceFile
-	l := MemberList{made: !main, main: main, closed: sp.Ended && !main, half: sp.EndedPrivate, archived: sp.Archived && !main,
+	l := MemberList{made: !main, main: main, closed: sp.Ended && !main, archived: sp.Archived && !main,
 		users: map[string]SpaceRole{}, groups: map[string]SpaceRole{}}
 	every := everyUser
 	if main {
@@ -362,19 +360,14 @@ func PeopleMoved(c *peopleChange, was, now Space) (cameIn, left []string) {
 // read, and for a user asked as themselves all it answers (UserIn).
 // readsOnly: to read alone at most (a connection without the main space,
 // at the wiki's guide). A closed list (an ended space's) takes in no one,
-// its owners told apart as who may reopen it (AsEndedOwner, not In); one
-// Make private ended its owner, to read alone: on SQLite the private
-// space's past lies there. An archived space's to read alone too, its owners as who manage it.
+// its owners told apart as who may reopen it, or is told it is closed for
+// good (AsEndedOwner, not In). An archived space's to read alone too, its owners as who manage it.
 func (l MemberList) MembershipIn(s *Settings, name string, readsOnly bool) Membership {
 	role := l.RoleIn(s, name)
 	if readsOnly {
 		role = min(role, SpaceReads)
 	}
 	switch m := MembershipAs(role); {
-	case l.half && m.Owns():
-		return AsReader
-	case l.half:
-		return NotIn
 	case l.closed && m.Owns():
 		return AsEndedOwner
 	case l.closed:
@@ -606,7 +599,7 @@ func (f *settingsPeople) Kept(p place.Place) bool {
 }
 
 // WithinIn: Within under the settings s, which a move asks of its mover's
-// (SettingsUnder: Share…'s, with the made space it moves into).
+// (SettingsUnder).
 func (s *Settings) WithinIn(p, q place.Place) bool {
 	outer, _ := s.MembersIn(q)
 	if slices.ContainsFunc(outer.entries, func(o MemberEntry) bool { return o.who == anyone }) {

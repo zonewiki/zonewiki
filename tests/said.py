@@ -201,9 +201,8 @@ def space_ended(title):
 
 def space_made_private(title):
     """What a change in a space closed for good (ended = private) is
-    refused with (msgSpaceEndedPrivate): no restore offered, as none can be
-    done, and no word of a private space of its name."""
-    return f"{title} was made private: it can't be reopened here, and nothing in it changes."
+    refused with (msgSpaceEndedPrivate): no reopening offered."""
+    return f"{title} is closed for good: it can't be reopened, and nothing in it changes."
 
 
 def close_asks(title, who):

@@ -53,8 +53,7 @@ type CloneAnswer struct {
 //     or absent (design 6e-probe, check F3);
 //  3. key is not in the store's own table of repositories (Repositories;
 //     an empty table or a refused one holds none): not there;
-//  4. user doesn't see the place's tasks (SeesTasksAt): not there, the
-//     space Make private ended too, whose owner still finds it;
+//  4. user doesn't see the place's tasks (SeesTasksAt): not there;
 //  5. else Clones.
 //
 // It fails closed: whatever can't be read is not there. A private space

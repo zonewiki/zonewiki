@@ -103,7 +103,7 @@ import (
 func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 	today := map[string]int{
 		"internal/content/changes.go UndoOffers":              1, // no Undo at all, before a commit is looked at: the commits are of many places
-		"internal/access/membership.go mayReopen":             1, // who reopens a closed space, asked beside it (MayRestore, closedTo): no write at the place, which Writes refuses to all
+		"internal/access/membership.go mayReopen":             1, // who reopens a closed space, asked beside it (MayRestore, ClosedTo): no write at the place, which Writes refuses to all
 		"internal/web/importsweb.go Server.importForm":        1, // Import pages' form, on which the place is chosen
 		"internal/web/importsweb.go Server.importUpload":      1, // before the upload is read, which says the place
 		"internal/mcp/mcpguides.go Tools.toolList":            1, // which tools a connection is given: a tool is of no place
@@ -135,10 +135,10 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 // refusal on their own today, each saying why.
 func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	today := map[string]int{
-		"internal/access/access.go ErrReadOnly":          1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
-		"internal/spaces/spaceend.go madePrivateRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
-		"internal/spaces/spaceops.go spaceToManage":      1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
-		"internal/web/server.go Server.viewerGate":       1, // a viewer's write, before the route runs and knows where it writes
+		"internal/access/access.go ErrReadOnly":            1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
+		"internal/spaces/spaceend.go closedForGoodRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
+		"internal/spaces/spaceops.go spaceToManage":        1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
+		"internal/web/server.go Server.viewerGate":         1, // a viewer's write, before the route runs and knows where it writes
 	}
 	s := readSource(t)
 	found := s.outside([]string{"internal/wiki/messages.go", "internal/spaces/messages_spaces.go", "internal/access/messages.go"}, func(n ast.Node) bool {
@@ -165,7 +165,7 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 		"internal/people/membership.go Membership.In":           1, // a closed space's owner, in it as no one is
 		"internal/people/membership.go Membership.Owns":         2, // who owns, asked beside Writes, an archived space's owner too
 		"internal/people/membership.go MembershipAs":            3, // a role's way of being in a place, one for each of the three roles
-		"internal/people/membership.go MemberList.MembershipIn": 5, // the list's answer: the role, read once, as the way it gives, an ended or archived space's lowered
+		"internal/people/membership.go MemberList.MembershipIn": 4, // the list's answer: the role, read once, as the way it gives, an ended or archived space's lowered
 		"internal/access/membership.go Member":                  1, // who is no user reads the wiki's guide
 		"internal/access/membership.go RestoredBy":              1, // an ended space's owner
 		"internal/people/membership.go PeopleMoved":             2, // whom a change of a list takes in and leaves

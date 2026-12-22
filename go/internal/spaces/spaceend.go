@@ -143,8 +143,8 @@ func (sps *Spaces) endHolding(user access.Asker, end spaceEnd) (_ spaceEnd, err 
 }
 
 // unfinishedRefused: the refusal of closing or reopening the space sp
-// while a sequence left open (OpenSequences) names it: a Share… or Make
-// private before its stage "renamed", which may still write the space's
+// while a sequence left open (OpenSequences) names it: a space's
+// move before its stage "renamed", which may still write the space's
 // file; its deletion for good, at any stage; a move of pages with a part in
 // its store. From "renamed" on a move writes no space's file any more, and
 // one may stay open for every later start (finishSpaceMove: links left), so
@@ -236,16 +236,22 @@ func listsSaid(held access.OwnerHeld, names bool) said {
 // its list stands (RestoredBy: a group's people as they are now), or an
 // admin, who manages every space without being in it; never who changes
 // nothing (a viewer who owns it, a connection that only reads), and no one
-// a space Make private ended (EndedPrivate).
+// a space closed for good (EndedPrivate).
 func (sps *Spaces) RestoresSpace(user access.Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := sps.spaceOf(name)
 	return ok && there && sp.Ended && !sp.EndedPrivate && sps.MayRestore(user, p)
 }
 
-// madePrivateRefused: the refusal of reopening or changing the space sp
-// where Make private ended it (EndedPrivate), nil where it didn't.
-func madePrivateRefused(sp people.Space) error {
+// toldForGood: the space sp is closed for good (EndedPrivate) and user is
+// told so (ClosedTo: its owner, an admin whose connection reaches it).
+func (sps *Spaces) toldForGood(user access.Asker, sp people.Space) bool {
+	return sp.EndedPrivate && sps.UnderBoth(user, func(u access.Asker) bool { return sps.ClosedTo(access.SpacePlace(sp.Name), u) })
+}
+
+// closedForGoodRefused: the refusal of reopening or changing the space sp
+// where it is closed for good (EndedPrivate), nil where it isn't.
+func closedForGoodRefused(sp people.Space) error {
 	if !sp.EndedPrivate {
 		return nil
 	}
@@ -258,13 +264,12 @@ func madePrivateRefused(sp people.Space) error {
 // stands. It shows the space to people again, so it is asked first
 // (AskError); confirmed is the yes to that question (its Digest), checked
 // under the file's lock. To anyone else there is no such space, a member of
-// it too; only one Make private ended says so, to its owner and to an admin
-// whose connection reaches it (AdminAt).
+// it too; only one closed for good says so, to its owner and to an admin
+// whose connection reaches it (toldForGood).
 func (sps *Spaces) RestoreSpaceOp(user access.Asker, name, confirmed string) error {
 	if !sps.RestoresSpace(user, name) {
-		p, _ := managedPlace(name)
-		if sp, there := sps.spaceOf(name); there && sp.EndedPrivate && sps.Settings().Users[user.Name] != nil && (sps.Sees(p, user) || sps.AdminAt(user, p)) {
-			return madePrivateRefused(sp)
+		if sp, there := sps.spaceOf(name); there && sps.Settings().Users[user.Name] != nil && sps.toldForGood(user, sp) {
+			return closedForGoodRefused(sp)
 		}
 		return refusal.ErrNotFound
 	}
@@ -279,7 +284,7 @@ func (sps *Spaces) RestoreSpaceOp(user access.Asker, name, confirmed string) err
 }
 
 // restoreRefused: why reopening the space as its file has it (was), said
-// yes to with confirmed, is refused (one deleted for good or made private
+// yes to with confirmed, is refused (one deleted or closed for good
 // meanwhile, a move left unfinished) or asked first (restoreAsk); nil where
 // it goes ahead, or where it isn't closed (reopened meanwhile: nothing to
 // do).
@@ -288,7 +293,7 @@ func (sps *Spaces) restoreRefused(user access.Asker, was people.Space, confirmed
 	case was.Erased:
 		return refusal.ErrNotFound
 	case was.EndedPrivate:
-		return madePrivateRefused(was)
+		return closedForGoodRefused(was)
 	case !was.Ended:
 		return nil
 	}
@@ -351,7 +356,7 @@ func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskEr
 
 // folderListed hands each page in folder and below to each, by the
 // store's listing of folder, and says whether it was whole; one that
-// isn't (folderMoves) is logged with its entries, which the caller's
+// isn't is logged with its entries, which the caller's
 // refusal doesn't name.
 func (sps *Spaces) folderListed(folder string, each func(slug string)) (whole bool) {
 	err := sps.PageStore().Names(context.Background(), storage.Under(folder), func(slug string) bool {

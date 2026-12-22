@@ -75,8 +75,8 @@ func TestAnOpenIntentHoldsItsSpace(t *testing.T) {
 	}
 	privateFileGone(t, wk, "garden")
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.MakePrivateSpaceOp(ph, alice, "garden", ""); err == nil {
-			t.Error("made anew")
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "garden", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("made anew: %v", err)
 		}
 	})
 }

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 )
 
@@ -56,5 +58,64 @@ func TestFormatSwitchWritesRepos(t *testing.T) {
 		if got := formatReposList(t, dir); got != want {
 			t.Errorf("after a stop at %s the list is %q, want %q", step, got, want)
 		}
+	}
+}
+
+// A space closed for good (ended = private, the first commit an older
+// version wrote beside it) that still holds files comes through the format
+// as it was: its files are kept on disk, read by nobody, its owner, a
+// member and an admin neither, its name stays taken and nobody reopens it,
+// while the space beside it is read as ever.
+func TestFormatKeepsASpaceClosedForGood(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	config := filepath.Join(dir, ".zone", "config")
+	users, err := os.ReadFile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, more := range []string{"[user bob]\n", "[user dana]\nrole = admin\n"} {
+		users = append(users, "\n"+more+"password = "+people.HashPassword("p")+"\n"...)
+	}
+	if err := os.WriteFile(config, users, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const file = "title = The shed\nmembers = alice:owns, bob:writes\nended = private\nrepo = 0123456789abcdef0123456789abcdef01234567\n"
+	left := map[string]string{"old.md": "# Old\n", "_assets/a.txt": "left\n"}
+	formatFrameWrite(t, dir, ".zone/spaces/shed", file)
+	for rel, text := range left {
+		formatFrameWrite(t, dir, "spaces/shed/"+rel, text)
+	}
+	formatFrameCommit(t, dir)
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Fatalf("exit %d: %s %s", code, out, errs)
+	}
+	for rel, text := range left {
+		if b, err := os.ReadFile(filepath.Join(dir, "shed", rel)); err != nil || string(b) != text {
+			t.Errorf("%s after the format: %q, %v", rel, b, err)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, ".zone", "spaces", "shed")); err != nil || string(b) != file {
+		t.Errorf("the space's file after the format: %q, %v", b, err)
+	}
+	wk := cutRunning(t, dir)
+	if !wk.Spaces.SpaceNameTaken("shed") {
+		t.Error("its name is free")
+	}
+	for who, told := range map[string]bool{"alice": true, "dana": true, "bob": false} {
+		u := access.AsUser(who)
+		for _, page := range []string{"shed/old", "shed/_assets/a.txt"} {
+			if wk.Access.CanSee(u, page) || wk.Access.CanFind(u, page) || wk.Access.CanSeePath(u, page) || wk.Access.CanSeePath(u, page+".md") {
+				t.Errorf("%s reads %s", who, page)
+			}
+		}
+		if wk.Spaces.RestoresSpace(u, "shed") {
+			t.Errorf("%s may reopen it", who)
+		}
+		if err := wk.Spaces.RestoreSpaceOp(u, "shed", ""); err == nil || strings.Contains(err.Error(), "The shed is closed for good") != told {
+			t.Errorf("%s reopens it: %v", who, err)
+		}
+	}
+	if !wk.Access.CanSee(access.AsUser("alice"), "dev/b") || wk.Access.CanSee(access.AsUser("bob"), "dev/b") {
+		t.Error("the space beside it isn't read as before")
 	}
 }

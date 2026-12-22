@@ -53,7 +53,7 @@ func (s *Settings) SpaceGoneIn(p place.Place) bool {
 }
 
 // MadeUnread: the made spaces whose file is there and can't be read
-// (Broken) or looked at, or is a link, A–Z: what each says, that Make private ended it
+// (Broken) or looked at, or is a link, A–Z: what each says, that it is closed for good
 // among them (EndedPrivate), isn't known. all where no space's file can
 // be told: their folder can't be listed, or there is no book.
 func (b *spaceBook) MadeUnread() (names []string, all bool) {

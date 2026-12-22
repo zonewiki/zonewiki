@@ -89,7 +89,7 @@ func historyFolders(folders []string) storage.Scope {
 // whatever is in it: for whether a name is taken. Where the store can't
 // tell (a folder on the way it can't list, a name it holds none by), the
 // name is taken, and the log says which and why: it is asked where a name
-// is given out (a new space, Share…, a sign-up) and where a task's files
+// is given out (a new space, a sign-up) and where a task's files
 // move, no page's view. A store's folder that no store keeps is asked of
 // the disk (PlaceOnDisk).
 func (ac *Access) FolderLies(folders ...string) bool {

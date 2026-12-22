@@ -559,27 +559,29 @@ def test_a_space_closed_for_good_is_never_reopened(client, wiki):
     refused with why, the Spaces page shows it closed for good without
     Reopen, and after each try bob finds nothing of its pages' past by any
     door: Deleted Pages, History, Changes, search, and his assistant's
-    restore_page, undo_changes and history. A write in it is refused without
-    the word to reopen it first."""
+    restore_page, undo_changes and history; nor does alice, who is told of
+    the space alone. A page of it is not there to her, and a change of its
+    list is refused without the word to reopen it first."""
     sha = closed_for_good(client, wiki)
     title = re.search(r"title = (.*)", space_file(wiki, "garden"))[1]
     before = space_file(wiki, "garden")
 
-    def bob_finds_nothing():
-        sign_in(client, "bob")
+    def finds_nothing(who):
+        sign_in(client, who)
         texts = [page(client, path) for path in (
             "/page/_deleted", f"/changes?under={GARDEN}", "/changes", f"/history/{BEDS}", f"/revision/{BEDS}/{sha}", "/search?q=Raised", "/spaces")]
-        texts += [ask(client, "bob", "history"), ask(client, "bob", "undo_changes", versions=sha), ask(client, "bob", "search_wiki", query="Raised")]
+        texts += [ask(client, who, "history"), ask(client, who, "undo_changes", versions=sha), ask(client, who, "search_wiki", query="Raised")]
         for i, text in enumerate(texts):
-            assert "cedar" not in text and BEDS not in text and "seedling" not in text and title not in text, i
+            assert "cedar" not in text and BEDS not in text and "seedling" not in text and (who == "alice" or title not in text), (who, i)
         for tool_name, args in (("restore_page", {"version": sha[:7]}), ("history", {})):
-            mine, none = (ask(client, "bob", tool_name, slug=layout.space(n, "beds"), **args) for n in ("garden", "nothere"))
+            mine, none = (ask(client, who, tool_name, slug=layout.space(n, "beds"), **args) for n in ("garden", "nothere"))
             assert mine.replace("garden", "nothere") == none, tool_name
         assert space_file(wiki, "garden") == before
 
     sign_in(client, "alice")
     assert until(lambda: "closed for good" in ended_row(page(client)))
-    bob_finds_nothing()
+    finds_nothing("bob")
+    finds_nothing("alice")
     for who in ("dana", "alice"):
         sign_in(client, who)
         row = ended_row(page(client))
@@ -587,11 +589,15 @@ def test_a_space_closed_for_good_is_never_reopened(client, wiki):
         resp = client.post("/spaces/garden/restore", headers=HOST)
         assert resp.status_code in (403, 409) and say.space_made_private(title) in body(resp), (who, body(resp)[:300])
         assert 'name="confirmed"' not in body(resp), who
-        bob_finds_nothing()
+        finds_nothing("bob")
     sign_in(client, "dana")
     resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
     assert resp.status_code in (403, 404, 409), body(resp)[:300]
-    bob_finds_nothing()
+    finds_nothing("bob")
     sign_in(client, "alice")
     resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\nAgain.\n"}, headers=HOST)
-    assert resp.status_code == 403 and say.space_made_private(title) in body(resp) and "Reopen it first" not in body(resp), body(resp)[:300]
+    assert resp.status_code == 404, body(resp)[:300]  # nobody reads it, its owner neither: as in any closed space
+    assert client.get(f"/page/{BEDS}", headers=HOST).status_code == 404
+    resp = client.post("/spaces/garden/members", data={"members": "alice:owns, bob:writes"}, headers=HOST)
+    assert say.space_made_private(title) in body(resp) and "Reopen it first" not in body(resp), body(resp)[:300]
+    assert space_file(wiki, "garden") == before
