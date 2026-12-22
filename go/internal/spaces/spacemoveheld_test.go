@@ -5,9 +5,12 @@ package spaces
 // a start never moves a space into one that is someone else's.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -221,5 +224,134 @@ func TestSpaceMoveIntoSomeoneElsesSpaceNeverMoves(t *testing.T) {
 				t.Errorf("not finished once the file is right: %+v, %v", open, err)
 			}
 		})
+	}
+}
+
+// spaceMoveHeldUnlisted: the pages' store, which can't list what lies
+// under *bad ("": it can); every other call is the store's own.
+type spaceMoveHeldUnlisted struct {
+	storage.Store
+	bad *string
+}
+
+type spaceMoveHeldUnlistedFiles struct {
+	storage.Files
+	bad *string
+}
+
+func (s spaceMoveHeldUnlisted) Files() storage.Files {
+	return spaceMoveHeldUnlistedFiles{s.Store.Files(), s.bad}
+}
+
+func (f spaceMoveHeldUnlistedFiles) Entries(ctx context.Context, in storage.Scope, each func(storage.Entry) bool) error {
+	if *f.bad != "" && reflect.DeepEqual(in, storage.Under(*f.bad)) {
+		return errors.New("not listed")
+	}
+	return f.Files.Entries(ctx, in, each)
+}
+
+// spaceMoveHeldBreaks: on wk what a key holds can't be told once the
+// function returned is called with it, for the rest of the test: a listing
+// that fails on SQLite; on git a file where a folder of its path was (the
+// key's own for a made space).
+func spaceMoveHeldBreaks(t *testing.T, wk *spacesTestWiki) func(key string) {
+	t.Helper()
+	was := store.OpenerInUse()
+	if was == nil {
+		return func(key string) {
+			t.Helper()
+			at := filepath.Join(wk.Cfg.Data, filepath.FromSlash(key))
+			if strings.Contains(key, "/") {
+				at = filepath.Dir(at) // ~/alice
+			}
+			// Kept beside it, so that nothing is lost.
+			if err := errors.Join(os.Rename(at, at+"-kept"), os.WriteFile(at, []byte("no folder\n"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	bad := new(string)
+	wk.ClosePages()
+	store.UseStore(&store.Opener{Caps: was.Caps, Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
+		s, err := was.Open(db, rules, sync)
+		return spaceMoveHeldUnlisted{s, bad}, err
+	}})
+	t.Cleanup(func() { store.UseStore(was) })
+	wk.PageStore()
+	return func(key string) { *bad = key }
+}
+
+// spaceMoveHeldMove: Make private of dev, past its question, recheck
+// asked under the locks.
+func spaceMoveHeldMove(wk *spacesTestWiki, recheck func()) (err error) {
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.moveSpaceStore(ph, access.AsUser("alice"), store.SpaceIntent{Old: "dev", New: "~/alice/dev", Direction: store.SpacePrivate},
+			spaceMoveFile{Name: "dev", Title: "Dev"}, func(*store.SettingsLock) error { recheck(); return nil })
+	})
+	return err
+}
+
+// Where it can't be told what the old key or the new one holds, that is
+// never read as nothing: the move is refused with no intent and no file
+// written, so no page is left at a place that is no one's.
+func TestSpaceMoveWhatAKeyHoldsUntoldIsRefused(t *testing.T) {
+	for _, key := range []string{"dev", "~/alice/dev"} {
+		t.Run(key, func(t *testing.T) {
+			wk := spaceMoveHeldWiki(t)
+			breaks := spaceMoveHeldBreaks(t, wk)
+			recheck := func() { breaks(key) } // after the new key's look, before the old one's
+			if key != "dev" {
+				breaks(key)
+				recheck = func() {}
+			}
+			if err := spaceMoveHeldMove(wk, recheck); err == nil {
+				t.Error("the move went ahead")
+			}
+			if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+				t.Errorf("intents: %+v, %v", open, err)
+			}
+			if there, err := wk.SpaceFileThere("~alice/dev"); there || err != nil {
+				t.Errorf("the private file: %v, %v", there, err)
+			}
+			if text, _, err := wk.ReadSpaceFile("dev"); err != nil || strings.Contains(text, people.EndedPrivate) {
+				t.Errorf("dev's file: %q, %v", text, err)
+			}
+		})
+	}
+}
+
+// Something at the new key refuses the move under its locks in its
+// operation's words, a file there too, which is no folder (git): Make
+// private names the place in the way, Share… says the name is taken.
+func TestSpaceMoveNewKeyInTheWaySaid(t *testing.T) {
+	for _, file := range []bool{false, true} {
+		if file && store.OpenerInUse() != nil {
+			continue // no file but an entry there
+		}
+		wk := spaceMoveHeldWiki(t)
+		for _, key := range []string{"~/alice/dev", "garden"} {
+			at := filepath.Join(wk.Cfg.Data, filepath.FromSlash(key))
+			switch {
+			case store.OpenerInUse() != nil:
+				if err := spaceMoveSQLitePut(t, wk, "alice", key+"/p.md", "# P\n"); err != nil {
+					t.Fatal(err)
+				}
+			case file:
+				if err := os.WriteFile(at, []byte("x"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := os.MkdirAll(at, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := spaceMoveHeldMove(wk, func() {}); err == nil || err.Error() != msgMakePrivateFolderThere.With("~/alice/dev").String() {
+			t.Errorf("file %v: Make private: %v", file, err)
+		}
+		err := wk.spaceMoveFolderFree(store.SpaceIntent{Old: "~/alice/garden", New: "garden", Direction: store.SpaceShare})
+		if err == nil || err.Error() != msgSpaceNameTaken.With("garden").String() {
+			t.Errorf("file %v: Share…: %v", file, err)
+		}
 	}
 }
