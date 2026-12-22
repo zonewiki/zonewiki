@@ -366,8 +366,15 @@ func (in *sequenceIntent) note(i int, state string, version storage.Version, lef
 // (errNoIntent), never one whose part files are gone. An error where
 // intent.json can't be removed, all of it kept, or where only the
 // folder can't: the intent is gone then (its error says so), what is
-// left none to every reader and the next start's to remove.
+// left none to every reader and the next start's to remove. All of it
+// kept where a space's folder is still in it (erasedSpaceDir), its
+// intent there or lost: those bytes are EraseSpaceBytes' alone to delete.
 func (in *sequenceIntent) remove() error {
+	if _, err := os.Lstat(filepath.Join(in.dir, erasedSpaceDir)); err == nil {
+		return fmt.Errorf("a space's folder is still in %s: kept", in.dir)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	if err := os.Remove(filepath.Join(in.dir, "intent.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

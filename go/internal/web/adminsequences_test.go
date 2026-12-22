@@ -205,3 +205,31 @@ func TestAdminNoticeOfPartBehindAStopKeptForAnAdmin(t *testing.T) {
 		t.Error("a retry promised for a part the start never reaches")
 	}
 }
+
+// A space being deleted for good shows by its key and time alone, no
+// list's or archive's name; one held up by a folder at its place again
+// says what to do.
+func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/p": "# P\n"})
+	wikitest.OnSpaceStores(t, wk, "main", "dev")
+	wikitest.WithUsers(t, wk, "dana")
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	const id = "0123456789abcdef"
+	dir := wk.Store.StatePath("sequences", id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for stage, held := range map[string]bool{"": false, "gone": true} {
+		if err := os.WriteFile(filepath.Join(dir, "intent.json"), []byte(`{"format": 1, "id": "`+id+`", "kind": "space", "user": "dana", "at": "2026-12-20T10:00:00Z",
+			"rename": ["dev", ""], "direction": "erase", "erase": {"owner": "", "half": "", "lists": ["hushlist"], "archives": ["dev-1790000000"]}, "stage": "`+stage+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		body := adminSequencesBody(t, web(wk), "/admin/wiki")
+		if !strings.Contains(body, "<code>dev</code> being deleted for good since 2026-12-20T10:00:00Z") || strings.Contains(body, "hushlist") || strings.Contains(body, "dev-1790000000") {
+			t.Errorf("%q: the notice %s", stage, body)
+		}
+		if strings.Contains(body, "is at its place again") != held {
+			t.Errorf("%q: says a folder is in its way %v, want %v", stage, !held, held)
+		}
+	}
+}

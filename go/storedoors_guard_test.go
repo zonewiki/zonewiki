@@ -110,6 +110,9 @@ var storeNotForDoors = []string{
 	// or staged its intent itself would hold a space's writes back, or let
 	// them through, while its folder moves.
 	"SequenceSpace", "SpaceIntent", "SpacePrivate", "SpaceShare", "SpaceStageFiles", "SpaceStageOwn", "SpaceStageRenamed", "SpaceStageStart",
+	// A space deleted for good (spaceerase.go): a door that wrote or staged
+	// its intent itself would delete a space past the operation's checks.
+	"SpaceErase", "SpaceErased", "SpaceStageGone", "SpaceStageClean", "ErrEraseTakenBack",
 	// A move's pairing (MovePairingOf): read by the history's words in
 	// the layers, which decide who is shown which side.
 	"MovePairing", "MoveSide",

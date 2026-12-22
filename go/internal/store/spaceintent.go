@@ -7,7 +7,9 @@
 // store refuses whatever would write in either key before it is done:
 // a landing in the old key, one in the new before the stage "renamed",
 // a store made at either, a sequence across stores naming either
-// (spaceWaits, storesMadeFor); and where an intent in the folder can't
+// (spaceWaits, storesMadeFor); one that deletes a space for good
+// (spaceerase.go) has one key and holds it, and its half's, back to its
+// end; and where an intent in the folder can't
 // be read and may be of the kind (it names no part sequence's: {}, null,
 // a kind not known), every landing (never read as "none");
 // an entry of the folder that is no folder is no sequence, skipped. The start
@@ -52,16 +54,27 @@ const (
 	SpaceStageOwn     = "own"
 )
 
+// The stages of a deletion for good after SpaceStageStart, forward only:
+// the space's folder, its lines and files gone from their places; what
+// other places keep of it cleaned (only its bytes and the intent left).
+const (
+	SpaceStageGone  = "gone"
+	SpaceStageClean = "clean"
+)
+
 // The directions of a space's intent.
 const (
 	SpaceShare   = "share"
 	SpacePrivate = "private"
+	SpaceErase   = "erase" // deleted for good (spaceerase.go): one key, stages of its own
 )
 
 // SpaceIntent: a space's intent: its id (its folder's name, set where it
 // is written), who asked, when (set where written), the store key the
 // space leaves and the one it takes, the direction, the space file to
-// write (its caller's JSON, kept as it is) and the stage reached.
+// write (its caller's JSON, kept as it is) and the stage reached. One
+// that deletes a space for good (SpaceErase) has its key in Old, no New
+// and no File, and what else it erases in Erase (nil for a move).
 type SpaceIntent struct {
 	ID        string
 	User      string
@@ -69,6 +82,7 @@ type SpaceIntent struct {
 	Old, New  storage.StoreKey
 	Direction string
 	File      json.RawMessage
+	Erase     *SpaceErased
 	Stage     string
 }
 
@@ -81,16 +95,20 @@ type spaceIntentFile struct {
 	At        string              `json:"at"`
 	Rename    [2]storage.StoreKey `json:"rename"`
 	Direction string              `json:"direction"`
-	File      json.RawMessage     `json:"file"`
+	File      json.RawMessage     `json:"file,omitempty"`
+	Erase     *SpaceErased        `json:"erase,omitempty"`
 	Stage     string              `json:"stage"`
 }
 
-// spaceStages: the stages in their order.
-var spaceStages = []string{SpaceStageStart, SpaceStageFiles, SpaceStageRenamed, SpaceStageOwn}
+// spaceStages: a move's stages in their order; eraseStages: a deletion's.
+var (
+	spaceStages = []string{SpaceStageStart, SpaceStageFiles, SpaceStageRenamed, SpaceStageOwn}
+	eraseStages = []string{SpaceStageStart, SpaceStageGone, SpaceStageClean}
+)
 
 // intent: f as a SpaceIntent.
 func (f spaceIntentFile) intent() SpaceIntent {
-	return SpaceIntent{ID: f.ID, User: f.User, At: f.At, Old: f.Rename[0], New: f.Rename[1], Direction: f.Direction, File: f.File, Stage: f.Stage}
+	return SpaceIntent{ID: f.ID, User: f.User, At: f.At, Old: f.Rename[0], New: f.Rename[1], Direction: f.Direction, File: f.File, Erase: f.Erase, Stage: f.Stage}
 }
 
 // check: why f can't be a space's intent, nil where it can.
@@ -102,6 +120,18 @@ func (f spaceIntentFile) check() error {
 		return fmt.Errorf("a space's intent of the kind %q", f.Kind)
 	case f.ID == "" || f.User == "":
 		return errors.New("a space's intent without its id or user")
+	case f.Direction == SpaceErase:
+		return f.checkErase()
+	}
+	return f.checkMove()
+}
+
+// checkMove: why f can't be a move's intent, nil where it can (its
+// format, kind, id and user are checked: check).
+func (f spaceIntentFile) checkMove() error {
+	switch {
+	case f.Erase != nil:
+		return fmt.Errorf("a space's intent of the direction %q naming what a deletion erases", f.Direction)
 	case !repoKeyOK(string(f.Rename[0])) || !repoKeyOK(string(f.Rename[1])) || f.Rename[0] == f.Rename[1]:
 		return fmt.Errorf("a space's intent renaming %q to %q", f.Rename[0], f.Rename[1])
 	case f.Direction != SpaceShare && f.Direction != SpacePrivate:
@@ -127,8 +157,31 @@ func privateKey(key storage.StoreKey) bool {
 	return user
 }
 
-// names: whether f renames from or to key.
-func (f spaceIntentFile) names(key storage.StoreKey) bool { return slices.Contains(f.Rename[:], key) }
+// keys: the store keys f names: the two it renames between, or the one
+// it erases and its half's, where it has one.
+func (f spaceIntentFile) keys() []storage.StoreKey {
+	switch {
+	case f.Direction != SpaceErase:
+		return f.Rename[:]
+	case f.Erase.Half != "":
+		return []storage.StoreKey{f.Rename[0], f.Erase.Half}
+	}
+	return f.Rename[:1]
+}
+
+// names: whether f names key (keys).
+func (f spaceIntentFile) names(key storage.StoreKey) bool { return slices.Contains(f.keys(), key) }
+
+// holdsBack: whether f, open, refuses a landing in key (across: one that
+// lies in more than one store): a move the key it leaves, and the one it
+// takes before the stage "renamed" or across stores; a deletion for good
+// each key it names, at every stage.
+func (f spaceIntentFile) holdsBack(key storage.StoreKey, across bool) bool {
+	if f.Direction == SpaceErase {
+		return f.names(key)
+	}
+	return key == f.Rename[0] || key == f.Rename[1] && (across || f.Stage == SpaceStageStart || f.Stage == SpaceStageFiles)
+}
 
 // intentKind: the kind an intent.json's bytes b say, read loosely (no
 // field refused), so that a space's intent is told from a part
@@ -250,7 +303,8 @@ func (st *Store) straysForgotten() {
 // in (its writes', moves', expects', Paths' and Also's rels) is one an
 // open space intent leaves, or takes before the stage "renamed"; where
 // they lie in more than one store (a sequence across stores, which
-// LandSequence cuts), takes at any stage: storage.ErrSpaceMoving, as
+// LandSequence cuts), takes at any stage, or names at any stage where it
+// deletes a space for good (holdsBack): storage.ErrSpaceMoving, as
 // for a rel that can't be placed in a store while an intent is open
 // (never skipped). storage.ErrSequenceUnread where the intents can't
 // be read (openSpaceIntents).
@@ -269,7 +323,7 @@ func (st *Store) spaceWaits(l Landing) error {
 	}
 	for _, key := range keys {
 		for _, f := range open {
-			if key == f.Rename[0] || key == f.Rename[1] && (across || f.Stage == SpaceStageStart || f.Stage == SpaceStageFiles) {
+			if f.holdsBack(key, across) {
 				return spaceRefusal(f, key)
 			}
 		}
@@ -301,8 +355,12 @@ func (st *Store) spacesOf(rels []string) (keys []storage.StoreKey, across bool, 
 }
 
 // spaceRefusal: the refusal of a write in key while f is open, said to
-// its writer as pagefiles.SpaceMoving says it.
+// its writer as pagefiles.SpaceMoving says it: a deletion for good as
+// that (storage.ErrSpaceErasing), never as a move to wait for.
 func spaceRefusal(f spaceIntentFile, key storage.StoreKey) error {
+	if f.Direction == SpaceErase {
+		return pagefiles.SpaceMoving(fmt.Errorf("the store %q, in the open deletion %s of the space %s: %w: refused, nothing written", key, f.ID, f.Rename[0], storage.ErrSpaceErasing))
+	}
 	return pagefiles.SpaceMoving(fmt.Errorf("the store %q, in the open move of a space %s (%s to %s): %w: refused, nothing written", key, f.ID, f.Rename[0], f.Rename[1], storage.ErrSpaceMoving))
 }
 
@@ -326,7 +384,7 @@ func (st *Store) spaceNamed(keys []storage.StoreKey) error {
 
 // SequencesNaming: a refusal where an intent in .zone/sequences, in any
 // state and of any kind, names one of keys: a part in that store, or a
-// space's rename from or to it (storage.ErrSpaceMoving for a space's,
+// space's rename from or to it or its deletion (storage.ErrSpaceMoving for a space's,
 // storage.ErrSequencePending for a part sequence's); one wrapping
 // storage.ErrSequenceUnread where the folder or an intent in it can't
 // be read. Nil where none does. A space's move asks it before it
@@ -369,18 +427,25 @@ func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
 // SpaceStageStart (its id and time set here, both returned in it), its
 // folder made (0700) and synced, intent.json written durably; refused,
 // nothing written, where si isn't whole or an intent already names
-// either key (SequencesNaming). The caller holds the locks of the move.
+// a key it names (SequencesNaming), or where a space to be deleted for
+// good isn't one this store can erase (spaceErasable). The caller holds
+// the locks of the move.
 func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 	f := spaceIntentFile{Format: spaceIntentFormat, ID: newSequenceID(), Kind: SequenceSpace, User: si.User,
-		At: st.Now().UTC().Format(time.RFC3339), Rename: [2]storage.StoreKey{si.Old, si.New}, Direction: si.Direction, File: si.File}
-	if si.Stage != SpaceStageStart || !json.Valid(si.File) {
+		At: st.Now().UTC().Format(time.RFC3339), Rename: [2]storage.StoreKey{si.Old, si.New}, Direction: si.Direction, File: si.File, Erase: si.Erase}
+	if si.Stage != SpaceStageStart || si.Direction != SpaceErase && !json.Valid(si.File) {
 		return SpaceIntent{}, errors.New("a space's intent not at its start or with its space file not JSON: refused, nothing written")
 	}
 	if err := f.check(); err != nil {
 		return SpaceIntent{}, fmt.Errorf("%w: refused, nothing written", err)
 	}
-	if err := st.SequencesNaming(si.Old, si.New); err != nil {
+	if err := st.SequencesNaming(f.keys()...); err != nil {
 		return SpaceIntent{}, err
+	}
+	if f.Direction == SpaceErase {
+		if err := st.spaceErasable(si.Old); err != nil {
+			return SpaceIntent{}, err
+		}
 	}
 	in := &sequenceIntent{top: st.Cfg.Data, dir: filepath.Join(st.StatePath(sequencesFolder), f.ID)}
 	if err := os.MkdirAll(filepath.Dir(in.dir), 0o700); err != nil {
@@ -427,13 +492,18 @@ func (st *Store) SpaceIntentNow(id string) (SpaceIntent, error) {
 // StageSpaceIntent: the space's intent id noted at stage, durably;
 // nothing written where it is there already, refused where stage isn't
 // the one noted or the next (forward only, one at a time) or not known,
-// or the intent can't be read.
+// or the intent can't be read; a deletion's also while something is at
+// its key (eraseKeyFree).
 func (st *Store) StageSpaceIntent(id, stage string) error {
 	in, err := st.readSpaceIntentID(id)
 	if err != nil {
 		return err
 	}
-	at, to := slices.Index(spaceStages, in.space.Stage), slices.Index(spaceStages, stage)
+	stages := spaceStages
+	if in.space.Direction == SpaceErase {
+		stages = eraseStages
+	}
+	at, to := slices.Index(stages, in.space.Stage), slices.Index(stages, stage)
 	switch {
 	case to < 0 || to != at && to != at+1:
 		return fmt.Errorf("the space's intent %s at the stage %q can't go to %q", id, in.space.Stage, stage)
@@ -441,6 +511,11 @@ func (st *Store) StageSpaceIntent(id, stage string) error {
 		return nil
 	}
 	in.space.Stage = stage
+	if in.space.Direction == SpaceErase { // judged at the new stage: past the start nothing may be at the key
+		if err := st.eraseKeyFree(in); err != nil {
+			return err
+		}
+	}
 	return writeJSONDurable(filepath.Join(in.dir, "intent.json"), *in.space)
 }
 
@@ -454,6 +529,8 @@ func (st *Store) RefileSpaceIntent(id string, file json.RawMessage) error {
 	switch {
 	case err != nil:
 		return err
+	case in.space.Direction == SpaceErase:
+		return fmt.Errorf("the space's intent %s deletes the space for good: it has no space file", id)
 	case in.space.Stage != SpaceStageStart:
 		return fmt.Errorf("the space's intent %s is at the stage %q: its space file is kept", id, in.space.Stage)
 	case !json.Valid(file):
@@ -465,13 +542,21 @@ func (st *Store) RefileSpaceIntent(id string, file json.RawMessage) error {
 
 // RemoveSpaceIntent: the space's intent id removed, once its move is
 // done; refused where it can't be read whole (never an intent whose
-// state isn't known) or isn't at the stage SpaceStageOwn.
+// state isn't known) or isn't at the stage SpaceStageOwn; a deletion's
+// at SpaceStageClean, its bytes deleted and nothing at its key.
 func (st *Store) RemoveSpaceIntent(id string) error {
 	in, err := st.readSpaceIntentID(id)
 	if err != nil {
 		return err
 	}
-	if in.space.Stage != SpaceStageOwn {
+	last := SpaceStageOwn
+	if in.space.Direction == SpaceErase {
+		last = SpaceStageClean
+		if err := st.eraseKeyFree(in); err != nil {
+			return err
+		}
+	}
+	if in.space.Stage != last {
 		return fmt.Errorf("the space's intent %s is at the stage %q: kept", id, in.space.Stage)
 	}
 	return in.remove()

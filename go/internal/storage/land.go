@@ -69,6 +69,9 @@ var (
 	// Make private), or the key it moves to, not yet in place. The
 	// caller tells its user to do it again once the move is done.
 	ErrSpaceMoving = errors.New("a space it writes in is being moved")
+	// ErrSpaceErasing: the same refusal (an ErrSpaceMoving too) where that
+	// space is being deleted for good: doing it again never helps.
+	ErrSpaceErasing = fmt.Errorf("a space it writes in is being deleted for good: %w", ErrSpaceMoving)
 	// ErrSequenceLeft: the same refusal where it takes away or moves an
 	// old copy an earlier change left (refused as changed, or a write
 	// beside it failed): the page would be in two places. Always as a

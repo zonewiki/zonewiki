@@ -132,6 +132,8 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 		"empty":      `{}`,
 		"null":       `null`,
 		"other kind": `{"format": 1, "id": "00000000000000bb", "kind": "spaces", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {}, "stage": ""}`,
+		"direction":  `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", ""], "direction": "burn", "erase": {}, "stage": ""}`,
+		"erased":     `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {}, "erase": {}, "stage": ""}`,
 		"new format": `{"format": 2, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {}, "stage": ""}`,
 	} {
 		t.Run(name, func(t *testing.T) {

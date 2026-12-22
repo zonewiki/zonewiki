@@ -503,6 +503,26 @@ Old commit messages that name the old place are shown as Zonewiki's words to who
 - **A stop** leaves everything at one place or the other, and the next start finishes it, moving the entries at the stage "files" again should a power cut have lost their version (`ZONE_SYNC=off`).
   A database that is busy is asked three times; refused still, or by anything else after the intent, the space keeps its pages where they were and takes no write until the next start finishes the move.
 
+### A space's folder deleted for good
+
+The store's part of deleting a space for good (`go/internal/store/spaceerase.go`); no page, command or tool does it yet, and the SQLite store refuses it before anything is written.
+Its intent is a space's (`.zone/sequences/<id>/intent.json`, kind `space`) of the direction `erase`: the space's key, its owner, the made space Make private ended it from (its half), its lists' names and the folders an adopt of its key replaced.
+It is written only where the space's folder is there with a repository `.zone/repos` names, or, for a space never written in, where there is neither folder nor line; a link at its place or above it, or anything that can't be told, refuses.
+Once it is written the space is certain to go; every step may run again, from whatever stage a stop left:
+
+| Stage | What is done then |
+|---|---|
+| (start) | the space's folder is renamed with its `.git` into the intent's own (`.zone/sequences/<id>/space`), its line taken off `.zone/repos`, its table in `.zone/last-change/` removed (`EraseSpaceStore`), and its repository forgotten, so a new space of the name starts fresh (`DropSpaceRepo`) |
+| `gone` | nothing of it is at its place; what other places keep of it goes |
+| `clean` | the folder `space` is deleted, a link in it and never what it leads to (`EraseSpaceBytes`), then the intent |
+
+- **Until the intent is removed** a write in the space or its half, a store made there, and a move or another deletion naming either is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written."
+  An older Zonewiki can't read the intent and refuses every write.
+- **A rename that fails** (another file system, a folder not writable) with nothing else done takes the intent back: the space is as it was.
+- **A folder at the space's place again** (put back from a backup) is never touched: every step refuses, the intent is kept, and the admin page says so until that folder is moved out of the wiki's.
+- **A folder put by hand at the place of a space never written in**, after the intent, isn't taken either: it has no repository `.zone/repos` names.
+- **Something that can't be deleted** keeps the intent, for the next run. A folder `space` whose `intent.json` is lost is kept too, said in the log at each start.
+
 ### What a move does to links
 
 A move or rename re-points the links to the page on every page and in every task whose readers all see where the page is now, and on no others.

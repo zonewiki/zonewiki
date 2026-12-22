@@ -31,6 +31,12 @@ type OpenSequence struct {
 	// key it leaves and the one it takes, and the stage reached.
 	Rename []string
 	Stage  string
+	// Erase: the key of the space being deleted for good (SpaceErase, no
+	// Rename); KeyTaken: something is at that key beside or after the
+	// folder being deleted, which Zonewiki never touches, so the
+	// deletion waits (eraseKeyTaken; also where it can't be told).
+	Erase    string
+	KeyTaken bool
 }
 
 // OpenPart: a part of an open sequence: its store, its state as
@@ -103,8 +109,8 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 			open = append(open, OpenSequence{ID: e.Name(), Unreadable: true})
 			continue
 		}
-		if f := in.space; f != nil {
-			open = append(open, OpenSequence{ID: e.Name(), Kind: f.Kind, At: f.At, Rename: []string{string(f.Rename[0]), string(f.Rename[1])}, Stage: f.Stage})
+		if in.space != nil {
+			open = append(open, st.openSpace(in))
 			continue
 		}
 		o := OpenSequence{ID: e.Name(), Kind: in.f.Kind, At: in.f.At, Back: in.f.Back}
@@ -116,6 +122,20 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 		open = append(open, o)
 	}
 	return open, nil
+}
+
+// openSpace: the space's intent in as OpenSequences lists it: a move's
+// two keys, or the one deleted for good and whether something is there.
+func (st *Store) openSpace(in *sequenceIntent) OpenSequence {
+	f := in.space
+	o := OpenSequence{ID: f.ID, Kind: f.Kind, At: f.At, Stage: f.Stage}
+	if f.Direction != SpaceErase {
+		o.Rename = []string{string(f.Rename[0]), string(f.Rename[1])}
+		return o
+	}
+	taken, err := st.eraseKeyTaken(in)
+	o.Erase, o.KeyTaken = string(f.Rename[0]), taken || err != nil
+	return o
 }
 
 // GiveBack: the tasks ids noted in the open sequence id's intent as put

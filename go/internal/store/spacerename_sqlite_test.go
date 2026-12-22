@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -259,5 +260,26 @@ func TestSpaceIntentSQLiteHoldsTheSpaceAlone(t *testing.T) {
 		if errors.Is(err, storage.ErrSpaceMoving) != early || !early && err != nil {
 			t.Errorf("%q: a write in the journal and main: %v, refused wanted: %v", stage, err, early)
 		}
+	}
+}
+
+// A deletion for good is refused in a store that keeps the wiki whole,
+// before anything is written, and one written by hand does nothing.
+func TestSpaceEraseSQLiteRefused(t *testing.T) {
+	st, _, move := spaceRenameSQLite(t)
+	if si, err := st.WriteSpaceIntent(spaceEraseOf("plans", "")); !errors.Is(err, errEraseWhole) {
+		t.Errorf("written %+v, %v", si, err)
+	}
+	if es, err := os.ReadDir(st.StatePath(sequencesFolder)); err != nil || len(es) != 1 || es[0].Name() != move.ID {
+		t.Errorf("the sequences hold %v, %v; want the move alone", es, err)
+	}
+	must(0, os.RemoveAll(st.StatePath(sequencesFolder, move.ID)))
+	const id = "00000000000000bb"
+	spaceIntentFileAt(t, st, id, `{"format": 1, "id": "`+id+`", "kind": "space", "user": "dana", "at": "", "rename": ["dev", ""], "direction": "erase", "erase": {"owner": "", "half": "", "lists": null, "archives": null}, "stage": ""}`)
+	if err := st.EraseSpaceStore(id); !errors.Is(err, errEraseWhole) || len(spaceRenameSQLiteRels(t, st, "dev")) != 2 {
+		t.Errorf("answers %v, dev holds %v", err, spaceRenameSQLiteRels(t, st, "dev"))
+	}
+	if err := st.SpaceLandedAgain(id); err == nil || len(spaceRenameSQLiteRels(t, st, "dev")) != 2 {
+		t.Errorf("taken for a move: %v", err)
 	}
 }

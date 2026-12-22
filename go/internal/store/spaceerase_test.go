@@ -1,0 +1,568 @@
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
+)
+
+// spaceEraseWiki: a format-4 wiki whose dev and main are made by a first
+// write, with a last-change table for dev and one for main, and in dev a
+// link to a folder outside the wiki, which holds kept.txt.
+func spaceEraseWiki(t *testing.T) (st *Store, outside string) {
+	t.Helper()
+	st = firstWriteStore(t, true)
+	for _, rel := range []string{"dev/p.md", "main/m.md"} {
+		if _, err := firstWriteLand(t, st, rel, "# p\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outside = t.TempDir()
+	if err := errors.Join(os.MkdirAll(st.StatePath("last-change"), 0o700),
+		os.WriteFile(st.StatePath("last-change", "dev.json"), []byte(`{"root":"x","pages":{}}`), 0o600),
+		os.WriteFile(st.StatePath("last-change", "main.json"), []byte(`{"root":"x","pages":{}}`), 0o600),
+		os.WriteFile(filepath.Join(outside, "kept.txt"), []byte("kept"), 0o600),
+		os.Symlink(outside, filepath.Join(st.Cfg.Data, "dev", "out"))); err != nil {
+		t.Fatal(err)
+	}
+	return st, outside
+}
+
+// spaceEraseOf: a deletion of key by dana, not written.
+func spaceEraseOf(key storage.StoreKey, half storage.StoreKey) SpaceIntent {
+	e := &SpaceErased{Half: half, Lists: []string{"todo"}, Archives: []string{strings.ReplaceAll(string(key), "/", "-") + "-1790000000"}}
+	if privateKey(key) {
+		e.Owner = "alice"
+	}
+	return SpaceIntent{User: "dana", Old: key, Direction: SpaceErase, Erase: e}
+}
+
+// spaceEraseWritten: the deletion of key written.
+func spaceEraseWritten(t *testing.T, st *Store, key, half storage.StoreKey) SpaceIntent {
+	t.Helper()
+	si, err := st.WriteSpaceIntent(spaceEraseOf(key, half))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return si
+}
+
+// spaceEraseCalls: the store's calls of the deletion id in their order,
+// as the operation makes them, each by a name.
+func spaceEraseCalls(st *Store, id string) (names []string, calls map[string]func() error) {
+	return []string{"store", "drop", "gone", "clean", "bytes", "remove"}, map[string]func() error{
+		"store":  func() error { return st.EraseSpaceStore(id) },
+		"drop":   func() error { return st.DropSpaceRepo(id) },
+		"gone":   func() error { return st.StageSpaceIntent(id, SpaceStageGone) },
+		"clean":  func() error { return st.StageSpaceIntent(id, SpaceStageClean) },
+		"bytes":  func() error { return st.EraseSpaceBytes(id) },
+		"remove": func() error { return st.RemoveSpaceIntent(id) },
+	}
+}
+
+// spaceEraseFinish: the deletion id finished from the stage it is at, as
+// a start does: the calls before the stage noted run again too.
+func spaceEraseFinish(t *testing.T, st *Store, id string) {
+	t.Helper()
+	si, err := st.SpaceIntentNow(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, calls := spaceEraseCalls(st, id)
+	for _, name := range names {
+		if name == "gone" && si.Stage == SpaceStageClean {
+			continue
+		}
+		if err := calls[name](); err != nil {
+			t.Fatalf("%s from the stage %q: %v", name, si.Stage, err)
+		}
+	}
+}
+
+// spaceEraseThere: whether something is at path (a link itself).
+func spaceEraseThere(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// spaceEraseAllGone: nothing of dev is left in the wiki but its space's
+// file, and main and what dev's link led to are whole.
+func spaceEraseAllGone(t *testing.T, st *Store, outside string) {
+	t.Helper()
+	for _, p := range []string{filepath.Join(st.Cfg.Data, "dev"), st.StatePath("last-change", "dev.json")} {
+		if spaceEraseThere(p) {
+			t.Errorf("%s is left", p)
+		}
+	}
+	if es, err := os.ReadDir(st.StatePath(sequencesFolder)); err != nil || len(es) != 0 {
+		t.Errorf("the sequences hold %v, %v", es, err)
+	}
+	list := reposListOf(t, st)
+	if _, on := list["dev"]; on || list["main"].Key != "main" {
+		t.Errorf("the list %v, want main alone", list)
+	}
+	for _, p := range []string{filepath.Join(st.Cfg.Data, "main", "m.md"), st.StatePath("last-change", "main.json"), filepath.Join(outside, "kept.txt")} {
+		if !spaceEraseThere(p) {
+			t.Errorf("%s went with it", p)
+		}
+	}
+	if keys := takeFolderKeys(st); slices.Contains(keys, "dev") || !slices.Contains(keys, "main") {
+		t.Errorf("keys %v", keys)
+	}
+}
+
+// A deletion stopped after any step or call is finished from there by
+// running it again, its writes refused until then; what dev's link leads
+// to and main stay. A stop never leaves part of the space at its key.
+func TestSpaceEraseFinishedFromEachStop(t *testing.T) {
+	for _, stop := range []string{"", string(stepEraseFolder), string(stepEraseList), "store", "drop", "gone", "clean", string(stepEraseBytes), "bytes"} {
+		t.Run("after "+stop, func(t *testing.T) {
+			st, outside := spaceEraseWiki(t)
+			si := spaceEraseWritten(t, st, "dev", "")
+			killed := errors.New("killed")
+			st.Steps = func(step Step, _ Landing) error {
+				if string(step) == stop {
+					return killed
+				}
+				return nil
+			}
+			names, calls := spaceEraseCalls(st, si.ID)
+			for i := 0; stop != ""; i++ {
+				if err := calls[names[i]](); errors.Is(err, killed) || err == nil && names[i] == stop {
+					break
+				} else if err != nil {
+					t.Fatalf("%s: %v", names[i], err)
+				}
+			}
+			st.Steps = nil
+			whole := filepath.Join(st.StatePath(sequencesFolder, si.ID), erasedSpaceDir)
+			if at, taken := spaceEraseThere(filepath.Join(st.Cfg.Data, "dev")), spaceEraseThere(whole); at != (stop == "") || taken && !spaceEraseThere(filepath.Join(whole, ".git")) {
+				t.Errorf("stopped with the folder at its key %v, taken %v", at, taken)
+			}
+			if err := spaceIntentLand(t, st, "dev/p.md"); !errors.Is(err, storage.ErrSpaceErasing) {
+				t.Errorf("a write in it answers %v", err)
+			}
+			spaceEraseFinish(t, st, si.ID)
+			spaceEraseAllGone(t, st, outside)
+		})
+	}
+}
+
+// Each of the store's calls may run twice at its stage.
+func TestSpaceEraseEachCallTwice(t *testing.T) {
+	st, outside := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "dev", "")
+	names, calls := spaceEraseCalls(st, si.ID)
+	for _, name := range names[:len(names)-1] {
+		for range 2 {
+			if err := calls[name](); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+	}
+	if err := calls["remove"](); err != nil {
+		t.Fatal(err)
+	}
+	spaceEraseAllGone(t, st, outside)
+}
+
+// A new space of the name starts on an entry, a mark and a history of
+// its own: no draft's writer of the one deleted.
+func TestSpaceEraseNameStartsFresh(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	p := filepath.Join(st.Cfg.Data, "dev", "p.md")
+	must(0, os.WriteFile(p, []byte("# p, edited\n"), 0o600))
+	st.NoteDraft(p, "carol")
+	old, was := st.repoOf("dev"), reposListOf(t, st)["dev"]
+	st.repos.Lock()
+	mark := st.repos.marks["dev"]
+	st.repos.Unlock()
+	spaceEraseFinish(t, st, spaceEraseWritten(t, st, "dev", "").ID)
+	if _, err := firstWriteLand(t, st, "dev/p.md", "# new\n"); err != nil {
+		t.Fatal(err)
+	}
+	st.repos.Lock()
+	again := st.repos.marks["dev"]
+	st.repos.Unlock()
+	if st.repoOf("dev") == old || again == mark || again == 0 {
+		t.Errorf("the entry is the old one's: %v, its mark %d after %d", st.repoOf("dev") == old, again, mark)
+	}
+	if d := must(st.Drafts()); len(d) != 0 {
+		t.Errorf("drafts %v", d)
+	}
+	if now := reposListOf(t, st)["dev"]; now.Sha == "" || now.How != repoByWrite {
+		t.Errorf("listed as %+v after %+v", now, was)
+	}
+	if log := firstWriteGit(t, st, "dev", "log", "--format=%s"); strings.Count(log, "Write dev/p.md") != 1 {
+		t.Errorf("its history: %s", log)
+	}
+}
+
+// Its folder's entry in the table stays while the folder is at its key.
+func TestSpaceEraseDropsNoRepoInPlace(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "dev", "")
+	if err := st.DropSpaceRepo(si.ID); err == nil || !slices.Contains(takeFolderKeys(st), "dev") {
+		t.Errorf("dropped in place: %v, keys %v", err, takeFolderKeys(st))
+	}
+	if err := st.StageSpaceIntent(si.ID, SpaceStageGone); err == nil {
+		t.Error("said to be gone while its folder is at its key")
+	}
+}
+
+// Its rename and both parents are synced though the wiki doesn't sync:
+// the stage noted after it is durable.
+func TestSpaceEraseSyncsTheRename(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "dev", "")
+	st.Cfg.Sync = false
+	synced := storeSyncs(t)
+	st.Steps = func(Step, Landing) error { return errors.New("killed") } // after the folder alone
+	if err := st.EraseSpaceStore(si.ID); err == nil {
+		t.Fatal("not stopped")
+	}
+	for _, dir := range []string{st.Cfg.Data, st.StatePath(sequencesFolder, si.ID)} {
+		if !slices.Contains(synced(), dir) {
+			t.Errorf("%s isn't among what was synced: %v", dir, synced())
+		}
+	}
+}
+
+// A rename that fails with nothing else done takes the intent back: the
+// space is as it was and takes writes (EXDEV: another file system).
+func TestSpaceEraseTakenBackWhereTheRenameFails(t *testing.T) {
+	for name, bend := range map[string]func(t *testing.T, st *Store){
+		"another file system": func(t *testing.T, st *Store) {
+			other, err := os.MkdirTemp("/dev/shm", "spaceerase")
+			if err != nil {
+				t.Skip("no /dev/shm")
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(other) })
+			if same, err := SameMount(other, st.Cfg.Data); err != nil || same {
+				t.Skipf("no other file system: %v", err)
+			}
+			if err := os.Symlink(other, st.StatePath(sequencesFolder)); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, _ := spaceEraseWiki(t)
+			was := reposListOf(t, st)
+			bend(t, st)
+			si := spaceEraseWritten(t, st, "dev", "")
+			if err := st.EraseSpaceStore(si.ID); !errors.Is(err, ErrEraseTakenBack) {
+				t.Fatalf("answers %v, want taken back", err)
+			}
+			if open, err := st.OpenSpaceIntents(); err != nil || len(open) != 0 {
+				t.Errorf("open %v, %v", open, err)
+			}
+			if !reflect.DeepEqual(reposListOf(t, st), was) || !spaceEraseThere(st.StatePath("last-change", "dev.json")) {
+				t.Errorf("the list %v, want %v, and dev's last-change table kept", reposListOf(t, st), was)
+			}
+			if err := spaceIntentLand(t, st, "dev/p.md"); err != nil {
+				t.Errorf("a write in it: %v", err)
+			}
+		})
+	}
+}
+
+// A folder at the key beside or after the one taken (a backup put back):
+// at every stage each call refuses, both folders and the intent stay, and
+// the open sequences say it.
+func TestSpaceEraseBothFoldersThere(t *testing.T) {
+	for _, stage := range eraseStages {
+		t.Run("at "+stage, func(t *testing.T) {
+			st, _ := spaceEraseWiki(t)
+			si := spaceEraseWritten(t, st, "dev", "")
+			must(0, st.EraseSpaceStore(si.ID))
+			for _, s := range eraseStages[:slices.Index(eraseStages, stage)+1] {
+				must(0, st.StageSpaceIntent(si.ID, s))
+			}
+			back := filepath.Join(st.Cfg.Data, "dev", "back.md")
+			must(0, os.Mkdir(filepath.Dir(back), 0o700))
+			must(0, os.WriteFile(back, nil, 0o600))
+			names, calls := spaceEraseCalls(st, si.ID)
+			for _, name := range names {
+				if err := calls[name](); err == nil && name != stage {
+					t.Errorf("%s isn't refused", name)
+				}
+			}
+			if now, err := st.SpaceIntentNow(si.ID); err != nil || now.Stage != stage {
+				t.Errorf("the intent %+v, %v", now, err)
+			}
+			if !spaceEraseThere(back) || !spaceEraseThere(st.StatePath(sequencesFolder, si.ID, erasedSpaceDir, "p.md")) {
+				t.Error("one of the folders was touched")
+			}
+			if open, err := st.OpenSequences(); err != nil || len(open) != 1 || !open[0].KeyTaken || open[0].Erase != "dev" {
+				t.Errorf("listed %+v, %v", open, err)
+			}
+			must(0, os.RemoveAll(filepath.Join(st.Cfg.Data, "dev")))
+			spaceEraseFinish(t, st, si.ID)
+		})
+	}
+}
+
+// A space never written in has no folder and no line: nothing is asked
+// for, and the rest runs.
+func TestSpaceEraseWithoutAFolder(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	for _, key := range []storage.StoreKey{"plans", spaceRenameJournal} {
+		spaceEraseFinish(t, st, spaceEraseWritten(t, st, key, "").ID)
+	}
+	if es, err := os.ReadDir(st.StatePath(sequencesFolder)); err != nil || len(es) != 0 {
+		t.Errorf("the sequences hold %v, %v", es, err)
+	}
+}
+
+// What can't be told is never deleted, nothing written: a folder the list
+// names that isn't there, a repository or a folder the list doesn't
+// name, a list that can't be read, a link at the key or above it.
+func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
+	aside := func(t *testing.T, st *Store, key string) string {
+		to := filepath.Join(t.TempDir(), "aside")
+		must(0, os.Rename(filepath.Join(st.Cfg.Data, filepath.FromSlash(key)), to))
+		return to
+	}
+	for name, c := range map[string]struct {
+		key  storage.StoreKey
+		bend func(t *testing.T, st *Store)
+	}{
+		"folder away": {"dev", func(t *testing.T, st *Store) { aside(t, st, "dev") }},
+		"not listed": {"dev", func(t *testing.T, st *Store) {
+			must(0, editReposList(st.Cfg.Data, func(l map[string]RepoMade) (bool, error) { delete(l, "dev"); return true, nil }))
+		}},
+		"no repository": {"plans", func(t *testing.T, st *Store) { must(0, os.Mkdir(filepath.Join(st.Cfg.Data, "plans"), 0o700)) }},
+		"list unread":   {"dev", func(t *testing.T, st *Store) { must(0, os.WriteFile(reposListPath(st.Cfg.Data), []byte("?"), 0o600)) }},
+		"link at the key": {"dev", func(t *testing.T, st *Store) {
+			must(0, os.Symlink(aside(t, st, "dev"), filepath.Join(st.Cfg.Data, "dev")))
+		}},
+		"link above it": {spaceRenameJournal, func(t *testing.T, st *Store) {
+			must(firstWriteLand(t, st, "~/alice/journal/j.md", "# j\n"))
+			must(0, os.Symlink(aside(t, st, "~/alice"), filepath.Join(st.Cfg.Data, "~", "alice")))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, _ := spaceEraseWiki(t)
+			c.bend(t, st)
+			if si, err := st.WriteSpaceIntent(spaceEraseOf(c.key, "")); err == nil {
+				t.Errorf("written: %+v", si)
+			}
+			if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
+				t.Errorf("the sequences hold %v", es)
+			}
+		})
+	}
+	t.Run("folder away after the intent", func(t *testing.T) {
+		st, _ := spaceEraseWiki(t)
+		si := spaceEraseWritten(t, st, "dev", "")
+		aside(t, st, "dev")
+		if err := st.EraseSpaceStore(si.ID); err == nil || reposListOf(t, st)["dev"].Key == "" {
+			t.Errorf("answers %v, the list %v; want refused and dev kept on it", err, reposListOf(t, st))
+		}
+	})
+}
+
+// The bytes are deleted at the stage "clean" alone, and the intent stays
+// while they are there.
+func TestSpaceEraseBytesAtTheirStageAlone(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "dev", "")
+	must(0, st.EraseSpaceStore(si.ID))
+	page := st.StatePath(sequencesFolder, si.ID, erasedSpaceDir, "p.md")
+	for _, stage := range eraseStages {
+		must(0, st.StageSpaceIntent(si.ID, stage))
+		if stage != SpaceStageClean {
+			if err := st.EraseSpaceBytes(si.ID); err == nil {
+				t.Errorf("%q: deleted", stage)
+			}
+		}
+		if err := st.RemoveSpaceIntent(si.ID); err == nil || !spaceEraseThere(page) {
+			t.Errorf("%q: the intent removed over its folder: %v", stage, err)
+		}
+	}
+}
+
+// A folder put by hand at the key of a space never written in, after its
+// deletion's intent, is no space's: neither taken nor deleted.
+func TestSpaceEraseLeavesAFolderPutThereSince(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "plans", "")
+	mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")
+	must(0, os.Mkdir(filepath.Dir(mine), 0o700))
+	must(0, os.WriteFile(mine, nil, 0o600))
+	if err := st.EraseSpaceStore(si.ID); err == nil || !spaceEraseThere(mine) {
+		t.Errorf("taken: %v", err)
+	}
+	if now, err := st.SpaceIntentNow(si.ID); err != nil || now.Stage != SpaceStageStart {
+		t.Errorf("the intent %+v, %v", now, err)
+	}
+}
+
+// A space's folder whose intent.json is lost is kept by the start.
+func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, "dev", "")
+	must(0, st.EraseSpaceStore(si.ID))
+	must(0, os.Remove(st.StatePath(sequencesFolder, si.ID, "intent.json")))
+	must(0, st.FinishSequences(t.Context()))
+	if !spaceEraseThere(st.StatePath(sequencesFolder, si.ID, erasedSpaceDir, "p.md")) {
+		t.Error("the start deleted it")
+	}
+}
+
+// A deletion reads back as written at each stage, forward only; no
+// move's call takes it, nor one of its calls a move's.
+func TestSpaceEraseRoundTripPerStage(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	si := spaceEraseWritten(t, st, spaceRenameJournal, "plans")
+	for i, stage := range eraseStages {
+		if i+2 < len(eraseStages) {
+			if err := st.StageSpaceIntent(si.ID, eraseStages[i+2]); err == nil {
+				t.Errorf("staged past %q", eraseStages[i+1])
+			}
+		}
+		must(0, st.StageSpaceIntent(si.ID, stage))
+		want := si
+		want.Stage = stage
+		if got, err := st.SpaceIntentNow(si.ID); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: read %+v, %v, want %+v", stage, got, err, want)
+		}
+		open, err := st.OpenSequences()
+		if err != nil || !reflect.DeepEqual(open, []OpenSequence{{ID: si.ID, Kind: SequenceSpace, At: si.At, Stage: stage, Erase: string(spaceRenameJournal)}}) {
+			t.Errorf("%q: listed %+v, %v", stage, open, err)
+		}
+		if err := st.RemoveSpaceIntent(si.ID); stage != SpaceStageClean && err == nil {
+			t.Fatalf("%q: removed", stage)
+		}
+		for name, call := range map[string]error{"rename": st.RenameSpaceStore(si.ID), "refile": st.RefileSpaceIntent(si.ID, json.RawMessage(`{}`))} {
+			if call == nil && stage != SpaceStageClean {
+				t.Errorf("%q: %s took it for a move", stage, name)
+			}
+		}
+	}
+	move := spaceIntentWrite(t, st, "dev", "~/alice/dev")
+	if err := st.EraseSpaceStore(move.ID); err == nil || st.DropSpaceRepo(move.ID) == nil || st.EraseSpaceBytes(move.ID) == nil || st.StageSpaceIntent(move.ID, SpaceStageGone) == nil {
+		t.Error("a move taken for a deletion")
+	}
+}
+
+// A deletion not whole, of a key repoKeyOK refuses or of the main space,
+// is neither written nor, written by hand, read or acted on.
+func TestSpaceEraseNotWholeRefused(t *testing.T) {
+	edit := func(key storage.StoreKey, f func(si *SpaceIntent)) SpaceIntent {
+		si := spaceEraseOf(key, "")
+		if f != nil {
+			f(&si)
+		}
+		return si
+	}
+	for name, si := range map[string]SpaceIntent{
+		"climbs":           edit("../dev", nil),
+		"climbs inside":    edit("dev/../main", nil),
+		"below a space":    edit("dev/sub", nil),
+		"the state folder": edit(".zone", nil),
+		"a user's folder":  edit("~/alice", nil),
+		"no key":           edit("", nil),
+		"main":             edit("main", nil),
+		"another key":      edit("dev", func(si *SpaceIntent) { si.New = "plans" }),
+		"a space file":     edit("dev", func(si *SpaceIntent) { si.File = json.RawMessage(`{}`) }),
+		"nothing erased":   edit("dev", func(si *SpaceIntent) { si.Erase = nil }),
+		"owned, made":      edit("dev", func(si *SpaceIntent) { si.Erase.Owner = "alice" }),
+		"another's":        edit("~/bob/journal", nil),
+		"a made one's half": edit("dev", func(si *SpaceIntent) {
+			si.Erase.Half = "plans"
+		}),
+		"the main space's half": edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "main" }),
+		"a private half":        edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "~/alice/x" }),
+		"a half that climbs":    edit(spaceRenameJournal, func(si *SpaceIntent) { si.Erase.Half = "../x" }),
+		"a list's comma":        edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a,b"} }),
+		"a list's line":         edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\nmembers = eve"} }),
+		"another's archive":     edit("dev", func(si *SpaceIntent) { si.Erase.Archives = []string{"dev-two-1790000000"} }),
+		"an archive climbs":     edit("dev", func(si *SpaceIntent) { si.Erase.Archives = []string{"dev-1/../../x"} }),
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, _ := spaceEraseWiki(t)
+			if got, err := st.WriteSpaceIntent(si); err == nil {
+				t.Errorf("written: %+v", got)
+			}
+			if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
+				t.Errorf("the sequences hold %v", es)
+			}
+			const id = "00000000000000bb"
+			f := spaceIntentFile{Format: spaceIntentFormat, ID: id, Kind: SequenceSpace, User: "dana", Rename: [2]storage.StoreKey{si.Old, si.New}, Direction: si.Direction, File: si.File, Erase: si.Erase}
+			spaceIntentFileAt(t, st, id, string(must(json.Marshal(f))))
+			if err := st.EraseSpaceStore(id); err == nil {
+				t.Error("acted on")
+			}
+			if err := spaceIntentLand(t, st, "main/m.md"); !errors.Is(err, storage.ErrSequenceUnread) {
+				t.Errorf("a write in main answers %v, want unread", err)
+			}
+			for _, rel := range []string{"dev/p.md", "main/m.md"} {
+				if !spaceEraseThere(filepath.Join(st.Cfg.Data, rel)) {
+					t.Errorf("%s went", rel)
+				}
+			}
+		})
+	}
+}
+
+// While a deletion is open whatever writes in the space or its half, or
+// would make a store there, is refused in words of its own, at every
+// stage; a move or a deletion naming either isn't written; main lands.
+func TestSpaceEraseHoldsItsKeys(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	for _, rel := range []string{"~/alice/journal/j.md", "plans/x.md"} { // the half with a store of its own: held back there too
+		if _, err := firstWriteLand(t, st, rel, "# j\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	si := spaceEraseWritten(t, st, spaceRenameJournal, "plans")
+	for _, stage := range eraseStages {
+		if stage == SpaceStageGone {
+			must(0, st.EraseSpaceStore(si.ID))
+			must(0, st.DropSpaceRepo(si.ID))
+		}
+		must(0, st.StageSpaceIntent(si.ID, stage))
+		for _, rel := range []string{"~/alice/journal/j.md", "plans/x.md"} {
+			err := spaceIntentLand(t, st, rel)
+			re, ok := refusal.RefusalOf(err)
+			if !errors.Is(err, storage.ErrSpaceErasing) || !errors.Is(err, storage.ErrSpaceMoving) || !ok || re.Kind != refusal.RefusedConflict ||
+				err.Error() != "A space this change writes in is being deleted for good: nothing was written." {
+				t.Errorf("%q: a write of %s answers %v", stage, rel, err)
+			}
+		}
+		for name, other := range map[string]SpaceIntent{
+			"a move of its key":  {User: "alice", Old: spaceRenameJournal, New: "diary", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+			"a move to its half": {User: "alice", Old: "~/alice/x", New: "plans", Direction: SpaceShare, File: json.RawMessage(`{}`)},
+			"it again":           spaceEraseOf(spaceRenameJournal, ""),
+			"its half":           spaceEraseOf("plans", ""),
+		} {
+			if _, err := st.WriteSpaceIntent(other); !errors.Is(err, storage.ErrSpaceErasing) {
+				t.Errorf("%q: %s answers %v", stage, name, err)
+			}
+		}
+		if err := spaceIntentLand(t, st, "main/m.md"); err != nil {
+			t.Errorf("%q: a write in main: %v", stage, err)
+		}
+	}
+	spaceEraseFinish(t, st, si.ID)
+	if err := spaceIntentLand(t, st, "plans/x.md"); err != nil {
+		t.Errorf("after its end: %v", err)
+	}
+	move := spaceIntentWrite(t, st, "dev", "~/alice/dev")
+	if _, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); !errors.Is(err, storage.ErrSpaceMoving) || errors.Is(err, storage.ErrSpaceErasing) {
+		t.Errorf("a deletion beside the move %s answers %v", move.ID, err)
+	}
+	if _, err := os.Stat(filepath.Join(st.Cfg.Data, "dev", "p.md")); errors.Is(err, fs.ErrNotExist) {
+		t.Error("dev went")
+	}
+}

@@ -116,24 +116,25 @@ func (st *Store) SpaceRepoMoves(old, new storage.StoreKey) error {
 		return nil
 	}
 	_, listed := list[string(old)]
-	return st.repoGoesAlong(old, listed)
+	return st.repoGoesAlong(old, listed, "moved")
 }
 
 // repoGoesAlong: SpaceRepoMoves' check of the repository in old's folder,
-// whose key is on the list of the repositories or not (listed).
-func (st *Store) repoGoesAlong(old storage.StoreKey, listed bool) error {
+// whose key is on the list of the repositories or not (listed); a
+// deletion's too (spaceErasable). done: what isn't done to the space then.
+func (st *Store) repoGoesAlong(old storage.StoreKey, listed bool, done string) error {
 	git, err := history.HasGitDir(keyDir(st.Cfg.Data, old))
 	switch {
 	case err == nil && git && !listed:
 		return fmt.Errorf("the space's folder %s holds a repository that isn't on the list of the repositories made (%s/%s): the space isn't "+
-			"moved, nothing written; take the list back from a backup where the repository is this wiki's own, else move its repository away",
-			old, people.StateDirName, ReposListName)
+			"%s, nothing written; take the list back from a backup where the repository is this wiki's own, else move its repository away",
+			old, people.StateDirName, ReposListName, done)
 	case err == nil && !git && st.Cfg.Caps.History:
 		err = errors.New("it has none")
 	}
 	if err != nil {
-		return fmt.Errorf("the repository of the space's folder %s can't be told (%w): the space isn't moved, nothing written; "+
-			"start Zonewiki again, which takes up a folder put there by hand", old, err)
+		return fmt.Errorf("the repository of the space's folder %s can't be told (%w): the space isn't %s, nothing written; "+
+			"start Zonewiki again, which takes up a folder put there by hand", old, err, done)
 	}
 	return nil
 }
@@ -155,6 +156,9 @@ func (st *Store) RenameSpaceStore(id string) error {
 	in, err := st.readSpaceIntentID(id)
 	if err != nil {
 		return err
+	}
+	if in.space.Direction == SpaceErase {
+		return fmt.Errorf("the space's intent %s deletes the space for good: nothing renamed", id)
 	}
 	if in.space.Stage != SpaceStageStart {
 		return fmt.Errorf("the space's intent %s is at the stage %q: its rename is done", id, in.space.Stage)
@@ -230,6 +234,9 @@ func (st *Store) SpaceLandedAgain(id string) error {
 	in, err := st.readSpaceIntentID(id)
 	if err != nil {
 		return err
+	}
+	if in.space.Direction == SpaceErase {
+		return fmt.Errorf("the space's intent %s deletes the space for good: nothing moved", id)
 	}
 	return st.moveSpaceEntries(in.space.User, in.space.Rename[0], in.space.Rename[1])
 }

@@ -2459,6 +2459,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/store/firstwrite.go Store.placeStore":         1, // a store's repository made on its first write put in place: a new folder, never over an entry there, no page
 		"internal/store/spacerename.go Store.renameSpaceFolder": 1, // a space's move: its folder renamed with its .git to the new key, never over an entry there, under the move's locks
 		"internal/store/spacerename.go Store.renameLastChange":  1, // a space's move: its last-change table in .zone renamed to the new key's, never over one there: no page
+		"internal/store/spaceerase.go Store.eraseFolder":        1, // a space deleted for good: its folder renamed with its .git into its intent's folder in .zone, never over an entry there, under the move's locks
 		"internal/store/initfolder.go initMoveOne":              1, // --init before the start, under the folder's lock: a folder at the top moved into main/ once asked, never over an entry there (P3 b)
 		"internal/store/renamenew_linux.go renameNew":           1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
 		"transfer.go importRun.moveIntoPlace":                   2, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file

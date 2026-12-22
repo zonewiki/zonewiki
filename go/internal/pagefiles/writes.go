@@ -82,11 +82,15 @@ func AcrossStores(err error) error {
 // storage.ErrSpaceMoving (a write in a store an open space's move holds
 // back: nothing written): a conflict whose message says to try again, its
 // cause still storage.ErrSpaceMoving to errors.Is, the stores' names and
-// the move's id not said; any other err as it is. Said by the store's
-// Land and LandSequence.
+// the move's id not said; one of a space being deleted for good
+// (storage.ErrSpaceErasing) says that instead; any other err as it is.
+// Said by the store's Land and LandSequence.
 func SpaceMoving(err error) error {
 	if !errors.Is(err, storage.ErrSpaceMoving) {
 		return err
+	}
+	if errors.Is(err, storage.ErrSpaceErasing) {
+		return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSpaceErasing), err}
 	}
 	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSpaceMoving), err}
 }

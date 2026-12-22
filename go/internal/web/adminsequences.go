@@ -36,6 +36,8 @@ type sequenceRow struct {
 	ID, Kind, At     string
 	Unreadable, Left bool
 	Parts            []sequencePartRow
+	Erase            string // the key of a space being deleted for good
+	KeyTaken         bool   // something is at that key again: the deletion waits
 }
 
 // sequencePartRow: a part of an open sequence: its store's key (Root:
@@ -90,7 +92,7 @@ func (sv *Server) sequenceNotice(r *http.Request) sequenceNotice {
 	}
 	n := sequenceNotice{NoHistory: !sv.wk.Store.Cfg.Caps.History}
 	for _, o := range open {
-		row := sequenceRow{ID: o.ID, Kind: o.Kind, At: o.At, Unreadable: o.Unreadable, Left: o.Left()}
+		row := sequenceRow{ID: o.ID, Kind: o.Kind, At: o.At, Unreadable: o.Unreadable, Left: o.Left(), Erase: o.Erase, KeyTaken: o.KeyTaken}
 		for _, p := range o.Parts {
 			row.Parts = append(row.Parts, sequencePartRow{Store: p.Store, Root: p.Store == "", State: sequenceStateWords(p.State, p.Why, p.Kept, n.NoHistory), Rels: p.Rels, Unnamed: p.Unseen})
 		}
