@@ -116,7 +116,7 @@ A rename changes the code, not text: the guards' lists (`"file.go function"` in 
 
 ## Styling Guidelines
 
-No external CSS frameworks: `style.css` and `tasks.css` (the task app's) stay self-contained; sizes, corners, colours: `:root` variables; light and dark by `prefers-color-scheme`; a page's text at most 42rem, its sheet 48rem; phones from `640px` down (the editor fully usable there), side columns from 1320px; settings and admin pages share one look (`.sheet.settings`).
+No external CSS frameworks: `style.css` and `tasks.css` (the task app's) stay self-contained; sizes, corners, colours: `:root` variables; light and dark by `prefers-color-scheme`; a page's text at most 42rem, its sheet 48rem; phones from `640px` down (the editor fully usable there), right column from 1260px; settings and admin pages share one look (`.sheet.settings`).
 Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (fonts, sizes, the nav, the breakpoints).
 
 ---

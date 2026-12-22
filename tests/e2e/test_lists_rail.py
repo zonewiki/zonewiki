@@ -87,7 +87,7 @@ def test_the_lists_are_the_left_column_on_a_big_screen(new_page, wiki):
     expect(page.locator(".tasks-places")).to_be_visible()
 
 
-def test_the_column_comes_at_1024px_before_the_pages_side_columns(new_page, wiki):
+def test_the_column_comes_at_1024px_before_a_pages_right_column(new_page, wiki):
     # The Tasks page needs only its left column, so it has it from 1024px:
     # the lists and the sheet, no right column (a list's Backlinks at the
     # end and in the breadcrumb's chip), the row of pills hidden; just
@@ -103,7 +103,7 @@ def test_the_column_comes_at_1024px_before_the_pages_side_columns(new_page, wiki
     rail, sheet = page.locator(".lists-rail"), page.locator(".sheet")
     expect(rail).to_be_visible()
     expect(page.locator(".tasks-places")).to_be_hidden()
-    expect(page.locator(".rail-context")).to_be_hidden()
+    expect(page.locator(".rail:not(.rail-lists)")).to_have_count(0)
     expect(page.locator(".page-foot #backlinks a")).to_have_text(["Shop"])
     expect(page.locator(".breadcrumb-right")).to_be_visible()
     r, s = box_of(rail), box_of(sheet)
@@ -112,7 +112,7 @@ def test_the_column_comes_at_1024px_before_the_pages_side_columns(new_page, wiki
     assert s["x"] + s["width"] <= 1024 - 16, s                        # no sideways scrolling
     assert page.evaluate("document.documentElement.scrollWidth") <= 1024
     page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1024.png"))
-    # Wider, up to the pages' side columns: the sheet grows to a page's
+    # Wider: the sheet grows to a page's
     # width, no more, and the two stay together in the middle.
     page.set_viewport_size({"width": 1300, "height": 800})
     s = box_of(sheet)
@@ -121,6 +121,11 @@ def test_the_column_comes_at_1024px_before_the_pages_side_columns(new_page, wiki
     left, right = r["x"], 1300 - (s["x"] + s["width"])
     assert abs(left - right) < 2, (left, right)
     page.screenshot(path=str(SCREENSHOT_DIR / "lists-rail-1300.png"))
+    # On the widest too: no right column, the Backlinks under the list.
+    page.set_viewport_size({"width": 1600, "height": 800})
+    expect(page.locator(".page-foot #backlinks a")).to_be_visible()
+    expect(page.locator(".breadcrumb-right")).to_be_visible()
+    assert abs(box_of(sheet)["width"] - 768) < 1
     # Just below 1024px: the row, no column.
     page.set_viewport_size({"width": 1023, "height": 800})
     expect(rail).to_be_hidden()

@@ -285,7 +285,7 @@ class TestListSwitcher:
         html = self.get(client, "/tasks")
         assert places(html) == [] and more(html) is None and "lists-more" not in html
         # The left column is there (empty), for the list a first one makes.
-        assert '<aside class="rail rail-left rail-lists"><a class="rail-top"' in html and 'class="lists-rail"' not in html
+        assert '<aside class="rail rail-lists"><a class="rail-top"' in html and 'class="lists-rail"' not in html
 
     def test_the_lists_in_the_left_column(self, client, wiki_dir):
         # On big screens the left column has every list, a line each, in
@@ -703,8 +703,8 @@ class TestListBacklinks:
         foot = html.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
         assert 'id="backlinks"' in foot
         assert re.findall(r'<li><a href="([^"]+)">([^<]*)</a>', foot) == [("/page/main/kitchen", "Kitchen"), ("/page/main/shop", "Shopping")]
-        # The right column's copy and the breadcrumb's chip, as on a page.
-        assert 'class="rail rail-context"' in html and 'data-id="backlinks"' in html
+        # The breadcrumb's chip, as on a page, but no right column with a copy.
+        assert 'class="rail-links"' not in html and 'data-id="backlinks"' not in html
         assert '<a href="#backlinks" class="bl-count">← 2</a>' in html
         assert '<main class="wide">' in html
 
@@ -718,7 +718,6 @@ class TestListBacklinks:
         for url in ("/tasks?list=mine", "/tasks?list=inbox"):
             html = client.get(url, headers=HOST).get_data(as_text=True)
             assert 'id="backlinks"' not in html and "bl-count" not in html, url
-            assert '<aside class="rail rail-context" aria-label="Links"></aside>' in html, url
             assert "tasks-pinned-lists" not in html, url
         # A list's own view has its Backlinks, and no line of My tasks.
         html = client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)

@@ -2155,7 +2155,7 @@ def test_the_toolbar_sticks_and_keeps_the_rail_and_the_caret_clear(new_page, wik
     for y in (row["y"] / 2, row["y"] + row["height"] + 4):
         hit = page.evaluate("([x, y]) => { const el = document.elementFromPoint(x, y); return [el.className, !!el.closest('.ProseMirror')]; }", [x, y])
         assert hit[1] is False, (y, hit)
-    rail = box_of(page.locator(".rail-context"))
+    rail = box_of(page.locator(".rail"))
     assert rail["y"] >= row["y"] + row["height"], (rail, row)
     # The caret on a line just above the toolbar's bottom, under it: a
     # letter typed scrolls it out from under the bar.

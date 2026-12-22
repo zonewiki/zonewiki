@@ -56,14 +56,14 @@ The anchor is the heading's text in lower case, with `-` between words (`#meetin
 
 ### Contents and connections
 
-On a wide screen the page uses the room on either side:
+On a wide screen a column on the right has both:
 
-- **On this page**, on the left, lists the page's `##` and `###` headings once it has at least three.
+- **On this page** lists the page's `##` and `###` headings once it has at least three.
   The section you're reading is marked, and **↑ Back to top** appears once you scroll down.
-- On the right are the page's connections:
+- Below it are the page's connections:
   **Backlinks** (pages that link here), **Linked tasks**, **Related**, **Links to** (the pages this one links to) and **Files** (the files it links to or shows).
 
-On narrower screens the connections are at the end of the page,
+On narrower screens there is no column: the connections are at the end of the page,
 and a `← 3` chip in the top row says how many pages link here; hover or tap it to see them.
 
 ### Backlinks and linked tasks

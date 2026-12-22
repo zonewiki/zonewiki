@@ -156,7 +156,7 @@ async function refreshLinked() {
     }
   };
   swap('.page-foot', 'id');
-  swap('.rail-context', 'data-id');
+  swap('.rail-links', 'data-id');
   article.querySelectorAll('.section-tasks').forEach(el => el.remove());
   for (const chip of fresh.querySelectorAll('article.page-content .section-tasks')) {
     const id = chip.previousElementSibling?.id;

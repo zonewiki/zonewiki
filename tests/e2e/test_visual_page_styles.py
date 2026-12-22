@@ -424,7 +424,7 @@ EDIT_LOOK_JS = """() => {
   const probe = document.createElement('i'); probe.style.color = 'var(--accent)'; document.body.append(probe);
   const accent = getComputedStyle(probe).color; probe.remove();
   const css = sel => { const el = document.querySelector(sel); return el && getComputedStyle(el); };
-  const card = css('.page-col'), rail = css('.rail-context'), line = getComputedStyle(document.body, '::before');
+  const card = css('.page-col'), rail = css('.rail-links'), line = getComputedStyle(document.body, '::before');
   const bar = css('.edit-bar');
   return { accent, border: card.borderTopColor, ring: card.boxShadow, card: card.backgroundColor,
     bar: bar && bar.backgroundColor, rail: rail && rail.opacity,
@@ -441,14 +441,14 @@ def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
     wiki.write(layout.own("tester", "tools"), "# Tools\n\nKept in [[shed]].\n")
     page = new_page(viewport={"width": 1440, "height": 900})
     page.goto("/page/" + FRAME_SLUG)
-    expect(page.locator(".rail-context")).to_contain_text("Tools")
+    expect(page.locator(".rail-links")).to_contain_text("Tools")
     still(page)
     view = page.evaluate(EDIT_LOOK_JS)
     assert view["border"] != view["accent"] and view["accent"] not in view["ring"], view
     assert view["rail"] == "1" and not view["line"], view
     visual_editor_default(page)
     visual_editor_open(page, FRAME_SLUG)
-    expect(page.locator(".rail-context")).to_contain_text("Tools")
+    expect(page.locator(".rail-links")).to_contain_text("Tools")
     for surface in ("visual", "markdown"):
         if surface == "markdown":   # its preview takes the columns' place
             switch_editor(page, "markdown")

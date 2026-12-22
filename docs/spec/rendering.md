@@ -462,7 +462,7 @@ The view-page tldr toggle is **not** a `<details>` — it's a visually-hidden ch
 Keeping those three as siblings is what makes `.tldr-toggle:checked ~ .page-tldr { display: block }` work, so expanding reveals the text on its own full-width line below while the label stays put on the tags line.
 A `<details>` can't do this: its content is nested inside it, so making the text full-width drags the summary down with it.
 Collapsed by default, CSS-only (no JS), and the revealed text is 16px rather than the row's 14px.
-The open text sets only its top and bottom margins: from 1320px the side columns centre it like the row (`margin-inline: auto`), and a `margin` shorthand, being the more specific rule, would put it at the column's left edge instead.
+The open text sets only its top and bottom margins: from 1024px it is centred like the row (`margin-inline: auto`), and a `margin` shorthand, being the more specific rule, would put it at the column's left edge instead.
 
 ### How frontmatter is parsed and rendered
 
@@ -1097,7 +1097,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
   - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the two stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
 - No nav bar (keyboard shortcuts): the module switcher in the breadcrumb, Sharing mode and Search at the top right on desktop (new notes and tasks from the keyboard, `c n` / `c t`), a bottom tab bar on phones (see Modules in `docs/spec/navigation.md`).
-- Big screens (≥1320px): page views get side columns, TOC left and links right (see Side columns in `docs/spec/routes.md`); the text keeps its width.
+- Big screens (≥1260px): page views get a right column, the TOC above the links (see Side columns in `docs/spec/routes.md`); the text keeps its width.
   The Tasks page has its lists' column already from 1024px (The lists in the left column in `docs/spec/tasks.md`).
 - No external CSS frameworks — keep `style.css` and `tasks.css` (the task app's) self-contained.
 - The settings and admin pages share one look (`.sheet.settings`; One look in `docs/spec/navigation.md`): a new one takes the class, three sizes of text, and help of a sentence or two with the rest in the manual.

@@ -12,7 +12,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still, today_tabs
+from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still, today_tabs, wait_until
 from editor_driver import page_editor
 from tests import layout
 from tests import said as say
@@ -121,20 +121,20 @@ def test_mobile_preview_button_only_on_phone(new_page, wiki):
 
 
 def test_version_bottom_left_only_beside_the_column(new_page, wiki):
-    wide = new_page(viewport=DESKTOP)
+    wide = new_page(viewport={"width": 1400, "height": DESKTOP["height"]})
     wide.goto("/page/main/index")
     build = wide.locator(".zone-build")
     expect(build).to_be_visible()
     expect(build).to_have_text(re.compile(r"^Zonewiki \d+\.\d+\.\d+"))
-    box, col = box_of(build), box_of(wide.locator("main"))
+    box, col = box_of(build), box_of(wide.locator(".page-col"))
     assert box["x"] < 20 and box["y"] + box["height"] > DESKTOP["height"] - 20, "bottom left"
-    assert box["x"] + box["width"] < col["x"] + 40, "left of the text column"
+    assert box["x"] + box["width"] < col["x"], "left of the sheet"
     wide.goto("/edit/main/index")
     expect(wide.locator(".zone-build")).to_be_hidden()
-    # Under 1280px the margin beside the sheet is too narrow for it.
+    # Under 1400px the margin beside the sheet is too narrow for it.
     narrow = new_page(viewport={"width": 1000, "height": 700})
     narrow.goto("/page/main/index")
-    for width in (1000, 1140, 1279):
+    for width in (1000, 1140, 1399):
         narrow.set_viewport_size({"width": width, "height": 700})
         expect(narrow.locator(".zone-build")).to_be_hidden()
     phone = new_page(viewport=PHONE)
@@ -235,7 +235,7 @@ def test_tldr_toggle_reveals_text_below_tags(page, wiki):
 
 
 def test_tldr_text_lines_up_with_the_row_beside_side_columns(new_page, wiki):
-    # From 1320px the page column is wider than the text, which is centred in it.
+    # From 1024px the page column is wider than the text, which is centred in it.
     wiki.write("main/stress", STRESS)
     pg = new_page(viewport={"width": 1440, "height": 900})
     pg.goto("/page/main/stress")
@@ -350,6 +350,7 @@ def test_backlinks_chip_tap_opens_list_without_scrolling(new_page, wiki):
 
 def test_backlinks_chip_desktop_hover_and_click(page, wiki):
     _backlinked_page(wiki)
+    page.set_viewport_size({"width": 1200, "height": 800})   # from 1260px the right column has them
     page.goto("/page/main/target")
     tip = page.locator(".bl-tooltip")
     expect(tip).to_be_hidden()
@@ -502,9 +503,9 @@ def test_code_block_padding_survives_the_highlight_theme(page, wiki):
     assert code.evaluate("c => getComputedStyle(c).paddingTop") == "0px"
 
 
-# ── Side columns (big screens) ───────────────────────────────────────────────
-# From 1320px a page view shows its table of contents on the left and what
-# links to it on the right, both sticky; the text keeps its width.
+# ── The right column (big screens) ───────────────────────────────────────────
+# From 1260px a page view shows its table of contents and what links to it in
+# one sticky column on its right; the text keeps its width.
 
 BIG = {"width": 1600, "height": 900}
 
@@ -535,30 +536,136 @@ def _side_wiki(wiki):
     wiki.write("main/plans", "# Plans\n\nSee [[Release]].\n")
 
 
-def test_side_columns_on_big_screens(new_page, wiki):
+def test_the_right_column_on_big_screens(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     page.goto("/page/main/release")
-    toc, links = page.locator(".rail-toc"), page.locator(".rail-context")
+    toc, links = page.locator(".rail-toc"), page.locator(".rail-links")
     expect(toc).to_be_visible()
     expect(toc.locator("a")).to_have_count(7)                 # every ## and ###
     expect(links.locator(".backlinks a", has_text="Plans")).to_be_visible()
     # The sections at the end and the breadcrumb's backlinks chip are gone.
     expect(page.locator(".page-foot")).to_be_hidden()
     expect(page.locator(".bl-count")).to_be_hidden()
-    t, c, r = (box_of(page.locator(s)) for s in (".rail-left", ".page-content", ".rail-context"))
-    assert t["x"] + t["width"] < c["x"] and c["x"] + c["width"] < r["x"]
+    t, c, r = box_of(toc), box_of(page.locator(".page-content")), box_of(links)
+    sheet = box_of(page.locator(".page-col"))
+    assert sheet["x"] + sheet["width"] + 40 == t["x"] == r["x"] and t["width"] == r["width"] == 200
+    assert t["y"] + t["height"] < r["y"]                    # the contents above the links
     assert abs(c["width"] - 42 * 16) < 2                    # the reading width
-    # Both columns stay in view while the page scrolls.
+    # Both stay in view while the page scrolls, ↑ Back to top between them
+    # without moving the links.
     page.mouse.wheel(0, 2500)
-    page.wait_for_timeout(200)
-    assert 0 <= box_of(toc)["y"] < 100 and 0 <= box_of(links)["y"] < 100
+    wait_until(page, lambda: page.evaluate("scrollY") > 1000)
+    t2, top, r2 = box_of(toc), box_of(page.locator(".rail-top")), box_of(links)
+    assert 0 <= t2["y"] < 100 and t2["y"] + t2["height"] <= top["y"] and top["y"] + top["height"] <= r2["y"]
+    assert abs((r2["y"] - t2["y"]) - (r["y"] - t["y"])) < 1
+
+
+def test_the_right_column_comes_at_1260px(new_page, wiki):
+    # The window's width alone decides, a page's and the manual's; the sheet
+    # is as wide as below it (unless a table needs more), and nothing
+    # scrolls sideways.
+    _side_wiki(wiki)
+    wiki.write("main/plain", "# Plain\n\n## One\n\n### Two\n\n## Three\n\nSee [[Release]].\n")
+    wiki.write("main/friend", "# Friend\n\nSee [[Plain]].\n")
+    page = new_page(viewport={"width": 1260, "height": 900})
+    for url in ("/page/main/plain", "/help/tasks"):
+        page.set_viewport_size({"width": 1260, "height": 900})
+        page.goto(url)
+        toc = page.locator(".rail-toc")
+        expect(toc).to_be_visible()
+        sheet, column = box_of(page.locator(".page-col")), box_of(page.locator(".rail"))
+        assert abs(column["x"] - (sheet["x"] + sheet["width"] + 40)) < 1
+        if url.endswith("plain"):
+            assert abs(sheet["width"] - 768) < 1
+        assert page.evaluate("document.documentElement.scrollWidth") <= 1260
+        page.set_viewport_size({"width": 1259, "height": 900})
+        expect(toc).to_be_hidden()
+        assert abs(box_of(page.locator(".page-col"))["width"] - 768) < 1
+    # ### headings stand in from ## ones.
+    page.set_viewport_size({"width": 1260, "height": 900})
+    page.goto("/page/main/plain")
+    text_x = lambda name: page.locator(".rail-toc a", has_text=name).evaluate(
+        "a => { const r = document.createRange(); r.selectNodeContents(a); return r.getBoundingClientRect().x; }")
+    assert text_x("Two") > text_x("One") + 8 and text_x("Three") == text_x("One")
+    # The editor's text stands where the view's does.
+    text = box_of(page.locator(".page-content"))
+    assert abs(text["width"] - 672) < 1
+    page.goto("/edit/main/plain")
+    page_editor(page)
+    if page.locator(".preview-pane.visible").count():
+        page.keyboard.press("F2")
+    expect(page.locator(".rail")).to_be_visible()
+    body = box_of(page.locator(".editor-body"))
+    assert abs(body["x"] - text["x"]) < 1 and abs(body["width"] - 672) < 1
+
+
+def _many(wiki, headings: int, links: int):
+    wiki.write("main/many", "# Many\n\n" + "".join(f"## Section {i}\n\n" + "Text. " * 80 + "\n\n" for i in range(1, headings + 1)))
+    for i in range(1, links + 1):
+        wiki.write(f"main/from-{i:02}", f"# From {i:02}\n\nSee [[Many]].\n")
+
+
+def test_contents_and_links_share_the_columns_height(new_page, wiki):
+    # Many headings and many backlinks: both boxes in the window, each
+    # scrolling on its own, the contents with at least as much room.
+    _many(wiki, 40, 40)
+    page = new_page(viewport={"width": 1280, "height": 700})
+    page.goto("/page/main/many")
+    toc, links = page.locator(".rail-toc"), page.locator(".rail-links")
+    page.evaluate("window.scrollTo(0, 3000)")
+    expect(page.locator(".rail-top")).to_be_visible()
+    t, r = box_of(toc), box_of(links)
+    assert t["y"] >= 0 and r["y"] + r["height"] <= 700
+    assert t["height"] >= r["height"] >= 200, (t, r)
+    for box in (toc, links):
+        assert box.evaluate("el => el.scrollHeight > el.clientHeight")
+        expect(box).to_have_class(re.compile(r"\brail-more-below\b"))
+    scrolled = page.evaluate("scrollY")
+    links.evaluate("el => { el.scrollTop = el.scrollHeight; }")
+    expect(links.locator("a", has_text="From 40")).to_be_in_viewport()
+    expect(links).to_have_class(re.compile(r"\brail-more-above\b"))
+    assert page.evaluate("scrollY") == scrolled and box_of(toc) == t
+
+
+def test_few_links_are_whole_under_many_headings(new_page, wiki):
+    # A long list gives way to two links; without a list the links have
+    # the column's whole height.
+    _many(wiki, 40, 2)
+    page = new_page(viewport={"width": 1280, "height": 600})
+    page.goto("/page/main/many")
+    links = page.locator(".rail-links")
+    page.evaluate("window.scrollTo(0, 300)")
+    assert links.evaluate("el => el.scrollHeight <= el.clientHeight")
+    for name in ("From 01", "From 02"):
+        expect(links.locator("a", has_text=name)).to_be_in_viewport(ratio=1)
+    t = box_of(page.locator(".rail-toc"))
+    assert t["height"] > 300 and box_of(links)["y"] >= t["y"] + t["height"]
+    _many(wiki, 1, 40)
+    page.goto("/page/main/many")
+    assert box_of(links)["height"] > 450
+
+
+def test_a_table_too_wide_for_the_sheet_scrolls_in_itself(new_page, wiki):
+    # One that can't break narrower would run under the right column.
+    wiki.write("main/wide", "# Wide\n\n| " + " | ".join("unbreakable" * 3 for _ in range(6)) + " |\n|" + "---|" * 6
+               + "\n| " + " | ".join("x" for _ in range(6)) + " |\n\n| A | B |\n|---|---|\n| 1 | 2 |\n")
+    page = new_page(viewport=DESKTOP)
+    page.goto("/page/main/wide")
+    wide, small = page.locator(".page-content > table").all()
+    for width in (1280, 1100, 800):
+        page.set_viewport_size({"width": width, "height": 800})
+        wait_until(page, lambda: page.evaluate("document.documentElement.scrollWidth") <= width)
+        sheet, box = box_of(page.locator(".page-col")), box_of(wide)
+        assert sheet["x"] <= box["x"] and box["x"] + box["width"] <= sheet["x"] + sheet["width"], (width, sheet, box)
+        assert wide.evaluate("el => el.scrollWidth > el.clientWidth")
+        assert small.evaluate("el => getComputedStyle(el).display") == "table"
 
 
 def test_files_in_the_side_column_and_at_the_pages_end(new_page, wiki):
     # A page's Files: in the right column on a big screen, a long name
     # wrapping inside it, each name after its kind's icon on its first
-    # line; at the page's end below 1320px.
+    # line; at the page's end below 1260px.
     long_name = "Quarterly-report-for-the-garden-committee-2026-final-version.pdf"
     (wiki.root / layout.uploads() / long_name).write_bytes(b"%PDF" + b"x" * 5000)
     others = ("beds.png", "budget.xlsx", "walk.mp4", "photos.zip", "seeds.bin")
@@ -569,11 +676,11 @@ def test_files_in_the_side_column_and_at_the_pages_end(new_page, wiki):
     wiki.write("main/release", "# Release\n")
     page = new_page(viewport=BIG)
     page.goto("/page/main/plans")
-    files = page.locator(".rail-context .page-files")
+    files = page.locator(".rail-links .page-files")
     expect(files.locator("li")).to_have_count(6)
     expect(files.locator("a", has_text=long_name)).to_have_attribute("href", f"/_assets/{long_name}")
     expect(files.locator(".file-size").first).to_have_text("4.9 KB")
-    column = box_of(page.locator(".rail-context"))
+    column = box_of(page.locator(".rail-links"))
     for li in files.locator("li").all():
         box = box_of(li)
         assert box["x"] + box["width"] <= column["x"] + column["width"] + 1
@@ -642,17 +749,16 @@ def test_a_pages_sheet_is_as_wide_as_other_views_unless_it_needs_room(new_page, 
         assert box["x"] >= wide["x"] and box["x"] + box["width"] <= wide["x"] + wide["width"]
 
 
-def test_no_side_columns_below_1320(new_page, wiki):
+def test_no_side_column_below_1260(new_page, wiki):
     _side_wiki(wiki)
-    page = new_page(viewport={"width": 1280, "height": 900})
+    page = new_page(viewport={"width": 1200, "height": 900})
     page.goto("/page/main/release")
-    expect(page.locator(".rail-left")).to_be_hidden()
-    expect(page.locator(".rail-context")).to_be_hidden()
+    expect(page.locator(".rail")).to_be_hidden()
     expect(page.locator(".page-foot .backlinks a", has_text="Plans")).to_be_visible()
     expect(page.locator(".bl-count")).to_be_visible()
     text = box_of(page.locator(".page-content > p").first)
     for el in page.locator(".page-content > :is(pre, table)").all():
-        assert box_of(el)["width"] <= box_of(page.locator(".page-content"))["width"] + 1
+        assert box_of(el)["width"] <= box_of(page.locator(".page-col"))["width"]
     assert text["width"] < 800
 
 
@@ -696,7 +802,7 @@ def test_long_side_toc_fades_and_follows(new_page, wiki):
     wiki.write("main/many", text)
     page = new_page(viewport={"width": 1600, "height": 600})
     page.goto("/page/main/many")
-    rail = page.locator(".rail-left")
+    rail = page.locator(".rail-toc")
     expect(rail).to_have_class(re.compile(r"\brail-more-below\b"))
     expect(rail).not_to_have_class(re.compile(r"\brail-more-above\b"))
     page.evaluate("window.scrollBy(0, document.getElementById('section-30').getBoundingClientRect().top - 40)")
@@ -705,10 +811,10 @@ def test_long_side_toc_fades_and_follows(new_page, wiki):
     expect(rail).to_have_class(re.compile(r"\brail-more-above\b"))
     a, r = box_of(active), box_of(rail)
     assert r["y"] <= a["y"] and a["y"] + a["height"] <= r["y"] + r["height"]
-    assert page.locator(".rail-context").evaluate("el => el.className").count("rail-more") == 0
+    assert page.locator(".rail-links").evaluate("el => el.className").count("rail-more") == 0
 
 
-def test_back_to_top_in_the_left_column(new_page, wiki):
+def test_back_to_top_in_the_right_column(new_page, wiki):
     _side_wiki(wiki)
     page = new_page(viewport=BIG)
     page.goto("/page/main/release#part-1")
@@ -737,7 +843,7 @@ def test_page_actions_stay_in_the_header_when_scrolled(new_page, wiki):
     assert scrolled > before["y"] + before["height"]    # the header is out of view
     after = box_of(actions)
     assert after["x"] == before["x"] and after["y"] == before["y"] - scrolled
-    expect(page.locator(".rail-context").get_by_role("link", name="Edit")).to_have_count(0)
+    expect(page.locator(".rail").get_by_role("link", name="Edit")).to_have_count(0)
     expect(page.locator(".page-menu-btn")).to_have_count(1)
 
 
@@ -844,7 +950,7 @@ def test_tasks_quicknote_and_wiki_content_share_one_place(new_page, wiki):
     # Every view's content is in one place, on big screens and small: a
     # page's text, a task list embed on it and search results are the text's
     # width; /tasks and Notes, on a sheet as wide as a page's, have narrower
-    # sides from 1320px.
+    # sides from 1024px.
     _side_wiki(wiki)
     wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     wiki.write(layout.own(settings.TEST_USER, "2026-10-01_09-00-00_note"), "# Note\n")   # the signed-in user's Notes
@@ -866,8 +972,7 @@ def test_tasks_quicknote_and_wiki_content_share_one_place(new_page, wiki):
         middles = {k: round(b["x"] + b["width"] / 2) for k, b in boxes.items()}
         assert len(set(middles.values())) == 1, (viewport, middles)
         widths = {k: round(b["width"]) for k, b in boxes.items()}
-        text, lists = (672, 710) if viewport["width"] >= 1320 else (widths["text"], widths["text"])
-        assert widths == {"text": text, "embed": text, "search": text, "tasks": lists, "quicknote": lists}, (viewport, widths)
+        assert widths == {"text": 672, "embed": 672, "search": 672, "tasks": 710, "quicknote": 710}, (viewport, widths)
 
 
 def test_section_task_chip_opens_its_tasks(page, wiki):

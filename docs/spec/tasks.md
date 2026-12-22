@@ -2227,7 +2227,7 @@ The Inbox, always yours, has its tray and no lock, as in the column.
 
 The heading names what is shown: **List: <name>** (with its space, "List: Recipes / todo", and 🔒 for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
 Every list's pill or link goes to `/tasks?list=<ref>`: the list with its settings,
-and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: list=<name>]]` outside code on a page you may see that shows this list, A–Z by title; at the end, in the right column on big screens and as the breadcrumb's `← N` chip, as on a page view).
+and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: list=<name>]]` outside code on a page you may see that shows this list, A–Z by title; at the end and as the breadcrumb's `← N` chip, as on a page view on a small screen).
 
 **Only `/tasks` has it**: a page that embeds a list shows the list, as any embed does, and no switcher, so the Tasks module and the wiki's pages stay apart; the pages are a list's Backlinks.
 With no list there is no switcher.
@@ -2275,9 +2275,8 @@ With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** 
 #### The lists in the left column
 
 **From 1024px wide the lists are the left column of `/tasks`, and the row of pills isn't shown**: the same entries, a line each, where there is room for all of them (`lists_rail` in `templates/tasks_page.html`, `.lists-rail`; the row stays for every narrower screen).
-That is before pages get their side columns (1320px): a page needs two, the Tasks page only this one, since a list's Backlinks, its right column, are also the breadcrumb's `← N` chip and the page's end.
-So between 1024 and 1319px the page is two columns, the lists and the sheet (`.lists-grid` on the page's grid, for a page with lists; `style.css`), the sheet as wide as the room left (at least about 700px: task cards, not lines of text), the Backlinks at the end and in the chip as on a narrower screen;
-from 1320px the right column joins it as on a page.
+It is the Tasks page's only column at any width: a list's Backlinks, which a page has in its right column, are the breadcrumb's `← N` chip and stand under the list.
+So the page is two columns, the lists and the sheet (`.lists-grid` on the page's grid, for a page with lists; `style.css`), the sheet as wide as the room left (at least about 700px: task cards, not lines of text), and at most 48rem.
 In three groups, from the top:
 **the views**, My tasks, the Inbox and All tasks (no list of their own);
 **Pinned**, the pinned lists in their order;
@@ -2292,7 +2291,6 @@ My tasks, the Inbox and the pins carry the pills' counts, kept current with them
 The pins can be dragged up and down with the mouse, for who may pin, as the pills can (Dragging the pills).
 A list new to this browser has "new" beside its name there as under More, and counts as seen once the column has shown it (More then gets no dot).
 The column starts level with the sheet's title and scrolls on its own when it is taller than the window; the sheet keeps a page's width, centred, so the heading is where a page's is.
-A list's Backlinks are the right column from 1320px, as on a page.
 Below 1024px the column isn't there and the row of pills is, as above.
 
 ### Pins

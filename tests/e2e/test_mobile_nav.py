@@ -335,7 +335,7 @@ def test_top_actions_on_desktop(page, wiki):
     buttons = page.locator(".top-actions .top-search")
     crumb = box_of(page.locator(".top-bar > .breadcrumb"))
     vw = page.viewport_size["width"]
-    main = box_of(page.locator("main"))
+    sheet = box_of(page.locator(".page-col"))
     b = box_of(buttons)
     assert abs((b["y"] + b["height"] / 2) - (crumb["y"] + crumb["height"] / 2)) < 2   # in line
     # Search, the one used most, is a labelled pill with its shortcut.
@@ -345,7 +345,7 @@ def test_top_actions_on_desktop(page, wiki):
     # The menu's button after it, in line, the last thing in the row.
     m = box_of(page.locator(".top-actions .top-user"))
     assert b["x"] + b["width"] <= m["x"] and abs((m["y"] + m["height"] / 2) - (b["y"] + b["height"] / 2)) < 2
-    assert m["x"] + m["width"] > main["x"] + main["width"] - 40 and m["x"] + m["width"] <= vw
+    assert abs(m["x"] + m["width"] - (sheet["x"] + sheet["width"])) < 2 and m["x"] + m["width"] <= vw
     _clear_of_the_breadcrumb(page, b)
     # While sharing mode is on, the amber Sharing chip comes before it, and
     # the breadcrumb keeps clear of both.

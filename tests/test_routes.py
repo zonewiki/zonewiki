@@ -408,25 +408,25 @@ class TestViewPage:
 
     # ── Side columns (big screens; the CSS decides when they show) ──────────
 
-    def test_page_view_has_side_columns(self, client, wiki_dir):
+    def test_page_view_has_a_side_column(self, client, wiki_dir):
         write_page(wiki_dir, "main/garden", "# Garden\n\n## Beds\n\nSoil.\n\n### Roses\n\nRed.\n\n## Paths\n")
         write_page(wiki_dir, "main/plans", "# Plans\n\nSee [[Garden]].\n")
         client.post("/api/tasks", json={"title": "Weed the [[/main/garden]]"})
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         assert '<main class="wide">' in body
-        grid = body.split('<div class="page-grid">', 1)[1]
-        left, rest = grid.split('<div class="page-col">', 1)
-        # Left: the headings as "On this page".
-        assert '<aside class="rail rail-left"><nav class="rail-toc" aria-label="On this page">' in left
-        assert re.findall(r'href="(#[^"]+)"', left) == ["#beds", "#roses", "#paths"]
-        assert '<li class="toc-h3"><a href="#roses">' in left
-        # Right: a copy of the sections at the end; the anchors stay with them.
-        col, right = rest.split('<aside class="rail rail-context" aria-label="Links">', 1)
+        # The page first, then its column.
+        col, column = body.split('<div class="page-col">', 1)[1].split('<aside class="rail" aria-label="About this page">', 1)
+        toc, right = column.split("</aside>", 1)[0].split('<div class="rail-links">', 1)
+        # Its top: the headings as "On this page", then ↑ Back to top.
+        assert toc.startswith('<nav class="rail-toc" aria-label="On this page">') and 'class="rail-top"' in toc
+        assert re.findall(r'href="(#[^"]+)"', toc) == ["#beds", "#roses", "#paths"]
+        assert '<li class="toc-h3"><a href="#roses">' in toc
+        # Below: a copy of the sections at the end; the anchors stay with them.
         foot = col.split('<div class="page-foot">', 1)[1]
         for sid in ("backlinks", "task-backlinks"):
             assert f'<section class="backlinks" id="{sid}">' in foot
             assert f'<section class="backlinks" data-id="{sid}">' in right
-        assert ' id="' not in right.split("</aside>", 1)[0]
+        assert ' id="' not in right
         assert "Plans" in right and "Weed the /main/garden" in right
 
     def test_side_toc_from_three_headings(self, client, wiki_dir):
@@ -434,9 +434,9 @@ class TestViewPage:
         # them flattened (no link inside a link). The text stays as written.
         write_page(wiki_dir, "main/garden", "# Garden\n\n## Beds\n\n### [[Roses]] and `tulips`\n\n```\n## not a heading\n```\n\n## Paths\n")
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
-        left = body.split('<aside class="rail rail-left">', 1)[1].split("</aside>", 1)[0]
-        assert re.findall(r'href="(#[^"]+)"', left) == ["#beds", "#roses-and-tulips", "#paths"]
-        assert '<li class="toc-h3"><a href="#roses-and-tulips">Roses and <code>tulips</code></a></li>' in left
+        toc = body.split('<nav class="rail-toc"', 1)[1].split("</nav>", 1)[0]
+        assert re.findall(r'href="(#[^"]+)"', toc) == ["#beds", "#roses-and-tulips", "#paths"]
+        assert '<li class="toc-h3"><a href="#roses-and-tulips">Roses and <code>tulips</code></a></li>' in toc
         assert '<nav class="toc">' not in body
 
     def test_side_toc_is_made_from_the_parsed_headings(self, client, wiki_dir):
@@ -456,15 +456,15 @@ class TestViewPage:
             "## *Soil* ~~sand~~ $x^2$ [link](/page/main/x) ![img](/i.png) <https://a.example>\n\n"
             f"### Plan [[task:{tid}]]\n"))
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
-        left = body.split('<aside class="rail rail-left">', 1)[1].split("</aside>", 1)[0]
+        toc = body.split('<nav class="rail-toc"', 1)[1].split("</nav>", 1)[0]
         for live in ("<form", "<meta", "<link", "<iframe", "<button", "srcdoc", "<b>"):
-            assert live not in left, live
-        assert re.findall(r'href="(#[^"]+)"', left) == ["#beds-bold-aform-and-form", "#soil-sand-x2-link", "#plan-0"]
+            assert live not in toc, live
+        assert re.findall(r'href="(#[^"]+)"', toc) == ["#beds-bold-aform-and-form", "#soil-sand-x2-link", "#plan-0"]
         assert ('<li><a href="#beds-bold-aform-and-form">Beds bold &lt;&lt;a&gt;form&gt; and '
-                '<code>&lt;form&gt;</code></a></li>') in left
+                '<code>&lt;form&gt;</code></a></li>') in toc
         assert ('<li><a href="#soil-sand-x2-link"><em>Soil</em> <del>sand</del> '
-                '<span class="math math-inline">x^2</span> link  https://a.example</a></li>') in left
-        assert '<li class="toc-h3"><a href="#plan-0">Plan Order &lt;b&gt;seeds&lt;/b&gt;</a></li>' in left
+                '<span class="math math-inline">x^2</span> link  https://a.example</a></li>') in toc
+        assert '<li class="toc-h3"><a href="#plan-0">Plan Order &lt;b&gt;seeds&lt;/b&gt;</a></li>' in toc
 
     def test_side_column_lists_the_pages_linked_to(self, client, wiki_dir):
         # "Links to": existing pages only, A–Z by title, not the page itself;
@@ -474,7 +474,7 @@ class TestViewPage:
         write_page(wiki_dir, "main/zinnias", "# Zinnias\n")
         write_page(wiki_dir, "main/beds", "# Beds\n")
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
-        right = body.split('<aside class="rail rail-context" aria-label="Links">', 1)[1].split("</aside>", 1)[0]
+        right = body.split('<div class="rail-links">', 1)[1].split("</aside>", 1)[0]
         out = right.split('<section class="backlinks" data-id="outlinks"><h3>Links to</h3>', 1)[1]
         assert re.findall(r'<a href="/page/main/([^"]+)">([^<]+)</a>', out) == [
             ("beds", "Beds"), ("roses", "Roses"), ("zinnias", "Zinnias")]
@@ -502,7 +502,7 @@ class TestViewPage:
                  '<li><a href="/_assets/notes.txt">[doc]notes.txt</a> <span class="file-size">2 bytes</span></li></ul>')
         # Each name has its kind's icon before it (drawn, here its kind).
         icons = lambda html: re.sub(r'<svg class="file-icon" data-kind="(\w+)"[^>]*>.*?</svg>', r"[\1]", html)
-        right = body.split('<aside class="rail rail-context" aria-label="Links">', 1)[1].split("</aside>", 1)[0]
+        right = body.split('<div class="rail-links">', 1)[1].split("</aside>", 1)[0]
         assert '<section class="backlinks page-files" data-id="files">' + files in icons(right)
         foot = body.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
         assert '<section class="backlinks page-files" id="files">' + files in icons(foot)
@@ -532,12 +532,12 @@ class TestViewPage:
         assert client.get("/uploads/main/notes.txt", headers=HOST).data == b"hi"
 
     def test_side_column_without_toc_is_empty(self, client, wiki_dir):
-        # Under three headings: no left column content (a [[toc]] line no
-        # longer asks for one); the column stays, so the page keeps its place.
+        # Under three headings: no list (a [[toc]] line no longer asks for
+        # one); the column stays for the links.
         write_page(wiki_dir, "main/garden", "# Garden\n\n[[toc]]\n\n## Beds\n\n## Paths\n")
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
-        assert '<aside class="rail rail-left"><a class="rail-top" href="#" hidden>↑ Back to top</a></aside>' in body
-        right = body.split('<aside class="rail rail-context" aria-label="Links">', 1)[1].split("</aside>", 1)[0]
+        assert '<a class="rail-top" href="#" hidden>↑ Back to top</a>' in body and 'class="rail-toc"' not in body
+        right = body.split('<div class="rail-links">', 1)[1].split("</aside>", 1)[0]
         assert "<section" not in right
 
     def test_page_actions_menu(self, client, wiki_dir):

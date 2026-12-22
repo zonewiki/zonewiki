@@ -310,7 +310,7 @@ On desktop it is set apart from the crumbs as a control: bordered white pills (`
 On phones and in the editor only the logo shows (the way home).
 
 The breadcrumb shows where the view is, as the server draws it, and no script adds to it: the place or the main space, the folders, the page.
-Where the row has no room for every name (a deep folder; a window narrower than the side columns' 1320px leaves two or three names next to the switcher and the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder, the page and what follows it (History, a version) stay, and a wider window shows the folders again.
+Where the row has no room for every name (a deep folder; the row, as wide as a sheet, leaves two or three names next to the switcher and the top actions, a phone fewer), the folders in the middle leave it, the outermost first, and a plain "…" stands in their place, until each name left shows whole or at least 72px of it (A narrow breadcrumb in `js/chrome.js`, `.crumb-off`, `.crumb-more`); the first crumb, the nearest folder, the page and what follows it (History, a version) stay, and a wider window shows the folders again.
 The folders are the crumbs the server marks `.crumb-folder` (`Crumb.Folder`, a link or a plain word alike).
 A folder left out is out for a screen reader and the keyboard too (`display: none`, so Tab never lands on a link that isn't seen), and the "…" is `aria-hidden`.
 Deleted Pages and Uncommitted Changes are in no space: their breadcrumb starts with their own name (`builtInBreadcrumb`).

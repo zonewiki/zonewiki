@@ -55,6 +55,7 @@ def select_soil(page):
 
 
 def test_discuss_makes_a_task_that_links_to_the_page(alice):
+    alice.set_viewport_size({"width": 1200, "height": 800})   # the sections at the page's end: no right column
     alice.goto("/page/main/garden")
     expect(alice.locator("#task-backlinks")).to_have_count(0)
     modal = discuss(alice)
@@ -81,6 +82,7 @@ def test_discuss_makes_a_task_that_links_to_the_page(alice):
     # The page lists it at once, without a reload.
     linked = alice.locator("#task-backlinks li a[data-task]")
     expect(linked).to_have_text("Is the soil still right?")
+    expect(alice.locator('.rail-links [data-id="task-backlinks"] a[data-task]')).to_have_text("Is the soil still right?")   # and its copy
     made, = tasks(alice)
     assert made["list"] == "team" and made["description"].strip() == "[[/main/garden]]" and not made.get("start_date")
     # It opens where the reader is, and what is said there shows on the page.

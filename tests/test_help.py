@@ -86,7 +86,7 @@ def test_the_contents_and_a_page(client):
     assert 'class="help-next" href="/help/getting-started"' in text
     text = client.get("/help/tasks").data.decode()
     assert "<h1" in text and 'rel="prev"' in text and 'rel="next"' in text
-    assert 'class="rail-toc"' in text               # its headings on the left
+    assert 'class="rail-toc"' in text               # its headings beside it
 
 
 def test_the_spec_beside_it(client):

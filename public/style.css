@@ -332,7 +332,7 @@ body {
 /* Without a path the bar lies over the view's top, as wide as the row, and
    lets clicks through to it but on its items. */
 .top-bar:not(:has(> .breadcrumb)) {
-  position: absolute; top: var(--main-pad-top); left: var(--main-pad); right: var(--main-pad);
+  position: absolute; top: var(--main-pad-top); left: var(--main-pad); right: calc(var(--main-pad) + var(--side, 0px));
   pointer-events: none;
 }
 .top-bar:not(:has(> .breadcrumb)) > * { pointer-events: auto; }
@@ -413,7 +413,7 @@ html.sharing body::before {
 .top-actions .top-sharing:hover { background: color-mix(in srgb, var(--sharing) 28%, transparent); }
 html.sharing :is(
   .breadcrumb-right,                             /* backlinks chip */
-  .page-foot, .rail-context .backlinks,          /* backlinks, linked tasks, related, links to */
+  .page-foot, .rail-links .backlinks,            /* backlinks, linked tasks, related, links to */
   .section-tasks,                                /* a section's linked tasks */
   .module-counts, #uncommitted-badge             /* status counts */
 ) { display: none !important; }
@@ -458,12 +458,12 @@ main {
 }
 
 /* ── Side columns ──────────────────────────────────────────────────────────── */
-/* A page view on a big screen (view_page, main.wide): the table of contents
-   on the left, what links to the page on the right, both sticky. The right
-   one copies the sections smaller screens show at the page's end, which hide
-   there. The text keeps its reading width; tables,
-   code blocks and images alone in a paragraph grow into the middle column
-   only when they need it. */
+/* From 1260px a page (view_page, main.wide) has one column on its right
+   (page_rail), sticky: the table of contents, ↑ Back to top, and what links
+   to the page, a copy of the sections smaller screens show at the page's
+   end, which hide there. Every other view keeps that place empty, so its
+   heading and the top row stay where a page's are; but /tasks has its lists
+   on the left instead, from 1024px. */
 
 .rail { display: none; }
 .rail-label {
@@ -498,96 +498,113 @@ main {
 .task-bl-section { font-size: var(--text-xs); color: var(--muted) !important; white-space: nowrap; }
 /* How many comments a linked task has: what was said on the point. */
 .task-bl-comments { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
-.rail-context .backlinks li a.task-bl-section { font-size: var(--text-xs); color: var(--muted); }
+.rail-links .backlinks li a.task-bl-section { font-size: var(--text-xs); color: var(--muted); }
 .rail-top {
-  display: inline-block; margin-top: 1rem; padding: .2rem 0;
+  display: block; flex: none; width: fit-content; margin-top: .5rem; padding: .2rem 0;
   font-size: var(--text-xs); color: var(--muted); text-decoration: none;
 }
-.rail-top[hidden] { display: none; }
+/* Its room stays while it is hidden, and without a list it stands after the
+   links: they don't move when it comes. */
+.rail-top[hidden] { visibility: hidden; }
+.rail-top ~ .rail-links { margin-top: .75rem; }
+.rail:not(:has(> .rail-toc:not([hidden]))) > .rail-top { order: 1; }
+.rail:not(:has(> .rail-toc:not([hidden]))) > .rail-links { margin-top: 0; }
 .rail-top:hover { color: var(--link); }
-.rail-context .backlinks,
-.rail-context .backlinks + .backlinks { margin: 0 0 1.4rem; padding: 0; border: none; }
-.rail-context .backlinks ul { display: block; }
-.rail-context .backlinks li { padding: .15rem 0; line-height: 1.4; }
-.rail-context .backlinks li + li::before { content: none; }
-.rail-context .backlinks li a { font-size: var(--text-s); color: var(--fg); }
-.rail-context .backlinks li a:hover { color: var(--link); text-decoration: none; }
-.rail-context .page-files li a { overflow-wrap: anywhere; }   /* a long file name breaks, not the column */
+.rail-links .backlinks,
+.rail-links .backlinks + .backlinks { margin: 0 0 1.4rem; padding: 0; border: none; }
+.rail-links .backlinks ul { display: block; }
+.rail-links .backlinks li { padding: .15rem 0; line-height: 1.4; }
+.rail-links .backlinks li + li::before { content: none; }
+.rail-links .backlinks li a { font-size: var(--text-s); color: var(--fg); }
+.rail-links .backlinks li a:hover { color: var(--link); text-decoration: none; }
+.rail-links .page-files li a { overflow-wrap: anywhere; }   /* a long file name breaks, not the column */
 
-/* A side column, wherever one shows (the Tasks page's lists from 1024px,
-   every side column from 1320px): sticky, and scrolling on its own. */
+/* A side column, wherever one shows (the Tasks page's lists from 1024px, a
+   page's from 1260px): sticky, at most as high as the window. The lists
+   scroll in it; a page's column shares its height (--rail-h, less its
+   top and ↑ Back to top) between two boxes that scroll each on its own: the
+   links take what they need up to half, the table of contents the rest. */
 @media (min-width: 1024px) {
   .rail {
+    --rail-h: calc(100vh - 3rem);
     position: sticky; top: 1.5rem; align-self: start;
-    max-height: calc(100vh - 3rem); overflow-y: auto; padding-top: .25rem;
+    max-height: var(--rail-h); padding-top: 2rem;   /* level with the sheet's title */
   }
   /* In the editor, below the top bar, which sticks there. */
   body.editing .rail {
+    --rail-h: calc(100vh - var(--notice-h) - var(--top-bar-top) - var(--top-bar-h) - 2rem);
     top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem);
-    max-height: calc(100vh - var(--notice-h) - var(--top-bar-top) - var(--top-bar-h) - 2rem);
   }
-  /* A column taller than the window scrolls; a fade marks the edge with
-     more (js/chrome.js sets the classes). */
-  .rail.rail-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent); }
-  .rail.rail-more-above { mask-image: linear-gradient(to top, #000 calc(100% - 2.5rem), transparent); }
-  .rail.rail-more-above.rail-more-below {
+  .rail > * { min-height: 0; overflow-wrap: anywhere; }
+  .rail-toc:not([hidden]) ~ .rail-links { flex: none; max-height: calc((var(--rail-h) - 5rem) / 2); }
+  :is(.rail-toc, .rail-links, .rail-lists) { overflow-y: auto; }
+  /* One with more than it shows scrolls; a fade marks the edge with more
+     (js/chrome.js sets the classes). */
+  .rail-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent); }
+  .rail-more-above { mask-image: linear-gradient(to top, #000 calc(100% - 2.5rem), transparent); }
+  .rail-more-above.rail-more-below {
     mask-image: linear-gradient(to bottom, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
   }
 }
 
-/* The Tasks page needs only its left column (a list's Backlinks, the right
-   one, are also the breadcrumb's chip and the page's end), so it has the
-   lists there from 1024px, before pages get theirs: the lists column and
-   the sheet, which may be narrower than a page's (task cards, not lines of
-   text), the row of pills hidden. */
-@media (min-width: 1024px) and (max-width: 1319px) {
-  main:has(> .lists-grid) { max-width: calc(3rem + 13rem + 2rem + var(--sheet-w)); }
-  .lists-grid { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
-  .lists-grid > .rail-lists { display: block; padding-top: 2rem; }
-  .lists-grid > .page-col { min-width: 0; }
-  .lists-grid > .page-col > .sheet { margin-inline: 0; --sheet-pad-x: 1.75rem; }
-  .lists-grid .tasks-places { display: none; }
-}
-
-@media (min-width: 1320px) {
-  /* The wide page, with wider side padding: on a window not much wider
-     than the page, the badges fixed at the top left would otherwise touch
-     the breadcrumb. */
+/* From 1024px every sheet is --sheet-w wide where the window has the room,
+   the text on it centred, at its reading width. --side: the room beside the
+   sheet in main, a side column and its gap. */
+@media screen and (min-width: 1024px) {
   main {
-    max-width: calc(14rem + 60rem + 14rem + 2 * 3rem + 2 * 3.5rem);
-    padding-inline: 3.5rem;
+    --side: 0px; --main-w: var(--sheet-w);
+    max-width: calc(var(--main-w) + var(--side) + 2 * var(--main-pad));
   }
-  main { --main-pad: 3.5rem; }
-  /* Every view gets that top row (breadcrumb and top actions), so it stays
-     put when switching modules; the views without side columns (tasks,
-     notes, search, …) keep their content at its usual width, centred. */
   main:not(.wide) > :not(.top-bar) {
     max-width: var(--text-w); margin-inline: auto;
   }
-  .page-grid {
-    display: grid;
-    /* The middle column is never narrower than its sheet needs for the
-       text's full width (--sheet-w), as on
-       views without side columns; between 1320 and about 1600px wide the
-       side columns give way instead (down to 9rem). */
-    grid-template-columns: minmax(9rem, 14rem) minmax(var(--sheet-w), 60rem) minmax(9rem, 14rem);
-    column-gap: 3rem;
-  }
-  .rail { display: block; }
   .page-col { min-width: 0; container-type: inline-size; }
-  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started, .help-pager) {
+  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started, .help-pager, .editor-body),
+  .page-col > .page-content ~ .page-foot {
     max-width: var(--text-w); margin-inline: auto;
   }
-  .page-foot { display: none; }
-  /* The right column lists the backlinks, so the breadcrumb's chip goes. */
-  main.wide .breadcrumb-right { display: none; }
   /* As wide as the text, unless a line or a row needs more: then up to the
-     middle column, centred. Text itself stays at its reading width. */
+     sheet's width, centred. Text itself stays at its reading width. */
   .page-col .page-content > :is(pre, table, p.img-block) {
     width: max-content; min-width: 100%; max-width: 100cqw;
     position: relative; left: 50%; translate: -50% 0;
   }
+  /* The Tasks page with lists: they are its column, on the left, and the
+     row of pills hides. */
+  main:has(> .lists-grid) { --side: 15rem; }
+  .lists-grid { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
+  .lists-grid > .rail-lists { display: block; }
+  .lists-grid .tasks-places { display: none; }
 }
+
+@media screen and (min-width: 1260px) {
+  /* The right column's place beside every view's sheet, but before a login
+     (no top actions). A page with something wider than the text has a wider
+     sheet (.sheet-wide, js/chrome.js). */
+  main:has(> .top-bar > .top-actions) { --side: 15rem; }
+  main:not(.wide) { padding-inline-end: calc(var(--main-pad) + var(--side)); }
+  main:has(> .page-grid > .sheet-wide) { --main-w: 60rem; }
+  .page-grid:not(.lists-grid) {
+    display: grid; grid-template-columns: minmax(0, var(--main-w)) 12.5rem; column-gap: 2.5rem;
+  }
+  .page-grid > .rail:not(.rail-lists) { display: flex; flex-direction: column; }
+  /* The top row is as wide as a sheet on every view, over the sheet's
+     middle where that is wider: it stays put when switching modules. */
+  main.wide > .top-bar {
+    max-width: min(var(--sheet-w), 100% - var(--side));
+    margin-inline-start: max(0px, (100% - var(--side) - var(--sheet-w)) / 2);
+  }
+  /* The column lists the links, so the page's end and the breadcrumb's chip don't. */
+  .page-grid:has(> .rail > .rail-links) .page-foot,
+  main:has(> .page-grid > .rail > .rail-links) .breadcrumb-right { display: none; }
+}
+@media screen and (min-width: 1320px) {
+  main { --main-pad: 2rem; }
+}
+
+/* A table that can't be as narrow as the sheet (js/chrome.js sets the
+   class) scrolls in itself, as every table does on a phone. */
+@media screen { .page-content > table.table-scrolls { display: block; overflow-x: auto; } }
 
 /* ── The sheet ─────────────────────────────────────────────────────────────── */
 /* A page's own column (view.html .page-col; not when it holds a .sheet of
@@ -623,37 +640,23 @@ main {
     --card-bg: #10292f;
   }
 }
-@media (min-width: 641px) and (max-width: 1319px) {
-  /* Without the side columns the sheet reaches into main's padding. */
+@media (min-width: 641px) and (max-width: 1023px) {
+  /* On a small window the sheet reaches into main's padding. */
   :is(.page-col:not(:has(> .sheet)), .sheet) {
     margin-inline: calc(-1 * var(--main-pad));
     --sheet-pad-x: calc(var(--main-pad) - 1px);   /* less its border */
   }
 }
-@media (min-width: 1320px) {
-  /* The side columns start level with the sheet's title. */
-  .page-grid > .rail { padding-top: 2rem; }
-  /* Every sheet is --sheet-w wide. One with a page's text has sides that
-     leave it --text-w (less the border); lists and forms get more of it. */
+@media (min-width: 1024px) {
+  /* One with a page's text has 36px at its sides, and from 1320px what
+     leaves it --text-w (both less the border); lists and forms get more. */
   :is(.page-col:not(:has(> .sheet)), .sheet) { --sheet-pad-x: 1.75rem; }
-  :is(.page-col:not(:has(> .sheet)), .sheet:has(> article[data-rendered])) { --sheet-pad-x: calc(3rem - 1px); }
+  :is(.page-col:not(:has(> .sheet)), .sheet:has(> article[data-rendered])) { --sheet-pad-x: calc(2.25rem - 1px); }
   /* After main:not(.wide) > … above, same weight. */
   main:not(.wide) > .sheet { max-width: var(--sheet-w); }
-  /* A page's sheet: as wide as other views' (the text and the sheet's
-     padding), centred in the middle column; the whole column only when the
-     page has something wider than the text (.sheet-wide, js/chrome.js), so
-     a wide table or code block stays on the white. */
-  .page-grid > .page-col:not(:has(> .sheet)) {
-    justify-self: center; width: 100%; max-width: var(--sheet-w);
-  }
-  .page-grid > .page-col.sheet-wide { max-width: none; }
-  /* /tasks (its lists in the left column): the sheet as wide as a page's,
-     centred in the middle column, so the heading sits where a page's does;
-     the row of pills hides, the column has the lists. */
-  .page-grid > .page-col:has(> .sheet) {
-    justify-self: center; width: 100%; max-width: var(--sheet-w);
-  }
-  .page-grid .tasks-places { display: none; }
+}
+@media (min-width: 1320px) {
+  :is(.page-col:not(:has(> .sheet)), .sheet:has(> article[data-rendered])) { --sheet-pad-x: calc(3rem - 1px); }
 }
 
 /* ── Page header ───────────────────────────────────────────────────────────── */
@@ -832,7 +835,7 @@ main {
 /* When open, hand the row's bottom margin over to the revealed text so the
    text sits snug under the label instead of the row's full gap below it. */
 .tldr-toggle:checked ~ .page-meta-wrapper { margin-bottom: .35rem; }
-/* Top and bottom only: from 1320px the side columns centre the text with
+/* Top and bottom only: from 1024px the text is centred with
    margin-inline: auto (Side columns), and this rule is the more specific. */
 .tldr-toggle:checked ~ .page-tldr {
   display: block;
@@ -1862,7 +1865,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .page-files li + li::before { content: none; }
 .page-files li:not(:last-child)::after { content: ","; }
 .page-files ul { column-gap: .35em; }   /* the space after it (an item's own ends at its edge) */
-.rail-context .page-files li::after { content: none; }
+.rail-links .page-files li::after { content: none; }
 /* Its kind's icon before its name (icon_file), muted, on the text's line. */
 .page-files .file-icon { display: inline-block; vertical-align: -.1em; margin-right: .3em; color: var(--muted); }
 
@@ -1996,8 +1999,9 @@ a.page-seen:hover { color: var(--accent); text-decoration: underline; }
   font: var(--text-xs)/1 "JetBrains Mono", "Fira Code", monospace;
   color: var(--muted); white-space: nowrap;
 }
-/* Only where the margin beside the 800px sheet has room for it. */
-@media (max-width: 1279px) { .zone-build { display: none; } }
+/* Only where the margin beside the sheet and its column has room for it. */
+@media (max-width: 1399px) { .zone-build { display: none; } }
+@media (max-width: 1599px) { body:has(.sheet-wide) .zone-build { display: none; } }
 @media print { .zone-build { display: none; } }
 
 .zone-version { margin: 0; font-size: var(--text-xs); text-align: center; font-family: "JetBrains Mono", "Fira Code", monospace; }
@@ -2588,11 +2592,12 @@ body.has-notice { padding-top: var(--notice-h); }
 /* ── Editor layout ─────────────────────────────────────────────────────────── */
 
 /* The editor is its page's view (page_frame, .page-grid.editing): the
-   breadcrumb, the columns and the card, the card's page the text under the
-   formatting bar, the window scrolling as on the view. The left column
-   keeps its place with the text's own contents (js/edittoc.js), not the
-   saved page's, which would lead nowhere in the editor. */
-.page-grid.editing .rail-left > :not(.rail-toc) { display: none; }
+   breadcrumb, the column and the card, the card's page the text under the
+   formatting bar, the window scrolling as on the view. The column lists
+   the text's own contents (js/edittoc.js), not the saved page's, which
+   would lead nowhere in the editor, and has no ↑ Back to top (its room stays: the links stand where the view
+   has them). */
+.page-grid.editing .rail-top { visibility: hidden; }
 /* Edit mode's look: the editor is the view with nothing moved, so colour
    says the text is editable, and moves nothing either. The card has a ring
    in the accent (its border and a shadow as wide inside it, so a card
@@ -3086,7 +3091,7 @@ body.editing .zone-build { display: none; }
 .zv-front-note { margin: 0; font-size: var(--text-xs); color: var(--muted); }
 
 /* The live preview (frame_after in edit.html), a child of the page's grid
-   after the card. From 1000px wide, shown, it takes both side columns'
+   after the card. From 1000px wide, shown, it takes the side column's
    place: the card moves left, keeping its width, and the preview fills the
    rest, sticking to the window's top and scrolling on its own as a side
    column does. Narrower, it stacks under the card. */
@@ -3094,6 +3099,7 @@ body.editing .zone-build { display: none; }
 .preview-pane.visible { display: block; padding: 1.25rem 1.75rem; }
 @media (min-width: 1000px) {
   main.wide:has(> .page-grid.editing > .preview-pane.visible) { max-width: none; }
+  main.wide:has(> .page-grid.editing > .preview-pane.visible) > .top-bar { max-width: none; margin-inline-start: 0; }
   .page-grid.editing:has(> .preview-pane.visible) {
     display: grid; column-gap: 1.5rem;
     grid-template-columns: minmax(0, var(--sheet-w)) minmax(0, 1fr);

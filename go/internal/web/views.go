@@ -1007,15 +1007,15 @@ func commentsNote(n int) string {
 	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">%s %d</span>`, n, s, iconSign("comments"), n)
 }
 
-// Big screens show a page in three columns: the table of contents on the
-// left, the page, and what links to it on the right.
+// Big screens show a page with a column on its right: the table of contents
+// above what links to the page.
 const railTocMinHeadings = 3
 
-// railToc: the left column's "On this page": the page's ## and ###
+// railToc: the right column's "On this page": the page's ## and ###
 // headings as its render parsed them (render.Env.TOC, the renderer's
 // tocLabel: their links
 // flattened, no link inside a link) when there are at least three (""
-// otherwise; the column stays).
+// otherwise; the column stays for the links).
 func railToc(toc []render.TOCEntry) template.HTML {
 	if len(toc) < railTocMinHeadings {
 		return ""

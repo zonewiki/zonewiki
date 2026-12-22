@@ -42,7 +42,7 @@ def test_print_shows_the_page_alone(page, wiki):
     page.goto("/page/main/garden")
     expect(page.locator(".breadcrumb")).to_be_visible()
     page.emulate_media(media="print")
-    for hidden in (".breadcrumb", ".top-actions", ".page-header-actions", ".page-foot", ".rail-context",
+    for hidden in (".breadcrumb", ".top-actions", ".page-header-actions", ".page-foot", ".rail-links",
                    ".section-edit-btn", ".zone-build"):
         expect(page.locator(hidden).first).to_be_hidden()
     expect(page.locator(".page-header h1")).to_be_visible()

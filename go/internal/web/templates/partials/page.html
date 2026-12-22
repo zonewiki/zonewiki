@@ -2,11 +2,11 @@
 
 {{- /* The frame of a page, its view's (view.html) and its editor's: the
     breadcrumb (in the site's top bar: the files that call it define
-    crumbs), then from 1320px wide three columns: the page's contents
-    on the left, the page, and what links to it on the right, both sides
-    sticky (style.css, Side columns). Above the title the file row
-    (file_row), at the sheet's top edge, in the editor under its bar. The
-    right column copies the sections smaller screens show at the page's end. Go's templates have no slots:
+    crumbs), then the page and, from 1260px wide, a sticky column on its
+    right with the page's contents above what links to it (style.css,
+    Side columns), whose links copy the sections smaller screens show at the
+    page's end. Above the title the file row
+    (file_row), at the sheet's top edge, in the editor under its bar. Go's templates have no slots:
     each file that calls it defines what goes in, frame_title (the h1),
     frame_actions (the header's buttons, at its top right, the title's
     end kept free of them: style.css, Page header; the editor's in its
@@ -16,7 +16,6 @@
 {{define "page_frame" -}}
 {{.DeleteDialogHTML}}
 <div class="page-grid{{if .Editing}} editing{{end}}{{if .TitleInText}} title-in-text{{end}}">
-{{template "rail_toc" (dict "toc" .RailTocHTML "live" .Editing)}}
 <div class="page-col{{if .ReadOnly}} read-only{{end}}">
 {{- if .Editing}}
 {{- /* The editor's bar: its buttons and the formatting bar; the visual
@@ -36,11 +35,14 @@
   {{- end}}
 </header>{{template "frame_main" .}}
 </div>{{template "frame_after" .}}
-<aside class="rail rail-context" aria-label="Links">
+<aside class="rail" aria-label="About this page">
+{{- template "rail_toc" (dict "toc" .RailTocHTML "live" .Editing)}}
+<div class="rail-links">
 {{- if .LinksUnread}}{{template "links_unread"}}{{end}}
 {{- template "link_sections" (dict "sections" .LinkSections "copy" true)}}
 {{- if .Outlinks}}{{template "link_section" (dict "id" "outlinks" "heading" "Links to" "links" .Outlinks "copy" true)}}{{end -}}
 {{- template "files_section" (dict "files" .Files "copy" true)}}
+</div>
 </aside>
 </div>
 {{- with .Menu}}{{template "page_menu" .}}{{end}}
@@ -222,13 +224,13 @@
 {{if .}}<a href="#backlinks" class="bl-count">← {{len .}}</a><div class="bl-tooltip">{{range .}}<a href="{{.Href}}">{{.Title}}</a>{{end}}</div>{{end}}
 {{- end}}
 
-{{- /* The left column on big screens: "On this page" (the page's headings,
-    toc), and ↑ Back to top, which js/chrome.js shows once the page has
-    scrolled a screen down. live: the editor's, whose list js/edittoc.js
+{{- /* What the right column starts with: "On this page" (the page's
+    headings, toc), and ↑ Back to top, which js/chrome.js shows once the page
+    has scrolled a screen down. live: the editor's, whose list js/edittoc.js
     makes of the text's headings as they are typed (hidden while it has
     too few). */}}
 {{define "rail_toc" -}}
-<aside class="rail rail-left">{{if or .toc .live}}<nav class="rail-toc" aria-label="On this page"{{if not .toc}} hidden{{end}}><p class="rail-label">On this page</p>{{.toc}}</nav>{{end}}<a class="rail-top" href="#" hidden>↑ Back to top</a></aside>
+{{if or .toc .live}}<nav class="rail-toc" aria-label="On this page"{{if not .toc}} hidden{{end}}><p class="rail-label">On this page</p>{{.toc}}</nav>{{end}}<a class="rail-top" href="#" hidden>↑ Back to top</a>
 {{- end}}
 
 {{- /* The editor's hint after Move to wiki (?paste=<slug>): the moved page's

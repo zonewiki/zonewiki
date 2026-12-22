@@ -132,6 +132,17 @@ def test_the_editor_lists_its_own_headings(new_page, wiki):
     assert abs(top - room) <= 4, (top, room)
     assert page.url.endswith("/edit/main/release")
     expect(toc.locator("a.active")).to_have_text("Part 3")
+    # In the right column, with the saved page's links under it, as clear as
+    # on the view, and hidden while F2 shows the preview in its place.
+    assert toc.evaluate("el => { let o = 1; for (; el; el = el.parentElement) o *= getComputedStyle(el).opacity; return o; }") == 1
+    t, card = box_of(toc), box_of(page.locator(".page-col"))
+    assert t["x"] > card["x"] + card["width"]
+    if isinstance(field, MarkdownField):
+        page.keyboard.press("F2")
+        expect(toc).to_be_hidden()
+        page.keyboard.press("F2")
+        expect(toc.locator("li a").last).to_have_text("Fresh part")
+        expect(toc).to_be_visible()
 
 
 @pytest.mark.both_surfaces

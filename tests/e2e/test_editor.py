@@ -423,7 +423,7 @@ def test_the_preview_takes_the_side_columns_place(new_page, wiki):
     expect(preview.locator("table")).to_be_visible()
     card, pane = box_of(page.locator(".page-col")), box_of(page.locator(".preview-pane"))
     assert abs(card["width"] - 48 * 16) < 1 and pane["x"] > card["x"] + card["width"], (card, pane)
-    expect(page.locator(".rail-context")).to_be_hidden()
+    expect(page.locator(".rail-links")).to_be_hidden()
     expect(page.locator(".rail-left")).to_be_hidden()
     text = box_of(preview.locator("p").first)
     table = box_of(preview.locator("table"))

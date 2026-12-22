@@ -502,7 +502,7 @@ if (editorTextarea && previewPane) {
   // Every handler of the editor, on a surface, once per surface; they act
   // through `surface`, the live one (a hidden surface fires nothing).
   const previewScroller = previewPane.parentElement;
-  // The left column's list of the text's headings (js/edittoc.js), made
+  // The right column's list of the text's headings (js/edittoc.js), made
   // again as the text, the surface or the window's width changes.
   const toc = editorToc(document.querySelector('.page-grid.editing .rail-toc'), () => (surface === visual
     ? visualHeadings(visualWrap.querySelector(':scope > .zv-host > .ProseMirror'), visual.editor) : markdownHeadings(md)));

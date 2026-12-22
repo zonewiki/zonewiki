@@ -139,8 +139,8 @@
   .tasks-places { --places-radius: calc(1.125rem + 3px); }
 }
 
-/* The lists in the left column (tasks_page.html .lists-rail; the side
-   columns show from 1320px, where the row of pills hides): a line a list,
+/* The lists in the left column (tasks_page.html .lists-rail; it
+   shows from 1024px, where the row of pills hides): a line a list,
    on the paper beside the sheet, in groups: the views (My tasks, the Inbox,
    All tasks), Pinned, Lists (Your lists, Other lists). One rhythm: every
    line as high, the same room before every group and heading, a heading

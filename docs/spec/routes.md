@@ -281,7 +281,7 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 ### Help
 
 Zonewiki's manual, `docs/manual/`, is written for users: how to do things, in what they see and click, with links to the spec for the full rules.
-`/help` shows it in the browser (`go/internal/web/help.go`, `help.html`), as a page is shown: the document's `#` heading as its title, its headings on the left on big screens, and at its end the pages before and after it.
+`/help` shows it in the browser (`go/internal/web/help.go`, `help.html`), as a page is shown: the document's `#` heading as its title, its headings on the right on big screens, and at its end the pages before and after it.
 The reading order is the contents' (`docs/manual/README.md`): the pages in the order its links name them, then any it doesn't name.
 Links between the docs are written for the files (`tasks.md#views`, `../spec/users.md`, `../screenshots/page.png`, as they read on GitHub) and pointed at `/help/…` when shown.
 It is linked from the menu at the top right (the user menu), the search modal's page list (Help, beside Tasks and Notes) and the shortcuts dialog (`?`).
@@ -319,7 +319,7 @@ A change users see updates its manual page in the same commit, as it updates the
 Every link to "the tasks" goes here (the Tasks module links without a task list home, search results, Linked tasks, `g a`).
 
 - `?list=<address>` shows that list instead (its address: `todo` the main space's, `recipes/todo`, `private/todo`; A list's address in `docs/spec/tasks.md`), with its own tabs and settings (the tab it opens on, keep, …),
-  and the pages that embed the list as its Backlinks (with a page view's side columns on big screens).
+  and the pages that embed the list as its Backlinks (under the list).
 - `?list=inbox` shows the Inbox, the tasks in no list, your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
 - A name no list has shows a line that says so (404).
   Where the lists of a space the asker sees can't be read, a plain name, or one with that space in it, may be one of those: "A part of the wiki you see couldn't be read" instead (500, `MsgPartUnread`), which names no space.
@@ -512,7 +512,7 @@ Of Linked tasks likewise: a task's `[[task:<id>]]` links no page (`TestFindTaskB
 
 ### Backlinks chip
 
-When a page has backlinks, a `← N` chip sits at the right end of the breadcrumb (left of the top actions; hidden where the side columns list the backlinks).
+When a page has backlinks, a `← N` chip sits at the right end of the breadcrumb (left of the top actions; hidden where the right column lists the backlinks).
 On desktop, hovering it lists the linking pages (`.bl-tooltip`) and clicking jumps to the Backlinks section.
 Touch devices (`hover: none`) have no hover, so there a tap toggles the list (`.bl-open`, delegated click handler in `js/chrome.js`) instead of scrolling down.
 A second tap or a tap elsewhere closes it.
@@ -576,33 +576,35 @@ It is shown only to who may write the home and may choose that space on the impo
 
 ## Side columns
 
-From 1320px wide a page view uses the room beside the text: the page's contents on the left, its connections on the right, the text in the middle, both sides sticky.
+From 1260px wide a page view has one column on its right, sticky: the page's contents above its connections.
 
-### The three columns
+### The page and its column
 
-A page view (`viewPage`, `shell{wide: true}` → `main.wide`) has three columns (`.page-grid`: 14rem · up to 60rem · 14rem), the side columns giving way down to 9rem so the middle one keeps the text at the width other views have.
+A page view (`viewPage`, `shell{wide: true}` → `main.wide`) is a grid (`.page-grid`): the page's sheet, up to 48rem, a gap of 2.5rem, and a column of 12.5rem (`aside.rail`), the three together in the middle of the window.
 The page's sheet is as wide as other views' unless the page has a table, code block or image wider than the text;
-then it takes the whole middle column (`.sheet-wide`, `js/chrome.js`, measured after load and whenever the content's size changes).
-So the text sits in the middle of the window, where the other views have theirs.
-The Tasks page (`/tasks`) has the three columns too, its task lists on the left (The lists in the left column in `docs/spec/tasks.md`), a list's Backlinks on the right, its sheet as wide as a page's;
-it has its left column already from 1024px, the sheet beside it, since it needs no other.
-Every other view (notes, search) gets the same top row width at that size, its content centred (a sheet as wide as a page's, 48rem; without one, as on the search page, the text's 42rem), so the breadcrumb and top actions stay put when switching modules.
+then it is up to 60rem wide (`.sheet-wide`, `js/chrome.js`, measured after load and whenever the content's size changes).
+Every other view (Notes, search, settings) keeps the column's place empty beside its sheet, so its heading, the breadcrumb and the top actions stay where a page's are when switching modules; the top row is as wide as a 48rem sheet, over the middle of a wider one.
+A page before a login has no column's place: it is in the middle of the window.
+The Tasks page (`/tasks`) has no right column: its task lists are a column on the left from 1024px (The lists in the left column in `docs/spec/tasks.md`), a list's Backlinks stand under the list.
+The window's width alone decides.
 
-### Left: On this page
+### The column: On this page
 
-The left column (`.rail-left`) holds "On this page" (`railToc`): the page's `##`/`###` headings (frontmatter sources' "Sources" heading too, at the end) when there are at least `railTocMinHeadings` (3).
+The column starts with "On this page" (`.rail-toc`, `railToc`): the page's `##`/`###` headings (`###` a step in; frontmatter sources' "Sources" heading too, at the end) when there are at least `railTocMinHeadings` (3).
 An entry is made from the heading as the render parsed it (`Env.TOC`, `tocLabel` in `go/internal/render/markdown.go`), never cut out of the rendered HTML:
 its text, its code, math, emphasis and strikethrough, a link as its text, a `[[task:…]]` as the task's title, images and raw HTML left out;
 a heading written as raw HTML (`<h2>` in an HTML block) is none.
 (Cut out of the article, with its links taken out by a pattern, a heading's raw HTML came out joined anew, past the defusing: `<<a>form` a form, No form in a page posts to Zonewiki in `docs/spec/security.md`.)
-Otherwise it is empty; the column stays so the page keeps its place.
-At its end **↑ Back to top** (`.rail-top`), shown once the page has scrolled a screen down; it scrolls up and drops a `#hash` from the URL.
+With fewer headings the column starts with the links.
+Under the list **↑ Back to top** (`.rail-top`), shown once the page has scrolled a screen down; it scrolls up and drops a `#hash` from the URL.
+Its room is kept while it is hidden, so the links don't move; without a list it stands after them.
 `js/chrome.js` marks the section being read (`.active`, `aria-current="location"`): the last heading scrolled past (120px from the top, or below the bars where they take more: the markdown editor's), at the end of the page the last one in view.
-A column taller than the window scrolls on its own: a fade marks the edge with more (`.rail-more-above`/`-below`, set by `js/chrome.js`, CSS `mask-image`), and the TOC scrolls its column (never the page) to keep the marked entry in view.
+The column is at most as high as the window, and the list and the links share it, each scrolling on its own: under a list the links take what they need up to half, the list the rest.
+A fade marks the edge with more (`.rail-more-above`/`-below`, set by `js/chrome.js`, CSS `mask-image`), and the list scrolls in its box (never the page) to keep the marked entry in view.
 
-### Right: the page's connections
+### The column: the page's connections
 
-The right column (`.rail-context`) holds Backlinks,
+Below, in a box of their own (`.rail-links`), are Backlinks,
 Linked tasks and Related (the `link_sections` template with `copy`: the same sections with their ids as `data-id`; the anchors stay with the originals in `.page-foot`),
 and **Links to** (`outlinks`: the existing pages this page links to, A–Z by title; only in the column),
 so a page nothing links to still shows its connections,
@@ -610,7 +612,7 @@ and **Files** last (below).
 
 ### Files
 
-**Files** (`files_section`, after **Links to** in the column and after the other sections in `.page-foot`, so below 1320px too) lists the uploads the page's text links to or shows, images included, in the page's order, each once, with its size: a link opens the file as its route serves it (inline or as a download).
+**Files** (`files_section`, after **Links to** in the column and after the other sections in `.page-foot`, so below 1260px too) lists the uploads the page's text links to or shows, images included, in the page's order, each once, with its size: a link opens the file as its route serves it (inline or as a download).
 Before each name a small line icon in the muted text colour says its kind (`icon_file` in `templates/partials/icons.html`, `data-kind`), by its extension, whatever its case (`fileKind`, not the host's mime table, which in the container knows no office types):
 
 | Kind | Icon | Extensions |
@@ -632,17 +634,17 @@ one the store can't look at is left out too, and logged (`StatUpload`).
 No files, no section.
 Sharing mode hides it with the others.
 
-### Middle: the text
+### The text on the sheet
 
-The middle column (`.page-col`, a size container) keeps header, meta row and text at the reading width (`--text-w`, 42rem: 672px, about 80 characters at 18px); the file row above the title reaches the sheet's corners.
-The sheet is 48rem wide (`--sheet-w`), its sides 3rem; a sheet without a page's text (Tasks, Notes, Updates, the settings) has narrower sides, 1.75rem, so its lists and forms get more of it.
-A code block, table or image alone in its paragraph (`<p class="img-block">`, marked on the parsed document by `zoneTransformer`) is as wide as the text unless its content needs more, then grows up to the middle column, centred on the text (`width: max-content; min-width: 100%; max-width: 100cqw`);
+The page's sheet (`.page-col`, a size container) keeps header, meta row and text at the reading width (`--text-w`, 42rem: 672px, about 80 characters at 18px); the file row above the title reaches the sheet's corners.
+The sheet is 48rem wide (`--sheet-w`) from 1024px, its sides 36px and from 1320px 3rem; a sheet without a page's text (Tasks, Notes, Updates, the settings) has narrower sides, 1.75rem, so its lists and forms get more of it.
+A code block, table or image alone in its paragraph (`<p class="img-block">`, marked on the parsed document by `zoneTransformer`) is as wide as the text unless its content needs more, then grows up to the sheet's width, centred on the text (`width: max-content; min-width: 100%; max-width: 100cqw`);
+a table that can't be as narrow as that scrolls in itself (`.table-scrolls`, `js/chrome.js`), as every table does on a phone;
 an image within a sentence stays inside the text.
 A task list embed keeps the text width.
 Text itself is never widened: longer lines read worse.
 
 ### What changes around them
 
-The sections at the page's end (`.page-foot`) and the breadcrumb's backlinks chip are hidden there.
-`main.wide` has wider side padding (3.5rem), so the badges fixed at the top left don't touch the breadcrumb on a window just over 1320px.
-Below 1320px the page is the single 800px column as before (the Tasks page with its lists' column from 1024px).
+Where the column shows, the sections at the page's end (`.page-foot`) and the breadcrumb's backlinks chip are hidden.
+Below 1260px the page is the single column, with those sections at its end and the chip.

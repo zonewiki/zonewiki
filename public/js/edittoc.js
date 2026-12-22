@@ -1,6 +1,6 @@
 // ── The editor's "On this page" ──────────────────────────────────────────────
 
-// While editing, the left column's list (rail_toc's live nav in
+// While editing, the right column's list (rail_toc's live nav in
 // templates/partials/page.html) is the text's ## and ### headings, as the
 // view's is the saved page's (railToc in go/internal/web/views.go: the same
 // markup, and only from three headings on). It is made again 300ms after
@@ -23,7 +23,7 @@ export function editorToc(nav, headings) {
   if (!nav) return () => {};
   let timer = 0;
   function build() {
-    // Not shown (a phone, a narrower window, the preview in the columns'
+    // Not shown (a phone, a narrower window, the preview in the column's
     // place): nothing made, nothing marked, until the column shows.
     if (!nav.closest('.rail')?.getClientRects().length) {
       followToc([]);

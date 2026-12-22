@@ -101,9 +101,9 @@ function writeTrail(pages) {
   });
 }());
 
-// ── Side columns: the section being read ─────────────────────────────────────
-// On big screens a page's table of contents is the left column (railToc in
-// go/internal/web/views.go, templates/partials/page.html); it marks the section whose heading was scrolled past
+// ── Side column: the section being read ──────────────────────────────────────
+// On big screens a page's table of contents is in the right column (railToc
+// in go/internal/web/views.go, templates/partials/page.html); it marks the section whose heading was scrolled past
 // last, and at the end of the page the last one that came into view. The
 // editor's list changes as its text does: it hands its entries over
 // (followToc, js/edittoc.js), each a link and where its heading is in the
@@ -130,14 +130,14 @@ function markToc() {
     if (i === current) a.setAttribute('aria-current', 'location');
     else a.removeAttribute('aria-current');
   });
-  // A long TOC scrolls in its column: keep the marked entry in view
-  // (by scrolling the column only, never the page).
-  const a = tocEntries[current][0], rail = a.closest('.rail');
-  if (rail && rail.scrollHeight > rail.clientHeight) {
-    const top = a.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop, margin = 32;
-    if (top < rail.scrollTop + margin) rail.scrollTop = top - margin;
-    else if (top + a.offsetHeight > rail.scrollTop + rail.clientHeight - margin)
-      rail.scrollTop = top + a.offsetHeight - rail.clientHeight + margin;
+  // A long TOC scrolls in its box: keep the marked entry in view (by
+  // scrolling the box only, never the page).
+  const a = tocEntries[current][0], box = a.closest('.rail-toc');
+  if (box && box.scrollHeight > box.clientHeight) {
+    const top = a.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop, margin = 32;
+    if (top < box.scrollTop + margin) box.scrollTop = top - margin;
+    else if (top + a.offsetHeight > box.scrollTop + box.clientHeight - margin)
+      box.scrollTop = top + a.offsetHeight - box.clientHeight + margin;
   }
 }
 const queueToc = () => { if (!tocQueued) { tocQueued = true; requestAnimationFrame(markToc); } };
@@ -150,7 +150,7 @@ export function followToc(entries) {
   queueToc();
 }
 
-// "Back to top" under the left column's TOC, once the page has scrolled a
+// "Back to top" under the column's TOC, once the page has scrolled a
 // screen down.
 (function () {
   const link = document.querySelector('.rail-top');
@@ -166,43 +166,50 @@ export function followToc(entries) {
   });
 }());
 
-// A side column taller than the window scrolls on its own; a fade at its
-// top or bottom edge (.rail-more-above/-below) says there is more.
+// The column's two boxes, and the Tasks page's lists, scroll on their own
+// where they have more than their room; a fade at the top or bottom edge
+// (.rail-more-above/-below) says there is more. Looked at again when the box
+// changes size: the window, its content (the editor's list), its neighbour.
 (function () {
-  const rails = document.querySelectorAll('.rail');
-  if (!rails.length) return;
-  const update = rail => {
-    rail.classList.toggle('rail-more-above', rail.scrollTop > 1);
-    rail.classList.toggle('rail-more-below', rail.scrollTop + rail.clientHeight < rail.scrollHeight - 1);
+  const update = box => {
+    box.classList.toggle('rail-more-above', box.scrollTop > 1);
+    box.classList.toggle('rail-more-below', box.scrollTop + box.clientHeight < box.scrollHeight - 1);
   };
-  rails.forEach(rail => {
-    rail.addEventListener('scroll', () => update(rail), { passive: true });
-    update(rail);
+  const sizes = new ResizeObserver(entries => entries.forEach(e => update(e.target)));
+  document.querySelectorAll('.rail-toc, .rail-links, .rail-lists').forEach(box => {
+    box.addEventListener('scroll', () => update(box), { passive: true });
+    sizes.observe(box);
   });
-  window.addEventListener('resize', () => rails.forEach(update));
 }());
 
-// A page's sheet is as wide as other views' (style.css, The sheet) unless
+// A page's sheet is as wide as other views' (style.css, Side columns) unless
 // something on it needs more room: a table, code block or image wider than
-// the text. Then .sheet-wide gives the sheet the whole middle column, so the
+// the text. Then .sheet-wide gives it a wider sheet beside the column, so the
 // wide thing stays on the white. Measured with the room it would have (the
 // class on, then off again if nothing needs it, before the browser paints),
 // again when the window or the page's content changes size (an image
-// loading, a section unfolding).
+// loading, a section unfolding). A table that can't be as narrow as the
+// sheet it got scrolls in itself (.table-scrolls), at any width.
 (function () {
   const col = document.querySelector('.page-grid > .page-col');
   const text = col && col.querySelector(':scope > .page-content');
   if (!text) return;
-  const big = matchMedia('(min-width: 1320px)');
+  const big = matchMedia('(min-width: 1260px)');
   let queued = false;
   const update = () => {
     queued = false;
-    if (!big.matches) { col.classList.remove('sheet-wide'); return; }
-    col.classList.add('sheet-wide');
-    const limit = text.clientWidth + 1;
-    const needs = [...text.querySelectorAll(':scope > :is(pre, table, p.img-block)')]
-      .some(el => el.offsetWidth > limit);
-    col.classList.toggle('sheet-wide', needs);
+    const tables = [...text.querySelectorAll(':scope > table')];
+    tables.forEach(t => t.classList.remove('table-scrolls'));
+    col.classList.toggle('sheet-wide', big.matches);
+    if (big.matches) {
+      const limit = text.clientWidth + 1;
+      const needs = [...text.querySelectorAll(':scope > :is(pre, table, p.img-block)')]
+        .some(el => el.offsetWidth > limit);
+      col.classList.toggle('sheet-wide', needs);
+    }
+    const style = getComputedStyle(col);
+    const room = col.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
+    tables.filter(t => t.offsetWidth > room).forEach(t => t.classList.add('table-scrolls'));
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
   update();
@@ -218,7 +225,7 @@ export function followToc(entries) {
 // The server renders the counts into the page (no change of width after it
 // has painted); refreshDueBadge keeps them current: every minute, when the
 // tab comes back, and after tasks writes (tasks.js). The task list
-// switcher's places (.tasks-place, and their lines in the left column,
+// switcher's places (.tasks-place, and their lines in the lists' column,
 // .lists-rail-place) carry counts too, refreshed with them.
 const tasksLinks = document.querySelectorAll('.module-link[data-module="tasks"]');
 // (Asked for at each refresh: the row is drawn again when a list is made on
