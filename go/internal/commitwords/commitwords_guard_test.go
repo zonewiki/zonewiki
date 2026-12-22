@@ -180,10 +180,13 @@ func calleeName(c *ast.CallExpr) string {
 type subjectCheck struct {
 	entries map[string]bool
 	inTable bool // the function is of this package, which names an entry without commitwords.
-	fn      *ast.FuncDecl
-	seen    map[string]bool // variables being checked (a loop of assignments)
-	words   map[string]bool // variables read as holding an entry, or not
-	globals map[string]ast.Expr
+	// inTaskfiles: the function is of package taskfiles, whose taskLanding's
+	// in holds part words.
+	inTaskfiles bool
+	fn          *ast.FuncDecl
+	seen        map[string]bool // variables being checked (a loop of assignments)
+	words       map[string]bool // variables read as holding an entry, or not
+	globals     map[string]ast.Expr
 }
 
 // said: e is a said subject (the comment at the top).
@@ -316,6 +319,9 @@ func (c *subjectCheck) unsaidPartWords() []string {
 					}
 				}
 			case *ast.AssignStmt:
+				if !c.inTaskfiles {
+					return true // another type's field: only taskfiles can set a taskLanding's
+				}
 				for i, l := range n.Lhs {
 					if s, ok := l.(*ast.SelectorExpr); ok && s.Sel.Name == "in" {
 						given(valueAt(n.Lhs, n.Rhs, i))
@@ -563,7 +569,7 @@ func unsaidSubjects(files map[string]*ast.File, entries map[string]bool) []strin
 			if !ok || fn.Body == nil || slices.Contains(subjectsLeft, fn.Name.Name) {
 				continue
 			}
-			c := &subjectCheck{entries: entries, inTable: files[name].Name.Name == "commitwords", fn: fn, seen: map[string]bool{}, words: map[string]bool{}, globals: globals}
+			c := &subjectCheck{entries: entries, inTable: files[name].Name.Name == "commitwords", inTaskfiles: files[name].Name.Name == "taskfiles", fn: fn, seen: map[string]bool{}, words: map[string]bool{}, globals: globals}
 			where := name + ": " + fn.Name.Name + ": "
 			for _, why := range c.unsaidPartWords() {
 				bad = append(bad, where+why)
@@ -825,7 +831,7 @@ func (cn *Content) move(slug string, l store.Landing) {
 // a parameter given another value, and a maker (subjectSayMakers) that
 // returns raw words are refused; one that says, a maker's call, nil and a parameter passed on are taken.
 func TestCommitWordsGuardReadsPartWords(t *testing.T) {
-	src := `package tasks
+	src := `package taskfiles
 func (s *Store) write(user asker.Asker, message string, in PartWords, tl *taskLanding, raw func(storage.StoreKey) string) {
 	s.landAlso(user, commitwords.TasksChanged.Say(), func(storage.StoreKey) string { return "Delete #plans" }, nil)
 	s.landAlso(user, commitwords.TasksChanged.Say(), raw, nil)
@@ -855,6 +861,24 @@ func (tk *Tasks) listOwnStoreSays(owner access.Owner, msg string) PartWords {
 	bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, tableEntries(files["commitwords.go"]))
 	if len(bad) != 6 {
 		t.Errorf("the four raw words given, the parameter given another value and the maker's raw return are to be refused, the said ones taken; the guard says %q", bad)
+	}
+}
+
+// A field in that another package's type has (package mcp's reached) is no
+// taskLanding's, which only package taskfiles can set: its words are no
+// commit's.
+func TestCommitWordsGuardLeavesAnotherTypesIn(t *testing.T) {
+	src := `package mcp
+func (tl *Tools) yours() (r reached) {
+	r.in = "under " + r.name
+	return r
+}`
+	f, err := parser.ParseFile(token.NewFileSet(), "plant.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bad := unsaidSubjects(map[string]*ast.File{"plant.go": f}, nil); len(bad) != 0 {
+		t.Errorf("a field of no taskLanding is refused: %q", bad)
 	}
 }
 
