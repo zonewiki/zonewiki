@@ -100,7 +100,7 @@ func TestFormatGuardThatIsNoneStopsTheStart(t *testing.T) {
 				t.Fatal(err)
 			}
 			for who, err := range map[string]error{"StartFolder": st.StartFolder(st.Settings()), "FormatRefusalIn": FormatRefusalIn(st.Cfg.Data)} {
-				if err == nil || !strings.Contains(err.Error(), "remove "+guard+" and start again, which writes it") || strings.Contains(err.Error(), ".zone/format can't be read") {
+				if err == nil || !strings.Contains(err.Error(), "put a plain file saying 4 in the place of "+guard+", then start again") || strings.Contains(err.Error(), "remove") || strings.Contains(err.Error(), ".zone/format can't be read") {
 					t.Errorf("%s: %v, want refused with the way out", who, err)
 				}
 			}
@@ -113,6 +113,9 @@ func TestFormatGuardThatIsNoneStopsTheStart(t *testing.T) {
 				t.Errorf("the file beside it says %q (%v)", b, err)
 			}
 			if err := os.Remove(guard); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(guard, []byte("4\n"), 0o666); err != nil {
 				t.Fatal(err)
 			}
 			if err := st.StartFolder(st.Settings()); err != nil {

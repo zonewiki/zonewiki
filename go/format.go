@@ -599,8 +599,14 @@ func (r *formatRun) spaceFile(p string, e fs.DirEntry) {
 }
 
 // refuseFiles: a refusal of word a file of names, the first
-// formatShownMax named, the rest counted.
+// formatShownMax named, the rest counted; but not the root's format file,
+// which checkFormat refused in its own words: "remove it" would have an
+// older Zonewiki serve the wiki.
 func (r *formatRun) refuseFiles(word, why string, names []string) {
+	names = slices.DeleteFunc(names, func(name string) bool {
+		rel, _, _ := strings.Cut(name, " (") // an unread one's, with why
+		return formatStaysOut(rel)
+	})
 	for i, name := range names {
 		if i == formatShownMax {
 			r.refuse(word, "and %d more files that %s", len(names)-i, why)

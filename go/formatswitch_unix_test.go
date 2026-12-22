@@ -508,34 +508,41 @@ func TestFormatResumeAfterARefusedOlderStart(t *testing.T) {
 }
 
 // Going back by hand, as the spec says it (docs/spec/deployment.md, Going
-// back), with its own commands: an empty _assets/ a refused older start
-// left removed (rmdir), the renames of about.json undone last first over
-// what is there (mkdir -p, mv -fT), and .zone/format removed, leave the
+// back), with its own commands, typed into a shell: an empty _assets/ a
+// refused older start left removed (rmdir), the renames of about.json
+// undone last first over what is there (mkdir -p, mv -fT, the paths
+// quoted, else ~ is the home folder), the empty folders of the users'
+// spaces removed before an old ~, and .zone/format removed, leave the
 // old wiki, its uploads in their place, its .zone-format saying 3 over the
 // guard, its history's status clean.
 func TestFormatGoingBackByHand(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
 	formatFrameWrite(t, dir, "_assets/pic.png", "PIC")
+	formatFrameWrite(t, dir, "~/note.md", "# Note\n")
 	formatFrameCommit(t, dir)
 	before := formatSwitchSnapshot(t, dir)
 	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
 	formatSwitchOldStart(t, dir)
-	byHand := func(name string, args ...string) {
+	home := t.TempDir()
+	byHand := func(line string) {
 		t.Helper()
-		cmd := exec.Command(name, args...)
-		cmd.Dir = dir
+		cmd := exec.Command("sh", "-c", line)
+		cmd.Dir, cmd.Env = dir, append(os.Environ(), "HOME="+home)
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%s %v: %v %s", name, args, err, out)
+			t.Fatalf("%s: %v %s", line, err, out)
 		}
 	}
-	byHand("rmdir", "_assets")
+	byHand("rmdir _assets")
 	for _, rn := range slices.Backward(formatSwitchAbout(t, dir)) {
-		byHand("mkdir", "-p", filepath.Dir(rn.From))
-		byHand("mv", "-fT", rn.To, rn.From)
+		if rn.From == "~" { // the user's own; the spaces' folders are away by then
+			byHand("find '~' -type d -empty -delete")
+		}
+		byHand("mkdir -p '" + filepath.Dir(rn.From) + "'")
+		byHand("mv -fT '" + rn.To + "' '" + rn.From + "'")
 	}
-	byHand("rm", store.FormatFileName)
+	byHand("rm " + store.FormatFileName)
 	after := formatSwitchSnapshot(t, dir)
 	for rel, was := range before {
 		if rel != "." && rel != ".git" && rel != ".zone" && !strings.HasPrefix(rel, ".zone/index") && after[rel] != was {

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -379,10 +380,39 @@ func TestFormatLinkedGuardIsNoGuard(t *testing.T) {
 		formatFrameLink(t, dir, to)
 		for _, args := range [][]string{nil, {"--status"}} {
 			code, out, errs := formatFrameRun(t, getenv, nil, args...)
-			if code == 0 || !strings.Contains(errs, "start again, which writes it") {
+			if code == 0 || !strings.Contains(errs, "put a plain file saying 4 in the place of") {
 				t.Errorf("a link to %s, %v: exit %d: %s %s", to, args, code, out, errs)
 			}
 		}
+	}
+}
+
+// An old wiki's root format file that is none is refused as the format,
+// never told to be removed as another file of the wiki's is: without it
+// an older Zonewiki would serve the wiki as one from before the file.
+func TestFormatNeverAdvisesRemovingTheFormatFile(t *testing.T) {
+	for name, put := range map[string]func(p string) error{
+		"a link leading nowhere": func(p string) error { return os.Symlink("nowhere", p) },
+		"a pipe":                 func(p string) error { return syscall.Mkfifo(p, 0o666) },
+		"unreadable":             func(p string) error { return os.WriteFile(p, []byte("3\n"), 0) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, getenv := formatFrameWiki(t)
+			if name == "unreadable" && !modetest.FolderModeHolds(t) {
+				t.Skip("a file's mode keeps nobody out here")
+			}
+			p := filepath.Join(dir, store.OldFormatFileName)
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+			if err := put(p); err != nil {
+				t.Fatal(err)
+			}
+			code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
+			if code != formatExitRefused || !strings.Contains(errs, "refused: format: .zone-format") || strings.Contains(errs, "remove it") {
+				t.Errorf("exit %d: %s", code, errs)
+			}
+		})
 	}
 }
 

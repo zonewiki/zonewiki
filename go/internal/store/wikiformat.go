@@ -180,9 +180,10 @@ func readFormatIn(dir string, switching bool) (formatSaid, error) {
 
 // rootFormatError: err, why the root file of the wiki in the folder dir
 // isn't read (readRootFormat), with the way out where the format file says
-// ReposFormat (now): the root one is only the guard, written again by the
-// next start, or by the format's next run where its journal is there
-// (switching).
+// ReposFormat (now): the root one is only the guard, to be put right
+// before the next start, or before the format's next run where its journal
+// is there (switching). Never told to be removed alone: until a start got
+// far enough to write it again, an older Zonewiki would serve the wiki.
 func rootFormatError(dir string, now formatSaid, switching bool, err error) error {
 	if now.n != ReposFormat {
 		return err
@@ -191,8 +192,8 @@ func rootFormatError(dir string, now formatSaid, switching bool, err error) erro
 	if switching {
 		again = "run zonewiki format again"
 	}
-	return fmt.Errorf("%w. It is what keeps an older Zonewiki off the wiki, whose format %s says (%d): remove %s and %s, which writes it",
-		err, FormatFileName, now.n, oldFormatPathIn(dir), again)
+	return fmt.Errorf("%w. It is what keeps an older Zonewiki off the wiki, whose format %s says (%d): put a plain file saying %d in the place of %s, then %s",
+		err, FormatFileName, now.n, now.n, oldFormatPathIn(dir), again)
 }
 
 // readRootFormat: what the root OldFormatFileName of the wiki in the
@@ -365,9 +366,10 @@ func WriteFormatGuard(dir string, n int) error {
 }
 
 // keepFormatGuard: at the start of a wiki in ReposFormat, its guard
-// (WriteFormatGuard) put back where it is lost, said in the log. One
-// that is there but is none (readRootFormat) or can't be written stops the start: an older Zonewiki started there later
-// would show what only some may read.
+// (WriteFormatGuard) put back where it is lost, said in the log. One that
+// is there but is none (readRootFormat) or can't be written stops the
+// start: an older Zonewiki started there later would show what only some
+// may read.
 func (st *Store) keepFormatGuard() error {
 	path := oldFormatPathIn(st.Cfg.Data)
 	if _, there, err := readRootFormat(st.Cfg.Data); err != nil || there {
