@@ -12,6 +12,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
 )
 
 // formatSeen: a file of .zone as a look at it found it: its size and
@@ -38,9 +40,11 @@ func (r *formatRun) seeZone() (map[string]formatSeen, error) {
 
 // checkStill: a stop where the wiki isn't as it was staged: its history's
 // head no longer head, a file uncommitted (the first step committed them
-// all), or a file of .zone not as the run first saw it (r.zone). What
-// can't be asked stops the run too.
-func (r *formatRun) checkStill(head string) error {
+// all), a file of .zone not as the run first saw it (r.zone), or an entry
+// of the root or of .zone that came or went since the renames were listed
+// (a file git ignores or an empty folder, which neither of those shows).
+// What can't be asked stops the run too.
+func (r *formatRun) checkStill(head string, renames []formatRename) error {
 	var changed []string
 	now, err := r.oldHead()
 	if err != nil {
@@ -65,6 +69,21 @@ func (r *formatRun) checkStill(head string) error {
 			changed = append(changed, zoneRel(name))
 		}
 	}
+	entries, err := r.switchRenames()
+	if err != nil {
+		return err
+	}
+	for _, rn := range append(slices.Clone(renames), entries...) {
+		if slices.Contains(renames, rn) != slices.Contains(entries, rn) && !slices.Contains(changed, rn.From) {
+			changed = append(changed, rn.From)
+		}
+	}
+	return changedStop(changed)
+}
+
+// changedStop: the stop that names changed, what changed in the wiki since
+// the run looked at it first; nil for none.
+func changedStop(changed []string) error {
 	if len(changed) == 0 {
 		return nil
 	}
@@ -76,12 +95,74 @@ func (r *formatRun) checkStill(head string) error {
 		strings.Join(firstOfNames(changed), ", "), more)
 }
 
+// checkPlanned: a stop where files, the old head's with what was left
+// uncommitted, aren't those the plan was made of (rels): one that came or
+// went between would be placed by a plan that doesn't know its space.
+// What history.ExcludeState has git leave out may be in rels alone, as the
+// run's first step writes those rules after git listed them.
+func (r *formatRun) checkPlanned(files []string) error {
+	planned := map[string]bool{}
+	for _, rel := range r.rels {
+		temp, _ := path.Match(atomicfile.TempGlob, path.Base(rel))
+		if !temp && !strings.HasPrefix(rel, people.StateDirName+"/") {
+			planned[rel] = true
+		}
+	}
+	var changed []string
+	for _, rel := range files {
+		if temp, _ := path.Match(atomicfile.TempGlob, path.Base(rel)); !planned[rel] && !temp {
+			changed = append(changed, rel)
+		}
+		delete(planned, rel)
+	}
+	changed = slices.AppendSeq(changed, maps.Keys(planned))
+	slices.Sort(changed)
+	return changedStop(changed)
+}
+
+// looseEntries: the sources of renames that hold no file of the wiki's:
+// each entry of the root none of the plan's files (rels) is in, and each of
+// .zone none of the files seen there (r.zone) is in. As the check before
+// the switch finds nothing uncommitted (checkStill), such an entry holds
+// only files git ignores, folders and lock files, of which nothing is in
+// the stage: one gone since loses the format nothing.
+func (r *formatRun) looseEntries(renames []formatRename) []string {
+	holds := map[string]bool{}
+	for _, rel := range r.rels {
+		top, _, _ := strings.Cut(rel, "/")
+		holds[top] = true
+	}
+	for name := range r.zone {
+		top, _, _ := strings.Cut(name, "/")
+		holds[zoneRel(top)] = true
+	}
+	var loose []string
+	for _, rn := range renames {
+		if formatArchivesEntry(rn) && !holds[rn.From] {
+			loose = append(loose, rn.From)
+		}
+	}
+	return loose
+}
+
+// formatArchivesEntry: rn puts an entry of the root or of .zone into the
+// archive's tree/ or state/, but the old format file (from its copy in the
+// stage): not the old history, nor what the stage made.
+func formatArchivesEntry(rn formatRename) bool {
+	archive := zoneRel(formatArchiveDir)
+	return rn.From != formatOldFile && (strings.HasPrefix(rn.To, archive+"/tree/") || strings.HasPrefix(rn.To, archive+"/state/"))
+}
+
 // uncommitted: the files git status says are left uncommitted in the old
-// repository.
+// repository. A stop where it says anything on stderr: it passes over a
+// folder it can't open with a warning, its exit 0.
 func (r *formatRun) uncommitted() ([]string, error) {
 	res := r.git(r.data, nil, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames")
 	if res.Code != 0 {
 		return nil, formatStop("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
+	}
+	if warned := strings.TrimSpace(res.Stderr); warned != "" {
+		return nil, formatStop("git", "git couldn't look at all the wiki's files: %s", warned)
 	}
 	return statusFiles(res.Stdout), nil
 }

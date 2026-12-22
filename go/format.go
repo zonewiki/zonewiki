@@ -333,7 +333,7 @@ func (r *formatRun) checkFormat() bool {
 	case p.Format > store.ReposFormat:
 		r.refuse("format", formatNewerWords, p.Format)
 	case p.Journal == store.FormatJournalSwitch || p.Journal == store.FormatJournalDone || (p.Format < store.TabsFormat && p.Journal != store.FormatJournalNone):
-		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format again, which finishes the switch; else check the wiki, then remove %s by hand",
+		r.refuse("format", "the format's journal says %s, but the wiki's %s says %d, not the %d written before the switch: if it was lost or taken back, write %d into it, then run zonewiki format again, which finishes the switch; else check the wiki, then move %s out of the wiki's folder",
 			p.Journal, store.FormatFileName, p.Format, store.ReposFormat, store.ReposFormat, r.journalPath())
 	case p.Format < store.TabsFormat:
 		if r.checkCutOff() {
@@ -357,7 +357,7 @@ func (r *formatRun) checkOldFormatAtRoot() {
 	path := store.FormatPathIn(r.data)
 	switch _, err := os.Lstat(path); {
 	case err == nil:
-		r.refuse("format", "%s says format %d, which no Zonewiki writes there: a wiki in that format says it in %s at its root. Write %d into that, remove %s, then run zonewiki format again",
+		r.refuse("format", "%s says format %d, which no Zonewiki writes there: a wiki in that format says it in %s at its root. Write %d into that, move %s out of the wiki's folder, then run zonewiki format again",
 			path, r.format, store.OldFormatFileName, r.format, path)
 	case !errors.Is(err, fs.ErrNotExist):
 		r.refuse("format", "%s can't be looked for (%v)", path, err)
@@ -484,7 +484,7 @@ func (r *formatRun) checkAside() {
 	}
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), "kept-") {
-			r.refuse("aside", "%s holds files a failed write couldn't put back: put them back or remove them by hand first", filepath.Join(dir, e.Name()))
+			r.refuse("aside", "%s holds files a failed write couldn't put back: put them back, or move them out of the wiki's folder, first", filepath.Join(dir, e.Name()))
 		}
 	}
 }
@@ -562,9 +562,7 @@ func (r *formatRun) checkFiles() {
 		case err != nil:
 			unread = append(unread, fmt.Sprintf("%s (%v)", rel, err))
 		case st.Mode()&fs.ModeSymlink != 0:
-			to, err := filepath.EvalSymlinks(p)
-			within, relErr := filepath.Rel(root, to)
-			if err != nil || relErr != nil || within == ".." || strings.HasPrefix(within, "../") {
+			if linkLeaves(root, p) {
 				leaving = append(leaving, rel)
 			}
 		case st.Mode().IsRegular():
@@ -585,6 +583,17 @@ func (r *formatRun) checkFiles() {
 	r.refuseFiles("owner", "can't be read: give it to Zonewiki's user, or remove it", unread)
 	r.refuseFiles("special", "is no file (a pipe, a socket or a device): the format copies only files; remove it", special)
 	r.refuseFiles("owner", "is a link that leaves the wiki or leads nowhere: the format would copy what it reaches; make it a file, or remove it", leaving)
+}
+
+// linkLeaves: the link at p leads out of the folder root (its own links
+// resolved), or nowhere.
+func linkLeaves(root, p string) bool {
+	to, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return true
+	}
+	within, err := filepath.Rel(root, to)
+	return err != nil || within == ".." || strings.HasPrefix(within, "../")
 }
 
 // checkSpaceFiles: each entry of .zone/spaces a file, or a user's folder
@@ -628,8 +637,8 @@ func (r *formatRun) spaceFile(p string, e fs.DirEntry) {
 // refuseFiles: a refusal of word a file of names, the first
 // formatShownMax named, the rest counted; but not the root's format file,
 // which checkFormat refused in its own words: "remove it" would have an
-// older Zonewiki serve the wiki. Nor is a file of .zone ever told to be
-// removed: it may be all that says who sees a space.
+// older Zonewiki serve the wiki. Nor is .zone or a file of it ever told to
+// be removed: it may be all that says who sees a space.
 func (r *formatRun) refuseFiles(word, why string, names []string) {
 	names = slices.DeleteFunc(names, func(name string) bool {
 		rel, _, _ := strings.Cut(name, " (") // an unread one's, with why
@@ -641,8 +650,11 @@ func (r *formatRun) refuseFiles(word, why string, names []string) {
 			return
 		}
 		say := why
-		if strings.HasPrefix(name, people.StateDirName+"/") {
-			is, _, _ := strings.Cut(why, ": ")
+		is, _, _ := strings.Cut(why, ": ")
+		switch rel, _, _ := strings.Cut(name, " ("); {
+		case rel == people.StateDirName:
+			say = is + ": the wiki's users, its spaces' member lists and its settings are in it; put the folder itself, with all it holds, in its place"
+		case strings.HasPrefix(rel, people.StateDirName+"/"):
 			say = is + ": put Zonewiki's own file back in its place, from a backup where it is lost"
 		}
 		r.refuse(word, "%s %s", name, say)
@@ -726,19 +738,13 @@ func (r *formatRun) makePlan() {
 // formatSummary: what the run says on stdout at its end, as --json
 // writes it (design-6c section 9).
 type formatSummary struct {
-	Result  string            `json:"result"` // formatted, already, dry-run, refused, stopped
-	Refused []formatRefusal   `json:"refused,omitempty"`
-	Spaces  []formatSpace     `json:"spaces,omitempty"`
-	Pages   int               `json:"pages"`
-	Orphans []formatOrphan    `json:"orphans,omitempty"`
-	Former  []string          `json:"former,omitempty"`
-	Renamed map[string]string `json:"renamed,omitempty"`
-	// LinksRewritten, LinksLeft: the page links the stage rewrote, and
-	// left as written (LinksLeftNamed the first formatLinksShown).
-	LinksRewritten int              `json:"links_rewritten"`
-	LinksLeft      int              `json:"links_left"`
-	LinksLeftNamed []formatLinkLeft `json:"links_left_named,omitempty"`
-	WatchesDropped int              `json:"watches_dropped"`
+	Result        string            `json:"result"` // formatted, already, dry-run, refused, stopped
+	Refused       []formatRefusal   `json:"refused,omitempty"`
+	Spaces        []formatSpace     `json:"spaces,omitempty"`
+	Orphans       []formatOrphan    `json:"orphans,omitempty"`
+	Former        []string          `json:"former,omitempty"`
+	Renamed       map[string]string `json:"renamed,omitempty"`
+	*formatCounts                   // nil, and so left out, where the run staged nothing: it counted nothing
 	// NoshareDropped: the noshare entries no folder of the new layout
 	// holds (an orphan's, a space never made or ended); NoshareMoved each
 	// one the format wrote as others (a spaces/ entry as each space's
@@ -746,18 +752,34 @@ type formatSummary struct {
 	NoshareDropped []string            `json:"noshare_dropped,omitempty"`
 	NoshareMoved   map[string][]string `json:"noshare_moved,omitempty"`
 	DraftsArchived []string            `json:"drafts_archived,omitempty"`
+	Seconds        float64             `json:"seconds"`
+	// Readers, ReadersChanged: the readers check's answer, in every
+	// summary (unknown where it wasn't checked), and the files whose
+	// readers would change (checkReaders).
+	Readers        string                `json:"readers"`
+	ReadersChanged []formatReadersChange `json:"readers_changed,omitempty"`
+}
+
+// formatCounts: what a run that staged the wiki counted, for its summary.
+type formatCounts struct {
+	Pages int `json:"pages"`
+	// LinksRewritten, LinksLeft: the page links the stage rewrote, and
+	// left as written (LinksLeftNamed the first formatLinksShown).
+	LinksRewritten int              `json:"links_rewritten"`
+	LinksLeft      int              `json:"links_left"`
+	LinksLeftNamed []formatLinkLeft `json:"links_left_named,omitempty"`
+	// LinksOut: the files that are links and lead out of their space's
+	// new folder, or to nothing in it, copied as they are (LinksOutNamed
+	// the first formatShownMax, by their old paths).
+	LinksOut       int      `json:"links_out"`
+	LinksOutNamed  []string `json:"links_out_named,omitempty"`
+	WatchesDropped int      `json:"watches_dropped"`
 	// Ignored: how many of the wiki's files git ignores, which are in no
 	// space's repository and so in the archive alone (IgnoredNamed the
 	// first formatShownMax).
 	Ignored      int      `json:"ignored"`
 	IgnoredNamed []string `json:"ignored_named,omitempty"`
 	Bytes        int64    `json:"bytes_staged"`
-	Seconds      float64  `json:"seconds"`
-	// Readers, ReadersChanged: the readers check's answer, in every
-	// summary (unknown where it wasn't checked), and the files whose
-	// readers would change (checkReaders).
-	Readers        string                `json:"readers"`
-	ReadersChanged []formatReadersChange `json:"readers_changed,omitempty"`
 }
 
 // formatRefusal: a refusal as --json says it.
@@ -805,9 +827,11 @@ func formatRefusals(rs reformat.Refused) []formatRefusal {
 // plan and the stage: its spaces, pages, orphans and renames, what the
 // stage needs, and what of .zone it dropped or left in the archive alone.
 func (r *formatRun) sayRun(result string, staged *formatStaged) {
-	s := formatSummary{Result: result, Former: r.plan.Former, Bytes: r.bytes, LinksRewritten: staged.linksRewritten,
+	counts := &formatCounts{Bytes: r.bytes, LinksRewritten: staged.linksRewritten,
 		LinksLeft: len(staged.linksLeft), LinksLeftNamed: firstOfLinks(staged.linksLeft), WatchesDropped: staged.watchesDropped,
-		Ignored: len(r.ignored), IgnoredNamed: firstOfNames(r.ignored),
+		LinksOut: len(staged.linksOut), LinksOutNamed: firstOfNames(staged.linksOut),
+		Ignored: len(r.ignored), IgnoredNamed: firstOfNames(r.ignored)}
+	s := formatSummary{Result: result, Former: r.plan.Former, formatCounts: counts,
 		NoshareDropped: staged.report.NoshareDropped, NoshareMoved: staged.report.NoshareMoved, DraftsArchived: staged.report.DraftsArchived}
 	for _, sp := range r.plan.Spaces {
 		s.Spaces = append(s.Spaces, formatSpace{sp.Old, sp.Key})
@@ -840,8 +864,9 @@ func (r *formatRun) sayRun(result string, staged *formatStaged) {
 }
 
 // sayLines: the summary's lines below its first, as text: each space,
-// each of 0.7's folders, each noshare entry dropped or written anew, and
-// each draft and each file git ignores left in the archive alone.
+// each of 0.7's folders, each noshare entry dropped or written anew, each
+// draft left in the archive alone, each link that leads out of its space,
+// and each file git ignores left in the archive alone.
 func (r *formatRun) sayLines(s formatSummary) {
 	for _, sp := range s.Spaces {
 		fmt.Fprintf(r.stdout, "  %s -> %s\n", cmp.Or(sp.Old, "(the main space)"), sp.Key)
@@ -857,6 +882,13 @@ func (r *formatRun) sayLines(s formatSummary) {
 	}
 	for _, name := range s.DraftsArchived {
 		fmt.Fprintf(r.stdout, "  draft %s left in the archive alone (expired, unreadable, an orphan's page's, or the older of two)\n", name)
+	}
+	const out = "that leads out of its space's folder now, or to nothing in it: copied as it is"
+	for _, rel := range s.LinksOutNamed {
+		fmt.Fprintf(r.stdout, "  %s is a link %s\n", rel, out)
+	}
+	if more := s.LinksOut - len(s.LinksOutNamed); more > 0 {
+		fmt.Fprintf(r.stdout, "  and %d more links that lead out of their space's folder now, or to nothing in it\n", more)
 	}
 	for _, rel := range s.IgnoredNamed {
 		fmt.Fprintf(r.stdout, "  %s left in the archive alone: git ignores it\n", rel)

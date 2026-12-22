@@ -161,3 +161,33 @@ func TestMakeSpaceRepoRefuses(t *testing.T) {
 		t.Fatalf("an empty answer to rev-parse: %v", err)
 	}
 }
+
+// With Ignored the first commit takes what an ignore rule names too, but
+// never Zonewiki's own folder; without it, as every other maker has it,
+// neither.
+func TestMakeSpaceRepoIgnoredFiles(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		ignored bool
+		want    string
+	}{{false, ".gitignore\np.md"}, {true, ".gitignore\nbig.mp4\np.md"}} {
+		dir := t.TempDir()
+		for rel, text := range map[string]string{".gitignore": "*.mp4\n", "big.mp4": "B", "p.md": "# P\n", people.StateDirName + "/config": "x"} {
+			p := filepath.Join(dir, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run := makeRepoRun(dir)
+		run.Ignored = c.ignored
+		if _, err := MakeSpaceRepo(dir, "a", 1700000000, run); err != nil {
+			t.Fatal(err)
+		}
+		if got := makeRepoGit(t, dir, "ls-tree", "-r", "--name-only", "HEAD"); got != c.want {
+			t.Errorf("ignored %v: %q, want %q", c.ignored, got, c.want)
+		}
+	}
+}

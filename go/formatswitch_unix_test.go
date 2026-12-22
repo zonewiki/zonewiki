@@ -892,7 +892,7 @@ func TestFormatResumeAfterFolderMadeForALaterRename(t *testing.T) {
 	}
 	r := &formatRun{data: dir}
 	for i := range rs {
-		if err := r.switchRename(rs, i); err != nil {
+		if err := r.switchRename(&formatJournal{Renames: rs}, i); err != nil {
 			t.Fatalf("rename %d: %v", i, err)
 		}
 	}
@@ -958,7 +958,7 @@ func TestFormatAbortSaysAStageLeft(t *testing.T) {
 // draft left in the archive alone, a line each as text and by its key
 // in --json.
 func TestFormatSummarySaysNoshareAndDrafts(t *testing.T) {
-	s := formatSummary{Result: "formatted", NoshareDropped: []string{"spaces/gone/x"}, NoshareMoved: map[string][]string{"spaces/~": {"~/alice/home", "~/bob/home"}},
+	s := formatSummary{Result: "formatted", formatCounts: &formatCounts{}, NoshareDropped: []string{"spaces/gone/x"}, NoshareMoved: map[string][]string{"spaces/~": {"~/alice/home", "~/bob/home"}},
 		DraftsArchived: []string{"drafts/alice/old.json"}}
 	var out bytes.Buffer
 	(&formatRun{stdout: &out}).sayLines(s)
@@ -1022,4 +1022,20 @@ func TestFormatStagedStateParsesBeforeTheSwitch(t *testing.T) {
 		}
 		formatFrameSame(t, before, formatStageSnapshot(t, dir))
 	}
+}
+
+// A root entry whose name a run that takes the switch on would refuse (a
+// backslash) stops the run before the guard, the wiki as it was, never
+// after it.
+func TestFormatNameNoResumeTakesStopsBeforeTheGuard(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, ".gitignore", ".zone/\n*.swp\n")
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, `x\y.swp`, "s")
+	before := formatStageSnapshot(t, dir)
+	code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone"))
+	if code != formatExitStaged || !strings.Contains(errs, `x\y.swp`) || !strings.Contains(errs, "rename it") {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	formatFrameSame(t, before, formatStageSnapshot(t, dir))
 }

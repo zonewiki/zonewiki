@@ -325,7 +325,8 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.checkGit":                            2, // .git and git's own marks of a merge or a rebase
 	"format.go formatRun.checkAside":                          1,
 	"format.go formatRun.checkDevice":                         2, // the root and .zone, what they link to (the listings: formatSystem.readDir)
-	"format.go formatRun.checkFiles":                          3, // each file to stage looked at and opened, a link followed
+	"format.go formatRun.checkFiles":                          2, // each file to stage looked at and opened, its links told apart
+	"format.go linkLeaves":                                    1, // a link resolved: whether it leaves the wiki (checkFiles), or its space in the stage (findLinksOut)
 	"format.go formatRun.makePlan":                            1, // the settings (SettingsIn)
 	"format.go formatRun.sayStatus":                           3, // how far a format got, and whether a start would refuse it as cut off (store.FormatCutOffIn) or as the other store's (OtherStoreError)
 	"formatreaders.go formatRun.checkReaders":                 1, // the settings the stage wrote (SettingsAt), read for the readers check
@@ -341,6 +342,7 @@ var storageReadsToday = map[string]int{
 	"formatstage.go formatRun.stageRepos":                     1, // each space's folder in the stage made, its .gitignore looked for
 	"formatstage.go formatRun.bindFirstShas":                  2, // the staged .zone handed to reformat.BindFirstShas (os.DirFS), a file of it it changes taken away for the new one
 	"formatstage.go formatRun.stagedFiles":                    1, // the stage's files walked, to check them against the old head's
+	"formatstage.go formatRun.findLinksOut":                   2, // the links among the staged files looked for, their space's folder resolved
 	"formatstill.go formatRun.seeZone":                        1, // each .zone file's time looked at, whether a Zonewiki still writes there
 	"format.go formatRun.checkSpaceFiles":                     1, // .zone/spaces a link that leads nowhere told from none
 	"formatstage.go formatRun.stageState":                     1, // the new .zone's files written into the stage
@@ -355,7 +357,7 @@ var storageReadsToday = map[string]int{
 	"renamepairs.go takeRenamePair":                           1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
 	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
 	"formatswitch.go formatRun.switchSteps":                   1, // the list of the repositories made written whole (store.ListRepos)
-	"formatswitch.go formatRun.syncStage":                     2, // the stage's folders walked and synced before the tombstone
+	"formatswitch.go formatRun.syncStage":                     3, // the stage walked, its files and folders synced before the tombstone
 	"formatswitch.go formatRun.writeJournalStep":              1, // the journal written, its step moved on
 	"renamepairs.go pathThere":                                1, // whether a rename's source or target is there (Lstat)
 	"renamepairs.go madeFoldersOnly":                          1, // a rename's source that holds only folders MkdirAll made (walked)

@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,11 +15,13 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -623,5 +626,112 @@ func TestFormatStageLeavesNoFolderArchivedEmpty(t *testing.T) {
 	}
 	if code, _, errs := formatStageRun(t, getenv, atStep, "--dry-run"); code != 0 {
 		t.Fatalf("exit %d: %s", code, errs)
+	}
+}
+
+// Before the switch every file and folder of the stage is synced, once it
+// is whole, where the wiki syncs what it writes: a repository's HEAD,
+// config, refs and objects, which git leaves unsynced, and the last-change
+// table among them.
+func TestFormatSyncsTheWholeStage(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	stage := filepath.Join(dir, ".zone", store.FormatStageDirName)
+	synced := map[string]int{}
+	n := 0
+	was := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	atomicfile.SyncFile = func(f *os.File) error {
+		n++
+		synced[f.Name()] = n
+		return nil
+	}
+	seen := 0
+	var unsynced []string
+	code, _, errs := formatStageRun(t, getenv, func(step string) error {
+		switch step {
+		case "verified":
+			clear(synced)
+		case "guard":
+			return filepath.WalkDir(stage, func(p string, d fs.DirEntry, err error) error {
+				if err != nil || d.Type()&fs.ModeSymlink != 0 {
+					return err
+				}
+				seen++
+				if synced[p] == 0 {
+					rel, _ := filepath.Rel(stage, p)
+					unsynced = append(unsynced, rel)
+				}
+				if synced[p] > synced[filepath.Dir(p)] && !d.IsDir() {
+					t.Errorf("%s is synced after its folder", p)
+				}
+				return nil
+			})
+		}
+		return nil
+	})
+	if code != 0 || seen == 0 {
+		t.Fatalf("exit %d, %d seen: %s", code, seen, errs)
+	}
+	if len(unsynced) > 0 {
+		t.Errorf("%d not synced before the switch: %s", len(unsynced), strings.Join(unsynced, " "))
+	}
+}
+
+// A file git tracks is in its space's first commit though .gitignore
+// names it; one git ignores and doesn't track, beside it, comes into no
+// space and stays in the archive.
+func TestFormatTakesATrackedFileGitIgnores(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, ".gitignore", ".zone/\n*.mp4\n")
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, "big.mp4", "BIG")
+	formatFrameGit(t, dir, "add", "-f", "big.mp4")
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, "other.mp4", "OTHER")
+	if code, _, errs := formatStageRun(t, getenv, nil, "--dry-run"); code != 0 {
+		t.Fatalf("dry run: exit %d: %s", code, errs)
+	}
+	if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	out, err := exec.Command("git", "-C", filepath.Join(dir, "main"), "ls-files").Output()
+	if err != nil || string(out) != ".gitignore\na.md\nbig.mp4\n" {
+		t.Errorf("main's files %q (%v)", out, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "main/other.mp4")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the untracked file in main: %v", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, formatSwitchArchive, "tree/other.mp4")); err != nil || string(b) != "OTHER" {
+		t.Errorf("the untracked file in the archive: %q (%v)", b, err)
+	}
+}
+
+// A link that leads out of its space once each has its own folder is
+// named in the summary (the first formatShownMax, the rest counted) and
+// copied as it is; one that stays in its space isn't named.
+func TestFormatNamesLinksOutOfTheirSpace(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, "_assets/x.png", "X")
+	for i := range formatShownMax + 2 {
+		if err := os.Symlink("../../_assets/x.png", filepath.Join(dir, "spaces/dev", "l"+strconv.Itoa(100+i)+".png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.Symlink("b.md", filepath.Join(dir, "spaces/dev/in.md")), os.Symlink("_assets/x.png", filepath.Join(dir, "y.png"))); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameCommit(t, dir)
+	code, out, errs := formatStageRun(t, getenv, nil, "--dry-run", "--json")
+	s := formatSummary{formatCounts: &formatCounts{}}
+	if err := json.Unmarshal([]byte(out), &s); err != nil || code != 0 || s.LinksOut != formatShownMax+2 || len(s.LinksOutNamed) != formatShownMax || s.LinksOutNamed[0] != "spaces/dev/l100.png" {
+		t.Errorf("exit %d (%v): %s %s", code, err, out, errs)
+	}
+	code, out, errs = formatStageRun(t, getenv, nil)
+	if code != 0 || !strings.Contains(out, "spaces/dev/l100.png is a link that") || !strings.Contains(out, "and 2 more links that") ||
+		strings.Contains(out, "l120.png") || strings.Contains(out, "in.md") || strings.Contains(out, "y.png is") {
+		t.Errorf("exit %d: %s %s", code, out, errs)
+	}
+	if to, err := os.Readlink(filepath.Join(dir, "dev/l100.png")); err != nil || to != "../../_assets/x.png" {
+		t.Errorf("the link leads to %q (%v)", to, err)
 	}
 }

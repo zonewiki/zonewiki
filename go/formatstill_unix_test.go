@@ -5,16 +5,19 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
 )
 
 // formatStillRead: the file rel of dir, "" where it isn't there.
@@ -117,7 +120,7 @@ func TestFormatSaysIgnoredFiles(t *testing.T) {
 			t.Fatalf("%v: exit %d: %s", args, code, errs)
 		}
 		if len(args) == 2 {
-			var s formatSummary
+			s := formatSummary{formatCounts: &formatCounts{}}
 			if err := json.Unmarshal([]byte(out), &s); err != nil || s.Ignored != formatShownMax+more || len(s.IgnoredNamed) != formatShownMax || s.IgnoredNamed[0] != "_assets/v100.mp4" {
 				t.Errorf("--json: %d ignored, named %v (%v)", s.Ignored, s.IgnoredNamed, err)
 			}
@@ -304,5 +307,399 @@ func TestFormatNeverAdvisesRemovingTheSpacesFiles(t *testing.T) {
 				t.Errorf("exit %d: %s", code, errs)
 			}
 		})
+	}
+}
+
+// formatStillLoose: formatSwitchWiki's wiki with three entries that hold
+// no file of the wiki's: an editor's swap file at the root, which git
+// ignores, an empty folder there and one in .zone.
+func formatStillLoose(t *testing.T) (string, func(string) string) {
+	t.Helper()
+	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, ".gitignore", ".zone/\n*.swp\n")
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, ".a.md.swp", "s")
+	for _, rel := range []string{"bare", ".zone/bare"} {
+		if err := os.Mkdir(filepath.Join(dir, rel), 0o777); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir, getenv
+}
+
+// An entry of the root or of .zone that came or went since the renames
+// were listed stops the run before the guard, though git and the look at
+// .zone's files pass over it: a file git ignores, an empty folder. The
+// next run lists them anew and formats the wiki.
+func TestFormatStopsWhereAnEntryCameOrWent(t *testing.T) {
+	gone := func(rel string) func(dir string) error {
+		return func(dir string) error { return os.Remove(filepath.Join(dir, rel)) }
+	}
+	for _, c := range []struct {
+		name, says string
+		change     func(dir string) error
+	}{
+		{"an ignored file gone", ".a.md.swp", gone(".a.md.swp")},
+		{"an empty folder gone", "bare", gone("bare")},
+		{"an empty folder of .zone gone", ".zone/bare", gone(".zone/bare")},
+		{"an ignored file come", "b.swp", func(dir string) error { return os.WriteFile(filepath.Join(dir, "b.swp"), nil, 0o666) }},
+		{"an empty folder of .zone come", ".zone/new", func(dir string) error { return os.Mkdir(filepath.Join(dir, ".zone/new"), 0o777) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, getenv := formatStillLoose(t)
+			code, _, errs := formatStageRun(t, getenv, func(step string) error {
+				if step == "guard" {
+					return c.change(dir)
+				}
+				return nil
+			})
+			if code != formatExitStaged || !strings.Contains(errs, "stopped: running: the wiki changed while it was formatted ("+c.says+")") {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+				t.Fatalf("the next run: exit %d: %s", code, errs)
+			}
+			formatSwitchFormatted(t, dir)
+		})
+	}
+}
+
+// An entry that held no file of the wiki's and goes away once the switch
+// began is passed over, said by name, by the run itself and by one that
+// takes the switch on; about.json doesn't name its rename, and the staged
+// folder of its name stays where it was put, however often the switch is
+// taken on.
+func TestFormatPassesOverAnEntryThatHeldNoFile(t *testing.T) {
+	rels := []string{".a.md.swp", "bare", ".zone/bare"}
+	for _, resumed := range []bool{false, true} {
+		dir, getenv := formatStillLoose(t)
+		remove := func() error {
+			var errs []error
+			for _, rel := range rels {
+				errs = append(errs, os.Remove(filepath.Join(dir, rel)))
+			}
+			return errors.Join(errs...)
+		}
+		code, _, errs := formatStageRun(t, getenv, func(step string) error {
+			switch {
+			case step == "tombstone" && !resumed:
+				return remove()
+			case step == "tombstone" || step == "repos list":
+				return errors.New("cut off")
+			}
+			return nil
+		})
+		said := errs
+		if code != formatExitSwitch {
+			t.Fatalf("resumed %v: exit %d: %s", resumed, code, errs)
+		}
+		if resumed {
+			if err := remove(); err != nil {
+				t.Fatal(err)
+			}
+			if code, _, said = formatStageRun(t, getenv, formatSwitchStopAt("repos list")); code != formatExitSwitch {
+				t.Fatalf("taken on: exit %d: %s", code, said)
+			}
+		}
+		for _, rel := range rels {
+			if !strings.Contains(said, rel+" went away") {
+				t.Errorf("resumed %v: %s isn't said to be passed over: %s", resumed, rel, said)
+			}
+		}
+		if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+			t.Fatalf("resumed %v: the last run: exit %d: %s", resumed, code, errs)
+		}
+		formatSwitchFormatted(t, dir)
+		if _, err := os.Lstat(filepath.Join(dir, ".zone/bare")); err != nil {
+			t.Errorf("resumed %v: the staged folder: %v", resumed, err)
+		}
+		if about := formatStillRead(t, dir, formatSwitchArchive+"/about.json"); strings.Contains(about, "bare\"") && strings.Contains(about, "/tree/bare") || strings.Contains(about, ".swp") || !strings.Contains(about, "/tree/a.md") {
+			t.Errorf("resumed %v: about.json: %s", resumed, about)
+		}
+	}
+}
+
+// An ignored folder named as a space's new one goes away, is passed over,
+// and the space's folder takes its place: a run after a kill then never
+// takes that one for the old and archives it.
+func TestFormatResumeKeepsASpaceWhereALooseEntryWas(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, ".gitignore", ".zone/\n/dev/\n")
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, "dev/build.o", "o")
+	if code, _, errs := formatStageRun(t, getenv, func(step string) error {
+		switch step {
+		case "tombstone":
+			return os.RemoveAll(filepath.Join(dir, "dev"))
+		case "repos list":
+			return errors.New("cut off")
+		}
+		return nil
+	}); code != formatExitSwitch || !strings.Contains(errs, ": dev went away") {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Fatalf("taken on: exit %d: %s", code, errs)
+	}
+	formatSwitchFormatted(t, dir)
+}
+
+// An entry that held files of the wiki's and goes away once the switch
+// began stops it, with a way on: put back, or, as its files are staged
+// already, an empty folder in its place. For the old history no empty one
+// is ever advised.
+func TestFormatEntryGoneInTheSwitchSaysTheWayOn(t *testing.T) {
+	for _, c := range []struct {
+		rel   string
+		empty bool // an empty folder in its place is a way on
+	}{{"a.md", true}, {".zone/usage", true}, {".git", false}} {
+		dir, getenv := formatSwitchWiki(t, false)
+		p, away := filepath.Join(dir, c.rel), filepath.Join(t.TempDir(), "away")
+		code, _, errs := formatStageRun(t, getenv, func(step string) error {
+			if step == "tombstone" {
+				return os.Rename(p, away)
+			}
+			return nil
+		})
+		if code != formatExitSwitch || !strings.Contains(errs, p+" went away") || !strings.Contains(errs, "put it back") || strings.Contains(errs, "make an empty folder") != c.empty {
+			t.Fatalf("%s: exit %d: %s", c.rel, code, errs)
+		}
+		var err error
+		if c.empty {
+			err = os.Mkdir(p, 0o777)
+		} else {
+			err = os.Rename(away, p)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+			t.Fatalf("%s: the next run: exit %d: %s", c.rel, code, errs)
+		}
+		if got := formatStillRead(t, dir, "main/a.md"); got != "# A\n" {
+			t.Errorf("%s: main/a.md %q", c.rel, got)
+		}
+		if got := formatStillRead(t, dir, ".zone/usage/counts.json"); got != "{}\n" {
+			t.Errorf("%s: .zone/usage/counts.json %q", c.rel, got)
+		}
+	}
+}
+
+// A folder git can't open holds what git status only warns of, its exit
+// 0: the run stops, before the leftovers are committed and before the
+// guard alike, never taking it for a wiki that didn't change.
+func TestFormatStopsWhereGitOnlyWarns(t *testing.T) {
+	shut := filepath.Join(t.TempDir(), "shut")
+	if err := os.Mkdir(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadDir(shut); err == nil {
+		t.Skip("this user opens every folder (root with its capabilities)")
+	}
+	for _, at := range []string{"leftovers", "guard"} {
+		dir, getenv := formatSwitchWiki(t, false)
+		secret := filepath.Join(dir, "secret")
+		t.Cleanup(func() { _ = os.Chmod(secret, 0o777) })
+		code, _, errs := formatStageRun(t, getenv, func(step string) error {
+			if step == at {
+				formatFrameWrite(t, dir, "secret/p.md", "# P\n")
+				return os.Chmod(secret, 0)
+			}
+			return nil
+		})
+		if code != formatExitStaged || !strings.Contains(errs, "stopped: git: ") || !strings.Contains(errs, "secret/") {
+			t.Errorf("%s: exit %d: %s", at, code, errs)
+		}
+	}
+}
+
+// A page that comes between the plan and the commit of what was left
+// uncommitted, in a folder of no space the plan has, stops the run: it
+// would be in the archive alone, unsaid. What the plan knew to be
+// uncommitted (a file made, one removed) doesn't, nor a write's temp file
+// that git isn't told to leave out yet.
+func TestFormatStopsOnAFileThePlanDoesntKnow(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, "gone.md", "# Gone\n")
+	formatFrameCommit(t, dir)
+	if err := os.Remove(filepath.Join(dir, "gone.md")); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameWrite(t, dir, "left.md", "# Left\n")
+	formatFrameWrite(t, dir, ".git/info/exclude", "")
+	formatFrameWrite(t, dir, ".left.md.tmp-12", "# Le")
+	code, _, errs := formatStageRun(t, getenv, func(step string) error {
+		if step == "leftovers" {
+			formatFrameWrite(t, dir, "spaces/newone/p.md", "# P\n")
+		}
+		return nil
+	})
+	if code != formatExitStaged || !strings.Contains(errs, "stopped: running: the wiki changed while it was formatted (spaces/newone/p.md)") {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "spaces/newone")); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, "later.md", "# Later\n")
+	formatFrameWrite(t, dir, ".git/info/exclude", "")
+	if err := os.Remove(filepath.Join(dir, "left.md")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Fatalf("with what the plan knew left uncommitted: exit %d: %s", code, errs)
+	}
+	if got := formatStillRead(t, dir, "main/later.md"); got != "# Later\n" {
+		t.Errorf("main/later.md %q", got)
+	}
+}
+
+// A run that takes a switch on counted nothing: --json leaves the counts
+// out rather than say 0, and the words point to the archive's tree/ for
+// the files no space's repository holds.
+func TestFormatResumeSaysNoCounts(t *testing.T) {
+	for _, args := range [][]string{{"--json"}, nil} {
+		dir, getenv := formatStillLoose(t)
+		if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone")); code != formatExitSwitch {
+			t.Fatalf("exit %d: %s", code, errs)
+		}
+		code, out, errs := formatStageRun(t, getenv, nil, args...)
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, errs)
+		}
+		if args == nil {
+			if !strings.Contains(out, formatSwitchArchive+"/tree/") || !strings.Contains(out, "git ignores") {
+				t.Errorf("the words don't point to the archive's tree: %s", out)
+			}
+			continue
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil || got["result"] != "formatted" {
+			t.Fatalf("%s (%v)", out, err)
+		}
+		for _, count := range []string{"ignored", "pages", "links_rewritten", "links_left", "watches_dropped", "bytes_staged"} {
+			if n, there := got[count]; there {
+				t.Errorf("%s: %v, which the run didn't count", count, n)
+			}
+		}
+		if got := formatStillRead(t, dir, formatSwitchArchive+"/tree/.a.md.swp"); got != "s" {
+			t.Errorf("the ignored file in the archive: %q", got)
+		}
+	}
+}
+
+// The changes a stop names are the first formatShownMax, the rest counted.
+func TestFormatStopCountsTheChangesItDoesntName(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	code, _, errs := formatStageRun(t, getenv, func(step string) error {
+		for i := range formatShownMax + 3 {
+			if step == "guard" {
+				formatFrameWrite(t, dir, "n"+strconv.Itoa(100+i)+".md", "# N\n")
+			}
+		}
+		return nil
+	})
+	if code != formatExitStaged || !strings.Contains(errs, "n119.md and 3 more)") || strings.Contains(errs, "n120.md") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+}
+
+// .zone that can't be looked at refuses the run where it is seen first,
+// and stops it where it is looked at again before the switch.
+func TestFormatZoneThatCantBeSeen(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	var errs strings.Builder
+	r, _ := formatOptions(nil, io.Discard, &errs)
+	wk := wiki.NewWiki()
+	c, err := wk.Store.LoadWiki(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = wk.Store.TakeFolder(c) // as main does
+	r.data = t.TempDir()       // no .zone in it
+	if code := r.stageMain(wk); code != formatExitRefused || !strings.Contains(errs.String(), "refused: owner: the .zone files can't be looked at (") {
+		t.Errorf("first: exit %d: %s", code, errs.String())
+	}
+	zone := filepath.Join(dir, ".zone")
+	code, _, again := formatStageRun(t, getenv, func(step string) error {
+		if step == "guard" {
+			return os.Rename(zone, zone+"-away")
+		}
+		return nil
+	})
+	if code != formatExitStaged || !strings.Contains(again, "stopped: ") || !strings.Contains(again, "the .zone files can't be looked at again before the switch (") {
+		t.Errorf("again: exit %d: %s", code, again)
+	}
+}
+
+// The files git ignores that can't be listed refuse the run; those of a
+// folder git can't open are said, and refuse nothing.
+func TestFormatIgnoredFilesThatCantBeListed(t *testing.T) {
+	_, getenv := formatFrameWiki(t)
+	answer := func(code int) func(*formatSystem) {
+		return func(sys *formatSystem) {
+			was := sys.git
+			sys.git = func(dir string, args ...string) store.GitResult {
+				res := was(dir, args...)
+				if slices.Contains(args, "--ignored") {
+					res.Code, res.Stderr = code, "could not open directory 'v/'"
+				}
+				return res
+			}
+		}
+	}
+	if code, _, errs := formatFrameRun(t, getenv, answer(128), "--dry-run"); code != formatExitRefused || !strings.Contains(errs, "refused: git: the files git ignores can't be listed: could not open directory 'v/'") {
+		t.Errorf("failed: exit %d: %s", code, errs)
+	}
+	if code, _, errs := formatFrameRun(t, getenv, answer(0), "--dry-run"); code != 0 || !strings.Contains(errs, "not all the files git ignores could be listed, which are left in the archive alone: could not open directory 'v/'") {
+		t.Errorf("warned: exit %d: %s", code, errs)
+	}
+}
+
+// A staged watch file that can't be read when it is to name the first
+// commits stops the run before the switch.
+func TestFormatStopsWhereAStagedMarkCantNameTheFirstCommit(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, ".zone/watch/alice.json", `{"watch": {}, "seen": {"spaces/dev/b": {"at": 11, "sha": "o2"}}}`)
+	code, _, errs := formatStageRun(t, getenv, func(step string) error {
+		if step == "shas" {
+			formatFrameWrite(t, dir, ".zone/"+store.FormatStageDirName+"/state/watch/alice.json", "{")
+		}
+		return nil
+	})
+	if code != formatExitStaged || !strings.Contains(errs, "stopped: state: the staged .zone files can't name the spaces' first commits (") || !strings.Contains(errs, "alice.json") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+}
+
+// No refusal ever advises removing .zone or something of the wiki's in
+// it: .zone a link git lists, a take-back's kept files, a .zone/format
+// no Zonewiki wrote, a journal past the stage in format 3.
+func TestFormatNeverAdvisesRemovingZone(t *testing.T) {
+	for _, c := range []struct {
+		name, says string
+		setup      func(t *testing.T, dir string)
+	}{
+		{".zone a link", "refused: owner: .zone is a link", func(t *testing.T, dir string) {
+			zone, away := filepath.Join(dir, ".zone"), filepath.Join(t.TempDir(), "zone")
+			if err := errors.Join(os.Rename(zone, away), os.Symlink(away, zone)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"files kept aside", "refused: aside: ", func(t *testing.T, dir string) {
+			formatFrameWrite(t, dir, ".zone/aside/kept-1/a.md", "# A\n")
+		}},
+		{".zone/format saying 3", "refused: format: ", func(t *testing.T, dir string) {
+			formatFrameWrite(t, dir, store.FormatFileName, "3\n")
+		}},
+		{"a journal past the stage", "refused: format: ", func(t *testing.T, dir string) {
+			formatFrameWrite(t, dir, ".zone/"+store.FormatJournalName, `{"from":3,"to":4,"step":"switch"}`)
+		}},
+	} {
+		dir, getenv := formatFrameWiki(t)
+		c.setup(t, dir)
+		if code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run"); code != formatExitRefused || !strings.Contains(errs, c.says) || strings.Contains(errs, "remove") {
+			t.Errorf("%s: exit %d: %s", c.name, code, errs)
+		}
 	}
 }

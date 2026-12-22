@@ -14,6 +14,7 @@ import (
 	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 )
 
@@ -39,10 +40,13 @@ func (e *RepoMakeError) Unwrap() error { return e.Err }
 // folder with env added (nil Git: no git on this host, so the folder is
 // all that is made). Writing runs one write of files (nil: at once); a
 // caller that must keep a signal off a write holds its lock in it, and
-// Git takes its own.
+// Git takes its own. Ignored has the first commit take the files an
+// ignore rule names too, all but Zonewiki's own folder: the format's,
+// whose stage holds only what the old history tracks.
 type SpaceRepoRun struct {
 	Git     func(env []string, args ...string) GitResult
 	Writing func(write func() error) error
+	Ignored bool
 }
 
 // ZonewikiCommitter: the environment of a commit by Zonewiki itself,
@@ -79,8 +83,13 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 	if err := writing(func() error { history.ExcludeState(dir); return nil }); err != nil {
 		return "", err
 	}
+	adds := [][]string{{"add", "-A", "--", "."}}
+	if run.Ignored {
+		adds = [][]string{{"add", "-A", "-f", "--", "."}, {"rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", people.StateDirName}}
+	}
 	msg := commitwords.SpaceHistoryStarted.Say() + "\n\n" + history.SpaceTrailerKey + ": " + key
-	for _, args := range [][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}, {"add", "-A", "--", "."}, {"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
+	steps := append([][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}}, adds...)
+	for _, args := range append(steps, []string{"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}) {
 		if res := run.Git(ZonewikiCommitter(at), args...); res.Code != 0 {
 			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout)), nil}
 		}

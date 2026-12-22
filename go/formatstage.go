@@ -62,6 +62,10 @@ type formatJournal struct {
 	// Renames: the switch's renames (switchRenames), listed at P5
 	// before the guard, which the next run takes on.
 	Renames []formatRename `json:"renames,omitempty"`
+	// Loose: the sources of those renames that hold no file of the
+	// wiki's or of .zone (looseEntries), listed with them: one gone
+	// since is passed over (switchRename).
+	Loose []string `json:"loose,omitempty"`
 	// Shas: each staged repository's first commit by its key, listed
 	// with the renames, for the list of the repositories Zonewiki made
 	// (switchedRepos), which the next run writes the same.
@@ -80,6 +84,7 @@ type formatStaged struct {
 	archive        []string
 	linksRewritten int
 	linksLeft      []formatLinkLeft
+	linksOut       []string
 	watchesDropped int
 	report         reformat.StateReport
 }
@@ -345,7 +350,8 @@ func (r *formatRun) oldHead() (string, error) {
 }
 
 // headFiles: the old head's sha and the files the stage lays out: the
-// head's (git ls-tree, P1's commit in it), a dry run's the files as they
+// head's (git ls-tree, P1's commit in it), which are those the plan was
+// made of (checkPlanned), a dry run's the files as they
 // are (rels, from git ls-files), which P1 would commit. Never the
 // stage's own walk: what verify checks the stage against.
 func (r *formatRun) headFiles() (string, []string, error) {
@@ -358,7 +364,8 @@ func (r *formatRun) headFiles() (string, []string, error) {
 		return "", nil, formatStop("git", "the files of the wiki's head can't be listed: %s", strings.TrimSpace(res.Stderr))
 	}
 	files := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
-	return head, slices.DeleteFunc(files, func(rel string) bool { return rel == "" }), nil
+	files = slices.DeleteFunc(files, func(rel string) bool { return rel == "" })
+	return head, files, r.checkPlanned(files)
 }
 
 // writeJournal: P2: the journal says stage, from the format the wiki is in
@@ -411,6 +418,43 @@ func (r *formatRun) stageFiles(files []string, staged *formatStaged) error {
 		}
 		if err := r.writing(func() error { return r.stageFile(rel, to, staged) }); err != nil {
 			return err
+		}
+	}
+	return r.findLinksOut(files, staged)
+}
+
+// findLinksOut: the links among files, once all are staged, that lead out
+// of their space's folder in the stage or to nothing in it
+// (staged.linksOut): a space's folder is a repository of its own, so what
+// a link reached in another space it no longer does.
+func (r *formatRun) findLinksOut(files []string, staged *formatStaged) error {
+	roots := map[string]string{}
+	for _, rel := range files {
+		to, ok := r.plan.Moved(rel)
+		if !ok || formatStaysOut(rel) {
+			continue
+		}
+		p := r.stageDir("new", filepath.FromSlash(to))
+		switch st, err := os.Lstat(p); {
+		case err != nil:
+			return stageError(rel, err)
+		case st.Mode()&fs.ModeSymlink == 0:
+			continue
+		}
+		i := slices.IndexFunc(r.plan.Spaces, func(sp reformat.Space) bool { return strings.HasPrefix(to, sp.Key+"/") })
+		if i < 0 {
+			return formatStop("stage", "%s is staged as %s, in no space's folder", rel, to)
+		}
+		key := r.plan.Spaces[i].Key
+		if roots[key] == "" {
+			root, err := filepath.EvalSymlinks(r.stageDir("new", filepath.FromSlash(key)))
+			if err != nil {
+				return stageError(rel, err)
+			}
+			roots[key] = root
+		}
+		if linkLeaves(roots[key], p) {
+			staged.linksOut = append(staged.linksOut, rel)
 		}
 	}
 	return nil
@@ -543,6 +587,7 @@ func (r *formatRun) stageRepos(at int64) (map[string]string, error) {
 		sha, err := store.MakeSpaceRepo(dir, sp.Key, at, store.SpaceRepoRun{
 			Git:     func(env []string, args ...string) store.GitResult { return r.git(dir, env, args...) },
 			Writing: r.writing,
+			Ignored: true, // the stage holds the old head's files alone, one .gitignore names among them
 		})
 		if err != nil {
 			return nil, formatRepoStop(sp.Key, err)

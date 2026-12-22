@@ -41,7 +41,7 @@ func formatReadersRun(t *testing.T, getenv func(string) string, text string, arg
 // formatReadersSummary: the --json summary in out.
 func formatReadersSummary(t *testing.T, out string) formatSummary {
 	t.Helper()
-	var s formatSummary
+	s := formatSummary{formatCounts: &formatCounts{}}
 	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		t.Fatalf("summary %q: %v", out, err)
 	}

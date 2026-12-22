@@ -434,7 +434,7 @@ func TestFormatDiskNeedCountsTheStage(t *testing.T) {
 	dir, getenv := formatFrameWiki(t)
 	formatFrameWrite(t, dir, "dev/upload.bin", strings.Repeat("x", 1<<20)) // left uncommitted: P1 commits it into the old .git first
 	code, out, errs := formatFrameRun(t, getenv, nil, "--dry-run", "--json")
-	var s formatSummary
+	s := formatSummary{formatCounts: &formatCounts{}}
 	if err := json.Unmarshal([]byte(out), &s); code != 0 || err != nil || s.Bytes == 0 {
 		t.Fatalf("exit %d, %v: %s %s", code, err, out, errs)
 	}
@@ -595,7 +595,7 @@ func TestFormatDryRunChangesNothing(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
-	var s formatSummary
+	s := formatSummary{formatCounts: &formatCounts{}}
 	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

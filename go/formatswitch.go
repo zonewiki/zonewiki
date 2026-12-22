@@ -79,7 +79,9 @@ func zoneRel(name ...string) string {
 // archive's tree (P8), the live format file, by then the guard, left where
 // it is; each staged repository to its key (P9);
 // each entry of the old .zone the stage carries over (reformat.StateKept)
-// to the archive's state, then each staged one into .zone (P10).
+// to the archive's state, then each staged one into .zone (P10). A stop
+// for a name a run that takes the switch on would refuse
+// (formatRenameError).
 func (r *formatRun) switchRenames() ([]formatRename, error) {
 	archive := zoneRel(formatArchiveDir)
 	rs := []formatRename{{".git", archive + "/git"}, {formatOldFile, archive + "/tree/" + store.OldFormatFileName}}
@@ -110,6 +112,11 @@ func (r *formatRun) switchRenames() ([]formatRename, error) {
 	}
 	for _, e := range staged {
 		rs = append(rs, formatRename{zoneRel(store.FormatStageDirName, "state", e.Name()), zoneRel(e.Name())})
+	}
+	for _, rn := range rs {
+		if formatRenameError(rn) != nil {
+			return nil, formatStop("stage", "%s has a backslash in its name, which no run could take on after a kill in the switch: rename it, then run zonewiki format again", rn.From)
+		}
 	}
 	return rs, nil
 }
@@ -157,7 +164,7 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	}
 	if err == nil {
 		j.Renames, err = r.switchRenames()
-		j.Shas = staged.firstShas
+		j.Loose, j.Shas = r.looseEntries(j.Renames), staged.firstShas
 	}
 	if err == nil {
 		err = r.writing(func() error { return r.writeJournalStep(&j, store.FormatJournalStage) })
@@ -166,7 +173,7 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 		err = r.switchPoint("guard", store.OldFormatFileName)
 	}
 	if err == nil {
-		err = r.checkStill(j.Head)
+		err = r.checkStill(j.Head, j.Renames)
 	}
 	if err == nil {
 		err = r.writing(func() error { r.switching.Store(true); return nil })
@@ -214,20 +221,31 @@ func (r *formatRun) checkStagedState() error {
 	})
 }
 
-// syncStage: every folder of the stage on disk (atomicfile.SyncDirs),
-// where the wiki syncs what it writes, before the switch: the
-// renames that follow move its folders whole, so their entries must
-// outlive a crash of the host. Its files were synced as they were made.
+// syncStage: every file of the stage, then every folder of it, on disk
+// (atomicfile.SyncFile, SyncDirs), where the wiki syncs what it writes,
+// before the switch: the renames that follow move its folders whole, so
+// all in them must outlive a crash of the host. Files synced as they were
+// made are synced again, which costs little; git init's (HEAD, config) and
+// the last-change table's weren't.
 func (r *formatRun) syncStage() error {
 	if !r.sync {
 		return nil
 	}
 	var dirs []string
 	err := filepath.WalkDir(r.stageDir(), func(p string, d fs.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir():
 			dirs = append(dirs, p)
+		case d.Type().IsRegular():
+			f, err := os.Open(p)
+			if err != nil {
+				return err
+			}
+			return closeFormatFile(f, nil, true)
 		}
-		return err
+		return nil
 	})
 	if err != nil {
 		return err
@@ -270,7 +288,7 @@ func (r *formatRun) switchOver(j formatJournal, staged *formatStaged) int {
 		return formatExitSwitch
 	}
 	if staged == nil {
-		r.summary(formatSummary{Result: "formatted"}, "the switch a run before began is finished: the wiki is in format %d; the old one is in %s", store.ReposFormat, zoneRel(formatArchiveDir))
+		r.summary(formatSummary{Result: "formatted"}, "the switch a run before began is finished: the wiki is in format %d; the old one is in %s; what git ignores of it and what no space keeps, which this run didn't count, is in %s/tree/ alone", store.ReposFormat, zoneRel(formatArchiveDir), zoneRel(formatArchiveDir))
 		return 0
 	}
 	r.sayRun("formatted", staged)
@@ -317,7 +335,7 @@ func (r *formatRun) switchSteps(j *formatJournal) error {
 	}
 	if j.Step == store.FormatJournalSwitch {
 		for i := range j.Renames {
-			if err := r.switchRename(j.Renames, i); err != nil {
+			if err := r.switchRename(j, i); err != nil {
 				return err
 			}
 		}
@@ -354,26 +372,40 @@ func switchedRepos(j formatJournal) []store.RepoMade {
 	return made
 }
 
-// aboutRenames: the journal's renames as about.json lists them: the old
-// format file's from the root, where it was and where undoing the rename
+// aboutRenames: the journal's renames as about.json lists them: without a
+// loose one that was passed over (switchRename), which is not in the
+// archive; the old format file's from the root, where it was and where undoing the rename
 // puts it back over the guard, not from its copy in the stage, which the
 // journal names.
-func aboutRenames(rs []formatRename) []formatRename {
-	rs = slices.Clone(rs)
-	for i := range rs {
-		if rs[i].From == formatOldFile {
-			rs[i].From = store.OldFormatFileName
+func (r *formatRun) aboutRenames(j *formatJournal) ([]formatRename, error) {
+	rs := []formatRename{}
+	for _, rn := range j.Renames {
+		if slices.Contains(j.Loose, rn.From) {
+			if there, err := pathThere(filepath.Join(r.data, filepath.FromSlash(rn.To))); err != nil {
+				return nil, err
+			} else if !there {
+				continue
+			}
 		}
+		if rn.From == formatOldFile {
+			rn.From = store.OldFormatFileName
+		}
+		rs = append(rs, rn)
 	}
-	return rs
+	return rs, nil
 }
 
 // switchEnd: P11: about.json in the archive (owner-only; from the
-// journal alone, so a run that takes P11 on writes it the same), the
+// journal and what of its loose renames is in the archive, so a run that
+// takes P11 on writes it the same), the
 // journal done, the stage's empty folders and the journal removed.
 func (r *formatRun) switchEnd(j *formatJournal) error {
+	renames, err := r.aboutRenames(j)
+	if err != nil {
+		return fmt.Errorf("about: %w", err)
+	}
 	about, err := json.MarshalIndent(formatAbout{Note: "The wiki as it was before zonewiki format: git/ its repository, tree/ its other files, state/ its .zone; renames say where each entry went.",
-		From: j.From, To: j.To, At: j.At, Head: j.Head, Version: j.Version, Renames: aboutRenames(j.Renames)}, "", "  ")
+		From: j.From, To: j.To, At: j.At, Head: j.Head, Version: j.Version, Renames: renames}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -406,9 +438,43 @@ func (r *formatRun) switchEnd(j *formatJournal) error {
 
 // switchRename: the journal's rename i taken on (takeRenamePair), the
 // archive the format's own, the fault-point callback the run's
-// switchPoint.
-func (r *formatRun) switchRename(rs []formatRename, i int) error {
+// switchPoint. One whose source went away since, with nothing of it in
+// the archive: a loose one (j.Loose) is passed over, said by name, also
+// where a later rename has put the stage's in its place already; any
+// other stops the switch, saying the way on (entryGone).
+func (r *formatRun) switchRename(j *formatJournal, i int) error {
+	rs, rn := j.Renames, j.Renames[i]
+	fromThere, err := pathThere(filepath.Join(r.data, filepath.FromSlash(rn.From)))
+	if err != nil {
+		return err
+	}
+	toThere, err := pathThere(filepath.Join(r.data, filepath.FromSlash(rn.To)))
+	if err != nil {
+		return err
+	}
+	loose := slices.Contains(j.Loose, rn.From)
+	switch {
+	case loose && !toThere && (!fromThere || laterRenamePut(r.data, rs, i)):
+		fmt.Fprintf(r.stderr, "zonewiki format: %s went away since the switch was planned: passed over, as it held no file of the wiki's (it was empty, or git ignores what was in it)\n", rn.From)
+		return nil
+	case !fromThere && !toThere:
+		return r.entryGone(rn)
+	}
 	return takeRenamePair(r.data, rs, i, renameCaller{zoneRel(formatArchiveDir), "the format", r.switchPoint})
+}
+
+// entryGone: the words of a stop for the rename rn whose source went away
+// before the switch moved it: to put it back; or, for an entry that goes
+// to the archive's tree or state (formatArchivesEntry), an empty folder in
+// its place, as what the new wiki keeps of it is staged. Never that for the
+// old history or for what the stage made, which it would stand for.
+func (r *formatRun) entryGone(rn formatRename) error {
+	from := filepath.Join(r.data, filepath.FromSlash(rn.From))
+	const gone = "%s went away while the wiki was formatted, before the switch moved it: "
+	if formatArchivesEntry(rn) {
+		return fmt.Errorf(gone+"put it back, then run zonewiki format again; where it is lost, make an empty folder in its place: what the new wiki keeps of it is staged already, only the archive lacks it then", from)
+	}
+	return fmt.Errorf(gone+"put it back, then run zonewiki format again; where it is lost, restore the snapshot taken before the format, and put nothing empty in its place", from)
 }
 
 // resumeMain: a run that finds a switch begun (format 4, by the guard
