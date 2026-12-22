@@ -323,3 +323,24 @@ func TestEvalSampleCopyGoesWhereEvalFails(t *testing.T) {
 		})
 	}
 }
+
+// A sample that holds a .zone is refused before the copy: copied, a .zone
+// that is a link still leads out of the copy, and making the wiki would
+// write there.
+func TestEvalSampleWithAZoneFolderIsRefused(t *testing.T) {
+	sample, outside := t.TempDir(), t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(sample, ".zone")); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	wk := wikitest.New(t, nil)
+	old, oldSettings := wk.Store.Cfg, wk.Store.Settings()
+	t.Cleanup(func() { wk.Store.Cfg = old; wk.Store.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
+	t.Setenv("TMPDIR", t.TempDir())
+	var out, errOut bytes.Buffer
+	if code := evalMain(wk, []string{"--sample", sample, filepath.Join(sample, "none.json")}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "holds a .zone") {
+		t.Errorf("exit %d, %q, want 1 saying that the sample holds a .zone", code, errOut.String())
+	}
+	if wrote, err := os.ReadDir(outside); err != nil || len(wrote) != 0 {
+		t.Errorf("written through the sample's link: %v, %v", wrote, err)
+	}
+}

@@ -33,6 +33,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -85,8 +86,14 @@ func evalOpen(wk *wiki.Wiki, sample string) (done func(), err error) {
 
 // evalSample: the files of the folder sample, no wiki yet, copied into
 // the empty folder dir and made a wiki there as a start with --init makes
-// one (InitFolder), set on wk. sample itself is only read.
+// one (InitFolder), set on wk. sample itself is only read: one that holds
+// a .zone is refused, as a link there would lead InitFolder out of dir.
 func evalSample(wk *wiki.Wiki, sample, dir string) error {
+	if _, err := os.Lstat(filepath.Join(sample, ".zone")); err == nil {
+		return fmt.Errorf("%s holds a .zone: a sample is a new wiki's files, without it", sample)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	if err := os.CopyFS(dir, os.DirFS(sample)); err != nil {
 		return err
 	}
