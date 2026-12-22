@@ -20,14 +20,26 @@ import (
 // garden's beds and stopped after the stop-th part of that sequence.
 func mendOpenStopped(t *testing.T, stop int) (*Tasks, map[string]string) {
 	t.Helper()
+	cn, ids, err := mendOpenDeleted(t, stop, func(*Tasks) error { return errPartStopped })
+	if !errors.Is(err, errPartStopped) {
+		t.Fatalf("stopped after part %d, the delete answers %v", stop, err)
+	}
+	return cn, ids
+}
+
+// mendOpenDeleted: partContent's wiki, its list board deleted into
+// garden's beds, after called once the part-th part of that sequence
+// landed (its error stops it there); what the delete answers.
+func mendOpenDeleted(t *testing.T, part int, after func(cn *Tasks) error) (*Tasks, map[string]string, error) {
+	t.Helper()
 	storeOnDiskOnly(t, "a change across spaces landed part by part")
 	cn, ids := partContent(t)
 	door := partDoors[slices.IndexFunc(partDoors, func(d partDoor) bool { return d.name == "a list deleted into another space" })]
 	landed := 0
 	cn.Steps = func(step store.Step, _ store.Landing) error {
 		if step == store.StepPart {
-			if landed++; landed == stop {
-				return errPartStopped
+			if landed++; landed == part {
+				return after(cn)
 			}
 		}
 		return nil
@@ -35,10 +47,7 @@ func mendOpenStopped(t *testing.T, stop int) (*Tasks, map[string]string) {
 	var err error
 	cn.WithPagesLocked(func(ph shared.PagesHeld) { err = door.write(t, ph, cn, ids) })
 	cn.Steps = nil
-	if !errors.Is(err, errPartStopped) {
-		t.Fatalf("%d parts landed, the delete answers %v", landed, err)
-	}
-	return cn, ids
+	return cn, ids, err
 }
 
 // mendOpenNote: where garden keeps the file of the task id (partContent's).
@@ -134,6 +143,45 @@ func TestMendTakesNothingWhereAnOpenSequenceIsUnread(t *testing.T) {
 	for _, title := range partTitles[:4] {
 		if n := len(d.files[ids[title]]); n != 2 {
 			t.Errorf("the files of %s are in %v, want both spaces", title, d.files[ids[title]])
+		}
+	}
+}
+
+// Deleting the list is refused as garden's task file changed once the
+// files' copies landed: the tasks stay, and the copies too while the
+// change is open; once an admin closed it a start takes them out of
+// garden's folder.
+func TestMendTakesTheCopiesOfARefusedMoveOnceItIsClosed(t *testing.T) {
+	cn, ids, err := mendOpenDeleted(t, 1, func(cn *Tasks) error {
+		path := cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")
+		return os.WriteFile(path, []byte(fileText(t, path)+"\n"), 0o644)
+	})
+	if err == nil {
+		t.Fatal("the delete went through")
+	}
+	open, err := cn.OpenSequences()
+	if err != nil || len(open) != 1 {
+		t.Fatalf("open: %+v %v", open, err)
+	}
+	for _, c := range []struct {
+		when string
+		want int
+	}{{"open", 2}, {"closed", 1}} {
+		if c.when == "closed" {
+			if err := os.RemoveAll(cn.StatePath("sequences", open[0].ID)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := cn.FinishSequences(t.Context()); err != nil && c.when == "closed" {
+			t.Fatal(err)
+		}
+		cn.MendTaskFiles()
+		d := lookAtTasks(t, cn)
+		for _, title := range partTitles[:4] {
+			id, main := ids[title], taskmodel.SharedOwner()
+			if len(d.tasks[id]) != 1 || !d.in(id, main) || len(d.files[id]) != c.want || !slices.Contains(d.files[id], main) {
+				t.Errorf("the change %s: %s held by %+v, its files in %v", c.when, title, d.tasks[id], d.files[id])
+			}
 		}
 	}
 }
