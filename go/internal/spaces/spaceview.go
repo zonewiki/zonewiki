@@ -258,10 +258,14 @@ func (sps *Spaces) SpacesStartLines() []string {
 	}
 	noSpace, _ := sps.FoldersNoSpace() // its error is stray's, said above
 	if len(noSpace) > 0 {
+		do := "An admin says who is in each: zonewiki space add NAME --existing-folder +ENTRY:owns (where the name " +
+			"has a past of its own, such as a group's folder before the upgrade, write %s by hand)"
+		if !sps.TakesFolders() {
+			do = "On the host, move each out of the wiki's folder, or make it a space: zonewiki space adopt NAME +ENTRY:owns, where it holds " +
+				"a git repository of your own (where Zonewiki made its repository, write %s by hand)"
+		}
 		lines = append(lines, fmt.Sprintf("%s: no space's file names them (%s), so no one sees what lies there, and Zonewiki doesn't guess "+
-			"who should from a name. An admin says who is in each: zonewiki space add NAME --existing-folder +ENTRY:owns (where the name "+
-			"has a past of its own, such as a group's folder before the upgrade, write %s by hand)",
-			strings.Join(noSpace, ", "), people.SpaceFileName("<name>"), people.SpaceFileName("NAME")))
+			"who should from a name. "+do, strings.Join(noSpace, ", "), people.SpaceFileName("<name>"), people.SpaceFileName("NAME")))
 	}
 	for _, p := range stray {
 		if !slices.Contains(noSpace, p) {

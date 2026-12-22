@@ -954,7 +954,8 @@ func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
 const spaceUsage = `Usage: zonewiki space COMMAND
   list [--member USER]           every space with its member list; --member: the spaces a user is in
   add NAME +ENTRY…               make a space with its entries (+anna:owns +@family), one of them owning;
-                                 --existing-folder: on its folder in spaces/, which has no space's file
+                                 --existing-folder: on its folder, which has no space's file (a wiki
+                                 kept in SQLite; on git, adopt takes one that holds a repository)
   members NAME [+ENTRY] [-WHO]   change its member list: +bob:reads adds or changes an entry, -anna
                                  takes one out (main: the main space)
   title NAME TEXT                change its title (empty: its name)

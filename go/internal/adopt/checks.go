@@ -159,7 +159,7 @@ func (c *checker) gitDir() bool {
 	fi, err := os.Lstat(c.git)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		c.refuse("gitdir", "%s holds no .git: there is no history to adopt (make it a space with space add --existing-folder)", c.dir)
+		c.refuse("gitdir", "%s holds no .git: there is no history to adopt (git init and a first commit there begin one, or move the folder away)", c.dir)
 		return false
 	case err != nil:
 		c.refuse("gitdir", "can't read .git: %v", err)

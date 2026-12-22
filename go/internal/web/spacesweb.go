@@ -67,6 +67,7 @@ type spacesView struct {
 	Private        []wiki.Space       // the user's private spaces, Only you; none in sharing mode
 	Names          spaces.MemberNames // what a member list's field completes (js/rolepick.js)
 	NoSpace        []string           // an admin's: folders in spaces/ that are no space
+	TakesFolders   bool               // space add --existing-folder can take one of them (else space adopt, or moved away)
 	Done, Error    string
 	Ask            *spaceAsk // a question to answer before the change is made
 	// What the form that makes a space held when it was refused.
@@ -187,6 +188,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 		}
 		var err error
 		v.NoSpace, err = sv.wk.Spaces.FoldersNoSpace()
+		v.TakesFolders = sv.wk.Spaces.TakesFolders()
 		logUnlisted("the Spaces page", err)
 	}
 	var names []string

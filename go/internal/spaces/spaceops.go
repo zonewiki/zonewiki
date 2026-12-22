@@ -730,11 +730,10 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 // counts only where nothing the store lists lies at another case of its
 // path (spacePathOtherCase). One it couldn't see all of is none to take.
 // Where git keeps a store per space (the stores apart: no store "",
-// which holds a wiki kept whole, OneStore's or SQLite's) none: its
-// place is a top folder no store keeps, and a space made on it would get
-// no repository there, so a store that can't be opened.
+// which holds a wiki kept whole, OneStore's or SQLite's) none
+// (TakesFolders).
 func (sps *Spaces) spaceFolderHolds(name string) bool {
-	if !slices.Contains(sps.HistoryKeys(), "") {
+	if !sps.TakesFolders() {
 		return false
 	}
 	rel := sps.Layout().SpaceFolder(name)
@@ -744,6 +743,14 @@ func (sps *Spaces) spaceFolderHolds(name string) bool {
 	}
 	return held || sps.FolderLies(rel) && !sps.spacePathOtherCase(rel)
 }
+
+// TakesFolders: zonewiki space add --existing-folder can make a space on
+// a folder no space's file is of here: where one store keeps the wiki
+// whole. Where git keeps a store per space such a folder is one no store
+// keeps, and a space made on it would get no repository there, so a store
+// that can't be opened; who says what to do with it (the start, Spaces)
+// names space adopt there.
+func (sps *Spaces) TakesFolders() bool { return slices.Contains(sps.HistoryKeys(), "") }
 
 // spacePathOtherCase: a folder holding something, or a file, lies at a
 // part of the path rel in another case (spaces/Barn for spaces/barn), as

@@ -313,7 +313,7 @@ def test_a_folder_of_no_group_is_seen_by_no_one(client, wiki):
         assert not any(s.startswith((layout.space("ghosts"), layout.space("orphans"), "Ghosts", "GHOSTS")) for s in listed)
     log = client.live.log.read_text()
     named = next(line for line in log.splitlines() if "no space's file names them" in line)
-    assert layout.space("ghosts") in named and "--existing-folder" in named
+    assert layout.space("ghosts") in named and "zonewiki space adopt" in named and "--existing-folder" not in named
     assert f"{layout.space('dev')}," not in named and f"{layout.space('dev')} " not in named
 
 
@@ -333,7 +333,7 @@ def test_no_list_is_guessed_for_a_folder_named_as_a_group(client, wiki, monkeypa
         assert there == nowhere and there in (400, 404), who
     assert not (wiki / layout.member_list("dev")).exists()
     named = next(line for line in client.live.log.read_text().splitlines() if "no space's file names them" in line)
-    assert "dev" in named and "--existing-folder" in named
+    assert "dev" in named and "zonewiki space adopt" in named and "--existing-folder" not in named
 
 
 # ── Guides ───────────────────────────────────────────────────────────────────
