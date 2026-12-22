@@ -294,6 +294,7 @@ func TestClonesStoreRefusedTableNotThere(t *testing.T) {
 // not there yet, never a space the snapshot doesn't know closed; one
 // removed since is still there for that request.
 func TestClonesStorePlaceUnderTheSnapshot(t *testing.T) {
+	accessOnDiskOnly(t, "a clone is of a space's own repository (TestClonesStoreOtherOpenerNoOne)")
 	ac := spacesWiki(t)
 	ac.Settings().Clone = true
 	ac.SplitStores(place.SpaceStores, []storage.StoreKey{"main", "~/alice/journal"})

@@ -1,10 +1,9 @@
 package web
 
 import (
+	"context"
 	"net/url"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/store/storetest"
@@ -39,8 +38,8 @@ func TestSpacedSlugDoorsKeepAPrivateSpacesKey(t *testing.T) {
 	if body := d.do("alice", "GET", "/new?in="+url.QueryEscape("~/alice/home"), nil).Body.String(); !strings.Contains(body, `value="~/alice/home"`) {
 		t.Error("/new?in=~/alice/home doesn't name the folder")
 	}
-	for _, rel := range []string{"~/alice/home/renamed.md", "~/alice/home/notes/idea.md"} {
-		if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+	for _, rel := range []string{"~/alice/home/renamed", "~/alice/home/notes/idea"} {
+		if _, err := wk.Access.PageStore().Stat(context.Background(), rel); err != nil {
 			t.Errorf("%s: %v", rel, err)
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -161,9 +162,14 @@ func TestLayoutRulesAnotherSpacesTaskFilesInDevAreNoOnes(t *testing.T) {
 
 // layoutRulesEveryStore: ac (placeSpacedAccess) split again with a store
 // of every owner membersWiki has, each folder made, so a strict read of
-// every task file (FindStrict) finds each store there.
+// every task file (FindStrict) finds each store there; a wiki kept whole in
+// another store, never split, on its one store "" again, as TakeFolder has it.
 func layoutRulesEveryStore(t *testing.T, ac *Access) {
 	t.Helper()
+	if store.OpenerInUse() != nil {
+		ac.SplitStores(place.SpaceStores, []storage.StoreKey{""})
+		return
+	}
 	keys := []storage.StoreKey{"main", "~/alice/journal", "dev", "ops", "design", "product", "old"}
 	for _, u := range []string{"alice", "bob", "carol", "dana", "vera", "erin", "frank"} {
 		keys = append(keys, storage.StoreKey("~/"+u+"/home"))
