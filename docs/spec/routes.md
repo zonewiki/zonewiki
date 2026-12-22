@@ -24,6 +24,7 @@ A `<slug>` in a folder starting with `_` or `.` (`_assets/`, `_tasks/`, `.zone/`
 These are the folders `IterPages()` skips.
 Nor does a slug name a page through a symlink (a linked file or folder: 400), or with a `\`, a `:`, a folder or page name ending in `.` or a space, or one of Windows' device names (`aux`, `nul` …), which some file systems read as another name (A page is the file its name says in `docs/spec/security.md`); `IterPages()` lists none of them.
 For a `:`, a device's name or a `~` outside the users' folder (`~alice/x`, as the users' folders were spelled before `~/`) the 400 says why (`NameRefused`), `/history/`, `/revision/` and `/diff/` as `/page/` does.
+A page of a space the asker sees whose folder can't be read is none of these: the page, its preview, its editor and its past are 500 with "A part of the wiki you see couldn't be read …", a save or another change 500 with "Nothing was changed …"; who doesn't see the space gets the 404 of no page.
 A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 
 ### Pages and the editor

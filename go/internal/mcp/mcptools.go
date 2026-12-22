@@ -976,10 +976,14 @@ func (tl *Tools) anyPage(user asker.Asker, folder string, is func(slug string) b
 func listedWhole(listed []wiki.PageFile, err error) ([]wiki.PageFile, error) {
 	if err != nil {
 		oplog.Logf("the pages a tool goes by couldn't all be listed: %v", err)
-		return nil, ToolErr("Nothing was done: the wiki's pages couldn't all be listed (Zonewiki's log says why). Try again later.")
+		return nil, ToolErr(pagesUnlisted)
 	}
 	return listed, nil
 }
+
+// pagesUnlisted: a tool's refusal where the pages it goes by, or the page
+// it names, couldn't be asked of the store: no place named.
+const pagesUnlisted = "Nothing was done: the wiki's pages couldn't all be listed (Zonewiki's log says why). Try again later."
 
 // ── Dispatch ────────────────────────────────────────────────────────────────
 

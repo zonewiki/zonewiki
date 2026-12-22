@@ -73,8 +73,24 @@ func (ac *Access) PageNamed(slug string) bool {
 	if !ok {
 		return false
 	}
+	return ac.storeNaming(clean) == NameKept
+}
+
+// storeNaming: what the store says of clean, a name the rules pass
+// (SafeSlug): NameKept (its file, there or not, or storage.ErrNoFile),
+// NameUnkept where it refuses the name itself (storage.ErrNotExist: no
+// one's, a link or a file on the way; storage.NoPageFile), and for any
+// other error NameUnjudged: it couldn't say. It names no asker, so what it
+// says goes only to one who sees the place (nameFor).
+func (ac *Access) storeNaming(clean string) Naming {
 	_, err := ac.wikiPages().PagePath(context.Background(), clean)
-	return err == nil || errors.Is(err, storage.ErrNoFile)
+	switch {
+	case err == nil || errors.Is(err, storage.ErrNoFile):
+		return NameKept
+	case errors.Is(err, storage.ErrNotExist) || storage.NoPageFile(err):
+		return NameUnkept
+	}
+	return NameUnjudged
 }
 
 // Naming: what a door is told of a page's name, for one asker (NameFor).
@@ -87,9 +103,14 @@ const (
 	// NameUnseen: the asker doesn't see its place (CanSee): made, listed
 	// but not made, or no place at all, one answer, the store not asked.
 	NameUnseen
-	// NameUnkept: they see its place, and the store gives the name no
-	// file (PageNamed's no: a link on the way, a store that can't judge).
+	// NameUnkept: they see its place, and the store refuses the name (a
+	// link or a file on the way, a listed space with no store).
 	NameUnkept
+	// NameUnjudged: they see its place, and the store couldn't be asked (a
+	// folder it can't look into, a store not opened): neither a wrong name
+	// nor "not there". A door stays closed, and one that answers a person
+	// says that it couldn't be read (Pages.NameUnread).
+	NameUnjudged
 	// NameKept: they see its place and the store gives it (PageNamed's yes).
 	NameKept
 )
@@ -97,7 +118,7 @@ const (
 // NameFor: what the page slug's name is for user, the one gate of a door
 // that takes a typed name, asked before any other question of it: the
 // name rules (SafeSlug), then whether user sees its place (CanSee, which
-// reads no store and fails closed), and only then the store (PageNamed).
+// reads no store and fails closed), and only then the store (storeNaming).
 // For a name its asker doesn't see the store isn't asked at all, so no
 // answer, error, log line or cost tells a made place from one listed but
 // not made or from none (design 6e-probe). A folder's name is
@@ -121,10 +142,15 @@ func (ac *Access) nameFor(user Asker, slug string, placeOf func(string) place.Pl
 		return NameRefused
 	case !ac.Sees(placeOf(clean), user):
 		return NameUnseen
-	case !ac.PageNamed(clean):
-		return NameUnkept
 	}
-	return NameKept
+	return ac.storeNaming(clean)
+}
+
+// unjudged: the store couldn't be asked of slug (NameUnjudged), whoever
+// asks: for a check that refuses alike for all, telling no one why.
+func (ac *Access) unjudged(slug string) bool {
+	clean, ok := ac.SafeSlug(slug)
+	return ok && ac.storeNaming(clean) == NameUnjudged
 }
 
 // PagePathKey: the page slug's path in the wiki's folder, as a write's

@@ -311,7 +311,7 @@ func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) 
 // task files) one of a place they write (Writes). The web's mayCommit
 // asks the same, for its buttons and its routes' answers.
 func (pg *Pages) mayCommit(user access.Asker, rel string) bool {
-	if slug, page := strings.CutSuffix(rel, ".md"); page && pg.PageNamed(slug) {
+	if slug, page := strings.CutSuffix(rel, ".md"); page && (pg.PageNamed(slug) || pg.NameFor(user, slug) == access.NameUnjudged) {
 		return pg.CanWrite(user, slug)
 	}
 	return pg.Writes(pg.PlaceOf(rel), user)

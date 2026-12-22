@@ -495,8 +495,11 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 	if err != nil {
 		return "", err
 	}
-	if n := tl.wk.Access.NameFor(user, newFolder); n == access.NameRefused || n == access.NameUnkept {
+	switch tl.wk.Access.NameFor(user, newFolder) {
+	case access.NameRefused, access.NameUnkept:
 		return "", tl.unkeptName(newFolder, user)
+	case access.NameUnjudged:
+		return "", tl.nameUnread(newFolder, user)
 	}
 	if tl.wk.Access.ReadOnly(user, newFolder) {
 		return "", ToolErr(tl.wk.Access.ReadOnlyWhy(user, newFolder).String())

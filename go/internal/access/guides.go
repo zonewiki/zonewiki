@@ -631,6 +631,9 @@ func (ac *Access) MovePullsRefused(user Asker, moved map[string]string) error {
 	for slug, to := range moved {
 		from, dest := ac.PagePathKey(slug), ac.PagePathKey(to)
 		if from == "" || dest == "" {
+			if ac.unjudged(slug) || ac.unjudged(to) {
+				unread = errors.New("the store couldn't say what is at its name")
+			}
 			continue
 		}
 		text, _, err := ac.wikiPages().Read(context.Background(), path.Clean(slug))

@@ -25,7 +25,9 @@ func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
 	if sv.wk.Access.NameFor(rq.Who(), slug) != access.NameKept || rq.Sharing || !sv.wk.Shared.MayWatch(rq.Who()) || r.ParseForm() != nil {
-		http.NotFound(w, r)
+		if rq.Sharing || !sv.wk.Shared.MayWatch(rq.Who()) || !sv.refuseUnread(w, r, slug) {
+			http.NotFound(w, r)
+		}
 		return
 	}
 	if there, ok := sv.pageThere(w, r, rq, slug); !ok || !there {

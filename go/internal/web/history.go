@@ -156,7 +156,9 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	}
 	path := sv.wk.Access.PagePathKey(slug)
 	if path == "" {
-		badRequestPage(w)
+		if !sv.refuseUnread(w, r, slug) {
+			badRequestPage(w)
+		}
 		return
 	}
 	title, pageExists, ok := sv.historyTitle(w, r, rq, slug)
@@ -236,7 +238,9 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.
 	default:
 		id, isVersion := sv.wk.Shared.PageVersion(slug, sha)
 		if path = sv.wk.Access.PagePathKey(slug); !isVersion || path == "" {
-			badRequestPage(w)
+			if !sv.refuseUnread(w, r, slug) {
+				badRequestPage(w)
+			}
 			return "", "", "", nil, false
 		}
 		sha = id // as the page's log is looked in for it
@@ -443,7 +447,9 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	// name (404).
 	path := sv.wk.Access.PagePathKey(slug)
 	if path == "" {
-		http.NotFound(w, r)
+		if !sv.refuseUnread(w, r, slug) {
+			http.NotFound(w, r)
+		}
 		return
 	}
 	content, err := sv.wk.Pages.PageText(rq, slug)
@@ -516,7 +522,7 @@ func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFil
 // (visibleUncommitted) may read it alone. Content's CommitFile asks the
 // same itself (its mayCommit).
 func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
-	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && sv.wk.Access.PageNamed(slug) {
+	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && (sv.wk.Access.PageNamed(slug) || sv.wk.Access.NameFor(user, slug) == access.NameUnjudged) {
 		return sv.wk.Access.CanWrite(user, slug)
 	}
 	return sv.wk.Access.Writes(sv.wk.Access.PlaceOf(f.Filepath), user)

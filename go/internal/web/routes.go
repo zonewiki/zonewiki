@@ -249,7 +249,9 @@ type notesView struct {
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if sv.wk.Access.NameFor(rq.User, slug) != access.NameKept || sv.wk.Pages.HiddenPage(rq, slug) {
-		http.NotFound(w, r)
+		if sv.wk.Pages.HiddenPage(rq, slug) || !sv.refuseUnread(w, r, slug) {
+			http.NotFound(w, r)
+		}
 		return
 	}
 	content, err := sv.wk.Pages.PageText(rq, slug)
@@ -692,10 +694,12 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 
 // tickedThere: the page a box is ticked on is there (PageThere); answered
 // where not (404, a name no page may have too) or where the store couldn't
-// tell (500).
+// tell (500, nameUnread where it couldn't be asked of the name).
 func (sv *Server) tickedThere(w http.ResponseWriter, r *http.Request, slug string) bool {
 	if sv.wk.Access.NameFor(userOf(r), slug) != access.NameKept {
-		http.NotFound(w, r)
+		if !sv.refuseUnread(w, r, slug) {
+			http.NotFound(w, r)
+		}
 		return false
 	}
 	there, ok := sv.pageThere(w, r, nil, slug)

@@ -179,7 +179,7 @@ var accessForDoors = []string{
 	// rules, then whether they see its place, then the store, so a place
 	// they can't see answers as one that isn't there; the MCP and web
 	// doors ask it before the store of a name they're handed.
-	"Access.FolderNameFor", "Access.NameFor", "Naming", "NameRefused", "NameUnseen", "NameUnkept", "NameKept",
+	"Access.FolderNameFor", "Access.NameFor", "Naming", "NameRefused", "NameUnseen", "NameUnkept", "NameUnjudged", "NameKept",
 	// Who has My tasks, one rule for the tasks' seed and the doors that
 	// draw My tasks, its links and its views (a viewer has none).
 	"Access.HasMyTasks",

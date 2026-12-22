@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
@@ -141,7 +142,14 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, tl.wk.Store.Layout().Slug(raw)} {
-		if slug == "" || tl.wk.Access.NameFor(user, slug) != access.NameKept {
+		if slug == "" {
+			continue
+		}
+		switch tl.wk.Access.NameFor(user, slug) {
+		case access.NameKept:
+		case access.NameUnjudged:
+			return "", tl.nameUnread(slug, user)
+		default:
 			continue
 		}
 		there, err := tl.wk.Pages.PageThere(nil, slug)
@@ -251,8 +259,18 @@ func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
 		return slug, nil
 	case access.NameUnseen:
 		return "", ToolErr(tl.NotYours(slug, user))
+	case access.NameUnjudged:
+		return "", tl.nameUnread(slug, user)
 	}
 	return "", tl.unkeptName(slug, user)
+}
+
+// nameUnread: what a tool answers user, who sees slug's place, where the
+// store couldn't be asked of it (access.NameUnjudged): pagesUnlisted, never
+// "No page"; why in the log.
+func (tl *Tools) nameUnread(slug string, user asker.Asker) error {
+	oplog.Logf("a page a tool names couldn't be looked up: %v", tl.wk.Pages.NameUnread(user, slug, slug))
+	return ToolErr(pagesUnlisted)
 }
 
 // unkeptName: the refusal of a name outside the wiki or in a folder

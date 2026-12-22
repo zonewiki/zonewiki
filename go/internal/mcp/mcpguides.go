@@ -103,7 +103,11 @@ func (tl *Tools) guideText(r access.GuideReading, slug string, user asker.Asker,
 // store couldn't say: never "no page", so a guide that can't be read
 // refuses the write it is for (guidesFor).
 func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bool, err error) {
-	if tl.wk.Access.NameFor(user, slug) != access.NameKept {
+	switch tl.wk.Access.NameFor(user, slug) {
+	case access.NameKept:
+	case access.NameUnjudged:
+		return "", false, fmt.Errorf("the guide %s couldn't be read: %w", slug, tl.nameUnread(slug, user))
+	default:
 		return "", false, nil
 	}
 	text, there, err = tl.wk.Pages.GuideText(slug)
@@ -388,7 +392,9 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 		switch tl.wk.Access.FolderNameFor(user, folder) {
 		case access.NameUnseen:
 			return "", ToolErr(strconv.Quote(folder) + strings.TrimPrefix(tl.NotYours(probe, user), strconv.Quote(probe)))
-		case access.NameUnkept: // where the store couldn't judge it, not said to be none
+		case access.NameUnjudged:
+			return "", tl.nameUnread(probe, user)
+		case access.NameUnkept: // where the pages there can't be listed, not said to be none
 			if _, err := tl.anyPage(user, folder, func(slug string) bool { return strings.HasPrefix(slug, folder+"/") }); err != nil {
 				return "", err
 			}

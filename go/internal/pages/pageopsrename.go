@@ -162,16 +162,8 @@ func (pg *Pages) checkFolderPages(user access.Asker, folder, newFolder, yes stri
 	if err := pg.nameRefusal(user, pg.FolderNameFor(user, newFolder), newFolder+"/page", newFolder, true, nil); err != nil {
 		return nil, err
 	}
-	// The source through the gate too (check F1): a folder of a place user
-	// doesn't see isn't listed, so the store's answer can't tell them
-	// whether it is there; to them it is none, as a name with a line break.
-	// One they see that the store can't judge is told so, as the target.
-	switch pg.FolderNameFor(user, folder) {
-	case access.NameUnkept:
-		return nil, pg.UnsafeRefusal(user, folder+"/page", folder, true)
-	case access.NameKept:
-	default: // NameRefused, NameUnseen and any other: none to them (fail closed)
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
+	if err := pg.folderSourceRefusal(user, folder); err != nil {
+		return nil, err
 	}
 	pages, listErr := pg.movingPages(context.Background(), user, folder)
 	if listErr != nil && !storage.OnlySkipped(listErr) {
@@ -227,6 +219,23 @@ func (pg *Pages) checkFolderPages(user access.Asker, folder, newFolder, yes stri
 	return paths, nil
 }
 
+// folderSourceRefusal: the source of a folder's move through the name gate,
+// as its target (check F1): a folder of a place user doesn't see isn't
+// listed, so the store's answer can't tell them whether it is there; to
+// them it is none, as a name with a line break. One they see that the store
+// refuses, or couldn't be asked of, is told so.
+func (pg *Pages) folderSourceRefusal(user access.Asker, folder string) error {
+	switch pg.FolderNameFor(user, folder) {
+	case access.NameKept:
+		return nil
+	case access.NameUnkept:
+		return pg.UnsafeRefusal(user, folder+"/page", folder, true)
+	case access.NameUnjudged:
+		return pg.NameUnread(user, folder+"/page", folder)
+	}
+	return refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // NameRefused, NameUnseen and any other: none to them (fail closed)
+}
+
 // folderMoveTarget: whether a page is at n already, where the page slug
 // of folder, which user sees, moves to; refused where user may not change
 // either (one they see and may not change says why: a space they read
@@ -237,11 +246,11 @@ func (pg *Pages) folderMoveTarget(user access.Asker, folder, slug, n string) (bo
 		if pg.ReadOnly(user, s) && pg.PageNamed(s) {
 			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, s))
 		} else if !pg.CanWrite(user, s) {
-			return false, refusal.Refuse(msgFolderMoveNotYours, folder)
+			return false, pg.unreadOr(user, s, refusal.Refuse(msgFolderMoveNotYours, folder))
 		}
 	}
 	if !pg.PageNamed(n) {
-		return false, refusal.Refuse(msgFolderMoveCantBePage, n)
+		return false, pg.unreadOr(user, n, refusal.Refuse(msgFolderMoveCantBePage, n))
 	}
 	return pg.PageInStore(context.Background(), n)
 }

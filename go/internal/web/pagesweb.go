@@ -42,18 +42,46 @@ func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *shared.
 // page by its name, asked of the asker before the store is: 404 for a
 // name whose place they don't see, as refusePage's for no page at all, so
 // a made place, a listed one not made and none answer alike; badPageName
-// for a name its rules or the store refuse. False: the name is kept, go
-// ahead (its path may be taken now).
+// for a name its rules or the store refuse; and in words that it couldn't
+// be read where the store couldn't be asked (nameUnread). False: the name
+// is kept, go ahead (its path may be taken now).
 func (sv *Server) refuseNamed(w http.ResponseWriter, r *http.Request, slug string) bool {
 	switch sv.wk.Access.NameFor(userOf(r), slug) {
 	case access.NameKept:
 		return false
 	case access.NameUnseen:
 		http.NotFound(w, r)
+	case access.NameUnjudged:
+		sv.nameUnread(w, r, slug)
 	default:
 		sv.badPageName(w, slug)
 	}
 	return true
+}
+
+// refuseUnread: nameUnread where the store couldn't be asked of slug, whose
+// place the asker sees (access.NameUnjudged), for a door whose own answer
+// would say that there is no such page. False: not so, nothing answered.
+func (sv *Server) refuseUnread(w http.ResponseWriter, r *http.Request, slug string) bool {
+	if sv.wk.Access.NameFor(userOf(r), slug) != access.NameUnjudged {
+		return false
+	}
+	sv.nameUnread(w, r, slug)
+	return true
+}
+
+// nameUnread answers who sees slug's place that the store couldn't be asked
+// of it (access.NameUnjudged), its error in the log alone: 500, a page
+// asked for as any part that can't be shown (partUnread), a change as one
+// that changed nothing (writeFailed), on which the editor keeps its text
+// and tries again.
+func (sv *Server) nameUnread(w http.ResponseWriter, r *http.Request, slug string) {
+	err := sv.wk.Pages.NameUnread(userOf(r), slug, slug)
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		partUnread(w, r, err, "")
+		return
+	}
+	writeFailed(w, r, err)
 }
 
 // refuseWrite answers a change to a page the user may not change: 404, as

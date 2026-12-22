@@ -39,12 +39,13 @@ func (sv *Server) writesPages(h func(ph shared.PagesHeld, w http.ResponseWriter,
 }
 
 // pageFailed answers a route whose operation failed: a refusal as its
-// status, anything else as a 500.
+// status, anything else as a 500 (writeFailed: in words where nothing was
+// changed).
 func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 	pe, ok := refusal.RefusalOf(err)
 	switch {
 	case !ok:
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 	case pe.Kind == refusal.RefusedNotFound:
 		http.NotFound(w, r)
 	case pe.Kind == refusal.RefusedFull, pe.Kind == refusal.RefusedReadOnly, pe.Kind == refusal.RefusedConflict, pe.Kind == refusal.RefusedTooLarge:

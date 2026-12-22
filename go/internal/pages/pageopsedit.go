@@ -164,8 +164,37 @@ func (pg *Pages) nameRefusal(user access.Asker, named access.Naming, probe, name
 		return pagefiles.UnsafeRefusal(pg.Layout(), name, quoted)
 	case access.NameUnseen:
 		return unseen
+	case access.NameUnjudged:
+		return pg.NameUnread(user, probe, name)
 	}
 	return pg.UnsafeRefusal(user, probe, name, quoted)
+}
+
+// NameUnread: why slug's name couldn't be judged for user, who sees its
+// place and was answered NameUnjudged: the store's error (pathUnjudged, of
+// name), or, where the store answers again by now, only that it didn't.
+// Never a refusal of the name; it says that nothing was changed
+// (pagefiles.NothingChanged), and no name.
+func (pg *Pages) NameUnread(user access.Asker, slug, name string) error {
+	if err := pg.pathUnjudged(user, slug, name); err != nil {
+		return err
+	}
+	return pagefiles.NothingWritten(nameUnreadWhy, errors.New("the store couldn't be asked a moment ago"))
+}
+
+// nameUnreadWhy: what a write says that stopped as the store couldn't be
+// asked of its page (NothingWritten), naming no page and no place.
+const nameUnreadWhy = "a part of the wiki couldn't be read"
+
+// unreadOr: refused, the refusal of a write that asks for slug, a name the
+// store didn't give a file; but NameUnread's error where user sees slug's
+// place and the store couldn't be asked, which refused would call wrong or
+// missing.
+func (pg *Pages) unreadOr(user access.Asker, slug string, refused error) error {
+	if pg.NameFor(user, slug) == access.NameUnjudged {
+		return pg.NameUnread(user, slug, slug)
+	}
+	return refused
 }
 
 // UnsafeRefusal: why SafePath gave probe, a page's slug or a page's in
@@ -192,7 +221,9 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 // for). The error only to a user who sees slug's place, the file in the
 // way only to one who may write slug (one who may not is told what they'd
 // be told anyway, of nothing on the disk); nil otherwise, the store not
-// asked for who doesn't see it, and where it says no page is there.
+// asked for who doesn't see it, and where it says no page is there. A
+// store that couldn't be asked is said as a write that changed nothing
+// (nameUnreadWhy), the store's error kept in it for the log.
 func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
 	if _, named := pg.SafeSlug(slug); !named || !pg.CanSee(user, slug) {
 		return nil
@@ -203,8 +234,10 @@ func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
 		return refusal.Refuse(msgPageFileInWay, name)
 	case err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
 		return nil
+	case storage.NoPageFile(err): // the name's own fault, no store's
+		return err
 	}
-	return err
+	return pagefiles.NothingWritten(nameUnreadWhy, err)
 }
 
 // pageTaken: nil where no page is at slug, a name user may write (the
@@ -702,7 +735,7 @@ func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target 
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
 	if pg.NameFor(rq.User, slug) != access.NameKept || !slices.Contains(pg.SameNamePages(rq, slug, MaxSameName), target) {
-		return refusal.Refuse(msgPageNotLookedFor, target, slug)
+		return pg.unreadOr(rq.User, slug, refusal.Refuse(msgPageNotLookedFor, target, slug))
 	}
 	// A page there, or one the store couldn't say isn't, is not what was
 	// looked for; the error only logged, the refusal the same as for a

@@ -391,16 +391,27 @@ func (pg *Pages) UndoFileRefusal(user access.Asker, v, short string, c history.F
 			return false, none
 		}
 		return false, nil // its A and D are no page moved
-	} else if !isPage || !pg.PageNamed(slug) {
-		what := msgUndoWhatFiles.With()
-		if taskfiles.IsTaskFile(c.Path) {
-			what = msgUndoWhatTaskFiles.With()
-		}
-		return false, refusal.Refuse(msgUndoOtherFiles, short, what)
-	} else if !pg.CanWrite(user, slug) {
-		return false, pg.RefuseNotWritable(user, slug, msgUndoNoChange.With(v))
 	}
-	return true, nil
+	named := access.NameRefused // no page's: another file
+	if isPage {
+		named = pg.NameFor(user, slug)
+	}
+	switch named {
+	case access.NameKept:
+		if !pg.CanWrite(user, slug) {
+			return false, pg.RefuseNotWritable(user, slug, msgUndoNoChange.With(v))
+		}
+		return true, nil
+	case access.NameUnseen: // before the store is asked, so it says the same whatever is there
+		return false, pg.RefuseNotWritable(user, slug, msgUndoNoChange.With(v))
+	case access.NameUnjudged:
+		return false, pg.NameUnread(user, slug, slug)
+	}
+	what := msgUndoWhatFiles.With()
+	if taskfiles.IsTaskFile(c.Path) {
+		what = msgUndoWhatTaskFiles.With()
+	}
+	return false, refusal.Refuse(msgUndoOtherFiles, short, what)
 }
 
 // undoStep: a page or an upload an undo writes: its text or bytes before

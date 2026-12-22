@@ -262,7 +262,7 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, 
 		if target == "" {
 			return appendPlan{}, refusal.Refuse(msgNoteTargetMissing)
 		}
-		return appendPlan{}, refusal.Refuse(msgNoteNoTarget, target)
+		return appendPlan{}, pg.unreadOr(user, target, refusal.Refuse(msgNoteNoTarget, target))
 	case target == slug:
 		return appendPlan{}, refusal.Refuse(msgNoteTargetIsNote)
 	case heading == "":
