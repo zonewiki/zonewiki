@@ -1068,6 +1068,8 @@ A part's functions go back into `app` for the others.
 Read this before changing `public/style.css`, `public/tasks.css` or a page's look (Styling in `AGENTS.md` is the short form).
 
 - Widths: a page's text at most 42rem (`--text-w`) on a sheet of 48rem (`--sheet-w`), centred; code, tables and images may go wider (Middle: the text in `docs/spec/routes.md`).
+- `--nav-w` on `:root` is the width of the navigation at the window's left, `0px` as there is none yet.
+  What is fixed at the window's centre (the selection bar, the undo toast, the search's bar from 641px) goes by it: `left: calc(50% + var(--nav-w) / 2)`, in a page's column too, as a fixed element is placed by the window there (measured in Chromium 153 and Firefox 155).
 - A page's own text (`article.page-content[data-rendered]`, the visual editor, the preview) is `--text-page`: 16px / 1.6 on a phone and on paper, 18px from 641px, set in one rule; its lists, quotes and callouts set no size of their own.
   `.page-content` without `data-rendered` is around other views' content too, which stays at 16px, and a task list in a page has the tasks' 14px.
 - Font: system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`), 16px on every screen (phones too), line height 1.6.

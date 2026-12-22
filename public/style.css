@@ -448,10 +448,13 @@ html.sharing :is(
 
 /* ── Main ──────────────────────────────────────────────────────────────────── */
 
+:root {
+  --nav-w: 0px;   /* the navigation at the window's left; the bars centred in the window stand in the middle of what it leaves */
+  --main-pad: 1.5rem;   /* main's side padding; the top row aligns to it */
+  --main-pad-top: 1.5rem;   /* and its top padding: what lies over the row too */
+}
 main {
   position: relative;
-  --main-pad: 1.5rem;   /* its side padding; the top row aligns to it */
-  --main-pad-top: 1.5rem;   /* and its top padding: what lies over the row too */
   max-width: 800px;
   margin: 0 auto;
   padding: var(--main-pad-top) var(--main-pad) 4rem;
@@ -599,7 +602,7 @@ main {
   main:has(> .page-grid > .rail > .rail-links) .breadcrumb-right { display: none; }
 }
 @media screen and (min-width: 1320px) {
-  main { --main-pad: 2rem; }
+  :root { --main-pad: 2rem; }
 }
 
 /* A table that can't be as narrow as the sheet, or as the list item or quote
@@ -1664,7 +1667,8 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   .module-switch .module-menu-btn[aria-current] {
     background: var(--picked); color: var(--fg); font-weight: 600;
   }
-  .module-switch + .breadcrumb-sep {
+  /* The first one: the menus' boxes can stand between. */
+  .module-switch ~ .breadcrumb-sep:nth-child(1 of .breadcrumb-sep) {
     align-self: stretch; width: 1px; margin: .2rem .5rem;
     background: var(--border); font-size: 0;
   }
@@ -3513,7 +3517,8 @@ main > .sheet > h2.changes-day {
   /* 16px on phones too: smaller reads poorly held in the hand (iOS uses 17). */
   body { font-size: var(--text-body); }
 
-  main { --main-pad: 1rem; padding: var(--main-pad-top) var(--main-pad) 3rem; }
+  :root { --main-pad: 1rem; }
+  main { padding: var(--main-pad-top) var(--main-pad) 3rem; }
   /* What is scrolled to (a field focused, a button found) stops above the
      bottom tab bar below, not under it. */
   html { scroll-padding-bottom: 4.5rem; }
@@ -3596,14 +3601,14 @@ main > .sheet > h2.changes-day {
   /* The badges' row already spaces the page from the top edge, so main's
      own top padding shrinks: always, not when the badge shows (that moved
      the page up as it came). */
-  body:has(.top-badges > *) main { --main-pad-top: .5rem; }
+  :root:has(.top-badges > *) { --main-pad-top: .5rem; }
   /* That row is only for a view without the top actions (the pages
      before a login). Every other view has the top bar, as on desktop:
      the breadcrumb, the uncommitted count, and at the right end the
      menu's button, the round initial or Sign in for a visitor, with the
      bell; nothing else of the top actions (Search is the tab bar's,
      sharing mode a desktop's). */
-  body main:has(> .top-bar > .top-actions) { --main-pad-top: .75rem; }
+  :root:has(> body > main > .top-bar > .top-actions) { --main-pad-top: .75rem; }
   .top-bar > .breadcrumb { margin-right: 0; }
   .top-actions :is(.top-search, .top-sharing) { display: none; }
   .top-actions .top-user { margin-left: 0; }
@@ -3672,7 +3677,7 @@ main > .sheet > h2.changes-day {
 
 .task-undo-toast {
   display: flex; align-items: center; gap: .75rem;
-  left: 50%; right: auto; transform: translateX(-50%);
+  left: calc(50% + var(--nav-w) / 2); right: auto; transform: translateX(-50%);
 }
 .task-undo-btn {
   font-size: var(--text-xs); padding: .2rem .6rem; font-weight: 600;
@@ -3696,13 +3701,13 @@ mark.search-hl.current {
 .search-hl-bar {
   position: fixed;
   bottom: 1rem;
-  left: 50%;
+  left: calc(50% + var(--nav-w) / 2);
   transform: translateX(-50%);
   z-index: 50;
   display: flex;
   align-items: center;
   gap: .5rem;
-  max-width: calc(100% - 2rem);
+  max-width: calc(100% - var(--nav-w) - 2rem);
   padding: .35rem .5rem .35rem .8rem;
   background: var(--surface);
   color: var(--fg);

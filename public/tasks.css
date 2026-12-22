@@ -968,8 +968,8 @@ div.task-card-comment > .task-comment-when { display: block; }
 /* Selection bar (tasks.js syncSelBar): while several tasks are selected, at
    the bottom of the window; toasts move up above it. */
 .tasks-selbar {
-  position: fixed; z-index: 900; left: 50%; bottom: 1.5rem; transform: translateX(-50%);
-  display: flex; align-items: center; gap: .4rem; max-width: calc(100vw - 2rem);
+  position: fixed; z-index: 900; left: calc(50% + var(--nav-w) / 2); bottom: 1.5rem; transform: translateX(-50%);
+  display: flex; align-items: center; gap: .4rem; max-width: calc(100vw - var(--nav-w) - 2rem);
   padding: .4rem .45rem .4rem .9rem;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-l);
   box-shadow: var(--float-shadow); font-size: var(--text-s);

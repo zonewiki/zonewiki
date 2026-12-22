@@ -12,7 +12,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still, today_tabs, wait_until
+from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, list_page, open_tab, still, today_tabs, wait_until
 from editor_driver import page_editor
 from test_visual_editor import visual_editor_default
 from tests import layout
@@ -849,6 +849,39 @@ def test_top_row_stays_put_across_views_on_big_screens(new_page, wiki):
         header = box_of(page.locator(".page-header").first)
         rows.append((round(sw["x"]), round(ta["x"] + ta["width"]), round(header["x"] + header["width"] / 2)))
     assert len(set(rows)) == 1, rows
+
+
+@pytest.mark.parametrize("width, nav", [(641, 0), (641, 56), (1024, 232), (1440, 232)])
+def test_the_bars_stand_in_the_middle_of_the_room_beside_the_navigation(page, wiki, width, nav):
+    """The selection bar (on /tasks and in a page, whose column is a size
+    container), a toast and the search's bar: centred in what --nav-w leaves
+    of the window, and inside it however long the words searched for."""
+    page.set_viewport_size({"width": width, "height": 800})
+    list_page(page, wiki, "main/plans", "# Plans\n\n## One\n\n## Two\n\n## Three\n\n[[tasks: list=garden]]\n")
+    for title in ("Order seeds", "Dig the bed"):
+        page.request.post("/api/tasks", data={"title": title, "list": "garden", "start_date": _today()})   # started: Unplan too
+    word = "pneumonoultramicroscopicsilicovolcanoconiosis"
+    wiki.write("main/long", f"# Long\n\n## First\n\n{word} {word} {word}\n")
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+
+    def in_the_room(selector):
+        bar = page.locator(selector)
+        expect(bar).to_be_visible()
+        page.evaluate("w => document.documentElement.style.setProperty('--nav-w', w + 'px')", nav)
+        b = box_of(bar)
+        assert abs(b["x"] + b["width"] / 2 - (nav + width) / 2) < 1, (selector, b)
+        assert b["x"] >= nav + 15 and b["x"] + b["width"] <= width - 15, (selector, b)
+
+    for url in ("/tasks?list=garden&view=open", "/page/main/plans"):
+        page.goto(url)
+        page.locator(".task-item .task-title").first.click()
+        page.locator(".task-item .task-title").last.click(modifiers=["Shift"])
+        in_the_room(".tasks-selbar:visible")
+    page.goto(f"/page/main/long?hl={word}+{word}+{word}")
+    in_the_room(".search-hl-bar")
+    page.locator("article h2").hover()
+    page.locator("article h2 .heading-link").click()
+    in_the_room(".task-undo-toast")
 
 
 def test_editor_badges_clear_of_the_breadcrumb(page, wiki):

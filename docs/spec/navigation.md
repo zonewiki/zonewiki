@@ -304,9 +304,10 @@ The server marks the matching `.module-link`s `aria-current="page"` (`moduleLink
 
 ### Module switcher
 
-The **module switcher** (`switch` in `templates/partials/modules.html`, `.breadcrumb-home.module-switch`) is the root of every breadcrumb: the logo + Wiki, Tasks, and Notes, signed in Wiki · Private, then Tasks · Notes (`.module-group`, one pill each).
+The **module switcher** (`module_switch` in `templates/partials/modules.html`, `nav.breadcrumb-home.module-switch`) is the root of every breadcrumb: the logo + Wiki, Tasks, and Notes, signed in Wiki · Private, then Tasks · Notes (`.module-group`, one pill each).
 Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has the logo alone, in no pill, before the others.
-On desktop it is set apart from the crumbs as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›` (`.module-switch + .breadcrumb-sep`).
+On desktop it is set apart from the crumbs as a control: bordered white pills (`--surface`) with the current module shaded, and the first separator drawn as a thin vertical divider instead of `›`.
+The menus of Spaces and Private (`module_menus`, `.spaces-menu`) stand right after the switcher's `nav`, not in it: **Tab** from an open one closes it and goes on to the path.
 On phones and in the editor only the logo shows (the way home).
 
 The breadcrumb shows where the view is, as the server draws it, and no script adds to it: the place or the main space, the folders, the page.
@@ -328,7 +329,7 @@ Its height is one CSS variable, `--top-bar-h` (the 2.25rem row and a .5rem band 
 While the editor is open (`body.editing`, at every width) the whole bar sticks where it is (`--top-bar-top` from the window's top, below a wiki notice; the page's colour above and beside it covers what scrolls there), so it doesn't move when the text scrolls; what sticks under it (the right column, the markdown format bar, the preview) starts below it, and what the browser scrolls to, the visual editor's caret too, stops below it (the root's `scroll-padding-top`).
 That padding also takes the editor's bar (`--edit-bar-h`, on a phone too) and a line more, so the line typed on or moved to with the arrows stays in view; no script measures the caret.
 Where the path has less room than its separators and "…" need (about 641px), it runs on under the badges and the top actions, which lie over it on the page's colour and keep their clicks.
-A view without a path (search, a new page) has the bar over its top, out of the flow, at `main`'s padding (`--main-pad-top`, `--main-pad`); a view without the top actions has no bar row (`display: contents`): on desktop its badges and 🌐 lie over the row's place, out of the flow, so its content starts where it would without them.
+A view without a path (search, a new page) has the bar over its top, out of the flow, at `main`'s padding (`--main-pad-top`, `--main-pad`, set on `:root`); a view without the top actions has no bar row (`display: contents`): on desktop its badges and 🌐 lie over the row's place, out of the flow, so its content starts where it would without them.
 
 The **top actions** (desktop, `templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end,
 in this order:
@@ -366,7 +367,7 @@ a private or a group's page starts from a link on a page of that place, whose ed
 
 The **action bar** (`action_bar` in `templates/partials/modules.html`, `nav.action-buttons`) is the phone's: three groups set apart by dividers (`.action-sep`), as on desktop:
 
-- the modules (`.action-module`; signed in a divider between Wiki · Private and Tasks · Notes);
+- the modules (`.action-module`, each drawn by `nav_item`; signed in a divider between Wiki · Private and Tasks · Notes);
 - the two "new" actions (`icon_new_note`, `icon_new_task`; on desktop only their shortcuts), **Note** (`.action-new-note`, a new note, `openNewNote`, `c n`) and **Task** (`.action-task`, a new task);
 - and **Search** (`.action-search`, Ctrl+P, `openSearchModal`).
 

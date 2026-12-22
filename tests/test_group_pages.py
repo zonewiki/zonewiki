@@ -848,7 +848,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert 'data-module="spaces"' in plans and 'data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current' not in plans
     # One space: the pill is called by it, and there is no menu.
     switch = plans.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">dev</span>' in switch and "spaces-menu" not in switch
+    assert '<span class="module-label">dev</span>' in switch and "spaces-menu" not in plans
     assert '<span class="action-label">Spaces</span>' in plans              # the phone's tab keeps the word
     # In several spaces, Spaces goes to the list of them.
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
@@ -857,7 +857,8 @@ def test_the_place_is_named_not_the_path(client, wiki):
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
     assert '<span class="module-label">Spaces</span>' in switch              # several: the pill says Spaces, and has them as a menu
-    assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', switch) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
+    assert "menuitem" not in switch                                          # beside the switcher's nav, not in it
+    assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
     assert re.findall(r'data-group="([\w-]+)"', body) == ["dev", "ops", "product"] and '"><span class="group-name">' not in body   # no link: a group is people
     who = lambda g: " ".join(re.sub(r"<[^>]+>", "", body.split('data-group="%s"' % g, 1)[1].split('<span class="group-who">', 1)[1].split('<span class="group-pages">', 1)[0]).split())
     assert who("dev") == "alice, carol, vera" and who("product") == "everyone in dev (alice, carol, vera)"   # by which way
@@ -871,6 +872,13 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert "👥" not in client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
 
 
+def _menu_in(html):
+    """The switcher's first menu (Spaces, before Private) in a page's HTML,
+    right after the switcher's nav; empty without one."""
+    after = html.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[1].split('class="breadcrumb-sep"', 1)[0]
+    return after.split('class="spaces-menu ', 1)[1].split("</div>", 1)[0] if 'class="spaces-menu ' in after else ""
+
+
 def _switcher(client):
     """The switcher's Spaces pill on a page, as (its label, its menu's
     links as (href, text)), or None without the pill; and whether the
@@ -878,7 +886,7 @@ def _switcher(client):
     body = html.unescape(client.get("/page/main/plans", headers=HOST).get_data(as_text=True))
     switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
     pill = re.search(r'data-module="spaces"[^>]*>.*?<span class="module-label">([^<]*)</span>', switch, re.S)
-    menu = switch.split('class="spaces-menu ', 1)[1] if 'class="spaces-menu ' in switch else ""
+    menu = _menu_in(body)
     links = re.findall(r'<a href="([^"]*)" role="menuitem"[^>]*>([^<]*)</a>', menu)
     return (pill.group(1), links) if pill else None, "spaces-menu-filter" in menu
 
@@ -935,9 +943,7 @@ RECENT = "zone-recent-spaces"
 def _menu(client):
     """The switcher's Spaces menu as the page's HTML says it (the order the
     server gives, which the menu keeps without JavaScript too)."""
-    body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
-    switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
-    return switch.split('class="spaces-menu ', 1)[1] if 'class="spaces-menu ' in switch else ""
+    return _menu_in(client.get("/page/main/plans", headers=HOST).get_data(as_text=True))
 
 
 def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):

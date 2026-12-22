@@ -325,6 +325,17 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     expect(menu).to_be_hidden()
     expect(pill).to_be_focused()
     assert page.url.endswith("/page/main/index")
+    # Tab closes it and goes on to the path, which the menu stands before; the path keeps its divider.
+    wiki.write(layout.space("ops", "sub/deep"), "# Deep\n")
+    page.goto(f"/page/{layout.space("ops", "sub/deep")}")
+    pill.click()
+    expect(menu.get_by_role("menuitem").first).to_be_focused()
+    menu.get_by_role("menuitem").last.focus()
+    page.keyboard.press("Tab")
+    expect(menu).to_be_hidden()
+    expect(page.locator(".breadcrumb > a").first).to_be_focused()
+    assert box_of(page.locator(".breadcrumb-sep").first)["width"] <= 1.5 < box_of(page.locator(".breadcrumb-sep").nth(1))["width"]
+    page.goto("/page/main/index")
     pill.click()
     menu.get_by_role("menuitem", name="👥 ops").click()
     page.wait_for_url(f"**/page/{layout.space("ops", "index")}")
