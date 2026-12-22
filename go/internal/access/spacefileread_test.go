@@ -185,3 +185,25 @@ func TestHasPrivateSpaceFilesInAnyCaseAndUnread(t *testing.T) {
 		mustDo(t, os.Chmod(dir, 0o700))
 	}
 }
+
+// The spaces' files' folder a link that leads nowhere (a disk not
+// mounted) is an error, never "no file", which would hand a private space
+// to whoever takes the name; no folder at all is none.
+func TestHasPrivateSpaceFilesPastADanglingLink(t *testing.T) {
+	ac := spacesWiki(t)
+	writeSpaceFile(t, ac, "~fay/journal", "title = Secret\n")
+	dir := ac.StatePath(people.SpaceFilesDir)
+	away := filepath.Join(t.TempDir(), "disk")
+	mustDo(t, os.Rename(dir, away))
+	if has, err := ac.HasPrivateSpaceFiles("fay"); has || err != nil {
+		t.Errorf("no folder: %v, %v; want none", has, err)
+	}
+	mustDo(t, os.Symlink(away, dir))
+	if has, err := ac.HasPrivateSpaceFiles("fay"); !has || err != nil {
+		t.Errorf("the disk mounted: %v, %v; want the file there", has, err)
+	}
+	mustDo(t, os.Rename(away, away+".off"))
+	if has, err := ac.HasPrivateSpaceFiles("fay"); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the link leads nowhere: %v, %v; want an error, not not there", has, err)
+	}
+}
