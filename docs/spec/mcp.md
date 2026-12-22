@@ -381,7 +381,10 @@ A wiki kept in a repository per space greps with git all the same: the router's 
 The store the SQLite build keeps (one, the whole wiki) has no grep of its own: its pattern is a Go regexp, and the result says so.
 
 **The regex reads only what its asker sees.**
-The store is given a scope (`seenScope`) of the folders of `SeenFolders` (`go/internal/access/access.go`), and no other: the wiki's top, its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case), with Zonewiki's own folders (`_…`, `.…`) left out at every depth, and at the top the pages the asker doesn't see left out (`UnseenAtTop`: a page named `spaces`, `private` or `groups`); the git store writes it as pathspecs (`grepPathspecs` in `go/internal/gitstore/grep.go`) and keeps a hit only where the scope covers its page, and `GrepPages` again only where the asker sees it.
+The store is given a scope (`SeenScope`) of the folders of `SeenFolders` (`go/internal/access/access.go`), and no other: the folder of each space the asker sees (`main`, `dev`, `~/alice/home`), whole, with Zonewiki's own folders (`_…`, `.…`) left out at every depth.
+In the layout before a repository per space, it is the wiki's top without the pages there the asker doesn't see (`UnseenAtTop`: a page named `spaces`), its shared folders, and in `spaces/` the folders of the places the asker sees (judged as `PlaceOf` judges, in lower case).
+A folder of a space the asker sees that can't be listed refuses the grep; an entry that is no page is passed over (A listing of the pages in `docs/spec/security.md`).
+The git store writes it as pathspecs (`grepPathspecs` in `go/internal/gitstore/grep.go`) and keeps a hit only where the scope covers its page, and `GrepPages` again only where the asker sees it.
 A folder made since they were listed isn't searched.
 Filtering the hits afterwards wasn't enough: a pattern that gives up only on a line holding a word (`^(?=.*word)(?:.|.)*(*FAIL)`) failed only where that word was, so the error read other users' pages, uploads and drafts a guess at a time.
 
