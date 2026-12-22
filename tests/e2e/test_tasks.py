@@ -497,8 +497,35 @@ def test_long_tab_names_dont_push_the_toolbar_down(page, wiki):
     expect(page.locator(".tasks-cut")).to_be_visible()
     wait_until(page, lambda: header_lines(page)["field"] >= 159)
     now = header_lines(page)
-    assert now["lines"] == 1 and "wrap" not in now["fit"] and now["tabs"] >= 1, now
+    assert now["lines"] == 1 and "wrap" not in now["fit"] and now["tabs"] < 3, now
     expect(page.locator(".tasks-tabs-more")).to_be_visible()
+
+
+def test_a_line_of_tabs_a_fraction_too_long_folds_one(page, wiki):
+    """On a line of their own, two tabs and Flat/Plan that fit the header
+    only once their widths are rounded: a tab folds. (By rounded widths none
+    did, and Flat/Plan went to a third line.)"""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Planned for much later", "filter": "#t1"}])
+    open_tab(page, "open")
+    expect(page.locator(".tasks-cut")).to_be_visible()
+    still(page)
+    page.evaluate("""() => {
+      const header = document.querySelector('.tasks-header'), tabs = header.querySelector('.view-tabs'), cut = header.querySelector('.tasks-cut');
+      const width = e => e.getBoundingClientRect().width;
+      const widen = (e, box, rest) => {      // box to a whole pixel and rest
+        e.style.paddingRight = `${parseFloat(getComputedStyle(e).paddingRight) + Math.ceil(width(box)) + rest - width(box)}px`;
+      };
+      tabs.querySelectorAll('[data-folded]').forEach(b => { delete b.dataset.folded; });
+      const open = tabs.querySelector('.active');
+      open.textContent = 'M'.repeat(20);     // the filter has no room beside it
+      widen(open, tabs, .4);
+      widen(cut, cut, 0);
+      header.style.width = `${Math.floor(width(tabs)) + width(cut) + parseFloat(getComputedStyle(header).columnGap)}px`;
+    }""")
+    expect(page.locator(".tasks-tabs-more")).to_be_visible()
+    still(page)
+    assert "wrap" in header_lines(page)["fit"]
+    assert box_of(page.locator(".tasks-cut"))["y"] == box_of(page.locator("#tasks-tabs"))["y"]
 
 
 def test_the_toolbar_takes_a_second_line_under_a_tab_that_long(page, wiki):

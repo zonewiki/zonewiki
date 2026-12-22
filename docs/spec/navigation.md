@@ -259,7 +259,7 @@ The menu is one template (`module_menu` in `templates/partials/modules.html`) an
 
 ### The settings pages
 
-**Settings** in the menu opens the pages about you, which show each other as a row of tabs above their heading (on a phone the row scrolls sideways, the open tab in sight):
+**Settings** in the menu opens the pages about you, which show each other as a row of tabs above their heading (on a phone the row scrolls sideways, the open tab in sight, a fade where it goes on):
 
 | Tab | Page | Who has it |
 |-----|------|------------|

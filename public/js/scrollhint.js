@@ -86,3 +86,33 @@ export function scrollHint(bar) {
     },
   };
 }
+
+// ── A row of tabs that scrolls sideways ──────────────────────────────────────
+// The settings' tabs (.admin-tabs) and a task list's (.view-tabs) where a
+// phone is too narrow for them: the chosen one is brought into sight at the
+// start, when another is chosen or grows (its menu's caret comes late), and
+// when the row's width changes; an edge with tabs beyond it fades
+// (.tabs-more-before, -after; style.css). No arrow: it would cover a tab.
+export function scrollTabs(row) {
+  const fade = () => {
+    row.classList.toggle('tabs-more-before', row.scrollLeft > 1);
+    row.classList.toggle('tabs-more-after', row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+  };
+  // By the row's own scroll: scrollIntoView could move the page too.
+  const show = () => {
+    const tab = row.querySelector('[aria-current], [aria-selected="true"]');
+    if (tab) {
+      const box = row.getBoundingClientRect(), at = tab.getBoundingClientRect();
+      const clear = parseFloat(getComputedStyle(row).scrollPaddingInlineStart) || 0;
+      const before = at.left - box.left - clear, after = at.right - box.right + clear;
+      if (before < 0) row.scrollLeft += before;
+      else if (after > 0) row.scrollLeft += Math.min(after, before);
+    }
+    fade();
+  };
+  row.addEventListener('scroll', fade, { passive: true });
+  new ResizeObserver(show).observe(row);
+  new MutationObserver(show).observe(row, { subtree: true, childList: true, attributeFilter: ['aria-selected', 'data-menu'] });
+  document.fonts?.ready.then(show);
+  show();
+}

@@ -4,11 +4,12 @@
 // opens the dialog with them instead of unfolding it, and without
 // JavaScript the <details> still asks.
 
+import { scrollTabs } from './scrollhint.js';
 import { closeOnBackdropClick } from './util.js';
 
 // The settings and admin pages' tabs scroll sideways where a phone is too
-// narrow for them: the open one is brought into sight.
-document.querySelector('.admin-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+// narrow for them.
+document.querySelectorAll('.admin-tabs').forEach(scrollTabs);
 
 // A row's ⋯ menu is a <details>: one open at a time, closed by a click
 // elsewhere and by Escape, which gives the focus back to its button.

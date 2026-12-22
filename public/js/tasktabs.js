@@ -6,6 +6,7 @@
 import TasksCore from '../tasks-core.js';
 import { putHtml } from './html.js';
 import { ICONS } from './icons.js';
+import { scrollTabs } from './scrollhint.js';
 import { people, todayStr } from './taskutil.js';
 
 const { parseFilter, tagParamToQuery } = TasksCore;
@@ -121,6 +122,7 @@ function switchTab(view, keepTab = false) {
   app.render();
 }
 
+scrollTabs(app.tabsEl);   // a phone's row; elsewhere they fold (js/taskfit.js)
 app.tabsEl.addEventListener('click', e => {
   const btn = e.target.closest('[data-view], [data-tab]');
   // Not where the click opened the tab's menu (js/taskeditabs.js).

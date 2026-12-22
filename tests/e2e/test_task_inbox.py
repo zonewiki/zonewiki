@@ -992,7 +992,7 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
 
 def test_two_new_tasks_refused_after_another_dialog_opened_both_come_back(alice):
     """Two new tasks' creates unanswered while another dialog is open: each
-    is kept, and the next two New task bring them back, oldest first."""
+    is kept, and the next two presses of New task bring them back, oldest first."""
     alice.goto("/tasks?view=open&group=none")
     held = held_writes(alice, "**/api/tasks", "POST")
     modal = alice.locator("#task-edit-modal")

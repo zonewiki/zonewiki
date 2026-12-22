@@ -278,6 +278,7 @@ body {
    A link and a button are as high as each other, and as a task list's tabs and
    fields: --control-h. */
 :root { --control-h: 2.125rem; }   /* 34px */
+@media (max-width: 640px) { :root { --control-h: 2.25rem; } }   /* 36px: a finger's */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
   min-height: var(--control-h);
@@ -323,15 +324,18 @@ body {
 
 /* With the system's own few colours (forced-colors) a ground doesn't show:
    what is chosen by --picked has a frame, and an icon drawn as a mask the
-   text's colour, over its rule in tasks.css (!important). */
+   text's colour, over its rule in tasks.css (!important). The frame is drawn
+   over the focus ring, so with the focus on it, or on what holds it, it is
+   another one (--frame, inherited): thicker, doubled, in the text's colour. */
 @media (forced-colors: active) {
+  :focus-visible { --frame: 5px double CanvasText; --frame-in: -5px; }
   :is(.view-tabs button.active, .tasks-cut button[aria-pressed="true"], .tasks-toolbar select.tasks-sort--on,
     .tasks-filter-btn[aria-expanded="true"], .task-menu .task-menu-row button[aria-pressed="true"], .task-notes-mode .btn[aria-pressed="true"],
     .tasks-datepicker :is(.dp-day, .dp-quick-btn).dp-selected,
     .tasks-place[aria-current], .lists-more-item[aria-current], .lists-rail-item[aria-current],
     .module-switch :is(.module-link, .module-menu-btn)[aria-current], .search-chip[aria-pressed="true"], .admin-tabs [aria-current],
     .zv-toolbar .fmt-btn[aria-pressed="true"], .changes-filter-box[open] .changes-filter-btn) {
-    outline: 2px solid Highlight; outline-offset: -2px;
+    outline: var(--frame, 2px solid Highlight); outline-offset: var(--frame-in, -2px);
   }
   :is(.tasks-place-view, .lists-rail-item, .chip-input-save, .tag-chip-list, .task-tag-list)::before,
   :is(.view-tabs button.active, .zv-style-btn)::after { background: CanvasText !important; }
@@ -1409,7 +1413,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 /* The upload's progress (js/importform.js): the browser's own bar, in the accent. */
 .import-progress progress { display: block; width: 100%; height: .6rem; accent-color: var(--accent); }
 .import-progress .import-hint { font-variant-numeric: tabular-nums; }
-.import-form .btn[hidden] { display: none; }
 .import-page .btn:disabled { opacity: .6; cursor: progress; }
 .import-summary { max-width: 40rem; }
 .import-page > h2 + .import-lines { margin-top: .25rem; }
@@ -2154,9 +2157,17 @@ kbd {
 
 /* ── The admin page (admins; users.html, its Users tab) ──────────────────────── */
 
-/* More tabs than a phone is wide scroll sideways, the open one in sight (js/admin.js). */
-.admin-tabs { display: flex; gap: .25rem; margin: .5rem 0 1rem; overflow-x: auto; scrollbar-width: none; }
-.admin-tabs::-webkit-scrollbar { display: none; }
+/* More tabs than a phone is wide, here and in a task list's header, scroll
+   sideways: the chosen one in sight, a fade at an edge with more beyond it
+   (scrollTabs in js/scrollhint.js). */
+.admin-tabs, .view-tabs { overflow: auto hidden; scrollbar-width: none; --tabs-fade: 1.25rem; scroll-padding-inline: var(--tabs-fade); }
+:is(.admin-tabs, .view-tabs)::-webkit-scrollbar { display: none; }
+.tabs-more-after { mask-image: linear-gradient(to right, #000 calc(100% - var(--tabs-fade)), transparent); }
+.tabs-more-before { mask-image: linear-gradient(to left, #000 calc(100% - var(--tabs-fade)), transparent); }
+.tabs-more-before.tabs-more-after {
+  mask-image: linear-gradient(to right, transparent, #000 var(--tabs-fade), #000 calc(100% - var(--tabs-fade)), transparent);
+}
+.admin-tabs { display: flex; gap: .25rem; margin: .5rem 0 1rem; }
 .admin-tabs a { flex: none; padding: .4rem .8rem; border-radius: var(--radius-m); color: var(--muted); text-decoration: none; white-space: nowrap; }
 .admin-tabs a:hover { color: var(--fg); }
 .admin-tabs a[aria-current="page"] { background: var(--picked); color: var(--fg); font-weight: 600; }
@@ -2193,7 +2204,11 @@ kbd {
 /* Not active: said beside the name ("Active" isn't, as most are). */
 .user-status { display: inline-block; padding: 0 .45rem; border: 1px solid var(--border); border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: .08em; }
 .user-status-waiting { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.users-table select, .users-invite select, .space-end select { font-size: var(--text-s); padding: .25rem .3rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+/* A field in these forms is as high as the button beside it. The mail
+   address under a name isn't: its Save comes below it. */
+:is(.users-invite, .user-role-form:not(.user-email-form), .group-form, .setting-form, .changes-filter)
+  :is(select, input:not([type=checkbox], [type=radio], .pick-input)), .pick { box-sizing: border-box; min-height: var(--control-h); line-height: 1.4; }
+.users-table select, .users-invite select, .group-form select { font-size: var(--text-s); padding: .25rem .3rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 .user-you, .users-help { color: var(--muted); font-weight: normal; }
 .groups-list { list-style: none; padding: 0; margin: 1rem 0 0; }
 /* A group, a line: its name, who is in it, its pages, then what to do with
@@ -2350,7 +2365,6 @@ kbd {
 .notify-check input { flex: none; margin: 0; }
 .notify-hint { margin: 0; font-size: var(--text-s); color: var(--muted); }
 /* The Wiki tab's offer of the browser's timezone (admin_wiki.html): gone once it is taken. */
-.timezone-form .btn[hidden] { display: none; }
 .user-disabled .user-id { color: var(--muted); }
 .user-tasks { display: block; font-size: var(--text-xs); font-weight: normal; }
 .user-actions { display: flex; gap: .3rem; align-items: center; justify-content: flex-end; }
@@ -2498,7 +2512,6 @@ kbd {
 .users-invite-box h2 { margin: 0; font-size: var(--text-m); font-weight: 600; }
 .users-invite-box .users-invite input { background: var(--field); }
 .users-invite-box > :last-child { margin-bottom: 0; }
-.users-invite-box .users-invite .btn { padding-block: .4rem; }
 /* The list at rest is names, roles and groups: where there is a mouse, the
    Groups box and the mail field show their frame once the pointer is on the
    row or the focus in them (a touch screen keeps the frames: nothing hovers
@@ -2521,8 +2534,6 @@ kbd {
 .setting-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin: .75rem 0 .5rem; }
 .setting-form label { display: flex; flex-direction: column; gap: .2rem; flex: 0 1 22rem; min-width: 0; font-size: var(--text-s); color: var(--muted); }
 .setting-form :is(input:not([type=checkbox]), select) { font: inherit; font-size: var(--text-s); line-height: 1.4; padding: .35rem .5rem; border: 1px solid var(--field-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
-.setting-form .btn { font-size: var(--text-s); line-height: 1.5; padding-block: .35rem; }
-.setting-form :is(input:not([type=checkbox]), select, .btn) { box-sizing: border-box; min-height: 2.15rem; }
 .setting-form label.setting-check { flex-direction: row; align-items: center; gap: .5rem; flex: none; align-self: center; margin-right: .5rem; font-size: var(--text-m); color: var(--fg); cursor: pointer; }
 .setting-check input { flex: none; margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
 .wiki-time { margin: .6rem 0; }
@@ -3440,10 +3451,9 @@ main > .sheet > h2.changes-day {
 @media (max-width: 640px) {
   .changes-filter { display: grid; grid-template-columns: 1fr; gap: .65rem; }
   .changes-filter label:not(.changes-check) { display: grid; grid-template-columns: 6.5rem 1fr; }
-  .changes-filter select, .changes-filter input[type="text"], .changes-filter input[type="date"] { padding: .45rem .5rem; width: 100%; box-sizing: border-box; }
+  .changes-filter select, .changes-filter input[type="text"], .changes-filter input[type="date"] { padding: .3rem .5rem; width: 100%; box-sizing: border-box; }
   .changes-check { min-height: 2rem; }
   .changes-check input { width: 1.15rem; height: 1.15rem; }
-  .changes-filter .btn { padding-block: .55rem; }
   .changes-filter-btn { padding: .45rem .75rem; font-size: var(--text-s); }
   .changes-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .2rem .75rem; padding: .65rem 0; }
   .changes-row .hist-when { color: var(--muted); font-size: var(--text-xs); line-height: 1.6rem; }

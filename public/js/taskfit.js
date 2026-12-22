@@ -49,8 +49,10 @@ more.addEventListener('click', () => {
 // the gaps between them.
 const toolbar = header.querySelector('.tasks-toolbar');
 const gap = () => parseFloat(getComputedStyle(header).columnGap) || 0;
-const after = el => (el && !el.hidden ? el.offsetWidth + gap() : 0);
-const lineWidth = () => tabsEl.offsetWidth + after(more) + after(app.cutEl);
+// Not offsetWidth: rounded widths say a line fits that is a fraction too long.
+const width = el => el.getBoundingClientRect().width;
+const after = el => (el && !el.hidden ? width(el) + gap() : 0);
+const lineWidth = () => width(tabsEl) + after(more) + after(app.cutEl);
 // The tabs that may fold: all but the one shown, the last first.
 const foldable = () => [...tabsEl.querySelectorAll('[data-view], [data-tab]')].filter(b => !b.classList.contains('active')).reverse();
 function unfold() {
@@ -84,9 +86,9 @@ function fitLine(need) {
 // up the label where the field still lacks its room.
 function foldOverflow() {
   unfold();
-  const width = header.clientWidth;
+  const line = width(header);
   for (const b of foldable()) {
-    if (lineWidth() <= width) break;
+    if (lineWidth() <= line) break;
     fold(b);
   }
 }

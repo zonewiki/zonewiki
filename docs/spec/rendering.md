@@ -156,18 +156,18 @@ Custom titles (`> [!TIP] My title`) are not supported; that stays a plain quote.
 ### Mentions
 
 `@name` of a user who is told by it is in a link's colour: `<span class="mention">@name</span>`, and for the reader's own name `class="mention mention-me"`, bold on a ground.
-The text stays `@name`: the chip is how it is shown, nothing is written into the page.
+The text stays `@name`: the look is only how it is shown, nothing is written into the page.
 
 | | |
 |---|---|
-| On a page | a chip for a user who reads the page and can be told (Mentions on pages in `docs/spec/navigation.md`); the editor's preview shows the same |
-| In a task's description and comments | a chip for a user a task can be given to (Mentions in `docs/spec/tasks.md`) |
+| On a page | marked for a user who reads the page and can be told (Mentions on pages in `docs/spec/navigation.md`); the editor's preview shows the same |
+| In a task's description and comments | marked for a user a task can be given to (Mentions in `docs/spec/tasks.md`) |
 | Any other `@word` | the text it was: no such user, one who doesn't see the page, a name in code, the `@` of a mail address |
-| Who isn't signed in | no chips at all |
-| In a heading, in a link's text | a chip too; the heading's id and its label in the side column are of the text as written |
+| Who isn't signed in | none is marked |
+| In a heading, in a link's text | marked too; the heading's id and its label in the side column are of the text as written |
 
 How: `@name` is an inline of its own (`mentionParser` in `go/internal/render/markdown.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.
-The renderer puts the chip around it where `Env.Mention` says so (`MentionChips` in `go/internal/news/mentions.go`), and nothing where it doesn't: without it a render is what it was.
+The renderer puts the `<span>` around it where `Env.Mention` says so (`MentionChips` in `go/internal/news/mentions.go`), and nothing where it doesn't: without it a render is what it was.
 Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
 
 ### Syntax highlighting
@@ -1092,10 +1092,10 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
   - A callout's ground is `--callout-tint` of its colour.
   - A filled button (`.btn-primary`) is a view's one main action, and a dialog is a view of its own.
     A form inside a view that has its main action, forms of equal weight (the admin page's Wiki tab), a row's button and a filter's are plain `.btn`.
-  - A button is 34px high (`--control-h`), a link as a button (`.btn`) too, with its words in the middle; the small ones (`.btn-sm`, `.btn-small`) are as high as their text.
+  - A button is 34px high (`--control-h`; 36px on a phone), a link as a button (`.btn`) and a field beside one too, with its words in the middle; the small ones (`.btn-sm`, `.btn-small`) are as high as their text.
   - What is chosen (a tab, a chip, a switch, a day) stands on `--picked` in `--fg` at 600, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
     On a filled button, where that can't be seen, it is inside, in `--btn-primary-fg` (under Reset in `style.css`).
-  - In high contrast (`forced-colors`) grounds don't show: what is chosen has a frame, and an icon drawn as a mask the text's colour (High contrast in `style.css`: a new one of either is added there).
+  - In high contrast (`forced-colors`) grounds don't show: what is chosen has a frame (another one with the focus on it), and an icon drawn as a mask the text's colour (High contrast in `style.css`: a new one of either is added there).
   - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.
     An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows and the read rows of Updates still have thinner ones, named in the test's list.
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 34px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.

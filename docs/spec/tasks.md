@@ -907,7 +907,9 @@ It is measured, not set by the window's width: a list's column is 710px at most 
 The tabs' line counts the Open tab's Flat/Plan control too, so it stays beside the tabs.
 On a phone none of this runs: its header is the one below.
 
-On a phone (≤640px) the tabs share their line with a filter button (a funnel), ⋯ and a plus (accessible name "New task"), tabs and choices 36px high inside their frame, as on any touch screen; the line under it holds what the tab adds (how it shows its tasks, the Order).
+On a phone (≤640px) the tabs share their line with a filter button (a funnel), ⋯ and a plus (accessible name "New task"), tabs and choices 36px high inside their frame, as on any touch screen.
+Tabs with more than their room scroll sideways, the chosen one in sight and a fade at an edge with more beyond it (`scrollTabs` in `js/scrollhint.js`, as the settings' tabs).
+The line under it holds what the tab adds (how it shows its tasks, the Order).
 The filter field is behind the filter button (`.tasks-filter-btn`, `showFilter` in `js/tasktabs.js`): it shows once asked for (the button, or `/`, `#`, `@`), is put away when left empty, and stays for as long as it filters (`.tasks-filtered`), so what narrows the list is never out of sight.
 Where nothing is grouped or filtered (Today, most days) the list starts right under the tabs.
 A page's locked words (a list's name, an embed's `tag=`) are in the field, not on that line: the page's heading says what it shows.

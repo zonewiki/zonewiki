@@ -103,7 +103,8 @@ A list opens on the tab its **Opens on** setting names ([Pins and list settings]
 **My tasks** opens on **Today** at first.
 A link can open a tab by its name: `/tasks?list=mine&view=next_2_days` opens a tab you saved as **Next 2 days**.
 `Tab` and `Shift+Tab` switch tabs.
-Tabs that would leave the filter field too little room go under **More ▾** at the end of the line, the last ones first; with three tabs left, the filter moves to a line of its own instead.
+Tabs that would leave the filter field too little room go under **More ▾** at the end of the line, the last ones first.
+On a phone the row of tabs scrolls sideways instead, and fades at the edge where it goes on.
 
 ### Saving tabs
 

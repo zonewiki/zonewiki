@@ -211,7 +211,7 @@
    switch, the current one shaded. */
 .view-tabs {
   display: inline-flex; flex: none;
-  border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius-m);
 }
 .view-tabs button {
   /* Flex-centre the label in a fixed-height box with line-height 1: the text
@@ -942,7 +942,7 @@ div.task-card-comment > .task-comment-when { display: block; }
   flex: 1 1 auto; min-width: 0;
 }
 .tasks-datepicker .dp-quick-btn:hover { background: var(--btn-bg); }
-.tasks-datepicker .dp-quick-btn.dp-selected { border-color: var(--border-strong); }
+.tasks-datepicker .dp-quick-btn.dp-selected { border-color: var(--border-strong); background: var(--picked); }
 .tasks-datepicker .dp-quick-btn:disabled { opacity: .3; cursor: default; }
 @media (pointer: coarse) { .tasks-datepicker .dp-quick-btn { padding: .55rem .1rem; font-size: var(--text-s); } }
 /* Planned tasks (tasks.js taskHTML): in Focus already (start today or
@@ -982,7 +982,6 @@ div.task-card-comment > .task-comment-when { display: block; }
 .tasks-selbar-count { font-weight: 600; white-space: nowrap; margin-right: .2rem; }
 .tasks-selbar-actions { display: flex; gap: .4rem; }
 .tasks-selbar .btn { white-space: nowrap; }
-.tasks-selbar .btn[hidden] { display: none; }
 .tasks-selbar .btn:disabled { opacity: .45; cursor: default; }
 .tasks-selbar-close { padding-inline: .6rem; }
 body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }

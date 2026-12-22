@@ -6,7 +6,7 @@ A page can show tasks too, where they belong: the to-dos of a project on the pro
 ## A task list in the page
 
 The line `[[tasks: tag=tour view=open]]` shows the open tasks tagged `tour`.
-Add one with **+ New** below; it gets the tag, so it shows here and in Tasks.
+Add one with **New task** below; it gets the tag, so it shows here and in Tasks.
 
 [[tasks: tag=tour view=open]]
 

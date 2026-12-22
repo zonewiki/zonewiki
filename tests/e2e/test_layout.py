@@ -383,7 +383,7 @@ def tasks_header_rows(pg, parts=TASKS_HEADER_PARTS) -> int:
 @pytest.mark.parametrize("ctx,rows", [({"viewport": DESKTOP}, 1), (TOUCH_PHONE, 1)],
                          ids=["desktop", "phone"])
 def test_tasks_all_tab_header_is_compact(new_page, wiki, ctx, rows):
-    # Tabs + search New task: one line on desktop and on a phone, where the
+    # Tabs, search and New task: one line on desktop and on a phone, where the
     # filter field is behind the search button (it used to be two lines on a
     # phone, and before that five); the Open tab's control and order are on
     # a second one, and the field, asked for, on a third.

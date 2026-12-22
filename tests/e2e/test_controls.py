@@ -1,12 +1,15 @@
 """The controls' look (Styling guidelines in docs/spec/rendering.md): green is a
 view's one main action, what is chosen has a neutral ground (and a frame in
 high contrast), a button is as high whatever it is made of, and the task
-list's header is as high as a finger needs on a phone."""
+list's header is as high as a finger needs on a phone, where its tabs scroll."""
+
+from datetime import date
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, make_list, still
+from conftest import TOUCH_PHONE, box_of, make_list, still, wait_until
+from test_tasks import tabs_edit_mine
 from tests import settings
 
 PICKED = "rgb(233, 230, 220)"   # --picked, light
@@ -105,18 +108,67 @@ def test_what_is_chosen_is_neutral_and_framed_in_high_contrast(new_page, control
     assert icon == text
 
 
+def test_focus_on_what_is_chosen_shows_in_high_contrast(new_page, controls_wiki):
+    page = controls_sign_in(new_page(viewport={"width": 1440, "height": 900}, forced_colors="active"))
+    ring = "e => { const s = getComputedStyle(e); return [s.outlineStyle, s.outlineWidth]; }"
+    for view, sel in CHOSEN:
+        page.goto(view)
+        chosen = page.locator(sel).locator("visible=true").first
+        assert chosen.evaluate(ring) == ["solid", "2px"], sel
+        page.keyboard.press("Shift")     # as from the keyboard
+        chosen.focus()
+        assert chosen.evaluate("e => e.matches(':focus-visible')") and chosen.evaluate(ring) == ["double", "5px"], sel
+    # The focus on what holds it: /changes' Filter is a word in its <summary>.
+    page.goto("/changes")
+    page.locator(".changes-filter-box > summary").focus()
+    page.keyboard.press("Enter")
+    assert page.locator(".changes-filter-box[open] .changes-filter-btn").evaluate(ring) == ["double", "5px"]
+
+
+def test_the_date_pickers_chosen_day_button_is_shaded(page, controls_wiki):
+    controls_sign_in(page)
+    assert page.request.post("/api/tasks", data={"title": "Water", "start_date": date.today().isoformat()}).ok
+    page.goto("/tasks?view=open")
+    page.locator(".task-item .task-clickable-date:not(.task-date-empty)").first.click()
+    expect(page.locator(".dp-quick-btn.dp-selected")).to_have_css("background-color", PICKED)
+
+
+def test_a_field_is_as_high_as_the_button_beside_it(new_page, controls_wiki):
+    """In the forms of Users, Spaces, Changes and the admin page. On a phone a
+    text field's letters are larger, its height the same."""
+    fields = """() => [...document.querySelectorAll('main form')].flatMap(form => {
+        const seen = sel => [...form.querySelectorAll(sel)].filter(e => e.checkVisibility() && e.getClientRects().length);
+        if (form.matches('.user-email-form') || !seen('.btn:not(.btn-sm)').length) return [];
+        return seen('select, input:not([type=checkbox], [type=radio], .pick-input), .pick, .btn:not(.btn-sm)')
+          .map(e => [e.name || e.className, e.getBoundingClientRect().height]); })"""
+    for ctx, high in (({"viewport": {"width": 1440, "height": 900}}, 34), (TOUCH_PHONE, 36)):
+        page = controls_sign_in(new_page(**ctx), filled=high != 34)
+        for view, needs in (("/admin/users", {"name", "role", "pick"}), ("/spaces", {"roles-role", "roles-who", "title"}),
+                            ("/changes?user=alice", {"user", "under", "since"}), ("/admin/wiki", set())):
+            page.goto(view)
+            page.evaluate("""() => { document.querySelectorAll('details').forEach(d => { d.open = !d.matches('.user-more, .user-remove'); });
+                document.querySelectorAll('.saves-when-edited').forEach(f => f.classList.add('edited')); }""")
+            still(page)
+            seen = page.evaluate(fields)
+            assert needs <= {name for name, _ in seen}, (view, seen)
+            assert [f for f in seen if abs(f[1] - high) > .5] == [], (view, high)
+
+
 def test_a_link_and_a_button_are_as_high(new_page, controls_wiki):
     """And as wide words as they need, centred; the small ones stay small."""
     heights = """() => { const row = document.createElement('p');
         row.innerHTML = '<a class="btn" href="/">Word</a><button class="btn">Word</button><button class="btn btn-sm">Word</button>'
-          + '<a class="btn btn-small" href="/">Word</a><button class="btn" hidden>Word</button>';
+          + '<a class="btn btn-small" href="/">Word</a><button class="btn" hidden>Word</button><button class="btn"><svg class="ic"></svg></button>';
         document.querySelector('main').append(row);
         return [...row.children].map(e => Math.round(e.getBoundingClientRect().height)); }"""
     for ctx, high, low in (({}, 34, 24), (TOUCH_PHONE, 36, 30)):
         page = controls_sign_in(new_page(**ctx), filled=high != 34)
         page.goto("/notes")
-        link, button, sm, small, hidden = page.evaluate(heights)
-        assert link == button == high and max(sm, small) <= low and hidden == 0, (ctx, link, button, sm, small, hidden)
+        link, button, sm, small, hidden, icon = page.evaluate(heights)
+        assert link == button == icon == high and max(sm, small) <= low and hidden == 0, (ctx, link, button, sm, small, hidden, icon)
+        for view, sel in (("/admin/users", ".user-more > summary"), ("/page/main/board", ".page-menu-btn")):
+            page.goto(view)
+            assert round(box_of(page.locator(sel).first)["height"]) == high, sel
 
 
 def test_the_task_header_is_one_row_of_36px_tabs_on_a_phone(new_page, controls_wiki):
@@ -130,6 +182,49 @@ def test_the_task_header_is_one_row_of_36px_tabs_on_a_phone(new_page, controls_w
     expect(page.locator("#task-add-btn > .ic")).to_be_visible()
     expect(page.locator("#task-add-btn .task-add-label")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_a_phones_task_tabs_scroll_to_the_last(new_page, controls_wiki):
+    """Eight tabs at 390px: the row scrolls, a fade where it goes on; the
+    chosen one is in sight after a load, and its menu is whole."""
+    page = controls_sign_in(new_page(**{**TOUCH_PHONE, "viewport": {"width": 390, "height": 844}}), filled=True)   # tabs_edit_mine makes the list
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
+                   + [{"name": f"Tab {i}", "filter": f"#t{i}"} for i in range(1, 7)])
+    page.goto("/tasks?list=mine&view=open")
+    still(page)
+    row, last = page.locator("#tasks-tabs"), page.locator("#tasks-tabs [role=tab]").last
+    faded = "r => [r.classList.contains('tabs-more-before'), r.classList.contains('tabs-more-after')]"
+
+    def whole(tab):
+        r, t = box_of(row), box_of(tab)
+        return r["x"] <= t["x"] and t["x"] + t["width"] <= r["x"] + r["width"] + .5
+    assert not whole(last) and row.evaluate(faded) == [False, True]
+    assert row.evaluate("r => getComputedStyle(r).maskImage") != "none"
+    assert row.evaluate("r => r.offsetHeight - r.clientHeight") == 2, "its frame, no scrollbar"
+    at = box_of(row)
+    swipe = page.context.new_cdp_session(page)
+    x, y = at["x"] + at["width"] - 20, at["y"] + 18
+    swipe.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    for dx in range(20, 220, 20):
+        swipe.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x - dx, "y": y}]})
+    swipe.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    wait_until(page, lambda: row.evaluate(faded) == [True, False])
+    assert whole(last)
+    last.tap()
+    expect(last).to_have_class("active")
+    page.goto("/tasks?list=mine&view=tab_6")
+    expect(last).to_have_class("active")
+    still(page)
+    assert whole(last) and row.evaluate("r => r.scrollLeft") > 0
+    assert page.evaluate("document.documentElement.scrollWidth") == 390
+    last.tap()
+    menu = page.locator(".task-menu")
+    expect(menu).to_be_visible()
+    still(page)
+    b = box_of(menu)
+    assert b["x"] == 0 and b["width"] == 390 and b["y"] + b["height"] <= 844 and b["height"] > 100, b
+    assert menu.evaluate("""m => { const b = m.getBoundingClientRect();
+        return m.contains(document.elementFromPoint(b.left + b.width / 2, b.top + 10)); }""")
 
 
 def test_the_task_headers_controls_are_one_height(new_page, controls_wiki):
