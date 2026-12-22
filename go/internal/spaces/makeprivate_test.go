@@ -363,8 +363,12 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 		var over, unbegun atomic.Bool // Make private returned; it did so with no move begun
 		go func() {
 			defer close(done)
-			for i%2 == 1 && !makePrivateMoveBegun(wk) && !spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
-				if over.Load() { // it ended without moving: no wait for a move that never comes
+			for i%2 == 1 {
+				ended := over.Load() // asked before the look: a move ended by then is seen by it
+				if makePrivateMoveBegun(wk) || spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+					break
+				}
+				if ended { // it ended without moving: no wait for a move that never comes
 					unbegun.Store(true)
 					break
 				}
