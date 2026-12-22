@@ -69,14 +69,6 @@ func (st *Store) RepoListed(key string) (bool, error) {
 	return listed, nil
 }
 
-// StoreFolderThere: something lies at the place of the store key's
-// folder in the wiki's folder (place.StoreFolder), or it can't be looked
-// at: read from the disk, as a key not on the list has no store to ask.
-func (st *Store) StoreFolderThere(key string) bool {
-	_, err := os.Lstat(filepath.Join(st.dataDir(), filepath.FromSlash(place.StoreFolder(key))))
-	return !errors.Is(err, fs.ErrNotExist)
-}
-
 // StoreRepoThere: the store key's folder in the wiki's folder holds a
 // repository (history.HasGitDir); an error where its .git can't be
 // looked at, never "none" then.

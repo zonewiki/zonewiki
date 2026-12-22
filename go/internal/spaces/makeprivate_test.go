@@ -206,15 +206,15 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 				}
 			})
 		}},
-		{"folder", "folder ~/alice/shed", false, func(t *testing.T, wk *spacesTestWiki) {
+		{"folder", makePrivateNoSpacesSaid("~/alice/shed"), false, func(t *testing.T, wk *spacesTestWiki) {
 			spacesByHand(t, wk, layouttest.Private("alice", "shed", "x.md"), "# P\n")
 		}},
-		{"link", "folder ~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
+		{"link", makePrivateNoSpacesSaid("~/alice/shed"), true, func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.Symlink("/nowhere", filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "shed"))); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"file", "folder ~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
+		{"file", makePrivateNoSpacesSaid("~/alice/shed"), true, func(t *testing.T, wk *spacesTestWiki) {
 			spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Private("alice", "shed")), "x", 0o666)
 		}},
 	} {
@@ -235,11 +235,19 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 		})
 	}
 	// A folder holding no page, only uploads (what Share… leaves), is
-	// taken as the private space's folder, its upload kept.
+	// taken as the private space's folder, its upload kept; where git keeps
+	// a repository per space, no store says what is in it: refused, kept.
 	wk := makePrivateWiki(t)
 	up := layouttest.Private("alice", "shed", "_assets/x.png")
 	spacesByHand(t, wk, up, "x")
-	if err := makePrivateNow(t, wk, alice, "shed"); err != nil || spacesTextOf(t, wk, up) != "x" {
+	err := makePrivateNow(t, wk, alice, "shed")
+	if store.OpenerInUse() == nil {
+		if !spacesRefusedWith(err, refusal.RefusedExists) || !strings.Contains(err.Error(), makePrivateNoSpacesSaid("~/alice/shed")) {
+			t.Errorf("only _assets, on git: %v; want refused", err)
+		}
+		err = nil
+	}
+	if err != nil || spacesTextOf(t, wk, up) != "x" {
 		t.Errorf("only _assets: %v", err)
 	}
 }
@@ -336,7 +344,7 @@ func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
 	if _, err := os.ReadDir(shut); err == nil {
 		t.Skip("this user reads every folder (root)")
 	}
-	if err := wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder ~/alice/shed") {
+	if err := wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), makePrivateNoSpacesSaid("~/alice/shed")) {
 		t.Errorf("made private: %v", err)
 	}
 	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, layouttest.Space("shed", "beds.md"))) {

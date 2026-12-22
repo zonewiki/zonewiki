@@ -3,6 +3,7 @@ package access
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/place"
@@ -67,7 +68,8 @@ func placeOnDiskCheck(t *testing.T, ac *Access, folder string, lies, held, notFo
 	}
 }
 
-// A listing that fails takes the place: never "nothing there".
+// A listing that fails takes the place, never "nothing there", and the
+// log says which folder and why.
 func TestPlaceOnDiskUnlistedIsTaken(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
@@ -76,8 +78,11 @@ func TestPlaceOnDiskUnlistedIsTaken(t *testing.T) {
 	for folder, dir := range map[string]string{"loft": "", "~/alice/loft": "~/alice"} {
 		dir = filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir))
 		mustDo(t, os.Chmod(dir, 0o311))
-		placeOnDiskCheck(t, ac, folder, true, true, false, true)
+		log := stderrOf(t, func() { placeOnDiskCheck(t, ac, folder, true, true, false, true) })
 		mustDo(t, os.Chmod(dir, 0o755))
+		if !strings.Contains(log, folder+" counts as taken") || !strings.Contains(log, dir+": permission denied") {
+			t.Errorf("%s: the log doesn't say which folder and why: %q", folder, log)
+		}
 	}
 }
 
@@ -94,6 +99,9 @@ func TestPlaceOnDiskWhereThePagesCantBeOpenedIsTaken(t *testing.T) {
 	for _, folder := range []string{"loft", "~/alice/loft", "dev"} {
 		if held, _, err := ac.FolderUse(folder); !ac.FolderLies(folder) || err == nil {
 			t.Errorf("%s: lies %v, held %v, %v; want taken and the error", folder, ac.FolderLies(folder), held, err)
+		}
+		if _, _, err := ac.PlaceOnDisk(folder); err == nil {
+			t.Errorf("%s: nothing on the disk, no error", folder)
 		}
 	}
 }

@@ -333,6 +333,23 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 			return err
 		}
 	}
+	return sps.privateFolderThere(to, err == nil)
+}
+
+// privateFolderThere: the refusal of making a space private where to, the
+// folder it would take in its user's Private, holds something (looked) or
+// couldn't be looked at to the end: theirs to rename or move, but where no
+// space keeps it, under SpaceStores, the host's to move on the disk
+// (PlaceOnDisk), or, held by a wiki kept whole, theirs to make a private
+// space of first.
+func (sps *Spaces) privateFolderThere(to string, looked bool) error {
+	there, _, err := sps.PlaceOnDisk(to)
+	switch {
+	case there || err != nil:
+		return refusal.RefuseAs(refusal.RefusedExists, msgMakePrivatePlaceNoSpaces, to)
+	case looked && sps.Layout() == place.SpaceStores:
+		return refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateFolderNoSpaces, to)
+	}
 	return refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateFolderThere, to)
 }
 
@@ -340,11 +357,13 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 // stopped (again: the steps not yet taken, by what is there): sp holds no
 // pages, and user's Private holds the private space of its name, its file
 // there and read (there: its lists, those moved already, are its own), or
-// a folder of its name holding pages and no file at all (the pages moved,
-// the file not yet written); refused where the store can't see all of
-// that folder (FolderUse: in a store per space always for a folder with
-// no file, which no store keeps, so that half is a wiki kept whole's); for home (no new private space's name) the
-// folder only with the lists of one she removed (privateSpaceBack).
+// under OneStore, a folder of its name holding pages and no file at all
+// (the pages moved, the file not yet written; under SpaceStores the folder
+// is renamed whole and a start finishes it, so no stop leaves one: it is
+// no one's, in the way as folderInTheWay says); refused where the store
+// can't see all of that folder (FolderUse); for home (no new private
+// space's name) the folder only with the lists of one she removed
+// (privateSpaceBack).
 // Nothing tells a stop from a private space of
 // hers of the name beside an empty made space: the question says the lists
 // go into the private space there (makePrivateAgainAsk). Never where that
@@ -374,22 +393,36 @@ func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.
 	}
 	if _, notFolder, err := sps.FolderUse(to); err != nil {
 		oplog.Logf("%s couldn't all be looked at, so no space is made private into it: %v", to, err)
-		return false, false, nil, refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateFolderThere, to)
+		return false, false, nil, sps.privateFolderThere(to, false)
 	} else if notFolder {
 		return false, false, inFrom, nil // refused as before (folderInTheWay)
 	}
 	if sps.ownPrivateSpace(user, sp.Name) {
 		return true, true, inFrom, nil
 	}
-	inTo, err := sps.folderMoves(to, to)
+	if l != place.OneStore {
+		return false, false, inFrom, nil // no stop's: in the way as folderInTheWay says
+	}
+	again, err = sps.makePrivateLeftFolder(user, sp, to)
 	if err != nil {
 		return false, false, nil, err
+	}
+	return again, false, inFrom, nil
+}
+
+// makePrivateLeftFolder: under OneStore, the folder to of user's Private
+// holds what a Make private of sp left there that stopped before it wrote
+// the private space's file: pages, and no file (makePrivateAgain).
+func (sps *Spaces) makePrivateLeftFolder(user access.Asker, sp people.Space, to string) (bool, error) {
+	pages, err := sps.folderMoves(to, to)
+	if err != nil {
+		return false, err
 	}
 	fileThere, _ := sps.SpaceFileThere(privateSpaceFile(user.Name, sp.Name)) // one that can't be looked at is there
 	// home, no new private space's name, only where a space of hers was
 	// (privateSpaceBack): pages alone tell no stop from a folder of hers.
 	back := place.MakeablePrivateSpaceName(sp.Name) || sps.privateSpaceBack(user.Name, sp.Name)
-	return len(inTo) > 0 && !fileThere && back, false, inFrom, nil
+	return len(pages) > 0 && !fileThere && back, nil
 }
 
 // makePrivateResumeHers: the refusal of Make private again into user's

@@ -291,6 +291,7 @@ func (sps *Spaces) writePrivateTitle(user, name, title string, write func(f *set
 		}
 	}, nil)
 	if cut != nil {
+		oplog.Logf("the private space %s isn't made, its name counts as taken: %v", key, cut)
 		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	}
 	return err

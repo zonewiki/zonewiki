@@ -7,10 +7,12 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 )
 
 // placeOnDiskYes: op asked and said yes to; what it said and its error.
@@ -64,7 +66,7 @@ func TestMakePrivateOverARemovedPrivateSpaceIsRefused(t *testing.T) {
 		t.Errorf("a connection of alice's not given Private is told of her folder: %v", err)
 	}
 	if said, err := makePrivate("alice"); said != "" || !spacesRefusedWith(err, refusal.RefusedExists) ||
-		!strings.Contains(err.Error(), "folder ~/alice/notes in your Private already") {
+		!strings.Contains(err.Error(), makePrivateNoSpacesSaid("~/alice/notes")) {
 		t.Fatalf("asked %q, refused %v; want refused for the folder, unasked", said, err)
 	}
 	kept("refused", log)
@@ -134,7 +136,7 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 			if err := wk.MakePrivateOp(ph, alice, "barn", ""); !spacesRefusedWith(err, refusal.RefusedExists) || strings.Contains(err.Error(), "you removed") {
 				t.Errorf("Make private: %v", err)
 			}
-			if _, err := wk.moveFolderInto(ph, alice, "barn", "~/alice/barn", nil, "Move", "Out", "Left", "moving"); err == nil {
+			if _, err := wk.moveFolderInto(ph, alice, "barn", "~/alice/barn", nil, nil, "Move", "Out", "Left", "moving"); err == nil {
 				t.Error("moveFolderInto went ahead")
 			}
 			if what != "other case" {
@@ -149,6 +151,9 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 				t.Fatal(err)
 			}
 			wk.TakeSpacesNow()
+			if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "barn")); err != nil {
+				t.Fatal(err)
+			}
 			if err := plant(filepath.Join(wk.Cfg.Data, "barn")); err != nil {
 				t.Fatal(err)
 			}
@@ -161,5 +166,51 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 				t.Errorf("made on the web: %v", err)
 			}
 		})
+	}
+}
+
+// On SQLite, whose database keeps the pages, no disk is asked for a
+// private space's name: a stray folder ~/alice/fresh doesn't refuse Only
+// me of it.
+func TestOnlyMeAsksNoDiskOnSQLite(t *testing.T) {
+	if store.OpenerInUse() == nil {
+		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
+	}
+	wk := spacesSpacesWiki(t)
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "~", "alice", "fresh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alice := access.AsUser("alice")
+	if _, err := wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, wk), alice, "fresh", ""); err != nil || !wk.ownPrivateSpace(alice, "fresh") {
+		t.Errorf("Only me beside a stray folder on the disk: %v", err)
+	}
+}
+
+// Where alice's folder can't be listed what lies at her space's place
+// can't be told: Only me counts the name as taken, writes nothing, and
+// the log alone says which folder and why.
+func TestOnlyMeLogsAPlaceItCantList(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder whose mode keeps it from being listed")
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process lists a folder past its mode")
+	}
+	wk := adoptSpacedWiki(t)
+	dir := filepath.Join(wk.Cfg.Data, "~", "alice")
+	if err := errors.Join(os.MkdirAll(dir, 0o755), os.Chmod(dir, 0o311)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	var err error
+	log := spacesStderrOf(t, func() {
+		_, err = wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, wk), access.AsUser("alice"), "fresh", "")
+	})
+	if !spacesRefusedWith(err, refusal.RefusedExists) || strings.Contains(err.Error(), "~/alice") || strings.Contains(err.Error(), dir) {
+		t.Errorf("refused with %v; want the name taken, no folder named", err)
+	}
+	if !strings.Contains(log, "~/alice/fresh") || !strings.Contains(log, dir+": permission denied") {
+		t.Errorf("the log doesn't say which folder and why: %q", log)
+	}
+	if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, "~alice", "fresh")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the space's file is there (%v)", err)
 	}
 }

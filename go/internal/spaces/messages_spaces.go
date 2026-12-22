@@ -210,9 +210,14 @@ const (
 	msgMakePrivateNotAlone    message = "%s can be made private only while you alone are in it, named in its member list as its owner, not through a group, everyone or admins: first change its Members to %s:owns alone."
 	msgMakePrivateSpaceThere  message = "You have a private space %s already, and %s would become one of that name: remove that one under Only you, and rename or move its folder in your Private, first."
 	msgMakePrivateFolderThere message = "There is a folder %s in your Private already: rename or move it first."
-	msgMakePrivateAsk         message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
-	msgMakePrivateNotEnded    message = "Its pages are in %s, a folder of Private, but the space isn't removed: Make private again finishes it."
-	msgMakePrivateNoFile      message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
+	// What is in the way there is no space's, so its user neither sees nor
+	// moves it: the host's to move, or, where the store holds its pages
+	// (SQLite), made a space of theirs first.
+	msgMakePrivatePlaceNoSpaces  message = "What lies at %s on the server belongs to no space or can't be read, so you can't move it here: whoever runs the server has to move it first."
+	msgMakePrivateFolderNoSpaces message = "There is a folder %s that belongs to no space, so no one sees its pages: make it your private space with Only me under Make a space first, then you can move them."
+	msgMakePrivateAsk            message = "Make %s private? Its %s move to %s, where you alone see them, as now. The space is removed for good, never to be restored: its history stays with you alone, and its name stays taken."
+	msgMakePrivateNotEnded       message = "Its pages are in %s, a folder of Private, but the space isn't removed: Make private again finishes it."
+	msgMakePrivateNoFile         message = "Its pages are in %s and the space is removed, but the private space isn't made: make it with Only me and the name %s"
 	// Its task lists (makePrivateTasks, endMadePrivate): the question (%s)
 	// with the lists that go along; a list folder its registry doesn't
 	// name (Share…'s words beside: msgShareListFolder); what a removed

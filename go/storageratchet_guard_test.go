@@ -380,7 +380,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/place.go readDirThere":                   1,
 	"internal/access/place.go spacedStrayEntries":             1, // the stores' folders on disk (store.StoreFoldersOnDisk, the scan's own listing): a stray is what no space lists, which the router's table leaves out
 	"internal/access/placefolders.go RemovePlaceFolder":       1,
-	"internal/access/placefolders.go placeOnDisk":             1, // a store's folder no store keeps (store.StorePlaceOnDisk): the stores' "nothing there" would call a stray folder free
+	"internal/access/placefolders.go PlaceOnDisk":             1, // a store's folder no store keeps (store.StorePlaceOnDisk): the stores' "nothing there" would call a stray folder free
 	"internal/access/spacefile.go AppendSpaceLog":             1,
 	"internal/access/spacefile.go EditHeldSpaceFile":          1,
 	"internal/access/spacefile.go LockSpaceFile":              2, // its own lock under the settings lock, shared (ShareSettings)
@@ -511,7 +511,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceprivate.go writePrivateTitle":       1,
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          1, // the list of the repositories Zonewiki made (Store.RepoListed)
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             1, // adopt's journal (Store.AdoptSwitchKey)
-	"internal/spaces/spaceadopt.go privateKeyClaimed":         2, // a private space's store key's folder and the list of the repositories Zonewiki made
+	"internal/spaces/spaceadopt.go privateKeyClaimed":         1, // the list of the repositories Zonewiki made
 	"internal/spaces/spaceadopt.go folderHoldsOthersGit":      2, // a space folder's .git and the list of the repositories Zonewiki made
 	"internal/wiki/startup.go MakeReady":                      1,
 	"internal/wiki/startup.go OpenFolder":                     4, // TakeFolder: its format file read, the layout set by it; under --init, InitFolder and TakeFolder again

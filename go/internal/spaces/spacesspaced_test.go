@@ -172,8 +172,9 @@ func TestSpacedSpaceWithNoFolderIsRefusedNeverTheWholeWiki(t *testing.T) {
 
 // Under SpaceStores Make private of dev is refused where alice's private
 // space's folder of its name (~/alice/dev) holds pages beside dev's
-// (folderInTheWay); with dev empty it finishes a Make private that
-// stopped (makePrivateAgain), its moves none.
+// (folderInTheWay), with dev empty too, as no stop leaves a folder with
+// no private space's file; once that is there it finishes a Make private
+// that stopped (makePrivateAgain), its moves none.
 func TestSpacedMakePrivateReadsThePrivateSpacesStore(t *testing.T) {
 	pages := map[string]string{"dev/x": "# X\n", "~/alice/dev/y": "# Y\n"}
 	w := spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home", "~/alice/dev")
@@ -188,8 +189,12 @@ func TestSpacedMakePrivateReadsThePrivateSpacesStore(t *testing.T) {
 	if err := os.Remove(filepath.Join(w.Content.Cfg.Data, "dev", "x.md")); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := w.planMakePrivate(alice, "dev", false); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("dev empty, no file of ~/alice/dev: %v, want refused as there", err)
+	}
+	spacesWriteSpace(t, w, "~alice/dev", "title = Dev\n")
 	again, there, moves, err := w.makePrivateAgain(alice, mustSpace(t, w, "dev"), access.SpacePlace("dev"))
-	if err != nil || !again || there || len(moves) != 0 {
+	if err != nil || !again || !there || len(moves) != 0 {
 		t.Errorf("dev empty: again %v, there %v, moves %v, %v; want again, nothing to move", again, there, moves, err)
 	}
 }
