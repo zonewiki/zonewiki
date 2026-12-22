@@ -158,7 +158,9 @@ func TestRoutedLandingAcrossStoresWritesNothing(t *testing.T) {
 const msgAcrossStoresText = "This change reaches two spaces, which are kept apart: nothing was written."
 
 // msgSpaceErasingText: pagefiles' msgSpaceErasing, as a write refused
-// beside an open space's move says it.
+// beside a space's open deletion says it; msgSequenceUnreadText: its
+// msgSequenceUnread, where an intent can't be read.
+const msgSequenceUnreadText = "Nothing was written: the record of an unfinished change can't be read, so Zonewiki can't tell what it holds back. An admin must look at it (the Admin page and the log say more); trying again won't help until then."
 const msgSpaceErasingText = "A space this change writes in is being deleted for good: nothing was written."
 
 // Drafts and their co-writers are each store's: index.md drafted in

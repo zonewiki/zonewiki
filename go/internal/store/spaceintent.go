@@ -103,10 +103,14 @@ func (f spaceIntentFile) check() error {
 }
 
 // directionUnknown: the error of a space's intent of the direction d, none
-// this version writes: "share" and "private" are an older version's, whose
-// own next start finishes them.
+// this version writes, as the log says it: "share" and "private" are an
+// older version's, which this one can't finish. One without a direction is
+// only damaged.
 func directionUnknown(d string) error {
-	return fmt.Errorf("a space's intent of the direction %q, not known", d)
+	if d == "" {
+		return errors.New("a space's intent without its direction")
+	}
+	return fmt.Errorf("a space's intent of the direction %q, not known: an older version of Zonewiki began it and this version can't finish it, so an admin must look at it", d)
 }
 
 // privateKey: key is a user's (~/<user>/…), as place reads its owner
@@ -272,11 +276,11 @@ func (st *Store) straysForgotten() {
 // open space intent names, at any stage: storage.ErrSpaceErasing, as for
 // a rel that can't be placed in a store while an intent is open (never
 // skipped). storage.ErrSequenceUnread where the intents can't be read
-// (openSpaceIntents).
+// (openSpaceIntents), in words (unreadRefused).
 func (st *Store) spaceWaits(l Landing) error {
 	open, err := st.openSpaceIntents()
 	if err != nil || len(open) == 0 {
-		return err
+		return unreadRefused(err)
 	}
 	also, err := st.pathRels(l.Message, append(slices.Clip(l.Paths), l.Also...))
 	if err != nil {
@@ -287,6 +291,16 @@ func (st *Store) spaceWaits(l Landing) error {
 		return pagefiles.SpaceErasing(fmt.Errorf("commit %q: %w, while a space's deletion is open: %w: refused, nothing written", l.Message, err, storage.ErrSpaceErasing))
 	}
 	return refusalNaming(open, keys)
+}
+
+// unreadRefused: err, of a write refused as the open sequences can't be
+// read, as its writer is told it (pagefiles.SequenceUnread: neither the
+// intent nor why); the log says both.
+func unreadRefused(err error) error {
+	if errors.Is(err, storage.ErrSequenceUnread) {
+		oplog.Logf("a write refused: %v", err)
+	}
+	return pagefiles.SequenceUnread(err)
 }
 
 // refusalNaming: spaceRefusal of the first of keys one of open names, nil
@@ -327,11 +341,11 @@ func spaceRefusal(f spaceIntentFile, key storage.StoreKey) error {
 
 // spaceNamed: a refusal where an open space intent names one of keys
 // (a store about to be made there would be made over the deletion);
-// storage.ErrSequenceUnread where they can't be read.
+// storage.ErrSequenceUnread where they can't be read (unreadRefused).
 func (st *Store) spaceNamed(keys []storage.StoreKey) error {
 	open, err := st.openSpaceIntents()
 	if err != nil {
-		return err
+		return unreadRefused(err)
 	}
 	return refusalNaming(open, keys)
 }

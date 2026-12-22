@@ -549,7 +549,7 @@ func (st *Store) sequenceWaits(parts []seqPart) error {
 	}
 	losses, err := st.openLosses()
 	if err != nil {
-		return err
+		return unreadRefused(err)
 	}
 	for _, o := range losses {
 		switch rel := o.moved(away); {
@@ -587,7 +587,7 @@ func (st *Store) landWaits(l Landing) error {
 	}
 	losses, err := st.openLosses()
 	if err != nil {
-		return err
+		return unreadRefused(err)
 	}
 	for _, o := range losses {
 		if rel := o.moved(away); rel != "" {

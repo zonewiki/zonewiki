@@ -102,7 +102,7 @@ func TestAdminNoticeOfLeftSequenceNamesOnlyReadStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := adminSequencesBody(t, sv, "/admin/users")
-	for _, want := range []string{"2 changes across spaces are left half done.", "in <code>main</code>: not known (weird)", "<code>ffffffffffffffff</code>: its record can't be read"} {
+	for _, want := range []string{"2 changes across spaces are left half done.", "in <code>main</code>: not known (weird)", "<code>ffffffffffffffff</code>: its record can't be read, as it is damaged or an older version of Zonewiki began it. No start finishes it: an admin must look at it (the server log says why)"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q", want)
 		}

@@ -277,7 +277,7 @@ const scanTries = 5
 // errTableChanged: why a scan put nothing: the table changed while it
 // read (its gen); scanStores reads again.
 var errTableChanged = errors.New("the table of the wiki's stores changed while they were read (the folder taken again, " +
-	"a store made or moved, or a store found without its repository): what was read is put nowhere")
+	"a store made or gone, or a store found without its repository): what was read is put nowhere")
 
 // rescanStores: the wiki's stores read again from its folders by the
 // settings now in effect (scanStores), after every change of them

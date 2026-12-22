@@ -93,7 +93,7 @@ func (st *Store) pathsUnmade(message string, rels []string) error {
 // none, and the landing is refused as before. An error where the
 // registry can't judge (registryError, storeListed) or a store can't be
 // made: never read as not listed. None is made at a key an open space's
-// move names (spaceNamed), nor for a landing across stores one of which
+// deletion names (spaceNamed), nor for a landing across stores one of which
 // keeps no history (acrossKeepsHistory).
 func (st *Store) storesMadeFor(l Landing, sl storage.Landing, one bool) error {
 	missing := st.storesMissing(sl, one)

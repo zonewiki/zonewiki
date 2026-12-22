@@ -135,13 +135,14 @@ func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry
 	if shas := sv.undoneOnTop(rq, entries, q.Get("undone")); len(shas) > 0 {
 		v.Undone = sv.wk.Content.UndoneSaid(rq.User, history.UndoRestNamed(q.Get("undo_rest")), shas...)
 	}
-	v.UndoError = sv.undoRefused(rq, q["undo_refused"])
+	v.UndoError = sv.undoRefused(rq, q["undo_refused"], q.Get("refused"))
 }
 
 // undoRefused: why the changes shas name were not undone, asked again; ""
-// for none named, and where that can't be told or they could be undone
-// now.
-func (sv *Server) undoRefused(rq *shared.Req, shas []string) string {
+// for none named, and where that can't be told. Where they could be undone
+// now, the refusal only the landing knew, by its code (landingRefusedSaid),
+// if one came back.
+func (sv *Server) undoRefused(rq *shared.Req, shas []string, code string) string {
 	if len(shas) == 0 {
 		return ""
 	}
@@ -151,6 +152,9 @@ func (sv *Server) undoRefused(rq *shared.Req, shas []string) string {
 	}
 	if rf, refused := refusal.RefusalOf(err); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
 		return "Not undone. " + rf.Text()
+	}
+	if said := landingRefusedSaid(code); err == nil && said != "" {
+		return "Not undone. " + said
 	}
 	return ""
 }
@@ -167,7 +171,7 @@ func (sv *Server) undoSaidUnread(rq *shared.Req, q url.Values) string {
 	case sv.wk.Content.OwnUndo(rq.User, q.Get("undone")):
 		return wiki.MsgUndoMade.With().String()
 	}
-	return sv.undoRefused(rq, q["undo_refused"])
+	return sv.undoRefused(rq, q["undo_refused"], q.Get("refused"))
 }
 
 // undoneOnTop: the commits of the undo whose commit sha names, where one
@@ -298,7 +302,8 @@ type changeRow struct {
 // undoChangesRoute: POST /changes/undo: the changes named by sha (one, or
 // a session's) undone (UndoChangesOp); back to the list it came from,
 // which says what was done or why not again from the commits alone: the
-// undo's (undone), or the changes not undone (undo_refused).
+// undo's (undone), or the changes not undone (undo_refused, with the code of a
+// refusal its landing alone knows, refused).
 func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
@@ -317,6 +322,9 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 		}
 		for _, named := range pages.UndoRefusedNames(r.Form["sha"]) {
 			back.Add("undo_refused", named)
+		}
+		if code := landingRefusedCode(err); code != "" {
+			back.Set("refused", code)
 		}
 	} else if err != nil {
 		serverError(w, r, err)

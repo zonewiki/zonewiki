@@ -20,7 +20,7 @@
   {{- end}}
   <ul>
   {{- range .Rows}}
-    <li><code>{{.ID}}</code>{{if .Unreadable}}: its record can't be read{{else if .Erase}}, <code>{{.Erase}}</code> being deleted for good since {{.At}}{{if .KeyTaken}}: a folder or file of that name is at its place again, which Zonewiki doesn&#39;t touch. Move it out of the wiki&#39;s folder, then start Zonewiki again{{end}}{{else}}, a {{.Kind}} of {{.At}}{{if .Left}}, a part left{{end}}:
+    <li><code>{{.ID}}</code>{{if .Unreadable}}: its record can't be read, as it is damaged or an older version of Zonewiki began it. No start finishes it: an admin must look at it (the server log says why){{else if .Erase}}, <code>{{.Erase}}</code> being deleted for good since {{.At}}{{if .KeyTaken}}: a folder or file of that name is at its place again, which Zonewiki doesn&#39;t touch. Move it out of the wiki&#39;s folder, then start Zonewiki again{{end}}{{else}}, a {{.Kind}} of {{.At}}{{if .Left}}, a part left{{end}}:
       <ul>
       {{- range .Parts}}
         <li>in {{if .Root}}the wiki&#39;s root{{else}}<code>{{.Store}}</code>{{end}}: {{.State}}{{if .Rels}}: {{range $i, $r := .Rels}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}{{end}}{{if .Unnamed}}{{if .Rels}}, and{{else}}:{{end}} {{.Unnamed}} {{if eq .Unnamed 1}}file{{else}}files{{end}} you don't read{{end}}</li>

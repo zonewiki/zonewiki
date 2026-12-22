@@ -107,7 +107,22 @@ func SpaceErasing(err error) error {
 	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSpaceErasing), err}
 }
 
-// storeRefusal: AcrossStores' and SpaceErasing's refusal: its words, and
+// SequenceUnread: err as the wiki refuses it where it is
+// storage.ErrSequenceUnread (a write while the record of an unfinished
+// change can't be read, so what it holds back can't be told: nothing
+// written): a conflict whose message says so, its cause still
+// storage.ErrSequenceUnread to errors.Is, the record's id and why not
+// said (whoever refuses logs them); any other err as it is. Said by the
+// store's Land and LandSequence.
+func SequenceUnread(err error) error {
+	if !errors.Is(err, storage.ErrSequenceUnread) {
+		return err
+	}
+	return &storeRefusal{refusal.RefuseAs(refusal.RefusedConflict, msgSequenceUnread), err}
+}
+
+// storeRefusal: AcrossStores', SpaceErasing's and SequenceUnread's
+// refusal: its words, and
 // to errors.Is and errors.As both the refusal (refusal.RefusalOf finds
 // it) and the store's error, whose words (the stores' names) it doesn't
 // say.

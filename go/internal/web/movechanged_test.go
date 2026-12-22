@@ -82,14 +82,14 @@ func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 }
 
 // The rename and Move folder… dialogs say each refusal of a move held
-// back by an earlier one (refused=pending, unread, left) in its fixed
+// back by an earlier one (refused=pending, left) in its fixed
 // words, as the door's code sends them back (with history, and ops/o
 // linking both, each move asks).
 func TestMoveDialogsSayAMoveHeldBack(t *testing.T) {
 	d := linksDoorsWiki(t, place.SpaceStores, map[string]string{"dev/c": "# C\n", "dev/f/c": "# C\n", "ops/o": "[[{dev/c}]] [[{dev/f/c}]]\n"})
 	storetest.GitOn(t, d.wk.Store)
-	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "unread": pages.ErrMoveWaitsUnread, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole} {
-		if got := moveRefusedArg(refused); got != "&refused="+code {
+	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole} {
+		if got := landingRefusedArg(refused); got != "&refused="+code {
 			t.Errorf("%v sends %q, want the code %s", refused, got, code)
 		}
 		for _, where := range []string{

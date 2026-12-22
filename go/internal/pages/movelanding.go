@@ -124,15 +124,14 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 // alone, which a door tells apart with errors.Is.
 var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
 
-// ErrMoveWaitsForStart, ErrMoveWaitsUnread, ErrMoveCopiesLeft,
+// ErrMoveWaitsForStart, ErrMoveCopiesLeft,
 // ErrMoveCopiesNotWhole: a move refused, nothing moved, as it takes
 // pages from a store, or moves an old copy, an earlier move's loss still
-// names: to land at the next start, unreadable, or left (as changed, or
+// names: to land at the next start, or left (as changed, or
 // behind a new copy not landed whole; moveWaits): refusals a door tells
 // apart with errors.Is, said here without the copy's name.
 var (
 	ErrMoveWaitsForStart  = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
-	ErrMoveWaitsUnread    = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsUnread)
 	ErrMoveCopiesLeft     = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, "")
 	ErrMoveCopiesNotWhole = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, "")
 )
@@ -153,7 +152,7 @@ func (e *copyLeftRefusal) Is(target error) bool { return target == e.kind }
 
 // moveWaits: the refusal of a move whose landing answered err, where
 // the store refused it as a store it takes pages from waits for the
-// next start (storage.ErrSequencePending, ErrSequenceUnread), or as it
+// next start (storage.ErrSequencePending), or as it
 // moves an old copy left (storage.LeftCopyError: named, as it is one of
 // the move's own files, which its mover sees); nil for any other.
 func moveWaits(err error) error {
@@ -161,8 +160,6 @@ func moveWaits(err error) error {
 	switch {
 	case errors.Is(err, storage.ErrSequencePending):
 		return ErrMoveWaitsForStart
-	case errors.Is(err, storage.ErrSequenceUnread):
-		return ErrMoveWaitsUnread
 	case errors.As(err, &c):
 		at := msgMoveCopyAt.With(strings.TrimSuffix(c.Rel, ".md")).String()
 		if c.NotWhole {

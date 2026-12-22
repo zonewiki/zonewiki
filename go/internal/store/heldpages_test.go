@@ -3,10 +3,12 @@ package store
 import (
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
@@ -149,8 +151,8 @@ func TestHeldPagesStoreAwayAndBackInAWalk(t *testing.T) {
 
 // Pages held across a space's deletion for good and a new space of its
 // name, the stores read again before its repository was forgotten or not,
-// name the writer of a draft noted since: they never read the notes of the
-// repository before.
+// name the writer of a draft noted since, and none of a file edited by hand
+// that had one before: they never read the notes of the repository before.
 func TestHeldPagesDraftsAfterADeletion(t *testing.T) {
 	for name, between := range map[string]func(t *testing.T, st *Store){
 		"at once": func(*testing.T, *Store) {},
@@ -158,15 +160,18 @@ func TestHeldPagesDraftsAfterADeletion(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, held := heldWiki(t)
-			p := filepath.Join(keyDir(st.Cfg.Data, "dev"), "p.md")
-			edited := func(text, by string) {
+			edited := func(name, text, by string) {
 				t.Helper()
+				p := filepath.Join(keyDir(st.Cfg.Data, "dev"), name)
 				if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				st.NoteDraft(p, by)
+				if by != "" {
+					st.NoteDraft(p, by)
+				}
 			}
-			edited("# p, alice's\n", "alice")
+			edited("p.md", "# p, alice's\n", "alice")
+			edited("q.md", "# q, alice's\n", "alice") // no landing below clears its note
 			if _, _, err := held.Read(t.Context(), "dev/p"); err != nil {
 				t.Fatal(err)
 			}
@@ -174,14 +179,19 @@ func TestHeldPagesDraftsAfterADeletion(t *testing.T) {
 			if _, err := firstWriteLand(t, st, "dev/p.md", "# p\n"); err != nil {
 				t.Fatal(err)
 			}
-			edited("# p, edited\n", "carol")
+			edited("p.md", "# p, edited\n", "carol")
+			edited("q.md", "# q, alice's\n", "") // put back by hand, the same: an old note would still bear it out
 			h, err := held.HistoryOf("dev")
 			if err != nil {
 				t.Fatal(err)
 			}
 			us, err := h.Unversioned(t.Context(), storage.UnversionedAsk{In: storage.Whole()})
-			if err != nil || len(us) != 1 || !slices.Equal(us[0].Writers, []string{"carol"}) {
-				t.Errorf("Unversioned %+v, %v; want carol's p", us, err)
+			writers := map[string]string{}
+			for _, u := range us {
+				writers[u.Rel] = strings.Join(u.Writers, " ")
+			}
+			if err != nil || !maps.Equal(writers, map[string]string{"dev/p.md": "carol", "dev/q.md": ""}) {
+				t.Errorf("Unversioned %+v, %v; want carol's p, and q no one's", us, err)
 			}
 		})
 	}

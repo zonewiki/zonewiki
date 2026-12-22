@@ -118,15 +118,14 @@ const (
 	msgMoveChangedMeanwhile message = "Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."
 	// msgMoveWaitsForStart: the move takes pages from a store an earlier
 	// move, stopped or kept, still takes old copies from at the next
-	// start, or moves such a copy (storage.ErrSequencePending);
-	// msgMoveWaitsUnread: where that can't be read
-	// (storage.ErrSequenceUnread); msgMoveCopiesLeft: where an earlier
+	// start, or moves such a copy (storage.ErrSequencePending;
+	// where that can't be read the store says it, pagefiles.SequenceUnread);
+	// msgMoveCopiesLeft: where an earlier
 	// move left an old copy the move would take, as it changed meanwhile
 	// (storage.LeftCopyError), msgMoveCopiesNotWhole: as its new copy
 	// didn't land whole (NotWhole: the old may be the only copy), each
 	// with msgMoveCopyAt, the copy's name, or "" (a door that can't say it).
 	msgMoveWaitsForStart  message = "Nothing was moved: an earlier move out of there finishes at Zonewiki's next start. Do it again after that start."
-	msgMoveWaitsUnread    message = "Nothing was moved: whether an earlier move out of there is finished can't be told. Do it again after Zonewiki's next start."
 	msgMoveCopiesLeft     message = "Nothing was moved: it would move the old copy%s an earlier move left behind as it changed meanwhile, so the page would be in two places. Remove that old copy (Zonewiki's next start then clears the earlier move), or ask an admin to clear the earlier move."
 	msgMoveCopiesNotWhole message = "Nothing was moved: it would move the old copy%s an earlier move left behind as its new copy didn't land whole, so the old one may be the only copy of a file. Check that the new copy has everything, its uploads too, before you remove the old one (Zonewiki's next start then clears the earlier move), or ask an admin to clear the earlier move."
 	msgMoveCopyAt         message = " at “%s”"

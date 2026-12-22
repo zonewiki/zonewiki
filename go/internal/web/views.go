@@ -1348,7 +1348,7 @@ func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 // the name alone (name, the request's rename_name): what a rename to that
 // name asks or refuses is put again from the names, so a link can't put
 // words of its own in the dialog; a refusal only the landing knew comes
-// back as its code (code, the request's refused: moveRefusedSaid), said
+// back as its code (code, the request's refused: landingRefusedSaid), said
 // where the names refuse nothing now. Asked, the name comes back as the slug
 // the question is of, and the yes (shared.AskError.Confirm) carries the
 // question's digest: a question changed by the time it is sent asks again.
@@ -1362,19 +1362,19 @@ func (sv *Server) renameAsk(user access.Asker, slug, name, code string) (shown, 
 	}
 	_, _, err := sv.wk.Pages.CheckRename(user, slug, newSlug, "")
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return newSlug, a.Text(), a.Confirm(newSlug), moveRefusedSaid(code)
+		return newSlug, a.Text(), a.Confirm(newSlug), landingRefusedSaid(code)
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
 		return name, "", "", pe.Text()
 	}
-	return name, "", "", moveRefusedSaid(code)
+	return name, "", "", landingRefusedSaid(code)
 }
 
 // promoteAsk: Move to wiki's refusal, question and the yes to it, put again
 // of the name promotePage sent back (to; "" for a name that was empty) and
 // the page to link from typed (link), as renameAsk does a rename's; a
 // refusal its landing alone knows (code, the request's refused:
-// moveRefusedSaid) where the name's checks refuse nothing, beside the
+// landingRefusedSaid) where the name's checks refuse nothing, beside the
 // question put again.
 func (sv *Server) promoteAsk(user access.Asker, slug, to, link, code string) (refused, ask, confirm string) {
 	// Not named: the name is the request's, and it stays in its field.
@@ -1383,12 +1383,12 @@ func (sv *Server) promoteAsk(user access.Asker, slug, to, link, code string) (re
 	}
 	err := sv.wk.Pages.CheckQuicknoteMove(user, slug, to, "")
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return moveRefusedSaid(code), a.Text(), a.Confirm(to)
+		return landingRefusedSaid(code), a.Text(), a.Confirm(to)
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
 		return pe.Text(), "", ""
 	}
-	return moveRefusedSaid(code), "", ""
+	return landingRefusedSaid(code), "", ""
 }
 
 // mayDiscuss: the page's ⋯ menu has Discuss… (a task that links to the

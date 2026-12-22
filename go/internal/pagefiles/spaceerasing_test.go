@@ -24,3 +24,18 @@ func TestSpaceErasingIsAConflictInPlainWords(t *testing.T) {
 		}
 	}
 }
+
+// A write refused as the record of an unfinished change can't be read is a
+// conflict in plain words, the record only in its cause; any other error is
+// as it was.
+func TestSequenceUnreadIsAConflictInPlainWords(t *testing.T) {
+	err := SequenceUnread(fmt.Errorf("the open sequence 00aa can't be read: %w", storage.ErrSequenceUnread))
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !errors.Is(err, storage.ErrSequenceUnread) || err.Error() != string(msgSequenceUnread) {
+		t.Errorf("answers %v", err)
+	}
+	for _, other := range []error{nil, storage.ErrSpaceErasing, storage.ErrSequencePending} {
+		if got := SequenceUnread(other); got != other {
+			t.Errorf("%v became %v", other, got)
+		}
+	}
+}

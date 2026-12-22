@@ -27,11 +27,11 @@ var pagesForDoors = []string{
 	"NameUnusable",
 	// A refusal a door tells apart (errors.Is) to send its code, not its
 	// words, back to the dialog: a move changed meanwhile, or waiting for
-	// the next start to finish an earlier one (or that unread), or held
+	// the next start to finish an earlier one, or held
 	// by old copies an earlier one left (as changed, or behind a new copy
 	// not landed whole).
 	// The grep's says that its hits aren't all, which the tool adds to them.
-	"ErrGrepPartUnread", "ErrMoveChangedMeanwhile", "ErrMoveWaitsForStart", "ErrMoveWaitsUnread", "ErrMoveCopiesLeft", "ErrMoveCopiesNotWhole",
+	"ErrGrepPartUnread", "ErrMoveChangedMeanwhile", "ErrMoveWaitsForStart", "ErrMoveCopiesLeft", "ErrMoveCopiesNotWhole",
 	// A pure function of a text: its links written from the top, which
 	// zonewiki space adopt's report counts in a folder's pages (design-8
 	// section 5).

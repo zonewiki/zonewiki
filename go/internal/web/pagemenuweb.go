@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -163,37 +164,48 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		default:
 			// The name alone here too: the dialog says the refusal again
 			// from it (renameAsk), so no words of a request are shown, or
-			// one the landing alone knows by its code (moveRefusedArg).
-			http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+moveRefusedArg(err), http.StatusFound)
+			// one the landing alone knows by its code (landingRefusedArg).
+			http.Redirect(w, r, back+"?rename_name="+quote(newSlug)+landingRefusedArg(err), http.StatusFound)
 		}
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL(at, newSlug)+oldCopy, http.StatusFound)
 }
 
-// moveRefusals: the refusals of a rename or a folder's move that its
-// landing alone knows (the names can't tell them again: renameAsk,
-// folderMoveAsk), by the code the door sends back to the dialog
-// (refused=): a fixed list, said in fixed words, so a link puts no words
-// of its own in a dialog.
-var moveRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "unread": pages.ErrMoveWaitsUnread, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole}
+// landingRefusals: the refusals of a dialog's write (a page's rename or
+// move, a folder's, a list's or a tag's change, an undo) that its landing
+// alone knows (the names can't tell them again: renameAsk, folderMoveAsk,
+// listAsk), by the code the door sends back to the dialog (refused=): a
+// fixed list, said in fixed words, so a link puts no words of its own in a
+// dialog. "erasing" and "unread" are the store's own, said as it says them
+// (landingRefusedSaid), which names no space.
+var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "notwhole": pages.ErrMoveCopiesNotWhole,
+	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread}
 
-// moveRefusedArg: the query argument that sends err's code in
-// moveRefusals back to a dialog ("&refused=changed"); "" for any other.
-func moveRefusedArg(err error) string {
-	for code, refused := range moveRefusals {
+// landingRefusedCode: err's code in landingRefusals; "" for any other.
+func landingRefusedCode(err error) string {
+	for code, refused := range landingRefusals {
 		if errors.Is(err, refused) {
-			return "&refused=" + code
+			return code
 		}
 	}
 	return ""
 }
 
-// moveRefusedSaid: the words of the code in moveRefusals a dialog was sent
-// back with; "" for a code not on the list, or none.
-func moveRefusedSaid(code string) string {
-	if refused, ok := moveRefusals[code]; ok {
-		return refused.Error()
+// landingRefusedArg: the query argument that sends err's code in
+// landingRefusals back to a dialog ("&refused=changed"); "" for any other.
+func landingRefusedArg(err error) string {
+	if code := landingRefusedCode(err); code != "" {
+		return "&refused=" + code
+	}
+	return ""
+}
+
+// landingRefusedSaid: the words of the code in landingRefusals a dialog
+// was sent back with; "" for a code not on the list, or none.
+func landingRefusedSaid(code string) string {
+	if refused, ok := landingRefusals[code]; ok {
+		return pagefiles.SequenceUnread(pagefiles.SpaceErasing(refused)).Error()
 	}
 	return ""
 }
@@ -241,8 +253,8 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	if _, err = pages.Partly(err); err != nil {
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
 			// A refusal its landing alone knows goes back by its code
-			// (moveRefusedArg), as a rename's does.
-			http.Redirect(w, r, back+moveRefusedArg(err), http.StatusFound)
+			// (landingRefusedArg), as a rename's does.
+			http.Redirect(w, r, back+landingRefusedArg(err), http.StatusFound)
 			return
 		}
 		serverError(w, r, err)
@@ -316,8 +328,8 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	if _, err = pages.Partly(err); err != nil {
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
 			// A refusal its landing alone knows goes back by its code
-			// (moveRefusedArg), as Move to wiki's does.
-			http.Redirect(w, r, back+moveRefusedArg(err), http.StatusFound)
+			// (landingRefusedArg), as Move to wiki's does.
+			http.Redirect(w, r, back+landingRefusedArg(err), http.StatusFound)
 			return
 		}
 		serverError(w, r, err)
@@ -331,7 +343,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // in no sentence: it stays in its field. Into another space, the question
 // it asks first and the yes to it the form sends (shared.AskError.Confirm,
 // of the page), put again as promoteAsk does Move to wiki's; a refusal its
-// landing alone knows (code, the request's refused: moveRefusedSaid) where
+// landing alone knows (code, the request's refused: landingRefusedSaid) where
 // the checks refuse nothing now.
 func (sv *Server) appendAsk(user access.Asker, slug, raw, heading, code string) (refused, ask, confirm string) {
 	target := sv.wk.Pages.PageFromInput(user, raw)
@@ -351,12 +363,12 @@ func (sv *Server) appendAsk(user access.Asker, slug, raw, heading, code string) 
 	}
 	err := sv.wk.Pages.CheckAppend(user, slug, target, heading, "")
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return moveRefusedSaid(code), a.Text(), a.Confirm(target)
+		return landingRefusedSaid(code), a.Text(), a.Confirm(target)
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
 		return pe.Text(), "", ""
 	}
-	return moveRefusedSaid(code), "", ""
+	return landingRefusedSaid(code), "", ""
 }
 
 func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {

@@ -156,6 +156,31 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 	})
 }
 
+// While an intent can't be read, a space's or a move's, a landing that
+// takes a page away and a sequence are refused in plain words, as a
+// conflict that names neither the intent nor a store; the log names it.
+func TestSequenceUnreadIsSaidInPlainWords(t *testing.T) {
+	for name, text := range map[string]string{"a space's": "{}", "a move's": `{"kind": "move"}`} {
+		t.Run(name, func(t *testing.T) {
+			st, _, _, _ := routedStore(t)
+			spaceIntentFileAt(t, st, "00000000000000bb", text)
+			var landed, moved error
+			l, seq := sequenceWaitsMove(t, st, "index", "again")
+			if said := finishStderr(t, func() {
+				_, landed = st.LandWrites(t.Context(), Landing{User: "alice", Message: "Rename", Writes: []storage.Write{{Rel: "main/again.md", From: "main/index.md"}}})
+				_, moved = st.LandSequence(t.Context(), l, seq)
+			}); strings.Count(said, "a write refused: the open sequence 00000000000000bb can't be read") != 2 {
+				t.Errorf("the log %q, want the intent named for each", said)
+			}
+			for what, err := range map[string]error{"a landing": landed, "a sequence": moved} {
+				if re, ok := refusal.RefusalOf(err); !errors.Is(err, storage.ErrSequenceUnread) || !ok || re.Kind != refusal.RefusedConflict || err.Error() != msgSequenceUnreadText {
+					t.Errorf("%s answers %v, want refused as the conflict %q", what, err, msgSequenceUnreadText)
+				}
+			}
+		})
+	}
+}
+
 // While a space's deletion is open a write in it is refused in plain words,
 // as a conflict, nothing written; a write in main lands.
 func TestSpaceIntentHoldsItsKey(t *testing.T) {

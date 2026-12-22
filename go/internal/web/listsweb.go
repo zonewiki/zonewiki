@@ -45,7 +45,7 @@ func (sv *Server) newListDialog(rq *shared.Req, q url.Values, v *tasksPageView, 
 			v.NewListFor = place
 			if q.Has("newlist_name") {
 				private, group, _ := newListPlace(place)
-				v.NewListError, _ = listAsk(sv.wk.Tasks.CheckNewList(rq.Who(), v.NewListName, private, group), "")
+				v.NewListError, _ = listAsk(sv.wk.Tasks.CheckNewList(rq.Who(), v.NewListName, private, group), "", "")
 			}
 		}
 	}
@@ -60,6 +60,9 @@ func (sv *Server) tagMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, plac
 		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"))
 		if q.Has("rename_name") {
 			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"))
+			if v.RenameError == "" || v.RenameMerge != "" {
+				v.RenameError = strings.TrimSpace(landingRefusedSaid(q.Get("refused")) + " " + v.RenameError)
+			}
 		}
 	}
 }
@@ -106,18 +109,18 @@ func (sv *Server) listPlaceDialogs(rq *shared.Req, q url.Values, v *tasksPageVie
 	} else if q.Has("for_to") {
 		v.ForValue = place
 		_, group := placeField(place)
-		v.ForError, v.ForConfirm = listAsk(sv.wk.Tasks.CheckListPlace(rq.Who(), list.Ref, group), placeName(group))
+		v.ForError, v.ForConfirm = listAsk(sv.wk.Tasks.CheckListPlace(rq.Who(), list.Ref, group), placeName(group), q.Get("refused"))
 	}
 	v.ListRenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), list.Name)
 	if q.Has("rename_name") {
-		v.ListRenameError, _ = listAsk(sv.wk.Tasks.CheckListRename(rq.Who(), list.Ref, q.Get("rename_name")), "")
+		v.ListRenameError, _ = listAsk(sv.wk.Tasks.CheckListRename(rq.Who(), list.Ref, q.Get("rename_name")), "", q.Get("refused"))
 	}
 	if place, ok := offeredFor(q.Get("share_for"), v.Groups, false); !ok {
 		v.ShareError = msgPlaceNotOffered
 	} else if q.Has("share_for") {
 		v.ShareFor = place
 		_, group := placeField(place)
-		v.ShareError, v.ShareConfirm = listAsk(sv.wk.Tasks.CheckShareList(rq.Who(), list.Ref, group), placeName(group))
+		v.ShareError, v.ShareConfirm = listAsk(sv.wk.Tasks.CheckShareList(rq.Who(), list.Ref, group), placeName(group), q.Get("refused"))
 	}
 }
 
@@ -189,7 +192,7 @@ func (sv *Server) listDeleteBack(rq *shared.Req, q url.Values, v *tasksPageView,
 		v.DeleteError = msgListNotOffered
 	} else {
 		v.DeleteTo, v.DeleteClose = to, q.Get("delete_close") != ""
-		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.Tasks.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), to)
+		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.Tasks.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), to, q.Get("refused"))
 	}
 }
 
@@ -197,11 +200,17 @@ func (sv *Server) listDeleteBack(rq *shared.Req, q url.Values, v *tasksPageView,
 // again, from err, what its operation's check answers of the names the
 // redirect carried: the refusal or the question, and the yes to a question
 // the form sends (AskError.Confirm of name, what it is a yes to, and the
-// question). A change that changes nothing, a list that isn't there or
-// isn't theirs (never sent back to the dialog) say nothing.
-func listAsk(err error, name string) (said, confirm string) {
+// question). A refusal only the landing knew comes back as its code (code,
+// the request's refused: landingRefusedSaid), said before a question, or
+// where the names refuse nothing now. A change that changes nothing, a list
+// that isn't there or isn't theirs (never sent back to the dialog) say
+// nothing.
+func listAsk(err error, name, code string) (said, confirm string) {
 	if a := (*shared.AskError)(nil); errors.As(err, &a) {
-		return a.Text(), a.Confirm(name)
+		return strings.TrimSpace(landingRefusedSaid(code) + " " + a.Text()), a.Confirm(name)
+	}
+	if err == nil {
+		return landingRefusedSaid(code), ""
 	}
 	if pe, ok := refusal.RefusalOf(err); ok && pe.Kind != refusal.RefusedUnchanged && pe.Kind != refusal.RefusedNotFound && pe.Kind != refusal.RefusedReadOnly {
 		return pe.Text(), ""
@@ -353,7 +362,8 @@ func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...stri
 
 // renameTagRoute: the Rename tag… dialog of /tasks?tag=<tag>. A refusal
 // goes back to the dialog with the name alone, and a new name in use there
-// with the offer to merge, both said again from it (tagRenameAsk). merge:
+// with the offer to merge, both said again from it (tagRenameAsk), one its
+// landing alone knows by its code (landingRefusals). merge:
 // the yes to that offer, of that name (shared.ConfirmValue).
 func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	tag, name := r.PostFormValue("tag"), strings.TrimSpace(r.PostFormValue("new_name"))
@@ -372,7 +382,7 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, back, http.StatusFound)
 		default:
-			http.Redirect(w, r, back+"&rename_name="+url.QueryEscape(name), http.StatusFound)
+			http.Redirect(w, r, back+"&rename_name="+url.QueryEscape(name)+landingRefusedArg(err), http.StatusFound)
 		}
 		return
 	}
@@ -409,8 +419,9 @@ func (sv *Server) tagRenameAsk(user access.Asker, tag, name string) (refused, me
 
 // listRefused answers a list operation's refusal or question: one the
 // dialog can say goes back to the list's view with what it was of (params:
-// the dialog's names and values; never the message, which the view says
-// again from them, listMenuOf), a list that isn't there is a 404, a
+// the dialog's names and values, with the code of one its landing alone
+// knows, landingRefusals; never the message, which the view says again from
+// them, listMenuOf), a list that isn't there is a 404, a
 // viewer's a 403; anything else failed.
 func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, params ...string) {
 	pe, ok := refusal.RefusalOf(err)
@@ -424,6 +435,9 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, 
 	case pe.Kind == refusal.RefusedNotFound, pe.Kind == refusal.RefusedReadOnly:
 		pageFailed(w, r, err)
 	default:
+		if code := landingRefusedCode(err); code != "" {
+			params = append(params, "refused", code)
+		}
 		listBack(w, r, ref, params...)
 	}
 }

@@ -221,7 +221,7 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // MakeReady: the wiki made ready to serve: the session key, the store's
 // own start (Upkeep's AtStart: the git store's repository, its excludes,
 // .zone/ out of git; then the sequences across stores an earlier run
-// left open: finishSequences), then, on any store, the space's move it
+// left open: finishSequences), then, on any store, the spaces' deletions it
 // left open (FinishSpaceMove) and the task files it left uncommitted
 // (CommitLeftTaskFiles), its users as StartFromSettings found them
 // (NameAtStart: the wiki named), the home

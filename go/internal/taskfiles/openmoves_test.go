@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -98,9 +99,9 @@ func TestOpenMovesAskedOncePerRead(t *testing.T) {
 // reader reads a task twice (its copy in the file an open move took it
 // from and its copy in the file it went to): a read keeps one copy of
 // each id; a write's read is refused, an unreadable intent's with its
-// own words, never as "retry".
+// own words (OpenMoves' refusal), never as "retry".
 func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
-	for _, fail := range []error{fmt.Errorf("the sequence s1: %w", ErrMoveUnreadable), errors.New("the sequences can't be listed")} {
+	for _, fail := range []error{refusal.Refuse("an intent can't be read"), errors.New("the sequences can't be listed")} {
 		f := newStore(t, "alice")
 		for rel, body := range map[string]string{"main/_tasks/tasks.json": `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, "~/alice/home/_tasks/tasks.json": `[{"id":"x","title":"X moved"}]`} {
 			f.put(t, rel, body)
@@ -116,11 +117,12 @@ func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 			t.Errorf("%v: x read %d times, want once", fail, n)
 		}
 		_, err := f.ReadStrict(filepath.Join(f.root, "main/_tasks", "tasks.json"))
-		if errors.Is(fail, ErrMoveUnreadable) != errors.Is(err, ErrMoveUnreadable) || err == nil {
-			t.Errorf("%v: a write's read answers %v", fail, err)
+		want := error(ErrCorrupt)
+		if _, ok := refusal.RefusalOf(fail); ok {
+			want = fail
 		}
-		if errors.Is(fail, ErrMoveUnreadable) && err != nil && strings.Contains(err.Error(), "retry") {
-			t.Errorf("a write's read says %q, want no retry", err)
+		if err != want {
+			t.Errorf("%v: a write's read answers %v, want %v", fail, err, want)
 		}
 	}
 }

@@ -61,8 +61,8 @@ var (
 	// start, then to do it again.
 	ErrSequencePending = errors.New("a store it takes files from has a part of an earlier change to land at the next start")
 	// ErrSequenceUnread: the same refusal where the earlier changes still
-	// to land can't be read, so none is never assumed. The caller tells
-	// its user to do it again after the next start.
+	// to land can't be read, so none is never assumed. No start mends
+	// that: the caller tells its user that an admin must look at it.
 	ErrSequenceUnread = errors.New("the changes still to land at the next start can't be read")
 	// ErrSpaceErasing: a write refused, nothing written, as a store it
 	// lies in is a space's being deleted for good: doing it again never
@@ -134,8 +134,7 @@ type Landing struct {
 	// that move: a draft, an Also, a write that isn't a move from below Old
 	// to below New, or an entry still below Old after it. The git store
 	// refuses any: there a space's history goes along with its folder. Nil:
-	// no space's move. Nothing sets it any more
-	// (internal/store's spaceEntriesLanding).
+	// no space's move. Nothing sets it any more.
 	SpaceMove *SpaceMove
 }
 

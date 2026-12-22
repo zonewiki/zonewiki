@@ -21,6 +21,11 @@ const msgAcrossStores said.Message = "This change reaches two spaces, which are 
 // (storage.ErrSpaceErasing, SpaceErasing): nothing was written.
 const msgSpaceErasing said.Message = "A space this change writes in is being deleted for good: nothing was written."
 
+// msgSequenceUnread: any change while the record of an unfinished one
+// can't be read (storage.ErrSequenceUnread, SequenceUnread): nothing was
+// written, and no start finishes it.
+const msgSequenceUnread said.Message = "Nothing was written: the record of an unfinished change can't be read, so Zonewiki can't tell what it holds back. An admin must look at it (the Admin page and the log say more); trying again won't help until then."
+
 // A page's name or title a person may have typed (NameRefused, TitleRefused).
 const (
 	msgPageNameDevice said.Message = "A page or folder can't be named %q: Windows reads that as a device's name, so the wiki's files couldn't be copied there. Pick another name."

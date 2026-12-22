@@ -302,10 +302,9 @@ func (sps *Spaces) spaceFilesUnread() bool {
 // (unless it is the name) and its entries. Refused as taken when, under
 // the file's lock, a file is found there after all (made meanwhile, or
 // one that can't be read), or an adopt cut off in its switch or a
-// space's move left open names the name (keyHeld): adopt holds the
-// settings lock from its last check to its file, a move from before its
-// intent to its files, so a maker that checked before it sees one of the
-// two here (design-8 S6).
+// space's deletion left open names the name (keyHeld): adopt holds the
+// settings lock from its last check to its file, so a maker that checked
+// before it sees one of the two here (design-8 S6).
 func (sps *Spaces) writeNewSpace(by, name, title string, entries []people.SpaceEntry) error {
 	return sps.writeNewSpaceFile(name, title, entries, sps.keyHeld, func(edit people.SpaceEdit) error {
 		return sps.ChangeSpaceFile(by, name, edit)
@@ -820,7 +819,7 @@ func (sps *Spaces) FolderFreeToTake(name string) bool {
 // nameFreeButFolder: why something besides its folder and the folder's
 // history takes the space name (SpaceNameTaken), nil where nothing does:
 // a space's file (an ended one's too), a connection's limit or watch
-// that names it, a space's move left open or an adopt cut off in its
+// that names it, a space's deletion left open or an adopt cut off in its
 // switch (keyHeld). Each is read from the
 // spaces' files and the wiki's state files, none from the stores, so it
 // holds for a key that has no store (check F4: AdoptSpaceChecks).

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sync"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
 )
 
 // OpenSequence: an intent in .zone/sequences: its id (its folder's
@@ -82,8 +83,9 @@ func (o OpenSequence) Left() bool {
 // OpenSequences: the intents in .zone/sequences in the order of their
 // ids, but those a sequence of this run is landing now (liveSequences)
 // and folders without intent.json (nothing landed, or ended: the start
-// removes them); none where the folder isn't there. An error where it is there
-// and can't be listed: never read as "none".
+// removes them); none where the folder isn't there. An error wrapping
+// storage.ErrSequenceUnread where it is there and can't be listed: never
+// read as "none".
 func (st *Store) OpenSequences() ([]OpenSequence, error) {
 	top := st.StatePath(sequencesFolder)
 	es, err := os.ReadDir(top)
@@ -91,7 +93,7 @@ func (st *Store) OpenSequences() ([]OpenSequence, error) {
 	case errors.Is(err, os.ErrNotExist):
 		return nil, nil
 	case err != nil:
-		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w", top, err)
+		return nil, fmt.Errorf("the open sequences in %s can't be listed: %w: %w", top, err, storage.ErrSequenceUnread)
 	}
 	var open []OpenSequence
 	for _, e := range es {

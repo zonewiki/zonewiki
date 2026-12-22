@@ -44,7 +44,7 @@ type folderView struct {
 // offers, the one chosen and the folder's path in it, and, put again of
 // the folder a move went back with (?move_to=), its refusal or its
 // question and the yes to it; a refusal only the landing knew by its code
-// (?refused=, moveRefusedSaid).
+// (?refused=, landingRefusedSaid).
 type folderMove struct {
 	Targets             []access.FolderTarget
 	Space, Path         string
@@ -204,7 +204,7 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 		m.Error = pe.Text()
 	}
 	if m.Error == "" {
-		m.Error = moveRefusedSaid(refused)
+		m.Error = landingRefusedSaid(refused)
 	}
 	return m
 }
@@ -260,7 +260,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		case pe.Kind == refusal.RefusedUnchanged:
 			http.Redirect(w, r, folderURL(folder), http.StatusFound)
 		default:
-			http.Redirect(w, r, back+moveRefusedArg(err), http.StatusFound)
+			http.Redirect(w, r, back+landingRefusedArg(err), http.StatusFound)
 		}
 		return
 	}

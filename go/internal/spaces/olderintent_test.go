@@ -12,7 +12,7 @@ import (
 
 // An intent of a direction this version doesn't know, as an older one's
 // that moved a space to another key, is said at each start with its id and
-// its direction and kept as it is; the space it names isn't made or removed
+// its direction, as one this version can't finish, and kept as it is; the space it names isn't made or removed
 // meanwhile, on git and on SQLite.
 func TestAnOlderVersionsOpenIntentIsKeptAndHolds(t *testing.T) {
 	for _, direction := range []string{"share", "private", "burn"} {
@@ -25,7 +25,7 @@ func TestAnOlderVersionsOpenIntentIsKeptAndHolds(t *testing.T) {
 			}
 			for range 2 {
 				said := spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
-				if !strings.Contains(said, id) || !strings.Contains(said, `direction "`+direction+`", not known`) {
+				if !strings.Contains(said, id) || !strings.Contains(said, `direction "`+direction+`", not known: an older version of Zonewiki began it and this version can't finish it, so an admin must look at it`) {
 					t.Errorf("the log: %q", said)
 				}
 			}

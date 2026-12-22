@@ -11,6 +11,8 @@ import (
 	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -57,14 +59,15 @@ func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 // left), and the ids it moved (movedIDs), as its intent recorded them:
 // never from the files as they are now, which a later write changes;
 // but those a later write put back (store.OpenSequence.Back). An error
-// where the open sequences can't be listed, and taskfiles.ErrMoveUnreadable
-// where one's intent can't be read (logged): what it moved can't be
-// told, so it fails closed (writes refused, each id read once), whatever
-// its kind.
+// where the open sequences can't be listed or one's intent can't be read
+// (logged), in the words a write is refused with (pagefiles.SequenceUnread):
+// what it moved can't be told, so it fails closed (writes refused, each id
+// read once), whatever its kind.
 func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 	open, err := ac.OpenSequences()
 	if err != nil {
-		return nil, err
+		oplog.Logf("task files: %v: every write of the tasks is refused until an admin mends it", err)
+		return nil, pagefiles.SequenceUnread(err)
 	}
 	slices.SortStableFunc(open, func(a, b store.OpenSequence) int { return strings.Compare(a.At, b.At) })
 	var moves []taskfiles.OpenMove
@@ -93,7 +96,7 @@ func (ac *Access) openTaskMoves() ([]taskfiles.OpenMove, error) {
 		moves = append(moves, m)
 	}
 	if len(unreadable) > 0 {
-		return nil, fmt.Errorf("the open sequences %v can't be read: %w", unreadable, taskfiles.ErrMoveUnreadable)
+		return nil, pagefiles.SequenceUnread(fmt.Errorf("the open sequences %v can't be read: %w", unreadable, storage.ErrSequenceUnread))
 	}
 	return moves, nil
 }

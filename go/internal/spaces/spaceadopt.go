@@ -171,7 +171,7 @@ func (sps *Spaces) adoptMadeRows(key string, entries []people.SpaceEntry, at Ado
 // adoptUsersRows: AdoptSpaceChecks' rows of the user's space key, their
 // private space or personal one, each refusal given to refuse: the user
 // is the wiki's, no entries, and where fileFree, a private space's file
-// not there (or one that can't be looked at) and no space's move left
+// not there (or one that can't be looked at) and no space's deletion left
 // open that names the key (SequencesNaming).
 func (sps *Spaces) adoptUsersRows(key, user, space string, fileFree bool, entries []people.SpaceEntry, refuse func(string, error)) {
 	if s := sps.LatestSettings(); s == nil || s.Users[user] == nil {
@@ -299,9 +299,8 @@ func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title str
 }
 
 // keyHeld: why the store key is taken though nothing may show at it yet:
-// a space's move left open goes to it or leaves it
-// (SequencesNaming; its next start would put the space there, whoever's
-// the key is then), or an adopt cut off names it (adoptCutOffAt). What
+// a space's deletion left open names it (SequencesNaming: what is made
+// there meanwhile would be in its way), or an adopt cut off names it (adoptCutOffAt). What
 // can't be read takes every key. Nil where neither. Takes no lock.
 func (sps *Spaces) keyHeld(key string) error {
 	if err := sps.SequencesNaming(storage.StoreKey(key)); err != nil {
@@ -334,7 +333,7 @@ func (c adoptCutOff) Error() string {
 }
 
 // privateKeyClaimed: why a private space's store key, its file to be
-// made, is taken: a space's move left open or an adopt cut off in its
+// made, is taken: a space's deletion left open or an adopt cut off in its
 // switch names it (keyHeld), or something lies at its folder that no store
 // keeps or can't be looked at (PlaceOnDisk, check F4, as FolderLies for a
 // made space; a wiki kept whole, SQLite's too, asks no disk) and the key

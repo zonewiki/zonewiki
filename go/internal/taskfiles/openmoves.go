@@ -234,7 +234,7 @@ func (m OpenMove) supersedes(rel string) bool {
 // and the start may still take it away (Pending): the move back waits
 // for that start; once its loss is left, or its file no longer holds
 // the task (a write dropped it), the write takes the old copy's place.
-// ErrCorrupt where the open moves can't be told.
+// Where the open moves can't be told, untold's refusal.
 func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 	moves, err := s.moving()
 	if err != nil {
@@ -272,18 +272,14 @@ func (s *Store) givenBack(files []planned) (map[string][]string, error) {
 // move away the next start is to finish.
 var ErrMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
 
-// ErrMoveUnreadable: an open move's intent can't be read (OpenMoves
-// wraps it): what it hides can't be told, so every write of the tasks
-// is refused with its words (givenBack, ReadStrict), until an admin
-// mends or removes it; a reader reads each id once (onceEach).
-var ErrMoveUnreadable = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnreadable)
-
 // untold: the refusal a write gets where the open moves can't be told
-// (err, from moving): ErrMoveUnreadable's where an intent can't be read,
-// ErrCorrupt's otherwise (the sequences can't be listed now).
+// (err, from moving), as what they hide can't be: err itself where it is
+// one (OpenMoves', in words: an intent can't be read, or the sequences
+// can't be listed), until an admin mends that; ErrCorrupt for any other.
+// A reader reads each id once (onceEach).
 func untold(err error) error {
-	if errors.Is(err, ErrMoveUnreadable) {
-		return ErrMoveUnreadable
+	if _, ok := refusal.RefusalOf(err); ok {
+		return err
 	}
 	return ErrCorrupt
 }
