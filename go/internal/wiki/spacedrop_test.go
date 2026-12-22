@@ -124,8 +124,8 @@ func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 }
 
 // What the drop deleted or wrote is synced before it says that it is done,
-// and by a run that finds nothing left too, as the one before may have
-// failed at the sync; one that fails is an error.
+// and a sync that fails is an error: the run after it, which finds nothing
+// left to drop, syncs all the same.
 func TestDropSpacePlacesIsOnDisk(t *testing.T) {
 	wk := testWiki(t, nil)
 	spaceDropMarked(t, wk, "dev", "markedpageA")
@@ -144,21 +144,22 @@ func TestDropSpacePlacesIsOnDisk(t *testing.T) {
 		wk.Content.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.Spaces.DropSpacePlaces(ph, "dev", wk.Search.DropSpace) })
 		return err
 	}
+	fails = errors.New("the disk refuses")
+	err := drop()
+	for _, part := range []string{"watch files", "drafts", "moves' pairings", "adopted spaces' archives", "task archives", "search index", "cache"} {
+		if err == nil || !strings.Contains(err.Error(), part) {
+			t.Errorf("a sync of the %s that fails: %v", part, err)
+		}
+	}
+	fails = nil
 	for run := range 2 {
 		if synced = nil; drop() != nil {
 			t.Fatal("not dropped")
 		}
-		for _, rel := range []string{"watch/both.json", "watch", "drafts/_", "drafts/gone", "index/spaces", "index/tasks", "index/embeddings.json", "index"} {
+		for _, rel := range []string{"watch/both.json", "watch", "drafts/_", "drafts/gone", "index/spaces", "index/tasks", "index/embeddings.json", "index", "moves", "archive/adopted"} {
 			if !slices.Contains(synced, rel) {
 				t.Errorf("run %d: %s isn't synced, but %q", run, rel, synced)
 			}
-		}
-	}
-	fails = errors.New("the disk refuses")
-	err := drop()
-	for _, part := range []string{"watch files", "drafts", "task archives", "search index", "cache"} {
-		if err == nil || !strings.Contains(err.Error(), part) {
-			t.Errorf("a sync of the %s that fails: %v", part, err)
 		}
 	}
 }

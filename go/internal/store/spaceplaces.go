@@ -33,8 +33,9 @@ func withoutPath(err error) error {
 // space key or into it (MovePairing) deleted, and forgotten: a move whose
 // pairing is missing is shown without its other name. One that can't be
 // read, or names no store, is an error and stays, the others looked at all
-// the same. Called with the page lock held, under which a move is
-// written.
+// the same. The folder is synced even where nothing went: a run before may
+// have failed at that. Called with the page lock held, under which a move
+// is written.
 func (st *Store) DropSpaceMoves(key storage.StoreKey) error {
 	dir := st.StatePath(movesFolder)
 	entries, err := os.ReadDir(dir)
@@ -46,7 +47,6 @@ func (st *Store) DropSpaceMoves(key storage.StoreKey) error {
 	st.moves.Lock()
 	defer st.moves.Unlock()
 	var errs []error
-	gone := false
 	for _, e := range entries {
 		if filepath.Ext(e.Name()) != ".json" {
 			continue
@@ -71,10 +71,9 @@ func (st *Store) DropSpaceMoves(key storage.StoreKey) error {
 			continue
 		}
 		delete(st.moves.by, path)
-		gone = true
 	}
-	if gone {
-		errs = append(errs, atomicfile.SyncDirs(st.Cfg.Data, filepath.Join(dir, "x")))
+	if err := atomicfile.SyncDirs(st.Cfg.Data, dir); err != nil {
+		errs = append(errs, fmt.Errorf("the folder of the moves' pairings can't be synced: %w", withoutPath(err)))
 	}
 	return errors.Join(errs...)
 }
@@ -107,7 +106,7 @@ func (st *Store) BlockSpaceRedirects(key storage.StoreKey) error {
 // fit key but another space's key too (place.DashedKeyAnothers), or are no
 // folder: whose they are can't be told, so they stay, for the caller to
 // say. An error where one can't be deleted, the others deleted all the
-// same.
+// same. The folder is synced as DropSpaceMoves does.
 func (st *Store) DropSpaceArchives(key storage.StoreKey) (left []string, err error) {
 	dir := st.StatePath("archive", "adopted") // adopt.ArchivePath
 	for _, at := range []string{filepath.Dir(dir), dir} {
@@ -125,7 +124,6 @@ func (st *Store) DropSpaceArchives(key storage.StoreKey) (left []string, err err
 		return nil, fmt.Errorf("the adopted spaces' archives can't be listed: %w", err)
 	}
 	var errs []error
-	gone := false
 	for _, e := range entries {
 		if !archiveOf(key, e.Name()) {
 			continue
@@ -141,12 +139,10 @@ func (st *Store) DropSpaceArchives(key storage.StoreKey) (left []string, err err
 		}
 		if err := os.RemoveAll(path); err != nil {
 			errs = append(errs, fmt.Errorf("the archive %s can't be deleted: %w", path, withoutPath(err)))
-			continue
 		}
-		gone = true
 	}
-	if gone {
-		errs = append(errs, atomicfile.SyncDirs(st.Cfg.Data, filepath.Join(dir, "x")))
+	if err := atomicfile.SyncDirs(st.Cfg.Data, dir); err != nil {
+		errs = append(errs, fmt.Errorf("the folder of the adopted spaces' archives can't be synced: %w", withoutPath(err)))
 	}
 	return left, errors.Join(errs...)
 }
