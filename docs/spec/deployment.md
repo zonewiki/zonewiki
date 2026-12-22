@@ -871,7 +871,7 @@ A lock held is needed for what only a lone Zonewiki may do (the start's prune, P
 A folder is a wiki when it has a format file (`.zone/format`, or an older wiki's root `.zone-format`; The data format, below).
 A `.zone/secret_key` or a `.zone/imported` (which `zonewiki import` leaves) with no format file is a wiki of an older Zonewiki (served, or imported from an archive of before the file): this Zonewiki doesn't start it (The start's refusals, below).
 A folder with a `.zone-import/` holds an import that didn't finish, and Zonewiki doesn't start there (`UnfinishedImport`), nor where it can't look for one.
-That is told before anything else is said of the folder, by a start (with `--init` too) and by the commands that take the wiki's folder (`TakeFolder`), and nothing in it is changed; only `zonewiki import` takes it, to start over.
+That is told before any other check speaks of what the folder holds, by a start (with `--init` too; only a folder another Zonewiki holds is said first) and by the commands that take the wiki's folder (`TakeFolder`), and nothing in it is changed; only `zonewiki import` takes it, to start over.
 A start on a folder that isn't a wiki makes it one in format 4 (`StartFolder`): `.zone/` with the format file saying `4 unnamed`, then `main/`, the main space's folder, with a repository of its own (its first commit by Zonewiki, "Start this space's history") and a home page in it.
 The word `unnamed` goes with the wiki's first user (Naming a wiki, below).
 The root is no repository, and no start makes one there: each space is a repository of its own.
