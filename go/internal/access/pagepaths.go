@@ -346,7 +346,9 @@ func (ac *Access) SeenPagesStrict(user Asker, under string) ([]pagefiles.PageFil
 // user may write under the folder under ("" anywhere): for who writes the
 // wiki's guide and is outside the main space, which they find no page of,
 // the main space's too (the guide pulls in pages of it), never another
-// place's: one that can't be listed refuses them nothing.
+// place's: one that can't be listed refuses them nothing. The error too
+// where a guide that couldn't be read keeps user from one of them now, so
+// that no change of them all passes over it unsaid.
 func (ac *Access) WritablePagesStrict(user Asker, under string) ([]pagefiles.PageFile, error) {
 	in, err := ac.strictScope(user, under)
 	if err != nil {
@@ -357,7 +359,22 @@ func (ac *Access) WritablePagesStrict(user Asker, under string) ([]pagefiles.Pag
 	if (foldedIn(under, main) || foldedIn(main, under)) && ac.CanWrite(user, guide) && !ac.CanFind(user, guide) {
 		in = in.And(ac.mainPagesScope())
 	}
-	return ac.pagesStrictIn(in, under)
+	pages, err := ac.pagesStrictIn(in, under)
+	if slices.ContainsFunc(pages, func(p pagefiles.PageFile) bool { return ac.heldByUnreadGuide(user, p.Slug) }) {
+		return nil, errGuideUnread
+	}
+	return pages, err
+}
+
+// errGuideUnread: why WritablePagesStrict lists nothing: which pages user
+// may write can't be told.
+var errGuideUnread = errors.New("a guide some of the pages may be part of couldn't be read")
+
+// heldByUnreadGuide: user would write the page slug, no guide itself, but
+// for a guide that couldn't be read (writesUnread).
+func (ac *Access) heldByUnreadGuide(user Asker, slug string) bool {
+	p := ac.PlaceOf(slug)
+	return ac.Sees(p, user) && ac.Writes(p, user) && !ac.GuidePage(slug) && ac.GuideRefused(user, slug)
 }
 
 // strictScope: where user sees pages under the folder under: the folder of
