@@ -431,7 +431,7 @@ func (sps *Spaces) makePrivateLeftFolder(user access.Asker, sp people.Space, to 
 
 // makePrivateMoving: the refusal of Make private of user's made space name
 // (at p) where a space's move left open names its place or the one it
-// would take (SequencesNaming: being shared or made private): the next
+// would take (spaceMoveNaming: being shared or made private): the next
 // start finishes that one, or it can't be told. Nil where none does, and
 // where spaces are no stores of their own, which no such move names.
 func (sps *Spaces) makePrivateMoving(user access.Asker, name string, p place.Place) error {
@@ -442,7 +442,7 @@ func (sps *Spaces) makePrivateMoving(user access.Asker, name string, p place.Pla
 	if err != nil {
 		return nil // no folder to move: refused by the caller's own checks
 	}
-	return sps.SequencesNaming(storage.StoreKey(from), storage.StoreKey(to))
+	return sps.spaceMoveNaming(storage.StoreKey(from), storage.StoreKey(to))
 }
 
 // makePrivateResumeHers: the refusal of Make private again into user's

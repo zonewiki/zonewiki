@@ -149,11 +149,16 @@ func (sps *Spaces) settingsBefore(text string) (s *people.Settings, known bool) 
 
 // entriesStuck: why a change that makes the names come isn't written,
 // where the entries already naming them can't be taken out of file (err):
-// to the host (by "") and an admin the file and why, to mend it; to anyone
+// to the host (by "") and an admin the file and why, to mend it (never to
+// remove an open move's intent, which may be all that says where a space's
+// pages are); to anyone
 // else (someone signing up, a group's maker) only that it can't be done
 // now, no space named, and the log tells the host.
 func entriesStuck(before *people.Settings, by string, come []string, file string, err error) error {
 	if by == "" || before.IsAdmin(by) {
+		if strings.HasPrefix(file, moveIntentsFolder) {
+			return refusal.Refuse(msgEntriesMoveStuck, strings.Join(come, ", "), file, err)
+		}
 		return refusal.Refuse(msgEntriesFileStuck, strings.Join(come, ", "), file, err)
 	}
 	oplog.Logf("%s can't be changed (%v): %s isn't made for %s until the entries naming it there can be taken out", file, err, strings.Join(come, ", "), by)

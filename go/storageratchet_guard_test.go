@@ -559,24 +559,22 @@ var storageReadsToday = map[string]int{
 	// .zone/moves (store's, read by its owner), the settings lock, the
 	// folder renamed and the stores swapped (the store's own reads), and
 	// the space files rechecked under the settings lock before the intent.
-	"internal/spaces/spacemakeprivate.go makePrivateStore":  1, // the made space's file, its list as stored
-	"internal/spaces/spacemove.go FinishSpaceMove":          1, // the open intents
-	"internal/spaces/spaceadopt.go keyHeld":                 1, // an open intent naming a new space's key (.zone/sequences)
-	"internal/spaces/spaceadopt.go adoptUsersRows":          1, // the same of a user's space adopt takes in
-	"internal/spaces/spaceshare.go shareNameFree":           1, // the same of the space shared
-	"internal/spaces/spacemakeprivate.go makePrivateMoving": 1, // the same of the space made private
-	"internal/spaces/spacemove.go finishSpaceMove":          3, // the intent read again under the move's locks, staged, removed
-	"internal/spaces/spacemove.go rewriteMoveEntries":       2, // the open intents, the list one is to write changed with its people
-	"internal/spaces/spaceprivate.go RemovePrivateSpaceOp":  1, // an open intent naming the space to be removed
-	"internal/spaces/spacemove.go privateFilesJudged":       1, // where the private file is, under the held settings lock, before anything moves
-	"internal/spaces/spacemove.go moveSpaceStore":           4, // no other open intent naming its keys, something at the old store key, its repository one the move can carry, the intent written
-	"internal/spaces/spacemove.go renameSpace":              2, // the settings lock, the intent staged
-	"internal/spaces/spacemove.go renameSpaceHeld":          4, // the folder renamed (its landing looked at again), the intent staged, the stores swapped
-	"internal/spaces/spacemove.go spaceFilesHeld":           1, // the stores swapped (no folder: no intent)
-	"internal/spaces/spacemove.go spaceFilesWritten":        1, // the repository's first commit for Make private's ended file (.zone/repos)
-	"internal/spaces/spacemove.go spaceMoveFolderFree":      1, // nothing at the new store key
-	"internal/spaces/spaceshare.go shareTakesBack":          1, // the private space's repository in place, its first commit (.zone/repos)
-	"internal/spaces/spaceshare.go shareSpaceStore":         2, // the private space's file there, the made space's not
+	"internal/spaces/spacemakeprivate.go makePrivateStore": 1, // the made space's file, its list as stored
+	"internal/spaces/spacemove.go FinishSpaceMove":         1, // the open intents
+	"internal/spaces/spaceadopt.go keyHeld":                1, // an open intent naming a new space's key (.zone/sequences)
+	"internal/spaces/spaceadopt.go adoptUsersRows":         1, // the same of a user's space adopt takes in
+	"internal/spaces/spacemove.go finishSpaceMove":         3, // the intent read again under the move's locks, staged, removed
+	"internal/spaces/spacemove.go spaceMoveNaming":         1, // an open intent naming a space to be shared, made private or removed
+	"internal/spaces/spacemove.go rewriteMoveEntries":      2, // the open intents, the list one is to write changed with its people
+	"internal/spaces/spacemove.go privateFilesJudged":      1, // where the private file is, under the held settings lock, before anything moves
+	"internal/spaces/spacemove.go moveSpaceStore":          3, // something at the old store key, its repository one the move can carry, the intent written
+	"internal/spaces/spacemove.go renameSpace":             2, // the settings lock, the intent staged
+	"internal/spaces/spacemove.go renameSpaceHeld":         4, // the folder renamed (its landing looked at again), the intent staged, the stores swapped
+	"internal/spaces/spacemove.go spaceFilesHeld":          1, // the stores swapped (no folder: no intent)
+	"internal/spaces/spacemove.go spaceFilesWritten":       1, // the repository's first commit for Make private's ended file (.zone/repos)
+	"internal/spaces/spacemove.go spaceMoveFolderFree":     1, // nothing at the new store key
+	"internal/spaces/spaceshare.go shareTakesBack":         1, // the private space's repository in place, its first commit (.zone/repos)
+	"internal/spaces/spaceshare.go shareSpaceStore":        2, // the private space's file there, the made space's not
 }
 
 // storageReadsStay: the entries of storageReadsToday that stay, each with

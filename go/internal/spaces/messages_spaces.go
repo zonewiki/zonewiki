@@ -34,9 +34,15 @@ const (
 // groups aren't known.
 const (
 	msgEntriesFileStuck message = "%s may be named already in %s, which can't be changed (%s): mend that file by hand, or remove it, then try again."
+	msgEntriesMoveStuck message = "%s may be named already in a Share… left unfinished in %s, which can't be read or changed (%s). Don't remove it: it may be all that says where a space's pages are. Mend it by hand or bring it back from a backup, then try again."
 	msgEntriesNotNow    message = "This can't be done now: a space's member list has to be mended by an admin first. Try again later."
 	msgSettingsUnknown  message = "The settings file has an error (%s): mend it by hand first, then try again. Until then which users and groups a change makes can't be told, nor which entries naming them it has to take out of the spaces' member lists."
 )
+
+// msgSpaceMoveUntold: Share…, Make private or Remove of a private space,
+// where an earlier change's intent can't be read or a move of pages out of
+// there finishes at the next start (spaceMoveNaming).
+const msgSpaceMoveUntold message = "Nothing was changed: an earlier move isn't finished here, or whether it is can't be told. Do it again after Zonewiki's next start; if that doesn't help, an admin finds why in the server's log."
 
 // Making a space and its member list (spaceops.go: MakeSpaceOp,
 // CheckSpaceEntries, SpaceMembersOp).

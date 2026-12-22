@@ -79,7 +79,7 @@ func spaceMoveOwners(si store.SpaceIntent, f spaceMoveFile) (from, to access.Own
 // hold uncommitted committed first (KeepPendingPages; a landing in old
 // is refused once the intent is written, and its task files' drafts go
 // along with the repository: HandOverRepo), then, under the move's
-// locks, no other move left open naming either key (SequencesNaming; asked
+// locks, no other move left open naming either key (spaceMoveNaming; asked
 // here for a space with no intent of its own too), recheck asked of what is on disk (the settings lock held:
 // nothing changed the space since the question) and the repository found
 // one the move can carry (SpaceRepoMoves: what would stop the move after
@@ -103,7 +103,7 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 	}
 	si.User, si.File, si.Stage = user.Name, file, store.SpaceStageStart
 	si, err = sps.renameSpace(ph, si.Old, func(h *store.SettingsLock) (store.SpaceIntent, error) {
-		if err := sps.SequencesNaming(si.Old, si.New); err != nil {
+		if err := sps.spaceMoveNaming(si.Old, si.New); err != nil {
 			return store.SpaceIntent{}, err
 		}
 		if err := sps.spaceMoveFolderFree(si); err != nil {
@@ -127,6 +127,19 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 		return sps.spaceMoveFilesOnly(ph, si, f)
 	}
 	return sps.finishSpaceMove(ph, si)
+}
+
+// spaceMoveNaming: SequencesNaming of keys for the user of a space's
+// operation: a space's move open there is said as that; what can't be
+// read, or a move of pages still to finish there, in words that name no
+// file of the server, which the log does.
+func (sps *Spaces) spaceMoveNaming(keys ...storage.StoreKey) error {
+	err := sps.SequencesNaming(keys...)
+	if err == nil || errors.Is(err, storage.ErrSpaceMoving) {
+		return err
+	}
+	oplog.Logf("a space isn't shared, made private or removed: %v", err)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceMoveUntold)
 }
 
 // spaceMoveFilesOnly: what is left of the move si of a space whose
@@ -309,6 +322,10 @@ func (sps *Spaces) spaceFilesJudged(h *store.SettingsLock, si store.SpaceIntent)
 	return nil
 }
 
+// moveIntentsFolder: the folder of the open moves' intents, as a refusal
+// to an admin and the log name it.
+const moveIntentsFolder = people.StateDirName + "/sequences"
+
 // rewriteMoveEntries: change (rewriteEntries') made to the list of every
 // open Share… whose spaces' files aren't written yet, which its next start
 // writes as the made space's: a name ended is taken out and a group renamed
@@ -318,13 +335,13 @@ func (sps *Spaces) spaceFilesJudged(h *store.SettingsLock, si store.SpaceIntent)
 func (sps *Spaces) rewriteMoveEntries(change map[string]string) (file string, err error) {
 	open, err := sps.OpenSpaceIntents()
 	if err != nil {
-		return people.StateDirName + "/sequences", err
+		return moveIntentsFolder, err
 	}
 	for _, si := range open {
 		if si.Direction != store.SpaceShare || si.Stage != store.SpaceStageStart {
 			continue
 		}
-		file := people.StateDirName + "/sequences/" + si.ID
+		file := moveIntentsFolder + "/" + si.ID
 		f, err := spaceMoveFileOf(si)
 		if err != nil {
 			return file, err

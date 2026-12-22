@@ -65,6 +65,51 @@ func TestSpaceMoveMoverTakenOutByHandStays(t *testing.T) {
 	spaceMoveLastWordStays(t, wk, "alice, who asked for it, is no user")
 }
 
+// While an intent can't be read, Share…, Make private and Remove are
+// refused in words for their user, naming no file of the server; the log
+// says which.
+func TestSpaceMoveUntoldSaysNoPath(t *testing.T) {
+	wk := spaceMoveHeldWiki(t)
+	spaceMoveHeldBroken(t, wk, store.SpaceIntent{ID: "broken"})
+	alice := spaceMoveHeldAsker(wk, "alice")
+	for name, op := range map[string]func(shared.PagesHeld) error{
+		"Share…": func(ph shared.PagesHeld) error {
+			_, err := wk.SharePrivateOp(ph, alice, "garden", "", "", nil, "")
+			return err
+		},
+		"Make private": func(ph shared.PagesHeld) error { return wk.MakePrivateOp(ph, alice, "dev", "") },
+		"Remove":       func(ph shared.PagesHeld) error { return wk.RemovePrivateSpaceOp(ph, alice, "garden", "") },
+		"under the locks": func(ph shared.PagesHeld) error {
+			return wk.moveSpaceStore(ph, alice, store.SpaceIntent{Old: "dev", New: "~/alice/dev", Direction: store.SpacePrivate},
+				spaceMoveFile{Name: "dev"}, func(*store.SettingsLock) error { return nil })
+		},
+	} {
+		var err error
+		said := spacesStderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { err = op(ph) }) })
+		if err == nil || !strings.HasPrefix(err.Error(), "Nothing was changed: ") || strings.Contains(err.Error(), "broken") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !strings.Contains(said, "broken") {
+			t.Errorf("%s: the log: %q", name, said)
+		}
+	}
+}
+
+// What keeps a user from being made while an intent can't be read never
+// tells the host to remove it: it may be all that says where a space's
+// pages are.
+func TestSpaceMoveUnreadIsNotToBeRemoved(t *testing.T) {
+	wk := spaceMoveHeldWiki(t)
+	spaceMoveHeldBroken(t, wk, store.SpaceIntent{ID: "broken"})
+	err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("carol", "password", people.HashPassword("pw"))
+		return nil
+	})
+	if err == nil || strings.Contains(err.Error(), "or remove it") || !strings.Contains(err.Error(), "Don't remove") {
+		t.Errorf("said: %v", err)
+	}
+}
+
 // A user removed while a Share… naming them can't be read goes all the
 // same, and once it can be read again the next user of the name is out of
 // its list, whether they come before the start that finishes it or after.
