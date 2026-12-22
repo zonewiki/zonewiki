@@ -281,7 +281,9 @@ A tool that writes is refused to a viewer and to a connection that only reads.
 - **A task** as the tools show it (`mcpTaskText`) includes `id:`, its 8-character short id (`shortID`), which the task tools take and a page can use as `[[task:…]]`.
   A task `id` is its id or a prefix of it (`FindTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
   `mcpTaskText` shows a task's title, a line of facts (status, private, tags, `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
-  The tools call a task's text `description`, as the task's file and the edit dialog do; `notes`, its name in the tools before, is refused with a message saying so (an argument a tool doesn't know is otherwise dropped without a word, and an assistant's tool list may be older than the server).
+  The tools call a task's text `description`, as the task's file and the edit dialog do; `notes`, its name in the tools before, is refused with a message saying so (an assistant's tool list may be older than the server: `earlierArgs`).
+- **An argument a tool doesn't have** is refused by every tool that writes, by its name and with those the tool takes, before anything is done (`unknownArgs`, from the tools' definitions): dropped without a word, `upload_file` with a `task` put the file where everyone who uses the wiki could open it.
+  One given as null counts as not given, and one that begins with `_` (`_meta`) is the client's own; both pass. A tool that only reads drops it.
 - **A tool failure the model can fix** (bad slug, empty query, text not found) is a result with `isError`, not a protocol error.
   The tasks API's 400s (bad date, empty title, bad interval) come back as tool errors (`RefusalOf` in `callMCPTool`).
 
@@ -543,7 +545,7 @@ Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the 
 - **`find`** is matched within a line (`replaceLines`), so it can't contain a line break (a passage spanning lines is edit_page's job).
   Literal text, or with `regex` a regular expression (RE2's syntax, as Go has it: Perl's classes and groups, `(?P<name>…)` or `(?<name>…)`, `(?i)`; no lookarounds or backreferences, an error the model sees, and `\d`/`\w`/`\s` are ASCII) whose groups `replace` names as `\1` or `\g<name>`, as Python's `re` did.
 - **Code is left alone** (fenced blocks, inline code spans; a match touching one stays) unless `include_code`; frontmatter isn't code.
-- Pages only, not tasks; `under` limits it to a folder (an unknown one is an error).
+- Pages only, not tasks, and only pages the user may change (where nothing matches and they read others there, the answer says "in pages you may change"); `under` limits it to a folder (an unknown one is an error).
 - Where a part of what the asker sees can't be listed (a folder that can't be read; with `under`, one in the space it lies in), it is refused, dry run or not, with nothing written and no place named, never a replace in the rest alone, and so it is where a guide that couldn't be read keeps the asker from a page there now (`WritablePagesStrict`); a folder named to search_wiki or list_pages (`under`), rename_page or read_guides is likewise not said to hold no page (`listedWhole`).
 
 **By default a dry run**: nothing is written, and the result lists each changed line as `  <line>: - old` / `  <line>: + new` under its page (the first `limit` lines, cut as grep_wiki cuts them), so the model (or the user) checks it before calling again with `dry_run=false`.

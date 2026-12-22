@@ -34,6 +34,62 @@ import (
 
 // ── Arguments ───────────────────────────────────────────────────────────────
 
+// earlierArgs: arguments an earlier tool list had, by tool, and what its
+// answer says to a client that still sends one (unknownArgs).
+var earlierArgs = map[string]map[string]string{
+	"create_task": earlierTaskArgs,
+	"update_task": earlierTaskArgs,
+	"create_task_list": {
+		"private": createListTakesSpace,
+		"group":   createListTakesSpace,
+	},
+}
+
+// earlierTaskArgs: earlierArgs of the tools that write a task.
+var earlierTaskArgs = map[string]string{
+	"notes":   "A task's text is its description: give it as description, not notes",
+	"private": "A task is private by its list: give list (the name of one of the user's private lists; list_tags shows them), not private",
+	"share":   "A move to another space is asked first: call without share, and with confirm once the answer gives one and the user said yes",
+}
+
+const createListTakesSpace = "create_task_list takes space (main, private, private/<name> or a space's name), not private or group"
+
+// unknownArgs: a tool that writes refuses, before it runs, an argument its
+// definition (mcp_tools.json) doesn't have: dropped without a word, what it
+// was to say (whose task a file is for) would be lost and the write made
+// elsewhere. The first such by name, or the words for one an earlier tool
+// list had (earlierArgs). Nil for a tool that only reads, and for an
+// argument that is null (as not given) or a client's own, which begins with
+// "_" (_meta); ViaArg is no client's.
+func unknownArgs(tool string, args jsonobj.Obj) error {
+	if ToolTable[tool].Writes == ToolWritesNothing {
+		return nil
+	}
+	has := toolArgs(tool)
+	for _, k := range otherArgs(args, has...) {
+		switch words := earlierArgs[tool][k]; {
+		case args.Null(k) || strings.HasPrefix(k, "_"):
+			continue
+		case words != "":
+			return ToolErr(words)
+		}
+		return ToolErr(tool + " has no argument " + tasksyntax.CutRunes(k, 60, "…") + ", so nothing was done. It takes: " + strings.Join(has, ", "))
+	}
+	return nil
+}
+
+// toolArgs: the arguments of tool as its definition has them, A–Z.
+func toolArgs(tool string) []string {
+	for _, def := range mcpTools {
+		if def["name"] == tool {
+			schema, _ := def["inputSchema"].(map[string]any)
+			args, _ := schema["properties"].(map[string]any)
+			return slices.Sorted(maps.Keys(args))
+		}
+	}
+	return nil
+}
+
 func underArg(args jsonobj.Obj) (string, error) {
 	s, err := strArg(args, "under", false)
 	return pagefiles.CleanFolder(s), err

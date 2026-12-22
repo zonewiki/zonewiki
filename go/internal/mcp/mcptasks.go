@@ -527,11 +527,6 @@ func splitComma(s string) []string { return strings.Split(s, ",") }
 // given); task, when updating one, for add_tags/remove_tags and repeat.
 func (tl *Tools) taskFields(args jsonobj.Obj, task *access.Task) (jsonobj.Obj, error) {
 	data := jsonobj.Obj{}
-	// An assistant whose tool list is from before the field was renamed:
-	// told, since an argument a tool doesn't know is dropped without a word.
-	if args.Has("notes") {
-		return nil, ToolErr("A task's text is its description: give it as description, not notes")
-	}
 	for _, f := range []string{"title", "description"} {
 		if args.Has(f) {
 			s, err := strArg(args, f, false)
@@ -561,21 +556,12 @@ func (tl *Tools) taskFields(args jsonobj.Obj, task *access.Task) (jsonobj.Obj, e
 		}
 		data.Set("assignee", s)
 	}
-	// An assistant whose tool list is from before lists were places.
-	if args.Has("private") {
-		return nil, ToolErr("A task is private by its list: give list (the name of one of the user's private lists; list_tags shows them), not private")
-	}
 	if args.Has("list") {
 		s, err := strArg(args, "list", false)
 		if err != nil {
 			return nil, err
 		}
 		data.Set("list", strings.TrimLeft(strings.TrimSpace(s), "#"))
-	}
-	// An assistant whose tool list is from before a move between spaces
-	// was asked: share was its yes.
-	if args.Has("share") {
-		return nil, ToolErr("A move to another space is asked first: call without share, and with confirm once the answer gives one and the user said yes")
 	}
 	if args.Has("confirm") {
 		s, err := strArg(args, "confirm", false)
@@ -1372,9 +1358,6 @@ func (tl *Tools) createTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 	name, err := strArg(args, "name", true)
 	if err != nil {
 		return "", err
-	}
-	if args.Has("private") || args.Has("group") {
-		return "", ToolErr("create_task_list takes space (main, private, private/<name> or a space's name), not private or group")
 	}
 	owner, err := tl.newListSpace(args, user)
 	if err != nil {
