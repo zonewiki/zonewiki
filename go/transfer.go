@@ -288,9 +288,9 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 
 // listedRepos: the wiki's spaces (Store.ListedRepos), each that Zonewiki
 // made a repository for among repos, those to clone, or an error naming
-// it: its folder is away (a disk not mounted, a restore without it), and
-// the archive would hold its file without its pages, which nobody notices
-// of a closed one. None for a wiki kept whole.
+// it: it was made or moved since the stores were read, and the archive
+// would hold its file without its pages. One whose folder is away is among
+// repos, and refused before (NoRepository). None for a wiki kept whole.
 func listedRepos(wk *wiki.Wiki, repos []exportRepo) ([]store.RepoMade, error) {
 	if wk.Store.Layout() != place.SpaceStores {
 		return nil, nil
@@ -301,9 +301,7 @@ func listedRepos(wk *wiki.Wiki, repos []exportRepo) ([]store.RepoMade, error) {
 	}
 	for _, m := range listed {
 		if m.How != "" && !slices.ContainsFunc(repos, func(r exportRepo) bool { return string(r.key) == m.Key }) {
-			return nil, fmt.Errorf("%s: Zonewiki made a repository for this space (%s/%s), and its folder isn't in %s: the archive would "+
-				"be without its pages. Put the folder back, then export again. If you removed it on purpose, stop Zonewiki and take "+
-				"the space's line out of that file: the export then holds the space without pages", m.Key, people.StateDirName, store.ReposListName, wk.Store.Cfg.Data)
+			return nil, fmt.Errorf("The spaces changed as the export began (%s was made or moved): export again.", m.Key)
 		}
 	}
 	return listed, nil

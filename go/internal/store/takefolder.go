@@ -429,7 +429,8 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 // its first write makes it. A deletion for good or a move cut off between
 // its folder and its line reads so until it is finished, which takes the
 // line along. A key of which s can't say whether it lists it is kept as at
-// had it, its error among those returned.
+// had it, its error among those returned. A space deleted for good or moved
+// to a private space is no key (storeAwaited).
 func goneOnDisk(at scanStart, s *Settings, made map[string]RepoMade, found []storeFolder, read *scanRead) (failed []error) {
 	there := map[string]bool{}
 	for _, f := range found {
@@ -440,11 +441,11 @@ func goneOnDisk(at scanStart, s *Settings, made map[string]RepoMade, found []sto
 		if there[name] || slices.Contains(read.keys, key) { // in read.keys already: userNoFolder's
 			continue
 		}
-		switch listed, err := storeListed(s, keyFolder(key)); {
+		switch awaited, err := storeAwaited(s, key); {
 		case err != nil:
 			failed = append(failed, err)
 			keptAsBefore(at, key, read)
-		case listed:
+		case awaited:
 			why := goneRepoErr(key, keyDir(at.data, key))
 			read.keys = append(read.keys, key)
 			read.unopenable[key] = why
@@ -738,6 +739,21 @@ func storeListed(s *Settings, f storeFolder) (bool, error) {
 	return false, nil
 }
 
+// storeAwaited: the store key, on the list of the repositories Zonewiki
+// made, has a folder by the settings s, so one not there is lost: listed
+// (storeListed), and no made space whose file alone is left, deleted for
+// good or moved to a private space. The one rule of a scan (goneOnDisk), of
+// ReposAway and of ListedRepos; storeListed's error where s can't say.
+func storeAwaited(s *Settings, key storage.StoreKey) (bool, error) {
+	f := keyFolder(key)
+	if f.user == "" {
+		if sp := s.Spaces().Space(f.key); sp != nil && (sp.Erased || sp.EndedPrivate) {
+			return false, nil
+		}
+	}
+	return storeListed(s, f)
+}
+
 // registryError: why the registry in s can't judge the stores: no
 // settings, the spaces' files not read with them, or their folder that
 // can't be listed (people's Unreadable names it: every made space would
@@ -762,9 +778,15 @@ func noRepositoryErr(key storage.StoreKey, dir string) error {
 }
 
 // goneRepoErr: why the store key can't be opened whose folder dir is empty
-// or not there, though Zonewiki made its repository.
+// or not there, though Zonewiki made its repository: the way out for who
+// removed it on purpose too, but main's, without which there is no wiki.
 func goneRepoErr(key storage.StoreKey, dir string) error {
-	return fmt.Errorf("the folder of the store %q, %s, is empty or gone, with its repository: mount it again, or restore it from a backup", key, dir)
+	onPurpose := ""
+	if key != mainStore {
+		onPurpose = ". If you removed it on purpose, stop Zonewiki and take the space's line out of that file: the space is then one never written in"
+	}
+	return fmt.Errorf("%s: Zonewiki made a repository for this space (%s/%s), and its folder %s is empty or gone: "+
+		"mount it again, or restore it from a backup%s", key, people.StateDirName, ReposListName, dir, onPurpose)
 }
 
 // unopenableErr: why the store key can't be opened (scanStores: listed,

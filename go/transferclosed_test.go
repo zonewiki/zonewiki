@@ -316,6 +316,27 @@ func TestExportRefusesASpaceWhoseFolderIsAway(t *testing.T) {
 	}
 }
 
+// A space first written in between the export's reading of the stores and
+// its look at the spaces' list isn't left out: the export refuses.
+func TestExportRefusesASpaceMadeAsItBegins(t *testing.T) {
+	data := transferSpacesWiki(t, nil)
+	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("empty"): "title = E\nmembers = alice:owns\n"})
+	running := transferRunning(t, data)
+	repos, err := exportRepos(running)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listedRepos(running, repos); err != nil {
+		t.Errorf("before: %v", err)
+	}
+	if err := transferChanges["a first write"](t, running); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listedRepos(running, repos); err == nil || !strings.HasPrefix(err.Error(), "The spaces changed as the export began (empty ") {
+		t.Errorf("after: %v", err)
+	}
+}
+
 // Without a settings file, or without users in it, the export refuses the
 // repository of a space, as the import would; with main's alone it says
 // which spaces' files an import leaves out, and one deleted for good still

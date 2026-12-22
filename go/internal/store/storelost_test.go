@@ -277,3 +277,31 @@ func TestAStoreLostOfNoSpaceIsNone(t *testing.T) {
 		t.Errorf("keys %v", keys)
 	}
 }
+
+// A space deleted for good, or moved to a private space, is no lost store,
+// though its line is still on the list of the repositories: its folder is
+// rightly gone. One closed is, and its why begins with the space and names
+// the way out for who removed the folder on purpose; main's has none.
+func TestASpaceEndedForGoodIsNoLostStore(t *testing.T) {
+	for text, lost := range map[string]bool{"ended = erased\n": false, "ended = private\n": false, "ended = yes\n": true} {
+		st := takeFolderStore(t, "4\n", true, "main")
+		p := st.StatePath(filepath.FromSlash("spaces/dev"))
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		reposListedIn(t, st.Cfg.Data, "main", "dev")
+		if err := takeFolderScan(t, st); err != nil {
+			t.Fatal(err)
+		}
+		why := st.unopenableErr("dev")
+		if slices.Contains(takeFolderKeys(st), "dev") != lost || (why != nil) != lost {
+			t.Errorf("%q: keys %v, why %v; want lost: %v", text, takeFolderKeys(st), why, lost)
+		}
+		if lost && (why == nil || !strings.HasPrefix(why.Error(), "dev: ") || !strings.Contains(why.Error(), "take the space's line out of that file")) {
+			t.Errorf("%q: %v", text, why)
+		}
+	}
+	if why := goneRepoErr(mainStore, "/w/main").Error(); !strings.HasPrefix(why, "main: ") || strings.Contains(why, "line out") {
+		t.Errorf("main's: %s", why)
+	}
+}

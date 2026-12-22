@@ -127,20 +127,14 @@ func (st *Store) ListedRepos() ([]RepoMade, error) {
 	return slices.SortedFunc(maps.Values(list), func(a, b RepoMade) int { return strings.Compare(a.Key, b.Key) }), nil
 }
 
-// dropUnlisted: the lines taken off list, as read, whose space s doesn't
-// list (storeListed), or lists by its file alone, deleted for good or moved
-// to a private space.
+// dropUnlisted: the lines taken off list, as read, whose space has no
+// folder by s (storeAwaited).
 func dropUnlisted(s *Settings, list map[string]RepoMade) error {
 	for key := range list {
-		if listed, err := storeListed(s, keyFolder(storage.StoreKey(key))); err != nil {
+		if awaited, err := storeAwaited(s, storage.StoreKey(key)); err != nil {
 			return err
-		} else if !listed {
+		} else if !awaited {
 			delete(list, key)
-		}
-	}
-	for _, sp := range s.Spaces().ByName() {
-		if sp.Erased || sp.EndedPrivate {
-			delete(list, sp.Name)
 		}
 	}
 	return nil
