@@ -25,6 +25,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -196,8 +197,8 @@ func (st *Store) unmadePath(key storage.StoreKey) (string, error) {
 
 // unmadeWay: the folder of the store key below the wiki's folder (its
 // links resolved, as a made git store's root is: gitstore.Open), each
-// part of the way judged by an lstat (walkWay): the folder where a part
-// isn't there; an error where a part is a link or a file (a file's wraps
+// part of the way judged by an lstat (gitstore.WayTo): the folder where
+// a part isn't there; an error where a part is a link or a file (a file's wraps
 // syscall.ENOTDIR, a link's doesn't, as storeWay's), the last part is
 // there already (a folder Zonewiki didn't make, or a make a stop cut off,
 // which the start's scan finishes), or a part can't be looked at.
@@ -211,7 +212,7 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 		return "", fmt.Errorf("the wiki's folder can't be looked at, so the store %q can't be made: %v", key, err)
 	}
 	folder := filepath.Join(data, filepath.FromSlash(place.StoreFolder(string(key))))
-	there, blocked, link, err := walkWay(data, key)
+	there, blocked, link, err := gitstore.WayTo(data, place.StoreFolder(string(key)))
 	switch {
 	case err != nil:
 		return "", fmt.Errorf("the store %q isn't made, and its way can't be looked at: %w", key, err)
@@ -231,17 +232,18 @@ func (st *Store) unmadeWay(key storage.StoreKey) (string, error) {
 // folder (Cfg.Data, a link itself or not) has no link or file on it, its
 // parts there or not (one not there is unmadeWay's question, or the
 // store's open's); an error where one has (no store is read through a
-// link: the way a git store judges below its root, judged above it), or
-// a part can't be looked at; never storage.ErrNotExist. A file's wraps
-// syscall.ENOTDIR, as a file on a page's way below the root does (no page
-// can be there: storage.NoPageFile); a link's doesn't: what it leads to
-// may hold the pages. nil for "", a
-// wiki kept whole (Data itself is resolved: config). It follows nothing.
+// link: the way a git store judges below its root, judged above it by
+// gitstore.WayTo), or a part can't be looked at; never
+// storage.ErrNotExist. A file's wraps syscall.ENOTDIR, as a file on a
+// page's way below the root does (no page can be there:
+// storage.NoPageFile); a link's doesn't: what it leads to may hold the
+// pages. nil for "", a wiki kept whole (Data itself is resolved: config).
+// It follows nothing.
 func (st *Store) storeWay(key storage.StoreKey) error {
 	if key == "" {
 		return nil
 	}
-	_, blocked, link, err := walkWay(st.dataDir(), key)
+	_, blocked, link, err := gitstore.WayTo(st.dataDir(), place.StoreFolder(string(key)))
 	switch {
 	case err != nil:
 		// %v, not %w: a part that can't be looked at is no "nothing there".
@@ -252,28 +254,6 @@ func (st *Store) storeWay(key storage.StoreKey) error {
 		return fmt.Errorf("%s is a file, no folder: %w", blocked, syscall.ENOTDIR)
 	}
 	return nil
-}
-
-// walkWay: each part of the store key's folder below data judged by an
-// lstat, from the top (~, ~/alice, ~/alice/home): there, whether every
-// part is; blocked, the first that is a link (link) or a file; err, an lstat's
-// error other than not there. A part not there ends the walk (nothing
-// below it can be). It follows no link but data itself.
-func walkWay(data string, key storage.StoreKey) (there bool, blocked string, link bool, err error) {
-	p := data
-	for _, part := range strings.Split(place.StoreFolder(string(key)), "/") {
-		p = filepath.Join(p, part)
-		fi, err := os.Lstat(p)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return false, "", false, nil
-		case err != nil:
-			return false, "", false, err
-		case fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir():
-			return false, p, fi.Mode()&fs.ModeSymlink != 0, nil
-		}
-	}
-	return true, "", false, nil
 }
 
 // unmadeSaid: err, why unmadePath refused the store key, logged where it
