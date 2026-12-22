@@ -375,7 +375,9 @@ func (ac *Access) readGuideImports() map[string]bool { return ac.spaceGuidesRead
 // spaceGuidesReading: SpaceGuidesReading read now. Read nearest first
 // (PullsNearestFirst), from every space's guides at once: a guide pulls in
 // only pages of its own place, so what one space's guides pull in is
-// theirs alone.
+// theirs alone. Where the wiki can't be listed as a whole, each part is by
+// itself (EveryPart): one that fails leaves its own places unread, no
+// other's. Every place is where the parts can't be told.
 func (ac *Access) spaceGuidesReading() GuideReading {
 	l, root, r := ac.Layout(), ac.WikiRoot(), guideReader{ac: ac, placeOf: ac.PlaceOf}
 	textOf := func(file string) (string, bool) { return r.text(root, file) }
@@ -388,12 +390,15 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 		return GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && !guideAtTop(l, slug) &&
 			othersFollow(ac.PlaceOf(slug))
 	}
-	r.keep(ac.wikiPages().Names(context.Background(), storage.Whole(), func(slug string) bool {
-		if guide(slug) {
-			starts = append(starts, filepath.Join(root, filepath.FromSlash(slug)+".md"))
-		}
-		return true
-	}), guide)
+	list := func(in storage.Scope) error {
+		return ac.wikiPages().Names(context.Background(), in, func(slug string) bool {
+			if guide(slug) {
+				starts = append(starts, filepath.Join(root, filepath.FromSlash(slug)+".md")) // one met again by its part is the same start
+			}
+			return true
+		})
+	}
+	r.keepListing(list, guide)
 	// A guide pulls in only pages of its own place.
 	pulls := func(from, target string) bool { return ac.samePlace(root, from, target) }
 	start := map[string]bool{}
@@ -1111,18 +1116,64 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 	if store.OpenerInUse() != nil {
 		return ac.seenByName(user)
 	}
-	repos, err := ac.Repositories()
+	parts, err := ac.EveryPart()
 	if err != nil {
 		return nil, err
 	}
 	var out []string
-	for _, r := range repos {
-		if r.Key != "" && ac.Sees(ac.PlaceOf(r.Folder+"/page"), user) {
-			out = append(out, r.Folder)
+	for _, folder := range parts {
+		if ac.Sees(ac.PlaceOf(folder+"/page"), user) {
+			out = append(out, folder)
 		}
 	}
 	return out, nil
 }
+
+// EveryPart: the folders of the parts of the wiki that are listed each by
+// itself (storage.Under) where a listing of the whole fails, so that one
+// that can't be read takes nothing from the others; whoever may see them,
+// so what is told of one that failed asks first (Sees). On git the folder
+// of each store (Repositories); in a store that keeps the wiki whole
+// (SQLite), whose folders can't be asked past a damaged row, the places
+// the settings name: the main space's, each made space's, ended ones and
+// those whose file can't be read too, and each user's folder, their
+// personal and private spaces' in one. A folder no part holds is no
+// place's of the settings. The error where they can't be told: the
+// table's where it refuses, the spaces' files not listed (MadeUnread's
+// all), a layout without parts; never fewer parts.
+func (ac *Access) EveryPart() ([]string, error) {
+	l := ac.Layout()
+	if l != place.SpaceStores {
+		return nil, errNoParts
+	}
+	var out []string
+	if store.OpenerInUse() == nil {
+		repos, err := ac.Repositories()
+		for _, r := range repos {
+			out = append(out, r.Folder)
+		}
+		return out, err
+	}
+	s := ac.Settings()
+	unread, all := s.Spaces().MadeUnread()
+	if all {
+		return nil, errSpacesUnread
+	}
+	out = append(out, l.MainFolder())
+	for _, name := range slices.Concat(s.Spaces().Names(), unread) {
+		out = append(out, l.SpaceFolder(name))
+	}
+	for name := range s.Users {
+		if folder, ok := l.PrivateStoresFolder(name); ok {
+			out = append(out, folder)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// errNoParts: why EveryPart tells no parts in a layout but SpaceStores.
+var errNoParts = errors.New("the wiki isn't kept in parts under this layout")
 
 // errSpacesUnread: why no place of a user can be told.
 var errSpacesUnread = errors.New("the spaces' files couldn't be listed")

@@ -213,30 +213,47 @@ func TestListPagesSaysNoneOfNoUnlistedFolder(t *testing.T) {
 	}
 }
 
-// While a space's store can't be listed, dev here, no guide of it can be
-// told, so alice, no owner of main, may change none of its pages: a
-// replace over main's pages and her own refuses, never changes hers alone
-// and says it is done. One under her own space still goes on.
-func TestReplaceRefusesOverPagesAnUnreadGuideHolds(t *testing.T) {
-	wikitest.OnDiskOnly(t, "a folder that can't be read")
-	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nBUG-1\n", "~/alice/home/c": "# C\n\nBUG-2\n"})
+// unreadGuideReplaces: what a replace of alice's, no owner of main, does to
+// her own page over all she may write and under her own space alone, once
+// broken broke the wiki of main/a and dev/a and the guides are read anew;
+// held: whether main/a is held from her by then.
+func unreadGuideReplaces(t *testing.T, held bool, broken func(wk *wiki.Wiki), want map[string]string) {
+	t.Helper()
+	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nBUG-1\n", "main/notes/AGENTS": "@style.md\n", "main/notes/style": "# Style\n", "~/alice/home/c": "# C\n\nBUG-2\n"})
 	wikitest.WithGroups(t, wk, nil, "bob:dev", "alice")
 	text := "# A\n"
 	wikitest.LandTexts(t, wk, "bob", "Add dev/a", map[string]*string{"dev/a": &text}) // which makes dev's store
-	unlistedShut(t, wk, "dev")
+	broken(wk)
 	alice := access.AsUser("alice")
-	for end := time.Now().Add(10 * time.Second); wk.Access.CanWrite(alice, "main/a"); time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(end) { // the guides are read anew after a second
-			t.Fatal("alice writes main/a past an unread guide")
-		}
+	time.Sleep(time.Second) // the guides are read anew after a second
+	if wk.Access.CanWrite(alice, "main/a") == held {
+		t.Fatalf("alice writes main/a: %v", !held)
 	}
-	for _, c := range []struct{ under, own string }{{"", "BUG-2"}, {"~/alice/home", "ISSUE-2"}} {
-		args := storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", c.under)
+	for _, under := range []string{"", "~/alice/home"} {
+		args := storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", under)
 		args["dry_run"] = []byte("false")
 		got, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", alice)
 		own, _, rerr := wk.Access.PageStore().Read(context.Background(), "~/alice/home/c")
-		if (err != nil) != (c.under == "") || rerr != nil || !strings.Contains(own, c.own) {
-			t.Errorf("under %q: %q, %v; her page %q, %v; want %s in it", c.under, got, err, own, rerr, c.own)
+		if refused := want[under] == "BUG-2"; (err != nil) != refused || rerr != nil || !strings.Contains(own, want[under]) {
+			t.Errorf("under %q: %q, %v; her page %q, %v; want %s in it", under, got, err, own, rerr, want[under])
 		}
 	}
+}
+
+// While a page a guide of main pulls in can't be read, alice, no owner of
+// main, may change none of its pages: a replace over main's pages and her
+// own refuses, never changes hers alone and says it is done. One under her
+// own space still goes on.
+func TestReplaceRefusesOverPagesAnUnreadGuideHolds(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a page that can't be read")
+	unreadGuideReplaces(t, true, func(wk *wiki.Wiki) { unlistedShut(t, wk, "main/notes/style.md") },
+		map[string]string{"": "BUG-2", "~/alice/home": "ISSUE-2"})
+}
+
+// A space alice doesn't see, dev, that can't be listed holds none of the
+// pages she may write: her replace over them all goes on.
+func TestReplaceGoesOnPastAnUnseenSpacesUnreadGuides(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	unreadGuideReplaces(t, false, func(wk *wiki.Wiki) { unlistedShut(t, wk, "dev") },
+		map[string]string{"": "ISSUE-2", "~/alice/home": "ISSUE-2"})
 }

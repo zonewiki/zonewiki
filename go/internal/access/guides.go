@@ -138,7 +138,8 @@ type GuideReading struct {
 	// refused (writesUnread).
 	// A folder the listing couldn't go into is its place's (failedIn)
 	// and that of every place below it (unlistedIn, lower case: a
-	// user's folder holds their private spaces'); a page it skipped (no
+	// user's folder holds their private spaces'), and so is a part of the
+	// wiki that couldn't be listed (keepListing); a page it skipped (no
 	// regular file) is no guide anyone is given, and none of these.
 	unlisted   error
 	failedIn   map[place.Place]bool
@@ -350,6 +351,41 @@ func (r *guideReader) text(root, file string) (string, bool) {
 	return text, true
 }
 
+// keepListing: the spaces' guides listed by list, the whole wiki at once
+// or, where that fails (or skipped an entry it doesn't name), each part by
+// itself (EveryPart): what a part's listing says is kept (keep), and one
+// that failed leaves the places in its folder unread (unlistedIn), no
+// other's; any place's where the parts can't be told.
+func (r *guideReader) keepListing(list func(storage.Scope) error, guide func(slug string) bool) {
+	whole := list(storage.Whole())
+	if whole == nil || namesAllSkipped(whole) {
+		r.keep(whole, guide)
+		return
+	}
+	parts, err := r.ac.EveryPart()
+	if err != nil {
+		r.keep(errors.Join(whole, err), guide)
+		return
+	}
+	oplog.Logf("the guides are listed space by space, the whole wiki couldn't be: %v", whole)
+	for _, folder := range parts {
+		err := list(storage.Under(folder))
+		if err == nil || namesAllSkipped(err) {
+			r.keep(err, guide)
+			continue
+		}
+		oplog.Logf("the guides in %s couldn't be listed: %v", folder, err)
+		r.unlistedIn = append(r.unlistedIn, strings.ToLower(folder))
+	}
+}
+
+// namesAllSkipped: err is a listing's skip that names every entry it left
+// out (storage.Skipped's Folders and Pages), all else handed out.
+func namesAllSkipped(err error) bool {
+	sk, ok := storage.SkippedOf(err)
+	return ok && len(sk.Folders)+len(sk.Pages) == len(sk.Entries)
+}
+
 // keep: err, the guides' listing's, whose guides are the pages guide
 // tells: a folder it skipped may hide a guide of its place or of one below
 // it (GuideReading), a page it skipped by a guide's name is its place's
@@ -360,11 +396,11 @@ func (r *guideReader) keep(err error, guide func(slug string) bool) {
 		return
 	}
 	oplog.Logf("the guides couldn't all be listed: %v", err)
-	sk, ok := storage.SkippedOf(err)
-	if !ok || len(sk.Folders)+len(sk.Pages) != len(sk.Entries) {
+	if !namesAllSkipped(err) {
 		r.unlisted = cmp.Or(r.unlisted, err)
 		return
 	}
+	sk, _ := storage.SkippedOf(err)
 	for _, f := range sk.Folders {
 		r.failed(r.placeOf(f + "/page"))
 		r.unlistedIn = append(r.unlistedIn, strings.ToLower(f))
