@@ -11,9 +11,9 @@ import (
 )
 
 // js/layout.js, in the browser code built into the binary (BuiltInPublic),
-// spells the folder layout the browser code needs (SPACES, USER_MARK, and
-// USERS built from the two) once; they are package place's SpacesDir,
-// UserMark and UsersDir, and the test fails when they drift apart.
+// spells the folder layout the browser code needs (SPACES and USER_MARK)
+// once; they are package place's SpacesDir and UserMark, and the test
+// fails when they drift apart.
 func TestLayoutJSHoldsPlacesFolders(t *testing.T) {
 	b, err := fs.ReadFile(BuiltInPublic, "js/layout.js")
 	if err != nil {
@@ -26,9 +26,6 @@ func TestLayoutJSHoldsPlacesFolders(t *testing.T) {
 		} else if string(m[1]) != want {
 			t.Errorf("layout.js %s = %q, place has %q", name, m[1], want)
 		}
-	}
-	if place.UsersDir != place.SpacesDir+"/"+place.UserMark || !strings.Contains(string(b), "\nexport const USERS = `${SPACES}/${USER_MARK}`;\n") {
-		t.Errorf("layout.js builds USERS otherwise than place builds UsersDir (%q)", place.UsersDir)
 	}
 }
 
@@ -70,7 +67,7 @@ var (
 
 // No file of the browser code (BuiltInPublic) but js/layout.js spells a
 // folder under spaces/: the others build it from layout.js's SPACES and
-// USERS, so that a change of the layout is made in place and layout.js
+// USER_MARK, so that a change of the layout is made in place and layout.js
 // alone. The test fails for spaces/ (or spaces\/ in a regexp, in any
 // case) outside a comment. Not seen: a path put together from parts that
 // are no such text ('spaces' + '/').
@@ -96,6 +93,6 @@ func TestNoPublicFileSpellsAFolderUnderSpaces(t *testing.T) {
 	}
 	slices.Sort(found)
 	if len(found) > 0 {
-		t.Errorf("a file of public/ spells a folder under spaces/:\n%s\nBuild it from layout.js's SPACES, USER_MARK or USERS.", strings.Join(found, "\n"))
+		t.Errorf("a file of public/ spells a folder under spaces/:\n%s\nBuild it from layout.js's SPACES and USER_MARK.", strings.Join(found, "\n"))
 	}
 }
