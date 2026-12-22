@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, make_list, settle, still, wait_until
+from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, make_list, settle, still, wait_until
 from test_sharing import sharing_on
 from tests import settings
 
@@ -48,6 +48,7 @@ def rest(page, target):
     still(page)
     target.hover()
     page.clock.run_for(400)
+    settle(page)   # a request it sent is in page.asked, its answer shown
 
 
 def leave(page):
@@ -167,15 +168,18 @@ def test_it_stays_while_the_pointer_is_on_it(shed):
     expect(card(shed)).to_contain_text("Compost")
 
 
-def test_escape_closes_it_until_the_pointer_has_left(shed):
-    barrel = link(shed, "rain barrel")
-    rest(shed, barrel)
+def test_escape_closes_it_until_the_pointer_has_left(shed, wiki):
+    wiki.write("main/shed", "# Shed\n\n[[garden/rain barrel|the barrel **behind** the shed]]\n")
+    shed.goto("/page/main/shed")
+    barrel = link(shed, "the barrel")
+    rest(shed, barrel.locator("strong"))
     expect(card(shed)).to_be_visible()
     shed.keyboard.press("Escape")
     expect(card(shed)).to_be_hidden()
     box = box_of(barrel)
-    shed.mouse.move(box["x"] + 3, box["y"] + box["height"] / 2)
+    shed.mouse.move(box["x"] + 3, box["y"] + box["height"] / 2)   # off the bold word, still on the link
     shed.clock.run_for(1000)
+    settle(shed)
     assert len(shed.asked) == 1
     leave(shed)
     rest(shed, barrel)
@@ -232,7 +236,10 @@ def test_a_click_closes_it_and_its_focus_opens_none(shed):
                          ids=["replaced", "folded"])
 def test_it_goes_when_the_page_under_it_changed(shed, change):
     barrel = link(shed, "rain barrel")
-    shed.evaluate("a => a.focus({ focusVisible: true })", barrel.element_handle())
+    rest(shed, barrel)
+    expect(card(shed)).to_be_visible()
+    card(shed).hover()   # so nothing but the change says that the link is gone
+    shed.clock.run_for(1000)
     expect(card(shed)).to_be_visible()
     barrel.evaluate(change)
     expect(card(shed)).to_be_hidden()
@@ -309,6 +316,18 @@ def test_an_answer_for_the_link_before_shows_nothing(shed):
     let_go(shed, held[0])
     expect(card(shed)).to_contain_text("Compost")
     expect(card(shed)).not_to_contain_text("Too late")
+
+
+def test_an_ask_given_up_takes_no_other_links_card_along(shed):
+    held = held_back(shed, "rain-barrel")
+    barrel = link(shed, "rain barrel")
+    shed.evaluate("a => a.focus({ focusVisible: true })", barrel.element_handle())
+    wait_until(shed, lambda: held, settled=False)
+    link(shed, "compost").hover()   # the focus stays, so only this link's turn ends the other's
+    shed.clock.run_for(400)
+    expect(card(shed)).to_contain_text("Compost")
+    let_go(shed, held[0])
+    expect(card(shed)).to_contain_text("Compost")
 
 
 @pytest.mark.parametrize("answer", [
@@ -406,6 +425,14 @@ def test_a_tap_opens_the_page_and_no_card(new_page, wiki):
     wiki.write("main/shed", "# Shed\n\n[[barrel]]\n")
     phone = new_page(**TOUCH_PHONE)
     reading(phone, "main/shed")
+    box = box_of(link(phone, "barrel"))
+    cdp = phone.context.new_cdp_session(phone)   # a finger held on the link first
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"] + 5, "y": box["y"] + 5}]})
+    phone.wait_for_timeout(LONG_PRESS_MS)
+    phone.clock.run_for(1000)
+    settle(phone)
+    assert phone.asked == []
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
     link(phone, "barrel").tap()
     phone.wait_for_url("**/page/main/barrel")
     assert phone.asked == []

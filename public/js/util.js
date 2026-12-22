@@ -277,6 +277,8 @@ export async function askJson(path, signal) {
   try {
     const res = await fetch(path, { cache: 'no-store', signal });
     const json = (res.headers.get('Content-Type') || '').startsWith('application/json');
-    return res.ok && !res.redirected && json ? await res.json() : null;
+    if (res.ok && !res.redirected && json) return await res.json();
+    res.body?.cancel().catch(() => {});   // unread, it would hold its connection
+    return null;
   } catch (_) { return null; }
 }
