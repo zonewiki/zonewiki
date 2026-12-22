@@ -144,8 +144,8 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // its store whole, is as written, its Source too (split.AsWritten). Of any
 // other, who sees every file of it reads it as written, the names in it they may not see taken out all
 // the same (HideNames: with them those of unlisted, the files a list of
-// the watched pages leaves out; of its Source trailer, m.Source,
-// HideSourceNames). Anyone else, and anyone of a commit
+// the watched pages leaves out; the folders of the files they see read
+// whole; of its Source trailer, m.Source, HideSourceNames). Anyone else, and anyone of a commit
 // whose files aren't known, reads Zonewiki's words alone, never its
 // committer's: no subject, body, source or assistant (m is cleared),
 // worked out from the files they see alone (partSaid; rn: what the
@@ -168,19 +168,23 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 	if split.AsWritten && !split.Told() {
 		return msg
 	}
+	seen := make([]string, len(split.Seen))
+	for i, c := range split.Seen {
+		seen[i] = c.Path
+	}
 	mv := pg.movePartOf(shown, v, *m)
 	across := mv.acrossSeen(split.Seen)
 	rest, ownWords := commitwords.MovedAcrossRest(msg)
 	if !split.Told() && (!ownWords || len(across) == 0) {
 		m.Source = pg.HideSourceNames(user, v, m.Source)
-		return pg.HideCommitNames(user, v, msg, unlisted)
+		return pg.HideCommitNames(user, v, msg, unlisted, seen...)
 	}
 	said := pg.partSaid(v, split.Seen, rn, mv)
 	if split.Told() {
 		*m = history.CommitMark{Move: m.Move, Step: m.Step, SequenceUnreadable: m.SequenceUnreadable}
 	} else { // sees all of it, and where it went or came from
 		m.Source = pg.HideSourceNames(user, v, m.Source)
-		said += pg.HideCommitNames(user, v, rest, unlisted)
+		said += pg.HideCommitNames(user, v, rest, unlisted, seen...)
 	}
 	m.Across = mv.link(across)
 	return said

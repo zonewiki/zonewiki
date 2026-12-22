@@ -1290,9 +1290,11 @@ func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
 
 // HideCommitNames: HideNames of the message of the commit v (its store's,
 // as the caller has it), whose registries as they were then tell which
-// list it named (listChangeHidden). Not asked for a commit made by hand
+// list it named (listChangeHidden). seen: the commit's files user sees,
+// whose folders are read whole under SpaceStores (ownFolderWords); without
+// them more is hidden, never less. Not asked for a commit made by hand
 // that its reader reads as written (pages.AsWritten).
-func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string) string {
+func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string, seen ...string) string {
 	if ac.listChangeHidden(user, v, msg, hidden) {
 		return MsgListChangedHidden.With().String()
 	}
@@ -1305,7 +1307,7 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 		return msg
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
-	return ac.hidePrivateNames(user, v, msg, hidden)
+	return ac.hidePrivateNames(user, v, msg, seen)
 }
 
 // NamesListUnseen: msg names a list of a space user sees none of, or
@@ -1379,14 +1381,14 @@ func replaceNames(msg string, names map[string]string) string {
 // replaced, with the words it goes on in, as the wiki's layout reads a
 // name: under OneStore a name in a user's or group's folder
 // (hideOneStoreNames), under SpaceStores every store's word
-// (hideStoreWords, the folders of files user's own read whole:
-// ownFolderWords); under a layout that is neither, all of it.
-func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, files []string) string {
+// (hideStoreWords, the folders of the commit's files user sees, seen,
+// read whole: ownFolderWords); under a layout that is neither, all of it.
+func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, seen []string) string {
 	switch l := ac.Layout(); l {
 	case place.OneStore:
 		return ac.hideOneStoreNames(user, l, string(v.ID), msg)
 	case place.SpaceStores:
-		return ac.hideStoreWords(user, l, v, msg, ac.ownFolderWords(user, l, msg, files)...)
+		return ac.hideStoreWords(user, l, v, msg, ac.ownFolderWords(user, l, msg, seen)...)
 	default:
 		return l.HiddenAs(msg)
 	}
@@ -1479,34 +1481,47 @@ func (ac *Access) hideStoreWords(user Asker, l place.StoreLayout, v storage.Vers
 	return l.HideJudged(msg, words, isStore, urls)
 }
 
-// ownFolderWords: the folders of the commit's files (files) that lie in a
-// place user sees, where msg names one whole, each a word shown: its name
-// may hold a space ("~/alice/home/how to quit/"), after which a word of no
-// store ("quit/") would be hidden from its own reader. A word in it of a
-// store user doesn't see hides it all the same (hideStoreWords).
-func (ac *Access) ownFolderWords(user Asker, l place.StoreLayout, msg string, files []string) []place.JudgedWord {
+// ownFolderWords: the folders of the commit's files user sees (seen) that
+// lie in a place they see (asked here again), where msg names one whole,
+// each a word shown: its name may hold a space ("~/alice/home/how to
+// quit/"), after which a word of no store ("quit/") would be hidden from
+// its own reader. A word in it of a store user doesn't see hides it all
+// the same (hideStoreWords). No folder of a task's files, each judged by
+// its task.
+func (ac *Access) ownFolderWords(user Asker, l place.StoreLayout, msg string, seen []string) []place.JudgedWord {
 	var out []place.JudgedWord
-	for _, f := range files {
+	asked := map[string]bool{} // each folder once, however many files it holds
+	for _, f := range seen {
 		if ac.isTaskFile(f) || !ac.Sees(ac.HistoryPlaceOf(f), user) {
 			continue
 		}
 		for _, folder := range FoldersWithin(l, f) {
-			for from := 0; ; {
-				i := strings.Index(msg[from:], folder)
-				if i < 0 {
-					break
-				}
-				at := from + i
-				from = at + len(folder)
-				before, _ := utf8.DecodeLastRuneInString(msg[:at])
-				after, _ := utf8.DecodeRuneInString(msg[from:])
-				if (at == 0 || !place.PathRune(before)) && (from == len(msg) || !place.PathRune(after)) {
-					out = append(out, place.JudgedWord{Word: place.StoreWord{Word: folder, At: at, Rel: folder}})
-				}
+			if !asked[folder] {
+				asked[folder] = true
+				out = append(out, wholeWords(msg, folder)...)
 			}
 		}
 	}
 	return out
+}
+
+// wholeWords: folder where it stands whole in msg (no letter, digit, ".",
+// "-", "_" or "/" just before or after it), each a word shown.
+func wholeWords(msg, folder string) []place.JudgedWord {
+	var out []place.JudgedWord
+	for from := 0; ; {
+		i := strings.Index(msg[from:], folder)
+		if i < 0 {
+			return out
+		}
+		at := from + i
+		from = at + len(folder)
+		before, _ := utf8.DecodeLastRuneInString(msg[:at])
+		after, _ := utf8.DecodeRuneInString(msg[from:])
+		if (at == 0 || !place.PathRune(before)) && (from == len(msg) || !place.PathRune(after)) {
+			out = append(out, place.JudgedWord{Word: place.StoreWord{Word: folder, At: at, Rel: folder}})
+		}
+	}
 }
 
 // userFolderWords: the users' folders msg names alone (userFoldersIn),

@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -376,10 +377,11 @@ func TestHideNames(t *testing.T) {
 			t.Errorf("%q, %q: %q", c.msg, c.hidden, got)
 		}
 	}
-	// Whose folder it is reads its name, also where the list of files holds
-	// one of theirs (the watched changes' list: what they don't list).
-	if msg := "Move ~/alice/home/how to quit/ to main/notes/x/"; ac.HideNames(AsUser("alice"), msg, []string{"~/alice/home/how to quit/photo.png"}) != msg {
-		t.Errorf("alice's own folder: %q", ac.HideNames(AsUser("alice"), msg, []string{"~/alice/home/how to quit/photo.png"}))
+	// Whose folder it is reads its name, a file of it that a list leaves
+	// out (the watched changes' list) among those hidden too.
+	msg, photo := "Move ~/alice/home/how to quit/ to main/notes/x/", "~/alice/home/how to quit/photo.png"
+	if got := ac.HideCommitNames(AsUser("alice"), storage.VersionAt{}, msg, []string{photo}, photo); got != msg {
+		t.Errorf("alice's own folder: %q", got)
 	}
 	if got := FoldersWithin(place.SpaceStores, "~/alice/home/a b/c/d.md"); !slices.Equal(got, []string{"~/alice/home/a b/", "~/alice/home/a b/c/"}) || FoldersWithin(place.SpaceStores, "~/alice/home/d.md") != nil {
 		t.Errorf("FoldersWithin: %q", got)
