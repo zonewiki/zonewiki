@@ -2,6 +2,7 @@ package pages
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestWalkFormatUploadsLinkedAndUnlinked(t *testing.T) {
 		`<img src="/_assets/c.png" alt="/_assets/d.png" srcset="/_assets/e.png 2x">` + "\n\n" +
 		`<div style="background:url(&quot;/_assets/f.png&quot;)">x</div>` + "\n"
 	var linked, unlinked, html, srcset []string
-	out, ok := WalkFormatUploads(text, "", func(string) bool { return true }, func(u UploadRef) (string, bool) {
+	out, ok := WalkFormatUploads(text, "", func(target string) bool { return strings.HasSuffix(target, ".png") }, func(u UploadRef) (string, bool) {
 		if u.Unlinked {
 			unlinked = append(unlinked, u.File)
 			return "", false

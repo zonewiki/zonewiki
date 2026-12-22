@@ -40,6 +40,7 @@ func TestADeletedPageLeadsOnToAnotherWhoseNameBeginsAsIts(t *testing.T) {
 		"/edit/main/plans":        "/edit/main/plans",
 		"/page/main/plan/part":    "/page/main/plan/part",
 		"/history/main/other":     "/history/main/other",
+		"/%":                      home, // can't be read
 	} {
 		wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "main/plan": "# Plan\n", "main/plan-b": "# B\n"})
 		wikitest.WithGroups(t, wk, nil, "alice")

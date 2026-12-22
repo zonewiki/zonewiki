@@ -20,17 +20,22 @@ func TestAMovedPageNeverTakesTheFileAFirstWordNames(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]struct {
 		text  string
-		taken bool
+		taken bool // My Deck.pdf
 	}{
-		`<img src="/uploads/dev/My Deck.pdf">`:        {`<img src="/uploads/ops/My%20Deck.pdf">`, true},
-		`<img src="/spaces/dev/_assets/My Deck.pdf">`: {`<img src="/spaces/ops/_assets/My%20Deck.pdf">`, true},
-		"[d](/uploads/dev/My Deck.pdf)":               {"[d](/uploads/dev/My Deck.pdf)", false},
-		"[d](< /uploads/dev/My Deck.pdf>)":            {"[d](< /uploads/dev/My Deck.pdf>)", false},
-		"[d](</uploads/dev/My Deck.pdf)":              {"[d](</uploads/dev/My Deck.pdf)", false},
+		`<img srcset="_assets/My Deck.pdf 1x">`:                {`<img srcset="_assets/My Deck.pdf 1x">`, false},
+		`[d]: /uploads/dev/My "x" Deck.pdf`:                    {`[d]: /uploads/dev/My "x" Deck.pdf`, false},
+		"see https://wiki.example.org/uploads/dev/My Deck.pdf": {"see https://wiki.example.org/uploads/ops/My%20Deck.pdf", true},
+		"see /uploads/dev/My Deck.pdf":                         {"see /uploads/ops/My%20Deck.pdf", true},
+		`<img src="/uploads/dev/My Deck.pdf">`:                 {`<img src="/uploads/ops/My%20Deck.pdf">`, true},
+		`<img src="/spaces/dev/_assets/My Deck.pdf">`:          {`<img src="/spaces/ops/_assets/My%20Deck.pdf">`, true},
+		"[d](/uploads/dev/My Deck.pdf)":                        {"[d](/uploads/dev/My Deck.pdf)", false},
+		"[d](< /uploads/dev/My Deck.pdf>)":                     {"[d](< /uploads/dev/My Deck.pdf>)", false},
+		"[d](</uploads/dev/My Deck.pdf)":                       {"[d](</uploads/dev/My Deck.pdf)", false},
 	} {
 		wk := wikitest.New(t, map[string]string{"dev/c": text + "\n", "ops/o": "# O\n"})
 		d := &linksDoors{t: t, l: place.SpaceStores, wk: wk}
 		wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:ops")
+		wk.Store.Settings().BaseURL = "https://wiki.example.org"
 		d.h = web(wk).NewHandler()
 		storetest.GitOn(t, wk.Store)
 		for _, n := range []string{"My", "My Deck.pdf"} {

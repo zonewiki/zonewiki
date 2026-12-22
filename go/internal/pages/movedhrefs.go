@@ -37,7 +37,8 @@ type relUploadRef struct {
 // in order: each markdown link's or image's destination and each
 // reference definition's (mdRefs: from every "](" and "]:" closed as a
 // link's, which finds more than goldmark takes for one, never less) and each one in
-// raw HTML (render.AttrLinks). What is found besides links is text that
+// raw HTML (render.AttrLinks) but a srcset's a browser drops. What is
+// found besides links is text that
 // is re-pointed only where it resolves as an upload all the same. A
 // relative link written with spaces in the file's name (SpacedUploadRE,
 // which the render encodes: EncodeUploadLinks) is its whole target, not
@@ -45,8 +46,9 @@ type relUploadRef struct {
 // the text around it can't tell where exists says its file is there).
 func relativeUploadRefs(masked string, exists func(target string) bool) []relUploadRef {
 	refs, _ := mdRefs(masked, exists, nil)
-	refs = slices.DeleteFunc(append(refs, attrRefs(masked, false)...), relUploadRef.overlong)
-	return sortedRefs(refs)
+	return sortedRefs(slices.DeleteFunc(append(refs, attrRefs(masked, false)...), func(r relUploadRef) bool {
+		return r.unshown || r.overlong()
+	}))
 }
 
 // maxUploadLink: the most bytes of a link's path that is still read as an
@@ -81,7 +83,8 @@ func sortedRefs(refs []relUploadRef) []relUploadRef {
 
 // mdRefs: the markdown destinations in masked, in order: after each "]("
 // whose link is closed (linkCloses: "[docs](tan" is words) and each "]:"
-// whose definition ends (defEnds), an upload's written with spaces in its
+// whose definition ends (defEnds; but for the format only where a title on
+// its line is closed: defTitleCloses), an upload's written with spaces in its
 // name whole (spacedTargets); with opens (the format) only where a link
 // opens too. dead: the first words of those that aren't closed so
 // ("[d](/uploads/dev/My Deck.pdf)", which the page shows no link for),
@@ -93,27 +96,34 @@ func mdRefs(masked string, exists func(target string) bool, opens *formatOpeners
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
 			continue
 		}
-		inline := masked[i+1] == '('
-		t, whole := spaced[i]
-		start, end, ok := w.destination(i + 2)
-		closed := whole || !inline || w.linkCloses(i, end, ok)
-		if opens != nil && (!closed || !opens.opens(w, i)) {
-			continue // words, which end no link before them
-		}
-		if whole {
-			start, end, ok = t[0], t[1], true
-		} else if !inline {
-			closed = w.defCloses(end)
-		}
-		switch {
-		case !ok:
-		case closed:
-			refs = append(refs, relUploadRef{start: start, end: end, link: masked[start:end]})
-		case inline || w.refDefLabel(i) && !w.taskBox(i):
-			dead = append(dead, [2]int{start, end})
+		at, closed, unclosed := w.mdTarget(i, spaced, opens)
+		if closed {
+			refs = append(refs, relUploadRef{start: at[0], end: at[1], link: masked[at[0]:at[1]]})
+		} else if unclosed {
+			dead = append(dead, at)
 		}
 	}
 	return refs, dead
+}
+
+// mdTarget: the destination after the "](" or "]:" at i, as mdRefs reads
+// it (spaced: spacedTargets'): where it is, and whether its link or
+// definition is closed or, being one's, isn't; neither: none there.
+func (w *mdWalk) mdTarget(i int, spaced map[int][2]int, opens *formatOpeners) (at [2]int, closed, unclosed bool) {
+	inline := w.s[i+1] == '('
+	whole, isWhole := spaced[i]
+	start, end, ok := w.destination(i + 2)
+	closed = isWhole || !inline || w.linkCloses(i, end, ok)
+	if opens != nil && (!closed || !opens.opens(w, i)) {
+		return at, false, false // words, which end no link before them
+	}
+	if isWhole {
+		return whole, true, false
+	}
+	if !inline {
+		closed = w.defCloses(end, opens == nil)
+	}
+	return [2]int{start, end}, ok && closed, ok && !closed && (inline || w.refDefLabel(i) && !w.taskBox(i))
 }
 
 // attrRefs: the links in masked's raw HTML, their values decoded: those
@@ -241,8 +251,9 @@ func (o *formatOpeners) opens(w *mdWalk, i int) bool {
 var blankLineRE = regexp.MustCompile(`\n[ \t\r>]*\n`)
 
 // linkTitleEnd: past the title that opens at p in s with a quote or a
-// "(", which a "(" in it ends unread; len(s) where nothing closes it.
-func linkTitleEnd(s string, p int) int {
+// "(", which a "(" in it ends unread; len(s) and false where nothing
+// closes it.
+func linkTitleEnd(s string, p int) (end int, closed bool) {
 	closer := s[p]
 	if closer == '(' {
 		closer = ')'
@@ -252,18 +263,18 @@ func linkTitleEnd(s string, p int) int {
 		case s[i] == '\\' && i+1 < len(s) && mdPunct(s[i+1]):
 			i++
 		case s[i] == closer:
-			return i + 1
+			return i + 1, true
 		case s[i] == s[p]:
-			return len(s)
+			return len(s), false
 		}
 	}
-	return len(s)
+	return len(s), false
 }
 
 // defEnds: what follows a reference definition's destination ending at
 // end in s ends it, as CommonMark reads one: the line's end, or a title
 // opening ("[x]: done today" is words); past its ">" where it is in angle
-// brackets (mdDestination ends one before it: no plain destination ends
+// brackets (a destination read ends before it: no plain destination ends
 // before a ">", which it takes along).
 func defEnds(s string, end int) bool {
 	if end < len(s) && s[end] == '>' {
@@ -271,6 +282,24 @@ func defEnds(s string, end int) bool {
 	}
 	rest := strings.TrimLeft(s[end:], " \t")
 	return rest == "" || strings.IndexByte("\r\n\"'(", rest[0]) >= 0
+}
+
+// defTitleCloses: whether the title after the reference definition's
+// destination ending at end in s, on its line, is closed with nothing
+// after it on the line it ends on, before any blank line, or none begins
+// there; otherwise the page shows no definition ("[d]: Report (1).pdf")
+// and its first word is no destination.
+func defTitleCloses(s string, end int) bool {
+	if end < len(s) && s[end] == '>' {
+		end++
+	}
+	p := len(s) - len(strings.TrimLeft(s[end:], " \t"))
+	if p == len(s) || s[p] == '\r' || s[p] == '\n' {
+		return true // a title on the next line that isn't closed leaves it one
+	}
+	after, closed := linkTitleEnd(s, p)
+	rest := strings.TrimLeft(s[after:], " \t")
+	return closed && (rest == "" || rest[0] == '\r' || rest[0] == '\n') && !blankLineRE.MatchString(s[p:after])
 }
 
 // listMarker: the length of the list item's marker line starts with ("-",

@@ -311,12 +311,13 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) [
 		}
 	}
 	there := pg.spacedUploadThere(slug, from, host)
-	for _, r := range UploadRefs(masked, host, there) {
+	refs := UploadRefs(masked, host, there)
+	for _, r := range refs {
 		if p, _ := pg.AddressedPlace(r.Folder); p.SamePeople(from) {
 			add(shownUpload{r.Folder, p, r.File})
 		}
 	}
-	for _, r := range relativeUploadRefs(masked, there) {
+	for _, r := range relativeBeside(masked, refs, there) {
 		name, ok := pagefiles.ResolveUploadIn(pg.Layout(), from, slug, r.link)
 		if folder, addressed := uploadsPlace(from).AddressFolder(); ok && addressed {
 			add(shownUpload{folder, uploadsPlace(from), name})
@@ -325,12 +326,25 @@ func (pg *Pages) uploadLinks(text, slug string, from place.Place, host string) [
 	return files
 }
 
+// relativeBeside: relativeUploadRefs of masked but those in the address of
+// one of refs, its absolute ones (UploadRefs): what reads as a link in
+// another's ?query is part of that address.
+func relativeBeside(masked string, refs []UploadRef, there func(target string) bool) []relUploadRef {
+	outer := refSpans(refs)
+	return slices.DeleteFunc(relativeUploadRefs(masked, there), func(r relUploadRef) bool { return outer.hold(r.start, r.end) })
+}
+
+// maxFileName: the most bytes of a file's name on the file systems a wiki
+// is kept on.
+const maxFileName = 255
+
 // spacedUploadThere: SpacedUploadLinks's exists for the text of the page
 // slug in the place from (host: the wiki's own): whether target, an
 // upload's address or a link relative to the page (ResolveUpload), names
 // a file that is there; a file the store couldn't look at counts as
 // there, so the move asks for it and refuses (uploadSource) rather than
-// read its link short.
+// read its link short; one longer than a file's name can be
+// (maxFileName) never is.
 func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) func(target string) bool {
 	return func(target string) bool {
 		var p place.Place
@@ -344,7 +358,7 @@ func (pg *Pages) spacedUploadThere(slug string, from place.Place, host string) f
 			return false
 		}
 		rel, ok := pg.UploadPath(p, name)
-		if !ok {
+		if !ok || len(name) > maxFileName {
 			return false
 		}
 		_, err := pg.FileStore().Stat(context.Background(), rel)
@@ -386,10 +400,12 @@ var uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~
 // (mdRefs, attrRefs): a markdown link's or image's target, bare or in angle
 // brackets, with spaces in the name or percent-encoded (EncodeUploadLinks),
 // with a title, a ?query or a #fragment after it; a reference's definition;
-// a raw-HTML link attribute's value, each address of a srcset; and, where no
-// link stands, an address written out (wordsAddress), an autolink's too.
-// An address with a space in it that the page shows no link for names
-// nothing, never the file its first word names. Another site's address is
+// a raw-HTML link attribute's value, each address of a srcset; a bare URL
+// (viewedURLs); and, where no link stands, an address written out
+// (wordsAddress), an autolink's too. A link's address with a space in it
+// that the page shows no link for names nothing, never the file its first
+// word names; one in words or a bare URL's the longest file there is
+// (longerAddress). Another site's address is
 // none, nor a path that only ends in one ("?to=/_assets/a.png"). A name with
 // spaces the text around it can't tell is taken whole where exists says
 // its file is there (place.SpacedUploadLinks).
@@ -403,9 +419,16 @@ func UploadRefs(masked, host string, exists func(target string) bool) []UploadRe
 			refs = append(refs, r)
 		}
 	}
-	refs = append(refs, wordsUploadRefs(masked, host, read)...)
+	words := &wordsWalk{s: masked, values: render.AttrValues([]byte(masked)), exists: exists, next: map[string]*nextByte{}}
+	for _, l := range viewedURLs(words, read) {
+		read = append(read, [2]int{l.start, l.end})
+		if r, ok := parseLinkedUpload(masked, l, host); ok {
+			refs = append(refs, r)
+		}
+	}
+	refs = append(refs, wordsUploadRefs(words, host, read)...)
 	slices.SortStableFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
-	markInHTML(masked, refs)
+	markInHTML(words.values, refs)
 	end := 0
 	return slices.DeleteFunc(refs, func(r UploadRef) bool {
 		if r.start < end {
@@ -432,33 +455,64 @@ func parseLinkedUpload(masked string, l relUploadRef, host string) (UploadRef, b
 		if raw, ok := ParseUploadRef(masked[l.start:l.end], host); ok && raw.File == r.File {
 			r.Keep = raw.Keep
 		} else {
-			r.Keep = html.EscapeString(r.Keep)
+			r.Keep = escapedKeep(r.Keep)
 		}
 	}
 	r.start, r.end = l.start, l.end
 	return r, true
 }
 
-// wordsUploadRefs: the uploads whose addresses are written out in masked
-// (wordsAddress) outside what was read as a link's (read: spans), in order.
-func wordsUploadRefs(masked, host string, read [][2]int) []UploadRef {
-	var words [][]int
-	for _, re := range []*regexp.Regexp{place.OwnUploadRE, uploadsAddrRE} {
-		words = append(words, re.FindAllStringIndex(masked, -1)...)
+// escapedKeep: keep, what follows a file's name in an attribute's decoded
+// value, escaped for one, its blanks as references too, so that they end
+// no value without quotes.
+func escapedKeep(keep string) string {
+	return strings.NewReplacer(" ", "&#32;", "\t", "&#32;", "\n", "&#32;", "\f", "&#32;", "\r", "&#32;").Replace(html.EscapeString(keep))
+}
+
+// viewedURLs: the bare URLs of the text as the page view links them
+// (render.LinkifiedURLs: "Bob's.pdf" whole, a sentence's "." after one
+// left out), an upload's on to the longest file there is (longerAddress),
+// outside what was read as a link's (read: spans). Not one in a tag's
+// value, nor after a quote, "<", "[" or "=": what encloses it says where
+// it ends (wordsAddress).
+func viewedURLs(words *wordsWalk, read [][2]int) []relUploadRef {
+	masked, read := words.s, slices.Clone(read)
+	for _, v := range words.values {
+		read = append(read, [2]int{v.Start, v.End})
 	}
-	slices.SortStableFunc(words, func(a, b []int) int { return a[0] - b[0] })
-	links, finds := newTextSpans(read), &textFinds{masked, map[string]*nextByte{}}
+	links := newTextSpans(read)
+	var urls []relUploadRef
+	for _, u := range render.LinkifiedURLs(masked) {
+		start, end := u[0], u[1]
+		if start > 0 && strings.IndexByte(`"'<[=`, masked[start-1]) >= 0 || links.overlap(start, end) {
+			continue
+		}
+		end = words.longerAddress(start, end)
+		urls = append(urls, relUploadRef{start: start, end: end, link: masked[start:end]})
+	}
+	return urls
+}
+
+// wordsUploadRefs: the uploads whose addresses are written out in the text
+// (wordsAddress) outside what was read as a link's (read: spans), in order.
+func wordsUploadRefs(words *wordsWalk, host string, read [][2]int) []UploadRef {
+	var found [][]int
+	for _, re := range []*regexp.Regexp{place.OwnUploadRE, uploadsAddrRE} {
+		found = append(found, re.FindAllStringIndex(words.s, -1)...)
+	}
+	slices.SortStableFunc(found, func(a, b []int) int { return a[0] - b[0] })
+	links := newTextSpans(read)
 	var refs []UploadRef
 	at := 0 // the end of the address read last
-	for _, m := range words {
+	for _, m := range found {
 		if m[0] < at || links.overlap(m[0], m[1]) {
 			continue
 		}
-		end, ok := wordsAddress(finds, m[0], m[1])
+		end, ok := words.wordsAddress(m[0], m[1])
 		if !ok {
 			continue
 		}
-		if r, ok := ParseUploadRef(masked[m[0]:end], host); ok {
+		if r, ok := ParseUploadRef(words.s[m[0]:end], host); ok {
 			r.start, r.end, at = m[0], end, end
 			refs = append(refs, r)
 		}
@@ -469,48 +523,56 @@ func wordsUploadRefs(masked, host string, read [][2]int) []UploadRef {
 // wordsAddress: where the address at start in the text ends, its first word
 // at end, written out where no link stands: after a "<" or a quote only
 // up to what closes it on its line, spaces and all; else, at a line's
-// start, after a space or a "(", its first word. ok false: it names
-// nothing (what opens it isn't closed before another link, a space
-// follows the "<", it goes on into a folder or a parenthesis, or it is
+// start, after a space or a "(", its first word; on from there to the
+// longest file there is (longerAddress). ok false: it names nothing (what
+// opens it isn't closed before another link, a space follows the "<", it
+// goes on into a folder or into a parenthesis of no file's name, or it is
 // part of another address: "?to=", "[::1]", "#").
-func wordsAddress(finds *textFinds, start, end int) (int, bool) {
-	masked := finds.s
+func (f *wordsWalk) wordsAddress(start, end int) (int, bool) {
+	masked, word, ok := f.s, end, true
 	before := strings.TrimRight(masked[:start], " \t\r\n")
-	if strings.HasSuffix(before, "<") {
-		return closedAddress(finds, start, end, ">", len(before) == start)
+	switch {
+	case strings.HasSuffix(before, "<"):
+		return f.closedAddress(start, end, ">", len(before) == start)
+	case start == 0 || len(before) < start || masked[start-1] == '(':
+		ok = end == len(masked) || masked[end] != '/'
+	default:
+		q := masked[start-1 : start]
+		word, ok = f.closedAddress(start, end, q, q == `"` || q == "'")
 	}
-	if start == 0 || len(before) < start || masked[start-1] == '(' {
-		return end, end == len(masked) || masked[end] != '/' && masked[end] != '('
+	if !ok {
+		return 0, false
 	}
-	q := masked[start-1 : start]
-	return closedAddress(finds, start, end, q, q == `"` || q == "'")
+	longer := f.longerAddress(start, word)
+	return longer, longer > word || word == len(masked) || masked[word] != '('
 }
 
 // closedAddress: the end of the address at start in the text, its first
-// word at word, before closer on its line; ok false where opened is,
+// word at word, before closer on its line and in its attribute's value;
+// ok false where opened is,
 // another link opens before it, or it goes on into a folder.
-func closedAddress(finds *textFinds, start, word int, closer string, opened bool) (int, bool) {
+func (f *wordsWalk) closedAddress(start, word int, closer string, opened bool) (int, bool) {
 	if !opened {
 		return 0, false
 	}
-	end := finds.find(closer, start)
-	if end == len(finds.s) || finds.find("\n", start) < end || finds.find("](", start)+2 <= end {
+	end := f.find(closer, start)
+	if end == len(f.s) || end > f.valueEnd(start) || f.find("\n", start) < end || f.find("](", start)+2 <= end {
 		return 0, false
 	}
-	if i := strings.IndexAny(finds.s[min(word, end):end], "/?#"); i >= 0 && finds.s[word+i] == '/' &&
-		!strings.ContainsAny(finds.s[start:word], "?#") {
+	if i := strings.IndexAny(f.s[min(word, end):end], "/?#"); i >= 0 && f.s[word+i] == '/' &&
+		!strings.ContainsAny(f.s[start:word], "?#") {
 		return 0, false
 	}
-	return start + len(strings.TrimRight(finds.s[start:end], " \t")), true
+	return start + len(strings.TrimRight(f.s[start:end], " \t")), true
 }
 
-// markInHTML: refs (in masked, sorted) that are in raw HTML marked so
-// (HTML): in the value of any attribute of a tag (render.AttrValues: a
+// markInHTML: refs (sorted) that are in raw HTML marked so
+// (HTML): in one of values, any attribute's of a tag (render.AttrValues: a
 // link attribute the render reads, data-src, title and the rest), Srcset
 // too in a srcset's; a srcset= written outside a tag is text, and marks
 // none.
-func markInHTML(masked string, refs []UploadRef) {
-	for _, v := range render.AttrValues([]byte(masked)) {
+func markInHTML(values []render.AttrValue, refs []UploadRef) {
+	for _, v := range values {
 		i := sort.Search(len(refs), func(i int) bool { return refs[i].start >= v.Start })
 		for ; i < len(refs) && refs[i].start < v.End; i++ {
 			if refs[i].end <= v.End {
@@ -763,13 +825,14 @@ func walkUploadRefs(text string, refs func(masked string) []UploadRef, there fun
 		with       string
 	}
 	var edits []edit
-	for _, r := range refs(masked) {
+	found := refs(masked)
+	for _, r := range found {
 		if with, ok := abs(r); ok {
 			edits = append(edits, edit{r.start, r.end, with})
 		}
 	}
 	if rel != nil {
-		for _, r := range relativeUploadRefs(masked, there) {
+		for _, r := range relativeBeside(masked, found, there) {
 			with, ok, err := rel(r)
 			if err != nil {
 				return "", err

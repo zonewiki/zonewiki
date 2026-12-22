@@ -10,6 +10,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
+	"zonewiki/internal/render"
 )
 
 // mdWalk: the text s and what was read of it. Asked of the "](" and "]:"
@@ -20,7 +23,7 @@ type mdWalk struct {
 	line    mdLine       // the line asked of last
 	angle   nextByte     // the next ">" not escaped, or line end
 	tails   map[int]int  // linkTail by where it begins
-	defs    map[int]bool // defEnds by the destination's end
+	defs    map[int]bool // defCloses by the destination's end
 	open    []int        // the "["s not closed before read, in their paragraph
 	read    int          // how far open is read
 	written bool         // whether read's line holds more than blanks before it
@@ -123,7 +126,8 @@ func linkTail(s string, p int) int {
 	}
 	p = skipMdSpace(s, p)
 	if p < len(s) && strings.IndexByte("\"'(", s[p]) >= 0 {
-		p = skipMdSpace(s, linkTitleEnd(s, p))
+		p, _ = linkTitleEnd(s, p)
+		p = skipMdSpace(s, p)
 	}
 	return p
 }
@@ -141,11 +145,13 @@ func (w *mdWalk) blankLineIn(from, to int) bool {
 	return w.blank[1] <= to
 }
 
-// defCloses: defEnds of the destination ending at end.
-func (w *mdWalk) defCloses(end int) bool {
+// defCloses: defEnds of the destination ending at end, and, where titled,
+// what begins a title on its line closes it (defTitleCloses); titled the
+// same for all asked of w.
+func (w *mdWalk) defCloses(end int, titled bool) bool {
 	closes, read := w.defs[end]
 	if !read {
-		closes = defEnds(w.s, end)
+		closes = defEnds(w.s, end) && (!titled || defTitleCloses(w.s, end))
 		w.defs[end] = closes
 	}
 	return closes
@@ -249,14 +255,29 @@ func (w *mdWalk) opener(i int) int {
 	return w.open[len(w.open)-1]
 }
 
-// textFinds: where in s each of some texts comes next (nextByte).
-type textFinds struct {
-	s    string
-	next map[string]*nextByte
+// wordsWalk: the text s as addresses written out in it are read
+// (wordsAddress, viewedURLs): the values of its tags' attributes, sorted;
+// exists, whether an address names a file there is (nil: not known); and
+// where each of some texts comes next (nextByte).
+type wordsWalk struct {
+	s      string
+	values []render.AttrValue
+	exists func(target string) bool
+	next   map[string]*nextByte
+}
+
+// valueEnd: the end of the attribute's value i is in, the text's for one
+// in none.
+func (f *wordsWalk) valueEnd(i int) int {
+	n := sort.Search(len(f.values), func(n int) bool { return f.values[n].Start > i })
+	if n > 0 && f.values[n-1].End > i {
+		return f.values[n-1].End
+	}
+	return len(f.s)
 }
 
 // find: the start of the next what from p; the text's end: none.
-func (f *textFinds) find(what string, p int) int {
+func (f *wordsWalk) find(what string, p int) int {
 	if f.next[what] == nil {
 		f.next[what] = &nextByte{}
 	}
@@ -266,6 +287,36 @@ func (f *textFinds) find(what string, p int) int {
 		}
 		return len(f.s)
 	})
+}
+
+// maxWordsName: the most bytes past an address's first word that are read
+// for a longer name (longerAddress), as place's maxSpacedName of a link's:
+// a file system's 255 of a name, some of them percent-encoded.
+const maxWordsName = 1024
+
+// longerAddress: where the address at start in the text, read up to end,
+// ends as the longest name on its line, in its attribute's value, that is a file's ("My
+// Deck.pdf" for "My", "Bob's.pdf" for "Bob"), each up to no letter or
+// digit; end where none is longer, or a ?query or a #fragment ends the
+// name. A name goes on past blanks, quotes and parentheses, never past a
+// "/", an angle bracket or into another link.
+func (f *wordsWalk) longerAddress(start, end int) int {
+	s := f.s[:f.valueEnd(start)]
+	if f.exists == nil || strings.ContainsAny(s[start:end], "?#") {
+		return end
+	}
+	from := end
+	for i := from; i <= from+maxWordsName; {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if i > from && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !mdSpace(s[i-1]) && f.exists(s[start:i]) {
+			end = i
+		}
+		if size == 0 || strings.ContainsRune("\n/<>?#", r) || strings.HasPrefix(s[i:], "](") {
+			break
+		}
+		i += size
+	}
+	return end
 }
 
 // textSpans: parts of a text (start, end), sorted by their start, and how
@@ -289,4 +340,10 @@ func newTextSpans(spans [][2]int) textSpans {
 func (t textSpans) overlap(start, end int) bool {
 	n := sort.Search(len(t.spans), func(i int) bool { return t.spans[i][0] >= end })
 	return n > 0 && t.reach[n-1] > start
+}
+
+// hold: whether start to end is all in one of them.
+func (t textSpans) hold(start, end int) bool {
+	n := sort.Search(len(t.spans), func(i int) bool { return t.spans[i][0] > start })
+	return n > 0 && t.reach[n-1] >= end
 }
