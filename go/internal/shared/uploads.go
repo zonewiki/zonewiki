@@ -90,7 +90,7 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 	files, l := sh.FileStore(), sh.Layout()
 	for _, m := range moved {
 		from := m.From
-		if by := sh.UnsavedBy(m.ID); m.New && by != "" {
+		if by, _ := sh.UnsavedBy(m.ID); m.New && by != "" { // can't be told: they stay, and the start's MendTaskFiles takes them
 			from = taskmodel.UserOwner(by) // its dialog's files, in their uploader's own space
 		} else if m.New {
 			continue

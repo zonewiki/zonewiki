@@ -628,7 +628,8 @@ func (tk *Tasks) taskRecords(user access.Asker) (open, done []*TaskRecord) {
 
 // taskRecordsWhere: taskRecords of the tasks sees takes.
 func (tk *Tasks) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*TaskRecord) {
-	for _, d := range tk.TaskRecords() {
+	all, _ := tk.TaskRecords() // a space whose tasks can't be read shows none, as in the views
+	for _, d := range all {
 		switch {
 		case !sees(d.Task):
 		case d.Task.IsOpen():
@@ -743,14 +744,17 @@ func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []strin
 // TasksOfIDs: of the tasks ids, those user sees, by id, as their records
 // keep them (TaskRecords: to read only, without a task file read
 // for them), and the ids no task has any more (deleted for good). A task
-// someone else sees is in neither: it is not to be named, nor counted.
+// someone else sees is in neither: it is not to be named, nor counted. Nor
+// is an id none has while anyone's tasks couldn't all be read (TaskRecords'
+// unread): the task may be there, which is told to no one.
 func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {
 	seen, gone = map[string]*access.Task{}, map[string]bool{}
 	if len(ids) == 0 {
 		return seen, gone
 	}
 	found := map[string]bool{}
-	for _, d := range tk.TaskRecords() {
+	all, unread := tk.TaskRecords()
+	for _, d := range all {
 		id := d.Task.ID
 		if !ids[id] {
 			continue
@@ -761,7 +765,7 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 		}
 	}
 	for id := range ids {
-		if !found[id] {
+		if !found[id] && len(unread) == 0 {
 			gone[id] = true
 		}
 	}

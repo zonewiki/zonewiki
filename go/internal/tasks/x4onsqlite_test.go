@@ -37,20 +37,44 @@ func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 	}
 }
 
-// TestTasksMtimesNeverRepeatsOverAFolderItCantRead on SQLite: alice's
+// TestTasksMtimesTellAFolderItCantRead on SQLite: alice's
 // task folder's rows can't be read.
-func TestOnSQLiteTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestTasksMtimesNeverRepeatsOverAFolderItCantRead")
+func TestOnSQLiteTasksMtimesTellAFolderItCantRead(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestTasksMtimesTellAFolderItCantRead")
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Own", true)
-	if a, b := cn.TasksMtimes(), cn.TasksMtimes(); a != b {
-		t.Fatalf("two keys over one state: %q, %q", a, b)
-	}
+	before, _ := cn.TasksMtimes()
 	*fault = x4Unreadable(storeRel(cn, cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))))
-	if a, b := cn.TasksMtimes(), cn.TasksMtimes(); a == b {
-		t.Errorf("one key twice while alice's folder can't be read: %q", a)
+	a, unread := cn.TasksMtimes()
+	if b, _ := cn.TasksMtimes(); a != b || a == before || len(unread) != 1 || unread[0] != taskmodel.UserOwner("alice") {
+		t.Errorf("while alice's folder can't be read: one key %v, the one before %v, unread %v", a == b, a == before, unread)
+	}
+}
+
+// A task file that is listed as it was and can't be opened: its owner is
+// unread, and the key another once it can be, though its stamp isn't.
+func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "")
+	cn := testTasks(t, nil)
+	withUsers(t, cn, "alice")
+	newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Own", true)
+	cn.TaskFiles.ForgetParsed()
+	*fault = func(op, arg string) error {
+		if op == "Files.Open" && strings.HasSuffix(arg, "/tasks.json") {
+			return errX4Unreadable
+		}
+		return nil
+	}
+	shut, unread := cn.TasksMtimes()
+	if len(unread) == 0 || taskStampsTitles(cn) != "" {
+		t.Fatalf("unread %v, the records %q", unread, taskStampsTitles(cn))
+	}
+	*fault = nil
+	key, unread := cn.TasksMtimes()
+	if key == shut || len(unread) != 0 || taskStampsTitles(cn) != "Own" {
+		t.Errorf("opened again: one key %v, unread %v, the records %q", key == shut, unread, taskStampsTitles(cn))
 	}
 }
 

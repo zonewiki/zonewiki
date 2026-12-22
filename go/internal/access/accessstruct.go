@@ -115,6 +115,7 @@ type Access struct {
 		// (KeepUnsaved). One read from the file alone isn't: a task may have
 		// got its id as Zonewiki stopped (OwnUnsaved).
 		free map[string]bool
+		said oplog.Said // what the log has of a file that can't be read
 	}
 
 	// SpaceLists: the lists by name of every space that is or was a made

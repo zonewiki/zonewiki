@@ -371,7 +371,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go TaskSpaces":     1, // Zonewiki's own: every space
 		"internal/access/spacelists.go spaceListsLook": 1, // a cache key of every list's mtime
-		"internal/tasks/taskrecords.go TasksMtimes":    1, // a cache key of every list's mtime
+		"internal/tasks/taskrecords.go walkTasks":      1, // a cache key of every list's mtime
 	}
 	reads := map[string]int{
 		"internal/access/membership.go SeesTaskFiles":      1, // the task found is asked of user (CanSeeTask)
@@ -398,8 +398,8 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/shared/placelanding.go EveryTaskFile":         2, // a move's or an append's links in every task (TaskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
 		"internal/shared/placelanding.go LandPlace":             1, // PlanFilesLocked of EveryTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (LandApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
 		"internal/tasks/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
-		"internal/tasks/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
-		"internal/tasks/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
+		"internal/tasks/taskrecords.go walkTasks":               2, // a cache key of every file's path and mtime
+		"internal/tasks/taskrecords.go unreadOwners":            1, // whose tasks couldn't be read, for the log and who is refused (SeesTasksAt); the records (readTasks) reach a reader only where CanSeeTask
 		"internal/tasks/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
 		"internal/tasks/taskrecords.go TaskRecord.FullTask":     1, // a record's own task from its own file; a record reaches a reader only where its user sees it (CanSeeTask)
 		"internal/tasks/tasks.go dialogIDLocked":                1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
@@ -429,9 +429,9 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	// use outside the package that makes them is listed, with how its
 	// answer is kept to what its user sees before it reaches them.
 	everyRecord := map[string]int{
-		"internal/search/searchdocs.go TaskSearchDocs": 1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
-		"internal/mcp/mcptasks.go Tools.matchingTasks": 1, // each doc kept only where CanSeeTask(user, d.Task), before anything of it is read
-		"internal/mcp/mcptasks.go Tools.tagHints":      1, // only the tags of docs that pass other (CanSeeTask(user, d.Task)), as words used
+		"internal/search/searchdocs.go taskDocs":     1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
+		"internal/mcp/mcptasks.go Tools.searchTasks": 1, // each doc kept only where CanSeeTask(user, d.Task), before anything of it is read
+		"internal/mcp/mcptasks.go Tools.newTagsHint": 1, // only the tags of docs that pass other (CanSeeTask(user, d.Task)), as words used
 	}
 	found = s.outside(nil, s.readsEveryRecord())
 	holdTo(t, nil, found, everyRecord, "every owner's task records or search docs ("+strings.Join(everyRecordNames(), ", ")+")",
@@ -483,7 +483,7 @@ func everyoneLiteral(x ast.Node) (string, bool) {
 // everyoneReads: the Store's exported reads that ask no one: they read as
 // Everyone, every owner's tasks (or owner's, whoever asks), or every
 // owner's names, files or task ids (EveryOwner, Files, IDsLocked).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FindEachStrict", "FindStrict", "IDTaken", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "PlanFiledLocked", "TakenLocked", "Unfiled"}
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FilesApart", "FindEachStrict", "FindStrict", "IDTaken", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "PlanFiledLocked", "TakenLocked", "Unfiled"}
 
 // everyoneReadsByPath: taskfiles.Store's methods that read the tasks
 // of a file by its path, asking no one. Any owner's path is to be had
@@ -644,7 +644,7 @@ func paramType(sig *types.Signature, call *ast.CallExpr, i int) types.Type {
 // (TaskDocs).
 var everyRecordReads = []struct{ pkg, typ, name string }{
 	{"tasks", "Tasks", "TaskRecords"}, {"tasks", "Tasks", "TaskRecs"},
-	{"search", "Search", "TaskSearchDocs"}, {"search", "Search", "SearchDocs"},
+	{"search", "Search", "TaskSearchDocs"}, {"search", "Search", "TaskDocsFor"}, {"search", "Search", "SearchDocs"},
 	{"search", "Search", "ChunkDocs"}, {"search", "Search", "TaskDocs"},
 }
 

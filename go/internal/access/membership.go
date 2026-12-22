@@ -74,7 +74,8 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 		// file system that ignores case the task's: no way in either way).
 		return t.ID == id && ac.CanSeeTask(user, t)
 	}
-	return ac.Own(place.Place{Kind: place.OfUser, Name: ac.UnsavedBy(id)}, user)
+	by, err := ac.UnsavedBy(id)
+	return err == nil && ac.Own(place.Place{Kind: place.OfUser, Name: by}, user)
 }
 
 // OwnUnsaved: user claimed the id for a new task (ClaimUnsaved), and no
@@ -83,11 +84,11 @@ func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
 // run counts only once the start found no task of it (KeepUnsaved). Asked
 // as their private place is, so a connection not given that owns none.
 func (ac *Access) OwnUnsaved(user Asker, id string) bool {
-	by := ac.UnsavedBy(id)
+	by, err := ac.UnsavedBy(id)
 	ac.UnsavedFiles.Lock()
 	free := ac.UnsavedFiles.free[id]
 	ac.UnsavedFiles.Unlock()
-	return free && ac.Own(place.Place{Kind: place.OfUser, Name: by}, user)
+	return err == nil && free && ac.Own(place.Place{Kind: place.OfUser, Name: by}, user)
 }
 
 // EveryReaderAsk: who to ask as for what every reader of what is kept at

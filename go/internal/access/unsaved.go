@@ -6,6 +6,7 @@ package access
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"slices"
@@ -17,19 +18,33 @@ import (
 )
 
 // LoadUnsaved: the records, read once for a wiki's folder (unsavedFiles
-// locked). A file that can't be read is no records: the folders are no
-// one's.
-func (ac *Access) LoadUnsaved() {
+// locked). A file that is there and can't be read, or isn't what Zonewiki
+// writes, is the error (logged once per cause), never no records: whose
+// the folders are can't be told then, nor is the file written over. It is
+// tried again at the next call.
+func (ac *Access) LoadUnsaved() error {
 	path := ac.StatePath("unsaved-files.json")
 	if ac.UnsavedFiles.by != nil && ac.UnsavedFiles.path == path {
-		return
+		return nil
 	}
-	ac.UnsavedFiles.path, ac.UnsavedFiles.by, ac.UnsavedFiles.free = path, map[string]pagefiles.UnsavedFile{}, map[string]bool{}
-	if raw, err := os.ReadFile(path); err == nil {
-		if json.Unmarshal(raw, &ac.UnsavedFiles.by) != nil || ac.UnsavedFiles.by == nil {
-			ac.UnsavedFiles.by = map[string]pagefiles.UnsavedFile{}
-		}
+	ac.UnsavedFiles.path, ac.UnsavedFiles.by, ac.UnsavedFiles.free = path, nil, map[string]bool{}
+	by := map[string]pagefiles.UnsavedFile{}
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(raw, &by)
+	} else if errors.Is(err, os.ErrNotExist) {
+		err = nil
 	}
+	if err != nil {
+		ac.UnsavedFiles.said.Failed(path, "", path+" couldn't be read, so whose the files of tasks not made yet are can't be told: "+err.Error())
+		return err
+	}
+	ac.UnsavedFiles.said.Answered(path, "")
+	if by == nil { // the file says null
+		by = map[string]pagefiles.UnsavedFile{}
+	}
+	ac.UnsavedFiles.by = by
+	return nil
 }
 
 // unsavedRecord: the record of the folder of the task id (unsavedFiles
@@ -43,13 +58,16 @@ func (ac *Access) unsavedRecord(id string) (pagefiles.UnsavedFile, bool) {
 }
 
 // UnsavedBy: who put the first file in the folder of the task id while no
-// task had it, "" for none (also once a task was made with it).
-func (ac *Access) UnsavedBy(id string) string {
+// task had it, "" for none (also once a task was made with it); the error
+// where that can't be told (LoadUnsaved).
+func (ac *Access) UnsavedBy(id string) (string, error) {
 	ac.UnsavedFiles.Lock()
 	defer ac.UnsavedFiles.Unlock()
-	ac.LoadUnsaved()
+	if err := ac.LoadUnsaved(); err != nil {
+		return "", err
+	}
 	u, _ := ac.unsavedRecord(id)
-	return u.By
+	return u.By, nil
 }
 
 // WriteUnsaved writes the records, those too old left out (unsavedFiles
@@ -98,7 +116,9 @@ func (ac *Access) ClaimUnsaved(user Asker, id string) bool {
 func (ac *Access) keepClaim(user Asker, id string) bool {
 	ac.UnsavedFiles.Lock()
 	defer ac.UnsavedFiles.Unlock()
-	ac.LoadUnsaved()
+	if ac.LoadUnsaved() != nil {
+		return false
+	}
 	if _, ok := ac.unsavedRecord(id); ok {
 		return false
 	}
@@ -124,7 +144,9 @@ func (ac *Access) keepClaim(user Asker, id string) bool {
 func (ac *Access) DropUnsaved(ids map[string]bool) {
 	ac.UnsavedFiles.Lock()
 	defer ac.UnsavedFiles.Unlock()
-	ac.LoadUnsaved()
+	if ac.LoadUnsaved() != nil {
+		return
+	}
 	ended := false
 	for id := range ac.UnsavedFiles.by {
 		if ids[strings.ToLower(id)] {
@@ -148,7 +170,10 @@ func (ac *Access) DropUnsaved(ids map[string]bool) {
 // their files as their uploader's, and no more.
 func (ac *Access) KeepUnsaved() {
 	ac.UnsavedFiles.Lock()
-	ac.LoadUnsaved()
+	if ac.LoadUnsaved() != nil {
+		ac.UnsavedFiles.Unlock()
+		return
+	}
 	ids := slices.Collect(maps.Keys(ac.UnsavedFiles.by))
 	ac.UnsavedFiles.Unlock()
 	if len(ids) == 0 {

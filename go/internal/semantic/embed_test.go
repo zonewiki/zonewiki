@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -67,7 +68,7 @@ func newTestWiki(t *testing.T, pages map[string]string) *testWiki {
 // tasks of tasks; no settings, so the floor is the index's own.
 func (wk *testWiki) source(tasks func() []Task) Source {
 	return Source{
-		Files: func() (map[string]File, []string, error) {
+		Files: func() (map[string]File, []string, func(string) bool, error) {
 			current := map[string]File{}
 			var order []string
 			names, _ := filepath.Glob(filepath.Join(wk.dir, "*.md"))
@@ -80,7 +81,7 @@ func (wk *testWiki) source(tasks func() []Task) Source {
 				current[slug] = File{p, fmt.Sprintf("%d/%d", st.ModTime().UnixNano(), st.Size())}
 				order = append(order, slug)
 			}
-			return current, order, nil
+			return current, order, func(string) bool { return false }, nil
 		},
 		ReadText: func(path string) (string, error) {
 			b, err := os.ReadFile(path)
@@ -90,7 +91,12 @@ func (wk *testWiki) source(tasks func() []Task) Source {
 			return mdtext.PageTitle(content, slug), mdtext.StripH1(content)
 		},
 		TaskRefs: func(content string) bool { return strings.Contains(content, "[[task:") },
-		Tasks:    tasks,
+		Tasks: func() ([]Task, bool) {
+			if tasks == nil {
+				return nil, true
+			}
+			return tasks(), true
+		},
 	}
 }
 
@@ -311,7 +317,7 @@ func TestSemanticCacheOfAnOlderChunking(t *testing.T) {
 	}
 	keys := map[string]bool{} // the pages' chunks as they are cut now
 	src := wk.source(nil)
-	files, _, _ := src.Files()
+	files, _, _, _ := src.Files()
 	for slug, f := range files {
 		content, _ := src.ReadText(f.Path)
 		for _, c := range semanticChunks(src.Text(content, slug)) {
@@ -693,9 +699,9 @@ func TestSemanticSyncKeepsTheIndexWhereThePagesCantBeListed(t *testing.T) {
 	src := wk.source(nil)
 	files := src.Files
 	failing := false
-	src.Files = func() (map[string]File, []string, error) {
+	src.Files = func() (map[string]File, []string, func(string) bool, error) {
 		if failing {
-			return map[string]File{}, nil, errors.New("the wiki's folder can't be read")
+			return map[string]File{}, nil, nil, errors.New("the wiki's folder can't be read")
 		}
 		return files()
 	}
@@ -707,5 +713,52 @@ func TestSemanticSyncKeepsTheIndexWhereThePagesCantBeListed(t *testing.T) {
 	}
 	if got := hitSlugs(x.search("car repair", nil, 30)); !reflect.DeepEqual(got, []string{"golf"}) {
 		t.Errorf("car repair after a failed listing: %v", got)
+	}
+}
+
+// A page whose being there can't be told keeps its place and vectors, and
+// so does a task where not all tasks could be read; nothing is embedded
+// for that, nor when they are listed again. One gone from a listing that
+// was whole goes.
+func TestASyncKeepsWhatCantBeToldGone(t *testing.T) {
+	wk := newTestWiki(t, semanticPages)
+	tasks := []Task{{ID: "a", Hash: "ha", Text: func() string { return "alpha" }}, {ID: "b", Hash: "hb", Text: func() string { return "beta" }}}
+	src := wk.source(nil)
+	files := src.Files
+	away, told := "", true
+	src.Files = func() (map[string]File, []string, func(string) bool, error) {
+		current, order, _, err := files()
+		delete(current, away)
+		order = slices.DeleteFunc(order, func(slug string) bool { return slug == away })
+		return current, order, func(slug string) bool { return !told && slug == away }, err
+	}
+	src.Tasks = func() ([]Task, bool) {
+		if away != "" {
+			return tasks[1:], told
+		}
+		return tasks, true
+	}
+	r := newRecorder()
+	x := NewIndex(r, cachePath(wk), src, 0.5, 0.5, 0.5, 0)
+	x.Sync()
+	pages, calls := len(x.pages), len(r.calls)
+	away = slices.Sorted(maps.Keys(x.pages))[0]
+	told = false
+	if x.Sync() || len(x.pages) != pages || x.tasks["a"] != "ha" {
+		t.Errorf("unread: %d pages of %d, tasks %v", len(x.pages), pages, x.tasks)
+	}
+	tasks[1].Hash = "hb2" // a task that changed meanwhile is taken, the other stays beside it
+	if !x.Sync() || x.tasks["a"] != "ha" || x.tasks["b"] != "hb2" || !slices.Equal(x.taskOrder, []string{"b", "a"}) || len(r.calls) != calls+1 {
+		t.Errorf("a change beside it: tasks %v in the order %v, %d calls", x.tasks, x.taskOrder, len(r.calls)-calls)
+	}
+	was := away
+	away = ""
+	x.Sync()
+	if len(r.calls) != calls+1 {
+		t.Error("embedded again as it was back")
+	}
+	away, told = was, true
+	if !x.Sync() || len(x.pages) != pages-1 || x.tasks["a"] != "" {
+		t.Errorf("gone: %d pages, tasks %v", len(x.pages), x.tasks)
 	}
 }

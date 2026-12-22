@@ -8,6 +8,8 @@ package tasks
 import (
 	"sync"
 	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
@@ -25,15 +27,18 @@ type Tasks struct {
 	Hooks Hooks
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
 	// file, as of the task files' stamp key and the open moves (moves:
-	// Store.MovesWord, every file's made anew where they changed); under
-	// Mu.
+	// Store.MovesWord, every file's made anew where they changed), and the
+	// owners whose files couldn't all be read (unread; said: what the log
+	// has of them); under Mu.
 	TaskRecs struct {
-		Mu    sync.Mutex
-		key   string
-		moves string
-		All   []*TaskRecord
-		Files map[string]*taskDocFile // by the task file's path
-		Done  bool
+		Mu     sync.Mutex
+		key    string
+		moves  string
+		All    []*TaskRecord
+		unread []access.Owner
+		said   oplog.Said
+		Files  map[string]*taskDocFile // by the task file's path
+		Done   bool
 	}
 	// WriteIndexFiles: false where the wiki is only read (zonewiki eval): a
 	// file there is read, but a rebuild stays in memory.

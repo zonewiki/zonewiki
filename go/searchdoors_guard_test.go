@@ -11,6 +11,8 @@ package main
 var searchForDoors = []string{
 	// Types a door is handed by the wiki's search, or its tests read.
 	"DocIndex", "IndexCache", "SearchDoc",
+	// Why a search is refused, which each door says in its own words.
+	"ErrPartUnread",
 	// The limits of a search's answer, which the web and the tools keep to.
 	"NotesFilterLimit", "SearchLimit", "SearchMaxLimit", "SearchPageLimit",
 	// Pure functions of a result or a doc (the eval, the tools, the web).

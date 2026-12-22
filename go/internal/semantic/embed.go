@@ -427,9 +427,11 @@ type semCache struct {
 // not; Text also by RelatedToText, MinScore by a query, with neither.
 type Source struct {
 	// Files: the pages on disk by slug, and their slugs in the wiki's
-	// order; an error where they couldn't be listed as a whole, and a sync
-	// then keeps the index as it is (it would drop every page).
-	Files func() (map[string]File, []string, error)
+	// order; which of the others can't be told gone (a space that couldn't be
+	// listed): a sync keeps those as the index has them, unread; an error
+	// where nothing could be listed, and a sync then keeps the index as it
+	// is (it would drop every page).
+	Files func() (files map[string]File, order []string, unlisted func(slug string) bool, err error)
 	// ReadText: a page file's text.
 	ReadText func(path string) (string, error)
 	// Text: a page's text as it is embedded, its title and its body.
@@ -437,8 +439,9 @@ type Source struct {
 	// TaskRefs: whether a page's text refers to a task ([[task:…]]): then
 	// Text says its tasks' titles (semPage.TaskRefs).
 	TaskRefs func(content string) bool
-	// Tasks: every task for the index; nil for none.
-	Tasks func() []Task
+	// Tasks: every task for the index, and whether they are all: where some
+	// couldn't be read, those missing keep their vectors. Nil for none.
+	Tasks func() (tasks []Task, all bool)
 	// MinScore: the settings' semantic-min-score as they are at the
 	// moment, nil when it isn't set; without MinScore the model's floor
 	// holds always.
@@ -655,14 +658,14 @@ func (x *Index) Sync() bool {
 // without mu, as only a sync replaces it, and takes mu only to replace it
 // (replaceState).
 func (x *Index) doSync() bool {
-	current, order, err := x.src.Files()
+	current, order, unlisted, err := x.src.Files()
 	if err != nil {
 		Logf("the pages couldn't be listed, the index kept as it is: %v", err)
 		return false
 	}
 	pages := map[string]*semPage{}
 	for slug, p := range x.pages {
-		if _, ok := current[slug]; ok {
+		if _, ok := current[slug]; ok || unlisted(slug) {
 			pages[slug] = p
 		}
 	}
@@ -741,13 +744,16 @@ func (x *Index) readChangedPages(current map[string]File, order []string, pages 
 // wantTasks: the tasks as the task store has them now, the hash of each
 // one's text by id and the ids in its order, wanting the texts that have
 // no vector. A task is known by the hash of its text (its doc has it): a
-// changed task has a new hash and only that one is read and embedded.
-// Called with syncMu held.
+// changed task has a new hash and only that one is read and embedded. Where
+// not all could be read, the index's others follow, as it has them. Called with syncMu held.
 func (x *Index) wantTasks(todo *embedTodo) (map[string]string, []string) {
 	tasks := map[string]string{}
 	var taskOrder []string
 	if x.src.Tasks != nil {
-		for _, t := range x.src.Tasks() {
+		listed := map[string]bool{}
+		now, all := x.src.Tasks()
+		for _, t := range now {
+			listed[t.ID] = true
 			if t.Hash == emptyTextHash {
 				continue
 			}
@@ -761,6 +767,12 @@ func (x *Index) wantTasks(todo *embedTodo) (map[string]string, []string) {
 				if _, ok := todo.texts[t.Hash]; !ok {
 					todo.want(t.Hash, t.Text())
 				}
+			}
+		}
+		for _, id := range slices.Sorted(maps.Keys(x.tasks)) {
+			if !all && !listed[id] {
+				tasks[id] = x.tasks[id]
+				taskOrder = append(taskOrder, id)
 			}
 		}
 	}

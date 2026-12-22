@@ -302,17 +302,31 @@ func (s *Store) Unsaid() string {
 // rename, the filing in #general) stops, and doesn't go on over the tasks
 // it can find.
 func (s *Store) Files(owners []Owner) ([]File, error) {
-	var out []File
-	var unlisted error
+	out, unlisted := s.FilesApart(owners)
 	for _, o := range owners {
-		folders, err := s.taskFoldersOf(o)
-		unlisted = cmp.Or(unlisted, err)
+		if err := unlisted[o]; err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// FilesApart: Files, with the error of each owner a folder of whose
+// couldn't be listed: their tasks aren't all among the files, everyone
+// else's are.
+func (s *Store) FilesApart(owners []Owner) (out []File, unlisted map[Owner]error) {
+	unlisted = map[Owner]error{}
+	for _, o := range owners {
+		folders, failed := s.taskFoldersOf(o)
 		for _, d := range folders.dirs {
 			archives, err := folders.archives(d)
-			unlisted = cmp.Or(unlisted, err)
+			failed = cmp.Or(failed, err)
 			for _, p := range append([]string{openIn(d), closedIn(d)}, archives...) {
 				out = append(out, File{Path: p, Owner: o, At: s.walkStamp(folders, p)})
 			}
+		}
+		if failed != nil {
+			unlisted[o] = failed
 		}
 	}
 	return out, unlisted

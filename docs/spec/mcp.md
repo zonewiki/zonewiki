@@ -308,6 +308,7 @@ Annotated `readOnlyHint`.
 The most relevant **sections**, full text, best first, each with title › heading, slug, the page's last edit date and who made it (`edited: 2026-10-02 by alice through Claude`, so the model can tell current notes from stale ones, and the user's own words from an assistant's: Who changed a page last in `search.md`), a URL with the heading anchor and the page's file on the host (`file:`, see Links and file paths).
 Up to three may come from one page (`sectionsPerPage` in `search.md`).
 Matching tasks are results too, ranked with the sections (Retrieval, under How it works).
+Where a part of the wiki the asker sees couldn't be read it refuses and says so, as `search_tasks` does; who doesn't see that part gets the full answer (A space that can't be read in `docs/spec/search.md`).
 
 - `under` restricts it to a folder: pages whose slug is that prefix or below it (`inFolder`, case ignored; `tickets`, `tickets/` and `/page/tickets` alike, `CleanFolder`), and no tasks.
   A folder without pages is a tool error, so the model corrects it.

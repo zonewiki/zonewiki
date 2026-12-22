@@ -19,6 +19,7 @@ import (
 	"sync"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
@@ -776,18 +777,68 @@ func (c *tokenCache) of(sr *Search, d *SearchDoc) []string {
 	return toks
 }
 
-// PagesListed: the error of a listing of the pages that failed as a whole
-// for rq (shared.Req.ListedStats), which a search answers as an error,
-// never as no results; nil where they were listed, kept for rq, so the
+// ErrPartUnread: a part of the wiki the asker sees, pages or tasks, couldn't
+// be read (why is in the log): a search is refused, as what it would leave
+// out is not "no results". It names no place.
+var ErrPartUnread = errors.New("a part of the wiki the asker sees couldn't be read")
+
+// searchedPages: what a search's docs are made of: the pages listed, those
+// that couldn't be, and the tasks' state (tasksKeyFor).
+type searchedPages struct {
+	stats    []pagefiles.PageStat
+	unlisted access.Unlisted
+	tasksKey string
+}
+
+// PagesListed: why rq's search can't be answered, asked before it is, never
+// as no results: ErrPartUnread where a space's pages or tasks couldn't be
+// read and rq's user sees it (for Zonewiki itself, any), or the error of a
+// listing that says nothing of any page (the request ended:
+// shared.Req.StatsApart). Nil otherwise: who doesn't see that space is
+// answered in full and not told. What was listed is kept for rq, so the
 // indexes then take that listing.
 func (sr *Search) PagesListed(rq *shared.Req) error {
-	_, err := rq.ListedStats(sr.Content.Shared)
+	_, err := sr.listedFor(rq)
 	return err
 }
 
+// listedFor: what rq's search is made of, or PagesListed's error.
+func (sr *Search) listedFor(rq *shared.Req) (searchedPages, error) {
+	stats, unlisted, err := rq.StatsApart(sr.Content.Shared)
+	if err != nil {
+		return searchedPages{}, err
+	}
+	user := rq.Who()
+	key, unread := tasksKeyFor(rq, sr)
+	// Of the wiki's root something is unlisted where anything is.
+	if user.Name == "" && unlisted.Has("") || unlisted.SeenBy(user) || sr.seesUnread(user, unread) {
+		return searchedPages{}, ErrPartUnread
+	}
+	return searchedPages{stats, unlisted, key}, nil
+}
+
+// TaskDocsFor: TaskSearchDocs, every owner's, for an answer to user, who
+// is given only those they see (CanSeeTask); ErrPartUnread where the tasks
+// of a place they see couldn't all be read.
+func (sr *Search) TaskDocsFor(user access.Asker) ([]*SearchDoc, error) {
+	docs, unread := sr.taskDocs()
+	if sr.seesUnread(user, unread) {
+		return nil, ErrPartUnread
+	}
+	return docs, nil
+}
+
+// seesUnread: user sees the tasks of one of the owners unread, whose tasks
+// couldn't all be read; Zonewiki itself those of any.
+func (sr *Search) seesUnread(user access.Asker, unread []access.Owner) bool {
+	return slices.ContainsFunc(unread, func(o access.Owner) bool {
+		return user.Name == "" || sr.SeesTasksAt(user, sr.OwnerPlace(o))
+	})
+}
+
 // SearchIndex: the index rq searches (nil: Zonewiki itself, over
-// everything). An empty one where the pages couldn't be listed (the
-// request ended): the indexes kept for every request stay as they were.
+// everything). An empty one where rq's search is refused (PagesListed),
+// which a door asks first: the indexes kept for every request stay as they were.
 func (sr *Search) SearchIndex(rq *shared.Req) *DocIndex {
 	docs, err := sr.pageDocs(rq)
 	if err != nil {
@@ -798,7 +849,7 @@ func (sr *Search) SearchIndex(rq *shared.Req) *DocIndex {
 
 // ChunkIndex: BM25 over page sections and tasks (a task is one
 // result, like a section), as the browser search ranks pages and tasks
-// together. An empty one where the pages couldn't be listed (SearchIndex).
+// together. An empty one where rq's search is refused (SearchIndex).
 func (sr *Search) ChunkIndex(rq *shared.Req) *DocIndex {
 	docs, err := sr.chunkDocs(rq)
 	if err != nil {

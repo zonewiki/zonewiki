@@ -42,10 +42,10 @@ func TestTheSearchToolsSayThePagesCouldntBeListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Rename(gone, wk.Store.Cfg.Data) })
-	if got, err := tl.searchWiki(query("alpha"), "", user); err == nil || !strings.Contains(err.Error(), "couldn't be listed") {
+	if got, err := tl.searchWiki(query("alpha"), "", user); err == nil || !strings.Contains(err.Error(), "couldn't be read") {
 		t.Errorf("search_wiki: %q, %v", got, err)
 	}
-	if got, err := tl.searchTasks(query("roses"), "", user); err == nil || !strings.Contains(err.Error(), "couldn't be listed") {
+	if got, err := tl.searchTasks(query("roses"), "", user); err == nil || !strings.Contains(err.Error(), "couldn't be read") {
 		t.Errorf("search_tasks: %q, %v", got, err)
 	}
 	if got := tl.tagHints(task, user); got != "" {

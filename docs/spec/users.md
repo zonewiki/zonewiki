@@ -237,7 +237,7 @@ Zonewiki walks the directory only when a write asks for room, and then at most o
 an upload or a new page adds its size at once (`added`), so uploads in a row can't slip past.
 A figure that says full is walked again first, but at most every 5 seconds (`usageRecheck`), so a client asking over and over in a full wiki doesn't make a walk each time:
 a file deleted on disk counts within seconds, a page or upload deleted through Zonewiki (an undo's too) at once (`ForgetUsage`).
-A folder the walk can't read (or any entry it can't look at) makes the size untold, never smaller: with `storage-max` set, everything that asks for room is refused (`RefusedFull`, "The wiki's size can't be told, so nothing more is added …"), the folder named in the server's log, and the next write walks again; an import's room is not estimated then, it is refused in the same words.
+A folder the walk can't read (or any entry it can't look at) makes the size untold, never smaller: with `storage-max` set, everything that asks for room is refused (`RefusedFull`, "The wiki's size can't be told, so nothing more is added …"), the folder named in the server's log, and the next write walks again; so while one space can't be read, `storage-max` is the setting that goes on refusing new pages and uploads to everyone, in every space, as counting without it could pass the limit; an import's room is not estimated then, it is refused in the same words.
 
 ### Passwords and tokens
 

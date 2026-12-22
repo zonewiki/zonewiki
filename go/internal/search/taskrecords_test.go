@@ -16,7 +16,8 @@ import (
 // taskRecordsByID: every task's record, by its id.
 func taskRecordsByID(wk *searchWiki) map[string]*tasks.TaskRecord {
 	out := map[string]*tasks.TaskRecord{}
-	for _, r := range wk.TaskRecords() {
+	recs, _ := wk.TaskRecords()
+	for _, r := range recs {
 		out[r.Task.ID] = r
 	}
 	return out

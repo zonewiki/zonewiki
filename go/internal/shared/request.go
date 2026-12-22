@@ -27,27 +27,28 @@ type Req struct {
 	User access.Asker // who is asking (userOf): its Name "" for no one (Zonewiki itself)
 	// Ctx: the request's context, which the store's reads take (context):
 	// they end when it does. nil for a Req made without a request.
-	Ctx        context.Context
-	Sharing    bool   // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
-	Stamp      string // TaskFiles.Stamp of the user (tasksStampFor)
-	PinnedDone bool
-	Pinned     []tasksyntax.ListInfo // the pinned lists (PinnedListsFor), once
-	Counts     *tasklogic.TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
-	WatchNews  *int                  // WatchCount, once
-	Files      []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
-	stats      []pagefiles.PageStat  // the same with their mtimes, once
-	statsErr   error                 // why there are none though Files are, once (ListedStats)
-	around     []pagefiles.PageFile  // PageFiles where that listing failed, once
-	shown      []pagefiles.PageStat  // ShownStats where it failed, once
-	apart      *apartList            // StatsApart where it failed, once
-	TasksTimes string                // TasksMtimes, once (tasksKeyFor)
-	slugs      map[string]bool
-	Lists      map[string]tasksyntax.ListInfo
-	Open       []*access.Task // OpenTasksFor, once
-	OpenRead   bool
-	Recent     []*access.Task // RecentClosedFor, once
-	RecentRead bool
-	TasksPlace string // the view /tasks shows (tasksPage): where its Tasks links go
+	Ctx         context.Context
+	Sharing     bool   // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
+	Stamp       string // TaskFiles.Stamp of the user (tasksStampFor)
+	PinnedDone  bool
+	Pinned      []tasksyntax.ListInfo // the pinned lists (PinnedListsFor), once
+	Counts      *tasklogic.TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
+	WatchNews   *int                  // WatchCount, once
+	Files       []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
+	stats       []pagefiles.PageStat  // the same with their mtimes, once
+	statsErr    error                 // why there are none though Files are, once (ListedStats)
+	around      []pagefiles.PageFile  // PageFiles where that listing failed, once
+	shown       []pagefiles.PageStat  // ShownStats where it failed, once
+	apart       *apartList            // StatsApart where it failed, once
+	TasksTimes  string                // TasksMtimes, once (tasksKeyFor)
+	TasksUnread []access.Owner        // whose tasks couldn't all be read then
+	slugs       map[string]bool
+	Lists       map[string]tasksyntax.ListInfo
+	Open        []*access.Task // OpenTasksFor, once
+	OpenRead    bool
+	Recent      []*access.Task // RecentClosedFor, once
+	RecentRead  bool
+	TasksPlace  string // the view /tasks shows (tasksPage): where its Tasks links go
 	// Asked: what the views ask of the request (RequestFacts); nil for a
 	// Req made without one (a tool's, a test's).
 	Asked *pagefiles.RequestFacts

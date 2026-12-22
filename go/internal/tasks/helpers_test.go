@@ -1235,7 +1235,8 @@ func taskMoveWiki(t *testing.T) *Tasks {
 // taskrecords_test.go).
 func taskRecordsByID(cn *Tasks) map[string]*TaskRecord {
 	out := map[string]*TaskRecord{}
-	for _, r := range cn.TaskRecords() {
+	recs, _ := cn.TaskRecords()
+	for _, r := range recs {
 		out[r.Task.ID] = r
 	}
 	return out
@@ -1265,7 +1266,8 @@ func taskStampsRewrite(t *testing.T, p, old, new string) {
 // TaskRecords hands them out, joined.
 func taskStampsTitles(cn *Tasks) string {
 	var out []string
-	for _, r := range cn.TaskRecords() {
+	recs, _ := cn.TaskRecords()
+	for _, r := range recs {
 		out = append(out, r.Task.Title)
 	}
 	return strings.Join(out, " ")

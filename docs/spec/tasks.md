@@ -706,6 +706,8 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 
 ### What each view offers
 
+While a space's tasks can't be read, the views and task chips leave them out for who sees that space, without a word (`Store.Open`, `ClosedPage`: lenient); a search is refused instead (A space that can't be read in `docs/spec/search.md`).
+
 | View | Fields | For whom |
 |------|--------|----------|
 | A list (`/tasks?list=`, or a page that shows it) | all but the filter on `/tasks?list=`; on a page the tab, the grouping and the filter are the page's (the list's own fields only for who manages it), Opens on **Default** where the page names no tab (where the list opens), never the list's own Opens on as if the page named it | everyone who sees the list, or only you for a private list |
@@ -2414,6 +2416,7 @@ Save waits while a file uploads into the description or the comment field (`uplo
 A comment's Add waits the same way. An upload that doesn't end holds Save no longer than the next press: a second Save (or Add) while one waits saves at once without the files still uploading, their placeholders taken out (`skipUploads`), and a notice names each ("“one.txt” is still uploading: saved without it."); ending later, they link nowhere, and no timer is used (the wait is the opening's, `opening` in `js/taskmodal.js`).
 A comment whose Add (or Save) was pressed is saved even if the dialog is cancelled, or opened again, while it waits: with the text as it was when pressed, the file's link once the upload ends, or without the placeholder when it failed (`linksFor`); its upload then links into no field and says nothing.
 Until there is a task of that id (the dialog is open), its files wait in their uploader's own space (`~/<user>/home/_tasks/files/<id>/`, committed there as that space's past, never in the main space's folder; one without a space of their own attaches nothing before the first Save) and go to the task's space with the commit that makes it; until then they are who put the first one there's alone, as their private place is (`ClaimUnsaved`, `UnsavedBy`, never a closed private space's task's id, nor one whose task may be in a task file that can't be read, `Store.IDTaken`: a record in `.zone/unsaved-files.json`, out of git, forgotten after 30 days, as of a dialog closed without a Save): nobody else opens them, adds a file or replaces one, and the history names them to nobody else.
+While that file is there and can't be read, whose those files are can't be told: nobody opens them, no upload claims an id, a new task sent with an id that has files gets another, and the file isn't written over; the log says so once per cause, and mending or removing the file ends it.
 An upload refused for its name, or for what it holds, claims nothing.
 A claim ends as any landing places a task of its id, whoever wrote it: made, restored, imported, moved or brought back by an undo (`taskfiles.Store.Filed`, told by every landing of task files, and `DropUnsaved`).
 A landing refused leaves it, and one whose failed write couldn't be taken back ends only those of the task files left changed.

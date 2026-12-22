@@ -6,7 +6,8 @@ import "testing"
 // (go/internal/search) that no file outside it but a test uses, in
 // contentNotUsedAbove's form, each with why it is exported all the same.
 var searchNotUsedAbove = map[string]string{
-	"DocFile": forSearchsTests, "DocFile.Path": forSearchsTests, "DocIndex.Count": forSearchsTests,
+	"Search.TaskSearchDocs": forWebsTests,
+	"DocFile":               forSearchsTests, "DocFile.Path": forSearchsTests, "DocIndex.Count": forSearchsTests,
 	"DocIndex.Doc": forSearchsTests, "DocIndex.Ix": forSearchsTests, "DocIndex.Search": forSearchsTests,
 	"DocKey": forSearchsTests, "DocPlace": forSearchsTests, "DocPlace.SeenBy": forSearchsTests,
 	"DocPlace.Tasks": forSearchsTests, "DocSet": forSearchsTests, "DocSet.Base": forSearchsTests,

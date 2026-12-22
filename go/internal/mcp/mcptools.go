@@ -862,6 +862,16 @@ func (tl *Tools) zoneHelp(args jsonobj.Obj, base string, user asker.Asker) (stri
 	return strings.Join(out, "\n"), nil
 }
 
+// searchRefused: why a search wasn't made (Search.PagesListed,
+// TaskDocsFor): told to an asker who sees the part that couldn't be read,
+// no place named; anything else, as the request's end, is the error.
+func searchRefused(err error) error {
+	if errors.Is(err, search.ErrPartUnread) {
+		return ToolErr("Nothing was searched: a part of the wiki you see couldn't be read (Zonewiki's log says why). Try again later.")
+	}
+	return fmt.Errorf("the pages couldn't be listed, so nothing was searched: %w", err)
+}
+
 func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	query, err := queryArg(args, true)
 	if err != nil {
@@ -884,7 +894,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	rq := &shared.Req{User: user}
 	if err := tl.wk.Search.PagesListed(rq); err != nil {
-		return "", fmt.Errorf("the pages couldn't be listed, so nothing was searched: %w", err) // not "no matching sections"
+		return "", searchRefused(err) // not "no matching sections"
 	}
 	tl.wk.Pages.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
 	hits := tl.wk.Search.Retrieve(rq, query, limit, under, quicknote)

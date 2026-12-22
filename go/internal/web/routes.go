@@ -163,6 +163,19 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 }
 
+// msgPartUnread: what who sees a part of the wiki that couldn't be read is
+// told in place of an answer that would lack it. No place is named.
+const msgPartUnread = "A part of the wiki you see couldn't be read, so this can't be shown. Try again, or ask whoever runs this wiki to look at Zonewiki's log."
+
+// searchRefused answers a search that can't be made (Search.PagesListed).
+func searchRefused(w http.ResponseWriter, r *http.Request, err error) {
+	if !errors.Is(err, search.ErrPartUnread) {
+		serverError(w, r, err)
+		return
+	}
+	http.Error(w, msgPartUnread, http.StatusInternalServerError) // the log has why, once per cause
+}
+
 // withoutDataPath: err as a page says it to whoever sent the request (an
 // admin, a group's owner, a user changing their own settings, someone
 // with a link, not signed in): each path into the wiki's folder as the
@@ -876,7 +889,7 @@ func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	rq := sv.newReq(r)
 	if err := sv.wk.Search.PagesListed(rq); err != nil {
-		serverError(w, r, err) // not "no results"
+		searchRefused(w, r, err) // not "no results"
 		return
 	}
 	results := sv.doSearch(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
@@ -894,7 +907,7 @@ func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	var results []M
 	if q != "" {
 		if err := sv.wk.Search.PagesListed(rq); err != nil {
-			serverError(w, r, err) // not "no results"
+			searchRefused(w, r, err) // not "no results"
 			return
 		}
 		results = sv.doSearch(rq, q, unlinked, search.SearchPageLimit, false)

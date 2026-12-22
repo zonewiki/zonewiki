@@ -343,8 +343,10 @@ A task that didn't change keeps its record and so its doc, which is how the inde
 **An archive's records are kept in Zonewiki's folder** (`.zone/index/tasks/<hash>.gob`: `archiveDocs`, `SaveArchiveDocs`; the records with their last activity and sums, as made from the file with that stamp; raise `savedTaskDocsVersion` when they change),
 so a start knows the closed tasks of earlier months without reading them: its first search reads no archive but for a hit in one.
 An archive is read again when its stamp moves without a change of its text too (a `chmod`, a `chown`, a backup that hard-links it: `cp -al`, `rsync --link-dest` change its change time): that costs a read, nothing else.
-The records of a list's folder that can't be listed are left out of search and kept saved, read back once it can be listed; those of an archive gone are removed.
-`TasksMtimes`, the key of the whole set, is the files' paths and stamps; where a folder can't be listed it holds a word that never repeats, so the records are made anew at each look until it can.
+The records of a list's folder that can't be listed, or of a task file that can't be read, are left out of search and kept saved, read back once they can be; those of an archive gone are removed.
+Whose tasks weren't all read is said with the records (`TaskRecords`' unread): who sees that place is refused a search (A space that can't be read), and an id found nowhere meanwhile is not called deleted, to anyone (`TasksOfIDs`).
+`TasksMtimes`, the key of the whole set, is the files' paths and stamps; where a folder can't be listed it says whose, so the key changes as the folder goes and as it is back, and stays the same between: pages with `[[task:…]]` aren't made anew at each search.
+A file that is there but can't be read is tried again at each look.
 Whose a task is never comes from there: it is the folder its archive is in.
 
 Ranking tasks for an assistant (`search_tasks` with a query, the tag hints of `create_task`) goes through this index too, among the tasks asked for (`SearchWhere`),
@@ -386,8 +388,14 @@ Only when the changes pass 2% of the docs (`MaxChanges`, at least 32) is it buil
 Each place's index is kept this way, the shared place's as any other's, each for itself (`DocSet`: `update`, `settle`, `build`): a change in one is no change to another.
 
 `IterPages` walks the wiki skipping `_*` and hidden folders (`SkipDir`), instead of walking `.git`'s objects;
-a search lists the pages and their files' stamps once (`rq.ListedStats`; a listing that failed as a whole, the request ended or the wiki's folder unreadable, leaves the pages' docs and indexes kept for every request as they were, and the search answers an error, never "no results": `PagesListed`; so does MCP's `search_tasks` with words, which ranks the tasks by that index), for both its indexes and its results' task lists, instead of walking and checking every file three times.
+a search lists the pages and their files' stamps once (`rq.StatsApart`; a listing that says nothing of any page, as the request ended, leaves the pages' docs and indexes kept for every request as they were, and the search answers an error, never "no results": `PagesListed`; so does MCP's `search_tasks` with words, which ranks the tasks by that index), for both its indexes and its results' task lists, instead of walking and checking every file three times.
 Likewise it looks at the task files' times once for what its page docs and their sections are held to (`tasksKeyFor`): both indexes of one search go by the same tasks.
+
+#### A space that can't be read
+
+While a space's pages or tasks can't be read (its folder, a damaged row), who doesn't see it searches as ever and is told nothing.
+Who sees it is refused, on `/search`, in the dialog and by `search_wiki` and `search_tasks`, with a sentence that a part of the wiki they see couldn't be read, no place named (`PagesListed`, `TaskDocsFor`: `ErrPartUnread`); `search_tasks` without words only where tasks can't be read.
+The docs and vectors of its pages are kept as they were, neither read nor shown (`PerPage`, `semantic.Source.Files`), and its tasks keep their vectors: when it is back, only what changed is read and embedded, and what was deleted goes.
 
 ## Ranking
 

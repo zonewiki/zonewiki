@@ -246,7 +246,11 @@ func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (s
 	if err != nil {
 		return "", err
 	}
-	docs := tl.matchingTasks(s, user)
+	all, err := tl.wk.Search.TaskDocsFor(user)
+	if err != nil {
+		return "", searchRefused(err)
+	}
+	docs := tl.matchingTasks(s, user, all)
 	if strings.TrimSpace(s.q.Text) != "" {
 		if docs, err = tl.rankTasks(s.q, docs, user); err != nil {
 			return "", err
@@ -339,8 +343,8 @@ func (s *taskSearch) holds(t *access.Task) bool {
 }
 
 // matchingTasks: the tasks user sees that s matches, as the wiki's search
-// documents, in their order there.
-func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*search.SearchDoc {
+// documents (all: Search.TaskDocsFor), in their order there.
+func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker, all []*search.SearchDoc) []*search.SearchDoc {
 	q := s.q
 	// updated: the tasks the user's Tasks links count (UpdatesFor): of the
 	// open ones and those closed this month or last. A doc keeps a task's
@@ -352,7 +356,7 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*search.Search
 		}
 	}
 	var docs []*search.SearchDoc
-	for _, d := range tl.wk.Search.TaskSearchDocs() {
+	for _, d := range all {
 		if !tl.wk.Access.CanSeeTask(user, d.Task) || s.status != "all" && (s.status == "open") != d.Task.IsOpen() || s.updated && !news[d.TaskID()] {
 			continue
 		}
@@ -365,12 +369,12 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*search.Search
 
 // rankTasks: docs ranked by the wiki's search index for q's words, among
 // these tasks: it has every task's words in its file, so none is read to
-// rank them. The error where the pages couldn't be listed, whose index
-// would hold no task either: never "no matching tasks".
+// rank them. The error where the search is refused (PagesListed), whose
+// index would hold no task either: never "no matching tasks".
 func (tl *Tools) rankTasks(q *textsearch.Query, docs []*search.SearchDoc, user asker.Asker) ([]*search.SearchDoc, error) {
 	rq := &shared.Req{User: user}
 	if err := tl.wk.Search.PagesListed(rq); err != nil {
-		return nil, fmt.Errorf("the pages couldn't be listed, so no task was searched: %w", err)
+		return nil, searchRefused(err)
 	}
 	x := tl.wk.Search.SearchIndex(rq)
 	among := make(map[*search.SearchDoc]bool, len(docs))
@@ -709,8 +713,18 @@ func (tl *Tools) tagHints(task *access.Task, user asker.Asker) string {
 		out += "\n\nTags on similar tasks (offer the fitting ones; update_task's add_tags adds them): " +
 			strings.Join(hints, ", ")
 	}
+	return out + tl.newTagsHint(have, other, user)
+}
+
+// newTagsHint: tagHints' second half: which of the tags have nothing else
+// user sees uses, a task other takes or a page; "" where that can't be told.
+func (tl *Tools) newTagsHint(have map[string]bool, other func(*search.SearchDoc) bool, user asker.Asker) string {
+	all, err := tl.wk.Search.TaskDocsFor(user)
+	if err != nil {
+		return ""
+	}
 	used := map[string]bool{}
-	for _, d := range tl.wk.Search.TaskSearchDocs() {
+	for _, d := range all {
 		if !other(d) {
 			continue
 		}
@@ -733,10 +747,10 @@ func (tl *Tools) tagHints(task *access.Task, user asker.Asker) string {
 	}
 	sort.Strings(fresh)
 	if len(fresh) > 0 && len(used) > 0 {
-		out += "\n\nNew tags, used nowhere else yet: " + strings.Join(fresh, ", ") +
+		return "\n\nNew tags, used nowhere else yet: " + strings.Join(fresh, ", ") +
 			". If one means an existing tag (list_tags), use that instead."
 	}
-	return out
+	return ""
 }
 
 func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {

@@ -169,7 +169,8 @@ func (ac *Access) privateTop(folder string) bool {
 // task and are committed as theirs alone; else the main space's (a task
 // deleted for good there). ok false while a task file can't be read
 // (FindStrict's error) and none that can has the task: it may be in the
-// one that can't, so whose they are can't be told, and they are no one's. Under a layout other than OneStore also
+// one that can't, so whose they are can't be told, and they are no one's;
+// nor while the uploads' records can't be (UnsavedBy). Under a layout other than OneStore also
 // ok false while the task store keeps some owner's files elsewhere than
 // the layout's folder of that owner (taskStoreOnLayout): an absent task
 // there would read as a free id, its files main's.
@@ -184,7 +185,11 @@ func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
 	case t != nil && t.ID == id:
 		return ac.taskOwnerOnLayout(t.Owner)
 	}
-	if by := ac.UnsavedBy(id); by != "" {
+	by, err := ac.UnsavedBy(id)
+	if err != nil {
+		return Owner{}, false
+	}
+	if by != "" {
 		return ac.taskOwnerOnLayout(taskmodel.UserOwner(by))
 	}
 	return taskmodel.SharedOwner(), true

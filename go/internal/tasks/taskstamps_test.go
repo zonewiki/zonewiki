@@ -31,9 +31,9 @@ func TestTaskRecordsFollowARewriteWithItsMtimeSetBack(t *testing.T) {
 		t.Fatalf("to start with: %q", got)
 	}
 	for p, words := range map[string][2]string{cn.TaskFiles.OpenPath(alice): {"Alpha", "Bravo"}, archive: {"Gamma", "Delta"}} {
-		key := cn.TasksMtimes()
+		key, _ := cn.TasksMtimes()
 		taskStampsRewrite(t, p, words[0], words[1])
-		if cn.TasksMtimes() == key {
+		if now, _ := cn.TasksMtimes(); now == key {
 			t.Errorf("%s: the key stayed", filepath.Base(p))
 		}
 		if got := taskStampsTitles(cn); !strings.Contains(got, words[1]) {

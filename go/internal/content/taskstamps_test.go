@@ -17,16 +17,17 @@ import (
 // TaskRecords hands them out, joined.
 func taskStampsTitles(cn *Content) string {
 	var out []string
-	for _, r := range cn.TaskRecords() {
+	recs, _ := cn.TaskRecords()
+	for _, r := range recs {
 		out = append(out, r.Task.Title)
 	}
 	return strings.Join(out, " ")
 }
 
-// An owner's task folder that can't be looked into (Files fails, its files
-// can't be told): two keys of TasksMtimes are two, never a key that
-// repeats over a state not read.
-func TestTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
+// A folder that can't be listed is part of TasksMtimes' key, by whose it
+// is: another key than while it could be, the same one while it can't, so
+// nothing made of the tasks is made anew at each search.
+func TestTasksMtimesTellAFolderItCantRead(t *testing.T) {
 	storeOnDiskOnly(t, "a task folder whose mode keeps it unlisted; SQLite's case: TestOnSQLiteTasksMtimesNeverRepeatsOverAFolderItCantRead")
 	t.Parallel()
 	if !modetest.FolderModeHolds(t) {
@@ -37,12 +38,14 @@ func TestTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Own", true)
 	dir := cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))
+	before, _ := cn.TasksMtimes()
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	if a, b := cn.TasksMtimes(), cn.TasksMtimes(); a == b {
-		t.Errorf("one key twice while alice's folder can't be read: %q", a)
+	a, unread := cn.TasksMtimes()
+	if b, _ := cn.TasksMtimes(); a != b || a == before || len(unread) != 1 || unread[0] != taskmodel.UserOwner("alice") {
+		t.Errorf("while alice's folder can't be read: one key %v, the one before %v, unread %v", a == b, a == before, unread)
 	}
 }
 

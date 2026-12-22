@@ -93,7 +93,7 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string)
 // they pasted (SeesTaskFiles), not another's nor a deleted task's; else the
 // task is refused. While a space can't be read, an id found nowhere may be
 // one of its tasks' (which a second task of that id would hide, or show its
-// files): then it stays only where user claimed it for this task, as no task
+// files), and so may one whose folder's uploader can't be told (UnsavedBy): then it stays only where user claimed it for this task, as no task
 // has had it since (OwnUnsaved), and the task gets made, the server's own,
 // otherwise. A create sent twice then may make two tasks. The caller holds
 // the task files' lock.
@@ -105,8 +105,10 @@ func (tk *Tasks) dialogIDLocked(user access.Asker, id, made string) (string, err
 	taken := ids[id]
 	if err == nil && !taken {
 		var held bool
-		held, err = tk.TaskFolderHolds(id)
-		taken = held && !tk.SeesTaskFiles(user, id)
+		if held, err = tk.TaskFolderHolds(id); held {
+			_, err = tk.UnsavedBy(id)
+			taken = err == nil && !tk.SeesTaskFiles(user, id)
+		}
 	}
 	switch {
 	case taken:

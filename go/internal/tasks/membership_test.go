@@ -79,7 +79,7 @@ func TestTheStartsMendEndsAClaimOfATasksId(t *testing.T) {
 	}
 	storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), `[{"id":"`+id+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`)
 	cn.MendTaskFiles()
-	if by := cn.UnsavedBy(id); by != "" {
+	if by, err := cn.UnsavedBy(id); by != "" || err != nil {
 		t.Errorf("still claimed by %q", by)
 	}
 }

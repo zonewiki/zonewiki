@@ -1207,7 +1207,7 @@ Those whose old or cut copy would change who sees what, or break a recovery, are
 | `spaces/` (the spaces' files, an import's too) | an old copy brings back a member taken off, a lowered role, an ended space |
 | `spaces.log`, as an import writes it | an empty main space's file is mended from it at a start |
 | `.zone/format`, `.zone-format` | an old number has an older Zonewiki serve a wiki it would misread, a new one without its files has none serve it |
-| `unsaved-files.json` | lost, a new task's uploads stay stranded |
+| `unsaved-files.json` | lost, a new task's uploads stay stranded; damaged, they are nobody's and no new task's dialog takes a file, until it is mended or removed |
 | `.zone/secret_key` | one a crash left of its full length with zeros would sign the session cookies with a key anyone knows (a key that is short or has a zero byte is never taken: a start makes a new one and writes it over it) |
 | `.zone/config`, `grants`, `links`, `signed-out`, `removed-users`, `confirms` (`settingsfile.Write`) | an old copy brings back a removed user, a taken-back grant or link, a signed-out session |
 | `_tasks/lists.json` | an old copy gives a list back an owner taken off, or its `noshare` |

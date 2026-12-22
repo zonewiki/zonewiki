@@ -427,10 +427,13 @@ type pageCached[T any] struct {
 // PerPage: build(page, content) for every page of pages (listed with
 // their stamps, rq.ListedStats), from the cache where it is fresh, read
 // through the store otherwise and kept under the stamp of what was read.
-// Entries of pages that are gone are dropped. One bad file must not fail
+// Entries of pages that are gone are dropped; of those whose being there
+// can't be told (unlisted) they are kept as they are, neither read nor held
+// to fresh, and follow the listed ones by slug: a space that can't be read
+// has its own back unread once it can be. One bad file must not fail
 // every search: a page deleted or unreadable meanwhile is skipped, one that
 // isn't UTF-8 is read with stand-ins for the undecodable bytes.
-func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, build func(p pagefiles.PageStat, content string) T,
+func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, unlisted access.Unlisted, build func(p pagefiles.PageStat, content string) T,
 	key string, fresh func(T, string) bool) []T {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -455,8 +458,12 @@ func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, bui
 		seen[p.Slug] = true
 		out = append(out, cached.value)
 	}
-	for slug := range c.m {
-		if !seen[slug] {
+	for _, slug := range slices.Sorted(maps.Keys(c.m)) {
+		switch {
+		case seen[slug]:
+		case unlisted.Has(slug):
+			out = append(out, c.m[slug].value)
+		default:
 			delete(c.m, slug)
 		}
 	}
@@ -525,19 +532,20 @@ func (sr *Search) PageSearchDocs(rq *shared.Req) []*SearchDoc {
 	return docs
 }
 
-// pageDocs: PageSearchDocs, or the error of a listing of the pages that
-// failed as a whole (the request ended: shared.Req.ListedStats), which
+// pageDocs: PageSearchDocs, or the error PagesListed answers rq with, which
 // leaves the caches of the pages' docs and sections as they were: kept
-// for every request, they would lose every page.
+// for every request, they would lose every page. The docs of a space that
+// couldn't be listed are the kept ones (PerPage), in the index of their
+// place, which only who sees that space would search.
 func (sr *Search) pageDocs(rq *shared.Req) ([]*SearchDoc, error) {
-	stats, err := rq.ListedStats(sr.Content.Shared)
+	listed, err := sr.listedFor(rq)
 	if err != nil {
 		return nil, err
 	}
 	sr.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
-	tasksKey := tasksKeyFor(rq, sr)
+	tasksKey := listed.tasksKey
 	var sections []pageMade[[]*SearchDoc]
-	docs := PerPage(sr, &sr.SearchDocCache, stats, func(p pagefiles.PageStat, content string) *SearchDoc {
+	docs := PerPage(sr, &sr.SearchDocCache, listed.stats, listed.unlisted, func(p pagefiles.PageStat, content string) *SearchDoc {
 		sections = append(sections, pageMade[[]*SearchDoc]{p.Slug, p.At, sr.PageChunks(p, content)})
 		return sr.pageSearchDoc(p, content)
 	}, tasksKey, freshDoc(tasksKey))
@@ -560,18 +568,18 @@ func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
 }
 
 // tasksKeyFor: TasksMtimes as a search's page docs and their sections are held
-// to it (freshDoc), asked once per request (rq nil: now), as the pages are
-// listed once (ListedStats): the page index and the section index of one
-// search go by the same tasks, and the task files are looked at once for
-// both.
-func tasksKeyFor(rq *shared.Req, sr *Search) string {
+// to it (freshDoc), and whose tasks couldn't all be read, asked once per
+// request (rq nil: now), as the pages are listed once (StatsApart): the page
+// index and the section index of one search go by the same tasks, and the
+// task files are looked at once for both.
+func tasksKeyFor(rq *shared.Req, sr *Search) (key string, unread []access.Owner) {
 	if rq == nil {
 		return sr.TasksMtimes()
 	}
 	if rq.TasksTimes == "" {
-		rq.TasksTimes = sr.TasksMtimes()
+		rq.TasksTimes, rq.TasksUnread = sr.TasksMtimes()
 	}
-	return rq.TasksTimes
+	return rq.TasksTimes, rq.TasksUnread
 }
 
 // TaskSearchDocs: every task as a BM25 document, the title weighted; every
@@ -581,11 +589,18 @@ func tasksKeyFor(rq *shared.Req, sr *Search) string {
 // index can tell what did (the pointers are what it compares). Under
 // TaskDocs.Mu, which is taken before the records' own lock.
 func (sr *Search) TaskSearchDocs() []*SearchDoc {
+	docs, _ := sr.taskDocs()
+	return docs
+}
+
+// taskDocs: TaskSearchDocs, and the owners whose tasks couldn't all be read
+// (TaskRecords): theirs aren't all among the docs.
+func (sr *Search) taskDocs() ([]*SearchDoc, []access.Owner) {
 	sr.TaskDocs.Mu.Lock()
 	defer sr.TaskDocs.Mu.Unlock()
-	recs := sr.TaskRecords()
+	recs, unread := sr.TaskRecords()
 	if sr.TaskDocs.Done && len(recs) == len(sr.TaskDocs.of) && (len(recs) == 0 || &recs[0] == &sr.TaskDocs.of[0]) {
-		return sr.TaskDocs.Docs
+		return sr.TaskDocs.Docs, unread
 	}
 	previous := map[*taskspkg.TaskRecord]*SearchDoc{}
 	for _, d := range sr.TaskDocs.Docs {
@@ -598,7 +613,7 @@ func (sr *Search) TaskSearchDocs() []*SearchDoc {
 		}
 	}
 	sr.TaskDocs.of, sr.TaskDocs.Docs, sr.TaskDocs.Done = recs, docs, true
-	return docs
+	return docs, unread
 }
 
 // taskDoc: the search doc of the task record r, its key made of the task's
@@ -713,18 +728,18 @@ func (sr *Search) ChunkDocs(rq *shared.Req) []*SearchDoc {
 	return append(docs, sr.TaskSearchDocs()...)
 }
 
-// chunkDocs: ChunkDocs' pages' sections, or the error of a listing of the
-// pages that failed as a whole, the caches left as they were (pageDocs).
+// chunkDocs: ChunkDocs' pages' sections, or the error PagesListed
+// answers rq with, the caches left as they were (pageDocs).
 func (sr *Search) chunkDocs(rq *shared.Req) ([]*SearchDoc, error) {
-	stats, err := rq.ListedStats(sr.Content.Shared)
+	listed, err := sr.listedFor(rq)
 	if err != nil {
 		return nil, err
 	}
 	sr.seedChunkDocs()
-	tasksKey := tasksKeyFor(rq, sr)
+	tasksKey := listed.tasksKey
 	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
-	for _, chunks := range PerPage(sr, &sr.ChunkDocCache, stats, func(p pagefiles.PageStat, content string) []*SearchDoc {
+	for _, chunks := range PerPage(sr, &sr.ChunkDocCache, listed.stats, listed.unlisted, func(p pagefiles.PageStat, content string) []*SearchDoc {
 		pages = append(pages, pageMade[*SearchDoc]{p.Slug, p.At, sr.pageSearchDoc(p, content)})
 		return sr.PageChunks(p, content)
 	}, tasksKey, freshChunks(tasksKey)) {

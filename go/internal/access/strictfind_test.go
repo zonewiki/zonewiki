@@ -335,6 +335,12 @@ func TestTheSpacesListNamesNeverKeepAPendingRegistry(t *testing.T) {
 	}
 }
 
+// unsavedOf: UnsavedBy, whose records can be read.
+func unsavedOf(ac *Access, id string) string {
+	by, _ := ac.UnsavedBy(id)
+	return by
+}
+
 // unsavedRestart: the claims forgotten but for their file, as a start finds
 // them.
 func unsavedRestart(ac *Access) {
@@ -384,7 +390,7 @@ func TestTheStartEndsTheClaimsOfIdsTasksHave(t *testing.T) {
 	}
 	start()
 	for id, by := range map[string]string{had: "", free: "alice", hidden: "alice"} {
-		if got := ac.UnsavedBy(id); got != by || ac.OwnUnsaved(alice, id) {
+		if got, _ := ac.UnsavedBy(id); got != by || ac.OwnUnsaved(alice, id) {
 			t.Errorf("%s, garden unread: claimed by %q, want %q; proof %v", id, got, by, ac.OwnUnsaved(alice, id))
 		}
 	}
@@ -407,14 +413,14 @@ func TestAClaimEndsThoughItsFileCantBeWritten(t *testing.T) {
 	mustDo(t, os.Remove(path))
 	mustDo(t, os.MkdirAll(filepath.Join(path, "x"), 0o755)) // no rename goes over it
 	ac.DropUnsaved(map[string]bool{id: true})
-	if ac.UnsavedBy(id) != "" || ac.OwnUnsaved(alice, id) {
+	if unsavedOf(ac, id) != "" || ac.OwnUnsaved(alice, id) {
 		t.Error("the claim still stands")
 	}
 	mustDo(t, os.RemoveAll(path))
 	mustDo(t, os.WriteFile(path, kept, 0o600))
 	unsavedRestart(ac)
-	if ac.UnsavedBy(id) != "alice" || ac.OwnUnsaved(alice, id) {
-		t.Errorf("after a start, the file as it was: by %q, proof %v", ac.UnsavedBy(id), ac.OwnUnsaved(alice, id))
+	if unsavedOf(ac, id) != "alice" || ac.OwnUnsaved(alice, id) {
+		t.Errorf("after a start, the file as it was: by %q, proof %v", unsavedOf(ac, id), ac.OwnUnsaved(alice, id))
 	}
 }
 
@@ -431,8 +437,8 @@ func TestAClaimMadeWhileItsTaskLandsIsNone(t *testing.T) {
 		}
 		return users()
 	}
-	if ac.ClaimUnsaved(AsUser("alice"), id) || !landed || ac.UnsavedBy(id) != "" {
-		t.Errorf("claimed by %q, landed %v", ac.UnsavedBy(id), landed)
+	if ac.ClaimUnsaved(AsUser("alice"), id) || !landed || unsavedOf(ac, id) != "" {
+		t.Errorf("claimed by %q, landed %v", unsavedOf(ac, id), landed)
 	}
 }
 
@@ -457,5 +463,47 @@ func TestAnUnlistedTaskFolderIsLoggedOnce(t *testing.T) {
 	mustDo(t, os.Chmod(lists, 0))
 	if again := ask(); first != 1 || second != 0 || whole != 0 || again != 1 {
 		t.Errorf("logged %d, then %d, listed %d, unlisted again %d; want 1, 0, 0, 1", first, second, whole, again)
+	}
+}
+
+// The claims' file broken: whose an id's folder is can't be told, so no one
+// is let in, not as the main space's either, no claim is made and nothing
+// is written over it; the log has it once. Mended, the claims hold again.
+func TestBrokenClaimsFreeNothingOnSQLiteToo(t *testing.T) {
+	ac := opsAccess(t)
+	alice := AsUser("alice")
+	const id, other = "0a1b2c3d-0000-4000-8000-0000000000f1", "0a1b2c3d-0000-4000-8000-0000000000f2"
+	if !ac.ClaimUnsaved(alice, id) {
+		t.Fatal("no claim")
+	}
+	path := ac.StatePath("unsaved-files.json")
+	kept, err := os.ReadFile(path)
+	mustDo(t, err)
+	const broken = "{\"0a1b"
+	mustDo(t, os.WriteFile(path, []byte(broken), 0o600))
+	unsavedRestart(ac)
+	said := stderrOf(t, func() {
+		for range 2 {
+			if _, err := ac.UnsavedBy(id); err == nil {
+				t.Error("no claims, not that they can't be read")
+			}
+			if owner, ok := ac.taskFilesOwner(id); ok {
+				t.Errorf("the files are %s's", owner)
+			}
+			if ac.SeesTaskFiles(alice, id) || ac.OwnUnsaved(alice, id) || ac.ClaimUnsaved(AsUser("bob"), id) || ac.ClaimUnsaved(alice, other) {
+				t.Error("an id let in or claimed past claims that can't be read")
+			}
+			ac.DropUnsaved(map[string]bool{other: true})
+		}
+	})
+	if n := strings.Count(said, "unsaved-files.json"); n != 1 {
+		t.Errorf("logged %d times: %s", n, said)
+	}
+	if now, _ := os.ReadFile(path); string(now) != broken {
+		t.Errorf("written over: %s", now)
+	}
+	mustDo(t, os.WriteFile(path, kept, 0o600))
+	if unsavedOf(ac, id) != "alice" || !ac.SeesTaskFiles(alice, id) || !ac.ClaimUnsaved(alice, other) {
+		t.Error("the claims don't hold again once mended")
 	}
 }

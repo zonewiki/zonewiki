@@ -238,14 +238,14 @@ func (tk *Tasks) taskFilesHomes(found []*taskFilesAt) []*taskFilesAt {
 // of _tasks/files/) belong: its task's (t) space's folder; for an id no
 // task has, its dialog's uploader's own space's where they lie in the
 // main space's folder; ok false for any other (a task deleted for good,
-// an uploader's record gone): it stays.
+// an uploader's record gone or not to be read): it stays.
 func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
 	l := tk.Layout()
 	if t != nil && t.ID == id {
 		return l.TaskFilesFolder(t.Owner, id)
 	}
 	shared, named := l.TaskFilesFolder(taskmodel.SharedOwner(), id)
-	if by := tk.UnsavedBy(id); by != "" && named && here == shared {
+	if by, _ := tk.UnsavedBy(id); by != "" && named && here == shared {
 		return l.TaskFilesFolder(taskmodel.UserOwner(by), id)
 	}
 	return "", false
