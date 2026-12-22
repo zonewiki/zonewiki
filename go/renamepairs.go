@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 	"zonewiki/internal/atomicfile"
@@ -153,18 +152,6 @@ func renameRefilled(data string, rs []formatRename, i int) bool {
 		return err == nil && !there
 	}
 	return false
-}
-
-// laterRenamePut: a later rename of rs, done, has put what is at (or in)
-// the source of rename i there.
-func laterRenamePut(data string, rs []formatRename, i int) bool {
-	return slices.ContainsFunc(rs[i+1:], func(later formatRename) bool {
-		if later.To != rs[i].From && !strings.HasPrefix(later.To, rs[i].From+"/") {
-			return false
-		}
-		there, err := pathThere(filepath.Join(data, filepath.FromSlash(later.From)))
-		return err == nil && !there
-	})
 }
 
 // madeFoldersOnly: p is a folder holding nothing but folders (none of

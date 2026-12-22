@@ -82,7 +82,7 @@ func (r *formatRun) checkStill(head string, renames []formatRename) error {
 }
 
 // changedStop: the stop that names changed, what changed in the wiki since
-// the run looked at it first; nil for none.
+// the run looked at it first, its causes and the way on; nil for none.
 func changedStop(changed []string) error {
 	if len(changed) == 0 {
 		return nil
@@ -91,7 +91,8 @@ func changedStop(changed []string) error {
 	if n := len(changed) - formatShownMax; n > 0 {
 		more = fmt.Sprintf(" and %d more", n)
 	}
-	return formatStop("running", "the wiki changed while it was formatted (%s%s): a Zonewiki still runs on it, or somebody writes in its folder: stop that first, then run zonewiki format again",
+	return formatStop("running", "the wiki changed while it was formatted (%s%s): either a Zonewiki still runs on it, or somebody writes in its folder, which has to stop first; "+
+		"or the run's own commit of what was left uncommitted changed which files there are (a folder replaced by a link, or renamed in case alone). Then run zonewiki format again",
 		strings.Join(firstOfNames(changed), ", "), more)
 }
 
@@ -162,7 +163,7 @@ func (r *formatRun) uncommitted() ([]string, error) {
 		return nil, formatStop("git", "git status fails in the wiki: %s", strings.TrimSpace(res.Stderr))
 	}
 	if warned := strings.TrimSpace(res.Stderr); warned != "" {
-		return nil, formatStop("git", "git couldn't look at all the wiki's files: %s", warned)
+		return nil, formatStop("git", "git couldn't look at all the wiki's files as they are: mend what it names, then run zonewiki format again: %s", warned)
 	}
 	return statusFiles(res.Stdout), nil
 }

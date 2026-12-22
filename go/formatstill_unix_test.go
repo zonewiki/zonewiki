@@ -461,7 +461,8 @@ func TestFormatEntryGoneInTheSwitchSaysTheWayOn(t *testing.T) {
 			}
 			return nil
 		})
-		if code != formatExitSwitch || !strings.Contains(errs, p+" went away") || !strings.Contains(errs, "put it back") || strings.Contains(errs, "make an empty folder") != c.empty {
+		if code != formatExitSwitch || !strings.Contains(errs, p+" went away") || !strings.Contains(errs, "put it back") || strings.Contains(errs, "make an empty folder") != c.empty ||
+			strings.Contains(errs, "look for it in a backup first") != c.empty {
 			t.Fatalf("%s: exit %d: %s", c.rel, code, errs)
 		}
 		var err error
@@ -700,6 +701,246 @@ func TestFormatNeverAdvisesRemovingZone(t *testing.T) {
 		c.setup(t, dir)
 		if code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run"); code != formatExitRefused || !strings.Contains(errs, c.says) || strings.Contains(errs, "remove") {
 			t.Errorf("%s: exit %d: %s", c.name, code, errs)
+		}
+	}
+}
+
+// formatStillTaken: formatSwitchWiki's wiki with a folder dev/ at the root
+// that git ignores, named as the space dev's new one.
+func formatStillTaken(t *testing.T) string {
+	t.Helper()
+	dir, _ := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, ".gitignore", ".zone/\n/dev/\n*.swp\n")
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, "dev/build.o", "o")
+	formatFrameWrite(t, dir, ".a.md.swp", "s")
+	return dir
+}
+
+// The staged repository of a space lost in the switch, at any of its
+// points, with a kill there or without, with the folder of its name git
+// ignores still there, gone, or made again: the run and the next one stop,
+// exit 5, never "formatted" with another folder in the space's place.
+func TestFormatLostStagedRepoNeverFormatted(t *testing.T) {
+	template := formatStillTaken(t)
+	const last = "repos list"
+	var steps []string
+	_, getenv := formatSwitchCopy(t, template)
+	if code, _, errs := formatStageRun(t, getenv, func(step string) error {
+		if (len(steps) > 0 && steps[len(steps)-1] != last || step == "tombstone") && !strings.HasSuffix(step, " made)") {
+			steps = append(steps, step)
+		}
+		return nil
+	}); code != 0 || steps[len(steps)-1] != last {
+		t.Fatalf("exit %d, %v: %s", code, steps, errs)
+	}
+	lose := func(t *testing.T, dir, dev string) {
+		staged := filepath.Join(dir, ".zone", store.FormatStageDirName, "new/dev")
+		_, err := os.Lstat(staged)
+		put := errors.Is(err, fs.ErrNotExist) // the switch has put it at dev/
+		if err := os.RemoveAll(staged); err != nil {
+			t.Fatal(err)
+		}
+		if put || dev != "there" {
+			if err := os.RemoveAll(filepath.Join(dir, "dev")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if dev == "made again" && put {
+			formatFrameWrite(t, dir, "dev/build.o", "o")
+		}
+	}
+	for _, step := range steps {
+		for _, kill := range []bool{false, true} {
+			taken := "gone"
+			if kill {
+				taken = "made again"
+			}
+			for _, dev := range []string{"there", taken} {
+				dir, getenv := formatSwitchCopy(t, template)
+				again := dev == "made again"
+				code, _, errs := formatStageRun(t, getenv, func(at string) error {
+					if at == step {
+						lose(t, dir, dev)
+						if kill {
+							return errors.New("cut off")
+						}
+					} else if _, err := os.Lstat(filepath.Join(dir, "dev")); again && at == last && errors.Is(err, fs.ErrNotExist) {
+						formatFrameWrite(t, dir, "dev/build.o", "o")
+					}
+					return nil
+				})
+				for run := range 2 {
+					if code != formatExitSwitch {
+						t.Errorf("lost at %q, kill %v, dev %s, run %d: exit %d: %s", step, kill, dev, run, code, errs)
+						break
+					}
+					if again && run == 0 {
+						if _, err := os.Lstat(filepath.Join(dir, "dev")); errors.Is(err, fs.ErrNotExist) {
+							formatFrameWrite(t, dir, "dev/build.o", "o")
+						}
+					}
+					code, _, errs = formatStageRun(t, getenv, nil)
+				}
+			}
+		}
+	}
+}
+
+// Killed at the switch's points after the entries that held no file of the
+// wiki's went away, the journal's removal among them (a step of the stage
+// has its name too): the next run formats the wiki, each space's repository
+// at its place, none in the archive, and the entry passed over stays out
+// of about.json.
+func TestFormatKilledAfterAnEntryWasPassedOver(t *testing.T) {
+	template := formatStillTaken(t)
+	for _, step := range []string{"journal switch", "rename .zone/config", "rename .zone/format-stage/new/dev", "rename .zone/format-stage/new/main", "index", "repos list", "about", "done", "unstage", "journal"} {
+		dir, getenv := formatSwitchCopy(t, template)
+		switched := false
+		code, _, errs := formatStageRun(t, getenv, func(at string) error {
+			if at == "tombstone" {
+				switched = true
+				return errors.Join(os.RemoveAll(filepath.Join(dir, "dev")), os.Remove(filepath.Join(dir, ".a.md.swp")))
+			}
+			if switched && at == step {
+				return errors.New("cut off")
+			}
+			return nil
+		})
+		if code != formatExitSwitch {
+			t.Errorf("%s: exit %d: %s", step, code, errs)
+			continue
+		}
+		code, out, errs := formatStageRun(t, getenv, nil)
+		if code != 0 {
+			t.Errorf("%s: the next run: exit %d: %s", step, code, errs)
+			continue
+		}
+		if !strings.Contains(out, "went away before the switch moved them, so they are not there: ") || !strings.Contains(out, ".a.md.swp") || !strings.Contains(out, "dev") {
+			t.Errorf("%s: the words don't say what the archive lacks: %s", step, out)
+		}
+		formatSwitchFormatted(t, dir)
+		if _, err := os.Lstat(filepath.Join(dir, formatSwitchArchive, "tree/dev")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: dev in the archive (%v)", step, err)
+		}
+		if about := formatStillRead(t, dir, formatSwitchArchive+"/about.json"); strings.Contains(about, "/tree/dev\"") || strings.Contains(about, ".swp") || !strings.Contains(about, "new/dev") {
+			t.Errorf("%s: about.json: %s", step, about)
+		}
+	}
+}
+
+// A run that passed an entry over doesn't say that the archive holds it.
+func TestFormatDoesntSayAPassedOverFileIsArchived(t *testing.T) {
+	dir, getenv := formatSwitchCopy(t, formatStillTaken(t))
+	code, out, errs := formatStageRun(t, getenv, func(step string) error {
+		if step == "tombstone" {
+			return os.RemoveAll(filepath.Join(dir, "dev"))
+		}
+		return nil
+	})
+	if code != 0 || strings.Contains(out, "build.o") || !strings.Contains(out, ".a.md.swp left in the archive alone") {
+		t.Errorf("exit %d: %s %s", code, out, errs)
+	}
+}
+
+// A tracked file gone from the disk that git is told not to look at is
+// refused, by the dry run too, naming the way out, which leads on.
+func TestFormatRefusesAGoneFileGitDoesntLookAt(t *testing.T) {
+	for _, marks := range [][]string{{"--assume-unchanged"}, {"--skip-worktree"}, {"--assume-unchanged", "--skip-worktree"}} {
+		dir, getenv := formatFrameWiki(t)
+		formatFrameWrite(t, dir, "x.md", "# X\n")
+		formatFrameCommit(t, dir)
+		for _, mark := range marks {
+			formatFrameGit(t, dir, "update-index", mark, "x.md")
+		}
+		if code, _, errs := formatStageRun(t, getenv, nil, "--dry-run"); code != 0 {
+			t.Fatalf("%v, the file there: exit %d: %s", marks, code, errs)
+		}
+		if err := os.Remove(filepath.Join(dir, "x.md")); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"--dry-run"}, nil} {
+			code, _, errs := formatStageRun(t, getenv, nil, args...)
+			if code != formatExitRefused || !strings.Contains(errs, "refused: git: x.md is gone") || !strings.Contains(errs, "git update-index --no-assume-unchanged FILE") || !strings.Contains(errs, "git update-index --no-skip-worktree FILE") {
+				t.Fatalf("%v %v: exit %d: %s", marks, args, code, errs)
+			}
+		}
+		formatFrameGit(t, dir, "update-index", "--no-assume-unchanged", "x.md")
+		formatFrameGit(t, dir, "update-index", "--no-skip-worktree", "x.md")
+		if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+			t.Errorf("%v: the way out: exit %d: %s", marks, code, errs)
+		}
+	}
+}
+
+// What git warns of is said with a way on, whatever it is: here a
+// .gitattributes that is a link, which git doesn't follow.
+func TestFormatGitWarningSaysTheWayOn(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, "attrs", "*.md text\n")
+	if err := os.Symlink("attrs", filepath.Join(dir, ".gitattributes")); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameCommit(t, dir)
+	formatFrameWrite(t, dir, "a.md", "# A, changed\n")
+	if code, _, errs := formatStageRun(t, getenv, nil); code != formatExitStaged || !strings.Contains(errs, ".gitattributes") || !strings.Contains(errs, "mend what it names") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+}
+
+// The run's own commit of what was left uncommitted may change which files
+// there are: a tracked folder replaced by a link, a folder renamed in case
+// alone where git folds it. The stop names that cause too, and the next
+// run goes on.
+func TestFormatOwnCommitChangingTheFilesSaysSo(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, dir string) error{
+		"a folder now a link": func(t *testing.T, dir string) error {
+			return errors.Join(os.Rename(filepath.Join(dir, "d"), filepath.Join(dir, "e")), os.Symlink("e", filepath.Join(dir, "d")))
+		},
+		"a folder in another case": func(t *testing.T, dir string) error {
+			formatFrameGit(t, dir, "config", "core.ignorecase", "true")
+			return os.Rename(filepath.Join(dir, "d"), filepath.Join(dir, "D"))
+		},
+	} {
+		dir, getenv := formatFrameWiki(t)
+		formatFrameWrite(t, dir, "d/p.md", "# P\n")
+		formatFrameCommit(t, dir)
+		if err := change(t, dir); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errs := formatStageRun(t, getenv, nil); code != formatExitStaged || !strings.Contains(errs, "stopped: running: ") || !strings.Contains(errs, "the run's own commit") {
+			t.Errorf("%s: exit %d: %s", name, code, errs)
+		}
+		if code, _, errs := formatStageRun(t, getenv, nil); code != 0 {
+			t.Errorf("%s: the next run: exit %d: %s", name, code, errs)
+		}
+	}
+}
+
+// A folder with a git repository of its own is refused without being told
+// to be removed: its pages and history are in it alone.
+func TestFormatNeverAdvisesRemovingANestedRepository(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, "nest/n.md", "# N\n")
+	formatFrameGit(t, filepath.Join(dir, "nest"), "init", "-q")
+	formatFrameCommit(t, filepath.Join(dir, "nest"))
+	formatFrameWrite(t, dir, "sub/s.md", "# S\n")
+	formatFrameGit(t, filepath.Join(dir, "sub"), "init", "-q")
+	formatFrameCommit(t, filepath.Join(dir, "sub"))
+	formatFrameGit(t, dir, "add", "sub") // as a submodule: git tracks its commit
+	formatFrameWrite(t, dir, "bare", "x")
+	formatFrameGit(t, dir, "add", "bare")
+	if err := os.Remove(filepath.Join(dir, "bare")); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameWrite(t, dir, "bare/x.md", "# X\n")
+	code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
+	if code != formatExitRefused || strings.Contains(errs, "remove") || strings.Contains(errs, "a pipe") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	for _, name := range []string{"nest/", "sub", "bare"} {
+		if !strings.Contains(errs, "refused: special: "+name+" is a folder") {
+			t.Errorf("%s isn't refused: %s", name, errs)
 		}
 	}
 }

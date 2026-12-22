@@ -18,6 +18,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -289,6 +290,7 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	r.checkStateTracked()
 	r.checkAside()
 	r.checkDevice()
+	r.checkNames()
 	r.checkFiles()
 	r.checkSpaceFiles()
 	r.checkDisk()
@@ -528,6 +530,28 @@ func (r *formatRun) checkDevice() {
 	}
 }
 
+// formatNameWords: what is said of an entry whose rename no run could take
+// on from the journal (formatRenameError), after its name.
+const formatNameWords = "has a backslash in its name, which no run could take on after a kill in the switch: rename it, then run zonewiki format again"
+
+// checkNames: each entry of the root and of .zone the switch would rename
+// (switchRenames) has a name a run that takes the switch on takes.
+func (r *formatRun) checkNames() {
+	for _, dir := range []string{"", people.StateDirName} {
+		entries, err := r.sys.readDir(filepath.Join(r.data, dir))
+		if err != nil {
+			r.refuse("owner", "%s can't be listed (%v)", filepath.Join(r.data, dir), err)
+			continue
+		}
+		for _, e := range entries {
+			rel := path.Join(dir, e.Name())
+			if formatRenameError(formatRename{rel, rel}) != nil && (dir == "" || reformat.StateKept(e.Name(), e.IsDir())) {
+				r.refuse("special", "%s "+formatNameWords, rel)
+			}
+		}
+	}
+}
+
 // sameMount: the entry p on the root's mount, else refused.
 func (r *formatRun) sameMount(p, root string) {
 	same, err := r.sys.device(p, root)
@@ -542,8 +566,10 @@ func (r *formatRun) sameMount(p, root string) {
 // checkFiles: each of rels looked at and opened, so the stage can read it
 // and copies nothing from outside: one that can't be refuses, and a link
 // that leaves the wiki (or leads nowhere) does. A file git lists that is
-// gone is one P1 commits as removed: left out of rels. Their sizes, for
-// checkDisk and the report.
+// gone is one P1 commits as removed: left out of rels, but refused where
+// git won't see it gone (refuseUnlooked). A folder git lists is a nested
+// repository or in a file's place, and never told to be removed. Their
+// sizes, for checkDisk and the report.
 func (r *formatRun) checkFiles() {
 	root, err := filepath.EvalSymlinks(r.data)
 	if err != nil {
@@ -551,13 +577,14 @@ func (r *formatRun) checkFiles() {
 		return
 	}
 	r.sizes = map[string]int64{}
-	var unread, leaving, special []string
+	var unread, leaving, special, nested, inPlace, gone []string
 	kept := r.rels[:0]
 	for _, rel := range r.rels {
 		p := filepath.Join(r.data, filepath.FromSlash(rel))
 		st, err := os.Lstat(p)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
+			gone = append(gone, rel)
 			continue
 		case err != nil:
 			unread = append(unread, fmt.Sprintf("%s (%v)", rel, err))
@@ -574,6 +601,13 @@ func (r *formatRun) checkFiles() {
 			f.Close()
 			r.sizes[rel] = st.Size()
 			r.bytes += st.Size()
+		case st.IsDir():
+			// git in it is the wiki's own where it names the folder below its top
+			if res := r.sys.git(p, "rev-parse", "--show-prefix"); res.Code != 0 || strings.TrimSpace(res.Stdout) == "" {
+				nested = append(nested, rel)
+			} else {
+				inPlace = append(inPlace, rel)
+			}
 		default: // a FIFO would hang the stage's copy; a socket or a device has nothing to copy
 			special = append(special, rel)
 		}
@@ -581,8 +615,35 @@ func (r *formatRun) checkFiles() {
 	}
 	r.rels = kept
 	r.refuseFiles("owner", "can't be read: give it to Zonewiki's user, or remove it", unread)
+	r.refuseFiles("special", "is a folder with a git repository of its own, whose history the format takes into no space: move it out of the wiki's folder", nested)
+	r.refuseFiles("special", "is a folder where git has a file (or a submodule not fetched): commit that change, or move the folder out of the wiki's folder", inPlace)
+	r.refuseUnlooked(gone)
 	r.refuseFiles("special", "is no file (a pipe, a socket or a device): the format copies only files; remove it", special)
 	r.refuseFiles("owner", "is a link that leaves the wiki or leads nowhere: the format would copy what it reaches; make it a file, or remove it", leaving)
+}
+
+// refuseUnlooked: refused, those of gone (files git lists and the disk
+// lacks) that git is told not to look at (git ls-files -v: S for
+// skip-worktree, a small letter for assume-unchanged): the first commit
+// wouldn't take them out of the history, whose files the stage then lacks.
+func (r *formatRun) refuseUnlooked(gone []string) {
+	if len(gone) == 0 {
+		return
+	}
+	res := r.sys.git(r.data, "ls-files", "-v", "-z", "--cached")
+	if res.Code != 0 {
+		r.refuse("git", "whether git is told not to look at the files gone from the disk can't be told: %s", strings.TrimSpace(res.Stderr))
+		return
+	}
+	marked := map[string]bool{}
+	for _, line := range strings.Split(res.Stdout, "\x00") {
+		if tag, rel, ok := strings.Cut(line, " "); ok && (tag == "S" || tag != strings.ToUpper(tag)) {
+			marked[rel] = true
+		}
+	}
+	r.refuseFiles("git", "is gone from the disk, and git is told not to look at it (skip-worktree or assume-unchanged): put it back (in a sparse checkout with git sparse-checkout disable); "+
+		"or, where it is meant to be gone, run in the wiki's folder git update-index --no-assume-unchanged FILE, then git update-index --no-skip-worktree FILE",
+		slices.DeleteFunc(gone, func(rel string) bool { return !marked[rel] }))
 }
 
 // linkLeaves: the link at p leads out of the folder root (its own links
@@ -854,7 +915,7 @@ func (r *formatRun) sayRun(result string, staged *formatStaged) {
 	}
 	words := "dry run: %d spaces, %d pages, %d files no space keeps (%d bytes, to the archive alone), %d renamed; %d bytes to stage: " + r.readersWords()
 	if result != "dry-run" {
-		words = "formatted: %d spaces, %d pages, %d files no space keeps (%d bytes, in the archive alone), %d renamed; %d bytes staged; the old wiki is in " + zoneRel(formatArchiveDir)
+		words = "formatted: %d spaces, %d pages, %d files no space keeps (%d bytes, in the archive alone), %d renamed; %d bytes staged; the old wiki, and anything else that was in its folder, is in " + zoneRel(formatArchiveDir)
 	}
 	r.summary(s, words, len(s.Spaces), s.Pages, len(s.Orphans), orphanBytes, len(s.Renamed), s.Bytes)
 	if !r.json {

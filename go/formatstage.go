@@ -66,6 +66,10 @@ type formatJournal struct {
 	// wiki's or of .zone (looseEntries), listed with them: one gone
 	// since is passed over (switchRename).
 	Loose []string `json:"loose,omitempty"`
+	// Passed: those of Loose the switch found gone and passed over,
+	// written before it went on: what is at such a path afterwards is a
+	// later rename's or somebody's, never the old entry.
+	Passed []string `json:"passed,omitempty"`
 	// Shas: each staged repository's first commit by its key, listed
 	// with the renames, for the list of the repositories Zonewiki made
 	// (switchedRepos), which the next run writes the same.

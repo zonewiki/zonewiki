@@ -1024,18 +1024,57 @@ func TestFormatStagedStateParsesBeforeTheSwitch(t *testing.T) {
 	}
 }
 
-// A root entry whose name a run that takes the switch on would refuse (a
-// backslash) stops the run before the guard, the wiki as it was, never
-// after it.
+// An entry of the root or of .zone whose name a run that takes the switch
+// on would refuse (a backslash) is refused before anything is staged, by a
+// dry run too; one that came since stops the run before the guard, the
+// wiki as it was, never after it.
 func TestFormatNameNoResumeTakesStopsBeforeTheGuard(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
 	formatFrameWrite(t, dir, ".gitignore", ".zone/\n*.swp\n")
 	formatFrameCommit(t, dir)
-	formatFrameWrite(t, dir, `x\y.swp`, "s")
+	for _, rel := range []string{`x\y.swp`, `.zone/x\y`} {
+		before := formatStageSnapshot(t, dir)
+		code, _, errs := formatStageRun(t, getenv, func(step string) error {
+			switch step {
+			case "files":
+				formatFrameWrite(t, dir, rel, "s")
+				before[filepath.Join(dir, rel)] = formatStageSnapshot(t, dir)[filepath.Join(dir, rel)]
+			case "tombstone":
+				return errors.New("cut off")
+			}
+			return nil
+		})
+		if code != formatExitStaged || !strings.Contains(errs, `x\y`) || !strings.Contains(errs, "rename it") {
+			t.Fatalf("%s come since: exit %d: %s", rel, code, errs)
+		}
+		formatFrameSame(t, before, formatStageSnapshot(t, dir))
+		for _, args := range [][]string{{"--dry-run"}, nil} {
+			code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone"), args...)
+			if code != formatExitRefused || !strings.Contains(errs, "refused: special: "+rel) || !strings.Contains(errs, "rename it") {
+				t.Errorf("%s %v: exit %d: %s", rel, args, code, errs)
+			}
+		}
+		if err := os.Remove(filepath.Join(dir, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The minute --max-time keeps for the switch is asked for again once the
+// stage is synced, right before the switch begins.
+func TestFormatSwitchNeedsAMinuteAfterTheSync(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
 	before := formatStageSnapshot(t, dir)
-	code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone"))
-	if code != formatExitStaged || !strings.Contains(errs, `x\y.swp`) || !strings.Contains(errs, "rename it") {
-		t.Fatalf("exit %d: %s", code, errs)
+	var out, errs bytes.Buffer
+	r, _ := formatOptions([]string{"--max-time", "10m"}, &out, &errs)
+	r.atStep = func(step string) error {
+		if step == "guard" {
+			r.started = time.Now().Add(-9*time.Minute - 30*time.Second)
+		}
+		return nil
+	}
+	if code := r.main(wiki.NewWiki(), getenv); code != formatExitStaged || !strings.Contains(errs.String(), "stopped: max-time:") {
+		t.Errorf("exit %d: %s", code, errs.String())
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
 }
