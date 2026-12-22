@@ -536,6 +536,7 @@ Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the 
   Literal text, or with `regex` a regular expression (RE2's syntax, as Go has it: Perl's classes and groups, `(?P<name>…)` or `(?<name>…)`, `(?i)`; no lookarounds or backreferences, an error the model sees, and `\d`/`\w`/`\s` are ASCII) whose groups `replace` names as `\1` or `\g<name>`, as Python's `re` did.
 - **Code is left alone** (fenced blocks, inline code spans; a match touching one stays) unless `include_code`; frontmatter isn't code.
 - Pages only, not tasks; `under` limits it to a folder (an unknown one is an error).
+- Where a part of what the asker sees can't be listed (a folder that can't be read), it is refused, dry run or not, with nothing written and no place named, never a replace in the rest alone; a folder named to search_wiki (`under`), rename_page or read_guides is likewise not said to hold no page (`listedWhole`).
 
 **By default a dry run**: nothing is written, and the result lists each changed line as `  <line>: - old` / `  <line>: + new` under its page (the first `limit` lines, cut as grep_wiki cuts them), so the model (or the user) checks it before calling again with `dry_run=false`.
 A write changing more than `max_pages` pages (at most 1000) is refused, with nothing written; the dry run says so beforehand.

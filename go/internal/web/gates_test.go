@@ -901,7 +901,7 @@ func TestSetupSaysNoGitErrorsDetail(t *testing.T) {
 		t.Errorf("GET /setup with a history git can't read: %d %s", w.Code, w.Body)
 	}
 	logged := serverStateStderr(t, func() { w = setupSend(t, sv, setupAlice, nil) })
-	if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest || !strings.Contains(logged, "main") {
+	if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest || !strings.Contains(logged, "in the browser (/setup)") || !strings.Contains(logged, git) {
 		t.Errorf("POST /setup with git's error: %d %s, the log: %s", w.Code, w.Body, logged)
 	}
 	if wk.Store.LatestSettings().Users != nil {

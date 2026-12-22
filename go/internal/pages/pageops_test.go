@@ -27,7 +27,10 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	storetest.GitOn(t, cn.Store, "~/bob/home") // bob's store made, as his first page there makes it
 	commitPage(t, cn, layouttest.Own("bob", "b.md"), "bob", "Update b")
 	storeByHand(t, cn, "main/a.md", storeText("# P\n\ntyped, not saved\n"))
-	head := storeHead(t, cn)
+	heads := func() [2]string { // every store's, as a write may land in any
+		return [2]string{movedLinksSaidLog(t, cn, "main"), movedLinksSaidLog(t, cn, "~/bob/home")}
+	}
+	before := heads()
 	ok := []PageWrite{{Slug: "main/a", Text: "# A\n\nnew\n"}, {Slug: "main/fresh", Text: "# Fresh\n", IsNew: true}}
 	for _, c := range []struct {
 		name string
@@ -49,8 +52,8 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "main", "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
-		if now := storeHead(t, cn); now != head {
-			t.Errorf("%s: committed", c.name)
+		if now := heads(); now != before {
+			t.Errorf("%s: committed: %q", c.name, now)
 		}
 	}
 
