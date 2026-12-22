@@ -582,7 +582,11 @@ func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *lis
 // keepListPages: what the pages of plan held uncommitted kept
 // (KeepPendingPages), before anything of it lands. First, together, those
 // of the list's landing (own) and of the places user sees: one that can't
-// be asked, or committed, refuses the rename or the move. Then the other
+// be asked, or committed, refuses the rename or the move. A commit that
+// fails is logged by the store, and its error isn't handed on: it is
+// storage.ErrNotCommitted, a draft's, which would be read as the list's own
+// change made and not committed (listsLanded, the landing's Settle), and
+// the other places re-pointed to a list that isn't there. Then the other
 // places of theirs, one by one: where one can't, its pages are taken out of
 // theirs, so they keep the old address, and it is logged alone, as a
 // refusal would tell user that a page they don't see names the list.
@@ -605,7 +609,9 @@ func (tk *Tasks) keepListPages(ph shared.PagesHeld, user access.Asker, plan *lis
 			seen = append(seen, t.Pages...)
 		}
 	}
-	if err := keep(seen); err != nil {
+	if err := keep(seen); errors.Is(err, storage.ErrNotCommitted) {
+		return pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", errors.New("see Zonewiki's log"))
+	} else if err != nil {
 		return err
 	}
 	for i, t := range theirs {
@@ -613,7 +619,8 @@ func (tk *Tasks) keepListPages(ph shared.PagesHeld, user access.Asker, plan *lis
 			continue
 		}
 		if err := keep(t.Pages); err != nil {
-			oplog.Logf("%s list #%s: its pages in a place the user doesn't see are left as they are: %v", what, plan.l.Name, err)
+			part, _ := tk.PartOf(t.Pages[0].Path)
+			oplog.Logf("%s list #%s: its pages in %s, which the user doesn't see, are left as they are: %v", what, plan.l.Name, part, err)
 			theirs[i].Pages = nil
 		}
 	}

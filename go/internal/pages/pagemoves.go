@@ -6,6 +6,7 @@ package pages
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
@@ -51,22 +52,29 @@ func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPa
 // writes alone (absolute paths): own, the files of its own landing, and
 // links, the other pages and task files whose links it re-points
 // (LinksInto), of which those in the parts unasked then names aren't to be
-// written (theirLinks). What others left uncommitted anywhere else, in a
-// place it writes in too, isn't the operation's to commit. first comes
-// first so that it commits another user's draft of such a page too and
-// says so (kept): committed by CommitOthersDrafts, it would find nothing
-// left.
+// written (theirLinks); such a part isn't asked again after first. What
+// others left uncommitted anywhere else, in a place it writes in too, isn't
+// the operation's to commit. first comes first so that it commits another
+// user's draft of such a page too and says so (kept): committed by
+// CommitOthersDrafts, it would find nothing left.
 func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func() error, own, links []string, unasked *[]string) func() error {
-	return func() (err error) {
+	return func() error {
 		if first != nil {
-			if _, _, err := pg.pendingFirst(ph, user, own, links); err != nil {
+			_, left, err := pg.pendingFirst(ph, user, own, links)
+			if err != nil {
 				return err
 			}
 			if err := first(); err != nil {
 				return err
 			}
+			*unasked = left
+			links = slices.DeleteFunc(slices.Clone(links), func(p string) bool {
+				part, ok := pg.PartOf(p)
+				return ok && slices.Contains(left, part)
+			})
 		}
-		*unasked, err = pg.CommitOthersDrafts(ph, user, own, links)
+		more, err := pg.CommitOthersDrafts(ph, user, own, links)
+		*unasked = append(*unasked, more...)
 		return err
 	}
 }

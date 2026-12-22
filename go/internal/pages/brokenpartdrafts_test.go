@@ -1,12 +1,14 @@
 package pages
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -85,6 +87,84 @@ func TestARefusalOverABrokenSpaceCommitsNothing(t *testing.T) {
 	}
 }
 
+// A folder's move and an append are refused, nothing moved or re-pointed,
+// where a draft of a page they write can't be committed first (a stopped
+// git's index.lock), in the space they write in or in dev, whose page links
+// there; who doesn't see dev isn't told its name.
+func TestAMoveOrAnAppendIsRefusedWhereADraftCantBeCommittedFirst(t *testing.T) {
+	alice := access.AsUser("alice")
+	for name, do := range map[string]func(cn *Pages, ph shared.PagesHeld, note string) error{
+		"folder move": func(cn *Pages, ph shared.PagesHeld, _ string) error {
+			_, _, _, err := cn.MoveFolderOp(ph, alice, "main/f", "main/g", "", "yes")
+			return err
+		},
+		"append": func(cn *Pages, ph shared.PagesHeld, note string) error {
+			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/p", "Idea", "", "")
+			if yes := digestOf(err); yes != "" {
+				_, _, _, err = cn.AppendQuicknote(ph, alice, note, "main/p", "Idea", "", yes)
+			}
+			return err
+		},
+	} {
+		for _, locked := range []string{"main", "dev"} {
+			t.Run(name+"/"+locked, func(t *testing.T) {
+				cn := brokenPartWiki(t, "objects", false)
+				clock(t, cn, time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
+				ph := sharedtest.HoldPages(t, cn)
+				note := pageThereNote(t, ph, cn, alice)
+				was := map[string]string{"dev/b": "# B\n\n[[/main/f/x]] [[/" + note + "]]\n", "main/f/x": "# X\n\ncarol's\n", "main/p": "# P\n\ncarol's\n"}
+				for slug, text := range was {
+					who := "carol"
+					if slug == "dev/b" {
+						who = "bob"
+					}
+					x1LandDraft(t, cn, slug+".md", who, text)
+				}
+				lock := filepath.Join(cn.Cfg.Data, locked, ".git", "index.lock")
+				if err := os.WriteFile(lock, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				err := do(cn, ph, note)
+				if err == nil || pagefiles.WrittenAnyway(err) || !strings.HasPrefix(err.Error(), "nothing was changed") || locked == "dev" && strings.Contains(err.Error(), "dev") {
+					t.Errorf("%v; want it refused with nothing changed, dev not named", err)
+				}
+				if err := os.Remove(lock); err != nil {
+					t.Fatal(err)
+				}
+				for slug, text := range was {
+					if got, _, err := cn.PageStore().Read(t.Context(), slug); err != nil || got != text {
+						t.Errorf("%s: %q, %v; want %q", slug, got, err, text)
+					}
+				}
+				if _, _, err := cn.PageStore().Read(t.Context(), note); err != nil {
+					t.Errorf("the note: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// A folder's move past a dev it leaves the links in, as dev can't say what
+// is uncommitted, says so once in the log, and dev's own error once.
+func TestAMoveLogsOnceWhatItLeavesInABrokenSpace(t *testing.T) {
+	cn := brokenPartWiki(t, "objects", false)
+	brokenPartDamage(t, cn, "objects")
+	ph := sharedtest.HoldPages(t, cn)
+	var err error
+	logged := stderrOf(t, func() {
+		_, _, _, err = cn.MoveFolderOp(ph, access.AsUser("alice"), "main/f", "main/g", "", "yes")
+	})
+	if err != nil {
+		t.Error(err)
+	}
+	if left := strings.Count(logged, "links in dev are left as they are"); left != 1 {
+		t.Errorf("logged %d times that dev's links are left:\n%s", left, logged)
+	}
+	if why := strings.Count(logged, `the store of "dev" couldn't answer`); why != 1 {
+		t.Errorf("logged %d times why:\n%s", why, logged)
+	}
+}
+
 // An undo of many files asks only their space what is uncommitted: past a
 // broken dev for zeta's, refused for dev's own.
 func TestAnUndoOfManyAsksTheSpaceOfItsFilesOnSQLiteToo(t *testing.T) {
@@ -101,6 +181,12 @@ func TestAnUndoOfManyAsksTheSpaceOfItsFilesOnSQLiteToo(t *testing.T) {
 			}
 			if _, held, err := cn.UndoLookups(dev.Store, []string{string(dev.ID)}, many("dev/n.md")); err == nil {
 				t.Errorf("dev's: %v; want an error", held)
+			}
+			if how != "modified" {
+				return // on git zeta's store alone is asked, whatever the files
+			}
+			if _, held, err := cn.UndoLookups(zeta.Store, []string{string(zeta.ID)}, many("x.md")); err == nil {
+				t.Errorf("a file in no space: %v; want the whole wiki asked, an error", held)
 			}
 		})
 	}

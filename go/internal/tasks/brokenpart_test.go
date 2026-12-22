@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -145,9 +146,15 @@ func TestAListsRenameTellsNoOneOfAPageTheyDontSee(t *testing.T) {
 			}
 			named := "# B\n\n[[tasks: list=main/hall]]\n"
 			movesPutFile(t, cn, "dev/b.md", []byte(named))
-			done, err := cn.RenameListOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/hall", "plank", "")
+			ph := sharedtest.HoldPages(t, cn)
+			var done *listRename
+			var err error
+			logged := stderrOf(t, func() { done, err = cn.RenameListOp(ph, access.AsUser("dana"), "main/hall", "plank", "") })
 			if (err != nil) != sees {
 				t.Errorf("%+v, %v; refused wanted: %v", done, err, sees)
+			}
+			if left := strings.Count(logged, "its pages in dev, which the user doesn't see, are left as they are"); left != 1 && !sees || left != 0 && sees {
+				t.Errorf("logged %d times that dev's pages are left:\n%s", left, logged)
 			}
 			if text, _, err := cn.PageStore().Read(t.Context(), "main/p"); err != nil || strings.Contains(text, "plank") == sees {
 				t.Errorf("main/p: %q, %v", text, err)
@@ -155,6 +162,90 @@ func TestAListsRenameTellsNoOneOfAPageTheyDontSee(t *testing.T) {
 			if text, _, err := cn.PageStore().Read(t.Context(), "dev/b"); err != nil || text != named {
 				t.Errorf("dev/b: %q, %v", text, err)
 			}
+		})
+	}
+}
+
+// brokenListLocked: a list's rename or move, op, refused as a commit of
+// the drafts kept first fails (locked: the space whose index a stopped git
+// left locked): the pages naming the list, each a draft of another's, the
+// registries and the drafts as they were, and the pages' next commit is
+// still their writers'. ref: the list as the pages name it.
+func brokenListLocked(t *testing.T, ref, locked string, op func(cn *Tasks, ph shared.PagesHeld) error) {
+	t.Helper()
+	cn := brokenListWiki(t, "none")
+	writeSpace(t, cn, "zeta", "members = alice:owns, bob, dana\n")
+	drafts := map[string]string{"main/p.md": "carol", "zeta/p.md": "bob", "dev/b.md": "bob"}
+	text := "# T\n\n[[tasks: list=" + ref + "]]\n\ndraft\n"
+	for rel, who := range drafts {
+		if _, err := cn.LandWrites(t.Context(), store.Landing{User: who, Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	registries := func() (all string) {
+		for _, space := range []string{"main", "zeta"} {
+			b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, space, "_tasks", "lists.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			all += string(b)
+		}
+		return all
+	}
+	was := registries()
+	lock := filepath.Join(cn.Cfg.Data, locked, ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	cn.WithPagesLocked(func(ph shared.PagesHeld) { err = op(cn, ph) })
+	if err == nil || pagefiles.WrittenAnyway(err) || !strings.HasPrefix(err.Error(), "nothing was changed") || strings.Contains(err.Error(), cn.Cfg.Data) {
+		t.Errorf("%v; want it refused with nothing changed, no path said", err)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if now := registries(); now != was {
+		t.Errorf("the registries: %s, want %s", now, was)
+	}
+	for rel, who := range drafts {
+		if got, _, err := cn.PageStore().Read(t.Context(), strings.TrimSuffix(rel, ".md")); err != nil || got != text {
+			t.Errorf("%s: %q, %v", rel, got, err)
+		}
+		cn.WithPagesLocked(func(ph shared.PagesHeld) {
+			if _, err := cn.KeepPendingPages(ph, []string{filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))}, "it"); err != nil {
+				t.Error(err)
+			}
+		})
+		_, h, err := cn.HistoryOfRel(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var last storage.Change
+		err = h.Log(t.Context(), storage.LogAsk{Rel: rel, Max: 1}, func(c storage.Change) bool { last = c; return false })
+		if err != nil || last.Author != who || !strings.HasPrefix(last.Message, "Save ") {
+			t.Errorf("%s's last version: %+v, %v; want %s's draft", rel, last, err, who)
+		}
+	}
+}
+
+// A list's rename or move is refused, nothing changed, where the drafts of
+// the pages naming it can't be committed first, in the list's own space or
+// another its user sees: never made with the other places re-pointed.
+func TestAListsRenameOrMoveIsRefusedWhereADraftCantBeCommittedFirst(t *testing.T) {
+	for _, locked := range []string{"main", "zeta"} {
+		t.Run("rename/"+locked, func(t *testing.T) {
+			brokenListLocked(t, "main/hall", locked, func(cn *Tasks, ph shared.PagesHeld) error {
+				_, err := cn.RenameListOp(ph, access.AsUser("dana"), "main/hall", "plank", "")
+				return err
+			})
+		})
+		t.Run("move/"+locked, func(t *testing.T) {
+			brokenListLocked(t, "zeta/board", locked, func(cn *Tasks, ph shared.PagesHeld) error {
+				cn.TaskFiles.Lock()
+				defer cn.TaskFiles.Unlock()
+				return cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "board", Owner: taskmodel.SpaceOwner("zeta")}, taskmodel.SharedOwner(), "Move", "", nil, nil)
+			})
 		})
 	}
 }

@@ -195,9 +195,16 @@ func (s *Store) CommitFilesLocked(user asker.Asker, message string, quiet bool, 
 // (storage.ErrTakeBack), or a landing across stores made in part
 // (madeInPart: its first part landed, a task in its new
 // file, its old copy left as it was or taken away at the next start);
-// false where nothing was placed.
+// false where nothing was placed. An error that says its change wasn't
+// made (a pagefiles.WriteError not Written) is false whatever it wraps: the
+// landing's own caller stopped before it, as the commit of another's draft
+// failed (storage.ErrNotCommitted, that draft's).
 func placedSome(err error) bool {
-	return err == nil || errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrTakeBack) || madeInPart(err)
+	var w interface{ Written() bool }
+	if errors.As(err, &w) {
+		return w.Written()
+	}
+	return err == nil || errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrTakeBack)
 }
 
 // madeInPart: err says a change that is made, with something left to do

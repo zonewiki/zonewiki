@@ -215,6 +215,32 @@ func TestOpenMovesAMoveBackWaitsForAPendingStart(t *testing.T) {
 	}
 }
 
+// openMovesNotMade: the error of an operation that wrote nothing, as a
+// commit it needed first failed (a pagefiles.WriteError of a change not
+// made, which this package can't import).
+type openMovesNotMade struct{ error }
+
+func (openMovesNotMade) Written() bool   { return false }
+func (e openMovesNotMade) Unwrap() error { return e.error }
+
+// A planned write whose landing was never handed in, as the commit of
+// another's draft before it failed, is refused whole: its error wraps that
+// commit's storage.ErrNotCommitted, which says nothing of its own files.
+// The task put back is no longer given back, and its move stays open.
+func TestOpenMovesAPlannedMoveBackNotMadeForAnothersCommitIsTakenBack(t *testing.T) {
+	f, calls, closed := openMovesBackStore(t, false, "")
+	f.Lock()
+	defer f.Unlock()
+	tl, err := f.PlanBothLocked(asker.User("alice"), []*Task{task("a", taskmodel.SharedOwner(), ""), task("x", taskmodel.SharedOwner(), "")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl.Settle(storage.Landed{}, openMovesNotMade{fmt.Errorf("a draft: %w", storage.ErrNotCommitted)})
+	if !slices.Equal(*calls, []string{"s1 x true", "s1 x false"}) || len(*closed) > 0 {
+		t.Errorf("given back %v, closed %v; want s1 given, then not", *calls, *closed)
+	}
+}
+
 // A move back whose landing is refused whole is no longer given back
 // (the old copy hidden again); one that can't be noted in its move's
 // intent refuses the write, those noted before it taken back, nothing
