@@ -562,7 +562,7 @@ func (sv *Server) breadcrumb(rq *shared.Req, crumbs []access.Crumb, key string, 
 // they read but don't find (HiddenPage: the wiki's guide's pulls, outside
 // the main space), one not made yet or deleted, those below the deepest
 // they find something in (FoundFolder: a walk of those folders alone),
-// and the top where its view would list nothing (FoundFolder of "").
+// and the top (the main space's folder) where its view would list nothing.
 func (sv *Server) buildBreadcrumb(rq *shared.Req, slug, title string, right template.HTML, query string, extra ...access.Crumb) template.HTML {
 	dir := path.Dir(slug)
 	crumbs := sv.folderCrumbs(rq, dir)
@@ -571,10 +571,11 @@ func (sv *Server) buildBreadcrumb(rq *shared.Req, slug, title string, right temp
 	if there, err := sv.wk.Pages.PageThere(rq, slug); len(crumbs) > 0 && (err != nil || !there || sv.wk.Pages.HiddenPage(rq, slug)) {
 		found := map[string]bool{}
 		f, ok := sv.wk.Pages.FoundFolder(rq, dir)
-		found[folderURL("")] = ok // a folder of the main space found: the top lists it
-		if !ok && crumbs[0].Href == folderURL("") {
+		top := sv.wk.Store.Layout().MainFolder()
+		found[folderURL(top)] = ok // a folder of the main space found: the top lists it
+		if !ok && crumbs[0].Href == folderURL(top) {
 			// or any page of it, as its view would list
-			_, found[folderURL("")] = sv.wk.Pages.FoundFolder(rq, "")
+			_, found[folderURL(top)] = sv.wk.Pages.FoundFolder(rq, top)
 		}
 		for ; ok && f != "."; f = path.Dir(f) {
 			found[folderURL(f)] = true

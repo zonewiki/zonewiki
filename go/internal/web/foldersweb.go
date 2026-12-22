@@ -115,18 +115,22 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 		dir = ""
 	}
 	var crumbs []access.Crumb
-	first := 0
+	own := "" // the place's folder, whose names its crumb stands for
 	if p := sv.wk.Access.PlaceOf(path.Join(dir, "x")); p.Shared() && sv.wk.Access.Sees(p, rq.Who()) {
-		crumbs = append(crumbs, access.Crumb{Label: sv.wk.Access.MainLabel(rq.User), Href: folderURL("")})
+		own = sv.wk.Store.Layout().MainFolder()
+		crumbs = append(crumbs, access.Crumb{Label: sv.wk.Access.MainLabel(rq.User), Href: folderURL(own)})
 	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && sv.wk.Store.Layout().LinkedFolder(p) != "" {
-		folder := sv.wk.Store.Layout().LinkedFolder(p)
-		c.Href = folderURL(folder)
-		crumbs, first = append(crumbs, c), strings.Count(folder, "/")+1 // the place's folder's names
+		own = sv.wk.Store.Layout().LinkedFolder(p)
+		c.Href = folderURL(own)
+		crumbs = append(crumbs, c)
 	}
-	if dir == "" {
+	if dir == own {
 		return crumbs
 	}
-	parts := strings.Split(dir, "/")
+	parts, first := strings.Split(dir, "/"), 0
+	if own != "" {
+		first = strings.Count(own, "/") + 1
+	}
 	for i := first; i < len(parts); i++ {
 		crumbs = append(crumbs, access.Crumb{Label: mdtext.TitleWords(strings.ReplaceAll(parts[i], "-", " ")),
 			Href: folderURL(strings.Join(parts[:i+1], "/")), Folder: true})

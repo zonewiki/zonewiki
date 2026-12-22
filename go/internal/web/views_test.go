@@ -77,7 +77,7 @@ func TestNewPageEditorWalksNone(t *testing.T) {
 		if !strings.Contains(string(body), `id="editor-textarea"`) {
 			t.Fatalf("%s: no editor, status %d", path, resp.StatusCode)
 		}
-		if leads := strings.Contains(string(body), `<a href="/folder/">`); leads != (sharing == "") {
+		if leads := strings.Contains(string(body), `<a href="/folder/main">`); leads != (sharing == "") {
 			t.Errorf("%s, sharing %q: the main space's crumb is a link: %v", path, sharing, leads)
 		}
 		if n := wk.Access.PageWalks.Load() - before; n != 0 {

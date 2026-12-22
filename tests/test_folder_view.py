@@ -167,9 +167,9 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
     its place; the main space's top is its folder main. A viewer is offered
     no New page here."""
     wiki = G.make_wiki(git_wiki_dir, monkeypatch)
-    (wiki / layout.own("alice", "notes")).mkdir(parents=True)
+    G.sign_in(client, "alice")   # her space's store made: a folder there before it would be no store
+    (wiki / layout.own("alice", "notes")).mkdir()
     (wiki / layout.own("alice", "notes/own.md")).write_text("# Own\n")
-    G.sign_in(client, "alice")
     dev = client.get(f"/folder/{layout.space("dev")}", headers=HOST).get_data(as_text=True)
     assert "<h1>👥 dev</h1>" in dev and f"Diary {G.SECRET}" in dev and f'href="/new?in={layout.space("dev")}"' in dev
     own = client.get(f"/folder/{layout.own("alice")}", headers=HOST).get_data(as_text=True)
