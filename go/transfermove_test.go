@@ -286,3 +286,39 @@ func TestImportStoppedBesideItsMove(t *testing.T) {
 		t.Errorf("started over: %v", err)
 	}
 }
+
+// What somebody wrote at a name the move hasn't got to, once it was seen
+// that nothing lies beside the stage, is not replaced: the move stops
+// there, and the next import refuses, naming it and what to do.
+func TestImportsMoveReplacesNothing(t *testing.T) {
+	file := moveWholeArchive(t)
+	data := filepath.Join(t.TempDir(), "w")
+	r, _ := movePrepared(t, file, data)
+	names, err := r.toMove()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.beginMove(data, names); err != nil {
+		t.Fatal(err)
+	}
+	transferSpacesWrite(t, data, map[string]string{"home.md": "mine"})
+	var stopped error
+	for _, step := range r.moveSteps(data, names) {
+		if stopped = step(); stopped != nil {
+			break
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(data, "home.md")); stopped == nil || !strings.Contains(stopped.Error(), "home.md") || err != nil || string(b) != "mine" {
+		t.Fatalf("the move: %v; home.md: %q, %v", stopped, b, err)
+	}
+	if err := transferSpacesImport(t, file, data); err == nil || !strings.Contains(err.Error(), "isn't empty (it holds home.md)") ||
+		!strings.Contains(err.Error(), "Move that away, then run the import again") {
+		t.Errorf("the next import: %v", err)
+	}
+	if err := os.Remove(filepath.Join(data, "home.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := transferSpacesImport(t, file, data); err != nil {
+		t.Errorf("moved away: %v", err)
+	}
+}

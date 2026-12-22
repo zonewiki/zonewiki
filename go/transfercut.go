@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -33,13 +35,20 @@ const (
 // None open and all as copied: every repository stood so when the comparing
 // began. In that order, as a change begun after the look shows as a new
 // commit, and one begun before it as open. Where a repository has gone on,
-// its new commits are fetched and another round begins. A wiki kept whole
-// has one repository, which a clone reads at one moment.
+// its new commits are fetched and another round begins. The settings and
+// who is in each space are copied at the start of each round
+// (copySettings): in the one that ends it no page came or went from before
+// they were read until all was compared, so nobody is let into a space who
+// was put in once a page had left it, or taken off before one came. A wiki
+// kept whole has one repository, which a clone reads at one moment.
 func (r *exportRun) wholeCut(wk *wiki.Wiki) error {
 	if wk.Store.Layout() != place.SpaceStores {
-		return nil
+		return r.copySettings(wk)
 	}
 	for range cutRounds {
+		if err := r.copySettings(wk); err != nil {
+			return err
+		}
 		if err := noMoveOpen(wk); err != nil {
 			return err
 		}
@@ -56,6 +65,30 @@ func (r *exportRun) wholeCut(wk *wiki.Wiki) error {
 		}
 	}
 	return errors.New("The wiki kept changing while the copy was made: export again, best when fewer people write in it.")
+}
+
+// copySettings: the settings file into the clone, if the wiki has one, and
+// the spaces' files, in place of those of a round before; the spaces' files
+// without a settings file too, as one deleted for good keeps its name.
+func (r *exportRun) copySettings(wk *wiki.Wiki) error {
+	if err := dropClonedState(r.clone); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(wk.Store.ConfigPath())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %v", people.ConfigName(), err)
+	}
+	r.config, r.hasConfig = string(b), err == nil
+	if r.hasConfig {
+		// Zonewiki writes the file whole, by a rename: never half of it.
+		if err := settingsfile.Write(filepath.Join(r.clone, people.StateDirName, "config"), r.config); err != nil {
+			return err
+		}
+	}
+	// Who is in each space: without them every made space and the main
+	// space are no one's where the wiki moves to.
+	r.spaces, r.spacesOut, err = exportSpaceFiles(wk, r.clone)
+	return err
 }
 
 // noMoveOpen: no change across spaces (a move of a page, a folder or a

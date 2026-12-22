@@ -260,7 +260,7 @@ func TestExportRefusesSpacesChangedMeanwhile(t *testing.T) {
 			if open, err := running.Store.SpaceUnderway(); open || err != nil {
 				t.Fatalf("not finished: %v, %v", open, err)
 			}
-			if err := r.addSettings(wk); err == nil || !strings.HasPrefix(err.Error(), "The spaces changed while the copy was made") {
+			if err := r.addUserFiles(wk); err == nil || !strings.HasPrefix(err.Error(), "The spaces changed while the copy was made") {
 				t.Errorf("the export goes on: %v", err)
 			}
 			if _, err := transferClosedExport(t, data); err != nil {

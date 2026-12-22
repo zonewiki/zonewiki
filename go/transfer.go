@@ -155,6 +155,7 @@ type exportRun struct {
 	tmp       string // the folder the export is put together in, removed at the end
 	clone     string // the folder in tmp the wiki's repositories are cloned in: what the archive holds
 	repos     []exportRepo
+	config    string           // the settings file's text, as copied (copySettings)
 	hasConfig bool             // the settings file came along
 	withFiles int              // of how many users their own files came along
 	spaces    int              // how many spaces' files came along
@@ -229,7 +230,7 @@ func (r *exportRun) archiveWiki(wk *wiki.Wiki) error {
 	if err := r.readFormat(wk); err != nil {
 		return err
 	}
-	if err := r.addSettings(wk); err != nil {
+	if err := r.addUserFiles(wk); err != nil {
 		return err
 	}
 	if err := r.writeArchive(); err != nil {
@@ -434,7 +435,7 @@ func exportRepos(wk *wiki.Wiki) ([]exportRepo, error) {
 
 // cloneWiki: the wiki's repositories cloned into the export's folder, each
 // at its folder, the top's first, and all of them as they stood at one
-// moment (wholeCut).
+// moment, with the settings of then (wholeCut).
 func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
 	repos, err := exportRepos(wk)
@@ -492,27 +493,16 @@ func (r *exportRun) archivedRepos() []string {
 	return folders
 }
 
-// addSettings: the settings file into the clone, if the wiki has one, and
-// what its users keep beside the wiki; the spaces' files without one too,
-// as one deleted for good keeps its name, and the import's check
-// (checkSpaces) is of what an import finds.
-func (r *exportRun) addSettings(wk *wiki.Wiki) error {
-	b, err := os.ReadFile(wk.Store.ConfigPath())
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: %v", people.ConfigName(), err)
-	}
-	if r.hasConfig = err == nil; r.hasConfig {
-		// Zonewiki writes the file whole, by a rename: never half of it.
-		if err := settingsfile.Write(filepath.Join(r.clone, people.StateDirName, "config"), string(b)); err != nil {
-			return err
-		}
-	}
-	// What the users keep beside the wiki; of users the file doesn't
-	// name (one removed since) nothing. The archive keeps them a
-	// repository, at its folder (wiki/<folder>/.zone/): today the top's,
-	// from where Zonewiki keeps them.
+// addUserFiles: what the users of the settings copied keep beside the wiki
+// into the clone, and, once the copy is checked (checkSpaces: of what an
+// import finds), the last-change table.
+func (r *exportRun) addUserFiles(wk *wiki.Wiki) error {
+	// Of users the file doesn't name (one removed since) nothing. The
+	// archive keeps them a repository, at its folder
+	// (wiki/<folder>/.zone/): today the top's, from where Zonewiki keeps
+	// them.
 	var names []string
-	if f, err := people.ParseConfig(string(b)); err == nil {
+	if f, err := people.ParseConfig(r.config); err == nil {
 		for _, u := range f.Users {
 			names = append(names, u.Name)
 		}
@@ -520,12 +510,7 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 			return err
 		}
 	}
-	// Who is in each space: without them every made space and the main
-	// space are no one's where the wiki moves to.
-	if r.spaces, r.spacesOut, err = exportSpaceFiles(wk, r.clone); err != nil {
-		return err
-	}
-	if err := r.checkSpaces(wk, string(b), names); err != nil {
+	if err := r.checkSpaces(wk, names); err != nil {
 		return err
 	}
 	// Who changed each page before the format: a formatted wiki's pages
@@ -537,10 +522,10 @@ func (r *exportRun) addSettings(wk *wiki.Wiki) error {
 // moved, was deleted, came or was first written in while it was made
 // (Zonewiki may be running), whether that is still under way or done
 // (ListedRepos, read after the spaces' files), and each repository has its
-// user, among users of the settings config ("": none), and its file
+// user, among users of the settings copied, and its file
 // (reposKnown, the import's own check); how many of the spaces are
 // closed; and without users what an import leaves out.
-func (r *exportRun) checkSpaces(wk *wiki.Wiki, config string, users []string) error {
+func (r *exportRun) checkSpaces(wk *wiki.Wiki, users []string) error {
 	if err := noSpaceUnderway(wk); err != nil {
 		return err
 	}
@@ -551,7 +536,7 @@ func (r *exportRun) checkSpaces(wk *wiki.Wiki, config string, users []string) er
 			return errors.New("The spaces changed while the copy was made (one moved, was made or deleted, or got its first page): export again.")
 		}
 	}
-	files := readSpaceFiles(r.clone, config)
+	files := readSpaceFiles(r.clone, r.config)
 	r.closed = files.closed
 	if len(users) == 0 {
 		r.behind, r.spaces = files.left, 0
@@ -874,7 +859,10 @@ func (r *importRun) makeStage(wk *wiki.Wiki) error {
 	if err != nil {
 		return err
 	}
-	if theirs := notMovedIn(r.stage, others); len(theirs) > 0 {
+	if theirs := notMovedIn(r.stage, others); len(theirs) > 0 && unfinished {
+		return fmt.Errorf("%s isn't empty (it holds %s), and an import didn't finish there; that may be somebody's and not the import's. "+
+			"Move that away, then run the import again, or set ZONE_DATA to a new folder.", wk.Store.Cfg.Data, shownNames(theirs))
+	} else if len(theirs) > 0 {
 		return fmt.Errorf("%s isn't empty (it holds %s). An import makes a whole wiki and never adds to one: "+
 			"empty the folder, or set ZONE_DATA to a new one.", wk.Store.Cfg.Data, shownNames(theirs))
 	}

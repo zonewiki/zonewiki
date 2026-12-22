@@ -9,6 +9,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -73,14 +74,21 @@ func (r *importRun) beginMove(data string, names []string) error {
 }
 
 // moveSteps: what moves the wiki into its folder data, step by step: each
-// of names, then the stage emptied but for the list, then the stage with
-// the list out of its place by one rename (so no stop leaves a stage
-// without its list), and what that left removed.
+// of names, unless something is there by now (a rename puts one file in
+// place of another without a word), then the stage emptied but for the
+// list, then the stage with the list out of its place by one rename (so no
+// stop leaves a stage without its list), and what that left removed.
 func (r *importRun) moveSteps(data string, names []string) []func() error {
 	var steps []func() error
 	for _, name := range names {
 		steps = append(steps, func() error {
-			return os.Rename(filepath.Join(r.wiki, filepath.FromSlash(name)), filepath.Join(data, filepath.FromSlash(name)))
+			to := filepath.Join(data, filepath.FromSlash(name))
+			if _, err := os.Lstat(to); err == nil {
+				return fmt.Errorf("something wrote %s into %s during the import. Move that away", name, data)
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			return os.Rename(filepath.Join(r.wiki, filepath.FromSlash(name)), to)
 		})
 	}
 	moved := filepath.Join(data, people.StateDirName, movedStageName)

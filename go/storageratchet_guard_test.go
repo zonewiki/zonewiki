@@ -554,7 +554,7 @@ var storageReadsToday = map[string]int{
 	"main.go licensesMain":                                    1,
 	"transfer.go archiveBranch":                               1,
 	"transfer.go countPages":                                  1,
-	"transfer.go exportRun.addSettings":                       2,
+	"transfercut.go exportRun.copySettings":                   2,
 	"transfer.go exportRun.cloneWiki":                         1,
 	"transfer.go exportRun.destination":                       1,
 	"transfer.go exportRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
@@ -562,6 +562,7 @@ var storageReadsToday = map[string]int{
 	"transfer.go importRun.moveIntoPlace":                     1, // the settings lock
 	"transfermove.go importRun.toMove":                        2, // the stage listed, and its .zone, whose entries are moved one by one
 	"transfermove.go importRun.beginMove":                     2, // the list of what is moved, written into the stage and synced
+	"transfermove.go importRun.moveSteps":                     1, // whether something lies by now at a name about to be renamed to
 	"transfermove.go emptyStage":                              1, // the stage listed, to be emptied but for its list
 	"transfermove.go notMovedIn":                              2, // the list an import cut off in its move left in its stage, and what the stage still holds
 	"transfer.go importRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
@@ -692,7 +693,7 @@ var storageReadsStay = map[string]string{
 	"internal/search/semantic.go SemanticFromEnv":             zoneLocal,
 	"internal/wiki/imports.go DropImportsOf":                  zoneLocal,
 	"internal/wiki/imports.go readWaiting":                    zoneLocal,
-	"transfer.go exportRun.addSettings":                       zoneTransfer,
+	"transfercut.go exportRun.copySettings":                   zoneTransfer,
 	"transferstate.go exportPrivateSpaceFiles":                zoneTransfer,
 	"transferstate.go exportSpaceFiles":                       zoneTransfer,
 	"transferstate.go exportUserFiles":                        zoneTransfer,
