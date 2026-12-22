@@ -155,7 +155,7 @@ func TestReformatMovedFoldsCase(t *testing.T) {
 // renamed as --rename says: a made and a private space with their files,
 // both renamed.
 func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
-	wk, config := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+people.HashPassword("a")+"\n[user bob]\npassword = "+people.HashPassword("b")+"\n",
+	_, config := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+people.HashPassword("a")+"\n[user bob]\npassword = "+people.HashPassword("b")+"\n",
 		map[string]string{"dev": "members = alice:owns\n", "~alice/journal": "title = Journal\n"})
 	renames := map[string]string{"dev": "devs", "~alice/journal": "diary"}
 	renamedKey := map[string]string{"dev": "devs", "~/alice/journal": "~/alice/diary"}
@@ -168,11 +168,10 @@ func TestReformatMovedAgreesWithStoreOf(t *testing.T) {
 		"spaces/~/ghost/x.md", "spaces/x.md", "spaces/main/x.md"}
 	pl := reformatPlanOf(t, s, rels, renames)
 	var orphans []string
-	settings := wk.Access.Settings()
 	renamedSeen := map[string]bool{}
 	for _, old := range append(rels, "spaces/Dev/c.md", "Spaces/~/Alice/y.md") {
 		moved, ok := pl.Moved(old)
-		p := access.OneStorePlaceOf(settings, old)
+		p := access.OneStorePlaceOf(s, old)
 		if p.Kind == place.OfGuide {
 			p = place.Everyone() // the guide lies in the main space's folder
 		}

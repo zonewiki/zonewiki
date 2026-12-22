@@ -2614,7 +2614,6 @@ var layerMembersToday = map[string]bool{
 	". Store.Cfg":                                  true,
 	". Store.ConfigPath":                           true,
 	". Store.Current":                              true,
-	". Store.GitSetup":                             true,
 	". Store.LoadConfig":                           true,
 	". Store.LoadWiki":                             true,
 	". Store.OwnerError":                           true, // export and import check the folder's owner as the start does (WikiFolderError)
