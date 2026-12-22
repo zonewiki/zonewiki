@@ -84,47 +84,37 @@ func (st *Store) UnlistedFiles(key storage.StoreKey, rules storage.NameRules) (s
 }
 
 // PrivateHolders: the users, in the settings or not, with a folder for a
-// private space called name (~/<user>/<name>), A–Z; a link or a file
-// there, or at the user's folder, is none. An error where ~/ can't be
-// listed or a folder in it can't be looked at. Under SpaceStores on disk
-// alone (an error else).
-func (st *Store) PrivateHolders(name string) ([]string, error) {
+// private space (~/<user>/<name>), by its name, A–Z; a link or a file
+// there, or at the user's folder, is none. An error where ~/ or a user's
+// folder in it can't be listed. Under SpaceStores on disk alone (an error
+// else).
+func (st *Store) PrivateHolders() (map[string][]string, error) {
 	users, ok := place.SpaceStores.UsersFolder()
 	if !ok || openStore != nil || st.Layout() != place.SpaceStores {
 		return nil, errors.New("the users' folders are on disk under SpaceStores alone")
 	}
-	entries, err := os.ReadDir(filepath.Join(st.dataDir(), filepath.FromSlash(users)))
+	top := filepath.Join(st.dataDir(), filepath.FromSlash(users))
+	entries, err := os.ReadDir(top)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	var out []string
+	out := map[string][]string{}
 	for _, e := range entries {
-		if !e.IsDir() || !place.UserNameRE.MatchString(e.Name()) {
+		user := e.Name()
+		if !e.IsDir() || !place.UserNameRE.MatchString(user) {
 			continue
 		}
-		there, _, err := st.HoldsPrivate(e.Name(), name)
+		spaces, err := os.ReadDir(filepath.Join(top, user))
 		if err != nil {
 			return nil, err
 		}
-		if there {
-			out = append(out, e.Name())
+		for _, sp := range spaces {
+			if _, ok := place.SpaceStores.PrivateSpaceFolder(user, sp.Name()); ok && sp.IsDir() {
+				out[sp.Name()] = append(out[sp.Name()], user)
+			}
 		}
 	}
 	return out, nil
-}
-
-// HoldsPrivate: user's folder for a private space called name, by the
-// names alone, looked at on disk: there; blocked where a link or a file
-// lies there or on its way, or no private space can have the name, so
-// that none can be. An error where it can't be looked at. Under
-// SpaceStores on disk, as PrivateHolders, which lists them.
-func (st *Store) HoldsPrivate(user, name string) (there, blocked bool, err error) {
-	key, ok := place.SpaceStores.PrivateSpaceFolder(user, name)
-	if !ok {
-		return false, true, nil
-	}
-	there, by, err := walkWay(st.dataDir(), storage.StoreKey(key))
-	return there, by != "", err
 }
 
 // RepoFirstCommits: the first commit of each store's repository on the

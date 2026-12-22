@@ -500,10 +500,10 @@ func everMadeStopped(t *testing.T, file string) *Access {
 	return ac
 }
 
-// While a made space stands beside a private space of its name of a user
-// who owns it, that one's lists' names are hidden too: they may have been
-// the made space's, carried by a Make private that stopped. Where no file
-// says who owns it, every private space of the name counts.
+// The lists' names of every private space beside a made one of its name
+// are hidden, whoever owns the made space now and whether or not it was
+// ended since: they may have been the made space's, carried by a Make
+// private that stopped.
 func TestAListCarriedOutOfAMadeSpaceKeepsItsNameHidden(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -520,7 +520,10 @@ func TestAListCarriedOutOfAMadeSpaceKeepsItsNameHidden(t *testing.T) {
 		{"the private space removed, its folder left", "members = owner:owns\n", func(t *testing.T, ac *Access) {
 			mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~owner", "shed")))
 		}, true},
-		{"another's, who only reads", "members = outsider:owns, owner:reads\n", nil, false},
+		{"another's, who only reads", "members = outsider:owns, owner:reads\n", nil, true},
+		{"handed on to another alone", "members = outsider:owns\n", nil, true},
+		{"ended with End", "ended = yes\nmembers = owner:owns\n", nil, true},
+		{"made private, another's now", "ended = private\nmembers = outsider:owns\n", nil, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -549,6 +552,19 @@ func TestALinkIsNoPrivateSpaceOfAMadeSpacesOwner(t *testing.T) {
 	mustDo(t, os.Symlink(t.TempDir(), filepath.Join(ac.Cfg.Data, "~", "owner")))
 	everMadeShown(t, ac, "her folder a link", "nolist", true, AsUser("outsider"))
 	everMadeShown(t, ac, "her folder a link", "newplan", false, AsUser("outsider"))
+}
+
+// A made space called home stands beside no private space: each user's
+// home is their personal one, whose lists' names are not hidden for it.
+func TestAMadeSpaceCalledHomeHidesNoPersonalList(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	everMadeRegistry(t, ac, "~/owner/home", "chores")
+	writeSpace(t, ac, "home", "members = owner:owns\n")
+	everMadeRegistry(t, ac, "home", "ours")
+	everMadeTake(t, ac)
+	everMadeShown(t, ac, "a personal list", "chores", true, AsUser("outsider"))
+	everMadeShown(t, ac, "the made space's", "ours", false, AsUser("outsider"))
 }
 
 // A list carried between the reads of two registries, whichever way and

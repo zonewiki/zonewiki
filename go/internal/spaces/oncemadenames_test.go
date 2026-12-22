@@ -191,3 +191,35 @@ func TestAMakePrivateAgainStoppedPartwayHidesTheListNames(t *testing.T) {
 		onceMadeReads(t, wk, "made private again", "todo", map[string]bool{"alice": true})
 	}
 }
+
+// A made space whose Make private again stopped partway, then handed on
+// to bob alone or ended with End: the lists carried into alice's private
+// space keep their names hidden from who wasn't in it.
+func TestAStoppedMakePrivateHandedOnOrEndedHidesTheListNames(t *testing.T) {
+	alice := access.AsUser("alice")
+	for when, change := range map[string]func(wk *spacesTestWiki) error{
+		"handed to bob": func(wk *spacesTestWiki) error {
+			bobs := []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}
+			return wk.SpaceMembersOp(alice, "shed", bobs, spacesSpaceMembersYes(wk, "shed", bobs))
+		},
+		"ended": func(wk *spacesTestWiki) (err error) {
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				_, err = wk.EndSpaceOp(ph, alice, "shed", "", "", "", "", false)
+				if ask, ok := errors.AsType[*shared.AskError](err); ok {
+					_, err = wk.EndSpaceOp(ph, alice, "shed", "", "", "", ask.Digest(), false)
+				}
+			})
+			return err
+		},
+	} {
+		wk := shedWithLists(t)
+		if err := makePrivateResumeStopAt(t, wk, 3); err == nil {
+			t.Fatal("Make private again wasn't stopped")
+		}
+		if err := change(wk); err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		onceMadeReads(t, wk, when, "later", map[string]bool{"alice": true, "bob": false, "carol": false})
+		onceMadeReads(t, wk, when, "nolist", map[string]bool{"bob": true, "carol": true})
+	}
+}
