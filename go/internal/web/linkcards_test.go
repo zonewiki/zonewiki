@@ -207,6 +207,9 @@ func TestACardIsNotKept(t *testing.T) {
 			}
 		}
 	}
+	if w := do("bob", "GET", "/api/page-preview/dev/none?card=1", nil); w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("no such page: %d, Cache-Control %q", w.Code, w.Header().Get("Cache-Control"))
+	}
 	if w := do("bob", "GET", "/api/page-preview/dev/p", nil); w.Header().Get("Cache-Control") != "" {
 		t.Errorf("the search's preview: Cache-Control %q", w.Header().Get("Cache-Control"))
 	}
