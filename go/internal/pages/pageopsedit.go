@@ -545,38 +545,109 @@ func (pg *Pages) KeepMineOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 }
 
 // LinkNewOp: the page slug, which isn't there yet and would be a shared one,
-// is to be made in the folder of the page on instead (LinkNewTarget). Every
-// link to slug on that page points at the page in the folder from now (one
-// commit); the page itself is made when its editor first saves. Returns
-// that page's slug.
+// is to be made in the folder of the page on instead (LinkNewTarget), or,
+// slug one of on's own space, shared instead (LinkSharedTarget). Every
+// link to slug on that page points at the page it returns from now (one
+// commit, in on's space alone); the page itself is made when its editor
+// first saves. Where a link on on leads to the page in its space already
+// (a bare one does under SpaceStores) there is nothing to point; where
+// none does, those from the top are pointed too, the only ones that name
+// a shared page there ("/main/idea", what the other way wrote).
 func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug string) (target string, err error) {
 	if err := pg.CheckHeld(ph, "LinkNewOp"); err != nil {
 		return "", err
 	}
+	l := pg.Layout()
+	on, slug = l.Slug(on), l.Slug(slug)
+	if pg.LinksInSpace(user, on, slug) {
+		if target, err = pg.LinkSharedTarget(user, on, slug); err != nil {
+			return "", err
+		}
+		return target, pg.pointLinksOp(ph, user, on, slug, target, false)
+	}
 	if target, _, err = pg.LinkNewTarget(user, on, slug); err != nil {
 		return "", err
 	}
-	return target, pg.pointLinksOp(ph, user, pg.Layout().Slug(on), pg.Layout().Slug(slug), target)
+	top := l == place.SpaceStores
+	if top {
+		text, err := pg.ReadPage(context.Background(), on)
+		if err != nil {
+			return "", err
+		}
+		if pagefiles.PageLinkTargets(text, pg.LinksFrom(on), pg.Kinds)[target] {
+			return target, nil
+		}
+	}
+	return target, pg.pointLinksOp(ph, user, on, slug, target, top)
+}
+
+// linkingPlace: the place of the page on, whose link to a missing page is
+// to be pointed elsewhere: one of user's private pages, or a page of a
+// group they are in, that is there and that they may change. Refused for
+// anything else, a store that can't say whether on is there among it.
+func (pg *Pages) linkingPlace(user access.Asker, on string) (place.Place, error) {
+	p := pg.PlaceOf(on)
+	if on == "" || !pg.CanSee(user, on) || p.Shared() {
+		return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
+	}
+	if there, err := pg.PageInStore(context.Background(), on); !there || err != nil {
+		return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
+	}
+	if !pg.CanWrite(user, on) {
+		return place.Place{}, pg.RefuseNotWritable(user, on, msgNoPage.With(on))
+	}
+	return p, nil
+}
+
+// LinksInSpace: slug is a page of on's own space, where a bare link on on
+// leads under SpaceStores ("dev/idea" for [[idea]] on dev/notes), and on a
+// page whose links user may point elsewhere (linkingPlace): the new page's
+// editor says whose it will be. Never under OneStore, whose bare links
+// lead to the top.
+func (pg *Pages) LinksInSpace(user access.Asker, on, slug string) bool {
+	folder := pg.Layout().LinkedFolder(pg.PlaceOf(on))
+	if pg.Layout() != place.SpaceStores || folder == "" || !strings.HasPrefix(slug, folder+"/") {
+		return false
+	}
+	_, err := pg.linkingPlace(user, on)
+	return err == nil
+}
+
+// LinkSharedTarget: LinkNewTarget the other way (Make it shared instead):
+// the shared page the missing page slug of on's own space (LinksInSpace)
+// is made as instead, by its name in the main space ("main/idea" for
+// "dev/idea"), where user may make it. Refused where either page is
+// there, or the store can't say it isn't.
+func (pg *Pages) LinkSharedTarget(user access.Asker, on, slug string) (string, error) {
+	if !pg.LinksInSpace(user, on, slug) {
+		return "", refusal.Refuse(msgPageNothingToMake)
+	}
+	target := pg.Layout().MainFolder() + strings.TrimPrefix(slug, pg.Layout().LinkedFolder(pg.PlaceOf(on)))
+	for _, page := range []string{slug, target} {
+		if !pg.PageNamed(page) || !pg.CanWrite(user, page) {
+			return "", refusal.Refuse(msgPageNothingToMake)
+		}
+		if there, err := pg.PageInStore(context.Background(), page); there || err != nil {
+			return "", refusal.Refuse(msgPageNothingToMake)
+		}
+	}
+	return target, nil
 }
 
 // LinkNewTarget: the page in the folder of the page on that a link there to
 // the missing page slug, which would be a shared one, makes instead
 // ("spaces/dev/idea" for [[idea]] on spaces/dev/notes), and the group whose
-// it is ("" the user's own): on is one of user's private pages, or a page
-// of a group they are in, that is there and that they may change, and they
-// may make the page in its folder, on's own (SharedNewOffer). Refused for
-// anything else, a store that can't say whether on is there among it.
+// it is ("" the user's own): on is a page whose links they may point
+// elsewhere (linkingPlace), and they may make the page in its folder, on's
+// own (SharedNewOffer). Refused for anything else.
 func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, group string, err error) {
 	on, slug = pg.Layout().Slug(on), pg.Layout().Slug(slug)
-	p := pg.PlaceOf(on)
-	if on == "" || slug == "" || !pg.CanSee(user, on) || p.Shared() {
+	if slug == "" {
 		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
-	if there, err := pg.PageInStore(context.Background(), on); !there || err != nil {
-		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
-	}
-	if !pg.CanWrite(user, on) {
-		return "", "", pg.RefuseNotWritable(user, on, msgNoPage.With(on))
+	p, err := pg.linkingPlace(user, on)
+	if err != nil {
+		return "", "", err
 	}
 	// In on's own folder, where its readers are: never the user's own for
 	// a page of no space (the wiki's guide an admin writes).
@@ -617,7 +688,7 @@ func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target 
 		}
 		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
-	return pg.pointLinksOp(ph, rq.User, on, slug, target)
+	return pg.pointLinksOp(ph, rq.User, on, slug, target, false)
 }
 
 // MaxSameName: how many pages of a missing page's name the editor offers.
@@ -627,14 +698,18 @@ const MaxSameName = 5
 // in one commit "Link to <target> on <on>". A link keeps its words:
 // [[Garden]] reads Garden, not the new path. Refused when on has no link
 // to slug. A link from the wiki's top ([[/idea]]) is to that page on
-// purpose, and stays (mdtext.TopLink). Links resolve from on and are
-// written from it (LinksFrom, RewritePageLinks); a link's words are kept
-// where it names slug as a page's target does (place.TargetRels). An embed
-// names no page and stays (Kinds.IsEmbed).
-func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
+// purpose, and stays (mdtext.TopLink), but where top says those are meant
+// (LinkNewOp). Links resolve from on and are written from it (LinksFrom,
+// RewritePageLinks); a link's words are kept where it names slug as a
+// page's target does (place.TargetRels). An embed names no page and stays
+// (Kinds.IsEmbed).
+func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string, top bool) error {
 	f := pg.LinksFrom(on)
 	_, _, _, err := pg.ChangePageOp(ph, user, on, linkToSaid(pg.Layout(), on, target), "", func(old string) (string, error) {
-		masked, stash := mdtext.MaskTopLinks(mdtext.MaskCode(old))
+		masked, stash := mdtext.MaskCode(old)
+		if !top {
+			masked, stash = mdtext.MaskTopLinks(masked, stash)
+		}
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
 			if page := strings.TrimSpace(l.Page); !l.HasLabel && !l.HasSection && !pg.Kinds.IsEmbed(m, false) && slices.Contains(place.TargetRels(f, page), slug) {

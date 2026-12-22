@@ -61,7 +61,9 @@
   {{- if .SpaceNew}}
   <div class="shared-new-banner" id="space-new-banner" role="note">
     <span>{{if .OfferGroup}}👥 This new page will be a page of @{{.OfferGroup}}{{else}}🔒 This new page will be in your private space{{end}}: the link on <code>{{.LinkOn}}</code> points here once it is saved.</span>
+    {{- if .SharedHref}}
     <span class="conflict-actions"><a class="btn btn-small" id="space-new-shared" href="{{.SharedHref}}">Make it shared instead</a></span>
+    {{- end}}
   </div>
   {{- end}}
   {{- if .PrivateOffer}}
@@ -102,9 +104,9 @@
     {{- if .IsNew}}
     <input type="hidden" name="new" id="editor-new" value="1">
     {{- end}}
-    {{- if .SpaceNew}}
+    {{- if .LinkSlug}}
     <input type="hidden" name="link_on" id="space-new-on" value="{{.LinkOn}}">
-    <input type="hidden" name="link_slug" id="space-new-slug" value="{{.SpaceNew}}">
+    <input type="hidden" name="link_slug" id="space-new-slug" value="{{.LinkSlug}}">
     {{- end}}
     {{- if .HasSection}}
     <input type="hidden" name="start_char" id="section-start-char" value="{{.StartChar}}">

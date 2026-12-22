@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -43,7 +44,8 @@ type editView struct {
 	SameName                    []string // a new page opened from a link on LinkOn: the pages of its name elsewhere it may have meant (Did you mean)
 	LinkOn                      string   // the page whose link to this missing one SameName's buttons re-point
 	SpaceNew                    string   // a page made in its space from a missing link on LinkOn: the link's own slug, pointed here at the first save ("": none)
-	SharedHref                  string   // with SpaceNew: the shared page's editor (Make it shared instead)
+	SharedHref                  string   // with SpaceNew: the shared page's editor (Make it shared instead); "" where there is none to make
+	LinkSlug                    string   // the missing link on LinkOn the save that makes this page points here (pointMadeLink); "" none
 	LeftDraft                   *leftDraftView
 	Paste                       *pasteHintView // after Move to wiki (pasteHint)
 	OldCopy                     string         // after a Move to wiki across stores that kept the old copy (oldCopyNote); "" else
@@ -245,7 +247,7 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 	v := &editView{pageFrame: pageFrame{Slug: slug},
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Store.Layout().LinkedFolder(sv.wk.Access.PlaceOf(slug)),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
-		LeftDraft: left, PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
+		LeftDraft: left, PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, LinkSlug: offer.linkSlug, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		OldCopy:   sv.oldCopyNote(rq, q),
 		TaskLists: sv.wk.Tasks.ListRefsOn(slug, sv.wk.Tasks.TaskListsFor(rq)),
 		CanAssign: sv.canAssign(rq.Who().Name),
@@ -306,6 +308,7 @@ const editorChoiceUnread = "Your choice of editor wasn't kept: the file this wik
 type newPageOffer struct {
 	private, group, on   string
 	spaceNew, sharedHref string
+	linkSlug             string
 	sameName             []string
 }
 
@@ -318,6 +321,19 @@ func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group str
 	}
 	target, group, _ = sv.wk.Pages.LinkNewTarget(rq.User, on, slug)
 	return target, group
+}
+
+// sharedNewOf: the shared page the missing page slug of on's own space is
+// made as instead (LinkSharedTarget); "" where there is none to make.
+func (sv *Server) sharedNewOf(rq *shared.Req, slug, on string) string {
+	target, _ := sv.wk.Pages.LinkSharedTarget(rq.User, on, slug)
+	return target
+}
+
+// sharedNewHref: the editor of the shared page target, made instead of one
+// in the space of the page on, whose link led here.
+func (sv *Server) sharedNewHref(target, on string) string {
+	return mdtext.PathURL("edit", target) + "?from=" + access.NewFrom(sv.wk.Access.PlaceOf(on)) + "&on=" + url.QueryEscape(on)
 }
 
 // sameNameOf: the pages of slug's name elsewhere, when the page on, which
@@ -343,9 +359,19 @@ func (sv *Server) newPageOfferOf(rq *shared.Req, slug string, q url.Values) newP
 	// mean asks of the link's own slug.
 	if link := q.Get("link"); link != "" {
 		if target, group := sv.spaceNewOf(rq, link, on); target == slug {
-			o.spaceNew, o.group = link, group
-			o.sharedHref = mdtext.PathURL("edit", link) + "?from=" + access.NewFrom(sv.wk.Access.PlaceOf(on)) + "&on=" + url.QueryEscape(on)
+			o.spaceNew, o.linkSlug, o.group = link, link, group
+			o.sharedHref = sv.sharedNewHref(link, on)
 			o.sameName = sv.sameNameOf(rq, link, on)
+		}
+		return o
+	}
+	// The page a bare link on a page of the same space names under
+	// SpaceStores: made here, the link as it is; the shared page a click away.
+	if sv.wk.Pages.LinksInSpace(rq.User, on, slug) {
+		o.spaceNew, o.sameName = slug, sv.sameNameOf(rq, slug, on)
+		_, o.group, _ = access.MarkedAs(sv.wk.Access.PlaceOf(on))
+		if target := sv.sharedNewOf(rq, slug, on); target != "" {
+			o.sharedHref = sv.sharedNewHref(target, on)
 		}
 		return o
 	}
@@ -357,6 +383,11 @@ func (sv *Server) newPageOfferOf(rq *shared.Req, slug string, q url.Values) newP
 	// (the same page: the same folder, so the from the link made).
 	if target, _ := sv.spaceNewOf(rq, slug, on); o.private != "" && target == o.private {
 		o.on = on
+		// Come from Make it shared instead: the link named target, and is
+		// pointed here at the first save.
+		if sv.sharedNewOf(rq, target, on) == slug {
+			o.linkSlug = target
+		}
 	}
 	// A new page from a link on a page they may change: pages of its name
 	// elsewhere, one of which the link may have meant (Did you mean).
@@ -433,8 +464,9 @@ func (sv *Server) linkNew(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 }
 
 // pointMadeLink: the save s that makes a page from a missing link, made in
-// the space of the page the link is on (the editor's link_on and
-// link_slug: spaceNewOf), first points that link at it (LinkNewOp), so a
+// the space of the page the link is on or, under SpaceStores, shared
+// instead of there (the editor's link_on and link_slug: spaceNewOf,
+// sharedNewOf), first points that link at it (LinkNewOp), so a
 // stop between leaves a link to the page not made yet, never a page the
 // link misses. A save of a page there, or of another page than the
 // link's, points nothing; a refusal (the link gone, or pointed already by
@@ -444,7 +476,12 @@ func (sv *Server) pointMadeLink(ph shared.PagesHeld, r *http.Request, s *pages.E
 	if s.Current != nil || on == "" || link == "" {
 		return
 	}
-	if target, _ := sv.spaceNewOf(sv.newReq(r), link, on); target == "" || target != s.Slug {
+	rq := sv.newReq(r)
+	target := sv.sharedNewOf(rq, link, on)
+	if target == "" && sv.wk.Store.Layout() != place.SpaceStores { // there only a link from the top, shared on purpose, names a shared page
+		target, _ = sv.spaceNewOf(rq, link, on)
+	}
+	if target == "" || target != s.Slug {
 		return
 	}
 	if _, err := sv.wk.Pages.LinkNewOp(ph, userOf(r), on, link); err != nil && !pagefiles.WrittenAnyway(err) {

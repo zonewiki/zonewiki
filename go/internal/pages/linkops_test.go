@@ -12,6 +12,74 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 )
 
+// linkSharedWiki: dev/notes links to the missing [[idea]]; alice writes in
+// dev, carol reads it alone, bob doesn't see it; all three write in main.
+func linkSharedWiki(t *testing.T) (*Pages, func() string) {
+	t.Helper()
+	pg := movedAcrossWiki(t, map[string]string{"dev/notes": linkSharedText, "dev/there": "# There\n", "main/taken": "# Taken\n"})
+	withGroups(t, pg, nil, "alice", "bob", "carol")
+	writeSpace(t, pg, "dev", "members = alice:owns, carol:reads\n")
+	return pg, func() string { return storeFile(t, pg, filepath.Join(pg.Cfg.Data, "dev", "notes.md")) }
+}
+
+const linkSharedText = "# N\n\n[[Idea]] [[idea|that]] [[x]] [[taken]] [[there]] [[gone]]\n"
+
+// Make it shared instead: every link to the missing page of its own space
+// points at the shared page, in one commit of that space, which names no
+// page of main; main's history has none. And back: Make it a page of @dev.
+func TestLinkNewOpPointsABareLinkAtTheSharedPage(t *testing.T) {
+	t.Parallel()
+	pg, notes := linkSharedWiki(t)
+	ph, alice := sharedtest.HoldPages(t, pg), access.AsUser("alice")
+	mainLog, devLog := movedLinksSaidLog(t, pg, "main"), movedLinksSaidLog(t, pg, "dev")
+	if target, err := pg.LinkNewOp(ph, alice, "dev/notes", "dev/idea"); err != nil || target != "main/idea" {
+		t.Fatalf("%q, %v; want main/idea", target, err)
+	}
+	if got, want := notes(), "# N\n\n[[/main/idea|Idea]] [[/main/idea|that]] [[x]] [[taken]] [[there]] [[gone]]\n"; got != want {
+		t.Errorf("the links: %q, want %q", got, want)
+	}
+	if got := movedLinksSaidLog(t, pg, "main"); got != mainLog {
+		t.Errorf("main's history: %q, was %q", got, mainLog)
+	}
+	added := strings.TrimSuffix(movedLinksSaidLog(t, pg, "dev"), devLog)
+	if strings.Count(added, "\x00") != 1 || strings.Contains(added, "main") {
+		t.Errorf("dev's new commits: %q; want one, naming no page of main", added)
+	}
+	for range 2 { // the second finds the link leading there already
+		if target, err := pg.LinkNewOp(ph, alice, "dev/notes", "main/idea"); err != nil || target != "dev/idea" {
+			t.Fatalf("back: %q, %v; want dev/idea", target, err)
+		}
+		if got := notes(); strings.Contains(got, "main/idea") || !strings.Contains(got, "|that]]") {
+			t.Errorf("back: %q", got)
+		}
+	}
+}
+
+// No link is pointed at a shared page by who may not change its page, nor
+// where either page is there, or none by the name is linked.
+func TestLinkNewOpLeavesALinkItMayNotShare(t *testing.T) {
+	t.Parallel()
+	pg, notes := linkSharedWiki(t)
+	ph := sharedtest.HoldPages(t, pg)
+	devLog := movedLinksSaidLog(t, pg, "dev")
+	for _, c := range []struct{ who, on, slug, why string }{
+		{"carol", "dev/notes", "dev/idea", "carol reads dev alone"},
+		{"bob", "dev/notes", "dev/idea", "bob doesn't see dev"},
+		{"alice", "dev/none", "dev/idea", "no page on"},
+		{"alice", "dev/notes", "dev/there", "dev/there is there"},
+		{"alice", "dev/notes", "dev/taken", "main/taken is there"},
+		{"alice", "dev/notes", "dev/unlinked", "no link to it"},
+		{"alice", "dev/notes", "~/alice/home/idea", "another space's page"},
+	} {
+		if target, err := pg.LinkNewOp(ph, access.AsUser(c.who), c.on, c.slug); err == nil {
+			t.Errorf("%s: %q, want refused", c.why, target)
+		}
+	}
+	if got := notes(); got != linkSharedText || movedLinksSaidLog(t, pg, "dev") != devLog {
+		t.Errorf("dev/notes changed: %q", got)
+	}
+}
+
 // A link to a new shared page, on one of alice's private pages or on a
 // page of a space she writes in, points at the page in that folder; whoever
 // doesn't see the page, reads its space alone, or asks for a page that
@@ -64,7 +132,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		if err != nil || target != c.want {
 			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.on, target, err, c.want)
 		}
-		if got := storeFile(t, cn, c.file); !strings.Contains(got, "[["+c.want+"|plan]]") {
+		if got := storeFile(t, cn, c.file); !strings.Contains(got, "[[/"+c.want+"|/main/plan]]") {
 			t.Errorf("%s: the link isn't repointed: %q", c.on, got)
 		}
 		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))); err == nil || storeHas(cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))) {
