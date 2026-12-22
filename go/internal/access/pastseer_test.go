@@ -51,6 +51,17 @@ func movedHeadSHA(t *testing.T, ac *Access, key string) string {
 	return storetest.HeadSHA(t, ac.Store, key)
 }
 
+// movedHeadAt: that commit with the store that has it, as a log names it:
+// key's, or the one store "" of a wiki kept whole.
+func movedHeadAt(t *testing.T, ac *Access, key string) storage.VersionAt {
+	t.Helper()
+	at := storage.VersionAt{Store: storage.StoreKey(key), ID: storage.Version(movedHeadSHA(t, ac, key))}
+	if store.OpenerInUse() != nil {
+		at.Store = ""
+	}
+	return at
+}
+
 // What a PastSeer asked once is asked anew once other settings are in
 // effect: a request held up past DrainWait sees a change come in, and
 // a reader taken out of a space mustn't go on being told its files from
@@ -81,8 +92,7 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
 	msg := "Change list #secretboard"
 	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr("not json")})
-	sha := storetest.HeadSHA(t, ac.Store, "dev")
-	if got, hidden := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
+	if got, hidden := ac.HideCommitNames(AsUser("bob"), movedHeadAt(t, ac, "dev"), msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
 		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
 	}
 	// In a wiki of its own (a registry before that didn't parse hides too),
@@ -90,7 +100,7 @@ func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 	// so the one above was hidden for the registry, not for the version.
 	ac = movedGitAccess(t)
 	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr(`{"lists":[{"name":"board"}]}`)})
-	if got := ac.HideCommitNames(AsUser("bob"), storage.VersionAt{Store: "dev", ID: storage.Version(storetest.HeadSHA(t, ac.Store, "dev"))}, msg, []string{rel}); got != msg {
+	if got := ac.HideCommitNames(AsUser("bob"), movedHeadAt(t, ac, "dev"), msg, []string{rel}); got != msg {
 		t.Errorf("bob, a registry without the name: %q, want %q", got, msg)
 	}
 }
@@ -141,7 +151,7 @@ func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
 	ac := movedGitAccess(t)
 	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
 	accessLandTexts(t, ac, "alice", "Add list #secretboard", map[string]*string{rel: ptr(`{"lists":[{"name":"secretboard"}]}`)})
-	sha := storetest.HeadSHA(t, ac.Store, "dev")
+	at := movedHeadAt(t, ac, "dev")
 	for _, c := range []struct{ msg, want string }{
 		{"Add list #board", "Add list #board"},
 		{"Add list #secretboard", MsgListChangedHidden.With().String()},
@@ -151,7 +161,7 @@ func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
 			if user == "alice" {
 				want = c.msg
 			}
-			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
+			if got := ac.HideCommitNames(AsUser(user), at, c.msg, []string{rel}); got != want {
 				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
 			}
 		}
