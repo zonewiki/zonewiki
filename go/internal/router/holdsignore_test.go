@@ -42,7 +42,7 @@ func routerHoldsIgnoreRouter(t *testing.T, l place.StoreLayout, keys []Key, file
 		key, inner, ok := place.StoreOf(l, rel)
 		return Key(key), inner, ok
 	}
-	return New(layout, func() []Key { return keys }, open, routerRules).
+	return New(layout, Fixed(keys...), open, routerRules).
 		WithKeeps(func(rel string) bool { return place.StoreKeeps(l, rel) })
 }
 
@@ -67,7 +67,7 @@ func TestHoldsLeavesTheStoresIgnoreFileOut(t *testing.T) {
 		t.Errorf("Folders(~): %q, %v; want %q", got, err, want)
 	}
 	one := routerHoldsIgnoreRouter(t, place.OneStore, []Key{""}, map[string]string{ig: "x\n"})
-	if holds, err := one.holds(context.Background(), ""); err != nil || !holds {
+	if holds, err := one.holds(context.Background(), Listed{}); err != nil || !holds {
 		t.Errorf("the one store with its .gitignore alone: holds %v, %v; want true", holds, err)
 	}
 }

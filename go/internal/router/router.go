@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
@@ -39,23 +40,57 @@ type Opener func(key Key, prefix string, rules storage.NameRules) (storage.Store
 // with the store's key.
 var ErrStore = errors.New("a part of the wiki can't be read now")
 
-// Router: the wiki's stores, by key (keys, a test's fixed list or the
-// wiki's), each opened by open on its first call and kept; one that
-// couldn't be opened fails its own key's calls with why and every
-// listing that reaches it (never a part of the list), tried again on the
-// next call; the other keys answer. A rel in no store (layout's false, or
-// a key not among keys) is not there to a read, a bad name to a write,
-// and nothing to a listing. It is storage.Pages, Taken, PagePath, Files
-// and Size; never a storage.History: a history is one store's
-// (HistoryOf, HistoryAt).
+// ErrGone: a store of the wiki that a call was to ask, or asked, isn't
+// one of its stores any more, or left and came back meanwhile (a space
+// moved, ended or made private): what the call has may lack its part.
+// Never storage.ErrNotExist, and its text names no store.
+var ErrGone = errors.New("a store of the wiki went while it was asked")
+
+// Listed: a store as the wiki lists it now: its key, and the mark it
+// got when it entered the list, another each time it enters, so a store
+// that left and came back isn't taken for the one before.
+type Listed struct {
+	Key  Key
+	Mark uint64
+}
+
+// Stores: the wiki's stores as they are now, keys and marks read
+// together, a list nobody changes after; an error where they can't be
+// told: every call fails with it then, never as over no stores.
+type Stores func() ([]Listed, error)
+
+// Fixed: the stores keys names, the same for the router's life: a
+// question over the stores of one moment, a test's.
+func Fixed(keys ...Key) Stores {
+	ls := make([]Listed, len(keys))
+	for i, key := range keys {
+		ls[i].Key = key
+	}
+	return func() ([]Listed, error) { return ls, nil }
+}
+
+// Router: the wiki's stores, by key, each opened by open on its first
+// call and kept; one that couldn't be opened fails its own key's calls
+// with why and every listing that reaches it (never a part of the list),
+// tried again on the next call; the other keys answer. The list of them
+// (stores) may change while the router lives: a call works on the list
+// as it began (list), and one that reaches a store gone from it since
+// fails (ErrGone). A store that left and came back (its mark) is opened
+// anew, the one opened before only dropped, not closed: it may still be
+// asked, and the git store holds nothing open. So a wiki whose list
+// changes must have no store that does (an io.Closer), as such a one is
+// closed by Close alone. A rel in no store (layout's false, or a key not
+// listed) is not there to a read, a bad name to a write, and nothing to a
+// listing. It is storage.Pages, Taken, PagePath, Files and Size; never a
+// storage.History: a history is one store's (HistoryOf, HistoryAt).
 type Router struct {
 	layout Layout
-	keys   func() []Key
+	stores Stores // read by list alone
 	open   Opener
 	rules  storage.NameRules
 
 	// unmade: the folder of a store the wiki lists that isn't made yet
-	// (WithUnmade); nil: such a key is no one's, as any not among keys.
+	// (WithUnmade); nil: such a key is no one's, as any not listed.
 	unmade Unmade
 	// way: the way to a store's folder judged before every call handed
 	// to it (WithWay); nil: no way to judge (a test's stores).
@@ -67,6 +102,15 @@ type Router struct {
 	mu     sync.Mutex
 	opened map[Key]Entry
 	closed bool // Close: no store opened again (ErrClosed)
+	// frozen: the list as Close found it, which a closed router keeps:
+	// its stores answer ErrClosed, never "none".
+	frozen atomic.Pointer[frozenList]
+}
+
+// frozenList: what a closed router's list answers.
+type frozenList struct {
+	stores []Listed
+	err    error
 }
 
 // ErrClosed: a call to a router after its Close: it opens no store
@@ -91,6 +135,8 @@ type Entry struct {
 	// through Raw itself (a store made ready for one landing, a landing
 	// of files on disk).
 	Rels Rels
+
+	mark uint64 // its Listed's as it was opened
 }
 
 // Rels: how the names of a store that holds the wiki's folder differ
@@ -143,14 +189,15 @@ func (r Rels) Out(d storage.Landed) storage.Landed {
 	return r.n.landed(d)
 }
 
-// New: the router over the stores keys names, a rel's store told by
-// layout, each opened by open on rules.Below of its folder.
-func New(layout Layout, keys func() []Key, open Opener, rules storage.NameRules) *Router {
-	return &Router{layout: layout, keys: keys, open: open, rules: rules, opened: map[Key]Entry{}}
+// New: the router over stores, a rel's store told by layout, each
+// opened by open on rules.Below of its folder. stores is asked in every
+// call, without r.mu but for its own lock.
+func New(layout Layout, stores Stores, open Opener, rules storage.NameRules) *Router {
+	return &Router{layout: layout, stores: stores, open: open, rules: rules, opened: map[Key]Entry{}}
 }
 
-// Unmade: the folder the store key would have, which keys lacks: one
-// the wiki lists that its first write makes, nothing at its place yet;
+// Unmade: the folder the store key would have, which isn't listed: one
+// the settings list that its first write makes, nothing at its place yet;
 // an error where it is no such store (storage.ErrNotExist: not listed)
 // or that can't be told. It makes nothing.
 type Unmade func(key Key) (root string, err error)
@@ -196,8 +243,96 @@ func joinKey(key Key, inner string) string {
 	return folderOf(key) + "/" + inner
 }
 
-// Keys: the stores the wiki is kept in, as keys names them now.
-func (r *Router) Keys() []Key { return r.keys() }
+// list: the stores as they are now (stores), or as Close found them; an
+// error where they can't be told, never one that reads as "not there".
+// The one reader of stores: a call reads the list once, as it begins, and
+// again only to see whether a store it asks is still listed (gone) or was
+// made meanwhile (storeOf, PagePath). The list now is read before the
+// frozen one, so a list changed after Close is never taken for the
+// router's. A page moved while a listing runs, from a store it has not
+// asked yet into one made since, is in neither part and no error says so,
+// as with a move between two stores listed all along.
+func (r *Router) list() ([]Listed, error) {
+	ls, err := r.stores()
+	if f := r.frozen.Load(); f != nil {
+		ls, err = f.stores, f.err
+	}
+	if err != nil {
+		return nil, reachable(err)
+	}
+	return ls, nil
+}
+
+// Keys: the stores the wiki is kept in now; where that can't be told, the
+// one key "", whose every call fails with why: never none, which would
+// read as an empty wiki.
+func (r *Router) Keys() []Key {
+	ls, err := r.list()
+	if err != nil {
+		return []Key{""}
+	}
+	keys := make([]Key, len(ls))
+	for i, l := range ls {
+		keys[i] = l.Key
+	}
+	return keys
+}
+
+// listedAs: the store key in ls; false where it isn't there.
+func listedAs(ls []Listed, key Key) (Listed, bool) {
+	i := slices.IndexFunc(ls, func(l Listed) bool { return l.Key == key })
+	if i < 0 {
+		return Listed{}, false
+	}
+	return ls[i], true
+}
+
+// reachedOf: the stores of ls that hold names in reaches (compared in
+// any case where fold), in ls' order; the store "" always: it holds what
+// no other does.
+func reachedOf(ls []Listed, in storage.Scope, fold bool) []Listed {
+	var out []Listed
+	for _, l := range ls {
+		if l.Key != "" {
+			if _, reached := Below(folderOf(l.Key)).Scope(in, fold); !reached {
+				continue
+			}
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// gone: ErrGone where one of asked, from a call's list, isn't listed any
+// more or entered again since (its mark), with its key; the list's error.
+func (r *Router) gone(asked ...Listed) (Key, error) {
+	if len(asked) == 0 {
+		return "", nil
+	}
+	ls, err := r.list()
+	if err != nil {
+		return asked[0].Key, err
+	}
+	for _, l := range asked {
+		if !slices.Contains(ls, l) {
+			return l.Key, ErrGone
+		}
+	}
+	return "", nil
+}
+
+// whole: nil where every store asked is listed as it was when the call
+// began: the check at the end of each call that could answer empty, none,
+// false or a sum, as a store whose folder goes under a walk reads as
+// empty, not as an error; else the call's error (failed). Not asked where
+// the caller ended the walk itself: it has its answer.
+func (r *Router) whole(asked ...Listed) error {
+	key, err := r.gone(asked...)
+	if err != nil {
+		return r.failed(key, err)
+	}
+	return nil
+}
 
 // Rules: the name rules the router opens its stores on, for a router
 // opened again on the same (a store made on its first write).
@@ -209,9 +344,34 @@ func (r *Router) Rules() storage.NameRules { return r.rules }
 // store answers, which stays opened: the way may be put right again);
 // ErrClosed after Close.
 func (r *Router) Store(key Key) (Entry, error) {
-	if !slices.Contains(r.keys(), key) {
-		return Entry{}, fmt.Errorf("%q is none of the wiki's stores: %w", key, storage.ErrNotExist)
+	l, err := r.listed(key)
+	if err != nil {
+		return Entry{}, err
 	}
+	return r.entry(l)
+}
+
+// listed: the store key as listed now; an error naming key
+// (storage.ErrNotExist) where it isn't, the list's where it can't be told.
+func (r *Router) listed(key Key) (Listed, error) {
+	ls, err := r.list()
+	if err != nil {
+		return Listed{}, err
+	}
+	l, ok := listedAs(ls, key)
+	if !ok {
+		return Listed{}, fmt.Errorf("%q is none of the wiki's stores: %w", key, storage.ErrNotExist)
+	}
+	return l, nil
+}
+
+// entry: the store l, from a call's list, as Store gives it; ErrGone
+// where it isn't listed so any more.
+func (r *Router) entry(l Listed) (Entry, error) {
+	if _, err := r.gone(l); err != nil {
+		return Entry{}, err
+	}
+	key := l.Key
 	if r.way != nil {
 		if err := r.way(key); err != nil {
 			return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %w", key, reachable(err))
@@ -222,7 +382,7 @@ func (r *Router) Store(key Key) (Entry, error) {
 	if r.closed {
 		return Entry{}, ErrClosed
 	}
-	if e, ok := r.opened[key]; ok {
+	if e, ok := r.opened[key]; ok && e.mark == l.Mark {
 		return e, nil
 	}
 	prefix := folderOf(key)
@@ -233,15 +393,19 @@ func (r *Router) Store(key Key) (Entry, error) {
 	case err != nil:
 		return Entry{}, fmt.Errorf("the store of %q couldn't be opened: %w", key, reachable(err))
 	}
-	e := Entry{Key: key, Prefix: prefix, Raw: raw, Store: under(prefix, raw), Rels: RelsOf(key)}
+	e := Entry{Key: key, Prefix: prefix, Raw: raw, Store: under(prefix, raw), Rels: RelsOf(key), mark: l.Mark}
 	r.opened[key] = e
 	return e, nil
 }
 
 // Close: every store opened closed where it holds something open
 // (io.Closer), and forgotten; the first error. The router is closed for
-// good: a later call opens no store but fails (ErrClosed).
+// good: a later call opens no store but fails (ErrClosed), over the list
+// as it was now, whatever becomes of the wiki's (so whoever empties that
+// closes the router first).
 func (r *Router) Close() error {
+	ls, err := r.stores()
+	r.frozen.CompareAndSwap(nil, &frozenList{ls, err})
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.closed = true
@@ -257,22 +421,43 @@ func (r *Router) Close() error {
 	return first
 }
 
-// keyOf: the store rel is kept in; false where it is no one's.
-func (r *Router) keyOf(rel string) (Key, bool) {
+// keyOf: the store of ls rel is kept in; false where it is no one's.
+func (r *Router) keyOf(ls []Listed, rel string) (Listed, bool) {
 	key, _, ok := r.layout(rel)
-	return key, ok && slices.Contains(r.keys(), key)
+	if !ok {
+		return Listed{}, false
+	}
+	return listedAs(ls, key)
 }
 
 // storeOf: the store rel is kept in, with the wiki's names; false where
 // rel is no one's; an error where its store can't be opened, or where
 // its store isn't made and its place can't be told empty (unmadeRead).
+// The list is read again once that is told, whatever it was: a store made
+// meanwhile answers itself.
 func (r *Router) storeOf(ctx context.Context, rel string) (storage.Store, bool, error) {
-	key, ok := r.keyOf(rel)
-	if !ok {
-		return nil, false, r.unmadeRead(ctx, rel)
+	l, ok, err := r.keyNow(rel)
+	if err == nil && !ok {
+		unmade := r.unmadeRead(ctx, rel)
+		if l, ok, err = r.keyNow(rel); err == nil && !ok {
+			return nil, false, unmade
+		}
 	}
-	e, err := r.Store(key)
+	if err != nil {
+		return nil, false, err
+	}
+	e, err := r.entry(l)
 	return e.Store, true, err
+}
+
+// keyNow: keyOf in the list as it is now; the list's error.
+func (r *Router) keyNow(rel string) (Listed, bool, error) {
+	ls, err := r.list()
+	if err != nil {
+		return Listed{}, false, err
+	}
+	l, ok := r.keyOf(ls, rel)
+	return l, ok, nil
 }
 
 // HistoryOf: the history of the store key, its rels the wiki's; an
@@ -280,12 +465,19 @@ func (r *Router) storeOf(ctx context.Context, rel string) (storage.Store, bool, 
 // be opened one naming no store (failed: the cause logged, as it can
 // hold the store's path), but the one of a wiki kept whole.
 func (r *Router) HistoryOf(key Key) (storage.History, error) {
-	e, err := r.Store(key)
-	switch {
-	case err != nil && slices.Contains(r.keys(), key):
-		return nil, r.failed(key, err)
-	case err != nil:
+	l, err := r.listed(key)
+	if err != nil {
 		return nil, err
+	}
+	return r.historyOf(l)
+}
+
+// historyOf: the history of the store l, from a call's list; its error
+// names no store (failed).
+func (r *Router) historyOf(l Listed) (storage.History, error) {
+	e, err := r.entry(l)
+	if err != nil {
+		return nil, r.failed(l.Key, err)
 	}
 	return e.Store, nil
 }
@@ -293,35 +485,38 @@ func (r *Router) HistoryOf(key Key) (storage.History, error) {
 // HistoryAt: the store rel is kept in and its history; storage.ErrNotExist
 // where rel is no one's.
 func (r *Router) HistoryAt(rel string) (Key, storage.History, error) {
-	key, ok := r.keyOf(rel)
-	if !ok {
+	l, ok, err := r.keyNow(rel)
+	switch {
+	case err != nil:
+		return "", nil, err
+	case !ok:
 		return "", nil, storage.ErrNotExist
 	}
-	h, err := r.HistoryOf(key)
-	return key, h, err
+	h, err := r.historyOf(l)
+	return l.Key, h, err
 }
 
 // EachHistory: ask of the history of each store ask.In reaches (in
 // keys' order, its rels the wiki's), its folders compared in any case
 // where ask.Fold (as a store's Log reads them), each to answer its part
 // of ask; the first error ends it, the whole call's (failed: naming no
-// store but "").
+// store but ""), and so does a store asked that went meanwhile (whole).
 func (r *Router) EachHistory(ask storage.LogAsk, each func(key Key, h storage.History) error) error {
-	for _, key := range r.keys() {
-		if key != "" {
-			if _, reached := Below(folderOf(key)).Scope(ask.In, ask.Fold); !reached {
-				continue
-			}
-		}
-		e, err := r.Store(key)
+	ls, err := r.list()
+	if err != nil {
+		return err
+	}
+	ls = reachedOf(ls, ask.In, ask.Fold)
+	for _, l := range ls {
+		e, err := r.entry(l)
 		if err == nil {
-			err = each(key, e.Store)
+			err = each(l.Key, e.Store)
 		}
 		if err != nil {
-			return r.failed(key, err)
+			return r.failed(l.Key, err)
 		}
 	}
-	return nil
+	return r.whole(ls...)
 }
 
 // Version: the version text names (storage.ParseVersionAt) and its
@@ -333,7 +528,7 @@ func (r *Router) EachHistory(ask storage.LogAsk, each func(key Key, h storage.Hi
 // an unknown store reads as an unknown version; no other store is asked.
 func (r *Router) Version(text string) (storage.VersionAt, storage.History, bool) {
 	v, ok := storage.ParseVersionAt(text)
-	if !ok || !slices.Contains(r.keys(), v.Store) {
+	if !ok {
 		return storage.VersionAt{}, nil, false
 	}
 	h, err := r.HistoryOf(v.Store)
@@ -362,10 +557,15 @@ func (r *Router) For(l storage.Landing) (Key, error) {
 	if len(rels) == 0 {
 		return "", fmt.Errorf("a change that names no file: %w", storage.ErrBadName)
 	}
+	ls, err := r.list()
+	if err != nil {
+		return "", err
+	}
 	var key Key
 	var keyRel string
 	for _, rel := range rels {
-		k, ok := r.keyOf(rel)
+		l, ok := r.keyOf(ls, rel)
+		k := l.Key
 		switch {
 		case !ok:
 			return "", fmt.Errorf("%q is in none of the wiki's stores: %w", rel, storage.ErrBadName)
@@ -408,13 +608,20 @@ func (r *Router) Stat(ctx context.Context, slug string) (storage.PageInfo, error
 // storage.ErrNoFile where its store keeps no page as a file.
 func (r *Router) PagePath(ctx context.Context, slug string) (string, error) {
 	key, inner, ok := r.layout(slug)
-	switch {
-	case !ok:
+	if !ok {
 		return "", storage.ErrNotExist
-	case !slices.Contains(r.keys(), key):
-		return r.unmadePath(ctx, key, inner)
 	}
-	e, err := r.Store(key)
+	l, ok, err := r.keyNow(slug)
+	if err == nil && !ok {
+		p, unmade := r.unmadePath(ctx, key, inner)
+		if l, ok, err = r.keyNow(slug); err == nil && !ok { // read again, as storeOf's
+			return p, unmade
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	e, err := r.entry(l)
 	if err != nil {
 		return "", err
 	}
@@ -427,12 +634,12 @@ func (r *Router) PagePath(ctx context.Context, slug string) (string, error) {
 	return p.PagePath(ctx, inner)
 }
 
-// unmadePath: the file of the page inner in the store key, which keys
-// lacks, where unmade names its folder: there or not, as a made git
+// unmadePath: the file of the page inner in the store key, which isn't
+// listed, where unmade names its folder: there or not, as a made git
 // store's PagePath gives it (the name rules below key pass inner, as its
 // judge asks). storage.ErrNotExist without unmade and for a name the
-// rules refuse; ErrClosed after Close (a store made since closes the
-// router, which mustn't say "not made" for it); unmade's error. unmade
+// rules refuse; ErrClosed after Close (its list is of that moment, so it
+// mustn't say "not made" for a store made since); unmade's error. unmade
 // is asked without r.mu.
 func (r *Router) unmadePath(ctx context.Context, key Key, inner string) (string, error) {
 	if r.unmade == nil {
@@ -454,7 +661,7 @@ func (r *Router) unmadePath(ctx context.Context, key Key, inner string) (string,
 	return filepath.Join(root, filepath.FromSlash(inner)+".md"), nil
 }
 
-// unmadeRead: why a read of rel, in no store of keys, isn't "nothing
+// unmadeRead: why a read of rel, in no store listed, isn't "nothing
 // there" (nil where it is): where the layout names its store and unmade
 // is set, unmade's error but its storage.ErrNotExist (no list names
 // the store): something at the store's place, or a registry that can't
@@ -548,21 +755,24 @@ var errNoGrep = errors.New("the store has no grep of its own")
 // fanOut: ask of each store in reaches, in keys' order, until one's
 // see answered false (more): their skips joined (storage.Skipped, each
 // without the store's name, its entries the wiki's rels; the store ""'s
-// error as it is); any other error, or a store that can't be opened, the
-// whole call's (failed).
+// error as it is); any other error, a store that can't be opened, or one
+// asked that went meanwhile (whole, but where see ended it), the whole
+// call's (failed), never joined with a skip, which would read as "all
+// else was handed out".
 func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) error {
+	ls, err := r.list()
+	if err != nil {
+		return err
+	}
+	ls = reachedOf(ls, in, false)
 	more := true
 	var skips []error
-	for _, key := range r.keys() {
+	for _, l := range ls {
 		if !more {
 			break
 		}
-		if key != "" {
-			if _, reached := Below(folderOf(key)).Scope(in, false); !reached {
-				continue
-			}
-		}
-		e, err := r.Store(key)
+		key := l.Key
+		e, err := r.entry(l)
 		if err == nil {
 			err = ask(e, &more)
 		}
@@ -577,6 +787,11 @@ func (r *Router) fanOut(in storage.Scope, ask func(e Entry, more *bool) error) e
 			skips = append(skips, err)
 		default:
 			skips = append(skips, sk)
+		}
+	}
+	if more {
+		if err := r.whole(ls...); err != nil {
+			return err
 		}
 	}
 	if len(skips) == 1 {
@@ -628,42 +843,56 @@ func reachable(err error) error {
 // where under is a store's folder or below one; else from the keys, the
 // next folder toward each store's, where that store holds something
 // ("" → "main", "dev", "~"; "~" → each user's; "~/alice" → her
-// spaces'). A store that can't say fails the whole (failed).
+// spaces'). A store that can't say, or went meanwhile (whole), fails the
+// whole (failed).
 func (r *Router) Folders(ctx context.Context, under string) ([]string, error) {
-	if key, ok := r.folderKey(under); ok {
-		e, err := r.Store(key)
+	ls, err := r.list()
+	if err != nil {
+		return nil, err
+	}
+	if l, ok := folderKey(ls, under); ok {
+		e, err := r.entry(l)
 		if err != nil {
 			return nil, err
 		}
-		return e.Store.Folders(ctx, under)
+		folders, err := e.Store.Folders(ctx, under)
+		if gone := r.whole(l); gone != nil {
+			return nil, gone
+		}
+		return folders, err
 	}
 	var out []string
-	for _, key := range r.keys() {
-		next, ok := nextToward(under, folderOf(key))
+	var asked []Listed
+	for _, l := range ls {
+		next, ok := nextToward(under, folderOf(l.Key))
 		if !ok || slices.Contains(out, next) {
 			continue
 		}
-		holds, err := r.holds(ctx, key)
+		asked = append(asked, l)
+		holds, err := r.holds(ctx, l)
 		if err != nil {
-			return nil, r.failed(key, err)
+			return nil, r.failed(l.Key, err)
 		}
 		if holds {
 			out = append(out, next)
 		}
 	}
+	if err := r.whole(asked...); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
-// folderKey: the store whose folder is folder or holds it; false where
-// folder lies above every store's, or beside them.
-func (r *Router) folderKey(folder string) (Key, bool) {
-	for _, key := range r.keys() {
-		k := folderOf(key)
+// folderKey: the store of ls whose folder is folder or holds it; false
+// where folder lies above every store's, or beside them.
+func folderKey(ls []Listed, folder string) (Listed, bool) {
+	for _, l := range ls {
+		k := folderOf(l.Key)
 		if k == "" || folder == k || strings.HasPrefix(folder, k+"/") {
-			return key, true
+			return l, true
 		}
 	}
-	return "", false
+	return Listed{}, false
 }
 
 // nextToward: the folder directly in under on the way to the folder
@@ -686,15 +915,15 @@ func nextToward(under, key string) (string, bool) {
 	return under + "/" + first, true
 }
 
-// holds: the store key holds a page or a file somewhere (a folder below
+// holds: the store l holds a page or a file somewhere (a folder below
 // its top that holds one, a file at its top, or a task file, which lies
 // in a _tasks folder no page folder's rule takes: a removed private
 // space with its tasks alone still holds them); an error where it can't
 // say, never false then. A file at its top that the store keeps for
 // itself (WithKeeps: a space's store's .gitignore, made with its
 // history) is none.
-func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
-	e, err := r.Store(key)
+func (r *Router) holds(ctx context.Context, l Listed) (bool, error) {
+	e, err := r.entry(l)
 	if err != nil {
 		return false, err
 	}
@@ -706,7 +935,7 @@ func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if slices.ContainsFunc(files, func(f storage.FileInfo) bool { return r.keeps == nil || !r.keeps(joinKey(key, f.Rel)) }) {
+	if slices.ContainsFunc(files, func(f storage.FileInfo) bool { return r.keeps == nil || !r.keeps(joinKey(l.Key, f.Rel)) }) {
 		return true, nil
 	}
 	tasks := false
@@ -721,30 +950,33 @@ func (r *Router) holds(ctx context.Context, key Key) (bool, error) {
 // in any case (storage.Store's Taken): where rel is a store's folder or
 // above one (each part compared with strings.EqualFold), that store's
 // folder; below one, that store's answer. Any store's error is the
-// error (failed), never false; a rel no store's folder is like, nothing.
+// error (failed), never false, a store's asked that went meanwhile too
+// (whole); a rel no store's folder is like, nothing.
 // The store "" holds every rel: its answer as it is.
 func (r *Router) Taken(ctx context.Context, rel string) (bool, error) {
-	if slices.Contains(r.keys(), "") {
-		e, err := r.Store("")
-		if err != nil {
-			return false, err
-		}
-		return e.Raw.Taken(ctx, rel)
+	ls, err := r.list()
+	if err != nil {
+		return false, err
+	}
+	if l, ok := listedAs(ls, ""); ok {
+		return r.takenWhole(ctx, l, rel)
 	}
 	if !storage.CleanRel(rel) {
 		return false, fmt.Errorf("%q: %w", rel, storage.ErrBadName)
 	}
 	parts := strings.Split(rel, "/")
 	var first error
-	for _, key := range r.keys() {
-		kp := strings.Split(folderOf(key), "/")
+	var asked []Listed
+	for _, l := range ls {
+		kp := strings.Split(folderOf(l.Key), "/")
 		switch {
 		case len(parts) <= len(kp) && foldedLead(parts, kp):
 			return true, nil // the store's folder lies at rel or below it
 		case len(parts) <= len(kp) || !foldedLead(kp, parts):
 			continue
 		}
-		e, err := r.Store(key)
+		asked = append(asked, l)
+		e, err := r.entry(l)
 		taken := false
 		if err == nil {
 			inner := strings.Join(parts[len(kp):], "/")
@@ -752,12 +984,27 @@ func (r *Router) Taken(ctx context.Context, rel string) (bool, error) {
 		}
 		switch {
 		case err != nil && first == nil:
-			first = r.failed(key, err)
+			first = r.failed(l.Key, err)
 		case taken:
 			return true, nil
 		}
 	}
+	if first == nil {
+		first = r.whole(asked...)
+	}
 	return false, first
+}
+
+// takenWhole: Taken of rel in l, the store "" of a wiki kept whole.
+func (r *Router) takenWhole(ctx context.Context, l Listed, rel string) (bool, error) {
+	e, err := r.entry(l)
+	if err != nil {
+		return false, err
+	}
+	if taken, err := e.Raw.Taken(ctx, rel); err != nil || taken {
+		return taken, err
+	}
+	return false, r.whole(l)
 }
 
 // foldedLead: lead's parts lead all's, compared in any case.
@@ -771,19 +1018,27 @@ func foldedLead(lead, all []string) bool {
 }
 
 // Size: the bytes every store's content holds now, summed; any store's
-// error is the error (failed), never a smaller figure.
+// error is the error (failed), one gone meanwhile too (whole), never a
+// smaller figure.
 func (r *Router) Size(ctx context.Context) (int64, error) {
+	ls, err := r.list()
+	if err != nil {
+		return 0, err
+	}
 	var sum int64
-	for _, key := range r.keys() {
-		e, err := r.Store(key)
+	for _, l := range ls {
+		e, err := r.entry(l)
 		var n int64
 		if err == nil {
 			n, err = e.Store.Size(ctx)
 		}
 		if err != nil {
-			return 0, r.failed(key, err)
+			return 0, r.failed(l.Key, err)
 		}
 		sum += n
+	}
+	if err := r.whole(ls...); err != nil {
+		return 0, err
 	}
 	return sum, nil
 }
@@ -819,17 +1074,26 @@ func (f routerFiles) Stat(ctx context.Context, rel string) (storage.FileInfo, er
 }
 
 // List: the files directly in folder, its store's; none where folder lies
-// above every store's folder, or beside them (no one's file lies there).
+// above every store's folder, or beside them (no one's file lies there);
+// an error where the store went meanwhile (whole).
 func (f routerFiles) List(ctx context.Context, folder string) ([]storage.FileInfo, error) {
-	key, ok := f.r.folderKey(folder)
-	if !ok {
-		return nil, nil
-	}
-	e, err := f.r.Store(key)
+	ls, err := f.r.list()
 	if err != nil {
 		return nil, err
 	}
-	return e.Store.Files().List(ctx, folder)
+	l, ok := folderKey(ls, folder)
+	if !ok {
+		return nil, nil
+	}
+	e, err := f.r.entry(l)
+	if err != nil {
+		return nil, err
+	}
+	files, err := e.Store.Files().List(ctx, folder)
+	if gone := f.r.whole(l); gone != nil {
+		return nil, gone
+	}
+	return files, err
 }
 
 // Entries: the entries within in of every store it reaches.

@@ -90,7 +90,7 @@ func routerRoots(t *testing.T, broken map[Key]error) (*Router, string) {
 		dir := filepath.Join(data, filepath.FromSlash(prefix))
 		return gitstore.Open(dir, rules, gitstore.Options{Git: routerGit{gitrepo.Repo{Dir: dir}}})
 	}
-	return New(routerSpaces, func() []Key { return routerKeys }, open, routerRules), data
+	return New(routerSpaces, Fixed(routerKeys...), open, routerRules), data
 }
 
 // routerGitIn: git run in dir, its output; the test fails where git does.
@@ -318,7 +318,7 @@ func TestRouterJoinsTheStoresSkips(t *testing.T) {
 	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return routerListing{errs: errs, key: key}, nil
 	}
-	r := New(routerSpaces, func() []Key { return []Key{"dev", "~/alice/journal"} }, open, routerRules)
+	r := New(routerSpaces, Fixed("dev", "~/alice/journal"), open, routerRules)
 	got, err := routerNames(r, storage.Whole())
 	sk, ok := storage.SkippedOf(err)
 	if !ok || !slices.Equal(got, []string{"dev/p", "~/alice/journal/p"}) || !slices.Equal(sk.Pages, []string{"dev/s", "~/alice/journal/t"}) {
@@ -399,7 +399,7 @@ func TestRouterOneStoreHandsTheStoreOut(t *testing.T) {
 		key, inner, ok := place.StoreOf(place.OneStore, rel)
 		return Key(key), inner, ok
 	}
-	r := New(oneStore, func() []Key { return []Key{""} }, open, routerRules)
+	r := New(oneStore, Fixed(""), open, routerRules)
 	e, err := r.Store("")
 	if err != nil || e.Store != storage.Store(raw) || e.Raw != storage.Store(raw) {
 		t.Fatalf("Store(\"\"): %+v, %v; want the store as opened", e, err)
@@ -436,7 +436,7 @@ func TestRouterOneStoreKeepsItsErrors(t *testing.T) {
 	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return routerListing{errs: errs, key: key}, refused
 	}
-	r := New(func(rel string) (Key, string, bool) { return "", rel, true }, func() []Key { return []Key{""} }, open, routerRules)
+	r := New(func(rel string) (Key, string, bool) { return "", rel, true }, Fixed(""), open, routerRules)
 	for _, want := range []error{fire, skips} {
 		errs[""] = want
 		if _, err := routerNames(r, storage.Whole()); err != want {
@@ -444,7 +444,7 @@ func TestRouterOneStoreKeepsItsErrors(t *testing.T) {
 		}
 	}
 	refused = errors.New("no folder")
-	r = New(func(rel string) (Key, string, bool) { return "", rel, true }, func() []Key { return []Key{""} }, open, routerRules)
+	r = New(func(rel string) (Key, string, bool) { return "", rel, true }, Fixed(""), open, routerRules)
 	if _, err := routerNames(r, storage.Whole()); err == nil || err.Error() != "the pages' store couldn't be opened: no folder" {
 		t.Errorf("Names in an unopened store: %v", err)
 	}
@@ -463,7 +463,7 @@ func TestRouterOneStoreTakenIsTheStores(t *testing.T) {
 		return gitstore.Open(dir, routerRules, gitstore.Options{NoHistory: true})
 	}
 	oneStore := func(rel string) (Key, string, bool) { return "", rel, true }
-	r := New(oneStore, func() []Key { return []Key{""} }, open, routerRules)
+	r := New(oneStore, Fixed(""), open, routerRules)
 	for rel, want := range map[string]bool{"idea.md": true, "Idea.MD": true, "free.md": false} {
 		if got, err := r.Taken(ctx, rel); err != nil || got != want {
 			t.Errorf("Taken(%q): %v, %v; want %v", rel, got, err, want)
@@ -486,20 +486,20 @@ func TestRouterListingNeverReadsAsNotThere(t *testing.T) {
 		}
 		return routerListing{errs: errs, key: key}, nil
 	}
-	r := New(routerSpaces, func() []Key { return keys }, open, routerRules)
+	r := New(routerSpaces, Fixed(keys...), open, routerRules)
 	if _, err := routerNames(r, storage.Whole()); !errors.Is(err, ErrStore) || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("a store's ErrNotExist: %v reads as not there %v", err, errors.Is(err, storage.ErrNotExist))
 	}
 
-	r = New(routerSpaces, func() []Key { return keys }, open, routerRules)
+	r = New(routerSpaces, func() ([]Listed, error) { return Fixed(keys...)() }, open, routerRules)
 	errs["dev"] = nil
 	err := r.Names(context.Background(), storage.Whole(), func(string) bool { keys = []Key{"main"}; return true })
 	keys = []Key{"main", "dev"}
-	if !errors.Is(err, ErrStore) || errors.Is(err, storage.ErrNotExist) {
+	if !errors.Is(err, ErrStore) || !errors.Is(err, ErrGone) || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("a store dropped mid-listing: %v skipped or reads as not there", err)
 	}
 
-	r = New(routerSpaces, func() []Key { return keys }, open, routerRules)
+	r = New(routerSpaces, Fixed(keys...), open, routerRules)
 	for _, cause := range []error{os.ErrPermission, storage.ErrNotExist} {
 		refused = cause
 		_, err := routerNames(r, storage.Whole())
@@ -513,7 +513,7 @@ func TestRouterListingNeverReadsAsNotThere(t *testing.T) {
 		}
 	}
 
-	top := New(routerSpaces, func() []Key { return []Key{""} }, func(Key, string, storage.NameRules) (storage.Store, error) {
+	top := New(routerSpaces, Fixed(""), func(Key, string, storage.NameRules) (storage.Store, error) {
 		return nil, storage.ErrNotExist
 	}, routerRules)
 	if _, err := top.Store(""); err == nil || errors.Is(err, storage.ErrNotExist) {
@@ -570,7 +570,7 @@ func TestRouterRoutesFilesAndCloses(t *testing.T) {
 		opened++
 		return routerClosing{routerListing{key: key}, &closed}, nil
 	}
-	c := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, open, routerRules)
+	c := New(routerSpaces, Fixed("main", "dev"), open, routerRules)
 	if _, err := c.PagePath(ctx, "dev/p"); !errors.Is(err, storage.ErrNoFile) {
 		t.Errorf("PagePath in a store of no files: %v", err)
 	}

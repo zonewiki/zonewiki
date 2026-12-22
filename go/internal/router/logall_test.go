@@ -80,7 +80,7 @@ func logAllRouter(keys []Key, logs map[Key][]storage.Change, broken map[Key]erro
 	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return logAllStore{changes: logs[key], asks: asks[key], err: broken[key]}, nil
 	}
-	return New(routerSpaces, func() []Key { return keys }, open, routerRules), asks
+	return New(routerSpaces, Fixed(keys...), open, routerRules), asks
 }
 
 // logAllRead: the merged log of r for ask, as "id@key" each, and its error.
@@ -208,7 +208,7 @@ func TestRouterLogAllFailsClosed(t *testing.T) {
 	} else if leak := routerLeaks(err, "dev"); leak != "" {
 		t.Errorf("LogAll's error %q names %q", err, leak)
 	}
-	unopened := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+	unopened := New(routerSpaces, Fixed("main", "dev"), func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		if key == "dev" {
 			return nil, cause
 		}
@@ -217,7 +217,7 @@ func TestRouterLogAllFailsClosed(t *testing.T) {
 	if got, err := logAllRead(unopened, storage.LogAll{In: storage.Whole()}); !errors.Is(err, ErrStore) || len(got) != 0 {
 		t.Errorf("LogAll, dev unopened: %q, %v; want ErrStore and no row", got, err)
 	}
-	noBatch := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+	noBatch := New(routerSpaces, Fixed("main", "dev"), func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		s := logAllStore{changes: logs[key], asks: &[]storage.LogAsk{}}
 		if key == "dev" {
 			s.changes, s.batchErr = logAllChanges("a", 2), cause
@@ -277,7 +277,7 @@ func TestRouterLogAllAsksAStoreWithoutABound(t *testing.T) {
 	t.Parallel()
 	asks := map[Key]*[]storage.LogAsk{"main": {}, "dev": {}}
 	logs := map[Key][]storage.Change{"main": logAllChanges("xy", 50, 30), "dev": logAllChanges("a", 1)}
-	r := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
+	r := New(routerSpaces, Fixed("main", "dev"), func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		s := logAllStore{changes: logs[key], asks: asks[key]}
 		if key == "dev" {
 			s.oneErr = errors.New("dev's bound unreadable")

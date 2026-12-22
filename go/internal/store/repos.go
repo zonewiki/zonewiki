@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -272,12 +273,12 @@ func (st *Store) storeKeys() ([]storage.StoreKey, error) {
 // holds keeps its keys and answers that it is closed (router.ErrClosed),
 // never none read as "no page there"; the table's error where it
 // refuses, so no router is built then (OpenPages, contentSize, storeFor).
-func (st *Store) routerKeys() (func() []storage.StoreKey, error) {
+func (st *Store) routerKeys() (router.Stores, error) {
 	keys, err := st.storeKeys()
 	if err != nil {
 		return nil, err
 	}
-	return func() []storage.StoreKey { return slices.Clone(keys) }, nil
+	return router.Fixed(keys...), nil
 }
 
 // asideDir: where a Landing of any of the wiki's repositories sets its

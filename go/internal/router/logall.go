@@ -26,21 +26,38 @@ const logAllBatch = 64
 // once the merge has reached its bound (logAllMerge): a store with
 // nothing newer than the rows handed out is never read past one version.
 // Facts only: who sees which version is judged by the caller. A store
-// that can't be opened or can't give its log fails the whole call
+// that can't be opened or can't give its log, or went meanwhile (whole,
+// at ask.Max too, but where see ended it), fails the whole call
 // (failed: naming no store but ""), never "nothing there".
 func (r *Router) LogAll(ctx context.Context, ask storage.LogAll, see func(storage.VersionAt, storage.Change) bool) error {
-	keys := r.logAllKeys(ask)
-	if len(keys) == 1 && (ask.Cursor.Version.IsZero() || ask.Cursor.Version.Store == keys[0]) {
-		return r.logOne(ctx, keys[0], ask, see)
+	ls, err := r.list()
+	if err != nil {
+		return err
 	}
+	ls = reachedOf(ls, ask.In, ask.Fold)
+	more := true
+	seen := func(v storage.VersionAt, c storage.Change) bool { more = see(v, c); return more }
+	if len(ls) == 1 && (ask.Cursor.Version.IsZero() || ask.Cursor.Version.Store == ls[0].Key) {
+		err = r.logOne(ctx, ls[0], ask, seen)
+	} else {
+		err = r.logMerged(ctx, ls, ask, seen)
+	}
+	if err != nil || !more {
+		return err
+	}
+	return r.whole(ls...)
+}
+
+// logMerged: LogAll over the stores ls, their logs merged.
+func (r *Router) logMerged(ctx context.Context, ls []Listed, ask storage.LogAll, see func(storage.VersionAt, storage.Change) bool) error {
 	var m logAllMerge
-	for _, key := range keys {
-		h, err := r.HistoryOf(key)
+	for _, one := range ls {
+		h, err := r.historyOf(one)
 		if err != nil {
 			return err
 		}
-		l := &logAllLine{key: key, h: h, ask: logAllAsk(ask, key)}
-		if !ask.Cursor.Version.IsZero() && ask.Cursor.Version.Store != key {
+		l := &logAllLine{key: one.Key, h: h, ask: logAllAsk(ask, one.Key)}
+		if !ask.Cursor.Version.IsZero() && ask.Cursor.Version.Store != one.Key {
 			l.skip = &ask.Cursor
 		}
 		m.add(ctx, l)
@@ -65,16 +82,16 @@ func (r *Router) LogAll(ctx context.Context, ask storage.LogAll, see func(storag
 	return nil
 }
 
-// logOne: LogAll of the one store key reached: its one Log, ask as is.
-func (r *Router) logOne(ctx context.Context, key Key, ask storage.LogAll, see func(storage.VersionAt, storage.Change) bool) error {
-	h, err := r.HistoryOf(key)
+// logOne: LogAll of the one store l reached: its one Log, ask as is.
+func (r *Router) logOne(ctx context.Context, l Listed, ask storage.LogAll, see func(storage.VersionAt, storage.Change) bool) error {
+	h, err := r.historyOf(l)
 	if err != nil {
 		return err
 	}
-	a := logAllAsk(ask, key)
+	a := logAllAsk(ask, l.Key)
 	a.Max = ask.Max
-	if err := h.Log(ctx, a, func(c storage.Change) bool { return see(storage.VersionAt{Store: key, ID: c.ID}, c) }); err != nil {
-		return r.failed(key, err)
+	if err := h.Log(ctx, a, func(c storage.Change) bool { return see(storage.VersionAt{Store: l.Key, ID: c.ID}, c) }); err != nil {
+		return r.failed(l.Key, err)
 	}
 	return nil
 }
@@ -125,21 +142,6 @@ func (m *logAllMerge) next(ctx context.Context) (*logAllLine, error) {
 		}
 	}
 	return next, nil
-}
-
-// logAllKeys: the keys of the stores ask.In reaches, in keys' order (the
-// store "" always: it holds what no other does).
-func (r *Router) logAllKeys(ask storage.LogAll) []Key {
-	var keys []Key
-	for _, key := range r.keys() {
-		if key != "" {
-			if _, reached := Below(folderOf(key)).Scope(ask.In, ask.Fold); !reached {
-				continue
-			}
-		}
-		keys = append(keys, key)
-	}
-	return keys
 }
 
 // logAllAsk: what LogAll asks of the store key: ask's own words, and

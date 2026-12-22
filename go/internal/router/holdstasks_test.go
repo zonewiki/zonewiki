@@ -50,7 +50,7 @@ func TestHoldsTasksAloneListsTheFolder(t *testing.T) {
 		dir := filepath.Join(data, filepath.FromSlash(prefix))
 		return gitstore.Open(dir, rules, gitstore.Options{Git: routerGit{gitrepo.Repo{Dir: dir}}})
 	}
-	r := New(routerSpaces, func() []Key { return keys }, open, rules)
+	r := New(routerSpaces, Fixed(keys...), open, rules)
 	got, err := r.Folders(context.Background(), "~/alice")
 	if err != nil || !slices.Equal(got, []string{"~/alice/old"}) {
 		t.Errorf("Folders(~/alice): %q, %v; want the store holding a task file alone", got, err)

@@ -27,7 +27,7 @@ func unmadeRouter(root string, asked *[]Key) *Router {
 	open := func(key Key, _ string, _ storage.NameRules) (storage.Store, error) {
 		return routerListing{key: key}, nil
 	}
-	r := New(routerSpaces, func() []Key { return []Key{"main", "dev"} }, open, unmadeRules)
+	r := New(routerSpaces, Fixed("main", "dev"), open, unmadeRules)
 	return r.WithUnmade(func(key Key) (string, error) {
 		*asked = append(*asked, key)
 		if key == "bad" {
@@ -69,7 +69,7 @@ func TestUnmadePagePath(t *testing.T) {
 	if _, err := r.PagePath(ctx, "ops/p"); !errors.Is(err, ErrClosed) {
 		t.Errorf("PagePath after Close: %v, want ErrClosed", err)
 	}
-	plain := New(routerSpaces, func() []Key { return []Key{"main"} }, nil, unmadeRules)
+	plain := New(routerSpaces, Fixed("main"), nil, unmadeRules)
 	if _, err := plain.PagePath(ctx, "ops/p"); !errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("PagePath without Unmade: %v, want ErrNotExist", err)
 	}
@@ -92,7 +92,7 @@ func TestUnmadeReadsFailClosed(t *testing.T) {
 		"Files.Open": func(r *Router, rel string) error { _, err := r.Files().Open(ctx, rel); return err },
 		"Files.Stat": func(r *Router, rel string) error { _, err := r.Files().Stat(ctx, rel); return err },
 	}
-	plain := New(routerSpaces, func() []Key { return []Key{"main"} }, nil, unmadeRules)
+	plain := New(routerSpaces, Fixed("main"), nil, unmadeRules)
 	for what, read := range reads {
 		if err := read(r, "ops/_assets/f.txt"); !errors.Is(err, storage.ErrNotExist) {
 			t.Errorf("%s(ops/...), nothing there: %v, want ErrNotExist", what, err)
