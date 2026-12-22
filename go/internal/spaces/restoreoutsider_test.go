@@ -10,8 +10,8 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// Restore of an ended space, one Make private ended (ended = private)
-// too, answers a user who was never in it as for a space that was never
+// Restore of an ended space, one closed for good (ended = private) too,
+// answers a user who was never in it as for a space that was never
 // there: not found, the same words, never its title nor "closed for
 // good" (RestoreSpaceOp). Its owner, and an admin outside it, are told
 // why it isn't restored.

@@ -95,8 +95,8 @@ func TestReopenRefusesASpaceClosedForGoodMeanwhile(t *testing.T) {
 }
 
 // An old ended file (ended = yes) is restored as before; one whose ended
-// names no state can't be read, and is restored by no one; the main
-// space never ends; an import keeps ended = private.
+// names no state can't be read, and is restored by no one; private is read
+// in any case; the main space never ends; an import keeps ended = private.
 func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	wk := shedWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\nended = privat\n")
@@ -106,6 +106,11 @@ func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
 	if err := wk.RestoreSpaceOp(access.AsUser("dana"), "shed", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")); err != nil {
 		t.Errorf("an old ended file isn't restored: %v", err)
+	}
+	for _, word := range []string{"Private", "PRIVATE"} {
+		if sp := people.ParseSpace("shed", "members = alice:owns\nended = "+word+"\n"); sp.Broken != "" || !sp.Ended || !sp.EndedPrivate {
+			t.Errorf("ended = %s: %+v", word, sp)
+		}
 	}
 	if sp := people.ParseSpace(place.MainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
 		t.Errorf("the main space ended: %+v", sp)
@@ -139,5 +144,31 @@ func TestASpaceClosedForGoodKeepsItsNameAndIsToldToFew(t *testing.T) {
 				t.Errorf("%s, %s: %v, told %v", who, what, err, told)
 			}
 		}
+	}
+}
+
+// While a change of the settings waits, who owns a space closed for good
+// under one of the two settings only (through a group) isn't told of it
+// (toldForGood): to them there is no such space.
+func TestClosedForGoodIsToldUnderBothSettings(t *testing.T) {
+	in, out := userSection("bob", "groups = dev\n"), userSection("bob", "")
+	for what, c := range map[string]struct{ now, after string }{"left in the change": {in, out}, "joined in the change": {out, in}} {
+		wk, path := heldWiki(t)
+		alice := userSection("alice", "")
+		spacesWriteSpace(t, wk, "recipes", "members = alice:owns, @dev:owns\nended = private\n")
+		bob := access.AsUser("bob")
+		writeSettings(t, wk, path, alice+in)
+		if err := wk.RestoreSpaceOp(bob, "recipes", ""); !spacesRefusedWith(err, refusal.RefusedReadOnly) {
+			t.Fatalf("bob, an owner, is told %v", err)
+		}
+		writeSettings(t, wk, path, alice+c.now)
+		whileHeld(t, wk, func() { writeSettings(t, wk, path, alice+c.after+"\n") }, func() {
+			_, _, manage := wk.spaceToManage(bob, "recipes")
+			for op, err := range map[string]error{"manage": manage, "reopen": wk.RestoreSpaceOp(bob, "recipes", "")} {
+				if !errors.Is(err, refusal.ErrNotFound) {
+					t.Errorf("%s, %s: %v", what, op, err)
+				}
+			}
+		})
 	}
 }

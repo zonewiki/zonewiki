@@ -252,9 +252,9 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 			Fatal(finished)
 		}
 	}
-	// A space's move an earlier run left open (an older version's Share… or Make private),
-	// finished from the stage it reached before any user's landing; on a
-	// store without upkeep too.
+	// A space's operation an earlier run left open (an older version's
+	// Share… or Make private): said in the log and kept, finished by no
+	// start; on a store without upkeep too.
 	wk.Shared.WithPagesLocked(wk.Spaces.FinishSpaceMove)
 	// A task file an earlier run left uncommitted, in Zonewiki's name,
 	// before the naming's and MendTaskFiles' landings could take it in; on

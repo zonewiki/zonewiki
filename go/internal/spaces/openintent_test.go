@@ -46,7 +46,8 @@ func openIntentUsers(wk *spacesTestWiki, edit func(f *settingsfile.File)) error 
 }
 
 // A start finishes no open intent: it says each in the log by its id and
-// its space, and keeps it; so does the next.
+// its space, and keeps it; so does the next. One that can't be read is
+// said and kept too.
 func TestAnOpenIntentIsSaidAtTheStartAndKept(t *testing.T) {
 	wk, id := openIntentWiki(t)
 	for range 2 {
@@ -57,6 +58,14 @@ func TestAnOpenIntentIsSaidAtTheStartAndKept(t *testing.T) {
 		if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart {
 			t.Fatalf("not kept: %+v, %v", open, err)
 		}
+	}
+	openIntentUnread(t, wk, id)
+	said := spacesStderrOf(t, func() { wk.WithPagesLocked(wk.FinishSpaceMove) })
+	if strings.Count(said, id) != 1 || !strings.Contains(said, "can't be read: kept") {
+		t.Errorf("one that can't be read, the log: %q", said)
+	}
+	if kept, err := os.ReadFile(filepath.Join(wk.StatePath("sequences"), id, "intent.json")); err != nil || string(kept) != "{" {
+		t.Errorf("one that can't be read isn't kept: %q, %v", kept, err)
 	}
 }
 
@@ -79,6 +88,24 @@ func TestAnOpenIntentHoldsItsSpace(t *testing.T) {
 			t.Errorf("made anew: %v", err)
 		}
 	})
+}
+
+// The name of a made space an open deletion names stays taken once nothing
+// else of the space is there, no file and no folder (keyHeld).
+func TestAnOpenIntentHoldsAMadeSpacesName(t *testing.T) {
+	wk := shedWiki(t)
+	if wk.SpaceNameTaken("cellar") {
+		t.Fatal("cellar is taken before anything names it")
+	}
+	if _, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Old: "cellar", Direction: store.SpaceErase, Erase: &store.SpaceErased{}}); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.SpaceNameTaken("cellar") {
+		t.Error("its name is free")
+	}
+	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "cellar", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("made anew: %v", err)
+	}
 }
 
 // While an intent can't be read, Remove is refused in words for its user,

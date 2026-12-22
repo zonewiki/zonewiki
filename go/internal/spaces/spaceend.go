@@ -147,7 +147,7 @@ func (sps *Spaces) endHolding(user access.Asker, end spaceEnd) (_ spaceEnd, err 
 // move before its stage "renamed", which may still write the space's
 // file; its deletion for good, at any stage; a move of pages with a part in
 // its store. From "renamed" on a move writes no space's file any more, and
-// one may stay open for every later start (finishSpaceMove: links left), so
+// one stays open past every later start (FinishSpaceMove finishes none), so
 // it holds nothing back here. A sequence that can't be read may name any
 // space, so it refuses too. One with a part left (Left), which no start
 // lands, is said to wait for an admin, not for the next start. Asked under
