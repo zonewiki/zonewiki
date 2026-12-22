@@ -391,21 +391,59 @@ func TestSpaceEraseBytesAtTheirStageAlone(t *testing.T) {
 	}
 }
 
-// A folder put by hand at the key of a space never written in, after its
-// deletion's intent, is no space's: neither taken nor deleted.
-func TestSpaceEraseLeavesAFolderPutThereSince(t *testing.T) {
-	st, _ := spaceEraseWiki(t)
-	si := spaceEraseWritten(t, st, "plans", "")
-	mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")
-	must(0, os.Mkdir(filepath.Dir(mine), 0o700))
-	must(0, os.WriteFile(mine, nil, 0o600))
-	if err := st.EraseSpaceStore(si.ID); err == nil || !spaceEraseThere(mine) {
-		t.Errorf("taken: %v", err)
-	}
-	if now, err := st.SpaceIntentNow(si.ID); err != nil || now.Stage != SpaceStageStart {
-		t.Errorf("the intent %+v, %v", now, err)
+// A folder put by hand at the key of a space never written in is no
+// space's, where the wiki keeps a history or not: put there after its
+// deletion's intent neither taken nor deleted, before it no intent is
+// written. A space Zonewiki made without a history is deleted.
+func TestSpaceEraseLeavesAFolderPutThere(t *testing.T) {
+	for name, history := range map[string]bool{"history": true, "no history": false} {
+		t.Run(name, func(t *testing.T) {
+			st := firstWriteStore(t, history)
+			must(firstWriteLand(t, st, "dev/p.md", "# p\n"))
+			si := spaceEraseWritten(t, st, "plans", "")
+			mine := filepath.Join(st.Cfg.Data, "plans", "mine.md")
+			must(0, os.Mkdir(filepath.Dir(mine), 0o700))
+			must(0, os.WriteFile(mine, nil, 0o600))
+			if err := st.EraseSpaceStore(si.ID); err == nil || !spaceEraseThere(mine) {
+				t.Errorf("taken: %v", err)
+			}
+			if now, err := st.SpaceIntentNow(si.ID); err != nil || now.Stage != SpaceStageStart {
+				t.Errorf("the intent %+v, %v", now, err)
+			}
+			must(0, os.RemoveAll(st.StatePath(sequencesFolder, si.ID)))
+			if si, err := st.WriteSpaceIntent(spaceEraseOf("plans", "")); err == nil {
+				t.Errorf("written over it: %+v", si)
+			}
+			spaceEraseFinish(t, st, spaceEraseWritten(t, st, "dev", "").ID)
+			if spaceEraseThere(filepath.Join(st.Cfg.Data, "dev")) {
+				t.Error("dev, made by Zonewiki, is left")
+			}
+		})
 	}
 }
+
+// A history kept elsewhere (a .git that is a link, or a file naming it)
+// would stay behind: refused, nothing written, and said where it is.
+func TestSpaceEraseRefusesAHistoryElsewhere(t *testing.T) {
+	for name, put := range map[string]func(git, away string) error{
+		"link": func(git, away string) error { return os.Symlink(away, git) },
+		"file": func(git, away string) error { return os.WriteFile(git, []byte("gitdir: "+away+"\n"), 0o600) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, _ := spaceEraseWiki(t)
+			git, away := filepath.Join(st.Cfg.Data, "dev", ".git"), filepath.Join(t.TempDir(), "dev.git")
+			must(0, os.Rename(git, away))
+			must(0, put(git, away))
+			if si, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); err == nil || !strings.Contains(err.Error(), away) {
+				t.Errorf("answers %+v, %v; want refused, naming %s", si, err, away)
+			}
+			if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
+				t.Errorf("the sequences hold %v", es)
+			}
+		})
+	}
+}
+
 
 // A space's folder whose intent.json is lost is kept by the start.
 func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {

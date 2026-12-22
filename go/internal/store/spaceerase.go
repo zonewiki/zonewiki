@@ -30,6 +30,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -104,10 +105,11 @@ func archiveOf(key storage.StoreKey, name string) bool {
 }
 
 // spaceErasable: nil where the space at key can be deleted for good,
-// asked before its intent is written: its folder there, with a repository
-// the list of the repositories names (repoGoesAlong), or, for a space
-// never written in, neither a folder nor a line. Refused where that can't
-// be told, and in a store that keeps the wiki whole.
+// asked before its intent is written: its folder there, on the list of
+// the repositories Zonewiki made and holding all that goes with it
+// (eraseFolderWhole), or, for a space never written in, neither a folder
+// nor a line. Refused where that can't be told, and in a store that keeps
+// the wiki whole.
 func (st *Store) spaceErasable(key storage.StoreKey) error {
 	if openStore != nil {
 		return errEraseWhole
@@ -120,12 +122,70 @@ func (st *Store) spaceErasable(key storage.StoreKey) error {
 	switch {
 	case err != nil:
 		return err
+	case there && !listed: // asked whether git keeps a history or not
+		return fmt.Errorf("the space's folder %s isn't on the list of the repositories made (%s/%s), so Zonewiki can't tell it is the space's: "+
+			"not deleted, nothing written; take the list back from a backup where it is, else move the folder out of the wiki's",
+			keyDir(st.Cfg.Data, key), people.StateDirName, ReposListName)
 	case there:
-		return st.repoGoesAlong(key, listed, "deleted")
+		return st.eraseFolderWhole(key)
 	case listed:
 		return st.eraseFolderGone(key)
 	}
 	return nil
+}
+
+// eraseFolderWhole: nil where the folder of key, listed, holds its
+// repository itself (gitInside, repoGoesAlong) and nothing mounted
+// (mountBelow): what is deleted with it is the space's, and all of it.
+func (st *Store) eraseFolderWhole(key storage.StoreKey) error {
+	dir := keyDir(st.Cfg.Data, key)
+	if err := gitInside(dir); err != nil {
+		return err
+	}
+	if err := st.repoGoesAlong(key, true, "deleted"); err != nil {
+		return err
+	}
+	return mountBelow(dir)
+}
+
+// gitInside: nil where dir holds its history itself, or none; refused,
+// naming where it is, where it is kept elsewhere (history.GitElsewhere):
+// it would stay after its space is said to be deleted.
+func gitInside(dir string) error {
+	at, err := history.GitElsewhere(dir)
+	if err != nil {
+		return fmt.Errorf("where the history of the space's folder %s is can't be told (%w): the space isn't deleted, nothing written", dir, err)
+	}
+	if at != "" {
+		return fmt.Errorf("the history of the space's folder %s is kept at %s, where it would stay: the space isn't deleted, nothing written; "+
+			"move it back into the space's folder first", dir, at)
+	}
+	return nil
+}
+
+// mountBelow: nil where every folder below dir is on its parent's mount;
+// refused where one isn't, as what is mounted there would be emptied with
+// dir, and where one can't be read, as that can't be told. A link isn't
+// followed. SameMount says what is told: on Linux every mount, a bind
+// mount of the same disk too; on macOS another device, as it has no bind
+// mounts; elsewhere nothing, so no folder with one below it is deleted.
+func mountBelow(dir string) error {
+	return filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return fmt.Errorf("what is in %s can't be told (%w): not deleted", path, err)
+		}
+		if path == dir || !e.IsDir() {
+			return nil
+		}
+		same, err := SameMount(path, filepath.Dir(path))
+		if err != nil {
+			return fmt.Errorf("whether another disk or folder is mounted at %s can't be told (%w): not deleted", path, err)
+		}
+		if !same {
+			return fmt.Errorf("another disk or folder is mounted at %s, whose files would be deleted too: not deleted; unmount it first", path)
+		}
+		return nil
+	})
 }
 
 // eraseFolderGone: the refusal of a deletion whose space's folder is
@@ -323,7 +383,8 @@ func (st *Store) DropSpaceRepo(id string) error {
 // EraseSpaceBytes: the folder of the space of the open deletion id,
 // which must be at the stage SpaceStageClean, deleted from the intent's
 // own folder, and nothing else: a link in it goes, what it leads to
-// stays. Done where it is gone; an error where something of it can't be
+// stays; refused while anything is mounted below it (mountBelow). Done
+// where it is gone; an error where something of it can't be
 // deleted, the rest for the next run, the intent kept.
 func (st *Store) EraseSpaceBytes(id string) error {
 	in, err := st.readErase(id)
@@ -339,7 +400,11 @@ func (st *Store) EraseSpaceBytes(id string) error {
 		return err
 	}
 	dir := filepath.Join(in.dir, erasedSpaceDir)
-	if _, err := folderThere(dir); err != nil {
+	there, err := folderThere(dir)
+	if err == nil && there {
+		err = mountBelow(dir) // mounted since it was asked before the rename
+	}
+	if err != nil {
 		return err
 	}
 	if err := os.RemoveAll(dir); err != nil {

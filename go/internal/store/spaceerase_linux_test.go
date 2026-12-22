@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -54,6 +55,71 @@ func TestSpaceEraseTakenBackWhereNotWritable(t *testing.T) {
 	}
 	if err := spaceIntentLand(t, st, "dev/p.md"); err != nil {
 		t.Errorf("a write in it: %v", err)
+	}
+}
+
+
+// A folder mounted below one is found (/dev has some on any Linux), a
+// tree on one mount passes, a link in it isn't followed.
+func TestMountBelow(t *testing.T) {
+	mounted := false
+	for _, dir := range []string{"/dev/shm", "/dev/pts", "/dev/mqueue"} {
+		if same, err := SameMount(dir, "/dev"); err == nil && !same {
+			mounted = true
+		}
+	}
+	if !mounted {
+		t.Skip("nothing is mounted below /dev")
+	}
+	if err := mountBelow("/dev"); err == nil {
+		t.Error("what is mounted below /dev isn't found")
+	}
+	dir := t.TempDir()
+	must(0, os.MkdirAll(filepath.Join(dir, "a", "b"), 0o700))
+	must(0, os.Symlink("/dev", filepath.Join(dir, "a", "dev")))
+	if err := mountBelow(dir); err != nil {
+		t.Errorf("a tree on one mount: %v", err)
+	}
+}
+
+// What is mounted is asked before the intent, before the rename and
+// before the bytes go: a folder that can't be looked in refuses each,
+// though it is empty and could be removed.
+func TestSpaceEraseAsksWhatIsMountedBelow(t *testing.T) {
+	for _, at := range []string{"intent", "store", "bytes"} {
+		t.Run(at, func(t *testing.T) {
+			st, outside := spaceEraseWiki(t)
+			shut := filepath.Join(st.Cfg.Data, "dev", "shut")
+			must(0, os.Mkdir(shut, 0o700))
+			ask := func() error { _, err := st.WriteSpaceIntent(spaceEraseOf("dev", "")); return err }
+			id := ""
+			if at != "intent" {
+				id = spaceEraseWritten(t, st, "dev", "").ID
+				names, calls := spaceEraseCalls(st, id)
+				for _, name := range names[:slices.Index(names, at)] {
+					must(0, calls[name]())
+				}
+				ask = calls[at]
+			}
+			if at == "bytes" {
+				shut = st.StatePath(sequencesFolder, id, erasedSpaceDir, "shut")
+			}
+			must(0, os.Chmod(shut, 0))
+			t.Cleanup(func() { _ = os.Chmod(shut, 0o700) })
+			var err error
+			spaceEraseUnprivileged(t, func() { err = ask() })
+			if err == nil || !spaceEraseThere(filepath.Join(filepath.Dir(shut), "p.md")) {
+				t.Fatalf("answers %v, want refused and all kept", err)
+			}
+			if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != min(1, len(id)) {
+				t.Errorf("the sequences hold %v", es)
+			}
+			must(0, os.Chmod(shut, 0o700))
+			if id != "" {
+				spaceEraseFinish(t, st, id)
+				spaceEraseAllGone(t, st, outside)
+			}
+		})
 	}
 }
 

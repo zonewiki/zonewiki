@@ -51,3 +51,27 @@ func TestExcludeFromGit(t *testing.T) {
 		t.Errorf("exclude %q", b)
 	}
 }
+
+// Where a folder's history is kept: in it or nowhere "", else as a link
+// or git's file says it; what says nothing is an error, never "".
+func TestGitElsewhere(t *testing.T) {
+	for name, c := range map[string]struct {
+		put  func(git string) error
+		want string
+		bad  bool
+	}{
+		"none":         {func(string) error { return nil }, "", false},
+		"a folder":     {func(git string) error { return os.Mkdir(git, 0o700) }, "", false},
+		"a link":       {func(git string) error { return os.Symlink("../away.git", git) }, "../away.git", false},
+		"a file":       {func(git string) error { return os.WriteFile(git, []byte("gitdir: /srv/away.git\n"), 0o600) }, "/srv/away.git", false},
+		"another file": {func(git string) error { return os.WriteFile(git, []byte("notes\n"), 0o600) }, "", true},
+	} {
+		dir := t.TempDir()
+		if err := c.put(filepath.Join(dir, ".git")); err != nil {
+			t.Fatal(err)
+		}
+		if at, err := GitElsewhere(dir); at != c.want || (err != nil) != c.bad {
+			t.Errorf("%s: %q, %v", name, at, err)
+		}
+	}
+}

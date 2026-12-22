@@ -507,7 +507,9 @@ Old commit messages that name the old place are shown as Zonewiki's words to who
 
 The store's part of deleting a space for good (`go/internal/store/spaceerase.go`); no page, command or tool does it yet, and the SQLite store refuses it before anything is written.
 Its intent is a space's (`.zone/sequences/<id>/intent.json`, kind `space`) of the direction `erase`: the space's key, its owner, the made space Make private ended it from (its half), its lists' names and the folders an adopt of its key replaced.
-It is written only where the space's folder is there with a repository `.zone/repos` names, or, for a space never written in, where there is neither folder nor line; a link at its place or above it, or anything that can't be told, refuses.
+It is written only where the space's folder is there, on the list `.zone/repos`, or, for a space never written in, where there is neither folder nor line.
+Refused, nothing written, is also a link at the space's place or above it, a `.git` that is a link or a file (the history it leads to would stay; the refusal names where it is), another disk or folder mounted anywhere below the space's folder (its files would be deleted too: unmount it first; asked again before the rename and before the bytes go), and anything that can't be told, such as a folder that can't be read.
+Off Linux a mount is told by its device; where the system can't tell even that (neither Linux nor macOS), a space with a folder in it isn't deleted.
 Once it is written the space is certain to go; every step may run again, from whatever stage a stop left:
 
 | Stage | What is done then |
@@ -520,7 +522,8 @@ Once it is written the space is certain to go; every step may run again, from wh
   An older Zonewiki can't read the intent and refuses every write.
 - **A rename that fails** (another file system, a folder not writable) with nothing else done takes the intent back: the space is as it was.
 - **A folder at the space's place again** (put back from a backup) is never touched: every step refuses, the intent is kept, and the admin page says so until that folder is moved out of the wiki's.
-- **A folder put by hand at the place of a space never written in**, after the intent, isn't taken either: it has no repository `.zone/repos` names.
+- **A folder put by hand at the place of a space never written in**, isn't taken either: `.zone/repos` doesn't name it.
+  That holds without a history too (git not installed or turned off), where it has a cost: a folder that Zonewiki shows as the space but never listed, as it was put there by hand, can't be deleted for good until the list names it.
 - **Something that can't be deleted** keeps the intent, for the next run. A folder `space` whose `intent.json` is lost is kept too, said in the log at each start.
 
 ### What a move does to links

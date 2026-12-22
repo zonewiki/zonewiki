@@ -80,6 +80,35 @@ func HasGitDir(data string) (bool, error) {
 	return true, nil
 }
 
+// GitElsewhere: where the history of the folder dir is kept, where its
+// .git is a link or a file naming it, as that says it (relative to dir
+// where it says so); "" where .git is a folder there, or none is. An error
+// where that can't be told. What goes with the folder asks it (a space
+// deleted for good): HasGitDir says there is a history, not where.
+func GitElsewhere(dir string) (string, error) {
+	git := filepath.Join(dir, ".git")
+	fi, err := os.Lstat(git)
+	switch {
+	case os.IsNotExist(err) || err == nil && fi.IsDir():
+		return "", nil
+	case err != nil:
+		return "", err
+	case fi.Mode()&os.ModeSymlink != 0:
+		return os.Readlink(git)
+	case !fi.Mode().IsRegular():
+		return "", fmt.Errorf("%s is a %s, no history Zonewiki knows", git, fi.Mode().Type())
+	}
+	b, err := os.ReadFile(git)
+	if err != nil {
+		return "", err
+	}
+	at, named := strings.CutPrefix(string(b), "gitdir: ")
+	if at = strings.TrimSpace(at); !named || at == "" {
+		return "", fmt.Errorf("%s names no history", git)
+	}
+	return at, nil
+}
+
 // CommitFailed: the error of a git call of a commit that failed, logged.
 func CommitFailed(message, what string, r gitrepo.Result) error {
 	err := fmt.Errorf("git %s for %q failed: %s", what, message, strings.TrimSpace(r.Stderr+" "+r.Stdout))
