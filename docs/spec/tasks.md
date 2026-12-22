@@ -1182,6 +1182,7 @@ Each toggle is a change of the description like any other (a commit).
 The task's own checkbox is `.task-checkbox input`, and a page's own checklist next to a task list is the page's (`js/page.js` leaves the task app's boxes alone), so they never mix.
 
 The checklist items in a task's description are its subtasks (`subtaskCounts` in `js/taskutil.js`, counted as the description renders them: not in code).
+A card's signs are line icons (`js/icons.js`), written here ⏰ due (its clock is filled once overdue), 📅 start, ↻ repeats, ⟲ keep, ⏭ skip, 📝 description, 💬 comments, ☑ subtasks, ⚠ over the limit, 🔒 private and 👥 shared; each has its name for a screen reader ("Due", "Overdue", "Private") or its button's.
 A card with subtasks says how many are done, "☑ 1/3" (`.task-subtasks`, in the accent once all are, `.task-subtasks-done`), where a card with another description has 📝: the line hides the description, and a click on it opens them as 📝 does.
 Completing a task with a subtask still open asks first ("“Plan trip” has 2 open subtasks.", **Complete anyway** or Cancel; `confirmOpenSubtasks`, `#task-subtasks-modal`): from the task's checkbox and Space (`tickTask`), and once for several selected tasks (Space, the selection bar's Done; `mayComplete`), where Cancel keeps the selection.
 Won't do, a task chip's checkbox on a page and an assistant (MCP) don't ask.

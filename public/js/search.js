@@ -1,6 +1,6 @@
 import { askJson, closeOnBackdropClick, hashTarget, localizeDates, pageOfHref, pagePreviewPath } from './util.js';
 import { html, putHtml, trusted } from './html.js';
-import { ICONS } from './icons.js';
+import { ICONS, marked, named } from './icons.js';
 import { sharingOn } from './actions.js';
 import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
@@ -66,8 +66,8 @@ function renderModalList(pages) {
 <li class="page-list-item${p.special ? ' page-list-special' : ''}${p.visited ? ' page-list-visited' : ''}" data-title="${p.title.toLowerCase()}" data-slug="${p.slug}" data-links="${p.links}" data-mtime="${p.mtime}">\
 <a href="${p.href || `/page/${p.slug}`}">${p.title}</a>\
 <span class="page-item-right">\
-${p.private ? html`<span class="lock" title="Private: only you see this page">${ICONS.private}</span>` : ''}\
-${p.group ? html`<span class="lock" title="${p.space}: its members see this page">${ICONS.people}</span>` : ''}\
+${p.private ? html`<span class="lock" title="Private: only you see this page">${named('private', 'Private')}</span>` : ''}\
+${p.group ? html`<span class="lock" title="${p.space}: its members see this page">${named('people', 'Shared')}</span>` : ''}\
 <span class="page-slug"><bdi>${p.slug}</bdi></span></span></li>`)}`);
 }
 
@@ -421,7 +421,7 @@ async function fetchModalContentMatches(q) {
     putHtml(modalCM, html`<p class="section-label">Content matches</p>${
       results.slice(0, MODAL_RESULTS).map(r => html`\
 <a class="search-result-card" href="${r.href}"><span class="result-title">${r.title}</span>\
-<span class="result-meta">${r.meta}</span><p>${trusted(r.excerpt)}</p></a>`)  // textsearch.Excerpt escapes, <mark> around matches
+<span class="result-meta">${marked(r.meta)}</span><p>${trusted(r.excerpt)}</p></a>`)  // textsearch.Excerpt escapes, <mark> around matches
     }${more}`);
     modalCM.classList.remove('hidden');
     // Re-clamp active index now that content cards are in the pool; with no

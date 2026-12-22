@@ -8,7 +8,7 @@
   {{- range .Results}}
   <div class="search-result-card">
     <a href="{{.href}}">{{.title}}</a>
-    <span class="result-meta">{{.meta}}</span>
+    <span class="result-meta">{{template "marked" .meta}}</span>
     <p>{{.excerpt}}</p>
   </div>
   {{- end}}

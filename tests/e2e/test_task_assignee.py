@@ -719,7 +719,7 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     alice.goto("/tasks?list=mine&view=open&group=none")
     assert cut(alice) == ["Flat", "Plan", "By list"]      # My tasks are all yours: not By person
     alice.locator(".tasks-cut [data-group=list]").click()
-    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "team"])
+    expect(alice.locator(".board-day-label")).to_have_text(["Inbox", "team"])
     card(alice, "Shared").drag_to(section(alice, "l:"))
     expect(section(alice, "l:team").locator(".board-day-count")).to_have_text("1")   # a shared task stays shared
     card(alice, "Private").drag_to(section(alice, "l:team"))
@@ -744,11 +744,11 @@ def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, new_page):
     new(bob, "Buy stamps", list="errands", assignee="alice")
     alice.goto("/tasks?list=mine&view=open&group=none")
     alice.locator(".tasks-cut [data-group=list]").click()
-    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "errands"])
+    expect(alice.locator(".board-day-label")).to_have_text(["Inbox", "errands"])
     resp = bob.request.post("/tasks/rename-list", form={"list": "errands", "new_name": "chores"}, max_redirects=0)
     assert resp.status == 302, resp.text()
     alice.evaluate("document.dispatchEvent(new CustomEvent('zone:tasks-changed'))")   # what chrome.js tells every minute
-    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "chores"])
+    expect(alice.locator(".board-day-label")).to_have_text(["Inbox", "chores"])
     expect(section(alice, "l:").locator(".board-day-count")).to_have_text("0")
     modal = open_edit(alice, "Buy stamps")
     lists = modal.locator("#task-edit-list")
@@ -772,11 +772,11 @@ def test_a_drop_from_a_list_renamed_since_the_page_was_drawn_is_undone_into_it(a
     new(alice, "Plan the week", assignee="alice")
     alice.goto("/tasks?list=mine&view=open&group=none")
     alice.locator(".tasks-cut [data-group=list]").click()
-    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "errands", "team"])
+    expect(alice.locator(".board-day-label")).to_have_text(["Inbox", "errands", "team"])
     resp = bob.request.post("/tasks/rename-list", form={"list": "errands", "new_name": "chores"}, max_redirects=0)
     assert resp.status == 302, resp.text()
     alice.evaluate("document.dispatchEvent(new CustomEvent('zone:tasks-changed'))")
-    expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "team", "chores"])
+    expect(alice.locator(".board-day-label")).to_have_text(["Inbox", "team", "chores"])
     card(alice, "Buy stamps").drag_to(section(alice, "l:team"))
     wait_until(alice, lambda: task(alice, "Buy stamps")["list"] == "team")
     expect(alice.get_by_text("1 task moved to list “team”")).to_be_visible()
@@ -1640,7 +1640,7 @@ def test_follow_a_task_and_its_news_is_under_updates(alice, new_page):
     expect(alice.locator(".top-updates-count")).to_have_text("1")
     # Its dialog says who follows, and unfollows: saved at once.
     modal = open_edit(alice, "Bob's work")
-    expect(modal.locator("#task-edit-followers")).to_have_text("👁 Followed by you")
+    expect(modal.locator("#task-edit-followers")).to_have_text("Followed by you")
     modal.locator("#task-edit-follow-btn").click()
     expect(modal.locator("#task-edit-follow-btn")).to_have_text("Follow")
     expect(modal.locator("#task-edit-followers")).to_have_text("")
@@ -1866,7 +1866,7 @@ def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
     modal = open_edit(alice, "Added by alice")
     expect(modal.locator("#task-edit-follow-btn")).to_have_text("Follow")
     modal.locator("#task-edit-follow-btn").click()
-    expect(modal.locator("#task-edit-followers")).to_have_text("👁 Followed by you (with the list team)")
+    expect(modal.locator("#task-edit-followers")).to_have_text("Followed by you (with the list team)")
 
 
 def test_tell_tells_someone_of_a_page(alice, new_page):

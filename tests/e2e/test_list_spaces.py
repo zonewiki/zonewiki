@@ -8,7 +8,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import wait_until
+from conftest import has_icon, wait_until
 
 from tests import layout
 from tests import said as say
@@ -70,7 +70,8 @@ def test_lists_of_one_name_read_with_their_spaces(bob, wiki):
     three_todos(bob)
     bob.goto("/tasks?view=open&group=none")
     expect(card(bob, "Main thing").locator(".task-tag-list")).to_have_text("todo")
-    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Recipes / todo")
+    has_icon(card(bob, "Soup").locator(".task-tag-list"), "people", "Shared")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("Recipes / todo")
     expect(card(bob, "Own thing").locator(".task-tag-list")).to_have_text("Private / todo")
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute("href", "/tasks?list=recipes/todo")
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute(
@@ -107,7 +108,7 @@ def test_a_list_reads_with_the_spaces_new_title(bob, wiki):
     new_task(bob, "Soup", "recipes/todo")
     assert bob.request.post("/spaces/recipes/title", form={"title": "Kitchen"}).ok
     bob.goto("/tasks?view=open&group=none")
-    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Kitchen / todo")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("Kitchen / todo")
 
 
 def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
@@ -219,7 +220,7 @@ def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):
     dlg.locator("#bulk-list-name").fill("soups")
     dlg.get_by_role("button", name="Create and move").click()
     bob.locator("#task-share-confirm").click()           # to another space: asked first
-    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("👥 Recipes / soups")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("Recipes / soups")
     assert next(t for t in bob.request.get("/api/tasks").json() if t["title"] == "Soup")["list"] == "recipes/soups"
 
 
@@ -339,7 +340,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
         assert bob.request.post("/api/tasks", data={"title": title}).json()["private"]
     label, tip = f"{MARKUP} / todo", say.group_list(MARKUP, "alice", "bob")
     bob.goto("/tasks?view=open&group=none")
-    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text(f"👥 {label}")
+    expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text(label)
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_attribute("title", tip)
     # The move dialog: the line says the title, the row and its tooltip too.
     card(bob, "Mine one").locator(".task-title").click(button="right")

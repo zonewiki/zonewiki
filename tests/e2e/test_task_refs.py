@@ -4,12 +4,13 @@ the tasks (with undo), the editor completes `[[task:` from open tasks, and
 
 import json
 import re
+import unicodedata
 from datetime import date, timedelta
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import make_list, pick_date
+from conftest import has_icon, make_list, pick_date
 from editor_driver import END, MarkdownField, page_editor, press_tool, task_notes
 from tests import settings
 from tests.conftest import own_tasks_file
@@ -57,7 +58,8 @@ def test_keep_task_chip_comes_back_and_undo_restores_its_dates(page, wiki):
     wiki.write("main/notes", f"# Shopping\n\n- [[task:{t['id'][:8]}]]\n")
     page.goto("/page/main/notes")
     page.locator(".task-ref-check").check()
-    expect(page.locator(".task-ref")).to_contain_text("⟲ ✓")      # done today, still open
+    has_icon(page.locator(".task-ref"), "keep", "Comes back when ticked off")
+    has_icon(page.locator(".task-ref"), "done", "Last done")      # today, still open
     expect(page.locator(".task-ref-check")).not_to_be_checked()
     assert _tasks_task(wiki, t["id"])["start_date"] is None
     page.locator(".task-undo-toast").get_by_role("button", name="Undo").click()
@@ -77,7 +79,7 @@ def test_ticked_chip_keeps_linking_to_the_tasks_list(page, wiki):
     link = page.locator(".page-content .task-ref-title")
     expect(link).to_have_attribute("href", re.compile(r"list=presentideas$"))
     page.locator(".page-content .task-ref-check").check()
-    expect(page.locator(".page-content .task-ref")).to_contain_text("⟲ ✓")   # re-rendered
+    has_icon(page.locator(".page-content .task-ref"), "done", "Last done")   # re-rendered
     expect(link).to_have_attribute("href", re.compile(r"list=presentideas$"))
 
 
@@ -91,7 +93,7 @@ def test_editor_completes_task_references(page, wiki):
     item = page.locator(".wikilink-ac-item")
     expect(item).to_have_count(1)
     expect(item).to_contain_text("Renew passport")
-    expect(item).to_contain_text("⏰ 2030-01-02")
+    expect(item).to_contain_text("due 2030-01-02")
     page.keyboard.press("Enter")
     page_editor(page).expect_text(f"# Notes\n\n[[task:{t['id'][:8]}]]")
 
@@ -282,12 +284,12 @@ def test_the_lines_of_several_tasks_are_read_by_the_list_shown(page, wiki, monke
     text = "Paint the fence due:+3 @bob\nBuy paint"
     _edit_with_cursor(page, wiki, text, 0, len(text))
     line, lists = page.locator("#task-edit-batch-list li").first, page.locator("#task-edit-list")
-    named, text_only = re.compile(r"^Paint the fence ⏰ due .*@bob$"), "Paint the fence due:+3 @bob"
+    named, text_only = re.compile(r"^Paint the fence due .*@bob$"), "Paint the fence due:+3 @bob"
     for _ in range(2):
         page.locator('.fmt-btn[data-fmt="maketask"]').click()
         # (In the Inbox the line's task for bob needs a shared list: the
         # private lists are off until one is chosen.)
-        expect(line).to_have_text(re.compile(r"^Paint the fence ⏰ due .*@bob · needs a shared list$"))
+        expect(line).to_have_text(re.compile(r"^Paint the fence due .*@bob · needs a shared list$"))
         lists.select_option("team")
         expect(line).to_have_text(named)
         lists.select_option(lists.locator("option", has_text="diary").get_attribute("value"))
@@ -521,3 +523,35 @@ def test_hidden_tasks_does_not_take_the_editors_keys(page, wiki):
     expect(page.locator("#task-edit-modal")).to_be_hidden()
     page_editor(page).expect_text("# Notes\n\nn/#")
     expect(page.locator(".tasks-app")).to_be_hidden()
+
+
+def test_a_rows_and_a_chips_signs_are_drawn_and_named(page, wiki):
+    """No sign of a row is a character, by code point (letters, digits,
+    punctuation, + and the importance's ↓ are left); a date past is named
+    "Overdue", by its shape too, in the row and in the chip; a private
+    task's row reads "Private"."""
+    day = lambda n: (date.today() + timedelta(days=n)).isoformat()  # noqa: E731
+    late = _task(page, title="Late", due_date=day(-2), start_date=day(-3), description="Some notes")
+    _task(page, title="Soon", due_date=day(1), start_date=day(0), recurrence={"type": "weekly", "interval": 1}, importance="low")
+    page.request.post(f"/api/tasks/{late['id']}/comments", data={"text": "hm"})
+    page.goto("/tasks?view=open&group=none")
+    rows = page.locator(".task-item")
+    expect(rows).to_have_count(2)
+    row = rows.filter(has_text="Late")
+    for icon, name in (("overdue", "Overdue"), ("start", "Start"), ("private", "Private"), ("description", ""), ("comments", "")):
+        has_icon(row, icon, name)
+    # In the line's colour, dark mode too: a button has black of its own.
+    page.emulate_media(color_scheme="dark")
+    colour = "e => getComputedStyle(e).color"
+    assert row.locator(".task-has-notes").evaluate(colour) == row.locator(".task-comments-btn").evaluate(colour)
+    soon = rows.filter(has_text="Soon")
+    has_icon(soon.locator(".task-due"), "due", "Due")
+    has_icon(soon, "repeats", "Repeats")
+    expect(soon.locator(".task-skip-btn")).to_have_attribute("aria-label", "Skip this occurrence")   # hidden until hovered
+    said = "".join(rows.all_text_contents())
+    assert not [c for c in said if unicodedata.category(c) in ("So", "Sm", "Cs") and c not in "+↓"], said
+
+    wiki.write("main/notes", f"# Notes\n\n[[task:{late['id'][:8]}]]\n")
+    page.goto("/page/main/notes")
+    has_icon(page.locator(".task-ref-due"), "overdue", "Overdue")
+    has_icon(page.locator(".task-ref"), "overdue", "Overdue")

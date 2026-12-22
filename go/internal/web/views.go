@@ -79,7 +79,8 @@ var funcs = template.FuncMap{
 		}
 		return m
 	},
-	"add": func(a, b int) int { return a + b },
+	"add":    func(a, b int) int { return a + b },
+	"markOf": markOf,
 	// text escapes only what HTML needs: html/template also writes "+" as
 	// &#43;, which reads the same but isn't the text a test looks for.
 	"text": func(s string) template.HTML { return template.HTML(html.EscapeString(s)) },
@@ -126,8 +127,34 @@ func macro(name string, data any) template.HTML {
 }
 
 // iconSign is the interface's sign name (sign_… in partials/icons.html) as
-// HTML, for markup put together in Go.
-func iconSign(name string) string { return string(macro("sign_"+name, nil)) }
+// HTML, for markup put together in Go: read by a screen reader as label,
+// hidden with "", where the words beside it say it.
+func iconSign(name, label string) string { return string(macro("sign_"+name, label)) }
+
+// placeSign: a place's label (access/placewords.go) taken apart for the
+// template marked, which draws its leading 🔒 (Private) or 👥 (Shared).
+// Name is how a screen reader reads the sign: "" before "Private", which
+// says it.
+type placeSign struct {
+	Private, Shared bool
+	Name, Rest      string
+}
+
+// privateSaid: a label that says "Private" by itself (js/icons.js marked).
+var privateSaid = regexp.MustCompile(`^Private(/| · |$)`)
+
+func markOf(label string) placeSign {
+	if rest, ok := strings.CutPrefix(label, "🔒 "); ok {
+		if privateSaid.MatchString(rest) {
+			return placeSign{Private: true, Rest: rest}
+		}
+		return placeSign{Private: true, Name: "Private", Rest: rest}
+	}
+	if rest, ok := strings.CutPrefix(label, "👥 "); ok {
+		return placeSign{Shared: true, Name: "Shared", Rest: rest}
+	}
+	return placeSign{Rest: label}
+}
 
 // diffLine is a line of a unified diff with its class.
 type diffLine struct{ Class, Text string }
@@ -1004,7 +1031,7 @@ func commentsNote(n int) string {
 	if n == 1 {
 		s = ""
 	}
-	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">%s %d</span>`, n, s, iconSign("comments"), n)
+	return fmt.Sprintf(` <span class="task-bl-comments" title="%d comment%s">%s %d</span>`, n, s, iconSign("comments", ""), n)
 }
 
 // Big screens show a page with a column on its right: the table of contents

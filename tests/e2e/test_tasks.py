@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, TOUCH_PHONE, add_tab_menu, today_tabs, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from conftest import TABLET, TOUCH_PHONE, add_tab_menu, today_tabs, box_of, has_icon, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
 from editor_driver import END, task_comment, task_notes
 from test_format_bar import hint_scrolls
 from tests import layout
@@ -1411,13 +1411,13 @@ def test_list_switcher_goes_between_the_lists_and_keeps_its_counts(page, wiki):
     more.locator("summary").click()
     panel.get_by_role("link", name="All tasks").click()
     page.wait_for_url(re.compile(r"/tasks$"))
-    expect(page.locator(".tasks-place[aria-current]")).to_have_text("All tasks▾")
+    expect(page.locator(".tasks-place[aria-current]")).to_have_text("All tasks")
     expect(page.locator("h1")).to_have_text("All tasks")
     page.locator(".lists-more summary").click()
     expect(page.locator(".lists-more-item[aria-current]")).to_have_text("All tasks")
     page.locator(".lists-more-item", has_text="garden").click()
     page.wait_for_url(re.compile(r"/tasks\?list=garden$"))
-    expect(page.locator(".tasks-place[aria-current]")).to_have_text("garden▾")
+    expect(page.locator(".tasks-place[aria-current]")).to_have_text("garden")
     expect(page.locator("h1")).to_have_text("List: garden")
     # A page embedding a list shows the list, no switcher.
     page.goto("/page/main/shop")
@@ -1581,9 +1581,10 @@ def test_past_start_date_reads_since(page, wiki):
     page.goto("/page/main/tasks?view=open&group=none")
     open_tab(page, "focus")
     chip = card(page, "Started").locator(".task-start-info")
-    expect(chip).to_have_text(f"📅 since {start.strftime('%b')} {start.day}")
+    has_icon(chip, "start", "Start")
+    expect(chip).to_have_text(f"since {start.strftime('%b')} {start.day}")
     expect(card(page, "Started last year").locator(".task-start-info")).to_have_text(
-        f"📅 since Mar 4, {long_ago.year}")
+        f"since Mar 4, {long_ago.year}")
     # Every date of a card is written that way, never ISO: a later start, a
     # deadline, and the day a closed task was done.
     later, due = date.today() + timedelta(days=40), date.today() + timedelta(days=45)
@@ -1593,8 +1594,9 @@ def test_past_start_date_reads_since(page, wiki):
     page.request.put(f"/api/tasks/{task_by_title(page, 'Done one')['id']}", data={"completed": True})
     page.reload()
     open_tab(page, "open")
-    expect(card(page, "Later").locator(".task-start-info")).to_have_text(f"📅 {short(later)}")
-    expect(card(page, "Later").locator(".task-due")).to_have_text(f"⏰ {short(due)}")
+    expect(card(page, "Later").locator(".task-start-info")).to_have_text(short(later))
+    has_icon(card(page, "Later").locator(".task-due"), "due", "Due")
+    expect(card(page, "Later").locator(".task-due")).to_have_text(short(due))
     page.locator("#task-closed-link").click()
     done = card(page, "Done one").locator(".task-date-info", has_text="done:")
     expect(done).to_have_text(f"done: {short(date.today())}")
@@ -2506,7 +2508,7 @@ def test_quick_add_shorthand_fills_fields(page, wiki):
     preview = modal.locator("#task-edit-quick")
     expect(preview).to_be_hidden()
     title.fill("Call Bob tomorrow #work due:+3")
-    expect(preview).to_have_text(re.compile(r"^📅 start Tomorrow · ⏰ due .+ · #work$"))
+    expect(preview).to_have_text(re.compile(r"^start Tomorrow · due .+ · #work$"))
     modal.get_by_role("button", name="Save").click()
     expect(card(page, "Call Bob")).to_be_visible()
     t = task_by_title(page, "Call Bob")
@@ -2604,7 +2606,8 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     expect(inbox).to_have_attribute("title", "Inbox: new tasks land here (only you see it)")
     inbox.click()
     page.wait_for_url(re.compile(r"/tasks\?list=inbox$"))
-    expect(page.locator("h1")).to_have_text("Inbox 🔒")                # tester's alone
+    expect(page.locator("h1")).to_have_text("Inbox")
+    has_icon(page.locator("h1"), "private", "Private")                # tester's alone
     expect(inbox).to_have_attribute("aria-current", "page")
     expect(more.locator("summary .tasks-place-label")).to_have_text("More")
     expect(page.locator(".tasks-inbox-line")).to_have_text("New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.")
@@ -2636,7 +2639,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     expect(mine.locator(".module-due")).to_be_hidden()
     # ?list=none, its name until the Inbox, is the same view; the name is no list's.
     page.goto("/tasks?list=none")
-    expect(page.locator("h1")).to_have_text("Inbox 🔒")
+    expect(page.locator("h1")).to_have_text("Inbox")
     expect(page.locator('.tasks-place[data-place="inbox"]')).to_have_attribute("aria-current", "page")
     for name in ("inbox", "Inbox", "none"):
         resp = page.request.post("/api/tasks/lists", data={"name": name})
@@ -2950,7 +2953,7 @@ def test_selection_bar_moves_tasks_to_a_list(page, wiki):
     rows = dlg.locator(".bulk-list-row")
     # Nuts is tester's alone, Saw and Glue are shared: the Inbox takes no
     # shared task, and a shared list shares Nuts (assigned to its maker).
-    expect(rows).to_have_text(["🔒 Inboxa shared task stays shared",
+    expect(rows).to_have_text(["Inboxa shared task stays shared",
                                "shopshares it with the main space, assigned to you",
                                "workshares it with the main space, assigned to you", "+New list…"])
     expect(rows.first).to_be_disabled()
@@ -2967,7 +2970,7 @@ def test_selection_bar_moves_tasks_to_a_list(page, wiki):
     assert sorted(selected_titles(page)) == ["Glue", "Nuts", "Saw"]
     # Now all three are in work: its row is ticked.
     page.locator("#task-selbar [data-sel='list']").click()
-    expect(dlg.locator(".bulk-list-row[aria-current='true']")).to_have_text("✓work")
+    expect(dlg.locator(".bulk-list-row[aria-current='true']")).to_have_text("work")
     expect(dlg.locator(".bulk-list-row[aria-current='true']")).to_be_focused()
     page.keyboard.press("Escape")
     # One undo puts Saw back in its list.
@@ -3023,7 +3026,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     card(page, "Glue").locator(".task-title").click(modifiers=["Shift"])
     page.locator("#task-selbar [data-sel='list']").click()
     dlg = page.locator(".bulk-list-modal")
-    expect(dlg.locator(".bulk-list-row")).to_have_text(["✓🔒 Inbox", "+New list…"])
+    expect(dlg.locator(".bulk-list-row")).to_have_text(["Inbox", "+New list…"])
     dlg.get_by_role("button", name="New list…").click()
     expect(dlg.locator(".modal-label")).to_have_text("Move 2 tasks to a new list")
     expect(dlg.locator(".bulk-tag-list")).to_be_hidden()
@@ -3062,7 +3065,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     expect(page.locator(".tasks-places")).to_be_hidden()
     # It is a row now, ticked; a second list of that name is refused.
     page.keyboard.press("m")
-    expect(dlg.locator(".bulk-list-row")).to_have_text(["🔒 Inboxa shared task stays shared", "✓shop", "+New list…"])
+    expect(dlg.locator(".bulk-list-row")).to_have_text(["Inboxa shared task stays shared", "shop", "+New list…"])
     dlg.get_by_role("button", name="New list…").click()
     name.fill("shop")
     name.press("Enter")
@@ -4483,7 +4486,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     expect(inbox).to_have_attribute("title", f"Inbox: new tasks land here ({say.ONLY_YOU})")
     inbox.click()
     page.wait_for_url(re.compile(r"/tasks\?list=inbox$"))
-    expect(page.locator("h1")).to_have_text("Inbox 🔒")
+    expect(page.locator("h1")).to_have_text("Inbox")
     expect(page.locator(".tasks-inbox-line")).to_have_text(
         "New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.")
     expect(card(page, "Call the bank")).to_be_visible()
@@ -4491,7 +4494,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     page.request.post("/login", form={"username": "bob", "password": "pw"})
     assert "Call the bank" not in [t["title"] for t in page.request.get("/api/tasks").json()]
     page.goto("/tasks?list=inbox")
-    expect(page.locator("h1")).to_have_text("Inbox 🔒")
+    expect(page.locator("h1")).to_have_text("Inbox")
     expect(page.locator(".task-item")).to_have_count(0)
     expect(page.locator(".breadcrumb .module-link[data-module=tasks] .module-focus")).to_be_hidden()
 
@@ -4799,7 +4802,7 @@ def test_a_shared_task_cant_go_into_a_private_list(page, wiki, monkeypatch):
     expect(dlg.locator(".bulk-list-row[data-list='private/own']")).to_contain_text("a shared task stays shared")
     inbox_row = dlg.locator(".bulk-list-row[data-list='']")
     expect(inbox_row).to_be_disabled()
-    expect(inbox_row).to_have_text(re.compile(r"🔒 Inbox\s*a shared task stays shared"))
+    expect(inbox_row).to_have_text(re.compile(r"Inbox\s*a shared task stays shared"))
     expect(dlg.locator(".bulk-list-row[data-list=team]")).to_contain_text("shares it with the main space")
     dlg.locator(".bulk-list-row[data-list=team]").click()
     say_yes(page)
@@ -4874,18 +4877,19 @@ def test_subtasks_show_their_count_and_ask_before_done(page, wiki):
     page.request.post("/api/tasks", data={"title": "All ticked", "description": "- [x] one"})
     page.goto("/tasks?view=open&group=none")
     badge = card(page, "Plan trip").locator(".task-subtasks")
-    expect(badge).to_have_text("☑ 1/3")
+    has_icon(badge, "tasks")
+    expect(badge).to_have_text("1/3")
     expect(badge).to_have_attribute("title", "1 of 3 subtasks done")
-    expect(card(page, "Only notes").locator(".task-has-notes")).to_have_text("📝")
+    has_icon(card(page, "Only notes").locator(".task-has-notes"), "description")
     expect(card(page, "Only notes").locator(".task-subtasks")).to_have_count(0)
-    expect(card(page, "All ticked").locator(".task-subtasks-done")).to_have_text("☑ 1/1")
+    expect(card(page, "All ticked").locator(".task-subtasks-done")).to_have_text("1/1")
     # On the line it is what tells: the notes are hidden. A click opens them.
     expect(card(page, "Plan trip").locator(".task-desc")).to_be_hidden()
     expect(badge).to_be_visible()
     badge.click()
     # Ticking a subtask counts at once.
     card(page, "Plan trip").locator(".task-desc .task-list-item-checkbox").nth(1).click()
-    expect(badge).to_have_text("☑ 2/3")
+    expect(badge).to_have_text("2/3")
     # Done with a subtask open: asks, and Cancel leaves the task as it was.
     dialog = page.locator("#task-subtasks-modal")
     box = card(page, "Plan trip").locator(".task-checkbox input")
@@ -5513,7 +5517,7 @@ def test_locale_formats_dates_and_the_calendar(page, wiki, monkeypatch):
     page.goto("/page/main/tasks?view=open&group=none")
     open_tab(page, "focus")
     expect(card(page, "Started last year").locator(".task-start-info")).to_have_text(
-        f"📅 since 4. März {long_ago.year}")
+        f"since 4. März {long_ago.year}")
 
     modal = open_edit(page, "Started last year")
     modal.locator("[data-date-trigger='task-edit-due']").click()
@@ -5539,7 +5543,7 @@ def test_iso_date_format(page, wiki, monkeypatch):
     wiki.write("main/tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/main/tasks?view=open&group=none")
     open_tab(page, "focus")
-    expect(card(page, "Started").locator(".task-start-info")).to_have_text(f"📅 since {start.isoformat()}")
+    expect(card(page, "Started").locator(".task-start-info")).to_have_text(f"since {start.isoformat()}")
     in3 = date.today() + timedelta(days=3)
     open_tab(page, "plan")
     expect(page.locator(".board-day-label", has_text=in3.isoformat())).to_have_count(1)
@@ -5684,7 +5688,8 @@ def test_comments_in_edit_modal(page, wiki):
                    task_by_title(page, "Plan on-call")["comments"])
     assert [c["text"] for c in task_by_title(page, "Plan on-call")["comments"]] == ["asked Alex", "6 people"]
     badge = card(page, "Plan on-call").locator(".task-comments-btn")
-    expect(badge).to_have_text("💬 2")
+    has_icon(badge, "comments")
+    expect(badge).to_have_text("2")
     assert badge.get_attribute("title").endswith(": 6 people")
     # The badge opens them under the card's line, newest first; the modal
     # stays closed.
@@ -5735,7 +5740,7 @@ def test_comments_in_edit_modal(page, wiki):
     modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
     expect(modal).to_be_hidden()
     page.locator(".task-undo-btn").click()
-    expect(card(page, "Plan on-call").locator(".task-comments-btn")).to_have_text("💬 2")
+    expect(card(page, "Plan on-call").locator(".task-comments-btn")).to_have_text("2")
     assert len(task_by_title(page, "Plan on-call")["comments"]) == 2
 
 

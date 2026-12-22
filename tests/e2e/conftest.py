@@ -339,6 +339,18 @@ def still(page):
     page.evaluate(_STILL_JS)
 
 
+def has_icon(target, icon: str, name: str = ""):
+    """The one sign icon (data-ic, js/icons.js) in target shows, read by a
+    screen reader as name, or hidden from it where name is left out."""
+    drawn = target.locator(f'svg.ic[data-ic="{icon}"]')
+    expect(drawn).to_be_visible()
+    if name:
+        expect(drawn).to_have_role("img")
+        expect(drawn).to_have_accessible_name(name)
+    else:
+        expect(drawn).to_have_attribute("aria-hidden", "true")
+
+
 def box_of(target, moving: bool = False):
     """Where an element is and how big: its bounding box, measured once the
     page stands still (still(page)). The one way a test measures: a list

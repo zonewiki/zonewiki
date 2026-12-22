@@ -15,6 +15,8 @@ stops before the first part missing. A part before the sentence's verb
 the verb, as the tests that assert the middle of a sentence have it.
 """
 
+import re
+
 # ── Names ──────────────────────────────────────────────────────────────
 
 MAIN = "the main space"                         # msgSpaceMain
@@ -23,6 +25,14 @@ MAIN = "the main space"                         # msgSpaceMain
 def personal(user):
     """A user's personal space as a move's question names it (msgSpacePersonal)."""
     return f"the personal space of {user}"
+
+
+def signs(html):
+    """html with each of the interface's drawn signs (partials/icons.html) as
+    its name in brackets, and how a screen reader reads it: "[people Shared]
+    dev", "[private] Only you see this page." where the words say it."""
+    return re.sub(r'<svg class="ic" data-ic="(\w+)"[^>]*?(?: aria-label="([^"]*)"| aria-hidden="true")>.*?</svg>',
+                  lambda m: f"[{m[1]} {m[2]}]" if m[2] else f"[{m[1]}]", html)
 
 
 def quoted(name):
@@ -237,14 +247,14 @@ def restore_lists_back(lists, open_tasks):
 # ── Who sees what is kept in a place ───────────────────────────────────
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens
-PRIVATE_PAGE = "🔒 Only you see this page."        # the row above a private page's title (file_row)
+PRIVATE_PAGE = "Only you see this page."        # the row above a private page's title, after its lock (file_row)
 PRIVATE_TASK = "Private: only you see this task."  # tasklistfield.js
 ONLY_YOU = "only you see it"                     # the lists' and tasks' marks and lines
 MAIN_SEES = "the main space sees it"             # tasklistfield.js
 
 
 def page_mark(title, *people):
-    """What the row under a space's page's title says after 👥, by the space's title (placeMark, WhoSees): "dev: alice and carol see this page"."""
+    """What the row under a space's page's title says after its people sign, by the space's title (placeMark, WhoSees): "dev: alice and carol see this page"."""
     return f"{title}: {sees(*people)} this page"
 
 
@@ -321,7 +331,7 @@ def adds_to(seen, label=None):
 
 
 def group_list(title, *members, tasks=True):
-    """What the 👥 of a space's list says (tasks_page.html, tasks.js): "The
+    """What the people sign of a space's list says (tasks_page.html, tasks.js): "The
     group hiring's list: only its members see it and its tasks"; with
     members, the browser's, which names them; tasks=False stops after "see it"."""
     if members:

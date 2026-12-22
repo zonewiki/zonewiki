@@ -49,7 +49,7 @@ function swipeActions(task) {
   if (st.activeView === 'plan') return { right: start || carried, left: unplan };
   return { right: null, left: null };
 }
-const SWIPE_LABELS = { start: '📅 Start today', unplan: '↩ Unplan' };
+const SWIPE_LABELS = { start: 'Start today', unplan: 'Unplan' };
 function setSwipe(dx) {
   const item = st.touchDrag.item;
   const action = dx > 0 ? st.touchDrag.swipe.right : st.touchDrag.swipe.left;

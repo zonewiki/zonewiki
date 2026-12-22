@@ -66,7 +66,7 @@ def body(resp):
 
 
 def page(client, path="/spaces"):
-    return body(client.get(path, headers=HOST))
+    return say.signs(body(client.get(path, headers=HOST)))
 
 
 def confirmed_of(text):
@@ -389,8 +389,8 @@ def test_its_pages_name_it_by_its_title(client, wiki):
     tooltip name the space by its title, its address by its name."""
     garden(client, wiki)
     text = page(client, f"/page/{layout.space("garden", "index")}")
-    assert '<a class="page-seen" href="/groups/garden">👥 The garden: alice and bob see this page.</a>' in text
-    assert f'<a href="/folder/{layout.space("garden")}">👥 The garden</a>' in text   # the first crumb, to the space's folder view
+    assert '<a class="page-seen" href="/groups/garden">[people] The garden: alice and bob see this page.</a>' in text
+    assert f'<a href="/folder/{layout.space("garden")}">[people Shared] The garden</a>' in text   # the first crumb, to the space's folder view
     listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert (listed[layout.space("garden", "index")]["group"], listed[layout.space("garden", "index")]["space"]) == ("garden", "The garden")
 
@@ -411,7 +411,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     write_page(wiki, layout.page(layout.own("alice"), "mine"), "# Mine\n")
     text = page(client, f"/page/{layout.own("alice", "mine")}")
     for name in ("garden", "garden-x"):
-        assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
+        assert f'<a href="/groups/{name}" role="menuitem">[people] The garden ({name})</a>' in text, name   # the switcher
         assert f'<option value="{name}">👥 The garden ({name})</option>' in text, name                # search's Where
         assert f'<strong>The garden ({name})</strong>' in text, name                                   # Move to space…
     assert 'data-module="spaces" title="Your spaces"' in text                  # the menu names them, the tooltip not again

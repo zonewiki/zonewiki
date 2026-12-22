@@ -132,7 +132,7 @@ def test_save_shows_once_a_field_is_edited(admin, wiki):
     expect(change).to_be_hidden()
     groups = row.get_by_role("combobox", name="Groups of bob")
     groups.fill("de")
-    expect(row.locator(".pick-option")).to_have_text(["👥 dev"])
+    expect(row.locator(".pick-option")).to_have_text(["dev"])
     groups.press("Enter")
     expect(row.locator(".pick-pill")).to_have_attribute("data-name", "dev")
     expect(set_).to_be_visible()

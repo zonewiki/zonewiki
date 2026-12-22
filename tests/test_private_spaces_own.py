@@ -14,6 +14,7 @@ admin, vera a viewer."""
 
 import re
 
+from tests import said as say
 from tests import layout
 from tests.conftest import HOST, write_page
 from tests.test_spaces_own import sign_in, until, wiki  # noqa: F401  (wiki: the fixture)
@@ -66,9 +67,9 @@ def test_only_you_lists_them_with_manage_and_an_admin_sees_none(client, wiki):
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     assert until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
-    page = body(client.get("/spaces", headers=HOST))
+    page = say.signs(body(client.get("/spaces", headers=HOST)))
     assert 'id="private-spaces">Only you<' in page
-    assert re.search(r'data-private-space="journal">\s*<span class="group-name">🔒 <a href="/private/journal">' + TITLE, page)
+    assert re.search(r'data-private-space="journal">\s*<span class="group-name">\[private\] <a href="/private/journal">' + TITLE, page)
     assert 'action="/spaces/private/journal/title"' in page and 'action="/spaces/private/alice/journal/end"' in page
     sign_in(client, "dana")
     admin = client.get("/spaces", headers=HOST).data

@@ -170,7 +170,7 @@ def editor_header(page):
     """The page header's buttons, Done and the page's ⋯, on one line (their
     middles): their box's width and height."""
     actions = page.locator(".page-header-actions")
-    expect(actions.locator(".btn:visible")).to_have_text(["Done", "⋯"])
+    expect(actions.locator(".btn:visible")).to_have_text(["Done", ""])
     done, more = box_of(actions.get_by_role("button", name="Done", exact=True)), box_of(actions.locator(".page-menu-btn"))
     assert abs(done["y"] + done["height"] / 2 - more["y"] - more["height"] / 2) < 1, (done, more)
     at = box_of(actions)
@@ -812,7 +812,7 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
     visual_editor_open(page, "main/board")
     box = page.get_by_role("group", name="Frontmatter")
     line = box.get_by_role("button", name=re.compile("^Properties"))
-    expect(line).to_have_text("▸ Properties: 2 tags, TL;DR, other keys")
+    expect(line).to_have_text("Properties: 2 tags, TL;DR, other keys")
     expect(line).to_have_attribute("aria-expanded", "false")
     expect(box.locator(".zv-front-form")).to_have_count(0)
     expect(box.locator("pre")).to_have_count(0)
@@ -822,7 +822,7 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
     line.focus()
     page.keyboard.press("Enter")
     expect(line).to_have_attribute("aria-expanded", "true")
-    expect(line).to_have_text("▾ Properties")
+    expect(line).to_have_text("Properties")
     expect(line).to_be_focused()
     expect(box.locator(".zv-front-tag")).to_have_count(2)
     expect(box.locator("pre")).to_contain_text("title: Board")
@@ -845,7 +845,7 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
     line.focus()
     page.keyboard.press("Space")
     expect(line).to_have_attribute("aria-expanded", "false")
-    expect(line).to_have_text("▸ Properties: 3 tags, TL;DR, other keys")
+    expect(line).to_have_text("Properties: 3 tags, TL;DR, other keys")
     expect(box.locator(".zv-front-form")).to_have_count(0)
     assert visual_front_text(page) == text
     page.evaluate(VISUAL_FRONT_REMADE)

@@ -7,7 +7,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, wait_ready
+from conftest import box_of, has_icon, wait_ready
 from editor_driver import page_editor
 from tests import layout
 from tests import said as say
@@ -282,7 +282,8 @@ def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
     wiki.write(layout.space("dev", "roadmap"), "# Roadmap\n\nQ1.\n")
     alice.goto(f"/page/{layout.space("dev", "roadmap")}")
     mark = alice.locator(".page-file-row a.page-seen")
-    expect(mark).to_have_text("👥 " + say.page_mark("dev", "alice", "carol") + ".")
+    has_icon(mark, "people")
+    expect(mark).to_have_text(say.page_mark("dev", "alice", "carol") + ".")
     mark.click()
     alice.wait_for_url(f"**/page/{layout.space("dev", "index")}")
     alice.goto("/page/main/index")
@@ -315,12 +316,12 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     pill.click()
     expect(menu).to_be_visible()
     expect(pill).to_have_attribute("aria-expanded", "true")
-    expect(menu.get_by_role("menuitem")).to_have_text(["👥 dev", "👥 ops", "👥 product", "All your spaces"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["dev", "ops", "product", "All your spaces"])
     expect(menu.get_by_role("menuitem").first).to_be_focused()
     b, m = box_of(pill), box_of(menu)
     assert m["y"] >= b["y"] + b["height"] and abs(m["x"] - b["x"]) < 4      # under the pill
     page.keyboard.press("ArrowDown")
-    expect(menu.get_by_role("menuitem", name="👥 ops")).to_be_focused()
+    expect(menu.get_by_role("menuitem", name="ops")).to_be_focused()
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
     expect(pill).to_be_focused()
@@ -337,22 +338,22 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     assert box_of(page.locator(".breadcrumb-sep").first)["width"] <= 1.5 < box_of(page.locator(".breadcrumb-sep").nth(1))["width"]
     page.goto("/page/main/index")
     pill.click()
-    menu.get_by_role("menuitem", name="👥 ops").click()
+    menu.get_by_role("menuitem", name="ops").click()
     page.wait_for_url(f"**/page/{layout.space("ops", "index")}")
     expect(page.locator(".module-switch .module-link[data-module='spaces']")).to_have_attribute("aria-current", "page")
     # The list of them is the menu's last entry (and where g g, a phone's tab and a browser without JavaScript go).
     page.locator('.module-switch .module-link[data-module="spaces"]').click()
     menu.get_by_role("menuitem", name="All your spaces").click()
     page.wait_for_url("**/spaces")
-    expect(page.locator(".spaces-list .group-name")).to_have_text(["👥 Wiki (main)", "👥 dev", "👥 ops", "👥 product"])
+    expect(page.locator(".spaces-list .group-name")).to_have_text(["Wiki (main)", "dev", "ops", "product"])
     expect(page.locator(".spaces-list li").last).to_contain_text("@product:writes")   # its member list as written
     page.locator(".spaces-list li").last.locator("a").first.click()
     page.wait_for_url(f"**/page/{layout.space("product", "index")}")
-    expect(page.locator("a.page-seen")).to_contain_text("👥 product:")
+    expect(page.locator("a.page-seen")).to_contain_text("product:")
     # The spaces opened last come first, the latest at the top.
     page.goto("/page/main/index")
     page.locator('.module-switch .module-link[data-module="spaces"]').click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["👥 product", "👥 ops", "👥 dev", "All your spaces"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["product", "ops", "dev", "All your spaces"])
     expect(menu.get_by_role("menuitem").first).to_be_focused()
 
 
@@ -377,9 +378,9 @@ def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
     expect(menu).to_be_visible()
     expect(menu.get_by_role("menuitem")).to_have_count(12)
     find.fill("gar")                                                    # by title
-    expect(menu.get_by_role("menuitem")).to_have_text(["👥 The garden (s04)", "All your spaces"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["The garden (s04)", "All your spaces"])
     find.fill("S1")                                                     # by name, whatever the case
-    expect(menu.get_by_role("menuitem")).to_have_text(["👥 s10", "All your spaces"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["s10", "All your spaces"])
     find.fill("s0")
     expect(menu.get_by_role("menuitem")).to_have_count(11)
     page.keyboard.press("ArrowUp")                                      # from the field up: the last, All your spaces
@@ -387,7 +388,7 @@ def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
     page.keyboard.press("ArrowDown")                                    # and round to the field
     expect(find).to_be_focused()
     page.keyboard.press("ArrowDown")
-    expect(menu.get_by_role("menuitem", name="👥 s00")).to_be_focused()
+    expect(menu.get_by_role("menuitem", name="s00")).to_be_focused()
     page.keyboard.press("ArrowUp")                                      # back to the field, to type again
     expect(find).to_be_focused()
     page.keyboard.press("Escape")
@@ -438,7 +439,7 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     assert page.url.split("?")[0].endswith("/groups")                                   # back on Groups, no home page
     assert not (wiki.root / layout.space("apollo")).exists()
     row = page.locator('.groups-list li[data-group="apollo"]')
-    expect(row.locator(".group-name")).to_have_text("👥 apollo")
+    expect(row.locator(".group-name")).to_have_text("apollo")
     expect(row.locator(".group-name a")).to_have_count(0)                               # it links to nothing
     expect(row.locator(".group-who")).to_contain_text("alice, bob")
     expect(row.locator(".group-who")).to_contain_text("owned by bob")
@@ -465,7 +466,7 @@ def test_make_a_group_say_who_is_in_it_and_rename_it(page, wiki, monkeypatch):
     row.get_by_label("Name").fill("artemis")
     row.get_by_role("button", name="Rename").click()
     expect(page.locator(".users-done")).to_contain_text("The group is called artemis now")
-    expect(page.locator(".groups-list .group-name")).to_have_text(["👥 artemis"])
+    expect(page.locator(".groups-list .group-name")).to_have_text(["artemis"])
     moon = (wiki.root / layout.member_list("moon")).read_text()
     assert "@artemis" in moon and "@apollo" not in moon                                 # its people are where they were
     assert (wiki.root / layout.space("moon", "index.md")).exists()                               # nothing moved
@@ -516,7 +517,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     for typing in (everyone, row.get_by_role("combobox", name="People")):   # no box inside the pills' box
         assert typing.evaluate("e => getComputedStyle(e).borderTopStyle") == "none"
     everyone.focus()
-    expect(row.locator(".pick-option")).to_have_text(["👥 apollo", "👥 design"])
+    expect(row.locator(".pick-option")).to_have_text(["apollo", "design"])
     everyone.fill("des")
     everyone.press("Tab")
     expect(row.locator('form[action="/groups/includes"] .pick-pill')).to_have_attribute("data-name", "design")

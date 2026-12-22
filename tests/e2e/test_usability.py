@@ -345,7 +345,7 @@ def test_swipe_right_on_open_starts_today(new_page, wiki):
     c = card(phone, "Water plants")
     send = swipe(phone, c, 200, release=False)
     expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))
-    assert c.get_attribute("data-swipe-label") == "📅 Start today"
+    assert c.get_attribute("data-swipe-label") == "Start today"
     send("touchEnd", [])
     wait_until(phone, lambda: task(phone, "Water plants")["start_date"] == TODAY)
     expect(phone.locator(".task-undo-toast")).to_contain_text("Starts")
@@ -388,7 +388,7 @@ def test_swipe_left_on_focus_moves_back_to_open(new_page, wiki):
     c = card(phone, "Water plants")
     send = swipe(phone, c, -200, release=False)
     expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))
-    assert c.get_attribute("data-swipe-label") == "↩ Unplan"
+    assert c.get_attribute("data-swipe-label") == "Unplan"
     send("touchEnd", [])
     wait_until(phone, lambda: task(phone, "Water plants")["start_date"] is None)
     expect(c).to_have_count(0)   # left Focus

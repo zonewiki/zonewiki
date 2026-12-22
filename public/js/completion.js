@@ -84,7 +84,7 @@ export function taskAcMatches(query, onLoad) {
     .map(t => ({
       value: t.id.slice(0, 8),
       label: t.title,
-      meta: [t.list, t.due_date && `⏰ ${t.due_date}`].filter(Boolean).join(' · '),
+      meta: [t.list, t.due_date && `due ${t.due_date}`].filter(Boolean).join(' · '),
     }));
 }
 

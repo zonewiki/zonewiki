@@ -540,7 +540,7 @@ def test_quicknotes_are_private(alice, wiki):
     assert (wiki / f"{slug}.md").exists()
     notes = quicknote_titles(alice)
     assert slug in notes and NOTE in notes and not [n for n in notes if "2026-01-01_10-00-00_shared" in n]
-    assert 'aria-label="Private">🔒</span></h1>' in alice.get("/notes", headers=HOST).data.decode()
+    assert '>[private Private]</span></h1>' in say.signs(alice.get("/notes", headers=HOST).data.decode())
     sign_in(alice, "bob")
     bob = alice
     assert quicknote_titles(bob) == []

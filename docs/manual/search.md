@@ -154,8 +154,8 @@ When an AI assistant made the last change, the line says so, as in `by anna thro
 On a public wiki, visitors see no one's name.
 
 A sign says whose a result is:
-🔒 for your private pages and tasks (`🔒 Private/ideas · …`),
-👥 and the space's name for a space's pages and tasks (`👥 dev · …`).
+a lock for your private pages and tasks (`Private/ideas · …`),
+two people and the space's name for a space's pages and tasks (`dev · …`).
 The main space's results have no sign; its pages' folders start with `main/`.
 
 ### Open a page result

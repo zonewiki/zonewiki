@@ -7,7 +7,7 @@ import TasksCore from '../tasks-core.js';
 import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml, trusted } from './html.js';
-import { ICONS } from './icons.js';
+import { ICONS, marked, named } from './icons.js';
 import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr, urgencyClass } from './taskutil.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 
@@ -103,14 +103,14 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const listRef = app.taskList(task);
   // nor By list, where its section does.
   const listChip = listRef && listRef !== app.initList && !(st.activeView === 'plan' && st.cut === 'list')
-    ? html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(listRef)}">${app.listMembers(listRef) ? html`${ICONS.people} ` : ''}${app.listLabel(listRef)}</a>` : '';
+    ? html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(listRef).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(listRef)}">${app.listMembers(listRef) ? html`${named('people', 'Shared')} ` : ''}${app.listLabel(listRef)}</a>` : '';
   const tagList = (task.tags || []).map(t => html`<span class="task-tag">#${t}</span>`);
   const tags = listChip || tagList.length ? html`${listChip}${tagList}` : '';
-  const recIcon = task.recurrence ? html`<span class="task-recurring" title="Recurring">${ICONS.repeats}</span>`
-    : task.keep ? html`<span class="task-recurring task-keep" title="Keep: back to ${app.tabLabel('open')} when ticked off">${ICONS.keep}</span>` : '';
+  const recIcon = task.recurrence ? html`<span class="task-recurring" title="Recurring">${named('repeats', 'Repeats')}</span>`
+    : task.keep ? html`<span class="task-recurring task-keep" title="Keep: back to ${app.tabLabel('open')} when ticked off">${named('keep', 'Comes back when ticked off')}</span>` : '';
   // A keep task's last completion, e.g. when the milk was last bought.
   const lastDoneDisplay = task.keep && task.last_done && !task.closed_at
-    ? html`<span class="task-last-done" title="Last done">${ICONS.done} ${shortDate(task.last_done)}</span>` : '';
+    ? html`<span class="task-last-done" title="Last done">${named('done', 'Last done')} ${shortDate(task.last_done)}</span>` : '';
   // Comments: a count; hovering shows the latest, a click opens them.
   const comments = task.comments || [];
   const lastComment = comments[comments.length - 1];
@@ -126,17 +126,19 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // as a warning, so only today's date is coloured amber.
   const startClass = planned === 'later' ? 'start-later'
     : planned && task.start_date === todayStr() ? 'start-now' : '';
+  const dueSign = dueClass === 'task-overdue' ? named('overdue', 'Overdue') : named('due', 'Due');
+  const startSign = named('start', 'Start');
   const dueDisplay = !task.closed_at
-    ? html`<span class="task-due task-clickable-date ${dueClass}${task.due_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="due_date" title="${task.due_date ? 'Click to change due date' : 'Set due date'}">${ICONS.due}${task.due_date ? ' ' + formatDate(task.due_date) : ''}</span>`
-    : (task.due_date ? html`<span class="task-due ${dueClass}">${ICONS.due} ${formatDate(task.due_date)}</span>` : '');
+    ? html`<span class="task-due task-clickable-date ${dueClass}${task.due_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="due_date" title="${task.due_date ? 'Click to change due date' : 'Set due date'}">${dueSign}${task.due_date ? ' ' + formatDate(task.due_date) : ''}</span>`
+    : (task.due_date ? html`<span class="task-due ${dueClass}">${dueSign} ${formatDate(task.due_date)}</span>` : '');
   // A past start date means "available since", not late — so it reads
   // "since Sep 21" with no warning styling.
   const startLabel = !task.start_date ? ''
     : (!task.closed_at && task.start_date < todayStr())
       ? `since ${shortDate(task.start_date)}` : formatDate(task.start_date);
   const startDisplay = !task.closed_at
-    ? html`<span class="task-date-info task-start-info task-clickable-date ${startClass}${task.start_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">${ICONS.start}${startLabel ? ' ' + startLabel : ''}</span>`
-    : (task.start_date ? html`<span class="task-date-info task-start-info ${startClass}">${ICONS.start} ${formatDate(task.start_date)}</span>` : '');
+    ? html`<span class="task-date-info task-start-info task-clickable-date ${startClass}${task.start_date ? '' : ' task-date-empty'}" data-id="${task.id}" data-field="start_date" title="${task.start_date ? 'Click to change start date' : 'Set start date'}">${startSign}${startLabel ? ' ' + startLabel : ''}</span>`
+    : (task.start_date ? html`<span class="task-date-info task-start-info ${startClass}">${startSign} ${formatDate(task.start_date)}</span>` : '');
   const closedDisplay = task.closed_at
     ? (task.wont_do
         ? html`<span class="task-date-info task-wontdo-badge">${ICONS.wontDo} won't do</span>`
@@ -150,11 +152,11 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   const subtasks = subtaskCounts(task.description);
   const subtasksLabel = `${subtasks.done} of ${subtasks.total} subtask${subtasks.total === 1 ? '' : 's'} done`;
   const notesDisplay = subtasks.total
-    ? html`<button type="button" class="task-has-notes task-subtasks${subtasks.done === subtasks.total ? ' task-subtasks-done' : ''}" data-id="${task.id}" title="${subtasksLabel}" aria-label="${subtasksLabel}">${ICONS.subtasks} ${subtasks.done}/${subtasks.total}</button>`
+    ? html`<button type="button" class="task-has-notes task-subtasks${subtasks.done === subtasks.total ? ' task-subtasks-done' : ''}" data-id="${task.id}" title="${subtasksLabel}" aria-label="${subtasksLabel}">${ICONS.tasks} ${subtasks.done}/${subtasks.total}</button>`
     : task.description?.trim()
     ? html`<button type="button" class="task-has-notes" data-id="${task.id}" title="Has a description" aria-label="Has a description">${ICONS.description}</button>` : '';
   const skipBtnHtml = (!task.closed_at && task.recurrence)
-    ? html`<button class="task-skip-btn" data-id="${task.id}" title="Skip this occurrence (series continues)">${ICONS.skip}</button>`
+    ? html`<button class="task-skip-btn" data-id="${task.id}" title="Skip this occurrence (series continues)" aria-label="Skip this occurrence">${ICONS.skip}</button>`
     : '';
   // Who has it, after the tags: your own name set apart, the name of
   // someone who can no longer be given tasks struck through.
@@ -204,7 +206,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
           : assignee === people.me ? 'Assigned to you' : `Assigned to ${assignee}`}">@${assignee}</span>`;
   const tagsRight = tags || assigneeDisplay ? html`<span class="task-tags-right">${tags}${assigneeDisplay}</span>` : '';
   const privateDisplay = task.private
-    ? html`<span class="task-private" title="Private: only you see it" aria-label="Private">${ICONS.private}</span>` : '';
+    ? html`<span class="task-private" title="Private: only you see it">${named('private', 'Private')}</span>` : '';
   const hasRealMeta = !!(tags || assigneeDisplay || task.due_date || task.start_date || task.recurrence ||
     task.keep || task.private || task.closed_at || commentsDisplay || notesDisplay);
   const hasMeta = !task.closed_at || dueDisplay || startDisplay || closedDisplay || recIcon || privateDisplay || tagsRight || notesDisplay;
@@ -246,7 +248,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
         ${importanceMark(task)}<span class="task-title" data-id="${task.id}">${linkifyTitle(task.title, task.space)}</span>
       </div>
       <div class="task-actions">
-        ${expandBtn}<button type="button" class="task-menu-btn" data-id="${task.id}" aria-label="More actions" aria-haspopup="menu" title="More actions">${ICONS.more}</button>
+        ${expandBtn}<button type="button" class="task-menu-btn" data-id="${task.id}" aria-label="More actions" aria-haspopup="menu" title="More actions">${ICONS.dots}</button>
       </div>
       ${metaHtml}${newsHtml}${descHtml}${commentsHtml}
     </li>`;
@@ -278,7 +280,7 @@ function planHTML(filtered) {
     const over = app.LIMIT && s.date && count >= app.LIMIT;
     const overCls = over ? ' board-day--over' : '';
     const overIcon = over
-      ? html`<span class="board-day-over-icon" title="Over the limit (${count}/${app.LIMIT})">${ICONS.warning}</span>`
+      ? html`<span class="board-day-over-icon" title="Over the limit (${count}/${app.LIMIT})">${named('warning', 'Over the limit')}</span>`
       : '';
     const dropAttr = attrs(s.droppable
       ? { 'data-drop-bucket': s.key, 'data-drop-day': s.date || '', 'data-drop-person': s.person, 'data-drop-list': s.list, 'data-ordered': s.ordered ? '1' : null }
@@ -298,8 +300,8 @@ function planHTML(filtered) {
     // the keyboard and screen readers); only the due/overdue count does its own.
     const foldAttr = attrs({ 'data-fold': foldable ? fid : null });
     const label = foldable
-      ? html`<button type="button" class="board-day-fold" data-fold="${fid}" aria-expanded="${String(!isFolded)}" title="${isFolded ? 'Show' : 'Hide'} these tasks">${s.label}</button>`
-      : s.label;
+      ? html`<button type="button" class="board-day-fold" data-fold="${fid}" aria-expanded="${String(!isFolded)}" title="${isFolded ? 'Show' : 'Hide'} these tasks">${marked(s.label)}</button>`
+      : marked(s.label);
     const header = html`<li class="board-day-divider${overCls}${emptyCls}${foldable ? ' board-day--foldable' : ''}"${dropAttr}${foldAttr}><span class="board-day-label">${label}${dueBtn}</span>${overIcon}<span class="board-day-count">${count}</span></li>`;
     // An empty section is just its header row, which is itself the drop
     // target (styled tall enough to hit). Nothing grows when a drag

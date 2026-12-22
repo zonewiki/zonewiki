@@ -317,12 +317,12 @@ Nobody types ids: in the editor, `[[task:` (or the formatting bar's task button)
 
 The chip: a checkbox,
 the title (links flattened, escaped) linking to the task in the tasks (`TaskHref`, list and archive year included),
-and badges: ⏰ deadline (red overdue, green today),
-📅 start when today or later (amber today, blue later),
-↻ repeats,
-⟲ keep (with "✓ <last done>"),
+and badges, each a line icon with its name for a screen reader (`iconSign`): "Due", the deadline's clock (green today), "Overdue", the clock filled (red),
+"Start", a calendar, when today or later (amber today, blue later),
+"Repeats",
+"Comes back when ticked off" for a keep task (with "Last done", a check mark, and its date),
 the list's name;
-done tasks struck through with "✓ <date>" (each date a `<time class="local-date">` in US English, which the browser rewrites in the `locale` setting; with `date-format = iso` `YYYY-MM-DD` from the server, see Dates in `docs/spec/tasks.md`), won't-do with "✗ won't do" and a disabled checkbox.
+done tasks struck through with a check mark and the date (each date a `<time class="local-date">` in US English, which the browser rewrites in the `locale` setting; with `date-format = iso` `YYYY-MM-DD` from the server, see Dates in `docs/spec/tasks.md`), won't-do with a cross and "won't do" and a disabled checkbox.
 Unknown id: a red dashed `task <id>?` (`.task-ref-missing`).
 Pointing at the title shows the task's card (A link's preview card).
 A reference alone in a list item makes that `<li class="task-ref-item">`, a checklist row without the chip's box.
@@ -441,7 +441,7 @@ followed,
 when the file is uncommitted,
 by "— uncommitted" and a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row,
 or, for a draft whose writer is noted, whose edits it is (`draft_note`; Edits not saved yet in `docs/spec/routes.md`);
-after it, in the view, while the reader watches the page, "👁 Watching" (`.page-watched`, `watchMarkOf`), which unwatches it at a click as the menu's Unwatch does, or for a page watched with its folder "👁 Watched with projects/", leading to the watched list where the folder is unwatched (Watching a page or a folder in `docs/spec/navigation.md`); at the row's end where there is no "Changed …", and not on paper.
+after it, in the view, while the reader watches the page, an eye and "Watching" (`.page-watched`, `watchMarkOf`), which unwatches it at a click as the menu's Unwatch does, or for a page watched with its folder "Watched with projects/", leading to the watched list where the folder is unwatched (Watching a page or a folder in `docs/spec/navigation.md`); at the row's end where there is no "Changed …", and not on paper.
 On a wide screen the row is at the sheet's very top edge, out in its corners: past the sheet's padding (negative margins from `--sheet-pad-top` and `--sheet-pad-x`, as far as the round corners leave room) and, where the sheet is wider than the text, past the text's width.
 A phone has no sheet: the row is the page's first line, and where both don't fit "Changed …" goes below, still at the end.
 In the editor the row comes close under the editor's bar (`docs/spec/editor.md`).
@@ -967,7 +967,7 @@ They share code by `import`, not through `window`:
 |---|---|
 | `js/forms.js` | Imported first: a submit only from a form where Zonewiki puts one (`submitAllowed`: not from a closed `<dialog>`, nor from a form in rendered text, `[data-rendered]`, but Zonewiki's own task lists'; A click submits only a form Zonewiki put there in `docs/spec/security.md`) |
 | `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `showToast`, `putTask`, `hashTarget`, `pageOfHref`, `askJson`, … |
-| `js/icons.js` | The interface's icons and signs (`ICONS`, `FORMAT_ICONS`), as `html` markup; the server's are the `icon_…` and `sign_…` templates of `partials/icons.html` |
+| `js/icons.js` | The interface's icons and signs (`ICONS`, `FORMAT_ICONS`), as `html` markup, hidden from a screen reader; `named(name, label)` is one read by that name, `marked(label)` a place's label with its leading 🔒 or 👥 drawn. The server's are the `icon_…` and `sign_…` templates of `partials/icons.html` (`{{template "sign_due" "Due"}}` named) and `marked`, the stylesheet's `--sign-…` ("Icons" in `style.css`); `tests/test_js_icons.py` keeps the drawings alike and signs written as characters out, but where only text can stand (an `<option>`, a title, a completion) |
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |

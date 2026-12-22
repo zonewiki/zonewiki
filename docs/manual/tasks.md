@@ -12,7 +12,7 @@ A task has a **title** and, if you like, more:
 
 | Part | What it is for |
 |------|----------------|
-| Description | Notes in Markdown, as on a page. `- [ ] item` lines are checkboxes: a task's subtasks, counted on its card ("☑ 1/3"). |
+| Description | Notes in Markdown, as on a page. `- [ ] item` lines are checkboxes: a task's subtasks, counted on its card ("1/3" beside a ticked box). |
 | Tags | One word each, such as `#work` or `#garden`. A tag sorts tasks across lists; it never moves a task. |
 | List | The place the task is in, such as `shop` or `team`. A task is in exactly one list (see [Lists](#lists)). |
 | Start date | The day you mean to work on it. From that day on it is on Today. |
@@ -28,7 +28,7 @@ If you plan a task to start after its deadline, Zonewiki asks **Move the deadlin
 
 A **keep task** isn't archived when you tick it off: it goes back to Open, ready for next time.
 That suits a shopping list: Open is the catalogue of staples, Today is what to buy now (add a **Today** tab to the list with **Add a tab…** in its ⋯ menu), and ticking an item off puts it back in the catalogue.
-Its card shows ⟲ and when it was last done ("✓ Sep 21").
+Its card shows an arrow turning back and, after a check mark, when it was last done ("Sep 21").
 Turn it on with **+ Keep after done** in the task's dialog, and use **Won't do** to retire a staple for good.
 
 ### Repeating tasks
@@ -181,7 +181,7 @@ The full rules: [The Plan board](../spec/tasks.md#the-plan-board).
 ### Opening and editing
 
 Click a task to select it; a long title then shows whole.
-Click the chevron, 📝 or 💬 on its line (or press `→`) to show its description and latest comments under it.
+Click the chevron, the lines of text or the speech bubble on its line (or press `→`) to show its description and latest comments under it.
 Double-click a task, or press `Enter`, to open its dialog.
 On a touch screen, tap once to select and tap again to open.
 
@@ -217,7 +217,7 @@ The **⋯** on every card (or a right-click) has:
 - **Copy link**: a link that opens the list with that task selected, to paste into chat, mail or a page.
 
 With a keyboard, each row shows its key at the right.
-The ⏰ and 📅 on a card open a date picker with shortcuts: **Today**, **Tmrw**, **+2d**, **Mon**, **+1w**.
+The clock (due) and the calendar (start) on a card open a date picker with shortcuts: **Today**, **Tmrw**, **+2d**, **Mon**, **+1w**.
 
 ### Selecting several tasks
 
@@ -394,7 +394,7 @@ A task's dialog ends with **Comments**: click **Write a comment…** (or `Alt+C`
 A comment is saved at once, not with the task; if it can't be saved, it stays in its field so you can try again.
 It can use Markdown, links and files.
 You can edit (✎) or delete (×) your own comments; the owners of a space can delete anyone's there.
-A card shows 💬 with the number of comments; its details show the latest three.
+A card shows a speech bubble with the number of comments; its details show the latest three.
 
 **History**, a folded section in the dialog, lists what happened to the task and who did it: created, start and due dates changed, done, reopened, won't do, skipped, assigned, mentioned, shared.
 Title and tag edits aren't listed; the wiki's git history keeps everything (see [History and undo](history.md)).

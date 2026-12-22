@@ -35,6 +35,7 @@ type folderView struct {
 	ByEdit         bool
 	Sort           string      // the query the links to subfolders keep: "" or "?sort=edited"
 	NewHref        string      // New page here, where the asker writes; "" elsewhere
+	OfPlace        bool        // a place's own folder, titled by its label (PlaceCrumb), whose sign is drawn
 	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
 	OldCopy        string      // after a move across stores that kept the old copy (oldCopyNote); "" else
 	Emptied        string      // after a move of all of a private space: what is said of it to its mover (moveSaid); "" else
@@ -103,6 +104,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	}
 	crumbs[len(crumbs)-1].Href = ""
 	title := crumbs[len(crumbs)-1].Label
+	v.OfPlace = len(crumbs) == 1
 	v.BreadcrumbHTML = sv.breadcrumb(rq, crumbs, "folder:"+folder, true, title, "")
 	sv.page(w, rq, http.StatusOK, "folder.html", title, shell{}, v)
 }

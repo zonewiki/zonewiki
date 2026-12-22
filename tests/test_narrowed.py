@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 
 import pytest
 
+from tests import said as say
 from tests import layout
 from tests import settings, test_group_lists, test_group_pages, test_main_space, test_oauth, test_places, test_privacy
 from tests.conftest import HOST, confirm_of, write_page
@@ -606,7 +607,7 @@ def test_a_groups_rename_and_end_leave_a_connections_spaces_as_they_are(client, 
     # apollo again: a group, in no space by its name.
     signed_in()
     assert until(lambda: client.post("/groups", data={"name": "apollo"}, headers=HOST).status_code == 303)
-    assert until(lambda: "👥 apollo" in client.get("/groups", headers=HOST).get_data(as_text=True))
+    assert until(lambda: "[people] apollo" in say.signs(client.get("/groups", headers=HOST).get_data(as_text=True)))
     assert client.get(f"/page/{layout.space('apollo', 'plan')}", headers=HOST).status_code == 404
     assert "wombatquill" not in call(client, only_apollo, "read_page", slug=layout.space("apollo", "plan"))
     assert "wombatquill" not in call(client, only_apollo, "search_wiki", query="wombatquill")

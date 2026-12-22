@@ -6,7 +6,7 @@
 <div class="breadcrumb"{{if .HasKey}} data-slug="{{.Key}}" data-title="{{.Title}}"{{end}}>
 {{- template "module_switch" (dict "links" .ModuleLinks "app_name" .AppName) -}}
 {{- template "module_menus" .ModuleLinks -}}
-{{- range .Crumbs}}<span class="breadcrumb-sep">›</span>{{if .Href}}<a href="{{.Href}}"{{if .Folder}} class="crumb-folder"{{end}}>{{.Label}}</a>{{else}}<span{{if .Folder}} class="crumb-folder"{{end}}>{{.Label}}</span>{{end}}{{end -}}
+{{- range $i, $c := .Crumbs}}<span class="breadcrumb-sep">›</span>{{if .Href}}<a href="{{.Href}}"{{if .Folder}} class="crumb-folder"{{end}}>{{if $i}}{{.Label}}{{else}}{{template "marked" .Label}}{{end}}</a>{{else}}<span{{if .Folder}} class="crumb-folder"{{end}}>{{if $i}}{{.Label}}{{else}}{{template "marked" .Label}}{{end}}</span>{{end}}{{end -}}
 {{- if .RightHTML}}<span class="breadcrumb-right">{{.RightHTML}}</span>{{end -}}
 </div>
 {{- end}}

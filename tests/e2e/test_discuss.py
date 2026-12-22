@@ -112,7 +112,7 @@ def test_a_headings_bubble_discusses_its_section_and_quotes_the_selection(alice)
     expect(modal).to_be_hidden()
     # The section's chip and the page's Linked tasks have it, without a reload.
     chip = alice.locator("article .section-header", has=alice.locator("#beds")).locator(".section-tasks")
-    expect(chip.locator("summary")).to_have_text("☑ 1")
+    expect(chip.locator("summary")).to_have_text("1")
     expect(alice.locator("#task-backlinks li")).to_contain_text("Which heap?")
     expect(alice.locator("#task-backlinks .task-bl-section")).to_have_text("§ Beds")
     # A selection in another section is not about this one.

@@ -1396,11 +1396,11 @@ def test_a_task_goes_to_another_space_by_whoever_writes_in_both_asked_first(clie
 
 
 def test_a_groups_list_carries_the_people_sign(client, wiki):
-    """As a group's page does: 👥 beside its heading and in its pill, not the
+    """As a group's page does: the people sign beside its heading and in its pill, not the
     lock of what is yours alone."""
     body = sign_in(client, "alice").get("/tasks", query_string={"list": REF}, headers=HOST).get_data(as_text=True)
-    head = body.split('<header class="page-header">', 1)[1].split("</header>", 1)[0]
-    assert 'class="lock list-for"' in head and "👥" in head and "🔒" not in head
+    head = say.signs(body).split('<header class="page-header">', 1)[1].split("</header>", 1)[0]
+    assert 'class="lock list-for"' in head and "[people Shared]" in head and "[private" not in head
     assert say.group_list("hiring") in head
     row = body.split('<nav class="tasks-places"', 1)[1]
     pill = row.split(f'data-place="list:{REF}"', 1)[1].split("</a>", 1)[0]

@@ -4,7 +4,6 @@
 // (the editor's Make task), each title with its own.
 import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
-import { ICONS } from './icons.js';
 import { IMPORTANCE, attachTagAc, formatDate, hashWordAtCaret, insertHashTag, people, todayStr } from './taskutil.js';
 
 const { tagCounts, rankTags, parseQuickAdd } = TasksCore;
@@ -60,8 +59,8 @@ const quickPeople = () => {
 };
 function quickText(q) {
   const said = [
-    q.start_date && html`${ICONS.start} start ${formatDate(q.start_date)}`,
-    q.due_date && html`${ICONS.due} due ${formatDate(q.due_date)}`,
+    q.start_date && `start ${formatDate(q.start_date)}`,
+    q.due_date && `due ${formatDate(q.due_date)}`,
     q.importance && IMPORTANCE[q.importance][1].toLowerCase(),
     ...q.tags.map(t => '#' + t),
     q.assignee && '@' + q.assignee,

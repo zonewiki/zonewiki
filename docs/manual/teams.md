@@ -70,15 +70,15 @@ Not its tags, not its links, not its name.
 
 | Where | Who sees and changes it | Mark |
 |-------|-------------------------|------|
-| `~/<you>/home/` | only you | 🔒 |
-| `~/<you>/<name>/`, a private space of yours | only you | 🔒 and its title |
-| `<name>/` | the people on the space's member list | 👥 and its title |
-| `main/` | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else 👥 and its title |
+| `~/<you>/home/` | only you | a lock |
+| `~/<you>/<name>/`, a private space of yours | only you | a lock and its title |
+| `<name>/` | the people on the space's member list | two people and its title |
+| `main/` | whoever is in the main space: at first everyone ([The main space](#the-main-space)) | none while everyone is in it, else two people and its title |
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.
-The line above a page's title says who reads and who writes it, after 🔒 or 👥; click a space's to open its home.
-🔒 always means only you: a space of yours that others could join shows 👥 even while you are its only member.
+The line above a page's title says who reads and who writes it, after a lock or two people; click a space's to open its home.
+The lock always means only you: a space of yours that others could join shows two people even while you are its only member.
 
 > [!WARNING]
 > Private means hidden inside Zonewiki, from other users and their assistants.
@@ -87,7 +87,7 @@ The line above a page's title says who reads and who writes it, after 🔒 or �
 ### Your private pages
 
 **Private** in the module switcher (or `g p`) opens your private home, a page only you see.
-**🔒 Private** at the start of a private page's breadcrumb lists all your private pages ([A folder's pages](navigation.md#a-folders-pages)).
+**Private**, after a lock, at the start of a private page's breadcrumb lists all your private pages ([A folder's pages](navigation.md#a-folders-pages)).
 
 To make a private page:
 
@@ -96,7 +96,7 @@ To make a private page:
 - File a note into your private folder ([Notes](notes.md)).
 
 How links between private and shared pages work: [Links between private and shared pages](pages.md#links-between-private-and-shared-pages).
-You may link to a private page from a shared page: you see a 🔒 after the link, everyone else sees plain text.
+You may link to a private page from a shared page: you see a lock after the link, everyone else sees plain text.
 
 **Notes are always private** until you move them to the wiki.
 Files you upload to a private page are private too.
@@ -107,7 +107,7 @@ A folder `<name>/` is a space: only the people on its member list see and change
 Each space you are in has a pill in the module switcher (`g g`) that opens its home page; with several, the pill says **Spaces** and opens a menu.
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).
-- A space's pages say 👥, the space's title and who sees them above their title, such as **👥 Dev team: anna and bo see this page.** With more than three people it says how many (**👥 Dev team: 8 people see this page.**); hold the pointer over it for their names.
+- A space's pages say, after two people, the space's title and who sees them above their title, such as **Dev team: anna and bo see this page.** With more than three people it says how many (**Dev team: 8 people see this page.**); hold the pointer over it for their names.
   Files you upload to them stay in the space.
 - The space's title at the start of the breadcrumb lists its pages, with **New page here** and, on a folder, **Move folder…** ([Moving a page to more or fewer readers](#moving-a-page-to-more-or-fewer-readers)).
 

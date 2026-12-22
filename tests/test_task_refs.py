@@ -6,6 +6,7 @@ import json
 import re
 from datetime import date, timedelta
 
+from tests import said as say
 from tests import settings
 from tests.conftest import HOST, own_tasks_file, make_list, write_page
 
@@ -73,7 +74,7 @@ class TestRendering:
         body = view(client)
         m = re.search(r'class="task-ref" data-task-id="([^"]+)"', body)
         assert m and m.group(1) != t["id"], "should be the spawned next occurrence, open"
-        assert f'⏰ <time class="local-date" datetime="{day(7)}">' in body
+        assert f'[due Due] <time class="local-date" datetime="{day(7)}">' in say.signs(body)
 
     def test_dates_from_the_file_are_escaped(self, client, wiki_dir):
         # tasks.json is read leniently: a hand edit or a pull can put
@@ -104,10 +105,14 @@ class TestRendering:
         write_page(wiki_dir, "main/notes", "# N\n\n" + " ".join(
             f"[[task:{t['id'][:8]}]]" for t in (late, soon, keep, listed)) + "\n")
         body = view(client)
+        signed = say.signs(body)
         assert 'class="task-ref-badge task-ref-due overdue"' in body
         assert 'class="task-ref-badge task-ref-due due-today"' in body
         assert 'class="task-ref-badge task-ref-start start-later"' in body
-        assert f'⟲ ✓ <time class="local-date" datetime="{day(0)}">' in body
+        assert f'[keep Comes back when ticked off] [done Last done] <time class="local-date" datetime="{day(0)}">' in signed
+        assert f'[overdue Overdue] <time class="local-date" datetime="{day(-2)}">' in signed
+        assert f'[due Due] <time class="local-date" datetime="{day(0)}">' in signed
+        assert f'[start Start] <time class="local-date" datetime="{day(3)}">' in signed
         assert f'href="/tasks?task={listed["id"]}&amp;view=open&amp;list=groceries"' in body
         assert '<span class="task-ref-badge task-ref-list">groceries</span>' in body
 

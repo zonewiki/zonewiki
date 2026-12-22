@@ -56,7 +56,7 @@ def ended_row(text, name="garden"):
 
 def plain(html):
     """Text without its tags, as it reads, its white space one space."""
-    return " ".join(re.sub(r"<[^>]+>", "", html).split())
+    return " ".join(re.sub(r"<[^>]+>", "", say.signs(html)).split())
 
 
 def test_spaces_lists_it_under_closed(client, wiki):
@@ -69,7 +69,7 @@ def test_spaces_lists_it_under_closed(client, wiki):
         sign_in(client, who)
         text = page(client)
         row = ended_row(text)
-        assert plain(row).endswith("👥 The garden (garden) Reopen… Delete for good…") and "href=" not in row and "bob" not in row, (who, plain(row))
+        assert plain(row).endswith("[people] The garden (garden) Reopen… Delete for good…") and "href=" not in row and "bob" not in row, (who, plain(row))
         assert text.count('data-space="garden"') == 1, who
         assert re.findall(r'action="/spaces/garden/(\w+)"', text) == ["restore", "delete"], who     # no Manage…, no Leave…
     for who in ("bob", "carol"):

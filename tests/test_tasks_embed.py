@@ -564,7 +564,7 @@ class TestListSwitcher:
             html = self.get(client, url)
             assert more(html)[:2] == ("More", False), url
             assert self.current(client, url) == ["inbox"], url
-            assert '<h1>Inbox <span class="lock" title="Your Inbox: only you see its tasks">🔒</span></h1>' in html, url   # tester's own
+            assert '<h1>Inbox <span class="lock" title="Your Inbox: only you see its tasks">[private Private]</span></h1>' in say.signs(html), url   # tester's own
             assert "<title>Inbox" in html and "There is no list" not in html, url
             assert html.count('class="tasks-app"') == 1 and 'data-init-list="inbox"' in html, url
             assert 'data-settings-index="-1" data-settings-raw=""' in html, url   # its own settings, the user's

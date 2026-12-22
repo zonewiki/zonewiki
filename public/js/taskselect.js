@@ -6,7 +6,7 @@
 import TasksCore from '../tasks-core.js';
 import { putTask } from './util.js';
 import { attrs, html, putHtml } from './html.js';
-import { ICONS } from './icons.js';
+import { ICONS, named } from './icons.js';
 import { askedWrite, attachTagAc, formatDate, listForField, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
@@ -197,7 +197,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   putHtml(dlg, html`
     <p class="modal-label">${heading}</p>
     ${giveText}
-    <ul class="bulk-tag-list">${giveTo ? '' : row('', html`${app.inboxPrivate ? html`${ICONS.private} ` : ''}Inbox`, inList(''))}${lists.map(ref => row(ref, label(ref), inList(ref)))}${newRow}</ul>
+    <ul class="bulk-tag-list">${giveTo ? '' : row('', html`${app.inboxPrivate ? html`${named('private', 'Private')} ` : ''}Inbox`, inList(''))}${lists.map(ref => row(ref, label(ref), inList(ref)))}${newRow}</ul>
     <form class="bulk-list-form" hidden>
       <div class="task-field">
         <input type="text" id="bulk-list-name" autocomplete="off" spellcheck="false" required

@@ -40,7 +40,7 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **Delete…** | deletes the page after asking (also `Ctrl+Delete`) |
 
 Under the title, a row shows the page's tags and a **tldr** switch for its summary. Above the title, at the page's top edge, a small line says who sees the page, if not everyone, and when it last changed (**Changed 3 days ago**; point at it for the day and time).
-The row starts with who sees the page where that isn't everyone: **🔒 Only you see this page.** on a private page, and on a space's page 👥, the space's name and its people.
+The row starts with who sees the page where that isn't everyone: a lock and **Only you see this page.** on a private page, and on a space's page two people, the space's name and its people.
 
 ### Looking at a link before you open it
 
@@ -71,8 +71,8 @@ and a `← 3` chip in the top row says how many pages link here; hover or tap it
 - **Backlinks** lists every page with a link to this one, wikilink or ordinary Markdown link.
   Where a part of the wiki you see can't be read, the page still opens and says in their place that the pages linked with it couldn't all be read just now.
 - **Linked tasks** lists the open tasks whose title or description links to this page.
-  A task that links to one section also puts a `☑ 1` chip on that section's heading, listing its tasks.
-  A task with comments shows 💬 and how many; click a task to open it right on the page.
+  A task that links to one section also puts a chip, a ticked box and their number, on that section's heading, listing its tasks.
+  A task with comments shows a speech bubble and how many; click a task to open it right on the page.
 
 ### Discussing a page
 
@@ -162,12 +162,12 @@ The full rules: [Missing pages](../spec/rendering.md#missing-pages).
 ### Links between private and shared pages
 
 With several users, a link only works for people who can see the page it leads to.
-A link from a shared page to your private page shows 🔒 for you; everyone else sees plain text.
+A link from a shared page to your private page shows a lock for you; everyone else sees plain text.
 
 A link names a page of the space its page is in, so a red link on a private page or a space's page makes the new page in that same place.
 On a page of the space dev, `[[Idea]]` leads to the space's own page `idea`; the link stays as you wrote it.
 Its editor says **This new page will be a page of @dev** (or **in your private space**); **Make it shared instead** makes a shared page and points the link there.
-To link a shared page from there, name the main space: `[[/main/Idea]]`, marked 🌐 while the page is new.
+To link a shared page from there, name the main space: `[[/main/Idea]]`, marked with a globe while the page is new.
 The full rules: [A new page from a link](../spec/spaces.md#a-new-page-from-a-link).
 
 ## Renaming a page

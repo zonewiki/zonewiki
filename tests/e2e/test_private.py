@@ -313,22 +313,22 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     pill.click()
     expect(menu).to_be_visible()
     expect(pill).to_have_attribute("aria-expanded", "true")
-    expect(menu.get_by_role("menuitem")).to_have_text(["🔒 Private", "🔒 Journal", "🔒 Papers"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers"])
     expect(menu.get_by_role("menuitem").first).to_be_focused()
     alice.keyboard.press("Escape")
     expect(menu).to_be_hidden()
     pill.click()
-    menu.get_by_role("menuitem", name="🔒 Private").click()
+    menu.get_by_role("menuitem", name="Private").click()
     alice.wait_for_url("**/page/~/alice/home/index")
     alice.goto(f"/page/{layout.private('alice', 'journal', 'diary')}")
-    expect(alice.locator("a.page-seen")).to_have_text("🔒 Journal: only you see this page.")
+    expect(alice.locator("a.page-seen")).to_have_text("Journal: only you see this page.")
     expect(alice.locator("a.page-seen")).to_have_attribute("href", f"/page/{layout.private('alice', 'journal', 'index')}")
-    expect(alice.locator(".breadcrumb").get_by_role("link", name="🔒 Journal")).to_be_visible()
+    expect(alice.locator(".breadcrumb").get_by_role("link", name="Journal")).to_be_visible()
     expect(pill).to_have_attribute("aria-current", "page")
     alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.url}])
     alice.reload()
     expect(alice.locator(".spaces-menu")).to_have_count(0)
-    expect(alice.locator("a.page-seen")).to_contain_text("🔒 Journal")     # the page still shows its own space
+    expect(alice.locator("a.page-seen")).to_contain_text("Journal")     # the page still shows its own space
     pill.click()
     alice.wait_for_url("**/page/~/alice/home/index")
 
@@ -342,10 +342,10 @@ def test_the_phones_private_tab_opens_the_menu(new_page, wiki, monkeypatch):
     menu = phone.locator('.spaces-menu[data-module="private"]')
     phone.locator(".action-buttons").get_by_role("link", name="Private").tap()
     expect(menu).to_be_visible()
-    expect(menu.get_by_role("menuitem")).to_have_text(["🔒 Private", "🔒 Journal", "🔒 Papers"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers"])
     m = box_of(menu)
     assert m["y"] >= 0 and m["y"] + m["height"] <= phone.viewport_size["height"] + 1   # a sheet, as the user menu
-    menu.get_by_role("menuitem", name="🔒 Journal").tap()
+    menu.get_by_role("menuitem", name="Journal").tap()
     phone.wait_for_url(re.compile(r"/(page|edit)/~/alice/journal/index$"))     # its home, to make where it isn't yet
 
 
@@ -438,8 +438,8 @@ def test_the_page_list_and_search_mark_private_pages(alice, wiki):
     expect(items.filter(has_text="Ideas").locator(".lock")).to_have_count(0)
     alice.locator("#modal-filter").fill("zebracorn")
     cards = alice.locator("#search-modal .search-result-card")
-    expect(cards.filter(has_text="Diary").locator(".result-meta")).to_contain_text("🔒")
-    expect(cards.filter(has_text="Ideas").locator(".result-meta")).not_to_contain_text("🔒")
+    expect(cards.filter(has_text="Diary").locator(".result-meta svg[data-ic=private]")).to_be_visible()
+    expect(cards.filter(has_text="Ideas").locator(".result-meta svg.ic")).to_have_count(0)
 
 
 # ── [[ completion ────────────────────────────────────────────────────────────

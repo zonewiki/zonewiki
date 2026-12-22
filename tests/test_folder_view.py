@@ -8,6 +8,7 @@ import os
 import re
 import time
 
+from tests import said as say
 from tests import settings
 from tests import layout
 from tests import test_group_pages as G
@@ -17,7 +18,7 @@ from tests.conftest import HOST, write_page
 
 def rows(body, kind):
     """The rows of the view's list of kind ("folders", "pages"), as text."""
-    found = re.search(rf'<ul class="notes-list folder-{kind}">(.*?)</ul>', body, re.S)
+    found = re.search(rf'<ul class="notes-list folder-{kind}">(.*?)</ul>', say.signs(body), re.S)
     return [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", li)).strip()
             for li in re.findall(r"<li>(.*?)</li>", found.group(1), re.S)] if found else []
 
@@ -37,7 +38,7 @@ def recipes(wiki):
 def test_a_folder_lists_its_folders_and_pages(client, wiki_dir):
     recipes(wiki_dir)
     body = client.get("/folder/main/recipes", headers=HOST).get_data(as_text=True)
-    assert rows(body, "folders")[0].startswith("📁 cakes 3 pages") and rows(body, "folders")[1].startswith("📁 drafts 1 page")
+    assert rows(body, "folders")[0].startswith("[folder] cakes 3 pages") and rows(body, "folders")[1].startswith("[folder] drafts 1 page")
     pages = rows(body, "pages")
     assert [p.split(" ")[0] for p in pages] == ["Recipes", "Apple", "Bread"]        # its index first, then by name
     assert "Grandma&#39;s." in pages[1] and "Flour, water and salt." in pages[2] and "What we cook." in pages[0]
@@ -53,7 +54,7 @@ def test_a_folder_lists_its_folders_and_pages(client, wiki_dir):
     assert 'href="/folder/main/recipes/cakes?sort=edited"' in edited and '<a href="/folder/main/recipes">name</a>' in edited
     # The main space's top: its folders and pages; a folder that isn't, 404.
     top = client.get("/folder/main", headers=HOST).get_data(as_text=True)
-    assert rows(top, "folders")[0].startswith("📁 recipes 7 pages") and 'href="/new?in=main"' in top
+    assert rows(top, "folders")[0].startswith("[folder] recipes 7 pages") and 'href="/new?in=main"' in top
     assert client.get("/folder/main/nothing", headers=HOST).status_code == 404
 
 
@@ -61,7 +62,7 @@ def test_sharing_mode_counts_and_names_only_what_it_shows(client, wiki_dir):
     recipes(wiki_dir)
     client.set_cookie("zone-sharing", "1")
     body = client.get("/folder/main/recipes", headers=HOST).get_data(as_text=True)
-    assert rows(body, "folders") == ["📁 cakes 2 pages"] and "drafts" not in body
+    assert rows(body, "folders") == ["[folder] cakes 2 pages"] and "drafts" not in body
     hidden, none = client.get("/folder/main/recipes/drafts", headers=HOST), client.get("/folder/main/nothing", headers=HOST)
     assert hidden.status_code == none.status_code == 404 and hidden.data == none.data
 
@@ -93,7 +94,7 @@ def test_a_page_of_the_main_space_leads_to_its_top(client, git_wiki_dir, monkeyp
         assert "<h1>The main space</h1>" in client.get("/folder/main", headers=HOST).get_data(as_text=True), who
     G.sign_in(client, "alice")
     diary = client.get(f"/page/{G.DIARY}", headers=HOST).get_data(as_text=True)
-    assert G.crumbs(diary).startswith("› 👥 dev › Diary") and 'href="/folder/main"' not in diary
+    assert G.crumbs(diary).startswith("› [people Shared] dev › Diary") and 'href="/folder/main"' not in diary
 
 
 def test_the_top_leads_to_the_main_space_for_a_page_not_made_yet(client, git_wiki_dir, monkeypatch):
@@ -171,11 +172,11 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
     (wiki / layout.own("alice", "notes")).mkdir()
     (wiki / layout.own("alice", "notes/own.md")).write_text("# Own\n")
     dev = client.get(f"/folder/{layout.space("dev")}", headers=HOST).get_data(as_text=True)
-    assert "<h1>👥 dev</h1>" in dev and f"Diary {G.SECRET}" in dev and f'href="/new?in={layout.space("dev")}"' in dev
+    assert "<h1>[people Shared] dev</h1>" in say.signs(dev) and f"Diary {G.SECRET}" in dev and f'href="/new?in={layout.space("dev")}"' in dev
     own = client.get(f"/folder/{layout.own("alice")}", headers=HOST).get_data(as_text=True)
-    assert "<h1>🔒 Private</h1>" in own and rows(own, "folders") == ["📁 notes 1 page"]
+    assert "<h1>[private] Private</h1>" in say.signs(own) and rows(own, "folders") == ["[folder] notes 1 page"]
     notes = client.get(f"/page/{layout.own("alice", "notes/own")}", headers=HOST).get_data(as_text=True)
-    assert f'<a href="/folder/{layout.own("alice")}">🔒 Private</a>' in notes and f'<a href="/folder/{layout.own("alice", "notes")}" class="crumb-folder">Notes</a>' in notes
+    assert f'<a href="/folder/{layout.own("alice")}">[private] Private</a>' in say.signs(notes) and f'<a href="/folder/{layout.own("alice", "notes")}" class="crumb-folder">Notes</a>' in notes
     top = client.get("/folder/main", headers=HOST).get_data(as_text=True)
     assert "spaces" not in "".join(rows(top, "folders")) and "Plans" in "".join(rows(top, "pages"))
     assert client.get("/folder/spaces", headers=HOST).status_code == 404

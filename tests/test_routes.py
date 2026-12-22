@@ -15,6 +15,7 @@ from urllib.parse import quote, urljoin
 
 import pytest
 
+from tests import said as say
 from tests import layout
 from tests import settings
 from tests.conftest import (HOST, append_yes, backlinks, content_hash, create_task, list_page, make_list, preview, promote_yes,
@@ -1961,7 +1962,7 @@ class TestAuth:
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)
         body = auth_client.get("/login", headers=HOST).data.decode()
         assert body.count('class="remote-badge"') == 1
-        assert re.search(r'<h2>Sign in to Zonewiki<span class="remote-badge"[^>]*>🌐</span></h2>', body)
+        assert re.search(r'<h2>Sign in to Zonewiki<span class="remote-badge"[^>]*>\[everyone\]</span></h2>', say.signs(body))
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
         assert "remote-badge" not in auth_client.get("/login", headers=HOST).data.decode()
 
@@ -2494,10 +2495,10 @@ class TestTaskBacklinks:
         assert '<a class="task-bl-section" href="#garden-paths">§ Garden paths</a>' in next(i for i in items if "Rake" in i)
         assert "task-bl-section" not in next(i for i in items if "Water" in i)
         beds = html.split('<h2 id="beds">', 1)[1].split("</div>", 1)[0]
-        assert '<details class="section-tasks"><summary title="1 linked task">☑ 1</summary>' in beds
+        assert '<details class="section-tasks"><summary title="1 linked task">[tasks] 1</summary>' in say.signs(beds)
         assert f'href="/tasks?task={weed}&amp;view=open"' in beds
         paths = html.split('<h2 id="garden-paths">', 1)[1].split("</div>", 1)[0]
-        assert "☑ 1" in paths and "Rake" in paths
+        assert "[tasks] 1" in say.signs(paths) and "Rake" in paths
         # The chip sits after the heading: the TOC and anchors are unchanged.
         assert '<h2 id="beds">Beds</h2>' in html
 

@@ -237,7 +237,25 @@ body {
   flex-shrink: 0;
 }
 
-/* ── Nav ───────────────────────────────────────────────────────────────────── */
+/* ── Icons ─────────────────────────────────────────────────────────────────── */
+
+/* The interface's signs (js/icons.js, partials/icons.html): a letter's size,
+   drawn in its text's colour, within its line, which they make no higher. A
+   caret takes the room a character would. */
+.ic { width: 1em; height: 1em; flex: none; vertical-align: -.125em; }
+.ic[data-ic^="caret"] { width: .5625em; }
+/* Where the sign was a coloured character and the text's colour never showed:
+   the badge's filter was for the globe, and the button had none of its own. */
+.remote-badge:has(> .ic) { filter: none; color: var(--warning-text); }
+.task-has-notes:not(.task-subtasks) { color: var(--muted); }
+/* The same drawings, as masks where CSS writes a sign. */
+:root {
+  --sign-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='7' width='10' height='7' rx='1.5'/%3E%3Cpath d='M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2'/%3E%3C/svg%3E");
+  --sign-people: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='5.5' r='2.25'/%3E%3Cpath d='M1.75 13.5c0-2.4 1.9-4 4.25-4s4.25 1.6 4.25 4M10.5 3.4a2.25 2.25 0 0 1 0 4.2M12 9.8c1.4.5 2.25 1.9 2.25 3.7'/%3E%3C/svg%3E");
+  --sign-everyone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='5.75'/%3E%3Cpath d='M2.25 8h11.5M8 2.25c3.2 3.4 3.2 8.1 0 11.5c-3.2-3.4-3.2-8.1 0-11.5z'/%3E%3C/svg%3E");
+  --sign-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='12' height='10' rx='1.5'/%3E%3Ccircle cx='5.75' cy='6.5' r='1.25'/%3E%3Cpath d='M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3'/%3E%3C/svg%3E");
+  --sign-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 0 9 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
+}
 
 /* ── Buttons ───────────────────────────────────────────────────────────────── */
 

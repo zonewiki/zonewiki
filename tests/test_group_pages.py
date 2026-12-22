@@ -787,10 +787,10 @@ def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):
         if who != "vera":                   # ?made, after Make the space: Spaces, which shows nothing of dev's pages
             resp = client.get("/groups/dev?made", headers=HOST)
             assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=made&space=dev"
-        body = client.get("/groups", headers=HOST).get_data(as_text=True)   # their groups: vera's one, the others' none
+        body = say.signs(client.get("/groups", headers=HOST).get_data(as_text=True))   # their groups: vera's one, the others' none
         mine, others = (body.split('id="others"', 1) + [""])[:2]
-        assert ("👥 dev" in mine) == (who == "vera") and SECRET not in body
-        assert ('<a href="/groups/dev">' in others) is False and ("👥 dev" in others) == (who == "dana")   # an admin's Other groups: no way in
+        assert ("[people] dev" in mine) == (who == "vera") and SECRET not in body
+        assert ('<a href="/groups/dev">' in others) is False and ("[people] dev" in others) == (who == "dana")   # an admin's Other groups: no way in
     assert not (wiki / GROUP / "index.md").exists()
     sign_in(client, "carol")
     resp = client.get("/groups/dev", headers=HOST)
@@ -813,7 +813,7 @@ def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):
 
 
 def crumbs(html):
-    crumb = re.search(r'<div class="breadcrumb".*?</div>', html, re.S).group(0)
+    crumb = re.search(r'<div class="breadcrumb".*?</div>', say.signs(html), re.S).group(0)
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", crumb.split("</nav>", 1)[1])).strip()
 
 
@@ -824,22 +824,22 @@ def test_the_place_is_named_not_the_path(client, wiki):
     the main space)."""
     write_page(wiki, layout.own("alice", "notes/own"), f"# Own\n\n{QUERY}\n")
     sign_in(client, "alice")
-    body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
-    assert f'<a class="page-seen" href="/groups/dev">👥 {say.page_mark("dev", "alice", "carol", "vera")}.</a>' in body and say.PRIVATE_PAGE not in body
-    assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")                 # then the backlinks' chip
-    assert '<a href="/folder/dev">👥 dev</a>' in body
-    assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› 👥 dev › Tasks")
-    body = client.get(f"/page/{layout.own('alice', 'notes', 'own')}", headers=HOST).get_data(as_text=True)
-    assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/folder/~/alice/home">🔒 Private</a>' in body
-    assert f'<span class="page-seen">{say.PRIVATE_PAGE}</span>' in body and 'class="page-seen" href' not in body
+    body = say.signs(client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True))
+    assert f'<a class="page-seen" href="/groups/dev">[people] {say.page_mark("dev", "alice", "carol", "vera")}.</a>' in body and say.PRIVATE_PAGE not in body
+    assert crumbs(body).startswith(f"› [people Shared] dev › Diary {SECRET}")                 # then the backlinks' chip
+    assert '<a href="/folder/dev">[people Shared] dev</a>' in body
+    assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› [people Shared] dev › Tasks")
+    body = say.signs(client.get(f"/page/{layout.own('alice', 'notes', 'own')}", headers=HOST).get_data(as_text=True))
+    assert crumbs(body).startswith("› [private] Private › Notes › Own") and '<a href="/folder/~/alice/home">[private] Private</a>' in body
+    assert f'<span class="page-seen">[private] {say.PRIVATE_PAGE}</span>' in body and 'class="page-seen" href' not in body
     plans = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert crumbs(plans).startswith("› The main space › Plans") and "page-seen" not in plans
     listed = {p["slug"]: (p.get("private"), p.get("group"), p.get("space")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["main/plans"] == (False, "", "")
-    results = client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
+    results = say.signs(client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True))
     # The place with its sign, never the bare folder; "dev ·" of the page's footer is the version's.
     shown = results.split("<main", 1)[1].split("</main>", 1)[0]
-    assert "👥 dev" in shown and "🔒 Private/notes" in shown and not re.search("(?<!👥 )dev ·", shown)
+    assert "[people Shared] dev" in shown and "[private] Private/notes" in shown and not re.search(r"(?<!\[people Shared\] )dev ·", shown)
     # The switcher: Spaces, between Wiki and Private; on a space's page it is where you are.
     nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0])  # noqa: E731
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
@@ -868,8 +868,8 @@ def test_the_place_is_named_not_the_path(client, wiki):
     # Who is in no space has no Spaces, and a page of a space's name tells them nothing.
     sign_in(client, "bob")
     body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
-    assert 'data-module="spaces"' not in body and "👥" not in body
-    assert "👥" not in client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
+    assert 'data-module="spaces"' not in body and 'data-ic="people"' not in body
+    assert 'data-ic="people"' not in client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
 
 
 def _menu_in(html):
@@ -883,7 +883,7 @@ def _switcher(client):
     """The switcher's Spaces pill on a page, as (its label, its menu's
     links as (href, text)), or None without the pill; and whether the
     menu has its find field."""
-    body = html.unescape(client.get("/page/main/plans", headers=HOST).get_data(as_text=True))
+    body = say.signs(html.unescape(client.get("/page/main/plans", headers=HOST).get_data(as_text=True)))
     switch = body.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0]
     pill = re.search(r'data-module="spaces"[^>]*>.*?<span class="module-label">([^<]*)</span>', switch, re.S)
     menu = _menu_in(body)
@@ -912,7 +912,7 @@ def test_the_spaces_menu_lists_the_spaces_of_whoever_asks(client, wiki):
             hiring="members = carol:owns\n", ops="members = dana:owns\n")
     sign_in(client, "alice")
     pill, has_filter = _switcher(client)
-    assert pill == ("Spaces", [("/groups/dev", "👥 dev"), ("/groups/garden", "👥 The garden (garden)"), ("/spaces", "All your spaces")])
+    assert pill == ("Spaces", [("/groups/dev", "[people] dev"), ("/groups/garden", "[people] The garden (garden)"), ("/spaces", "All your spaces")])
     assert not has_filter                                     # ten or fewer: no find field
     _spaces(wiki, garden="title = The garden\nmembers = bob:owns\n")        # taken out
     sign_in(client, "alice")
@@ -1015,7 +1015,7 @@ def test_sharing_mode_names_no_space_around_the_page(client, wiki):
         assert "orchard" not in body and "quince" not in body.lower(), slug
         assert "spaces-menu" not in body and "data-space-order" not in body and '<option value="dev">' not in body
         assert 'href="/spaces" class="module-link" data-module="spaces" title="Your spaces"' in body
-    assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")             # the page's own space
+    assert crumbs(body).startswith(f"› [people Shared] dev › Diary {SECRET}")             # the page's own space
     _spaces(wiki, orchard="title = Moonlit quince\nmembers = bob:owns\n")      # one space: not called by it
     assert _switcher(client)[0] == ("Spaces", [])
     body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)

@@ -634,7 +634,7 @@ def test_done_that_git_fails_says_so(page, wiki, url):
     page.keyboard.type("\nnew line")
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#save-failed")).to_have_text(
-        "\u26a0 Not saved: Zonewiki couldn\u2019t write the page (its log says why). Your text is still here.")
+        "Not saved: Zonewiki couldn\u2019t write the page (its log says why). Your text is still here.")
     assert page.url.endswith(url)
     page_editor(page).expect_text(re.compile(r"old line\n\nnew line$"))
     assert wiki.head() == head
@@ -657,7 +657,7 @@ def test_done_answered_by_an_html_page_says_not_saved_in_its_own_words(page, wik
     page.goto("/edit/main/plain")
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#save-failed")).to_have_text(
-        "⚠ Not saved: Zonewiki couldn’t write the page (its log says why). Your text is still here.")
+        "Not saved: Zonewiki couldn’t write the page (its log says why). Your text is still here.")
 
 
 @pytest.mark.both_surfaces
@@ -689,7 +689,7 @@ def test_enter_on_a_wikilink_whose_save_is_refused_stays_and_says_so(page, wiki)
     for _ in range(7):
         page.keyboard.press("ArrowLeft")
     page.keyboard.press("Enter")
-    expect(page.locator("#save-failed")).to_have_text("\u26a0 Not saved: Too large. Your text is still here.")
+    expect(page.locator("#save-failed")).to_have_text("Not saved: Too large. Your text is still here.")
     assert page.url.endswith("/edit/main/plain")
     page_editor(page).expect_text("# Plain\n\nSee [[other]] now")
 

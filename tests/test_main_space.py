@@ -21,6 +21,7 @@ import time
 
 import pytest
 
+from tests import said as say
 from tests import goserver, settings
 from tests import layout
 from tests.conftest import HOST, fresh_wiki, move_yes, write_page
@@ -221,13 +222,13 @@ def test_the_main_space_is_its_lists_people(client, git_wiki_dir, monkeypatch, m
 
 
 def test_its_pages_carry_its_mark_while_everyone_isnt_in_it(client, git_wiki_dir, monkeypatch):
-    """Narrowed, a page of it says 👥, its title and who is in it in the
+    """Narrowed, a page of it says its sign, its title and who is in it in the
     row under the page's title, leading to its home; the page list marks
     none of its pages. With everyone in it, no mark."""
     wiki = make_wiki(git_wiki_dir, monkeypatch, "title = Handbook\n" + NARROWED)
     sign_in(client, "alice")
     body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
-    assert '<a class="page-seen" href="/">👥 Handbook: alice and carol see this page.</a>' in body
+    assert '<a class="page-seen" href="/">[people] Handbook: alice and carol see this page.</a>' in say.signs(body)
     listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert (listed["main/plans"]["group"], listed["main/plans"]["space"]) == ("", "")
     with_main(client, wiki, "members = everyone, carol:owns\n")

@@ -19,6 +19,7 @@ import time
 
 import pytest
 
+from tests import said as say
 from tests import layout
 from tests import settings
 from tests.conftest import HOST, make_space_repo, write_page
@@ -75,7 +76,7 @@ def until(check):
 
 
 def page(client, path="/groups"):
-    return client.get(path, headers=HOST).get_data(as_text=True)
+    return say.signs(client.get(path, headers=HOST).get_data(as_text=True))
 
 
 def make(client, name, people=""):
@@ -135,9 +136,9 @@ def test_whoever_may_write_makes_a_group(client, wiki):
     assert not (wiki / layout.space("apollo")).exists()
     sign_in(client, "bob")
     body = page(client)
-    assert "👥 apollo" in body and "owned by alice" in body and 'action="/groups/apollo/people"' not in body   # in it, not its owner
+    assert "[people] apollo" in body and "owned by alice" in body and 'action="/groups/apollo/people"' not in body   # in it, not its owner
     sign_in(client, "carol")
-    assert "apollo" not in page(client) and "👥 dev" in page(client)
+    assert "apollo" not in page(client) and "[people] dev" in page(client)
     assert 'action="/groups/dev/people"' not in page(client)             # dev has no owner: an admin's
 
 
@@ -343,7 +344,7 @@ def test_making_a_group_takes_out_the_entries_naming_it(client, wiki):
     sign_in(client, "bob")
     assert client.get(f"/page/{layout.space('board', 'minutes')}", headers=HOST).status_code == 404
     assert make(client, "ops").status_code == 303
-    assert until(lambda: "👥 ops" in page(client))
+    assert until(lambda: "[people] ops" in page(client))
     assert client.get(f"/page/{layout.space('board', 'minutes')}", headers=HOST).status_code == 404
     assert space(wiki, "board") == "carol:writes"
     assert {"space": "board", "by": "bob", "removed": ["@ops"]}.items() <= log_lines(wiki)[-1].items()
@@ -400,7 +401,7 @@ def test_a_rename_carries_the_groups_entries(client, wiki, launch):
     assert make(client, "apollo", "vera").status_code == 303
     assert space(wiki, "launch") == "@artemis:writes, carol:owns"
     sign_in(client, "vera")
-    assert until(lambda: "👥 apollo" in page(client))
+    assert until(lambda: "[people] apollo" in page(client))
     assert client.get(f"/page/{layout.space('launch', 'roadmap')}", headers=HOST).status_code == 404
 
 
@@ -557,7 +558,7 @@ def test_a_groups_end_takes_its_entries_out_of_every_list(client, wiki, launch):
     # A group made later as apollo is in none of it.
     sign_in(client, "bob")
     assert make(client, "apollo").status_code == 303
-    assert until(lambda: "👥 apollo" in page(client))
+    assert until(lambda: "[people] apollo" in page(client))
     assert client.get(f"/page/{layout.space('crew', 'rota')}", headers=HOST).status_code == 404
 
 

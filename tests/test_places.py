@@ -2323,21 +2323,21 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
         client.post("/logout", headers=HOST)
         assert client.post("/login", data={"username": who, "password": users[who][0]}, headers=HOST).status_code == 302
     login("alice")
-    page = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
-    assert f'<a class="page-seen" href="/page/{JOURNAL}/index">🔒 {shown}: only you see this page.</a>' in page, "the mark"
+    page = say.signs(client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode())
+    assert f'<a class="page-seen" href="/page/{JOURNAL}/index">[private] {shown}: only you see this page.</a>' in page, "the mark"
     assert title not in page
-    assert f'<a href="/page/{JOURNAL}/index" role="menuitem">🔒 {shown}</a>' in page, "the Private menu"
-    assert '<a href="/private" role="menuitem">🔒 Private</a>' in page
+    assert f'<a href="/page/{JOURNAL}/index" role="menuitem">[private] {shown}</a>' in page, "the Private menu"
+    assert '<a href="/private" role="menuitem">[private] Private</a>' in page
     assert f'<option value="private/journal">🔒 {shown}</option>' in page, "search's Where"
-    crumbs = client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode()
-    assert f'<a href="/folder/{JOURNAL}">🔒 {shown}</a>' in crumbs, "the crumb"
+    crumbs = say.signs(client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode())
+    assert f'<a href="/folder/{JOURNAL}">[private Private] {shown}</a>' in crumbs, "the crumb"
     found = lambda q: client.get("/api/search", query_string={"q": q}, headers=HOST).data.decode()  # noqa: E731
     assert f"{JOURNAL}/diary" in found(f"in:private/journal {QUERY}") and f"{DIARY}\"" not in found(f"in:private/journal {QUERY}")
     assert f"{JOURNAL}/diary" in found(f"in:private {QUERY}") and f"{DIARY}\"" in found(f"in:private {QUERY}")
     assert SECRET not in found(f"in:private/nobody {QUERY}")
     client.set_cookie("zone-sharing", "1")
-    sharing = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
-    assert shown in sharing and 'role="menuitem">🔒' not in sharing and "private/journal" not in sharing, "sharing mode"
+    sharing = say.signs(client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode())
+    assert shown in sharing and 'role="menuitem">[private' not in sharing and "private/journal" not in sharing, "sharing mode"
     client.set_cookie("zone-sharing", "0")
 
     def same_as_nobodys(answer):

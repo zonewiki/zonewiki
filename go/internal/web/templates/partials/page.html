@@ -65,7 +65,7 @@
 {{- end}}
 
 {{define "menu_button" -}}
-<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More actions" aria-label="More actions">{{template "sign_more"}}</button>
+<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More actions" aria-label="More actions">{{template "sign_dots"}}</button>
 {{- end}}
 
 {{define "error" -}}
@@ -180,7 +180,7 @@
 <p class="modal-desc">“{{.Title}}” moves to the space you choose, and whoever is in it sees and changes it from then on. Links to it follow, and so do the files it shows.</p>
 <form method="post" action="{{url "rename" .Slug}}" class="share-form"><input type="hidden" name="from" value="page">
 {{- range $i, $t := .ShareTargets}}
-<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if $t.Refused}} disabled{{else if eq $i 0}} checked{{end}}> <span><strong>{{$t.Title}}</strong> <code>{{$t.Slug}}</code>{{with $t.Refused}}<br><span class="share-refused">{{.}}</span>{{else}}{{with $t.Ask}}<br>{{.}}{{end}}{{end}}</span></label>
+<label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if $t.Refused}} disabled{{else if eq $i 0}} checked{{end}}> <span><strong>{{template "marked" $t.Title}}</strong> <code>{{$t.Slug}}</code>{{with $t.Refused}}<br><span class="share-refused">{{.}}</span>{{else}}{{with $t.Ask}}<br>{{.}}{{end}}{{end}}</span></label>
 {{- end}}
 <div class="modal-actions"><button type="submit" class="btn btn-primary">Move</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}

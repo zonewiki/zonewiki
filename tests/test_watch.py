@@ -10,6 +10,7 @@ import re
 
 import pytest
 
+from tests import said as say
 from tests import layout
 from tests.conftest import HOST, move_yes
 from tests.test_git import commit_messages, save
@@ -27,7 +28,7 @@ def watch(client, on=True, back="", **what):
 
 def file_row(page):
     """The row above the page's title (file_row), "" where there is none."""
-    return page.split('<div class="page-file-row">', 1)[1].split('<header', 1)[0] if '<div class="page-file-row">' in page else ""
+    return say.signs(page).split('<div class="page-file-row">', 1)[1].split('<header', 1)[0] if '<div class="page-file-row">' in page else ""
 
 
 def count(client):
@@ -96,7 +97,7 @@ def test_watch_and_unwatch_are_the_users_and_no_commit(alice, wiki_dir):
     assert ">Unwatch</button>" in page
     # The row above the title says so too, and unwatches at a click; the editor's doesn't.
     row = file_row(page)
-    assert 'class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">👁 Watching</button>' in row and 'name="page" value="main/roadmap"' in row and 'name="on" value="0"' in row
+    assert 'class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">[watching] Watching</button>' in row and 'name="page" value="main/roadmap"' in row and 'name="on" value="0"' in row
     assert "page-watched" not in file_row(alice.get("/edit/main/roadmap", headers=HOST).get_data(as_text=True))
     assert commit_messages(wiki_dir) == before                   # nothing in the wiki changed
     assert "roadmap" not in (wiki_dir / "main/roadmap.md").read_text().replace("# Roadmap", "")
@@ -189,7 +190,7 @@ def test_a_watched_folder_has_its_pages_and_those_made_later(alice, wiki_dir):
     page = alice.get("/page/main/projects/leaf", headers=HOST).get_data(as_text=True)
     assert '<a role="menuitem" class="menu-watch" href="/changes?watched=1" title="You watch the folder main/projects/, and this page with it">Watched with main/projects/</a>' in page
     row = file_row(page)
-    assert '<a class="page-watched" href="/changes?watched=1" title="You watch the folder main/projects/, and this page with it">👁 Watched with main/projects/</a>' in row
+    assert '<a class="page-watched" href="/changes?watched=1" title="You watch the folder main/projects/, and this page with it">[watching] Watched with main/projects/</a>' in row
     assert count(alice) == 0
     as_user(alice, "bob", "main/projects/leaf", "# Leaf\n\nGrows.\n")
     as_user(alice, "bob", "main/projects/new/tree", "# Tree\n")       # made later, in a folder inside it

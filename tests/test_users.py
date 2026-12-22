@@ -314,7 +314,7 @@ class TestMakeShared:
         body = self.view(alice, layout.own("alice", "notes/deep"))
         assert "Make shared…" in body and "Make private" not in body
         assert share_choice(body, "main/notes/deep")
-        assert f'<span class="page-seen">{say.PRIVATE_PAGE}</span>' in body
+        assert f'<span class="page-seen">[private] {say.PRIVATE_PAGE}</span>' in say.signs(body)
 
     def test_not_offered_for_homes_or_quicknotes(self, alice):
         alice.get("/private", headers=HOST)

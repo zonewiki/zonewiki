@@ -93,7 +93,7 @@
       <form method="post" action="/admin/users/{{.Name}}/enable"><button type="submit" class="btn">Enable</button></form>
       {{- end}}
       <details class="user-more">
-        <summary class="btn" aria-label="More for {{.Name}}" title="More">{{template "sign_more"}}</summary>
+        <summary class="btn" aria-label="More for {{.Name}}" title="More">{{template "sign_dots"}}</summary>
         <div class="user-more-menu">
           {{- if not (or .Me .Pending .Disabled)}}
           <form method="post" action="/admin/users/{{.Name}}/disable"><button type="submit" class="user-more-item" title="They can't sign in, their MCP token stops working; their files stay">Disable</button></form>

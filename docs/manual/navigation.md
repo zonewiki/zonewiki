@@ -32,7 +32,7 @@ On a wide screen they're listed in the right-hand column instead, under **Backli
 ## A folder's pages
 
 Above each page, the breadcrumb names the folders it is in, such as **The main space › Recipes › Cakes › Sponge** (your wiki's title, if it has one, in place of **The main space**).
-A private page starts with **🔒 Private**, a space's page with the space, such as **👥 dev**.
+A private page starts with a lock and **Private**, a space's page with two people and the space, such as **dev**.
 Click a folder there to see what it holds, or the first crumb for the top folder.
 
 The list shows the folder's folders first, each with how many pages it holds, then its pages, its `index` page first.

@@ -12,7 +12,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, list_page, open_tab, still, today_tabs, wait_until
+from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, has_icon, list_page, open_tab, still, today_tabs, wait_until
 from editor_driver import page_editor
 from test_visual_editor import visual_editor_default
 from tests import layout
@@ -186,7 +186,8 @@ def test_a_watched_page_says_so_after_changed_and_unwatches_at_a_click(new_page,
         pg = new_page(**opts)
         pg.request.post("/watch", form={"page": "main/orchard", "on": "1"})
         pg.goto("/page/main/orchard")
-        expect(pg.locator(mark)).to_have_text("👁 Watching")
+        has_icon(pg.locator(mark), "watching")
+        expect(pg.locator(mark)).to_have_text("Watching")
         still(pg)
         m, c, card = box_of(pg.locator(mark)), box_of(pg.locator(changed)), box_of(pg.locator(".page-col"))
         assert m["x"] > end(c) and abs((m["y"] + m["height"] / 2) - (c["y"] + c["height"] / 2)) <= 3, (name, m, c)
@@ -214,7 +215,7 @@ def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch)
     phone.request.post("/login", form={"username": "mary", "password": "pw"})
     phone.goto(f"/page/{layout.space("garden", "shed")}")
     seen = phone.locator(".page-file-row > a.page-seen")
-    expect(seen).to_have_text("👥 The garden: 8 people see this page.")
+    expect(seen).to_have_text("The garden: 8 people see this page.")
     expect(seen).to_have_attribute("title", ", ".join(names[:-1]) + " and mary")
     still(phone)
     line = phone.evaluate("parseFloat(getComputedStyle(document.querySelector('.page-seen')).lineHeight)")
@@ -1087,7 +1088,8 @@ def test_section_task_chip_opens_its_tasks(page, wiki):
     page.request.post("/api/tasks", data={"title": "Weed [[/main/garden#Beds]]"})
     page.goto("/page/main/garden")
     chip = page.locator(".section-header .section-tasks")
-    expect(chip.locator("summary")).to_have_text("☑ 1")
+    has_icon(chip.locator("summary"), "tasks")
+    expect(chip.locator("summary")).to_have_text("1")
     expect(chip.locator("ul")).to_be_hidden()
     chip.locator("summary").click()
     link = chip.locator("ul a")
