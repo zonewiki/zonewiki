@@ -582,7 +582,8 @@ From 1260px wide a page view has one column on its right, sticky: the page's con
 
 A page view (`viewPage`, `shell{wide: true}` → `main.wide`) is a grid (`.page-grid`): the page's sheet, up to 48rem, a gap of 2.5rem, and a column of 12.5rem (`aside.rail`), the three together in the middle of the window.
 The page's sheet is as wide as other views' unless the page has a table, code block or image wider than the text;
-then it is up to 60rem wide (`.sheet-wide`, `js/chrome.js`, measured after load and whenever the content's size changes).
+then it is up to 60rem wide (`.sheet-wide`, `js/chrome.js`, measured before the first paint, as the script is `blocking="render"`, and whenever the content's size changes).
+Once wide it stays so while the page is open, so folding the section with the wide block doesn't move the column.
 Every other view (Notes, search, settings) keeps the column's place empty beside its sheet, so its heading, the breadcrumb and the top actions stay where a page's are when switching modules; the top row is as wide as a 48rem sheet, over the middle of a wider one.
 A page before a login has no column's place: it is in the middle of the window.
 The Tasks page (`/tasks`) has no right column: its task lists are a column on the left from 1024px (The lists in the left column in `docs/spec/tasks.md`), a list's Backlinks stand under the list.
@@ -639,7 +640,7 @@ Sharing mode hides it with the others.
 The page's sheet (`.page-col`, a size container) keeps header, meta row and text at the reading width (`--text-w`, 42rem: 672px, about 80 characters at 18px); the file row above the title reaches the sheet's corners.
 The sheet is 48rem wide (`--sheet-w`) from 1024px, its sides 36px and from 1320px 3rem; a sheet without a page's text (Tasks, Notes, Updates, the settings) has narrower sides, 1.75rem, so its lists and forms get more of it.
 A code block, table or image alone in its paragraph (`<p class="img-block">`, marked on the parsed document by `zoneTransformer`) is as wide as the text unless its content needs more, then grows up to the sheet's width, centred on the text (`width: max-content; min-width: 100%; max-width: 100cqw`);
-a table that can't be as narrow as that scrolls in itself (`.table-scrolls`, `js/chrome.js`), as every table does on a phone;
+a table that can't be as narrow as that, or as the list item or quote it is in, scrolls in itself (`.table-scrolls`, `js/chrome.js`; in the visual editor by `style.css` alone), as every table does on a phone;
 an image within a sentence stays inside the text.
 A task list embed keeps the text width.
 Text itself is never widened: longer lines read worse.

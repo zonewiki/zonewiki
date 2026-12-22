@@ -21,7 +21,9 @@
   <link rel="stylesheet" href="{{public "style.css"}}">
   <link rel="stylesheet" href="{{public "tasks.css"}}">
   <script src="{{public "vendor/highlight/highlight.min.js"}}" defer></script>
-  <script type="module" src="{{public "zonewiki.js"}}"></script>
+  {{- /* Before the first paint: js/chrome.js gives a page with something wide
+      its wider sheet, and the column beside it would jump. */}}
+  <script type="module" src="{{public "zonewiki.js"}}" blocking="render"></script>
 </head>
 <body
   {{- if or .Shell.Editing .Shell.Notice}} class="{{if .Shell.Editing}}editing{{end}}{{if and .Shell.Editing .Shell.Notice}} {{end}}{{if .Shell.Notice}}has-notice{{end}}"{{end}}

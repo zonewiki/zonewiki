@@ -459,7 +459,7 @@ main {
 
 /* ── Side columns ──────────────────────────────────────────────────────────── */
 /* From 1260px a page (view_page, main.wide) has one column on its right
-   (page_rail), sticky: the table of contents, ↑ Back to top, and what links
+   (page_frame's aside), sticky: the table of contents, ↑ Back to top, and what links
    to the page, a copy of the sections smaller screens show at the page's
    end, which hide there. Every other view keeps that place empty, so its
    heading and the top row stay where a page's are; but /tasks has its lists
@@ -602,13 +602,22 @@ main {
   main { --main-pad: 2rem; }
 }
 
-/* A table that can't be as narrow as the sheet (js/chrome.js sets the
-   class) scrolls in itself, as every table does on a phone. */
-@media screen { .page-content > table.table-scrolls { display: block; overflow-x: auto; } }
+/* A table that can't be as narrow as the sheet, or as the list item or quote
+   it is in (js/chrome.js sets the class), scrolls in itself, as every table
+   does on a phone. */
+@media screen { .page-content table.table-scrolls { display: block; overflow-x: auto; } }
+/* In the visual editor every table's box can scroll: its nodes are
+   ProseMirror's, no script marks them. The rows are a table in the box, so
+   a short one still fills the width. */
+@media screen and (min-width: 641px) {
+  .zv-host table { display: block; overflow-x: auto; }
+  .zv-host table > colgroup { display: none; }
+  .zv-host table > tbody { display: table; width: 100%; }
+}
 
 /* ── The sheet ─────────────────────────────────────────────────────────────── */
 /* A page's own column (view.html .page-col; not when it holds a .sheet of
-   its own, as /tasks with side columns does) and the content of /tasks (its
+   its own, as /tasks with lists does) and the content of /tasks (its
    list switcher, heading and list), Notes, Admin and the history views (an
    old version, what a save changed, uncommitted and deleted pages: .sheet) sit
    on a sheet on the paper: white, in dark mode a step lighter, the side
@@ -2624,7 +2633,7 @@ body.has-notice { padding-top: var(--notice-h); }
    read moved, on a page shorter than the window too, for most changes
    (editor.md, What holds when a change lands, rule 3). The card's bottom
    margin, outside its ring: a click in it reaches no editor, and it is in
-   the grid's row, so a sticky column beside it (the side columns, the
+   the grid's row, so a sticky column beside it (the right column, the
    preview beside the text) stays in the window scrolled into it. A preview
    stacked under the card (Editor layout) stays right under it and takes
    the room itself. It stands for main's own room at its foot, so a sticky

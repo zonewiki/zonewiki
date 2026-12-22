@@ -376,7 +376,7 @@ class TestTasksPage:
         body = resp.get_data(as_text=True)
         assert "tasks-app" in body
         assert "task-add-btn" in body
-        assert '<script type="module" src="/public/zonewiki.js"></script>' in body   # it loads tasks.js
+        assert '<script type="module" src="/public/zonewiki.js" blocking="render"></script>' in body   # it loads tasks.js
 
 
 # ── Dates ────────────────────────────────────────────────────────────────────
@@ -1091,7 +1091,7 @@ class TestLimitParam:
         html_out = client.get("/page/main/board").get_data(as_text=True)
         assert html_out.count("<script") == 3   # highlight.js, zonewiki.js and the tasks' data block
         assert html_out.count('<script type="application/json"') == 1
-        assert '<script type="module" src="/public/zonewiki.js"></script>' in html_out
+        assert '<script type="module" src="/public/zonewiki.js" blocking="render"></script>' in html_out
 
 
 # ── The files' format ─────────────────────────────────────────────────────────

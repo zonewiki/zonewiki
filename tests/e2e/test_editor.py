@@ -408,8 +408,8 @@ def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki, editor_su
     assert wiki.git("status", "--porcelain") == ""
 
 
-def test_the_preview_takes_the_side_columns_place(new_page, wiki):
-    # From 1000px wide the preview, shown, takes both side columns' place:
+def test_the_preview_takes_the_right_columns_place(new_page, wiki):
+    # From 1000px wide the preview, shown, takes the right column's place:
     # the card moves left at its width, the preview fills the rest, its text
     # at the reading width, a wide table wider. Narrower, it stacks under
     # the card.
@@ -423,8 +423,7 @@ def test_the_preview_takes_the_side_columns_place(new_page, wiki):
     expect(preview.locator("table")).to_be_visible()
     card, pane = box_of(page.locator(".page-col")), box_of(page.locator(".preview-pane"))
     assert abs(card["width"] - 48 * 16) < 1 and pane["x"] > card["x"] + card["width"], (card, pane)
-    expect(page.locator(".rail-links")).to_be_hidden()
-    expect(page.locator(".rail-left")).to_be_hidden()
+    expect(page.locator(".rail")).to_be_hidden()
     text = box_of(preview.locator("p").first)
     table = box_of(preview.locator("table"))
     assert abs(text["width"] - 42 * 16) < 1 and table["width"] > text["width"] + 100

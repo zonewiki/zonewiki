@@ -599,8 +599,8 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 
 // pageFrame: what a page shows around it, in its view and its editor
 // (page_frame in partials/page.html): the title and the marks of
-// who sees it, the breadcrumb, the contents on the left, what links to it
-// and its files on the right and at its end, and the ⋯ menu with its
+// who sees it, the breadcrumb, the contents in the right column, what links
+// to it and its files there and at its end, and the ⋯ menu with its
 // dialogs. Built by frameOf, and frameLinked of the saved page; a new
 // page's editor has only frameOf's.
 type pageFrame struct {

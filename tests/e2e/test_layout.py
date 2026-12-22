@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still, today_tabs, wait_until
 from editor_driver import page_editor
+from test_visual_editor import visual_editor_default
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -660,6 +661,79 @@ def test_a_table_too_wide_for_the_sheet_scrolls_in_itself(new_page, wiki):
         assert sheet["x"] <= box["x"] and box["x"] + box["width"] <= sheet["x"] + sheet["width"], (width, sheet, box)
         assert wide.evaluate("el => el.scrollWidth > el.clientWidth")
         assert small.evaluate("el => getComputedStyle(el).display") == "table"
+
+
+UNBREAKABLE = "| " + " | ".join(["Donaudampfschifffahrtsgesellschaft"] * 6) + " |\n|" + "---|" * 6 + "\n" + (
+    "| " + " | ".join("x" * 34 for _ in range(6)) + " |\n")
+
+
+@pytest.mark.parametrize("width", [1260, 1440])
+@pytest.mark.parametrize("where", ["list", "quote", "visual"])
+def test_an_unbreakable_table_stays_off_the_column_wherever_it_stands(new_page, wiki, where, width):
+    # In a list item, in a quote, in the visual editor: it scrolls in itself,
+    # and the page doesn't scroll sideways. One that fits fills its room.
+    first, rest = {"list": ("- ", "  "), "quote": ("> ", "> "), "visual": ("", "")}[where]
+    tables = f"Words\n\n{UNBREAKABLE}\nMore words\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"
+    text = first + "".join(rest + line for line in tables.splitlines(True)).removeprefix(rest)
+    wiki.write("main/long", f"# Long\n\n## One\n\n{text}\n## Two\n\n## Three\n")
+    page = new_page(viewport={"width": width, "height": 900})
+    if where == "visual":
+        page.goto("/")
+        visual_editor_default(page)
+        page.goto("/edit/main/long")
+        tables = page.locator(".zv-host table")
+    else:
+        page.goto("/page/main/long")
+        tables = page.locator(".page-content table")
+    expect(tables).to_have_count(2)
+    expect(page.locator(".rail-toc")).to_be_visible()
+    still(page)
+    long_, short = tables.all()
+    sheet, box = box_of(page.locator(".page-col")), box_of(long_)
+    assert box["x"] >= sheet["x"] and box["x"] + box["width"] <= sheet["x"] + sheet["width"], (box, sheet)
+    assert long_.evaluate("t => t.scrollWidth > t.clientWidth && getComputedStyle(t).overflowX === 'auto'")
+    assert horizontal_overflow(page) == 0
+    assert abs(box_of(short.locator("tr").first)["width"] - box_of(short)["width"]) < 1
+
+
+def _wide_page(wiki):
+    words = "Words to fill a line of the page. " * 20 + "\n\n"
+    wiki.write("main/wide", f"# Wide\n\n## Plan\n\n{words}```\n{'x' * 300}\n```\n\n## Then\n\n{words}## Last\n\n{words}")
+
+
+def test_the_right_column_stands_still_while_a_wide_page_loads(new_page, wiki):
+    # Regression: the page was painted with the narrow sheet first, and the
+    # column jumped 96px when the script had measured the wide code.
+    _wide_page(wiki)
+    page = new_page(viewport={"width": 1260, "height": 900})
+    page.add_init_script("""
+        window.columnXs = [];
+        const look = () => {
+          const rail = document.querySelector('.rail');
+          if (rail) columnXs.push(Math.round(rail.getBoundingClientRect().x));
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);""")
+    for _ in range(3):
+        page.goto("/page/main/wide")
+        page.wait_for_function("document.documentElement.dataset.ready")
+        ready = page.evaluate("columnXs.length")
+        page.wait_for_function("n => columnXs.length > n + 5", arg=ready)
+        expect(page.locator(".page-col")).to_have_class(re.compile(r"\bsheet-wide\b"))
+        assert len(set(page.evaluate("columnXs"))) == 1, page.evaluate("[...new Set(columnXs)]")
+
+
+def test_folding_the_only_wide_block_keeps_the_column_in_place(new_page, wiki):
+    _wide_page(wiki)
+    page = new_page(viewport={"width": 1260, "height": 900})
+    page.goto("/page/main/wide")
+    before = box_of(page.locator(".rail"))["x"]
+    header = page.locator(".section-header", has_text="Plan")
+    header.hover()
+    header.locator(".section-fold").click()
+    expect(page.locator(".page-content > pre")).to_have_attribute("data-fold-hidden", "")
+    still(page)
+    assert box_of(page.locator(".rail"))["x"] == before
 
 
 def test_files_in_the_side_column_and_at_the_pages_end(new_page, wiki):

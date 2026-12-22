@@ -7,7 +7,7 @@ How it works comes last: saves in order, the code the task app shares, the edito
 
 ## Opening the editor
 
-`/edit/<slug>` shows the page in its view's frame (`page_frame` in `partials/page.html`, the view's `pageFrame` from `frameLinked`): the top bar, the breadcrumb (ending in **Edit**, or the section's **§ n**), the left column, the card with the page's title row, and the right column.
+`/edit/<slug>` shows the page in its view's frame (`page_frame` in `partials/page.html`, the view's `pageFrame` from `frameLinked`): the top bar, the breadcrumb (ending in **Edit**, or the section's **§ n**), the card with the page's title row, and the right column.
 Only the card's page is the editor: the editor's bar first (the formatting bar or the visual editor's toolbar, with Done and ⋯; The editor's bar, below), then the file row, the title and the `<textarea>` (or the visual editor).
 Clicking Edit moves nothing on the page but by the bar's row; it makes the text editable.
 Colour says it is the editor, and moves nothing either: the card has a ring in the accent (its border and a 1px shadow inside it, no box changed, not in print), the editor's bar is a band tinted with the accent on the card's colour (`--edit-tint`; on a phone on the page's), so the sign stays in sight while the text scrolls.

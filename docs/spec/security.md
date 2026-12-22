@@ -918,7 +918,7 @@ One that would be gets `user-content-` in front too (Heading ids in `docs/spec/r
 
 The defusing holds for the HTML as it is rendered.
 Taking a tag out of it joins what was on either side, which the defusing never saw: `<<a>form` comes out a form, `src<a>doc=` an `srcdoc`, `<<a>meta` a refresh to another site.
-So the side column's table of contents is made from the parsed headings (`tocLabel`, Left: On this page in `docs/spec/routes.md`), not cut out of the article with its links taken out by a pattern.
+So the side column's table of contents is made from the parsed headings (`tocLabel`, The column: On this page in `docs/spec/routes.md`), not cut out of the article with its links taken out by a pattern.
 
 ### HTML in the browser is escaped by default
 

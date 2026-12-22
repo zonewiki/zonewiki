@@ -186,30 +186,38 @@ export function followToc(entries) {
 // something on it needs more room: a table, code block or image wider than
 // the text. Then .sheet-wide gives it a wider sheet beside the column, so the
 // wide thing stays on the white. Measured with the room it would have (the
-// class on, then off again if nothing needs it, before the browser paints),
-// again when the window or the page's content changes size (an image
-// loading, a section unfolding). A table that can't be as narrow as the
-// sheet it got scrolls in itself (.table-scrolls), at any width.
+// class on, then off again if nothing needs it), first before the page is
+// painted (layout.html loads this script with blocking="render"; where a
+// browser doesn't know that, the column moves once on load), again when the
+// window or the page's content changes size (an image loading, a section
+// unfolding). Once wide it stays so while the page is open: folding the
+// section with the wide thing doesn't move the column under the reader. A
+// table that can't be as narrow as the sheet it got, or as the list item or
+// quote it is in, scrolls in itself (.table-scrolls), at any width.
 (function () {
   const col = document.querySelector('.page-grid > .page-col');
   const text = col && col.querySelector(':scope > .page-content');
   if (!text) return;
   const big = matchMedia('(min-width: 1260px)');
-  let queued = false;
+  const roomIn = el => {
+    const style = getComputedStyle(el);
+    return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
+  };
+  let queued = false, wide = false;
   const update = () => {
     queued = false;
-    const tables = [...text.querySelectorAll(':scope > table')];
+    const tables = [...text.querySelectorAll('table')];
     tables.forEach(t => t.classList.remove('table-scrolls'));
     col.classList.toggle('sheet-wide', big.matches);
-    if (big.matches) {
+    if (big.matches && !wide) {
       const limit = text.clientWidth + 1;
-      const needs = [...text.querySelectorAll(':scope > :is(pre, table, p.img-block)')]
+      wide = [...text.querySelectorAll(':scope > :is(pre, table, p.img-block)')]
         .some(el => el.offsetWidth > limit);
-      col.classList.toggle('sheet-wide', needs);
+      col.classList.toggle('sheet-wide', wide);
     }
-    const style = getComputedStyle(col);
-    const room = col.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
-    tables.filter(t => t.offsetWidth > room).forEach(t => t.classList.add('table-scrolls'));
+    // One straight on the page may be as wide as the sheet (style.css).
+    tables.filter(t => t.offsetWidth > roomIn(t.parentElement === text ? col : t.parentElement))
+      .forEach(t => t.classList.add('table-scrolls'));
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
   update();

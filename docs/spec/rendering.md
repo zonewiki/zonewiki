@@ -960,7 +960,7 @@ Markdown-level fragments (task chips, ☑ chips) stay in `go/internal/web/render
 ## Client code
 
 No build step and no bundler: the browser loads ES modules as they are.
-Every page loads `public/zonewiki.js` (`<script type="module">` in `layout.html`), which imports the modules in `public/js/` and `tasks.js`; each module wires up what it finds on the page.
+Every page loads `public/zonewiki.js` (`<script type="module" blocking="render">` in `layout.html`: the first paint waits for it, so what it measures doesn't move on the screen), which imports the modules in `public/js/` and `tasks.js`; each module wires up what it finds on the page.
 They share code by `import`, not through `window`:
 
 | Module | Does |
@@ -971,7 +971,7 @@ They share code by `import`, not through `window`:
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
 | `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |
-| `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, side columns, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu) |
+| `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, a page's right column, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu) |
 | `js/editcopy.js` | The copy of an editor's unsaved text kept in the browser (`copyStore`, A copy kept in the browser in `editor.md`): another user's removed at every page, all at Sign out, none written after it |
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |
 | `js/search.js` | Search modal and its preview, Notes filter, highlights on a page opened from search |
@@ -986,7 +986,7 @@ They share code by `import`, not through `window`:
 | `js/placepills.js` | `layPills`: the pills with the other editors' names beside their lines, both surfaces' (Where the others are in `editor.md`) |
 | `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, the text saved before Rename… or Delete…; which surface is live, the switch, the visual editor's `actions` |
 | `js/place.js` | The reader's place between a page's view and its editor (The reader's place in `editor.md`) |
-| `js/edittoc.js` | The editor's live contents in the left column (The contents while editing in `editor.md`) |
+| `js/edittoc.js` | The editor's live contents in the right column (The contents while editing in `editor.md`) |
 | `js/visual/surface.js` | `visualSurface`: the visual editor, Tiptap behind the editor surface's interface (The visual surface in `editor.md`); imported by `js/editor.js` only when a page opens in visual or the switch is pressed |
 | `js/visual/blocks.js` | The page cut into its top-level blocks, each keeping its source; what is a box kept as written (`rawKind`); `CantRead` (pure, no Tiptap) |
 | `js/visual/nodes.js` | The schema: StarterKit's nodes written as they were written, the wikilink chip, chips and boxes kept as written, the text writer's escapes, the paste marks |

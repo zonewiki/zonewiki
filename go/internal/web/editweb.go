@@ -114,7 +114,7 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 
 // frameEditor puts the editor v of what a asks in its page's frame: a
 // page there gets its view's (frameLinked, from the saved text, with no
-// contents in the left column while editing, its file row as the view
+// contents in the right column while editing, its file row as the view
 // shows it, a section's with who sees it alone), a new page frameOf's alone. The breadcrumb
 // says Edit, or the section's number; the ⋯ menu is the editor's (page_menu, Editing). The
 // error of a request that ended (frameLinked).
