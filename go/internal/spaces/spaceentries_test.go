@@ -11,7 +11,9 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -567,5 +569,25 @@ func TestWhoComesIntoAClosedSpaceByAGroupIsSeenToOnceItIsReopened(t *testing.T) 
 	}
 	if log, err := os.ReadFile(wk.StatePath(people.SpacesLogName)); err != nil || strings.Contains(string(log), `"space":"shed"`) {
 		t.Errorf("the log, of the space made private too: %s, %v", log, err)
+	}
+}
+
+// While the spaces' files' folder is a link that leads nowhere no space is
+// made, shared or private: whoever asks is told it can't be done now, and
+// no path of the host's.
+func TestNoSpaceIsMadeWhileTheSpacesFilesAreAway(t *testing.T) {
+	wk, _ := spacesConfig(t, spacesEntriesUser("maker", ""))
+	dir := wk.StatePath(people.SpaceFilesDir)
+	mustDo(t, os.MkdirAll(filepath.Dir(dir), 0o700))
+	mustDo(t, os.RemoveAll(dir))
+	mustDo(t, os.Symlink(filepath.Join(t.TempDir(), "disk"), dir))
+	wk.TakeSpacesNow()
+	maker := access.AsUser("maker")
+	_, made := wk.MakeSpaceOp(maker, "garden", "", nil)
+	_, private := wk.MakePrivateSpaceOp(sharedtest.HoldPages(t, wk), maker, "shed", "")
+	for what, err := range map[string]error{"a space": made, "a private space": private} {
+		if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgEntriesNotNow.With().String() {
+			t.Errorf("%s: %v, want refused for now", what, err)
+		}
 	}
 }

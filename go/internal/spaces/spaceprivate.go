@@ -99,6 +99,9 @@ func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, na
 	if err == nil && !sps.privateSpaceBack(user.Name, name) {
 		err = privateSpaceNameRefused(name)
 	}
+	if err == nil {
+		err = sps.spaceFilesAway()
+	}
 	if err != nil {
 		return "", err
 	}

@@ -273,6 +273,9 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 	if err := CheckSpaceEntries(sps.LatestSettings(), entries); err != nil {
 		return "", err
 	}
+	if err := sps.spaceFilesAway(); err != nil {
+		return "", err
+	}
 	// Taken whoever asks: an ended space's members, whom its place refuses
 	// every write, are told "taken" too. No one is in a space not made
 	// yet, so its place is asked nothing: who makes it owns it.
@@ -280,6 +283,17 @@ func (sps *Spaces) MakeSpaceOp(user access.Asker, nameText, title string, entrie
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	}
 	return name, sps.writeNewSpace(user.Name, name, title, entries)
+}
+
+// spaceFilesAway: why no space is made while the spaces' files' folder
+// can't be listed (a disk not mounted, a folder no one may read): what it
+// holds, a space of the name too, can't be told. Nil where it can be, or
+// isn't there yet. Its log line is LoadSpaceBook's.
+func (sps *Spaces) spaceFilesAway() error {
+	if !slices.Contains(sps.LatestSettings().Spaces().Unreadable(), spaceFilesPath) {
+		return nil
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)
 }
 
 // writeNewSpace writes the file of the new space name, by by: its title
