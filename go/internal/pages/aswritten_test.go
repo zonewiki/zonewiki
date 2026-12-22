@@ -194,3 +194,15 @@ func TestAnOlderCommitAtZonewikisAddressIsNotByHand(t *testing.T) {
 		t.Errorf("alice, in dev, reads %q", e.Msg)
 	}
 }
+
+// The Source of Zonewiki's own commit for a user names the page it writes
+// whole, a space in its name too, as the message beside it does: CommitSaid
+// gives both the commit's files the reader sees.
+func TestACommitsSourceNamesItsOwnPageWhole(t *testing.T) {
+	cn := asWrittenWiki(t)
+	const source = "main/how to quit/plan (2nd part)"
+	asWrittenFor(t, cn, "alice", "Update main/how to quit/plan\n\nAssistant: Claude\nSource: "+source, "how to quit/plan.md")
+	if e := asWrittenRow(t, cn, "bob", false, "how to quit/plan.md"); e.Msg != "Update main/how to quit/plan" || e.Source != source {
+		t.Errorf("bob reads %q from %q", e.Msg, e.Source)
+	}
+}

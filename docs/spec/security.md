@@ -1039,9 +1039,11 @@ That text, read as a path, starts with no private folder, so Changes would show 
   a page's name may hold anything but a control character ("Plan (wombat)", "Layoffs to 2027"), so no word or sign is sure to be past it, and the line's end is.
   The message's first paragraph is one line, as git reads its subject; after it a line that starts with a space or a tab goes on with the one before, as a folded trailer's does, and any other is kept (the next trailer).
   A word with a `/` that is no space's hides to the line's end too, from everyone ("fix and/or list", "open 24/7 from now on"): it may be a page of a space that was removed.
-  Two such words are shown as written: one straight after a shown name with only a space between ("main/x gone/Plan"), which is read as the words that name goes on in, and one in a URL that names no place of the wiki ("https://h/gone/Plan").
-  So a page of a removed space is named there, and where each space has its repository one of a space whose repository is missing or can't be opened, there and inside a shown path ("main/dev/plan").
   That is lost where the history is shown; what git holds stays whole.
+  Three such words are shown as written all the same: one inside a shown path ("gone/Plan" in "main/gone/Plan"); one after a shown name with nothing between that ends a name (a comma, "and", "to"), read as the words that name goes on in ("main/x gone/Plan", "main/x old - gone/Plan"); and one in a URL that names no place of the wiki ("https://h/gone/Plan").
+  So a page of a removed space is named there.
+  Where each space has its repository, so is one of a space the wiki still has whose repository is missing or can't be opened, but for the URL, which is hidden: "main/dev/Plan (x)" and "main/x dev/Plan (x)" are read whole by who isn't in dev.
+  That is so on reading alone: a message lands judged by the settings, which still name the space.
   What stands before the name stays, also where it tells the page's title: "[Plan (wombat)](dev/plan)", "dev: Plan (wombat)" and "dev / Plan (wombat)" are not covered.
   Who sees every file of the commit reads those files' names and the folders they are in whole, a space in the name too (`ownFiles`, `place.StoreLayout.OwnWords`, `TestAFolderOfASeenFileIsReadWhole`): Changes, a page's History and the tool `history` alike, in the message and in its Source, through `CommitSaid`.
   In such a name a word of another space ("dev/plan" in `main/dev/plan`, a page of the main space) hides that name alone, and the message goes on after it; the same path in a commit that doesn't write that page hides the rest of its line, however it is spelled.

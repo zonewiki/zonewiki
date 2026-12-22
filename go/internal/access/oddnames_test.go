@@ -91,6 +91,7 @@ func TestOddNameOwnFilesReadWholeInASource(t *testing.T) {
 		{"bob", "main/dev/plan (2nd part)", []string{dev}, "a private page (2nd part)"},
 		{"bob", "main/dev/plan (2nd part)", nil, "a private page"},
 		{"bob", "~/alice/home/how to quit/plan (2nd part)", []string{hers}, "a private page"},
+		{"alice", "Dev/how to quit/plan (2nd part)", []string{"Dev/how to quit/plan.md"}, "Dev/how to a group's page"}, // no space's: ownFiles leaves it out
 	} {
 		if got := ac.HideSourceNames(AsUser(c.who), storage.VersionAt{}, c.source, c.seen...); got != c.want {
 			t.Errorf("%s, %q, seeing %q: %q, want %q", c.who, c.source, c.seen, got, c.want)
