@@ -771,11 +771,11 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	}
 
 	today := map[string]int{
-		"commands.go userCommand.remove":             1, // its message: the last user keeps spaces/
-		"internal/mcp/mcpargs.go notYoursWordsOf":    1, // a refusal, naming the folder
-		"internal/pages/merge.go placesScope":        1, // what lies uncommitted in the folder (OneStore)
-		"internal/spaces/naming.go noshareAdded":     1, // noshare's private/ and groups/ said as the folder
-		"internal/store/initfolder.go Store.initTop": 1, // --init refuses an older wiki's spaces/ at the top, never moved into main/
+		"commands.go userCommand.remove":                 1, // its message: the last user keeps spaces/
+		"internal/mcp/mcpargs.go notYoursWordsOf":        1, // a refusal, naming the folder
+		"internal/pages/merge.go placesScope":            1, // what lies uncommitted in the folder (OneStore)
+		"internal/spaces/naming.go noshareAdded":         1, // noshare's private/ and groups/ said as the folder
+		"internal/store/initfolder.go olderWikisFolders": 1, // --init and a plain start refuse an older wiki's spaces/ at the top, never moved into main/
 	}
 	found = s.outside(accessFiles, func(n ast.Node) bool { return s.named(n, "SpacesFolder") })
 	holdTo(t, accessFiles, found, today, "SpacesFolder(), the name of the folder of them all",

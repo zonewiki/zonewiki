@@ -130,6 +130,26 @@ func TestAPlainStartRefusesALostWikisSpaceAsInitDoes(t *testing.T) {
 	}
 }
 
+// A plain start doesn't send into main/ what --init names or refuses
+// there: with a folder that may be a space's (an _assets/) its words say
+// who would read it, and with an older wiki's folders at the top they
+// don't speak of a move into main/ at all.
+func TestAPlainStartSendsNoOnesPagesIntoMain(t *testing.T) {
+	st := initFolderStore(t, "garden/plan.md", "garden/_assets/a.png", "a.md", "main/_assets/b.png")
+	st.Cfg.Init = false
+	if err := st.NewWikiError(); err == nil || !strings.Contains(err.Error(), " garden/ may be a space's") {
+		t.Errorf("a folder with an _assets/: %v, want garden/ named", err)
+	}
+	for _, old := range []string{"spaces/~/alice/diary.md", "private/alice/diary.md", "groups/dev/plan.md"} {
+		st := initFolderStore(t, "home.md", old)
+		st.Cfg.Init = false
+		err := st.NewWikiError()
+		if err == nil || strings.Contains(err.Error(), "into main/ yourself") || !strings.Contains(err.Error(), "Zonewiki 0.9") {
+			t.Errorf("%s: %v, want Zonewiki 0.9 named and no move into main/", old, err)
+		}
+	}
+}
+
 // A folder with an _assets/ may be a space's that never kept a task, or
 // a folder of notes: --init asks, naming it apart from the others and
 // saying that main's members read it after a yes; where no one can be

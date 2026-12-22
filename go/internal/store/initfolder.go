@@ -149,7 +149,7 @@ func (st *Store) initTop() ([]string, error) {
 		return nil, fmt.Errorf("%s can't be listed, to see what --init makes a wiki of: %v", st.Cfg.Data, err)
 	}
 	users, _ := place.SpaceStores.UsersFolder()
-	old := []string{users, place.FormerUsersFolder(), place.FormerGroupsFolder(), place.SpacesFolder()}
+	old := append(olderWikisFolders(), users)
 	var top []string
 	for _, e := range es {
 		name := e.Name()
@@ -184,6 +184,12 @@ func (st *Store) initTop() ([]string, error) {
 		top = append(top, name)
 	}
 	return top, nil
+}
+
+// olderWikisFolders: the folders at the top an older wiki keeps its
+// users', groups' and spaces' pages in, never moved into main/.
+func olderWikisFolders() []string {
+	return []string{place.FormerUsersFolder(), place.FormerGroupsFolder(), place.SpacesFolder()}
 }
 
 // initSpaceIn: the refusal of the folder name at the top of data that

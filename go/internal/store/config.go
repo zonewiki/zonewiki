@@ -483,7 +483,10 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 // from before the file, cloned without its .zone (Zonewiki 0.9 takes it
 // on first). A .git beside the files gets rootRepoNoWiki's words, and a
 // lost wiki's space among them --init's refusal (initSpaceIn), as --init
-// refuses such a folder.
+// refuses such a folder. An older wiki's folders among them are told no
+// move into main/, whose members would read them; one that may be a
+// space's is told as --init's question does (initMayBeSpaces). The users'
+// folder (~/) is refused before (splitWikiErrorIn).
 func filesWithoutFormatError(dir string, names []string) error {
 	if len(names) == 0 {
 		return nil
@@ -505,12 +508,28 @@ func filesWithoutFormatError(dir string, names []string) error {
 			}
 		}
 	}
+	for _, old := range olderWikisFolders() {
+		if slices.Contains(names, old) || slices.Contains(names, old+"/") {
+			return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s), and %s/ is where an older wiki keeps its users', "+
+				"groups' or spaces' pages, which main/'s members would read there: don't move it into main/. If it is a wiki of an "+
+				"older Zonewiki, from before %s, start it once with Zonewiki 0.9, then run zonewiki format; if not, rename %s and "+
+				"start again; else set ZONE_DATA to an empty folder or to your wiki",
+				dir, namesShown(names), FormatFileName, old, OldFormatFileName, old)
+		}
+	}
+	may, err := initMayBeSpaces(dir, slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == string(mainStore)+"/" }))
+	if err != nil {
+		return err
+	}
+	if may != "" {
+		may = " " + strings.TrimSuffix(may, " ")
+	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files move into main/, "+
 		"the main space's folder, and become its pages and the first commit of its history. If that is what you want, "+
 		"start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself "+
 		"and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s, "+
-		"start it once with Zonewiki 0.9, then run zonewiki format; else set ZONE_DATA to an empty folder or to your wiki.",
-		dir, namesShown(names), FormatFileName, OldFormatFileName)
+		"start it once with Zonewiki 0.9, then run zonewiki format; else set ZONE_DATA to an empty folder or to your wiki.%s",
+		dir, namesShown(names), FormatFileName, OldFormatFileName, may)
 }
 
 // notNewWikisEntries: the names of the entries of the wiki's folder that
