@@ -445,13 +445,20 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 		// --no-local: as a client fetches it, not a copy of the repository's
 		// files, which Zonewiki packs and prunes while it runs. The clone's
 		// files are plain ones (a link in the history is a file that names
-		// its target), as an import's are. The clone makes the repository,
+		// its target), as an import's are, each as git stores it
+		// (KeepFilesAsStored, before the checkout). The clone makes the repository,
 		// so the call names none (gitrepo.Repo.Find); git takes repo.dir for
 		// the repository's own folder and looks no further up.
 		clone := r.cloneDir(repo)
 		if res := transferGit(r.stop, gitrepo.Repo{Dir: r.tmp, Find: true},
-			"clone", "--quiet", "--no-local", "-c", "core.symlinks=false", repo.dir, clone); res.Code != 0 {
+			"clone", "--quiet", "--no-local", "--no-checkout", "-c", "core.symlinks=false", repo.dir, clone); res.Code != 0 {
 			return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
+		}
+		if err := history.KeepFilesAsStored(clone); err != nil {
+			return fmt.Errorf("the copy of the repository couldn't be finished: %w", err)
+		}
+		if res := transferGit(r.stop, gitrepo.Repo{Dir: clone}, "reset", "--hard", "--quiet"); res.Code != 0 {
+			return fmt.Errorf("the files of the copy couldn't be written: %s", strings.TrimSpace(res.Stderr))
 		}
 		// origin would name the folder the wiki was in.
 		if res := transferGit(r.stop, gitrepo.Repo{Dir: clone}, "remote", "remove", "origin"); res.Code != 0 {
@@ -1131,7 +1138,10 @@ func (r *importRun) fetchRepo(folder string) error {
 			return historyError(res)
 		}
 	}
-	return nil
+	// Before the checkout: a .gitattributes in the history does nothing,
+	// so a file takes the room checkedOutSize counts, and no filter of the
+	// host's git config runs on it.
+	return history.KeepFilesAsStored(dir)
 }
 
 // writeState: the wiki's format checked, and what Zonewiki keeps beside

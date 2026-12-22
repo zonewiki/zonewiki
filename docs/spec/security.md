@@ -1121,6 +1121,9 @@ The list is git 2.56's (`hookEventsGit`); an event a newer git adds would run, s
 So a hook, in the repository's `hooks/` folder, one its config names or a config-based one, an fsmonitor command and a `gpg.program`, whoever put them there (a host's hook, an archive's, hooks `git init` copied from `init.templateDir`), run no command as Zonewiki's user.
 A caller can't turn one back on: a `GIT_CONFIG_PARAMETERS` in its `Repo.Env` or `Call.Env` is left out, and a `-c` or `--config-env` naming one of the keys, or any key of the `hook` section, is refused before git runs (`settingInArgs`).
 What no fixed key turns off, a filter driver (`filter.<name>.clean` and `smudge`, named by any driver name in `.gitattributes` or `info/attributes`) and the other keys that name a command, rests on no config but the wiki's and the host's own (`~/.gitconfig`, the system's) reaching git: an import never unpacks the archive's (An imported archive, below), and Zonewiki takes up no folder's `.git` but the wiki's own.
+A `.gitattributes` in the files can still name a driver the host's config defines, so each repository Zonewiki makes or takes a history into (an import's, an adopted space's, a made space's, the format switch's, one a start makes, an export's copy) is told before its first add or checkout to store files byte for byte (`KeepFilesAsStored`).
+That is the line `* -filter !working-tree-encoding -text !eol -ident` (`gitrepo.AsStoredAttributes`) in its own `.git/info/attributes`, which wins over every `.gitattributes`, their macros, `core.attributesFile` and `core.autocrlf`.
+A repository made before Zonewiki wrote that line doesn't get it at a start: there a committed `.gitattributes` still acts.
 In a wiki kept in a repository per space, that means a store's folder whose `.git` is on `.zone/repos`, the list of the repositories Zonewiki made (a first write, the start, `--init` for the `main/` it made in the same run, never one it found there, the format's switch, an import); a `.git` at any other folder opens no store, and a first write there is refused, naming `zonewiki space adopt`; what the list trusts, a listed folder's `.git` replaced by hand too, is said in Each space is its own repository, above.
 Adopting a folder that has its own `.git` (step 8, so far a dry run alone) never runs git on it, and refuses one whose `.git/config` or `config.worktree` sets any key outside a short list of keys known to run no command (`config`, read as text: `configHarmless` in `go/internal/adopt`), and one it can't read as git would.
 The list holds what `git init` and `git clone` write and a few common keys that run nothing (a remote's URL, a branch's upstream, the user's name); a filter driver, `gpg.program`, a hook, an alias, an include or a key no one has listed is refused, with the key named, to be removed before adopting again.
@@ -1134,15 +1137,16 @@ A git repository says what git runs (hooks, `core.fsmonitor`, filters, aliases) 
 So the import uses neither as it comes:
 
 - **Of the archive, only the history, the settings file and the users' own files are written out**: the repository's objects and refs, `.zone/config`, and `.zone/watch/<user>.json` and `.zone/seen/<user>.json`.
-  Its git config, hooks, attributes, alternates and work tree are never unpacked (`wikiarchive.Read`).
+  Its git config, hooks, `info/attributes`, alternates and work tree are never unpacked (`wikiarchive.Read`).
   Its list of repositories (`.zone/archive.json`, format 2) is checked once all is unpacked: a history in a folder it doesn't name, a key not as written or twice, a folder it names with no history, or a list that can't be read refuse the archive; an archive holds one repository at the top or one per space, each at a store's place (`main`, a made space's name, `~/<user>/<space>`), and a user's folder only for a user the archive's settings list, otherwise it is refused, writing nothing.
   An archive of the older layout (one repository at the top, format 3) is imported as it is and refused at the next start, which says to run `zonewiki format`; one of Zonewiki 0.8 or older, and one whose format can't be read or is said two ways, is refused (An import in `docs/spec/deployment.md`).
   The import writes `.zone/repos` for the histories it fetched.
 - **Only files and folders**: a link or a device where one of those should be, a name that leads out of the archive (`..`, a leading `/`), a backslash or a control character in a name, a file named twice, a name that is both a file and a folder, refuse the whole archive.
   These checks are made in one unpacking (`wikiarchive.Unpack`) whatever the archive's format, a tar's or a zip's, which only gives the entries (a zip's links are in its mode bits, its names must be UTF-8, and the bytes counted are those written, never the size its header states).
 - **The history is fetched** into a repository the import makes, with git checking every object (`transfer.fsckObjects`); the files are checked out of that, links in the history as plain files (`core.symlinks=false`).
+  A `.gitattributes` in the history is a file like any other and does nothing (`KeepFilesAsStored`, set in each repository before its checkout): no filter of the host's git config runs on the archive's files, and each is written as it is stored, in its encoding and with its line ends.
   So no hook of the archive's runs, at the import or at any commit Zonewiki makes afterwards, and nothing in the wiki's folder points out of it.
-- **A size is kept**: with `--max-size`, unpacking stops past it, and the files a history would check out are counted before they are, so neither a tar nor a compressed history fills the disk.
+- **A size is kept**: with `--max-size`, unpacking stops past it, and the files a history would check out are counted before they are, at the size they are stored, which is the size they are written with; so neither a tar nor a compressed history fills the disk.
 - **The settings file** goes through the parser and the checks a start uses; one that fails them is refused.
   The settings that are a host's are left out, and with `--users-only` all but the users, the groups and how the wiki reads:
   an archive can't say which hosts the wiki answers to, what its pages may load, who may sign up, or that it has no login.
@@ -1153,7 +1157,7 @@ So the import uses neither as it comes:
 
 An export is as confidential as the wiki it came from: it holds every user's private pages and the password hashes, whoever runs the command (the wiki's folder is theirs to read anyway).
 There is no export or import of a whole wiki in the browser or over MCP.
-Tests: `tests/test_transfer.py`, `go/transferrepos_test.go`, `go/internal/wikiarchive/wikiarchive_test.go`, `go/internal/wikiarchive/repos_test.go`, `go/internal/wikiarchive/unpack_test.go`.
+Tests: `tests/test_transfer.py`, `go/transferrepos_test.go`, `go/transferattributes_test.go`, `go/internal/wikiarchive/wikiarchive_test.go`, `go/internal/wikiarchive/repos_test.go`, `go/internal/wikiarchive/unpack_test.go`.
 
 ### An uploaded zip of notes
 

@@ -206,6 +206,9 @@ func (r *repo) gitSetup() (bool, error) {
 	if r.key == "" { // before the first add: .zone/ holds the session key
 		history.ExcludeState(dir)
 	}
+	if err := history.KeepFilesAsStored(dir); err != nil {
+		oplog.Logf("could not write the attributes of the repository in %s, so a .gitattributes there may change what git stores: %v", dir, err)
+	}
 	gitignore := filepath.Join(dir, place.StoreIgnoreFile) // the store keeps it: place.StoreKeeps
 	if _, err := os.Stat(gitignore); err != nil {
 		if err := os.WriteFile(gitignore, nil, 0o666); err != nil {

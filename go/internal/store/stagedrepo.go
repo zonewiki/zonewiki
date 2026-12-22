@@ -65,7 +65,8 @@ func gitVerb(args []string) string {
 // objects whatever the host's default (the folder's are: A1 reads its
 // head as 40 hex digits; SHA-256 is the git row's refusal), checked out
 // without symlinks and without line-ending conversion (F13), committing
-// as Zonewiki (setCommitter's), .zone kept out (history.ExcludeState).
+// as Zonewiki (setCommitter's), .zone kept out (history.ExcludeState), its
+// files as they are stored (history.KeepFilesAsStored).
 func (s StagedRepo) Init() error {
 	steps := [][]string{{"init", "-q", "--template=", "--object-format=sha1"}, {"config", "core.symlinks", "false"}, {"config", "core.autocrlf", "false"},
 		{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}}
@@ -75,7 +76,7 @@ func (s StagedRepo) Init() error {
 		}
 	}
 	history.ExcludeState(s.Dir)
-	return nil
+	return history.KeepFilesAsStored(s.Dir)
 }
 
 // FetchSkeleton: the branch of the skeleton at skel (adopt.MakeSkeleton,

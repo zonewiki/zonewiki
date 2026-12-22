@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wikiarchive"
@@ -334,7 +335,7 @@ func TestImportPerSpaceWritesNoDeltaPerRepo(t *testing.T) {
 	if err := transferSpacesImport(t, transferSpacesExport(t, transferSpacesWiki(t, nil)), to); err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	want := "_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"
+	want := gitrepo.AsStoredAttributes + "\n_assets/** -delta\n_tasks/files/*/_assets/** -delta\n"
 	for _, folder := range []string{"main", "dev", "~/alice/home"} {
 		path := filepath.Join(to, filepath.FromSlash(folder), ".git", "info", "attributes")
 		if b, err := os.ReadFile(path); err != nil || string(b) != want {

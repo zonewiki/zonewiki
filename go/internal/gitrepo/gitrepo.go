@@ -662,6 +662,15 @@ func NoDeltaAttributes(folders ...string) []string {
 	return out
 }
 
+// AsStoredAttributes: the line for the repository's .git/info/attributes
+// that has git store each file as it is on disk, and write it out as it is
+// stored, whatever a .gitattributes in the files says: no filter driver, no
+// other encoding, no line ends changed (core.autocrlf's neither), no $Id$
+// filled in. It wins over every .gitattributes, their macros and the
+// attributes of the host's own config. -working-tree-encoding would be an
+// error of git's, so that one is unset with "!".
+const AsStoredAttributes = "* -filter !working-tree-encoding -text !eol -ident"
+
 // Prune removes the loose objects that are in a pack (git prune-packed),
 // after Pack. Not beside a commit, or any git that writes objects: it
 // removes the folders it empties, and a git about to write an object into

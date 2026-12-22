@@ -338,30 +338,40 @@ func NoDeltaForUploadsIn(dir string, layout place.StoreLayout, store string) {
 	if st, err := os.Stat(filepath.Join(dir, ".git")); err != nil || !st.IsDir() {
 		return
 	}
+	if err := addAttributes(dir, gitrepo.NoDeltaAttributes(storeGlobs(layout.UploadFolderGlobs(), store)...)); err != nil {
+		oplog.Logf("could not update the attributes of %s: %v", dir, err)
+	}
+}
+
+// KeepFilesAsStored tells the repository at dir, in its own
+// .git/info/attributes too, to store and write out files byte for byte
+// (gitrepo.AsStoredAttributes): called where Zonewiki makes a repository
+// or takes a history into one, before the first file is added or checked
+// out, since what a .gitattributes in it says is anyone's who wrote it. An
+// error where it can't be written: go no further then.
+func KeepFilesAsStored(dir string) error {
+	return addAttributes(dir, []string{gitrepo.AsStoredAttributes})
+}
+
+// addAttributes: those of lines that the .git/info/attributes of the
+// repository at dir lacks added at its end, what is there kept.
+func addAttributes(dir string, lines []string) error {
 	info := filepath.Join(dir, ".git", "info")
 	path := filepath.Join(info, "attributes")
 	b, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		oplog.Logf("could not update %s: %v", path, err)
-		return
+		return err
 	}
 	text, have := string(b), strings.Split(string(b), "\n")
-	var add []string
-	for _, line := range gitrepo.NoDeltaAttributes(storeGlobs(layout.UploadFolderGlobs(), store)...) {
-		if !slices.Contains(have, line) {
-			add = append(add, line)
-		}
-	}
+	add := slices.DeleteFunc(lines, func(line string) bool { return slices.Contains(have, line) })
 	if len(add) == 0 {
-		return
+		return nil
 	}
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
 	_ = os.Mkdir(info, 0o777)
-	if err := os.WriteFile(path, []byte(text+strings.Join(add, "\n")+"\n"), 0o666); err != nil {
-		oplog.Logf("could not update %s: %v", path, err)
-	}
+	return os.WriteFile(path, []byte(text+strings.Join(add, "\n")+"\n"), 0o666)
 }
 
 // storeGlobs: the globs (folders in the wiki, "/"-separated) that can
