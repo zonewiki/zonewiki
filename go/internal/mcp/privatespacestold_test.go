@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -14,6 +15,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -261,4 +263,35 @@ func TestTheFoldersNotNamedAreFound(t *testing.T) {
 	if err != nil || !strings.Contains(got, "~/alice/p10/deep") {
 		t.Errorf("list_pages under ~/alice/: %q %v", got, err)
 	}
+}
+
+// A connection that only reads is told its own folders under ~/ are its
+// user's to read, not to write; whoever writes there is told both, as
+// before, and the words of the made spaces' folders, which say what the
+// asker does in each, are the same as before.
+func TestARefusalUnderTheUsersSaysToWriteOnlyToWhoWrites(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
+	entries, err := spaces.ParseSpaceEntries(wk.Store.Settings(), "alice:writes, bob:reads")
+	if err == nil {
+		err = wk.Access.SetSpaceMembers("", "dev", entries)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	tl := toolsFor(wk)
+	reading := access.Less{ReadOnly: true}
+	check := func(slug string, who asker.Asker, want string) {
+		t.Helper()
+		if got := tl.NotYours(slug, who); got != strconv.Quote(slug)+want {
+			t.Errorf("%s, %+v: %q, want %q", slug, who, got, want)
+		}
+	}
+	check("~/bob/home/x", reading.Asker("alice"), ": of ~/, only your own folder ~/alice/home/ is yours to read")
+	privateToldMake(t, wk, "alice", "journal")
+	check("~/bob/home/x", reading.Asker("alice"), ": of ~/, only your own folders ~/alice/home/, ~/alice/journal/ are yours to read")
+	check("~/bob/home/x", access.AsUser("alice"), ": of ~/, only your own folders ~/alice/home/, ~/alice/journal/ are yours to read or write")
+	check("~/alice/journal/x", access.AsUser("bob"), ": of ~/, only your own folder ~/bob/home/ is yours to read or write")
+	check("x/y", access.AsUser("bob"), ": of the wiki's top, only the folders of the spaces you are in are yours to read or write (you only read dev/)")
+	check("x/y", access.AsUser("alice"), ": of the wiki's top, only the folders of the spaces you are in are yours to read or write (dev/)")
 }

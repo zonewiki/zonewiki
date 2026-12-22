@@ -421,7 +421,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		return q + ": " + w.users + " holds the users' private folders, and this connection wasn't given yours"
 	}
 	if mine := tl.yourPrivate(user); len(mine) > 0 {
-		return q + ": of " + w.users + ", only your own " + ownFoldersSaid(mine) + " yours to read or write"
+		return q + ": of " + w.users + ", only your own " + ownFoldersSaid(mine)
 	}
 	return q + ": " + w.users + " holds the users' private folders, which only their users see"
 }
@@ -487,14 +487,18 @@ func (tl *Tools) yourPrivate(user asker.Asker) []reached {
 }
 
 // ownFoldersSaid: the folders of mine (yourPrivate, not empty) as NotYours
-// says they are the asker's: "folder ~/alice/home/ is", "folders
-// ~/alice/home/, ~/alice/journal/ are".
+// says they are the asker's: "folder ~/alice/home/ is yours to read or
+// write", "folders ~/alice/home/, ~/alice/journal/ are yours to read" to
+// one who doesn't write there (a connection that only reads, a viewer).
 func ownFoldersSaid(mine []reached) string {
-	names := namesSaid(mine)
-	if len(mine) == 1 {
-		return "folder " + names + " is"
+	said := "folder " + namesSaid(mine) + " is yours to read"
+	if len(mine) > 1 {
+		said = "folders " + namesSaid(mine) + " are yours to read"
 	}
-	return "folders " + names + " are"
+	if allWrite(mine) {
+		said += " or write"
+	}
+	return said
 }
 
 // yourSpaces: the spaces user reaches outside the main space, as a
