@@ -577,7 +577,7 @@ case "${1:-up}" in
     # shows while building, not first at the join. No test lock: it is
     # small, and waiting minutes behind a full run is what it is for
     # avoiding. Go's build and test cache is the zt-gocache volume (ask's),
-    # so an unchanged package isn't tested again.
+    # so an unchanged package isn't tested again; scripts/gocache.sh caps it.
     pkgs=() pyargs=() kargs=() gorun= goshuffle= gocount= named=
     shift
     while [[ $# -gt 0 ]]; do
@@ -659,7 +659,7 @@ case "${1:-up}" in
     for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK SIM_ORDERS SIM_SEED SIM_ORDER SIM_PROFILE SIM_STEPS; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
     in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_TAGGED=$tagged" -e "QUICK_RUN=$gorun" \
       -e "QUICK_SHUFFLE=$goshuffle" -e "QUICK_COUNT=$gocount" "${fuzz[@]}" \
-      -e "QUICK_GUARDS=$guards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
+      -e "QUICK_GUARDS=$guards" -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh scripts/gocache.sh sh -c \
       'if [ -n "$QUICK_PKGS" ]; then
          echo "==> gofmt, go vet, go test $QUICK_PKGS (without -race)" >&2
          (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
@@ -886,7 +886,8 @@ case "${1:-up}" in
     # elsewhere (this one, if it is a worktree outside it) is mounted beside
     # it. The command runs as given, in the folder ask was called from; the
     # container's own process only waits. The Go build cache is the
-    # zt-gocache volume, gopls's own cache zt-gopls; the modules are the
+    # zt-gocache volume (capped: scripts/gocache.sh), gopls's own cache
+    # zt-gopls; the modules are the
     # image's. The container goes with ask-stop, or with the machine; a new
     # tools image is taken at the next start.
     common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
@@ -943,7 +944,10 @@ case "${1:-up}" in
         esac
       done
     fi
-    exec $ENGINE exec -i "${tty[@]}" "${cgo[@]}" -w "$CALLER_DIR" zonewiki-ask "${@:2}"
+    # A running container may not have this checkout mounted (started from
+    # another one): then the command runs without the cache's cap.
+    exec $ENGINE exec -i "${tty[@]}" "${cgo[@]}" -w "$CALLER_DIR" zonewiki-ask \
+      sh -c 'if [ -f "$0" ]; then exec sh "$0" "$@"; fi; exec "$@"' "$here/scripts/gocache.sh" "${@:2}"
     ;;
   ask-stop)
     needs_checkout ask-stop

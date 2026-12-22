@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
+# How ask runs its command through scripts/gocache.sh, as the engine logs it.
+wrap = 'sh -c if [ -f "$0" ]; then exec sh "$0" "$@"; fi; exec "$@" '
 
 FAKE_ENGINE = """#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
@@ -298,7 +300,7 @@ def test_ask_starts_one_container_and_runs_where_it_is_called(sandbox):
         assert part in run, part
     assert run.count(" -v ") == 3 and "--privileged" not in run and " -p " not in run
     (exe,) = _engine_calls(log, "exec")
-    assert exe == f"exec -i -w {real}/go zonewiki-ask gopls references wiki.go:3:6"
+    assert exe == f"exec -i -w {real}/go zonewiki-ask {wrap}{real}/scripts/gocache.sh gopls references wiki.go:3:6"
     # Running already: no second container, only the command.
     log.unlink()
     env["FAKE_STARTED"] = "running"
@@ -307,7 +309,7 @@ def test_ask_starts_one_container_and_runs_where_it_is_called(sandbox):
     assert r.returncode == 0, r.stderr
     assert not _engine_calls(log, "run") and not _engine_calls(log, "build")
     (exe,) = _engine_calls(log, "exec")
-    assert exe == f"exec -i -w {real} zonewiki-ask ast-grep run -l go -p f($$$)"
+    assert exe == f"exec -i -w {real} zonewiki-ask {wrap}{real}/scripts/gocache.sh ast-grep run -l go -p f($$$)"
     log.unlink()
     r = subprocess.run(["./run.sh", "ask-stop"], cwd=repo, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
@@ -329,7 +331,51 @@ def test_ask_in_a_worktree_mounts_the_main_checkout(worktree):
     real, here = repo.resolve(), tree.resolve()
     assert f"-v {real}:{real}:z -v {here}:{here}:z " in run and f"-w {real} " in run
     (exe,) = _engine_calls(log, "exec")
-    assert exe == f"exec -i -w {here} zonewiki-ask go vet ./..."
+    assert exe == f"exec -i -w {here} zonewiki-ask {wrap}{here}/scripts/gocache.sh go vet ./..."
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+@pytest.mark.parametrize("cap_kb, held, cleared", [(10**9, False, False), (1, False, True), (1, True, False)])
+def test_gocache_clears_the_build_cache_only_over_its_cap_and_unused(tmp_path, cap_kb, held, cleared):
+    cache, bin_ = tmp_path / "cache", tmp_path / "bin"
+    cache.mkdir()
+    bin_.mkdir()
+    (cache / "entry").write_bytes(b"x" * 8192)
+    (bin_ / "go").write_text('#!/bin/sh\necho "$*" >> "$FAKE_LOG"\n')
+    (bin_ / "go").chmod(0o755)
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", GOCACHE=str(cache),
+               ZONE_GOCACHE_CAP_KB=str(cap_kb), FAKE_LOG=str(tmp_path / "go.log"))
+    script = str(REPO / "scripts" / "gocache.sh")
+    with open(cache / "zone.lock", "a") as lock:
+        if held:  # another command is building
+            fcntl.flock(lock, fcntl.LOCK_SH)
+        r = subprocess.run(["sh", script, "sh", "-c", "exit 7"], env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 7, r.stderr
+    log = tmp_path / "go.log"
+    assert (log.read_text() if log.exists() else "") == ("clean -cache\n" if cleared else "")
+    assert ("clearing it" in r.stderr) == cleared
+    if not held:  # measured: not again for an hour
+        log.unlink(missing_ok=True)
+        subprocess.run(["sh", script, "true"], env=dict(env, ZONE_GOCACHE_CAP_KB="1"), check=True, timeout=30)
+        assert not log.exists()
+
+
+@pytest.mark.skipif(not shutil.which("flock"), reason="no flock")
+@pytest.mark.parametrize("broken", ["lock", "du"])
+def test_gocache_runs_the_command_when_it_cannot_check(tmp_path, broken):
+    cache, bin_ = tmp_path / "cache", tmp_path / "bin"
+    cache.mkdir()
+    bin_.mkdir()
+    if broken == "lock":  # can't be opened for writing
+        (cache / "zone.lock").mkdir()
+    else:
+        (bin_ / "du").write_text("#!/bin/sh\nexit 1\n")
+        (bin_ / "du").chmod(0o755)
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", GOCACHE=str(cache), ZONE_GOCACHE_CAP_KB="1")
+    r = subprocess.run(["sh", str(REPO / "scripts" / "gocache.sh"), "echo", "ran"], env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert (r.returncode, r.stdout) == (0, "ran\n"), r.stderr
+    assert not (cache / "zone.checked").exists()
 
 
 def test_each_command_says_what_it_does(sandbox, tmp_path):
