@@ -213,7 +213,7 @@ func (sps *Spaces) rewriteSpaceMembers(h *store.SettingsLock, by, name string, c
 
 // rewrittenLines: a space's file's text with change made to every line
 // that may hold entries (rewrittenMembers): a key = value line of any key
-// but title, archived, listed and ended, in any case and in any section
+// but title, archived, listed, ended and lists, in any case and in any section
 // (members, and a key misspelt for it: once the file is mended it may be
 // members). The other lines are left byte for byte, a line's \r and the
 // file's byte order mark too, as is the key of a line that changes. An
@@ -275,7 +275,7 @@ func rewrittenLine(l string, change map[string]string, log *people.SpaceLogLine)
 	if !found || strings.TrimSpace(key) == "" {
 		return "", errors.New("no key = value")
 	}
-	if slices.Contains([]string{"title", "archived", "listed", "ended"}, strings.ToLower(strings.TrimSpace(key))) {
+	if slices.Contains([]string{"title", "archived", "listed", "ended", "lists"}, strings.ToLower(strings.TrimSpace(key))) {
 		return l, nil
 	}
 	if now, ok := rewrittenMembers(value, change, log); ok {

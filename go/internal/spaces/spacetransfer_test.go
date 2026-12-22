@@ -22,6 +22,9 @@ func TestImportedSpaceFile(t *testing.T) {
 		{"old", "members = @old\nended = yes\n", "members = \nended = yes\n", "@old:writes", ""},
 		{"half", "members = alice:owns\nended = private\n", "members = alice:owns\nended = private\n", "", ""},
 		{"dev", "members = @dev\nended = erased\ntitle = Secret\n", "ended = erased\n", "", ""}, // a tombstone, never a space to restore
+		{"dev", "lists = old, attic\nended = erased\ntitle = Secret\n", "ended = erased\nlists = attic, old\n", "", ""},
+		{"half", "members = alice:owns\nended = private\nlists = attic\n", "members = alice:owns\nended = private\nlists = attic\n", "", ""},
+		{"dev", "ended = erased\nlists = a,,b\n", "", "", "its lists ="},
 		{"dev", "members = @dev\nshared = yes\n", "", "", "isn't a setting"},
 		{"Dev", "members = @dev\n", "", "", "no space's name"},
 		{"private", "members = everyone\n", "", "", "no space's name"},
@@ -134,7 +137,8 @@ func TestImportedFileSaysClosed(t *testing.T) {
 	t.Parallel()
 	s := &people.Settings{Users: map[string]*people.User{"alice": {Name: "alice"}}}
 	for text, want := range map[string]string{"ended = yes\n": "closed", "ended = private\n": "closed", "ended = erased\n": "erased",
-		"ended = maybe\n": "untold", "open = yes\nended = erased\n": "untold", "open = yes\n": "", "listed = yes\n": ""} {
+		"ended = maybe\n": "untold", "open = yes\nended = erased\n": "untold",
+		"ended = erased\nlists = ,\n": "untold", "open = yes\nlists = a\n": "untold", "lists = ,\n": "untold", "open = yes\n": "", "listed = yes\n": ""} {
 		in := ImportedSpaceFile("dev", text, s)
 		if got := map[bool]string{true: "closed"}[in.Closed] + map[bool]string{true: "erased"}[in.Erased] + map[bool]string{true: "untold"}[in.Untold]; got != want {
 			t.Errorf("a made space's %q: %q, want %q", text, got, want)

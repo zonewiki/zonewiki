@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -265,6 +266,38 @@ func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read fu
 		return err
 	}
 	return writeHeldSpaceFile(path, file, read, edit, after)
+}
+
+// WriteTombstone: the file of the made space name made what is left of
+// one deleted for good: ended = erased and the names of the lists it had
+// (lists; Space.Lists), those the file keeps already too, nothing else,
+// written durably in one write. Again with the same names it writes
+// nothing. An error, the file as it was, where it can't be read or a name
+// can't be kept. The caller holds the settings lock h; the server takes
+// the file up next, and only then does the caller say that the space is
+// gone (store.SpaceStageGone): from that stage on the names are hidden by this
+// file alone. No line in spaces.log: the caller's.
+func (ac *Access) WriteTombstone(h *store.SettingsLock, name string, lists []string) error {
+	if !place.SpaceName(name) {
+		return refusal.Refuse(MsgSpaceName, name, people.MsgGroupNameRule.With())
+	}
+	path, err := ac.HeldSpaceFile(h, name)
+	if err != nil {
+		return err
+	}
+	var bad error
+	err = writeHeldSpaceFile(path, name, func(path string) people.Space { return people.ReadSpace(path, name) },
+		func(f *settingsfile.File, was people.Space) {
+			left := settingsfile.Empty()
+			left.Set("", "ended", people.EndedErased)
+			if bad = people.KeepLists(left, was, lists); bad == nil {
+				*f = *left
+			}
+		}, nil)
+	if bad != nil {
+		return fmt.Errorf("%s: %w", people.SpaceFileName(name), bad)
+	}
+	return err
 }
 
 // spaceFilePath: the path of the space's file, its folder made where it

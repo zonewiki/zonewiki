@@ -117,6 +117,17 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	}
 }
 
+// The names of the lists a tombstone keeps are no entries: a user's or a
+// group's end or rename of the same name leaves them as they are.
+func TestTheEntriesChangeLeavesATombstonesListNames(t *testing.T) {
+	t.Parallel()
+	const text = "ended = erased\nlists = @old, bob, old\nmembers = bob, @old\n"
+	got, err := rewrittenLines(text, map[string]string{"bob": "", "@old": "@new"}, &people.SpaceLogLine{})
+	if want := "ended = erased\nlists = @old, bob, old\nmembers = @new:writes\n"; err != nil || got != want {
+		t.Errorf("%q, %v; want %q", got, err, want)
+	}
+}
+
 // A group's end takes its entries out of every list, the last entry that
 // owns too: that space stays as it is for its other members, without an
 // owner.

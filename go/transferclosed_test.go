@@ -33,7 +33,7 @@ func transferClosedWiki(t *testing.T) string {
 	transferReposListed(t, data, "~/alice/shed")
 	transferSpacesWrite(t, data, map[string]string{
 		people.SpaceFileName("dev"):         "title = Dev\nmembers = alice:owns\nended = yes\n",
-		people.SpaceFileName("gone"):        "ended = erased\n",
+		people.SpaceFileName("gone"):        "ended = erased\nlists = attic, cellar\n",
 		people.SpaceFileName("~alice/shed"): "title = Shed\nended = yes\n",
 	})
 	return data
@@ -66,7 +66,7 @@ func TestClosedSpacesMoveClosed(t *testing.T) {
 		t.Fatalf("import: %v", err)
 	}
 	for name, want := range map[string]string{"dev": "title = Dev\nmembers = alice:owns\nended = yes\n",
-		"gone": "ended = erased\n", "~alice/shed": "title = Shed\nended = yes\n"} {
+		"gone": "ended = erased\nlists = attic, cellar\n", "~alice/shed": "title = Shed\nended = yes\n"} {
 		if b, err := os.ReadFile(filepath.Join(to, filepath.FromSlash(people.SpaceFileName(name)))); err != nil || string(b) != want {
 			t.Errorf("%s: %q, %v; want %q", name, b, err, want)
 		}

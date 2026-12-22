@@ -54,7 +54,7 @@ var accessExports = []string{
 	"Unlisted", "Unlisted.Failed", "Unlisted.FailedParts", "Unlisted.Has", "Unlisted.SeenBy", "Access.UnsavedBy", "Access.UnseenAtTop", "Access.WalkMainPages",
 	"Access.WalkPages",
 	"Access.WikiGuidePulls", "Access.WikiRoot", "Access.WriteMainSpaceAtStart", "Access.WriteMainSpaceUntaken",
-	"Access.WritesIn", "Access.WriteSpaceFile",
+	"Access.WritesIn", "Access.WriteSpaceFile", "Access.WriteTombstone",
 	// The old layout's reading free of an Access, for the format (internal/reformat, design-6c settled 13.17 D),
 	// and the connections' limits renamed by its --rename.
 	"OneStorePlaceOf", "OneStoreTaskFolderOwner", "SpacesKept", "SpaceFilesUnread", "GrantsRenamed",

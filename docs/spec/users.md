@@ -1686,7 +1686,8 @@ members = @family:writes, bob:writes, anna:owns
 |-----|------|--------|
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
-| `ended` | the space is closed: kept with everything in it, opened by nobody until it is reopened, its name taken (A space closed, below); `private`: closed for good, never reopened, its name taken; `erased`: deleted for good, nothing else in the file read, there to nobody, its name taken | `yes`/`no`/`private`/`erased` |
+| `ended` | the space is closed: kept with everything in it, opened by nobody until it is reopened, its name taken (A space closed, below); `private`: closed for good, never reopened, its name taken; `erased`: deleted for good, nothing else in the file but `lists` read, there to nobody, its name taken | `yes`/`no`/`private`/`erased` |
+| `lists` | the names of the lists a space deleted for good had, kept so that they stay hidden; Zonewiki writes it, and shows it nowhere | names, commas between |
 | `repo` | the first commit of the space's repository, beside `ended = private` alone; read nowhere else | a commit's id |
 | `listed` | its name, title and owners are shown to every user (A listed space, below); never the main space's | `yes`/`no`; none: no |
 | `archived` | the space is archived: read by its members, every entry as if it read alone, managed by its owners (A space archived, below); never the main space's | `yes`/`no` |

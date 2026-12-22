@@ -6,6 +6,8 @@
 package people
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -50,6 +52,36 @@ func (b *spaceBook) PrivateUnread(user, below string) (string, bool) {
 // made, whose tasks no one sees (SeesTasksAt). The book only denies here, never grants.
 func (s *Settings) SpaceGoneIn(p place.Place) bool {
 	return p.Kind == place.OfUser && p.Space != "" && !s.spaces.PrivateSpace(p.Name, p.Space)
+}
+
+// KeptLists: the names of the lists the made spaces' files keep
+// (Space.Lists: those of the spaces deleted for good), sorted. An error
+// where a name may be missed, for the log, so naming the file alone: no
+// space's file can be told; one's names can't be (ListsUntold); or
+// nothing of one can be read (Unopened, a link, a folder) and its space
+// is none of folders, those that have a folder, whose registry has its
+// names: it may be a tombstone.
+func (b *spaceBook) KeptLists(folders []string) ([]string, error) {
+	if b == nil || b.unread.all {
+		return nil, errors.New("the spaces' files can't be told")
+	}
+	for _, name := range slices.Sorted(maps.Keys(b.unread.spaces)) {
+		if name != place.MainSpaceFile && !slices.Contains(folders, name) {
+			return nil, fmt.Errorf("%s: %s", SpaceFileName(name), b.unread.spaces[name])
+		}
+	}
+	var out []string
+	for _, k := range b.ByName() {
+		switch {
+		case k.ListsUntold != "":
+			return nil, fmt.Errorf("%s: %s", SpaceFileName(k.Name), k.ListsUntold)
+		case k.Unopened && !slices.Contains(folders, k.Name):
+			return nil, fmt.Errorf("%s: %s", SpaceFileName(k.Name), k.Broken)
+		}
+		out = append(out, k.Lists...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // MadeUnread: the made spaces whose file is there and can't be read

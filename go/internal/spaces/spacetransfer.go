@@ -38,8 +38,9 @@ const (
 // Text, the file it writes; Left, the entries of a member list it left
 // out; Why the file can't be read or taken, and is written not at all
 // (Text ""). Untold: such a file may say that the space is closed or
-// deleted for good (endedSaid): an import refuses it, since passed over
-// it would leave the space open, or its name free. Closed, Erased: the
+// deleted for good (endedSaid), or keep the names of lists that no one may
+// read: an import refuses it, since passed over it would leave the space
+// open, or its name free, or show those names. Closed, Erased: the
 // file written says so.
 type ImportedFile struct {
 	Text                   string
@@ -52,7 +53,7 @@ type ImportedFile struct {
 // in an archive (text), with the imported settings s: its title (one that
 // is no space's title left out), whether it is archived, listed or ended
 // (yes, or private, closed for good; of one deleted for good that
-// alone, so its name stays taken), and its entries that name a user or a
+// and its lists' names alone, so its name stays taken and they stay hidden), and its entries that name a user or a
 // group of s, or everyone or admins; an entry that can't be read, or that
 // names no one, is left out (Left). A file that can't be read at all, or
 // of a name no space's file has, is written not at all (Why): its space is
@@ -63,12 +64,19 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	}
 	sp := people.ParseSpace(name, text)
 	if sp.Broken != "" {
-		return ImportedFile{Why: sp.Broken, Untold: endedSaid(text)}
+		return ImportedFile{Why: sp.Broken, Untold: endedSaid(text) || sp.ListsUntold != ""}
+	}
+	f := settingsfile.Empty()
+	written := func(in ImportedFile) ImportedFile { // in with f's text, the names of lists sp keeps last
+		if err := people.KeepLists(f, sp, nil); err != nil {
+			return ImportedFile{Why: err.Error(), Untold: true}
+		}
+		in.Text = f.Text()
+		return in
 	}
 	if sp.Erased { // its name stays taken here too, never a space to restore
-		f := settingsfile.Empty()
 		f.Set("", "ended", people.EndedErased)
-		return ImportedFile{Text: f.Text(), Erased: true}
+		return written(ImportedFile{Erased: true})
 	}
 	var left []string
 	named := entryNames(s)
@@ -81,7 +89,6 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 		}
 	}
 	left = append(left, sp.Unread...)
-	f := settingsfile.Empty()
 	if title := strings.TrimSpace(sp.Title); title != people.DefaultTitle(name) && !people.SpaceTitleBad(title) {
 		f.Set("", "title", title)
 	}
@@ -97,7 +104,7 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	if sp.EndedPrivate {
 		f.Set("", "ended", people.EndedPrivate) // never restored here either
 	}
-	return ImportedFile{Text: f.Text(), Left: left, Closed: sp.Ended}
+	return written(ImportedFile{Left: left, Closed: sp.Ended})
 }
 
 // ImportedSpacesLog: the lines of a spaces.log from an archive that

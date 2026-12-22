@@ -1262,7 +1262,7 @@ func TestAPlaceIsWhatItIsWhoeverAsks(t *testing.T) {
 // wiki's to answer for).
 var peopleWikiOnly = map[string][]string{
 	"": {"MembershipAs", "AsMember", "AsOwner", "AsReader", "AsEndedOwner", "ListOf", "LoadSpaceBook",
-		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "ParsePrivateSpace", "NotIn"},
+		"PeopleMoved", "NewPeopleChange", "UsersWhere", "PeopleWhere", "ReadSpace", "ParseSpace", "ReadPrivateSpace", "ParsePrivateSpace", "KeepLists", "NotIn"},
 	"Settings": {"MembersIn", "WithinIn", "ClosedIn", "TasksClosed", "ReadByNoOne", "SpaceGoneIn",
 		"People", "Spaces", "WithSpaceBook", "WithUsers", "SameFile", "JoinGroups"},
 	"MemberList":     {"MembershipIn", "RoleIn", "UserIn", "Entries", "Archived", "Closed"},
@@ -1271,7 +1271,7 @@ var peopleWikiOnly = map[string][]string{
 	"PeopleOf":       {"In", "Writers", "Owners"},
 	"settingsPeople": {"Kept", "Listed", "Place"},
 	"spaceBook": {"Space", "Names", "Key", "PrivateKept", "PrivateSpace", "SpacesNaming", "PrivateNames", "PrivateKeptNames", "PrivateFiles",
-		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "OfGroup", "MainKept", "ByName"},
+		"PrivateIn", "PrivateUnread", "Unreadable", "MadeUnread", "KeptLists", "OfGroup", "MainKept", "ByName"},
 }
 
 // peopleForAnyone: the exported names of package people that any package

@@ -206,6 +206,26 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		{"the spaces' files not listed", "", shed, unread(0)},
 		{"the spaces' files on a disk not mounted", "", shed, away},
 		{"the wiki's top not listed", "a folder's mode", spaceListsWiki, unlisted("")},
+		{"the wiki's top not listed, in a database", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
+			if store.OpenerInUse() == nil {
+				t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
+			}
+			putTestFile(t, ac, "frsh/0.md", "# 0\n") // before frsh's registry, whose own row stays whole
+			seenStoresDamage(t, ac, "frsh/0.md")
+			if spaces, err := ac.madeSpaces(); err == nil {
+				t.Errorf("the made spaces listed: %v", spaces)
+			}
+			return func() { seenStoresStamp(t, ac, "frsh/0.md", "1") }
+		}},
+		{"a tombstone's names unreadable", "", spaceListsWiki, tombstoneHarmed("ended = erased\nlists = a,,b\n")},
+		{"a tombstone no space's file, its names there", "", spaceListsWiki, tombstoneHarmed("ended = erased\nlists = a\nnokey = 1\n")},
+		{"a tombstone emptied", "", spaceListsWiki, tombstoneHarmed("")},
+		{"a tombstone that is a folder", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
+			at := ac.StatePath(people.SpaceFilesDir, "gone")
+			mustDo(t, os.Mkdir(at, 0o700))
+			ac.TakeSpacesNow()
+			return func() { mustDo(t, os.Remove(at)); ac.TakeSpacesNow() }
+		}},
 		{"a deletion for good at its start", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
 			si, err := ac.WriteSpaceIntent(store.SpaceIntent{User: "owner", Key: "~/owner/unwritten", Direction: store.SpaceErase, Erase: &store.SpaceErased{Owner: "owner"}})
 			mustDo(t, err)
@@ -331,7 +351,7 @@ func TestTheListNamesOwnersAreTheMadeSpaces(t *testing.T) {
 	everMadeRegistry(t, ac, "dev", "plan")
 	writeSpaceFile(t, ac, "~owner/dev", "title = Dev\n")
 	everMadeTake(t, ac)
-	owners, err := ac.listNameOwners(ac.Settings())
+	owners, _, err := ac.listNameOwners(ac.Settings())
 	mustDo(t, err)
 	got := map[string]int{}
 	for _, o := range owners {

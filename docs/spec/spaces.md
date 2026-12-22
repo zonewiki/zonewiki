@@ -680,7 +680,8 @@ members = @family:writes, bob:reads, anna:owns
 | `title` | What it is called on the screen | a line, with no control or direction character | its name; the main space's: Wiki |
 | `archived` | Its members read it alone, its owners still manage it; it is out of the **Spaces** pill (A space archived); never the main space's | `yes`/`no` | no |
 | `listed` | Its name, title and owners are shown on Spaces to every user who isn't in it, while `listed-spaces` isn't `no` (A listed space); never the main space's | `yes`/`no` | no |
-| `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `private`: it is closed for good, never reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`private`/`erased` | no |
+| `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `private`: it is closed for good, never reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it but `lists` is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`private`/`erased` | no |
+| `lists` | Beside `ended = erased`, written by Zonewiki alone: the names of the task lists the space had, so that they stay hidden (`docs/spec/tasks.md`); shown to nobody, on no page, in no refusal, log or command | names, commas between | none |
 
 A personal space has no file: it is there with its user.
 A private space's file is `.zone/spaces/~<user>/<name>`, beside the made spaces' (A private space's file, below).

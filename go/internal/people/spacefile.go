@@ -34,6 +34,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -141,13 +142,24 @@ type Space struct {
 	Archived, Listed, Ended bool
 	// Erased: the file's ended says erased: the space was deleted for good
 	// and its file alone is left, a tombstone that keeps its name taken.
-	// Nothing else in it is read, and no door is told of it (access's Space).
+	// Nothing else in it but Lists is read, and no door is told of it (access's Space).
 	Erased bool
 	// EndedPrivate: the file's ended says private: the space is closed for
 	// good, never reopened nor changed, read by no one, its name taken for
 	// everyone. No version writes it any more but an import, which keeps
 	// what the file said.
 	EndedPrivate bool
+	// Lists: the names of task lists the file keeps (lists), a tombstone's
+	// alone as Zonewiki writes it: those the space had when it was deleted
+	// for good, so that what names one stays hidden (access's
+	// spaceListNames). Shown to nobody, in no refusal and no log either.
+	Lists []string
+	// ListsUntold: why the names the file keeps can't be told, "" when
+	// they can, or there are none; never a word of what the file says.
+	ListsUntold string
+	// Unopened: Broken, as no text could be read, or the file is empty:
+	// what it says, that it is a tombstone too, isn't known.
+	Unopened bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says.
 	Broken string
@@ -155,7 +167,7 @@ type Space struct {
 
 // SpaceKeys: what a space's file may set; any other key makes it a file
 // that can't be read, so one from a later Zonewiki is never misread.
-var SpaceKeys = settingsfile.Keys{Top: []string{"title", "members", "archived", "listed", "ended", SpaceRepoKey},
+var SpaceKeys = settingsfile.Keys{Top: []string{"title", "members", "archived", "listed", "ended", SpaceRepoKey, spaceListsKey},
 	UserName: noNameRE, GroupName: noNameRE}
 
 // noNameRE: a name nothing matches, so a section in a space's file is an
@@ -171,10 +183,10 @@ func SpaceFileName(name string) string { return StateDirName + "/" + SpaceFilesD
 func ReadSpace(path, name string) Space {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error()}
+		return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error(), Unopened: true}
 	}
 	if strings.TrimSpace(string(b)) == "" {
-		return Space{Name: name, Title: DefaultTitle(name), Broken: MsgSpaceFileEmpty}
+		return Space{Name: name, Title: DefaultTitle(name), Broken: MsgSpaceFileEmpty, Unopened: true}
 	}
 	return ParseSpace(name, string(b))
 }
@@ -200,14 +212,20 @@ func ParseSpace(name, text string) Space {
 	f, err := settingsfile.Parse(SpaceFileName(name), text, SpaceKeys)
 	if err != nil {
 		sp.Broken = err.Error()
+		if listsLineRE.MatchString(text) {
+			sp.ListsUntold = msgListsUntold
+		}
 		return sp
 	}
+	sp.Lists, sp.ListsUntold = parseLists(f)
+	bare := sp // its name and the names it keeps, whatever else it says
 	if t := strings.TrimSpace(f.Top["title"].Value); t != "" {
 		sp.Title = t
 	}
 	ended := f.Top["ended"].Value
 	if strings.EqualFold(ended, EndedErased) && name != place.MainSpaceFile {
-		return Space{Name: name, Title: DefaultTitle(name), Ended: true, Erased: true}
+		bare.Ended, bare.Erased = true, true
+		return bare
 	}
 	for _, k := range []struct {
 		key string
@@ -218,7 +236,8 @@ func ParseSpace(name, text string) Space {
 			continue
 		}
 		if *k.at, err = yesOrNo(f, SpaceFileName(name), k.key); err != nil {
-			return Space{Name: name, Title: DefaultTitle(name), Broken: err.Error()}
+			bare.Broken = err.Error()
+			return bare
 		}
 	}
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
@@ -226,6 +245,62 @@ func ParseSpace(name, text string) Space {
 	sp.Ended, sp.Listed = sp.Ended && name != place.MainSpaceFile, sp.Listed && name != place.MainSpaceFile
 	sp.EndedPrivate = sp.EndedPrivate && sp.Ended
 	return sp
+}
+
+// spaceListsKey: the key of a tombstone's line that keeps the names of the
+// lists the space had, commas between (Space.Lists).
+const spaceListsKey = "lists"
+
+// msgListsUntold: why the names a space's file keeps can't be told,
+// without any of them, as it is logged.
+const msgListsUntold = "its lists = isn't names with commas between"
+
+// listsLineRE: a line that sets lists, a misspelled one too, in a file
+// that can't be read; never listed.
+var listsLineRE = regexp.MustCompile(`(?im)^[^\n=:#]*\blists?\b`)
+
+// parseLists: the names of lists the space's file f keeps (Space.Lists),
+// or why they can't be told (Space.ListsUntold): an empty name, or one
+// with a control character or no UTF-8 in it, which Zonewiki never writes.
+// More than what a new list may be called (tasksyntax.CheckListName): a
+// name from before a rule of today, or written by hand, is hidden while
+// its space lives, and stays so.
+func parseLists(f *settingsfile.File) (names []string, untold string) {
+	v, there := f.Top[spaceListsKey]
+	if !there {
+		return nil, ""
+	}
+	for _, name := range strings.Split(v.Value, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+			return nil, msgListsUntold
+		}
+		names = append(names, name)
+	}
+	return names, ""
+}
+
+// KeepLists: names, of lists, written into the file f of a space, beside
+// those was, the file as read, keeps already (Space.Lists), sorted; no
+// line where there are none. An error, f as it was, where one can't be
+// kept so that it is read again as it is, or was's can't be told.
+func KeepLists(f *settingsfile.File, was Space, names []string) error {
+	all := slices.Concat(was.Lists, names)
+	slices.Sort(all)
+	all = slices.Compact(all)
+	if was.ListsUntold != "" {
+		return errors.New(was.ListsUntold)
+	}
+	if len(all) == 0 {
+		return nil
+	}
+	line := settingsfile.Empty()
+	line.Top[spaceListsKey] = settingsfile.Value{Value: strings.Join(all, ",")}
+	if read, _ := parseLists(line); !slices.Equal(read, all) {
+		return errors.New("a list's name can't be kept in a space's file (empty, or a comma or a control character in it)")
+	}
+	f.Set("", spaceListsKey, strings.Join(all, ", "))
+	return nil
 }
 
 // yesOrNo: what the key of the space's file f, named file, says, false
