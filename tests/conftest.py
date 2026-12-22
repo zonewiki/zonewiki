@@ -223,8 +223,9 @@ def wait_for_space_repo(wiki: Path, rel: str, within: float = 5.0) -> None:
     """A running server's (LiveServer's) taking up of the repository
     make_space_repo just listed, waited for: it reads .zone/repos again
     at most once a second (people.ReloadEvery), at a request, and until
-    then answers 400 for rel ("in no space"). Asked with requests for the
-    page, signed in as a client is; fails past within seconds."""
+    then answers 500 for rel ("can't be read"; 400, "in no space", to who
+    doesn't see the space). Asked with requests for the page, signed in as
+    a client is; fails past within seconds."""
     from tests.goserver import GoClient, LiveServer
     live = LiveServer.running_on(str(wiki))
     if not live:
@@ -232,14 +233,14 @@ def wait_for_space_repo(wiki: Path, rel: str, within: float = 5.0) -> None:
     if settings.USERS and settings.TEST_USER not in settings.USERS:
         time.sleep(1.2)   # no one to ask as: a look is due past ReloadEvery, at the test's next request
         return
-    c, status, deadline = GoClient.on(live), 400, time.monotonic() + within
-    while status == 400 and time.monotonic() < deadline:
+    c, status, deadline = GoClient.on(live), 500, time.monotonic() + within
+    while status in (400, 500) and time.monotonic() < deadline:
         status = c.get(f"/page/{rel}", headers=HOST).status_code
-        if status == 400:
+        if status in (400, 500):
             time.sleep(0.1)
-    if status == 400:
+    if status in (400, 500):
         raise AssertionError(f"the server didn't take up the repository of {space_of(rel)} within {within}s "
-                             f"(/page/{rel} still 400): see its log")
+                             f"(/page/{rel} still {status}): see its log")
 
 
 # The signed-in TEST_USER's inbox (their tasks in no list, kept in their
