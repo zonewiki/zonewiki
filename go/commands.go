@@ -109,7 +109,8 @@ func takeFolder(wk *wiki.Wiki, c *store.Config) error {
 // store's wiki there refused, a format cut off, the layout its files
 // say), before anything reads or writes it; a wiki kept in a repository
 // per space has its settings put in effect and its stores read by them
-// (StartStores), as a start, so its spaces' folders are its own.
+// (StartStores), as a start, so its spaces' folders are its own; settings
+// a start would refuse are refused here, not changed.
 func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, error) {
 	c, err := wk.Store.LoadWiki(getenv)
 	if err != nil {
@@ -126,9 +127,10 @@ func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, 
 		return f, err
 	}
 	s, err := people.LoadSettings(f)
-	if err == nil {
-		_, err = wk.Store.StartStores(s)
+	if err != nil {
+		return f, fmt.Errorf("not changed: %w", err)
 	}
+	_, err = wk.Store.StartStores(s)
 	return f, err
 }
 
