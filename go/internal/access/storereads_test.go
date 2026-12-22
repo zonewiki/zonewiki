@@ -66,25 +66,6 @@ func TestSafePathOpensNothingItCantJudge(t *testing.T) {
 	}
 }
 
-// A place's folder whose pages can't all be listed doesn't move: where
-// each would land can't be asked.
-func TestFolderMoveRefusedWhereThePagesCantBeListed(t *testing.T) {
-	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
-	t.Parallel()
-	ac := testAccess(t, map[string]string{"dev/notes/a": "# A\n"})
-	withGroups(t, ac, nil, "alice:dev")
-	if err := ac.FolderMoveRefused(AsUser("alice"), "dev/notes", "dev/later"); err != nil {
-		t.Fatalf("a folder listed whole: %v", err)
-	}
-	accessUnlistable(t, ac.Cfg.Data, "dev/notes/z")
-	if err := ac.FolderMoveRefused(AsUser("alice"), "dev/notes", "dev/later"); err == nil {
-		t.Error("a folder listed in part moves")
-	}
-	if paths, holds, _ := ac.FolderHolds("dev/notes"); !holds {
-		t.Errorf("a folder listed in part holds nothing: %q", paths)
-	}
-}
-
 // unreadGuideFile: rel of the wiki in ac's folder written to hold text,
 // its folders made, and the stores read again (storeReadsStores).
 func unreadGuideFile(t *testing.T, ac *Access, rel, text string) {
@@ -290,16 +271,16 @@ func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 	}
 }
 
-// A folder the store refuses to list (a name its rules refuse) holds
-// something: never taken for empty, though nothing is on disk.
-func TestFolderHoldsWhatTheStoreWontList(t *testing.T) {
+// A folder the store refuses to list (a name its rules refuse) is an error:
+// never taken for empty, though nothing is on disk.
+func TestFolderUseWhatTheStoreWontList(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"dev/a": "# A\n"})
 	withGroups(t, ac, nil, "alice:dev")
-	if _, holds, _ := ac.FolderHolds("main/ops"); holds {
-		t.Fatal("a folder not there holds something")
+	if held, _, err := ac.FolderUse("main/ops"); held || err != nil {
+		t.Fatalf("a folder not there: held %v, %v", held, err)
 	}
-	if _, holds, _ := ac.FolderHolds("main/ops/.git"); !holds {
+	if held, _, err := ac.FolderUse("main/ops/.git"); !held && err == nil {
 		t.Error("a folder the store won't list is taken for empty")
 	}
 }

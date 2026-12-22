@@ -242,13 +242,10 @@ func TestNewsHelpersAreTheWikis(t *testing.T) {
 var spacesHelperTwins = map[string]string{
 	"spacesTestWiki":    "", // the type only: mapped to Wiki, not compared
 	"spacesAskDigest":   "askDigest",
-	"spacesChangesSay":  "changesSay",
-	"spacesClock":       "clock",
 	"spacesConfig":      "configWiki",
 	"spacesConfigOn":    "configWikiOn",
 	"spacesDigestOf":    "digestOf",
 	"spacesEntriesUser": "entriesUser",
-	"spacesFailingGit":  "failingGit",
 	"spacesMembersWiki": "membersWiki",
 	"spacesMust":        "must",
 	"spacesMustList":    "mustList",

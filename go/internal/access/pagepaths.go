@@ -573,22 +573,6 @@ func (ac *Access) listStore(in storage.Scope, page func(pagefiles.PageFile) bool
 	return err
 }
 
-// folderPages: the pages in folder and below, by slug, every one of them
-// or an error: a page the store skipped is an error here, for what decides
-// on the whole folder (its move, whether it is empty), which refuses or
-// takes the folder for holding something rather than go on past it.
-func (ac *Access) folderPages(folder string) ([]pagefiles.PageFile, error) {
-	var out []pagefiles.PageFile
-	err := ac.wikiPages().Names(context.Background(), storage.Under(folder), func(slug string) bool {
-		out = append(out, ac.pageFile(slug))
-		return true
-	})
-	if err != nil {
-		return nil, err
-	}
-	return pagefiles.SortPages(out), nil
-}
-
 // pageFile: the page slug, a name the store listed, with its file in the
 // wiki's folder.
 func (ac *Access) pageFile(slug string) pagefiles.PageFile {

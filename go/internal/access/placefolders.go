@@ -14,14 +14,12 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/taskfiles"
 )
 
 // FolderHasHistory: the history has a version that touched something in
@@ -166,96 +164,6 @@ func placeUnreadRefused(folder string, err error) error {
 	}
 	oplog.Logf("what is in %s couldn't all be read: %v", folder, err)
 	return refusal.Refuse(msgPlaceFolderUnread, folder)
-}
-
-// FolderMoveRefused: why the pages in the folder from can't move to to
-// (where they would be the same path below it) for user, who moves a
-// place's folder whole: one would land at a name no page may have
-// (PageNamed: a link on the way), or would become a guide there that
-// wasn't one where it was (a page a guide pulls in: only who writes the guide writes those,
-// GuideRefused, as the assistants that read the guide follow them). A place's folder
-// moves with its pages whoever wrote them (a group renamed or ended, by
-// who manages it), so where they come from isn't asked, but where they
-// land is, as a move asks it (CheckTarget). Pages the store can't list
-// all of (folderPages) can't be asked: the move is refused.
-func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
-	pages, err := ac.folderPages(from)
-	if err != nil {
-		oplog.Logf("the pages of %s couldn't be listed: %v", from, err)
-		return refusal.Refuse(msgPlaceFolderUnlisted, from)
-	}
-	for _, p := range pages {
-		rest, _ := strings.CutPrefix(p.Slug, from+"/")
-		n := to + "/" + rest
-		switch {
-		case !ac.PageNamed(n):
-			return refusal.Refuse(msgPlaceFolderCantBePage, n)
-		case ac.GuideRefused(user, n) && !ac.GuideRefused(user, p.Slug):
-			return refusal.RefuseAs(refusal.RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)
-		}
-	}
-	return nil
-}
-
-// FolderHolds: the files of the pages in the folder from (and below it),
-// A–Z by slug, and whether it holds anything at all but its task folder
-// (_tasks/) and its uploads (_assets/), which stay with the place
-// (RemovePlaceFolder): pages, other files; a part of it the store couldn't
-// read all of (its Entries' error: a folder it can't list, a link on the
-// way, an inner repository's .git) holds something, so it is never taken
-// for empty, as does an _assets or _tasks that is no real folder (a file,
-// a link), and a page the index holds; a file the place's store keeps
-// for itself (place.StoreKeeps: its .gitignore) is none of it. Pages the
-// store can't list all of (folderPages) are none in paths, and the
-// folder holds something.
-// others: what else the folder holds that RemovePlaceFolder takes, by
-// paths in the wiki, A–Z: every file that is no page listed in paths (in
-// a folder the listing never enters, _x or .x, too), and a part that
-// can't be read (placeUnseen), but a link (removed alone, what it leads
-// to kept).
-func (ac *Access) FolderHolds(from string) (paths []string, holds bool, others []string) {
-	pages, err := ac.folderPages(from)
-	if err != nil {
-		oplog.Logf("the pages of %s couldn't be listed: %v", from, err)
-	}
-	holds = len(pages) > 0 || err != nil
-	listed := map[string]bool{}
-	for _, p := range pages {
-		paths = append(paths, p.Path)
-		listed[p.Path] = true
-	}
-	kept := []string{from + "/" + taskfiles.DirName, from + "/_assets"}
-	// What lies directly in from too (In), so an _assets or _tasks that is
-	// a file or a link is seen.
-	in := storage.Under(from).But(kept...).And(storage.In(from))
-	err = ac.FileStore().Entries(context.Background(), in, func(e storage.Entry) bool {
-		if place.StoreKeeps(ac.Layout(), e.Rel) {
-			return true // the store's own, no content of the place's
-		}
-		holds = true
-		if !listed[filepath.Join(ac.Cfg.Data, filepath.FromSlash(e.Rel))] && !slices.Contains(kept, e.Rel) && e.Kind != storage.KindLink {
-			others = append(others, e.Rel)
-		}
-		return true
-	})
-	if err != nil {
-		holds = true
-		others = append(others, placeUnseen(from, err)...)
-	}
-	slices.Sort(others)
-	return paths, holds, others
-}
-
-// placeUnseen: what a listing of the folder under that failed with err
-// didn't see, by paths in the wiki: the folders its Skipped names, or
-// under itself where it names none (an entry it couldn't look at, or
-// another error).
-func placeUnseen(under string, err error) []string {
-	if sk, ok := storage.SkippedOf(err); ok && len(sk.Folders) > 0 {
-		return slices.Clone(sk.Folders)
-	}
-	oplog.Logf("what is in %s couldn't all be read: %v", under, err)
-	return []string{under}
 }
 
 // FolderUse: what the store holds at the folder rel (a clean rel, not

@@ -26,7 +26,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/content"
-	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
@@ -197,14 +196,6 @@ func spacesSet[T any](t *testing.T, v *T, to T) {
 	t.Cleanup(func() { *v = old })
 }
 
-// spacesClock replaces now for a test.
-func spacesClock(t *testing.T, wk *spacesTestWiki, at time.Time) *time.Time {
-	t.Helper()
-	cur := at
-	spacesSet(t, &wk.Store.Clock, func() time.Time { return cur })
-	return &cur
-}
-
 // spacesOpenByID: the open tasks user sees, by id.
 func spacesOpenByID(wk *spacesTestWiki, user string) map[string]*access.Task {
 	out := map[string]*access.Task{}
@@ -292,25 +283,6 @@ func spacesMust[T any](v T, err error) T {
 		panic(err)
 	}
 	return v
-}
-
-// spacesFailingGit: from here to the test's end git exits 1, saying
-// nothing on its standard output, when one of its arguments is sub, and
-// is itself otherwise ("": it always fails). It changes PATH: no
-// t.Parallel().
-func spacesFailingGit(t *testing.T, sub string) {
-	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ -z '" + sub + "' ] || [ \"$a\" = '" + sub + "' ] && { echo 'fatal: failing on purpose' >&2; exit 1; }; done\n" +
-		"[ -z '" + sub + "' ] && exit 1\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // testSpaces's hooks are NewWiki's, each doing its part: one left out of
@@ -598,15 +570,6 @@ func spacesGitIn(t *testing.T, wk *spacesTestWiki, key string, args ...string) s
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}
 	return strings.TrimSpace(r.Stdout)
-}
-
-// spacesChangesSay: the messages of user's Changes, one per line.
-func spacesChangesSay(wk *spacesTestWiki, user string) string {
-	var out []string
-	for _, e := range spacesMust(wk.Content.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
-		out = append(out, e.Msg)
-	}
-	return strings.Join(out, "\n")
 }
 
 // spacesHeadCommit: the newest commit of the store key's repository: its

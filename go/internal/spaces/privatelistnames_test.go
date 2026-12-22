@@ -217,7 +217,7 @@ func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
 			t.Errorf("%s after Only me: %q, %v", slug, got, err)
 		}
 	}
-	paths, _, _ := wk.FolderHolds(layouttest.Private("alice", "journal"))
+	paths := []string{filepath.Join(wk.Cfg.Data, day+".md"), filepath.Join(wk.Cfg.Data, two+".md")}
 	if _, err := wk.KeepPendingPages(ph, paths, "the journal's pages"); err != nil {
 		t.Fatal(err)
 	}

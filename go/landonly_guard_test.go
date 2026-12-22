@@ -126,9 +126,7 @@ var landOnlyToday = map[string]int{
 // A content write hands the store its writes (store.Landing's Writes,
 // with an Expect each) through one door, shared's LandFiles, which asks
 // first the guide's pulls of all of them (GuidePullsRefused) and lands
-// them all or none (and access's placeRemoval, below content: what is
-// left of a place's folder, removals only, which its owner's end
-// decides); no write is made above the store any more to hand in its
+// them all or none; no write is made above the store any more to hand in its
 // files written (Paths): the second list, landOnPathsToday, is held
 // empty. Counted, outside internal/store
 // (and the tests): each use of either field (a key of a literal, a

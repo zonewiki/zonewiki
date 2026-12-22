@@ -6,7 +6,6 @@ package access
 
 import (
 	"context"
-	"errors"
 	"path"
 	"slices"
 	"zonewiki/internal/place"
@@ -41,7 +40,7 @@ func (ac *Access) PastFolders(user Asker) ([]string, error) {
 		}
 		folders = parts
 	} else {
-		for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user), ac.EndedPlaces(user)) {
+		for _, p := range slices.Concat([]place.Place{place.Everyone()}, ac.SpacePlaces(user)) {
 			if folder, ok := l.Folder(p); ok {
 				folders = append(folders, folder)
 			}
@@ -123,36 +122,4 @@ func (ac *Access) HistoriesIn(ask storage.LogAsk, each func(h storage.History) e
 // one of a wiki kept whole: never "nothing there".
 func (ac *Access) LogOfStores(ctx context.Context, ask storage.LogAll, see func(storage.VersionAt, storage.Change) bool) error {
 	return ac.wikiPages().LogAll(ctx, ask, see)
-}
-
-// HistoryRels: rels (the wiki's) by the store each is kept in, each
-// group with its store's history, in the order of the rels' first;
-// nowhere those of no one's store, which no history holds. An error
-// where a store can't be opened.
-func (ac *Access) HistoryRels(rels []string) (groups []HistoryGroup, nowhere []string, err error) {
-	at := map[storage.StoreKey]int{}
-	for _, rel := range rels {
-		key, h, err := ac.HistoryOfRel(rel)
-		switch {
-		case errors.Is(err, storage.ErrNotExist):
-			nowhere = append(nowhere, rel)
-			continue
-		case err != nil:
-			return nil, nil, err
-		}
-		i, ok := at[key]
-		if !ok {
-			i = len(groups)
-			at[key] = i
-			groups = append(groups, HistoryGroup{History: h})
-		}
-		groups[i].Rels = append(groups[i].Rels, rel)
-	}
-	return groups, nowhere, nil
-}
-
-// HistoryGroup: rels of one store and its history (HistoryRels).
-type HistoryGroup struct {
-	History storage.History
-	Rels    []string
 }

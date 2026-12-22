@@ -19,8 +19,8 @@ type UnreadableTasks = taskfiles.Unreadable
 
 // OwnerHolds: what owner's task folder holds, read strictly through the
 // store (taskfiles' OwnerHolds): what can't be read, a link on the way
-// among it, is UnreadableTasks naming it, never "nothing", so no removal
-// or move of a place goes ahead on it (RemovePlaceFolder).
+// among it, is UnreadableTasks naming it, never "nothing", so no closing,
+// reopening or removal of a place goes ahead on it.
 func (ac *Access) OwnerHolds(owner Owner) (OwnerHeld, error) {
 	return ac.TaskFiles.OwnerHolds(owner)
 }

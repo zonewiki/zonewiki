@@ -1,16 +1,12 @@
 //go:build unix
 
-// What a listing joined of several stores' skips didn't see (the
-// router's fan-out joins each store's Skipped): every store's part; and a
-// skip the router wrapped, read through Access: a real store's skip on
+// A skip the router wrapped, read through Access: a real store's skip on
 // disk (a page's file that is no file, a folder that can't be listed) in
 // one store of the wiki's, the others read.
 
 package access
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,19 +14,7 @@ import (
 	"testing"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/storage"
 )
-
-// placeUnseen names the folders of every Skipped of a join, not only the
-// first's: an uploads folder skipped in the second store is kept too.
-func TestPlaceUnseenNamesEveryJoinedSkip(t *testing.T) {
-	t.Parallel()
-	err := errors.Join(fmt.Errorf("main: %w", &storage.Skipped{Entries: []string{"main/a: why"}, Folders: []string{"main/a"}}),
-		fmt.Errorf("dev: %w", &storage.Skipped{Entries: []string{"dev/b: why"}, Folders: []string{"dev/b"}}))
-	if got := placeUnseen("x", err); !slices.Equal(got, []string{"main/a", "dev/b"}) {
-		t.Errorf("placeUnseen: %q; want both stores' folders", got)
-	}
-}
 
 // joinedSkipsIn: the store key's folder (a user's or a space's, with the
 // pages given by their paths inside it) made on disk and the stores read

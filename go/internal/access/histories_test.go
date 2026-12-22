@@ -2,9 +2,9 @@ package access
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -32,38 +32,24 @@ func TestHistoriesInAnswersTheKeysHistory(t *testing.T) {
 	}
 }
 
-// Rels over two stores are grouped by their store, the groups in the
-// order of each store's first rel, each with its store's history; a rel
-// of no store goes to nowhere.
-func TestHistoriesRelsGroupsByStoreInFirstOrder(t *testing.T) {
+// A rel's history is its own store's, found by the rel alone; a rel of no
+// store has none (ErrNotExist), and one whose store can't be opened (dev's
+// folder gone) is another error: never a rel that has none.
+func TestHistoryOfRelIsItsStores(t *testing.T) {
 	ac, devHead := historyByRelAccess(t)
-	groups, nowhere, err := ac.HistoryRels([]string{"dev/b.md", "main/a.md", "top.md", "dev/c.md", "main/x.md"})
-	mustDo(t, err)
-	if len(groups) != 2 {
-		t.Fatalf("HistoryRels: %d groups, want 2", len(groups))
+	for rel, store := range map[string]storage.StoreKey{"dev/b.md": "dev", "main/a.md": "main"} {
+		key, h, err := ac.HistoryOfRel(rel)
+		mustDo(t, err)
+		if got := historiesHead(t, h); key != store || (string(got) == devHead) != (store == "dev") {
+			t.Errorf("%s: the store %s, head %s", rel, key, got)
+		}
 	}
-	if !slices.Equal(groups[0].Rels, []string{"dev/b.md", "dev/c.md"}) || !slices.Equal(groups[1].Rels, []string{"main/a.md", "main/x.md"}) {
-		t.Errorf("HistoryRels: groups %v, %v", groups[0].Rels, groups[1].Rels)
+	if _, h, err := ac.HistoryOfRel("top.md"); h != nil || !errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("a rel of no store: %v, %v", h, err)
 	}
-	if got := historiesHead(t, groups[0].History); string(got) != devHead {
-		t.Errorf("dev's group: head %s, want dev's %s", got, devHead)
-	}
-	if got := historiesHead(t, groups[1].History); string(got) == devHead {
-		t.Error("main's group: dev's history")
-	}
-	if !slices.Equal(nowhere, []string{"top.md"}) {
-		t.Errorf("HistoryRels: nowhere %v, want top.md", nowhere)
-	}
-}
-
-// A rel whose store can't be opened (dev's folder gone) ends HistoryRels
-// with an error, no group nor nowhere: never a history that has none.
-func TestHistoriesRelsFailsWhereAStoreCantBeOpened(t *testing.T) {
-	ac, _ := historyByRelAccess(t)
 	historiesSplitAway(t, ac)
-	groups, nowhere, err := ac.HistoryRels([]string{"main/a.md", "dev/b.md"})
-	if err == nil || groups != nil || nowhere != nil {
-		t.Errorf("HistoryRels with dev gone: %v, %v, %v; want only an error", groups, nowhere, err)
+	if _, h, err := ac.HistoryOfRel("dev/b.md"); h != nil || err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("a rel of a store that can't be opened: %v, %v", h, err)
 	}
 }
 

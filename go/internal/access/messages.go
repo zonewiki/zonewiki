@@ -62,13 +62,6 @@ const (
 	MsgNoPage said.Message = "No page %q"
 )
 
-// Moving a place's folder whole (FolderMoveRefused).
-const (
-	msgPlaceFolderCantBePage   said.Message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)."
-	msgPlaceFolderUnlisted     said.Message = "Nothing was moved: the pages in %s couldn't all be read, so where each would land can't be checked. Try again, or ask whoever runs this wiki to look at its folder."
-	msgPlaceFolderWouldBeGuide said.Message = "Nothing was moved: %s would be a page a guide pulls in, which every user's assistant follows, so only an admin of this wiki changes it. Choose another name, or ask an admin."
-)
-
 // A place's folder of which a part can't be read (PlaceLeftRefused).
 const (
 	msgPlaceFolderUnread said.Message = "Nothing was deleted: what is in %s couldn't all be read, so it can't be deleted whole. Try again, or ask whoever runs this wiki to look at its folder."
