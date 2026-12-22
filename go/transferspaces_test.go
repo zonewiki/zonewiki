@@ -213,6 +213,14 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 			modetest.Unreadable(t, filepath.Join(spaces, folder))
 		}
 	}
+	linked := func(name string) func(t *testing.T, spaces string) {
+		return func(t *testing.T, spaces string) {
+			p, away := filepath.Join(spaces, name), filepath.Join(t.TempDir(), "away")
+			if err := errors.Join(os.Rename(p, away), os.Symlink(away, p)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for name, tc := range map[string]struct {
 		away func(t *testing.T, spaces string)
 		want string // in the refusal; "": the export goes on
@@ -224,7 +232,19 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 			}
 		}, ".zone/spaces can't be listed (it is a link that leads nowhere"},
 		"no permission":                 {unlisted(""), ".zone/spaces can't be listed ("},
-		"a user's folder no permission": {unlisted("~alice"), "~alice"},
+		"a user's folder no permission": {unlisted("~alice"), ".zone/spaces/~alice can't be read ("},
+		"a user's folder a link":        {linked("~alice"), ".zone/spaces/~alice can't be read (it is a link"},
+		"a private space's file a link": {linked("~alice/shed"), ".zone/spaces/~alice/shed can't be read (it is a link"},
+		"a user's folder not searchable": {func(t *testing.T, spaces string) {
+			if !modetest.FolderModeHolds(t) {
+				t.Skip("a folder's mode holds back nobody here")
+			}
+			dir := filepath.Join(spaces, "~alice")
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			if err := os.Chmod(dir, 0o400); err != nil {
+				t.Fatal(err)
+			}
+		}, ".zone/spaces/~alice/shed can't be read ("},
 		"no such folder": {func(t *testing.T, spaces string) {
 			if err := os.RemoveAll(spaces); err != nil {
 				t.Fatal(err)

@@ -371,8 +371,42 @@ func TestTakeFolderRepositoriesRefusedUnscanned(t *testing.T) {
 	}
 }
 
+// The start over a private space's file that is there but a link: its
+// store is a key still; over a user's folder of such files that is one:
+// refused, naming it, as which are stores can't be told. A file taken away
+// lists no store, as before, and refuses nothing.
+func TestTakeFolderPrivateSpacesFileAway(t *testing.T) {
+	link := func(path string) error {
+		return errors.Join(os.Rename(path, path+"-away"), os.Symlink(path+"-away", path))
+	}
+	for _, c := range []struct {
+		name, at string
+		away     func(path string) error
+		key      bool
+		refused  string
+	}{
+		{"the file a link", "~alice/journal", link, true, ""},
+		{"the user's folder a link", "~alice", link, false, ".zone/spaces/~alice"},
+		{"the file gone", "~alice/journal", os.Remove, false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := takeFolderStore(t, "4\n", true, "main/.git", "~/alice/journal/.git")
+			if err := c.away(filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName(c.at)))); err != nil {
+				t.Fatal(err)
+			}
+			err := takeFolderScan(t, st)
+			if (err != nil) != (c.refused != "") || err != nil && !strings.Contains(err.Error(), c.refused) {
+				t.Fatalf("the scan: %v, want refused naming %q", err, c.refused)
+			}
+			if got := err == nil && slices.Contains(takeFolderKeys(st), "~/alice/journal"); got != c.key {
+				t.Errorf("a key: %v, want %v", got, c.key)
+			}
+		})
+	}
+}
+
 // A listed user's folder that is no folder (a link, a file) makes their
-// stores unopenable, not none; an unlisted user's is left. A .git that
+// stores unopenable, closed private spaces' too, not none; an unlisted user's is left. A .git that
 // can't be looked at, or a ~ that can't be listed, fails the scan; a
 // build whose store keeps a wiki whole takes format 4 as its one store
 // "", no scan, and refuses format 3 (the old paths).
@@ -386,10 +420,14 @@ func TestTakeFolderUserFolderNoFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	closed := filepath.Join(st.Cfg.Data, filepath.FromSlash(people.SpaceFileName("~alice/shed")))
+	if err := os.WriteFile(closed, []byte("title = Shed\nended = yes\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
 	if err := takeFolderScan(t, st); err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[storage.StoreKey]bool{"~/alice/home": true, "~/alice/journal": true, "~/bob/home": false} {
+	for key, want := range map[storage.StoreKey]bool{"~/alice/home": true, "~/alice/journal": true, "~/alice/shed": true, "~/bob/home": false} {
 		if got := slices.Contains(takeFolderKeys(st), key) && st.unopenableErr(key) != nil; got != want {
 			t.Errorf("%q a key that can't be opened: %v, want %v (keys %q)", key, got, want, takeFolderKeys(st))
 		}

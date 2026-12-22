@@ -2,9 +2,11 @@ package access
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -54,8 +56,68 @@ func closedPrivateDoors(ac *Access, user Asker) (open []string) {
 	return open
 }
 
-// closedPrivateCheck: while the space is closed, or its file can't be read,
-// no door opens to anyone, its owner neither; reopened, all do to her.
+// closedPrivateShut: alice's journal, its file as how says, opens to none of
+// all, its owner neither, while her home stays open and its name taken.
+// named: the settings name the space alone; false where her whole folder of
+// private spaces' files can't be told.
+func closedPrivateShut(t *testing.T, ac *Access, how string, all []Asker, named bool) {
+	t.Helper()
+	for _, user := range all {
+		if got := closedPrivateDoors(ac, user); got != nil {
+			t.Errorf("%s: open to %s: %q", how, user.Name, got)
+		}
+	}
+	for _, p := range []place.Place{ac.PlaceOf("~/alice/journal/day"), ac.HistoryPlaceOf("~/alice/journal/day.md")} {
+		if p.Kind != place.OfNoOne {
+			t.Errorf("%s: its page is of %+v", how, p)
+		}
+	}
+	if alice := AsUser("alice"); !ac.CanSee(alice, "~/alice/home/a") || !ac.CanSeeInHistory(alice, "~/alice/home/a.md") {
+		t.Errorf("%s: alice's home closed with it", how)
+	}
+	if got := ac.EveryPrivateSpace("alice"); len(got) > 0 {
+		t.Errorf("%s: Zonewiki goes over the tasks of %q", how, got)
+	}
+	if there, err := ac.SpaceFileThere("~alice/journal"); !there || ac.Settings().Names("~/alice/journal") != named {
+		t.Errorf("%s: its name is free (%v)", how, err)
+	}
+}
+
+// closedPrivateAway: what makes a private space's file (at file, in the
+// folder dir) one that is there but can't be looked at, or no file.
+var closedPrivateAway = []struct {
+	how   string
+	named bool
+	away  func(t *testing.T, dir, file string)
+}{
+	{"a folder that can't be searched", true, func(t *testing.T, dir, _ string) {
+		if !modetest.FolderModeHolds(t) {
+			t.Skip("a folder's mode holds back nobody here")
+		}
+		mustDo(t, os.Chmod(dir, 0o400))
+	}},
+	{"a link to the file", true, func(t *testing.T, _, file string) { closedPrivateLink(t, file) }},
+	{"a folder at the file's name", true, func(t *testing.T, _, file string) {
+		mustDo(t, os.Remove(file))
+		mustDo(t, os.Mkdir(file, 0o700))
+	}},
+	{"a link to the user's folder", false, func(t *testing.T, dir, _ string) { closedPrivateLink(t, dir) }},
+	{"a file at the user's folder", false, func(t *testing.T, dir, _ string) {
+		mustDo(t, os.Rename(dir, dir+"-away"))
+		mustDo(t, os.WriteFile(dir, nil, 0o600))
+	}},
+}
+
+// closedPrivateLink: path moved beside itself, a link to it in its place.
+func closedPrivateLink(t *testing.T, path string) {
+	t.Helper()
+	mustDo(t, os.Rename(path, path+"-away"))
+	mustDo(t, os.Symlink(path+"-away", path))
+}
+
+// closedPrivateCheck: while the space is closed, or its file can't be read
+// or looked at, no door opens to anyone, its owner neither; reopened, all
+// do to her.
 func closedPrivateCheck(t *testing.T) {
 	t.Helper()
 	all := []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), Less{NoPrivate: true}.Asker("alice")}
@@ -68,29 +130,25 @@ func closedPrivateCheck(t *testing.T) {
 	}
 	for _, ended := range []string{"yes", "private", "erased", "yess"} {
 		writeSpace(t, ac, "~alice/journal", "title = Quillwort\nended = "+ended+"\n")
-		for _, user := range all {
-			if got := closedPrivateDoors(ac, user); got != nil {
-				t.Errorf("ended = %s: open to %s: %q", ended, user.Name, got)
-			}
-		}
-		for _, p := range []place.Place{ac.PlaceOf("~/alice/journal/day"), ac.HistoryPlaceOf("~/alice/journal/day.md")} {
-			if p.Kind != place.OfNoOne {
-				t.Errorf("ended = %s: its page is of %+v", ended, p)
-			}
-		}
-		if !ac.CanSee(all[0], "~/alice/home/a") || !ac.CanSeeInHistory(all[0], "~/alice/home/a.md") {
-			t.Errorf("ended = %s: alice's home closed with it", ended)
-		}
-		if got := ac.EveryPrivateSpace("alice"); len(got) > 0 {
-			t.Errorf("ended = %s: Zonewiki goes over the tasks of %q", ended, got)
-		}
-		if there, err := ac.SpaceFileThere("~alice/journal"); !there || err != nil || !ac.Settings().Names("~/alice/journal") {
-			t.Errorf("ended = %s: its name is free (%v)", ended, err)
-		}
+		closedPrivateShut(t, ac, "ended = "+ended, all, true)
 	}
 	writeSpace(t, ac, "~alice/journal", "title = Quillwort\n")
 	if got := closedPrivateDoors(ac, all[0]); !slices.Equal(got, was) {
 		t.Errorf("reopened, alice gets %q, before %q", got, was)
+	}
+	for _, c := range closedPrivateAway {
+		t.Run(c.how, func(t *testing.T) {
+			ac := closedPrivateAccess(t, "ended = yes\n")
+			dir := ac.StatePath(people.SpaceFilesDir, "~alice")
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			c.away(t, dir, filepath.Join(dir, "journal"))
+			ac.TakeSpacesNow()
+			closedPrivateShut(t, ac, c.how, all, c.named)
+			s := ac.Settings()
+			if ac.TakeSpacesNow(); ac.Settings() != s {
+				t.Error("taken up as changed though nothing did")
+			}
+		})
 	}
 }
 
@@ -183,5 +241,19 @@ func TestAURLOfASpaceWithoutItsFileIsHidden(t *testing.T) {
 	}
 	if msg := "See https://h.example/meadow"; ac.HideNames(AsUser("alice"), msg, nil) != msg {
 		t.Errorf("no space's: %q", ac.HideNames(AsUser("alice"), msg, nil))
+	}
+}
+
+// Where the wiki's top can't be listed, whether a URL's word is a space's
+// folder can't be told: hidden.
+func TestAURLIsHiddenWhereTheSpacesFoldersCantBeTold(t *testing.T) {
+	accessOnDiskOnly(t, "the folder of a space without its file is told on disk")
+	ac := closedPrivateAccess(t, "")
+	modetest.Unreadable(t, ac.Cfg.Data)
+	if _, err := ac.UnlistedSpaces(); err == nil {
+		t.Fatal("the top is listed")
+	}
+	if got := ac.HideNames(AsUser("alice"), "See https://h.example/meadow", nil); strings.Contains(got, "meadow") {
+		t.Errorf("shown: %q", got)
 	}
 }

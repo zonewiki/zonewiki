@@ -1,6 +1,7 @@
 package people
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -115,5 +116,33 @@ func TestAnErasedSpaceIsATombstone(t *testing.T) {
 	}
 	if main := ParseSpace(place.MainSpaceFile, "ended = erased\nmembers = everyone\n"); main.Ended || main.Erased {
 		t.Errorf("the main space: %+v", main)
+	}
+}
+
+// A private space's file that is a link is Broken, never no file: said
+// among what can't be read, taken from the book before while it stays so,
+// and read again once the file is put back.
+func TestAPrivateSpacesFileThatIsALinkIsBroken(t *testing.T) {
+	t.Parallel()
+	b, dir := closedBook(t, "title = Journal\n")
+	file := filepath.Join(dir, "~alice", "journal")
+	if err := errors.Join(os.Rename(file, file+".away"), os.Symlink(file+".away", file)); err != nil {
+		t.Fatal(err)
+	}
+	linked := LoadSpaceBook(dir, b)
+	if k := linked.PrivateKept("alice", "journal"); k == nil || k.Broken != msgSpaceNoFile || !linked.PrivateShut("alice", "journal") {
+		t.Errorf("a link: %+v, want Broken and shut", k)
+	}
+	if got := linked.Unreadable(); !slices.Equal(got, []string{".zone/spaces/~alice/journal"}) {
+		t.Errorf("said to be unreadable: %q", got)
+	}
+	if linked.Key() == b.Key() || LoadSpaceBook(dir, linked) != linked {
+		t.Error("the change isn't told, or told again though nothing changed")
+	}
+	if err := os.Rename(file+".away", file); err != nil {
+		t.Fatal(err)
+	}
+	if !LoadSpaceBook(dir, linked).PrivateSpace("alice", "journal") {
+		t.Error("put back, it isn't open")
 	}
 }

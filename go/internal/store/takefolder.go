@@ -652,7 +652,8 @@ func storeFoldersIn(entries []os.DirEntry, folder, user string) []storeFolder {
 }
 
 // userNoFolder: the keys of f's user, whose folder (dir's parent) is no
-// folder: their personal space's and their private spaces' that s lists,
+// folder: their personal space's and their private spaces' that s lists
+// (closed ones too),
 // each unopenable with why; none, logged, for a user s doesn't list.
 func userNoFolder(s *Settings, f storeFolder, dir string, unopenable map[storage.StoreKey]error) []storage.StoreKey {
 	folder := filepath.Dir(dir)
@@ -661,7 +662,7 @@ func userNoFolder(s *Settings, f storeFolder, dir string, unopenable map[storage
 		return nil
 	}
 	keys := []storage.StoreKey{storage.StoreKey(f.key)}
-	for _, name := range s.Spaces().PrivateNames(f.user) {
+	for _, name := range s.Spaces().PrivateKeptNames(f.user) {
 		if k, ok := place.SpaceStores.PrivateSpaceFolder(f.user, name); ok {
 			keys = append(keys, storage.StoreKey(k))
 		}
@@ -680,7 +681,7 @@ func userNoFolder(s *Settings, f storeFolder, dir string, unopenable map[storage
 // and their file of it is kept. A file kept that can't be read lists its
 // space still: who may read it is access's question (no one). An error
 // where the book can't say (PrivateUnread: the user's files can't be
-// listed): never not listed.
+// listed, or their folder is none), naming that folder: never not listed.
 func storeListed(s *Settings, f storeFolder) (bool, error) {
 	book := s.Spaces()
 	switch {
@@ -692,8 +693,9 @@ func storeListed(s *Settings, f storeFolder) (bool, error) {
 		return true, nil
 	}
 	if _, unread := book.PrivateUnread(f.user, path.Join(f.name, "x")); unread {
-		return false, fmt.Errorf("the spaces' files of %s can't be listed, so which of their spaces are stores "+
-			"can't be told: make them readable", f.user)
+		return false, fmt.Errorf("the spaces' files of %s can't be listed, so which of their spaces are stores can't be told: "+
+			"make %s/%s/~%s a folder Zonewiki can read (a link: put the folder itself there)",
+			f.user, people.StateDirName, people.SpaceFilesDir, f.user)
 	}
 	return false, nil
 }

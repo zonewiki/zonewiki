@@ -290,25 +290,32 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 // (.zone/spaces/~<user>/<name>, among entries of dir) into to, as the
 // reader takes them (IsPrivateSpaceFile: a folder, not a link; a file of
 // a private space's name, not a link); what was left out for its size. A
-// user's folder or a file that can't be read stops the export, as a
-// space's file does: nothing is left out without a word.
+// user's folder or a file that can't be read, or is a link or anything
+// else, stops the export: the archive would be without what the file says,
+// that its space is closed too, and nothing is left out without a word.
 func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left []string, err error) {
 	for _, e := range entries {
-		if !e.IsDir() || !spaces.IsPrivateSpacesFolder(e.Name()) {
+		if !spaces.IsPrivateSpacesFolder(e.Name()) {
 			continue
+		}
+		if !e.IsDir() {
+			return nil, privateFileAway(e.Name(), "it is a link or a file, not a folder")
 		}
 		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
 		if err != nil {
-			return nil, err
+			return nil, privateFileAway(e.Name(), err)
 		}
 		for _, f := range files {
-			if !spaces.IsPrivateSpaceFile(e.Name(), f.Name()) || !f.Type().IsRegular() {
+			if !spaces.IsPrivateSpaceFile(e.Name(), f.Name()) {
 				continue
+			}
+			if !f.Type().IsRegular() {
+				return nil, privateFileAway(e.Name()+"/"+f.Name(), "it is a link or a folder, not a file")
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, e.Name(), f.Name()))
 			switch {
 			case err != nil:
-				return nil, err
+				return nil, privateFileAway(e.Name()+"/"+f.Name(), err)
 			case len(raw) > wikiarchive.SpaceFileMax:
 				left = append(left, people.StateDirName+"/"+spaces.SpaceFilesFolder+"/"+e.Name()+"/"+f.Name())
 			default:
@@ -320,6 +327,13 @@ func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left
 		}
 	}
 	return left, nil
+}
+
+// privateFileAway: the export's refusal over name, a user's folder of
+// private spaces' files or a file in it, that is there but can't be read.
+func privateFileAway(name string, why any) error {
+	return fmt.Errorf("%s/%s/%s can't be read (%v), and the archive would be without what it says of a private space: "+
+		"make it readable (a link: put what it leads to in its place), then export again", people.StateDirName, spaces.SpaceFilesFolder, name, why)
 }
 
 // spaceFiles: what an import keeps of the archive's spaces' files, each
