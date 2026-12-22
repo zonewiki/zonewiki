@@ -57,12 +57,7 @@ func relativeUploadRefs(masked string, exists func(target string) bool) []relUpl
 func linkRefs(masked string, exists func(target string) bool, format bool) []relUploadRef {
 	var refs []relUploadRef
 	var opens formatOpeners
-	spaced := map[int][2]int{} // a "](" at the key: the spaced target's span
-	for _, l := range place.SpacedUploadLinks(masked, exists) {
-		if t := masked[l.Start:l.End]; (format || !strings.HasPrefix(t, "/")) && strings.Contains(t, " ") {
-			spaced[l.Open] = [2]int{l.Start, l.End}
-		}
-	}
+	spaced := spacedTargets(masked, exists, format)
 	for i := 0; i+1 < len(masked); i++ {
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
 			continue
@@ -89,6 +84,19 @@ func linkRefs(masked string, exists func(target string) bool, format bool) []rel
 	}
 	slices.SortStableFunc(refs, func(a, b relUploadRef) int { return a.start - b.start })
 	return refs
+}
+
+// spacedTargets: the span of each target of masked with a space in its
+// upload's name (place.SpacedUploadLinks), by where its "](" is: the
+// relative ones, and for the format those from the top too.
+func spacedTargets(masked string, exists func(target string) bool, format bool) map[int][2]int {
+	spaced := map[int][2]int{}
+	for _, l := range place.SpacedUploadLinks(masked, exists) {
+		if t := masked[l.Start:l.End]; (format || !strings.HasPrefix(t, "/")) && strings.Contains(t, " ") {
+			spaced[l.Open] = [2]int{l.Start, l.End}
+		}
+	}
+	return spaced
 }
 
 // formatOpeners: the format's reading of the "](" and "]:" in a text, in
