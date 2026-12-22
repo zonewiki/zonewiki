@@ -652,3 +652,32 @@ func TestFormatKeyBesideAMainFolder(t *testing.T) {
 		})
 	}
 }
+
+// A wiki whose git still tracks files of .zone/ (of a Zonewiki before
+// they were kept out, or added by hand), there on disk or not, refuses
+// with what to do, nothing changed: not one of them may get into a
+// space's first commit, and Zonewiki 0.9's start takes them out of git.
+func TestFormatTrackedStateRefused(t *testing.T) {
+	for name, gone := range map[string]bool{"there": false, "gone from the disk": true} {
+		t.Run(name, func(t *testing.T) {
+			dir, getenv := formatFrameWiki(t)
+			formatFrameWrite(t, dir, ".zone/oldconfig", "[user alice]\n")
+			formatFrameGit(t, dir, "add", "-f", ".zone/oldconfig", ".zone/config")
+			formatFrameGit(t, dir, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", "By hand")
+			if gone {
+				if err := os.Remove(filepath.Join(dir, ".zone", "oldconfig")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := formatFrameSnapshot(t, dir)
+			for _, args := range [][]string{{"--dry-run"}, nil} {
+				code, _, errs := formatFrameRun(t, getenv, nil, args...)
+				if code != formatExitRefused || !strings.Contains(errs, "refused: git: the wiki's git keeps .zone/config, .zone/oldconfig") ||
+					!strings.Contains(errs, "start the wiki once with Zonewiki 0.9") {
+					t.Errorf("%v: exit %d: %s", args, code, errs)
+				}
+			}
+			formatFrameSame(t, before, formatFrameSnapshot(t, dir))
+		})
+	}
+}

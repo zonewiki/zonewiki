@@ -278,6 +278,7 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 		return false
 	}
 	r.checkGit(wk)
+	r.checkStateTracked()
 	r.checkAside()
 	r.checkDevice()
 	r.checkFiles()
@@ -411,6 +412,22 @@ func (r *formatRun) checkGit(wk *wiki.Wiki) {
 	rels := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
 	slices.Sort(rels)
 	r.rels = slices.DeleteFunc(slices.Compact(rels), func(rel string) bool { return rel == "" })
+}
+
+// checkStateTracked: refused where the wiki's git keeps a file of .zone/
+// (the settings and their hashes among them), on the disk or not: a
+// space's first commit never holds one, so the stage would stop on it.
+// Zonewiki 0.9's start is what takes them out (its UntrackState). Nothing
+// more where git can't say: checkGit refused it.
+func (r *formatRun) checkStateTracked() {
+	res := r.sys.git(r.data, "ls-files", "-z", "--cached", "--", people.StateDirName)
+	names := strings.Split(strings.TrimSuffix(res.Stdout, "\x00"), "\x00")
+	if res.Code != 0 || names[0] == "" {
+		return
+	}
+	r.refuse("git", "the wiki's git keeps %s (%d in %s/), Zonewiki's own files, which go into no space's history: start the wiki once with "+
+		"Zonewiki 0.9, which takes them out of git and leaves them on the disk, then stop it and run zonewiki format again",
+		strings.Join(firstOfNames(names), ", "), len(names), people.StateDirName)
 }
 
 // checkAside: the folders a failed take-back kept (.zone/aside/kept-<n>,
