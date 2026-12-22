@@ -137,14 +137,13 @@ def test_every_script_is_linted():
 # also el['innerHTML']), insertAdjacentHTML, document.write,
 # createContextualFragment, setHTMLUnsafe, parseHTMLUnsafe and an iframe's
 # srcdoc (a document of the page's own origin). Not
-# counted: the empty text, which clears an element, and a constant in
-# capitals alone (an icon's markup, written out once); nor html.js's
+# counted: the empty text, which clears an element; nor html.js's
 # putHtml, the one setter, which takes HTML that html`` escaped.
 HTML_FROM_TEXT = re.compile(
     r"(?:\.(?:innerHTML|outerHTML)|\[\s*['\"`](?:innerHTML|outerHTML)['\"`]\s*\])\s*\+?=(?!=)(?=\s*(?P<value>[^\n]*))"
     r"|\.insertAdjacentHTML\s*\(|\bdocument\.write(?:ln)?\s*\(|\.createContextualFragment\s*\("
     r"|\b(?:setHTMLUnsafe|parseHTMLUnsafe)\s*\(|\.srcdoc\s*=(?!=)|['\"`]srcdoc['\"`]\s*,")
-FIXED = re.compile(r"(''|\"\"|``|[A-Z][A-Z0-9_]*)\s*;")
+FIXED = re.compile(r"(''|\"\"|``)\s*;")
 SETTER = PUBLIC / "js" / "html.js"
 
 # Today's count per file. A number only goes down: lower it with the code,
@@ -222,7 +221,8 @@ def test_html_is_put_together_as_text_no_more_than_today(what, count, today, fix
 
 def test_the_count_tells_fixed_markup_from_text():
     count = _html_from_text
-    assert count("el.innerHTML = '';\nel.innerHTML = CHECK_ICON;\n// el.innerHTML = x;\n") == 0
+    assert count("el.innerHTML = '';\n// el.innerHTML = x;\n") == 0
+    assert count("el.innerHTML = CHECK_ICON;\n") == 1
     assert count("if (el.innerHTML === html) return;\nconst was = el.innerHTML;\n") == 0
     assert count("el.innerHTML = '<b>' + name + '</b>';") == 1
     assert count("el.innerHTML = `<b>${name}</b>`;\nel.innerHTML += html;\nel.outerHTML = html;\n") == 3

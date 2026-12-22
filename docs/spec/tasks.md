@@ -1109,7 +1109,7 @@ An undo leaves no trace in the task's history (History).
 
 ### The task's ⋯ menu
 
-Every card has a ⋯ button (`.task-menu-btn`, always shown, three dots drawn as an SVG (`MORE_ICON`) so they sit on the line's centre in any font).
+Every card has a ⋯ button (`.task-menu-btn`, always shown, three dots drawn as an SVG (`ICONS.more`) so they sit on the line's centre in any font).
 **Right-click** on a card opens the menu too (`openTaskMenu(id, anchor, {x, y})` at the pointer, selecting the card; a link in the card keeps the browser's menu), and from the keyboard the menu key or **Shift+F10** on the selected card.
 A popover on desktop (tasks shortcuts suspended while open), a bottom sheet at ≤640px.
 
