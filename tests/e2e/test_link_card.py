@@ -3,7 +3,8 @@ task, when it opens and goes, where it stands, and that nothing but a good
 answer, still wanted, shows anything."""
 
 import re
-from datetime import date
+from base64 import b64encode
+from datetime import date, timedelta
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
@@ -138,6 +139,49 @@ def test_a_tasks_facts_in_words(page, wiki, answer, where, facts):
     expect(card(page).locator(".link-card-where")).to_have_text(where)
     lines = card(page).locator("> *")
     expect(lines).to_have_text([where, "Order screws"] + ([facts] if facts else []))   # an empty line is left out
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_card_looks_like_what_it_shows(new_page, wiki, scheme):
+    """A task's title is in its row's sans, a page's a serif heading; a task's
+    deadline has its chip's colour; in dark the card is lighter than the sheet."""
+    page = new_page(color_scheme=scheme)
+    today = date.today()
+    ids = [page.request.post("/api/tasks", data={"title": title, "due_date": due.isoformat()}).json()["id"]
+           for title, due in (("Order screws", today - timedelta(days=9)), ("Call Ann", today), ("Paint it", today + timedelta(days=9)))]
+    wiki.write("main/barrel", "# Barrel\n\n300 litres.\n")
+    wiki.write("main/shed", "# Shed\n\n[[barrel]]\n\n" + "".join(f"Next: [[task:{i}]]\n\n" for i in ids))
+    reading(page, "main/shed")
+    style = "(e, name) => getComputedStyle(e)[name]"
+    title = card(page).locator(".link-card-title")
+    for words, badge in (("Order screws", ".overdue"), ("Call Ann", ".due-today")):
+        rest(page, link(page, words))
+        assert title.evaluate(style, "fontFamily") == page.locator("body").evaluate(style, "fontFamily")
+        assert (title.evaluate(style, "fontSize"), title.evaluate(style, "fontWeight")) == ("16px", "600")
+        chip = page.locator(f".task-ref-due{badge}")
+        assert card(page).locator(badge).evaluate(style, "color") == chip.evaluate(style, "color")
+        leave(page)
+    rest(page, link(page, "Paint it"))
+    expect(card(page).locator(".link-card-facts")).to_have_text(re.compile("^Due "))
+    expect(card(page).locator(".link-card-facts > *")).to_have_count(0)
+    leave(page)
+    rest(page, link(page, "barrel"))
+    assert "Serif" in title.evaluate(style, "fontFamily") and title.evaluate(style, "fontSize") == "24px"
+    lighter = pixel(page, card(page), 6, 6) - pixel(page, page.locator("article.page-content"), 1, 1)
+    assert lighter >= 24 if scheme == "dark" else lighter == 0
+
+
+def pixel(page, box, x, y):
+    """How light box is x, y from its corner: red, green and blue added up."""
+    at = box.bounding_box()
+    shot = page.screenshot(clip={"x": at["x"] + x, "y": at["y"] + y, "width": 1, "height": 1})
+    return sum(page.evaluate("""async png => {
+        const shown = new Image();
+        shown.src = png;
+        await shown.decode();
+        const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+        ctx.drawImage(shown, 0, 0);
+        return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); }""", "data:image/png;base64," + b64encode(shot).decode()))
 
 
 def test_what_the_answer_says_is_text(shed):

@@ -381,6 +381,9 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
             pair(f"--sharing-text on its chip at {share}% on {under}", colour("--sharing-text"), chip)
     for text in (*(t for t in names if t.startswith("--code-") and t != "--code-bg"), "--fg"):
         pair(f"{text} in code", colour(text), colour("--code-bg"))
+    chosen = laid_on(colour("--row-picked"), colour("--code-bg"))
+    for text in ("--fg", "--link"):
+        pair(f"{text}, a task chip's title with its card open", colour(text), chosen)
     for text, ground in NOTICES[2:]:
         pair(f"{text} in code", colour(text), laid_on(colour(ground), colour("--code-bg")))
     # A task's card, plain, tinted by its deadline, selected.

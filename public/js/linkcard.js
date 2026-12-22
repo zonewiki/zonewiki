@@ -61,23 +61,32 @@ function taskLines(data) {
   const day = d => TasksCore.shortDate(d, today, TasksCore.dateSettings(document.body.dataset));
   const facts = [];
   if (state === 'open') {
-    if (due) facts.push(due < today ? `Overdue since ${day(due)}` : due === today ? 'Due today' : `Due ${day(due)}`);
+    if (due) facts.push(due < today ? marked('overdue', `Overdue since ${day(due)}`) : due === today ? marked('due-today', 'Due today') : `Due ${day(due)}`);
     if (start && start >= today) facts.push(start === today ? 'Starts today' : `Starts ${day(start)}`);
   } else if (closed) facts.push(`${state === 'done' ? 'Done' : 'Closed'} ${day(closed)}`);
   if (comments) facts.push(comments === 1 ? '1 comment' : `${comments} comments`);
   const said = { open: 'open', done: 'done', wontdo: "won't do" }[state];
   return {
     where: `Task, ${said}${data.list ? `, in ${data.list}` : ''}`,
-    title: data.title, text: data.text, facts: facts.join(', '),
+    title: data.title, text: data.text, facts: facts.flatMap((fact, i) => i ? [', ', fact] : [fact]), task: true,
   };
+}
+
+// marked: words in the colour of the class name, as on a task's chip.
+function marked(name, words) {
+  const span = document.createElement('span');
+  span.className = name;
+  span.textContent = words;
+  return span;
 }
 
 // fill: the lines into the card, as text; an empty one is left out.
 function fill(lines) {
-  card.replaceChildren(...['where', 'title', 'text', 'facts'].filter(name => lines[name]).map(name => {
+  card.classList.toggle('link-card-task', !!lines.task);
+  card.replaceChildren(...['where', 'title', 'text', 'facts'].filter(name => lines[name]?.length).map(name => {
     const line = document.createElement('div');
     line.className = `link-card-${name}`;
-    line.textContent = lines[name];
+    line.append(...[lines[name]].flat());
     return line;
   }));
 }
