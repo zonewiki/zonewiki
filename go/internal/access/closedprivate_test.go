@@ -193,17 +193,19 @@ func TestAPrivateSpacesPastWithoutItsFileStaysItsUsers(t *testing.T) {
 	}
 }
 
-// A closed private space with the name of a made one counts among those
-// whose lists' names are hidden, with a folder or by its file alone; its
-// owner, who doesn't see the list, is told of it no more than anyone.
-func TestAClosedPrivateSpaceStillHidesItsListNames(t *testing.T) {
+// A closed private space's list hides no message by its name, that of a
+// made space's name neither: its commits' files are nobody's to read.
+func TestAClosedPrivateSpacesListNamesHideNoMessageOnSQLiteToo(t *testing.T) {
 	ac := closedPrivateAccess(t, "ended = yes\n")
 	writeSpace(t, ac, "journal", "members = alice:owns\nended = private\n")
-	everMadeShown(t, ac, "closed", "attic", false, AsUser("alice"), AsUser("bob"), AsUser("dana"))
-	writeSpaceFile(t, ac, "~bob/journal", "title = J\nended = yes\n") // no folder
-	holders, err := ac.privateHolders(ac.Settings())
-	if err != nil || !slices.Equal(holders["journal"], []string{"alice", "bob"}) {
-		t.Errorf("holders %q, %v", holders["journal"], err)
+	everMadeRegistry(t, ac, "journal", "left")
+	everMadeTake(t, ac)
+	everMadeShown(t, ac, "the closed made space's", "left", false, AsUser("alice"), AsUser("bob"), AsUser("dana"))
+	everMadeShown(t, ac, "the closed private space's", "attic", true, AsUser("alice"), AsUser("bob"), AsUser("dana"))
+	for _, user := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana")} {
+		if ac.CanSeeInHistory(user, "~/alice/journal/_tasks/lists.json") {
+			t.Errorf("%s reads its lists' past", user.Name)
+		}
 	}
 }
 

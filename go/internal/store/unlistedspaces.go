@@ -9,11 +9,8 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/place"
@@ -105,38 +102,4 @@ func (st *Store) UnlistedFiles(key storage.StoreKey, rules storage.NameRules) (s
 		return nil, fmt.Errorf("%s can't be opened: %v", dir, err)
 	}
 	return s.Files(), nil
-}
-
-// PrivateHolders: the users, in the settings or not, with a folder for a
-// private space (~/<user>/<name>), by its name, A–Z; a link or a file
-// there, or at the user's folder, is none. An error where ~/ or a user's
-// folder in it can't be listed. Under SpaceStores on disk alone (an error
-// else).
-func (st *Store) PrivateHolders() (map[string][]string, error) {
-	users, ok := place.SpaceStores.UsersFolder()
-	if !ok || openStore != nil || st.Layout() != place.SpaceStores {
-		return nil, errors.New("the users' folders are on disk under SpaceStores alone")
-	}
-	top := filepath.Join(st.dataDir(), filepath.FromSlash(users))
-	entries, err := os.ReadDir(top)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	out := map[string][]string{}
-	for _, e := range entries {
-		user := e.Name()
-		if !e.IsDir() || !place.UserNameRE.MatchString(user) {
-			continue
-		}
-		spaces, err := os.ReadDir(filepath.Join(top, user))
-		if err != nil {
-			return nil, err
-		}
-		for _, sp := range spaces {
-			if _, ok := place.SpaceStores.PrivateSpaceFolder(user, sp.Name()); ok && sp.IsDir() {
-				out[sp.Name()] = append(out[sp.Name()], user)
-			}
-		}
-	}
-	return out, nil
 }

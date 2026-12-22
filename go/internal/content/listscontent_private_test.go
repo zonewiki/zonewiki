@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
@@ -108,5 +109,57 @@ func TestAPrivateSpacesTasksAreItsUsersOwn(t *testing.T) {
 		if slices.Contains(cn.TagOwners(who, false), listsContentJournalOwner) || slices.Contains(cn.TagOwners(who, true), listsContentJournalOwner) {
 			t.Errorf("%+v renames tags in alice's journal", who)
 		}
+	}
+}
+
+// What Zonewiki writes of a private space's lists names none of them to
+// another user, in a private space with a made one's name too: a list
+// made, renamed and deleted into a shared one, and
+// a task moved out of it to the main space. Bob, who is in the main
+// space, reads Zonewiki's words alone; a list's name reaches him where its
+// user makes the list his, or writes it herself.
+func TestNoOtherReaderIsToldAPrivateSpacesListOnSQLiteToo(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	writeSpace(t, cn, "~alice/dev", "title = Dev\n")
+	storetest.GitOn(t, cn.Store, "~/alice/dev")
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	made := func(name string) {
+		t.Helper()
+		if ref, err := cn.CreateListOp(ph, alice, name, true, false, "dev", ""); err != nil || ref != "private/dev/"+name {
+			t.Fatalf("%s made: %q, %v", name, ref, err)
+		}
+	}
+	made("attic")
+	made("hoard")
+	mustList(t, ph, cn, "alice", "board", false)
+	if _, err := cn.RenameListOp(ph, alice, "private/dev/attic", "burrow", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"One", "Two"} {
+		task := newTestTask(t, ph, cn, "alice", title, false, "list", "private/dev/burrow")
+		if title == "One" {
+			data := jsonobj.Obj{}
+			data.Set("list", "board")
+			_, asked := cn.UpdateTask(alice, task.ID, data, "")
+			data.Set("confirm", confirmOf(t, asked, "board"))
+			if _, err := cn.UpdateTask(alice, task.ID, data, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	_, asked := cn.DeleteListOp(ph, alice, "private/dev/burrow", "board", false, "", "")
+	if _, err := cn.DeleteListOp(ph, alice, "private/dev/burrow", "board", false, askDigest(t, asked), ""); err != nil {
+		t.Fatal(err)
+	}
+	if said := pastContentChangesSay(cn, "alice"); !strings.Contains(said, "Rename list #attic to #burrow") || !strings.Contains(said, "Delete list #burrow") {
+		t.Errorf("alice's Changes:\n%s", said)
+	}
+	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "attic") || strings.Contains(said, "burrow") || strings.Contains(said, "hoard") {
+		t.Errorf("bob's Changes:\n%s", said)
+	}
+	storeLand(t, cn, "alice", "Plan for #hoard", map[string]string{"main/plan.md": "# Plan\n"})
+	if said := pastContentChangesSay(cn, "bob"); !strings.Contains(said, "Plan for #hoard") {
+		t.Errorf("bob doesn't read what alice wrote in the main space:\n%s", said)
 	}
 }
