@@ -494,14 +494,18 @@ Old commit messages that name the old place are shown as Zonewiki's words to who
 **In a wiki kept whole in the SQLite store** (The SQLite store in `docs/spec/deployment.md`) there is no folder to rename, and the same operation, with the same intent, locks and stages, moves the space's entries instead: every page, upload (shown on a page or not), list, task file and comment under the old place goes to its name under the new one in one version by you ("Move ~/alice/garden/ to garden/"), all or none (`moveSpaceEntries` in `go/internal/store/spacerename.go`).
 With the version the store records that it moved the space, and between which two names (a boundary, the table `space_moves`): `SpacePast` in `go/internal/store/spacepast.go` reads from the boundaries which versions at a name are the space's now there, and which an earlier one's.
 A run of the move after a stop asks the entries first: while the old name still holds some they are moved; where it holds none, the move is done if the newest boundary naming the old name is this move, and refused, the intent kept, if the new name holds something no boundary explains.
+With `ZONE_SYNC=off` a power cut can leave that: this move and the one before it lost, the intent kept.
+The log then names the way out, for an admin who knows that the pages are this space's: stop Zonewiki, remove `.zone/sequences/<id>`, start it again, and where the pages then lie in no space make the private space of that name again (it takes what lies there), or put the files in `.zone/spaces/` right.
 
 - **The past stays at the old place**: a version says where a page was, and isn't rewritten.
   Share…'s question says so ("Their earlier versions stay with …") and that the files go ("Its files go along, also those no page shows: they will see those too.").
   The new members read each page from the move on; you alone still read the earlier versions and Deleted Pages of the private space, at their old addresses and without Restore (`SeesOwnPast` in `go/internal/access/access.go`).
   After Make private the past is the ended space's, which you alone read.
 - **A name made private isn't taken back**: no repository proves that the private space is the one that was ended, so Share… of it is refused as taken, and the question says so: "no one can take its name again, not even you".
-- **A space with nothing in it** has its spaces' files written alone, with no intent; where it held something once, the links to it, the watches and the follows are carried all the same.
-  With no intent no start finishes that: a stop after its files leaves the links, watches and follows not carried yet at the old name for good (what an error leaves is in the log), and the space itself is moved.
+- **A space with nothing in it**, never written to or emptied since, moves the same way, under an intent (`SpaceMoveNeedsIntent`), so a stop at any stage is finished by the next start, the links to it, the watches and the follows carried.
+  Its version has a boundary and no files: Changes doesn't list it, and no page has it in its history.
+  The boundary alone takes the made space's name for good, should its file be deleted by hand (`SpaceMovedAt`, asked where a name is given out; boundaries that can't be read take every name).
+  On git a space never written to has no folder to rename: its spaces' files are written alone, with no intent.
 - **A stop** leaves everything at one place or the other, and the next start finishes it, moving the entries at the stage "files" again should a power cut have lost their version (`ZONE_SYNC=off`).
   A database that is busy is asked three times; refused still, or by anything else after the intent, the space keeps its pages where they were and takes no write until the next start finishes the move.
 

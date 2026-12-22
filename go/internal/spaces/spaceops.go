@@ -35,6 +35,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -112,7 +113,8 @@ func newSpaceNameOf(text string) (string, error) {
 // take-back, which asks shareTakesBack besides): a space has it
 // or had it (its file, which an end keeps), a folder lies under it in
 // spaces/ (FolderLies: in a store per space anything at its place on the
-// disk), or git's history holds anything under spaces/<name>/. What the
+// disk), the history holds anything under spaces/<name>/, or a space's
+// recorded move names it (SpaceMovedAt). What the
 // history holds there is read by who is in the space of that name
 // (HistoryPlaceOf), so a new space on such a name would be shown a
 // stranger's past. Folders are
@@ -129,13 +131,23 @@ func (sps *Spaces) SpaceNameTaken(name string) bool {
 }
 
 // spaceNameTakenElse: what takes the name besides its space's file
-// (SpaceNameTaken): a folder or history under it, a connection's limit
+// (SpaceNameTaken): a folder or history under it, a space's recorded move
+// from or to it (SpaceMovedAt: one that held nothing left no version
+// there; not read counts as one), a connection's limit
 // or a watch naming it, a space's move left open that goes to it or an
 // adopt cut off (keyHeld).
 func (sps *Spaces) spaceNameTakenElse(name string) bool {
 	folder := sps.Layout().SpaceFolder(name)
-	return sps.FolderLies(folder) || sps.FolderHasHistory(folder) ||
-		sps.grantsName(name) || sps.watchesName(name) || sps.keyHeld(name) != nil
+	if sps.FolderLies(folder) || sps.FolderHasHistory(folder) {
+		return true
+	}
+	if moved, err := sps.SpaceMovedAt(storage.StoreKey(folder)); err != nil {
+		oplog.Logf("the space name %s counts as taken: %v", name, err)
+		return true
+	} else if moved {
+		return true
+	}
+	return sps.grantsName(name) || sps.watchesName(name) || sps.keyHeld(name) != nil
 }
 
 // grantsName: a connection's limit (in .zone/grants) or an open

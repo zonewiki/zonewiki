@@ -92,6 +92,22 @@ func newestBoundary(bs []storage.SpaceBoundary, key storage.StoreKey) (storage.S
 	return bs[i], true
 }
 
+// SpaceMovedAt: whether a space's move left key or came to it, by the
+// boundaries (a move of a space that held nothing leaves no other trace
+// of its name); an error where they can't be read, for the caller to
+// count as yes. On git, which records none, false.
+func (st *Store) SpaceMovedAt(key storage.StoreKey) (bool, error) {
+	if openStore == nil {
+		return false, nil
+	}
+	bs, err := st.spaceBoundaries()
+	if err != nil {
+		return false, err
+	}
+	_, named := newestBoundary(bs, key)
+	return named, nil
+}
+
 // spaceLanded: whether the newest boundary naming old is its move to new;
 // an error where the boundaries can't be read.
 func (st *Store) spaceLanded(old, new storage.StoreKey) (bool, error) {

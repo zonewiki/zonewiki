@@ -180,7 +180,7 @@ func TestSpaceMovesUnreadIsAnError(t *testing.T) {
 }
 
 // A database made before there were boundaries is refused and left byte
-// for byte; one a later Zonewiki gave more indexes at the same schema
+// for byte, the way out in the words; one a later Zonewiki gave more indexes at the same schema
 // version opens, its boundaries read.
 func TestSpaceMovesOpensOnlyADatabaseWithTheTable(t *testing.T) {
 	t.Parallel()
@@ -218,7 +218,7 @@ func TestSpaceMovesOpensOnlyADatabaseWithTheTable(t *testing.T) {
 			s.Close()
 			t.Fatalf("%s: opened", name)
 		}
-		if after, _ := os.ReadFile(path); !strings.Contains(err.Error(), "not a store") || string(after) != string(before) {
+		if after, _ := os.ReadFile(path); !strings.Contains(err.Error(), "not a store") || !strings.Contains(err.Error(), "no table space_moves") || !strings.Contains(err.Error(), "make the wiki anew") || string(after) != string(before) {
 			t.Errorf("%s: %v; the file changed: %v", name, err, string(after) != string(before))
 		}
 	}

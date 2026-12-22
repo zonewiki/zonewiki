@@ -580,7 +580,7 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemove.go spaceMoveNaming":         1, // an open intent naming a space to be shared, made private or removed
 	"internal/spaces/spacemove.go rewriteMoveEntries":      2, // the open intents, the list one is to write changed with its people
 	"internal/spaces/spacemove.go privateFilesJudged":      1, // where the private file is, under the held settings lock, before anything moves
-	"internal/spaces/spacemove.go moveSpaceStore":          3, // something at the old store key, its repository one the move can carry, the intent written
+	"internal/spaces/spacemove.go moveSpaceStore":          4, // what the old store key holds, asked again for whether the move needs an intent, its repository one the move can carry, the intent written
 	"internal/spaces/spacemove.go renameSpace":             2, // the settings lock, the intent staged
 	"internal/spaces/spacemove.go renameSpaceHeld":         4, // the folder renamed (its landing looked at again), the intent staged, the stores swapped
 	"internal/spaces/spacemove.go spaceFilesHeld":          1, // the stores swapped (no folder: no intent)

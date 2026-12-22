@@ -192,9 +192,23 @@ func probe(ctx context.Context, path, name string) (fresh bool, err error) {
 		}
 	}
 	if ours != len(storeTables) || rows != 2 {
-		return false, fmt.Errorf("schema version %d without a store's tables and meta's two rows (%d of %d tables, %d rows): not a store", version, ours, len(storeTables), rows)
+		return false, notAStore(ctx, db, version, ours, rows)
 	}
 	return false, versionsWhole(ctx, db)
+}
+
+// notAStore: why probe refuses the database at the schema version with
+// ours of the store's tables and rows of meta's two: one that lacks
+// space_moves alone is a development build's, and the words say so.
+func notAStore(ctx context.Context, db *sql.DB, version, ours, rows int) error {
+	var moves int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'space_moves'").Scan(&moves); err != nil {
+		return err
+	}
+	if moves == 0 && ours == len(storeTables)-1 {
+		return errors.New("made by a development build of Zonewiki before it recorded the moves of spaces (no table space_moves): not a store this one opens, and left as it is; make the wiki anew")
+	}
+	return fmt.Errorf("schema version %d without a store's tables and meta's two rows (%d of %d tables, %d rows): not a store", version, ours, len(storeTables), rows)
 }
 
 // versionsWhole: nil where the versions are 1 to the last one SQLite's

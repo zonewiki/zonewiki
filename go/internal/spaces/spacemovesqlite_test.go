@@ -316,9 +316,9 @@ func spaceMoveSQLiteBack(t *testing.T, wk *spacesTestWiki, from, to string) {
 	}
 }
 
-// A space never written to has its files written alone; one emptied
-// since, whose past stays, has the links to it and the watches of it
-// carried all the same.
+// A space never written to moves by its boundary, a version of its own,
+// and has its lists' file written; one emptied since, whose past stays,
+// has the links to it and the watches of it carried all the same.
 func TestSpaceMoveSQLiteOfAnEmptySpace(t *testing.T) {
 	wk := spaceMoveSQLiteWiki(t)
 	spacesWriteSpace(t, wk, "~alice/empty", "title = Empty\n")
@@ -329,8 +329,8 @@ func TestSpaceMoveSQLiteOfAnEmptySpace(t *testing.T) {
 	if err := spaceMoveShare(t, wk, "empty"); err != nil {
 		t.Fatalf("a space never written to: %v", err)
 	}
-	if n := spaceMoveSQLiteVersions(t, wk); n != versions {
-		t.Errorf("Share… of a space never written to made %d versions", n-versions)
+	if n := spaceMoveSQLiteVersions(t, wk); n != versions+2 {
+		t.Errorf("Share… of a space never written to made %d versions, want 2: the move, the space's own", n-versions)
 	}
 	if err := spaceMoveShare(t, wk, "garden"); err != nil {
 		t.Fatalf("an emptied space: %v", err)

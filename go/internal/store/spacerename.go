@@ -167,7 +167,7 @@ func (st *Store) RenameSpaceStore(id string) error {
 	}
 	old, new := in.space.Rename[0], in.space.Rename[1]
 	if openStore != nil {
-		err = st.moveSpaceEntries(in.space.User, old, new)
+		err = st.moveSpaceEntries(id, in.space.User, old, new)
 	} else {
 		err = st.renameSpaceFolder(old, new)
 	}
@@ -240,7 +240,7 @@ func (st *Store) SpaceLandedAgain(id string) error {
 	if in.space.Direction == SpaceErase {
 		return fmt.Errorf("the space's intent %s deletes the space for good: nothing moved", id)
 	}
-	return st.moveSpaceEntries(in.space.User, in.space.Rename[0], in.space.Rename[1])
+	return st.moveSpaceEntries(id, in.space.User, in.space.Rename[0], in.space.Rename[1])
 }
 
 // SpaceHeld: whether the space of the store key key holds anything where
@@ -294,12 +294,14 @@ func (st *Store) spaceEntries(key storage.StoreKey) ([]storage.Entry, error) {
 // whatever the boundaries say (a power cut may have lost the landing and
 // left an older one the same way); where old holds none, it is done if
 // the newest boundary naming old is this move. Refused where both hold
-// something, where new holds something no boundary says came from old, or
+// something, where new holds something no boundary says came from old
+// (with Config.Sync off a power cut can lose this move's landing and the
+// one before it: the words name the way out, by the intent's id), or
 // where a listing or the boundaries can't be read. The version names
 // the writers of the drafts it takes in, and tells no one of what its
 // pages mention (Quiet). A busy store is tried again as landWrites does.
 // The caller holds CommitMu, so nothing lands between listing and move.
-func (st *Store) moveSpaceEntries(user string, old, new storage.StoreKey) error {
+func (st *Store) moveSpaceEntries(id, user string, old, new storage.StoreKey) error {
 	from, err := st.spaceEntries(old)
 	if err != nil {
 		return err
@@ -316,7 +318,10 @@ func (st *Store) moveSpaceEntries(user string, old, new storage.StoreKey) error 
 		}
 		if newHeld {
 			return fmt.Errorf("%s holds nothing and %s something, though no move from the one to the other is the last recorded of %s: "+
-				"whose it is can't be told, nothing moved", old, new, old)
+				"whose it is can't be told, nothing moved. Only if what %s holds is this space's (with ZONE_SYNC=off a power cut can lose this move and the one before it), "+
+				"an admin can give the move up: stop Zonewiki, remove %s/%s/%s and start it again; where the space's pages then lie in no space, "+
+				"make the private space of that name again, or put the spaces' files right in %s/%s/",
+				old, new, old, new, people.StateDirName, sequencesFolder, id, people.StateDirName, people.SpaceFilesDir)
 		}
 	}
 	l, err := st.spaceEntriesLanding(user, old, new, from)
