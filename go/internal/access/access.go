@@ -1241,7 +1241,7 @@ func sameLength(s string) string {
 // renamed, deleted, its name given to another); and by those names too
 // (spaceListNames: the main space's and those of every space that is or
 // was a made one, whatever the groups are called: a space with no file is
-// no one's, one Make private ended its one user's), for a message read
+// no one's, a private space of its name its user's), for a message read
 // without the commit's files.
 func (ac *Access) HideNames(user Asker, msg string, hidden []string) string {
 	return ac.HideCommitNames(user, storage.VersionAt{}, msg, hidden)

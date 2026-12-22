@@ -116,19 +116,3 @@ func (st *Store) PrivateHolders() (map[string][]string, error) {
 	}
 	return out, nil
 }
-
-// RepoFirstCommits: the first commit of each store's repository on the
-// list of those made (.zone/repos), by the store's key ("" where git kept
-// no history), whether or not the store is still the wiki's; an error
-// where the list can't be read, never read as empty.
-func (st *Store) RepoFirstCommits() (map[storage.StoreKey]string, error) {
-	list, err := readReposList(st.dataDir())
-	if err != nil {
-		return nil, err
-	}
-	out := map[storage.StoreKey]string{}
-	for key, r := range list {
-		out[storage.StoreKey(key)] = r.Sha
-	}
-	return out, nil
-}

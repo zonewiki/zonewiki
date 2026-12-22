@@ -167,19 +167,18 @@ func (ac *Access) readSpaceLists(s *people.Settings, keys []storage.StoreKey) (b
 // space's with a folder, those of the wiki's stores (madeSpaces) and
 // those no store lists, their file gone (UnlistedSpaces); and those of
 // every private space of the name of a made one, with a file or a folder
-// (privateHolders), but where Make private ended it only of the one it
-// became (endedPrivateOwners). Make private carries the lists one by one
-// before the file says ended (moveIntoPrivate), and one that stopped
-// leaves some there, whoever owns the made space since and whether or not
-// it was ended with End. A private space of the name that no list was
-// carried into counts too: nothing tells the two apart. Never those of
-// any other private space: whoever writes a name in a message learns
-// whether it is a hidden list's, and so could test for them.
+// (privateHolders), whoever owns the made one and however it was ended.
+// Make private carries the lists one by one before the file says ended
+// (moveIntoPrivate), and one that stopped leaves some there, whoever ends
+// the made space or makes it private after that. A private space of the
+// name that no list was carried into counts too: nothing tells the two
+// apart. Never those of any other private space: whoever writes a name in
+// a message learns whether it is a hidden list's, and so could test for
+// them.
 //
 // An error where a folder can't be listed, where no space's file can be
-// told, and where one that can't be read may be of a space Make private
-// ended: some user has a private space of its name (whether or
-// not a folder of the name lies at the top, which may be a stray one).
+// told, and where a made space's can't be read and some user has a
+// private space of its name.
 func (ac *Access) listNameOwners(s *people.Settings) ([]Owner, error) {
 	spaces, err := ac.madeSpaces()
 	if err != nil {
@@ -204,7 +203,7 @@ func (ac *Access) listNameOwners(s *people.Settings) ([]Owner, error) {
 	}
 	for _, name := range unread {
 		if len(holders[name]) > 0 {
-			return nil, fmt.Errorf("%s can't be read, and Make private may have ended it, as %s has a private space of the name",
+			return nil, fmt.Errorf("%s can't be read, and %s has a private space of the name",
 				people.SpaceFileName(name), strings.Join(holders[name], ", "))
 		}
 	}
@@ -212,90 +211,11 @@ func (ac *Access) listNameOwners(s *people.Settings) ([]Owner, error) {
 	names := slices.Concat(spaces, s.Spaces().Names())
 	slices.Sort(names)
 	for _, name := range slices.Compact(names) {
-		beside := privateOwners(holders[name], name)
-		if sp := s.Spaces().Space(name); sp != nil && sp.EndedPrivate {
-			if beside, err = ac.endedPrivateOwners(sp.Space, beside); err != nil {
-				return nil, err
-			}
+		for _, u := range holders[name] {
+			owners = append(owners, taskmodel.PrivateSpaceOwner(u, name))
 		}
-		owners = append(owners, beside...)
 	}
 	return owners, nil
-}
-
-// privateOwners: each of users' private space called name.
-func privateOwners(users []string, name string) []Owner {
-	var out []Owner
-	for _, u := range users {
-		out = append(out, taskmodel.PrivateSpaceOwner(u, name))
-	}
-	return out
-}
-
-// endedPrivateOwners: which private space the made space sp, which Make
-// private ended, became, of all those of its name (all). Its file names
-// its one owner, but loses the name when that user is removed, so, in
-// this order: those whose repository is the file's (Repo, told by
-// .zone/repos, which keeps a removed user's); that of the one owner its
-// file names; every one of all, its user in the settings or not. The last
-// two leave out a space that .zone/repos says is another repository. None
-// is no lists.
-//
-// So where the file names neither (an import's, or on SQLite, which has
-// no repositories, any whose user was removed) or two owners, a space of
-// the name that was always private has its lists' names hidden too:
-// nothing tells which it is. An error where .zone/repos can't be read;
-// and, where the repository doesn't tell, where its members can't all be
-// read or its one entry is no user owning: a hand's change, of which
-// whose the space is can't be told.
-func (ac *Access) endedPrivateOwners(sp people.Space, all []Owner) ([]Owner, error) {
-	l := ac.Layout()
-	var first map[storage.StoreKey]string
-	if sp.Repo != "" {
-		var err error
-		if first, err = ac.RepoFirstCommits(); err != nil {
-			return nil, err
-		}
-	}
-	if same := sameRepoOwners(l, first, sp); len(same) > 0 {
-		return same, nil
-	}
-	switch one := len(sp.Entries) == 1; {
-	case len(sp.Unread) > 0 || one && !endedOwnerAlone(sp):
-		return nil, fmt.Errorf("%s says that Make private ended the space, but its members don't name its one owner", people.SpaceFileName(sp.Name))
-	case one:
-		all = privateOwners([]string{sp.Entries[0].Who}, sp.Name)
-	}
-	var out []Owner
-	for _, owner := range all {
-		folder := l.OwnerFolder(owner)
-		if folder == place.NoOwnersFolder || first[storage.StoreKey(folder)] != "" { // no private space's name, or another repository
-			continue
-		}
-		out = append(out, owner)
-	}
-	return out, nil
-}
-
-// sameRepoOwners: the private spaces of sp's name whose repository, by
-// first (each store's first commit), is the one sp's file names, by folder.
-func sameRepoOwners(l place.StoreLayout, first map[storage.StoreKey]string, sp people.Space) []Owner {
-	var same []Owner
-	for key, sha := range first {
-		owner, ok := l.FolderOwner(string(key))
-		if name, private := owner.Space(); ok && private && name == sp.Name && sha == sp.Repo {
-			same = append(same, owner)
-		}
-	}
-	slices.SortFunc(same, func(a, b Owner) int { return strings.Compare(l.OwnerFolder(a), l.OwnerFolder(b)) })
-	return same
-}
-
-// endedOwnerAlone: the one entry of sp, a space Make private ended, is a
-// user owning it.
-func endedOwnerAlone(sp people.Space) bool {
-	who := sp.Entries[0].Who
-	return sp.EndedPrivateOf(who) && place.UserNameRE.MatchString(who) && who != place.EveryoneEntry && who != place.AdminsEntry
 }
 
 // privateHolders: the users with a private space, in the settings s or

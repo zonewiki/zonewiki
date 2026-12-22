@@ -60,8 +60,7 @@ func TestMakePrivateKeepsTheListNamesHidden(t *testing.T) {
 
 // alice removed after Make private: her name leaves the ended file, and
 // the names stay hidden all the same, no other message with them; so too
-// once an alice is added again: by the space's repository, or on SQLite,
-// which has none, as every private space of the name counts then.
+// once an alice is added again, as every private space of the name counts.
 func TestARemovedUsersOnceMadeListNamesStayHidden(t *testing.T) {
 	wiki := spaceMoveWiki
 	if store.OpenerInUse() != nil {
@@ -222,4 +221,29 @@ func TestAStoppedMakePrivateHandedOnOrEndedHidesTheListNames(t *testing.T) {
 		onceMadeReads(t, wk, when, "later", map[string]bool{"alice": true, "bob": false, "carol": false})
 		onceMadeReads(t, wk, when, "nolist", map[string]bool{"bob": true, "carol": true})
 	}
+}
+
+// Handed on to bob after alice's Make private stopped, and made private by
+// him: the list left in alice's private space is still no one's to read
+// but hers, though the ended file names bob alone and his space's
+// repository.
+func TestAStoppedMakePrivateMadePrivateByAnotherHidesTheListNames(t *testing.T) {
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	wk := shedWithLists(t)
+	if err := makePrivateResumeStopAt(t, wk, 3); err == nil {
+		t.Fatal("Make private again wasn't stopped")
+	}
+	bobs := []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}}
+	if err := wk.SpaceMembersOp(alice, "shed", bobs, spacesSpaceMembersYes(wk, "shed", bobs)); err != nil {
+		t.Fatal(err)
+	}
+	if err := makePrivateNow(t, wk, bob, "shed"); err != nil {
+		t.Fatal(err)
+	}
+	if sp := wk.ReadSpace("shed"); !sp.EndedPrivateOf("bob") {
+		t.Fatalf("shed's file: %+v", sp)
+	}
+	onceMadeReads(t, wk, "bob's now", "later", map[string]bool{"alice": true, "bob": false, "carol": false})
+	onceMadeReads(t, wk, "bob's now", "todo", map[string]bool{"alice": false, "bob": true, "carol": false})
+	onceMadeReads(t, wk, "bob's now", "nolist", map[string]bool{"alice": true, "bob": true, "carol": true})
 }

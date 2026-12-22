@@ -60,16 +60,6 @@ func everMadePrivate(t *testing.T, more string) *Access {
 	return ac
 }
 
-// everMadeRepos: .zone/repos with a line of each key's first commit.
-func everMadeRepos(t *testing.T, ac *Access, first map[string]string) {
-	t.Helper()
-	text := ""
-	for key, sha := range first {
-		text += key + "\t" + store.RepoByFormat + "\t" + sha + "\n"
-	}
-	mustDo(t, os.WriteFile(ac.StatePath(store.ReposListName), []byte(text), 0o600))
-}
-
 // A made space whose file is gone is no one's, and its lists' names are
 // hidden from everyone, who was in it too, at once and after a start: its
 // folder is there, though no store of the wiki's.
@@ -105,44 +95,35 @@ func TestASpaceMadePrivateKeepsItsListNamesHidden(t *testing.T) {
 	everMadeShown(t, ac, "a list made since", "later", true, owner)
 }
 
-// Whose the private space is, where the ended file names no one (its
-// user removed) or two: the space whose repository the file names, a
-// removed user's too; without one, each private space of the name, its
-// user in the settings or not. Its lists' names stay hidden, and no other
-// message is.
-func TestASpaceMadePrivateIsFoundWithoutItsMember(t *testing.T) {
-	const sha, other = "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
+// Every private space with the name of one Make private ended counts, its
+// user in the settings or not and whatever the ended file says of its
+// owners and its repository: a Make private that stopped before may have
+// left lists in another's. No other message is hidden.
+func TestEveryPrivateSpaceOfAnEndedOnesNameCounts(t *testing.T) {
 	for _, c := range []struct {
 		name, file string
-		repos      map[string]string
 		gone       bool // owner is no user of the wiki
-		hidden     bool
 	}{
-		{"removed, by the repository", "members =\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": sha}, true, true},
-		{"added again, by the repository", "members =\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": sha}, false, true},
-		{"two owners, by the repository", "members = owner:owns, outsider:owns\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": sha}, false, true},
-		{"removed, no repository named", "members =\n", nil, true, true},
-		{"removed, its line lost", "members =\nrepo = " + sha + "\n", nil, true, true},
-		{"its one owner, its line lost", "members = owner:owns\nrepo = " + sha + "\n", nil, false, true},
-		{"another repository of the name", "members = owner:owns\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": other}, false, false},
-		{"no one told, as an import leaves it", "members =\n", nil, false, true},
-		{"no one told, another repository of the name", "members =\nrepo = " + sha + "\n", map[string]string{"~/owner/shed": other}, false, false},
-		{"two owners, no repository named", "members = owner:owns, outsider:owns\n", nil, false, true},
-		{"its one owner has no space of the name", "members = outsider:owns\n", nil, false, false},
+		{"its owner", "members = owner:owns\n", false},
+		{"its owner removed", "members =\n", true},
+		{"no one, as an import leaves it", "members =\n", false},
+		{"two owners", "members = owner:owns, outsider:owns\n", false},
+		{"another's now", "members = outsider:owns\n", false},
+		{"another's now, with its repository", "members = outsider:owns\nrepo = 1111111111111111111111111111111111111111\n", false},
+		{"another's now, its owner removed", "members = outsider:owns\n", true},
+		{"a member that can't be read", "members = outsider:owns, b ad\n", false},
+		{"a group", "members = @team:owns\n", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			ac := everMadePrivate(t, c.file)
-			if c.repos != nil {
-				everMadeRepos(t, ac, c.repos)
-			}
 			if c.gone {
 				delete(ac.Settings().Users, "owner")
 				everMadeTake(t, ac)
 			}
 			outsider := AsUser("outsider")
-			everMadeShown(t, ac, "the once-made space's", "attic", !c.hidden, outsider)
-			everMadeShown(t, ac, "the always private one's", "dreams", true, outsider)
+			everMadeShown(t, ac, "the private space's", "attic", false, outsider)
+			everMadeShown(t, ac, "that of another name's", "dreams", true, outsider)
 			everMadeShown(t, ac, "no list's", "nolist", true, outsider)
 		})
 	}
@@ -151,7 +132,6 @@ func TestASpaceMadePrivateIsFoundWithoutItsMember(t *testing.T) {
 // Where a name may be missed, no message with "#" is read, nothing is
 // kept, and once it is mended the names are read again.
 func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
-	const sha = "1111111111111111111111111111111111111111"
 	frsh := func(t *testing.T) *Access { // its file gone: read from its folder
 		ac := spaceListsWiki(t)
 		mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "frsh")))
@@ -177,12 +157,6 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		}
 	}
 	shed := func(t *testing.T) *Access { return everMadePrivate(t, "members = owner:owns\n") }
-	members := func(text string) func(*testing.T, *Access) func() {
-		return func(t *testing.T, ac *Access) func() {
-			writeSpaceFile(t, ac, "shed", "ended = private\nmembers = "+text+"\n")
-			return func() { writeSpaceFile(t, ac, "shed", "ended = private\nmembers = owner:owns\n") }
-		}
-	}
 	for _, c := range []struct {
 		name string
 		disk string // why only a disk has it, "" where every store does
@@ -203,11 +177,6 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 			writeSpaceFile(t, ac, "barn", "nokey = 1\n")
 			return func() { writeSpaceFile(t, ac, "barn", "members = owner:owns\n") }
 		}},
-		{"an ended file's member that can't be read", "", shed, members("owner:owns, b ad")},
-		{"an ended file's one member misspelled", "", shed, members("owner:owned")},
-		{"an ended file's one member no owner", "", shed, members("owner:reads")},
-		{"an ended file owned by a group", "", shed, members("@team:owns")},
-		{"an ended file owned by the admins", "", shed, members("admins:owns")},
 		{"a broken file beside a private space and a stray folder", "", shed, func(t *testing.T, ac *Access) func() {
 			putTestFile(t, ac, "shed/x.md", "# Stray\n")
 			writeSpaceFile(t, ac, "shed", "nokey = 1\n")
@@ -216,14 +185,6 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		}},
 		{"the spaces' files not listed", "", shed, unread(0)},
 		{"the spaces' files not to be looked at", "", shed, unread(0o400)},
-		{"the list of the repositories", "a file's place taken", func(t *testing.T) *Access {
-			ac := everMadePrivate(t, "members = owner:owns\nrepo = "+sha+"\n")
-			everMadeRepos(t, ac, map[string]string{"~/owner/shed": sha})
-			return ac
-		}, func(t *testing.T, ac *Access) func() {
-			mustDo(t, os.WriteFile(ac.StatePath(store.ReposListName), []byte("no line of it\n"), 0o600))
-			return func() { everMadeRepos(t, ac, map[string]string{"~/owner/shed": sha}) }
-		}},
 		{"Make private under way", "", spaceListsWiki, intent(store.SpacePrivate, "frsh", "~/owner/frsh")},
 		{"Share… under way", "", spaceListsWiki, intent(store.SpaceShare, "~/owner/frsh", "frsh")},
 		{"the open moves unread", "", spaceListsWiki, func(t *testing.T, ac *Access) func() {
@@ -501,29 +462,28 @@ func everMadeStopped(t *testing.T, file string) *Access {
 }
 
 // The lists' names of every private space beside a made one of its name
-// are hidden, whoever owns the made space now and whether or not it was
-// ended since: they may have been the made space's, carried by a Make
-// private that stopped.
+// are hidden, whoever owns the made space now and however it was ended
+// since: they may have been the made space's, carried by a Make private
+// that stopped.
 func TestAListCarriedOutOfAMadeSpaceKeepsItsNameHidden(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name, file string
 		change     func(t *testing.T, ac *Access)
-		hidden     bool
 	}{
-		{"its one owner", "members = owner:owns\n", nil, true},
-		{"one of its owners", "members = outsider:owns, owner:owns\n", nil, true},
-		{"no user owning", "members = @team:owns, owner:reads\n", nil, true},
-		{"no member", "members =\n", nil, true},
-		{"a member that can't be read", "members = outsider:owns, b ad\n", nil, true},
-		{"no file", "", nil, true},
+		{"its one owner", "members = owner:owns\n", nil},
+		{"one of its owners", "members = outsider:owns, owner:owns\n", nil},
+		{"no user owning", "members = @team:owns, owner:reads\n", nil},
+		{"no member", "members =\n", nil},
+		{"a member that can't be read", "members = outsider:owns, b ad\n", nil},
+		{"no file", "", nil},
 		{"the private space removed, its folder left", "members = owner:owns\n", func(t *testing.T, ac *Access) {
 			mustDo(t, os.Remove(ac.StatePath(people.SpaceFilesDir, "~owner", "shed")))
-		}, true},
-		{"another's, who only reads", "members = outsider:owns, owner:reads\n", nil, true},
-		{"handed on to another alone", "members = outsider:owns\n", nil, true},
-		{"ended with End", "ended = yes\nmembers = owner:owns\n", nil, true},
-		{"made private, another's now", "ended = private\nmembers = outsider:owns\n", nil, false},
+		}},
+		{"another's, who only reads", "members = outsider:owns, owner:reads\n", nil},
+		{"handed on to another alone", "members = outsider:owns\n", nil},
+		{"ended with End", "ended = yes\nmembers = owner:owns\n", nil},
+		{"made private, another's now", "ended = private\nmembers = outsider:owns\n", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -532,10 +492,10 @@ func TestAListCarriedOutOfAMadeSpaceKeepsItsNameHidden(t *testing.T) {
 				c.change(t, ac)
 				everMadeTake(t, ac)
 			}
-			everMadeShown(t, ac, "the carried list", "attic", !c.hidden, outsider)
+			everMadeShown(t, ac, "the carried list", "attic", false, outsider)
 			everMadeShown(t, ac, "the always private space's", "dreams", true, outsider)
 			everMadeShown(t, ac, "no list's", "nolist", true, outsider)
-			if c.hidden && c.change == nil {
+			if c.change == nil {
 				everMadeShown(t, ac, "the carried list, to its owner", "attic", true, AsUser("owner"))
 			}
 		})
