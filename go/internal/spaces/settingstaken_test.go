@@ -94,7 +94,7 @@ func TestSettingsChangeTakenBackWaitsForTheLock(t *testing.T) {
 		t.Fatal("the change was taken back while another held the settings file's lock")
 	}
 	host := f.Text() + "# the host's\n"
-	if _, err := h.Write(host); err != nil {
+	if err := h.Write(host); err != nil {
 		t.Fatal(err)
 	}
 	h.Unlock()

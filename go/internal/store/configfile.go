@@ -174,20 +174,8 @@ func (h *SettingsLock) Text() (text string, there bool, err error) {
 	return string(b), true, nil
 }
 
-// Write replaces the settings file with text (settingsfile.Write) and
-// gives what it wrote as the disk has it, for the reload to compare
-// (LastStat): nil where that can't be looked at after the write, an error
-// only where the write failed.
-func (h *SettingsLock) Write(text string) (fs.FileInfo, error) {
-	if err := settingsfile.Write(h.path, text); err != nil {
-		return nil, err
-	}
-	fi, err := os.Stat(h.path)
-	if err != nil {
-		return nil, nil
-	}
-	return fi, nil
-}
+// Write replaces the settings file with text (settingsfile.Write).
+func (h *SettingsLock) Write(text string) error { return settingsfile.Write(h.path, text) }
 
 // Remove: the settings file taken away, as before a change that made it.
 func (h *SettingsLock) Remove() error { return os.Remove(h.path) }

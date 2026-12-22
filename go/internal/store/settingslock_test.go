@@ -40,25 +40,20 @@ func TestSettingsLockTextKeepsAbsentApartFromUnreadable(t *testing.T) {
 	}
 }
 
-// Write puts the text in place, 0600, and gives the file as written, the
-// one the reload then compares (LastStat); Remove takes it away.
-func TestSettingsLockWriteGivesTheFileWritten(t *testing.T) {
+// Write puts the text in place, 0600; Remove takes it away.
+func TestSettingsLockWriteAndRemove(t *testing.T) {
 	st := testStore(t, nil)
 	h, err := st.LockSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer h.Unlock()
-	fi, err := h.Write("noshare = y\n")
-	if err != nil || fi == nil {
-		t.Fatalf("Write = %v, %v", fi, err)
+	if err := h.Write("noshare = y\n"); err != nil {
+		t.Fatal(err)
 	}
 	now, err := os.Stat(st.ConfigPath())
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !os.SameFile(fi, now) || fi.Size() != now.Size() || !fi.ModTime().Equal(now.ModTime()) {
-		t.Fatal("Write's file info isn't the file on disk")
 	}
 	if now.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v, want 0600", now.Mode().Perm())
@@ -99,7 +94,7 @@ func TestSettingsLockSecondHolderWaits(t *testing.T) {
 		t.Fatal("a second LockSettings got the lock while the first held it")
 	case <-time.After(150 * time.Millisecond): // the first's slow step
 	}
-	if _, err := first.Write("noshare = first\n"); err != nil {
+	if err := first.Write("noshare = first\n"); err != nil {
 		t.Fatal(err)
 	}
 	first.Unlock()

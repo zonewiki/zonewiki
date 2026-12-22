@@ -106,7 +106,7 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	if file, err := sps.takeOutEntries(h, by, come); err != nil {
 		return false, fmt.Errorf("not changed: %w", entriesStuck(before, by, come, file, err))
 	}
-	if _, err = h.Write(f.Text()); err != nil {
+	if err = h.Write(f.Text()); err != nil {
 		return false, err
 	}
 	sps.entriesAfter(h, by, gone, renamed, s)
@@ -328,7 +328,7 @@ func (sps *Spaces) settingsChangeTakenBack(f *settingsfile.File, existed bool) e
 		switch {
 		case err == nil && there && now == f.Text():
 			if existed {
-				_, err = h.Write(f.Read)
+				err = h.Write(f.Read)
 			} else {
 				err = h.Remove()
 			}
