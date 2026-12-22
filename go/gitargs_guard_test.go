@@ -287,6 +287,8 @@ var gitArgsToday = map[string]int{
 	"internal/people/users.go EchoOff":     1, // stty, not git: a password typed at the terminal isn't echoed
 	"transfer.go checkedOutSize":           1, // import and export: another repository than the wiki's (transferGit)
 	"transfer.go exportRun.cloneWiki":      2,
+	"transfercut.go exportRun.catchUp":     3, // export: its copies of the repositories, not the wiki's (the new commits fetched into them)
+	"transfercut.go lastCommit":            1, // export: HEAD of a repository and of its copy, held against each other
 	"transfer.go importRun.fetchHistory":   1,
 	"transfer.go importRun.fetchRepo":      1,
 	"transfer.go notInGit":                 1,

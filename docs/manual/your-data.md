@@ -180,6 +180,7 @@ Afterwards:
 - Open invite and reset links are void: make new ones.
 
 Only saved text moves: the export tells you if pages hold changes not yet in the history; open them, choose **Done**, and export again.
+When the export stops because a move between spaces isn't finished, or because the wiki kept changing, it says what to do: restart Zonewiki, or export again at a quieter time.
 
 > [!WARNING]
 > The file is as private as the wiki: it holds every user's private pages and the hashes of their passwords.

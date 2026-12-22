@@ -288,7 +288,7 @@ var zoneFileElsewhere = map[string]struct {
 	"internal/store/startkind.go Store.neverNamedShown":   {5, "whether the files only a wiki with users gets are there (the spaces' files, their log, the connections: access; the links, the removed users' names: spaces), for the words of a start refused before any of them is asked"},
 	"internal/store/spacerename.go Store.lastChangeTable": {1, "a space's move renames its store key's last-change table (pages reads it) with its folder, under the move's locks"},
 	"transfer.go exportRun.addSettings":                   {2, zoneTransfer},
-	"transfer.go exportRun.cloneWiki":                     {1, zoneTransfer},
+	"transfercut.go dropClonedState":                      {1, zoneTransfer},
 	"transfer.go exportRun.makeTmp":                       {1, zoneTransfer},
 	"transfer.go notMovedIn":                              {1, zoneTransfer},
 	"transfer.go importRun.readSettings":                  {1, zoneTransfer},

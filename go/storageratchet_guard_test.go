@@ -570,6 +570,7 @@ var storageReadsToday = map[string]int{
 	"transfer.go listedRepos":                                 1, // the spaces the settings list and the list of the repositories made (ListedRepos), before the copy
 	"transfer.go exportRun.checkSpaces":                       1, // the same after it
 	"transfer.go noSpaceUnderway":                             1, // the open intents of spaces' moves and deletions (SpaceUnderway), as the start reads them
+	"transfercut.go noMoveOpen":                               1, // the open changes across spaces (OpenSequences), as the admin page's notice reads them
 	"transfer.go takeStores":                                  2, // a wiki per space: its settings (SettingsIn) put in effect and its stores read from its folders (StartStores), as the start
 	"transfer.go importWiki":                                  2,
 	"transfer.go writeArchiveFile":                            1,

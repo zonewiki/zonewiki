@@ -47,7 +47,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **package main** (go/*.go): the flags, the order of the start, the usage
   and the table of commands (main.go); each command in its file:
   user, group, config (commands.go, editing the settings file as
-  settingsedit.go does), export and import (transfer.go, transferstate.go),
+  settingsedit.go does), export and import (transfer*.go),
   format (format*.go; its plan and rewrites: internal/reformat),
   eval (eval.go, `./run.sh eval`); version, health and licenses in
   main.go; the rest where main.go's table points (zonewiki

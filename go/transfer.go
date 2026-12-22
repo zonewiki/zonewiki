@@ -264,8 +264,10 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 				"copy it, with Zonewiki stopped.", repo.dir)
 		}
 	}
-	r.listed, err = listedRepos(wk, repos)
-	return err
+	if r.listed, err = listedRepos(wk, repos); err != nil {
+		return err
+	}
+	return noMoveOpen(wk) // asked again once the copies are made (wholeCut), which may take an hour
 }
 
 // listedRepos: the wiki's spaces (Store.ListedRepos), each that Zonewiki
@@ -415,7 +417,8 @@ func exportRepos(wk *wiki.Wiki) ([]exportRepo, error) {
 }
 
 // cloneWiki: the wiki's repositories cloned into the export's folder, each
-// at its folder, the top's first.
+// at its folder, the top's first, and all of them as they stood at one
+// moment (wholeCut).
 func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
 	repos, err := exportRepos(wk)
@@ -430,7 +433,7 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 		// its target), as an import's are. The clone makes the repository,
 		// so the call names none (gitrepo.Repo.Find); git takes repo.dir for
 		// the repository's own folder and looks no further up.
-		clone := filepath.Join(r.clone, filepath.FromSlash(repo.folder))
+		clone := r.cloneDir(repo)
 		if res := transferGit(r.stop, gitrepo.Repo{Dir: r.tmp, Find: true},
 			"clone", "--quiet", "--no-local", "-c", "core.symlinks=false", repo.dir, clone); res.Code != 0 {
 			return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
@@ -440,14 +443,11 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 			return fmt.Errorf("the copy of the repository couldn't be finished: %s", strings.TrimSpace(res.Stderr))
 		}
 		history.ExcludeState(clone)
-		// What git still keeps in .zone/ (a git add -f, a wiki not started
-		// since its import) is checked out, but isn't the wiki's: the
-		// archive's .zone/ is what addSettings writes.
-		if err := os.RemoveAll(filepath.Join(clone, people.StateDirName)); err != nil {
+		if err := dropClonedState(clone); err != nil {
 			return err
 		}
 	}
-	return nil
+	return r.wholeCut(wk)
 }
 
 // readFormat: the format of the wiki's files, which the archive says:

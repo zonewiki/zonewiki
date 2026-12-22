@@ -2631,6 +2631,9 @@ var layerMembersToday = map[string]bool{
 	". Store.StartStores":                          true, // export puts a wiki's settings in effect and reads its stores per space from its folders as the start does, to clone each: folders, no access
 	". Store.ListedRepos":                          true, // export holds its copy against the spaces the settings list and the list of repositories made: keys, no access
 	". Store.SpaceUnderway":                        true, // export refuses while a space is halfway through a move or a deletion: a yes or no, no access
+	". Store.OpenSequences":                        true, // export refuses while a move of pages between spaces is halfway: said by its id to who runs the command on the host, no access
+	". Store.GitSetup":                             true, // the export's tests run a wiki beside it, its repositories set up as the start does: tests only, no access
+	". Store.FinishSequences":                      true, // the export's tests finish a stopped move as the start does: tests only, no access
 	". Store.OtherStoreError":                      true, // the commands refuse the other store's folder as the start does (F3/F4): a check, no access
 	". Store.Layout":                               true, // the wiki's layout of stores, by which a command's message names a user's or a space's folder (design-R7): no access given
 	". Store.Repositories":                         true, // the wiki's repositories, which zonewiki export clones on the host: folders, no access given
