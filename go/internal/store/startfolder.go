@@ -82,7 +82,7 @@ func rootRepoNoWiki(dir string, names []string) error {
 // one not named yet, its format file written and main's repository made
 // where they aren't yet (startNotNamed); a named one without main/
 // refused (mainMissing); on a store that keeps a wiki whole (openStore:
-// SQLite) startWhole's; s put in effect and the stores read
+// SQLite) startWhole's; a lost guard put back (keepFormatGuard); s put in effect and the stores read
 // (StartStores), each root entry no store's said in the log (logNoOnes).
 // Its error stops the start.
 func (st *Store) StartFolder(s *Settings) error {
@@ -107,6 +107,11 @@ func (st *Store) StartFolder(s *Settings) error {
 	}
 	if err != nil {
 		return err
+	}
+	if said.n == ReposFormat {
+		if err := st.keepFormatGuard(); err != nil {
+			return err
+		}
 	}
 	noOnes, err := st.StartStores(s)
 	if err != nil {
@@ -335,9 +340,10 @@ func (st *Store) dropStoreTemps(kept map[string]bool) error {
 // space that is no store's place (a file, a folder of no space listed),
 // said once in the log: no one's, served by no door, left as it is. The
 // scan said those of noOnes already (repositories no one's); .zone (the
-// format file in it), the users' folder and the stores', and the database's
-// own files where the store keeps the wiki whole (openStore: DBFiles), are
-// no such entry.
+// format file in it), the guard (WriteFormatGuard), the empty _assets/ an
+// older Zonewiki makes before the guard has it refuse, the users' folder
+// and the stores', and the database's own files where the store keeps the
+// wiki whole (openStore: DBFiles), are no such entry.
 // Nothing under any other layout; an error where the root can't be
 // listed.
 func (st *Store) logNoOnes(noOnes []string) error {
@@ -355,7 +361,8 @@ func (st *Store) logNoOnes(noOnes []string) error {
 	users, _ := place.SpaceStores.UsersFolder()
 	for _, e := range es {
 		name := e.Name()
-		if name == people.StateDirName || name == users ||
+		if name == people.StateDirName || name == OldFormatFileName || name == users ||
+			name == "_assets" && emptyFolder(filepath.Join(st.Cfg.Data, name)) ||
 			slices.Contains(keys, storage.StoreKey(name)) || slices.Contains(noOnes, name) ||
 			openStore != nil && slices.Contains(DBFiles(), name) {
 			continue
@@ -364,4 +371,11 @@ func (st *Store) logNoOnes(noOnes []string) error {
 			"served by no door, left as it is", filepath.Join(st.Cfg.Data, name))
 	}
 	return nil
+}
+
+// emptyFolder: path is a folder with nothing in it; false where that
+// can't be told.
+func emptyFolder(path string) bool {
+	es, err := os.ReadDir(path)
+	return err == nil && len(es) == 0
 }

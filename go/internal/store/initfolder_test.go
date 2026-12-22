@@ -56,11 +56,11 @@ func initFolderGit(t *testing.T, st *Store, dir string, args ...string) string {
 
 // initFolderMade: st's folder is a wiki in format 4 with main/ its one
 // repository, on .zone/repos: Zonewiki's first commit holding the files (rels in main/),
-// as many commits as want, nothing else at the top, taken as a store per
+// as many commits as want, nothing else at the top but the guard, taken as a store per
 // space.
 func initFolderMade(t *testing.T, st *Store, commits string, files ...string) {
 	t.Helper()
-	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", "main"}) {
+	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", ".zone-format", "main"}) {
 		t.Errorf("the top: %v", got)
 	}
 	if n, err := st.ReadWikiFormat(); err != nil || n != ReposFormat {

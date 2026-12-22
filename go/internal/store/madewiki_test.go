@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -49,8 +50,9 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 	}
 }
 
-// A wiki --init made earlier that lost its format file, started again
-// with --init (ZONE_INIT=1 left in .env), is not made by this start:
+// A wiki --init made earlier that lost its format file and its guard,
+// started again with --init (ZONE_INIT=1 left in .env), is not made by
+// this start (with the guard alone there, --init refuses it):
 // --init writes the file back and the start reads the wiki as named
 // (Named). Neither refused for a user's commit in
 // main nor named again where main has none (its first list written
@@ -79,6 +81,12 @@ func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
 			}
 		}
 		if err := os.Remove(st.FormatPath()); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err == nil || !strings.Contains(err.Error(), "write 4 into") {
+			t.Errorf("--init beside the guard: %v, want refused", err) // whether it was named went with the file
+		}
+		if err := os.Remove(filepath.Join(st.Cfg.Data, OldFormatFileName)); err != nil {
 			t.Fatal(err)
 		}
 		again := testStore(t, nil)

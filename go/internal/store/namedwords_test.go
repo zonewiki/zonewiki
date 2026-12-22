@@ -157,6 +157,9 @@ func TestNamedWordsHadUsersBefore(t *testing.T) {
 			namedWordsCommit(t, st, "alice@zone")
 		}
 		namedWordsWrite(t, st, FormatFileName, c.format)
+		if c.format == "1\n" { // a wiki in format 1 says so at its root too
+			namedWordsWrite(t, st, OldFormatFileName, c.format)
+		}
 		err = st.HadUsersBefore()
 		if err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v, want %q", name, err, c.says)

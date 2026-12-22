@@ -101,7 +101,7 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 // (store.FormatCutOffIn).
 func TestStartRefusesAFormatCutOff(t *testing.T) {
 	wk := testWiki(t, nil)
-	moved := map[string]string{".zone/archive/format-3/git/": "", ".zone/archive/format-3/tree/index.md": "# Home\n", ".zone/format-stage/new/": ""}
+	moved := map[string]string{".zone/archive/before-format-4/git/": "", ".zone/archive/before-format-4/tree/index.md": "# Home\n", ".zone/format-stage/new/": ""}
 	for _, c := range []struct{ name, format, journal string }{
 		{"switch", "4\n", `{"step":"switch"}`},
 		{"tombstone lost, switch", "3\n", `{"step":"switch"}`},
@@ -132,7 +132,7 @@ func TestStartRefusesAFormatCutOff(t *testing.T) {
 // looked for refuses too.
 func TestStartRefusesATombstoneLostBesideTheArchive(t *testing.T) {
 	wk := testWiki(t, nil)
-	spaces := map[string]string{".zone/archive/format-3/git/": "", "dev/.git/": "", "dev/a.md": "# A\n"}
+	spaces := map[string]string{".zone/archive/before-format-4/git/": "", "dev/.git/": "", "dev/a.md": "# A\n"}
 	for _, format := range []string{"", "3\n"} {
 		files := maps.Clone(spaces)
 		if format != "" {

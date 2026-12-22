@@ -37,7 +37,8 @@ type FormatProgress struct {
 
 // ReadFormatProgress: how far the format of the wiki in the folder dir got. An error
 // where the format file or the journal can't be read, or the journal
-// names no step it knows: never read as "no format there".
+// names no step it knows: never read as "no format there". With a journal
+// the guard alone says format 4 (readFormatIn): the switch began.
 func ReadFormatProgress(dir string) (FormatProgress, error) {
 	step, err := readFormatJournal(dir)
 	if err != nil {
@@ -198,9 +199,9 @@ func formatNone(dir string) error {
 const FormatStageDirName = "format-stage"
 
 // FormatArchiveDirName: where in .zone the switch keeps the wiki as it
-// was in format 3 (TabsFormat): its .git, its other root entries and its
-// old .zone.
-const FormatArchiveDirName = "archive/format-3"
+// was before the format, whichever format that was: its .git, its other
+// root entries and its old .zone.
+const FormatArchiveDirName = "archive/before-format-4"
 
 // formatArchiveLeft: for a wiki in format n, below 4, an error where the
 // archive a switch leaves is there (the tombstone lost: the spaces have

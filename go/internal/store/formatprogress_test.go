@@ -73,8 +73,8 @@ func TestFormatArchiveLeft(t *testing.T) {
 		name, file, want string
 	}{
 		{"none", "", ""},
-		{"there", "archive/format-3/git/HEAD", "write 4 into " + FormatFileName},
-		{"there, not formatted", "archive/format-3/git/HEAD", "restore the whole wiki"},
+		{"there", "archive/before-format-4/git/HEAD", "write 4 into " + FormatFileName},
+		{"there, not formatted", "archive/before-format-4/git/HEAD", "restore the whole wiki"},
 		{"can't be looked for", "archive", "can't be looked for"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -337,10 +337,11 @@ func TestFormatRefusalInClonedBeforeFormatFile(t *testing.T) {
 
 // The format file's two places: .zone/format (FormatPathIn), and the root
 // .zone-format of a wiki in format 3 or older (OldFormatFileName), read
-// where the new one isn't there. A root file that says 4 or more (only a
-// build from before the move wrote one) and two files that disagree are
-// refused, never read as one of them; two that disagree are the switch's
-// own between its tombstone and its renames, read by the journal beside them.
+// where the new one isn't there. A root file that says 4 or more alone
+// (the guard of a wiki that lost its format file) and two files that
+// disagree are refused, never read as one of them; beside a format's
+// journal the format file decides, and the guard alone says that the
+// switch began.
 func TestReadFormatInPlaces(t *testing.T) {
 	for _, c := range []struct {
 		name, now, old, journal string
@@ -351,8 +352,11 @@ func TestReadFormatInPlaces(t *testing.T) {
 		{"none", "", "", "", 0, "", ""},
 		{"format 4", "4\n", "", "", 4, "", ""},
 		{"an old wiki's root file", "", "3\n", "", 3, "", ""},
-		{"a root file of format 4", "", "4\n", "", 0, "mv .zone-format .zone/format", ""},
-		{"a root file newer still", "", "5\n", "", 0, "mv .zone-format .zone/format", ""},
+		{"a root file of format 4", "", "4\n", "", 0, "Restore .zone from a backup, or write 4 into .zone/format", ""},
+		{"a root file newer still", "", "5\n", "", 0, "write 5 into .zone/format", ""},
+		{"the guard alone, the switch begun", "", "4\n", `{"step":"stage"}`, 4, "", ""},
+		{"the guard alone, the format file lost in the switch", "", "4\n", `{"step":"switch"}`, 4, "", ""},
+		{"both, the guard's 4 beside a journal", "4 unnamed\n", "4\n", `{"step":"stage"}`, 4, "", ""},
 		{"both, disagreeing", "4\n", "3\n", "", 0, "both say", ""},
 		{"both, the same", "4\n", "4\n", "", 4, "", ""},
 		{"both, mid-switch", "4\n", "3\n", `{"step":"switch"}`, 4, "", ""},
@@ -404,7 +408,7 @@ func TestReadFormatInPlaces(t *testing.T) {
 }
 
 // WriteFormatIn writes .zone/format, making .zone where it isn't there
-// yet, and nothing at the root.
+// yet.
 func TestWriteFormatInMakesZone(t *testing.T) {
 	dir := t.TempDir()
 	if err := WriteFormatIn(dir, ReposFormat); err != nil {
@@ -412,9 +416,6 @@ func TestWriteFormatInMakesZone(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, ".zone", "format")); err != nil || string(b) != "4\n" {
 		t.Errorf(".zone/format = %q, %v; want 4", b, err)
-	}
-	if _, err := os.Lstat(filepath.Join(dir, ".zone-format")); !os.IsNotExist(err) {
-		t.Errorf("root .zone-format: %v, want none", err)
 	}
 }
 

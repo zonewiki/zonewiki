@@ -14,10 +14,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 
 	"zonewiki/internal/history"
@@ -25,9 +27,9 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// formatSwitchArchive: where the switch keeps the wiki in format 3,
+// formatSwitchArchive: where the switch keeps the wiki as it was,
 // relative to the wiki's folder.
-const formatSwitchArchive = ".zone/archive/format-3"
+const formatSwitchArchive = ".zone/archive/before-format-4"
 
 // formatSwitchWiki: formatFrameWiki with more in .zone: a kept file in
 // a folder of its own (usage/), what a start clears (tmp/) and the
@@ -128,12 +130,15 @@ func formatSwitchStopAt(step string) func(string) error {
 }
 
 // formatSwitchFormatted fails unless dir holds a formatted wiki: format
-// 4, each space's repository at its key, the stage and the journal gone.
+// 4, its guard at the root, each space's repository at its key, the stage and the journal gone.
 func formatSwitchFormatted(t *testing.T, dir string) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName))
 	if err != nil || string(b) != "4\n" {
 		t.Errorf("format file %q (%v)", b, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, store.OldFormatFileName)); err != nil || string(b) != "4\n" {
+		t.Errorf("the guard %q (%v)", b, err)
 	}
 	for _, rel := range []string{"main/a.md", "main/.git", "dev/b.md", "dev/.git", "~/alice/home/.git", ".zone/config", ".zone/usage/counts.json"} {
 		if _, err := os.Lstat(filepath.Join(dir, rel)); err != nil {
@@ -252,34 +257,216 @@ func TestFormatArchiveGitFsck(t *testing.T) {
 	}
 }
 
-// The tombstone comes before the journal says switch: stopped before it
-// the run is a stop before the switch (exit 4, the wiki as it was);
-// stopped after it, before the journal says switch, the format file says
-// 4 (no release serves the folder), --status says 5, and the next run
-// takes the switch on from the verified stage.
-func TestFormatTombstoneBeforeJournalSwitch(t *testing.T) {
+// The guard comes first in the switch, then the format file, then the
+// journal's switch: stopped before the guard the run is a stop before the
+// switch (exit 4, the wiki as it was); stopped after it (the root says 4,
+// no .zone/format yet) or after the format file, the journal still says
+// stage, --status says 5, --abort is refused, a start sends it to
+// zonewiki format, and the next run takes the switch on.
+func TestFormatGuardThenTombstoneThenJournalSwitch(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, false)
 	before := formatStageSnapshot(t, dir)
-	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone")); code != formatExitStaged {
-		t.Fatalf("at the tombstone: exit %d: %s", code, errs)
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("guard")); code != formatExitStaged {
+		t.Fatalf("at the guard: exit %d: %s", code, errs)
 	}
 	formatFrameSame(t, before, formatStageSnapshot(t, dir))
-	code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("journal switch"))
-	if code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format") {
-		t.Fatalf("before the journal's switch: exit %d: %s", code, errs)
+	for step, format := range map[string]string{"tombstone": "", "journal switch": "4\n"} {
+		t.Run(step, func(t *testing.T) {
+			dir, getenv := formatSwitchCopy(t, dir)
+			code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt(step))
+			if code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format") {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			guard, _ := os.ReadFile(filepath.Join(dir, store.OldFormatFileName))
+			b, _ := os.ReadFile(filepath.Join(dir, store.FormatFileName))
+			j, _ := os.ReadFile(filepath.Join(dir, ".zone/format-journal.json"))
+			if string(guard) != "4\n" || string(b) != format || !strings.Contains(string(j), `"step":"stage"`) {
+				t.Errorf("guard %q, format file %q, journal %s", guard, b, j)
+			}
+			cut := formatStageSnapshot(t, dir)
+			if code, out, _ := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch {
+				t.Errorf("--status: exit %d: %s", code, out)
+			}
+			if code, _, errs := formatFrameRun(t, getenv, nil, "--abort"); code != formatExitRefused || !strings.Contains(errs, "in its switch") {
+				t.Errorf("--abort: exit %d: %s", code, errs)
+			}
+			if err := store.FormatRefusalIn(dir); err == nil || !strings.Contains(err.Error(), "run zonewiki format again") {
+				t.Errorf("a start: %v", err)
+			}
+			formatFrameSame(t, cut, formatStageSnapshot(t, dir))
+			if code, out, errs := formatStageRun(t, getenv, nil, "--json"); code != 0 || !strings.Contains(out, `"result":"formatted"`) {
+				t.Fatalf("resume: exit %d: %s %s", code, out, errs)
+			}
+			formatSwitchFormatted(t, dir)
+			formatSwitchOldFormatKept(t, dir)
+		})
 	}
-	b, _ := os.ReadFile(filepath.Join(dir, store.FormatFileName))
-	j, _ := os.ReadFile(filepath.Join(dir, ".zone/format-journal.json"))
-	if string(b) != "4\n" || !strings.Contains(string(j), `"step":"stage"`) {
-		t.Errorf("format file %q, journal %s", b, j)
+}
+
+// formatSwitchOldFormatKept fails unless the archive holds the wiki's old
+// .zone-format and about.json names the root as where it was.
+func formatSwitchOldFormatKept(t *testing.T, dir string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, formatSwitchArchive, "tree", store.OldFormatFileName))
+	if err != nil || string(b) != "3\n" {
+		t.Errorf("the archive's old format file: %q (%v), want 3", b, err)
 	}
-	if code, out, _ := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch {
-		t.Errorf("--status: exit %d: %s", code, out)
+	rs := formatSwitchAbout(t, dir)
+	if want := (formatRename{store.OldFormatFileName, formatSwitchArchive + "/tree/" + store.OldFormatFileName}); len(rs) < 2 || rs[1] != want {
+		t.Errorf("about.json's renames %v, want %v right after .git's", rs, want)
 	}
-	if code, out, errs := formatStageRun(t, getenv, nil, "--json"); code != 0 || !strings.Contains(out, `"result":"formatted"`) {
+}
+
+// formatSwitchAbout: the renames about.json lists.
+func formatSwitchAbout(t *testing.T, dir string) []formatRename {
+	t.Helper()
+	var about formatAbout
+	b, err := os.ReadFile(filepath.Join(dir, formatSwitchArchive, "about.json"))
+	if err == nil {
+		err = json.Unmarshal(b, &about)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return about.Renames
+}
+
+// From the guard on nothing is taken back: a guard or a format file that
+// can't be written stops the run in the switch (exit 5), the stage and
+// the journal kept, nothing moved, the old format file in the stage; once
+// that is mended, the next run ends the switch.
+func TestFormatSwitchBeginsWithTheGuard(t *testing.T) {
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process writes past a folder's mode")
+	}
+	template, _ := formatSwitchWiki(t, true)
+	for _, c := range []struct{ step, locked, guard string }{{"guard", ".", "3\n"}, {"tombstone", ".zone", "4\n"}} {
+		t.Run(c.step, func(t *testing.T) {
+			dir, getenv := formatSwitchCopy(t, template)
+			locked := filepath.Join(dir, c.locked)
+			defer os.Chmod(locked, 0o755) //nolint:errcheck // for TempDir's cleanup
+			code, _, errs := formatStageRun(t, getenv, func(step string) error {
+				if step == c.step {
+					return os.Chmod(locked, 0o555)
+				}
+				return nil
+			})
+			if err := os.Chmod(locked, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if code != formatExitSwitch || !strings.Contains(errs, "run zonewiki format again") {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, store.OldFormatFileName)); err != nil || string(b) != c.guard {
+				t.Errorf("the root says %q (%v), want %q", b, err, c.guard)
+			}
+			for _, rel := range []string{".git", "a.md", ".zone/format-journal.json", ".zone/format-stage/new/main/a.md", ".zone/format-stage/root/.zone-format"} {
+				if _, err := os.Lstat(filepath.Join(dir, rel)); err != nil {
+					t.Errorf("%s: %v", rel, err)
+				}
+			}
+			if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
+				t.Fatalf("the next run: exit %d: %s %s", code, out, errs)
+			}
+			formatSwitchFormatted(t, dir)
+			formatSwitchOldFormatKept(t, dir)
+		})
+	}
+}
+
+// A run that takes the switch on writes the format file as the journal
+// says it: "4 unnamed" for a wiki that had no user.
+func TestFormatResumeWritesUnnamedByTheJournal(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("tombstone")); code != formatExitSwitch {
+		t.Fatalf("at the tombstone: exit %d: %s", code, errs)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ".zone/format-journal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	formatFrameWrite(t, dir, ".zone/format-journal.json", strings.Replace(string(b), "{", `{"unnamed":true,`, 1))
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 		t.Fatalf("resume: exit %d: %s %s", code, out, errs)
 	}
-	formatSwitchFormatted(t, dir)
+	if b, err := os.ReadFile(filepath.Join(dir, store.FormatFileName)); err != nil || string(b) != "4 unnamed\n" {
+		t.Errorf("format file %q (%v), want 4 unnamed", b, err)
+	}
+}
+
+// A guard's write a kill cut off leaves a temp file at the root of a
+// wiki still in format 3: the next run takes it away, never into the old
+// history, the archive's tree or main/.
+func TestFormatGuardTempIsNoFileOfTheWikis(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	const temp = "..zone-format.tmp-7"
+	formatFrameWrite(t, dir, temp, "4")
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Fatalf("exit %d: %s %s", code, out, errs)
+	}
+	for _, rel := range []string{temp, "main/" + temp, formatSwitchArchive + "/tree/" + temp} {
+		if _, err := os.Lstat(filepath.Join(dir, rel)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s is there (%v)", rel, err)
+		}
+	}
+	if out, err := exec.Command("git", "--git-dir", filepath.Join(dir, formatSwitchArchive, "git"), "ls-tree", "-r", "--name-only", "HEAD").Output(); err != nil || strings.Contains(string(out), temp) {
+		t.Errorf("the old history's files %s (%v)", out, err)
+	}
+}
+
+// An old .zone-format that is a link stops the run before the switch: the
+// guard would be written through it, into the file it names.
+func TestFormatLinkedOldFormatFileStops(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	formatFrameWrite(t, dir, "fmt.txt", "3\n")
+	if err := os.Remove(filepath.Join(dir, store.OldFormatFileName)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("fmt.txt", filepath.Join(dir, store.OldFormatFileName)); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := formatStageRun(t, getenv, nil)
+	if code != formatExitStaged || !strings.Contains(errs, ".zone-format is no regular file") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "fmt.txt")); err != nil || string(b) != "3\n" {
+		t.Errorf("fmt.txt %q (%v)", b, err)
+	}
+}
+
+// Going back by hand, as the spec says it: the renames of about.json
+// undone last first, over what is there, and .zone/format removed, leave
+// the old wiki, its .zone-format saying 3 over the guard, its history's
+// status clean.
+func TestFormatGoingBackByHand(t *testing.T) {
+	dir, getenv := formatSwitchWiki(t, false)
+	before := formatSwitchSnapshot(t, dir)
+	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
+		t.Fatalf("exit %d: %s %s", code, out, errs)
+	}
+	for _, rn := range slices.Backward(formatSwitchAbout(t, dir)) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rn.From)), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(dir, rn.To), filepath.Join(dir, rn.From)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, store.FormatFileName)); err != nil {
+		t.Fatal(err)
+	}
+	after := formatSwitchSnapshot(t, dir)
+	for rel, was := range before {
+		if rel != "." && rel != ".git" && rel != ".zone" && !strings.HasPrefix(rel, ".zone/index") && after[rel] != was {
+			t.Errorf("%s: %q, was %q", rel, after[rel], was)
+		}
+	}
+	if out, err := exec.Command("git", "-C", dir, "status", "--porcelain").CombinedOutput(); err != nil || len(out) > 0 {
+		t.Errorf("git status: %v %s", err, out)
+	}
+	if n, err := store.ReadFormatIn(dir); err != nil || n != store.TabsFormat {
+		t.Errorf("format %d (%v), want %d", n, err, store.TabsFormat)
+	}
 }
 
 // A run stopped in the switch is taken on by the next: a pair whose
@@ -315,40 +502,60 @@ func TestFormatResumeBothThereStopsOnlyOnForeign(t *testing.T) {
 	formatSwitchFormatted(t, dir)
 }
 
-// A run stopped before each rename of P10 (each of the old .zone's
-// entries to the archive, each staged one into place) and run again ends
-// as a run never stopped: the same files, modes, first commits and
-// archive.
-func TestFormatKillInsideP10EveryPair(t *testing.T) {
+// formatSwitchGuardFirst fails where something of the wiki in dir has
+// moved (the archive is there) or .zone/format is written while the root
+// file doesn't say 4: an older Zonewiki would serve it half switched.
+func formatSwitchGuardFirst(t *testing.T, dir, at string) {
+	t.Helper()
+	begun := false
+	for _, rel := range []string{formatSwitchArchive, store.FormatFileName} {
+		_, err := os.Lstat(filepath.Join(dir, rel))
+		begun = begun || !errors.Is(err, fs.ErrNotExist)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, store.OldFormatFileName)); begun && (err != nil || string(b) != "4\n") {
+		t.Errorf("at %s: the root says %q (%v), want 4", at, b, err)
+	}
+}
+
+// A run stopped at each point of the switch and run again ends as a run
+// never stopped: the same files, modes, first commits and archive. At
+// each the root says 4 once anything has moved, so no older Zonewiki
+// ever serves a folder half switched.
+func TestFormatKillAtEveryPointOfTheSwitch(t *testing.T) {
 	template, _ := formatSwitchWiki(t, true)
 	ref, getenv := formatSwitchCopy(t, template)
-	if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
+	var steps []string
+	if code, out, errs := formatStageRun(t, getenv, func(step string) error {
+		if step == "guard" || len(steps) > 0 {
+			steps = append(steps, step)
+		}
+		return nil
+	}); code != 0 {
 		t.Fatalf("exit %d: %s %s", code, out, errs)
 	}
 	want := formatSwitchSnapshot(t, ref)
-	var about struct{ Renames []struct{ From, To string } }
-	b, _ := os.ReadFile(filepath.Join(ref, formatSwitchArchive, "about.json"))
-	if err := json.Unmarshal(b, &about); err != nil {
-		t.Fatal(err)
+	if len(steps) < 30 || !slices.Contains(steps, "rename .zone/config") { // each rename two points; .zone's entries both ways
+		t.Fatalf("only %d points: %v", len(steps), steps)
 	}
-	pairs := 0
-	for _, rn := range about.Renames {
-		if !strings.HasPrefix(rn.From, ".zone/") {
-			continue
-		}
-		pairs++
+	for i, step := range steps[1:] { // the guard's own is before the switch
 		dir, getenv := formatSwitchCopy(t, template)
-		if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename "+rn.From)); code != formatExitSwitch {
-			t.Fatalf("at %s: exit %d: %s", rn.From, code, errs)
+		at := -1 // the guard's; "journal" is a step of the stage's too
+		if code, _, errs := formatStageRun(t, getenv, func(s string) error {
+			if s == "guard" || at >= 0 {
+				at++
+			}
+			if at == i+1 {
+				return errors.New("stopped by the test at " + s)
+			}
+			return nil
+		}); code != formatExitSwitch {
+			t.Fatalf("at %s: exit %d: %s", step, code, errs)
 		}
+		formatSwitchGuardFirst(t, dir, step)
 		if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
-			t.Fatalf("after %s: exit %d: %s %s", rn.From, code, out, errs)
+			t.Fatalf("after %s: exit %d: %s %s", step, code, out, errs)
 		}
-		got := formatSwitchSnapshot(t, dir)
-		formatFrameSame(t, want, got)
-	}
-	if pairs < 8 { // config, spaces, tmp, usage, … each both ways
-		t.Errorf("only %d pairs in P10: %v", pairs, about.Renames)
+		formatFrameSame(t, want, formatSwitchSnapshot(t, dir))
 	}
 }
 
@@ -543,10 +750,11 @@ func TestFormatCutOffRefusesSettingsCommands(t *testing.T) {
 }
 
 // A switch cut off is never read as another state: with its tombstone
-// lost (no format file, the journal there) it is refused with the words
+// lost (no format file and no guard, the journal there) it is refused with the words
 // that finish it, not "start Zonewiki"; with its journal lost (format 4,
 // the stage still there) refused, not "already formatted"; a dry run on
-// it refused (exit 3). Nothing is changed by any of them.
+// it refused (exit 3), and so is one whose format file and journal are
+// both lost. Nothing is changed by any of them.
 func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 	dir, getenv := formatSwitchWiki(t, true)
 	if code, _, errs := formatStageRun(t, getenv, formatSwitchStopAt("rename .zone/config")); code != formatExitSwitch {
@@ -557,13 +765,19 @@ func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 		t.Errorf("dry run: exit %d: %s %s", code, out, errs)
 	}
 	formatFrameSame(t, cut, formatStageSnapshot(t, dir))
-	for _, c := range []struct{ lost, says string }{
-		{store.FormatFileName, "write 4 into"},
-		{".zone/format-journal.json", "journal"},
+	for _, c := range []struct {
+		lost []string
+		says string
+	}{
+		{[]string{store.FormatFileName, store.OldFormatFileName}, "write 4 into"},
+		{[]string{".zone/format-journal.json"}, "journal"},
+		{[]string{store.FormatFileName, ".zone/format-journal.json"}, "write 4 into"},
 	} {
 		lost, getenv := formatSwitchCopy(t, dir)
-		if err := os.Remove(filepath.Join(lost, c.lost)); err != nil {
-			t.Fatal(err)
+		for _, rel := range c.lost {
+			if err := os.Remove(filepath.Join(lost, rel)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		before := formatStageSnapshot(t, lost)
 		code, out, errs := formatStageRun(t, getenv, nil)
@@ -581,8 +795,8 @@ func TestFormatCutOffNeverReadAsAnother(t *testing.T) {
 // finishes the later one, rather than stop on "both there" every time.
 func TestFormatResumeAfterFolderMadeForALaterRename(t *testing.T) {
 	dir := t.TempDir()
-	rs := []formatRename{{"~", ".zone/archive/format-3/tree/~"}, {".zone/format-stage/new/~/alice/home", "~/alice/home"}}
-	for _, rel := range []string{".zone/archive/format-3/tree/~/x", ".zone/format-stage/new/~/alice/home/a.md"} {
+	rs := []formatRename{{"~", ".zone/archive/before-format-4/tree/~"}, {".zone/format-stage/new/~/alice/home", "~/alice/home"}}
+	for _, rel := range []string{".zone/archive/before-format-4/tree/~/x", ".zone/format-stage/new/~/alice/home/a.md"} {
 		formatFrameWrite(t, dir, rel, "x")
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "~/alice"), 0o777); err != nil {

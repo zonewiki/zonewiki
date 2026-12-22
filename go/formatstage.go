@@ -59,12 +59,15 @@ type formatJournal struct {
 	Head    string `json:"head"`
 	Version string `json:"version"`
 	// Renames: the switch's renames (switchRenames), listed at P5
-	// before the tombstone, which the next run takes on.
+	// before the guard, which the next run takes on.
 	Renames []formatRename `json:"renames,omitempty"`
 	// Shas: each staged repository's first commit by its key, listed
 	// with the renames, for the list of the repositories Zonewiki made
 	// (switchedRepos), which the next run writes the same.
 	Shas map[string]string `json:"shas,omitempty"`
+	// Unnamed: the wiki has no user, so its format file will say
+	// "4 unnamed" (switchTombstone).
+	Unnamed bool `json:"unnamed,omitempty"`
 }
 
 // formatStaged: what the stage made and verified: each space's
@@ -90,7 +93,8 @@ type formatLinkLeft struct {
 const formatLinksShown = 50
 
 // stageDir: the stage's folder (.zone/format-stage: new/<key> each space's
-// repository, state/ the new .zone's files), or a path in it.
+// repository, state/ the new .zone's files, root/ the old format file),
+// or a path in it.
 func (r *formatRun) stageDir(parts ...string) string {
 	return filepath.Join(append([]string{store.StateDirIn(r.data), store.FormatStageDirName}, parts...)...)
 }
@@ -128,7 +132,7 @@ func (r *formatRun) runStage() int {
 // onSignal: SIGTERM, SIGINT and SIGHUP (where not ignored, as nohup does)
 // taken for the run (onInterruptExit; r.stop its stop): before the
 // switch they remove the stage and exit 4; once switching is set (under
-// the stage's write lock, with the tombstone) the switch is finished
+// the stage's write lock, before the guard) the switch is finished
 // first and the run ends as it would. What it returns ends the watch.
 func (r *formatRun) onSignal() func() {
 	waiting := func() {

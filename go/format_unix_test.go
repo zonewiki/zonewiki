@@ -390,7 +390,7 @@ func TestFormatDiskNeedCountsTheStage(t *testing.T) {
 }
 
 // A wiki in a format below 4 beside the archive a switch leaves is one
-// whose tombstone was lost: the advice is to write 4 into .zone-format,
+// whose tombstone was lost: the advice is to write 4 into .zone/format,
 // never to start Zonewiki on it (which would make the root a repository
 // over the spaces' own).
 func TestFormatAdvisesTheTombstoneBesideTheArchive(t *testing.T) {
@@ -403,7 +403,7 @@ func TestFormatAdvisesTheTombstoneBesideTheArchive(t *testing.T) {
 		} else {
 			formatFrameFormat(t, dir, format)
 		}
-		formatFrameWrite(t, dir, ".zone/archive/format-3/git/HEAD", "ref: refs/heads/main\n")
+		formatFrameWrite(t, dir, ".zone/archive/before-format-4/git/HEAD", "ref: refs/heads/main\n")
 		code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
 		if code != formatExitRefused || !strings.Contains(errs, "write 4 into "+store.FormatFileName) || strings.Contains(errs, "start Zonewiki once") || strings.Contains(errs, "move it away first") {
 			t.Errorf("format %q: exit %d, want 3 saying to write 4: %s", format, code, errs)
@@ -571,7 +571,7 @@ func TestFormatStatusJSON(t *testing.T) {
 		t.Errorf("done as text: exit %d, want 5 saying what to run: %s", code, errs)
 	}
 	formatFrameWrite(t, dir, ".zone/format-journal.json", `{"step":"stage"}`)
-	formatFrameWrite(t, dir, ".zone/archive/format-3/git/HEAD", "ref: refs/heads/main\n")
+	formatFrameWrite(t, dir, ".zone/archive/before-format-4/git/HEAD", "ref: refs/heads/main\n")
 	if code, _, errs := formatFrameRun(t, getenv, nil, "--status"); code != formatExitSwitch || !strings.Contains(errs, "write 4 into") {
 		t.Errorf("a stage beside the archive: exit %d, want 5 as the start refuses: %s", code, errs)
 	}

@@ -29,7 +29,7 @@ func TestStartLogsCutAdopt(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			said := stderrOf(t, func() { wk.MakeReady(0, store.NotNamed) })
+			said := stderrOf(t, func() { wk.MakeReady(store.ReposFormat, store.NotNamed) })
 			if got := strings.Count(said, "an adopt of"); c.want == "" && got > 0 || c.want != "" && (got != 1 || !strings.Contains(said, c.want)) {
 				t.Errorf("the start said %q, want %q once", said, c.want)
 			}

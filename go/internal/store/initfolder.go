@@ -136,7 +136,7 @@ func (st *Store) initSkipped() (bool, error) {
 }
 
 // initTop: the entries at the folder's top InitFolder moves into main/
-// (all but .zone and main), A–Z, a folder's name ending in "/"; refused
+// (all but .zone, the guard beside it (WriteFormatGuard) and main), A–Z, a folder's name ending in "/"; refused
 // where the top can't be listed, or holds an older wiki's folders (the
 // users', groups' and spaces' pages: moved, main's members would read
 // them), a .git, or a folder with a .git at any depth: a history is
@@ -151,7 +151,7 @@ func (st *Store) initTop() ([]string, error) {
 	var top []string
 	for _, e := range es {
 		name := e.Name()
-		if name == people.StateDirName || name == string(mainStore) {
+		if name == people.StateDirName || name == OldFormatFileName || name == string(mainStore) {
 			continue
 		}
 		if slices.Contains(old, name) {

@@ -412,7 +412,7 @@ This release keeps each space in a git repository of its own (the wiki's folder 
 2. Run `zonewiki format --dry-run` to see what it will do, then `zonewiki format`.
 3. Start Zonewiki.
 
-The old repository stays in the folder, under `.zone/archive/format-3/`, and `zonewiki format` is cut off safely: run it again and it finishes.
+The old repository stays in the folder, under `.zone/archive/before-format-4/`, and `zonewiki format` is cut off safely: run it again and it finishes.
 0.9 refuses the folder afterwards; to go back to it, restore the backup.
 What the folder holds and where: [Your data](your-data.md).
 The steps in full: Upgrading from Zonewiki 0.9 in [the deployment spec](../spec/deployment.md).

@@ -15,7 +15,7 @@ import (
 // (done), and without (refused), neither (refused). A have entry ending
 // in "/" is a folder alone.
 func TestRenamePairs(t *testing.T) {
-	const fmtArch, adoptArch = ".zone/archive/format-3", ".zone/archive/adopted"
+	const fmtArch, adoptArch = ".zone/archive/before-format-4", ".zone/archive/adopted"
 	const arch = fmtArch + "/tree/a"
 	cases := []struct {
 		name    string
@@ -87,7 +87,7 @@ func TestRenamePairs(t *testing.T) {
 // before the rename), and a point's error stopping there: the source
 // left, the target not there, its folder made only past the first.
 func TestRenamePairsFaultPoints(t *testing.T) {
-	const to = ".zone/archive/format-3/tree/a"
+	const to = ".zone/archive/before-format-4/tree/a"
 	stop := errors.New("stop")
 	for at := 0; at <= 2; at++ {
 		dir := t.TempDir()
@@ -112,7 +112,7 @@ func TestRenamePairsFaultPoints(t *testing.T) {
 			}
 			return nil
 		}
-		err := takeRenamePair(dir, []formatRename{{"a", to}}, 0, renameCaller{".zone/archive/format-3", "the format", point})
+		err := takeRenamePair(dir, []formatRename{{"a", to}}, 0, renameCaller{".zone/archive/before-format-4", "the format", point})
 		want := []string{"rename a", "rename a (its folder made)"}
 		if at > 0 {
 			want = want[:at]

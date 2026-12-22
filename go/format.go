@@ -111,7 +111,7 @@ type formatRun struct {
 	logOld         func(ask storage.LogAsk, see func(storage.Change) bool) error // the old history's Log (Store.LogKeptWhole), for the last-change table
 	committedLeft  bool                                                          // P1 committed the files left uncommitted
 	committingLeft atomic.Bool                                                   // P1's add and commit run, which a signal waits for (commitLeft)
-	switching      atomic.Bool                                                   // the tombstone is written: a signal lets the switch finish (onSignal)
+	switching      atomic.Bool                                                   // the switch begins (its guard next): a signal lets it finish (onSignal)
 	resuming       bool                                                          // the wiki is in format 4 with a journal: the switch is taken on (resumeMain)
 }
 
@@ -276,6 +276,9 @@ func (r *formatRun) check(wk *wiki.Wiki, lockErr error) (already bool) {
 	if err := store.FolderOwnerError(r.data); err != nil {
 		r.refuse("owner", "%v", err)
 		return false
+	}
+	if lockErr == nil && !r.dryRun { // a guard's write cut off: no file of the wiki's, never committed or staged
+		wk.Store.DropFormatTemps()
 	}
 	r.checkGit(wk)
 	r.checkStateTracked()
@@ -820,7 +823,7 @@ const formatNewerWords = "the wiki is in format %d, which a newer Zonewiki wrote
 // 0, or 5 (what the start's folder check refuses, OtherStoreError, asked
 // before the format is read, so the other store's wiki gets its words alone, no
 // format line; what a start refuses as a switch cut off,
-// store.FormatCutOffIn: the tombstone written, a journal past the stage,
+// store.FormatCutOffIn: the guard or the tombstone written beside a journal, a journal past the stage,
 // "done" too, the archive beside a format below 4, asked first; and a
 // format above 4; its words on stderr), 4 (a stage cut off) to match; 1
 // where they can't be read.

@@ -316,7 +316,7 @@ var storageReadsToday = map[string]int{
 	"format.go formatRun.adoptExcluded":                       1, // adopt's lock, so no adopt stages beside a format
 	"format.go formatOS":                                      5, // what a run asks the system (the lock, free space, write, a file opened, a folder listed; the mounts by statx, unseen), a test's to answer
 	"format.go formatRun.main":                                2, // the wiki's folder (LoadWiki), taken (TakeFolder)
-	"format.go formatRun.check":                               2, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start
+	"format.go formatRun.check":                               3, // the other store's files (OtherStoreError) and who owns the folder (FolderOwnerError), as the start; the format files' cut-off writes taken away (DropFormatTemps)
 	"format.go formatRun.checkFormat":                         1, // the format and its journal (store.ReadFormatProgress)
 	"format.go formatRun.checkOlderStep":                      1, // 0.8's journal looked for
 	"format.go formatRun.checkCutOff":                         1, // a format cut off in its switch (store.FormatCutOffIn): the stage left with the journal lost, or the archive with the tombstone lost
@@ -344,7 +344,8 @@ var storageReadsToday = map[string]int{
 	"formatswitch.go formatRun.checkStagedState":              2, // the staged state walked and each file read, to parse it before the switch
 	"formatswitch.go formatRun.resumeMain":                    2, // a switch cut off: the settings lock held, the journal read
 	"formatswitch.go formatRun.switchEnd":                     2, // P11: about.json written, the stage removed
-	"formatswitch.go formatRun.switchFromStage":               1, // the tombstone written (P6)
+	"formatswitch.go formatRun.stageOldFormat":                3, // the old root format file looked at and copied into the stage, its time kept
+	"formatswitch.go formatRun.switchTombstone":               3, // the guard and the format file written (P6)
 	"renamepairs.go takeRenamePair":                           1, // a journalled rename (the format's switch, P7 to P10), its target's folder made
 	"formatswitch.go formatRun.switchRenames":                 3, // the root, the old .zone and the staged state listed for the renames
 	"formatswitch.go formatRun.switchSteps":                   1, // the list of the repositories made written whole (store.ListRepos)

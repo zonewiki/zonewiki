@@ -250,7 +250,7 @@ def sharing(wiki, uploads, n=40):
         staged.update((f, Path(d) / f) for f in files if f.startswith("photo-"))
     same = flagged = looked = 0
     for rel, _, _ in uploads[:n]:
-        old, new = wiki / ".zone/archive/format-3/tree" / rel, staged.get(Path(rel).name)
+        old, new = wiki / ".zone/archive/before-format-4/tree" / rel, staged.get(Path(rel).name)
         if not old.exists() or new is None:
             continue
         looked += 1
@@ -300,7 +300,7 @@ def main():
         sys.exit(f"formattiming: format exited {code}: {''.join(lines[-20:])}")
     summary = json.loads(out)
     subprocess.run(["sync"])
-    archive = wiki / ".zone/archive/format-3"
+    archive = wiki / ".zone/archive/before-format-4"
     result = {
         "pages": PAGES, "upload_mb": UPLOAD_MB, "uploads": len(uploads), "commits": int(git(archive / "git", "rev-list", "--count", "HEAD")), "tasks": TASKS,
         "filesystem": subprocess.run(["stat", "-f", "-c", "%T", str(wiki)], capture_output=True, text=True).stdout.strip(),

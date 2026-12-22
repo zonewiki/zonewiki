@@ -49,7 +49,7 @@ RENAME = ("--rename", "ops=operations")
 # What a start says of a switch cut off (store.FormatCutOffIn), before
 # it reads the format: the tombstone beside a journal.
 CUT_OFF = "a format of the wiki was cut off in its switch"
-ARCHIVE = Path(".zone/archive/format-3")
+ARCHIVE = Path(".zone/archive/before-format-4")
 
 
 def format_cmd(*args, exe=None, env=None):

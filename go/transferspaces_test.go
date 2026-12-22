@@ -279,7 +279,7 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 
 // A wiki of three repositories, exported and imported into a new
 // folder, has each repository at its place with the same files and the
-// same first commit, and its format file saying 4.
+// same first commit, and its format file and its guard saying 4.
 func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
 	data := transferSpacesWiki(t, nil)
 	file := transferSpacesExport(t, data)
@@ -296,6 +296,9 @@ func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
 	}
 	if n, err := store.ReadFormatIn(to); err != nil || n != store.ReposFormat {
 		t.Errorf("the imported wiki's format: %d %v", n, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(to, store.OldFormatFileName)); err != nil || string(b) != "4\n" {
+		t.Errorf("the imported wiki's guard: %q %v, want 4", b, err)
 	}
 	if _, err := os.Stat(filepath.Join(to, store.ImportDirName)); !os.IsNotExist(err) {
 		t.Errorf("the stage is left: %v", err)
@@ -474,12 +477,12 @@ func TestImportRefusesRepositoryOfAUserNotListed(t *testing.T) {
 // without it, and a wiki kept whole without its repository until the end.
 func TestImportMovesTheFormatFileFirst(t *testing.T) {
 	dir := t.TempDir()
-	transferSpacesWrite(t, dir, map[string]string{".git/HEAD": "", ".gitignore": "", "dev/b.md": "", "main/a.md": "", store.FormatFileName: "4\n", ".zone/x": ""})
+	transferSpacesWrite(t, dir, map[string]string{".git/HEAD": "", ".gitignore": "", "dev/b.md": "", "main/a.md": "", store.FormatFileName: "4\n", store.OldFormatFileName: "4\n", ".zone/x": ""})
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := moveOrder(entries), []string{".zone", ".gitignore", "dev", "main", ".git"}; !slices.Equal(got, want) {
+	if got, want := moveOrder(entries), []string{".zone", ".gitignore", store.OldFormatFileName, "dev", "main", ".git"}; !slices.Equal(got, want) {
 		t.Errorf("moved in the order %q, want %q", got, want)
 	}
 }
@@ -496,7 +499,7 @@ func TestImportAgainOverAMoveCutOff(t *testing.T) {
 	if err := transferSpacesImport(t, file, to); err != nil {
 		t.Fatalf("an import again over a move cut off: %v", err)
 	}
-	if names := folderNames(t, to); !slices.Equal(names, []string{".zone", "dev", "main", "~"}) {
+	if names := folderNames(t, to); !slices.Equal(names, []string{".zone", store.OldFormatFileName, "dev", "main", "~"}) {
 		t.Errorf("the folder holds %q", names)
 	}
 }

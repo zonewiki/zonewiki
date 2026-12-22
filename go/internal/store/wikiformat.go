@@ -1,6 +1,7 @@
 // The format of the wiki's files, in .zone/format (The data format in
 // docs/spec/deployment.md); a wiki in format 3 or older has it in
-// .zone-format at its root.
+// .zone-format at its root, where a wiki in format 4 keeps the guard
+// that has an older Zonewiki refuse it (WriteFormatGuard).
 
 package store
 
@@ -16,6 +17,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/people"
 )
 
 // SpacesFormat: the format in which, with users, a user's and a group's
@@ -59,15 +61,14 @@ const FirstFormat = 1
 // FormatFileName: the file that says which format the wiki's files are
 // in, as its path in the wiki's folder (words, never joined: FormatPathIn
 // says where it is). In .zone, which is in no repository: from format 4
-// the root is none, and a Zonewiki that knows no format 4 finds no
-// format file at the root, which it would read as an older wiki's
-// (Zonewiki 0.9 refuses .zone/format for that reason).
+// the root is none.
 const FormatFileName = ".zone/format"
 
 // OldFormatFileName: the root file in which a wiki in format 3 or older
 // says its format (in git, beside the files it speaks for), read where
-// FormatFileName isn't there (ReadFormatIn); never written. The format's
-// switch moves it into the archive with the rest of the old root.
+// FormatFileName isn't there (ReadFormatIn), and written only as the
+// guard of a wiki in ReposFormat (WriteFormatGuard). The format's switch
+// keeps the old one in the archive with the rest of the old root.
 const OldFormatFileName = ".zone-format"
 
 // FormatPath: the wiki's format file (FormatFileName) in its folder.
@@ -101,11 +102,10 @@ func (st *Store) ReadWikiFormat() (int, error) { return ReadFormatIn(st.Cfg.Data
 // file's (FormatPathIn), else an older wiki's root OldFormatFileName,
 // else 0. An error for a file that says anything but a number or can't
 // be read (the word formatUnnamed after it is UnnamedIn's), and where the two can't be told apart: both there saying
-// different formats (the format's switch between its tombstone and its
-// renames, which ReadFormatProgress reads by its journal), or the root
-// file saying format 4 or more, which only a Zonewiki built before the
-// file moved wrote: moved by hand, not by the start, so nothing decides
-// for the owner which of two files is the wiki's.
+// different formats, or the root file saying format 4 or more alone: the
+// guard (WriteFormatGuard) of a wiki that lost its format file, and what
+// that said of its naming with it, or a format's switch cut off right
+// after the guard, which ReadFormatProgress reads by its journal.
 func ReadFormatIn(dir string) (int, error) {
 	said, err := readFormatIn(dir, false)
 	return said.n, err
@@ -149,9 +149,10 @@ func (st *Store) NotNamedYet() (bool, error) {
 	return said.unnamed || said.n < SpacesFormat, nil
 }
 
-// readFormatIn: ReadFormatIn and UnnamedIn in one read; switching where a format's journal is
-// beside it, whose switch writes the tombstone before it moves the old
-// root file away: the tombstone decides.
+// readFormatIn: ReadFormatIn and UnnamedIn in one read; switching where a
+// format's journal is beside it, whose switch writes the guard first and
+// then the format file: the format file decides where it is there, else
+// the guard alone says that the switch began.
 func readFormatIn(dir string, switching bool) (formatSaid, error) {
 	if err := formatLeftBy09(dir); err != nil {
 		return formatSaid{}, err
@@ -160,7 +161,7 @@ func readFormatIn(dir string, switching bool) (formatSaid, error) {
 	if err != nil {
 		return formatSaid{}, err
 	}
-	old, oldThere, err := readFormatFile(filepath.Join(dir, OldFormatFileName))
+	old, oldThere, err := readFormatFile(oldFormatPathIn(dir))
 	switch {
 	case err != nil:
 		return formatSaid{}, fmt.Errorf("%s: %v", OldFormatFileName, err)
@@ -171,9 +172,10 @@ func readFormatIn(dir string, switching bool) (formatSaid, error) {
 			"can't be told: remove the one that is wrong", FormatFileName, OldFormatFileName, now.n, old.n)
 	case there:
 		return now, nil
-	case oldThere && old.n >= ReposFormat:
-		return formatSaid{}, fmt.Errorf("%s says format %d, which a Zonewiki built before the format file moved to %s wrote: "+
-			"move it there (mv %s %s) and start again", OldFormatFileName, old.n, FormatFileName, OldFormatFileName, FormatFileName)
+	case oldThere && old.n >= ReposFormat && !switching:
+		return formatSaid{}, fmt.Errorf("%s says format %d, but %s, which such a wiki has too, isn't there: it was lost. "+
+			"Restore %s from a backup, or write %d into %s, then start again",
+			OldFormatFileName, old.n, FormatFileName, people.StateDirName, old.n, FormatFileName)
 	}
 	return old, nil
 }
@@ -256,13 +258,17 @@ func newerFormatError(what string, known int) error {
 		"format %d and would misread them. Start the newer Zonewiki", what, Version, known)
 }
 
-// DropFormatTemps: at start, before anything writes the format file, the
-// temp files of its writes that a kill or a crash cut off (atomicfile)
-// are taken away, each said in the log: never in place, they are no part
-// of the wiki, and nothing commits them.
+// DropFormatTemps: at start, before anything writes the format file or
+// the guard (WriteFormatGuard), the temp files of their writes that a
+// kill or a crash cut off (atomicfile) are taken away, each said in the
+// log: never in place, they are no part of the wiki. zonewiki format too,
+// before it looks at the files: the guard's is at the root of a wiki
+// still in the old format, whose history would take it.
 func (st *Store) DropFormatTemps() {
-	for _, f := range atomicfile.DropTemps(st.FormatPath()) {
-		oplog.Logf("took away %s, a write of %s a kill or a crash cut off", f, FormatFileName)
+	for path, name := range map[string]string{st.FormatPath(): FormatFileName, oldFormatPathIn(st.Cfg.Data): OldFormatFileName} {
+		for _, f := range atomicfile.DropTemps(path) {
+			oplog.Logf("took away %s, a write of %s a kill or a crash cut off", f, name)
+		}
 	}
 }
 
@@ -274,18 +280,69 @@ func (st *Store) WriteWikiFormat(n int) (string, error) {
 
 // WriteFormatIn: WriteWikiFormat into the format file of the wiki in the
 // folder dir (an import writes the one of the wiki it is putting
-// together, the format's switch its tombstone).
-func WriteFormatIn(dir string, n int) error { return writeFormatText(dir, strconv.Itoa(n)) }
+// together, the format's switch its tombstone), and from ReposFormat on
+// the guard after it (WriteFormatGuard).
+func WriteFormatIn(dir string, n int) error {
+	if err := writeFormatText(dir, strconv.Itoa(n)); err != nil || n < ReposFormat {
+		return err
+	}
+	return WriteFormatGuard(dir, n)
+}
+
+// WriteFormatGuard: the root OldFormatFileName of the wiki in the folder
+// dir, in format n (ReposFormat or above), says n: Zonewiki 0.8 and older
+// read that file alone, take a wiki without it for one from before it,
+// and would show every space's pages to every user; with it they refuse a
+// newer Zonewiki's wiki. Written after the format file by what makes a
+// wiki (WriteFormatIn, WriteUnnamedIn), before it by the format's switch,
+// and by a start that finds it lost (keepFormatGuard); durable, and left
+// alone where it says n already.
+func WriteFormatGuard(dir string, n int) error {
+	path := oldFormatPathIn(dir)
+	if said, there, err := readFormatFile(path); err == nil && there && said == (formatSaid{n: n}) {
+		return nil
+	}
+	if err := atomicfile.WriteDurable(path, strconv.Itoa(n)+"\n", 0); err != nil {
+		return fmt.Errorf("%s, which keeps an older Zonewiki off the wiki: %w", OldFormatFileName, err)
+	}
+	return nil
+}
+
+// keepFormatGuard: at the start of a wiki in ReposFormat, its guard
+// (WriteFormatGuard) put back where it is lost, said in the log. One that
+// can't be written stops the start: an older Zonewiki started there later
+// would show what only some may read.
+func (st *Store) keepFormatGuard() error {
+	path := oldFormatPathIn(st.Cfg.Data)
+	switch _, err := os.Lstat(path); {
+	case err == nil:
+		return nil // it says ReposFormat: readFormatIn refused any other
+	case !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s can't be looked at (%v): make it readable and start again", path, err)
+	}
+	if err := WriteFormatGuard(st.Cfg.Data, ReposFormat); err != nil {
+		return fmt.Errorf("a file can't be written (%v): mend that (the folder, its owner, the disk) and start again", err)
+	}
+	oplog.Logf("wrote %s again, which was lost: it keeps an older Zonewiki off the wiki", path)
+	return nil
+}
+
+// oldFormatPathIn: the root OldFormatFileName of the wiki in the folder dir.
+func oldFormatPathIn(dir string) string { return filepath.Join(dir, OldFormatFileName) }
 
 // WriteUnnamedIn: the format file of the wiki in the folder dir says
-// ReposFormat and that the wiki is not named yet (UnnamedIn). Only what
+// ReposFormat and that the wiki is not named yet (UnnamedIn), and after it
+// the guard, which says the number alone (WriteFormatGuard). Only what
 // makes a wiki writes it, before main/ (startNotNamed, initMakeMain; on
 // a store that keeps a wiki whole after its database, storeNewWiki), and
 // an import, of a wiki whose archive says it: no
 // start or command that finds one there, as a missing file or list never
 // says that a wiki had no users. The naming's NoteFormat ends it.
 func WriteUnnamedIn(dir string) error {
-	return writeFormatText(dir, strconv.Itoa(ReposFormat)+" "+formatUnnamed)
+	if err := writeFormatText(dir, strconv.Itoa(ReposFormat)+" "+formatUnnamed); err != nil {
+		return err
+	}
+	return WriteFormatGuard(dir, ReposFormat)
 }
 
 // writeFormatText: text written into the format file of the wiki in the

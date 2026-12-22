@@ -288,19 +288,25 @@ func TestUserAddRefusesARootRepository(t *testing.T) {
 	}
 }
 
-// userAddLostState: on the SQLite store a wiki.db whose .zone was lost is
+// userAddLostState: on the SQLite store a wiki.db whose .zone was lost,
+// and then its guard at the root too, is
 // no new wiki: zonewiki user add refuses in the start's words and writes
 // neither a user nor the main space's first list, which may be wider than
 // the one lost.
 func userAddLostState(t *testing.T) {
 	t.Helper()
 	dir := userAddLostWiki(t)
-	if err := os.RemoveAll(filepath.Join(dir, ".zone")); err != nil {
-		t.Fatal(err)
-	}
-	code, out, errs := userAddLostAdd(t, dir, "mallory")
-	if code == 0 || out != "" || !strings.Contains(errs, "has no .zone/format, so it isn't a new wiki: put the format file back") {
-		t.Errorf("%d %q %q, want refused", code, out, errs)
+	for _, c := range []struct{ lost, says string }{
+		{".zone", "Restore .zone from a backup, or write 4 into .zone/format"},
+		{store.OldFormatFileName, "has no .zone/format, so it isn't a new wiki: put the format file back"},
+	} {
+		if err := os.RemoveAll(filepath.Join(dir, c.lost)); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errs := userAddLostAdd(t, dir, "mallory")
+		if code == 0 || out != "" || !strings.Contains(errs, c.says) {
+			t.Errorf("%s lost: %d %q %q, want refused", c.lost, code, out, errs)
+		}
 	}
 	for _, rel := range []string{people.ConfigName(), people.SpaceFileName(place.MainSpaceFile), people.StateDirName + "/" + people.SpacesLogName} {
 		if got := userAddLostText(t, dir, rel); got != "(none)" {

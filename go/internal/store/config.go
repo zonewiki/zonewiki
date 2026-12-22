@@ -533,10 +533,11 @@ func namesShown(names []string) string {
 }
 
 // notNewWikisFile: name, in the wiki's folder, is none of a new wiki's
-// files (NewWikiError): .zone, _assets, an empty repository's .git, the
-// SQLite store's database (DBFiles, OtherStoreError's).
+// files (NewWikiError): .zone, the guard beside it (WriteFormatGuard),
+// _assets, an empty repository's .git, the SQLite store's database
+// (DBFiles, OtherStoreError's).
 func notNewWikisFile(name string) bool {
-	return name == people.StateDirName || name == "_assets" || name == ".git" || slices.Contains(DBFiles(), name)
+	return name == people.StateDirName || name == OldFormatFileName || name == "_assets" || name == ".git" || slices.Contains(DBFiles(), name)
 }
 
 // BuildOf: the build shown next to the version: ZONE_BUILD when the

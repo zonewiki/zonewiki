@@ -1,12 +1,13 @@
 // zonewiki format's switch (design-6c section 4, P5 to P11, and section
 // 13's items 2 and 3): the verified stage put in place by renames alone.
-// The renames are listed in the journal before the tombstone
-// (.zone/format saying 4, which no release before serves), the journal
-// says switch after it, and each rename is a pair the next run takes on
+// The renames are listed in the journal before the switch begins with the
+// guard (the root .zone-format saying 4, for which Zonewiki 0.8 and older
+// refuse the folder) and the tombstone (.zone/format saying 4), the journal
+// says switch after them, and each rename is a pair the next run takes on
 // as it finds it: so a kill anywhere leaves a folder the next run
-// finishes. From the tombstone on there is no way back in the command: a
+// finishes. From the guard on there is no way back in the command: a
 // signal finishes the switch first, --abort is refused. The old .git,
-// tree and .zone go to the archive (.zone/archive/format-3), nothing of
+// tree and .zone go to the archive (.zone/archive/before-format-4), nothing of
 // them is deleted but the search index, which a start rebuilds.
 
 package main
@@ -19,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
@@ -39,7 +41,7 @@ type formatRename struct {
 	To   string `json:"to"`
 }
 
-// formatArchiveDir: where the switch keeps the wiki in format 3, relative
+// formatArchiveDir: where the switch keeps the wiki as it was, relative
 // to .zone: git/ its repository, tree/ its other root entries, state/
 // its .zone, about.json what went where.
 const formatArchiveDir = store.FormatArchiveDirName
@@ -56,6 +58,11 @@ type formatAbout struct {
 	Renames []formatRename `json:"renames"`
 }
 
+// formatOldFile: the stage's copy of the wiki's old root format file
+// (store.OldFormatFileName, stageOldFormat), relative to the wiki's
+// folder: the switch writes the guard over the live one.
+var formatOldFile = zoneRel(store.FormatStageDirName, "root", store.OldFormatFileName)
+
 // zonePath: rel (slash-separated) in the wiki's .zone, on disk.
 func (r *formatRun) zonePath(rel string) string {
 	return filepath.Join(store.StateDirIn(r.data), filepath.FromSlash(rel))
@@ -67,20 +74,21 @@ func zoneRel(name ...string) string {
 }
 
 // switchRenames: the switch's renames, in their order: the old .git to
-// the archive (P7); every other root entry but .zone to the archive's
-// tree (P8), the old root's format file (store.OldFormatFileName) with
-// them, after the tombstone in .zone said format 4; each staged repository to its key (P9);
+// the archive (P7); the old root's format file, from its copy in the
+// stage (formatOldFile), and every other root entry but .zone to the
+// archive's tree (P8), the live format file, by then the guard, left where
+// it is; each staged repository to its key (P9);
 // each entry of the old .zone the stage carries over (reformat.StateKept)
 // to the archive's state, then each staged one into .zone (P10).
 func (r *formatRun) switchRenames() ([]formatRename, error) {
 	archive := zoneRel(formatArchiveDir)
-	rs := []formatRename{{".git", archive + "/git"}}
+	rs := []formatRename{{".git", archive + "/git"}, {formatOldFile, archive + "/tree/" + store.OldFormatFileName}}
 	root, err := os.ReadDir(r.data)
 	if err != nil {
 		return nil, err
 	}
 	for _, e := range root {
-		if n := e.Name(); n != people.StateDirName && n != ".git" {
+		if n := e.Name(); n != people.StateDirName && n != ".git" && n != store.OldFormatFileName {
 			rs = append(rs, formatRename{n, archive + "/tree/" + n})
 		}
 	}
@@ -106,16 +114,43 @@ func (r *formatRun) switchRenames() ([]formatRename, error) {
 	return rs, nil
 }
 
-// switchFromStage: P5 and P6 after a verified stage: the renames into
-// the journal (still stage), then the tombstone, written with switching
-// set under the stage's write lock, so that a signal either removes the
-// stage before it or finishes the switch after it; then the switch. A
-// stop before the tombstone is one before the switch (exit 4).
+// stageOldFormat: the wiki's old root format file copied into the stage
+// (formatOldFile), its mode and time kept: the archive's, as the switch
+// begins by writing over the live one. A stop where that is no regular
+// file: the guard would be written through a link.
+func (r *formatRun) stageOldFormat() error {
+	from, to := filepath.Join(r.data, store.OldFormatFileName), filepath.Join(r.data, filepath.FromSlash(formatOldFile))
+	st, err := os.Lstat(from)
+	switch {
+	case err != nil:
+		return stageError(store.OldFormatFileName, err)
+	case !st.Mode().IsRegular():
+		return formatStop("stage", "%s is no regular file: put a file saying the format in its place", from)
+	}
+	err = os.MkdirAll(filepath.Dir(to), 0o777)
+	if err == nil {
+		err = copyFormatFile(from, to, st.Mode().Perm(), r.sync)
+	}
+	if err == nil {
+		err = os.Chtimes(to, st.ModTime(), st.ModTime())
+	}
+	return stageError(store.OldFormatFileName, err)
+}
+
+// switchFromStage: P5 and P6 after a verified stage: the old format file
+// copied into it, the renames into the journal (still stage), then the
+// switch (switchOver), which begins with the guard. switching is set
+// before that, under the stage's write lock, so that a signal either
+// removes the stage before it or finishes the switch after it. A stop
+// before the guard is one before the switch (exit 4).
 func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 	if r.maxTime > 0 && r.maxTime-time.Since(r.started) < time.Minute {
 		return r.stopped(formatStop("max-time", "less than a minute of --max-time %v is left, and the switch is never begun without one", r.maxTime))
 	}
 	err := r.checkStagedState()
+	if err == nil {
+		err = r.writing(r.stageOldFormat)
+	}
 	if err == nil {
 		err = r.syncStage()
 	}
@@ -127,17 +162,10 @@ func (r *formatRun) switchFromStage(staged *formatStaged, j formatJournal) int {
 		err = r.writing(func() error { return r.writeJournalStep(&j, store.FormatJournalStage) })
 	}
 	if err == nil {
-		err = r.switchPoint("tombstone", store.FormatFileName)
+		err = r.switchPoint("guard", store.OldFormatFileName)
 	}
 	if err == nil {
-		err = r.writing(func() error {
-			r.switching.Store(true)
-			if err := store.WriteFormatIn(r.data, store.ReposFormat); err != nil {
-				r.switching.Store(false)
-				return formatStop("tombstone", "the format file can't be written (%v)", err)
-			}
-			return nil
-		})
+		err = r.writing(func() error { r.switching.Store(true); return nil })
 	}
 	if err != nil {
 		return r.stopped(err)
@@ -183,7 +211,7 @@ func (r *formatRun) checkStagedState() error {
 }
 
 // syncStage: every folder of the stage on disk (atomicfile.SyncDirs),
-// where the wiki syncs what it writes, before the tombstone: the
+// where the wiki syncs what it writes, before the switch: the
 // renames that follow move its folders whole, so their entries must
 // outlive a crash of the host. Its files were synced as they were made.
 func (r *formatRun) syncStage() error {
@@ -225,8 +253,9 @@ func (r *formatRun) writeJournalStep(j *formatJournal, step string) error {
 	return atomicfile.WriteDurable(r.journalPath(), string(b)+"\n", 0)
 }
 
-// switchOver: P6's journal step and P7 to P11 from the journal j (its
-// tombstone written): every rename taken on (switchRename), the search
+// switchOver: P6 to P11 from the journal j: the guard and the tombstone
+// (switchTombstone), the journal's step, every rename taken on
+// (switchRename), the search
 // index removed, about.json, the journal done, the stage and the journal
 // removed; exit 0, or 5 where a step fails, said with what to do.
 func (r *formatRun) switchOver(j formatJournal, staged *formatStaged) int {
@@ -244,8 +273,36 @@ func (r *formatRun) switchOver(j formatJournal, staged *formatStaged) int {
 	return 0
 }
 
+// switchTombstone: the guard at the root (store.WriteFormatGuard), then
+// the format file, as the journal says it (Unnamed), before anything
+// moves: a kill after the guard leaves both for the next run, which
+// finds them written or writes them. In this order, as an older Zonewiki
+// reads the root's alone: with it still saying the old number beside
+// .zone/format, that one would serve a folder half switched.
+func (r *formatRun) switchTombstone(j *formatJournal) error {
+	if err := store.WriteFormatGuard(r.data, store.ReposFormat); err != nil {
+		return fmt.Errorf("a file can't be written: %w", err)
+	}
+	if err := r.switchPoint("tombstone", store.FormatFileName); err != nil {
+		return err
+	}
+	var err error
+	if j.Unnamed {
+		err = store.WriteUnnamedIn(r.data)
+	} else {
+		err = store.WriteFormatIn(r.data, store.ReposFormat)
+	}
+	if err != nil {
+		return fmt.Errorf("the format file can't be written: %w", err)
+	}
+	return nil
+}
+
 // switchSteps: switchOver's steps, the first error stopping them.
 func (r *formatRun) switchSteps(j *formatJournal) error {
+	if err := r.switchTombstone(j); err != nil {
+		return err
+	}
 	if j.Step == store.FormatJournalStage {
 		if err := r.switchPoint("journal switch", store.FormatJournalName); err != nil {
 			return err
@@ -293,12 +350,26 @@ func switchedRepos(j formatJournal) []store.RepoMade {
 	return made
 }
 
+// aboutRenames: the journal's renames as about.json lists them: the old
+// format file's from the root, where it was and where undoing the rename
+// puts it back over the guard, not from its copy in the stage, which the
+// journal names.
+func aboutRenames(rs []formatRename) []formatRename {
+	rs = slices.Clone(rs)
+	for i := range rs {
+		if rs[i].From == formatOldFile {
+			rs[i].From = store.OldFormatFileName
+		}
+	}
+	return rs
+}
+
 // switchEnd: P11: about.json in the archive (owner-only; from the
 // journal alone, so a run that takes P11 on writes it the same), the
 // journal done, the stage's empty folders and the journal removed.
 func (r *formatRun) switchEnd(j *formatJournal) error {
-	about, err := json.MarshalIndent(formatAbout{Note: "The wiki in format 3 as it was before zonewiki format: git/ its repository, tree/ its other files, state/ its .zone; renames say where each entry went.",
-		From: j.From, To: j.To, At: j.At, Head: j.Head, Version: j.Version, Renames: j.Renames}, "", "  ")
+	about, err := json.MarshalIndent(formatAbout{Note: "The wiki as it was before zonewiki format: git/ its repository, tree/ its other files, state/ its .zone; renames say where each entry went.",
+		From: j.From, To: j.To, At: j.At, Head: j.Head, Version: j.Version, Renames: aboutRenames(j.Renames)}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -336,7 +407,8 @@ func (r *formatRun) switchRename(rs []formatRename, i int) error {
 	return takeRenamePair(r.data, rs, i, renameCaller{zoneRel(formatArchiveDir), "the format", r.switchPoint})
 }
 
-// resumeMain: a run that finds a switch begun (format 4 and a journal):
+// resumeMain: a run that finds a switch begun (format 4, by the guard
+// alone too, and a journal):
 // under the settings lock, the switch taken on from the journal, a
 // signal letting it finish first.
 func (r *formatRun) resumeMain(wk *wiki.Wiki) int {
@@ -385,7 +457,7 @@ func formatRenameError(rn formatRename) error {
 // abortMain: --abort: a stage cut off and its journal removed, the wiki
 // as it was (exit 0; said so where there is none; exit 1 where either
 // can't be removed); refused (exit 3) once
-// the tombstone is written or the journal says switch or done, on a
+// the guard is written or the journal says switch or done, on a
 // format a newer Zonewiki wrote (nothing removed), and where another
 // Zonewiki holds the folder.
 func (r *formatRun) abortMain(wk *wiki.Wiki, lockErr error) int {

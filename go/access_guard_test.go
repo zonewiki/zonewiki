@@ -2619,6 +2619,7 @@ var layerMembersToday = map[string]bool{
 	". Store.Cfg":                                  true,
 	". Store.ConfigPath":                           true,
 	". Store.Current":                              true,
+	". Store.DropFormatTemps":                      true, // the format takes away its guard's cut-off writes before it looks at the files, as the start does: no page, no access
 	". Store.InitFolder":                           true, // eval --sample makes its own copy of a folder a wiki, as --init does: no wiki of anyone's, no access
 	". Store.LoadConfig":                           true,
 	". Store.LoadWiki":                             true,

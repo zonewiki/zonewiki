@@ -23,6 +23,9 @@ var storeForDoors = []string{
 	"ServerZone", "StateDirIn", "TrimNewlines", "FormatPathIn",
 	// An import's wiki's format file, written in its stage (no wiki's store yet).
 	"WriteFormatIn",
+	// The root file for which an older Zonewiki refuses the wiki, written
+	// first by the format's switch.
+	"WriteFormatGuard",
 	// The word that the wiki is not named yet, beside it: an export asks
 	// it for the archive's list, an import writes it from there.
 	"FormatSaidIn", "UnnamedIn", "WriteUnnamedIn",

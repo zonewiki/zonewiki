@@ -20,7 +20,8 @@ const formatFaultEnv = "ZONE_FORMAT_FAULT_DIR"
 // the matrix's build: each step of the stage, each step of the switch,
 // each of its renames), and the run after it killed once more at its
 // second point (formatFaultKillAgain: inside a resume), the run after
-// those formats the wiki as a run never killed does: the same files,
+// those formats the wiki as a run never killed does, the root saying 4
+// from before anything moves (formatSwitchGuardFirst): the same files,
 // modes, repositories (heads, status, config) and archive. The loop ends at the first n the run passes unkilled.
 func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 	if dir := os.Getenv(formatFaultEnv); dir != "" {
@@ -63,6 +64,7 @@ func TestFormatKillLoopEqualsUnkilledRun(t *testing.T) {
 		if exit := (*exec.ExitError)(nil); !errors.As(err, &exit) || exit.ExitCode() != -1 {
 			t.Fatalf("point %d: not killed: %v: %s", n, err, errs.String())
 		}
+		formatSwitchGuardFirst(t, dir, "point "+strconv.Itoa(n))
 		formatFaultKillAgain(t, dir, n)
 		if code, out, errs := formatStageRun(t, getenv, nil); code != 0 {
 			t.Fatalf("killed at point %d, the next run: exit %d: %s %s", n, code, out, errs)
