@@ -52,7 +52,9 @@ func (ac *Access) closedTaskSpaces(every []Owner) ([]Owner, error) {
 }
 
 // madeTaskSpacesLeft: closedTaskSpaces' part of the made spaces the
-// settings s list, and its checks that each space is a store.
+// settings s list, and its checks that each space is a store. A folder of a
+// space s doesn't list is judged by the settings read anew: the space may
+// have been made since, and then everything is asked again under those.
 func (ac *Access) madeTaskSpacesLeft(s *people.Settings, every []Owner) ([]Owner, error) {
 	unread, all := s.Spaces().MadeUnread()
 	if all {
@@ -76,6 +78,9 @@ func (ac *Access) madeTaskSpacesLeft(s *people.Settings, every []Owner) ([]Owner
 	}
 	for _, name := range unlisted {
 		if s.Spaces().Space(name) == nil { // one the settings list is among every, or below
+			if now := ac.Settings(); now.Spaces().Space(name) != nil {
+				return ac.madeTaskSpacesLeft(now, every)
+			}
 			return nil, fmt.Errorf("the folder %s is there, but %s isn't", name, people.SpaceFileName(name))
 		}
 	}

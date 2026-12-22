@@ -1096,7 +1096,11 @@ class NoOnesPlace(Place):
 
     def check_refused(self, resp, method, path):
         # How it is refused is its twin's (test_no_ones_folder_refuses_a_write_as_its_twin).
-        assert resp.status_code < 500, resp.status_code
+        if self.address == "lost" and path in ("/api/tasks/restore", "/api/tasks/import"):
+            # Its folder without its file: which task ids are free can't be told.
+            assert resp.status_code == 503 and "task storage temporarily unavailable" in resp.data.decode(), resp.status_code
+        else:
+            assert resp.status_code < 500, resp.status_code
         # Sent nowhere into it (what was asked may come back in the query).
         assert self.folder not in unquote(resp.headers.get("Location", "").split("?")[0]) or self.folder in unquote(path), "sent into it"
 

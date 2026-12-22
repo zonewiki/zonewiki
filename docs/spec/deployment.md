@@ -919,6 +919,7 @@ In format 4 each space is a folder of its own at the root, named by its key, and
 - the format file — the format the wiki's files are in, a number, in no repository (The data format, below)
 
 A root entry that is no space's place (a file, a folder of no space the settings list) is no one's: the start says so in its log, no page opens from it, and Zonewiki leaves it as it is.
+While a folder there with a name a space can have (`backup`, say) has no space's file, restoring and importing tasks is refused for everyone ("task storage temporarily unavailable"): put the file back, make the folder a space (The commands in `docs/spec/users.md`), or move it out of the wiki's folder.
 Zonewiki takes no repository at the root: a `.git` there is refused at the start (The start's refusals, below).
 Without git on `PATH` the wiki keeps no history, and the log says so.
 

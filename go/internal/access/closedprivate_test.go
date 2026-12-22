@@ -372,6 +372,27 @@ func TestAMadeSpacesTaskIDsCantBeToldWithoutItsFile(t *testing.T) {
 	}
 }
 
+// A space made after the settings were read, its folder there already, is
+// no lost folder: its tasks' ids are taken. With its file gone again the
+// same question is refused.
+func TestASpaceMadeMeanwhileIsNoFolderWithoutItsFile(t *testing.T) {
+	ac := closedPrivateAccess(t, "")
+	before, every := ac.Settings(), ac.TaskFiles.EveryOwner()
+	writeSpace(t, ac, "garden", "members = alice:owns\n")
+	putTestFile(t, ac, "garden/_tasks/tasks.json", oneTaskJSON)
+	if got, err := ac.madeTaskSpacesLeft(before, every); err != nil || !slices.Contains(got, taskmodel.SpaceOwner("garden")) {
+		t.Errorf("garden made meanwhile: %v, %v; want it among them", got, err)
+	}
+	mustDo(t, os.Remove(filepath.Join(ac.StatePath(people.SpaceFilesDir), "garden")))
+	ac.TakeSpacesNow()
+	if _, err := ac.StartStores(ac.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ac.madeTaskSpacesLeft(before, every); err == nil {
+		t.Errorf("garden's file gone: %v, no error", got)
+	}
+}
+
 // A private space reopened while the taken ids are read still has its
 // tasks' ids taken: which spaces are open is asked once for one answer.
 func TestASpaceReopenedMeanwhileKeepsItsTaskIDs(t *testing.T) {
