@@ -133,9 +133,6 @@ func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, 
 		path = pg.PagePathKey(slug)
 	}
 	if path == "" {
-		if err := pg.pathUnjudged(user, slug, slug); err != nil {
-			return false, err
-		}
 		return false, pg.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
 	if err := pg.pageTaken(slug); err != nil {
@@ -192,18 +189,19 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 // where a part of the way is a file (the store's "not there" with
 // syscall.ENOTDIR: no page is there, and none can be written)
 // MsgPageFileInWay, of name (slug, or the folder the caller was asked
-// for). Only to a user who may write slug (one who may not
-// is told what they'd be told anyway, of nothing on the disk); nil
-// otherwise, and where the store says no page is there.
+// for). The error only to a user who sees slug's place, the file in the
+// way only to one who may write slug (one who may not is told what they'd
+// be told anyway, of nothing on the disk); nil otherwise, the store not
+// asked for who doesn't see it, and where it says no page is there.
 func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
-	if _, named := pg.SafeSlug(slug); !named || !pg.CanWrite(user, slug) {
+	if _, named := pg.SafeSlug(slug); !named || !pg.CanSee(user, slug) {
 		return nil
 	}
 	_, err := pg.PageStore().Stat(context.Background(), path.Clean(slug))
 	switch {
-	case errors.Is(err, syscall.ENOTDIR):
+	case errors.Is(err, syscall.ENOTDIR) && pg.CanWrite(user, slug):
 		return refusal.Refuse(msgPageFileInWay, name)
-	case err == nil || errors.Is(err, storage.ErrNotExist):
+	case err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
 		return nil
 	}
 	return err

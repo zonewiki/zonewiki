@@ -347,3 +347,44 @@ func TestARekeyedStoresLinksAreLeftWhereAGuideCantBeRead(t *testing.T) {
 		t.Errorf("the guide read: left %v, %v, dev/b %q", left, err, brokenPartText(t, cn, "dev/b"))
 	}
 }
+
+// Every door that changes a page of a space whose repository is gone gives
+// the store's error to who sees the space, one who only reads there too,
+// never that there is no such page; who doesn't see it is told that, as
+// ever, whatever the space holds.
+func TestAPageOfABrokenSpaceIsNotMissingToWhoSeesIt(t *testing.T) {
+	cn := brokenPartWiki(t, "objects", false)
+	ph := sharedtest.HoldPages(t, cn)
+	save, err := cn.EditorRead("dev/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := filepath.Join(cn.Cfg.Data, "dev")
+	if err := os.Rename(filepath.Join(dev, ".git"), filepath.Join(dev, ".git-away")); err != nil {
+		t.Fatal(err)
+	}
+	reads := access.AsUser("bob")
+	reads.ReadOnly = true
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	for door, change := range map[string]func(user access.Asker) error{
+		"save":            func(user access.Asker) error { return cn.WriteDraft(ph, user, save, "# B, new\n", false) },
+		"delete":          func(user access.Asker) error { _, err := cn.DeletePageOp(ph, user, "dev/b", ""); return err },
+		"restore":         func(user access.Asker) error { _, _, err := cn.RestorePageOp(ph, user, "dev/b", sha, ""); return err },
+		"restore deleted": func(user access.Asker) error { _, err := cn.RestoreDeletedOp(ph, user, "dev/b", sha, ""); return err },
+		"change": func(user access.Asker) error {
+			_, _, _, err := cn.ChangePageOp(ph, user, "dev/b", "Append to", "", func(old string) (string, error) { return old + "x\n", nil })
+			return err
+		},
+	} {
+		for who, user := range map[string]access.Asker{"a member": access.AsUser("bob"), "one who only reads": reads} {
+			if err := change(user); err == nil {
+				t.Errorf("%s, %s: done", door, who)
+			} else if r, refused := refusal.RefusalOf(err); refused {
+				t.Errorf("%s, %s: refused, %v; want the store's error", door, who, r)
+			}
+		}
+		if err := change(access.AsUser("alice")); err == nil || err.Error() != msgNoPage.With("dev/b").String() {
+			t.Errorf("%s, who doesn't see dev: %v", door, err)
+		}
+	}
+}

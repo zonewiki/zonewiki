@@ -10,6 +10,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -259,7 +260,9 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 // A git that can't say what it keeps refuses, the files taken for unkept,
 // and its error goes to the log, never into the answer; the files are
 // logged once a refusal, not each time End's question asks whether Make
-// private would be done (MakePrivateYes).
+// private would be done (MakePrivateYes). A space whose .git is gone is
+// refused before that, as its pages can't be read, the store's reason in
+// the log once and the answer naming no path.
 func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 	spacesOnDiskOnly(t, "files git doesn't keep, and git's own error (its .git gone)")
 	if _, err := exec.LookPath("git"); err != nil {
@@ -280,11 +283,11 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	log = spacesStderrOf(t, func() { err = makePrivateNow(t, wk, access.AsUser("alice"), "solo") })
-	if err == nil || err.Error() != msgSpaceEndUnkept.With(layouttest.Space("solo")).String() || strings.Contains(err.Error(), wk.Cfg.Data) {
+	if err == nil || err.Error() != pages.MsgFolderMoveUnread.With(layouttest.Space("solo")).String() || strings.Contains(err.Error(), wk.Cfg.Data) {
 		t.Errorf("told %v", err)
 	}
-	if !strings.Contains(log, "the history can't say which files of solo/ it keeps: ") {
-		t.Errorf("git's error not logged: %q", log)
+	if n := strings.Count(log, `Zonewiki: the store "solo" has no repository in its folder`); n != 1 {
+		t.Errorf("the store's reason logged %d times: %q", n, log)
 	}
 }
 

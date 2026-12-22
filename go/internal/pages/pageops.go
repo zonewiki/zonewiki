@@ -36,11 +36,7 @@ func (pg *Pages) WritablePage(user access.Asker, slug string) (string, error) {
 		p = pg.PagePathKey(slug)
 	}
 	there := false
-	if p == "" {
-		if err := pg.pathUnjudged(user, slug, slug); err != nil {
-			return "", err
-		}
-	} else {
+	if p != "" {
 		var err error
 		if there, err = pg.PageInStore(context.Background(), slug); err != nil {
 			return "", err
@@ -54,10 +50,15 @@ func (pg *Pages) WritablePage(user access.Asker, slug string) (string, error) {
 
 // RefuseNotWritable: the refusal of a change to slug user may not make: a
 // viewer's to a shared page says so (RefusedReadOnly), anything else
-// answers as missing, with msg.
+// answers as missing, with msg. The store's error first (pathUnjudged)
+// where it can't say what is at slug, to who sees slug's place: a page
+// whose space can't be read isn't missing.
 func (pg *Pages) RefuseNotWritable(user access.Asker, slug string, msg said) error {
 	if pg.ReadOnly(user, slug) && pg.PageNamed(slug) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, slug))
+	}
+	if err := pg.pathUnjudged(user, slug, slug); err != nil {
+		return err
 	}
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
 }
