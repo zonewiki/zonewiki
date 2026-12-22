@@ -47,7 +47,7 @@ var subjectTakers = map[string][]int{
 	"WriteBothLocked": {3}, "WriteBothSaidLocked": {3}, "archiveStore": {1, 2}, "LandSpaceOwn": {3}, "SpaceStoreOwn": {4}, "listMoveSays": {4}, "listOwnStoreSays": {1},
 	"MovePage": {6}, "moveFolder": {4}, "movedAcrossSaid": {2, 3}, "MoveWithLinks": {5}, "landMove": {6}, "LandPlace": {3}, "MoveListTo": {4},
 	"deletePlaceFolder": {4}, "RemovePlaceFolder": {2}, "placeRemoval": {2},
-	"LandApart": {2}, "landListPlace": {4}, "listMoveSequence": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {3},
+	"LandApart": {2}, "landListPlace": {5}, "listMoveSequence": {1}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {3},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
 	"CommitThere": {2}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {5},
