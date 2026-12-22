@@ -1002,7 +1002,7 @@ The commands give the same answers as the start (`store.FormatRefusalIn`).
 
 | Format | Says |
 |--------|------|
-| 1 | The first: a wiki of Zonewiki 0.9 or older not named yet (this release makes a new wiki in format 4) |
+| 1 | The first: a wiki from before Zonewiki 0.8, with users or not, or one of 0.8 or 0.9 not named yet (this release makes a new wiki in format 4) |
 | 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
 | 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1` (The step to format 3, below) |
 | 4 | Each space its own repository, in a folder at the root named by its key (`main/`, `dev/`, `~/alice/home/`), and none at the root; its format file is `.zone/format`, in no repository; made by `zonewiki format` from format 3 (The switch to format 4, below) or by a start of a new wiki; the one format this release serves (`ReposFormat`, `WikiFormat`) |
@@ -1094,7 +1094,7 @@ This release has no such step: it refuses a wiki in format 1 or 2, sending it to
 
 - a list, a user's `mine` and the shared registry's `all` have their tabs in `tabs`, `mine_tabs` and `all_tabs`, and the tab they open on in `view`, and no `labels` nor `limit`;
 - no list is called `all` or `mine` (List names in `docs/spec/tasks.md`): 0.9 renamed one to `<name>-list`, but one its rename refused, which it logged;
-- an embed says `list=mine`, not `mine=1`, has no `labels=` nor `limit=`, and names the tab it opens on by its name (`view=`).
+- an embed says `list=mine`, not `mine=1`, has no `labels=` nor `limit=`, and a `view=` in it names a filter tab by the tab's name (`view=today` stays where 0.9 didn't find the list).
 
 ### Upgrading from Zonewiki 0.9
 
