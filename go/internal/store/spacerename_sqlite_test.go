@@ -17,8 +17,8 @@ import (
 )
 
 // spaceRenameSQLiteStore: a SQLite store as its test bends it: busy
-// answers ErrBusy to so many landings, unlisted fails every listing, and
-// landing is run before each landing.
+// answers ErrBusy to so many landings, unlisted fails every listing,
+// undrafted every look at the drafts, and landing is run before each landing.
 type spaceRenameSQLiteStore struct {
 	*sqlitestore.Store
 	bend *spaceRenameSQLiteBend
@@ -27,6 +27,7 @@ type spaceRenameSQLiteStore struct {
 type spaceRenameSQLiteBend struct {
 	busy, tries int
 	unlisted    bool
+	undrafted   bool
 	landing     func(s *sqlitestore.Store)
 }
 
@@ -40,6 +41,13 @@ func (s spaceRenameSQLiteStore) Land(ctx context.Context, l storage.Landing) (st
 		s.bend.landing(s.Store)
 	}
 	return s.Store.Land(ctx, l)
+}
+
+func (s spaceRenameSQLiteStore) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	if s.bend.undrafted {
+		return nil, errors.New("no drafts")
+	}
+	return s.Store.Unversioned(ctx, ask)
 }
 
 func (s spaceRenameSQLiteStore) Files() storage.Files {
@@ -156,8 +164,9 @@ func TestSpaceRenameSQLiteIsOneVersion(t *testing.T) {
 	}
 }
 
-// Both keys held, neither, a listing that fails or an entry changed
-// since it was listed: refused, nothing moved, the intent kept.
+// Both keys held, neither, a listing that fails, drafts that can't be
+// read (their writers would go unnamed) or an entry changed since it was
+// listed: refused, nothing moved, the intent kept.
 func TestSpaceRenameSQLiteRefuses(t *testing.T) {
 	other := "# Other\n"
 	land := func(t *testing.T, writes ...storage.Write) func(s *sqlitestore.Store) {
@@ -174,7 +183,8 @@ func TestSpaceRenameSQLiteRefuses(t *testing.T) {
 		"neither": func(t *testing.T, _ *spaceRenameSQLiteBend, s *sqlitestore.Store) {
 			land(t, storage.Write{Rel: "dev/p.md"}, storage.Write{Rel: "dev/_assets/x.png"})(s)
 		},
-		"unlisted": func(_ *testing.T, bend *spaceRenameSQLiteBend, _ *sqlitestore.Store) { bend.unlisted = true },
+		"unlisted":      func(_ *testing.T, bend *spaceRenameSQLiteBend, _ *sqlitestore.Store) { bend.unlisted = true },
+		"drafts unread": func(_ *testing.T, bend *spaceRenameSQLiteBend, _ *sqlitestore.Store) { bend.undrafted = true },
 		"changed since": func(t *testing.T, bend *spaceRenameSQLiteBend, _ *sqlitestore.Store) {
 			bend.landing = land(t, storage.Write{Rel: "dev/p.md", Text: &other})
 		},
@@ -189,7 +199,7 @@ func TestSpaceRenameSQLiteRefuses(t *testing.T) {
 			if there, err := st.SpaceHeld("dev"); name == "unlisted" && (err == nil || there) {
 				t.Errorf("SpaceHeld of what can't be listed: %v, %v; want an error", there, err)
 			}
-			bend.unlisted, bend.landing = false, nil
+			bend.unlisted, bend.undrafted, bend.landing = false, false, nil
 			for _, rel := range spaceRenameSQLiteRels(t, st, spaceRenameJournal) {
 				if name != "both" || rel != "~/alice/journal/a.md" {
 					t.Errorf("%s was moved", rel)

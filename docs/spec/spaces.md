@@ -493,6 +493,7 @@ Old commit messages that name the old place are shown as Zonewiki's words to who
   After Make private the past is the ended space's, which you alone read.
 - **A name made private isn't taken back**: no repository proves that the private space is the one that was ended, so Share… of it is refused as taken, and the question says so: "no one can take its name again, not even you".
 - **A space with nothing in it** has its spaces' files written alone, with no intent; where it held something once, the links to it, the watches and the follows are carried all the same.
+  With no intent no start finishes that: a stop after its files leaves the links, watches and follows not carried yet at the old name for good (what an error leaves is in the log), and the space itself is moved.
 - **A stop** leaves everything at one place or the other, and the next start finishes it, moving the entries at the stage "files" again should a power cut have lost their version (`ZONE_SYNC=off`).
   A database that is busy is asked three times; refused still, or by anything else after the intent, the space keeps its pages where they were and takes no write until the next start finishes the move.
 
