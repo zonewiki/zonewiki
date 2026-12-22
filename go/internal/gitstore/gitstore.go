@@ -107,7 +107,10 @@ func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 // judgeResolved: judge by the way's links followed from / (resolveStrictly)
 // and an lstat: a link on the way that leads somewhere or one at the
 // file's place is ErrNotExist, a file on the way too (throughAFile); any
-// other error (a link loop, one at the file's own place with syscall.ELOOP, a folder it can't look into) is the error.
+// other error (a link loop, a folder it can't look into) is the error. So
+// is a link at the file's own place whose following fails in any way, not
+// by a loop alone (one that leads through a file too), marked
+// syscall.ELOOP; one that leads to nothing stays ErrNotExist.
 func (s *Store) judgeResolved(slug string) (string, fs.FileInfo, error) {
 	target := filepath.Join(s.root, filepath.FromSlash(slug+".md"))
 	resolved, err := resolveStrictly(target)
