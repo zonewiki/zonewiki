@@ -600,13 +600,15 @@ case "${1:-up}" in
         # A Go file stands for its folder's package: go test of the file
         # alone would compile it without the rest of its package.
         go/*.go) p=$(dirname "${1#go/}"); pkgs+=("./$p") named=1; shift ;;
-        go/*) p=${1#go/}; pkgs+=("./${p%/}") named=1; shift ;;
+        # Only dots and slashes before the end: the root, however spelled.
+        go/*) p=${1#go/}; [[ $p =~ [^./] ]] || { p=${p##*/} p=${p:-.}; }; pkgs+=("./${p%/}") named=1; shift ;;
         tests/*) pyargs+=("$1") named=1; shift ;;
         *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE, -k EXPR, -shuffle, -count nor -noguards." >&2; exit 1 ;;
       esac
     done
     if [[ -n $noguards ]]; then
       [[ -n $gorun ]] || { echo "./run.sh quick: -noguards needs -run: a whole package's run is a check, and has the guards." >&2; exit 1; }
+      [[ -z $named || ${#pkgs[@]} -gt 0 ]] || { echo "./run.sh quick: -noguards needs a Go package: test files alone run no guards." >&2; exit 1; }
       ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with the root package: it holds the guards." >&2; exit 1; }
     fi
     if [[ -z $named ]]; then

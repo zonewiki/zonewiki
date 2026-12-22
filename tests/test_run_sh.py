@@ -685,12 +685,20 @@ def test_quick_noguards_is_refused_without_run(sandbox):
     assert not log.exists()
 
 
-@pytest.mark.parametrize("root", ["go", "go/", "go/.", "go/main.go", "go/..."])
+@pytest.mark.parametrize("root", ["go", "go/", "go/.", "go//", "go/./.", "go/main.go", "go/..."])
 def test_quick_noguards_is_refused_with_the_root_package(sandbox, root):
     repo, env, log = sandbox
     r = subprocess.run(["./run.sh", "quick", "go/internal/wiki", root, "-run", "Move", "-noguards"], cwd=repo,
                        env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 1 and "it holds the guards" in r.stderr, r.stderr
+    assert not log.exists()
+
+
+def test_quick_noguards_is_refused_with_test_files_alone(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", "tests/test_x.py", "-run", "Move", "-noguards"], cwd=repo, env=env,
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "-noguards needs a Go package" in r.stderr, r.stderr
     assert not log.exists()
 
 
