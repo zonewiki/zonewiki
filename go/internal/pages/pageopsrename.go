@@ -122,28 +122,19 @@ func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newS
 }
 
 // CheckFolderMove: why user can't move folder to newFolder, if not; else
-// the files of the pages in it. A space's own folder or one above it
-// (SpaceTop) isn't moved: Move folder… doesn't offer it, and rename_page
-// is refused it here (folderTopRefused). Then CheckFolderPages.
+// the files of the pages in it that go (movingPages). A space's own folder
+// or one above it isn't moved, but for user's own private space's
+// (SpaceTop): Move folder… doesn't offer it, and rename_page is refused it
+// here. Then CheckFolderPages.
 func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	if pg.SpaceTop(user, folder) {
-		return nil, pg.folderTopRefused(user, folder)
+		return nil, refusal.Refuse(msgFolderSpaceTop, folder)
 	}
 	return pg.CheckFolderPages(user, folder, newFolder, yes)
 }
 
-// folderTopRefused: why the folder, a space's own or one above it
-// (SpaceTop), isn't moved: user's own private space's (OwnPrivateTop)
-// says what moves it; any other the space's own folder's words.
-func (pg *Pages) folderTopRefused(user access.Asker, folder string) error {
-	if pg.OwnPrivateTop(user, folder) {
-		return refusal.Refuse(msgFolderPrivateTop, folder)
-	}
-	return refusal.Refuse(msgFolderSpaceTop, folder)
-}
-
-// CheckFolderPages: CheckFolderMove of a folder that isn't a space's own:
+// CheckFolderPages: CheckFolderMove without its look at a space's folder:
 // why not, if not; else the files of the pages. Each page is asked where
 // it is and where it lands (CanWrite of both; one of a place they see but don't write, a space
 // they read alone, refused as that place says: ReadOnlyWhy); a move to
@@ -178,7 +169,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	default: // NameRefused, NameUnseen and any other: none to them (fail closed)
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	}
-	pages, listErr := pg.folderPages(context.Background(), folder)
+	pages, listErr := pg.movingPages(context.Background(), user, folder)
 	if listErr != nil && !storage.OnlySkipped(listErr) {
 		return nil, listErr
 	}

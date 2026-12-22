@@ -1,11 +1,6 @@
 package pages
 
-import (
-	"strings"
-	"testing"
-
-	"zonewiki/internal/access"
-)
+import "testing"
 
 // The homes never renamed or deleted are where the layout keeps them: the
 // wiki's, a user's personal space's, a made space's and a private space's;
@@ -36,33 +31,6 @@ func TestProtectedHomesAreTheLayouts(t *testing.T) {
 				if pg.IsProtected(slug) {
 					t.Errorf("%s: protected", slug)
 				}
-			}
-		})
-	}
-}
-
-// A private space's own folder isn't moved by Move folder…: its user is
-// told what moves a private space (Share… or Remove on Spaces); anyone
-// else, for whom the name is a store's all the same, is told it is a
-// space's own folder.
-func TestProtectedHomesFolderTopRefusal(t *testing.T) {
-	t.Parallel()
-	const private, spaceTop = "Share… or Remove on Spaces", "is a space's own folder"
-	for _, c := range []struct {
-		name, folder string
-		pg           func(*testing.T) *Pages
-		user         string
-		want         string
-	}{
-		{"SpaceStores, alice", "~/alice/journal", movedLinksSaidPages, "alice", private},
-		{"SpaceStores, bob", "~/alice/journal", movedLinksSaidPages, "bob", spaceTop},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			pg := c.pg(t)
-			_, err := pg.CheckFolderMove(access.AsUser(c.user), c.folder, c.folder+"2", "")
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("%s moves %s: %v; want %q", c.user, c.folder, err, c.want)
 			}
 		})
 	}

@@ -1703,16 +1703,18 @@ func ReplaceName(msg, name, as string) string {
 }
 
 // SpaceTop: folder is a space's own folder or one above it, which Move
-// folder… doesn't move: by its names alone (SpaceTopByName), and user's
-// own private space's folder (OwnPrivateTop).
+// folder… doesn't move: by its names alone (SpaceTopByName), but for
+// user's own private space's folder (OwnPrivateTop), whose pages are
+// theirs alone to move.
 func (ac *Access) SpaceTop(user Asker, folder string) bool {
-	return ac.SpaceTopByName(folder) || ac.OwnPrivateTop(user, folder)
+	return ac.SpaceTopByName(folder) && !ac.OwnPrivateTop(user, folder)
 }
 
 // OwnPrivateTop: folder is a private space's own folder (privateTop) and
 // the space is user's own: to anyone else that is a folder of a user's,
 // not there for them, so what they are answered is a missing folder's, as
-// for any other of it. By the name's shape and the asker alone, under
+// for any other of it. False of a closed one, which is no one's, and to a
+// connection without user's Private. By the name's shape and the asker alone, under
 // either layout (SpaceTopByName is true of it too under SpaceStores).
 func (ac *Access) OwnPrivateTop(user Asker, folder string) bool {
 	return ac.privateTop(folder) && ac.Own(ac.PlaceOf(folder+"/x"), user)

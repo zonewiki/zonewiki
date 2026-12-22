@@ -181,15 +181,17 @@ func TestAPrivateSpacesFileIsTakenUp(t *testing.T) {
 }
 
 // Move folder…'s refusal of a space's own folder goes by the folder's name
-// alone, whoever asks and whether the space is there or not: so its answer
-// tells no one which private spaces alice has.
+// alone, whoever asks and whether the space is there or not, so its answer
+// tells no one which private spaces alice has; only alice's own private
+// space is no such top to her, while it is open and her connection has her
+// Private.
 func TestAPrivateSpacesTopIsASpacesTop(t *testing.T) {
 	ac := spacesWiki(t)
-	check := func(when string) {
+	check := func(when string, hers bool) {
 		t.Helper()
 		for _, who := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana"), {Name: "alice", NoPrivate: true}} {
 			for folder, want := range map[string]bool{
-				"~/alice/journal":      true,
+				"~/alice/journal":      !hers || who.Name != "alice" || who.NoPrivate,
 				"~/alice/other":        true, // no space of hers
 				"~/alice/Journal":      false,
 				"~/alice/journal/a":    false,
@@ -205,9 +207,11 @@ func TestAPrivateSpacesTopIsASpacesTop(t *testing.T) {
 			}
 		}
 	}
-	check("without a file")
+	check("without a file", false)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	check("with its file")
+	check("with its file", true)
+	writeSpace(t, ac, "~alice/journal", "title = Journal\nended = yes\n")
+	check("closed", false)
 }
 
 // The setter's name check: a file named index, or a name only a page or

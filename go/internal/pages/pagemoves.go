@@ -5,10 +5,14 @@ package pages
 
 import (
 	"context"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -79,8 +83,8 @@ func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func(
 	}
 }
 
-// MoveFolder moves every page in a folder (and its subfolders) to
-// newFolder, as MovePage does for one, all in one landing of user's (the
+// MoveFolder moves every page in a folder (and its subfolders; but a
+// private space's untouched home, movingPages) to newFolder, as MovePage does for one, all in one landing of user's (the
 // links elsewhere than where the pages went, or user doesn't write,
 // re-pointed in Zonewiki's right after, a landing per place: landTheirs): returns the
 // (slug, new slug) moves, A–Z, and the files whose links changed
@@ -96,7 +100,7 @@ func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 	}
 	var moves, pairs [][2]string
 	moved, paths := map[string]string{}, map[string]string{}
-	pages, err := pg.folderPages(context.Background(), folder)
+	pages, err := pg.movingPages(context.Background(), user, folder)
 	switch {
 	case storage.OnlySkipped(err):
 		return nil, nil, pg.folderUnread(folder, err)
@@ -120,6 +124,42 @@ func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 		return moves, changed, err
 	}
 	return moves, changed, linkErr
+}
+
+// movingPages: the pages a move of folder by user takes along, for its
+// check and for the move alike: every one in it (folderPages, its error
+// too), but of user's own private space (OwnPrivateTop) the home as
+// Zonewiki wrote it, which says that they alone see it, and stays with the
+// space. Refused where that home is the only page, and where it couldn't
+// be read, so whether it stays can't be told.
+func (pg *Pages) movingPages(ctx context.Context, user access.Asker, folder string) ([]pagefiles.PageFile, error) {
+	pages, err := pg.folderPages(ctx, folder)
+	if err != nil || !pg.OwnPrivateTop(user, folder) {
+		return pages, err
+	}
+	home := place.IndexOf(folder)
+	at := slices.IndexFunc(pages, func(p pagefiles.PageFile) bool { return p.Slug == home })
+	if at < 0 {
+		return pages, nil
+	}
+	text, err := pg.ReadPage(ctx, home)
+	switch {
+	case err != nil:
+		return nil, pg.folderUnread(folder, err)
+	case !untouchedPrivateHome(text):
+		return pages, nil
+	case len(pages) == 1:
+		return nil, refusal.Refuse(msgFolderOnlyHome, pg.PrivateSpaceTitle(user, path.Base(folder)))
+	}
+	return slices.Delete(pages, at, at+1), nil
+}
+
+// untouchedPrivateHome: text is a private space's home as Zonewiki wrote
+// it, under the title it names itself: the space's may have changed since,
+// which leaves its home as it was.
+func untouchedPrivateHome(text string) bool {
+	title, _, _ := strings.Cut(strings.TrimPrefix(text, "# "), "\n")
+	return text == access.PrivateSpaceHomeText(title)
 }
 
 // folderPages: the pages in folder and below, A–Z, each with its file, as

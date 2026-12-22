@@ -87,7 +87,7 @@ const (
 	msgFolderAlreadyCalled  message = "The folder is already called %s"
 	msgFolderIntoItself     message = "%s/ can't move into a folder inside itself"
 	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
-	msgFolderPrivateTop     message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
+	msgFolderOnlyHome       message = "Nothing was moved: %s holds no page but its home"
 	msgNoFolder             message = "No folder %q"
 	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder that is in no space. Move the pages one by one."
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"

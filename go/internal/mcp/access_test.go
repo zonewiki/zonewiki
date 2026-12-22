@@ -413,8 +413,8 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 }
 
 // rename_page refuses a space's own folder as Move folder… does
-// (CheckFolderMove): a made space's, saying it is one, and the asker's
-// private space's, saying what moves it; nothing moves.
+// (CheckFolderMove), saying it is one; alice's private space's is to bob no
+// page, as one she hasn't; nothing moves.
 func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
@@ -432,14 +432,15 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 			}
 		})
 	}
-	for folder, want := range map[string]string{
-		"dev/":             "is a space's own folder",
-		"~/alice/journal/": "Share… or Remove on Spaces moves a private space",
-	} {
+	bob := access.AsUser("bob")
+	for folder, c := range map[string]struct {
+		who  access.Asker
+		want string
+	}{"dev/": {alice, "dev/ is a space's own folder"}, "~/alice/journal/": {bob, `No page "~/alice/journal/"`}, "~/alice/nope/": {bob, `No page "~/alice/nope/"`}} {
 		_, err := writeHeld(tl, (*Tools).renamePageTool, jsonobj.Obj{"slug": json.RawMessage(strconv.Quote(folder)),
-			"new_slug": json.RawMessage(`"~/alice/home/moved"`)}, "", alice)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", folder, err)
+			"new_slug": json.RawMessage(`"main/moved"`)}, "", c.who)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s by %s: %v", folder, c.who.Name, err)
 		}
 	}
 	for _, slug := range []string{"dev/a", "~/alice/journal/day"} {

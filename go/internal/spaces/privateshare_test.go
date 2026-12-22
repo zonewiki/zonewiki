@@ -194,27 +194,6 @@ func TestSharePrivateIntoAnExistingSpaceIsTaken(t *testing.T) {
 	}
 }
 
-// rename_page's folder move (CheckFolderMove) refuses a space's own
-// folder, a made one and the asker's private one, with the words that
-// say what moves it; a folder in it moves.
-func TestAFolderMoveRefusesASpacesOwnFolder(t *testing.T) {
-	wk := sharedJournal(t)
-	alice := access.AsUser("alice")
-	spacesWritePages(t, wk, layouttest.Space("dev", "a/b"))
-	storetest.GitOn(t, wk.Store, "dev")
-	for folder, want := range map[string]string{
-		layouttest.Space("dev"):                "dev/ is a space's own folder",
-		layouttest.Private("alice", "journal"): "Share… or Remove on Spaces moves a private space",
-	} {
-		if _, err := wk.CheckFolderMove(alice, folder, layouttest.Own("alice", "elsewhere"), ""); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", folder, err)
-		}
-	}
-	if _, err := wk.CheckFolderMove(alice, layouttest.Space("dev", "a"), layouttest.Space("dev", "c"), ""); err != nil {
-		t.Errorf("a folder in a space: %v", err)
-	}
-}
-
 // Share… runs whole in one request, as the route runs it: the made space's
 // file a running request doesn't take up yet, the pages still move under
 // it, and once the request ends bob sees them; the home Zonewiki wrote for

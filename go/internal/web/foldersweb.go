@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
@@ -160,12 +161,14 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 
 // folderMoveAsk: the folder view's Move folder… for folder, nil where it
 // is no folder of a space but the space's own (the wiki's top, a space's
-// folder), a folder of no one's or the asker writes in no space. to: the folder a move went back
+// folder; the asker's own private space's is one to move), a folder of no
+// one's or the asker writes in no space. to: the folder a move went back
 // with (moveFolderRoute), its values in the query; its refusal or question
 // is put again from it (CheckFolderMove, as renameAsk does a page's), the
 // dialog open with the space it lies in chosen; an empty one too (no folder
 // given: the operation's refusal). Without to, the folder's own space and
-// path.
+// path; of a private space's own folder, which can't move into itself, the
+// space's name in the personal space, which no one new sees.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, refused string) *folderMove {
 	own, kept := sv.wk.Store.Layout().Folder(sv.wk.Access.PlaceIn(folder))
 	if !kept {
@@ -176,6 +179,10 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 		return nil
 	}
 	m := &folderMove{Targets: targets, Space: own, Path: strings.TrimPrefix(folder, own+"/")}
+	if own == folder {
+		m.Targets = slices.DeleteFunc(targets, func(t access.FolderTarget) bool { return t.Folder == own })
+		m.Space, m.Path = sv.wk.Access.PrivateFolder(user), path.Base(folder)
+	}
 	if len(tos) == 0 || tos[0] == folder {
 		return m
 	}
@@ -206,7 +213,8 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 // dialog says it again (folderMoveAsk), so no words of a request are shown
 // as the wiki's; confirmed: the yes to the question it put, its digest
 // with it, so a question changed since asks again. A space's own folder,
-// which the view doesn't offer, is a bad request. Nothing in sharing mode.
+// which the view doesn't offer (but the asker's own private space's), is a
+// bad request. Nothing in sharing mode.
 func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	folder := r.PathValue("path")
 	// Sharing mode: refused before anything is asked, as Tell is, since the

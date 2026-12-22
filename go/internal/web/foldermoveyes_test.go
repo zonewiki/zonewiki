@@ -77,3 +77,35 @@ func TestFolderMoveYesCountsForNoOtherTarget(t *testing.T) {
 		t.Errorf("a yes to another target changed %v", changed)
 	}
 }
+
+// folderMoveJournal: linksDoorsWiki with alice's private space journal,
+// its pages those of journal, and a history.
+func folderMoveJournal(t *testing.T, journal map[string]string) *linksDoors {
+	t.Helper()
+	pages := map[string]string{"dev/x": "# X\n"}
+	for inner, text := range journal {
+		pages["~/alice/journal/"+inner] = text
+	}
+	d := &linksDoors{t: t, l: place.SpaceStores, wk: wikitest.New(t, pages)}
+	wikitest.OnSpaceStores(t, d.wk, "main", "dev", "ops", "~/alice/home", "~/alice/journal")
+	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob", "carol:ops")
+	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Journal\n")
+	storetest.GitOn(t, d.wk.Store)
+	d.h = web(d.wk).NewHandler()
+	return d
+}
+
+// The folder view of alice's own private space offers to move all of it:
+// to the spaces she writes in but itself, her personal space chosen, whom
+// no one new sees, under the space's name.
+func TestFolderMoveOffersOnesOwnPrivateSpaceWhole(t *testing.T) {
+	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
+	const at = "/folder/~/alice/journal"
+	if form := folderMoveForm(d, at); form.Get("space") != "~/alice/home" || form.Get("path") != "journal" {
+		t.Errorf("the dialog opens with %v, want her personal space and the path journal", form)
+	}
+	body := d.do("alice", "GET", at, nil).Body.String()
+	if !strings.Contains(body, `<option value="dev">`) || strings.Contains(body, `<option value="~/alice/journal"`) {
+		t.Errorf("the dialog's spaces: want dev, not the space itself: %.300s", body)
+	}
+}

@@ -2268,19 +2268,20 @@ def test_new_lists_for_offers_no_space_one_reads_alone(client, space_list, monke
 
 
 
-def test_a_private_space_is_its_users_and_its_top_doesnt_move(client, git_wiki_dir, monkeypatch):
+def test_a_private_space_is_its_users_and_its_top_moves_asked(client, git_wiki_dir, monkeypatch):
     """alice finds her private space: its pages, its home in her Private menu,
-    and Move folder… neither offered on its top nor
-    taken there (400, as a made space's top), while on trips/ in it it is."""
+    and Move folder… offered on its top as on trips/ in it, the move to
+    other people asked first, nothing moved."""
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
     page = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
     assert SECRET in page and re.search(r'href="/private"[^>]*aria-current', page), "its page is in Private"
     assert f'<a href="/page/{JOURNAL}/index" role="menuitem">' in page, "its home in her Private menu"
-    assert "Move folder…" not in client.get(f"/folder/{JOURNAL}", headers=HOST).data.decode()
-    assert "Move folder…" in client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode()
+    for folder in (JOURNAL, f"{JOURNAL}/trips"):
+        assert "Move folder…" in client.get(f"/folder/{folder}", headers=HOST).data.decode(), folder
     resp = client.post(f"/move-folder/{JOURNAL}", data={"space": "main", "path": "out"}, headers=HOST)
-    assert resp.status_code == 400 and (wiki / JOURNAL / "diary.md").exists()
+    assert resp.status_code == 302 and resp.headers["Location"] == f"/folder/{JOURNAL}?move_to=main/out"
+    assert (wiki / JOURNAL / "diary.md").exists() and not (wiki / "main/out").exists()
 
 
 def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkeypatch):

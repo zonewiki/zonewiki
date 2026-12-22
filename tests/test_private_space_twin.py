@@ -15,8 +15,7 @@ from tests.test_places import (MCP_READS, JOURNAL, MCP_WRITES, PRIVATE_SPACE_PLA
                                _answer, _in_journal_routes, _in_journal_tools, ask, sign_in)
 
 # Besides the probes of tests/test_places.py, Move folder… on the space's own
-# folder, which alice is refused as a space's top and bob as a folder that
-# isn't there.
+# folder, which alice may move and bob is refused as any space's top.
 ROUTES = _in_journal_routes(READS) + _in_journal_routes(WRITES) + [
     ("POST /move-folder/<path>", "POST", f"/move-folder/{JOURNAL}", {"data": {"space": "", "path": "out"}}),
     ("GET /folder/<path>", "GET", f"/folder/{JOURNAL}", {"query_string": {"move_to": "out"}})]

@@ -124,11 +124,27 @@ A folder becomes a space this way: make the space on **Spaces**, then move the f
 It is offered for a folder in a space where you write, when you write in some space; a dialog chooses the space (those you write in, as Move to space… offers them) and the folder's path there.
 It is a move to another space and asked as one (Moving a page to another space, below): the question says who will and who no longer will see the pages, and **Yes, move it** is the yes to that question alone, so one changed since asks again.
 Each page is asked where it is and where it lands, as the assistant's folder move asks it, and links follow as for a page.
-**A space's own folder is never moved by it, nor by an assistant's `rename_page`** (one check, `CheckFolderMove`, "is a space's own folder"): the wiki's top, `<name>`, `~/<user>`, `~/<user>/home` and a private space's `~/<user>/<name>` are known by the path's shape alone, as spelled (`SpaceTopByName`), so the answer is the same whether such a space or user exists or not.
-Only for a private space of your own does it say more: "Share… or Remove on Spaces moves a private space" (`OwnPrivateTop`).
+**A space's own folder is not moved by it, nor by an assistant's `rename_page`**, but for a private space of your own (next section; one check, `CheckFolderMove`, "is a space's own folder"): the wiki's top, `<name>`, `~/<user>`, `~/<user>/home` and a private space's `~/<user>/<name>` are known by the path's shape alone, as spelled (`SpaceTopByName`), so to anyone else the answer is the same whether such a space or user exists or not.
 Not offered, and refused, in sharing mode; a folder you find nothing in is refused as one that doesn't exist.
 A folder holding something the files can't list (a folder below that can't be read, a page's name on what is no file) moves nothing: "Nothing was moved: … holds a page that couldn't be read", the entries named only in the log; Share…, Make private and a space's end, which move a space's folder whole, are refused the same way.
 Its dialog and route are in The folder view in `docs/spec/navigation.md`.
+
+### Moving all of a private space's pages
+
+**Move folder…** on the top of a private space of your own (`~/<you>/journal`), or an assistant's `rename_page` of that folder, moves all of its pages at once: into a folder of another space, or into its top with no folder given (the main space takes a folder).
+It is the same move, asked once for all the pages with who will see them; it is offered for an open private space alone, to its user, and to a connection given your Private (`SpaceTop`, `OwnPrivateTop`).
+**The space stays**, open and empty, with its name and title: the move takes its pages, not the space.
+
+| What is in it | |
+|---|---|
+| Its pages, those in subfolders too | go |
+| Its home, still as Zonewiki wrote it | stays, as it says that you alone see the space (`untouchedPrivateHome`: its text, whatever title it was written with); a space that holds nothing else moves nothing: "Nothing was moved: Journal holds no page but its home" |
+| Its home, changed by you | goes, to `<folder>/index`; the next visit of the space makes a new one. Where the target has a home, as a space's top mostly has, the move is refused naming it: choose a folder |
+| A guide | goes where you may write a guide, else the whole move is refused |
+| Uploads its pages show | copied along, as in every move between spaces |
+| Files no page shows, its task lists, its history and Deleted Pages | stay, yours alone as before; the history is there as long as the space is |
+
+One function lists the pages that go, for the check and for the move (`movingPages`), so the question is about what moves.
 
 ### Managing a space
 

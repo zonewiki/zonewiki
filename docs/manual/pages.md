@@ -187,6 +187,11 @@ Links to it follow, and the page's own relative links are adjusted so they still
 A whole folder moves from its page list (click a folder in the breadcrumb): **Move folder…** takes the space to move it to and the folder's name there.
 Keep the space and change the name to rename the folder; a move to another space asks first, as a page's does ([Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
 
+All pages of a private space move the same way: click the space in the breadcrumb of one of its pages, then **Move folder…**.
+Leave the folder empty to put them at the top of the space you choose (the main space needs a folder).
+The private space itself stays, with its task lists, its history and any file no page shows, still seen by you alone.
+Its home page stays too if you never changed it.
+
 ## Sharing a page with more people
 
 Where a page is kept says who sees it, so sharing a page means moving it.
