@@ -2078,6 +2078,7 @@ A guide keeps its text unless the renamer writes it, and an assistant's connecti
 A private list's is renamed only in its owner's personal space.
 Refused with nothing changed: a tasks file, a registry or a page that can't be read, a listing of the pages that fails or skips a folder it can't go into (`PartPages`, `TestARenameRefusesAFolderItCantList`: the pages there would keep the old address; a page's name on something that is no file, which has no text to rewrite, is left out, as a list shown leaves it out), and a registry changed by hand since it was read (`pendRegistries`).
 Only the spaces whose readers all see the list are read for it, so a space that can't be read refuses the rename of those lists alone (of a list of the main space, whose name every space's pages may hold, for everyone).
+A page there that its user doesn't see, whose space can't say what is uncommitted or commit it first, keeps the old address, in the log alone: a refusal would tell that a page there names the list (`keepListPages`); the rest of the rename or move is done.
 Text not yet in git is committed first (`KeepPendingPages`).
 
 #### Deleting a list

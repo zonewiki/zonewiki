@@ -723,19 +723,24 @@ func (pg *Pages) UndoStampNow(s undoStep) (storage.Stamp, error) {
 // UploadsAsLeft: ApplyUndo's check that each upload of
 // plan is still as these changes left it (refused where one changed
 // since, or holds what isn't committed, or git can't say).
-func (pg *Pages) UploadsAsLeft(plan *UndoPlan, uploads int) error {
+func (pg *Pages) UploadsAsLeft(plan *UndoPlan) error {
 	type lookups struct {
 		history history.FileHistory
 		dirty   Uncommitted
 	}
-	of := map[storage.StoreKey]lookups{} // each store's, asked once
+	of, uploads := map[storage.StoreKey]lookups{}, map[storage.StoreKey][]string{} // each store's, asked once
+	for _, s := range plan.Steps {
+		if s.Upload != "" {
+			uploads[s.store] = append(uploads[s.store], s.Upload)
+		}
+	}
 	for _, s := range plan.Steps {
 		if s.Upload == "" {
 			continue
 		}
 		key := s.store
 		if _, ok := of[key]; !ok {
-			h, d, err := pg.UndoLookups(key, shasIn(plan.Commits, key), uploads)
+			h, d, err := pg.UndoLookups(key, shasIn(plan.Commits, key), uploads[key])
 			if err != nil {
 				return err
 			}
@@ -764,15 +769,16 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan, uploads int) error {
 const UndoBatch = 20
 
 // UndoLookups: how UndoChangesOp asks, for files of the changes shas
-// (the store key's, as an undo's all are),
+// (rels, the store key's, as an undo's all are) by the versions shas,
 // what changed each since and whether it holds what isn't committed: at
 // once for more than UndoBatch files, else file by file (nil history,
 // nil set). Where the history can't say what changed since or what isn't
 // committed, an error: the undo is refused, nothing written (it would
-// write over that text). No shas: file by file too, as no store's
+// write over that text). What isn't committed is asked of the files' spaces
+// alone (undoScope). No shas: file by file too, as no store's
 // history is named (an undo always has some).
-func (pg *Pages) UndoLookups(key storage.StoreKey, shas []string, files int) (history.FileHistory, Uncommitted, error) {
-	if files <= UndoBatch || len(shas) == 0 {
+func (pg *Pages) UndoLookups(key storage.StoreKey, shas, files []string) (history.FileHistory, Uncommitted, error) {
+	if len(files) <= UndoBatch || len(shas) == 0 {
 		return nil, nil, nil
 	}
 	ctx := context.Background()
@@ -784,7 +790,7 @@ func (pg *Pages) UndoLookups(key storage.StoreKey, shas []string, files int) (hi
 	if err != nil {
 		return nil, nil, err
 	}
-	held, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
+	held, err := h.Unversioned(ctx, storage.UnversionedAsk{In: pg.undoScope(files)})
 	if err != nil {
 		return nil, nil, shared.PendingUnknown(err)
 	}
@@ -793,6 +799,22 @@ func (pg *Pages) UndoLookups(key storage.StoreKey, shas []string, files int) (hi
 		set[u.Rel] = true
 	}
 	return since, set, nil
+}
+
+// undoScope: the spaces the files rels lie in, whole, so that one that
+// can't be read refuses no undo elsewhere; the whole wiki where it is one
+// part (OneStore), or for a file in none, which is never passed over.
+func (pg *Pages) undoScope(rels []string) storage.Scope {
+	var parts []string
+	for _, rel := range rels {
+		part, ok := pg.PartOf(filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)))
+		if !ok || part == "" {
+			return storage.Whole()
+		}
+		parts = append(parts, part)
+	}
+	slices.Sort(parts)
+	return storage.Under(slices.Compact(parts)...)
 }
 
 // undoFilesSince: for every file, the versions that changed it from the

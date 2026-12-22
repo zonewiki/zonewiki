@@ -144,10 +144,14 @@ func (pg *Pages) pendingIn(ph shared.PagesHeld, user access.Asker, part string, 
 }
 
 // pendingFirst: what others than user left uncommitted in own and links
-// (CommitOthersDrafts), asked part by part, nothing written; unasked: the
+// (CommitOthersDrafts), asked part by part, nothing written (nothing
+// without a history, which there is nothing to commit to); unasked: the
 // parts that couldn't say, holding files of links alone, in a place user
 // doesn't see (each logged). Any other that couldn't say is the error.
 func (pg *Pages) pendingFirst(ph shared.PagesHeld, user access.Asker, own, links []string) (o pendingOthers, unasked []string, err error) {
+	if !pg.Cfg.Caps.History {
+		return o, nil, nil
+	}
 	o.drafts = map[string]string{}
 	rels, needed := map[string][]string{}, map[string]bool{}
 	for i, p := range slices.Concat(own, links) {
@@ -199,9 +203,6 @@ func lastOtherWriter(writers []string, user string) string {
 func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, own, links []string) (unasked []string, err error) {
 	if err := pg.CheckHeld(ph, "CommitOthersDrafts"); err != nil {
 		return nil, err
-	}
-	if !pg.Cfg.Caps.History {
-		return nil, nil // nothing to commit to
 	}
 	o, unasked, err := pg.pendingFirst(ph, user, own, links)
 	if err != nil {

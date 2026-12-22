@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"database/sql"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // brokenListWiki: alice in zeta, bob in dev and zeta, carol in dev alone,
@@ -127,5 +130,67 @@ func TestAListsRenameAsksOnlyTheSpacesItsNameFollowsIntoOnSQLiteToo(t *testing.T
 				}
 			})
 		}
+	}
+}
+
+// A page of dev naming the list of the main space, dev's git broken: who
+// doesn't see dev renames the list as if no page there named it, dev's page
+// left as it is; who sees dev is refused, nothing renamed.
+func TestAListsRenameTellsNoOneOfAPageTheyDontSee(t *testing.T) {
+	for _, sees := range []bool{false, true} {
+		t.Run(fmt.Sprintf("sees dev %v", sees), func(t *testing.T) {
+			cn := brokenListWiki(t, "objects")
+			if sees {
+				writeSpace(t, cn, "dev", "members = bob, carol, dana\n")
+			}
+			named := "# B\n\n[[tasks: list=main/hall]]\n"
+			movesPutFile(t, cn, "dev/b.md", []byte(named))
+			done, err := cn.RenameListOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/hall", "plank", "")
+			if (err != nil) != sees {
+				t.Errorf("%+v, %v; refused wanted: %v", done, err, sees)
+			}
+			if text, _, err := cn.PageStore().Read(t.Context(), "main/p"); err != nil || strings.Contains(text, "plank") == sees {
+				t.Errorf("main/p: %q, %v", text, err)
+			}
+			if text, _, err := cn.PageStore().Read(t.Context(), "dev/b"); err != nil || text != named {
+				t.Errorf("dev/b: %q, %v", text, err)
+			}
+		})
+	}
+}
+
+// The same for a list's move to the main space, which a page of dev names.
+func TestAListsMoveTellsNoOneOfAPageTheyDontSee(t *testing.T) {
+	cn := brokenListWiki(t, "objects")
+	named := "# B\n\n[[tasks: list=zeta/board]]\n"
+	movesPutFile(t, cn, "dev/b.md", []byte(named))
+	var err error
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		cn.TaskFiles.Lock()
+		defer cn.TaskFiles.Unlock()
+		err = cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "board", Owner: taskmodel.SpaceOwner("zeta")}, taskmodel.SharedOwner(), "Move", "", nil, nil)
+	})
+	if err != nil {
+		t.Error(err)
+	}
+	if text, _, err := cn.PageStore().Read(t.Context(), "zeta/p"); err != nil || strings.Contains(text, "zeta/board") {
+		t.Errorf("zeta/p: %q, %v", text, err)
+	}
+	if text, _, err := cn.PageStore().Read(t.Context(), "dev/b"); err != nil || text != named {
+		t.Errorf("dev/b: %q, %v", text, err)
+	}
+}
+
+// The catch-up before a task write refuses by itself where a file's writer
+// can't be read, whatever the landing after it would say, and asks of no
+// other file.
+func TestTheCatchUpRefusesWhereAWriterCantBeReadOnSQLiteToo(t *testing.T) {
+	cn := brokenListWiki(t, "modified")
+	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
+	if err := cn.CatchUpTasks([]string{at("zeta/p.md"), at("dev/n.md")}); err == nil {
+		t.Error("dev's draft, whose writer can't be read: no error")
+	}
+	if err := cn.CatchUpTasks([]string{at("zeta/p.md")}); err != nil {
+		t.Errorf("zeta's file: %v", err)
 	}
 }

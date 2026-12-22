@@ -387,7 +387,7 @@ func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *l
 	filed := func([]taskfiles.File) (taskfiles.TaskLanding, error) {
 		return tk.TaskFiles.PlanFiledLocked([]access.Owner{l.Owner}, func(t *taskfiles.Task) { plan.renameTask(l.Owner, follows, t) })
 	}
-	err = listsLanded(tk.landListPlace(ph, user, plan, own, commitwords.ListRenamed.Say(l.Name, name), suffix, filed))
+	err = listsLanded(tk.landListPlace(ph, user, plan, own, theirs, commitwords.ListRenamed.Say(l.Name, name), suffix, filed))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
@@ -545,13 +545,14 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 // moved, PlanBothLocked: refused whole where one of the files can't be
 // read), its registries (WithPendingLocked), its pages, each expecting
 // its read's stamp; what every page of the plan held uncommitted kept
-// first (KeepPendingPages). It asks no room, as no edit does. Where the
+// first (keepListPages, which takes from theirs the pages it leaves). It
+// asks no room, as no edit does. Where the
 // place it leaves is kept in another store than the one it goes to, it
 // lands as a sequence (listMoveSequence), the registry it leaves written
 // last (registryLast): the new store's part first, then the old one's.
 // Made in part there, it answers shared.ErrTasksMadeInPart: not saved;
 // its tasks settled with the store's own answer.
-func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, message, suffix string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, theirs []shared.PlaceLanding, message, suffix string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
 	tl, err := tasks(own.Tasks)
 	if err == nil {
 		tl, err = tk.TaskFiles.WithPendingLocked(tl, own.Regs...)
@@ -567,26 +568,56 @@ func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *lis
 		tl.Writes, seq = tk.registryLast(plan.l.Owner, tl.Writes), tk.listMoveSequence(plan, message)
 	}
 	var files []shared.FileLand
-	paths := make([]string, len(plan.Pages))
 	for _, f := range own.Pages {
 		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: own.At[f.Path]})
 	}
-	for i, p := range plan.Pages {
-		paths[i] = p.Path
-	}
-	what := "renaming"
-	if plan.to != plan.l.Owner {
-		what = "moving" // its name alone: every reader of these pages sees the list by it there
-	}
-	keep := func() error {
-		_, err := tk.KeepPendingPages(ph, paths, "pages before "+what+" list #"+plan.l.Name)
-		return err
-	}
+	keep := func() error { return tk.keepListPages(ph, user, plan, own, theirs) }
 	_, landed, err := tk.LandFiles(ph, user, files, shared.FileWrites{First: keep, Asked: true, Tasks: tl, Sequence: seq}, store.Landing{User: user.Name, Message: message + suffix, AsksNoRoom: true})
 	if tl.Settle != nil {
 		tl.Settle(landed.D, cmp.Or(landed.Err, err))
 	}
 	return err
+}
+
+// keepListPages: what the pages of plan held uncommitted kept
+// (KeepPendingPages), before anything of it lands. First, together, those
+// of the list's landing (own) and of the places user sees: one that can't
+// be asked, or committed, refuses the rename or the move. Then the other
+// places of theirs, one by one: where one can't, its pages are taken out of
+// theirs, so they keep the old address, and it is logged alone, as a
+// refusal would tell user that a page they don't see names the list.
+func (tk *Tasks) keepListPages(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, theirs []shared.PlaceLanding) error {
+	what := "renaming"
+	if plan.to != plan.l.Owner {
+		what = "moving" // its name alone: every reader of these pages sees the list by it there
+	}
+	keep := func(pages []pagefiles.FileWrite) error {
+		paths := make([]string, len(pages))
+		for i, p := range pages {
+			paths[i] = p.Path
+		}
+		_, err := tk.KeepPendingPages(ph, paths, "pages before "+what+" list #"+plan.l.Name)
+		return err
+	}
+	seen := slices.Clone(own.Pages)
+	for _, t := range theirs {
+		if tk.Sees(t.Place, user) {
+			seen = append(seen, t.Pages...)
+		}
+	}
+	if err := keep(seen); err != nil {
+		return err
+	}
+	for i, t := range theirs {
+		if tk.Sees(t.Place, user) || len(t.Pages) == 0 {
+			continue
+		}
+		if err := keep(t.Pages); err != nil {
+			oplog.Logf("%s list #%s: its pages in a place the user doesn't see are left as they are: %v", what, plan.l.Name, err)
+			theirs[i].Pages = nil
+		}
+	}
+	return nil
 }
 
 // registryLast: writes, a list's move's task files and registries

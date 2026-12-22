@@ -1382,7 +1382,7 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 		plan.movedInMemory(tk, user, beside, slices.Concat(active, closed))
 		return tk.TaskFiles.PlanBothLocked(user, active, closed)
 	}
-	err = tk.landListPlace(ph, user, plan, own, message, suffix, both)
+	err = tk.landListPlace(ph, user, plan, own, theirs, message, suffix, both)
 	inPart := errors.Is(err, shared.ErrTasksMadeInPart) // not saved, but in its new place: followed and pointed to there
 	if inPart {
 		err = refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart)

@@ -123,7 +123,7 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 	plan := &pages.UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
 	for _, key := range a.Stores() {
 		files := a.FilesIn(key)
-		history, dirty, err := cn.UndoLookups(key, a.ShasIn(key), len(files))
+		history, dirty, err := cn.UndoLookups(key, a.ShasIn(key), files)
 		if err != nil {
 			return nil, err
 		}
@@ -181,12 +181,12 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 		}
 		done.TasksBack, done.TasksGone, done.TasksReturned = tw.Back, tw.Gone, tw.Returned
 	}
-	if uploads := len(done.FilesBack) + len(done.FilesGone); uploads > 0 {
+	if len(done.FilesBack)+len(done.FilesGone) > 0 {
 		// Each upload still as these changes left it in the history (one
 		// changed since by a commit, or holding what isn't committed, is
 		// refused); its write rests on the plan's stamp of it, under the
 		// store's lock, so one uploaded meanwhile isn't overwritten.
-		if err := cn.UploadsAsLeft(plan, uploads); err != nil {
+		if err := cn.UploadsAsLeft(plan); err != nil {
 			return nil, err
 		}
 	}

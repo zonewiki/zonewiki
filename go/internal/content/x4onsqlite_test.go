@@ -167,9 +167,9 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 	})
 	t.Run("batch log", func(t *testing.T) {
 		*fault = nil
-		cn, sha, _ := undoHistoryMany(t)
+		cn, sha, rels := undoHistoryMany(t)
 		*fault = x4Failing("Log", "Changes")
-		if since, set, err := cn.UndoLookups("", []string{sha}, pages.UndoBatch+1); err == nil {
+		if since, set, err := cn.UndoLookups("", []string{sha}, rels); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
 	})

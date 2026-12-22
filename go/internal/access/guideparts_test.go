@@ -426,3 +426,26 @@ func TestSQLitePartPagesListsTheWholeWhereThePartsArentTold(t *testing.T) {
 		t.Errorf("unlisted %v; want one of no folder", unlisted)
 	}
 }
+
+// A part that comes while the others are listed is one unlisted of
+// no folder: what is in it wasn't looked at.
+func TestPartPagesTellsOfPartsChangedMeanwhileOnSQLiteToo(t *testing.T) {
+	ac, changed := guidePartsWiki(t), false
+	_, unlisted := ac.PartPages(func(p place.Place) bool {
+		if !changed {
+			changed = true
+			writeSpace(t, ac, "late", "members = bob\n")
+			ac.TakeSpacesNow()
+			if store.OpenerInUse() == nil {
+				if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, "late"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				storetest.GitOn(t, ac.Store, "late")
+			}
+		}
+		return p == ac.PlaceIn("dev")
+	})
+	if len(unlisted) != 1 || unlisted[0].Folder != "" || !errors.Is(unlisted[0], errPartsChanged) {
+		t.Errorf("unlisted %v; want the parts changed", unlisted)
+	}
+}

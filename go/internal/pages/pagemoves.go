@@ -43,7 +43,9 @@ func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPa
 }
 
 // othersFirst: what an operation that writes many pages does once it may
-// be made (FileWrites.First): first (nil: nothing), what the pages it
+// be made (FileWrites.First): every part asked first what is uncommitted
+// (pendingFirst), so that one that can't say refuses the operation before
+// first commits anything; then first (nil: nothing), what the pages it
 // replaces held uncommitted kept (keepPending), then the other users'
 // drafts of the rest committed (CommitOthersDrafts), those in what it
 // writes alone (absolute paths): own, the files of its own landing, and
@@ -57,6 +59,9 @@ func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPa
 func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func() error, own, links []string, unasked *[]string) func() error {
 	return func() (err error) {
 		if first != nil {
+			if _, _, err := pg.pendingFirst(ph, user, own, links); err != nil {
+				return err
+			}
 			if err := first(); err != nil {
 				return err
 			}

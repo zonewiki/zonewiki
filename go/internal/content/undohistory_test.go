@@ -174,9 +174,9 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		undoHistoryRefused(t, ph, cn, 0, []string{sha}, rels...)
 	})
 	t.Run("batch log", func(t *testing.T) {
-		cn, sha, _ := undoHistoryMany(t)
+		cn, sha, rels := undoHistoryMany(t)
 		failingGit(t, "--date-order")
-		if since, set, err := cn.UndoLookups("", []string{sha}, pages.UndoBatch+1); err == nil {
+		if since, set, err := cn.UndoLookups("", []string{sha}, rels); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
 	})

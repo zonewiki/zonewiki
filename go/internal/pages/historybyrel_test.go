@@ -85,7 +85,7 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if files, _ := pg.undoFilesOf("dev", devHead); len(files) != 1 || files[0].Path != "dev/b.md" {
 		t.Errorf("undoFilesOf(dev's head): %+v; want dev/b.md", files)
 	}
-	if since, _, err := pg.UndoLookups("dev", []string{devHead}, UndoBatch+1); err != nil || !slices.Contains(since["dev/b.md"], devHead) {
+	if since, _, err := pg.UndoLookups("dev", []string{devHead}, slices.Repeat([]string{"dev/b.md"}, UndoBatch+1)); err != nil || !slices.Contains(since["dev/b.md"], devHead) {
 		t.Errorf("UndoLookups of dev's head: %v, %v", since, err)
 	}
 	aText := "# A\nmore\n"
@@ -101,13 +101,13 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 		!slices.Equal(a.Stores(), []storage.StoreKey{"dev", "main"}) || !slices.Equal(a.FilesIn("main"), []string{"main/a.md"}) || !slices.Equal(a.ShasIn("dev"), []string{devHead}) {
 		t.Errorf("UndoAsked of a version in each store: %+v, %v; want both, each store's file and change", a, err)
 	}
-	if _, _, err := pg.UndoLookups("ops", []string{devHead}, UndoBatch+1); err == nil {
+	if _, _, err := pg.UndoLookups("ops", []string{devHead}, slices.Repeat([]string{"dev/b.md"}, UndoBatch+1)); err == nil {
 		t.Error("UndoLookups in a store none of the wiki's: no error")
 	}
 	if last, err := pg.undoLastOf(nil, "dev/b.md", 5); err != nil || !slices.Equal(last, []string{string(log[0].Sha.ID), string(log[1].Sha.ID)}) {
 		t.Errorf("undoLastOf: %v, %v", last, err)
 	}
-	if _, _, err := pg.UndoLookups("", nil, UndoBatch+1); err != nil {
+	if _, _, err := pg.UndoLookups("", nil, slices.Repeat([]string{"dev/b.md"}, UndoBatch+1)); err != nil {
 		t.Errorf("UndoLookups of no change: %v; want file by file, no error", err)
 	}
 	plan := &UndoPlan{}
