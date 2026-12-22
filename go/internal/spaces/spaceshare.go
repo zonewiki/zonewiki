@@ -92,7 +92,9 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 		return "", ask
 	}
 	if stores {
-		return sp.Name, sps.shareSpaceStore(ph, user, space, folder, to, sp, held)
+		return sp.Name, sps.shareSpaceStore(ph, user, space, folder, to, sp, held, func() error {
+			return sps.shareAskedStill(user, space, sps.PlaceOf(folder+"/x"), sp, moves, yes)
+		})
 	}
 	was := access.PrivateSpaceHomeText(sps.PrivateSpaceTitle(user, space))
 	if err := sps.writeNewSpace(user.Name, sp.Name, sp.Title, sp.Entries); err != nil {
@@ -115,9 +117,10 @@ func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space,
 // with its repository to the made space's (to) by the space's move
 // (moveSpaceStore), its history, uploads and task files along; held's
 // lists noted in its intent, the ones its tasks are shared in. Under the
-// settings lock, before the intent: the private space's file still
-// there and no made space's file of the name.
-func (sps *Spaces) shareSpaceStore(ph shared.PagesHeld, user access.Asker, space, from, to string, sp people.Space, held carriedTasks) error {
+// move's locks, before the intent: the private space's file still
+// there and no made space's file of the name, then what the yes was to
+// still so (still: shareAskedStill).
+func (sps *Spaces) shareSpaceStore(ph shared.PagesHeld, user access.Asker, space, from, to string, sp people.Space, held carriedTasks, still func() error) error {
 	f := spaceMoveFile{Name: sp.Name, Title: sp.Title, Entries: sp.Entries, PrivateTitle: sps.PrivateSpaceTitle(user, space), Lists: held.lists}
 	si := store.SpaceIntent{Old: storage.StoreKey(from), New: storage.StoreKey(to), Direction: store.SpaceShare}
 	return sps.moveSpaceStore(ph, user, si, f, func(h *store.SettingsLock) error {
@@ -131,13 +134,37 @@ func (sps *Spaces) shareSpaceStore(ph shared.PagesHeld, user access.Asker, space
 		made, err := sps.HeldSpaceFile(h, sp.Name)
 		if err == nil {
 			if _, err = os.Lstat(made); errors.Is(err, os.ErrNotExist) {
-				return nil
+				return still()
 			} else if err == nil {
-				return sps.shareTakesBack(user, from, sp.Name)
+				if err = sps.shareTakesBack(user, from, sp.Name); err != nil {
+					return err
+				}
+				return still()
 			}
 		}
 		return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, sp.Name)
 	})
+}
+
+// shareAskedStill: nil where yes, checked before the move's locks, is
+// still the yes to Share…'s question asked now, under them (the task
+// lock among them): the lists and tasks that go along and the
+// connections let in may have changed meanwhile; the pages (moves) are
+// held by the page lock. Else that question anew, so nobody
+// sees a task it didn't count; what can't be read refuses.
+func (sps *Spaces) shareAskedStill(user access.Asker, space string, from place.Place, sp people.Space, moves map[string]string, yes string) error {
+	held, err := sps.shareTasksLocked(user, space, sp.Name)
+	if err != nil {
+		return err
+	}
+	ask, err := sps.shareAsk(user, from, sp, moves, held, nil) // renamed whole: no link written plain
+	if err != nil {
+		return err
+	}
+	if yes != ask.Digest() {
+		return ask
+	}
+	return nil
 }
 
 // shareNameFree: nil where Share… of user's private space, its store
@@ -193,6 +220,11 @@ func (sps *Spaces) shareTakesBack(user access.Asker, private, name string) error
 func (sps *Spaces) shareTasks(user access.Asker, space, name string) (carriedTasks, error) {
 	sps.TaskFiles.Lock()
 	defer sps.TaskFiles.Unlock()
+	return sps.shareTasksLocked(user, space, name)
+}
+
+// shareTasksLocked: shareTasks where the caller holds the task lock.
+func (sps *Spaces) shareTasksLocked(user access.Asker, space, name string) (carriedTasks, error) {
 	title := sps.PrivateSpaceTitle(user, space)
 	refuse := func(l string, named bool) error {
 		if !named {
