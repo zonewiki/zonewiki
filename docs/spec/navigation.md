@@ -167,7 +167,7 @@ Navigating to a deleted page's URL directly also shows a restore prompt instead 
 It is in the search modal as "Deleted Pages" (Built-in pages, above).
 Only the spaces whose past the reader may see are asked (`PastFolders`): where one of them can't be read the page is a 500 that says so and names no space (`MsgPartUnread`), never an empty list; for everyone else that space changes nothing.
 
-The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`ListDeletedPages`, which keeps it by space; a history rewritten is read anew); the titles, from each page's last version, are asked of git in one call and kept.
+The list is read from the whole history once after Zonewiki starts (every commit, which takes seconds in a long one), and after that only from what was committed since (`ListDeletedPages`, which keeps it by space; a history rewritten is read anew, and one a commit lands in meanwhile is read again, three times in all before the page is refused); the titles, from each page's last version, are asked of git in one call and kept.
 It keeps each name's latest delete and the renames since (git finds the renames either way, to tell them from deletes), and whether a rename left its place is asked as the list is shown, so a change of the users counts at once; a name is listed by its newest event that took a page out of its place, so a rename inside it hides no older delete (that was a page of its own).
 
 ---

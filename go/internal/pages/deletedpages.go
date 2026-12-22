@@ -117,31 +117,42 @@ func (pg *Pages) partHistory(folder string) (h storage.History, in storage.Scope
 	return h, storage.Under(folder), err
 }
 
+// deletionTries: how often a part's removals are read before a commit
+// landing during each read is an error (partDeletions).
+const deletionTries = 3
+
 // partDeletions: the deleted pages of the part folder, read on from the
 // head its list was read up to where its history moved (readDeletions);
-// none where that has no version yet. The error where it couldn't say:
-// what was read of it is kept as it was then, so the next look reads on
-// from there. Under deletions' lock.
+// none where that has no version yet. A commit that lands while they are
+// read has them read again, deletionTries in all. The error where the
+// history couldn't say, or was overtaken each time: what was read of it
+// is kept as it was then, so the next look reads on from there. Under
+// deletions' lock.
 func (pg *Pages) partDeletions(ctx context.Context, folder string) ([]DeletedPage, error) {
 	h, in, err := pg.partHistory(folder)
 	if err != nil {
-		return nil, err
-	}
-	head, err := h.Head(ctx)
-	if err != nil || head == "" {
 		return nil, err
 	}
 	sd := pg.deletions.stores[folder]
 	if sd == nil {
 		sd = &storeDeletions{}
 	}
-	if string(head) != sd.head {
-		if err := pg.readDeletions(ctx, h, in, head, sd); err != nil {
+	for try := 1; ; try++ {
+		head, err := h.Head(ctx)
+		if err != nil || head == "" {
+			return nil, err
+		}
+		if string(head) != sd.head {
+			err = pg.readDeletions(ctx, h, in, head, sd)
+		}
+		if err == nil {
+			pg.deletions.stores[folder] = sd
+			return sd.pages, nil
+		}
+		if try == deletionTries || !errors.Is(err, errDeletionsMoved) {
 			return nil, err
 		}
 	}
-	pg.deletions.stores[folder] = sd
-	return sd.pages, nil
 }
 
 // mergeDeletions: the stores' lists (each newest first) as one, newest
@@ -164,13 +175,14 @@ func mergeDeletions(lists [][]DeletedPage) []DeletedPage {
 	}
 }
 
-// readDeletions: the removals of the part in of the history h since the commit its
-// list sd was read up to (all of them on the first look, or where the
-// history was rewritten: that commit is no longer in head's line) put in
-// front of what sd keeps, with the titles their last texts give, read in
-// the same walk; under deletions' lock. The error where the history couldn't
-// give them, or a commit landed in it meanwhile (head is no longer its
-// newest): nothing of sd changed then.
+// readDeletions: the removals of the part in of the history h since the
+// commit its list sd was read up to (all of them on the first look, or
+// where the history was rewritten: that commit is no longer in head's
+// line) put in front of what sd keeps, with the titles their last texts
+// give, read in the same walk; under deletions' lock. The error where the
+// history couldn't give them, or a commit landed in it meanwhile
+// (errDeletionsMoved: head is no longer its newest): nothing of sd
+// changed then.
 func (pg *Pages) readDeletions(ctx context.Context, h storage.History, in storage.Scope, head storage.Version, sd *storeDeletions) error {
 	all, removals, err := deletedRemovals(ctx, pg.Layout(), h, in, sd.head)
 	if err != nil {

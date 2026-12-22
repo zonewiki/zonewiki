@@ -159,3 +159,51 @@ func TestSqlitestoreUnversionedReadsThePartAsked(t *testing.T) {
 		}
 	}
 }
+
+// The removals are read of the part asked alone, a page moved away by the
+// name it left: the damaged row of dev's is an error to who asks of dev or
+// of the whole, though the page lies in zeta now, and nothing to who asks
+// of zeta or main.
+func TestSqlitestoreDeletedReadsThePartAsked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+	text := "# P\n"
+	for _, writes := range [][]storage.Write{
+		{{Rel: "main/gone.md", Text: &text}, {Rel: "zeta/gone.md", Text: &text}, {Rel: "dev/out.md", Text: &text}},
+		{{Rel: "main/gone.md"}, {Rel: "zeta/gone.md"}},
+		{{Rel: "zeta/in.md", Text: &text, From: "dev/out.md"}},
+	} {
+		if _, err := s.Land(ctx, storage.Landing{User: "bob", Message: "Change", Writes: writes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.write.Exec("PRAGMA foreign_keys = 0"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.write.Exec("UPDATE changes SET before = 'x' WHERE rel = 'zeta/in.md' AND how = 4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := res.RowsAffected(); n != 1 || err != nil {
+		t.Fatalf("%d rows of the move damaged, %v", n, err)
+	}
+	for _, c := range []struct {
+		in   storage.Scope
+		want string // the rels; "" for an error
+	}{
+		{storage.Whole(), ""},
+		{storage.Under("dev"), ""},
+		{storage.Under("main", "zeta"), "main/gone.md zeta/gone.md"},
+		{storage.Under("zeta"), "zeta/gone.md"},
+	} {
+		var rels []string
+		err := s.Deleted(ctx, storage.DeletedAsk{In: c.in}, func(rm storage.Removal) bool {
+			rels = append(rels, rm.Rel)
+			return true
+		})
+		if got := strings.Join(rels, " "); (err != nil) != (c.want == "") || got != c.want {
+			t.Errorf("Deleted(%+v): %q, %v; want %q", c.in, got, err, c.want)
+		}
+	}
+}
