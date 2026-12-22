@@ -192,7 +192,7 @@ func SpaceFileOf(key string) string {
 	case !ok:
 		return ""
 	case private:
-		return privateSpaceFile(user, name)
+		return PrivateSpaceFile(user, name)
 	case isMade:
 		return made
 	case owner.Shared():

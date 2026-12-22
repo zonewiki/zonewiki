@@ -97,8 +97,8 @@ const (
 	msgFolderNothingMoved   message = "Nothing was moved: %s"
 	// msgSpaceEmptied: all of a private space's pages moved
 	// (EmptiedSpaceSaid); msgSpaceEmptiedHome: but its untouched home.
-	msgSpaceEmptied     message = "The private space the pages came from is still there, with its task lists, its history and any file no page shows: Remove… under Settings › Spaces closes it when you no longer need it."
-	msgSpaceEmptiedHome message = "The private space the pages came from is still there, with its home page as Zonewiki wrote it, its task lists, its history and any file no page shows: Remove… under Settings › Spaces closes it when you no longer need it."
+	msgSpaceEmptied     message = "The private space the pages came from is still there, with its task lists, its history and any file no page shows: Close… under Settings › Spaces closes it when you no longer need it."
+	msgSpaceEmptiedHome message = "The private space the pages came from is still there, with its home page as Zonewiki wrote it, its task lists, its history and any file no page shows: Close… under Settings › Spaces closes it when you no longer need it."
 )
 
 // A moving page's uploads taken along (planUploads, MoveWithLinks).

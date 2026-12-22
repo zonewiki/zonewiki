@@ -1,30 +1,14 @@
 // The intents of a space's operation an earlier run left open
 // (store.SpaceIntent, .zone/sequences/), as every later one asks for them:
-// each holds the store keys it names (spaceMoveNaming, keyHeld).
+// each holds the store keys it names (unfinishedRefused, keyHeld).
 
 package spaces
 
 import (
-	"errors"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 )
-
-// spaceMoveNaming: SequencesNaming of keys for the user of a space's
-// operation: a space's deletion open there is said as that; what can't be
-// read, or a move of pages still to finish there, in words that name no
-// file of the server, which the log does.
-func (sps *Spaces) spaceMoveNaming(keys ...storage.StoreKey) error {
-	err := sps.SequencesNaming(keys...)
-	if err == nil || errors.Is(err, storage.ErrSpaceErasing) {
-		return err
-	}
-	oplog.Logf("a space isn't made or removed: %v", err)
-	return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceMoveUntold)
-}
 
 // moveIntentsFolder: the folder of the open intents, as a refusal to an
 // admin and the log name it.
@@ -43,7 +27,7 @@ func (sps *Spaces) moveIntentsRead() (file string, err error) {
 // FinishSpaceMove: every space's deletion left open by an earlier run,
 // said in the log at the start (MakeReady), each by its name and its key.
 // None is finished: it is kept as it is, and what it names is held back
-// (keyHeld, spaceMoveNaming) for as long as it is there. So is one that
+// (keyHeld, unfinishedRefused) for as long as it is there. So is one that
 // can't be read, as an older version's that moved a space to another key,
 // and with it every write.
 func (sps *Spaces) FinishSpaceMove(ph shared.PagesHeld) {

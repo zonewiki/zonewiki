@@ -189,7 +189,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 			if spacesOpenByID(wk, "alice")["t1"] != nil {
 				t.Error("alice sees the ended space's task")
 			}
-			if a, err := wk.restoreAsk(alice, mustSpace(t, wk, "garden")); err != nil || !strings.Contains(a.String(), c.back) {
+			if a, err := wk.restoreAsk(alice, closing{name: "garden"}, mustSpace(t, wk, "garden")); err != nil || !strings.Contains(a.String(), c.back) {
 				t.Errorf("restore asks %q, %v", a, err)
 			}
 			if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
@@ -225,8 +225,8 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	}
 }
 
-// A private space's Remove counts its tasks in
-// no list beside its lists; one task in no list alone closes, singular.
+// A private space's Close counts its tasks in
+// no list beside its lists; one task in no list alone too.
 func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
@@ -241,16 +241,16 @@ func TestAPrivateSpacesTasksInNoListAreCountedBesideItsLists(t *testing.T) {
 		&access.Task{ID: "j5", Title: "loose", Owner: journalOwner})
 	const both = "task lists #errands, #reading and 1 task in no list (4 open tasks)"
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.RemovePrivateSpaceOp(ph, alice, "journal", ""); err == nil || !strings.Contains(err.Error(), "Its "+both+" close with it") {
-			t.Errorf("Remove asks %v", err)
+		if err := wk.EndSpaceOp(ph, alice, "~alice/journal", ""); err == nil || !strings.Contains(err.Error(), "Nobody sees its "+both+" until it is reopened.") {
+			t.Errorf("Close asks %v", err)
 		}
 	})
 	wk = spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	spacesWriteTasks(t, wk, journalOwner, &access.Task{ID: "j5", Title: "loose", Owner: journalOwner})
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.RemovePrivateSpaceOp(ph, alice, "journal", ""); err == nil || !strings.Contains(err.Error(), "Its 1 task in no list (1 open task) closes with it: no one sees it") {
-			t.Errorf("Remove of one task asks %v", err)
+		if err := wk.EndSpaceOp(ph, alice, "~alice/journal", ""); err == nil || !strings.Contains(err.Error(), "Nobody sees its 1 task in no list (1 open task) until it is reopened.") {
+			t.Errorf("Close with one task asks %v", err)
 		}
 	})
 }

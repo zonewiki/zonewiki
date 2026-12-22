@@ -177,9 +177,10 @@ Only you see it, nobody can be added to it, and an admin has no way into it.
 - Once you have one, **Private** in the module switcher opens a menu of your private spaces.
 - Viewers have no private spaces.
 
-**Settings › Spaces** lists your private spaces under **Only you**, each with **Manage…** to change its title or **Remove** it.
-Remove asks first, then turns the space back into a folder of your Private: its pages stay.
-Its task lists close with it; making the space again with the same name brings them back as they were.
+**Settings › Spaces** lists your private spaces under **Only you**, each with **Manage…** to change its title or **Close…** it.
+Close asks first, then keeps everything in the space but shows it to nobody, you included.
+It is listed under **Closed** on the same page: **Reopen…** brings it back as it was, to you alone.
+An admin sees the name of a closed private space and that it is yours, never what is in it, and can reopen it for you.
 The full rules: [Private spaces](../spec/spaces.md#what-a-private-space-is).
 
 #### Sharing something private

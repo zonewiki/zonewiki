@@ -39,10 +39,6 @@ const (
 	msgSettingsUnknown    message = "The settings file has an error (%s): mend it by hand first, then try again. Until then which users and groups a change makes can't be told, nor which entries naming them it has to take out of the spaces' member lists."
 )
 
-// msgSpaceMoveUntold: Only me or Remove of a private space, where an earlier change's intent can't be read or a move of pages out of
-// there finishes at the next start (spaceMoveNaming).
-const msgSpaceMoveUntold message = "Nothing was changed: an earlier move isn't finished here, or whether it is can't be told. Do it again after Zonewiki's next start; if that doesn't help, an admin finds why in the server's log."
-
 // Making a space and its member list (spaceops.go: MakeSpaceOp,
 // CheckSpaceEntries, SpaceMembersOp).
 const (
@@ -108,11 +104,11 @@ const (
 	msgSpaceEndAsk         message = "Close %s? Everything in it is kept, but nobody can open it, its members included, until an owner or an admin reopens it. Who loses sight of it: %s. To keep it readable for its members, archive it instead."
 	msgSpaceEndArchivedAsk message = "Close %s? Everything in it is kept, but nobody can open it, its members included, until an owner or an admin reopens it. Who loses sight of it: %s."
 	msgSpaceEndLists       message = "%s Nobody sees its %s until it is reopened."
-	// A move into or out of the space, or its deletion, left open: neither
+	// A change across spaces that touches it, or its deletion, left open: neither
 	// closed nor reopened (unfinishedRefused).
-	msgSpaceUnfinished message = "%s can't be closed or reopened now: a move into or out of it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
-	// The same where a part of the move is left, which no start lands.
-	msgSpaceMoveLeft message = "%s can't be closed or reopened now: a move of pages into or out of it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
+	msgSpaceUnfinished message = "%s can't be closed or reopened now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+	// The same where a part of it is left, which no start lands.
+	msgSpaceMoveLeft message = "%s can't be closed or reopened now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
 	// A space's task lists, named (to who is in it) or counted (to an admin
 	// who isn't), and their open tasks (listsSaid).
 	msgTaskListsNamed   message = "task lists %s (%s)"
@@ -129,7 +125,6 @@ const (
 // strictly (OwnerHolds).
 const (
 	msgSpaceTasksUnreadable message = "Nothing was done to %s: %s can't be read, so what it holds isn't known. Fix it or bring it back from its history first."
-	msgPrivatePagesUnlisted message = "Nothing was done to %s: not all of its pages can be read, so what they show isn't known. Fix them or bring them back from their history first."
 )
 
 // What a change in an ended space is refused with (WriteRefused), and
@@ -150,17 +145,22 @@ const (
 	msgSpaceRestoreNoPages  message = "%s It holds no pages: if an older version of Zonewiki deleted them when the space ended, they are in its Deleted Pages, to restore from there."
 )
 
-// A private space made, renamed and removed (spaceprivate.go:
-// MakePrivateSpaceOp, RemovePrivateSpaceOp).
+// A private space made, closed and reopened (MakePrivateSpaceOp,
+// EndSpaceOp, RestoreSpaceOp).
 const (
 	msgPrivateSpaceIndex message = "\"index\" can't be a private space's name: it is the name of its home page."
 	msgPrivateSpaceHome  message = "\"home\" can't be a private space's name: it is the name of your personal space."
 	msgPrivateSpaceHave  message = "You have a private space %s."
-	msgPrivateSpaceAsk   message = "%s will be a folder of Private again; its pages stay."
-	// The question (%s) with what closes with the space (its task lists,
-	// listsSaid, or its tasks in none), and its name to make it again.
-	msgPrivateSpaceListsClose message = "%s Its %s close with it: no one sees them while it is removed, and they stay in its folder. Make the space %s again under Make a space with Only me to bring them back as they were."
-	msgPrivateSpaceTaskCloses message = "%s Its %s closes with it: no one sees it while it is removed, and it stays in its folder. Make the space %s again under Make a space with Only me to bring it back as it was."
+	// One of the name they closed, and something at its place that no space
+	// keeps (privateKeyClaimed).
+	msgPrivateSpaceClosed message = "You closed a private space %s. Reopen it under Closed, or choose another name."
+	msgPrivatePlaceTaken  message = "The name %s is taken: something lies at %s that belongs to no space. Choose another name, or ask whoever runs this wiki to look at it."
+	// Closing one, and reopening it: asked of its user, or of an admin,
+	// who is told its name and whose it is, nothing else.
+	msgPrivateSpaceEndAsk        message = "Close your private space %s? Everything in it is kept, but nobody can open it, you included, until it is reopened. You can reopen it under Closed. An admin sees its name and that it is yours, never what is in it, and can reopen it for you."
+	msgPrivateSpaceRestoreAsk    message = "Reopen your private space %s? Only you will see it, with everything in it as it was."
+	msgPrivateSpaceRestoreForAsk message = "Reopen the private space %s of %s? Only %s will see it."
+	msgPrivateSpaceOf            message = "The private space %s of %s"
 )
 
 // Move to space… of a page whose copies can't be worked out (shareTarget)

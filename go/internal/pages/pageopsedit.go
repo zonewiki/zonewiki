@@ -319,7 +319,7 @@ type PagesWrite struct {
 	Pages   []PageWrite
 	Message string            // the commit's message, its suffix included
 	What    string            // names the pages in "Save <what>", the commit of text kept first
-	AsIs    bool              // the texts written as given, their links not pointed into their space (pointPages): a rewrite of what pages name, not a writer's text
+	asIs    bool              // the texts written as given, their links not pointed into their space (pointPages): a rewrite of what pages name, not a writer's text
 	pointed *[]string         // where not nil, gets the pages the pages' links were pointed at (PointIntoSpace)
 	files   []shared.FileLand // other files written in the same landing, each new (an import's uploads)
 	quiet   bool              // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
@@ -402,7 +402,7 @@ func (pg *Pages) WritePagesOp(ph shared.PagesHeld, user access.Asker, w PagesWri
 // (PointIntoSpace), the pages pointed at put in w.pointed; an import's
 // keep what the import wrote.
 func (pg *Pages) pointPages(w PagesWrite) {
-	if w.door == doorImport || w.AsIs {
+	if w.door == doorImport || w.asIs {
 		return
 	}
 	for i, p := range w.Pages {

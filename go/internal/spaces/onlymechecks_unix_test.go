@@ -3,7 +3,6 @@
 package spaces
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 )
 
 // privateChecksSkips: spacesS3Skips' kinds of entry a page listing
@@ -60,19 +58,18 @@ func privateChecksEach(t *testing.T, test func(t *testing.T, skip func(t *testin
 	}
 }
 
-// Only me of a folder of Private whose listing skipped an entry (a socket
-// named as a page, a folder below that can't be listed, one sorted before
-// its first page too) refuses, nothing written: no page re-pointed, no
-// space's file. Skipped, a page there would keep a plain name of alice's
-// list that the space then reads as its own (keepPlainListsFind). The
-// folder is the one Only me takes (~/alice/journal), not one of the name in
-// her personal space, whose pages stay there.
+// Only me of a name at whose place a folder lies that no space keeps is
+// refused as taken, also where its listing skips an entry (a socket named
+// as a page, a folder below that can't be listed): nothing in it changed,
+// no space's file written. Where alice's folder itself can't be listed what
+// lies there can't be told, and the name is taken too.
 func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		day := layouttest.Private("alice", "journal", "day")
 		for _, below := range []string{"deep", "aaa"} {
-			wk := listNamesWiki(t, map[string]string{day: "# Day\n\n[[tasks: list=todo]]\n"})
+			wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", "x"): "# X\n"})
+			adoptPut(t, wk, day+".md", "# Day\n\n[[tasks: list=todo]]\n")
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				spacesMustList(ph, t, wk, "alice", "todo", true)
 			})
@@ -81,10 +78,10 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				_, err = wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
 			})
-			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), layouttest.Private("alice", "journal")) || strings.Contains(err.Error(), wk.Cfg.Data) {
+			if !spacesRefusedWith(err, refusal.RefusedExists) || !strings.Contains(err.Error(), layouttest.Private("alice", "journal")) || strings.Contains(err.Error(), wk.Cfg.Data) {
 				t.Errorf("%s: %v", below, err)
 			}
-			if text, _ := spacesPageText(t, wk, day); !strings.Contains(text, "[[tasks: list=todo]]") {
+			if text := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, day+".md")); !strings.Contains(text, "[[tasks: list=todo]]") {
 				t.Errorf("%s: the page was re-pointed: %s", below, text)
 			}
 			if spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
@@ -92,12 +89,10 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 			}
 		}
 	})
-	// The Private itself, or spaces/~ above it, entered but not listed:
-	// what the listing skipped is no folder of another name below it.
 	if !modetest.FolderModeHolds(t) {
 		return
 	}
-	for _, top := range []string{layouttest.Own("alice"), "~/alice"} {
+	for _, top := range []string{"~/alice"} {
 		wk := listNamesWiki(t, map[string]string{layouttest.Own("alice", "journal", "day"): "# Day\n\n[[tasks: list=todo]]\n"})
 		dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(top))
 		if err := os.Chmod(dir, 0o311); err != nil {
@@ -118,8 +113,8 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 }
 
 // Only me of journal isn't stopped by another folder of alice's Private
-// that can't be listed, nor by one below it: journal's pages are all
-// listed, so the space is made (privateFolderPages).
+// that can't be listed, nor by one below it, nor by one of its name there:
+// only its own place is looked at (privateKeyClaimed).
 func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 	spacesOnDiskOnly(t, "a folder whose mode keeps it from being read")
 	if !modetest.FolderModeHolds(t) {
@@ -139,69 +134,5 @@ func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 		if !spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
 			t.Errorf("%s locked: no space's file", locked)
 		}
-	}
-}
-
-// Under SpaceStores the listing of ~/alice that skips a folder of another
-// of her stores (~/alice/other/deep, ~/alice/home/sub) still lists
-// journal's pages whole; one it skips in journal's own folder refuses,
-// as does a page it skips in another store (a pipe at ~/alice/home/odd),
-// whose place isn't known (privateFolderPages, privateSkipsElsewhere).
-// The skip is a folder too deep to open (r7hTooDeep), so the test runs as
-// root too, where a folder's mode doesn't stop the listing.
-func TestR7hSpacedPrivateFolderPagesSkips(t *testing.T) {
-	spacesOnDiskOnly(t, "a folder too deep to be opened")
-	for locked, refused := range map[string]bool{"~/alice/other/deep": false, "~/alice/home/sub": false, "~/alice/journal/sub": true} {
-		w := spacesSpacedWikiOn(t, map[string]string{"~/alice/journal/day": "# Day\n"}, "main", "~/alice/home", "~/alice/journal", "~/alice/other")
-		r7hTooDeep(t, w, locked)
-		pages, err := w.privateFolderPages("~/alice/journal")
-		if _, isRefusal := refusal.RefusalOf(err); isRefusal != refused {
-			t.Errorf("%s skipped: %v, want refused %v", locked, err, refused)
-		}
-		if !refused && (len(pages) != 1 || pages[0].Slug != "~/alice/journal/day") {
-			t.Errorf("%s skipped: %v, want ~/alice/journal/day alone", locked, pages)
-		}
-	}
-	w := spacesSpacedWikiOn(t, map[string]string{"~/alice/journal/day": "# Day\n"}, "main", "~/alice/home", "~/alice/journal")
-	spacesS3Skips["pipe"](t, w, "~/alice/home/odd.md")
-	if _, err := w.privateFolderPages("~/alice/journal"); !spacesRefusedWith(err, refusal.RefusedConflict) {
-		t.Errorf("a page skipped in ~/alice/home: %v, want refused", err)
-	}
-}
-
-// r7hTooDeep plants below the folder rel of wk a chain of folders whose
-// last one's path is longer than the system opens (ENAMETOOLONG), made
-// one name at a time through os.Root, and checks that the listing of
-// ~/alice skips it (storage.Skipped, a folder): a folder no listing can
-// go into, as root too.
-func r7hTooDeep(t *testing.T, wk *spacesTestWiki, rel string) {
-	t.Helper()
-	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(dir, 0o777); err != nil {
-		t.Fatal(err)
-	}
-	r, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := strings.Repeat("d", 200)
-	for depth := len(dir); depth <= 4200; depth += len(name) + 1 {
-		if err := r.Mkdir(name, 0o777); err != nil {
-			t.Fatal(err)
-		}
-		next, err := r.OpenRoot(name)
-		_ = r.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		r = next
-	}
-	if err := r.WriteFile("odd.md", []byte("# Odd\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	_ = r.Close()
-	err = wk.PageStore().Names(context.Background(), storage.Under("~/alice"), func(string) bool { return true })
-	if sk, ok := storage.SkippedOf(err); !ok || len(sk.Folders) != 1 || !strings.HasPrefix(sk.Folders[0], rel+"/") {
-		t.Fatalf("the listing of ~/alice past %s: %v, want its one folder skipped", rel, err)
 	}
 }

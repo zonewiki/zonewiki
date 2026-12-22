@@ -16,8 +16,8 @@ func TestRemovingAPrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 	ph := sharedtest.HoldPages(t, wk)
 	journalWithLists(t, ph, wk)
 	alice := access.AsUser("alice")
-	yes := removeYes(ph, wk, alice, "journal")
-	if err := wk.RemovePrivateSpaceOp(sharedtest.HoldPages(t, other), alice, "journal", yes); err == nil {
+	yes := privateCloseYes(ph, wk, alice, "journal")
+	if err := wk.EndSpaceOp(sharedtest.HoldPages(t, other), alice, "~alice/journal", yes); err == nil {
 		t.Error("removed under another wiki's lock")
 	}
 	if !slices.Contains(wk.TaskFiles.Owners(alice), journalOwner) {

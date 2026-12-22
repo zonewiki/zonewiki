@@ -348,37 +348,20 @@ func TestAdoptPrivateMakerFolderOnDisk(t *testing.T) {
 	}
 }
 
-// A private space's folder on the list of the repositories Zonewiki made
-// is its own (F4): one with pages is made a space as it is, and made
-// again after it is removed (its folder and store kept). Another
-// owner's listed folder frees nothing, and a list that can't be read
-// refuses where a folder is there.
+// A folder at a private space's place that no space keeps refuses its
+// name, also one on the list of the repositories Zonewiki made (a private
+// space's a version before removed), and nothing in it changes.
 func TestAdoptPrivateMakerListedFolder(t *testing.T) {
 	t.Parallel()
 	wk := adoptSpacedWiki(t)
-	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, wk)
 	adoptPut(t, wk, "~/alice/papers/y.md", "# Y\n")
 	adoptList(t, wk, "~/alice/papers")
-	if _, err := wk.MakePrivateSpaceOp(ph, alice, "papers", ""); err != nil {
-		t.Fatalf("papers over its listed folder: %v", err)
+	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "papers", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
+		t.Errorf("papers over its listed folder: %v", err)
 	}
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "papers", removeYes(ph, wk, alice, "papers")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.MakePrivateSpaceOp(ph, alice, "papers", ""); err != nil {
-		t.Errorf("papers made again: %v", err)
-	}
-	adoptPut(t, wk, "~/alice/journal/day.md", "# Day\n")
-	adoptList(t, wk, "~/bob/journal")
-	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("journal over a folder not listed, bob's listed: %v", err)
-	}
-	adoptPut(t, wk, "~/alice/notes/n.md", "# N\n")
-	adoptList(t, wk, "~/alice/notes")
-	adoptPut(t, wk, ".zone/"+store.ReposListName, "not a list\n")
-	if _, err := wk.MakePrivateSpaceOp(ph, alice, "notes", ""); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("notes beside a list that can't be read: %v", err)
+	if got := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, "~/alice/papers/y.md")); got != "# Y\n" {
+		t.Errorf("its page: %q", got)
 	}
 }
 

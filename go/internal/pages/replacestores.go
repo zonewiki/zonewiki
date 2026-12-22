@@ -55,7 +55,7 @@ func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []
 		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text, At: p.At})
 	}
 	pg.pointPages(w)
-	w.AsIs, w.pointed = true, nil
+	w.asIs, w.pointed = true, nil
 	keys, byStore, err := pg.replaceStores(w)
 	if err != nil {
 		return r, err

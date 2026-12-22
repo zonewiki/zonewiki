@@ -22,16 +22,18 @@ func closedPrivateRefuses(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", "Again"); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("Only me of the closed space's name: %v", err)
 	}
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "shed", ""); !errors.Is(err, refusal.ErrNotFound) {
-		t.Errorf("Remove of it: %v", err)
+	for what, err := range map[string]error{"Close": wk.EndSpaceOp(ph, alice, "~alice/shed", ""), "a title": wk.PrivateSpaceTitleOp(alice, "shed", "Again")} {
+		if err == nil || err.Error() != msgSpaceEndedClosed.With("Quillwort").String() {
+			t.Errorf("%s of it: %v", what, err)
+		}
 	}
 	if got, there, err := wk.ReadSpaceFile("~alice/shed"); got != text || !there || err != nil {
 		t.Errorf("its file is changed: %q %v %v", got, there, err)
 	}
 }
 
-// Nothing takes the name of a closed private space, renames it or removes
-// it: to every operation it isn't there but for its name.
+// Nothing takes the name of a closed private space, changes it or closes
+// it again: its user is told that it is closed.
 func TestAClosedPrivateSpaceKeepsItsNameAndIsLeftAlone(t *testing.T) { closedPrivateRefuses(t) }
 
 // The same on SQLite.

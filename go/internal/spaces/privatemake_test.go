@@ -74,20 +74,23 @@ func TestAPrivateSpaceIsMadeByItsUserAloneUnderAnyNameButTheirOwn(t *testing.T) 
 	}
 }
 
-// A folder of Private with the name becomes the space as it is: nothing is
-// moved or committed, its pages are the space's, and the page of the same
-// name beside it stays the personal space's. Its home is made at the
+// A new private space takes nothing of the personal space's: a page and a
+// folder of its name there stay its. Its home is made at the
 // first visit, saying that only its user sees its pages; another user has
 // no home of that name.
-func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T) {
+func TestAPrivateSpaceMakesItsHomeAtTheFirstVisit(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
-	for _, rel := range []string{layouttest.Private("alice", "journal", "day.md"), layouttest.Own("alice", "journal.md")} {
+	for _, rel := range []string{layouttest.Own("alice", "journal/old.md"), layouttest.Own("alice", "journal.md")} {
 		spacesByHand(t, wk, rel, "# Day\n")
 	}
 	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "Journal"); err != nil {
 		t.Fatal(err)
+	}
+	spacesByHand(t, wk, layouttest.Private("alice", "journal", "day.md"), "# Day\n")
+	if got := wk.PlaceOf(layouttest.Own("alice", "journal/old")); got.Space != "" {
+		t.Errorf("the page in her folder of the name: %+v", got)
 	}
 	if got := wk.PlaceOf(layouttest.Private("alice", "journal", "day")); got.Space != "journal" {
 		t.Errorf("its page: %+v", got)
@@ -111,10 +114,11 @@ func TestAPrivateSpaceAdoptsItsFolderAndMakesItsHomeAtTheFirstVisit(t *testing.T
 	}
 }
 
-// Its title is changed, and it is removed, by its user alone: to bob alice's
-// papers are a space that isn't there. Remove asks first, then takes the
-// file away alone: its pages stay, a folder of Private.
-func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
+// Its title is changed, and it is closed, by its user alone: to bob alice's
+// papers are a space that isn't there, whatever yes he sends. Close asks
+// first, then keeps everything and shows it to nobody, alice neither, whom
+// a title change tells that it is closed; Reopen shows it to her as it was.
+func TestAPrivateSpaceClosedIsReadByNobodyUntilItIsReopened(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -126,37 +130,43 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if err := wk.PrivateSpaceTitleOp(bob, "papers", "Bob's"); err != refusal.ErrNotFound {
 		t.Errorf("bob titles alice's papers: %v", err)
 	}
-	if err := wk.RemovePrivateSpaceOp(ph, bob, "papers", removeYes(ph, wk, alice, "papers")); err != refusal.ErrNotFound {
-		t.Errorf("bob removes alice's papers: %v", err)
+	if err := wk.EndSpaceOp(ph, bob, "~alice/papers", privateCloseYes(ph, wk, alice, "papers")); err != refusal.ErrNotFound {
+		t.Errorf("bob closes alice's papers: %v", err)
 	}
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Papers"); err != nil || wk.PrivateSpaceTitle(alice, "papers") != "Papers" {
 		t.Errorf("its title: %q, %v", wk.PrivateSpaceTitle(alice, "papers"), err)
 	}
 	ask := (*shared.AskError)(nil)
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "papers", ""); !errors.As(err, &ask) || ask.Text() != "Papers will be a folder of Private again; its pages stay." {
+	if err := wk.EndSpaceOp(ph, alice, "~alice/papers", ""); !errors.As(err, &ask) || ask.Text() != "Close your private space Papers? Everything in it is kept, but nobody can open it, you included, until it is reopened. You can reopen it under Closed. An admin sees its name and that it is yours, never what is in it, and can reopen it for you." {
 		t.Fatalf("not asked: %v", err)
 	}
-	if wk.PlaceOf(layouttest.Private("alice", "papers", "draft")).Space != "papers" {
-		t.Error("removed before the yes")
+	draft := layouttest.Private("alice", "papers", "draft")
+	if !wk.CanSee(alice, draft) {
+		t.Error("closed before the yes")
 	}
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "papers", removeYes(ph, wk, alice, "papers")); err != nil {
+	if err := wk.EndSpaceOp(ph, alice, "~alice/papers", ask.Digest()); err != nil {
 		t.Fatal(err)
 	}
-	draft := layouttest.Private("alice", "papers", "draft")
-	if !spacesExists(t, wk, page) || !wk.CanSee(alice, draft) || wk.CanSee(bob, draft) {
-		t.Errorf("after: its page there: %v, seen by alice, whose Private it is in: %v, by bob: %v", spacesExists(t, wk, page), wk.CanSee(alice, draft), wk.CanSee(bob, draft))
+	if !spacesExists(t, wk, page) || wk.CanSee(alice, draft) || wk.CanSee(bob, draft) || len(wk.PrivateSpaces(alice)) != 0 {
+		t.Errorf("closed: its page there: %v, seen by alice: %v, by bob: %v", spacesExists(t, wk, page), wk.CanSee(alice, draft), wk.CanSee(bob, draft))
 	}
-	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err != refusal.ErrNotFound {
-		t.Errorf("a removed one titled: %v", err)
+	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err == nil || err.Error() != msgSpaceEndedClosed.With("Papers").String() {
+		t.Errorf("a closed one titled: %v", err)
+	}
+	if said := privateReopened(t, wk, alice, "alice", "papers"); said != "Reopen your private space Papers? Only you will see it, with everything in it as it was." {
+		t.Errorf("Reopen asks %q", said)
+	}
+	if !wk.CanSee(alice, draft) || wk.CanSee(bob, draft) || wk.PrivateSpaceTitle(alice, "papers") != "Papers" {
+		t.Error("reopened, it isn't as it was")
 	}
 }
 
-// Removing a private space and making it again
-// leaves what its user keeps of it as it was, theirs alone: their task
-// still in their personal list once, its link to a page in the folder
-// still that page, a task list file kept in the folder left there and no
-// page, their watches of the folder and its page, its guide.
-func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing.T) {
+// Closing a private space and reopening it leaves what its user keeps of
+// it as it was, theirs alone: their task in their personal list, its link
+// to a page of the space still that page, a task list file kept in it left
+// there and no page, their watches of the space and its page, its guide.
+// While it is closed none of its pages is anyone's.
+func TestAPrivateSpaceClosedAndReopenedKeepsItsUsersTasksWatchesAndGuide(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -208,17 +218,19 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 		}
 	}
 	check("made")
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "journal", removeYes(ph, wk, alice, "journal")); err != nil {
+	if err := wk.EndSpaceOp(ph, alice, "~alice/journal", privateCloseYes(ph, wk, alice, "journal")); err != nil {
 		t.Fatal(err)
 	}
-	check("removed")
-	if err := wk.RemovePrivateSpaceOp(ph, alice, "journal", removeYes(ph, wk, alice, "journal")); err != refusal.ErrNotFound {
-		t.Errorf("removed twice: %v", err)
+	for _, slug := range []string{layouttest.Private("alice", "journal", "day"), layouttest.Private("alice", "journal", "CLAUDE")} {
+		if wk.CanSee(alice, slug) || wk.CanSee(bob, slug) {
+			t.Errorf("closed: %s is read", slug)
+		}
 	}
-	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
-		t.Fatal(err)
+	if got := wk.FindTasks(alice, "aaaa"); len(got) != 1 {
+		t.Errorf("closed: alice's own task: %+v", got)
 	}
-	check("made again")
+	privateReopened(t, wk, alice, "alice", "journal")
+	check("reopened")
 }
 
 // A private space's file that can't be written makes no space and says

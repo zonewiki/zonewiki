@@ -341,7 +341,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 		}
 	}
 	for _, page := range pages {
-		o := tk.ListsHome(page.Slug)
+		o := tk.ListsOwnerAt(page.Slug)
 		if !p.into(tk.PlaceOf(page.Slug)) || tk.GuideRefused(user, page.Slug) {
 			continue
 		}

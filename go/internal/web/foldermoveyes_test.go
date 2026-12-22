@@ -149,7 +149,7 @@ func TestFolderMoveTellsItsMoverAloneOfTheEmptiedSpace(t *testing.T) {
 				return html.UnescapeString(d.do(user, "GET", where, nil).Body.String())
 			}
 			body := said("alice", where)
-			for _, want := range []string{folderMoveStill, "its task lists, its history and any file no page shows", "Remove…", `data-said="said"`} {
+			for _, want := range []string{folderMoveStill, "its task lists, its history and any file no page shows", "Close…", `data-said="said"`} {
 				if !strings.Contains(body, want) {
 					t.Errorf("alice isn't told %q", want)
 				}

@@ -118,9 +118,9 @@ func TestTheInstructionsNameTheUsersPrivateSpaces(t *testing.T) {
 	}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		var ask *shared.AskError
-		err := wk.Spaces.RemovePrivateSpaceOp(ph, alice, "papers", "")
+		err := wk.Spaces.EndSpaceOp(ph, alice, "~alice/papers", "")
 		if errors.As(err, &ask) {
-			err = wk.Spaces.RemovePrivateSpaceOp(ph, alice, "papers", ask.Digest())
+			err = wk.Spaces.EndSpaceOp(ph, alice, "~alice/papers", ask.Digest())
 		}
 		if err != nil {
 			t.Fatal(err)

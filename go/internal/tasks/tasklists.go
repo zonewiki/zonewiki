@@ -82,25 +82,21 @@ func (tk *Tasks) TaskLists(user access.Asker) map[string]tasksyntax.ListInfo {
 }
 
 // ListOnPage: the list an embed's list=<address> shows on page: a plain
-// name is the list of the page's space (ListsHome), so a page shows everyone
+// name is the list of the page's space (ListsOwnerAt), so a page shows everyone
 // who reads it the same list; off any page (page "") the main space's.
 func (tk *Tasks) ListOnPage(ref, page string, lists map[string]tasksyntax.ListInfo) (tasksyntax.ListInfo, bool) {
 	if page == "" {
 		return tasksyntax.ResolveList(ref, lists)
 	}
-	return tasksyntax.ResolveListIn(ref, tk.ListsHome(page), lists)
+	return tasksyntax.ResolveListIn(ref, tk.ListsOwnerAt(page), lists)
 }
-
-// ListsHome: whose lists a plain name means on page (ListsOwnerAt): its
-// space's.
-func (tk *Tasks) ListsHome(page string) access.Owner { return tk.ListsOwnerAt(page) }
 
 // ListRefsOn: the addresses of lists as page writes them (ListRefOn): a
 // list of the page's space by its name alone, the main space's from another
 // space's page main/<name>; sorted. What the editor offers for an embed's
 // list= on that page, so that what it writes shows the list picked.
 func (tk *Tasks) ListRefsOn(page string, lists map[string]tasksyntax.ListInfo) []string {
-	home := tk.ListsHome(page)
+	home := tk.ListsOwnerAt(page)
 	refs := make([]string, 0, len(lists))
 	for _, l := range lists {
 		refs = append(refs, tasksyntax.ListRefOn(l.Owner, l.Name, home))
@@ -112,7 +108,7 @@ func (tk *Tasks) ListRefsOn(page string, lists map[string]tasksyntax.ListInfo) [
 // ListHomeOf: the space a plain list name is read in on page, as an
 // address names it (ListSpace: main, private, a space's name): what the
 // browser reads its embeds' filter words in.
-func (tk *Tasks) ListHomeOf(page string) string { return tasksyntax.ListSpace(tk.ListsHome(page)) }
+func (tk *Tasks) ListHomeOf(page string) string { return tasksyntax.ListSpace(tk.ListsOwnerAt(page)) }
 
 // InboxOwner: whose files hold the tasks of user's Inbox: their own. One
 // with no private folder (Zonewiki, a visitor, a nameless asker) has no
@@ -830,7 +826,7 @@ func (tk *Tasks) CheckNewList(user access.Asker, name string, private bool, grou
 func (tk *Tasks) NewListAt(user access.Asker, ref, page string) (name string, private bool, space string, ok bool) {
 	home := taskmodel.SharedOwner()
 	if page != "" {
-		home = tk.ListsHome(page)
+		home = tk.ListsOwnerAt(page)
 	}
 	own := tk.InboxOwner(user)
 	owner, name, named := tasksyntax.AddressedList(ref, home, own)

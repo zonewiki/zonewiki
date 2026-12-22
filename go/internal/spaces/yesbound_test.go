@@ -126,7 +126,7 @@ func TestReopensYesIsToThePeopleItShowsTheSpaceTo(t *testing.T) {
 // where the end is refused. The wiki's tests, which can't plan an end,
 // take the yes from EndSpaceOp's question (endIt).
 func spacesEndSpaceYes(wk *spacesTestWiki, user access.Asker, name string) string {
-	end, err := wk.planClose(user, name)
+	end, err := wk.planClose(user, closing{name: name})
 	if err != nil {
 		return ""
 	}
@@ -137,7 +137,7 @@ func spacesEndSpaceYes(wk *spacesTestWiki, user access.Asker, name string) strin
 // it, as its file has it now; "" where it is refused. The wiki's tests take
 // it from RestoreSpaceOp's question (restoreIt).
 func spacesRestoreSpaceYes(wk *spacesTestWiki, user access.Asker, name string) string {
-	ask, err := wk.restoreAsk(user, people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name))
+	ask, err := wk.restoreAsk(user, closing{name: name}, people.ReadSpace(wk.StatePath(people.SpaceFilesDir, name), name))
 	if err != nil {
 		return ""
 	}

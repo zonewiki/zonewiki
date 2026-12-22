@@ -645,7 +645,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	if wk.MayWriteTasksAt(alice, wk.OwnerPlace(task.Owner)) == nil {
 		t.Error("alice writes in the closed list")
 	}
-	if a, _ := wk.restoreAsk(alice, mustSpace(t, wk, "garden")); !strings.Contains(a.String(), "lists #chores (1 open task) come back") {
+	if a, _ := wk.restoreAsk(alice, closing{name: "garden"}, mustSpace(t, wk, "garden")); !strings.Contains(a.String(), "lists #chores (1 open task) come back") {
 		t.Errorf("restore asks %q", a)
 	}
 	if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
@@ -1010,7 +1010,7 @@ func TestRestoringAnArchivedSpaceSaysItComesBackArchived(t *testing.T) {
 	spacesWriteTestPage(t, wk, layouttest.Space("yard", "index.md"))
 	wk.TakeSpacesNow()
 	sp, _ := wk.Space("yard")
-	ask, _ := wk.restoreAsk(access.AsUser("alice"), sp)
+	ask, _ := wk.restoreAsk(access.AsUser("alice"), closing{name: "yard"}, sp)
 	if want := msgSpaceRestoreArchivedAsk.With("Yard", "alice, bob"); ask.String() != want.String() || strings.Contains(ask.String(), "write in it") {
 		t.Errorf("asks %q", ask)
 	}

@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"zonewiki/internal/people"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/settingsfile"
@@ -20,7 +21,7 @@ func TestAPrivateSpaceMadeInARequestIsItsOwnerThere(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
 	whileHeld(t, wk, func() {
-		if err := wk.setPrivateTitle("alice", "journal", "Journal", func(*settingsfile.File) bool { return true }); err != nil {
+		if err := wk.setPrivateTitle("alice", "journal", "Journal", func(*settingsfile.File, people.Space) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 	}, func() {

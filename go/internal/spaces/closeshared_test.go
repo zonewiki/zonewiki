@@ -11,6 +11,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -185,7 +186,11 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 				}
 				c.left(t, wk)
 				err := do(ask.Digest())
-				if c.held && (err == nil || err.Error() != msgSpaceUnfinished.With("The garden").String()) || !c.held && err != nil {
+				want := msgSpaceUnfinished.With("The garden").String()
+				if c.name == "unreadable" {
+					want = pagefiles.SequenceUnread(storage.ErrSequenceUnread).Error()
+				}
+				if c.held && (err == nil || err.Error() != want) || !c.held && err != nil {
 					t.Errorf("held %v: %v", c.held, err)
 				}
 				if got := mustSpace(t, wk, "garden").Ended; got != (ended == c.held) {
@@ -203,8 +208,8 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 	t.Parallel()
 	const (
-		nextStart = "The garden can't be closed or reopened now: a move into or out of it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
-		forAdmin  = "The garden can't be closed or reopened now: a move of pages into or out of it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
+		nextStart = "The garden can't be closed or reopened now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+		forAdmin  = "The garden can't be closed or reopened now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
 	)
 	part := func(key, state string) string {
 		return `{"format": 1, "id": "0123456789abcdef", "kind": "move", "user": "alice", "at": "2026-12-20T10:00:00Z", "pairs": [["` + key + `/a.md", "main/a.md"]],
@@ -218,6 +223,7 @@ func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 		"its part":         {part("garden", "left"), forAdmin},
 		"its pending part": {part("garden", "pending"), nextStart},
 		"another's part":   {part("dev", "left"), ""},
+		"a state unknown":  {part("garden", "later"), forAdmin},
 	} {
 		wk := spacesOpsWiki(t)
 		closeOpenWrite(t, wk, c.text)
@@ -232,7 +238,7 @@ func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
 		if open, err := wk.OpenSequences(); err != nil || len(open) != 1 || open[0].Unreadable {
 			t.Fatalf("%s: %+v, %v", name, open, err)
 		}
-		if err := wk.unfinishedRefused(mustSpace(t, wk, "garden")); (err != nil) != (c.want != "") || err != nil && err.Error() != c.want {
+		if err := wk.unfinishedRefused(closing{name: "garden"}, "The garden"); (err != nil) != (c.want != "") || err != nil && err.Error() != c.want {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
 	}

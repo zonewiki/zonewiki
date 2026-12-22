@@ -3,7 +3,7 @@
     manages it (its list, its title, Archive or Unarchive, Close) and
     for who is in it (the changes to its list, .zone/spaces.log), and
     under Only you the user's private spaces, each with Manage… (its
-    title, how to share something from it, Remove; never in sharing
+    title, how to share something from it, Close; never in sharing
     mode), and
     Leave… for who its list names, and Listed for who owns it; under
     Archived the archived spaces the user is in; the listed spaces the
@@ -12,7 +12,8 @@
     there is, those without an owner, the folders in spaces/ that are no
     space and the entries that name no one; under Closed the closed spaces
     the user may reopen (an admin's every one), by title and name alone, or
-    closed for good (spacesweb.go; a member list's field is a row per
+    closed for good, and the closed private ones, the user's own by title and
+    name, to an admin another user's by its name and owner alone (spacesweb.go; a member list's field is a row per
     entry with its role chosen, completing the names of .Names, js/rolepick.js; docs/spec/users.md, Making and
     managing a space, A space closed). A space's name links to its pages
     only for who is in it. */ -}}
@@ -142,7 +143,7 @@
 {{- end}}
 {{- with .Private}}
 <h2 id="private-spaces">Only you</h2>
-<p class="users-help">Your private spaces: folders of your Private that are spaces, seen by you alone, as all of Private is. Nobody can be added to one.</p>
+<p class="users-help">Your private spaces, seen by you alone, as all of Private is. Nobody can be added to one.</p>
 <ul class="groups-list spaces-list spaces-private">
   {{- range .}}
   <li data-private-space="{{.Name}}">
@@ -152,13 +153,13 @@
       <form method="post" action="/spaces/private/{{.Name}}/title" class="group-form">
         <label>Title <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off"></label>
         <button type="submit" class="btn">Save</button>
-        <p class="users-help">What the space is called on the screen. Its name, {{.Name}}, is its folder in your Private.</p>
+        <p class="users-help">What the space is called on the screen. Its name, {{.Name}}, is its address for good.</p>
       </form>
       <p class="users-help space-to-share"><strong>To share something from it,</strong> move its pages into a space with others: open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}} and choose Move folder…. A task list goes with Make shared… in its ⋯ menu.</p>
       <div class="group-remove">
-      <form method="post" action="/spaces/private/{{.Name}}/remove" class="group-form space-end">
-        <p class="users-help"><strong>Remove the space.</strong> Its pages stay where they are, a folder of Private.</p>
-        <button type="submit" class="btn btn-danger">Remove…</button>
+      <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/end" class="group-form space-end">
+        <p class="users-help"><strong>Close the space.</strong> Everything in it is kept, but nobody can open it, you included, until it is reopened under Closed. Its name stays taken.</p>
+        <button type="submit" class="btn btn-danger">Close…</button>
       </form>
       </div>
     </details>
@@ -231,11 +232,28 @@
 <p class="users-help groups-stray" role="note"><strong>No space:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. No space's file in <code>.zone/spaces/</code> is of these folders, so no one sees them. {{if $.TakesFolders}}Give one a file on the host (<code>zonewiki space add NAME --existing-folder +ENTRY…</code>: its pages and history become the members'), or move the folder.{{else}}On the host, move the folder out of the wiki's, or, where it holds a git repository of your own, make it a space (<code>zonewiki space adopt NAME +ENTRY…</code>: its pages and history become the members').{{end}}</p>
 {{- end}}
 {{- end}}
-{{- with .Ended}}
+{{- if or .Ended .EndedOwn .EndedOthers}}
 <h2 id="closed-spaces">Closed</h2>
-<p class="users-help">Kept with everything in them, but nobody opens them, their members neither. An owner of one, or an admin, reopens it, and it is there again as it was.</p>
+<p class="users-help">Kept with everything in them, but nobody opens them, their members neither. An owner of one, or an admin, reopens it, and it is there again as it was. A private one comes back to its owner alone.</p>
 <ul class="groups-list spaces-list spaces-ended">
-  {{- range .}}{{template "ended" (dict "S" .)}}{{end}}
+  {{- range .Ended}}{{template "ended" (dict "S" .)}}{{end}}
+  {{- range .EndedOwn}}
+  <li data-private-space="{{.Name}}">
+    <span class="group-name">🔒 {{.Title}}{{if ne .Title .Name}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/restore" class="space-restore">
+      <button type="submit" class="btn">Reopen…</button>
+    </form>
+  </li>
+  {{- end}}
+  {{- range .EndedOthers}}
+  <li data-private-space="{{.Name}}" data-owner="{{.User}}">
+    <span class="group-name">🔒 {{.Name}}</span>
+    <span class="group-who"><span class="user-you">private space of {{.User}}</span></span>
+    <form method="post" action="/spaces/private/{{.User}}/{{.Name}}/restore" class="space-restore">
+      <button type="submit" class="btn">Reopen…</button>
+    </form>
+  </li>
+  {{- end}}
 </ul>
 {{- end}}
 </div>

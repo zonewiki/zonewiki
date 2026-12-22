@@ -135,10 +135,11 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 // refusal on their own today, each saying why.
 func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	today := map[string]int{
-		"internal/access/access.go ErrReadOnly":            1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
-		"internal/spaces/spaceend.go closedForGoodRefused": 1, // a restore or a change of a space closed for good, which is no write to a place
-		"internal/spaces/spaceops.go spaceToManage":        1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
-		"internal/web/server.go Server.viewerGate":         1, // a viewer's write, before the route runs and knows where it writes
+		"internal/access/access.go ErrReadOnly":             1, // a list's tasks not written (CanWriteList): a viewer's words, also for a connection that only reads
+		"internal/spaces/spaceend.go closedForGoodRefused":  1, // a restore or a change of a space closed for good, which is no write to a place
+		"internal/spaces/spaceprivate.go ownPrivateRefused": 1, // a closed private space, to its user, whom WriteRefused doesn't tell of it
+		"internal/spaces/spaceops.go spaceToManage":         1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
+		"internal/web/server.go Server.viewerGate":          1, // a viewer's write, before the route runs and knows where it writes
 	}
 	s := readSource(t)
 	found := s.outside([]string{"internal/wiki/messages.go", "internal/spaces/messages_spaces.go", "internal/access/messages.go"}, func(n ast.Node) bool {

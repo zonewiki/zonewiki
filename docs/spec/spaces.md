@@ -149,13 +149,13 @@ It is the same move, asked once for all the pages with who will see them; it is 
 | Files no page shows, its task lists, its history and Deleted Pages | stay, yours alone as before; the history is there as long as the space is |
 
 One function lists the pages that go, for the check and for the move (`movingPages`), so the question is about what moves.
-Once moved, both doors say that the space is still there, what stayed in it, its untouched home among it, and that **Remove…** under **Settings › Spaces** closes the space (`EmptiedSpaceSaid`): `rename_page` in its answer, the browser a line above the folder the pages went to.
+Once moved, both doors say that the space is still there, what stayed in it, its untouched home among it, and that **Close…** under **Settings › Spaces** closes the space (`EmptiedSpaceSaid`): `rename_page` in its answer, the browser a line above the folder the pages went to.
 It is said to the mover alone, never in sharing mode: the pages' new readers aren't told where they came from, nor by the address (`moveSaidCode`, The folder view in `docs/spec/navigation.md`).
 
 ### Managing a space
 
 **Spaces** lists each space you are in with your role in it: you own it, write in it or read in it (a viewer reads, whatever the list says).
-An owner sees **Manage…** beside the space: its members, a row per entry with its role chosen from reads, writes and owns (`everyone` is never offered owns), × to take it out and a box to add one with its role; its title, **Archive**, **Remove**.
+An owner sees **Manage…** beside the space: its members, a row per entry with its role chosen from reads, writes and owns (`everyone` is never offered owns), × to take it out and a box to add one with its role; its title, **Archive**, **Close…**.
 Without JavaScript the list is text, each role typed after a colon (`bob:reads, @family`), `:writes` where none is typed; either way the server reads what is sent.
 The box to add one completes as a task's tags do: a user's name as you type (one a task can be assigned to; an admin every user), `everyone` and `admins`, and after `@` a group you are in (an admin every group); Tab, Enter or a click takes the suggestion as an entry, a comma or a space ends a name typed out, and on an admin's page one that names no user or group is marked before the form is sent (Making and managing a space in `docs/spec/users.md` says which names the page carries, and to whom).
 **A change that shows the space to anyone new, or takes it from anyone, is asked first**: adding an entry says who will see the space, its pages, lists and history; taking one out whom it takes what from (for a group, `everyone` or `admins`, the people, more than eight by their number).
@@ -205,7 +205,7 @@ The details are under A listed space in `docs/spec/users.md`.
 **Archive** under Manage…, by its owners or an admin, is for a space that has done its work and should be kept:
 everyone its list takes in reads it alone, its owners too, so nobody changes its pages, uploads, lists, tasks or guide, and nothing moves in or out;
 its pages stay readable, searchable and linked to for its members, and a page of it says under its title that it is archived.
-Its owners still change its member list and title, end it (**Remove** asks what becomes of its pages, as for any space), and bring it back with **Unarchive**, which gives every role back as it was.
+Its owners still change its member list and title, close it (**Close…**, as any space), and bring it back with **Unarchive**, which gives every role back as it was.
 It leaves the **Spaces** pill for **Archived** on **Spaces**.
 When a page elsewhere moves, links to it on the archived space's pages still follow.
 Its tasks stay whose they were: whom they can be given to goes by the roles its list gives, archived or not.
@@ -304,14 +304,9 @@ A connection given Private reaches every private space of its user, one not give
 The name is a space's name (A space's name, below), checked against your own private spaces alone: one of them refuses it ("You have a private space journal"), and so do `private`, `main`, `everyone`, `admins`, `shared`, `home` (the personal space's folder) and `index` (its home's name); a made space's name, or another user's private space's, is no matter.
 In format 4 it is taken too where what lies at its place on the disk can't be told (a folder that can't be listed): the answer says only that, and the server's log which folder and why (`FolderLies`, `privateKeyClaimed`; `TestOnlyMeLogsAPlaceItCantList`). The SQLite store asks no disk (`TestOnlyMeAsksNoDiskOnSQLite`).
 **A folder of your personal space with that name stays what it is**: its pages stay in `~/<you>/home/<name>/`, in Private, and the new space, `~/<you>/<name>/`, starts empty; to bring them in, move the folder there (Move folder…).
-**What a private space of that name left becomes the space**: where you removed one, its folder `~/<you>/<name>/` is still there with its pages, lists and history, and nothing moves.
-A folder at that place that Zonewiki didn't make (put there by hand) takes the name (`privateKeyClaimed`); the SQLite store, which asks no disk, makes the space on what it holds there.
-**Its pages keep showing the lists they showed**: since a plain name there will mean the space's own list, an embed's plain name (`[[tasks: list=todo]]`, in any case) that names one of your personal lists becomes `private/todo` first, which names the same list before and after, in one commit of yours ("Re-point embeds to your own lists before making the space journal"; none where nothing changes), all or none, each page read through the store and written only as that read found it: a page changed meanwhile refuses Only me, nothing written, the space not made.
-A name of a list the folder's own `_tasks/` holds (the space's, kept from before a Remove: it meant that list already) stays plain, and so do a name of no list, an address (`private/…`, `main/todo`, `dev/todo`), a link to `/tasks?list=` and code (`keepPlainLists`, through the rewriter of list renames and page moves).
-A page or a registry that can't be read refuses it, naming the file, with nothing written;
-so does a folder whose pages can't all be listed (a folder in it that can't be read, a page's name on something that is no file), naming the folder ("Nothing was done to ~/alice/journal: not all of its pages can be read…"), as a page left out would keep a plain name the space then reads as its own.
-A folder of another name in the Private that can't be listed, or one below it, doesn't stop it, as none of its pages moves; a page's name on what is no file anywhere in the Private does, as the listing doesn't say whose folder it is in (`privateFolderPages`).
-A stop after the pages and before the file leaves them meaning what they meant, and **Only me** again rewrites nothing more.
+**What lies at that place takes the name**, as no space keeps it: a folder put there by hand or left from before, an empty one, a file, a link, in any case of the name ("something lies at ~/alice/journal that belongs to no space"), and on SQLite pages it holds there; nothing is written, and nothing in it is read (`privateKeyClaimed`, `TestOnlyMeRefusesWhatLiesAtItsPlace`).
+**So does a private space of yours that you closed**: "You closed a private space journal. Reopen it under Closed, or choose another name."
+An **Only me** that stopped before its file was written is done by asking again.
 Then the file is written, as for a made space: the home is made at the first visit (`MakePrivateSpaceOp`, in `go/internal/spaces/spaceprivate.go`, beside `MakeSpaceOp` in `spaceops.go`).
 Not for a viewer, who has no personal space offered, or a visitor.
 
@@ -323,35 +318,49 @@ Its uploads are kept in its folder (`~/<you>/<name>/_assets/`, served at `/space
 **Its task lists are its own**, kept in its folder (`~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
 Its guide is `~/<you>/<name>/AGENTS.md`, yours, for your assistant. Its pages are given the wiki's guide and the space's own, not the personal space's, whose folder lies beside it (`guideFolders` in `go/internal/mcp/mcpguides.go`), and yours is given to no one else and to no connection that doesn't see the guide's page.
 A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`SamePlace` in `go/internal/access/access.go`).
-Its title is changed under **Manage…** on **Spaces**, beside **Remove**; there is no member list to manage, no Archive and no Listed.
+Its title is changed under **Manage…** on **Spaces**, beside **Close…**; there is no member list to manage, no Archive and no Listed.
 **It is private for good, as a made space has a member list for good: neither turns into the other.**
 What is in it is shared by moving it: Manage… says so and leads to its folder, where **Move folder…** takes its pages into a space with others (Moving all of a private space's pages, above), and a task list goes with **Make shared…** in its ⋯ menu.
 Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.
 
-### A private space removed
+### A private space closed
 
-**Remove** under Manage… takes the private space's file away and nothing else: its folder and pages stay, a folder of your personal space, still yours alone.
-It asks first ("Journal will be a folder of Private again; its pages stay").
-Its task lists close with it, and the question names them and counts their open tasks, and the tasks in no list beside them or alone ("Its 1 task in no list (1 open task) closes with it: …"; "Its task lists #errands, #reading (3 open tasks) close with it: no one sees them while it is removed, and they stay in its folder. Make the space journal again under Make a space with Only me to bring them back as they were.").
-While it is removed they are no one's: not in My tasks, the task app, search, an embed, the task API or your assistant's tools, and nothing is written into them (no list made there, no undo of a change to them); their files stay as they were, with their history.
-Only the links in their tasks follow a page renamed or moved meanwhile, as a closed space's do (`landTheirs`, over `EveryTaskFile`, which finds the space's task folder though its file is gone: `closedPrivateOwners`), so the tasks Only me brings back still lead to the page; a task file that can't be read is left as it lies.
-A task written in the instant Remove takes its file away, before the settings change, still goes in, and closes and comes back with the others, as at End.
-Its pages are deleted as pages are; making the space again with the same name adopts the folder again, and its lists come back with the same tasks, ids and history.
+**Close…** under Manage… closes a private space as it does a made one (A space closed, above): its file gets `ended = yes`, and nothing else is touched.
+From then on nobody opens it, you neither: its pages, history, uploads, lists and tasks are in no page, menu, search, My tasks, embed, task API or assistant's tool, and nothing is written into it.
+**Reopen…** under **Closed** on **Spaces** brings it back as it lay: pages, history, lists and tasks with their ids, watches, guide and title.
+Its name stays taken meanwhile.
 
-How it is done: the door holds the page lock (`WithPagesLocked`), as every door that makes a list does (New list…, the task API, the embed's button, `create_task_list`), so no list is made while it runs.
-`RemovePrivateSpaceOp` reads what the space's task folder holds strictly (`OwnerHolds`) under the task files' lock, and the question's yes is a digest of the question with the lists and the count in it and of the space's name, so a yes given for another state, or for another private space of the same title, asks again; what can't be read (a registry, `lists/`, a task file, `_tasks` or the space's folder a link) refuses Remove naming it, never "no lists".
-Still under that lock it takes the file away; the change is put in effect after (`TakeSpacesNow`), and until the swap a request already running refuses to write the space's tasks too (`MayWriteTasksAt` asks the change waiting: `UnderBoth`).
-The space's task files' history stays in your Private, seen by you (and an assistant given Private) alone, as it was.
+| | Its user | An admin | Anyone else |
+|-|----------|----------|-------------|
+| Sees under Closed | its title and name | its name and whose it is: "🔒 journal, private space of alice" | nothing |
+| Closes it | yes | no: an open one isn't there for them | no |
+| Reopens it | yes | yes, for its user alone | no |
+| Is asked | with its lists named and their open tasks counted | "Reopen the private space journal of alice? Only alice will see it." | – |
+
+**An admin is told the name and the user, nothing else**: no title, date, count, list or page, in a row, a question, a refusal or the server's log, where an admin's Reopen is a line; what of its tasks can't be read isn't looked at for them, so it doesn't refuse them (`PrivateClosed`, which has these two fields; `restoreAsk`).
+Neither step has a line in `.zone/spaces.log`: the file is its user's.
+A viewer, a connection that only reads or wasn't given Private, and an admin's connection given less than they have do neither, and are told of none; nor does anyone in sharing mode.
+The private space of a user no longer in the settings is listed to no one and not reopened: added again, the user has it back.
+One whose file can't be read, or says another word than `yes` or `no`, stays shut and is not listed.
+
+Close asks first ("Close your private space Journal? Everything in it is kept, but nobody can open it, you included, until it is reopened. …"), with its lists and tasks ("Nobody sees its task lists #errands, #reading (3 open tasks) until it is reopened."); Reopen asks too.
+Links in its tasks follow a page renamed or moved meanwhile, as a closed made space's do (`landTheirs`, over `EveryTaskFile`); a task file that can't be read is left as it lies, and refuses its user's Reopen, naming it.
+A task written in the instant of the Close, before the settings change, still goes in, and closes and comes back with the others.
+
+How it is done: both kinds go through `EndSpaceOp` and `RestoreSpaceOp` (`go/internal/spaces/spaceend.go`), which name a space by its file (`garden`, `~alice/journal`); what differs by the kind is in `spaceclosing.go`.
+Close's door holds the page lock, as every door that makes a list does, so no list is made while it runs; what the task folder holds is read strictly (`OwnerHolds`), and what can't be read refuses Close naming it, never "no lists".
+The yes is a digest of the question and the space's file, so a yes given for another state, or for another space of the same title, asks again.
+Until the change is in effect a request already running refuses to write the space's tasks too (`MayWriteTasksAt` asks the change waiting: `UnderBoth`).
 
 ### Where private spaces appear
 
 **The Private pill opens a menu once you have a private space besides the personal one**, as the Spaces pill does: **Private** (the personal space's home) first, then the private spaces by title, with a find field once there are more than ten; without one it goes to `/private`.
 **Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
-**An admin sees as little of a private space as of a personal space**: none on an admin's Spaces, Users or anywhere else, and no setting forbids them.
+**An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
 Move folder…, Move to space… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
 In sharing mode the Private pill opens no menu and no private space's title is named around the page; the page still shows its own space's mark.
-An assistant's instructions name the personal space's folder and each other private space's beside it ("~/alice/home/, ~/alice/journal/ only this user"), as does its refusal of a page under `~/` that isn't yours: to you alone, and only over a connection given your Private (Who sees a page in `docs/spec/mcp.md`); its answers say of a page in any of them what they say of one in the personal space; no tool makes or removes a private space.
+An assistant's instructions name the personal space's folder and each other private space's beside it ("~/alice/home/, ~/alice/journal/ only this user"), as does its refusal of a page under `~/` that isn't yours: to you alone, and only over a connection given your Private (Who sees a page in `docs/spec/mcp.md`); its answers say of a page in any of them what they say of one in the personal space; no tool makes, closes or reopens a private space.
 
 ## Moving a page to another space
 
@@ -407,9 +416,9 @@ The question says so ("its earlier versions stay with Dev").
 
 A deletion for good (below) is noted before it begins as an intent in `.zone/sequences/<id>/intent.json` (kind `space`), and removed at its end.
 One an earlier run left open is finished by no start yet: each start keeps it and logs it, by its id and the place it names (`FinishSpaceMove` in `go/internal/spaces/spacemove.go`, `TestAnOpenIntentIsSaidAtTheStartAndKept`, `TestAStartKeepsAnOpenSpaceIntent`).
-While an intent is open, its places are taken for everyone (`keyHeld`, `TestAnOpenIntentHoldsItsSpace`): no space is made there by **Make a space**, **Only me**, `zonewiki space add` (with `--existing-folder` too) or `zonewiki space adopt`, and **Remove** of a private space it names is refused.
+While an intent is open, its places are taken for everyone (`keyHeld`, `TestAnOpenIntentHoldsItsSpace`): no space is made there by **Make a space**, **Only me**, `zonewiki space add` (with `--existing-folder` too) or `zonewiki space adopt`, and **Close…** and **Reopen…** of a space it names are refused (`unfinishedRefused`).
 A write in such a space, or one that would make a store there, is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written." (`pagefiles.SpaceErasing`, `TestSpaceIntentHoldsItsKey`).
-While an intent can't be read, no user and no group is made (`moveIntentsRead`, `TestAnUnreadIntentLetsNoUserCome`), and **Only me** and **Remove** are refused, the server's log naming the intent (`TestAnUnreadIntentIsSaidWithoutItsPath`); a user can still be removed.
+While an intent can't be read, no user and no group is made (`moveIntentsRead`, `TestAnUnreadIntentLetsNoUserCome`), and **Only me**, **Close…** and **Reopen…** are refused, the server's log naming the intent (`TestAnUnreadIntentIsSaidWithoutItsPath`); a user can still be removed.
 Every write in the wiki is refused then too, nothing written, as which spaces the intent holds back can't be told (`openSpaceIntents`): "Nothing was written: the record of an unfinished change can't be read, so Zonewiki can't tell what it holds back. An admin must look at it (the Admin page and the log say more); trying again won't help until then.", a conflict at every door, a tool's answer to an assistant (`pagefiles.SequenceUnread`, `TestSequenceUnreadIsSaidInPlainWords`, `TestDoorsSayAWriteHeldBack`).
 A dialog that goes back with its refusal (Rename…, Move folder…, a list's or a tag's, Undo on Changes) carries either refusal as its code (`refused=erasing`, `refused=unread`: `landingRefusals` in `go/internal/web/pagemenuweb.go`, `TestDialogsSayAWriteHeldBack`), in the same words, which name no space.
 The start goes on and keeps the intent, logged and on the admin page, until an admin mends or removes it.
@@ -707,11 +716,11 @@ The same holds for one that is there but can't be looked at, and for a link (nev
 Where the user's folder of these files, `~<you>`, can't be listed, or is a link or a file, that holds for all your private spaces, and your personal space stays as it is; a start that needs to know which of them are stores refuses, naming the folder (`storeListed`), and `zonewiki export` refuses over any of these (`TestNobodyReadsAClosedPrivateSpace`, `TestExportRefusesSpacesFilesItCantList`).
 Only a file that isn't there is none, and its past is no one's too; a name no private space may have (a temporary file of a write, `index`, a capital) is no space's file, without a word.
 Without a file that is read, its folder is no one's: the file names the space's repository, so its user sees none of its pages in a list, a search, Changes or by their address, nothing on disk is touched, and the file written again gives them back; the same goes for all of a user's when `.zone/spaces/` or their `~<user>/` can't be read (said in the log).
-A private space is made by writing it and removed by taking it away.
+A private space is made by writing it and closed by `ended = yes` in it; no operation takes it away.
 It is never a line of `.zone/spaces.log`, which is an admin's file on the host, and `zonewiki space list` doesn't show it.
 It goes with `.zone/` into a backup and `zonewiki export`; `zonewiki import` writes it anew with its title alone, for a user of the imported settings only (Who is in each space in `docs/spec/deployment.md`).
 It stays when its user is removed, as their folder does (The personal space, above).
-**Private spaces change no stored format**: a wiki from before them has no `.zone/spaces/~<user>/`, nothing of its pages, tasks, indexes or watch files moves, and `.zone-format` stays as it is; an older Zonewiki skips the folder (no space's name starts with `~`) and reads the private spaces as folders of Private.
+**Private spaces change no stored format**: a wiki from before them has no `.zone/spaces/~<user>/`, nothing of its pages, tasks, indexes or watch files moves, and `.zone-format` stays as it is; an older Zonewiki skips the folder (no space's name starts with `~`) and knows no private space.
 
 ### Entries that name no one
 

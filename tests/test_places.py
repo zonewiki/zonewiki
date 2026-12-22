@@ -252,7 +252,8 @@ WRITES = [
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}}),
     # A private space's title and Remove: the asker's own alone, by its name; hers is one he hasn't.
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/journal/title", {"data": {"title": "Bob's"}}),
-    ("POST /spaces/private/{space}/remove", "POST", "/spaces/private/journal/remove", {"data": {"confirmed": "x"}}),
+    ("POST /spaces/private/{user}/{space}/end", "POST", "/spaces/private/alice/journal/end", {"data": {"confirmed": "x"}}),
+    ("POST /spaces/private/{user}/{space}/restore", "POST", "/spaces/private/alice/journal/restore", {"data": {"confirmed": "x"}}),
 ]
 
 
@@ -1975,12 +1976,12 @@ def test_a_list_is_made_in_a_private_space_by_each_door(client, journal_list):
     assert moved.status_code == 400 and moved.get_json()["error"] == say.SHARED_TASK_STAYS, moved.data
 
 
-def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(client, journal_list):
-    """Remove of alice's journal asks with its lists named and their open
+def test_close_hides_a_private_spaces_lists_and_reopen_brings_them_back(client, journal_list):
+    """Close of alice's journal asks with its lists named and their open
     tasks counted; after the yes they are gone from her task API, search,
     MCP and an embed on a personal page, their files and history as they
-    were, and none is made there; Only me of the name brings them back with
-    the same ids (docs/spec/users.md, A private space removed)."""
+    were, and none is made there; Reopen brings them back with the same ids
+    (docs/spec/spaces.md, A private space closed)."""
     wiki = journal_list
     assert client.post("/api/tasks/lists", json={"name": "two", "for": "private:journal"}, headers=HOST).status_code == 201
     made = client.post("/api/tasks", json={"title": "Fernhollow errand", "list": "private/journal/two"}, headers=HOST)
@@ -1997,16 +1998,18 @@ def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(clien
     tasks = wiki / JOURNAL / "_tasks"
     files = {f: f.read_bytes() for f in tasks.rglob("*") if f.is_file()}
     log = git(wiki / JOURNAL, "log", "--format=%H %s", "--", "_tasks")
-    asked = client.post("/spaces/private/journal/remove", headers=HOST)
-    assert "Its task lists #todo, #two and 1 task in no list (3 open tasks) close with it" in asked.data.decode(), asked.data
+    asked = client.post("/spaces/private/alice/journal/end", headers=HOST)
+    assert "Nobody sees its task lists #todo, #two and 1 task in no list (3 open tasks) until it is reopened." in asked.data.decode(), asked.data
     yes = re.search(r'name="confirmed" value="([^"]+)"', asked.data.decode()).group(1)
-    assert client.post("/spaces/private/journal/remove", data={"confirmed": yes}, headers=HOST).status_code == 303
+    assert client.post("/spaces/private/alice/journal/end", data={"confirmed": yes}, headers=HOST).status_code == 303
     assert until(lambda: not any(seen().values())), seen()
     late = client.post("/api/tasks/lists", json={"name": "late", "for": "private:journal"}, headers=HOST)
     assert late.status_code == 400 and late.get_json()["error"] == say.no_private_space("journal")
     assert {f: f.read_bytes() for f in tasks.rglob("*") if f.is_file()} == files
     assert git(wiki / JOURNAL, "log", "--format=%H %s", "--", "_tasks") == log
-    client.post("/spaces", data={"for": "me", "name": "journal"}, headers=HOST)
+    asked = client.post("/spaces/private/alice/journal/restore", headers=HOST)
+    yes = re.search(r'name="confirmed" value="([^"]+)"', asked.data.decode()).group(1)
+    assert client.post("/spaces/private/alice/journal/restore", data={"confirmed": yes}, headers=HOST).status_code == 303
     assert until(lambda: all(seen().values())), seen()
     assert JOURNAL_LIST_TASK in client.get("/api/tasks", query_string={"list": "private/journal/todo"}, headers=HOST).data.decode()
     assert git(wiki / JOURNAL, "log", "--format=%H %s", "--", "_tasks") == log
@@ -2015,8 +2018,8 @@ def test_remove_closes_a_private_spaces_lists_and_only_me_brings_them_back(clien
 def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_the_importers_space(client, journal_list):
     """A task of alice's journal's list exports as private/journal/todo and
     an import brings it back there; one naming a private space she hasn't,
-    a list her journal hasn't, or her journal once she removed it goes to
-    her Inbox, making no space and writing nothing into the removed one.
+    a list her journal hasn't, or her journal once she closed it goes to
+    her Inbox, making no space and writing nothing into the closed one.
     bob importing her file gets his Inbox, and his own journal's todo once
     he has one, never hers (docs/spec/tasks.md, Export and import)."""
     wiki = journal_list
@@ -2053,13 +2056,13 @@ def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_th
     assert (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_bytes() == hers
 
     sign_in(client, PRIVATE_SPACE_PLACE, "alice")
-    asked = client.post("/spaces/private/journal/remove", headers=HOST)
+    asked = client.post("/spaces/private/alice/journal/end", headers=HOST)
     yes = re.search(r'name="confirmed" value="([^"]+)"', asked.data.decode()).group(1)
-    assert client.post("/spaces/private/journal/remove", data={"confirmed": yes}, headers=HOST).status_code == 303
+    assert client.post("/spaces/private/alice/journal/end", data={"confirmed": yes}, headers=HOST).status_code == 303
     closed = {f: f.read_bytes() for f in (wiki / JOURNAL / "_tasks").rglob("*") if f.is_file()}
     assert imported(an_id(5), "private/journal/todo") == ("", True)
     assert {f: f.read_bytes() for f in (wiki / JOURNAL / "_tasks").rglob("*") if f.is_file()} == closed
-    assert not (wiki / ".zone/spaces/~alice/journal").exists()
+    assert "ended = yes" in (wiki / ".zone/spaces/~alice/journal").read_text()
 
 
 def test_a_move_between_her_own_list_and_her_journals_is_moved_back(client, journal_list):

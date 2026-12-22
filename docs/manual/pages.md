@@ -193,7 +193,7 @@ Leave the folder empty to put them at the top of the space you choose (the main 
 The private space itself stays, with its task lists, its history and any file no page shows, still seen by you alone.
 Its home page stays too if you never changed it.
 If you watch the whole private space, that watch stays with it: watch the new folder to be told of changes there.
-A line above the moved pages says so, to you alone; when you no longer need the space, close it with **Remove…** under **Manage…** on **Settings › Spaces**.
+A line above the moved pages says so, to you alone; when you no longer need the space, close it with **Close…** under **Manage…** on **Settings › Spaces**.
 
 ## Sharing a page with more people
 

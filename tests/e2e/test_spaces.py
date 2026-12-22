@@ -447,8 +447,8 @@ def test_an_admin_sees_a_name_that_is_none_marked(page, wiki, monkeypatch):
 def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     """Only me hides the members field and makes a private space, whose
     home is made at the first visit; Spaces lists it under Only you, and
-    Remove under Manage… asks first, then leaves its pages a folder of
-    Private."""
+    Close under Manage… asks first and keeps everything, shown to nobody
+    until Reopen under Closed."""
     bob.goto("/spaces")
     members = bob.locator(".spaces-new .spaces-new-members")
     expect(members).to_be_visible()
@@ -467,12 +467,17 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     mine = bob.locator('.spaces-private li[data-private-space="journal"]')
     expect(mine.locator(".group-name")).to_have_text("🔒 Journal (journal)")
     mine.get_by_text("Manage…").click()
-    mine.get_by_role("button", name="Remove…").click()
-    expect(bob.locator(".space-ask")).to_contain_text("Journal will be a folder of Private again; its pages stay.")
+    mine.get_by_role("button", name="Close…").click()
+    expect(bob.locator(".space-ask")).to_contain_text("Close your private space Journal?")
     bob.get_by_role("button", name="Yes, do it").click()
-    expect(bob.locator(".users-done")).to_contain_text("Removed the private space")
+    expect(bob.locator(".users-done")).to_contain_text("Closed the space.")
     expect(bob.locator(".spaces-private")).to_have_count(0)
     assert (wiki.root / layout.private("bob", "journal", "day.md")).exists()
+    bob.locator('.spaces-ended li[data-private-space="journal"]').get_by_role("button", name="Reopen…").click()
+    expect(bob.locator(".space-ask")).to_contain_text("Reopen your private space Journal? Only you will see it")
+    bob.get_by_role("button", name="Yes, do it").click()
+    expect(bob.locator(".users-done")).to_contain_text("Reopened the private space Journal. Only you see it.")
+    expect(bob.locator('.spaces-private li[data-private-space="journal"]')).to_be_visible()
 
 
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):

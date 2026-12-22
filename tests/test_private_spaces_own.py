@@ -69,58 +69,101 @@ def test_only_you_lists_them_with_manage_and_an_admin_sees_none(client, wiki):
     page = body(client.get("/spaces", headers=HOST))
     assert 'id="private-spaces">Only you<' in page
     assert re.search(r'data-private-space="journal">\s*<span class="group-name">🔒 <a href="/private/journal">' + TITLE, page)
-    assert 'action="/spaces/private/journal/title"' in page and 'action="/spaces/private/journal/remove"' in page
+    assert 'action="/spaces/private/journal/title"' in page and 'action="/spaces/private/alice/journal/end"' in page
     sign_in(client, "dana")
     admin = client.get("/spaces", headers=HOST).data
     assert b"journal" not in admin and TITLE.encode() not in admin and b'id="private-spaces"' not in admin
 
 
-def test_title_and_remove_are_hers_alone_and_remove_keeps_the_pages(client, wiki):
+def test_title_and_close_are_hers_alone_and_reopen_brings_the_pages_back(client, wiki):
+    """alice's journal is titled and closed by her alone: to bob, and to dana,
+    an admin, it is a space that isn't there. Closed, everything is kept and
+    nobody opens it, alice neither, until it is reopened under Closed."""
     sign_in(client, "alice")
     make(client, "journal", TITLE)
     until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
-    # Her page, written in the space once it is made (a folder written before is in no repository).
     day = layout.private("alice", "journal", "day")
     assert client.post(f"/api/save/{day}", data={"content": "# Day\n\nWrote it down.\n"}, headers=HOST).status_code == 200
-    sign_in(client, "bob")
-    for action, data in (("title", {"title": "Bob's"}), ("remove", {})):
-        hers = client.post(f"/spaces/private/journal/{action}", data=data, headers=HOST)
-        none = client.post(f"/spaces/private/notebook/{action}", data=data, headers=HOST)
-        assert (hers.status_code, body(hers)) == (none.status_code, body(none)) and hers.status_code == 404
+    for who in ("bob", "dana"):
+        sign_in(client, who)
+        for route in ("/spaces/private/{}/title", "/spaces/private/alice/{}/end", "/spaces/private/alice/{}/restore"):
+            hers, none = (client.post(route.format(name), data={"title": "Bob's"}, headers=HOST) for name in ("journal", "notebook"))
+            assert (hers.status_code, body(hers)) == (none.status_code, body(none)) and hers.status_code == 404, (who, route)
     sign_in(client, "alice")
     resp = client.post("/spaces/private/journal/title", data={"title": "Diary"}, headers=HOST)
     assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=private-title&private=journal"
     assert until(lambda: "The private space is called Diary now." in body(client.get(resp.headers["Location"], headers=HOST)))
-    asked = client.post("/spaces/private/journal/remove", headers=HOST)
-    assert asked.status_code == 200 and "Diary will be a folder of Private again; its pages stay." in body(asked)
-    assert (wiki / layout.member_list("~alice/journal")).exists(), "removed before the yes"
+    done = step(client, "alice", "end", "Close your private space Diary? Everything in it is kept, but nobody can open it, you included")
+    assert done.headers["Location"] == "/spaces?done=ended"
+    assert (wiki / layout.member_list("~alice/journal")).read_text() == "title = Diary\nended = yes\n"
+    page = body(client.get("/spaces?done=ended", headers=HOST))
+    assert "Closed the space." in page and 'id="private-spaces"' not in page
+    assert re.search(r'🔒 Diary <span class="user-you">\(journal\)</span>', page) and 'action="/spaces/private/alice/journal/restore"' in page
+    assert (wiki / f"{day}.md").exists() and client.get(f"/page/{day}", headers=HOST).status_code == 404
+    again = client.post("/spaces/private/alice/journal/end", headers=HOST)
+    assert "Diary" in body(again) and again.status_code == 403
+    taken = make(client, "journal")
+    assert taken.status_code == 409 and "You closed a private space journal. Reopen it under Closed, or choose another name." in body(taken)
+    done = step(client, "alice", "restore", "Reopen your private space Diary? Only you will see it, with everything in it as it was.")
+    assert "Reopened the private space Diary. Only you see it." in body(client.get(done.headers["Location"], headers=HOST))
+    assert "Wrote it down." in body(client.get(f"/page/{day}", headers=HOST))
+
+
+def step(client, owner, what, question):
+    """Close (end) or Reopen (restore) of owner's journal, asked with
+    question first, then said yes to: the answer to the yes."""
+    route = f"/spaces/private/{owner}/journal/{what}"
+    asked = client.post(route, headers=HOST)
+    assert asked.status_code == 200 and question in body(asked), body(asked)
+    assert f'action="{route}"' in body(asked)
     yes = re.search(r'name="confirmed" value="([^"]+)"', body(asked)).group(1)
-    done = client.post("/spaces/private/journal/remove", data={"confirmed": yes}, headers=HOST)
-    assert done.status_code == 303 and not (wiki / layout.member_list("~alice/journal")).exists()
-    assert (wiki / layout.private("alice", "journal", "day.md")).exists()
-    assert "Wrote it down." in body(client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST))
-    for action, data in (("remove", {"confirmed": yes}), ("title", {"title": "Again"})):
-        gone = client.post(f"/spaces/private/journal/{action}", data=data, headers=HOST)
-        none = client.post(f"/spaces/private/notebook/{action}", data=data, headers=HOST)
-        assert (gone.status_code, body(gone)) == (none.status_code, body(none)) and gone.status_code == 404
-    assert not (wiki / layout.member_list("~alice/journal")).exists()
+    done = client.post(route, data={"confirmed": yes}, headers=HOST)
+    assert done.status_code == 303, body(done)
+    return done
 
 
-def test_a_folder_spelled_in_another_case_is_no_part_of_the_space(client, wiki):
+def test_an_admin_reopens_a_private_space_seeing_its_name_and_owner_alone(client, wiki):
+    """alice's journal and dana's own, both closed: dana, an admin, finds
+    alice's under Closed as journal, private space of alice, and reopens it
+    for alice alone; no title, page or list of hers is in a page or answer
+    dana gets, and the answer after names no space."""
+    for who, title in (("alice", TITLE), ("dana", "Dana's days")):
+        sign_in(client, who)
+        make(client, "journal", title)
+        assert until(lambda: title.replace("'", "&#39;") in client.get("/spaces", headers=HOST).data.decode())
+        assert client.post("/api/tasks/lists", json={"name": f"list-{who}", "for": "private:journal"}, headers=HOST).status_code == 201
+        assert client.post(f"/api/save/{layout.private(who, 'journal', 'secretday')}", data={"content": "# Day\n"}, headers=HOST).status_code == 200
+        step(client, who, "end", f"#list-{who}")
+    secrets = (TITLE, "list-alice", "secretday")
+    page = body(client.get("/spaces", headers=HOST))
+    assert "private space of alice" in page and 'action="/spaces/private/alice/journal/restore"' in page
+    assert "Dana" in page and 'action="/spaces/private/dana/journal/restore"' in page
+    assert not [s for s in secrets if s in page]
+    asked = client.post("/spaces/private/alice/journal/restore", headers=HOST)
+    assert not [s for s in secrets if s in body(asked)]
+    done = step(client, "alice", "restore", "Reopen the private space journal of alice? Only alice will see it.")
+    after = body(client.get(done.headers["Location"], headers=HOST))
+    assert "Reopened the private space. Only its owner sees it." in after and not [s for s in secrets if s in after]
+    assert "private space of alice" not in after and client.get(f"/page/{layout.private('alice', 'journal', 'secretday')}", headers=HOST).status_code == 404
+    sign_in(client, "bob")
+    assert 'id="closed-spaces"' not in body(client.get("/spaces", headers=HOST))
+    sign_in(client, "alice")
+    assert client.get(f"/page/{layout.private('alice', 'journal', 'secretday')}", headers=HOST).status_code == 200
+
+
+def test_a_folder_in_another_case_at_its_place_takes_the_name(client, wiki):
     """A folder in ~/alice/ no space is of, put there by hand, its name the
-    new space's in another case: the space gets its own folder and home,
-    and what lay in the other stays on disk as it was, in no space and
-    shown to no one, bob or alice."""
+    new space's in another case: Only me is refused as taken, naming the
+    place, nothing written, and what lies there stays on disk as it was, in
+    no space and shown to no one, bob or alice."""
     day = wiki / layout.private("alice", "Journal", "day.md")
     day.parent.mkdir(parents=True)
     day.write_text("# Day\n\nquillwort\n")
     sign_in(client, "alice")
-    make(client, "journal", TITLE)
-    until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
-    resp = client.get("/private/journal", headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == f"/page/{layout.private('alice', 'journal', 'index')}"
-    assert (wiki / layout.private("alice", "journal", "index.md")).exists()
-    assert day.read_text() == "# Day\n\nquillwort\n" and not (wiki / layout.private("alice", "journal", "day.md")).exists()
+    resp = make(client, "journal", TITLE)
+    assert resp.status_code == 409 and "something lies at ~/alice/journal that belongs to no space" in body(resp)
+    assert not (wiki / layout.member_list("~alice/journal")).exists()
+    assert day.read_text() == "# Day\n\nquillwort\n" and not (wiki / layout.private("alice", "journal", "index.md")).exists()
     for who in ("alice", "bob"):
         sign_in(client, who)
         for name in ("Journal", "journal"):
@@ -142,26 +185,21 @@ def test_a_viewer_and_sharing_mode_make_none(client, wiki):
     assert "Only me" not in page and TITLE not in page
     assert make(client, "papers").status_code == 404 and not (wiki / layout.member_list("~alice/papers")).exists()
     assert client.post("/spaces/private/journal/title", data={"title": "x"}, headers=HOST).status_code == 404
+    for what in ("end", "restore"):
+        assert client.post(f"/spaces/private/alice/journal/{what}", headers=HOST).status_code == 404
 
 
-def test_only_me_keeps_what_a_folders_embeds_show(client, wiki):
-    """Only me of a folder whose page embeds alice's personal list todo by
-    its plain name writes it private/todo first, in a commit of hers, so
-    the page shows her tasks of that list before and after; a name of no
-    list stays."""
-    from tests.conftest import make_list
-    from tests.test_spaces_own import git
-    (wiki / layout.private("alice", "journal")).mkdir(parents=True)
-    (wiki / layout.private("alice", "journal", "day.md")).write_text("# Day\n\n[[tasks: list=todo]]\n\n[[tasks: list=nolist]]\n")
+def test_only_me_never_takes_a_folder_that_lies_at_its_place(client, wiki):
+    """A folder at ~/alice/journal that no space keeps, made by hand: Only
+    me of journal is refused, its page stays as it is and no one's."""
+    day = wiki / layout.private("alice", "journal", "day.md")
+    day.parent.mkdir(parents=True)
+    day.write_text("# Day\n\n[[tasks: list=todo]]\n")
     sign_in(client, "alice")
-    assert make_list(client, "todo", private=True, headers=HOST).status_code in (302, 303)
-    assert client.post("/api/tasks", json={"title": "Buy stamps", "list": "private/todo"}, headers=HOST).status_code == 201
-    assert until(lambda: "Buy stamps" in body(client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST))), "before"
-    assert make(client, "journal", TITLE).status_code == 303
-    text = (wiki / layout.private("alice", "journal", "day.md")).read_text()
-    assert text == "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=nolist]]\n"
-    assert git(wiki, "log", "-1", "--format=%an %s") == "alice Re-point embeds to your own lists before making the space journal"
-    assert until(lambda: "Buy stamps" in body(client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST))), "after"
+    resp = make(client, "journal", TITLE)
+    assert resp.status_code == 409 and "something lies at ~/alice/journal that belongs to no space" in body(resp)
+    assert day.read_text() == "# Day\n\n[[tasks: list=todo]]\n" and not (wiki / layout.member_list("~alice/journal")).exists()
+    assert client.get(f"/page/{layout.private('alice', 'journal', 'day')}", headers=HOST).status_code == 404
 
 
 def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):

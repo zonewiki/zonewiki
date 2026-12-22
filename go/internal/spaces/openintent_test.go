@@ -5,7 +5,6 @@ package spaces
 // git and on SQLite.
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -69,14 +67,14 @@ func TestAnOpenIntentIsSaidAtTheStartAndKept(t *testing.T) {
 	}
 }
 
-// The space an open intent names is neither removed nor made anew
-// (spaceMoveNaming, keyHeld).
+// The space an open intent names is neither closed nor made anew
+// (unfinishedRefused, keyHeld).
 func TestAnOpenIntentHoldsItsSpace(t *testing.T) {
 	wk, _ := openIntentWiki(t)
 	alice := access.AsUser("alice")
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.RemovePrivateSpaceOp(ph, alice, "garden", ""); !errors.Is(err, storage.ErrSpaceErasing) {
-			t.Errorf("Remove: %v", err)
+		if err := wk.EndSpaceOp(ph, alice, "~alice/garden", ""); !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "touches it is left unfinished") {
+			t.Errorf("Close: %v", err)
 		}
 	})
 	if there, err := wk.SpaceFileThere("~alice/garden"); !there || err != nil {
@@ -108,17 +106,17 @@ func TestAnOpenIntentHoldsAMadeSpacesName(t *testing.T) {
 	}
 }
 
-// While an intent can't be read, Remove is refused in words for its user,
+// While an intent can't be read, Close is refused in words for its user,
 // naming no file of the server; the log says which.
 func TestAnUnreadIntentIsSaidWithoutItsPath(t *testing.T) {
 	wk, id := openIntentWiki(t)
 	openIntentUnread(t, wk, id)
 	var err error
 	said := spacesStderrOf(t, func() {
-		wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.RemovePrivateSpaceOp(ph, access.AsUser("alice"), "garden", "") })
+		wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.EndSpaceOp(ph, access.AsUser("alice"), "~alice/garden", "") })
 	})
-	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), "Nothing was changed: ") || strings.Contains(err.Error(), id) {
-		t.Errorf("Remove: %v", err)
+	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.Contains(err.Error(), "the record of an unfinished change can't be read") || strings.Contains(err.Error(), id) {
+		t.Errorf("Close: %v", err)
 	}
 	if !strings.Contains(said, id) {
 		t.Errorf("the log: %q", said)

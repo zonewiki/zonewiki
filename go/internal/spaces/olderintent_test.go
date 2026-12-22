@@ -14,7 +14,7 @@ import (
 // that moved a space to another key, or of an older format, a deletion's
 // too, is said at each start with its id and what it is, as one this
 // version can't finish, and kept as it is; the space it names isn't made
-// or removed meanwhile, on git and on SQLite.
+// or closed meanwhile, on git and on SQLite.
 func TestAnOlderVersionsOpenIntentIsKeptAndHolds(t *testing.T) {
 	for name, c := range map[string][2]string{ // the end of its intent, and what the log calls it
 		"share":   {`"direction": "share", "file": {}, "stage": "files"`, `direction "share", not known: `},
@@ -37,8 +37,8 @@ func TestAnOlderVersionsOpenIntentIsKeptAndHolds(t *testing.T) {
 			}
 			alice := access.AsUser("alice")
 			wk.WithPagesLocked(func(ph shared.PagesHeld) {
-				if err := wk.RemovePrivateSpaceOp(ph, alice, "garden", ""); !spacesRefusedWith(err, refusal.RefusedConflict) {
-					t.Errorf("Remove: %v", err)
+				if err := wk.EndSpaceOp(ph, alice, "~alice/garden", ""); !spacesRefusedWith(err, refusal.RefusedConflict) {
+					t.Errorf("Close: %v", err)
 				}
 				if _, err := wk.MakePrivateSpaceOp(ph, alice, "shelf", ""); err == nil {
 					t.Error("a private space made")

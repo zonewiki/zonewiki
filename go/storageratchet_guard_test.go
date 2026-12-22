@@ -527,9 +527,9 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spaceask.go askMail":                     1,
 	"internal/spaces/spaceentries.go rewriteSpaceMembers":     1,
 	"internal/spaces/spaceprivate.go writePrivateTitle":       1,
+	"internal/spaces/spaceclosing.go changeClosing":           1,
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          1, // the list of the repositories Zonewiki made (Store.RepoListed)
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             1, // adopt's journal (Store.AdoptSwitchKey)
-	"internal/spaces/spaceadopt.go privateKeyClaimed":         1, // the list of the repositories Zonewiki made
 	"internal/spaces/spaceadopt.go folderHoldsOthersGit":      2, // a space folder's .git and the list of the repositories Zonewiki made
 	"internal/wiki/startup.go MakeReady":                      1,
 	"internal/wiki/startup.go OpenFolder":                     4, // TakeFolder: its format file read, the layout set by it; under --init, InitFolder and TakeFolder again
@@ -585,7 +585,6 @@ var storageReadsToday = map[string]int{
 	"internal/spaces/spacemove.go FinishSpaceMove": 1, // the open intents
 	"internal/spaces/spaceadopt.go keyHeld":        1, // an open intent naming a new space's key (.zone/sequences)
 	"internal/spaces/spaceadopt.go adoptUsersRows": 1, // the same of a user's space adopt takes in
-	"internal/spaces/spacemove.go spaceMoveNaming": 1, // an open intent naming a private space to be made or removed
 	"internal/spaces/spacemove.go moveIntentsRead": 1, // that the open intents can be read
 }
 
@@ -604,7 +603,6 @@ var storageReadsStay = map[string]string{
 	"internal/spaces/spaceadopt.go AdoptSpaceChecks":          zoneOwnFile,
 	"internal/spaces/spaceadopt.go adoptCutOffAt":             zoneOwnFile,
 	"internal/spaces/spaceadopt.go folderHoldsOthersGit":      "a .git in a folder --existing-folder is to take, no store's yet (design-8 check S4), and .zone's list of repositories",
-	"internal/spaces/spaceadopt.go privateKeyClaimed":         "a private space's key not yet made has no store to ask (design-8 check F4): its folder is looked at on the disk, and .zone's list of repositories",
 	"internal/spaces/settingsedit.go saveConfig":              "the settings file: store's, through its lock handle",
 	"internal/spaces/settingsedit.go settingsChangeTakenBack": "the settings file: store's, through its lock handle",
 	"internal/access/grants.go ChangeGrants":                  zoneOwnFile,

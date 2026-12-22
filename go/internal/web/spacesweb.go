@@ -42,7 +42,8 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
 	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
 	mux.HandleFunc("POST /spaces/private/{space}/title", sv.privateTitleRoute)
-	mux.HandleFunc("POST /spaces/private/{space}/remove", sv.writesPages(sv.privateRemoveRoute))
+	mux.HandleFunc("POST /spaces/private/{user}/{space}/end", sv.writesPages(sv.spaceEndRoute))
+	mux.HandleFunc("POST /spaces/private/{user}/{space}/restore", sv.spaceRestoreRoute)
 }
 
 // spacesView: /spaces (spaces.html).
@@ -56,14 +57,19 @@ type spacesView struct {
 	Listed         []spaces.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
 	Listing        bool                 // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
-	MayMake        bool               // the form that makes a space
-	MayMakePrivate bool               // the form's Only me (MayMakePrivateSpace), never in sharing mode
-	Private        []privateRow       // the user's private spaces, Only you; none in sharing mode
-	Names          spaces.MemberNames // what a member list's field completes (js/rolepick.js)
-	NoSpace        []string           // an admin's: folders in spaces/ that are no space
-	TakesFolders   bool               // space add --existing-folder can take one of them (else space adopt, or moved away)
-	Done, Error    string
-	Ask            *spaceAsk // a question to answer before the change is made
+	MayMake        bool         // the form that makes a space
+	MayMakePrivate bool         // the form's Only me (MayMakePrivateSpace), never in sharing mode
+	Private        []privateRow // the user's private spaces, Only you; none in sharing mode
+	// The private spaces under Closed: the user's own, and to an admin the
+	// other users', by their name and owner alone (ClosedPrivate).
+	User         string
+	EndedOwn     []wiki.Space
+	EndedOthers  []spaces.PrivateClosed
+	Names        spaces.MemberNames // what a member list's field completes (js/rolepick.js)
+	NoSpace      []string           // an admin's: folders in spaces/ that are no space
+	TakesFolders bool               // space add --existing-folder can take one of them (else space adopt, or moved away)
+	Done, Error  string
+	Ask          *spaceAsk // a question to answer before the change is made
 	// What the form that makes a space held when it was refused.
 	NewName, NewTitle, NewMembers string
 	NewOnlyMe                     bool // Only me was chosen
@@ -144,9 +150,9 @@ func (sv *Server) spacesDone(r *http.Request) string {
 
 // spacesDoneSaid: what a change that names no space did (spacesDone).
 var spacesDoneSaid = map[string]string{
-	"left":            "You left the space. Its owners can put you back.",
-	"ended":           "Closed the space. It is kept under Closed, to reopen from there.",
-	"private-removed": "Removed the private space: its pages are a folder of Private again.",
+	"left":                 "You left the space. Its owners can put you back.",
+	"ended":                "Closed the space. It is kept under Closed, to reopen from there.",
+	"private-restored-for": "Reopened the private space. Only its owner sees it.",
 }
 
 // privateDone: what done did to the asker's private space titled title
@@ -158,6 +164,8 @@ func privateDone(done, title string) string {
 		return "Made the private space " + title + "."
 	case "private-title":
 		return "The private space is called " + title + " now."
+	case "private-restored":
+		return "Reopened the private space " + title + ". Only you see it."
 	}
 	return ""
 }
@@ -170,6 +178,8 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 		MayMake: sv.wk.Spaces.MayMakeSpace(user), Names: sv.wk.Spaces.MemberChoices(rq), Admin: admin, Listed: sv.wk.Spaces.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.Spaces.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	v.MayMakePrivate, v.Private, v.NewOnlyMe = sv.privateShown(rq, r, v.MayMake)
+	v.User = user.Name
+	v.EndedOwn, v.EndedOthers = sv.wk.Spaces.ClosedPrivate(rq)
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	}
@@ -301,7 +311,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 // not read; then its home, which the first visit makes. Its name is
 // checked against the asker's own private spaces alone, so no try tells
 // anything of anyone else's and none is counted. Not in sharing mode.
-// Under the page lock (writesPages): it may rewrite the folder's pages.
+// Under the page lock (writesPages).
 func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.newReq(r).Sharing {
 		http.NotFound(w, r)
@@ -331,31 +341,6 @@ func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/spaces?done=private-title&private="+url.QueryEscape(name), http.StatusSeeOther)
-}
-
-// privateRemoveRoute: POST /spaces/private/{space}/remove: the asker's
-// private space of that name taken away, its pages left a folder of
-// Private (RemovePrivateSpaceOp), asked first; confirmed is the yes to
-// that question, its digest (one read of what closes with it, of this
-// space). 404 as privateTitleRoute.
-func (sv *Server) privateRemoveRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
-		return
-	}
-	name, err := r.PathValue("space"), refusal.ErrNotFound
-	if !sv.newReq(r).Sharing {
-		err = sv.wk.Spaces.RemovePrivateSpaceOp(ph, userOf(r), name, r.PostFormValue("confirmed"))
-	}
-	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
-		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(name) + "/remove",
-			Fields: map[string]string{"confirmed": ask.Digest()}})
-		return
-	}
-	if err != nil {
-		sv.spaceAnswer(w, r, err, nil)
-		return
-	}
-	http.Redirect(w, r, "/spaces?done=private-removed", http.StatusSeeOther)
 }
 
 // spaceMembersRoute: POST /spaces/{space}/members: the space's member list
@@ -460,38 +445,66 @@ func (sv *Server) spaceLeaveRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/spaces?done=left", http.StatusSeeOther)
 }
 
-// spaceEndRoute: POST /spaces/{space}/end: Close…, the space closed with
+// spaceEndRoute: POST /spaces/{space}/end, and of a private space
+// /spaces/private/{user}/{space}/end: Close…, the space closed with
 // everything in it kept (EndSpaceOp), asked first; confirmed is the yes to
 // that question (its Digest). Under the page lock (writesPages).
 func (sv *Server) spaceEndRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || sv.noPrivateHere(w, r) {
 		return
 	}
-	name := r.PathValue("space")
-	sv.spaceStepped(w, r, name, "end", "/spaces?done=ended", sv.wk.Spaces.EndSpaceOp(ph, userOf(r), name, r.PostFormValue("confirmed")))
+	sv.spaceStepped(w, r, "/spaces?done=ended", sv.wk.Spaces.EndSpaceOp(ph, userOf(r), closingFile(r), r.PostFormValue("confirmed")))
 }
 
-// spaceStepped: the answer to a step of the space name (its route's last
-// word) that asked first or was made (err): its question's form, which
-// sends the yes (confirmed), a refusal, or the page then.
-func (sv *Server) spaceStepped(w http.ResponseWriter, r *http.Request, name, step, then string, err error) {
+// closingFile: the space a route of Close or Reopen is of, by its file's
+// name (EndSpaceOp): {space}, or {user}'s private one, ~{user}/{space}.
+func closingFile(r *http.Request) string {
+	if user := r.PathValue("user"); user != "" {
+		return spaces.PrivateSpaceFile(user, r.PathValue("space"))
+	}
+	return r.PathValue("space")
+}
+
+// noPrivateHere answers 404 to a route of a private space ({user}) in
+// sharing mode, which shows nothing private; true where it did.
+func (sv *Server) noPrivateHere(w http.ResponseWriter, r *http.Request) bool {
+	if r.PathValue("user") == "" || !sv.newReq(r).Sharing {
+		return false
+	}
+	http.NotFound(w, r)
+	return true
+}
+
+// spaceStepped: the answer to a step of a space that asked first or was
+// made (err): its question's form, which sends the yes (confirmed) to the
+// same route, a refusal, or the page then.
+func (sv *Server) spaceStepped(w http.ResponseWriter, r *http.Request, then string, err error) {
 	if err != nil {
 		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
-			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/" + step, Fields: map[string]string{"confirmed": ask.Digest()}}
+			return &spaceAsk{Text: ask.Text(), Action: r.URL.EscapedPath(), Fields: map[string]string{"confirmed": ask.Digest()}}
 		})
 		return
 	}
 	http.Redirect(w, r, then, http.StatusSeeOther)
 }
 
-// spaceRestoreRoute: POST /spaces/{space}/restore: Reopen…, the closed
-// space open again (RestoreSpaceOp), asked first with who will see it
-// again; confirmed is the yes to that question (its Digest).
+// spaceRestoreRoute: POST /spaces/{space}/restore, and of a private space
+// /spaces/private/{user}/{space}/restore: Reopen…, the closed space open
+// again (RestoreSpaceOp), asked first with who will see it again;
+// confirmed is the yes to that question (its Digest). The page after names
+// a private space to its user alone.
 func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
-	if sv.noGroupsHere(w, r) {
+	if sv.noGroupsHere(w, r) || sv.noPrivateHere(w, r) {
 		return
 	}
-	name := r.PathValue("space")
-	sv.spaceStepped(w, r, name, "restore", "/spaces?done=restored&space="+url.QueryEscape(name),
-		sv.wk.Spaces.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")))
+	name := url.QueryEscape(r.PathValue("space"))
+	then := "/spaces?done=restored&space=" + name
+	switch r.PathValue("user") {
+	case "":
+	case userOf(r).Name:
+		then = "/spaces?done=private-restored&private=" + name
+	default:
+		then = "/spaces?done=private-restored-for"
+	}
+	sv.spaceStepped(w, r, then, sv.wk.Spaces.RestoreSpaceOp(userOf(r), closingFile(r), r.PostFormValue("confirmed")))
 }

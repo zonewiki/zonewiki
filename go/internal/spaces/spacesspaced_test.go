@@ -8,7 +8,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -51,23 +50,6 @@ func TestSpacedGuidePulledPagesLeaveOutMainsTop(t *testing.T) {
 		"main/notes": "# Notes\n", "main/AGENTS": "# Top\n"})
 	if n := w.guidePulledPages(); n != 1 {
 		t.Errorf("pulled pages there: %d, want 1 (main/notes): %v", n, w.WikiGuidePulls())
-	}
-}
-
-// Under SpaceStores the pages of a private space's folder are its store's
-// alone, as spelled: none of the personal space's folder of that name, and
-// a folder spelled otherwise (~/alice/Journal) has none, never journal's
-// folded to it (privateFolderPages).
-func TestSpacedPrivateFolderPagesAreTheFoldersAsSpelled(t *testing.T) {
-	w := spacesSpacedWiki(t, map[string]string{"~/alice/journal/day": "# Day\n", "~/alice/home/journal/z": "# Z\n", "main/x": "# X\n"})
-	pages, err := w.privateFolderPages("~/alice/journal")
-	if err != nil || len(pages) != 1 || pages[0].Slug != "~/alice/journal/day" {
-		t.Errorf("~/alice/journal: %v, %v; want ~/alice/journal/day alone", pages, err)
-	}
-	for _, folder := range []string{"~/alice/Journal", "~/Alice/journal", "~/alice/journal/../journal"} {
-		if pages, err := w.privateFolderPages(folder); len(pages) != 0 {
-			t.Errorf("%s: %v, %v; want none", folder, pages, err)
-		}
 	}
 }
 
@@ -116,16 +98,6 @@ func TestSpacedShareTargetsKeepThePathInEachFolder(t *testing.T) {
 	}
 }
 
-// Under SpaceStores Only me of home is refused by its name, never read as
-// the personal space's folder (keepPlainListsFind, privateFolderRefused).
-func TestSpacedOnlyMeOfHomeIsRefusedByItsName(t *testing.T) {
-	w := spacesSpacedWiki(t, map[string]string{"~/alice/home/day": "# Day\n"})
-	_, err := w.keepPlainListsFind(access.AsUser("alice"), "home", func(string) {})
-	if _, refused := refusal.RefusalOf(err); !refused {
-		t.Errorf("home: %v, want refused by its name", err)
-	}
-}
-
 // spacesSpacedPagesStay: t fails unless every slug of pages is still there.
 func spacesSpacedPagesStay(t *testing.T, w *spacesTestWiki, pages map[string]string) {
 	t.Helper()
@@ -146,11 +118,11 @@ func TestSpacedSpaceWithNoFolderIsRefusedNeverTheWholeWiki(t *testing.T) {
 	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	spacesWriteSpace(t, w, "spaces", "members = alice:owns\n")
 	alice := access.AsUser("alice")
-	if end, err := w.planClose(alice, "spaces"); err == nil {
-		t.Errorf("Close: planned from %q, want refused", end.from)
+	if end, err := w.planClose(alice, closing{name: "spaces"}); err == nil {
+		t.Errorf("Close: planned from %q, want refused", end.name)
 	}
 	spacesWriteSpace(t, w, "spaces", "members = alice:owns\nended = yes\n")
-	if ask, err := w.restoreAsk(alice, mustSpace(t, w, "spaces")); err == nil {
+	if ask, err := w.restoreAsk(alice, closing{name: "spaces"}, mustSpace(t, w, "spaces")); err == nil {
 		t.Errorf("Restore: asked %v, want refused", ask)
 	}
 	spacesSpacedPagesStay(t, w, pages)
@@ -164,12 +136,12 @@ func TestR7hSpacedPlansReadTheSpacesStore(t *testing.T) {
 	w.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	spacesWriteSpace(t, w, "dev", "members = alice:owns\n")
 	alice := access.AsUser("alice")
-	if end, err := w.planClose(alice, "dev"); err != nil || end.from != "dev" {
-		t.Errorf("Close of dev: from %q, %v; want from dev", end.from, err)
+	if _, err := w.planClose(alice, closing{name: "dev"}); err != nil {
+		t.Errorf("Close of dev: %v", err)
 	}
 	spacesSpacedPagesStay(t, w, pages)
 	spacesWriteSpace(t, w, "dev", "members = alice:owns\nended = yes\n")
-	if _, err := w.restoreAsk(alice, mustSpace(t, w, "dev")); err != nil {
+	if _, err := w.restoreAsk(alice, closing{name: "dev"}, mustSpace(t, w, "dev")); err != nil {
 		t.Errorf("Restore of dev: %v, want its question", err)
 	}
 }

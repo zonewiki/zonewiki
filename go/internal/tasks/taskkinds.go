@@ -109,7 +109,7 @@ func (k taskKind) Words(at embeds.Site, text string) string {
 // listsKept: the text of a page that moves from slug to newSlug (or of a
 // note appended to the page newSlug), so that it shows the lists it
 // showed: where the space whose lists a plain name means changes
-// (ListsHome), an embed's plain name ([[tasks: list=todo]]) that named a
+// (ListsOwnerAt), an embed's plain name ([[tasks: list=todo]]) that named a
 // list of the space it leaves becomes that list's address as the space it
 // enters writes it (ListRefOn: main/todo, dev/todo), where every reader of
 // newSlug sees that space (Within). Elsewhere it stays plain: an address
@@ -118,7 +118,7 @@ func (k taskKind) Words(at embeds.Site, text string) string {
 // (read alike in every space) and a link's (read where there is no page)
 // stay, and so does code (tasksyntax.RewriteListRefs).
 func (tk *Tasks) listsKept(text, slug, newSlug string) string {
-	from, to := tk.ListsHome(slug), tk.ListsHome(newSlug)
+	from, to := tk.ListsOwnerAt(slug), tk.ListsOwnerAt(newSlug)
 	if from == to || !tk.Within(tk.PlaceOf(newSlug), tk.OwnerPlace(from)) {
 		return text
 	}

@@ -37,7 +37,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if l, ok := cn.ListOnPage("todo", day, lists); !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("the embed shows %+v %v", l, ok)
 	}
-	if got := tasksyntax.ListRefIn("todo", cn.ListsHome(day)); got != "private/journal/todo" {
+	if got := tasksyntax.ListRefIn("todo", cn.ListsOwnerAt(day)); got != "private/journal/todo" {
 		t.Errorf("the embed's plain name is keyed %q", got)
 	}
 	if got := cn.ListHomeOf(day); got != "private/journal" {

@@ -1829,6 +1829,7 @@ An archived space that is closed keeps `archived`: **Reopen…** brings it back 
 
 #### A space closed
 
+A private space is closed and reopened in the same way (A private space closed in `docs/spec/spaces.md`); this section is a made one's.
 **Close…** under Manage… (its owners', and an admin's) marks the space `ended = yes` in its file and touches nothing else: its pages, uploads, lists, tasks and history stay in its folder as they are, and nobody opens it until it is reopened.
 It is asked first: "Close The garden? Everything in it is kept, but nobody can open it, its members included, until an owner or an admin reopens it. Who loses sight of it: alice, bob. To keep it readable for its members, archive it instead." (`EndSpaceOp`; of an archived space without the last sentence).
 The yes holds for that space, the people it named and its lists as they were counted: another person, or a task added before the yes, asks again.
@@ -1838,8 +1839,10 @@ a write of tasks asks the settings held in memory, which take up `ended` only on
 a list folder its `lists.json` doesn't name counts as a list, by the folder's name, and a task whose list is in neither its `lists.json` nor `lists/` (a list's move cut off between the registries) counts as in no list;
 a `lists.json` that can't be read (a link, or lists of the wrong shape, too), a folder of `_tasks/` that can't be read, a link in `lists/` or a task file that can't be read refuses it, naming the file or folder (a task file by its `_tasks/`), never read as "no lists".
 The space's folder or its `_tasks/` that is a link (made on the host; Zonewiki makes none) refuses it the same way, naming it ("garden/ can't be read").
-**Close and Reopen are refused while a move into or out of the space is left unfinished**, or its deletion (`unfinishedRefused`, asked before the question and again after the yes): an intent of a space's move that names it, until its stage `renamed`, from which on it may stay open and holds nothing back; a deletion for good at any stage; a move of pages with a part in its store; and any sequence that can't be read, since what it names isn't known: "The garden can't be closed or reopened now: a move into or out of it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
-Of a move with a part `left`, which no start lands, it says "The garden can't be closed or reopened now: a move of pages into or out of it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
+**Close and Reopen are refused while a change across spaces that touches the space, or its deletion, is left unfinished** (`unfinishedRefused`, asked before the question and again after the yes): its deletion for good at any stage; a change across spaces with a part in its store; and any sequence that can't be read, since what it names isn't known.
+Of one the next start goes on with it says "The garden can't be closed or reopened now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
+Of one that can't be read, which no start finishes (an older version's move of a space too), it says what every write is refused with then (`pagefiles.SequenceUnread`, "A space's operation left open" in `docs/spec/spaces.md`).
+Of one with a part `left` or in a state no start knows it says "The garden can't be closed or reopened now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
 **Close is refused where something lies at the space's folder that no store keeps**, or what lies there can't be told (`PlaceLeftRefused`): "The space isn't closed: what is in garden couldn't all be read. Try again, or ask whoever runs this wiki to look at its folder."
 Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`, its member list as it stood; its name stays taken.
 

@@ -138,7 +138,7 @@ func (sps *Spaces) adoptListingWritten(key string, owner taskmodel.Owner, listed
 	case !personal:
 		return sps.adoptFileThere(key)
 	case private:
-		return sps.adoptFileThere(privateSpaceFile(user, space))
+		return sps.adoptFileThere(PrivateSpaceFile(user, space))
 	}
 	return listed
 }
@@ -183,9 +183,9 @@ func (sps *Spaces) adoptUsersRows(key, user, space string, fileFree bool, entrie
 	if !fileFree {
 		return
 	}
-	if there, err := sps.SpaceFileThere(privateSpaceFile(user, space)); there {
+	if there, err := sps.SpaceFileThere(PrivateSpaceFile(user, space)); there {
 		refuse("taken", fmt.Errorf("%s has a private space %s already (its file %s), or the file can't be looked at (%v)", user, space,
-			people.SpaceFileName(privateSpaceFile(user, space)), err))
+			people.SpaceFileName(PrivateSpaceFile(user, space)), err))
 	}
 	if err := sps.SequencesNaming(storage.StoreKey(key)); err != nil {
 		refuse("taken", err)
@@ -212,7 +212,7 @@ func (sps *Spaces) AdoptSpaceFileOnHost(h *store.SettingsLock, key, title string
 	case !personal:
 		err = sps.adoptMadeFile(h, key, title, entries)
 	case private:
-		file = privateSpaceFile(user, space)
+		file = PrivateSpaceFile(user, space)
 		err = sps.adoptPrivateFile(h, user, space, title)
 	}
 	if rf, ok := refusal.RefusalOf(err); ok && rf.Kind == refusal.RefusedExists {
@@ -279,7 +279,7 @@ func (sps *Spaces) adoptMadeFile(h *store.SettingsLock, name, title string, entr
 // adoptMadeFile, the caller has run AdoptSpaceChecks under h (A8).
 func (sps *Spaces) adoptPrivateFile(h *store.SettingsLock, user, name, title string) error {
 	have := false
-	write := func(f *settingsfile.File) bool {
+	write := func(f *settingsfile.File, _ people.Space) bool {
 		have = strings.TrimSpace(f.Text()) != ""
 		return !have
 	}
@@ -334,28 +334,30 @@ func (c adoptCutOff) Error() string {
 
 // privateKeyClaimed: why a private space's store key, its file to be
 // made, is taken: a space's deletion left open or an adopt cut off in its
-// switch names it (keyHeld), or something lies at its folder that no store
-// keeps or can't be looked at (PlaceOnDisk, check F4, as FolderLies for a
-// made space; a wiki kept whole, SQLite's too, asks no disk) and the key
-// isn't on the list of the
-// repositories Zonewiki made, or the list can't be read (RepoListed). A
-// listed folder is the space's own, kept by a removed private space, and becomes the space as it is.
+// switch names it (keyHeld), or something lies at its place, which no
+// space keeps as it has no file: a folder, whoever made it, a file, a
+// link, in any case of the name (FolderLies, as for a made space's name),
+// or what lies there can't be told, which the log says, not the refusal.
 // Nil where neither.
 func (sps *Spaces) privateKeyClaimed(key string) error {
 	if err := sps.keyHeld(key); err != nil {
 		return err
 	}
-	if there, _, err := sps.PlaceOnDisk(key); err != nil || !there {
+	if _, _, err := sps.PlaceOnDisk(key); err != nil {
 		return err
 	}
-	listed, err := sps.RepoListed(key)
-	switch {
-	case err != nil:
-		return err
-	case !listed:
-		return fmt.Errorf("%s is there, no space's yet", key)
+	if sps.FolderLies(key) {
+		return placeKept{key}
 	}
 	return nil
+}
+
+// placeKept: privateKeyClaimed's refusal of a key at whose place
+// something lies that no space keeps.
+type placeKept struct{ key string }
+
+func (k placeKept) Error() string {
+	return fmt.Sprintf("something lies at %s that no space keeps", k.key)
 }
 
 // folderHoldsOthersGit: the made space name's folder holds a .git, or

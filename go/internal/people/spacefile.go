@@ -451,7 +451,7 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 			files, err = os.ReadDir(filepath.Join(dir, e.Name()))
 		}
 		if err != nil {
-			oplog.Logf("%s/%s/%s can't be read (%v): those private spaces are folders of Private until it can", StateDirName, SpaceFilesDir, e.Name(), err)
+			oplog.Logf("%s/%s/%s can't be read (%v): those private spaces are no one's until it can", StateDirName, SpaceFilesDir, e.Name(), err)
 			b.unread.users[user] = true
 			continue
 		}
@@ -525,7 +525,7 @@ func ReadPrivateSpace(path, user, name string) Space {
 		sp = ParsePrivateSpace(user, name, string(b))
 	}
 	if sp.Broken != "" {
-		oplog.Logf("%s can't be read (%s): its folder is a folder of Private until it can", privateSpaceFileName(user, name), sp.Broken)
+		oplog.Logf("%s can't be read (%s): the private space is no one's until it can", privateSpaceFileName(user, name), sp.Broken)
 	}
 	return sp
 }
