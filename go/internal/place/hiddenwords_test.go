@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-// percentDecoded decodes as often as the text still changes, up to its
+// PercentDecoded decodes as often as the text still changes, up to its
 // rounds: twice encoded is read, five times is not (review 2 of 4b2, F3).
 func TestPercentDecodedRounds(t *testing.T) {
-	if got, ok := percentDecoded("%257E"); got != "~" || !ok {
+	if got, ok := PercentDecoded("%257E"); got != "~" || !ok {
 		t.Errorf("twice encoded: %q, %v", got, ok)
 	}
-	if _, ok := percentDecoded("%25252525257E"); ok {
+	if _, ok := PercentDecoded("%25252525257E"); ok {
 		t.Error("five times encoded read as decoded")
 	}
 }
@@ -164,7 +164,7 @@ func TestHideJudgedMarksAndOverlaps(t *testing.T) {
 	if got := SpaceStores.HideJudged("a dev/x y z", []JudgedWord{{Word: v, Hidden: true}, {Word: o}}, func(string) bool { return true }, nil); got != "a a group's page z" {
 		t.Errorf("overlap: %q", got)
 	}
-	if got, ok := percentDecoded("%7e%7E"); got != "~~" || !ok {
+	if got, ok := PercentDecoded("%7e%7E"); got != "~~" || !ok {
 		t.Errorf("hex: %q", got)
 	}
 	j := AddressJudge{Kept: func(k string) bool { return k == "dev" || k == "~/bob/home" }, Sees: no, SeesUser: no}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -346,5 +347,59 @@ func TestASourceNamingAListOfASpaceUnseenIsHidden(t *testing.T) {
 	ac.TakeSpacesNow()
 	if got := ac.HideSourceNames(AsUser("owner"), v, "the tasks of #newplan"); got != "a private page" {
 		t.Errorf("the space's file gone: %q", got)
+	}
+}
+
+// A list is named in any letter case, with its "#" escaped and by its
+// page's address too, in a message and in a source; a longer name, another
+// word and another query name none.
+func TestAListIsNamedInEveryFormItIsWrittenIn(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
+	outsider, owner := AsUser("outsider"), AsUser("owner")
+	for text, named := range map[string]bool{
+		"see #NewPlan": true, "see %23newplan": true, "see &#35;newplan": true, "see &num;NEWPLAN.": true, "%2523newplan": true,
+		"see /tasks?list=newplan": true, "https://host/tasks?view=board&list=frsh/newplan": true, "(/tasks?list=frsh%2Fnewplan).": true,
+		"/tasks?view=board&amp;list=newplan": true,
+		"see #newplans":                      false, "see %23newplan-2": false, "see newplan": false, "100% newplan & more": false, "see /tasks?list=newplans": false,
+		"see /tasks?task=newplan": false, "https://host/x?list=newplan": false, "see #newpl": false,
+	} {
+		msg, source := text, text
+		if named {
+			msg, source = MsgListChangedHidden.With().String(), "a private page"
+		}
+		if got := ac.HideNames(outsider, text, nil); got != msg {
+			t.Errorf("message %q: %q", text, got)
+		}
+		if got := ac.HideSourceNames(outsider, v, text); got != source {
+			t.Errorf("source %q: %q", text, got)
+		}
+		if got := ac.HideNames(owner, text, nil); got != text {
+			t.Errorf("message %q to its owner: %q", text, got)
+		}
+	}
+}
+
+// A source cut off at its 200 characters within a list's name is hidden
+// as the name is; a shorter one that ends so says another word.
+func TestASourceCutOffInAListsNameIsHidden(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	v := storage.VersionAt{Store: place.MainSpaceName, ID: "0123456789abcdef0123456789abcdef01234567"}
+	for _, end := range []string{" #newpl", " %23newpl", " /tasks?list=newpl"} {
+		whole := strings.Repeat("ü", history.SourceMax-len(end)) + end
+		if got := ac.HideSourceNames(AsUser("outsider"), v, whole); got != "a private page" {
+			t.Errorf("cut off at %q: %q", end, got)
+		}
+		for who, source := range map[string]string{"owner": whole, "outsider": whole[len("ü"):]} {
+			if got := ac.HideSourceNames(AsUser(who), v, source); got != source {
+				t.Errorf("%s, %q: %q", who, source, got)
+			}
+		}
+	}
+	other := strings.Repeat("x", history.SourceMax-len(" #news")) + " #news"
+	if got := ac.HideSourceNames(AsUser("outsider"), v, other); got != other {
+		t.Errorf("the start of no list's name: %q", got)
 	}
 }

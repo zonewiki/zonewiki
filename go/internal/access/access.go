@@ -862,8 +862,8 @@ func cleanPath(rel string) bool {
 }
 
 // listChangeHidden: the commit sha of msg, which wrote the files hidden
-// that user doesn't see, is about a list ("#") kept where user doesn't see
-// the tasks (HideNames): the place of one of those files, a space they
+// that user doesn't see, is about a list (mayNameList) kept where
+// user doesn't see the tasks (HideNames): the place of one of those files, a space they
 // aren't in, someone else's private place or the main space they aren't
 // in, had a list msg names in its registry when the commit was made or
 // just before (a list moved there or renamed there; one deleted from
@@ -878,7 +878,7 @@ func cleanPath(rel string) bool {
 // a space without (a group renamed) has the space's paths taken out
 // instead (HideNames).
 func (ac *Access) listChangeHidden(user Asker, v storage.VersionAt, msg string, hidden []string) bool {
-	if !strings.Contains(msg, "#") {
+	if !mayNameList(msg) {
 		return false
 	}
 	unseen := ac.unseenTaskOwners(user, hidden)
@@ -1013,28 +1013,6 @@ func (ac *Access) registryAt(ctx context.Context, h storage.History, at storage.
 		names = append(names, l.Name)
 	}
 	return names, true
-}
-
-// NamesList: msg names the list name as commit messages do ("#hiring"), as
-// a whole word ("#hiring-2" is another list).
-func NamesList(msg, name string) bool {
-	for rest := msg; ; {
-		i := strings.Index(rest, commitwords.ListMark+name)
-		if i < 0 {
-			return false
-		}
-		rest = rest[i+len(commitwords.ListMark)+len(name):]
-		if listNameEnds(rest) {
-			return true
-		}
-	}
-}
-
-// listNameEnds: rest, what follows a list's name in a text, goes on with
-// no letter of a longer name.
-func listNameEnds(rest string) bool {
-	r, _ := utf8.DecodeRuneInString(rest)
-	return rest == "" || !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_')
 }
 
 // VisiblePages: the pages user finds in a list (CanFind), as IterPages
@@ -1279,7 +1257,7 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 	if ac.listChangeHidden(user, v, msg, hidden) {
 		return MsgListChangedHidden.With().String()
 	}
-	if strings.Contains(msg, "#") && ac.NamesListUnseen(user, msg) {
+	if ac.NamesListUnseen(user, msg) {
 		return MsgListChangedHidden.With().String()
 	}
 	main := place.Everyone()
@@ -1294,6 +1272,15 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 // NamesListUnseen: msg names a list of a space user sees none of, or
 // may, when the spaces' lists can't be told (spaceListNames).
 func (ac *Access) NamesListUnseen(user Asker, msg string) bool {
+	return ac.namesListUnseen(user, msg, false)
+}
+
+// namesListUnseen: NamesListUnseen of msg; cut: it may have been cut off
+// at its end, in a list's name (namedIn).
+func (ac *Access) namesListUnseen(user Asker, msg string, cut bool) bool {
+	if !mayNameList(msg) {
+		return false
+	}
 	lists, ok := ac.spaceListNames()
 	if !ok {
 		return true // spaces/ or a registry couldn't be read: hidden, as when git can't say
@@ -1301,8 +1288,9 @@ func (ac *Access) NamesListUnseen(user Asker, msg string) bool {
 	// A name of lists in several places (each place's general) is
 	// hidden only from who sees none of them: the commit may be about
 	// the reader's.
+	texts := listTexts(msg)
 	for name, owners := range lists {
-		if NamesList(msg, name) && !slices.ContainsFunc(owners, func(o Owner) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(o)) }) {
+		if namedIn(texts, name, cut) && !slices.ContainsFunc(owners, func(o Owner) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(o)) }) {
 			return true
 		}
 	}
@@ -1381,15 +1369,16 @@ func (ac *Access) hidePrivateNames(user Asker, v storage.VersionAt, msg string, 
 // store's word in it hidden as in a message (hideStoreWords: a URL's own
 // words of no store hide nothing, "https://host/dev/plan" still names
 // dev), and all of it where it names a list of a space user doesn't see,
-// as a message is hidden (NamesListUnseen); under OneStore as written, as
-// before the stores (design-4 section 8); under a layout that is neither,
-// all of it.
+// as a message is hidden (NamesListUnseen), or ends in the start of such a
+// name where a source's length cut it off (history.SourceMax); under
+// OneStore as written, as before the stores (design-4 section 8); under a
+// layout that is neither, all of it.
 func (ac *Access) HideSourceNames(user Asker, v storage.VersionAt, source string) string {
 	switch l := ac.Layout(); l {
 	case place.OneStore:
 		return source
 	case place.SpaceStores:
-		if strings.Contains(source, commitwords.ListMark) && ac.NamesListUnseen(user, source) {
+		if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
 			return l.HiddenAs(source)
 		}
 		return ac.hideStoreWords(user, l, v, source)

@@ -480,18 +480,18 @@ func urlSegments(text string) []string {
 	return segs
 }
 
-// percentDecodeRounds: how often percentDecoded decodes a text at most:
+// percentDecodeRounds: how often PercentDecoded decodes a text at most:
 // no address the wiki serves is encoded more than twice.
 const percentDecodeRounds = 4
 
-// percentDecoded: s with each "%XX" escape decoded, and each HTML
+// PercentDecoded: s with each "%XX" escape decoded, and each HTML
 // character reference as markdown reads one in a link's address ("&#126;"
 // is "~": html.UnescapeString), again while the text still changes
 // ("%257E" and "%26%23126;" are "~"), at most percentDecodeRounds times;
 // false where it still holds an escape then. A "%" without two hex digits
 // after it is kept as written (url.PathUnescape would refuse the whole
 // text).
-func percentDecoded(s string) (string, bool) {
+func PercentDecoded(s string) (string, bool) {
 	for range percentDecodeRounds + 1 {
 		var b strings.Builder
 		for i := 0; i < len(s); i++ {
@@ -667,14 +667,14 @@ type AddressJudge struct {
 // its "://", URLSpans) that j's reader doesn't see, and whether there is
 // one. The URL is read percent-decoded, its HTML character references
 // too (as often as it holds an escape, "%257E" and "&#126;" too; one
-// still holding an escape after percentDecoded's rounds is hidden
+// still holding an escape after PercentDecoded's rounds is hidden
 // whole), its case folded, and cut into segments (urlSegments): a
 // segment that is a store's key or a space j keeps ("dev", "ops" with no
 // store) is judged as a word of it anywhere; "~" is that user's store or
 // private space named next where it is one ("uploads/~alice/journal/x"),
 // else that user's folder (SeesUser).
 func URLAddressHidden(text string, j AddressJudge) (string, bool) {
-	decoded, ok := percentDecoded(text)
+	decoded, ok := PercentDecoded(text)
 	if !ok {
 		return "", true
 	}

@@ -356,7 +356,7 @@ func TestHideSourceNamesURLSpaceWithoutStore(t *testing.T) {
 	}
 }
 
-// Text still holding an escape after place's percentDecoded rounds is hidden
+// Text still holding an escape after place's PercentDecoded rounds is hidden
 // whole, from its own reader too (review 2 of 4b2, F3): no address the
 // wiki serves is encoded so often.
 func TestHideSourceNamesURLEncodedTooOften(t *testing.T) {

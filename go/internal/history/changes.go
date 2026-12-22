@@ -66,7 +66,7 @@ func CommitTrailers(via, source string) string {
 		name = ClientName(via)
 	}
 	lines := []string{ViaTrailerKey + ": " + name}
-	if source = OnOneLine(source, sourceMax); source != "" {
+	if source = OnOneLine(source, SourceMax); source != "" {
 		lines = append(lines, sourceTrailerKey+": "+source)
 	}
 	return "\n\n" + strings.Join(lines, "\n")
@@ -101,8 +101,10 @@ func WithTrailers(message string, lines []string) string {
 	return message + "\n\n" + strings.Join(lines, "\n")
 }
 
-// sourceMax: how long a write's source may be, in characters.
-const sourceMax = 200
+// SourceMax: how long a write's source may be, in characters: a longer one
+// is cut off there, so one of that length may end within a word (access's
+// HideSourceNames).
+const SourceMax = 200
 
 // OnOneLine: s on one line, without control characters, at most max characters.
 func OnOneLine(s string, max int) string {
@@ -204,7 +206,7 @@ func CommitMarkOf(assistant, source, with, move, step string) CommitMark {
 	m := CommitMark{With: coWritersOf(with)}
 	m.Move, m.Step, m.SequenceUnreadable = sequenceMarkOf(move, step)
 	if assistant = OnOneLine(assistant, ClientNameMost); assistant != "" {
-		m.Assistant, m.Source = assistant, OnOneLine(source, sourceMax)
+		m.Assistant, m.Source = assistant, OnOneLine(source, SourceMax)
 	}
 	return m
 }
