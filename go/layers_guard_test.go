@@ -618,7 +618,7 @@ var tasklogicPackage = []string{"internal/tasklogic/messages.go", "internal/task
 // leaves. It asks no wiki and sees for no reader: what a reader may see of a
 // commit is the wiki's, which hands it the paths.
 var historyImports = map[string]string{
-	"zonewiki/internal/atomicfile":  "the temporary files' glob, which git is told to leave out (ExcludeState)",
+	"zonewiki/internal/atomicfile":  "the temporary files' glob, which git is told to leave out (ExcludeState), and a repository's attributes written whole or not at all",
 	"zonewiki/internal/commitwords": "the words of Zonewiki's commit subjects, which a commit message and an undo's sentence say",
 	"zonewiki/internal/gitrepo":     "git's result and repository, which a failed commit and the commit graph are told of",
 	"zonewiki/internal/oplog":       "Zonewiki's log, where what git couldn't do is written",

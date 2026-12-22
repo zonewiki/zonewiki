@@ -592,6 +592,7 @@ func (r *formatRun) stageRepos(at int64) (map[string]string, error) {
 		sha, err := store.MakeSpaceRepo(dir, sp.Key, at, store.SpaceRepoRun{
 			Git:     func(env []string, args ...string) store.GitResult { return r.git(dir, env, args...) },
 			Writing: r.writing,
+			Sync:    r.sync,
 			Ignored: true, // the stage holds the old head's files alone, one .gitignore names among them
 		})
 		if err != nil {

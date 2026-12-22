@@ -46,7 +46,7 @@ func (g gitSide) AtStart(_ context.Context) ([]storage.Warning, error) {
 			history.ExcludeState(r.dir()) // .zone/: the settings file, the secret key, the caches
 			g.st.UntrackState()
 		}
-		history.NoDeltaForUploadsIn(r.dir(), layout, place.StoreFolder(string(r.key)))
+		history.NoDeltaForUploadsIn(r.dir(), layout, place.StoreFolder(string(r.key)), g.st.Cfg.Sync)
 	}
 	return nil, nil
 }

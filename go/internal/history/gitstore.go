@@ -327,18 +327,19 @@ func excludeFromGit(wiki, entry string) {
 // NoDeltaForUploads tells the wiki's repository (its own
 // .git/info/attributes, which is in no commit) not to look for differences
 // between uploads when it packs: NoDeltaForUploadsIn of a wiki kept whole.
-func NoDeltaForUploads(wiki string) { NoDeltaForUploadsIn(wiki, place.OneStore, "") }
+func NoDeltaForUploads(wiki string) { NoDeltaForUploadsIn(wiki, place.OneStore, "", false) }
 
 // NoDeltaForUploadsIn: NoDeltaForUploads of the repository at dir, the
 // store whose folder in the wiki is store (place.StoreFolder; "": the
 // wiki's top) under layout: the layout's uploads' globs as they lie
-// inside it (storeGlobs), gitrepo.NoDeltaAttributes. Nothing where dir
-// has no .git.
-func NoDeltaForUploadsIn(dir string, layout place.StoreLayout, store string) {
+// inside it (storeGlobs), gitrepo.NoDeltaAttributes. Synced to disk where
+// sync (Config.Sync), as what git writes there is. Nothing where dir has
+// no .git.
+func NoDeltaForUploadsIn(dir string, layout place.StoreLayout, store string, sync bool) {
 	if st, err := os.Stat(filepath.Join(dir, ".git")); err != nil || !st.IsDir() {
 		return
 	}
-	if err := addAttributes(dir, gitrepo.NoDeltaAttributes(storeGlobs(layout.UploadFolderGlobs(), store)...)); err != nil {
+	if err := addAttributes(dir, gitrepo.NoDeltaAttributes(storeGlobs(layout.UploadFolderGlobs(), store)...), sync); err != nil {
 		oplog.Logf("could not update the attributes of %s: %v", dir, err)
 	}
 }
@@ -348,14 +349,15 @@ func NoDeltaForUploadsIn(dir string, layout place.StoreLayout, store string) {
 // (gitrepo.AsStoredAttributes): called where Zonewiki makes a repository
 // or takes a history into one, before the first file is added or checked
 // out, since what a .gitattributes in it says is anyone's who wrote it. An
-// error where it can't be written: go no further then.
-func KeepFilesAsStored(dir string) error {
-	return addAttributes(dir, []string{gitrepo.AsStoredAttributes})
+// error where it can't be written: go no further then. Synced to disk where
+// sync, as NoDeltaForUploadsIn's.
+func KeepFilesAsStored(dir string, sync bool) error {
+	return addAttributes(dir, []string{gitrepo.AsStoredAttributes}, sync)
 }
 
 // addAttributes: those of lines that the .git/info/attributes of the
-// repository at dir lacks added at its end, what is there kept.
-func addAttributes(dir string, lines []string) error {
+// repository at dir lacks added at its end, what is there kept, also where the write fails.
+func addAttributes(dir string, lines []string, sync bool) error {
 	info := filepath.Join(dir, ".git", "info")
 	path := filepath.Join(info, "attributes")
 	b, err := os.ReadFile(path)
@@ -371,7 +373,11 @@ func addAttributes(dir string, lines []string) error {
 		text += "\n"
 	}
 	_ = os.Mkdir(info, 0o777)
-	return os.WriteFile(path, []byte(text+strings.Join(add, "\n")+"\n"), 0o666)
+	write := atomicfile.Write
+	if sync {
+		write = atomicfile.WriteSynced
+	}
+	return write(path, text+strings.Join(add, "\n")+"\n")
 }
 
 // storeGlobs: the globs (folders in the wiki, "/"-separated) that can

@@ -454,7 +454,7 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 			"clone", "--quiet", "--no-local", "--no-checkout", "-c", "core.symlinks=false", repo.dir, clone); res.Code != 0 {
 			return fmt.Errorf("the wiki's repository couldn't be copied: %s", strings.TrimSpace(res.Stderr))
 		}
-		if err := history.KeepFilesAsStored(clone); err != nil {
+		if err := history.KeepFilesAsStored(clone, false); err != nil {
 			return fmt.Errorf("the copy of the repository couldn't be finished: %w", err)
 		}
 		if res := transferGit(r.stop, gitrepo.Repo{Dir: clone}, "reset", "--hard", "--quiet"); res.Code != 0 {
@@ -1141,7 +1141,7 @@ func (r *importRun) fetchRepo(folder string) error {
 	// Before the checkout: a .gitattributes in the history does nothing,
 	// so a file takes the room checkedOutSize counts, and no filter of the
 	// host's git config runs on it.
-	return history.KeepFilesAsStored(dir)
+	return history.KeepFilesAsStored(dir, false)
 }
 
 // writeState: the wiki's format checked, and what Zonewiki keeps beside
@@ -1184,7 +1184,7 @@ func (r *importRun) writeState() error {
 	}
 	for _, folder := range r.found.Repos {
 		history.ExcludeState(r.repoDir(folder))
-		history.NoDeltaForUploadsIn(r.repoDir(folder), layout, folder)
+		history.NoDeltaForUploadsIn(r.repoDir(folder), layout, folder, false)
 	}
 	note := fmt.Sprintf("Imported by Zonewiki %s on %s.\n", store.Version, time.Now().UTC().Format(time.RFC3339))
 	if err := os.MkdirAll(filepath.Join(r.wiki, people.StateDirName), 0o777); err != nil {

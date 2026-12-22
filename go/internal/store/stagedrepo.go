@@ -76,7 +76,7 @@ func (s StagedRepo) Init() error {
 		}
 	}
 	history.ExcludeState(s.Dir)
-	return history.KeepFilesAsStored(s.Dir)
+	return history.KeepFilesAsStored(s.Dir, s.Sync)
 }
 
 // FetchSkeleton: the branch of the skeleton at skel (adopt.MakeSkeleton,

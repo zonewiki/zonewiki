@@ -32,14 +32,14 @@ func TestNoDeltaForUploadsPerSpaceRepo(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		NoDeltaForUploadsIn(dir, c.layout, c.store)
-		NoDeltaForUploadsIn(dir, c.layout, c.store)
+		NoDeltaForUploadsIn(dir, c.layout, c.store, false)
+		NoDeltaForUploadsIn(dir, c.layout, c.store, false)
 		if b, err := os.ReadFile(filepath.Join(dir, ".git", "info", "attributes")); err != nil || string(b) != c.want {
 			t.Errorf("%v %q: %q, %v; want %q", c.layout, c.store, b, err, c.want)
 		}
 	}
 	bare := t.TempDir()
-	NoDeltaForUploadsIn(bare, place.SpaceStores, "main")
+	NoDeltaForUploadsIn(bare, place.SpaceStores, "main", false)
 	if _, err := os.Lstat(filepath.Join(bare, ".git")); !os.IsNotExist(err) {
 		t.Errorf("a folder without .git got one: %v", err)
 	}

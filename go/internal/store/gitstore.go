@@ -178,7 +178,8 @@ func (st *Store) GitSetup() error {
 // gitSetup: GitSetup of the one repository: made at its folder (its
 // files as the first commit), or found there, its stale index lock
 // removed and a committer given where it has none; false where its git
-// init failed (logged), so it keeps no history, or where it is none and
+// init failed or the new repository's attributes couldn't be written (both
+// logged), so it keeps no history, or where it is none and
 // none is made in place (unopenableInPlace): left as it is, a store
 // that can't be opened.
 func (r *repo) gitSetup() (bool, error) {
@@ -201,13 +202,13 @@ func (r *repo) gitSetup() (bool, error) {
 		oplog.Logf("git init failed, so there is no history: %s", strings.TrimSpace(res.Stderr))
 		return false, nil
 	}
+	if err := history.KeepFilesAsStored(dir, r.st.Cfg.Sync); err != nil {
+		return false, dropNewRepository(dir, err)
+	}
 	r.noteSetUp()
 	r.setCommitter()
 	if r.key == "" { // before the first add: .zone/ holds the session key
 		history.ExcludeState(dir)
-	}
-	if err := history.KeepFilesAsStored(dir); err != nil {
-		oplog.Logf("could not write the attributes of the repository in %s, so a .gitattributes there may change what git stores: %v", dir, err)
 	}
 	gitignore := filepath.Join(dir, place.StoreIgnoreFile) // the store keeps it: place.StoreKeeps
 	if _, err := os.Stat(gitignore); err != nil {
@@ -226,6 +227,20 @@ func (r *repo) gitSetup() (bool, error) {
 		oplog.Logf("made %s a git repository: the wiki's history starts here, with its files as they are", dir)
 	}
 	return true, nil
+}
+
+// dropNewRepository: the .git this start just made in dir, with nothing in
+// it yet, taken away, since its attributes couldn't be written (why): the
+// next start begins again, where it would have gone on from a repository
+// that stores files as a .gitattributes says. An error, which stops the
+// start, where it can't be.
+func dropNewRepository(dir string, why error) error {
+	oplog.Logf("the attributes of the new repository in %s couldn't be written, so there is no history: %v", dir, why)
+	git := filepath.Join(dir, ".git")
+	if err := os.RemoveAll(git); err != nil {
+		return fmt.Errorf("the new repository %s couldn't be set up (%v) nor taken away: remove it, then start again: %w", git, why, err)
+	}
+	return nil
 }
 
 // foundSetUp: the repository found in its folder set up to keep the

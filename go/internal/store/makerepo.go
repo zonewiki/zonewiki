@@ -47,6 +47,7 @@ type SpaceRepoRun struct {
 	Git     func(env []string, args ...string) GitResult
 	Writing func(write func() error) error
 	Ignored bool
+	Sync    bool // what is written beside git's own files synced to disk, as Git syncs those (Config.Sync)
 }
 
 // ZonewikiCommitter: the environment of a commit by Zonewiki itself,
@@ -82,7 +83,11 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 		return "", &RepoMakeError{"init", fmt.Errorf("git init in the folder of %s fails: %w", key, cause), cause}
 	}
 	var asStored error
-	if err := writing(func() error { history.ExcludeState(dir); asStored = history.KeepFilesAsStored(dir); return nil }); err != nil {
+	if err := writing(func() error {
+		history.ExcludeState(dir)
+		asStored = history.KeepFilesAsStored(dir, run.Sync)
+		return nil
+	}); err != nil {
 		return "", err
 	}
 	if asStored != nil {

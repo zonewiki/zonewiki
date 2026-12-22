@@ -423,7 +423,7 @@ func (st *Store) storeMadeIn(key storage.StoreKey, how string, l Landing) (tmp, 
 		return "", "", "", err
 	}
 	made = filepath.Join(tmp, "store")
-	run := SpaceRepoRun{}
+	run := SpaceRepoRun{Sync: st.Cfg.Sync}
 	if st.Cfg.Caps.History {
 		run.Git = func(env []string, args ...string) GitResult {
 			return gitrepo.Repo{Dir: made, Env: env, Sync: st.Cfg.Sync}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout}, args...)

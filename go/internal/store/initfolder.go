@@ -419,7 +419,7 @@ func (st *Store) initMakeMain(main string) error {
 	if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the folder, its owner, the disk) and start again with --init", FormatFileName, err)
 	}
-	run := SpaceRepoRun{}
+	run := SpaceRepoRun{Sync: st.Cfg.Sync}
 	if st.Cfg.Caps.History {
 		run.Git = func(env []string, args ...string) GitResult { return st.initGitEnv(main, env, args...) }
 	}
