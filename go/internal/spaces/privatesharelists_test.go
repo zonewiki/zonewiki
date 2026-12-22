@@ -417,8 +417,11 @@ func TestSharePrivateAsksAgainForAnotherTaskInItsPlace(t *testing.T) {
 }
 
 // While Share… runs, as the route runs it, bob reads again and again: he
-// sees the journal's lists in the made space with all their tasks once he
-// sees the space, and none of them before.
+// sees none of the journal's lists while he doesn't see the space, and all
+// of them once he does. His own look may straddle the settings' swap, the
+// lists read before it and the place after (SwapSpacesNow swaps while
+// requests run): the space without its lists is then asked once more in the
+// same request, the settings read again, which waits for the move's locks.
 func TestSharePrivateListsAreSeenWholeOrNotAtAll(t *testing.T) {
 	wk := journalToShare(t)
 	bob := access.AsUser("bob")
@@ -426,18 +429,30 @@ func TestSharePrivateListsAreSeenWholeOrNotAtAll(t *testing.T) {
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		ask = askShare(t, ph, wk)
 	})
+	look := func() (in, some, all bool) {
+		wk.ReloadSettings()
+		lists := wk.TaskLists(bob)
+		_, todo := lists["journal/todo"]
+		_, reading := lists["journal/reading"]
+		return wk.Sees(wk.PlaceOf(layouttest.Space("journal", "x")), bob), todo || reading, todo && reading
+	}
 	done, seen := make(chan struct{}), make(chan string, 1)
 	go func() {
 		defer close(seen)
 		for {
 			wk.BeginRequest()
-			wk.ReloadSettings()
-			lists := wk.TaskLists(bob)
-			_, todo := lists["journal/todo"]
-			_, reading := lists["journal/reading"]
-			if in := wk.Sees(wk.PlaceOf(layouttest.Space("journal", "x")), bob); todo != in || reading != in {
+			said := ""
+			in, some, all := look()
+			if some && !in {
+				said = "bob sees lists of a space he doesn't see"
+			} else if in && !all {
+				if in, _, all = look(); !in || !all {
+					said = "bob sees the space without its lists, asked again too"
+				}
+			}
+			if said != "" {
 				select {
-				case seen <- "bob sees the space " + map[bool]string{true: "without", false: "not, but"}[in] + " its lists":
+				case seen <- said:
 				default:
 				}
 			}
