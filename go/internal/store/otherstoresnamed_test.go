@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/history"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
@@ -191,22 +192,36 @@ func TestLandPathsReplacesOtherStorePath(t *testing.T) {
 	}
 }
 
-// Where the settings can't tell the places (no spaces' files read), a
-// message naming another store's path is refused, nothing landed, never
-// landed raw; one naming plans' own alone lands.
+// Where the settings can't tell the places (no spaces' files read, or
+// their folder a link that leads nowhere), a message naming another
+// store's path is refused, nothing landed, never landed raw; one naming
+// plans' own alone lands.
 func TestLandRefusesHidingWithoutSettings(t *testing.T) {
-	st := landHideStore(t)
-	head := firstWriteGit(t, st, "plans", "rev-parse", "HEAD")
-	st.Current.Store(st.Settings().WithSpaceBook(nil))
-	_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit plans/a from dev/x", Writes: []storage.Write{routedText("plans/a.md", "a\n")}})
-	if err == nil || !strings.Contains(err.Error(), "can't be told") || strings.Contains(err.Error(), "dev/x") {
-		t.Errorf("err %v, want the places can't be told, not the message", err)
-	}
-	if got := firstWriteGit(t, st, "plans", "rev-parse", "HEAD"); got != head {
-		t.Errorf("HEAD %q, want %q", got, head)
-	}
-	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit plans/a", Writes: []storage.Write{routedText("plans/a.md", "a\n")}}); err != nil {
-		t.Error(err)
+	for name, untold := range map[string]func(t *testing.T, st *Store) *Settings{
+		"no spaces' files read": func(_ *testing.T, st *Store) *Settings { return st.Settings().WithSpaceBook(nil) },
+		"their folder's disk not mounted": func(t *testing.T, st *Store) *Settings {
+			away := filepath.Join(t.TempDir(), "spaces")
+			if err := os.Symlink(away+"-gone", away); err != nil {
+				t.Fatal(err)
+			}
+			return st.Settings().WithSpaceBook(people.LoadSpaceBook(away, nil))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := landHideStore(t)
+			head := firstWriteGit(t, st, "plans", "rev-parse", "HEAD")
+			st.Current.Store(untold(t, st))
+			_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit plans/a from dev/x", Writes: []storage.Write{routedText("plans/a.md", "a\n")}})
+			if err == nil || !strings.Contains(err.Error(), "can't be told") || strings.Contains(err.Error(), "dev/x") {
+				t.Errorf("err %v, want the places can't be told, not the message", err)
+			}
+			if got := firstWriteGit(t, st, "plans", "rev-parse", "HEAD"); got != head {
+				t.Errorf("HEAD %q, want %q", got, head)
+			}
+			if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Edit plans/a", Writes: []storage.Write{routedText("plans/a.md", "a\n")}}); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
 

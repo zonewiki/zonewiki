@@ -38,6 +38,13 @@ func TestSpaceBookUnreadableNamesEachFile(t *testing.T) {
 	if got := LoadSpaceBook(filepath.Join(dir, "none"), nil).Unreadable(); got != nil {
 		t.Errorf("no spaces' folder: Unreadable %q, want none", got)
 	}
+	if err := os.Symlink(filepath.Join(dir, "none"), filepath.Join(dir, "away")); err != nil {
+		t.Fatal(err)
+	}
+	away := LoadSpaceBook(filepath.Join(dir, "away"), nil)
+	if _, all := away.MadeUnread(); !all || !slices.Equal(away.Unreadable(), []string{".zone/spaces"}) {
+		t.Errorf("a spaces' folder that is a link leading nowhere: Unreadable %q, all %v, want .zone/spaces", away.Unreadable(), all)
+	}
 	var none *spaceBook
 	if got := none.Unreadable(); got != nil {
 		t.Errorf("no book: Unreadable %q, want none", got)

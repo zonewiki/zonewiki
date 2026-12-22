@@ -336,13 +336,15 @@ func ListSpaceFiles(dir string) ([]os.DirEntry, error) {
 // kept apart from the made spaces' (spaceBook.main), and a file whose name
 // is no space's (a temporary file of a write, a name with a capital) is no
 // space's file. The folder of a user's private spaces' files, ~<user>, is
-// none either: its files are read apart (loadPrivate).
+// none either: its files are read apart (loadPrivate). Where dir can't be
+// listed (ListSpaceFiles) the book says so (unread.all), never that there
+// are no spaces.
 func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
-	entries, err := os.ReadDir(dir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	entries, err := ListSpaceFiles(dir)
+	if err != nil {
 		oplog.Logf("%s/%s can't be read (%v): every made space is no one's until it can", StateDirName, SpaceFilesDir, err)
 	}
-	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil && !errors.Is(err, os.ErrNotExist), spaces: map[string]bool{}}}
+	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil, spaces: map[string]bool{}}}
 	same := old != nil
 	for _, e := range entries {
 		name := e.Name()

@@ -158,6 +158,13 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 			return func() { mustDo(t, os.Chmod(dir, 0o700)); ac.TakeSpacesNow() }
 		}
 	}
+	away := func(t *testing.T, ac *Access) func() {
+		dir, disk := ac.StatePath(people.SpaceFilesDir), filepath.Join(t.TempDir(), "disk")
+		mustDo(t, os.Rename(dir, disk+".off"))
+		mustDo(t, os.Symlink(disk, dir))
+		ac.TakeSpacesNow()
+		return func() { mustDo(t, os.Rename(disk+".off", disk)); ac.TakeSpacesNow() }
+	}
 	unlisted := func(folder string) func(*testing.T, *Access) func() { // searched still, so what is in it opens
 		return func(t *testing.T, ac *Access) func() {
 			dir := filepath.Join(ac.Cfg.Data, folder)
@@ -195,6 +202,7 @@ func TestTheListNamesArentKnownWhereASpaceCantBeTold(t *testing.T) {
 		}},
 		{"the spaces' files not listed", "", shed, unread(0)},
 		{"the spaces' files not to be looked at", "", shed, unread(0o400)},
+		{"the spaces' files on a disk not mounted", "", shed, away},
 		{"the wiki's top not listed", "a folder's mode", spaceListsWiki, unlisted("")},
 		{"the users' folder not listed", "a folder's mode", shed, unlisted("~")},
 		{"a user's folder not listed", "a folder's mode", shed, unlisted("~/owner")},
