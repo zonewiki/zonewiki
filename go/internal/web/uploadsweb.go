@@ -162,7 +162,11 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sv.wk.Access.Writes(owner, userOf(r)) {
-		http.Error(w, sv.wk.Access.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
+		said := sv.wk.Access.WriteRefused(userOf(r), owner).String()
+		if sharingOn(r) { // nor is the space's title, which that may say
+			said = "You can't add a file there."
+		}
+		http.Error(w, said, http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).

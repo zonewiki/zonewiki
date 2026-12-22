@@ -131,3 +131,28 @@ func TestAPIUploadRefusedInSharingModeNamesNoSpace(t *testing.T) {
 		}
 	}
 }
+
+// In sharing mode an upload to a space its user only reads is refused
+// without the space's title; without it the refusal names it.
+func TestAPIUploadToAReadSpaceInSharingModeSaysNoTitle(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"dev/x": "# X\n"})
+	gitDoorSpaceFile(t, wk, "dev", "title = Secret plans\nmembers = bob:owns, alice:reads\n")
+	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the file taken up
+	for cookie, named := range map[string]bool{"zone-sharing=1": false, "zone-sharing=0": true} {
+		var body strings.Builder
+		mw := multipart.NewWriter(&body)
+		fw, _ := mw.CreateFormFile("file", "a.png")
+		_, _ = fw.Write([]byte("bytes"))
+		_ = mw.WriteField("page", "dev/x")
+		_ = mw.Close()
+		r := withUser(httptest.NewRequest("POST", "/api/upload", strings.NewReader(body.String())), "alice")
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		r.Header.Set("Cookie", cookie)
+		w := httptest.NewRecorder()
+		web(wk).apiUpload(w, r)
+		if got := w.Body.String(); w.Code != http.StatusForbidden || strings.Contains(got, "Secret plans") != named || strings.TrimSpace(got) == "" {
+			t.Errorf("cookie %s: %d %q; the title named: want %v", cookie, w.Code, got, named)
+		}
+	}
+}
