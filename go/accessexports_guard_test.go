@@ -42,7 +42,7 @@ var accessExports = []string{
 	"Access.FolderHolds", "Access.FolderLabel", "Access.FolderLies", "Access.FolderMoveRefused", "Access.FolderUse",
 	"Access.ForgetGuideReadings", "Access.GuidePullRefused", "Access.GuidePullsRefused", "Access.GuideAtTopNow", "Access.GuideRefused",
 	"Access.HasPrivate", "Access.HeldSpaceFile", "Access.HideCommitNames", "Access.HideSourceNames", "Access.IsGroupHome",
-	"Access.IsPrivateHome", "Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt",
+	"Access.IsPrivateHome", "Access.IterPagesStrict", "Access.KeptFolder", "Access.KeptNowhere", "Access.ListPeople", "Access.ListsOwnerAt",
 	"Access.LockSpaceFile", "Access.Losers", "Access.MainSpaceFileThere",
 	"Access.MayRestore", "Access.MayWriteTaskFiles", "Access.Members", "Access.MovePullsRefused",
 	"Access.OfferedTitle", "Access.OwnerHolds", "Access.OwnersOnDisk", "Access.OwnersWritten", "Access.PastSeer", "Access.PinOwners",
@@ -111,7 +111,7 @@ var accessForDoors = []string{
 	"Access.CanWrite", "Access.CanWriteList", "Access.ChangesNothing",
 	"Access.EndGrantOf", "Access.FolderTargets", "Access.GrantOf", "Access.GroupHomeSlug", "Access.GroupKept",
 	"Access.GroupOffered", "Access.GroupPlace", "Access.GuideWhose",
-	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.IterPagesStrict", "Access.LacksPrivate", "Access.ListMembers",
+	"Access.InQuicknote", "Access.IsQuicknote", "Access.IterPages", "Access.LacksPrivate", "Access.ListMembers",
 	"Access.ListSeenBy", "Access.ListSpaceSaid", "Access.ListSpacesReached", "Access.MainLabel",
 	"Access.MarkLabel", "Access.MayLeave", "Access.MayMakeGroup", "Access.MayMakePageIn", "Access.MayPutAt",
 	"Access.MayWriteTasks", "Access.MayWriteTasksAt", "Access.MenuSpaces", "Access.NewGrant", "Access.NewListSpaces",
@@ -126,7 +126,7 @@ var accessForDoors = []string{
 	"Access.SpaceTitle", "Access.SpaceTop", "Access.SpacesFor", "Access.SpacesWritten", "Access.StartWalk", "Access.StrayMarks",
 	"Access.StrayMarksLine", "Access.StrayPrivate", "Access.StraySpaces", "Access.TaskFiles", "Access.UserGrant",
 	"Access.VisiblePages", "Access.VisibleSlugs", "Access.WhoOpens", "Access.WhoSees", "Access.WikiGuideReading",
-	"Access.WriteGroupSpaces", "Access.WriteMainSpace", "Access.WriteRefused", "Access.WritersSaid",
+	"Access.WritablePagesStrict", "Access.WriteGroupSpaces", "Access.WriteMainSpace", "Access.WriteRefused", "Access.WritersSaid",
 	// The admin page's notice of open sequences (design-4, open point 8
 	// (b)): the store's list narrowed to what the admin reads, refused to
 	// anyone else.

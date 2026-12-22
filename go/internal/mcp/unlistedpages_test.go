@@ -112,10 +112,11 @@ func TestOnSQLiteToolsRefuseWhereThePagesCantBeListed(t *testing.T) {
 	unlistedRefused(t, tl)
 }
 
-// An admin outside the main space still replaces in the wiki's guide, which
-// they write though no list of theirs has it, and in no other page there.
-func TestReplaceTakesTheWikisGuideOfAnAdminOutsideMain(t *testing.T) {
-	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# Guide\n\nBUG-1\n", "main/a": "# A\n\nBUG-2\n"})
+// unlistedAdminOutsideMain: a wiki of pages whose admin alice is outside
+// the main space, and her.
+func unlistedAdminOutsideMain(t *testing.T, pages map[string]string) (*wiki.Wiki, access.Asker) {
+	t.Helper()
+	wk := wikitest.New(t, pages)
 	main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
 	if err := os.MkdirAll(filepath.Dir(main), 0o700); err != nil {
 		t.Fatal(err)
@@ -129,8 +130,64 @@ func TestReplaceTakesTheWikisGuideOfAnAdminOutsideMain(t *testing.T) {
 	if wk.Access.CanFind(alice, "main/a") || !wk.Access.CanWrite(alice, "main/wiki-guide") {
 		t.Fatal("alice is no admin outside the main space")
 	}
+	return wk, alice
+}
+
+// An admin outside the main space still replaces in the wiki's guide, which
+// they write though no list of theirs has it, and in no other page there.
+func TestReplaceTakesTheWikisGuideOfAnAdminOutsideMain(t *testing.T) {
+	wk, alice := unlistedAdminOutsideMain(t, map[string]string{"main/wiki-guide": "# Guide\n\nBUG-1\n", "main/a": "# A\n\nBUG-2\n"})
 	got, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
 	if err != nil || !strings.Contains(got, "main/wiki-guide") || strings.Contains(got, "main/a") {
 		t.Errorf("replace_in_pages, dry: %q, %v", got, err)
+	}
+}
+
+// Another user's folder that can't be read refuses that admin nothing, so
+// it isn't told to her that there is one.
+func TestReplaceOfAnAdminOutsideMainPastAnUnlistedFolderNotSeen(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	wk, alice := unlistedAdminOutsideMain(t, map[string]string{"main/wiki-guide": "# Guide\n\nBUG-1\n", "~/bob/home/shut/b": "# B\n\nBUG-2\n"})
+	unlistedShut(t, wk, "~/bob/home/shut")
+	got, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE"), "", alice)
+	if err != nil || !strings.Contains(got, "main/wiki-guide") {
+		t.Errorf("replace_in_pages, dry: %q, %v", got, err)
+	}
+}
+
+// A place alice doesn't see whose store can't be listed at all, dev, comes
+// before main in a listing of the whole wiki: her pages after it are still
+// found, never said not to be there.
+func TestToolsFindPagesPastAnUnlistedStoreNotSeen(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	wk := wikitest.New(t, map[string]string{"main/notes/a": "# A\n\nBUG-1\n", "~/alice/home/a": "# A\n\nBUG-2\n"})
+	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
+	wikitest.WritePage(t, wk, "dev/a.md")
+	unlistedShut(t, wk, "dev")
+	tl, alice := toolsFor(wk), access.AsUser("alice")
+	if err := tl.underSeen("main/notes", alice); err != nil {
+		t.Errorf("search_wiki's under: %v; want its page found", err)
+	}
+	if folder, err := tl.folderArg("main/notes", alice); folder != "main/notes" || err != nil {
+		t.Errorf("rename_page's folder: %q, %v; want main/notes", folder, err)
+	}
+	if slug, err := tl.guidedSlug("main/notes", alice); slug != "main/notes/page" || err != nil {
+		t.Errorf("read_guides' folder: %q, %v; want main/notes/page", slug, err)
+	}
+}
+
+// A folder that can't be read refuses no replace under another space she
+// sees, still one anywhere in its own.
+func TestUnlistedFolderRefusesItsOwnSpaceAlone(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a folder that can't be read")
+	wk := wikitest.New(t, map[string]string{"main/open/a": "# A\n\nBUG-1\n", "main/shut/b": "# B\n\nBUG-2\n", "~/alice/home/c": "# C\n\nBUG-3\n"})
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	unlistedShut(t, wk, "main/shut")
+	tl, alice := toolsFor(wk), access.AsUser("alice")
+	for under, whole := range map[string]bool{"~/alice/home": true, "main/open": false, "main/shut": false, "Main": false, "": false} {
+		got, err := writeHeld(tl, (*Tools).replaceInPages, storeReadsArgs("find", "BUG", "replace", "ISSUE", "under", under), "", alice)
+		if (err == nil) != whole || whole && !strings.Contains(got, "ISSUE-3") || !whole && !strings.Contains(err.Error(), "couldn't all be listed") {
+			t.Errorf("replace under %q: %q, %v; want done %v", under, got, err, whole)
+		}
 	}
 }

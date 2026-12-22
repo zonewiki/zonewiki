@@ -8,13 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path"
 	"regexp"
 	"regexp/syntax"
 	"strconv"
 	"strings"
 	"unicode"
-	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
@@ -283,20 +281,6 @@ func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, 
 	return spec, nil
 }
 
-// replaceablePages: the pages user may write are all among these, by slug,
-// none passed over (listedWhole): those they see; for an admin outside the
-// main space, who writes the wiki's guide (and what it pulls in) though no
-// list of theirs has it (Access.Finds), every page.
-func replaceablePages(wk *wiki.Wiki, user asker.Asker) ([]wiki.PageFile, error) {
-	list := func() ([]wiki.PageFile, error) { return wk.Access.SeenPagesStrict(user) }
-	guide := path.Join(wk.Store.Layout().MainFolder(), access.GuideSlug)
-	if wk.Access.CanWrite(user, guide) && !wk.Access.CanFind(user, guide) {
-		list = wk.Access.IterPagesStrict
-	}
-	listed, err := listedWhole(list())
-	return pagefiles.SortPages(listed), err
-}
-
 // hits: the pages under spec.under that user may write and the replacement
 // changes, each with its new text, and how many occurrences in all.
 func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, int, error) {
@@ -317,11 +301,11 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 	}
 	var hits []replaceHit
 	total := 0
-	listed, err := replaceablePages(wk, user)
+	listed, err := listedWhole(wk.Access.WritablePagesStrict(user, spec.under))
 	if err != nil {
 		return nil, 0, err
 	}
-	for _, p := range listed {
+	for _, p := range pagefiles.SortPages(listed) {
 		if !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug) {
 			continue
 		}

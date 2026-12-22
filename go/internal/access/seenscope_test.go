@@ -47,7 +47,7 @@ func TestSeenPagesStrictOnSpaceStores(t *testing.T) {
 			t.Errorf("SeenFolders = %q, without %s", folders, f)
 		}
 	}
-	pages, err := ac.SeenPagesStrict(alice)
+	pages, err := ac.SeenPagesStrict(alice, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestSeenPagesStrictOnSpaceStores(t *testing.T) {
 	}
 	narrowed := alice.WithSpaces([]string{"main"})
 	narrowed.NoPrivate = true
-	if pages, err := ac.SeenPagesStrict(narrowed); err != nil || len(pages) != 1 || pages[0].Slug != "main/page" {
+	if pages, err := ac.SeenPagesStrict(narrowed, ""); err != nil || len(pages) != 1 || pages[0].Slug != "main/page" {
 		t.Errorf("for a connection given main alone: %v, %v", pages, err)
 	}
 }

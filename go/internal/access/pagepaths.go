@@ -321,7 +321,7 @@ func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
 // file: no text, nothing in it to rewrite) is left out and logged, as
 // IterPages leaves it out; one with an entry it doesn't name is the error.
 func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
-	return ac.pagesStrictIn(storage.Whole())
+	return ac.pagesStrictIn(storage.Whole(), "")
 }
 
 // SeenPagesStrict: IterPagesStrict over what user sees alone (SeenScope,
@@ -329,21 +329,63 @@ func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
 // don't see is never listed, and a listing of it that fails refuses
 // nothing. A listing of SeenScope's folders, or of a seen place's pages,
 // that fails is the error, never fewer pages; no place seen, no page (the
-// zero Scope lists none).
-func (ac *Access) SeenPagesStrict(user Asker) ([]pagefiles.PageFile, error) {
-	in, err := ac.SeenScope(user)
+// zero Scope lists none). With a folder under ("" none), those in it or
+// below alone, in any case, and only the space it lies in is listed where
+// they see it (strictScope): in that space a folder skipped anywhere is
+// still the error, as who writes there goes by its guides, one of which
+// it may hide (writesUnread).
+func (ac *Access) SeenPagesStrict(user Asker, under string) ([]pagefiles.PageFile, error) {
+	in, err := ac.strictScope(user, under)
 	if err != nil {
 		return nil, err
 	}
-	return ac.pagesStrictIn(in)
+	return ac.pagesStrictIn(in, under)
 }
 
-// pagesStrictIn: IterPagesStrict's listing of the pages in the scope in.
-func (ac *Access) pagesStrictIn(in storage.Scope) ([]pagefiles.PageFile, error) {
+// WritablePagesStrict: SeenPagesStrict's pages, among which are all that
+// user may write under the folder under ("" anywhere): for who writes the
+// wiki's guide and is outside the main space, which they find no page of,
+// the main space's too (the guide pulls in pages of it), never another
+// place's: one that can't be listed refuses them nothing.
+func (ac *Access) WritablePagesStrict(user Asker, under string) ([]pagefiles.PageFile, error) {
+	in, err := ac.strictScope(user, under)
+	if err != nil {
+		return nil, err
+	}
+	main := ac.Layout().MainFolder()
+	guide := path.Join(main, GuideSlug)
+	if (foldedIn(under, main) || foldedIn(main, under)) && ac.CanWrite(user, guide) && !ac.CanFind(user, guide) {
+		in = in.And(ac.mainPagesScope())
+	}
+	return ac.pagesStrictIn(in, under)
+}
+
+// strictScope: where user sees pages under the folder under: the folder of
+// the space it lies in, under SpaceStores, where they see that space, so
+// another's store that fails is no matter; else all they see (SeenScope).
+func (ac *Access) strictScope(user Asker, under string) (storage.Scope, error) {
+	if key, _, ok := place.SpacedStore(path.Join(under, "page")); ok && ac.Layout() == place.SpaceStores {
+		if folder := place.StoreFolder(key); ac.Sees(ac.PlaceOf(folder+"/page"), user) {
+			return storage.Under(folder), nil
+		}
+	}
+	return ac.SeenScope(user)
+}
+
+// foldedIn: rel is the folder or lies in it, in any case; "" holds all.
+func foldedIn(rel, folder string) bool {
+	return folder == "" || strings.HasPrefix(strings.ToLower(rel)+"/", strings.ToLower(folder)+"/")
+}
+
+// pagesStrictIn: IterPagesStrict's listing of the pages in the scope in
+// that lie under the folder under ("" all of them).
+func (ac *Access) pagesStrictIn(in storage.Scope, under string) ([]pagefiles.PageFile, error) {
 	ac.PageWalks.Add(1)
 	var out []pagefiles.PageFile
 	err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool {
-		out = append(out, ac.pageFile(slug))
+		if foldedIn(slug, under) {
+			out = append(out, ac.pageFile(slug))
+		}
 		return true
 	})
 	if sk, ok := storage.SkippedOf(err); ok && len(sk.Folders) == 0 && len(sk.Pages) == len(sk.Entries) {

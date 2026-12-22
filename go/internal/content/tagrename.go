@@ -107,7 +107,7 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	seen, shared, taken := tagSeenInTasks(files, old, name)
 	// A listing of the pages that fails refuses the rename, never read as
 	// no page naming the tag: the tasks renamed, the pages left with it.
-	pages, err := cn.SeenPagesStrict(user)
+	pages, err := cn.SeenPagesStrict(user, "")
 	if err != nil {
 		oplog.Logf("rename of tag #%s: %v", old, err)
 		return nil, refusal.Refuse(sharedpkg.MsgRenamePagesUnlisted)

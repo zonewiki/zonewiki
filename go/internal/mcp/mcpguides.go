@@ -350,7 +350,7 @@ func noPageOrFolder(name string) error {
 // else the page of that name (pageOrSeenSlug). Where the pages couldn't all
 // be listed (anyPage), only a page that is there; else that error.
 func (tl *Tools) guidedSlug(name string, user asker.Asker) (string, error) {
-	some, unlisted := tl.anyPage(user, func(slug string) bool { return strings.HasPrefix(slug, name+"/") })
+	some, unlisted := tl.anyPage(user, name, func(slug string) bool { return strings.HasPrefix(slug, name+"/") })
 	if some {
 		return name + "/page", nil
 	}
@@ -384,7 +384,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 		case access.NameUnseen:
 			return "", ToolErr(strconv.Quote(folder) + strings.TrimPrefix(tl.NotYours(probe, user), strconv.Quote(probe)))
 		case access.NameUnkept: // where the store couldn't judge it, not said to be none
-			if _, err := tl.anyPage(user, func(slug string) bool { return strings.HasPrefix(slug, folder+"/") }); err != nil {
+			if _, err := tl.anyPage(user, folder, func(slug string) bool { return strings.HasPrefix(slug, folder+"/") }); err != nil {
 				return "", err
 			}
 			return "", noPageOrFolder(folder)

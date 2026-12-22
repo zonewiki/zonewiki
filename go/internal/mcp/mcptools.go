@@ -864,22 +864,25 @@ func (tl *Tools) underSeen(under string, user asker.Asker) error {
 	if under == "" {
 		return nil
 	}
-	some, err := tl.anyPage(user, func(slug string) bool { return shared.InFolder(slug, under) })
+	some, err := tl.anyPage(user, under, func(slug string) bool { return shared.InFolder(slug, under) })
 	if err == nil && !some {
 		err = ToolErr("No pages under " + strconv.Quote(under) + ". list_pages shows the slugs, whose folders are the part before the last '/'.")
 	}
 	return err
 }
 
-// anyPage: whether is holds of the slug of a page user finds in a list.
-// None is said only of a listing with nothing unread in it; of another
+// anyPage: whether is holds of the slug of a page user finds in a list,
+// one in folder or below it. None is said only of a listing with nothing
+// unread there, of what they see alone (a place they don't, which can't be
+// listed, cuts none short); of another, unless what was listed has one,
 // the error (listedWhole), never "no such page".
-func (tl *Tools) anyPage(user asker.Asker, is func(slug string) bool) (bool, error) {
-	if slices.ContainsFunc(tl.wk.Access.VisiblePages(user), func(p wiki.PageFile) bool { return is(p.Slug) }) {
+func (tl *Tools) anyPage(user asker.Asker, folder string, is func(slug string) bool) (bool, error) {
+	found := func(p wiki.PageFile) bool { return is(p.Slug) && tl.wk.Access.CanFind(user, p.Slug) }
+	listed, err := listedWhole(tl.wk.Access.SeenPagesStrict(user, folder))
+	if err != nil && slices.ContainsFunc(tl.wk.Access.IterPages(), found) {
 		return true, nil
 	}
-	_, err := listedWhole(tl.wk.Access.SeenPagesStrict(user))
-	return false, err
+	return slices.ContainsFunc(listed, found), err
 }
 
 // listedWhole: a strict listing's answer (Access.SeenPagesStrict), its

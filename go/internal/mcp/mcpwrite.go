@@ -470,7 +470,7 @@ func (tl *Tools) folderArg(raw string, user asker.Asker) (string, error) {
 	if slug, err := tl.mcpPageSlug(raw, user); !strings.HasSuffix(strings.TrimSpace(raw), "/") && (slug != "" || err != nil) {
 		return "", nil
 	}
-	some, err := tl.anyPage(user, func(slug string) bool { return strings.HasPrefix(slug, folder+"/") })
+	some, err := tl.anyPage(user, folder, func(slug string) bool { return strings.HasPrefix(slug, folder+"/") })
 	if err != nil || !some {
 		return "", err
 	}
