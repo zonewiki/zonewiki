@@ -299,7 +299,7 @@ func TestWalkLinksReadsOneSideWritesAnother(t *testing.T) {
 
 // UploadRefs tells a link in raw HTML (in any attribute of a tag: one the
 // render reads, a srcset's value, data-src, title) from a markdown one,
-// and a srcset= written outside a tag is text, so that a caller of walkUploads
+// and a srcset= written outside a tag is text, its quoted words one name, so that a caller of walkUploads
 // escapes what it writes there (AttrHref), as TakenText does for
 // relative ones.
 func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
@@ -318,7 +318,7 @@ func TestUploadRefsSayWhichAreInHTML(t *testing.T) {
 		"p.png html=true srcset=false", "auto.png html=false srcset=false",
 		"up.png html=true srcset=false", "q1.png html=true srcset=true", "q2.png html=true srcset=true",
 		"n1.png html=true srcset=true", "a.png html=true srcset=false",
-		"d.png html=true srcset=false", "t.png html=true srcset=false", "w.png html=false srcset=false"}
+		"d.png html=true srcset=false", "t.png html=true srcset=false", "w.png 1x html=false srcset=false"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the refs:\n got %q\nwant %q", got, want)
 	}

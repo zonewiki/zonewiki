@@ -24,18 +24,19 @@ import (
 // the render resolves it (link: a markdown destination as written,
 // escapes and all; an HTML attribute's value decoded), and whether it is
 // in an HTML attribute (a srcset's or not), where what replaces it is
-// escaped (AttrHref).
+// escaped (AttrHref); unshown: a srcset's a browser drops
+// (render.AttrLink.Unshown).
 type relUploadRef struct {
-	start, end   int
-	link         string
-	html, srcset bool
+	start, end            int
+	link                  string
+	html, srcset, unshown bool
 }
 
 // relativeUploadRefs: every link in masked (a page's text, code masked)
 // the render may resolve as a relative link to an upload (Env.Uploads),
 // in order: each markdown link's or image's destination and each
-// reference definition's (mdDestination: from every "](" and "]:", which
-// finds more than goldmark takes for a link, never less) and each one in
+// reference definition's (mdRefs: from every "](" and "]:" closed as a
+// link's, which finds more than goldmark takes for one, never less) and each one in
 // raw HTML (render.AttrLinks). What is found besides links is text that
 // is re-pointed only where it resolves as an upload all the same. A
 // relative link written with spaces in the file's name (SpacedUploadRE,
@@ -43,56 +44,103 @@ type relUploadRef struct {
 // the destination up to its first space (place.SpacedUploadLinks: one
 // the text around it can't tell where exists says its file is there).
 func relativeUploadRefs(masked string, exists func(target string) bool) []relUploadRef {
-	return linkRefs(masked, exists, false)
+	refs, _ := mdRefs(masked, exists, nil)
+	return sortedRefs(append(refs, attrRefs(masked, false)...))
 }
 
-// linkRefs: relativeUploadRefs' links, or, for the format (design-6c,
-// section 3), its own: a "](" or "]:" only where it opens a link's
-// destination (formatOpeners.opens) and the link is closed (linkCloses:
-// "[docs](tan" is words), never more than the render takes,
-// every raw-HTML link a browser opens (render.EveryAttrLink), each
+// formatLinkRefs: the format's own reading of the links (design-6c,
+// section 3), relative or not: a "](" or "]:" only where it opens a link's
+// destination (formatOpeners.link), never more than the render takes,
+// every raw-HTML link a browser opens, each
 // autolink's URL and each bare URL the render links, not in a link's
-// text (render.LinkifiedURLs); and a link from the top to an upload
-// written with spaces in its name whole, as a relative one.
-func linkRefs(masked string, exists func(target string) bool, format bool) []relUploadRef {
-	var refs []relUploadRef
+// text (render.LinkifiedURLs).
+func formatLinkRefs(masked string, exists func(target string) bool) []relUploadRef {
 	var opens formatOpeners
-	spaced := spacedTargets(masked, exists, format)
+	refs, _ := mdRefs(masked, exists, &opens)
+	refs = append(refs, attrRefs(masked, true)...)
+	return sortedRefs(append(refs, urlRefs(masked, &opens)...))
+}
+
+// sortedRefs: refs in the order they come in the text.
+func sortedRefs(refs []relUploadRef) []relUploadRef {
+	slices.SortStableFunc(refs, func(a, b relUploadRef) int { return a.start - b.start })
+	return refs
+}
+
+// mdRefs: the markdown destinations in masked, in order: after each "]("
+// whose link is closed (linkCloses: "[docs](tan" is words) and each "]:"
+// whose definition ends (defEnds), an upload's written with spaces in its
+// name whole (spacedTargets); with opens (the format) only where a link
+// opens too. dead: the first words of those that aren't closed so
+// ("[d](/uploads/dev/My Deck.pdf)", which the page shows no link for),
+// which name nothing; a task box's words ("- [x]: … done") are none.
+func mdRefs(masked string, exists func(target string) bool, opens *formatOpeners) (refs []relUploadRef, dead [][2]int) {
+	spaced := spacedTargets(masked, exists)
 	for i := 0; i+1 < len(masked); i++ {
 		if masked[i] != ']' || masked[i+1] != '(' && masked[i+1] != ':' {
 			continue
 		}
 		t, whole := spaced[i]
-		if format && !opens.link(masked, i, whole) {
+		if opens != nil && !opens.link(masked, i, whole) {
 			continue
 		}
 		if whole {
 			refs = append(refs, relUploadRef{start: t[0], end: t[1], link: masked[t[0]:t[1]]})
-		} else if r, ok := destinationRef(masked, i, format); ok {
-			refs = append(refs, r)
+			continue
+		}
+		start, end, ok := mdDestination(masked, i+2)
+		if !ok {
+			continue
+		}
+		if closed, words := destinationCloses(masked, i, end); closed {
+			refs = append(refs, relUploadRef{start: start, end: end, link: masked[start:end]})
+		} else if !words {
+			dead = append(dead, [2]int{start, end})
 		}
 	}
+	return refs, dead
+}
+
+// destinationCloses: whether the destination ending at end after the "]("
+// or "]:" at i in s is closed as its link's or its definition's; words:
+// not closed, the "]:" is none of a definition's, so what follows it is
+// words as any other.
+func destinationCloses(s string, i, end int) (closed, words bool) {
+	if s[i+1] == '(' {
+		return linkCloses(s, i), false
+	}
+	return defEnds(s, end), !refDefLabel(s, i) || taskBox(s, i)
+}
+
+// taskBox: whether the "]" at i in s, a definition's label's end
+// (refDefLabel), closes a list item's ticked box ("- [x]").
+func taskBox(s string, i int) bool {
+	line := strings.TrimLeft(s[strings.LastIndexByte(s[:i], '\n')+1:i], " >")
+	n := listMarker(line)
+	return n > 0 && strings.EqualFold(strings.TrimLeft(line[n:], " "), "[x")
+}
+
+// attrRefs: the links in masked's raw HTML, their values decoded: those
+// the render may resolve (render.AttrLinks), or with every each one a
+// browser opens (render.EveryAttrLink).
+func attrRefs(masked string, every bool) []relUploadRef {
 	attrLinks := render.AttrLinks
-	if format {
+	if every {
 		attrLinks = render.EveryAttrLink
 	}
+	var refs []relUploadRef
 	for _, a := range attrLinks([]byte(masked)) {
-		refs = append(refs, relUploadRef{a.Start, a.End, a.Link, true, a.Srcset})
+		refs = append(refs, relUploadRef{a.Start, a.End, a.Link, true, a.Srcset, a.Unshown})
 	}
-	if format {
-		refs = append(refs, urlRefs(masked, &opens)...)
-	}
-	slices.SortStableFunc(refs, func(a, b relUploadRef) int { return a.start - b.start })
 	return refs
 }
 
 // spacedTargets: the span of each target of masked with a space in its
-// upload's name (place.SpacedUploadLinks), by where its "](" is: the
-// relative ones, and for the format those from the top too.
-func spacedTargets(masked string, exists func(target string) bool, format bool) map[int][2]int {
+// upload's name (place.SpacedUploadLinks), by where its "](" is.
+func spacedTargets(masked string, exists func(target string) bool) map[int][2]int {
 	spaced := map[int][2]int{}
 	for _, l := range place.SpacedUploadLinks(masked, exists) {
-		if t := masked[l.Start:l.End]; (format || !strings.HasPrefix(t, "/")) && strings.Contains(t, " ") {
+		if strings.Contains(masked[l.Start:l.End], " ") {
 			spaced[l.Open] = [2]int{l.Start, l.End}
 		}
 	}
@@ -229,17 +277,6 @@ func refDefLabel(s string, i int) bool {
 		}
 	}
 	return true
-}
-
-// destinationRef: the destination after the "](" or "]:" at i in masked
-// (mdDestination); for the format a definition's only where it ends as
-// one (defEnds).
-func destinationRef(masked string, i int, format bool) (relUploadRef, bool) {
-	start, end, ok := mdDestination(masked, i+2)
-	if !ok || format && masked[i+1] == ':' && !defEnds(masked, end) {
-		return relUploadRef{}, false
-	}
-	return relUploadRef{start: start, end: end, link: masked[start:end]}, true
 }
 
 // blankLineRE: a line with nothing in it (a quote's ">" aside), which ends

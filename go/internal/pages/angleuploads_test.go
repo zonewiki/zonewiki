@@ -37,6 +37,85 @@ func TestAnAngleBracketsUploadLinkIsReadWhole(t *testing.T) {
 	}
 }
 
+// An address names the file the page's link names, whole, or none: never
+// the one its first word names, whatever form it is written in; a real
+// link after one that is none is read.
+func TestAnUploadAddressWithABlankIsReadWholeOrNotAtAll(t *testing.T) {
+	t.Parallel()
+	deck := []string{"spaces/dev|My Deck.pdf|"}
+	a := []string{"spaces/dev|a.png|"}
+	for text, want := range map[string][]string{
+		// a quoted attribute's value, whole
+		`<img src="/uploads/dev/My Deck.pdf">`:                           deck,
+		`<img src="/spaces/dev/_assets/My Deck.pdf">`:                    deck,
+		`<a href='/uploads/dev/My Deck.pdf'>d</a>`:                       deck,
+		`<a href=" /uploads/dev/My Deck.pdf ">d</a>`:                     deck,
+		`<video poster="/uploads/dev/My Deck.pdf#t=1"></video>`:          {"spaces/dev|My Deck.pdf|#t=1"},
+		`<img data-src="/uploads/dev/My Deck.pdf">`:                      deck,
+		`<p style="background:url('/uploads/dev/My Deck.pdf')">`:         deck,
+		`<a href="/uploads/dev/My&#32;Deck.pdf?a=1&amp;b=2">`:            {"spaces/dev|My Deck.pdf|?a=1&amp;b=2"},
+		`<a href="/uploads/dev/a.png?a=1&amp;b=2">`:                      {"spaces/dev|a.png|?a=1&amp;b=2"},
+		`<a href="/uploads/dev/sub dir/a.png">d</a>`:                     nil,
+		`<img src=/uploads/dev/My Deck.pdf>`:                             {"spaces/dev|My|"}, // what a browser reads
+		`<img src="/uploads/dev/My Deck.pdf`:                             nil,
+		`<img srcset="/uploads/dev/My Deck.pdf 1x">`:                     nil,
+		`<img srcset="/uploads/dev/My Deck.pdf, /uploads/dev/a.png 2x">`: a,
+		`<img srcset="/uploads/dev/a,b.png 1x">`:                         {"spaces/dev|a,b.png|"},
+		// a bare address with a blank: no link
+		"[d](/uploads/dev/My Deck.pdf)":                         nil,
+		"[d](/uploads/dev/My Deck.pdf \"T\")":                   nil,
+		"[d](https://wiki.example.org/uploads/dev/My Deck.pdf)": nil,
+		"[d]( /uploads/dev/My Deck.pdf)":                        nil,
+		"[d](\n/uploads/dev/My Deck.pdf)":                       nil,
+		"[d](/_assets/My Deck)":                                 nil,
+		"[d](/uploads/dev/My Deck.pdf) [f](/uploads/dev/a.png)": a,
+		"[d]\n\n[d]: /uploads/dev/My Deck.pdf":                  nil,
+		"[d](/uploads/dev/x(1).png)":                            {"spaces/dev|x(1).png|"},
+		"[d](/_assets/My Deck.pdf)":                             {"|My Deck.pdf|"}, // the render links it
+		// "<" with a blank after it, or not closed
+		"[d](< /uploads/dev/My Deck.pdf>)":                                  nil,
+		"[d](< /spaces/dev/_assets/My Deck.pdf>)":                           nil,
+		"[d](< /uploads/dev/My Deck.pdf)":                                   nil,
+		"[d](</uploads/dev/My Deck.pdf)":                                    nil,
+		"[d](</_assets/My Deck.pdf)":                                        nil,
+		"[d](</uploads/dev/b.png?x) [f](/uploads/dev/a.png) ->":             a,
+		"[d](</spaces/dev/_assets/b.png?x) [f](/uploads/dev/a.png) ->":      a,
+		"[d](</spaces/dev/_assets/b.png) [f](/spaces/dev/_assets/a.png) ->": a,
+		// a title, in each quoting
+		`[d](/uploads/dev/a.png "Some Title")`:        a,
+		`[d](/uploads/dev/a.png 'Some Title')`:        a,
+		`[d](/uploads/dev/a.png (Some Title))`:        a,
+		`[d](/spaces/dev/_assets/a.png 'Some Title')`: a,
+		"[d](/uploads/dev/a.png\n\"Some Title\" )":    a,
+		`[d](</uploads/dev/My Deck.pdf> 'T')`:         deck,
+		"[d]\n\n[d]: /uploads/dev/a.png 'Some Title'": a,
+		`[d](/uploads/dev/My%20Deck.pdf "T")`:         deck,
+		// written out, no link
+		"see /uploads/dev/a.png in words":                     a,
+		"see (/uploads/dev/a.png) and \"/uploads/dev/a.png\"": {"spaces/dev|a.png|", "spaces/dev|a.png|"},
+		"- [x]: /uploads/dev/a.png done today":                a,
+		"<https://wiki.example.org/uploads/dev/a.png>":        a,
+	} {
+		var got []string
+		for _, r := range UploadRefs(text, "wiki.example.org", nil) {
+			got = append(got, r.Folder+"|"+r.File+"|"+r.Keep)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", text, got, want)
+		}
+	}
+	for text, want := range map[string]int{
+		"[d](_assets/My Deck)":              0,
+		"[d]\n\n[d]: _assets/My Deck.pdf":   0,
+		"[d](_assets/a.png 'Some Title')":   1,
+		"[d](_assets/My Deck.pdf 'T') text": 0, // no file there says the name is whole
+	} {
+		if got := relativeUploadRefs(text, nil); len(got) != want {
+			t.Errorf("%s, relative: %+v, want %d", text, got, want)
+		}
+	}
+}
+
 // A page moved to another space takes along the file its link in angle
 // brackets names, under each address, and links the copy; the file the
 // name's first word names stays, and nothing of it is copied.

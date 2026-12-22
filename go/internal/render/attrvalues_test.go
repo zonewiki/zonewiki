@@ -28,3 +28,21 @@ func TestAttrValuesOfEveryStartTag(t *testing.T) {
 		t.Errorf("a tag not closed: %v", v)
 	}
 }
+
+// EveryAttrLink marks a srcset's candidate a browser drops (words after
+// its URL that are no sizes: a name with a space in it) Unshown, and no
+// other; one after it is read.
+func TestASrcsetCandidateNoBrowserTakesIsUnshown(t *testing.T) {
+	text := `<img srcset="/a b.png 1x, /c.png 2x,/d.png 300w 200h , /e.png"> <img src="/f g.png"> <img srcset="/h i.png">`
+	var got []string
+	for _, a := range EveryAttrLink([]byte(text)) {
+		if a.Unshown {
+			got = append(got, "no "+a.Link)
+		} else {
+			got = append(got, a.Link)
+		}
+	}
+	if want := []string{"no /a", "/c.png", "/d.png", "/e.png", "/f g.png", "no /h"}; !slices.Equal(got, want) {
+		t.Errorf("links %q, want %q", got, want)
+	}
+}

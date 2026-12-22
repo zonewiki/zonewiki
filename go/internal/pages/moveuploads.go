@@ -4,7 +4,7 @@
 // (planUploads), landed with the move as writes streamed from their
 // files (shared.FileBody, MoveWithLinks); the moved page's links at the
 // copies (takenText).
-// Every form of link the wiki serves as an upload is found (uploadRefs).
+// Every form of link the wiki serves as an upload is found (UploadRefs).
 
 package pages
 
@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"maps"
 	"net/url"
 	"os"
@@ -368,72 +369,126 @@ type UploadRef struct {
 	Unlinked           bool
 }
 
-// The forms of a link to an upload, beside OwnUploadRE and UploadPath
-// (place.go): one in
-// angle brackets, its name with spaces ("[Deck](</_assets/My Deck.pdf>)",
-// "</uploads/dev/My Deck.pdf>"), and the value of an HTML srcset, a list of addresses.
-var (
-	angleUploadRE = regexp.MustCompile(`<((?:https?://[^\s<>/]+)?/(?:[^<>\n]*_assets|uploads)/[^<>\n]*)>`)
-	srcsetRE      = regexp.MustCompile(`(?i)\ssrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))`)
-	linkAttrRE    = regexp.MustCompile(`(?i)\s(?:src|href|poster)=$`)
-	// uploadsAddrRE: an upload's address under UploadsPrefix (a space's:
-	// "main", "dev", "~alice", "~alice/journal"; never a task's), what a
-	// move writes for a file a page leaves behind (movedUploadHref). The
-	// names are those place.GroupNameRE and UserNameRE allow; a "~"
-	// written %7E is not read, so that file stays where it is and the
-	// link as written (fails closed, as an escaped link: finding 12).
-	uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/[^\s()"'<>/]+`)
-)
+// uploadsAddrRE: an upload's address under UploadsPrefix (a space's:
+// "main", "dev", "~alice", "~alice/journal"; never a task's), what a
+// move writes for a file a page leaves behind (movedUploadHref), as
+// OwnUploadRE one in its _assets/ form. The
+// names are those place.GroupNameRE and UserNameRE allow; a "~"
+// written %7E is not read in words.
+var uploadsAddrRE = regexp.MustCompile(`(?:https?://[^\s()<>"'/]+)?/uploads/(?:~[a-z0-9-]+(?:/[a-z0-9-]+)?|[a-z0-9-]+)/[^\s()"'<>/]+`)
 
-// uploadRefs: the links to uploads in masked (a page's text, code masked),
-// in the order they come: every form the wiki serves as a link to an
-// upload, a path from the wiki's top or the wiki's own address before it
-// (host): a markdown link's or image's target, bare or in angle brackets,
-// with spaces in the name or percent-encoded (EncodeUploadLinks), with a
-// title, a ?query or a #fragment after it; a reference's definition; an
-// HTML attribute's value, quoted or not, each address of a srcset; an
-// autolink and an address written out. Another site's address is none,
-// nor a path that only ends in one ("?to=/_assets/a.png"). A name with
+// UploadRefs: the links to uploads in masked (a page's text, code masked),
+// in the order they come, none overlapping another: every form the wiki
+// serves as a link to an upload, a path from the wiki's top or the wiki's
+// own address before it (host), each read whole, as the page's links are
+// (mdRefs, attrRefs): a markdown link's or image's target, bare or in angle
+// brackets, with spaces in the name or percent-encoded (EncodeUploadLinks),
+// with a title, a ?query or a #fragment after it; a reference's definition;
+// a raw-HTML link attribute's value, each address of a srcset; and, where no
+// link stands, an address written out (wordsAddress), an autolink's too.
+// An address with a space in it that the page shows no link for names
+// nothing, never the file its first word names. Another site's address is
+// none, nor a path that only ends in one ("?to=/_assets/a.png"). A name with
 // spaces the text around it can't tell is taken whole where exists says
 // its file is there (place.SpacedUploadLinks).
 func UploadRefs(masked, host string, exists func(target string) bool) []UploadRef {
+	links, read := mdRefs(masked, exists, nil)
+	links = append(links, attrRefs(masked, true)...)
 	var refs []UploadRef
-	taken := func(start, end int) bool {
-		return slices.ContainsFunc(refs, func(r UploadRef) bool { return start < r.end && r.start < end })
-	}
-	add := func(start, end int, target string) {
-		if r, ok := ParseUploadRef(target, host); ok && !taken(start, end) {
-			r.start, r.end = start, end
+	for _, l := range links {
+		read = append(read, [2]int{l.start, l.end})
+		if r, ok := parseLinkedUpload(masked, l, host); ok {
 			refs = append(refs, r)
 		}
 	}
-	angled := map[int]bool{} // read whole or not at all, never up to a space
-	for _, m := range angleUploadRE.FindAllStringSubmatchIndex(masked, -1) {
-		angled[m[2]] = true
-		add(m[2], m[3], masked[m[2]:m[3]])
-	}
-	for _, l := range place.SpacedUploadLinks(masked, exists) {
-		if t := masked[l.Start:l.End]; strings.Contains(t, " ") {
-			add(l.Start, l.End, t)
-		}
-	}
-	for _, m := range srcsetRE.FindAllStringSubmatchIndex(masked, -1) {
-		for g := 2; g < 8; g += 2 {
-			if m[g] >= 0 {
-				srcsetRefs(masked, m[g], m[g+1], add)
-			}
-		}
-	}
-	for _, re := range []*regexp.Regexp{place.OwnUploadRE, uploadsAddrRE} {
-		for _, m := range re.FindAllStringIndex(masked, -1) {
-			if !angled[m[0]] && standsAlone(masked, m[0], m[1]) {
-				add(m[0], m[1], masked[m[0]:m[1]])
-			}
-		}
-	}
+	refs = append(refs, wordsUploadRefs(masked, host, read)...)
 	markInHTML(masked, refs)
-	slices.SortFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
+	slices.SortStableFunc(refs, func(a, b UploadRef) int { return a.start - b.start })
+	end := 0
+	return slices.DeleteFunc(refs, func(r UploadRef) bool {
+		if r.start < end {
+			return true
+		}
+		end = r.end
+		return false
+	})
+}
+
+// parseLinkedUpload: the link l of masked as one to an upload
+// (ParseUploadRef). In raw HTML the file is the one its decoded value
+// names, what follows the name (Keep) as it is written, or escaped where
+// the value as written reads as another name ("A&amp;B.png").
+func parseLinkedUpload(masked string, l relUploadRef, host string) (UploadRef, bool) {
+	r, ok := ParseUploadRef(l.link, host)
+	if !ok || l.unshown {
+		return UploadRef{}, false
+	}
+	if l.html {
+		if raw, ok := ParseUploadRef(masked[l.start:l.end], host); ok && raw.File == r.File {
+			r.Keep = raw.Keep
+		} else {
+			r.Keep = html.EscapeString(r.Keep)
+		}
+	}
+	r.start, r.end = l.start, l.end
+	return r, true
+}
+
+// wordsUploadRefs: the uploads whose addresses are written out in masked
+// (wordsAddress) outside what was read as a link's (read: spans).
+func wordsUploadRefs(masked, host string, read [][2]int) []UploadRef {
+	slices.SortFunc(read, func(a, b [2]int) int { return a[0] - b[0] })
+	var refs []UploadRef
+	for _, re := range []*regexp.Regexp{place.OwnUploadRE, uploadsAddrRE} {
+		next, reach := 0, 0 // read's spans before next start before m's end; reach: how far they go
+		for _, m := range re.FindAllStringIndex(masked, -1) {
+			for ; next < len(read) && read[next][0] < m[1]; next++ {
+				reach = max(reach, read[next][1])
+			}
+			if m[0] < reach {
+				continue
+			}
+			end, ok := wordsAddress(masked, m[0], m[1])
+			if !ok {
+				continue
+			}
+			if r, ok := ParseUploadRef(masked[m[0]:end], host); ok {
+				r.start, r.end = m[0], end
+				refs = append(refs, r)
+			}
+		}
+	}
 	return refs
+}
+
+// wordsAddress: where the address at start in masked ends, its first word
+// at end, written out where no link stands: after a "<" or a quote only
+// up to what closes it on its line, spaces and all; else, at a line's
+// start, after a space or a "(", its first word. ok false: it names
+// nothing (what opens it isn't closed before another link, a space
+// follows the "<", it goes on into a folder or a parenthesis, or it is
+// part of another address: "?to=", "[::1]", "#").
+func wordsAddress(masked string, start, end int) (int, bool) {
+	before := strings.TrimRight(masked[:start], " \t\r\n")
+	if strings.HasSuffix(before, "<") {
+		return closedAddress(masked, start, ">", len(before) == start)
+	}
+	if start == 0 || len(before) < start || masked[start-1] == '(' {
+		return end, end == len(masked) || masked[end] != '/' && masked[end] != '('
+	}
+	q := masked[start-1 : start]
+	return closedAddress(masked, start, q, q == `"` || q == "'")
+}
+
+// closedAddress: the end of the address at start in masked, before closer
+// on its line; ok false where opened is, or another link opens before it.
+func closedAddress(masked string, start int, closer string, opened bool) (int, bool) {
+	if !opened {
+		return 0, false
+	}
+	line, _, _ := strings.Cut(masked[start:], "\n")
+	address, _, closed := strings.Cut(line, closer)
+	return start + len(strings.TrimRight(address, " \t")), closed && !strings.Contains(address, "](")
 }
 
 // markInHTML: refs (in masked) that are in raw HTML marked so (HTML): in
@@ -448,47 +503,6 @@ func markInHTML(masked string, refs []UploadRef) {
 			}
 		}
 	}
-}
-
-// srcsetRefs: each address in a srcset's value (masked[start:end]),
-// addresses and their sizes split by commas, given to add.
-func srcsetRefs(masked string, start, end int, add func(start, end int, target string)) {
-	for i := start; i < end; {
-		j := strings.IndexByte(masked[i:end], ',')
-		if j < 0 {
-			j = end - i
-		}
-		part := masked[i : i+j]
-		lead := len(part) - len(strings.TrimLeft(part, " \t\n"))
-		addr := strings.Fields(part[lead:])
-		if len(addr) > 0 {
-			add(i+lead, i+lead+len(addr[0]), addr[0])
-		}
-		i += j + 1
-	}
-}
-
-// standsAlone: the address masked[start:end] starts a link's target
-// (opensLink) and goes on into no folder below it.
-func standsAlone(masked string, start, end int) bool {
-	return opensLink(masked, start) && (end == len(masked) || masked[end] != '/')
-}
-
-// opensLink: what comes before masked[i] starts a link's target of the
-// wiki's own: a line's start, a space, '(', a quote, '<', or an HTML
-// attribute that is a link's, unquoted (src=, href=, poster=); never part
-// of another address ("?to=", "[::1]", "#").
-func opensLink(masked string, i int) bool {
-	if i == 0 {
-		return true
-	}
-	switch masked[i-1] {
-	case ' ', '\t', '\n', '\r', '(', '"', '\'', '<':
-		return true
-	case '=':
-		return linkAttrRE.MatchString(masked[max(0, i-8):i])
-	}
-	return false
 }
 
 // ParseUploadRef: target, an address as a page writes it, as a link to an
@@ -604,6 +618,11 @@ func TakenText(plan UploadPlan, oldSlug, newSlug string, from, to place.Place, s
 		if r.Addr {
 			u = pagefiles.UploadAddressURL(to, name)
 		}
+		if r.HTML {
+			if esc, ok := AttrHref(u, r.Srcset); ok {
+				u = esc
+			}
+		}
 		return r.Site + u + r.Keep, true
 	}, func(r relUploadRef) (string, bool, error) {
 		name, ok := pagefiles.ResolveUploadIn(plan.layout, from, oldSlug, r.link)
@@ -689,7 +708,7 @@ func quoteEntitiesRead(masked string) string {
 }
 
 // formatUploadRefs: the absolute links to uploads in masked (a page's
-// text, code masked) that stand where the format reads a link (linkRefs:
+// text, code masked) that stand where the format reads a link (formatLinkRefs:
 // a markdown destination, a reference definition's, a raw-HTML link
 // attribute's, each srcset's address, an autolink's URL, a bare URL the
 // render links), in order; one with a space in the file's name whole
@@ -700,7 +719,7 @@ func quoteEntitiesRead(masked string) string {
 // format's link walk (WalkFormatLinks) takes it.
 func formatUploadRefs(masked, host string, there func(target string) bool) []UploadRef {
 	var refs []UploadRef
-	for _, l := range linkRefs(masked, there, true) {
+	for _, l := range formatLinkRefs(masked, there) {
 		r, ok := ParseUploadRef(l.link, host)
 		if !ok || len(refs) > 0 && refs[len(refs)-1].start == l.start {
 			continue

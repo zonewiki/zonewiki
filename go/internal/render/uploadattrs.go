@@ -30,6 +30,7 @@ import (
 	"bytes"
 	"fmt"
 	gohtml "html"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -289,11 +290,17 @@ func attrLink(val []byte, dec string, at []int, u [2]int) (string, bool) {
 // (AttrLinks): the bytes it is written in (Start, End) and the link those
 // bytes decode to, in a srcset or not; Refused: one the render leaves as
 // written whatever it names (attrLink; EveryAttrLink alone has these).
+// Unshown: a srcset's candidate with words after it that are no sizes
+// ("My Deck.pdf 1x"), which a browser drops: it shows no file.
 type AttrLink struct {
-	Start, End      int
-	Link            string
-	Srcset, Refused bool
+	Start, End               int
+	Link                     string
+	Srcset, Refused, Unshown bool
 }
+
+// srcsetSizesRE: what may follow a candidate's URL in a srcset: its sizes
+// ("2x", "300w", "200h"), up to a "," or the value's end.
+var srcsetSizesRE = regexp.MustCompile(`^(?:[ \t\n\f\r]+[-+0-9.eE]+[wxh])*[ \t\n\f\r]*(?:,|$)`)
 
 // AttrLinks: the links in text (a page's, code masked) that the render
 // may resolve as uploads (Env.Uploads) in raw HTML, each once, in order:
@@ -375,7 +382,8 @@ func attrLinks(text []byte, refused bool) []AttrLink {
 					link = dec[u[0]:u[1]]
 				}
 				if ok || refused {
-					out = append(out, AttrLink{v.start + at[u[0]], v.start + at[u[1]], link, v.srcset, !ok})
+					out = append(out, AttrLink{v.start + at[u[0]], v.start + at[u[1]], link, v.srcset, !ok,
+						v.srcset && !srcsetSizesRE.MatchString(dec[u[1]:])})
 				}
 			}
 		}

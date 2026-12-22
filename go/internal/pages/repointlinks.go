@@ -648,7 +648,7 @@ func WalkLinks(text string, link func(wikilink string) string, href func(href st
 // what link returns for it, but one escaped by an odd run of backslashes
 // before it (\[[x]], which the render shows as words) left as written
 // and not handed; and every destination the render may take for a link
-// (linkRefs' walk for the format: a markdown link's or image's, in "<…>"
+// (formatLinkRefs' walk for the format: a markdown link's or image's, in "<…>"
 // or not, a reference definition's, where it opens one, a raw-HTML link
 // attribute's, an autolink's and a bare URL's) replaced, up to
 // any ?query or #fragment, by what href returns where ok, the rest kept;
@@ -696,7 +696,7 @@ func walkFormatLinks(text string, link func(wikilink string, embed bool) (string
 	text = b.String()
 	b.Reset()
 	last = 0
-	for _, ref := range linkRefs(text, func(string) bool { return false }, true) {
+	for _, ref := range formatLinkRefs(text, func(string) bool { return false }) {
 		if ref.start < last {
 			continue
 		}
