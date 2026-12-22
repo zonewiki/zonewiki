@@ -373,10 +373,14 @@ func (sps *Spaces) privateFolderThere(to string, looked bool) error {
 // space user alone owns; a listing that isn't whole (folderMoves) is the
 // error, as no count tells there whether pages were left. moves: the
 // space's pages, each to its name in Private (folderMoves: the one
-// listing of them the plan makes), nil where it isn't user's alone.
+// listing of them the plan makes), nil where it isn't user's alone. Its
+// move by a store's folder left open is no such stop (makePrivateMoving).
 func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.Place) (again, there bool, moves map[string]string, err error) {
 	if !sps.MayMakePrivateSpace(user) || !soleOwner(sp, user.Name) || !place.PrivateSpaceName(sp.Name) {
 		return false, false, nil, nil // no more said (makePrivateRefused)
+	}
+	if err := sps.makePrivateMoving(user, sp.Name, p); err != nil {
+		return false, false, nil, err
 	}
 	l := sps.Layout()
 	from, ok := l.Folder(p)
@@ -423,6 +427,22 @@ func (sps *Spaces) makePrivateLeftFolder(user access.Asker, sp people.Space, to 
 	// (privateSpaceBack): pages alone tell no stop from a folder of hers.
 	back := place.MakeablePrivateSpaceName(sp.Name) || sps.privateSpaceBack(user.Name, sp.Name)
 	return len(pages) > 0 && !fileThere && back, nil
+}
+
+// makePrivateMoving: the refusal of Make private of user's made space name
+// (at p) where a space's move left open names its place or the one it
+// would take (SequencesNaming: being shared or made private): the next
+// start finishes that one, or it can't be told. Nil where none does, and
+// where spaces are no stores of their own, which no such move names.
+func (sps *Spaces) makePrivateMoving(user access.Asker, name string, p place.Place) error {
+	if sps.Layout() != place.SpaceStores {
+		return nil
+	}
+	from, to, err := sps.makePrivateFolders(user, name, p)
+	if err != nil {
+		return nil // no folder to move: refused by the caller's own checks
+	}
+	return sps.SequencesNaming(storage.StoreKey(from), storage.StoreKey(to))
 }
 
 // makePrivateResumeHers: the refusal of Make private again into user's

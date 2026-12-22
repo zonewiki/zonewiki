@@ -143,8 +143,16 @@ func (sps *Spaces) shareSpaceStore(ph shared.PagesHeld, user access.Asker, space
 // shareNameFree: nil where Share… of user's private space, its store
 // key private, may make the made space name: it is taken by nothing
 // (SpaceNameTaken), or, under SpaceStores, by its file alone, which
-// Share… takes back (shareTakesBack); else refused as taken.
+// Share… takes back (shareTakesBack); else refused as taken. A move of the
+// private space itself left open is said as that (SequencesNaming: being
+// shared or made private, nothing written): the next start finishes it,
+// and no other name helps.
 func (sps *Spaces) shareNameFree(user access.Asker, stores bool, private, name string) error {
+	if stores {
+		if err := sps.SequencesNaming(storage.StoreKey(private)); err != nil {
+			return err
+		}
+	}
 	if !sps.SpaceNameTaken(name) {
 		return nil
 	}

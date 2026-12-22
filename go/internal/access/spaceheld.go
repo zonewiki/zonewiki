@@ -7,6 +7,7 @@ package access
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"zonewiki/internal/people"
@@ -42,22 +43,18 @@ func (ac *Access) ShareHeldSpaceFiles(h *store.SettingsLock, user, name, title s
 	if err != nil {
 		return err
 	}
-	want := settingsfile.Empty()
-	want.Set("", "members", strings.Join(words, ", "))
-	if title != "" && title != name {
-		want.Set("", "title", title)
-	}
+	want := sharedFile(name, title, words)
 	taken := false
 	err = ac.EditHeldSpaceFile(made, user, name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 		switch {
-		case strings.TrimSpace(f.Text()) == "" || was.EndedPrivateOf(user):
+		case !sharedFileFree(f.Text(), want, was, user):
+			taken = true
+		case f.Text() != want.Text():
 			// The second the take-back: its repository judged the same by
 			// the caller under this hold before its intent (shareTakesBack).
 			// Whole, no line of it kept: a run after a stop knows it by its text.
 			*f = *want
 			madeFileLine(was, line, title, entries)
-		case f.Text() != want.Text():
-			taken = true
 		}
 	})
 	if _, broken := refusal.RefusalOf(err); broken || taken {
@@ -71,6 +68,48 @@ func (ac *Access) ShareHeldSpaceFiles(h *store.SettingsLock, user, name, title s
 	}
 	if err := os.Remove(private); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	return nil
+}
+
+// sharedFile: the made space name's file as Share… writes it, with title
+// (its name: none written) and the members' words.
+func sharedFile(name, title string, words []string) *settingsfile.File {
+	want := settingsfile.Empty()
+	want.Set("", "members", strings.Join(words, ", "))
+	if title != "" && title != name {
+		want.Set("", "title", title)
+	}
+	return want
+}
+
+// sharedFileFree: a made file whose text is text, read as was, is one
+// user's Share… may write want in: empty or missing, want already, or
+// ended by Make private with user its sole owner.
+func sharedFileFree(text string, want *settingsfile.File, was people.Space, user string) bool {
+	return strings.TrimSpace(text) == "" || text == want.Text() || was.EndedPrivateOf(user)
+}
+
+// ShareHeldMayWrite: why ShareHeldSpaceFiles would refuse the made space
+// name's file as it is, nil where it wouldn't (sharedFileFree), nothing
+// written: asked by the holder of the settings lock before anything of the
+// private space moves to the name, so it never lands in a space that is
+// someone else's. One that can't be read is an error.
+func (ac *Access) ShareHeldMayWrite(h *store.SettingsLock, user, name, title string, entries []people.SpaceEntry) error {
+	words, err := MemberWords(entries)
+	if err != nil {
+		return err
+	}
+	path, err := ac.HeldSpaceFile(h, name)
+	if err != nil {
+		return err
+	}
+	text, there, err := ac.ReadSpaceFile(name)
+	if err != nil {
+		return err
+	}
+	if there && !sharedFileFree(text, sharedFile(name, title, words), people.ReadSpace(path, name), user) {
+		return fmt.Errorf("the space %s has a file already (%s) that isn't this Share…'s: someone else's space, or one written by hand", name, people.SpaceFileName(name))
 	}
 	return nil
 }

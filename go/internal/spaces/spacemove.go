@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"strings"
 	"syscall"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
@@ -77,7 +78,8 @@ func spaceMoveOwners(si store.SpaceIntent, f spaceMoveFile) (from, to access.Own
 // hold uncommitted committed first (KeepPendingPages; a landing in old
 // is refused once the intent is written, and its task files' drafts go
 // along with the repository: HandOverRepo), then, under the move's
-// locks, recheck asked of what is on disk (the settings lock held:
+// locks, no other move left open naming either key (SequencesNaming; asked
+// here for a space with no intent of its own too), recheck asked of what is on disk (the settings lock held:
 // nothing changed the space since the question) and the repository found
 // one the move can carry (SpaceRepoMoves: what would stop the move after
 // its folder is renamed), the intent written
@@ -100,6 +102,9 @@ func (sps *Spaces) moveSpaceStore(ph shared.PagesHeld, user access.Asker, si sto
 	}
 	si.User, si.File, si.Stage = user.Name, file, store.SpaceStageStart
 	si, err = sps.renameSpace(ph, si.Old, func(h *store.SettingsLock) (store.SpaceIntent, error) {
+		if err := sps.SequencesNaming(si.Old, si.New); err != nil {
+			return store.SpaceIntent{}, err
+		}
 		if err := sps.spaceMoveFolderFree(si); err != nil {
 			return store.SpaceIntent{}, err
 		}
@@ -218,7 +223,9 @@ func (sps *Spaces) renameSpace(ph shared.PagesHeld, old storage.StoreKey, intent
 }
 
 // renameSpaceHeld: steps 3a–3e of the open intent si before "renamed",
-// the move's locks held (renameSpace): at its start the folder renamed
+// the move's locks held (renameSpace): at its start the spaces' files
+// judged first (spaceFilesJudged: a space that is someone else's by now is
+// never moved into), then the folder renamed
 // with its .git, the list of repositories and the last-change table
 // carried (RenameSpaceStore) and the spaces' files written
 // (spaceFilesWritten), then the stage "files"; the task files' mark
@@ -234,6 +241,9 @@ func (sps *Spaces) renameSpaceHeld(h *store.SettingsLock, si store.SpaceIntent) 
 		return rest, err // before anything is renamed
 	}
 	if si.Stage == store.SpaceStageStart {
+		if err := sps.spaceFilesJudged(h, si); err != nil {
+			return rest, err
+		}
 		if err := sps.RenameSpaceStore(si.ID); err != nil {
 			return rest, err
 		}
@@ -264,6 +274,54 @@ func (sps *Spaces) spaceFilesHeld(h *store.SettingsLock, si store.SpaceIntent) (
 		return func() {}, err
 	}
 	return sps.SwapSpacesNow()
+}
+
+// spaceFilesJudged: nil where the spaces' files of the open intent si, not
+// yet at "files", still let its space move: asked by every run before it
+// moves anything, as a file written since the intent (by hand; the wiki's
+// own ways ask keyHeld) may make the space someone else's. Share…: the made
+// file is one Share… may write (ShareHeldMayWrite). Make private: the made
+// space is its mover's alone or ended by this move already (with no list
+// where its file was gone), or its file is gone, and the private file, where there, can be read. Else an error for
+// the log, the intent kept: it says what an admin can do.
+func (sps *Spaces) spaceFilesJudged(h *store.SettingsLock, si store.SpaceIntent) error {
+	f, err := spaceMoveFileOf(si)
+	if err != nil {
+		return err
+	}
+	if si.Direction == store.SpaceShare {
+		err = sps.ShareHeldMayWrite(h, si.User, f.Name, f.Title, f.Entries)
+	} else {
+		err = sps.privateFilesJudged(h, si.User, f.Name)
+	}
+	if err != nil {
+		return fmt.Errorf("%w. Nothing is moved into or out of it. An admin can put the spaces' files right in %s/%s/ and start Zonewiki again; "+
+			"or, only while the space's pages are still at %s, give the move up: stop Zonewiki, remove %s/sequences/%s and start it again",
+			err, people.StateDirName, people.SpaceFilesDir, si.Old, people.StateDirName, si.ID)
+	}
+	return nil
+}
+
+// privateFilesJudged: spaceFilesJudged of user's Make private of name.
+func (sps *Spaces) privateFilesJudged(h *store.SettingsLock, user, name string) error {
+	text, there, err := sps.ReadSpaceFile(name)
+	if err != nil {
+		return err
+	}
+	if sp := people.ParseSpace(name, text); there && !soleOwner(sp, user) && !sp.EndedPrivateOf(user) && !(sp.EndedPrivate && len(sp.Entries)+len(sp.Unread) == 0) {
+		return fmt.Errorf("%s says that the space %s isn't %s's alone (or can't be read), so it isn't made private", people.SpaceFileName(name), name, user)
+	}
+	file := privateSpaceFile(user, name)
+	path, err := sps.HeldSpaceFile(h, file)
+	if err == nil {
+		text, _, err = sps.ReadSpaceFile(file)
+	}
+	if err == nil && strings.TrimSpace(text) != "" {
+		if sp := people.ReadPrivateSpace(path, user, name); sp.Broken != "" {
+			err = fmt.Errorf("%s can't be read (%s)", people.SpaceFileName(file), sp.Broken)
+		}
+	}
+	return err
 }
 
 // spaceFilesWritten: step 3c of si, the spaces' files written by the

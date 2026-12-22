@@ -35,7 +35,7 @@ import (
 // instead of emptying it.
 var accessExports = []string{
 	"Access.AddressedPlace", "Access.AdminAt", "Access.AppendSpaceLog", "Access.CapRefused", "Access.CarriedWith",
-	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.MakePrivateHeldSpaceFiles", "Access.ShareHeldSpaceFiles", "Access.WriteHeldSpaceFile",
+	"Access.ChangeSpaceFile", "Access.DropUnsaved", "Access.EditHeldSpaceFile", "Access.MakePrivateHeldSpaceFiles", "Access.ShareHeldMayWrite", "Access.ShareHeldSpaceFiles", "Access.WriteHeldSpaceFile",
 	"Access.EndGoneUsersGrants", "Access.EveryPrivateSpace", "Access.FileStore", "Access.EveryReaderAsk", "Access.FolderHasHistory", "Access.HistoryHas", "Access.LogOfStores",
 	"Access.HistoryOfRel", "Access.HistoryIn", "Access.HistoryKeys", "Access.HistoryOfVersion", "Access.HistoriesIn", "Access.HistoryRels",
 	"HistoryGroup", "HistoryGroup.History", "HistoryGroup.Rels",
