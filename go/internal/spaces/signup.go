@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -28,6 +29,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 )
 
 // How long a sign-up link works.
@@ -224,44 +226,33 @@ func (sps *Spaces) authoredBy(name string) bool {
 	return sps.HistoryHas(storage.LogAsk{In: storage.Whole(), Author: name})
 }
 
-// namedInTasks: a list of any owner's names name among its owners, or a
-// task as its assignee or a follower: what a user is named in that others
-// wrote; in a closed space too, which may be opened again. A file that
-// can't be read may name them: named.
+// namedInTasks: a list of any owner's (EveryOwner: a closed made space's
+// too, which may be opened again) names name among its owners, or a task
+// as its assignee or a follower: what a user is named in that others wrote.
+// A closed private space's aren't asked: they are its owner's alone,
+// whomever they name. A file that can't be read may name them: logged, and
+// true.
 func (sps *Spaces) namedInTasks(name string) bool {
-	owners := sps.TaskFiles.EveryOwner()
-	closed, err := sps.TaskFiles.ClosedSpaces(owners)
-	if err != nil {
+	untold := func(where string, err error) bool {
+		oplog.Logf("sign-up: whether %s is named in a %s can't be told, so the name is taken: %v", name, where, err)
 		return true
 	}
-	for _, o := range append(owners, closed...) {
+	for _, o := range sps.TaskFiles.EveryOwner() {
 		reg, err := sps.TaskFiles.ReadListsStrict(o)
 		if err != nil {
-			return true
+			return untold("task list", err)
 		}
-		for _, l := range reg.Lists {
-			if slices.Contains(l.Owners(), name) {
-				return true
-			}
+		if slices.ContainsFunc(reg.Lists, func(l *taskfiles.List) bool { return slices.Contains(l.Owners(), name) }) {
+			return true
 		}
 	}
 	every, err := sps.TaskFiles.EveryStrict()
 	if err != nil {
-		return true
+		return untold("task", err)
 	}
-	for _, o := range closed {
-		open, done, err := sps.TaskFiles.OwnerTasksStrict(o)
-		if err != nil {
-			return true
-		}
-		every = append(append(every, open...), done...)
-	}
-	for _, t := range every {
-		if t.Assignee == name || slices.Contains(t.Followers, name) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(every, func(t *access.Task) bool {
+		return t.Assignee == name || slices.Contains(t.Followers, name)
+	})
 }
 
 // The names of the users removed (.zone/removed-users, a JSON list, owner

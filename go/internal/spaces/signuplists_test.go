@@ -1,6 +1,9 @@
 package spaces
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
@@ -39,9 +42,30 @@ func TestASignupNameIsTakenByAListOfAMadeSpace(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if !wk.userNameHasHistory("carol") {
+			taken := false
+			logged := spacesStderrOf(t, func() { taken = wk.userNameHasHistory("carol") })
+			if !taken {
 				t.Error("carol is free to a stranger")
 			}
+			if said := strings.Contains(logged, "sign-up: whether carol is named in a task list can't be told, so the name is taken: "); said != (c.name == "can't be read") {
+				t.Errorf("log: %q", logged)
+			}
 		})
+	}
+}
+
+// A folder at the wiki's top that is no space (no space's file) holds no
+// one's tasks: it takes no name from a sign-up.
+func TestASignupNameIsFreeBesideAStrayFolder(t *testing.T) {
+	wk := spacesOpsWiki(t)
+	page := filepath.Join(wk.Cfg.Data, "leftover", "p.md")
+	if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(page, []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if wk.userNameHasHistory("carol") {
+		t.Error("a stray folder takes every name")
 	}
 }

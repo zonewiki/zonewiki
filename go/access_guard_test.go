@@ -385,7 +385,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/taskfilesmend.go taskFilesHomes": 1, // a start's mend of where a task's files lie; no reader
 		"internal/tasks/tasks.go AssignedOpen":           1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
 		"internal/tasks/tasksetup.go SetUpTasks":         1, // a start's filing; no reader
-		"internal/spaces/signup.go namedInTasks":         3, // whether a name is on any task or any list's owner, a closed space's too, to keep it from a stranger signing up; a yes or no
+		"internal/spaces/signup.go namedInTasks":         2, // whether a name is on any task or any list's owner, to keep it from a stranger signing up; a yes or no
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
 		"internal/access/access.go OwnersWritten":               1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
 		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
