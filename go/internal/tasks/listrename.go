@@ -648,9 +648,9 @@ func (tk *Tasks) registryLast(owner access.Owner, writes []storage.Write) []stor
 // (landListPlace), with owner's registry moved behind the files the tasks
 // go to and before the first one taken away: a kill before the registry is
 // written leaves the list under its old name with its files, not a new
-// name without a task. A kill beside it still leaves each task in two
-// files, of which a reader takes the first by name (taskfiles' unique): it
-// may be the one of the name no list has, until a later write of them.
+// name without a task. A kill beside it leaves each task in two files, of
+// which a reader takes the one whose list the registry has (taskfiles'
+// unique), until the next write of them drops the other.
 func (tk *Tasks) registryBetween(owner access.Owner, writes []storage.Write) []storage.Write {
 	from := tk.registryRel(owner)
 	i := slices.IndexFunc(writes, func(w storage.Write) bool { return w.Rel == from })

@@ -366,7 +366,7 @@ func (s *Store) readClosedAllStrict(who asker.Asker, owner Owner) ([]*Task, erro
 	if err != nil {
 		return nil, err
 	}
-	return unique(append(tasks, l...)), nil
+	return unique(append(tasks, l...), s.listedOf(owner)), nil
 }
 
 // readOwnerStrict: owner's open tasks and every closed one, read for a

@@ -5,6 +5,7 @@ package wiki
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 )
 
 // moveKillFiles: what each kind of move takes from dev to ops, by a mark
@@ -62,6 +64,74 @@ func TestMoveKilledAtEachWriteIsBeforeOrAfterAtTheNextStart(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A list renamed inside its space, killed at each write and commit in
+// turn: after the next start its two tasks are on it, each once, under the
+// name lists.json has, whichever of the two names comes first in the
+// folder (the kill may leave the tasks in the files of both).
+func TestMoveKilledRenamingAListKeepsItWhole(t *testing.T) {
+	wk := namingWiki(t, true)
+	wk.Settle()
+	seeded := wk.Store.Cfg.Data
+	if out, err := moveKillProcess(seeded, "seed", ""); err != nil {
+		t.Fatalf("the seed: %v\n%s", err, out)
+	}
+	for _, c := range [][2]string{{"write", "renamed"}, {"write", "ahead"}, {"commit", "renamed"}} {
+		step, name := c[0], c[1]
+		for n := 1; ; n++ {
+			dir := t.TempDir()
+			moveKillCopy(t, seeded, dir)
+			out, err := moveKillProcess(dir, "rename "+name, step+":"+strconv.Itoa(n)+":kill")
+			reached := strings.Contains(out, "fault point "+step)
+			if !reached && err != nil {
+				t.Fatalf("%s %d not reached, and the rename failed: %v\n%s", step, n, err, out)
+			}
+			out, err = moveKillProcess(dir, "lists", "")
+			if err != nil {
+				t.Fatalf("killed at %s %d, the start: %v\n%s", step, n, err, out)
+			}
+			_, held, _ := strings.Cut(out, "dev holds: ")
+			held, _, _ = strings.Cut(held, "\n")
+			const tasks = " Second on the list, Task on the list;"
+			if held != "board:"+tasks && held != name+":"+tasks || !reached && held != name+":"+tasks {
+				t.Errorf("%s, killed at %s %d (%v): dev holds %q, want both tasks on one list", name, step, n, reached, held)
+			}
+			if !reached {
+				if n == 1 {
+					t.Errorf("no kill at a %s: the sweep tests nothing there", step)
+				}
+				break
+			}
+		}
+	}
+}
+
+// moveKillLists: dev's lists, each with the titles of its open tasks as
+// its files hold them, a task on a list dev doesn't have under "?" and
+// that list's name.
+func moveKillLists(wk *Wiki, alice access.Asker) string {
+	dev := taskmodel.SpaceOwner("dev")
+	on := map[string][]string{}
+	for _, l := range wk.Tasks.TaskFiles.ReadLists(dev).Lists {
+		on[l.Name] = nil
+	}
+	for _, x := range wk.Tasks.TaskFiles.Open(alice) {
+		if x.Owner != dev {
+			continue
+		}
+		name := x.List
+		if _, ok := on[name]; !ok {
+			name = "?" + name
+		}
+		on[name] = append(on[name], x.Title)
+	}
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(on)) {
+		slices.Sort(on[name])
+		out = append(out, name+": "+strings.Join(on[name], ", ")+";")
+	}
+	return strings.Join(out, " ")
 }
 
 // moveKillAt: the move kind killed at its nth step, then the starts;
@@ -163,7 +233,8 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 }
 
 // moveKillRun: Zonewiki started on the wiki in ZONE_DATA, then what do
-// names: the seed, a move, or nothing more (start).
+// names: the seed, a move, a list's rename, dev's lists said, or nothing
+// more (start).
 func moveKillRun(t *testing.T, do string) {
 	wk := NewWiki()
 	wk.MakeReady(wk.StartFromSettings(wk.OpenFolder(false)))
@@ -179,6 +250,10 @@ func moveKillRun(t *testing.T, do string) {
 		case "list":
 			_, asked := wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", "", "")
 			_, err = wk.Tasks.SetListPlaceOp(ph, alice, "dev/board", "ops", digestOf(asked), "")
+		case "rename renamed", "rename ahead":
+			_, err = wk.Tasks.RenameListOp(ph, alice, "dev/board", strings.TrimPrefix(do, "rename "), "")
+		case "lists":
+			fmt.Printf("dev holds: %s\n", moveKillLists(wk, alice))
 		case "page":
 			_, _, err = wk.Pages.RenamePageOp(ph, alice, "dev/plan", "ops/plan", "", yesTo(wk, alice, "dev/plan", "ops/plan"))
 		case "folder":
@@ -212,12 +287,16 @@ func moveKillSeed(t *testing.T, wk *Wiki, alice access.Asker) {
 			t.Fatal(err)
 		}
 	})
-	data := jsonobj.Obj{}
-	data.Set("title", "Task on the list")
-	data.Set("list", "dev/board")
-	task, err := wk.Tasks.CreateTask(alice, data, "Add a task")
-	if err != nil {
-		t.Fatal(err)
+	for _, title := range []string{"Second on the list", "Task on the list"} {
+		data := jsonobj.Obj{}
+		data.Set("title", title)
+		data.Set("list", "dev/board")
+		task, err := wk.Tasks.CreateTask(alice, data, "Add a task")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if title == "Task on the list" {
+			land(fmt.Sprintf("dev/_tasks/files/%s/_assets/a.pdf", task.ID), "bytes of the task's file")
+		}
 	}
-	land(fmt.Sprintf("dev/_tasks/files/%s/_assets/a.pdf", task.ID), "bytes of the task's file")
 }

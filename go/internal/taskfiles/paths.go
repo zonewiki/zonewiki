@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
@@ -376,16 +377,18 @@ func (s *Store) walkStamp(folders taskFolders, p string) (at string, link bool) 
 }
 
 // unique: tasks with one of those that have the same id, the newer
-// (newer), where the first of them was. One task in two files is a write
+// (newer), where the first of them was; of two as new as each other, the
+// one on a list lists.json has (listed), where the other isn't: a list's
+// rename stopped beside lists.json; else the first. One task in two files is a write
 // that stopped between them (a task moves to another list's folder: its
 // new file is written first, so nothing is lost); the next write of these
 // tasks drops the other.
-func unique(tasks []*Task) []*Task {
+func unique(tasks []*Task, listed func(*Task) bool) []*Task {
 	at := make(map[string]int, len(tasks))
 	out := tasks[:0]
 	for _, t := range tasks {
 		if i, ok := at[t.ID]; ok && t.ID != "" {
-			if newer(t, out[i]) {
+			if newer(t, out[i]) || !newer(out[i], t) && t.List != out[i].List && listed(t) && !listed(out[i]) {
 				out[i] = t
 			}
 			continue
@@ -394,6 +397,14 @@ func unique(tasks []*Task) []*Task {
 		out = append(out, t)
 	}
 	return out
+}
+
+// listedOf: whether owner's registry has a task's list (unique's listed),
+// read once, where it is first asked; false for every task where it isn't
+// there or can't be read.
+func (s *Store) listedOf(owner Owner) func(*Task) bool {
+	lists := sync.OnceValue(func() *Registry { return s.ReadLists(owner) })
+	return func(t *Task) bool { return lists().Find(t.List) != nil }
 }
 
 // newer: a is a later state of its task than b, the same task found in two
@@ -517,11 +528,11 @@ func oneFile(name func(dir string) string) func(dir string) ([]string, error) {
 // a folder of owner's is seen by who sees owner's place: who sees a task is
 // where it is kept.
 func (s *Store) readFiles(who asker.Asker, owner Owner, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
-	return s.readDirs(s.dirs(who, owner), strict, files)
+	return s.readDirs(owner, s.dirs(who, owner), strict, files)
 }
 
-// readDirs: readFiles of the folders dirs.
-func (s *Store) readDirs(dirs []string, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
+// readDirs: readFiles of the folders dirs, owner's.
+func (s *Store) readDirs(owner Owner, dirs []string, strict bool, files func(dir string) ([]string, error)) ([]*Task, error) {
 	tasks := []*Task{}
 	for _, d := range dirs {
 		paths, err := files(d)
@@ -542,7 +553,7 @@ func (s *Store) readDirs(dirs []string, strict bool, files func(dir string) ([]s
 			tasks = append(tasks, l...)
 		}
 	}
-	return unique(tasks), nil
+	return unique(tasks, s.listedOf(owner)), nil
 }
 
 // ---- years ----

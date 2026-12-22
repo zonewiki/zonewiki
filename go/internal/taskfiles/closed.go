@@ -169,7 +169,7 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 	defer s.readUnlock()
 	out := []*Task{}
 	for _, o := range s.Owners(user) {
-		two := s.twice(user, o)
+		two, mine := s.twice(user, o), []*Task{}
 		for _, d := range s.dirs(user, o) {
 			files := []string{closedIn(d)}
 			p := filepath.Join(d, last)
@@ -179,14 +179,14 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 			for _, p := range files {
 				s.lookAt(p, o, func(t *Task) {
 					if !openNewer(two, p, t) && keep(t) {
-						c := t.Clone()
-						out = append(out, c)
+						mine = append(mine, t.Clone())
 					}
 				})
 			}
 		}
+		out = append(out, unique(mine, s.listedOf(o))...)
 	}
-	return unique(out)
+	return unique(out, func(*Task) bool { return false }) // of two owners' files the newer, else the first
 }
 
 // lookAt shows fn each task of the file at path, owner's, without copying
@@ -346,11 +346,11 @@ func (s *Store) ReadAllStrict(user asker.Asker) (open, closed []*Task, err error
 			oplog.Logf("task files: %v", err)
 			return nil, nil, ErrCorrupt
 		}
-		a, err := s.readDirs(folders.dirs, true, oneFile(openIn))
+		a, err := s.readDirs(o, folders.dirs, true, oneFile(openIn))
 		if err != nil {
 			return nil, nil, err
 		}
-		c, err := s.readDirs(folders.dirs, true, func(dir string) ([]string, error) {
+		c, err := s.readDirs(o, folders.dirs, true, func(dir string) ([]string, error) {
 			archives, err := folders.archives(dir)
 			return append(archives, closedIn(dir)), err
 		})
