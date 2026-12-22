@@ -406,15 +406,6 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 			return "", err
 		}
 	}
-	// The wiki's guides are asked of the wiki's guide, which every user
-	// reads, whatever the main space's list says; a folder's of the page.
-	asked := slug
-	if folder == "" {
-		asked = tl.wikiGuideSlug()
-	}
-	if !tl.wk.Access.CanSee(user, asked) {
-		return "", ToolErr(tl.NotYours(folder+"/", user))
-	}
 	known, err := idsArg(args, "guides", "guides must be a list of guide ids")
 	if err != nil {
 		return "", err
