@@ -124,8 +124,8 @@ func evalSample(wk *wiki.Wiki, sample, dir string) error {
 // main/ alone, with no history. Refused in words that name sample, where
 // InitFolder's would name the copy and --init: one that holds a .zone (a
 // link there would lead InitFolder out of the copy), anything else at its
-// top (which --init would ask to move) or a repository in main/; an error
-// where it can't be told.
+// top (which --init would ask to move), a main/ that is no folder or a
+// repository in it; an error where it can't be told.
 func evalSampleFits(sample string) error {
 	if has, err := store.HasStateDir(sample); err != nil {
 		return err
@@ -139,6 +139,9 @@ func evalSampleFits(sample string) error {
 	for _, e := range entries {
 		if e.Name() != place.MainSpaceFile {
 			return fmt.Errorf("%s holds %s at its top: a sample is a new wiki's files, all in main/", sample, e.Name())
+		}
+		if !e.IsDir() { // a link would be copied as one, and lead InitFolder out of the copy
+			return fmt.Errorf("%s holds %s, which is no folder: a sample is a new wiki's files, all in main/", sample, e.Name())
 		}
 	}
 	has, err := history.HasGitDir(filepath.Join(sample, place.MainSpaceFile))

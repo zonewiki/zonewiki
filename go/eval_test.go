@@ -276,12 +276,13 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 }
 
 // --sample's copy goes on every way out: a sample refused (files at its
-// top, a history in main/), and one measured no further (no questions'
-// file), with semantic search on too, whose cache is a temporary file. The
-// sample is only read, reached through a link too; a refusal names it, not
+// top, a link for its main/, a history in main/), and one measured no
+// further (no questions' file). The cache of semantic search:
+// TestEvalSemanticCacheGoes. The sample is only read, reached through a link too; a refusal names it, not
 // the copy, and no way to start a wiki.
 func TestEvalSampleCopyGoesWhereEvalFails(t *testing.T) {
 	refused, history, stopped, link := t.TempDir(), t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "sample")
+	linked := t.TempDir() // its main/ a link, which the copy would keep
 	for _, page := range []string{filepath.Join(refused, "x.md"), filepath.Join(history, "main", ".git", "HEAD"), filepath.Join(stopped, "main", "x.md")} {
 		if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil {
 			t.Fatal(err)
@@ -290,12 +291,13 @@ func TestEvalSampleCopyGoesWhereEvalFails(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Symlink(stopped, link); err != nil {
+	if err := errors.Join(os.Symlink(stopped, link), os.Symlink(filepath.Join(stopped, "main"), filepath.Join(linked, "main"))); err != nil {
 		t.Skipf("no links here: %v", err)
 	}
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	for name, c := range map[string]struct{ sample, holds, says string }{
 		"refused":        {refused, "x.md", refused + " holds x.md at its top"},
+		"main a link":    {linked, "main", linked + " holds main, which is no folder"},
 		"a history":      {history, "main/.git/HEAD", history + " holds a git repository in main/"},
 		"no questions":   {stopped, "main/x.md", "Can't read"},
 		"through a link": {link, "main/x.md", "Can't read"},

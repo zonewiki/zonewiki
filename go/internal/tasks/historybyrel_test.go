@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -109,6 +111,37 @@ func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
 	storeByHand(t, tk, "main/_tasks/tasks.json", storeText("[]\n"))
 	if tk.TasksChecked() {
 		t.Error("a task file changed since: the mark is taken")
+	}
+}
+
+// On SQLite CommitLeftTaskFiles gives a task file left without a version
+// one, in Zonewiki's name with its writer beside it, as on git
+// (TestAStartCommitsATaskFileLeftUncommitted): it alone, a page's draft
+// staying its writer's.
+func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
+	x4OnSQLite(t, "TestAStartCommitsATaskFileLeftUncommitted")
+	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
+	tk.Cfg.Caps.History = true
+	withUsers(t, tk, "alice")
+	storeByHand(t, tk, "main/b.md", storeText("# B\n")) // a version, for the head
+	x1LandDraft(t, tk, "main/_tasks/tasks.json", "alice", `[{"id": "2026-12-22_aaaa", "title": "left"}]`+"\n")
+	x1LandDraft(t, tk, "main/a.md", "alice", "# A draft\n")
+	tk.CommitLeftTaskFiles()
+	left, err := tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	if err != nil || len(left) != 1 || left[0].Rel != "main/a.md" || !slices.Equal(left[0].Writers, []string{"alice"}) {
+		t.Errorf("without a version after it: %+v, %v; want alice's draft of main/a.md alone", left, err)
+	}
+	h, err := tk.HistoryIn("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last storage.Change
+	if err := h.Log(context.Background(), storage.LogAsk{In: storage.Whole(), Max: 1}, func(c storage.Change) bool { last = c; return false }); err != nil {
+		t.Fatal(err)
+	}
+	if last.Author != "" || !strings.HasPrefix(last.Message, commitwords.TasksUncommittedSaved.Say()) ||
+		!strings.Contains(last.Message, "Task: 2026-12-22_aaaa") || !strings.Contains(last.Message, "Co-authored-by: alice") {
+		t.Errorf("the version: by %q, %q", last.Author, last.Message)
 	}
 }
 

@@ -44,6 +44,8 @@ func TestEvalSampleCopyGoesWhenStopped(t *testing.T) {
 		}
 		if made, err := filepath.Glob(filepath.Join(tmp, "zonewiki-eval-*")); err != nil || len(made) != 1 {
 			t.Errorf("the copy to stop beside: %v, %v; want one", made, err)
+		} else if fi, err := os.Stat(made[0]); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Errorf("the folder of the copy: %v, %v; want it its user's alone", fi, err)
 		}
 		_ = cmd.Process.Signal(sig)
 		err = cmd.Wait()
