@@ -57,6 +57,12 @@ func TestGitstoreJudgeWayRefusesAnUnreadablePart(t *testing.T) {
 	if p, err := st.PagePath(ctx, "main/loop/c"); err == nil || errors.Is(err, storage.ErrNotExist) {
 		t.Errorf("PagePath through a link loop: %q, %v", p, err)
 	}
+	if err := os.Symlink("self.md", filepath.Join(st.root, "main", "self.md")); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := st.PagePath(ctx, "main/self"); errors.Is(err, storage.ErrNotExist) || !errors.Is(err, syscall.ELOOP) {
+		t.Errorf("PagePath of a file that links to itself: %q, %v; want ELOOP, never not there", p, err)
+	}
 	notes := filepath.Join(st.root, "main", "notes")
 	if err := os.Chmod(notes, 0); err != nil {
 		t.Fatal(err)

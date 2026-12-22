@@ -266,10 +266,15 @@ func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
 }
 
 // nameUnread: what a tool answers user, who sees slug's place, where the
-// store couldn't be asked of it (access.NameUnjudged): pagesUnlisted, never
-// "No page"; why in the log.
+// store couldn't be asked of it (access.NameUnjudged): what is wrong with
+// the name where that is why (a link in its file's place), else
+// pagesUnlisted, never "No page"; why in the log.
 func (tl *Tools) nameUnread(slug string, user asker.Asker) error {
-	oplog.Logf("a page a tool names couldn't be looked up: %v", tl.wk.Pages.NameUnread(user, slug, slug))
+	err := tl.wk.Pages.NameUnread(user, slug, slug)
+	if _, ok := refusal.RefusalOf(err); ok {
+		return ToolErr(err.Error())
+	}
+	oplog.Logf("a page a tool names couldn't be looked up: %v", err)
 	return ToolErr(pagesUnlisted)
 }
 

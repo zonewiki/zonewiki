@@ -107,11 +107,15 @@ func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 // judgeResolved: judge by the way's links followed from / (resolveStrictly)
 // and an lstat: a link on the way that leads somewhere or one at the
 // file's place is ErrNotExist, a file on the way too (throughAFile); any
-// other error (a link loop, a folder it can't look into) is the error.
+// other error (a link loop, one at the file's own place with syscall.ELOOP, a folder it can't look into) is the error.
 func (s *Store) judgeResolved(slug string) (string, fs.FileInfo, error) {
 	target := filepath.Join(s.root, filepath.FromSlash(slug+".md"))
 	resolved, err := resolveStrictly(target)
 	if err != nil {
+		if st, unseen := os.Lstat(target); unseen == nil && st.Mode()&fs.ModeSymlink != 0 {
+			// Never ErrNotExist: a guide that can't be read guards its pages.
+			return "", nil, fmt.Errorf("%q is a link that can't be followed (%v): %w", slug, err, syscall.ELOOP)
+		}
 		return "", nil, throughAFile(slug, err)
 	}
 	if resolved != target {

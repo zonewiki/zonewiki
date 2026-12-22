@@ -218,7 +218,8 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 // where a part of the way is a file (the store's "not there" with
 // syscall.ENOTDIR: no page is there, and none can be written)
 // MsgPageFileInWay, of name (slug, or the folder the caller was asked
-// for). The error only to a user who sees slug's place, the file in the
+// for), as a link in the file's place msgPageIsLink; a name too long for a
+// file is msgPageNameLong. The error only to a user who sees slug's place, the file in the
 // way only to one who may write slug (one who may not is told what they'd
 // be told anyway, of nothing on the disk); nil otherwise, the store not
 // asked for who doesn't see it, and where it says no page is there. A
@@ -232,8 +233,12 @@ func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
 	switch {
 	case errors.Is(err, syscall.ENOTDIR) && pg.CanWrite(user, slug):
 		return refusal.Refuse(msgPageFileInWay, name)
+	case errors.Is(err, syscall.ELOOP):
+		return refusal.Refuse(msgPageIsLink, name)
 	case err == nil || errors.Is(err, storage.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
 		return nil
+	case errors.Is(err, syscall.ENAMETOOLONG):
+		return refusal.Refuse(msgPageNameLong, name)
 	case storage.NoPageFile(err): // the name's own fault, no store's
 		return err
 	}

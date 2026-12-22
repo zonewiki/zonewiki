@@ -23,6 +23,8 @@ const (
 	msgPageExists     message = "A page named %q already exists"
 	msgPageNamedTwice message = "“%s” is named twice"
 	msgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
+	msgPageIsLink     message = "“%s”: a link is where its file would be, and Zonewiki follows no links"
+	msgPageNameLong   message = "“%s”: the name is too long for a file"
 	// MsgPageChangedMeanwhile: a page changed between its read and the
 	// write (storage.ErrChanged).
 	MsgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
