@@ -236,10 +236,8 @@ func TestAFolderIsMovedToNoFolderOfSeveralSpaces(t *testing.T) {
 	movesPage(t, cn, "main/foo/journal/c.md")
 	alice := access.AsUser("alice")
 	for _, yes := range []string{"", folderYes(cn, alice, "main/foo", "~/alice")} {
-		if _, err := cn.CheckFolderMove(alice, "main/foo", "~/alice", yes); err == nil {
-			t.Error("foo → ~/alice: let through, into two spaces")
-		} else if q, asked := moveAsked(err); asked {
-			t.Errorf("foo → ~/alice: asked %q", q)
+		if _, err := cn.CheckFolderMove(alice, "main/foo", "~/alice", yes); err == nil || err.Error() != string(store.MsgSequenceNoStore) {
+			t.Errorf("foo → ~/alice: %v, want it refused as in no space", err)
 		}
 	}
 	if _, err := cn.CheckFolderMove(alice, "main/foo/journal", layouttest.Private("alice", "journal", "foo"), ""); err == nil {
