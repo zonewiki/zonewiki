@@ -93,7 +93,7 @@ func TestSeenStoresHoldOnlyPagesFound(t *testing.T) {
 		stores int
 	}{"alice": {alice, 4}, "bob": {AsUser("bob"), 1}, "dana": {AsUser("dana"), 1}, "vera": {AsUser("vera"), 1}, "carol, disabled": {AsUser("carol"), 0},
 		"a visitor": {AsUser(store.Visitor), 1}, "main alone": {noPrivate, 1}, "dev and private": {alice.WithSpaces([]string{"dev"}), 3}} {
-		pages, err := ac.SeenPagesStrict(c.who)
+		pages, err := ac.SeenPagesStrict(c.who, "")
 		if err != nil || len(pages) != c.stores*len(names) {
 			t.Errorf("%s: %d pages, %v; want the %d of %d stores", what, len(pages), err, c.stores*len(names), c.stores)
 		}

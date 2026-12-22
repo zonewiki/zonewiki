@@ -46,7 +46,7 @@ func TestSeenPagesPassOverAPipeAndRefuseAnUnlistedFolder(t *testing.T) {
 	storeReadsStores(t, ac)
 	listed := func(user string) string {
 		t.Helper()
-		pages, err := ac.SeenPagesStrict(AsUser(user))
+		pages, err := ac.SeenPagesStrict(AsUser(user), "")
 		if err != nil {
 			return "refused"
 		}
