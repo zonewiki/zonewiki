@@ -2156,6 +2156,27 @@ def test_save_writes_only_what_was_changed_in_the_dialog(page, wiki):
     assert page.request.get("/api/tasks").json()[0]["description"] == "theirs"
 
 
+def test_ctrl_s_and_ctrl_enter_save_the_task_dialog(page, wiki):
+    """Ctrl+S and Ctrl+Enter, typed in the title or the description, save
+    the task and close the dialog, as its Save does."""
+    task = page.request.post("/api/tasks", data={"title": "Draft 0", "description": "Text 0"}).json()
+    page.goto("/tasks?view=open&group=none")
+    modal = page.locator("#task-edit-modal")
+    title, notes = modal.locator("#task-edit-title"), task_notes(modal)
+    presses = [(key, field) for key in ("Control+s", "Control+Enter") for field in (title, notes)]
+    for n, (key, field) in enumerate(presses, 1):
+        open_edit(page, f"Draft {n - 1}")
+        title.fill(f"Draft {n}")
+        notes.set_text(f"Text {n}")
+        field.focus()
+        field.press(key)
+        expect(modal).to_be_hidden()
+        wait_for_field(page, f"Draft {n}", "description", f"Text {n}")
+        expect(card(page, f"Draft {n}")).to_be_visible()
+        settle(page)
+    assert [t["id"] for t in page.request.get("/api/tasks").json()] == [task["id"]]   # saved, not made anew
+
+
 def test_tasks_refreshes_when_restored_from_bfcache(page, wiki):
     _tasks_with_one_task(page, wiki)
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
@@ -3252,6 +3273,27 @@ def test_a_task_is_closed_undone_never_deleted(page, wiki):
     modal = open_edit(page, "Bolts")
     expect(modal.get_by_role("button", name="Won't do")).to_be_hidden()
     assert closed_titles(page) == ["Bolts", "Glue", "Nuts"]
+
+
+def test_wont_do_in_the_dialog_drops_what_was_typed(page, wiki):
+    """Won't do closes the task undone as it was: what was typed in the
+    dialog and not saved is not written."""
+    page.request.post("/api/tasks", data={"title": "Bolts", "description": "M8", "tags": ["shed"]})
+    page.goto("/tasks?view=open&group=none")
+    modal = open_edit(page, "Bolts")
+    modal.locator("#task-edit-title").fill("Bolts and nuts")
+    task_notes(modal).set_text("M10")
+    modal.locator("#task-edit-tags").press_sequentially("garden,")
+    modal.locator("#task-edit-importance").select_option("high")
+    modal.get_by_role("button", name="Won't do").click()
+    expect(modal).to_be_hidden()
+    expect(page.locator(".task-undo-toast")).to_contain_text("Marked won't do")
+    expect(page.locator(".task-item")).to_have_count(0)
+    settle(page)
+    assert page.request.get("/api/tasks").json() == []
+    [closed] = page.request.get("/api/tasks/closed").json()
+    assert closed["wont_do"]
+    assert (closed["title"], closed["description"], closed["tags"], closed.get("importance")) == ("Bolts", "M8", ["shed"], None)
 
 
 def test_ctrl_delete_is_the_pages_not_the_selected_tasks(page, wiki):
@@ -6755,9 +6797,12 @@ def test_tasks_keys_work_right_after_the_modal_closes(page, wiki):
     card(page, "Bravo").locator(".task-content").click()
     page.keyboard.press("Enter")
     expect(page.locator(".task-edit-modal[open]")).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(page.locator(".task-edit-modal[open]")).to_have_count(0)
+    # j while Esc is still down: a moment later the browser itself takes the
+    # focus off the closed dialog, and the test would pass without the fix.
+    page.keyboard.down("Escape")
     page.keyboard.press("j")
+    page.keyboard.up("Escape")
+    expect(page.locator(".task-edit-modal[open]")).to_have_count(0)
     expect(card(page, "Alpha")).to_have_class(re.compile(r"\btask-selected\b"))
 
 

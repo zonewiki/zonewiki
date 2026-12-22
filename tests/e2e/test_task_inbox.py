@@ -10,12 +10,12 @@ test_a_name_on_a_new_inbox_task_moves_it_to_a_shared_list); what My tasks
 holds with users in test_task_assignee.py."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from playwright.sync_api import expect
 
-from conftest import make_list, more_menu, say_yes, today_tabs, wait_until
+from conftest import make_list, more_menu, pick_date, say_yes, today_tabs, wait_until
 from editor_driver import task_comment, task_notes
 from tests import layout
 from tests import said as say
@@ -794,23 +794,58 @@ def held_writes(page, url, method):
     return held
 
 
+def expect_fields(modal, list, assignee, tags, due, start, importance, repeat):
+    """The task dialog's fields under the description hold these; repeat:
+    its type, Every and From done."""
+    field = lambda name: modal.locator(f"#task-edit-{name}")
+    expect(field("list")).to_have_value(list)
+    expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(assignee)
+    expect(modal.locator(".task-field:has(#task-edit-tags) .tag-chip-label")).to_have_text(tags)
+    expect(field("due")).to_have_value(due)
+    expect(field("start")).to_have_value(start)
+    expect(field("importance")).to_have_value(importance)
+    rec_type, every, from_done = repeat
+    expect(field("rec-type")).to_have_value(rec_type)
+    expect(field("rec-interval")).to_have_value(every)
+    expect(field("rec-from")).to_be_checked(checked=from_done)
+
+
 @pytest.mark.parametrize("then_closed", [False, True])
 def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, then_closed):
     """A task's save refused once another dialog opened (and maybe closed
     again): that dialog is left alone, a notice says so, and what was typed
-    comes back when the task opens again, saved by its Save."""
+    or chosen, in every field, comes back when the task opens again, saved by
+    its Save."""
+    make_list(alice, "shed")
     for title in ("First", "Second"):
-        new(alice, title, description="As it was")
+        new(alice, title, description="As it was", list="team")
+    start, due = ((date.today() + timedelta(days=n)).isoformat() for n in (2, 5))
     alice.goto("/tasks?view=open&group=none")
     held = held_writes(alice, "**/api/tasks/*", "PUT")
     modal = open_edit(alice, "First")
     title, notes = modal.locator("#task-edit-title"), task_notes(modal)
+    title.fill("First, renamed")
     notes.set_text("Typed in First")
+    modal.locator("#task-edit-list").select_option("shed")
+    modal.locator("#task-edit-assignee").fill("bob")
+    modal.locator("#task-edit-assignee").press("Enter")
+    modal.locator("#task-edit-tags").press_sequentially("garden,")
+    for field, day in (("due", due), ("start", start)):
+        modal.locator(f"[data-date-trigger='task-edit-{field}']").click()
+        pick_date(alice.locator(".tasks-datepicker"), day)
+    modal.locator("#task-edit-importance").select_option("high")
+    modal.locator("#task-edit-more-repeat").click()
+    modal.locator("#task-edit-rec-type").select_option("weekly")
+    modal.locator("#task-edit-rec-interval").fill("2")
+    modal.locator("#task-edit-rec-from").check()
+    expect_fields(modal, list="shed", assignee=["@bob"], tags=["#garden"], due=due, start=start,
+                  importance="high", repeat=("weekly", "2", True))
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     wait_until(alice, lambda: held, settled=False)
     expect(modal).to_be_hidden()
 
     open_edit(alice, "Second")
+    expect_fields(modal, list="team", assignee=[], tags=[], due="", start="", importance="", repeat=("", "1", False))
     title.fill("Second, renamed")
     if then_closed:
         modal.get_by_role("button", name="Cancel").last.click()
@@ -818,7 +853,7 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     else:
         title.focus()
     held[0].fulfill(status=409, json={"error": "Changed meanwhile"})
-    expect(alice.get_by_text("“First” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
+    expect(alice.get_by_text("“First, renamed” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
     if then_closed:
         expect(modal).to_be_hidden()
     else:
@@ -830,11 +865,17 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     assert task(alice, "First")["description"] == "As it was"
 
     open_edit(alice, "First")
+    expect(title).to_have_value("First, renamed")
     notes.expect_text("Typed in First")
-    expect(alice.get_by_text("What you typed in “First” is back: it wasn’t saved yet.")).to_be_visible()
+    expect_fields(modal, list="shed", assignee=["@bob"], tags=["#garden"], due=due, start=start,
+                  importance="high", repeat=("weekly", "2", True))
+    expect(alice.get_by_text("What you typed in “First, renamed” is back: it wasn’t saved yet.")).to_be_visible()
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     expect(modal).to_be_hidden()
-    wait_for(alice, "First", description="Typed in First")
+    wait_for(alice, "First, renamed", description="Typed in First", list="shed", assignee="bob", tags=["garden"],
+             due_date=due, start_date=start, importance="high")
+    repeat = task(alice, "First, renamed")["recurrence"]
+    assert (repeat["type"], repeat["interval"], repeat["from"]) == ("weekly", 2, "completion")
     assert task(alice, "Second")["description"] == "As it was"
 
 
