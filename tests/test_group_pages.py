@@ -833,7 +833,9 @@ def test_the_place_is_named_not_the_path(client, wiki):
     listed = {p["slug"]: (p.get("private"), p.get("group"), p.get("space")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["main/plans"] == (False, "", "")
     results = client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)
-    assert "👥 dev" in results and "🔒 Private/notes" in results and layout.space("dev ·") not in results
+    # The place with its sign, never the bare folder; "dev ·" of the page's footer is the version's.
+    shown = results.split("<main", 1)[1].split("</main>", 1)[0]
+    assert "👥 dev" in shown and "🔒 Private/notes" in shown and not re.search("(?<!👥 )dev ·", shown)
     # The switcher: Spaces, between Wiki and Private; on a space's page it is where you are.
     nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="breadcrumb-home', 1)[1].split("</nav>", 1)[0])  # noqa: E731
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
