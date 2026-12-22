@@ -496,7 +496,10 @@ func TestImportMovesTheFormatFileFirst(t *testing.T) {
 func TestImportAgainOverAMoveCutOff(t *testing.T) {
 	file := transferSpacesExport(t, transferSpacesWiki(t, nil))
 	to := t.TempDir()
-	transferSpacesWrite(t, to, map[string]string{store.ImportDirName + "/wiki/dev/b.md": "", store.FormatFileName: "4\n", "main/home.md": ""})
+	transferSpacesWrite(t, to, map[string]string{store.ImportDirName + "/wiki/dev/b.md": "", store.FormatFileName: "4\n", ".zone/" + store.ImportedName: "", "main/home.md": ""})
+	if err := os.Mkdir(filepath.Join(to, store.ImportDirName, "wiki", ".zone"), 0o777); err != nil { // its entries all moved
+		t.Fatal(err)
+	}
 	transferSpacesGit(t, filepath.Join(to, "main"), "init", "-q")
 	if err := transferSpacesImport(t, file, to); err != nil {
 		t.Fatalf("an import again over a move cut off: %v", err)

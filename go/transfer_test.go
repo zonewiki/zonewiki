@@ -25,7 +25,7 @@ func importFolder(t *testing.T, names ...string) *wiki.Wiki {
 		var err error
 		if name[len(name)-1] == '/' {
 			err = os.MkdirAll(p, 0o777)
-		} else {
+		} else if err = os.MkdirAll(filepath.Dir(p), 0o777); err == nil {
 			err = os.WriteFile(p, []byte("x"), 0o666)
 		}
 		if err != nil {
@@ -80,10 +80,11 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 	}
 }
 
-// A folder an import didn't finish in is emptied, what the import left
+// A folder an import was cut off in while it moved the wiki into place
+// (its .zone all moved, dev/ not yet) is emptied, what the import left
 // beside its stage too, and a new stage made.
 func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
-	wk := importFolder(t, store.ImportDirName+"/archive/", "main/", "main/page.md", "main/.git/")
+	wk := importFolder(t, store.ImportDirName+"/wiki/.zone/", store.ImportDirName+"/wiki/dev/", ".zone/"+store.ImportedName, "main/", "main/page.md", "main/.git/")
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	if err := r.makeStage(wk); err != nil {
@@ -92,11 +93,47 @@ func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
 	if want := "zonewiki import: an import didn't finish in " + wk.Store.Cfg.Data + ": starting over.\n"; said.String() != want {
 		t.Errorf("said %q, want %q", said.String(), want)
 	}
-	if got := folderNames(t, wk.Store.Cfg.Data); !slices.Equal(got, []string{store.ImportDirName}) {
-		t.Errorf("the folder holds %v, want only the stage", got)
+	if got := folderNames(t, wk.Store.Cfg.Data); !slices.Equal(got, []string{".zone", store.ImportDirName}) || len(folderNames(t, filepath.Join(wk.Store.Cfg.Data, ".zone"))) > 0 {
+		t.Errorf("the folder holds %v, want only the stage and an empty .zone", got)
 	}
 	if got := folderNames(t, r.stage); len(got) > 0 {
 		t.Errorf("the new stage holds %v", got)
+	}
+}
+
+// An import starts over only what an import left: what somebody wrote
+// beside a stage from before anything was moved, or at a name the cut-off
+// move hadn't got to, or a wiki of theirs, is refused and stays, the stage
+// too, on which no Zonewiki starts. A lock's file alone is no one's.
+func TestImportStartingOverKeepsWhatSomebodyWrote(t *testing.T) {
+	const stage = store.ImportDirName
+	for name, tc := range map[string]struct {
+		holds []string
+		says  string
+	}{
+		"killed while unpacking":        {[]string{stage + "/archive/", "precious/", "precious/notes.md"}, "(it holds precious)"},
+		"killed before the move":        {[]string{stage + "/wiki/.zone/", stage + "/wiki/.zone/config", "precious/notes.md"}, "(it holds precious)"},
+		"a wiki copied in":              {[]string{stage + "/archive/", ".zone/" + store.ImportedName, "main/page.md"}, "(it holds .zone/imported, main)"},
+		"killed while .zone was moved":  {[]string{stage + "/wiki/.zone/", stage + "/wiki/.zone/imported", ".zone/config"}, "(it holds .zone/config)"},
+		"a folder the move had to make": {[]string{stage + "/wiki/.zone/", stage + "/wiki/dev/", ".zone/imported", "main/page.md", "dev/notes.md"}, "(it holds dev)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := importFolder(t, tc.holds...)
+			r := &importRun{stderr: &bytes.Buffer{}}
+			if err := r.makeStage(wk); err == nil || !strings.Contains(err.Error(), " isn't empty "+tc.says) {
+				t.Errorf("makeStage: %v, want refused, saying %q", err, tc.says)
+			}
+			for _, rel := range tc.holds {
+				if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+					t.Errorf("gone: %v", err)
+				}
+			}
+		})
+	}
+	for _, holds := range [][]string{{".zone/config.lock"}, {".zone/config.lock", stage + "/archive/"}} {
+		if err := (&importRun{stderr: &bytes.Buffer{}}).makeStage(importFolder(t, holds...)); err != nil {
+			t.Errorf("%q: %v", holds, err)
+		}
 	}
 }
 

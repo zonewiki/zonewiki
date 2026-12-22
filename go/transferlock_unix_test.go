@@ -142,4 +142,16 @@ func TestAnImportRefusesWhatWasWrittenBesideIt(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "main", "page.md")); err == nil {
 		t.Error("a page moved in beside the command's file")
 	}
+	// Nothing was moved: the stage goes, and an import run again refuses
+	// the folder, the command's file still there.
+	r.giveUp()
+	if err := r.makeStage(wk); err == nil || !strings.Contains(err.Error(), "isn't empty (it holds .zone/config)") {
+		t.Errorf("the import run again: %v", err)
+	}
+	if got := folderNames(t, wk.Store.Cfg.Data); len(got) != 1 {
+		t.Errorf("the folder holds %q", got)
+	}
+	if b, _ := os.ReadFile(config); string(b) != "[user bob]\n" {
+		t.Errorf("the command's file after the import run again is %q", b)
+	}
 }

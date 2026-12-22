@@ -714,7 +714,9 @@ class TestUnfinishedImport:
     def test_the_next_import_starts_over(self, source, out):
         archive = export(source, out)
         dest = out / "wiki"
-        (dest / ".zone-import" / "wiki").mkdir(parents=True)
+        (dest / ".zone-import" / "wiki" / ".zone").mkdir(parents=True)   # its .zone moved in, entry by entry
+        (dest / ".zone").mkdir()
+        (dest / ".zone" / "imported").write_text("Imported by Zonewiki.\n")
         (dest / "half.md").write_text("# Moved in before the import was killed\n")
         (dest / "garden").mkdir()
         r = zonewiki("import", archive, data=dest)
@@ -722,6 +724,20 @@ class TestUnfinishedImport:
         assert "didn't finish" in r.stderr and "starting over" in r.stderr
         assert not (dest / "half.md").exists() and not (dest / ".zone-import").exists()
         assert (dest / "main/garden" / "roses.md").exists()
+
+    def test_the_next_import_keeps_what_somebody_wrote(self, source, out):
+        """Killed before it moved anything in, the import left its stage alone:
+        what lies beside it is somebody's."""
+        archive = export(source, out)
+        dest = out / "wiki"
+        (dest / ".zone-import" / "archive").mkdir(parents=True)
+        (dest / "notes.md").write_text("# Mine\n")
+        r = zonewiki("import", archive, data=dest)
+        assert r.returncode == 1 and "isn't empty (it holds notes.md)" in r.stderr
+        assert (dest / "notes.md").read_text() == "# Mine\n"
+        (dest / "notes.md").unlink()
+        r = zonewiki("import", archive, data=dest)
+        assert r.returncode == 0 and "starting over" in r.stderr, r.stderr
 
     def test_zonewiki_does_not_start_on_half_a_wiki(self, out):
         (out / ".zone-import").mkdir()
