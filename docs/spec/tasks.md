@@ -2396,7 +2396,7 @@ A move whose files can't go along (in the folder they go to, something that is n
 A file that a change across spaces still open names, landed or still to go, is no leftover: the start leaves it where it is on both sides, said in the log, until that change is finished or an admin closed it, so a task's files are there when the task follows them (`TestMendLeavesTheFilesOfAnOpenSequence`); where what is open can't be read, the start moves and removes no task's files and says so in the log.
 While the task files can't be read, which task an id is can't be told, and the start moves no task's files (said in the log); a folder of tasks' files that can't all be listed stays as it is too.
 An undo of the move takes the files back with the task: the task's undo files it in its old space again, and the files go along (Undo, in What can be undone in `docs/spec/rendering.md`).
-A file attached before task files were kept apart (in `_assets/`, as every file before a wiki's first user, or in `spaces/~/<you>/_assets/` for a private task) stays where it is.
+A file attached before task files were kept apart (in `main/_assets/`, as every file before a wiki's first user, or in `~/<you>/home/_assets/` for a private task) stays where it is.
 
 The dialog sends the task's id with an upload (`task`, `markdownEditor`'s `task` option); for a new task it makes one up (a version 4 UUID) and creates the task with it (`id` in `POST /api/tasks`: only an id of that form that no task has), so the files pasted before the first Save are the task's from the start.
 A new task is sent with such an id also without files (`withId` in `js/tasknotes.js`): a create that got no answer may have been made, and Save again is then refused as an id there is (a 400 in plain text), never made twice.
@@ -2807,7 +2807,7 @@ What a month's end leaves to file is seen without that (`Unfiled`: the files' na
 
 A user's private tasks (Private tasks in `docs/spec/users.md`) are kept apart from the shared ones, and nothing reads them for anyone else.
 
-Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `spaces/~/<user>/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
+Shared tasks are in `main/_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json`, each list's in its folder `lists/<name>/`: The task files, above); a user's private ones are in the same files and folders in `~/<user>/home/_tasks/` (`TaskFiles.Dir(owner)`), created on their first private task, beside their lists' registry (`lists.json`: their private lists and their pins).
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false`.
 Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `ListFollowKey`).
 A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit.
