@@ -1019,7 +1019,7 @@ Read this before changing `public/style.css`, `public/tasks.css` or a page's loo
 - Monospace: `"JetBrains Mono", "Fira Code", monospace`.
 - Light/dark mode via `prefers-color-scheme` media query.
 - Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too: a rule takes one instead of a value of its own.
-  - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs no dark twin.
+  - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in the dark block below, so a rule needs a dark twin only where more than the colour differs (`.module-due`, its tint).
     `.tasks-app` and the sheet set a few anew for what is inside them (`--border`, `--card-bg`, `--bg`); a variable in `:root` made of another (`--error-text`) keeps the page's value there.
   - Text sizes (`--text-xs` … `--text-xxl`) and corners (`--radius-s`, `-m`, `-l`, `-round`) are grouped by the step of the scale they are to become; a name with a number is a size still off its step.
     Sizes in `em`, `50%` and a corner joined to a neighbour's edge stay in their rules.

@@ -83,9 +83,8 @@
   /* Text sizes, grouped by the size of the scale they are to become; a number
      is today's size in rem without its point (72: .72rem, 110: 1.1rem, 9375:
      .9375rem). Sizes in em follow the text around them on purpose and stay in
-     their rules. */
+     their rules, as does a sign drawn as text (.save-dot). */
   /* 13px */
-  --text-xs-50:         .5rem;
   --text-xs-60:         .6rem;
   --text-xs-65:         .65rem;
   --text-xs-68:         .68rem;
@@ -179,11 +178,9 @@
     --callout-warning:    #e3b866;
     --diff-add-text:      #8fcfa4;
     --diff-add-bg:        #1b2a20;
+    --sharing-text:       #fbbf24;
+    --sharing-text-hover: #fbbf24;
   }
-}
-/* On paper too: the only dark colours not kept to screens. */
-@media (prefers-color-scheme: dark) {
-  :root { --sharing-text: #fbbf24; --sharing-text-hover: #fbbf24; }
 }
 
 /* ── Reset ─────────────────────────────────────────────────────────────────── */
@@ -2582,7 +2579,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 
 .save-dot {
   position: absolute; top: 50%; right: calc(var(--head-menu-w) + .25rem); transform: translate(50%, -50%);
-  font-size: var(--text-xs-50); line-height: 1;
+  font-size: .5rem; line-height: 1;
   color: transparent;
   user-select: none;
   transition: color .3s;
@@ -2854,7 +2851,7 @@ body.editing .zone-build { display: none; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .place-pill.place-bar {
-  width: 3px; padding: 0; border-radius: var(--radius-s-2);
+  width: 3px; padding: 0; border-radius: 2px;
   font-size: 0; color: transparent;
 }
 /* The line (the visual editor's block) the pill is beside, tinted across
@@ -3369,7 +3366,7 @@ main > .sheet > h2.changes-day {
 }
 .slide-body :is(h1, h2, h3)::after {
   content: ""; display: block; width: 3rem; height: 3px; margin-top: .9rem;
-  border-radius: var(--radius-s-2); background: var(--accent);
+  border-radius: 2px; background: var(--accent);
 }
 .slide-body h1:first-child,
 .slide-body h2:first-child,
