@@ -334,7 +334,8 @@ func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path str
 // by hand is what Zonewiki made for a user or a visitor (WrittenFor), and
 // what has no author: Zonewiki's own, or one not read; nor what is at
 // Zonewiki's own address, whatever the name (its commits took git's
-// user.name before they named their author). The one place that decides it, for a page's history, Changes and its filters.
+// user.name before they named their author). The one place that decides
+// it, for a page's history, Changes and its filters.
 func AsWritten(past *access.PastSeer, sharing bool, key storage.StoreKey, author, email string) bool {
 	return !sharing && author != "" && email != history.OwnEmail && !history.WrittenFor(author, author, email) && past.ReadsStore(key)
 }

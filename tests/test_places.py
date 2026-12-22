@@ -1033,8 +1033,9 @@ class NoOnesPlace(Place):
     def twin_fill(self, text, wiki):
         """A twin's probe with its own commits: its diary's ({sha}, {old})
         and the one that deleted its old page ({gone}), in its own
-        repository (this place's, where the twin isn't there)."""
-        at = wiki / (self.twin_folder if (wiki / self.twin_folder).exists() else self.folder)
+        repository (this place's, where the twin's name is one no
+        repository can have, x_z: it isn't there; any other twin is)."""
+        at = wiki / (self.twin_folder if self.listed else self.folder)
         old, gone = git(at, "rev-parse", "HEAD~1"), git(at, "rev-parse", "HEAD")
         return text.replace("{sha}", old).replace("{old}", old).replace("{gone}", gone)
 

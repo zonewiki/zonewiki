@@ -24,15 +24,22 @@ from tests.test_narrowed import connect, errors
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "erin", "vera")}
 
 
+# Who commits by hand: the author named, as the config of a repository
+# Zonewiki made names Zonewiki, whose commits don't read as written.
+BY_HAND = {"GIT_AUTHOR_NAME": "Rosa", "GIT_AUTHOR_EMAIL": "rosa@example.com"}
+FOR_ALICE = "--author=alice <alice@zone>"      # as Zonewiki writes one for her
+
+
 def git(wiki, *args, space=layout.MAIN):
-    """git in the space's repository (main's unless named), paths relative to it."""
-    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True, env=settings.GIT_ENV).stdout.strip()
+    """git in the space's repository (main's unless named), paths relative to it, a commit by hand."""
+    return subprocess.run(["git", *args], cwd=wiki / space, capture_output=True, text=True, check=True,
+                          env={**settings.GIT_ENV, **BY_HAND}).stdout.strip()
 
 
-def commit_all(wiki, message, space=layout.MAIN):
-    """Every change in the space's repository committed by hand."""
+def commit_all(wiki, message, space=layout.MAIN, *args):
+    """Every change in the space's repository committed by hand (or as args say: FOR_ALICE)."""
     git(wiki, "add", "-A", space=space)
-    git(wiki, "commit", "-qm", message, space=space)
+    git(wiki, "commit", "-qm", message, *args, space=space)
 
 
 def sign_in(client, name):
@@ -830,7 +837,7 @@ def test_the_old_name_of_a_page_renamed_inside_its_space_offers_no_restore(clien
 
 # ── What a move says to whom ────────────────────────────────────────────────
 
-SUMMARY = "ocelot reasons"        # the mover's words, for who sees both spaces alone
+SUMMARY = "ocelot reasons"        # the mover's words, which no move between spaces keeps
 SOURCE = "https://example.com/ocelot"
 OUT = say.moved_out_page(layout.space("ops", "run"))
 IN = say.MOVED_IN
@@ -929,6 +936,34 @@ def test_a_move_says_where_it_went_only_to_who_sees_both_spaces(client, wiki):
     assert "ocelot" not in alice and SOURCE not in alice and "Moved from “ops/run”" in alice and "Moved to “dev/run”" in alice, alice
 
 
+def test_the_version_of_a_moves_other_part_answers_as_none(client, wiki):
+    """alice moves run from ops to dev, a commit in each space's repository.
+    Asked for the commit of a space they aren't in, bare or with a
+    space's name, at the diff, the revision and the history tool, bob,
+    carol and erin are answered as for a version there is none of."""
+    ops, dev = layout.space("ops"), layout.space("dev")
+    assert moved(client, f"{ops}/run", f"{dev}/run").status_code == 302
+    none = "ab" * 20
+    for who, unseen in (("bob", dev), ("carol", ops), ("erin", dev), ("erin", ops)):
+        sign_in(client, who)
+        sha = git(wiki, "rev-parse", "HEAD", space=unseen)
+
+        def told(slug, door, version):
+            if door == "tool":
+                answer = mcp(client, who, "history", slug=slug, version=version)
+            else:
+                resp = client.get(f"/{door}/{slug}/{version}", headers=HOST)
+                answer = f"{resp.status_code} {resp.get_data(as_text=True)}"
+            for asked_for in (sha, none):
+                answer = answer.replace(asked_for, "SHA").replace(asked_for[:7], "SHA")
+            return answer
+
+        for slug in (f"{ops}/run", f"{dev}/run", "main/plans"):
+            for at in ("", f"@{unseen}", f"@{layout.MAIN}"):
+                for door in ("diff", "revision", "tool"):
+                    assert told(slug, door, sha + at) == told(slug, door, none + at), (who, slug, door, at)
+
+
 def test_a_public_wikis_visitor_reads_a_move_in_zonewikis_words(client, wiki, monkeypatch):
     """A visitor of a public wiki, in the main space alone, reads plans'
     move to dev and run's from ops to the main space as anyone in one of
@@ -990,8 +1025,9 @@ def changes_what(body):
 def test_the_outside_filter_doesnt_tell_a_one_space_reader_which_move_had_a_source(client, wiki):
     """bob, in ops alone, filters the changes to those with text from
     outside. Of two moves out of ops, one given a source, one not, he
-    can't tell which had one: the source is the mover's, for who sees both
-    spaces alone."""
+    can't tell which had one: neither space's part keeps it, so the filter
+    finds neither, for alice in both spaces too. A rename inside ops keeps
+    its source: the filter finds it for who is in ops, not for carol."""
     (wiki / layout.space("ops", "other.md")).write_text("# Other\n")
     commit_all(wiki, "Other", layout.space("ops"))
     for slug, more in (("run", {"source": SOURCE}), ("other", {})):
@@ -1003,15 +1039,23 @@ def test_the_outside_filter_doesnt_tell_a_one_space_reader_which_move_had_a_sour
     web = review_changes(client, "bob", "?outside=1")
     assert with_source[:7] not in tool and without[:7] not in tool, tool
     assert "Move the page" not in web and "ops/run" not in web and "ops/other" not in web, web
-    # No space's part keeps the source, so her filter finds neither.
-    assert with_source[:7] not in mcp(client, "alice", "history", outside=True)
+    hers = mcp(client, "alice", "history", outside=True)
+    assert with_source[:7] not in hers and without[:7] not in hers, hers
+    (wiki / layout.space("ops", "third.md")).write_text("# Third\n")
+    commit_all(wiki, "Third", layout.space("ops"))
+    mcp(client, "alice", "rename_page", slug=layout.space("ops", "third"), new_slug=layout.space("ops", "fourth"), summary=SUMMARY, source=SOURCE)
+    inside = git(wiki, "log", "-1", "--format=%H", space=layout.space("ops"))
+    for who, finds in (("alice", True), ("bob", True), ("carol", False)):
+        tool, web = mcp(client, who, "history", outside=True), review_changes(client, who, "?outside=1")
+        assert (row_of(tool, inside) != "") == finds == ("ops/fourth" in web), (who, tool)
 
 
 def test_hand_made_commits_are_read_by_who_sees_their_space_alone(client, wiki):
     """A move made in the wiki's folder is a commit in each of the two
     repositories, here with an add beside it in ops, and more there: a task
     file changed, a merge. Whoever sees a space reads its commits, as they
-    were written (Gernot, 2026-12-21); of the other's they read nothing,
+    were written, the other space's page they name too; of the other's
+    commits they read nothing,
     not a word, a Source, an assistant's name nor one to filter by, in
     Changes, a page's history and the tool: carol in dev, bob in ops, erin
     in neither."""
@@ -1020,10 +1064,10 @@ def test_hand_made_commits_are_read_by_who_sees_their_space_alone(client, wiki):
     ref = client.post("/tasks/new-list", data={"name": "ol", "for": "group:ops"}, headers=HOST).headers["Location"].split("list=")[-1]
     assert client.post("/api/tasks", json={"title": "Plain one", "list": ref}, headers=HOST).status_code == 201
     (wiki / dev / "run.md").write_bytes((wiki / ops / "run.md").read_bytes())
-    commit_all(wiki, "Took run in, wombat reasons\n\nAssistant: wombat helper\nSource: https://example.com/wombat", dev)
+    commit_all(wiki, f"Took {ops}/run in, wombat reasons\n\nAssistant: wombat helper\nSource: https://example.com/wombat", dev)
     git(wiki, "rm", "-q", "run.md", space=ops)
     (wiki / ops / "later.md").write_text("# Later\n")
-    commit_all(wiki, "Let run go, ocelot reasons\n\nAssistant: ocelot helper\nSource: https://example.com/ocelot", ops)
+    commit_all(wiki, f"Let run go to {dev}/run, ocelot reasons\n\nAssistant: ocelot helper\nSource: https://example.com/ocelot", ops)
     tasks = next(f for f in git(wiki, "ls-files", space=ops).split() if f.startswith("_tasks/") and f.endswith("/tasks.json"))
     (wiki / ops / tasks).write_text((wiki / ops / tasks).read_text() + "\n")
     commit_all(wiki, "Tidy the ocelot tasks", ops)
@@ -1041,18 +1085,19 @@ def test_hand_made_commits_are_read_by_who_sees_their_space_alone(client, wiki):
     for who, theirs in (("carol", carol), ("bob", bob), ("erin", erin)):
         for word in {"carol": ("ocelot",), "bob": ("wombat",), "erin": ("ocelot", "wombat")}[who]:
             assert not [door for door, text in theirs.items() if word in text], (who, word, theirs)
-    assert "Took run in, wombat reasons" in changes_what(carol["changes"]) and "Took run in, wombat reasons" in carol["page"]
-    assert "Let run go, ocelot reasons" in changes_what(bob["changes"]) and "Let run go, ocelot reasons" in bob["page"]
+    took, let = f"Took {ops}/run in, wombat reasons", f"Let run go to {dev}/run, ocelot reasons"
+    assert took in changes_what(carol["changes"]) and took in carol["page"] and took in carol["tool"], carol
+    assert let in changes_what(bob["changes"]) and let in bob["page"] and let in bob["tool"], bob
     assert "Tidy the ocelot tasks" in bob["tool"], bob["tool"]
 
 
 def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki):
     """Hand-made commits move run from ops to dev (one in each space's
     repository) and change plans in the main space's, whose message names
-    the move. erin, in neither space, sees the main space's store, so she
-    reads its commit as it was written (Gernot, 2026-12-21: a commit made
-    by hand is shown as written to whoever sees its store, no rewording at
-    read time); of ops' and dev's commits she reads nothing."""
+    the move. erin, in neither space, reads the main space's whole
+    repository, so she reads its commit as it was written; in sharing mode,
+    and of a commit Zonewiki wrote for alice, she reads neither page's
+    name; of ops' and dev's commits she reads nothing."""
     ops, dev = layout.space("ops"), layout.space("dev")
     (wiki / dev / "run.md").write_bytes((wiki / ops / "run.md").read_bytes())
     git(wiki, "rm", "-q", "run.md", space=ops)
@@ -1060,13 +1105,22 @@ def test_who_sees_neither_space_reads_a_hand_made_commit_as_written(client, wiki
     commit_all(wiki, f"Move {ops}/run to {dev}/run", space=dev)
     (wiki / layout.page(layout.MAIN, "plans.md")).write_text("# Plans\n\nThe second version.\n")
     commit_all(wiki, f"Tidy up: move {ops}/run to {dev}/run, and main/plans")
+    (wiki / layout.page(layout.MAIN, "notes/a.md")).write_text("# A\n\nMore.\n")
+    commit_all(wiki, f"Tidy more: move {ops}/run to {dev}/run", layout.MAIN, FOR_ALICE)
     tool = mcp(client, "erin", "history")
     web = review_changes(client, "erin")
     assert f"| Move {ops}/run to {dev}/run |" not in tool and f"Move {ops}/run to {dev}/run" not in changes_what(web), tool
     row = next(line for line in tool.splitlines() if "plans" in line and "|" in line)
-    assert f" | Tidy up: move {ops}/run to {dev}/run, and main/plans | main/plans" in row, row
+    assert f" | Tidy up: move {ops}/run to {dev}/run, and main/plans (by Rosa) | main/plans" in row, row
+    assert f"Tidy up: move {ops}/run to {dev}/run, and main/plans" in changes_what(web), changes_what(web)
+    hidden = "move a group's page to a group's page"
+    assert f" | Tidy more: {hidden} (by alice) | main/notes/a" in tool and f"Tidy more: {hidden}" in changes_what(web), tool
     assert f"@{ops}" not in tool and f"@{dev}" not in tool, tool
-    assert review_history(client, "erin", "main/plans").count('<span class="hist-what">Edited') == 1
+    what = re.findall(r'<span class="hist-what">([^<]*)<', review_history(client, "erin", "main/plans"))
+    assert what[0] == f"Tidy up: move {ops}/run to {dev}/run, and main/plans", what
+    client.set_cookie("zone-sharing", "1")
+    shared = changes_what(client.get("/changes", headers=HOST).get_data(as_text=True))
+    assert f"Tidy up: {hidden}, and main/plans" in shared and not [w for w in shared if f"{ops}/run" in w], shared
 
 
 def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
@@ -1074,9 +1128,8 @@ def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
     its message names a page of ops whose name has quotes, parentheses and
     a comma (that page's own commits are in ops' repository): carol, in
     dev and the main space, reads plans' commit as it was written, the name
-    whole on one line, in Changes and the tool (a commit made by hand is
-    shown as written to whoever sees its store: Gernot, 2026-12-21); of
-    ops' own commits she reads nothing."""
+    whole on one line, in Changes and the tool; one Zonewiki wrote for
+    alice doesn't name it so; of ops' own commits she reads nothing."""
     ops = layout.space("ops")
     name = "(ocelot) in “a” 'b' \"c\", one"
     (wiki / ops / f"{name}.md").write_text("# X\n")
@@ -1085,14 +1138,17 @@ def test_an_odd_name_in_a_hand_made_commit_reads_as_written(client, wiki):
     commit_all(wiki, f"Edit {ops}/{name}", space=ops)
     (wiki / layout.page(layout.MAIN, "plans.md")).write_text("# Plans\n\nThe second version.\n")
     commit_all(wiki, f"Edit {ops}/{name} and main/plans")
+    (wiki / layout.page(layout.MAIN, "notes/a.md")).write_text("# A\n\nMore.\n")
+    commit_all(wiki, f"Edit {ops}/{name} and main/notes/a", layout.MAIN, FOR_ALICE)
     tool = mcp(client, "carol", "history")
     web = review_changes(client, "carol")
     hist = review_history(client, "carol", "main/plans")
     own = f"Edit {ops}/{name}"            # ops' second commit, as written
     assert own not in changes_what(web) and f" | {own} | " not in tool and "Odd" not in tool + web, (changes_what(web)[:3], tool)
     said = f"Edit {ops}/{name} and main/plans"
-    assert said in changes_what(web) and f" | {said} | main/plans" in tool, (changes_what(web)[:2], tool)
-    assert "main/plans" in hist and f"@{ops}" not in tool, tool
+    assert said in changes_what(web) and f" | {said} (by Rosa) | main/plans" in tool, (changes_what(web)[:2], tool)
+    assert f"Edit {ops}/{name} and main/notes/a" not in tool + html.unescape(web), tool
+    assert said in html.unescape(hist) and f"@{ops}" not in tool, tool
 
 
 def test_an_odd_old_name_reads_on_one_line_in_the_move_out_line(client, wiki):
@@ -1273,7 +1329,7 @@ def test_a_restore_of_a_whole_move_from_before_reads_as_written(client, wiki):
         (wiki / layout.space("dev", f"f/{name}.md")).write_text(git(wiki, "show", f"{sha}^:f/{name}.md", space=layout.space("dev")) + "\n")
     git(wiki, "add", "-A", space=layout.space("dev"))
     subject = f"Restore dev/f/ from before {sha[:7]}"
-    git(wiki, "commit", "-qm", subject, space=layout.space("dev"))
+    git(wiki, "commit", "-qm", subject, FOR_ALICE, space=layout.space("dev"))
     assert subject in changes_what(review_changes(client, "carol"))
     resp = client.get(f"/history/{layout.space('dev', 'f', 'p')}", headers=HOST)
     assert resp.status_code == 200 and subject in html.unescape(resp.get_data(as_text=True))

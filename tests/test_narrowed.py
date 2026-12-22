@@ -78,9 +78,10 @@ def without_private(client, private_wiki):
 
 
 def unquoted(text, args):
-    """text without the folder that was asked for, quoted without its last
-    "/" as read_guides quotes it ("dev" for dev/); its name anywhere else stays."""
-    return text.replace(json.dumps(args["slug"].rstrip("/")), "") if args.get("slug", "").endswith("/") else text
+    """text without the folder that was asked for where it starts with it,
+    quoted without its last "/" as read_guides quotes it ("dev" for dev/);
+    its name anywhere else stays, quoted alike too."""
+    return text.removeprefix(json.dumps(args["slug"].rstrip("/"))) if args.get("slug", "").endswith("/") else text
 
 
 @pytest.mark.parametrize("tool,args", ids(HERS.mcp_reads))

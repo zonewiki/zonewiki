@@ -241,8 +241,9 @@ func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {
 // table is that of the last settings change, never an older scan's put
 // over a newer one's. A store a later scan finds openable that wasn't
 // (its .git come back, or a space newly listed) is set up as GitSetup
-// sets up one it finds (foundSetUp), before the put serves it: Zonewiki's committer, never the
-// host's.
+// sets up one it finds (foundSetUp), before the put serves it: a
+// committer the host's config names is kept, Zonewiki's given where
+// there is none.
 func (st *Store) scanStores() (noOnes []string, err error) {
 	st.scanMu.Lock()
 	defer st.scanMu.Unlock()

@@ -286,6 +286,27 @@ def test_nothing_of_a_page_you_may_not_see(alice, wiki_dir):
     assert not err and layout.own("bob") not in text
 
 
+def test_a_watch_kept_of_a_folder_you_may_not_see_tells_nothing(alice, wiki_dir):
+    """A watch of bob's folder in alice's file, as one from when it was
+    taken: what he writes there is no news of hers, and no door names it."""
+    as_user(alice, "bob", layout.own("bob", "diary"), "# Diary\n")
+    save(alice, "main/plan", "# Plan\n")
+    watch(alice, page="main/plan")
+    alice.live.stop()                                            # it keeps the watches in memory
+    file, his = wiki_dir / ".zone/watch/alice.json", layout.own("bob") + "/"
+    told = json.loads(file.read_text())
+    told["watch"][his] = told["watch"]["main/plan"]
+    file.write_text(json.dumps(told))
+    login(alice, "alice")
+    as_user(alice, "bob", layout.own("bob", "diary"), "# Diary\n\nDear diary.\n")
+    assert his in watching(wiki_dir, "alice")
+    assert count(alice) == 0
+    listed = alice.get("/changes?watched=1", headers=HOST).get_data(as_text=True)
+    assert "diary" not in listed.lower() and layout.own("bob") not in listed
+    text, err = tool(alice, "history", watched=True)
+    assert not err and "diary" not in text.lower()
+
+
 def test_a_viewer_watches(alice, wiki_dir):
     save(alice, "main/handbook", "# Handbook\n")
     login(alice, "carol")                                        # a viewer: it changes nothing of the wiki
