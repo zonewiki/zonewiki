@@ -5,6 +5,7 @@ package main
 // it stays (How an import is made in docs/spec/deployment.md).
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
@@ -236,5 +238,51 @@ func TestImportWithoutItsListRemovesNothing(t *testing.T) {
 				t.Errorf("the list %s: %v", what, err)
 			}
 		}
+	}
+}
+
+// Stopped (^C, a kill) before the move began, the import moves nothing,
+// whether the stop's cleanup runs or is still to come: the folder is left
+// without a wiki or a stage. Stopped once it has begun, the cleanup keeps
+// the stage, from which the next import starts over.
+func TestImportStoppedBesideItsMove(t *testing.T) {
+	file := transferSpacesExport(t, transferSpacesWiki(t, nil))
+	for _, cleaning := range []bool{false, true} {
+		data := filepath.Join(t.TempDir(), "w")
+		r, wk := movePrepared(t, file, data)
+		ctx, cancel := context.WithCancel(t.Context())
+		r.stop = &transferStop{ctx: ctx}
+		if cleaning { // the stop's cleanup holds this to its exit
+			r.stop.running.Lock()
+		}
+		cancel()
+		ended := make(chan error, 1)
+		go func() { ended <- r.moveIntoPlace(wk) }() // waits for the exit, which never comes here
+		select {
+		case err := <-ended:
+			t.Errorf("cleaning up %v: the move went on: %v", cleaning, err)
+		case <-time.After(200 * time.Millisecond):
+		}
+		r.giveUp()
+		if names := folderNames(t, data); !slices.Equal(names, []string{".zone"}) || !slices.Equal(folderNames(t, filepath.Join(data, ".zone")), []string{"config.lock"}) {
+			t.Errorf("cleaning up %v: the folder holds %q", cleaning, names)
+		}
+	}
+
+	data := filepath.Join(t.TempDir(), "w")
+	r, _ := movePrepared(t, file, data)
+	names, err := r.toMove()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.beginMove(data, names); err != nil {
+		t.Fatal(err)
+	}
+	r.giveUp()
+	if err := r.moveSteps(data, names)[0](); err != nil {
+		t.Errorf("the stage went under the move: %v", err)
+	}
+	if err := transferSpacesImport(t, file, data); err != nil {
+		t.Errorf("started over: %v", err)
 	}
 }

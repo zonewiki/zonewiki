@@ -65,17 +65,14 @@ const transferTimeout = time.Hour
 // repository: never one around dir), for as long as a whole wiki takes,
 // or until the command is stopped (stop, onInterrupt's; nil: never).
 // Ended by the stop, it waits for the stop's exit rather than go on to
-// the next step.
+// the next step (unlessStopped).
 func transferGit(stop *transferStop, repo gitrepo.Repo, args ...string) store.GitResult {
-	if stop == nil {
-		stop = &transferStop{ctx: context.Background()}
+	ctx := context.Background()
+	if stop != nil {
+		ctx = stop.ctx
 	}
-	stop.running.Lock()
-	res := repo.Run(stop.ctx, gitrepo.Call{Timeout: transferTimeout}, args...)
-	stop.running.Unlock()
-	if stop.ctx.Err() != nil {
-		select {}
-	}
+	var res store.GitResult
+	stop.unlessStopped(func() { res = repo.Run(ctx, gitrepo.Call{Timeout: transferTimeout}, args...) })
 	return res
 }
 
@@ -85,6 +82,24 @@ func transferGit(stop *transferStop, repo gitrepo.Repo, args ...string) store.Gi
 type transferStop struct {
 	ctx     context.Context
 	running sync.Mutex
+}
+
+// unlessStopped runs do, which the stop waits for before its cleanup, so
+// do is short or ends with stop.ctx; once the command is stopped it doesn't
+// run it, but waits for the stop's exit. A nil stop is never stopped.
+func (stop *transferStop) unlessStopped(do func()) {
+	if stop == nil {
+		do()
+		return
+	}
+	stop.running.Lock()
+	if stop.ctx.Err() == nil {
+		do()
+	}
+	stop.running.Unlock()
+	if stop.ctx.Err() != nil {
+		select {}
+	}
 }
 
 // onInterrupt runs cleanup and exits when the command is stopped (^C, a
@@ -873,7 +888,8 @@ func (r *importRun) makeStage(wk *wiki.Wiki) error {
 
 // giveUp: what a failure leaves. Until the wiki is moved into place, the
 // folder empty again; after that, the stage marks what is left as
-// unfinished.
+// unfinished. The stop's cleanup calls it beside the move, which begins
+// only where that hasn't run (unlessStopped).
 func (r *importRun) giveUp() {
 	if !r.moving {
 		os.RemoveAll(r.stage)
@@ -1230,7 +1246,11 @@ func (r *importRun) moveIntoPlace(wk *wiki.Wiki) error {
 	if err != nil {
 		return err
 	}
-	if err := r.beginMove(wk.Store.Cfg.Data, names); err != nil {
+	// Not beside the stop's cleanup, which else takes the stage away while
+	// the move goes on; a stop later waits for nothing, and leaves what the
+	// next import starts over from.
+	r.stop.unlessStopped(func() { err = r.beginMove(wk.Store.Cfg.Data, names) })
+	if err != nil {
 		return err
 	}
 	for _, step := range r.moveSteps(wk.Store.Cfg.Data, names) {
