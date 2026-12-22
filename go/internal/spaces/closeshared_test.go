@@ -46,7 +46,7 @@ func TestCloseKeepsEverythingAndReopenGivesItBack(t *testing.T) {
 	if sp, ok := wk.Space("garden"); !ok || !sp.Ended || sp.Title != "The garden" || len(sp.Entries) != 2 {
 		t.Fatalf("%+v", sp)
 	}
-	never := wk.RestoreSpaceOp(bob, "nothere", "")
+	never := restoreLocked(wk, bob, "nothere", "")
 	for who, reopens := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {
 		u := access.AsUser(who)
 		if wk.Sees(garden, u) || wk.CanSee(u, layouttest.Space("garden", "beds")) || wk.OwnedBy(garden, u) || wk.ManagesSpace(u, "garden") {
@@ -56,7 +56,7 @@ func TestCloseKeepsEverythingAndReopenGivesItBack(t *testing.T) {
 		if (i >= 0) != reopens || wk.RestoresSpace(u, "garden") != reopens {
 			t.Errorf("%s: its row %d, reopens %v", who, i, wk.RestoresSpace(u, "garden"))
 		}
-		title, reopen, end := wk.SpaceTitleOp(u, "garden", "Mine"), wk.RestoreSpaceOp(u, "garden", ""), closeAsk(wk, u, "garden")
+		title, reopen, end := wk.SpaceTitleOp(u, "garden", "Mine"), restoreLocked(wk, u, "garden", ""), closeAsk(wk, u, "garden")
 		if reopens {
 			if want := msgSpaceEndedClosed.With("The garden").String(); title == nil || title.Error() != want || end != want {
 				t.Errorf("%s is told %v and %q, want %q", who, title, end, want)
@@ -73,7 +73,7 @@ func TestCloseKeepsEverythingAndReopenGivesItBack(t *testing.T) {
 	if lines := strings.Join(wk.SpacesStartLines(), "\n"); strings.Contains(lines, "garden") {
 		t.Errorf("the start warns of it: %s", lines)
 	}
-	mustDo(t, wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")))
+	mustDo(t, restoreLocked(wk, alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")))
 	if !wk.Writes(garden, bob) || !wk.CanSee(bob, layouttest.Space("garden", "beds")) || !wk.OwnedBy(garden, alice) || wk.OwnedBy(garden, bob) {
 		t.Error("the roles didn't come back as they were")
 	}
@@ -128,10 +128,10 @@ func TestReopensQuestion(t *testing.T) {
 		spacesWriteSpace(t, wk, "garden", "title = The garden\nended = yes\nmembers = "+list+"\n")
 		spacesWriteSpace(t, wk, "yard", "title = Yard\nended = yes\nmembers = "+list+"\n")
 		ask := "Reopen %s? " + who + " will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections."
-		if got, want := fmt.Sprint(wk.RestoreSpaceOp(access.AsUser("alice"), "garden", "")), fmt.Sprintf(ask, "The garden"); got != want {
+		if got, want := fmt.Sprint(restoreLocked(wk, access.AsUser("alice"), "garden", "")), fmt.Sprintf(ask, "The garden"); got != want {
 			t.Errorf("%s: asks %q, want %q", list, got, want)
 		}
-		if got, want := fmt.Sprint(wk.RestoreSpaceOp(access.AsUser("alice"), "yard", "")), msgSpaceRestoreNoPages.With(message(fmt.Sprintf(ask, "Yard")).With()).String(); got != want {
+		if got, want := fmt.Sprint(restoreLocked(wk, access.AsUser("alice"), "yard", "")), msgSpaceRestoreNoPages.With(message(fmt.Sprintf(ask, "Yard")).With()).String(); got != want {
 			t.Errorf("%s: without pages asks %q, want %q", list, got, want)
 		}
 	}
@@ -178,7 +178,7 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 				}
 				do := func(yes string) (err error) {
 					if ended {
-						return wk.RestoreSpaceOp(alice, "garden", yes)
+						return restoreLocked(wk, alice, "garden", yes)
 					}
 					wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.EndSpaceOp(ph, alice, "garden", yes) })
 					return err

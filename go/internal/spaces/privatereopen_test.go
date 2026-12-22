@@ -51,18 +51,19 @@ func privateReopenTells(t *testing.T, what, text string) {
 // .zone/spaces.log says more than that name.
 func TestAnAdminReopensAPrivateSpaceForItsOwnerAlone(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	privateReopenWiki(t, sharedtest.HoldPages(t, wk), wk)
+	ph := sharedtest.HoldPages(t, wk)
+	privateReopenWiki(t, ph, wk)
 	alice, bob, dana := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("dana")
 	var ask *shared.AskError
-	if err := wk.RestoreSpaceOp(dana, "~bob/journal", ""); !errors.As(err, &ask) {
+	if err := wk.RestoreSpaceOp(ph, dana, "~bob/journal", ""); !errors.As(err, &ask) {
 		t.Fatalf("bob's: %v", err)
 	}
 	bobs := ask.Digest()
-	if err := wk.RestoreSpaceOp(dana, "~alice/journal", bobs); !errors.As(err, &ask) || ask.Text() != "Reopen the private space journal of alice? Only alice will see it." {
+	if err := wk.RestoreSpaceOp(ph, dana, "~alice/journal", bobs); !errors.As(err, &ask) || ask.Text() != "Reopen the private space journal of alice? Only alice will see it." {
 		t.Fatalf("alice's, with the yes to bob's: %v", err)
 	}
 	privateReopenTells(t, "the question", ask.Error()+ask.Facts)
-	log := spacesStderrOf(t, func() { privateReopened(t, wk, dana, "alice", "journal") })
+	log := spacesStderrOf(t, func() { privateReopened(t, ph, wk, dana, "alice", "journal") })
 	if !strings.Contains(log, "dana reopened the private space journal of alice") {
 		t.Errorf("the log: %q", log)
 	}
@@ -84,23 +85,24 @@ func TestAnAdminReopensAPrivateSpaceForItsOwnerAlone(t *testing.T) {
 // said without the title, which its user is told.
 func TestAnAdminIsToldNothingOfAPrivateSpaceItCantReopen(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	privateReopenWiki(t, sharedtest.HoldPages(t, wk), wk)
+	ph := sharedtest.HoldPages(t, wk)
+	privateReopenWiki(t, ph, wk)
 	alice, dana := access.AsUser("alice"), access.AsUser("dana")
 	spacesPathByHand(t, wk, wk.TaskFiles.Dir(journalOwner)+"/closed.json", "[[[", 0o600)
 	var ask *shared.AskError
-	if err := wk.RestoreSpaceOp(alice, "~alice/journal", ""); err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "Quillwort") {
+	if err := wk.RestoreSpaceOp(ph, alice, "~alice/journal", ""); err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "Quillwort") {
 		t.Errorf("alice past a file that can't be read: %v", err)
 	}
-	if err := wk.RestoreSpaceOp(dana, "~alice/journal", ""); !errors.As(err, &ask) {
+	if err := wk.RestoreSpaceOp(ph, dana, "~alice/journal", ""); !errors.As(err, &ask) {
 		t.Errorf("dana past it: %v", err)
 	}
 	closeOpenWrite(t, wk, `{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "~/alice/journal", "direction": "erase", "erase": {"owner": "alice"}, "stage": "clean"}`)
-	err := wk.RestoreSpaceOp(dana, "~alice/journal", "")
+	err := wk.RestoreSpaceOp(ph, dana, "~alice/journal", "")
 	if !spacesRefusedWith(err, refusal.RefusedConflict) || !strings.HasPrefix(err.Error(), "The private space journal of alice can't be closed, reopened or deleted now") {
 		t.Fatalf("dana beside its deletion: %v", err)
 	}
 	privateReopenTells(t, "the refusal", err.Error())
-	if err := wk.RestoreSpaceOp(alice, "~alice/journal", ""); err == nil || !strings.HasPrefix(err.Error(), "Quillwort can't be closed") {
+	if err := wk.RestoreSpaceOp(ph, alice, "~alice/journal", ""); err == nil || !strings.HasPrefix(err.Error(), "Quillwort can't be closed") {
 		t.Errorf("alice beside its deletion: %v", err)
 	}
 }
@@ -144,21 +146,21 @@ func TestAClosedPrivateSpaceIsListedAndReopenedByItsOwnerAndAnAdminAlone(t *test
 			t.Errorf("%s in sharing mode: %+v, %+v", c.what, own, others)
 		}
 		var ask *shared.AskError
-		err := wk.RestoreSpaceOp(c.who, "~alice/journal", "")
+		err := wk.RestoreSpaceOp(ph, c.who, "~alice/journal", "")
 		if may := c.own != nil && c.own[0].Title == "Quillwort" || c.others != nil; may != errors.As(err, &ask) || !may && err != refusal.ErrNotFound {
 			t.Errorf("%s reopens alice's: %v", c.what, err)
 		}
 	}
 	dana := access.AsUser("dana")
 	for _, file := range []string{"~alice/nosuch", "~ghost/journal", "~alice/home", "~alice/index", "~alice/", "~/x", "~alice", "~alice/journal/x", "~alice/../alice/journal", "~Alice/journal"} {
-		if err := wk.RestoreSpaceOp(dana, file, ""); err != refusal.ErrNotFound {
+		if err := wk.RestoreSpaceOp(ph, dana, file, ""); err != refusal.ErrNotFound {
 			t.Errorf("Reopen of %s: %v", file, err)
 		}
 		if err := wk.EndSpaceOp(ph, access.AsUser("alice"), file, ""); err != refusal.ErrNotFound {
 			t.Errorf("Close of %s: %v", file, err)
 		}
 	}
-	privateReopened(t, wk, access.AsUser("alice"), "alice", "journal")
+	privateReopened(t, ph, wk, access.AsUser("alice"), "alice", "journal")
 	if own, others := wk.ClosedPrivate(&shared.Req{User: dana}); own != nil || !reflect.DeepEqual(others, []PrivateClosed{{"bob", "journal"}}) {
 		t.Errorf("after alice's is open dana is listed %+v, %+v", own, others)
 	}
@@ -172,7 +174,8 @@ func TestAClosedPrivateSpaceIsListedAndReopenedByItsOwnerAndAnAdminAlone(t *test
 // read, or says ended = private, stays shut to its user and to an admin.
 func TestAPrivateSpaceNobodyReopens(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	privateReopenWiki(t, sharedtest.HoldPages(t, wk), wk)
+	ph := sharedtest.HoldPages(t, wk)
+	privateReopenWiki(t, ph, wk)
 	dana := access.AsUser("dana")
 	shut := func(when string, alices bool) {
 		t.Helper()
@@ -180,7 +183,7 @@ func TestAPrivateSpaceNobodyReopens(t *testing.T) {
 			t.Errorf("%s: dana is listed %+v", when, others)
 		}
 		for _, who := range []string{"dana", "alice"} {
-			if err := wk.RestoreSpaceOp(access.AsUser(who), "~alice/journal", ""); err != refusal.ErrNotFound {
+			if err := wk.RestoreSpaceOp(ph, access.AsUser(who), "~alice/journal", ""); err != refusal.ErrNotFound {
 				t.Errorf("%s: %s reopens it: %v", when, who, err)
 			}
 		}
@@ -198,5 +201,5 @@ func TestAPrivateSpaceNobodyReopens(t *testing.T) {
 		shut("ended = "+ended, true)
 	}
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Quillwort\nended = yes\n")
-	privateReopened(t, wk, dana, "alice", "journal")
+	privateReopened(t, ph, wk, dana, "alice", "journal")
 }

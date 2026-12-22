@@ -192,7 +192,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 			if a, err := wk.restoreAsk(alice, closing{name: "garden"}, mustSpace(t, wk, "garden")); err != nil || !strings.Contains(a.String(), c.back) {
 				t.Errorf("restore asks %q, %v", a, err)
 			}
-			if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
+			if err := restoreLocked(wk, alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
 				t.Fatal(err)
 			}
 			if spacesOpenByID(wk, "alice")["t1"] == nil {
@@ -217,7 +217,7 @@ func TestARestoreIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 	if yes := spacesRestoreSpaceYes(wk, alice, "garden"); yes != "" {
 		t.Errorf("a yes to restore: %q", yes)
 	}
-	if err := wk.RestoreSpaceOp(alice, "garden", ""); err == nil || !strings.Contains(err.Error(), "garden/_tasks/ can't be read") {
+	if err := restoreLocked(wk, alice, "garden", ""); err == nil || !strings.Contains(err.Error(), "garden/_tasks/ can't be read") {
 		t.Errorf("restored: %v", err)
 	}
 	if !mustSpace(t, wk, "garden").Ended {

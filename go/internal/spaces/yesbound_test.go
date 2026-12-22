@@ -62,10 +62,10 @@ func TestARestoresYesIsToItsOwnSpace(t *testing.T) {
 	}
 	yes := spacesRestoreSpaceYes(wk, alice, "shed")
 	var ask *shared.AskError
-	if err := wk.RestoreSpaceOp(alice, "barn", yes); !errors.As(err, &ask) || !mustSpace(t, wk, "barn").Ended {
+	if err := restoreLocked(wk, alice, "barn", yes); !errors.As(err, &ask) || !mustSpace(t, wk, "barn").Ended {
 		t.Errorf("the shed's yes for the barn: %v", err)
 	}
-	if err := wk.RestoreSpaceOp(alice, "shed", yes); err != nil || mustSpace(t, wk, "shed").Ended {
+	if err := restoreLocked(wk, alice, "shed", yes); err != nil || mustSpace(t, wk, "shed").Ended {
 		t.Errorf("the shed's own yes: %v", err)
 	}
 }
@@ -103,20 +103,20 @@ func TestReopensYesIsToThePeopleItShowsTheSpaceTo(t *testing.T) {
 	spacesWriteSpace(t, wk, "garden", "title = The garden\nended = yes\nmembers = alice:owns, @design\n")
 	alice := access.AsUser("alice")
 	var before, after *shared.AskError
-	if err := wk.RestoreSpaceOp(alice, "garden", ""); !errors.As(err, &before) {
+	if err := restoreLocked(wk, alice, "garden", ""); !errors.As(err, &before) {
 		t.Fatalf("no question: %v", err)
 	}
 	if _, err := wk.GroupPeopleOp(alice, "design", team+", frank", "alice"); err != nil { // frank for u0
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if err := wk.RestoreSpaceOp(alice, "garden", before.Digest()); !errors.As(err, &after) || !mustSpace(t, wk, "garden").Ended {
+	if err := restoreLocked(wk, alice, "garden", before.Digest()); !errors.As(err, &after) || !mustSpace(t, wk, "garden").Ended {
 		t.Fatalf("reopened to frank by a yes from before he came: %v", err)
 	}
 	if after.Text() != before.Text() {
 		t.Errorf("the question: %q, then %q", before.Text(), after.Text())
 	}
-	if err := wk.RestoreSpaceOp(alice, "garden", after.Digest()); err != nil || mustSpace(t, wk, "garden").Ended {
+	if err := restoreLocked(wk, alice, "garden", after.Digest()); err != nil || mustSpace(t, wk, "garden").Ended {
 		t.Errorf("the new question's yes: %v", err)
 	}
 }

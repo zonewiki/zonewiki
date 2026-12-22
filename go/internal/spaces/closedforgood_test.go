@@ -44,7 +44,7 @@ func TestASpaceClosedForGoodIsNeverReopenedNorChanged(t *testing.T) {
 			t.Errorf("%s restores it", who)
 		}
 		for _, yes := range []string{"", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")} {
-			if err := wk.RestoreSpaceOp(u, "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
+			if err := restoreLocked(wk, u, "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
 				t.Errorf("%s restores it: %v", who, err)
 			}
 		}
@@ -89,7 +89,7 @@ func TestReopenRefusesASpaceClosedForGoodMeanwhile(t *testing.T) {
 	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.RestoreSpaceOp(access.AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
+	if err := restoreLocked(wk, access.AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
 		t.Errorf("restored: %v", err)
 	}
 }
@@ -100,11 +100,11 @@ func TestReopenRefusesASpaceClosedForGoodMeanwhile(t *testing.T) {
 func TestEndedPrivateIsReadStrictly(t *testing.T) {
 	wk := shedWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\nended = privat\n")
-	if sp, _ := wk.spaceOf("shed"); sp.Broken == "" || wk.RestoresSpace(access.AsUser("dana"), "shed") || wk.RestoreSpaceOp(access.AsUser("dana"), "shed", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")) == nil {
+	if sp, _ := wk.spaceOf("shed"); sp.Broken == "" || wk.RestoresSpace(access.AsUser("dana"), "shed") || restoreLocked(wk, access.AsUser("dana"), "shed", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")) == nil {
 		t.Errorf("a word that is no state is read loosely: %+v", sp)
 	}
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
-	if err := wk.RestoreSpaceOp(access.AsUser("dana"), "shed", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")); err != nil {
+	if err := restoreLocked(wk, access.AsUser("dana"), "shed", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")); err != nil {
 		t.Errorf("an old ended file isn't restored: %v", err)
 	}
 	for _, word := range []string{"Private", "PRIVATE"} {
@@ -139,7 +139,7 @@ func TestASpaceClosedForGoodKeepsItsNameAndIsToldToFew(t *testing.T) {
 	for who, told := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {
 		u := access.AsUser(who)
 		_, _, manage := wk.spaceToManage(u, "shed")
-		for what, err := range map[string]error{"manage": manage, "reopen": wk.RestoreSpaceOp(u, "shed", "")} {
+		for what, err := range map[string]error{"manage": manage, "reopen": restoreLocked(wk, u, "shed", "")} {
 			if told && !spacesRefusedWith(err, refusal.RefusedReadOnly) || !told && !errors.Is(err, refusal.ErrNotFound) {
 				t.Errorf("%s, %s: %v, told %v", who, what, err, told)
 			}
@@ -158,13 +158,13 @@ func TestClosedForGoodIsToldUnderBothSettings(t *testing.T) {
 		spacesWriteSpace(t, wk, "recipes", "members = alice:owns, @dev:owns\nended = private\n")
 		bob := access.AsUser("bob")
 		writeSettings(t, wk, path, alice+in)
-		if err := wk.RestoreSpaceOp(bob, "recipes", ""); !spacesRefusedWith(err, refusal.RefusedReadOnly) {
+		if err := restoreLocked(wk, bob, "recipes", ""); !spacesRefusedWith(err, refusal.RefusedReadOnly) {
 			t.Fatalf("bob, an owner, is told %v", err)
 		}
 		writeSettings(t, wk, path, alice+c.now)
 		whileHeld(t, wk, func() { writeSettings(t, wk, path, alice+c.after+"\n") }, func() {
 			_, _, manage := wk.spaceToManage(bob, "recipes")
-			for op, err := range map[string]error{"manage": manage, "reopen": wk.RestoreSpaceOp(bob, "recipes", "")} {
+			for op, err := range map[string]error{"manage": manage, "reopen": restoreLocked(wk, bob, "recipes", "")} {
 				if !errors.Is(err, refusal.ErrNotFound) {
 					t.Errorf("%s, %s: %v", what, op, err)
 				}

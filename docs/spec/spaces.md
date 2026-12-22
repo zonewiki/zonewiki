@@ -524,7 +524,7 @@ An admin is told another's private space, in the question, the answer, a refusal
 - **A stop anywhere** leaves the space whole and closed, or gone, never half, and **Reopen…** refused from the intent on; the next start runs every step again from the first, whatever the stage, as SQLite may lose its transaction in a power cut and keep the stage (`TestADeletionStoppedAnywhereIsFinishedAtTheStart`).
 - **At no step does a made space's list's name read as written**: until the stage `gone` every message that may name a list is hidden, from then on the tombstone hides them. A tombstone that can't be written, or an intent that doesn't say the lists, stops before that stage.
 - **A failure after the space is gone** is told as that: the space is deleted, and the next start goes on with the rest.
-- **Reopen… and a deletion at once** wait for each other (`closingMu`), and one of them wins (`TestReopenAgainstDelete`).
+- **Close…, Reopen… and a deletion at once** run one after the other, each under the page lock, and one of them wins (`TestReopenAgainstDelete`): Close and Reopen take the task files' lock under the settings file's, a deletion the other way round.
 - **What stays**, besides what the question says: in the SQLite store, texts of other spaces' versions, and the message "Change files" on versions that changed both; a copy of the wiki from before its change of format (`.zone/archive/before-format-4`), which nothing here touches. With no history (git not installed or turned off) a folder that isn't on `.zone/repos` can't be deleted for good until it is.
 - **The name:** a made space's stays taken; a private one is free again for its user (`TestDeleteSpaceForGood`).
 

@@ -41,10 +41,10 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /spaces/{space}/ask", sv.spaceAskRoute)
 	mux.HandleFunc("POST /spaces/{space}/leave", sv.spaceLeaveRoute)
 	mux.HandleFunc("POST /spaces/{space}/end", sv.writesPages(sv.spaceEndRoute))
-	mux.HandleFunc("POST /spaces/{space}/restore", sv.spaceRestoreRoute)
+	mux.HandleFunc("POST /spaces/{space}/restore", sv.writesPages(sv.spaceRestoreRoute))
 	mux.HandleFunc("POST /spaces/private/{space}/title", sv.privateTitleRoute)
 	mux.HandleFunc("POST /spaces/private/{user}/{space}/end", sv.writesPages(sv.spaceEndRoute))
-	mux.HandleFunc("POST /spaces/private/{user}/{space}/restore", sv.spaceRestoreRoute)
+	mux.HandleFunc("POST /spaces/private/{user}/{space}/restore", sv.writesPages(sv.spaceRestoreRoute))
 }
 
 // spacesView: /spaces (spaces.html).
@@ -500,8 +500,8 @@ func (sv *Server) spaceStepped(w http.ResponseWriter, r *http.Request, then stri
 // /spaces/private/{user}/{space}/restore: Reopen…, the closed space open
 // again (RestoreSpaceOp), asked first with who will see it again;
 // confirmed is the yes to that question (its Digest). The page after names
-// a private space to its user alone.
-func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
+// a private space to its user alone. Under the page lock (writesPages).
+func (sv *Server) spaceRestoreRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) || sv.noPrivateHere(w, r) {
 		return
 	}
@@ -514,5 +514,5 @@ func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
 	default:
 		then = "/spaces?done=private-restored-for"
 	}
-	sv.spaceStepped(w, r, then, sv.wk.Spaces.RestoreSpaceOp(userOf(r), closingFile(r), r.PostFormValue("confirmed")))
+	sv.spaceStepped(w, r, then, sv.wk.Spaces.RestoreSpaceOp(ph, userOf(r), closingFile(r), r.PostFormValue("confirmed")))
 }

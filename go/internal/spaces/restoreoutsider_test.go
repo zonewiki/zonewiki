@@ -23,17 +23,17 @@ func TestRestoreOfAnEndedSpaceIsNoSpaceToAnOutsider(t *testing.T) {
 		t.Fatal("frank is an admin, or dana isn't")
 	}
 	frank := access.AsUser("frank")
-	never := wk.RestoreSpaceOp(frank, "nothere", "")
+	never := restoreLocked(wk, frank, "nothere", "")
 	if !errors.Is(never, refusal.ErrNotFound) {
 		t.Fatalf("a space never there: %v", never)
 	}
 	for _, name := range []string{"attic", "loft"} {
-		if err := wk.RestoreSpaceOp(frank, name, ""); !errors.Is(err, refusal.ErrNotFound) || err.Error() != never.Error() {
+		if err := restoreLocked(wk, frank, name, ""); !errors.Is(err, refusal.ErrNotFound) || err.Error() != never.Error() {
 			t.Errorf("%s: frank is told %v", name, err)
 		}
 	}
 	for _, who := range []string{"alice", "dana"} {
-		if err := wk.RestoreSpaceOp(access.AsUser(who), "attic", ""); errors.Is(err, refusal.ErrNotFound) || !strings.Contains(fmt.Sprint(err), "The attic") {
+		if err := restoreLocked(wk, access.AsUser(who), "attic", ""); errors.Is(err, refusal.ErrNotFound) || !strings.Contains(fmt.Sprint(err), "The attic") {
 			t.Errorf("%s is told %v", who, err)
 		}
 	}
@@ -55,10 +55,10 @@ func TestRestoreCountsTheListsToAnAdminOutside(t *testing.T) {
 	if err := spacesEndIt(t, wk, alice, "garden"); err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(wk.RestoreSpaceOp(alice, "garden", "")); !strings.Contains(got, "#chores") {
+	if got := fmt.Sprint(restoreLocked(wk, alice, "garden", "")); !strings.Contains(got, "#chores") {
 		t.Errorf("alice is asked %q", got)
 	}
-	if got := fmt.Sprint(wk.RestoreSpaceOp(dana, "garden", "")); strings.Contains(got, "chores") || !strings.Contains(got, "1 task list") {
+	if got := fmt.Sprint(restoreLocked(wk, dana, "garden", "")); strings.Contains(got, "chores") || !strings.Contains(got, "1 task list") {
 		t.Errorf("an admin outside is asked %q", got)
 	}
 }

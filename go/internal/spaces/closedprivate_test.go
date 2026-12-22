@@ -64,7 +64,7 @@ func TestAnErasedSpaceIsToEveryOneANameAlone(t *testing.T) {
 	if wk.RestoresSpace(alice, "attic") || wk.ManagesSpace(alice, "attic") {
 		t.Error("restored or managed by an admin")
 	}
-	for what, err := range map[string]error{"restore": wk.RestoreSpaceOp(alice, "attic", ""), "title on the host": wk.SpaceTitleOnHost("attic", "X"),
+	for what, err := range map[string]error{"restore": restoreLocked(wk, alice, "attic", ""), "title on the host": wk.SpaceTitleOnHost("attic", "X"),
 		"members on the host": wk.SpaceMembersOnHost("attic", nil, nil)} {
 		if !errors.Is(err, refusal.ErrNotFound) {
 			t.Errorf("%s: %v", what, err)

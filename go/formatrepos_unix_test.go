@@ -11,6 +11,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -111,7 +112,9 @@ func TestFormatKeepsASpaceClosedForGood(t *testing.T) {
 		if wk.Spaces.RestoresSpace(u, "shed") {
 			t.Errorf("%s may reopen it", who)
 		}
-		if err := wk.Spaces.RestoreSpaceOp(u, "shed", ""); err == nil || strings.Contains(err.Error(), "The shed is closed for good") != told {
+		var err error
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.Spaces.RestoreSpaceOp(ph, u, "shed", "") })
+		if err == nil || strings.Contains(err.Error(), "The shed is closed for good") != told {
 			t.Errorf("%s reopens it: %v", who, err)
 		}
 	}

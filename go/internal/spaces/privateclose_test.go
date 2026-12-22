@@ -91,16 +91,16 @@ func journalClosed(t *testing.T, ph shared.PagesHeld, wk *spacesTestWiki) error 
 
 // privateReopened: owner's closed private space name reopened by user,
 // answering yes to its question, which it returns.
-func privateReopened(t *testing.T, wk *spacesTestWiki, user access.Asker, owner, name string) string {
+func privateReopened(t *testing.T, ph shared.PagesHeld, wk *spacesTestWiki, user access.Asker, owner, name string) string {
 	t.Helper()
 	var ask *shared.AskError
-	if err := wk.RestoreSpaceOp(user, PrivateSpaceFile(owner, name), ""); !errors.As(err, &ask) {
+	if err := wk.RestoreSpaceOp(ph, user, PrivateSpaceFile(owner, name), ""); !errors.As(err, &ask) {
 		t.Fatalf("Reopen of %s's %s asks nothing: %v", owner, name, err)
 	}
 	if wk.Settings().Spaces().PrivateSpace(owner, name) {
 		t.Fatal("reopened before the yes")
 	}
-	if err := wk.RestoreSpaceOp(user, PrivateSpaceFile(owner, name), ask.Digest()); err != nil {
+	if err := wk.RestoreSpaceOp(ph, user, PrivateSpaceFile(owner, name), ask.Digest()); err != nil {
 		t.Fatal(err)
 	}
 	return ask.Text()
@@ -154,7 +154,7 @@ func TestClosingAPrivateSpaceClosesItsLists(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); !spacesRefusedWith(err, refusal.RefusedExists) || !strings.Contains(err.Error(), "You closed a private space journal.") {
 		t.Errorf("Only me of its name: %v", err)
 	}
-	privateReopened(t, wk, alice, "alice", "journal")
+	privateReopened(t, ph, wk, alice, "alice", "journal")
 	lists := wk.TaskLists(alice)
 	if _, ok := lists["private/journal/errands"]; !ok {
 		t.Errorf("errands isn't back: %v", slices.Collect(maps.Keys(lists)))
@@ -409,11 +409,11 @@ func TestARenameRepointsAClosedPrivateSpacesTasks(t *testing.T) {
 		}
 	}
 	var ask *shared.AskError
-	if err := wk.RestoreSpaceOp(alice, "~alice/journal", ""); err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "~/alice/journal/_tasks/ can't be read") {
+	if err := wk.RestoreSpaceOp(ph, alice, "~alice/journal", ""); err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "~/alice/journal/_tasks/ can't be read") {
 		t.Errorf("Reopen past a task file that can't be read: %v", err)
 	}
 	spacesPathByHand(t, wk, broken, "[]", 0o600)
-	privateReopened(t, wk, alice, "alice", "journal")
+	privateReopened(t, ph, wk, alice, "alice", "journal")
 	if got := wk.FindTasks(alice, "j1"); len(got) != 1 || got[0].Title != "Read [[/main/notes2]]" {
 		t.Errorf("brought back: %d, %+v", len(got), *got[0])
 	}

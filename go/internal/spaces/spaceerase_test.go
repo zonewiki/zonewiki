@@ -184,7 +184,7 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStart(t *testing.T) {
 					if file == "shed" && !deleteHides(wk) {
 						t.Error("stopped, its list's name is shown")
 					}
-					if err := wk.RestoreSpaceOp(access.AsUser("alice"), file, ""); err == nil || errors.As(err, new(*shared.AskError)) {
+					if err := restoreLocked(wk, access.AsUser("alice"), file, ""); err == nil || errors.As(err, new(*shared.AskError)) {
 						t.Errorf("reopened: %v", err)
 					}
 					stop = false
@@ -406,7 +406,7 @@ func TestARightLostWhileWaitingEndsNothing(t *testing.T) {
 			var ask *shared.AskError
 			do := func(yes string) (err error) {
 				if step == "reopen" {
-					return wk.RestoreSpaceOp(dana, file, yes)
+					return restoreLocked(wk, dana, file, yes)
 				}
 				wk.WithPagesLocked(func(ph shared.PagesHeld) {
 					_, err = wk.DeleteSpaceOp(ph, dana, file, file[strings.LastIndex(file, "/")+1:], yes)
@@ -435,17 +435,18 @@ func TestARightLostWhileWaitingEndsNothing(t *testing.T) {
 }
 
 // Reopen and Delete for good at once: one of them wins, whole, and neither
-// waits on the other for good (closingMu).
+// waits on the other for good: Reopen takes the task lock under the
+// settings lock, a deletion the other way round, both under the page lock.
 func TestReopenAgainstDelete(t *testing.T) {
 	for range 8 {
 		wk, folder := deleteWiki(t, false, "shed")
 		alice := access.AsUser("alice")
 		var restore *shared.AskError
-		if err := wk.RestoreSpaceOp(alice, "shed", ""); !errors.As(err, &restore) {
+		if err := restoreLocked(wk, alice, "shed", ""); !errors.As(err, &restore) {
 			t.Fatal(err)
 		}
 		reopened, deleted := make(chan error, 1), make(chan error, 1)
-		go func() { reopened <- wk.RestoreSpaceOp(alice, "shed", restore.Digest()) }()
+		go func() { reopened <- restoreLocked(wk, alice, "shed", restore.Digest()) }()
 		go func() { _, err := deleteYes(t, wk, "alice", "shed", "shed"); deleted <- err }()
 		var errs [2]error
 		for i, c := range []chan error{reopened, deleted} {

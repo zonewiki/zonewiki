@@ -51,7 +51,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 0 {
 		t.Errorf("its page, moved, takes its file along: %q %v", spacesCopiesSaid(plan), err)
 	}
-	if err := wk.RestoreSpaceOp(access.AsUser("alice"), "garden", spacesRestoreSpaceYes(wk, access.AsUser("alice"), "garden")); err != nil {
+	if err := restoreLocked(wk, access.AsUser("alice"), "garden", spacesRestoreSpaceYes(wk, access.AsUser("alice"), "garden")); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()

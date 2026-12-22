@@ -571,7 +571,7 @@ func TestWhoComesIntoAClosedSpaceByAGroupIsSeenToOnceItIsReopened(t *testing.T) 
 			t.Errorf("closed, %s reads %+v", u.Name, c)
 		}
 	}
-	if err := wk.RestoreSpaceOp(bob, "garden", spacesRestoreSpaceYes(wk, bob, "garden")); err != nil {
+	if err := restoreLocked(wk, bob, "garden", spacesRestoreSpaceYes(wk, bob, "garden")); err != nil {
 		t.Fatal(err)
 	}
 	c := wk.SpaceChanges(bob, "garden")

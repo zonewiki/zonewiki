@@ -528,6 +528,12 @@ func TestWhoTheListNamesLeavesButItsLastOwner(t *testing.T) {
 	}
 }
 
+// restoreLocked: RestoreSpaceOp under the page lock, as its door calls it.
+func restoreLocked(wk *spacesTestWiki, user access.Asker, file, confirmed string) (err error) {
+	wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.RestoreSpaceOp(ph, user, file, confirmed) })
+	return err
+}
+
 // spacesEndIt: the space name closed by user, with the yes.
 func spacesEndIt(t *testing.T, wk *spacesTestWiki, user access.Asker, name string) (err error) {
 	t.Helper()
@@ -648,7 +654,7 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	if a, _ := wk.restoreAsk(alice, closing{name: "garden"}, mustSpace(t, wk, "garden")); !strings.Contains(a.String(), "lists #chores (1 open task) come back") {
 		t.Errorf("restore asks %q", a)
 	}
-	if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
+	if err := restoreLocked(wk, alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
 		t.Fatal(err)
 	}
 	if got := spacesOpenByID(wk, "bob")[task.ID]; got == nil || got.Title != task.Title || !wk.CanSeeInHistoryAt(alice, file, "") {
@@ -1067,7 +1073,7 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 			t.Errorf("the closed task file's link was committed by %q, want Zonewiki", by)
 		}
 	}
-	if err := wk.RestoreSpaceOp(alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
+	if err := restoreLocked(wk, alice, "garden", spacesRestoreSpaceYes(wk, alice, "garden")); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()

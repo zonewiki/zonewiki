@@ -153,7 +153,7 @@ func TestAPrivateSpaceClosedIsReadByNobodyUntilItIsReopened(t *testing.T) {
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Again"); err == nil || err.Error() != msgSpaceEndedClosed.With("Papers").String() {
 		t.Errorf("a closed one titled: %v", err)
 	}
-	if said := privateReopened(t, wk, alice, "alice", "papers"); said != "Reopen your private space Papers? Only you will see it, with everything in it as it was." {
+	if said := privateReopened(t, ph, wk, alice, "alice", "papers"); said != "Reopen your private space Papers? Only you will see it, with everything in it as it was." {
 		t.Errorf("Reopen asks %q", said)
 	}
 	if !wk.CanSee(alice, draft) || wk.CanSee(bob, draft) || wk.PrivateSpaceTitle(alice, "papers") != "Papers" {
@@ -229,7 +229,7 @@ func TestAPrivateSpaceClosedAndReopenedKeepsItsUsersTasksWatchesAndGuide(t *test
 	if got := wk.FindTasks(alice, "aaaa"); len(got) != 1 {
 		t.Errorf("closed: alice's own task: %+v", got)
 	}
-	privateReopened(t, wk, alice, "alice", "journal")
+	privateReopened(t, ph, wk, alice, "alice", "journal")
 	check("reopened")
 }
 

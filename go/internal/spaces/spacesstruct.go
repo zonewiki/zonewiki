@@ -31,13 +31,6 @@ type Spaces struct {
 	// AskToJoin).
 	news *news.News
 
-	// closingMu: a Reopen, from its file's lock to its end, and a deletion
-	// for good, while it holds its locks, one at a time: a Reopen takes the
-	// task lock with the settings lock held shared, a deletion the settings
-	// lock with the task lock held. Taken after the page lock, before every
-	// other.
-	closingMu sync.Mutex
-
 	// linksMu with the file lock: one change of the welcome links at a
 	// time, the server's and a command's (changeLinks).
 	linksMu sync.Mutex

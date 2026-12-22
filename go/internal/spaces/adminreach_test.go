@@ -35,7 +35,7 @@ func TestANarrowedAdminConnectionIsToldNoEndedSpace(t *testing.T) {
 	wk := adminReachWiki(t)
 	n := access.AsUser("dana").WithSpaces([]string{"garden"})
 	for _, name := range []string{"loft", "attic"} {
-		if err := wk.RestoreSpaceOp(n, name, ""); !errors.Is(err, refusal.ErrNotFound) {
+		if err := restoreLocked(wk, n, name, ""); !errors.Is(err, refusal.ErrNotFound) {
 			t.Errorf("restore %s: the narrowed connection is told %v", name, err)
 		}
 		if err := wk.SpaceTitleOp(n, name, "Mine"); !errors.Is(err, refusal.ErrNotFound) {
@@ -49,10 +49,10 @@ func TestANarrowedAdminConnectionIsToldNoEndedSpace(t *testing.T) {
 		t.Errorf("the narrowed connection is shown ended spaces %v", got)
 	}
 	dana := access.AsUser("dana")
-	if err := wk.RestoreSpaceOp(dana, "loft", ""); !strings.Contains(fmt.Sprint(err), "The loft") {
+	if err := restoreLocked(wk, dana, "loft", ""); !strings.Contains(fmt.Sprint(err), "The loft") {
 		t.Errorf("dana is told %v, not loft's question", err)
 	}
-	if err := wk.RestoreSpaceOp(dana, "attic", ""); errors.Is(err, refusal.ErrNotFound) || !strings.Contains(fmt.Sprint(err), "The attic") {
+	if err := restoreLocked(wk, dana, "attic", ""); errors.Is(err, refusal.ErrNotFound) || !strings.Contains(fmt.Sprint(err), "The attic") {
 		t.Errorf("dana is told %v, not that attic has ended", err)
 	}
 	if got := wk.EndedSpaces(&shared.Req{User: dana}); len(got) != 2 {

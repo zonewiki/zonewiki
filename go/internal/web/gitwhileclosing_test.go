@@ -76,7 +76,10 @@ func TestAPullOfAPrivateSpaceClosedMeanwhileGetsNothing(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "day.md")); string(b) != "# One\n" {
 		t.Errorf("the clone holds %q", b)
 	}
-	step(func(yes string) error { return d.wk.Spaces.RestoreSpaceOp(alice, "~alice/journal", yes) })
+	step(func(yes string) (err error) {
+		d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = d.wk.Spaces.RestoreSpaceOp(ph, alice, "~alice/journal", yes) })
+		return err
+	})
 	if pack := askPack(); pack.Code != http.StatusOK || !strings.Contains(pack.Body.String(), "PACK") {
 		t.Errorf("the same pack asked for after Reopen: %d", pack.Code)
 	}

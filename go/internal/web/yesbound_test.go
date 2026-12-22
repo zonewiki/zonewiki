@@ -68,7 +68,7 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		{"yard", "end", url.Values{}, sv.spaceEndRoute, func(ph shared.PagesHeld) error {
 			return wk.Spaces.EndSpaceOp(ph, alice, "yard", "")
 		}},
-		{"barn", "restore", url.Values{}, plain(sv.spaceRestoreRoute), func(shared.PagesHeld) error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
+		{"barn", "restore", url.Values{}, sv.spaceRestoreRoute, func(ph shared.PagesHeld) error { return wk.Spaces.RestoreSpaceOp(ph, alice, "barn", "") }},
 	} {
 		var w *httptest.ResponseRecorder
 		var ask *shared.AskError

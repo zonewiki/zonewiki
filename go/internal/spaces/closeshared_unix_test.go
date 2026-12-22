@@ -21,10 +21,10 @@ func TestReopenSaysWhereThePagesCantBeListed(t *testing.T) {
 		t.Helper()
 		alice := access.AsUser("alice")
 		var ask *shared.AskError
-		if err := wk.RestoreSpaceOp(alice, name, ""); !errors.As(err, &ask) || !strings.HasSuffix(ask.Text(), unlisted) || strings.Contains(ask.Text(), "holds no pages") {
+		if err := restoreLocked(wk, alice, name, ""); !errors.As(err, &ask) || !strings.HasSuffix(ask.Text(), unlisted) || strings.Contains(ask.Text(), "holds no pages") {
 			t.Fatalf("asks %v", err)
 		}
-		if err := wk.RestoreSpaceOp(alice, name, ask.Digest()); err != nil || mustSpace(t, wk, name).Ended {
+		if err := restoreLocked(wk, alice, name, ask.Digest()); err != nil || mustSpace(t, wk, name).Ended {
 			t.Errorf("the yes: %v", err)
 		}
 	}

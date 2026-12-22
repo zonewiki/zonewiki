@@ -4,11 +4,15 @@
 // (store.SpaceIntent) once written, the space is certain to go. Which
 // space it is of is a closing's (spaceclosing.go).
 //
-// The locks, in their order: the page lock, which the caller holds;
-// closingMu; the pack waited for (ClaimSpacePack); ReloadMu, the task
-// files', the settings file's, CommitMu, the pack claimed. Under all of
-// them the space is judged once more, the intent written and the space
-// taken away (eraseHeld); the rest (eraseRest) under the page lock alone.
+// The locks, in their order: the page lock, which the caller holds; the
+// pack waited for (ClaimSpacePack); ReloadMu, the task files', the
+// settings file's, CommitMu, the pack claimed. Under all of them the space
+// is judged once more, the intent written and the space taken away
+// (eraseHeld); the rest (eraseRest) under the page lock alone.
+//
+// Close and Reopen take the task lock under the settings lock, the other
+// way round. So who takes the task lock under the settings lock holds the
+// page lock: else it and a deletion could wait on each other for good.
 
 package spaces
 
@@ -238,8 +242,6 @@ func deleteAsk(c closing, title string, removed bool) *shared.AskError {
 // let go, what the change of the spaces' files in effect does besides. The
 // intent as intent gave it, its ID "" where there is none.
 func (sps *Spaces) eraseLocked(key string, intent func() (store.SpaceIntent, error)) (store.SpaceIntent, error) {
-	sps.closingMu.Lock()
-	defer sps.closingMu.Unlock()
 	var h *store.SettingsLock
 	release, err := sps.ClaimSpacePack(storage.StoreKey(key), func() (func(), error) {
 		sps.ReloadMu.Lock()

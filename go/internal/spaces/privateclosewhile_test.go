@@ -59,12 +59,12 @@ func TestReopeningAPrivateSpaceIsAskedUnderBothSettings(t *testing.T) {
 		spacesWriteSpace(t, wk, "~alice/journal", "title = Quillwort\nended = yes\n")
 		dana := access.AsUser("dana")
 		var ask *shared.AskError
-		if err := wk.RestoreSpaceOp(dana, "~alice/journal", ""); !errors.As(err, &ask) {
+		if err := restoreLocked(wk, dana, "~alice/journal", ""); !errors.As(err, &ask) {
 			t.Fatalf("dana, an admin, is told %v", err)
 		}
 		writeSettings(t, wk, path, c.now)
 		whileHeld(t, wk, func() { writeSettings(t, wk, path, c.after+"\n") }, func() {
-			if err := wk.RestoreSpaceOp(dana, "~alice/journal", ask.Digest()); err != refusal.ErrNotFound {
+			if err := restoreLocked(wk, dana, "~alice/journal", ask.Digest()); err != refusal.ErrNotFound {
 				t.Errorf("%s: %v", what, err)
 			}
 		})
@@ -87,7 +87,7 @@ func TestAPrivateSpacesFileGoneMeanwhileIsntWrittenAnew(t *testing.T) {
 				case "close":
 					return wk.EndSpaceOp(ph, alice, "~alice/journal", yes)
 				case "reopen":
-					return wk.RestoreSpaceOp(alice, "~alice/journal", yes)
+					return wk.RestoreSpaceOp(ph, alice, "~alice/journal", yes)
 				}
 				return wk.PrivateSpaceTitleOp(alice, "journal", "Diary")
 			}
@@ -127,10 +127,11 @@ func TestAPrivateSpaceClosedMeanwhileTakesNoTitle(t *testing.T) {
 func TestAnAdminIsntQuotedAPrivateSpacesBrokenFile(t *testing.T) {
 	for _, text := range []string{"title = Journal\nended = Quillwort\n", "title = Journal\nQuillwort\n"} {
 		wk := spacesSpacesWiki(t)
-		privateReopenWiki(t, sharedtest.HoldPages(t, wk), wk)
+		ph := sharedtest.HoldPages(t, wk)
+		privateReopenWiki(t, ph, wk)
 		closeWhilePut(t, wk, text, false)
 		var err error
-		said := spacesStderrOf(t, func() { err = wk.RestoreSpaceOp(access.AsUser("dana"), "~alice/journal", "") })
+		said := spacesStderrOf(t, func() { err = wk.RestoreSpaceOp(ph, access.AsUser("dana"), "~alice/journal", "") })
 		if err != refusal.ErrNotFound {
 			t.Errorf("dana, of %q: %v", text, err)
 		}
@@ -139,7 +140,7 @@ func TestAnAdminIsntQuotedAPrivateSpacesBrokenFile(t *testing.T) {
 		}
 		spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\nended = yes\n") // the break was taken up
 		closeWhilePut(t, wk, text, false)
-		if err := wk.RestoreSpaceOp(access.AsUser("alice"), "~alice/journal", ""); err == nil || !strings.Contains(err.Error(), "can't be read") {
+		if err := wk.RestoreSpaceOp(ph, access.AsUser("alice"), "~alice/journal", ""); err == nil || !strings.Contains(err.Error(), "can't be read") {
 			t.Errorf("alice, of %q: %v", text, err)
 		}
 	}
@@ -148,10 +149,11 @@ func TestAnAdminIsntQuotedAPrivateSpacesBrokenFile(t *testing.T) {
 // An admin's Reopen whose file can't be written isn't in the log as one.
 func TestAReopenThatFailedIsntLogged(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	privateReopenWiki(t, sharedtest.HoldPages(t, wk), wk)
+	ph := sharedtest.HoldPages(t, wk)
+	privateReopenWiki(t, ph, wk)
 	dana := access.AsUser("dana")
 	var ask *shared.AskError
-	if err := wk.RestoreSpaceOp(dana, "~alice/journal", ""); !errors.As(err, &ask) { // makes the lock's file too
+	if err := wk.RestoreSpaceOp(ph, dana, "~alice/journal", ""); !errors.As(err, &ask) { // makes the lock's file too
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(wk.StatePath(people.SpaceFilesDir, "~alice", "journal"))
@@ -162,7 +164,7 @@ func TestAReopenThatFailedIsntLogged(t *testing.T) {
 		t.Skip("the process writes where it may not (root)")
 	}
 	var err error
-	said := spacesStderrOf(t, func() { err = wk.RestoreSpaceOp(dana, "~alice/journal", ask.Digest()) })
+	said := spacesStderrOf(t, func() { err = wk.RestoreSpaceOp(ph, dana, "~alice/journal", ask.Digest()) })
 	if err == nil || errors.As(err, &ask) {
 		t.Fatalf("Reopen where nothing can be written: %v", err)
 	}
@@ -208,7 +210,7 @@ func TestAPinAndADueDateComeBackWithReopen(t *testing.T) {
 	if got := pins(); len(got) == 0 {
 		t.Fatal("no list pinned while it is closed")
 	}
-	privateReopened(t, wk, alice, "alice", "journal")
+	privateReopened(t, ph, wk, alice, "alice", "journal")
 	if !slices.Contains(pins(), "private/journal/errands") || !slices.Equal(due(), []string{"2026-12-24"}) {
 		t.Errorf("reopened: %v, %v", pins(), due())
 	}

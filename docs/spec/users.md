@@ -1869,6 +1869,7 @@ Under Closed it is marked "closed for good", to its owner and an admin, with no 
 To anyone else, its other members too, it is a space that isn't there.
 
 **Reopen…** asks first, as it shows the space to people again: "Reopen The garden? alice, bob will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections." (`RestoreSpaceOp`, `restoreAsk`), and where it has task lists "Its task lists #chores (1 open task) come back as they were.", counted to an admin who isn't one of its owners.
+It waits for a page write that runs, as Close does (the page lock).
 An archived space that was closed comes back archived, and the question says so.
 An older version of Zonewiki deleted a space's pages, or moved them, when it ended: of a closed space without pages the question adds "It holds no pages: if an older version of Zonewiki deleted them when the space ended, they are in its Deleted Pages, to restore from there."
 Where its pages can't all be listed it says that instead, and the yes reopens it all the same: "Its pages couldn't all be listed: ask whoever runs this wiki to look at its folder."

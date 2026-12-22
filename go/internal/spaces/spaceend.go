@@ -258,8 +258,13 @@ func closedForGoodRefused(sp people.Space) error {
 // file's lock. To anyone else there is no such space, a member of it too;
 // only one closed for good says so, to its owner and to an admin whose
 // connection reaches it (toldForGood). What an admin reopens for another
-// user is in the server's log, by its name and owner alone.
-func (sps *Spaces) RestoreSpaceOp(user access.Asker, file, confirmed string) error {
+// user is in the server's log, by its name and owner alone. Under the page
+// lock, as it takes the task lock (spaceTasks) under the settings lock
+// (spaceerase.go says why).
+func (sps *Spaces) RestoreSpaceOp(ph shared.PagesHeld, user access.Asker, file, confirmed string) error {
+	if err := sps.CheckHeld(ph, "RestoreSpaceOp"); err != nil {
+		return err
+	}
 	c, ok := sps.closingOf(file)
 	if !ok {
 		return refusal.ErrNotFound
@@ -270,8 +275,6 @@ func (sps *Spaces) RestoreSpaceOp(user access.Asker, file, confirmed string) err
 		}
 		return refusal.ErrNotFound
 	}
-	sps.closingMu.Lock()
-	defer sps.closingMu.Unlock()
 	reopened := false
 	err := sps.changeClosing(user, c, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
 		if err := sps.restoreRefused(user, c, was, confirmed); err != nil || !was.Ended {
