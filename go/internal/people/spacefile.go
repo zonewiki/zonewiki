@@ -488,10 +488,10 @@ func ListSpaceFiles(dir string) ([]os.DirEntry, error) {
 // space's file. The folder of a user's private spaces' files, ~<user>, is
 // none either: its files are read apart (loadPrivate). Where dir can't be
 // listed (ListSpaceFiles) the book says so (unread.all), never that there
-// are no spaces.
+// are no spaces, and the log once while it stays so (old).
 func LoadSpaceBook(dir string, old *spaceBook) *spaceBook {
 	entries, err := ListSpaceFiles(dir)
-	if err != nil {
+	if err != nil && !old.saidUnlisted("") {
 		oplog.Logf("%s/%s can't be read (%v): every made space is no one's until it can", StateDirName, SpaceFilesDir, err)
 	}
 	b := &spaceBook{kept: map[string]*keptSpace{}, unread: unlisted{all: err != nil, spaces: map[string]string{}}}
@@ -556,6 +556,16 @@ func (b *spaceBook) goes(p place.Place) bool {
 	return going
 }
 
+// saidUnlisted: whether the log has the line of user's folder of private
+// spaces' files that can't be listed, or of the spaces' files' folder
+// itself (user ""), since b, the book before, had it so too.
+func (b *spaceBook) saidUnlisted(user string) bool {
+	if b == nil {
+		return false
+	}
+	return user == "" && b.unread.all || b.unread.users[user]
+}
+
 // spaceFileInfo: the file of the entry e of the spaces' files' folder,
 // and whether it is a space's (a made space's name or the main space's
 // file, a regular file). One that is there but can't be looked at, or is
@@ -591,9 +601,9 @@ func (b *spaceBook) spaceFileInfo(e fs.DirEntry, old *spaceBook) (fs.FileInfo, b
 // changed or gone. A file that can't be read or looked at, or is no file
 // (a link), is said in the log and kept, so it is said once, and makes no
 // private space (PrivateSpace); a folder that can't be read, or is none (a
-// link, a file), makes none of its files one, and is kept unread
-// (b.unread), as same compares: never as no files there. What a file says
-// is ReadPrivateSpace's.
+// link, a file), makes none of its files one, is said in the log once
+// while it stays so, and is kept unread (b.unread), as same compares:
+// never as no files there. What a file says is ReadPrivateSpace's.
 func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBook, same bool) bool {
 	b.private = map[string]map[string]*keptSpace{}
 	b.unread.users = map[string]bool{}
@@ -608,7 +618,9 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 			files, err = os.ReadDir(filepath.Join(dir, e.Name()))
 		}
 		if err != nil {
-			oplog.Logf("%s/%s/%s can't be read (%v): those private spaces are no one's until it can", StateDirName, SpaceFilesDir, e.Name(), err)
+			if !old.saidUnlisted(user) {
+				oplog.Logf("%s/%s/%s can't be read (%v): those private spaces are no one's until it can", StateDirName, SpaceFilesDir, e.Name(), err)
+			}
 			b.unread.users[user] = true
 			continue
 		}

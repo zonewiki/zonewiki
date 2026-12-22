@@ -4,9 +4,11 @@ package people
 // refuses on it rather than read such a space as none.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -49,4 +51,59 @@ func TestSpaceBookUnreadableNamesEachFile(t *testing.T) {
 	if got := none.Unreadable(); got != nil {
 		t.Errorf("no book: Unreadable %q, want none", got)
 	}
+}
+
+// The spaces' files' folder, and a user's ~<user> in it, that can't be
+// listed are said in the log once while they stay so, not at every look,
+// and again once they were read in between. Not in parallel: it swaps
+// os.Stderr.
+func TestAFolderOfSpaceFilesAwayIsSaidOnce(t *testing.T) {
+	const all, alices = "every made space is no one's until it can", "~alice can't be read"
+	top := t.TempDir()
+	dir := filepath.Join(top, "spaces")
+	peopleRolesWrite(t, dir, map[string]string{"main": "members = everyone\n", "~alice/journal": "title = Journal\n"})
+	var book *spaceBook
+	looks := func(line string, want int) {
+		t.Helper()
+		said := unreadableStderrOf(t, func() {
+			for range 3 {
+				book = LoadSpaceBook(dir, book)
+			}
+		})
+		if got := strings.Count(said, line); got != want {
+			t.Errorf("three looks say %q %d times, want %d:\n%s", line, got, want, said)
+		}
+	}
+	for _, c := range []struct{ path, line string }{{dir, all}, {filepath.Join(dir, "~alice"), alices}} {
+		looks(c.line, 0)
+		for range 2 {
+			if err := errors.Join(os.Rename(c.path, filepath.Join(top, "away")), os.Symlink(filepath.Join(top, "none"), c.path)); err != nil {
+				t.Fatal(err)
+			}
+			looks(c.line, 1)
+			if err := errors.Join(os.Remove(c.path), os.Rename(filepath.Join(top, "away"), c.path)); err != nil {
+				t.Fatal(err)
+			}
+			looks(c.line, 0)
+		}
+	}
+}
+
+// unreadableStderrOf: what f writes on standard error, the log among it.
+func unreadableStderrOf(t *testing.T, f func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	was := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = was }()
+	f()
+	b, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
