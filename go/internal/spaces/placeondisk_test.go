@@ -2,6 +2,7 @@ package spaces
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -211,5 +212,121 @@ func TestOnlyMeLogsAPlaceItCantList(t *testing.T) {
 	}
 	if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, "~alice", "fresh")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the space's file is there (%v)", err)
+	}
+}
+
+// placeLeftPlants: what a test puts at barn's place on the disk while the
+// server runs, which no store keeps; Barn, in another case, is none of
+// barn's.
+func placeLeftPlants(t *testing.T, wk *spacesTestWiki, what string) (at string) {
+	t.Helper()
+	at = filepath.Join(wk.Cfg.Data, "barn")
+	var err error
+	switch what {
+	case "folder":
+		err = errors.Join(os.Mkdir(at, 0o755), os.WriteFile(filepath.Join(at, "x.md"), []byte("# X\n"), 0o644))
+	case "empty":
+		err = os.Mkdir(at, 0o755)
+	case "file":
+		err = os.WriteFile(at, []byte("x"), 0o644)
+	case "other case":
+		at = filepath.Join(wk.Cfg.Data, "Barn")
+		err = os.Mkdir(at, 0o755)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+// placeLeftWiki: alice's barn, made and never written to; on git with
+// alice's private space barn beside, as a Make private that stopped leaves
+// the two, and where started with its stores read as a start reads them.
+func placeLeftWiki(t *testing.T, started bool) *spacesTestWiki {
+	t.Helper()
+	if store.OpenerInUse() != nil {
+		wk := spacesOpsWiki(t)
+		spaceFileAlone(t, wk, "barn", "title = Barn\nmembers = alice:owns\n")
+		return wk
+	}
+	wk := adoptSpacedWiki(t)
+	spacesWriteSpace(t, wk, "~alice/barn", "title = Barn\n")
+	if started {
+		if err := wk.TakeFolder(wk.Cfg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := wk.StartStores(wk.Settings()); err != nil {
+			t.Fatal(err)
+		}
+		wk.PageStore()
+	}
+	spaceFileAlone(t, wk, "barn", "title = Barn\nmembers = alice:owns\n")
+	return wk
+}
+
+// The end of a space made and never written to, at whose place something
+// lies that no store keeps, is refused before its question in the
+// removal's words, never asked as "It holds nothing"; what lies in another
+// case alone, or on SQLite, whose spaces have no folder on the disk,
+// doesn't stop it.
+func TestAnEndIsRefusedOverWhatNoStoreKeeps(t *testing.T) {
+	for _, what := range []string{"folder", "empty", "file", "other case"} {
+		for _, started := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, started %v", what, started), func(t *testing.T) {
+				wk := placeLeftWiki(t, started)
+				at := placeLeftPlants(t, wk, what)
+				_, err := os.Lstat(filepath.Join(wk.Cfg.Data, "barn"))
+				refused := err == nil && store.OpenerInUse() == nil // a disk that ignores case: Barn is barn
+				placeLeftEnd(t, wk, refused)
+				if _, err := os.Lstat(at); err != nil {
+					t.Errorf("what lay there is gone: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// placeLeftEnd: alice ends barn: refused with nothing asked, whatever she
+// says of its pages, or asked and ended.
+func placeLeftEnd(t *testing.T, wk *spacesTestWiki, refused bool) {
+	t.Helper()
+	for _, pages := range []string{"", SpacePagesDelete} {
+		said, err := placeOnDiskYes(wk, func(ph shared.PagesHeld, yes string) error {
+			_, err := wk.EndSpaceOp(ph, access.AsUser("alice"), "barn", pages, "", "", yes, false)
+			return err
+		})
+		if !refused {
+			if said == "" || err != nil {
+				t.Errorf("asked %q, then %v; want it ended", said, err)
+			}
+			break
+		}
+		if said != "" || err == nil || !strings.HasPrefix(err.Error(), "Nothing was deleted: what is in barn couldn't all be read") {
+			t.Errorf("pages %q: asked %q, then %v; want it refused as unread", pages, said, err)
+		}
+	}
+	if sp, _ := wk.Space("barn"); sp.Ended == refused {
+		t.Errorf("ended: %v", sp.Ended)
+	}
+}
+
+// Make private again of a space whose own folder is gone, its pages in
+// Private, ends it though a stray Barn/ lies beside; what lies at exactly
+// barn stops it.
+func TestMakePrivateAgainEndsBesideAFolderInAnotherCase(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder past Zonewiki")
+	for _, what := range []string{"other case", "empty"} {
+		t.Run(what, func(t *testing.T) {
+			wk := placeLeftWiki(t, true)
+			placeLeftPlants(t, wk, what)
+			_, err := os.Lstat(filepath.Join(wk.Cfg.Data, "barn"))
+			stops := err == nil
+			alice := access.AsUser("alice")
+			alice.Under = wk.LatestSettings()
+			_, err = placeOnDiskYes(wk, func(ph shared.PagesHeld, yes string) error { return wk.MakePrivateOp(ph, alice, "barn", yes) })
+			if sp, _ := wk.Space("barn"); (err != nil) != stops || sp.Ended == stops {
+				t.Errorf("%v, ended %v; want it stopped: %v", err, sp.Ended, stops)
+			}
+		})
 	}
 }

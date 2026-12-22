@@ -72,6 +72,12 @@ func TestPlaceOnDiskIsToldOfAUsersFolder(t *testing.T) {
 	placeOnDiskCheck(t, ac, "~/erin", true, true, true, false) // a link
 	placeOnDiskCheck(t, ac, "~/nobody", false, false, false, false)
 	placeOnDiskCheck(t, ac, "~/alice", true, true, false, false) // her journal's store is kept
+	listingsSpacedWrite(t, ac, "x/~/gone/page.md", "# Page\n")
+	for _, folder := range []string{"x/~/gone", "~/gone/"} { // no user's folder, though named like one
+		if there, notFolder, err := ac.PlaceOnDisk(folder); there || notFolder || err != nil {
+			t.Errorf("%s is asked of the disk: %v, %v, %v", folder, there, notFolder, err)
+		}
+	}
 	if !modetest.FolderModeHolds(t) {
 		return
 	}

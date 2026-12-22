@@ -380,6 +380,7 @@ var storageReadsToday = map[string]int{
 	"internal/access/place.go readDirThere":                   1,
 	"internal/access/place.go spacedStrayEntries":             1, // the stores' folders on disk (store.StoreFoldersOnDisk, the scan's own listing): a stray is what no space lists, which the router's table leaves out
 	"internal/access/placefolders.go RemovePlaceFolder":       1,
+	"internal/access/placefolders.go PlaceLeftRefused":        1, // what no store keeps at exactly a space's folder (store.StorePlaceAt), before its end or removal
 	"internal/access/placefolders.go PlaceOnDisk":             1, // a store's folder no store keeps (store.StorePlaceOnDisk): the stores' "nothing there" would call a stray folder free
 	"internal/access/spacefile.go AppendSpaceLog":             1,
 	"internal/access/spacefile.go EditHeldSpaceFile":          1,

@@ -124,20 +124,52 @@ func (ac *Access) FolderLies(folders ...string) bool {
 // disk being a space's there. A git wiki whose pages can't be opened
 // names "" too: the store, asked, tells it by its error.
 func (ac *Access) PlaceOnDisk(folder string) (there, notFolder bool, err error) {
+	if ask, err := ac.noStoreKeeps(folder); err != nil || !ask {
+		return false, false, err
+	}
+	return ac.StorePlaceOnDisk(folder)
+}
+
+// noStoreKeeps: PlaceOnDisk's condition: folder is a store's or a user's
+// place that none of the wiki's stores is kept at or below, so the disk is
+// asked what lies there; the store's error where the pages can't be opened.
+func (ac *Access) noStoreKeeps(folder string) (bool, error) {
 	l := ac.Layout()
 	ofUser, ok := l.PrivateStoresFolder(path.Base(folder))
 	if l != place.SpaceStores || !place.IsStoreKey(folder) && (!ok || ofUser != folder) {
-		return false, false, nil
+		return false, nil
 	}
 	keys := ac.HistoryKeys()
 	if slices.Contains(keys, "") {
 		_, err := ac.wikiPages().Taken(context.Background(), folder)
-		return false, false, err
+		return false, err
 	}
-	if slices.ContainsFunc(keys, func(k storage.StoreKey) bool { return strings.HasPrefix(string(k)+"/", folder+"/") }) {
-		return false, false, nil
+	return !slices.ContainsFunc(keys, func(k storage.StoreKey) bool { return strings.HasPrefix(string(k)+"/", folder+"/") }), nil
+}
+
+// PlaceLeftRefused: the refusal of removing the place's folder, or ending
+// its space, where something no store keeps lies at exactly that folder
+// (the store's StorePlaceAt: a stray Barn/ is nothing of barn's), or what
+// lies there can't be told; nil where nothing does or a store answers.
+func (ac *Access) PlaceLeftRefused(folder string) error {
+	ask, err := ac.noStoreKeeps(folder)
+	if err == nil && ask {
+		var at string
+		if at, err = ac.StorePlaceAt(folder); at != "" {
+			err = fmt.Errorf("%s lies there, which no store keeps", at)
+		}
 	}
-	return ac.StorePlaceOnDisk(folder)
+	return placeUnreadRefused(folder, err)
+}
+
+// placeUnreadRefused: the refusal of a removal of folder, which err kept
+// from being read whole, err in the log alone; nil for no error.
+func placeUnreadRefused(folder string, err error) error {
+	if err == nil {
+		return nil
+	}
+	oplog.Logf("what is in %s couldn't all be read: %v", folder, err)
+	return refusal.Refuse(msgPlaceFolderUnread, folder)
 }
 
 // FolderMoveRefused: why the pages in the folder from can't move to to
@@ -309,7 +341,7 @@ func (ac *Access) RemovePlaceFolder(user Asker, folder, message string, keepUplo
 // the stamp it was listed with; refused, in words, where the store
 // couldn't list all of it (a folder it can't look at or list, a link on
 // the way, an inner repository's .git), or where it lists nothing and
-// something no store keeps lies there, or can't be told (PlaceOnDisk):
+// something no store keeps lies there, or can't be told (PlaceLeftRefused):
 // never "nothing there".
 func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads bool) (store.Landing, error) {
 	l := store.Landing{User: user.Name, Message: message}
@@ -325,15 +357,11 @@ func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads b
 		l.Expect = append(l.Expect, storage.Expect{Rel: e.Rel, At: e.At})
 		return true
 	})
-	if err == nil && len(l.Expect) == 0 {
-		var there bool
-		if there, _, err = ac.PlaceOnDisk(folder); there {
-			err = errors.New("something lies there that no store keeps")
-		}
-	}
 	if err != nil {
-		oplog.Logf("what is in %s couldn't all be read: %v", folder, err)
-		return store.Landing{}, refusal.Refuse(msgPlaceFolderUnread, folder)
+		return store.Landing{}, placeUnreadRefused(folder, err)
+	}
+	if len(l.Expect) == 0 {
+		return l, ac.PlaceLeftRefused(folder)
 	}
 	return l, nil
 }

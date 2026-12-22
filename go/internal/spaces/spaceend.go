@@ -178,8 +178,9 @@ func (sps *Spaces) endAsked(end spaceEnd, to string) *shared.AskError {
 }
 
 // planSpaceEnd: the end of the space name as user asked for it, checked:
-// they manage it, it is no main space, what its task folder holds is
-// known (spaceTasks), and its pages go where they may; pages to delete
+// they manage it, it is no main space, nothing no store keeps lies at its
+// folder (PlaceLeftRefused), which FolderHolds sees as nothing, what its
+// task folder holds is known (spaceTasks), and its pages go where they may; pages to delete
 // are all listed (folderListed), else none is: the question would count
 // what the listing could read and the delete go past the rest, an edit
 // not yet committed among them; and pages deleted or moved leave nothing
@@ -193,13 +194,16 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 	if name == place.MainSpaceFile {
 		return spaceEnd{}, refusal.Refuse(msgSpaceMainEnds)
 	}
-	held, err := sps.spaceTasks(sp, sps.Sees(p, user))
-	if err != nil {
-		return spaceEnd{}, err
-	}
 	from, ok := sps.Layout().Folder(p)
 	if !ok { // no folder of the space's: never the wiki's top read as one
 		return spaceEnd{}, refusal.Refuse(msgSpaceNoFolder, name)
+	}
+	if err := sps.PlaceLeftRefused(from); err != nil {
+		return spaceEnd{}, err
+	}
+	held, err := sps.spaceTasks(sp, sps.Sees(p, user))
+	if err != nil {
+		return spaceEnd{}, err
 	}
 	end := spaceEnd{name: name, from: from, space: sp, place: p, held: held, namesLists: sps.Sees(p, user)}
 	end.alone, end.makePrivate = sps.endAlone(user, name, p)

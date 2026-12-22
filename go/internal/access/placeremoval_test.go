@@ -105,7 +105,7 @@ func TestRemovePlaceFolderRefusesWhatNoStoreKeeps(t *testing.T) {
 	}
 	for _, at := range []string{"", "~/alice/"} {
 		for _, name := range []string{"full", "empty", "plain", "link"} {
-			refused(at+name, "no store keeps")
+			refused(at+name, filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+name))+" lies there, which no store keeps")
 			if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(at+name))); err != nil {
 				t.Errorf("%s%s is gone: %v", at, name, err)
 			}
@@ -116,11 +116,18 @@ func TestRemovePlaceFolderRefusesWhatNoStoreKeeps(t *testing.T) {
 		if err := ac.RemovePlaceFolder(AsUser("alice"), at+"loft", "Remove", false); err != nil {
 			t.Errorf("%sloft, where nothing lies: %v", at, err)
 		}
+		if _, err := os.Lstat(filepath.Join(ac.Cfg.Data, "garden")); err == nil {
+			continue // a disk that ignores case: Garden is garden
+		}
+		if err := ac.RemovePlaceFolder(AsUser("alice"), at+"garden", "Remove", false); err != nil {
+			t.Errorf("%sgarden, beside Garden alone: %v", at, err)
+		}
 	}
 	if modetest.FolderModeHolds(t) {
-		mustDo(t, os.Chmod(ac.Cfg.Data, 0o311))
-		refused("loft", "permission denied")
-		mustDo(t, os.Chmod(ac.Cfg.Data, 0o755))
+		alice := filepath.Join(ac.Cfg.Data, "~", "alice")
+		mustDo(t, os.Chmod(alice, 0o600))
+		refused("~/alice/loft", "permission denied")
+		mustDo(t, os.Chmod(alice, 0o755))
 	}
 }
 

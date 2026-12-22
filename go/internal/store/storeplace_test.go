@@ -81,3 +81,41 @@ func TestStorePlaceOnDiskFailsWhereItCantList(t *testing.T) {
 		}
 	}
 }
+
+// StorePlaceAt finds what lies at exactly the key's folder, by its path,
+// not another case's; a link on the way, or a folder there that can't be
+// entered, is the error.
+func TestStorePlaceAtFindsOnlyTheExactName(t *testing.T) {
+	st := storePlaceStore(t)
+	if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "garden")); err == nil {
+		t.Skip("this disk ignores case")
+	}
+	for key, want := range map[string]string{
+		"loft": "", "garden": "", "~/dave/home": "", "~/alice/loft": "", "~/bob/home": "",
+		"full": "full", "empty": "empty", "plain": "plain", "link": "link", "~/alice/note": "~/alice/note",
+	} {
+		if want != "" {
+			want = filepath.Join(st.Cfg.Data, filepath.FromSlash(want))
+		}
+		if at, err := st.StorePlaceAt(key); at != want || err != nil {
+			t.Errorf("%s: %q, %v; want %q", key, at, err, want)
+		}
+	}
+	if at, err := st.StorePlaceAt("~/erin/x"); at != "" || err == nil {
+		t.Errorf("behind a link: %q, %v; want the error", at, err)
+	}
+	if !modetest.FolderModeHolds(t) {
+		return
+	}
+	alice := filepath.Join(st.Cfg.Data, "~", "alice")
+	if err := os.Chmod(alice, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	at, err := st.StorePlaceAt("~/alice/loft")
+	if cerr := os.Chmod(alice, 0o755); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if at != "" || err == nil {
+		t.Errorf("in a folder it can't enter: %q, %v; want the error", at, err)
+	}
+}

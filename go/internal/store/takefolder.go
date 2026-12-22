@@ -622,6 +622,30 @@ func (st *Store) StorePlaceOnDisk(key string) (there, notFolder bool, err error)
 	return there || len(dirs) > 0, there && len(dirs) == 0, nil
 }
 
+// StorePlaceAt: what lies on the disk at exactly the store key's folder
+// under SpaceStores, by its path there, "" where nothing does: for what is
+// left at a place, where StorePlaceOnDisk's any case is for whether its
+// name is free (a disk that ignores case finds the other case's here
+// too). An error where a folder on the way can't be entered or is none
+// (a link, a file): never "nothing there".
+func (st *Store) StorePlaceAt(key string) (at string, err error) {
+	at = st.dataDir()
+	parts := strings.Split(place.StoreFolder(key), "/")
+	for i, part := range parts {
+		at = filepath.Join(at, part)
+		fi, err := os.Lstat(at)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return "", nil
+		case err != nil:
+			return "", fmt.Errorf("what lies at %s can't be told: %w", key, err)
+		case i < len(parts)-1 && !fi.IsDir():
+			return "", fmt.Errorf("%s, on the way to %s, is no folder", at, key)
+		}
+	}
+	return at, nil
+}
+
 // storeFoldersIn: those of entries, a listing of the folder ("" the
 // wiki's top, or the user's PrivateStoresFolder), whose names there are
 // a store's key.
