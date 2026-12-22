@@ -97,3 +97,59 @@ func TestSpaceMoveShareOfARemovedSpaceStays(t *testing.T) {
 		t.Errorf("not finished once its files are written: %+v, %v", open, err)
 	}
 }
+
+// A user removed while a Share… naming them is open is out of its list,
+// as of every space's, so another user of the name later sees nothing of
+// it; a group renamed is carried.
+func TestSpaceMoveShareFollowsItsPeople(t *testing.T) {
+	wk := spaceMoveLastWordShare(t)
+	spaceMoveLastWordSet(t, wk, func(f *settingsfile.File) {
+		f.RemoveUser("bob")
+		f.Set("alice", "groups", "crew")
+		SetOwners(f, "crew", []string{"alice"})
+	})
+	if _, err := wk.RenameGroupOp(spaceMoveHeldAsker(wk, "alice"), "crew", "team"); err != nil {
+		t.Fatal(err)
+	}
+	spaceMoveLastWordSet(t, wk, func(f *settingsfile.File) {
+		f.Set("bob", "password", people.HashPassword("other"))
+		f.Set("bob", "role", "editor")
+	})
+	wk.WithPagesLocked(wk.FinishSpaceMove)
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 0 {
+		t.Fatalf("not finished: %+v, %v", open, err)
+	}
+	if got := SpaceEntriesText(wk.ReadSpace("garden").Entries); got != "@team:writes, alice:owns" {
+		t.Errorf("its members: %q", got)
+	}
+	if wk.CanSee(spaceMoveHeldAsker(wk, "bob"), "garden/plan") || !wk.CanSee(spaceMoveHeldAsker(wk, "alice"), "garden/plan") {
+		t.Error("another bob sees the space, or alice doesn't")
+	}
+}
+
+// Its user removed meanwhile: their private space isn't shared, nor once
+// another user has the name.
+func TestSpaceMoveShareOfARemovedUserStays(t *testing.T) {
+	wk := spaceMoveLastWordShare(t)
+	spaceMoveLastWordSet(t, wk, func(f *settingsfile.File) { f.RemoveUser("alice") })
+	spaceMoveLastWordStays(t, wk, "alice")
+	spaceMoveLastWordSet(t, wk, func(f *settingsfile.File) {
+		f.Set("alice", "password", people.HashPassword("other"))
+		f.Set("alice", "role", "editor")
+	})
+	spaceMoveLastWordStays(t, wk, "alice")
+}
+
+// While an intent can't be read no user is made: whom it names can't be
+// told.
+func TestSpaceMoveUnreadLetsNoUserCome(t *testing.T) {
+	wk := spaceMoveHeldWiki(t)
+	spaceMoveHeldBroken(t, wk, store.SpaceIntent{ID: "broken"})
+	err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		f.Set("carol", "password", people.HashPassword("pw"))
+		return nil
+	})
+	if err == nil || wk.LatestSettings().Users["carol"] != nil {
+		t.Errorf("carol was made: %v", err)
+	}
+}

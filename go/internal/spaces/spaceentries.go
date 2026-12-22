@@ -145,7 +145,8 @@ func keptNameCome(before, after *people.Settings) error {
 // rewriteEntries: in every space's list (the main space's too), each entry
 // that names a key of change ("member", "@ops") taken out where its value is
 // "", else carried to the value with the role it had ("@old:owns" →
-// "@new:owns"), as rewriteSpaceMembers does it; each space whose list
+// "@new:owns"), as rewriteSpaceMembers does it, and in the list a Share…
+// still open is to write (rewriteMoveEntries); each space whose list
 // changes is a line of .zone/spaces.log by by. Not taken up: the settings'
 // reload, or the next look, takes it with the settings it goes with. No
 // file is skipped: one that can't be read as a space is edited as lines,
@@ -158,11 +159,14 @@ func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[s
 	if len(change) == 0 {
 		return "", nil
 	}
+	file, first := sps.rewriteMoveEntries(change)
+	if first != nil && stop {
+		return file, first
+	}
 	names, err := sps.SpaceFileNames()
 	if err != nil {
 		return people.StateDirName + "/" + people.SpaceFilesDir, err
 	}
-	var first error
 	for _, name := range names {
 		err := sps.rewriteSpaceMembers(h, by, name, change)
 		if err != nil && first == nil {

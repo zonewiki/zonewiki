@@ -444,6 +444,25 @@ func (st *Store) StageSpaceIntent(id, stage string) error {
 	return writeJSONDurable(filepath.Join(in.dir, "intent.json"), *in.space)
 }
 
+// RefileSpaceIntent: the space file of the space's intent id, at its
+// start, written anew as file, durably; refused where it is past its
+// start (its files are written: they are the spaces' own then), file is
+// no JSON or the intent can't be read. The caller holds the settings
+// lock, which every move holds until it is past its start.
+func (st *Store) RefileSpaceIntent(id string, file json.RawMessage) error {
+	in, err := st.readSpaceIntentID(id)
+	switch {
+	case err != nil:
+		return err
+	case in.space.Stage != SpaceStageStart:
+		return fmt.Errorf("the space's intent %s is at the stage %q: its space file is kept", id, in.space.Stage)
+	case !json.Valid(file):
+		return fmt.Errorf("the space's intent %s: its new space file is no JSON, kept as it was", id)
+	}
+	in.space.File = file
+	return writeJSONDurable(filepath.Join(in.dir, "intent.json"), *in.space)
+}
+
 // RemoveSpaceIntent: the space's intent id removed, once its move is
 // done; refused where it can't be read whole (never an intent whose
 // state isn't known) or isn't at the stage SpaceStageOwn.

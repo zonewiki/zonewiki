@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"syscall"
 	"zonewiki/internal/access"
@@ -279,8 +280,11 @@ func (sps *Spaces) spaceFilesHeld(h *store.SettingsLock, si store.SpaceIntent) (
 // spaceFilesJudged: nil where the spaces' files of the open intent si, not
 // yet at "files", still let its space move: asked by every run before it
 // moves anything, as a file written since the intent (by hand; the wiki's
-// own ways ask keyHeld) may make the space someone else's. Share…: the made
-// file is one Share… may write (ShareHeldMayWrite). Make private: the made
+// own ways ask keyHeld) may make the space someone else's. Its mover is a
+// user still, for Share… one its list names owning (rewriteMoveEntries takes
+// a removed one out). Share…: the made
+// file is one Share… may write, the private space still there
+// (ShareHeldMayWrite). Make private: the made
 // space is its mover's alone or ended by this move already (with no list
 // where its file was gone), or its file is gone, and the private file, where there, can be read. Else an error for
 // the log, the intent kept: it says what an admin can do.
@@ -289,7 +293,10 @@ func (sps *Spaces) spaceFilesJudged(h *store.SettingsLock, si store.SpaceIntent)
 	if err != nil {
 		return err
 	}
-	if si.Direction == store.SpaceShare {
+	owner := people.SpaceEntry{Who: si.User, Role: people.SpaceOwns}
+	if s := sps.LatestSettings(); s == nil || s.Users[si.User] == nil || si.Direction == store.SpaceShare && !slices.Contains(f.Entries, owner) {
+		err = fmt.Errorf("%s, who asked for it, is no user of the wiki any more, or was removed since", si.User)
+	} else if si.Direction == store.SpaceShare {
 		err = sps.ShareHeldMayWrite(h, si.User, f.Name, f.Title, f.Entries)
 	} else {
 		err = sps.privateFilesJudged(h, si.User, f.Name)
@@ -300,6 +307,49 @@ func (sps *Spaces) spaceFilesJudged(h *store.SettingsLock, si store.SpaceIntent)
 			err, people.StateDirName, people.SpaceFilesDir, si.Old, people.StateDirName, si.ID)
 	}
 	return nil
+}
+
+// rewriteMoveEntries: change (rewriteEntries') made to the list of every
+// open Share… whose spaces' files aren't written yet, which its next start
+// writes as the made space's: a name ended is taken out and a group renamed
+// carried, as in a space's own list, so nobody who has the name later is
+// let in. file: the one that can't be read or written (err). The caller
+// holds the settings lock.
+func (sps *Spaces) rewriteMoveEntries(change map[string]string) (file string, err error) {
+	open, err := sps.OpenSpaceIntents()
+	if err != nil {
+		return people.StateDirName + "/sequences", err
+	}
+	for _, si := range open {
+		if si.Direction != store.SpaceShare || si.Stage != store.SpaceStageStart {
+			continue
+		}
+		file := people.StateDirName + "/sequences/" + si.ID
+		f, err := spaceMoveFileOf(si)
+		if err != nil {
+			return file, err
+		}
+		var entries []people.SpaceEntry
+		for _, e := range f.Entries {
+			if to, named := change[e.Who]; !named {
+				entries = append(entries, e)
+			} else if to != "" {
+				entries = append(entries, people.SpaceEntry{Who: to, Role: e.Role})
+			}
+		}
+		if slices.Equal(entries, f.Entries) {
+			continue
+		}
+		f.Entries = entries
+		text, err := json.Marshal(f)
+		if err == nil {
+			err = sps.RefileSpaceIntent(si.ID, text)
+		}
+		if err != nil {
+			return file, err
+		}
+	}
+	return "", nil
 }
 
 // privateFilesJudged: spaceFilesJudged of user's Make private of name.
