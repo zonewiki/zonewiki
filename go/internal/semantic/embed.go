@@ -612,14 +612,20 @@ func (x *Index) saveCache() {
 		err = os.MkdirAll(filepath.Dir(x.CachePath), 0o777)
 	}
 	if err == nil {
-		tmp := strings.TrimSuffix(x.CachePath, filepath.Ext(x.CachePath)) + "." + strconv.Itoa(os.Getpid()) + ".tmp"
-		if err = os.WriteFile(tmp, b, 0o600); err == nil { // owner-only: every page's slug, private ones too
-			err = os.Rename(tmp, x.CachePath)
-		}
+		err = writeCache(x.CachePath, b)
 	}
 	if err != nil {
 		Logf("could not write %s: %v", x.CachePath, err)
 	}
+}
+
+// writeCache writes b as the cache file at path, whole into place.
+func writeCache(path string, b []byte) error {
+	tmp := strings.TrimSuffix(path, filepath.Ext(path)) + "." + strconv.Itoa(os.Getpid()) + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil { // owner-only: every page's slug, private ones too
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func (x *Index) meanOf(p *semPage, vecs map[string][]float32) []float32 {
@@ -821,11 +827,18 @@ func retryUnembedded(pages, old map[string]*semPage, had, got map[string][]float
 	}
 }
 
-// replaceState makes pages and tasks the index's, with the vectors they
-// use of those it had and newVecs, marks it ready and writes the cache.
-// Called with syncMu held; it takes mu for the replacing alone, and
-// writes the cache after it.
+// replaceState makes pages and tasks the index's (takeState), marks it
+// ready and writes the cache. Called with syncMu held.
 func (x *Index) replaceState(pages map[string]*semPage, tasks map[string]string, taskOrder []string, newVecs map[string][]float32) {
+	x.takeState(pages, tasks, taskOrder, newVecs)
+	x.ready.Store(true)
+	x.saveCache()
+}
+
+// takeState makes pages and tasks the index's, with the vectors they use
+// of those it had and newVecs. Called with syncMu held; it takes mu for
+// the replacing alone.
+func (x *Index) takeState(pages map[string]*semPage, tasks map[string]string, taskOrder []string, newVecs map[string][]float32) {
 	// A task whose embedding failed keeps its hash and is retried next time.
 	used := map[string]bool{}
 	for _, p := range pages {
@@ -856,8 +869,6 @@ func (x *Index) replaceState(pages map[string]*semPage, tasks map[string]string,
 	x.pages, x.vecs, x.pageVecs, x.tasks, x.taskOrder = pages, vecs, pageVecs, tasks, taskOrder
 	x.gen++
 	x.mu.Unlock()
-	x.ready.Store(true)
-	x.saveCache()
 }
 
 // embedDocs: the texts' unit vectors, one per text.

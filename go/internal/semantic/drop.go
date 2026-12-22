@@ -1,0 +1,128 @@
+// Pages and tasks taken out of the index and its cache file, of a space
+// deleted for good (the search's DropSpace).
+
+package semantic
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"slices"
+)
+
+// Drop takes the pages gone says to, and the tasks there says aren't there,
+// out of the index, with the vectors only they used, embedding nothing, and
+// then out of its cache file (DropSaved). It waits for a sync that runs,
+// which a first one, over the whole wiki, makes long.
+func (x *Index) Drop(gone func(slug string) bool, there func(taskID string) bool) error {
+	x.syncMu.Lock()
+	defer x.syncMu.Unlock()
+	pages, tasks := maps.Clone(x.pages), maps.Clone(x.tasks)
+	maps.DeleteFunc(pages, func(slug string, _ *semPage) bool { return gone(slug) })
+	maps.DeleteFunc(tasks, func(id, _ string) bool { return !there(id) })
+	order := slices.DeleteFunc(slices.Clone(x.taskOrder), func(id string) bool { return !there(id) })
+	x.takeState(pages, tasks, order, nil)
+	return DropSaved(x.CachePath, gone, there)
+}
+
+// DropSaved takes the pages gone says to, and the tasks there says aren't
+// there, out of the cache file at path, with the vectors only they used;
+// all else of it stays as it is, whatever model or version it is of. No
+// file is nothing to do. One that can't be read as a cache is an error, in
+// words that give nothing of it, and stays. Called while no Index writes it
+// (its syncMu held, or none made).
+func DropSaved(path string, gone func(slug string) bool, there func(taskID string) bool) error {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("the semantic search's cache can't be read: %w", err)
+	}
+	c, err := readSaved(b)
+	if err != nil {
+		return fmt.Errorf("the semantic search's cache %s can't be read as one (the file may be deleted: it is made anew)", path)
+	}
+	if !c.drop(gone, there) {
+		return nil
+	}
+	if b, err = c.text(); err == nil {
+		err = writeCache(path, b)
+	}
+	if err != nil {
+		return fmt.Errorf("the semantic search's cache can't be written: %w", err)
+	}
+	return nil
+}
+
+// savedCache: a cache file as DropSaved changes it: its members, the three
+// it changes read, every other as it was written.
+type savedCache struct {
+	file    map[string]json.RawMessage
+	pages   map[string]*semPage
+	tasks   map[string]string
+	vectors map[string]json.RawMessage
+}
+
+// readSaved: the cache file b; an error where it isn't one, or has no pages.
+func readSaved(b []byte) (c savedCache, err error) {
+	if err := json.Unmarshal(b, &c.file); err != nil {
+		return c, err
+	}
+	if c.file["pages"] == nil {
+		return c, errors.New("no pages")
+	}
+	for name, into := range map[string]any{"pages": &c.pages, "tasks": &c.tasks, "vectors": &c.vectors} {
+		if text := c.file[name]; text != nil {
+			if err := json.Unmarshal(text, into); err != nil {
+				return c, err
+			}
+		}
+	}
+	return c, nil
+}
+
+// drop: the pages gone says to and the tasks there says aren't there taken
+// out, with the vectors only they used; whether there was one.
+func (c savedCache) drop(gone func(slug string) bool, there func(taskID string) bool) bool {
+	had := len(c.pages) + len(c.tasks)
+	dropped, used := map[string]bool{}, map[string]bool{}
+	maps.DeleteFunc(c.pages, func(slug string, p *semPage) bool {
+		out, of := gone(slug), used
+		if out {
+			of = dropped
+		}
+		if p != nil {
+			for _, chunk := range p.Chunks {
+				of[chunk[0]] = true
+			}
+		}
+		return out
+	})
+	maps.DeleteFunc(c.tasks, func(id, hash string) bool {
+		if there(id) {
+			used[hash] = true
+			return false
+		}
+		dropped[hash] = true
+		return true
+	})
+	maps.DeleteFunc(c.vectors, func(hash string, _ json.RawMessage) bool { return dropped[hash] && !used[hash] })
+	return len(c.pages)+len(c.tasks) != had
+}
+
+// text: the file's text, with the members changed.
+func (c savedCache) text() ([]byte, error) {
+	for name, now := range map[string]any{"pages": c.pages, "tasks": c.tasks, "vectors": c.vectors} {
+		if c.file[name] != nil {
+			b, err := json.Marshal(now)
+			if err != nil {
+				return nil, err
+			}
+			c.file[name] = b
+		}
+	}
+	return json.Marshal(c.file)
+}

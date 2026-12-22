@@ -506,6 +506,25 @@ func IsStoreKey(key string) bool {
 	return ok && k == key
 }
 
+// DashedKeyAnothers: whether key with dashes for its slashes, as an adopt
+// names a folder it replaced, is another store's key so written as well:
+// ~/a-b/c and ~/a/b-c are both ~-a-b-c. Never a made space's, whose key has
+// no slash and begins as no private space's does.
+func DashedKeyAnothers(key string) bool {
+	names, private := strings.CutPrefix(key, UserMark+"/")
+	if !private {
+		return false
+	}
+	parts := strings.Split(strings.ReplaceAll(names, "/", "-"), "-")
+	for i := 1; i < len(parts); i++ {
+		other := UserMark + "/" + strings.Join(parts[:i], "-") + "/" + strings.Join(parts[i:], "-")
+		if other != key && IsStoreKey(other) {
+			return true
+		}
+	}
+	return false
+}
+
 // cleanRel: rel names a file by names alone: none empty, "." or "..",
 // nor one a browser may read as a climb (climbsInBrowser).
 func cleanRel(rel string) bool {

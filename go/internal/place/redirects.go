@@ -4,6 +4,7 @@
 package place
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"slices"
@@ -101,3 +102,24 @@ func (r Redirects) To(slug string) (string, bool) {
 // RedirectsSpacesBlock: the rule that blocks the top folder's over the
 // spaces folder, where what the old layout read as no one's lies.
 func RedirectsSpacesBlock() string { return RedirectsLine(SpacesDir, "") }
+
+// BlockRedirects: the table b with every rule that leads to the store's
+// folder key, or into it, made a blocking one, every other line as it is:
+// the space there is deleted for good. Never taken out: the shorter rule
+// above it would answer then, and lead an old link into another space.
+// changed: there was one. An error where b isn't a table, in words that
+// give nothing of it.
+func BlockRedirects(b []byte, key string) (out []byte, changed bool, err error) {
+	if _, err := ParseRedirects(b); err != nil {
+		return nil, false, errors.New("a line of it is no rule")
+	}
+	var text strings.Builder
+	for line := range strings.Lines(string(b)) {
+		old, to, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
+		if to == key || strings.HasPrefix(to, key+"/") {
+			line, changed = RedirectsLine(old, ""), true
+		}
+		text.WriteString(line)
+	}
+	return []byte(text.String()), changed, nil
+}

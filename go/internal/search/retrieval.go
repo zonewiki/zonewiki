@@ -296,7 +296,7 @@ func (sr *Search) LogQuery(raw, under string, hits []*SearchDoc) {
 	err := os.MkdirAll(filepath.Dir(path), 0o777)
 	if err == nil {
 		if st, e := os.Stat(path); e == nil && st.Size() > QueryLogMax {
-			err = os.Rename(path, filepath.Join(filepath.Dir(path), "queries.1.jsonl"))
+			err = os.Rename(path, filepath.Join(filepath.Dir(path), olderQueries))
 		}
 	}
 	var f *os.File

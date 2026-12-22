@@ -439,7 +439,7 @@ Once it is written the space is certain to go; every step may run again, from wh
 | Stage | What is done then |
 |---|---|
 | (start) | the space's folder is renamed with its `.git` into the intent's own (`.zone/sequences/<id>/space`), its line taken off `.zone/repos`, its table in `.zone/last-change/` removed (`EraseSpaceStore`), and its repository forgotten, so a new space of the name starts fresh (`DropSpaceRepo`) |
-| `gone` | nothing of it is at its place; what other places keep of it goes |
+| `gone` | nothing of it is at its place; what other places keep of it goes (What other places keep of a deleted space, below) |
 | `clean` | the folder `space` is deleted, a link in it and never what it leads to (`EraseSpaceBytes`; in the SQLite store what its rows held, below), then the intent |
 
 - **Until the intent is removed** a write in the space, a store made there, and a move or another deletion naming it is refused, nothing written: "A space this change writes in is being deleted for good: nothing was written."
@@ -465,6 +465,29 @@ The first step deletes the space's rows, all or none (`eraseSpaceEntries` in `go
   A reader or another process that holds the log is waited for; where that doesn't end, or the disk is full, it is an error, the database is as it was and the intent stays, never said to be done.
   It takes room for the whole database twice more: in the log beside it, and in a file without a name, readable to Zonewiki's user alone, in SQLite's folder for temporary files (`SQLITE_TMPDIR`, `TMPDIR`, else `/var/tmp`), gone when it ends or is killed.
   What the disks themselves keep of blocks freed or written over, and copies or backups of the files, aren't reached.
+
+#### What other places keep of a deleted space
+
+At the stage `gone` what the rest of `.zone/` keeps of the space is taken out, in every user's files, not its owner's alone (`DropSpacePlaces` in `go/internal/spaces/spacedrop.go`, under the page lock; no page, command or tool does it yet).
+It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`, `dev-x`, `Dev` or `~/alice/dev` (`TestDropSpacePlacesLeavesNothingOfTheSpace`).
+
+| In `.zone/` | What is done |
+|---|---|
+| `watch/<user>.json` | the space's pages and folders watched, what was seen of them, the mentions there (those marked read too), the lists of it followed and the asks to join it go; every other line stays |
+| `drafts/<user>/` | texts left in a conflict on its pages are deleted, those of `_` (an asker of no name) too |
+| `index/spaces/<name>/`, `index/tasks/` | its search index and its task archives' search docs are deleted |
+| `index/embeddings.json` | its pages, and the tasks that are no more, go with the vectors only they used; nothing is embedded for it, with semantic search off too |
+| `queries.jsonl`, `queries.1.jsonl` | the lines whose folder or results are in it, or whose query has its address as a word of its own; a line that found only its tasks stays, as it names them by id |
+| `moves/<id>.json` | the pairings of moves out of it or into it are deleted: such a move is shown without its other name |
+| `redirects` | a rule that leads to it blocks from then on. It isn't deleted: the shorter rule above it would answer, and lead an old link into another space |
+| `tasks-checked` | its line goes |
+| `archive/adopted/<key>-<date>` | each folder an adopt of it replaced is deleted. As a `/` is written `-` there, a private space's may be another's too (`~-a-b-c-…` is of `~/a-b/c` or `~/a/b-c`): that one stays, and the log names it. So does a link, or a file, of such a name |
+| `grants` | a limit that names a made space loses the name, as at its Close |
+
+- **It may run again**, and finds nothing the second time. A place that fails stops no other, and the deletion is kept open for the next run (`TestDropSpacePlacesGoesOnPastAFailureOnEveryStore`).
+- **A file that can't be read** is such a failure: it is never taken for one that holds nothing, and never written over. The error says which file, and names no page of the space.
+- **What is kept in memory** of its pages, of Deleted Pages and of the pages' last changes is forgotten, the last two for the whole wiki.
+- **What stays**: the ids of its tasks in `seen/<user>.json` and among the tasks a user unfollowed, which say nothing by themselves; mail already written to `outbox/`; a file set aside in `aside/kept-<n>/`, which may be the only copy of another space's; `spaces.log`, the admins' record of who had access; and `archive/before-format-4/`.
 
 ### What a move does to links
 

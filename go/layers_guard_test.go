@@ -1197,6 +1197,7 @@ var contentTestImports = map[string]string{
 // what the wiki imports itself. Not the wiki (Go refuses that anyway: the
 // wiki imports search), nor the tools or the web.
 var searchImports = map[string]string{
+	"zonewiki/internal/atomicfile": "a file written whole into place: the query log without a deleted space's lines",
 	"zonewiki/internal/access":     "the access layer: a place's label and icon in a result, who finds a place's docs",
 	"zonewiki/internal/content":    "content, which Search embeds: the pages and tasks it indexes, who may see each",
 	"zonewiki/internal/embeds":     "the registry of the kinds of embed (Kinds): a page's text with its embeds as their words to its readers (Words), and those of some kinds dropped (Strip)",

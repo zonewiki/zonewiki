@@ -1,0 +1,79 @@
+// What the users' watch files keep of a space, dropped when the space is
+// deleted for good (the spaces' DropSpacePlaces).
+
+package shared
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"time"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
+)
+
+// DropSpaceWatches: every user's watches of the space key and of what is in
+// it, what they saw of its pages, their mentions there (those marked read
+// too), the lists of it they follow and the asks to join it taken out of
+// their files, whoever the settings still have; the rest of each file as
+// it is. A folder that can't be listed is an error, and so is each file
+// that can't be read or written, which stays; the others are changed all
+// the same. Each file under the watches' lock, as its other writers take
+// it (ChangeWatches).
+func (sh *Shared) DropSpaceWatches(key storage.StoreKey) error {
+	entries, err := os.ReadDir(sh.WatchDir())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the users' watch files can't be listed: %w", err)
+	}
+	users := sh.movingWatchers()
+	for _, e := range entries {
+		// A file the load didn't see too: it read the folder once.
+		if user, ok := strings.CutSuffix(e.Name(), ".json"); ok && !e.IsDir() && sh.WatchPath(user) != "" {
+			users = append(users, user)
+		}
+	}
+	slices.Sort(users)
+	var failed []string
+	for _, user := range slices.Compact(users) {
+		if !sh.ChangeWatches(user, dropSpaceKeys(key)) {
+			sh.forgetWatched(user)
+			failed = append(failed, user)
+		}
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("the watch files of %s can't be read or written, and may name the space still", strings.Join(failed, ", "))
+	}
+	return nil
+}
+
+// dropSpaceKeys: the change of a user's watches that takes out what is of
+// the space key; whether there was any.
+func dropSpaceKeys(key storage.StoreKey) func(w *Watched) bool {
+	below := string(key) + "/"
+	gone := moveWatchKeys(func(name string) (string, bool) { return "", strings.HasPrefix(name, below) })
+	lists := "" // a private space's lists have no followers (FollowListOp)
+	if !strings.Contains(string(key), "/") {
+		lists = ListFollowKey(taskmodel.SpaceOwner(string(key)), "")
+	}
+	return func(w *Watched) bool {
+		had := len(w.Lists) + len(w.Asks)
+		maps.DeleteFunc(w.Lists, func(list, _ string) bool { return lists != "" && strings.HasPrefix(list, lists) })
+		maps.DeleteFunc(w.Asks, func(ask string, _ SpaceAsk) bool { return strings.HasPrefix(ask, below) })
+		return gone(w) || len(w.Lists)+len(w.Asks) != had
+	}
+}
+
+// forgetWatched: what is kept of user's file forgotten, to be read again
+// when it is next asked for: a change of it that couldn't be written is in
+// memory alone, and a second run would find nothing left to change.
+func (sh *Shared) forgetWatched(user string) {
+	sh.WatchStore.Lock()
+	defer sh.WatchStore.Unlock()
+	delete(sh.WatchStore.By, user)
+	sh.WatchStore.unread[user] = time.Time{}
+	sh.WatchStore.follows = nil
+}
