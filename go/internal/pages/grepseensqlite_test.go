@@ -134,3 +134,26 @@ func TestGrepDropsAHitOfNoListedPage(t *testing.T) {
 		t.Errorf("bob's grep hits %q, want %q", got, want)
 	}
 }
+
+// A folder of a space the asker sees that can't be listed refuses their
+// grep, at whatever depth; who isn't in the space gets their hits.
+func TestGrepRefusesPastASeenUnreadableFolder(t *testing.T) {
+	if store.OpenerInUse() != nil {
+		t.Skip("only a wiki kept as files on disk has folders with a mode")
+	}
+	cn := grepStoresWiki(t, map[string]string{"main/a.md": "needle\n", "~/alice/home/a.md": "needle\n", "~/alice/home/b/a.md": "needle\n", "~/alice/home/b/shut/c.md": "needle\n"})
+	locked := filepath.Join(cn.Cfg.Data, "~", "alice", "home", "b", "shut") // past b/a.md, by which b is listed as a folder
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	if _, err := os.ReadDir(locked); err == nil {
+		t.Skip("a folder of mode 0 is read all the same here")
+	}
+	if hits, err := cn.GrepPages(access.AsUser("alice"), "needle", false); err == nil {
+		t.Errorf("alice's grep past her unreadable folder: %v, no error", hits)
+	}
+	if got, want := grepSeenSlugs(t, cn, "bob"), []string{"main/a"}; !slices.Equal(got, want) {
+		t.Errorf("bob's grep hits %q, want %q", got, want)
+	}
+}

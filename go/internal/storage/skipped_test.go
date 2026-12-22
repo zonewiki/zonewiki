@@ -31,6 +31,22 @@ func TestOnlySkippedTellsASkipFromAFailure(t *testing.T) {
 	}
 }
 
+// OnlyPagesSkipped tells a skip whose every entry is a page, alone or
+// joined, from one of a folder, of an entry it doesn't name, or a failure.
+func TestOnlyPagesSkippedTakesNoFolder(t *testing.T) {
+	t.Parallel()
+	page := &Skipped{Entries: []string{"a: why"}, Pages: []string{"a"}}
+	folder := &Skipped{Entries: []string{"b: why"}, Folders: []string{"b"}}
+	if !OnlyPagesSkipped(page) || !OnlyPagesSkipped(errors.Join(page, fmt.Errorf("dev: %w", page))) {
+		t.Error("a skip of pages alone isn't told as one")
+	}
+	for _, err := range []error{nil, folder, errors.Join(page, folder), &Skipped{Entries: []string{"c: why"}}, errors.Join(page, ErrNotExist)} {
+		if OnlyPagesSkipped(err) {
+			t.Errorf("%v is told as a skip of pages alone", err)
+		}
+	}
+}
+
 // SkippedOf finds a Skipped through any wrapping (the router names its
 // store before each error), and merges a join of skips alone (the
 // router's fan-out joins each store's) into one, every list summed: a

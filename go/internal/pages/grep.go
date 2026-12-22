@@ -19,9 +19,10 @@ import (
 // --no-index: pages not yet committed count too, in its own process,
 // which a timeout can kill), else Go's regexp (RE2) over the store's
 // texts (storage.GrepTexts). A pattern refused (bad syntax) or that takes
-// too long is a refusal, as is any failed read; a folder the store
-// couldn't go into (storage.Skipped) only logged, the hits of the rest
-// kept.
+// too long is a refusal, as is any failed read, a folder the store
+// couldn't go into among them: the hits of the rest would read as all. An
+// entry that is no page (storage.OnlyPagesSkipped: a pipe named as one)
+// is only logged, as a tag's rename passes over it (SeenPagesStrict).
 //
 // The regex never reads a file user may not see: the store is given only
 // the folders of SeenFolders and the pages at the top user sees
@@ -46,7 +47,7 @@ func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) (
 	err = pg.PageStore().Names(context.Background(), in, func(slug string) bool { listed[slug] = true; return true })
 	if err != nil {
 		oplog.Logf("the pages to grep couldn't all be listed: %v", err)
-		if !storage.OnlySkipped(err) {
+		if !storage.OnlyPagesSkipped(err) {
 			return nil, refusal.Refuse(msgGrepUnlisted)
 		}
 	}
@@ -63,7 +64,7 @@ func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) (
 	case errors.As(err, &e):
 		oplog.Logf("%v", err)
 		return nil, refusal.Refuse(msgGrepTooHard)
-	case storage.OnlySkipped(err):
+	case storage.OnlyPagesSkipped(err):
 		oplog.Logf("grep: %v", err)
 	case err != nil:
 		oplog.Logf("grep: %v", err)

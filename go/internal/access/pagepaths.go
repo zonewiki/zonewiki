@@ -328,11 +328,12 @@ func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
 // which holds only pages they may read), so that a store of a place they
 // don't see is never listed, and a listing of it that fails refuses
 // nothing. A listing of SeenScope's folders, or of a seen place's pages,
-// that fails is the error, never fewer pages; no place seen, no page (the
-// zero Scope lists none). With a folder under ("" none), those in it or
-// below alone, in any case, and only the space it lies in is listed where
-// they see it (strictScope): in that space a folder skipped anywhere is
-// still the error, as who writes there goes by its guides, one of which
+// that fails is the error, never fewer pages; an entry that is no page is
+// passed over (pagesStrictIn), as the grep does. No place seen, no page
+// (the zero Scope lists none). With a folder under ("" none), those in it
+// or below alone, in any case, and only the space it lies in is listed
+// where they see it (strictScope): in that space a folder skipped anywhere
+// is still the error, as who writes there goes by its guides, one of which
 // it may hide (writesUnread).
 func (ac *Access) SeenPagesStrict(user Asker, under string) ([]pagefiles.PageFile, error) {
 	in, err := ac.strictScope(user, under)
@@ -405,7 +406,7 @@ func (ac *Access) pagesStrictIn(in storage.Scope, under string) ([]pagefiles.Pag
 		}
 		return true
 	})
-	if sk, ok := storage.SkippedOf(err); ok && len(sk.Folders) == 0 && len(sk.Pages) == len(sk.Entries) {
+	if storage.OnlyPagesSkipped(err) {
 		oplog.Logf("the pages were listed without some: %v", err)
 		return out, nil
 	}

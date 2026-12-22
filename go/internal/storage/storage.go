@@ -181,6 +181,16 @@ func SkippedOf(err error) (*Skipped, bool) {
 	return nil, false
 }
 
+// OnlyPagesSkipped: err is a listing's Skipped of pages alone (a page's
+// name on something that is no file, one that couldn't be read), so no
+// folder's pages are missing unsaid from what was handed out: what may go
+// on past a page that isn't there to read, but not past a folder. One
+// with an entry it doesn't name isn't.
+func OnlyPagesSkipped(err error) bool {
+	sk, ok := SkippedOf(err)
+	return ok && len(sk.Folders) == 0 && len(sk.Pages) == len(sk.Entries)
+}
+
 // Pages: the page texts, by slug. A slug the store's NameRules refuse is
 // no page to any method. Every method takes a context and answers "not
 // there" by ErrNotExist alone; any other error means the store could not
