@@ -142,7 +142,12 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if !ours {
-		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
+		page = strings.Trim(page, "/")
+		said := sv.tools().NotYours(page, userOf(r))
+		if sharingOn(r) { // no space of the user's is named on a shared screen
+			said = sv.wk.Pages.NotYoursFolder(page).String()
+		}
+		http.Error(w, said, http.StatusNotFound)
 		return
 	}
 	if !sv.wk.Access.Writes(owner, userOf(r)) {

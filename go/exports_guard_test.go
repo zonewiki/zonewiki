@@ -107,7 +107,6 @@ var pagesNotUsedAbove = map[string]string{
 	"Pages.MovePage":               forContentsOwnPagesTests,
 	"Pages.MoveWithLinks":          forWikiTests,
 	"Pages.NoshareCache":           forWikiTests,
-	"Pages.NotYoursFolder":         forOtherTests,
 	"Pages.PageLogSeen":            forWikiTests,
 	"Pages.PageMetaOf":             forContentsOwnPagesTests,
 	"Pages.PlanUploads":            forWikiTests,

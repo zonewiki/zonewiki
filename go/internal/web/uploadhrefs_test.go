@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -80,5 +81,53 @@ func TestAPIUploadAnswersTheLinkRelativeFromItsPage(t *testing.T) {
 	}
 	if code, got := uploadHrefsPost(t, wk, "bob", "b.png", "page", "dev/x"); code != http.StatusNotFound || got != "" {
 		t.Errorf("bob's upload for a page of dev: %d %q", code, got)
+	}
+}
+
+// In sharing mode /api/upload refuses a file for a page that isn't the
+// uploader's without naming a space of theirs, in the same words whether
+// or not the page's space is there; without it the refusal names their
+// folders, and no one else's, as before.
+func TestAPIUploadRefusedInSharingModeNamesNoSpace(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "root")
+	wk.Store.Settings().Users["root"].Role = people.RoleAdmin
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	refused := func(who, page, cookie string) string {
+		var body strings.Builder
+		mw := multipart.NewWriter(&body)
+		fw, _ := mw.CreateFormFile("file", "a.png")
+		_, _ = fw.Write([]byte("bytes"))
+		_ = mw.WriteField("page", page)
+		_ = mw.Close()
+		r := withUser(httptest.NewRequest("POST", "/api/upload", strings.NewReader(body.String())), who)
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		r.Header.Set("Cookie", cookie)
+		w := httptest.NewRecorder()
+		web(wk).apiUpload(w, r)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s for %s, cookie %q: %d", who, page, cookie, w.Code)
+		}
+		return strings.TrimSuffix(w.Body.String(), "\n")
+	}
+	const none = "that folder is in no space of yours"
+	for _, c := range []struct{ who, page, cookie, want string }{
+		{"alice", "~/bob/home/x", "zone-sharing=1", none},
+		{"alice", "/~/bob/nosuch/x/", "zone-sharing=1", none},
+		{"alice", "ops/x", "zone-sharing=1", none},
+		{"alice", "nosuch/x", "zone-sharing=1", none},
+		{"alice", "~/bob/home/x", "", `"~/bob/home/x": of ~/, only your own folders ~/alice/home/, ~/alice/journal/ are yours to read or write`},
+		{"alice", "ops/x", "zone-sharing=0", `"ops/x": of the wiki's top, only the folders of the spaces you are in are yours to read or write (dev/)`},
+		{"bob", "~/alice/journal/x", "", `"~/alice/journal/x": of ~/, only your own folder ~/bob/home/ is yours to read or write`},
+		{"root", "~/alice/journal/x", "", `"~/alice/journal/x": of ~/, only your own folder ~/root/home/ is yours to read or write`},
+	} {
+		if got := refused(c.who, c.page, c.cookie); got != c.want {
+			t.Errorf("%s for %s, cookie %q: %q, want %q", c.who, c.page, c.cookie, got, c.want)
+		}
 	}
 }
