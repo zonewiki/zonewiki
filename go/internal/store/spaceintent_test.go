@@ -446,6 +446,17 @@ func TestTheSettingsCarryThePlacesGoing(t *testing.T) {
 	if strings.Count(said, dev.ID) != 1 {
 		t.Errorf("the log: %q", said)
 	}
+	gone := st.StatePath(sequencesFolder, journal.ID, "intent.json")
+	journals := must(os.ReadFile(gone))
+	must(0, os.Remove(gone))
+	if got := going(); !slices.Equal(got, places[1:]) {
+		t.Errorf("one removed beside a damaged one, its folder left: %v", got)
+	}
+	must(0, os.WriteFile(gone, journals, 0o600))
+	both("put back")
+	must(0, os.Chmod(st.StatePath(sequencesFolder), 0))
+	both("their folder not to be listed")
+	must(0, os.Chmod(st.StatePath(sequencesFolder), 0o700))
 	st.StartSettings(must(SettingsIn(st.Cfg.Data)))
 	if got := slices.Collect(maps.Keys(st.Settings().Spaces().Going())); !slices.Equal(got, places[:1]) {
 		t.Errorf("a start beside a damaged one: %v", got)

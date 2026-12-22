@@ -354,34 +354,44 @@ func (st *Store) SwapSpacesNow() (rest func(), err error) {
 		_, err := st.scanStores()
 		return func() {}, err
 	}
-	rest = st.swapSpaces(base)
+	rest, _ = st.swapSpaces(base)
 	st.straysForgotten()
 	_, err = st.scanStores()
 	return rest, err
 }
 
 // SwapGoingNow: which spaces are going (WithSpacesOf) read again and in
-// effect now, as SwapSpacesNow puts the spaces' files, the stores left as
-// they are: once a deletion's intent is written, before anyone is
-// answered, and once it is removed. With ReloadMu held; rest as
-// SwapSpacesNow's.
+// effect now, as SwapSpacesNow puts the spaces' files: once a deletion's
+// intent is written, before anyone is answered, and once it is removed.
+// The stores are left as they are, but where a change was waiting: rest
+// reads them again by it, as its own swap would have (tookSettings), or a
+// user it adds has no home until the next change. With ReloadMu held; rest
+// as SwapSpacesNow's.
 func (st *Store) SwapGoingNow() (rest func()) {
 	base := st.LatestSettings()
 	if base == nil {
 		return func() {}
 	}
-	return st.swapSpaces(base)
+	took, waited := st.swapSpaces(base)
+	if !waited {
+		return took
+	}
+	return func() {
+		st.rescanStores()
+		took()
+	}
 }
 
 // swapSpaces: base with the spaces' files read again (WithSpacesOf) in
-// effect now, a waiting change dropped; rest is SwapSpacesNow's.
-func (st *Store) swapSpaces(base *Settings) (rest func()) {
+// effect now, a waiting change dropped (waited: there was one); rest is
+// SwapSpacesNow's.
+func (st *Store) swapSpaces(base *Settings) (rest func(), waited bool) {
 	s := st.WithSpacesOf(base, base)
 	st.FlightMu.Lock()
-	st.waiting = nil
+	waited, st.waiting = st.waiting != nil, nil
 	old := st.swapSettings(s)
 	st.FlightMu.Unlock()
-	return func() { st.tookRest(old, s) }
+	return func() { st.tookRest(old, s) }, waited
 }
 
 // tookRest: tookSettings after the stores are read again.

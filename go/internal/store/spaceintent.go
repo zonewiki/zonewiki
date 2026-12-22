@@ -232,7 +232,7 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 // any stage, by their intents' ids (OpenSpaceIntents), for the settings to
 // carry (WithSpacesOf). Where an intent can't be read no other place goes
 // for it, which the log says once per cause; one that was (its place known,
-// its folder still there) goes on going.
+// its intent.json still there, or not to be told) goes on going.
 func (st *Store) goingSpaces(was map[place.Place]string) map[place.Place]string {
 	going := map[place.Place]string{}
 	open, err := st.OpenSpaceIntents()
@@ -240,7 +240,7 @@ func (st *Store) goingSpaces(was map[place.Place]string) map[place.Place]string 
 		st.goingSaid.Failed(sequencesFolder, "", fmt.Sprintf("which spaces are being deleted for good can't all be told: "+
 			"a user added again by hand in %s would see one of theirs that is, until this is mended: %s/%s: %v", people.ConfigName(), people.StateDirName, sequencesFolder, err))
 		for p, id := range was {
-			if _, gone := os.Lstat(filepath.Join(st.StatePath(sequencesFolder), id)); !errors.Is(gone, os.ErrNotExist) {
+			if _, gone := os.Lstat(filepath.Join(st.StatePath(sequencesFolder), id, "intent.json")); !errors.Is(gone, os.ErrNotExist) {
 				going[p] = id
 			}
 		}

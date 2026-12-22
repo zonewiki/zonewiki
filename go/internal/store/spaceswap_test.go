@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -162,5 +163,34 @@ func TestALostListOfRepositoriesFinishesNoDeletion(t *testing.T) {
 	must(0, errors.Join(os.WriteFile(list, whole, 0o600), os.Rename(away, dev)))
 	if err := st.EraseSpaceStore(si.ID); err != nil || spaceEraseThere(dev) {
 		t.Errorf("with both back: %v", err)
+	}
+}
+
+// SwapGoingNow puts the change waiting for a request in flight in effect
+// with its stores: a user added by hand while a deletion runs has the home
+// the wiki keeps of theirs, not only their name.
+func TestSwapGoingNowReadsTheStoresOfTheWaitingChange(t *testing.T) {
+	st := firstWriteStore(t, true)
+	if _, err := firstWriteLand(t, st, "~/alice/home/p.md", "# p\n"); err != nil {
+		t.Fatal(err)
+	}
+	with, without := st.Settings(), maps.Clone(st.Settings().Users)
+	delete(without, "alice")
+	if _, err := st.StartStores(with.WithUsers(without)); err != nil {
+		t.Fatal(err)
+	}
+	has := func() bool { return slices.Contains(must(st.storeKeys()), "~/alice/home") }
+	if has() {
+		t.Fatal("no user's home is a store")
+	}
+	st.BeginRequest()
+	defer st.EndRequest()
+	st.BetweenRequests(with)
+	st.ReloadMu.Lock()
+	rest := st.SwapGoingNow()
+	st.ReloadMu.Unlock()
+	rest()
+	if st.Settings().Users["alice"] == nil || !has() {
+		t.Errorf("alice in effect %v, her home a store %v", st.Settings().Users["alice"] != nil, has())
 	}
 }

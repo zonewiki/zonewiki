@@ -280,3 +280,25 @@ func TestAStartOpensThePagesStoreForADeletionOnEveryStore(t *testing.T) {
 		deleteGone(t, wk, sqlite, "shed", folder)
 	})
 }
+
+// A space whose newest version can't be told, its history damaged, isn't
+// deleted and isn't asked about.
+func TestASpaceWhoseNewestVersionCantBeToldIsntDeleted(t *testing.T) {
+	if store.OpenerInUse() != nil {
+		t.Skip("git's history is damaged here")
+	}
+	wk, folder := deleteWiki(t, false, "shed")
+	head := wk.Cfg.Data + "/shed/.git/HEAD"
+	whole, err := os.ReadFile(head)
+	mustDo(t, err)
+	mustDo(t, os.WriteFile(head, []byte("0123456789012345678901234567890123456789\n"), 0o600))
+	said := spacesStderrOf(t, func() { _, err = deleteYes(t, wk, "alice", "shed", "shed") })
+	deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
+	if !strings.Contains(said, "its newest version can't be told") {
+		t.Errorf("the log: %q", said)
+	}
+	mustDo(t, os.WriteFile(head, whole, 0o600))
+	if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err != nil {
+		t.Errorf("mended: %v", err)
+	}
+}
