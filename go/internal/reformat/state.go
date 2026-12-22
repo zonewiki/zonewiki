@@ -161,7 +161,8 @@ var configName = path.Base(people.ConfigName())
 // the settings file (people.ParseConfig), the connections (access'
 // ReadGrants: a list of Grant), the links (spaces' ReadLinks: a list of
 // WelcomeLink), the removed users' names (a list of names, never null,
-// as sign-up reads them) and every other .json file (JSON). Nil where it
+// as sign-up reads them), the list of the repositories made (the store's,
+// ReposListError) and every other .json file (JSON). Nil where it
 // parses, or is of none of these. The format asks it of each staged file
 // before the switch, so a file every command would fail on never moves
 // in.
@@ -183,6 +184,8 @@ func StagedStateError(name string, b []byte) error {
 			return errors.New("holds no list of names")
 		}
 		return nil
+	case name == store.ReposListName:
+		return store.ReposListError(b)
 	case path.Ext(name) == ".json":
 		return json.Unmarshal(b, new(json.RawMessage))
 	}

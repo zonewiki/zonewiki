@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"zonewiki/internal/adopt"
 	"zonewiki/internal/gitrepo"
@@ -587,7 +588,7 @@ func (r *formatRun) checkFiles() {
 		return
 	}
 	r.sizes = map[string]int64{}
-	var unread, leaving, special, nested, inPlace, gone []string
+	var unread, leaving, special, nested, inPlace, below, gone []string
 	kept := r.rels[:0]
 	for _, rel := range r.rels {
 		p := filepath.Join(r.data, filepath.FromSlash(rel))
@@ -596,6 +597,8 @@ func (r *formatRun) checkFiles() {
 		case errors.Is(err, fs.ErrNotExist):
 			gone = append(gone, rel)
 			continue
+		case errors.Is(err, syscall.ENOTDIR): // git ls-files lists it still, the file in its folder's place too
+			below = append(below, rel)
 		case err != nil:
 			unread = append(unread, fmt.Sprintf("%s (%v)", rel, err))
 		case st.Mode()&fs.ModeSymlink != 0:
@@ -627,6 +630,7 @@ func (r *formatRun) checkFiles() {
 	r.refuseFiles("owner", "can't be read: give it to Zonewiki's user, or remove it", unread)
 	r.refuseFiles("special", "is a folder with a git repository of its own, whose history the format takes into no space: move it out of the wiki's folder", nested)
 	r.refuseFiles("special", "is a folder where git has a file (or a submodule not fetched): commit that change, or move the folder out of the wiki's folder", inPlace)
+	r.refuseFiles("owner", "is in git, but a file is where its folder was: commit that change, or put the folder back", below)
 	r.refuseUnlooked(gone)
 	r.refuseFiles("special", "is no file (a pipe, a socket or a device): the format copies only files; remove it", special)
 	r.refuseFiles("owner", "is a link that leaves the wiki or leads nowhere: the format would copy what it reaches; make it a file, or remove it", leaving)

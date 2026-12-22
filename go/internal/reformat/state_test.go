@@ -367,7 +367,7 @@ func TestReformatStateUnreadableRefuses(t *testing.T) {
 }
 
 // StagedStateError reads the settings file, the connections' file, the
-// links, the removed users' names and a .json file as their readers do,
+// links, the removed users' names, the repositories' list and a .json file as their readers do,
 // and leaves every other file alone.
 func TestStagedStateErrorReadsEachKind(t *testing.T) {
 	for _, c := range []struct {
@@ -387,6 +387,8 @@ func TestStagedStateErrorReadsEachKind(t *testing.T) {
 		{"removed-users", `["bob"]`, false},
 		{"removed-users", "[", true},
 		{"removed-users", "null\n", true},
+		{"repos", "# made\nmain\tstart\t\n", false},
+		{"repos", "main start\n", true},
 		{"usage/counts.json", "{}\n", false},
 		{"usage/counts.json", "{", true},
 		{"removed-lines.log", "{", false},

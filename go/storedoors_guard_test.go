@@ -55,7 +55,7 @@ var storeForDoors = []string{
 	// The list of the repositories Zonewiki made, written whole by its one
 	// writer, which the format's switch (a stopped wiki, no Store) and an
 	// adopt call under the settings lock they hold; a line and its words.
-	"ListRepos", "RepoMade", "ReposListName", "RepoByFormat", "RepoByAdopt", "RepoByImport",
+	"ListRepos", "RepoMade", "ReposListName", "ReposListError", "RepoByFormat", "RepoByAdopt", "RepoByImport",
 	"ListImported", // the import lists what it brought (the settings judge)
 	// Adopt's journal's name and steps, which adopt writes and the store
 	// reads where a maker of a space asks for a key cut off in its switch

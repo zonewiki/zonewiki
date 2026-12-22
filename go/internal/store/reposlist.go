@@ -63,6 +63,20 @@ func readReposList(data string) (map[string]RepoMade, error) {
 		return nil, fmt.Errorf("%s/%s can't be read (%v), so which repositories Zonewiki made can't be told: make it readable",
 			people.StateDirName, ReposListName, err)
 	}
+	return parseReposList(b)
+}
+
+// ReposListError: why b is no list of the repositories made (.zone/repos),
+// nil where it is one: for the format, which asks it of the staged .zone
+// before its switch.
+func ReposListError(b []byte) error {
+	_, err := parseReposList(b)
+	return err
+}
+
+// parseReposList: the list b holds, by key; an error where a line isn't
+// one of the list's.
+func parseReposList(b []byte) (map[string]RepoMade, error) {
 	list := map[string]RepoMade{}
 	for i, line := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {

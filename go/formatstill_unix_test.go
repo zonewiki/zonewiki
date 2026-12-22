@@ -983,6 +983,27 @@ func TestFormatCountsZonesFilesApart(t *testing.T) {
 	}
 }
 
+// A folder git has files in, replaced by a file: refused in words that say
+// so, never to give the files to Zonewiki's user or to remove them; once
+// the change is committed the run goes on.
+func TestFormatSaysAFolderReplacedByAFile(t *testing.T) {
+	dir, getenv := formatFrameWiki(t)
+	formatFrameWrite(t, dir, "d/p.md", "# P\n")
+	formatFrameCommit(t, dir)
+	if err := os.RemoveAll(filepath.Join(dir, "d")); err != nil {
+		t.Fatal(err)
+	}
+	formatFrameWrite(t, dir, "d", "a file\n")
+	code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run")
+	if code != formatExitRefused || !strings.Contains(errs, "refused: owner: d/p.md is in git, but a file is where its folder was: commit that change") || strings.Contains(errs, "remove") {
+		t.Errorf("exit %d: %s", code, errs)
+	}
+	formatFrameCommit(t, dir)
+	if code, _, errs := formatFrameRun(t, getenv, nil, "--dry-run"); code != 0 {
+		t.Errorf("committed: exit %d: %s", code, errs)
+	}
+}
+
 // An entry of the staged .zone lost in the switch, at any of its points,
 // with a kill there or without, while something else is made at its place:
 // the run and the next one stop, exit 5, naming it, never "formatted" with
