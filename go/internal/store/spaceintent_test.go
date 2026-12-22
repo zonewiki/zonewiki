@@ -238,6 +238,7 @@ func TestSpaceIntentRefusesASequence(t *testing.T) {
 	spaceIntentOfDev(t, st)
 	sequenceWaitsRefused(t, st, main, dev, storage.ErrSpaceErasing)
 	st, _, _, _ = routedStore(t)
+	must(0, ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: RepoByImport})) // the list whole, plans never written in
 	spaceEraseWritten(t, st, "plans")
 	l, seq := sequenceWaitsMove(t, st, "index", "again")
 	if _, err := st.LandSequence(t.Context(), l, seq); err != nil {
@@ -270,6 +271,7 @@ func TestSpaceIntentSequencesNaming(t *testing.T) {
 	if _, err := st.WriteSpaceIntent(spaceEraseOf("dev")); !errors.Is(err, storage.ErrSequencePending) {
 		t.Errorf("a space's intent from dev answers %v, want refused", err)
 	}
+	must(0, ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: RepoByImport})) // the list whole, plans never written in
 	spaceEraseWritten(t, st, "plans")
 	if err := st.SequencesNaming("plans"); !errors.Is(err, storage.ErrSpaceErasing) {
 		t.Errorf("plans: %v, want refused as a space's", err)

@@ -440,13 +440,21 @@ func cloneOwnObjects(base, gd string) error {
 			return err
 		}
 	}
+	return cloneBorrows(gd)
+}
+
+// cloneBorrows: nil where no file of the git folder gd names another
+// repository it borrows from; an empty list of them names none (commondir
+// is no list).
+func cloneBorrows(gd string) error {
 	for _, rel := range []string{"commondir", "info/grafts", "objects/info/alternates", "objects/info/http-alternates"} {
-		_, err := os.Lstat(filepath.Join(gd, filepath.FromSlash(rel)))
-		if err == nil {
-			return fmt.Errorf("it borrows from another repository (%s)", rel)
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		fi, err := os.Lstat(filepath.Join(gd, filepath.FromSlash(rel)))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
 			return err
+		case rel == "commondir" || !fi.Mode().IsRegular() || fi.Size() > 0:
+			return fmt.Errorf("it borrows from another repository (%s)", rel)
 		}
 	}
 	return nil

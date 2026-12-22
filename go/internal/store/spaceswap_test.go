@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/people"
 )
@@ -80,6 +81,43 @@ func TestACutOffErasesTombstoneAwaitsNoStore(t *testing.T) {
 	}
 	if err := spaceSwapNow(st); err != nil {
 		t.Errorf("the stores read beside it: %v", err)
+	}
+}
+
+// With the list of the repositories lost a space without a folder isn't
+// taken for one never written in: its folder may be away.
+func TestALostListOfRepositoriesDeletesNoSpaceWithoutAFolder(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	must(0, os.Remove(reposListPath(st.Cfg.Data)))
+	if _, err := st.WriteSpaceIntent(spaceEraseOf(spaceEraseJournal)); err == nil || !strings.Contains(err.Error(), "lacks even the main space's") {
+		t.Errorf("answers %v", err)
+	}
+}
+
+// An empty objects/info/alternates borrows nothing; one with a line does,
+// and so does an empty link to one.
+func TestAnEmptyAlternatesBorrowsNothing(t *testing.T) {
+	st, _ := spaceEraseWiki(t)
+	gd := filepath.Join(st.Cfg.Data, "dev", ".git")
+	at := filepath.Join(gd, "objects", "info", "alternates")
+	must(0, os.MkdirAll(filepath.Dir(at), 0o700))
+	for text, want := range map[string]bool{"": true, "/elsewhere\n": false} {
+		must(0, os.WriteFile(at, []byte(text), 0o600))
+		if err := cloneOwnObjects(st.Cfg.Data, gd); (err == nil) != want {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	must(0, os.WriteFile(at, nil, 0o600))
+	http := filepath.Join(filepath.Dir(at), "http-alternates")
+	must(0, os.WriteFile(http, []byte("https://elsewhere/\n"), 0o600))
+	if err := cloneOwnObjects(st.Cfg.Data, gd); err == nil {
+		t.Error("beside an empty one, http-alternates isn't looked at")
+	}
+	must(0, os.Remove(http))
+	must(0, os.Remove(at))
+	must(0, os.Symlink(os.DevNull, at))
+	if err := cloneOwnObjects(st.Cfg.Data, gd); err == nil {
+		t.Error("a link passes")
 	}
 }
 

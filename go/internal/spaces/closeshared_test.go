@@ -165,6 +165,9 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 		{"its deletion", erase("garden"), true},
 		{"another's", erase("shed"), false},
 		{"unreadable", func(t *testing.T, wk *spacesTestWiki) { closeOpenWrite(t, wk, "{") }, true},
+		{"unlistable", func(t *testing.T, wk *spacesTestWiki) {
+			mustDo(t, os.WriteFile(wk.StatePath("sequences"), nil, 0o600))
+		}, true},
 	} {
 		for _, step := range []string{"close", "reopen"} {
 			t.Run(c.name+", "+step, func(t *testing.T) {
@@ -187,7 +190,7 @@ func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
 				c.left(t, wk)
 				err := do(ask.Digest())
 				want := msgSpaceUnfinished.With("The garden").String()
-				if c.name == "unreadable" {
+				if c.name == "unreadable" || c.name == "unlistable" {
 					want = pagefiles.SequenceUnread(storage.ErrSequenceUnread).Error()
 				}
 				if c.held && (err == nil || err.Error() != want) || !c.held && err != nil {

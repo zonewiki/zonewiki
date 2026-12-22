@@ -178,6 +178,9 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStart(t *testing.T) {
 					if there := deletePageThere(t, wk, sqlite, folder); there != (step.at == stepEraseIntent) {
 						t.Errorf("something of it there: %v", there)
 					}
+					if step.at != stepEraseIntent && slices.Contains(wk.HistoryKeys(), storage.StoreKey(folder)) {
+						t.Error("its store is still in the table")
+					}
 					if file == "shed" && !deleteHides(wk) {
 						t.Error("stopped, its list's name is shown")
 					}
@@ -383,6 +386,9 @@ func TestADeletionRefusedChangesNothing(t *testing.T) {
 		if !spacesRefusedWith(err, refusal.RefusedConflict) || len(before) != len(after) {
 			t.Errorf("%s: %v, %d open", what, err, len(after))
 		}
+		if what == "sequences" && !strings.Contains(fmt.Sprint(err), "the record of an unfinished change can't be read") {
+			t.Errorf("%s: said as %v", what, err)
+		}
 		if _, err := os.Stat(wk.Cfg.Data + "/shed/plan.md"); err != nil {
 			t.Errorf("%s: its page: %v", what, err)
 		}
@@ -456,4 +462,31 @@ func TestReopenAgainstDelete(t *testing.T) {
 			t.Errorf("reopened %v, its page there %v", errs[0] == nil, there)
 		}
 	}
+}
+
+// Where the stores can't be read again once the space is gone, the stage
+// gone isn't noted, as the tombstone isn't known to be in effect: every
+// list's name stays hidden, and the next start finishes it.
+func TestADeletionWhoseStoresCantBeReadStaysAtItsStart(t *testing.T) {
+	spacesOnDiskOnly(t, "the list of the repositories only a disk has")
+	wk, folder := deleteWiki(t, false, "shed")
+	list := wk.StatePath(store.ReposListName)
+	var whole []byte
+	wk.Steps = func(at store.Step, _ store.Landing) error {
+		if at == stepEraseFile {
+			whole, _ = os.ReadFile(list)
+			mustDo(t, os.WriteFile(list, []byte("shed\n"), 0o600))
+		}
+		return nil
+	}
+	if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err == nil || !strings.Contains(err.Error(), "a step failed") {
+		t.Errorf("answers %v", err)
+	}
+	wk.Steps = nil
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart || !deleteHides(wk) {
+		t.Errorf("open: %+v, %v", open, err)
+	}
+	mustDo(t, os.WriteFile(list, whole, 0o600))
+	deleteStart(t, wk)
+	deleteGone(t, wk, false, "shed", folder)
 }

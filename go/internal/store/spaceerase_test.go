@@ -592,6 +592,9 @@ func TestSpaceEraseHoldsItsKeys(t *testing.T) {
 				err.Error() != "A space this change writes in is being deleted for good: nothing was written." {
 				t.Errorf("%q: a write of %s answers %v", stage, rel, err)
 			}
+			if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Draft: true, AsksNoRoom: true, Writes: []storage.Write{routedText(rel, "# x\n")}}); !errors.Is(err, storage.ErrSpaceErasing) {
+				t.Errorf("%q: a draft of %s answers %v", stage, rel, err)
+			}
 		}
 		if _, err := st.WriteSpaceIntent(spaceEraseOf(spaceEraseJournal)); !errors.Is(err, storage.ErrSpaceErasing) {
 			t.Errorf("%q: it again answers %v", stage, err)

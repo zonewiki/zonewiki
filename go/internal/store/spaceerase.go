@@ -140,7 +140,24 @@ func (st *Store) spaceErasable(key storage.StoreKey) error {
 	case listed:
 		return st.eraseFolderGone(key)
 	}
-	return nil
+	return st.eraseListWhole(key)
+}
+
+// eraseListWhole: nil where the list of the repositories can be believed
+// that the space at key, with no folder there, was never written in; refused
+// where it lacks main's line though main has its repository: the list is
+// lost, and the space's folder may be away, where its pages would stay.
+func (st *Store) eraseListWhole(key storage.StoreKey) error {
+	_, listed, err := st.RepoFirstCommit(mainStore)
+	if err != nil || listed {
+		return err
+	}
+	git, err := history.HasGitDir(keyDir(st.Cfg.Data, mainStore))
+	if err != nil || !git {
+		return err
+	}
+	return fmt.Errorf("the list of the repositories made (%s/%s) lacks even the main space's, so whether %q was ever written in can't be told: "+
+		"not deleted, nothing written; take the list back from a backup", people.StateDirName, ReposListName, key)
 }
 
 // eraseFolderWhole: nil where the folder of key, listed, holds its
