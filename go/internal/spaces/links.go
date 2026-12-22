@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -39,6 +40,7 @@ type WelcomeLink struct {
 	Role    string    `json:"role,omitempty"`
 	By      string    `json:"by,omitempty"`
 	Mailed  bool      `json:"mailed,omitempty"` // a reset the user asked for by mail (forgot.go): no maker
+	Stamp   string    `json:"stamp,omitempty"`  // a reset's: of the password it was made for (resetStamp)
 	Expires time.Time `json:"expires"`
 }
 
@@ -134,8 +136,12 @@ func (sps *Spaces) makeLink(s *people.Settings, kind, name, role, by, mailedTo s
 			return nil, errors.New("you are no admin any more.")
 		}
 		links = slices.DeleteFunc(links, func(l WelcomeLink) bool { return l.User == name })
-		return append(links, WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailedTo != "", Email: mailedTo,
-			Expires: sps.Now().Add(lifetime).UTC().Truncate(time.Second)}), nil
+		link := WelcomeLink{Hash: people.HashToken(token), User: name, Kind: kind, Role: role, By: by, Mailed: mailedTo != "", Email: mailedTo,
+			Expires: sps.Now().Add(lifetime).UTC().Truncate(time.Second)}
+		if kind == "reset" {
+			link.Stamp = resetStamp(link, s.Users[name])
+		}
+		return append(links, link), nil
 	})
 	return token, err
 }
@@ -158,15 +164,28 @@ func (sps *Spaces) RevokeLink(name string) (found bool, err error) {
 // admin least of all).
 func MadeByAdmin(s *people.Settings, l WelcomeLink) bool { return l.By == "" || s.IsAdmin(l.By) }
 
+// resetStamp: what the reset link l keeps of u's password
+// (people.PasswordStamp), under the hash of its own token, so a command on
+// the host needs no key of a running Zonewiki's to make one.
+func resetStamp(l WelcomeLink, u *people.User) string {
+	return people.PasswordStamp([]byte(l.Hash), u.PasswordHash)
+}
+
 // LinkHolds: the link still opens under s: its maker is an admin
-// (MadeByAdmin), and a mailed reset's user may still have one
+// (MadeByAdmin); a reset's user has the password it was made for still
+// (resetStamp), so it opens no account of a later user of the name, nor one
+// whose password was set since, and one without a stamp (made before links
+// kept it) opens none; and a mailed reset's user may still have one
 // (ResetMailable) at the address it went to, so a link in a mailbox its
 // user gave up, or mailed before they were disabled, sets no password.
 func LinkHolds(s *people.Settings, l WelcomeLink) bool {
+	u := s.Users[l.User]
+	if l.Kind == "reset" && (u == nil || !access.SameHash(l.Stamp, resetStamp(l, u))) {
+		return false
+	}
 	if !l.Mailed {
 		return MadeByAdmin(s, l)
 	}
-	u := s.Users[l.User]
 	return u != nil && ResetMailable(u) && people.SameEmail(u.Email, l.Email)
 }
 
@@ -220,8 +239,8 @@ func (sps *Spaces) endEveryLink() (ended int, err error) {
 }
 
 // FindLink: the open link token opens, nil if none does (wrong, used,
-// expired, made by who is no admin any more or a mailed one that no longer
-// holds, LinkHolds: the same).
+// expired, made by who is no admin any more, for a password changed since
+// or a mailed one that no longer holds, LinkHolds: the same).
 func (sps *Spaces) FindLink(token string) *WelcomeLink {
 	if token == "" {
 		return nil
@@ -256,7 +275,7 @@ func (sps *Spaces) MayMakeLink(admin string) bool { return sps.linksMade.Take(sp
 
 // linkOpens: the settings file f makes, if link still opens under them:
 // it is still in the links (not revoked or used meanwhile) and its maker
-// an admin in f, or a mailed one holds (LinkHolds); else why not. Asked as the link's change
+// an admin in f, and it holds (LinkHolds); else why not. Asked as the link's change
 // is written, so a change since the route found the link (its form may
 // take as long as its sender likes) lets no one in.
 func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.Settings, error) {
@@ -269,7 +288,7 @@ func (sps *Spaces) linkOpens(f *settingsfile.File, link *WelcomeLink) (*people.S
 		return nil, err
 	}
 	if !slices.ContainsFunc(links, func(l WelcomeLink) bool { return l.Hash == link.Hash }) || !LinkHolds(s, *link) {
-		return nil, errors.New("this link doesn't work any more. Ask whoever sent it.")
+		return nil, errors.New("this link doesn't work any more. Ask whoever sent it for a new one.")
 	}
 	return s, nil
 }
@@ -368,7 +387,7 @@ func (sps *Spaces) resetEnds(user string) error {
 		return fmt.Errorf("not changed: the link couldn't be used up (%w). Try again.", err)
 	}
 	if !found { // used at the same time, by another request
-		return errors.New("this link doesn't work any more. Ask whoever sent it.")
+		return errors.New("this link doesn't work any more. Ask whoever sent it for a new one.")
 	}
 	return nil
 }

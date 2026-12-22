@@ -443,6 +443,7 @@ To turn someone down, remove them.
 
 Click **Reset password** in a user's **⋯** menu, **Copy** the link and send it to them; it works once, within 24 hours.
 Setting a new password with it signs them out everywhere and ends their assistants' connections.
+If their password changes in the meantime, the link stops working.
 Where the wiki sends mail, users with a confirmed address can get a link themselves (**Forgot your password?**); a mailed link replaces one you made.
 
 > [!NOTE]

@@ -1364,6 +1364,7 @@ var peopleForAnyone = map[string]string{
 	"EditorMarkdown":           "an editor's name",
 	"EditorChoice":             "a value that names an editor, or none",
 	// Passwords and tokens: hashing and comparing, no settings asked.
+	"PasswordStamp": "what a session or a link keeps of a password's hash",
 	"AskPassword":   "a password asked on the terminal",
 	"EchoOff":       "the terminal's echo off",
 	"CheckPassword": "a password against its hash",

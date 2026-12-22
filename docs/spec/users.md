@@ -1041,6 +1041,10 @@ A link is valid 7 days (an invite) or 24 hours (a reset), **once**.
 A new link for the same name replaces the old one; **Revoke** on the Users tab (open links: for whom, what, by whom, until when) deletes it.
 Expired links go at the next change.
 **A link is as good as its maker**: one an admin made on the Users tab ends when they are an admin no longer (demoted, disabled or removed, on the Users tab, by a command or in the settings file by hand), for good, so making them admin again doesn't bring it back (`MadeByAdmin`, `EndFormerAdminsLinks`, at start and with every change of the settings); otherwise an invite as an admin outlived the admin who made it. A link whose maker is demoted while they make it isn't made (asked again of the newest settings as it is written).
+**A reset link is for the password it was made for**: it keeps a stamp of that password's hash (`stamp`, `people.PasswordStamp`, as a session has; never the hash), and opens only while the user has it (`LinkHolds`, asked as the link is opened and again as its form is used).
+So a password changed since ends it, and so does its user being removed: another user added under the same name, by a command or by hand, is not opened by the former one's link.
+A reset link without a stamp, made by a Zonewiki before links kept it, doesn't open: make a new one.
+An invite has none, since its user has no password yet: it opens while no user has the name, also after one had it and was removed by hand, until it expires or is revoked.
 A link made on the host (`zonewiki user invite`, `reset`) has no maker and stays, as does one a user asked for by mail (Forgot your password, below: no maker either, `mailed` in `.zone/links`; the Users tab lists it as "mailed to them").
 The Users tab makes 10 links per admin in an hour at most (`LinksPerHour`, in memory; 429 "You made 10 links in the last hour: try again later."), so a stolen session can't fill the list; the commands aren't capped.
 
@@ -1058,7 +1062,7 @@ one refused after its link was used up (the settings changed meanwhile) keeps th
 either way the change is logged as that user's, the link is gone, and they are signed in (a session made with the new hash, `setSessionHash`, as the settings take effect only once the request has ended).
 A user who was removed (reset), or a name someone took meanwhile (invite), is refused.
 
-**A link that doesn't work**, wrong, used, expired, replaced or its maker no admin any more, gets one page for all ("This link doesn't work", 404), and a client trying them is throttled as for wrong passwords (`welcomeThrottle`).
+**A link that doesn't work**, wrong, used, expired, replaced, its maker no admin any more, or a reset for a password changed since, gets one page for all ("This link doesn't work", 404), and a client trying them is throttled as for wrong passwords (`welcomeThrottle`).
 
 ### How links are kept
 
@@ -1066,7 +1070,8 @@ As the token's hash only (`HashToken` of 32 random bytes, as an MCP token),
 with the user's name,
 invite or reset,
 the role,
-who made it and when it expires,
+who made it, when it expires
+and a reset's stamp of the password it was made for,
 in `.zone/links`: owner-only (0600),
 written whole,
 one change at a time (`changeLinks`: a lock in the process and `LockFile` on `.zone/links.lock`, as a command may write it too),
@@ -1104,7 +1109,7 @@ A mail that can't be sent is logged, and its link taken back.
 
 A reset link as an admin's (Invite and reset links, above): valid **24 hours**, **once**; its page sets the new password, which ends every session of the old one and the connections of the assistants they allowed.
 It has no maker (`by` empty, `mailed = true`), so it doesn't end with an admin's demotion (`EndFormerAdminsLinks`).
-It keeps the address it was mailed to (`email`), and **works only while it holds** (`LinkHolds`, asked as the link is opened and again as its form is used): the user's confirmed address is still that one (compared as everywhere, `SameEmail`), and they may still have a mailed link (not shared, disabled or waiting).
+It keeps the address it was mailed to (`email`), and **works only while it holds** (`LinkHolds`, asked as the link is opened and again as its form is used): the user's confirmed address is still that one (compared as everywhere, `SameEmail`), their password is the one they had as it was asked for, and they may still have a mailed link (not shared, disabled or waiting).
 So a link left in a mailbox its user gave up (a new address, or none) sets no password, nor does one while its user is disabled, shared or waiting (it works again if they are restored within its 24 hours, still only to their own confirmed address; removing a user takes their open link back anyway); it answers as a link that expired ("This link doesn't work", 404).
 **A mailed link replaces the user's open reset link**, one an admin made too: a user has one open link at a time.
 So someone who types another's name can only make Zonewiki mail that user a fresh link, to their own address, at most 3 times a day; the link the admin made stops working, and the user uses the mailed one.

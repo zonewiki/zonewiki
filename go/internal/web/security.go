@@ -244,7 +244,7 @@ func (sv *Server) passwordStamp(s *wiki.Settings, user string) string {
 	return sv.stampOf(hash)
 }
 
-func (sv *Server) stampOf(hash string) string { return sv.sign("password:" + hash)[:16] }
+func (sv *Server) stampOf(hash string) string { return people.PasswordStamp(sv.wk.SessionKey, hash) }
 
 func (sv *Server) sign(payload string) string {
 	m := hmac.New(sha256.New, sv.wk.SessionKey)

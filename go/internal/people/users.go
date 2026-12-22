@@ -10,6 +10,7 @@ package people
 
 import (
 	"bufio"
+	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
@@ -401,6 +402,16 @@ func HashPassword(password string) string {
 	key, _ := deriveKey(password, salt, hashIterations, hashLen)
 	b64 := base64.RawStdEncoding.EncodeToString
 	return fmt.Sprintf("%s:%d:%s:%s", hashScheme, hashIterations, b64(salt), b64(key))
+}
+
+// PasswordStamp: what is kept of a password's hash by what must end when
+// the password changes (a session, a login code, a reset link): a MAC of
+// it under key, which tells nothing of the hash. The hash has a salt of its
+// own, so even the same password set again makes a new one.
+func PasswordStamp(key []byte, hash string) string {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte("password:" + hash))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))[:16]
 }
 
 // parseHash: the parts of a password's hash as HashPassword writes it, or
