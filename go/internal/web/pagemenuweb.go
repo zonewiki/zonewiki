@@ -366,10 +366,17 @@ func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		return
 	}
 	next := r.PostFormValue("next")
-	if !isLocalPath(next) || strings.Contains(next, "/page/"+slug) || strings.Contains(next, "/edit/"+slug) {
+	if !isLocalPath(next) || leadsToPage(next, slug) {
 		next = "/page/" + sv.wk.Store.Layout().Home(place.Everyone())
 	}
 	http.Redirect(w, r, next, http.StatusFound)
+}
+
+// leadsToPage: the address next is the page slug's view or its editor,
+// or can't be read.
+func leadsToPage(next, slug string) bool {
+	u, err := url.Parse(next)
+	return err != nil || u.Path == "/page/"+slug || u.Path == "/edit/"+slug
 }
 
 // apiPagesList: every page for the search modal's list, and the built-in
